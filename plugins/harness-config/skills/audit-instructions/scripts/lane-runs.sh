@@ -32,8 +32,8 @@ lane-runs.sh: size, digest and resume audit-instructions' Phase B lanes.
   lane-runs.sh attach --run-dir <dir>
       prints `verdict=<stale|released|missing>` and `next_epoch=<n>`; refuses a live lease
 
-Exit: 0 success; 1 `latest` found no run; 2 usage error; 4 `attach` refused a
-live lease.
+Exit: 0 success; 1 `latest` found no run; 2 usage error, or no sha256sum or
+shasum for `partition` and `digest`; 4 `attach` refused a live lease.
 EOF
 }
 

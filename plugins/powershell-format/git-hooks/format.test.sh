@@ -176,6 +176,16 @@ expect "two aliases on an added last line are both replaced" \
   "$(printf 'Get-Date\nGet-ChildItem .; Get-Item .')" "$(git -C "$REPO" show :two-aliases.ps1)"
 
 new_repo
+printf "@{ Rules = @{ PSAlignAssignmentStatement = @{ Enable = \$true; CheckHashtable = \$true } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m settings --no-verify
+printf '$s = @{ H = @{ A = 1\n        B = 2 }; M = 3 }\n' >"$REPO/nested.ps1"
+git -C "$REPO" add -A
+check "$REPO" >/dev/null
+expect "a rule that moves the last line right on every pass runs once" \
+  "$(printf '$s = @{ H          = @{ A = 1\n        B        = 2 }; M = 3 }')" "$(git -C "$REPO" show :nested.ps1)"
+
+new_repo
 printf 'get-childitem .\n' >"$REPO/a.ps1"
 ps1="$HERE/psscriptanalyzer.ps1" settings="$REPO/PSScriptAnalyzerSettings.psd1" root="$REPO"
 if command -v cygpath >/dev/null 2>&1; then

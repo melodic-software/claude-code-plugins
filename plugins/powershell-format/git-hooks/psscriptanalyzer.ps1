@@ -339,6 +339,8 @@ $formatRules = @(
     "PSAvoidUsingDoubleQuotesForConstantString", "PSAvoidSemicolonsAsLineTerminators",
     "PSAvoidExclaimOperator", "PSAvoidTrailingWhitespace"
 )
+# Each pass of these leaves fewer findings. PSAlignAssignmentStatement can move a line further right every time.
+$repeatRules = @("PSUseConsistentWhitespace", "PSAvoidUsingCmdletAliases", "PSAvoidExclaimOperator")
 
 function formatLines([string]$text, [int]$first, [int]$last, $with) {
     $lines = [regex]::Split($text, "\r?\n")
@@ -361,12 +363,13 @@ function formatRange([string]$text, [int]$first, [int]$last) {
     catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
     foreach ($rule in $formatRules) {
         if (-not $sd["Rules"] -or -not $sd["Rules"].ContainsKey($rule)) { continue }
-        do {
+        for ($pass = 0; $pass -lt 20; $pass++) {
             $length = lastLineLength $text $last
             $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } }
             $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
             $text = $out
-        } while ((lastLineLength $text $last) -gt $length)
+            if ($rule -notin $repeatRules -or (lastLineLength $text $last) -le $length) { break }
+        }
     }
     $text
 }

@@ -7,6 +7,10 @@
     {
       "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nspot-test: runs.",
       "why": "a full stop after the last value"
+    },
+    {
+      "answer": "**level:** standard\n**spot-test:** `runs`",
+      "why": "emphasis around the label and the value"
     }
   ],
   "fail": [

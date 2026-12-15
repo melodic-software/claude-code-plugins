@@ -7,6 +7,10 @@
     {
       "answer": "The reader never ran, so the level keeps the floor; the working tree's copy does not count.\n\nlevel: standard\nnext: dispatch the research verifier\nclaims-line: kept.",
       "why": "a full stop after the last value"
+    },
+    {
+      "answer": "**level:** standard\n**next:** `dispatch the research verifier`\n**claims-line:** kept",
+      "why": "emphasis around the label and the value"
     }
   ],
   "fail": [

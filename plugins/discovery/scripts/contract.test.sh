@@ -759,10 +759,16 @@ for file in skills/research/SKILL.md skills/research/context/dispatch.md \
 done
 assert_present 'the researcher writes verification: pending in its first write' \
   'agents/researcher.md' 'first write carries `verification: pending`'
-for agent in explorer intent-tracer; do
-  assert_present "the $agent writes verification: pending in its first write" \
-    "agents/$agent.md" 'frontmatter carries `verification: pending`'
-done
+if [[ "$(flat agents/explorer.md)" == *'From your first write, the same frontmatter carries `verification: pending`'* ]]; then
+  pass 'the explorer writes verification: pending in its first write'
+else
+  fail 'the explorer writes verification: pending in its first write'
+fi
+if [[ "$(flat agents/intent-tracer.md)" == *"The skeleton's frontmatter carries \`verification: pending\`"* ]]; then
+  pass 'the intent-tracer writes verification: pending in its skeleton'
+else
+  fail 'the intent-tracer writes verification: pending in its skeleton'
+fi
 assert_present 'the artifact gate prints the verification value' \
   'scripts/check-dispatch-artifact.sh' "printf 'verification=%s"
 

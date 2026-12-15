@@ -20,7 +20,7 @@ shell: bash
 ## Pre-computed context
 
 `check`'s tool probes ran at load time. Read these rows instead of re-issuing them; each shows the
-tool's path when present, or `absent` when missing:
+tool's path when present, or `absent` when missing (`python3` can also read `not-python3: <path>`):
 
 - `jq`: !`command -v jq 2>/dev/null || echo absent`
 - `curl`: !`command -v curl 2>/dev/null || echo absent`
@@ -82,6 +82,7 @@ The runtime scripts and their tools:
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`: grep, tr and awk (no jq)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/conflict-scan.sh`: awk **and** sort (no jq)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/restatement-scan.py`: python3
+- `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/lane-runs.sh`: `sha256sum` or `shasum` for `partition` and `digest` (`exit 2` naming both without either), and awk
 
 Most scripts that need `jq` probe for it, but only `conflict-scan.sh` and `instruction-scan.sh` probe
 for `awk` and `sort`; the rest call those with no guard, so read each script's actual calls rather than trusting a single script's prerequisite block to
@@ -199,7 +200,8 @@ This skill never installs system packages:
   ([Python on Windows](https://docs.python.org/3/using/windows.html#python-install-manager)). For
   `not-python3` on Windows, also turn off App Installer's `python3.exe` alias under Settings > Apps >
   Advanced app settings > App execution aliases; on macOS, `/usr/bin/python3` needs
-  `xcode-select --install`, or a Homebrew Python ahead of it on `PATH`. The
+  `xcode-select --install`, or a Homebrew Python ahead of it on `PATH`. Where only a relative `PATH`
+  entry holds it, make that entry absolute. The
   probe needs the name `python3` on `PATH`: where an install provides only `python` or `py`, say that
   the row still fails until `python3` resolves. `check` step 4 names what is blocked and what only
   degrades meanwhile.
