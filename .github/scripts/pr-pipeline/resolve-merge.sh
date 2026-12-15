@@ -57,6 +57,29 @@ classify_dependabot_pr() {
     }' | node "$SCRIPT_DIR/dependabot-policy.mjs"
 }
 
+review_switched_off() {
+  local stage="$1" switch="$2"
+  if [[ "$switch" == "true" || "${ANTHROPIC_PROVIDER_DISABLED:-}" == "true" ]]; then
+    printf 'true\n'
+    return 0
+  fi
+  jq -r --arg stage "$stage" '
+    [.execution.stages[$stage].enabled, .stages[$stage].enabled] | map(select(. != null)) | first == false
+  ' "${AUTOMATION_CONFIG_FILE:-.base/automation.json}" 2>/dev/null || printf 'false\n'
+}
+
+check_reviews_ran() {
+  local repo="$1" run_id="$2" jobs_json code_off security_off
+  jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
+  code_off="$(review_switched_off code-review "${PR_REVIEW_DISABLED:-}")"
+  security_off="$(review_switched_off security-review "${SECURITY_REVIEW_DISABLED:-}")"
+  jq -rs --argjson code_off "$code_off" --argjson security_off "$security_off" '
+    [.[] | .jobs // [] | .[] | select(.conclusion == "success" or .conclusion == "failure") | .name] as $names
+    | def ran($review): any($names[]; startswith("Review Pull Request / " + $review + " / ") and endswith(" / Run Agent"));
+    ($code_off or ran("Review Code")) and ($security_off or ran("Review Security"))
+  ' <<<"$jobs_json"
+}
+
 verify_release_bot_pr() {
   local repo="$1" pr_number="$2" head_sha="$3" pr_json="$4"
   local changed_files commits_pages commits_json files_pages files_json
@@ -238,10 +261,12 @@ if [[ "$event" == "pull_request_target" ]]; then
       fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
       fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
       fp_outcome="missing"
+      reviews_ran="false"
       if [[ -n "$fp_run_id" ]]; then
         fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+        reviews_ran="$(check_reviews_ran "$repo" "$fp_run_id")"
       fi
-      if [[ "$fp_outcome" != "pass" ]]; then
+      if [[ "$fp_outcome" != "pass" || "$reviews_ran" != "true" ]]; then
         skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
       fi
     fi
@@ -324,10 +349,12 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
     fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
     fp_outcome="missing"
+    reviews_ran="false"
     if [[ -n "$fp_run_id" ]]; then
       fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+      reviews_ran="$(check_reviews_ran "$repo" "$fp_run_id")"
     fi
-    if [[ "$fp_outcome" != "pass" ]]; then
+    if [[ "$fp_outcome" != "pass" || "$reviews_ran" != "true" ]]; then
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
   fi
@@ -374,6 +401,14 @@ if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dep
   fi
 else
   pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+  if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
+    tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
+    tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
+    reviews_ran="$(check_reviews_ran "$repo" "$wr_run_id")"
+    if [[ "$tier" != "auto" && "$reviews_ran" != "true" ]]; then
+      pipeline_outcome="hold"
+    fi
+  fi
 fi
 
 verify_hold="true"
