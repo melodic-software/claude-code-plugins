@@ -420,7 +420,7 @@ PRC_RUN_FAILED_ATT1="$(jq '.workflow_runs[0]' "$PRC_RUNS_FAILED_ATT1" | write_js
 PRC_JOBS_ONLY_CI="$(jq '.jobs[0].name = "Test Node" | .jobs[0].conclusion = "success" | .jobs[1].name = "CI Status" | .jobs[1].conclusion = "failure"' \
   "$FIX_DIR/jobs-47405314875.json" | write_json prc-jobs-only-ci.json)"
 PRC_JOBS_OTHER_FAIL="$(jq '.jobs[0].conclusion = "failure"' "$PRC_JOBS_ONLY_CI" | write_json prc-jobs-other-fail.json)"
-PRC_JOBS_UNPARSEABLE="$(write_json prc-jobs-unparseable.json <<<'<html>')"
+PRC_JOBS_UNPARSEABLE="$(printf '%s<html>\n' "$(<"$PRC_JOBS_ONLY_CI")" | write_json prc-jobs-unparseable.json)"
 RUNS_IN_PROGRESS="$(jq '.workflow_runs[0].status = "in_progress" | .workflow_runs[0].conclusion = null' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-in-progress.json)"
 
 RERUN_LOG="$TMP_ROOT/reruns.log"

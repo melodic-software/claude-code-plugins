@@ -217,7 +217,7 @@ maybe_rerun_ci_status() {
     | (.jobs // []) as $jobs
     | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
     | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
-  ' <<<"$prc_jobs")"
+  ' <<<"$prc_jobs")" || return 1
   [[ "$only_ci_status" == "true" ]] || return 1
   rerun_rc=0
   gh api -X POST "repos/$target_repo/actions/runs/$target_run_id/rerun-failed-jobs" >/dev/null 2>&1 || rerun_rc=$?
