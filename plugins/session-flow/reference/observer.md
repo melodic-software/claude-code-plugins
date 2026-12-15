@@ -137,7 +137,7 @@ case-insensitively without a trailing period.
 (`<main checkout>/.work/running-retros/`, found by its `session_id:` frontmatter, created with
 `observer: live`) under `## Live check <time> (<trigger>, turn <id>, step <n>)`, after the same
 self-ignore guard the catch-up uses. The section ends with `Status: open`, which is never
-rewritten: Noted, Dispute, Dismiss, Not relevant on a receipt, auto-clear and auto-send each append
+rewritten: Noted, Dispute, Dismiss (on a card or its receipt), Not relevant on a receipt, auto-clear and auto-send each append
 a later line naming the finding (`Confirmed`, `Disputed`, `Dismissed`, `Not relevant`,
 `Resolved by the assistant`, `Auto-sent`), and the
 latest such line is the finding's status. A turn-start delivery of the queue appends `Auto-sent`
@@ -179,7 +179,10 @@ included; its category, `harness`, already names it.
 A finding auto-send has sent or queued shows as a receipt instead:
 `◆ observer · sent · urgent · decision · <finding>` (or `queued`, with the tier word as above), and
 below it only `6` Not relevant (records `not_relevant`, adds the finding to the not-relevant list,
-appends a `Not relevant` line to the ledger entry, takes it out of the queue and clears the receipt) and `8` Details (the Details view, as Why). It
+appends a `Not relevant` line to the ledger entry, takes it out of the queue and clears the receipt), `8` Details (the Details view, as Why) and
+`9` Dismiss (records `dismissed`, appends a `Dismissed` line to the ledger entry, takes it out of the
+queue and clears the receipt, adding nothing to the not-relevant list and asking nothing after, so a
+harness finding such as a context crossing shows again the next time its check reports it). It
 clears after `observer_clear_after_prompts` person prompts, as before. `/observer details` prints the
 shown finding, its rule, evidence and fix; `/observer not-relevant` answers it as the button does.
 Both act on the finding shown when pressed. If a newer finding replaced it before the answer
@@ -245,10 +248,10 @@ sent.`, and the third and later reach the ledger, the band and their `shown` row
 `verification` findings and `now` and `next` findings are never capped.
 
 Besides delivery at the next main turn's start, a finding leaves the queue unsent when the person
-marks it Not relevant (on its receipt or with `/observer not-relevant`) or a check marks it
-`resolved: yes`. Send, Dispute and Dismiss take their finding out the same way, but they are drawn
+marks it Not relevant (on its receipt or with `/observer not-relevant`) or dismisses it, or a check
+marks it `resolved: yes`. Send and Dispute take their finding out the same way, but they are drawn
 only on a card that is not a receipt, and a queued card always shows as one; on a card held to the
-turn's end or held for a follow-up they take the finding out of that batch, so it is never
+turn's end or held for a follow-up, Send, Dispute and Dismiss take the finding out of that batch, so it is never
 delivered. The whole queue is dropped, with one `queue_dropped` row naming the reason, by
 `/observer off` or Turn off checks (`off`), by a main turn that starts paused or with auto-send off
 (`paused`), by `/clear`, a resume or a new session id (`session-change`), and by any other session

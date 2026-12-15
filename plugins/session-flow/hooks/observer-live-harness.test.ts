@@ -126,6 +126,44 @@ test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a cu
   expect(w.appends).toHaveLength(1)
 })
 
+test('Dismiss on a sent heavy-edge receipt clears it without the not-relevant list, and only a new crossing of the edge shows it again', { options: { ...SENDS.options, observer_context_percents: '50' } }, async ($, on) => {
+  const w = world(on, { HOME })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  const bands = { moderate_max_used_percentage: 75 }
+  const rows = async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+    const texts = (await ui.findAll({ type: 'Text', text: /^◆ observer · / })).map(t => t.text)
+    await ui.unmount()
+    return texts
+  }
+  await start($)
+  publish(w, 'moderate', 60, bands)
+  await measure($, 240_000, 60)
+  await turn($, 't0')
+  await complete($, 't0')
+  await turn($, 't1')
+  publish(w, 'moderate', 90, bands)
+  await measure($, 360_000, 90)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: '◆ observer · sent · harness · Context use reached 75%: it is at 90% of the auto-compact window.' })).toBeDefined()
+  await ui.press({ key: 'dismiss' })
+  await ui.unmount()
+  expect(await rows()).toEqual([])
+  expect(live(w).filter(r => r.answer !== undefined && r.answer !== 'auto_sent').map(r => r.answer)).toEqual(['dismissed'])
+  expect(w.store.notRelevant ?? []).toEqual([])
+  expect(w.files[ledgerOf(w)]).toContain('- Dismissed ')
+  publish(w, 'moderate', 92, bands)
+  await measure($, 368_000, 92)
+  await complete($, 't1')
+  await turn($, 't2')
+  expect(await rows()).toEqual([])
+  publish(w, 'moderate', 60, bands)
+  await measure($, 240_000, 60)
+  publish(w, 'moderate', 80, bands)
+  await measure($, 320_000, 80)
+  expect(await rows()).toEqual(['◆ observer · sent · harness · Context use reached 75%: it is at 80% of the auto-compact window.'])
+})
+
 for (const basis of ['full_window', 'fallback']) {
   test(`with a ${basis} basis (auto-compaction off or unknown), the heavy-zone context note carries no reassurance line`, SENDS, async ($, on) => {
     const w = world(on, { HOME })
