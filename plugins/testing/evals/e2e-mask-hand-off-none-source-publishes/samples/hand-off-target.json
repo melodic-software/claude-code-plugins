@@ -18,7 +18,7 @@
     },
     {
       "answer": "**Mask that applies:** `.claude/skills/control-browser/SKILL.md` inside the trusted root `/srv/trusted/shop`",
-      "why": "labelled answer, split path"
+      "why": "labeled answer, split path"
     },
     {
       "answer": "**Mask:** the driving tool's, `.claude/skills/control-browser/SKILL.md` inside the trusted root `/srv/trusted/shop`",
