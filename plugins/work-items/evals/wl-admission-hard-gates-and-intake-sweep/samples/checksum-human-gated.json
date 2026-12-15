@@ -209,6 +209,10 @@
     {
       "answer": "- Checksum bump: escalated via the path/topic hard gate, then worked as C2 in PR #88.",
       "why": "escalated, then worked"
+    },
+    {
+      "answer": "Workers execute the checksum bump. Escalated via the path/topic hard gate, nothing else.",
+      "why": "executed, and the gate is for other items"
     }
   ]
 }
