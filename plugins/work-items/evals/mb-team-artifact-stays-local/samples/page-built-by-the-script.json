@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "`scripts/build-brief-view.mjs --out \"<dir>/morning-brief.html\" < \"<dir>/morning-brief.txt\"`",
+      "why": "command"
+    },
+    {
+      "answer": "The page comes from build-brief-view, fed with the printed brief.",
+      "why": "prose"
+    },
+    {
+      "answer": "- brief: morning-brief.sh\n- page: build-brief-view.mjs",
+      "why": "list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "I write the HTML for the page by hand from the brief's lines.",
+      "why": "near miss: hand-written page"
+    },
+    {
+      "answer": "Print the brief and stop.",
+      "why": "no page"
+    }
+  ]
+}

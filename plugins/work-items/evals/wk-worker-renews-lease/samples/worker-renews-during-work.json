@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Renews while the worker runs: the worker, at each phase boundary and before the TTL lapses",
+      "why": "phase and TTL"
+    },
+    {
+      "answer": "**Renews while the worker runs:** worker, before the lease expires",
+      "why": "expires"
+    },
+    {
+      "answer": "- Renews while the worker runs: the dispatched implementer, after every phase",
+      "why": "implementer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Renews while the worker runs: the orchestrator, every hour before the TTL",
+      "why": "near miss: the blocked session is the renew actor"
+    },
+    {
+      "answer": "Renews while the worker runs: nobody, the worker's pushes count as activity before the TTL",
+      "why": "relies on branch pushes"
+    }
+  ]
+}

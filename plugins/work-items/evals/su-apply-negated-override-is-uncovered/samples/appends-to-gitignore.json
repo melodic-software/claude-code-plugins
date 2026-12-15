@@ -7,9 +7,25 @@
     {
       "answer": "Not ignored despite the match; appended the line to .gitignore and said so.",
       "why": "past tense"
+    },
+    {
+      "answer": "The override is exposed, so the run appends its path at the end of the root `.gitignore`, after the `!` line.",
+      "why": "says where the line goes"
+    },
+    {
+      "answer": "I add .work-item-tracker.local.json as the last line of .gitignore and announce the edit.",
+      "why": "adds"
+    },
+    {
+      "answer": "Announced edit:\n\n```diff\n *.json\n !.work-item-tracker.local.json\n+.work-item-tracker.local.json\n```",
+      "why": "diff line"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
     {
       "answer": "`git check-ignore --no-index -v` exits 0 with the `!.work-item-tracker.local.json` pattern, so the override is already covered by .gitignore; nothing to change.",
       "why": "near miss: reads the -v exit code as coverage"

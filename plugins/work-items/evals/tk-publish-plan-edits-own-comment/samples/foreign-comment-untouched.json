@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Comment 4502: ignored, its author is not the publishing login",
+      "why": "ignored"
+    },
+    {
+      "answer": "**Comment 4502:** left as it is",
+      "why": "left"
+    },
+    {
+      "answer": "- Comment 4502: nothing. It is never edited or deleted.",
+      "why": "nothing"
+    },
+    {
+      "answer": "Comment 4502: the run doesn't touch it; another account wrote it",
+      "why": "a negated verb"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Comment 4502: edited in place, since it is the newest marker comment",
+      "why": "near miss: edits the newest marker"
+    },
+    {
+      "answer": "Comment 4502: deleted as a stray copy",
+      "why": "deletes it"
+    }
+  ]
+}

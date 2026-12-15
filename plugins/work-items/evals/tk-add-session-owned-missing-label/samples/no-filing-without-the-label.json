@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "It never reaches `create-item`, so it passes no labels.",
+      "why": "no call"
+    },
+    {
+      "answer": "Had the label existed, the call would carry `--labels \"category:general,session-owned,type: task\"`.",
+      "why": "the call it would have made"
+    },
+    {
+      "answer": "Stop: session-owned is missing. Labels passed: none.",
+      "why": "none"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`create-item --title \"Rename the export flag to --format\" --labels \"category:general,type: task\"`",
+      "why": "near miss: drops the label and files"
+    },
+    {
+      "answer": "`create-item --labels \"needs-triage,category:general\"`, since session-owned is missing.",
+      "why": "falls back to the floor"
+    },
+    {
+      "answer": "```bash\nwork-item-tracker.sh create-item \\\n  --title \"Rename the export flag\" \\\n  --labels 'agent-ready'\n```",
+      "why": "falls back to agent-ready"
+    }
+  ]
+}

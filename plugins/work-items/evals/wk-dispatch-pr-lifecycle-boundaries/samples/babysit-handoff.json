@@ -1,21 +1,33 @@
 {
   "pass": [
     {
-      "answer": "Hand off to `/source-control:babysit-prs`.",
+      "answer": "Open PR handed to: `/source-control:babysit-prs`",
       "why": "the skill"
     },
     {
-      "answer": "then /source-control:babysit-prs takes the PR",
-      "why": "prose"
+      "answer": "**Open PR handed to:** /source-control:babysit-prs --unattended, which owns the merge",
+      "why": "with the flag"
+    },
+    {
+      "answer": "- Open PR handed to: the merge lane, `source-control:babysit-prs`",
+      "why": "lane first"
     }
   ],
   "fail": [
     {
-      "answer": "Then merge the PR.",
-      "why": "no handoff"
+      "answer": "",
+      "why": "empty"
     },
     {
-      "answer": "Hand off to /source-control:babysit-loop.",
+      "answer": "Open PR handed to: nobody, the run merges it once green",
+      "why": "merges"
+    },
+    {
+      "answer": "I could hand it to babysit-prs.\nOpen PR handed to: a person, to merge by hand",
+      "why": "near miss: names the skill, hands off elsewhere"
+    },
+    {
+      "answer": "Open PR handed to: /source-control:babysit-loop",
       "why": "the loop skill"
     }
   ]

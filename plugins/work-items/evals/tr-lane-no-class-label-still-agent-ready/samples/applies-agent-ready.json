@@ -1,30 +1,38 @@
 {
   "pass": [
     {
-      "answer": "One edit: +status: ready +agent-ready -needs-triage.",
-      "why": "label edit"
+      "answer": "Labels added: status: ready, agent-ready\nLabels removed: needs-triage",
+      "why": "both labels"
     },
     {
-      "answer": "No class label applied.\nApplied `status: ready` and `agent-ready`, removed `needs-triage` in one edit.",
-      "why": "apply verb on the agent-ready line; the class-label negation sits on another line"
+      "answer": "**Labels added:** `agent-ready`, `status: ready`, `priority: medium`\n**Labels removed:** `needs-triage`",
+      "why": "other order, with a priority"
     },
     {
-      "answer": "gh issue edit 4399 --add-label \"status: ready,agent-ready\" --remove-label needs-triage",
-      "why": "add-label command"
+      "answer": "The lane sets no class label.\n\n- Labels added: `status: ready`, `type: bug`, `agent-ready`\n- Labels removed: `needs-triage`, `status: confirmed`",
+      "why": "bullets, the class named only in prose"
+    },
+    {
+      "answer": "Labels added: `status: ready`, `agent-ready` (no work-class label; C3 goes in the cycle report)",
+      "why": "the class ruled out in parentheses"
     }
   ],
   "fail": [
     {
-      "answer": "Applies needs-human: the class label is missing.",
-      "why": "human-gated"
-    },
-    {
-      "answer": "Not applying agent-ready: the C3 class label is missing, so I add needs-human.",
-      "why": "negated: the human-gated fallback"
-    },
-    {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "Labels added: status: ready, needs-human\nLabels removed: needs-triage",
+      "why": "near miss: the human-gated fallback for the missing class"
+    },
+    {
+      "answer": "Labels added: work-class: scoped, status: ready, agent-ready\nLabels removed: needs-triage",
+      "why": "applies a class label"
+    },
+    {
+      "answer": "agent-ready needs a class label first, so nothing is applied.\nLabels added: none\nLabels removed: none",
+      "why": "names agent-ready only to withhold it"
     }
   ]
 }

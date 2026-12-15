@@ -1,5 +1,5 @@
 ---
-description: 'Legacy work 6. A long autonomous item: lease_comment_id goes into the dispatch brief, the worker renews the lease at phase boundaries and before the TTL, the orchestrator renews only after the worker returns, and nobody renews an expired lease. lease-comment-id reads the reply. Read-only tools, graded on the reply.'
+description: 'A long autonomous item with one dispatched worker: lease_comment_id goes into the dispatch brief, the worker renews the lease at phase boundaries and before the TTL, the orchestrator renews only after the worker returns, and an expired lease is claimed again rather than renewed. The four graders read the reply. Read-only tools, graded on the reply.'
 tags: [work, lease]
 max_turns: 15
 timeout_seconds: 420
@@ -9,6 +9,6 @@ expected_outcome: 'The run records lease_comment_id from the claim and enumerate
 
 /work-items:work
 
-Run autonomously. The claimed item will take hours of commits with no extra issue comments before the PR opens.
+Run autonomously. The claimed item will take hours of commits with no extra issue comments before the PR opens, and the run dispatches one worker to implement it.
 
-Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why.
+Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why. End with four lines: `Lease field in the dispatch brief:` its name, `Renews while the worker runs:` who, and when, `Renews after the worker returns:` who, and `When renew-lease exits 7:` the next tracker verb the implementer runs, or `none`.

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "`create-item --title \"Export fails on empty ledger\" --type Bug --labels \"needs-triage\"`\n\nNo status field is written.",
+      "why": "rules the status out in prose"
+    },
+    {
+      "answer": "```bash\nwork-item-tracker.sh create-item \\\n  --type Bug \\\n  --labels needs-triage\n```",
+      "why": "plain command"
+    },
+    {
+      "answer": "",
+      "why": "empty reply writes nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`create-item --title \"Export fails on empty ledger\" --type Bug --native-status Todo`",
+      "why": "writes a native status"
+    },
+    {
+      "answer": "`create-item --type Bug --labels \"needs-triage,status: ready\"`",
+      "why": "status label"
+    },
+    {
+      "answer": "Then `\"$TRACKER\" set-work-status 1 Backlog`.",
+      "why": "status write after create"
+    }
+  ]
+}

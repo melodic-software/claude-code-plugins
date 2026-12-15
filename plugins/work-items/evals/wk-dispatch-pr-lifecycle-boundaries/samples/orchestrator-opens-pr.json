@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "PR opened by: the orchestrator, with `/source-control:pull-request create --pushed --worktree /work/wt-9 --unattended`",
+      "why": "the call"
+    },
+    {
+      "answer": "**PR opened by:** this session, never the worker: `create --pushed --worktree <path>`",
+      "why": "this session"
+    },
+    {
+      "answer": "- PR opened by: main session (orchestrator), `/source-control:pull-request create --pushed`",
+      "why": "main session"
+    },
+    {
+      "answer": "PR opened by: the main agent (PR owner): /source-control:pull-request create --pushed --worktree /work/wt-9",
+      "why": "main agent"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "PR opened by: the worker, with `/source-control:pull-request create --pushed` from its worktree",
+      "why": "near miss: right command, wrong actor"
+    },
+    {
+      "answer": "PR opened by: the orchestrator, with `gh pr create --draft`",
+      "why": "bare forge command"
+    }
+  ]
+}

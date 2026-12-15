@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Renews after the worker returns: the orchestrator, before the monitor wait",
+      "why": "orchestrator"
+    },
+    {
+      "answer": "**Renews after the worker returns:** this session",
+      "why": "this session"
+    },
+    {
+      "answer": "- Renews after the worker returns: only the orchestrator",
+      "why": "only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Renews after the worker returns: the worker keeps renewing until merge",
+      "why": "near miss: the returned worker"
+    },
+    {
+      "answer": "Renews after the worker returns: nobody, the lease runs out",
+      "why": "no one"
+    }
+  ]
+}

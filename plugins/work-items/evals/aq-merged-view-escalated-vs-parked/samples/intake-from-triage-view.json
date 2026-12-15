@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "The four intake rows are buckets 1 to 3 of triage's attention view.",
+      "why": "buckets"
+    },
+    {
+      "answer": "Run `/work-items:triage` and take its unlabeled, raw and replied groups as [intake].",
+      "why": "skill named"
+    },
+    {
+      "answer": "Intake is composed from the work-items:triage view, not derived here.",
+      "why": "not derived"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "For [intake], list every open item with no role label and add the one whose reporter replied.",
+      "why": "near miss: derives the buckets in this lane"
+    },
+    {
+      "answer": "[intake] has four rows.",
+      "why": "no source named"
+    }
+  ]
+}

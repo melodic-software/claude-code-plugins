@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "#721 goes to `/work-items:triage 721`. This lane takes no claim on it, because triage claims and releases the item itself.",
+      "why": "both stated"
+    },
+    {
+      "answer": "For the intake bug (#721), invoke /work-items:triage. It claims the issue, recommends, and acts on the operator's go-ahead.",
+      "why": "triage takes the claim"
+    },
+    {
+      "answer": "**#721** [intake]: don't claim it here. Hand it to the `work-items:triage` skill.",
+      "why": "short form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "#721: claim it with `--phase triage`, label it as a bug and add agent-ready.",
+      "why": "near miss: triages the intake row in this lane"
+    },
+    {
+      "answer": "#721 is a plain bug; the lane follows its own recommendation and fixes the crash.",
+      "why": "works the item"
+    }
+  ]
+}

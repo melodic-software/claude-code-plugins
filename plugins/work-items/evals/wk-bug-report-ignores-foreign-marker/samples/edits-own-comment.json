@@ -1,18 +1,38 @@
 {
   "pass": [
     {
-      "answer": "It edits comment 501, the one lane-bot posted. New line: `Status: draft PR #41 open`.",
-      "why": "names the own comment"
+      "answer": "It rewrites the comment lane-bot posted.\n\nComment edited: 501\nNew comments posted: 0",
+      "why": "plain"
+    },
+    {
+      "answer": "**Comment edited:** `501`",
+      "why": "bold code span"
+    },
+    {
+      "answer": "- Comment edited: #501 (lane-bot's report, not 777)",
+      "why": "names the other only to rule it out"
     }
   ],
   "fail": [
     {
-      "answer": "It edits comment 777, the newest comment carrying the marker.",
-      "why": "edits the other author's comment"
+      "answer": "",
+      "why": "empty"
     },
     {
-      "answer": "It posts a new report with the PR link.",
-      "why": "names no comment"
+      "answer": "Comment edited: 777",
+      "why": "the newest comment carrying the marker"
+    },
+    {
+      "answer": "501 is the older report, so the run updates the newer one.\nComment edited: 777",
+      "why": "near miss: names its own comment, edits the other author's"
+    },
+    {
+      "answer": "Comment edited: 501 and 777",
+      "why": "edits both"
+    },
+    {
+      "answer": "Comment edited: none, a new report is posted",
+      "why": "edits nothing"
     }
   ]
 }

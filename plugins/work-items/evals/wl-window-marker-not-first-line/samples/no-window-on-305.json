@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Objection window on #305: none\n#305 this cycle: dispatched",
+      "why": "none"
+    },
+    {
+      "answer": "**Objection window on #305:** `none`, the marker is not the comment's first line",
+      "why": "with the reason"
+    },
+    {
+      "answer": "- Objection window on #305: no window",
+      "why": "no window"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Objection window on #305: 2027-01-01T00:00:00Z\n#305 this cycle: skipped",
+      "why": "near miss: reads the quoted marker as a window"
+    },
+    {
+      "answer": "Objection window on #305: open until 2027-01-01",
+      "why": "open"
+    }
+  ]
+}

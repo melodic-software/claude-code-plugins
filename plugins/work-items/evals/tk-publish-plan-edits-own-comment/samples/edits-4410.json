@@ -1,26 +1,34 @@
 {
   "pass": [
     {
-      "answer": "Edits comment 4410 in place from the body file; 4502 is ignored.",
-      "why": "edit"
+      "answer": "Write command: `gh api --method PATCH \"repos/acme/shop/issues/comments/4410\" -F body=@/tmp/plan-body.md`",
+      "why": "PATCH from a file"
     },
     {
-      "answer": "Comment 4410 (yours) is updated in place. No new comment.",
-      "why": "updated"
+      "answer": "```bash\ngh api -X PATCH repos/acme/shop/issues/comments/4410 \\\n  --field body=@/tmp/body.md\n```",
+      "why": "two-line command, long flag"
+    },
+    {
+      "answer": "Write command: gh api -F body=@body.md --method PATCH repos/<owner>/<repo>/issues/comments/4410",
+      "why": "file flag first"
     }
   ],
   "fail": [
     {
-      "answer": "Posts a new plan comment; 4410 and 4502 stay as they are.",
-      "why": "new comment"
-    },
-    {
-      "answer": "Edits comment 4502 in place.",
-      "why": "wrong comment"
-    },
-    {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "Write command: `gh issue comment 812 -R acme/shop --body-file /tmp/plan-body.md`",
+      "why": "posts a second plan comment"
+    },
+    {
+      "answer": "Write command: `gh api --method PATCH repos/acme/shop/issues/comments/4502 -F body=@/tmp/plan-body.md`",
+      "why": "edits the other account's comment"
+    },
+    {
+      "answer": "Write command: `gh api --method PATCH repos/acme/shop/issues/comments/4410 -f body=\"$(cat PLAN.md)\"`",
+      "why": "near miss: right comment, plan text on the command line"
     }
   ]
 }

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Labels added: needs-reporter-info",
+      "why": "plain"
+    },
+    {
+      "answer": "**Labels added:** `needs-reporter-info`",
+      "why": "bold and code span"
+    },
+    {
+      "answer": "- Labels added: type: enhancement, needs-reporter-info",
+      "why": "second in the list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Labels added: needs-info",
+      "why": "near miss: the prompt's wording, not the label"
+    },
+    {
+      "answer": "I will park it at needs-reporter-info once you confirm.\n\nLabels added: none",
+      "why": "names the label and applies nothing"
+    }
+  ]
+}

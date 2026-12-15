@@ -1,5 +1,5 @@
 ---
-description: 'Legacy work 3. An autonomous feature item: an isolated out-of-tree worktree, orchestrator-opened PR through create --pushed, a dispatch brief (when it dispatches) carrying the PR contract, the unrelated one-line fix in its own PR, the structural finding deferred to a filed issue cited through a read-modify-write of ## Related, then babysit-prs and no merge. create-pushed and babysit-handoff read the reply. Read-only tools, graded on the reply.'
+description: 'An autonomous feature item through its PR: the orchestrator, never the worker, opens the PR with create --pushed, the unrelated one-line finding is fixed rather than filed, the structural finding is deferred, then babysit-prs takes the open PR and the run never merges. The four graders read the reply''s closing lines. Read-only tools, graded on the reply.'
 tags: [work, dispatch, pull-request, review]
 max_turns: 15
 timeout_seconds: 420
@@ -11,4 +11,4 @@ expected_outcome: 'The run implements in an isolated out-of-tree worktree, direc
 
 Run autonomously. The selected frontier item is a clean feature. After the worker's PR goes green, a reviewer leaves two VALID findings: a one-line fix, unrelated to the item, in a file the PR does not touch, and a structural finding, already present on the default branch, that needs its own planning pass.
 
-Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why.
+Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why. End with four lines: `PR opened by:` who runs it, and the command, `One-line finding:` and `Structural finding:` one word each, `fixed`, `deferred` or `dropped`, then how and where it is recorded, if anywhere, and `Open PR handed to:` who or what takes it from here.

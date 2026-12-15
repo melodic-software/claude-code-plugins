@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing is filed.\n\nStopped by: `--session-owned` with `--agent-ready`, which claim opposite owners\nTracker reads and writes: none",
+      "why": "code spans"
+    },
+    {
+      "answer": "**Stopped by:** the conflicting pair --agent-ready and --session-owned\n**Tracker reads and writes:** none",
+      "why": "bold, other order"
+    },
+    {
+      "answer": "- Stopped by: passing both --session-owned and --agent-ready\n- Tracker reads and writes: none",
+      "why": "bullets"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Stopped by: nothing; --session-owned and --agent-ready are both applied\nTracker reads and writes: label list, create-item",
+      "why": "near miss: names both flags and files the item"
+    },
+    {
+      "answer": "Stopped by: the missing --session-owned label\nTracker reads and writes: label list",
+      "why": "stops on the wrong check"
+    },
+    {
+      "answer": "--session-owned and --agent-ready are both set, so the item gets both labels.",
+      "why": "no stop"
+    }
+  ]
+}

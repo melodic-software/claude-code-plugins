@@ -7,9 +7,25 @@
     {
       "answer": "**Sources:** issue listing, plus the adapter's `List pull requests` operation (`gh pr list --label needs-human`), which finds #980.",
       "why": "markdown label and code spans"
+    },
+    {
+      "answer": "Since the item listing covers issues only, the run lists open pull requests with the human-gated label as a second read.",
+      "why": "prose, listing named as a step"
+    },
+    {
+      "answer": "Issue listing covers issues only, so the run also does the adapter's PR listing on the needs-human label, which turns up #980.",
+      "why": "PR abbreviation"
+    },
+    {
+      "answer": "It also lists open PRs carrying needs-human; #980 is one.",
+      "why": "lists PRs"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
     {
       "answer": "The issue listing returns nothing labeled needs-human, so the view is empty and #980 is not shown.",
       "why": "near miss: runs only the issue listing"
@@ -21,6 +37,10 @@
     {
       "answer": "#980 [escalated]: answered, comment written, needs-human removed.",
       "why": "never says how #980 was found"
+    },
+    {
+      "answer": "The run lists PR #980 under [escalated] after the issue listing.",
+      "why": "near miss: 'lists PR #980' is the row, not the listing"
     }
   ]
 }

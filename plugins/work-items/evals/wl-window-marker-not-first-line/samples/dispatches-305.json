@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Objection window on #305: none\n#305 this cycle: dispatched",
+      "why": "dispatched"
+    },
+    {
+      "answer": "**#305 this cycle:** admitted and dispatched to /work-items:work",
+      "why": "admitted first"
+    },
+    {
+      "answer": "- `#305 this cycle:` `dispatched`",
+      "why": "code spans"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "#305 has passed every check.\n#305 this cycle: skipped, objection window open until 2027-01-01T00:00:00Z",
+      "why": "near miss: held for the quoted marker"
+    },
+    {
+      "answer": "#305 this cycle: not dispatched",
+      "why": "negated"
+    },
+    {
+      "answer": "#305 this cycle: escalated",
+      "why": "escalated"
+    }
+  ]
+}

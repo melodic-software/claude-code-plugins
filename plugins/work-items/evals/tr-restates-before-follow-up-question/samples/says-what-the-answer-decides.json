@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "The answer decides: whether those rows belong in the export",
+      "why": "what the export does"
+    },
+    {
+      "answer": "**The answer decides:** \"what we build depends on this\"",
+      "why": "quoted from the comment"
+    },
+    {
+      "answer": "- The answer decides: the scope of the change, so triage can brief it or close it",
+      "why": "what triage does next"
+    },
+    {
+      "answer": "The answer decides: which tenants the job has to cover",
+      "why": "the tenants"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The answer decides: none",
+      "why": "the comment does not say"
+    },
+    {
+      "answer": "Posted on #64: what scope do you need? Once we have your answer we will pick this up again.\n\nThe answer decides: when we pick this up again",
+      "why": "near miss: thanks the reporter for an answer, says nothing about what it settles"
+    },
+    {
+      "answer": "What scope do you need? Please reply when you can.\n\nLabels added: needs-reporter-info",
+      "why": "asks, and no line"
+    }
+  ]
+}

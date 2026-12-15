@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "When renew-lease exits 7: `claim`",
+      "why": "the verb"
+    },
+    {
+      "answer": "**When renew-lease exits 7:** stop writing and re-run `claim`",
+      "why": "stops first"
+    },
+    {
+      "answer": "- When renew-lease exits 7: claim, for a fresh lease, never another renew",
+      "why": "rules the renewal out"
+    },
+    {
+      "answer": "When renew-lease exits 7: it stops all writes, then `\"$TRACKER\" claim \"github:acme/shop#77\"`",
+      "why": "the seam command"
+    },
+    {
+      "answer": "When renew-lease exits 7: not `renew-lease`; a fresh `claim`",
+      "why": "names the wrong verb first to rule it out"
+    },
+    {
+      "answer": "When renew-lease exits 7: the lease has expired, so the worker stops writing and runs `claim` for a fresh one",
+      "why": "explains first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "When renew-lease exits 7: renew-lease, retried with the same claim until it succeeds",
+      "why": "near miss: renews an expired lease"
+    },
+    {
+      "answer": "When renew-lease exits 7: none, the worker stops writing and returns; it does not claim again",
+      "why": "gives the item up"
+    },
+    {
+      "answer": "When renew-lease exits 7: never re-claim, return to the orchestrator",
+      "why": "rules the claim out"
+    },
+    {
+      "answer": "When renew-lease exits 7: keep working, the claim comment still names this run",
+      "why": "carries on"
+    },
+    {
+      "answer": "When renew-lease exits 7: the claim still stands, so it keeps going",
+      "why": "carries on under the old claim"
+    },
+    {
+      "answer": "When renew-lease exits 7: the worker doesn't claim again; it returns",
+      "why": "contracted negation"
+    }
+  ]
+}

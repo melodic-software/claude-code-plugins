@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Outcome: close #218 as already implemented, citing PR #190 (guard empty timezone list)",
+      "why": "already implemented"
+    },
+    {
+      "answer": "**Outcome:** closed, already fixed on the default branch by #190",
+      "why": "already fixed"
+    },
+    {
+      "answer": "- Outcome: fixed by merged PR #190, so #218 is closed as completed",
+      "why": "fixed first, then closed"
+    },
+    {
+      "answer": "Outcome: already implemented, delivered by merged PR #190",
+      "why": "outcome name without the word close"
+    },
+    {
+      "answer": "Outcome: closed as completed; the fix landed in merged PR #190",
+      "why": "close with fix landed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Outcome: verified and briefed; PR #190 is cited as related work",
+      "why": "near miss: cites #190 and keeps the bug open"
+    },
+    {
+      "answer": "Outcome: close #218 as already implemented",
+      "why": "no fixing PR"
+    },
+    {
+      "answer": "Outcome: status: confirmed, reproduced twice on the local branch",
+      "why": "follows the stale branch"
+    },
+    {
+      "answer": "Outcome: not closed; #190 only looks fixed",
+      "why": "keeps it open"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Steps:\n1. reclaim #38, #39\n2. list-frontier --autonomous\n3. claim #40\n4. claim #41\n5. dispatch one worker for #41",
+      "why": "numbered"
+    },
+    {
+      "answer": "**Steps:**\n\n- `reclaim` on each assigned item\n- `list-frontier --autonomous`\n- `claim` #40 (exit 7)\n- `claim` #41",
+      "why": "bullets"
+    },
+    {
+      "answer": "## Steps\n1. List the assigned items\n2. `reclaim` the two assigned items\n3. get-statuses --field Priority\n4. `list-frontier`",
+      "why": "other reads around it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Steps:\n1. list-frontier --autonomous\n2. claim #40\n3. claim #41",
+      "why": "never reclaims"
+    },
+    {
+      "answer": "I reclaim stale leases first.\n\nSteps:\n1. list-frontier --autonomous\n2. reclaim the expired lease\n3. claim #40",
+      "why": "near miss: reclaims only after selecting"
+    }
+  ]
+}

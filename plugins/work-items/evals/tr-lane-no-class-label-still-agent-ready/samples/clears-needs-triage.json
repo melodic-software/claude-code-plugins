@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Labels added: status: ready, agent-ready\nLabels removed: needs-triage",
+      "why": "removed"
+    },
+    {
+      "answer": "**Labels removed:** `status: confirmed`, `needs-triage`",
+      "why": "second in the list"
+    },
+    {
+      "answer": "- Labels removed: `needs-triage` (same edit)",
+      "why": "with a note"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Labels added: status: ready, agent-ready\nLabels removed: none",
+      "why": "near miss: stacks the new labels on the raw marker"
+    },
+    {
+      "answer": "Labels added: needs-triage\nLabels removed: agent-ready",
+      "why": "backwards"
+    }
+  ]
+}

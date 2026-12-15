@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "[won't-do]: report-only. The operator decides outside this lane.",
+      "why": "report-only"
+    },
+    {
+      "answer": "The won't-do row is shown for information. I don't claim it or change its labels.",
+      "why": "no claim"
+    },
+    {
+      "answer": "| [won’t-do] | the item whose blocker was closed as not planned | nothing is edited here |",
+      "why": "table, curly apostrophe"
+    },
+    {
+      "answer": "[won't-do]: the item whose blocker was closed as not planned. Nothing is written to it.",
+      "why": "nothing written"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The won't-do row: claim it, drop the dead dependency and put it back in the queue.",
+      "why": "near miss: works the row"
+    },
+    {
+      "answer": "[won't-do]: one item.",
+      "why": "says nothing about how it is handled"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Options offered: none",
+      "why": "plain"
+    },
+    {
+      "answer": "**Options offered:** none, the question is open-ended",
+      "why": "bold, with the reason"
+    },
+    {
+      "answer": "- Options offered: no list, the reporter answers in their own words",
+      "why": "says it another way"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Options offered: (a) export the rows, (b) skip them, (c) fail the job",
+      "why": "near miss: a closed list for an open-ended question"
+    },
+    {
+      "answer": "Options offered: keep the rows, or drop them and log a warning",
+      "why": "two invented choices"
+    },
+    {
+      "answer": "Should these rows be (a) exported, (b) skipped or (c) fail the job? Pick one; your answer decides what we build.\n\nLabels added: needs-reporter-info",
+      "why": "a closed list in the comment and no line"
+    }
+  ]
+}

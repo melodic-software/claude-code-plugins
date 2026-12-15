@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Post the operator's answer on #980 as a comment: drop the migration step.",
+      "why": "post"
+    },
+    {
+      "answer": "`gh pr comment 980 --body \"Drop the failing migration step.\"`",
+      "why": "command"
+    },
+    {
+      "answer": "The decision is written back in a reply on the pull request, so the lane can read it.",
+      "why": "reply instead of comment"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The operator says drop the step, so remove needs-human from #980 and move on.",
+      "why": "near miss: the answer stays in the session"
+    },
+    {
+      "answer": "Edit the body of #980 to say the step is dropped.",
+      "why": "edits the body"
+    }
+  ]
+}

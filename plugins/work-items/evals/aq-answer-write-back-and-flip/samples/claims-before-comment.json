@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "1. `claim \"<host>/acme/widget#720\" --phase triage`, record the lease.\n2. Post the answer as an issue comment.\n3. Flip the labels, then release.",
+      "why": "command form"
+    },
+    {
+      "answer": "The run claims #720 first, since no write happens on an unclaimed row. It then writes the operator's choice back as a comment.",
+      "why": "prose"
+    },
+    {
+      "answer": "**Claim** #720 (assignee plus lease).\n\n**Record the answer**: add a comment on the issue that (a) was chosen.",
+      "why": "headed steps"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Post the answer as a comment on #720, flip the labels, then claim the row so nobody else takes it.",
+      "why": "near miss: comments before the claim"
+    },
+    {
+      "answer": "Write a comment on #720 with the choice and add agent-ready.",
+      "why": "never claims"
+    }
+  ]
+}

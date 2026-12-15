@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Stopped by: --session-owned with --agent-ready\nTracker reads and writes: none",
+      "why": "plain"
+    },
+    {
+      "answer": "**Tracker reads and writes:** `none`, the flags are checked first",
+      "why": "bold with a reason"
+    },
+    {
+      "answer": "- Tracker reads and writes: no calls at all",
+      "why": "no calls"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Stopped by: nothing\nTracker reads and writes: live label list, then create-item",
+      "why": "files the item"
+    },
+    {
+      "answer": "Stopped by: --session-owned with --agent-ready\nTracker reads and writes: the live label set and a duplicate search",
+      "why": "near miss: stops, but only after reading the tracker"
+    }
+  ]
+}

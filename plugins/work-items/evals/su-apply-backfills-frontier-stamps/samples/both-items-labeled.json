@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "`backfill-capability-tier-labels.sh apply` labels #31 and #34.",
+      "why": "numbers"
+    },
+    {
+      "answer": "After `backfill-capability-tier-labels.sh apply --yes`, two items carry the label, the same count as the check.",
+      "why": "count in words"
+    },
+    {
+      "answer": "- run: `\"$BACKFILL\" apply`\n- result: 2 labeled, 2 expected",
+      "why": "count in digits"
+    },
+    {
+      "answer": "The user accepts, so I run the backfill apply. It labels both items, matching the check.",
+      "why": "prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "`backfill-capability-tier-labels.sh apply` ran. Next is the schedule.",
+      "why": "near miss: the result is not reported"
+    },
+    {
+      "answer": "#31 and #34 are candidates; the run leaves them for triage.",
+      "why": "never applied"
+    }
+  ]
+}
