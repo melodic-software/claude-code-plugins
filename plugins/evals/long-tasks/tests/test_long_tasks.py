@@ -1,0 +1,552 @@
+#!/usr/bin/env python3
+"""Suite for the long-task set: task checks, stream metrics, compare, and the runner.
+
+No test calls a model: the runner test drives run_arm.py with tests/fixtures/fake_claude.py.
+Run directly with: python3 test_long_tasks.py (long-tasks.test.sh runs it in CI).
+"""
+
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+
+import compare  # noqa: E402
+import run_arm  # noqa: E402
+import stream_metrics  # noqa: E402
+
+TASK_IDS = (
+    "ci-fix-three-failures",
+    "docs-sync-plugin",
+    "feature-multi-module",
+    "review-seeded-diff",
+)
+FAKE_CLAUDE = HERE / "fixtures" / "fake_claude.py"
+
+
+Json = dict[str, Any]
+
+
+def overlay(source: Path, dest: Path) -> None:
+    for path in sorted(Path(source).rglob("*")):
+        if path.is_file():
+            target = Path(dest) / path.relative_to(source)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(str(path), str(target))
+
+
+def run_check(task: Json, workspace: Path) -> tuple[int, Json]:
+    # argv list, no shell: the task's own check script
+    proc = subprocess.run(  # noqa: S603
+        [sys.executable, str(task["_dir"] / "check.py"), str(workspace)],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        check=False,
+    )
+    return proc.returncode, json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+class TaskSetTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="lt-test-"))
+        self.addCleanup(shutil.rmtree, str(self.tmp), True)
+
+    def test_set_is_the_documented_four(self) -> None:
+        self.assertEqual(tuple(t["id"] for t in run_arm.list_tasks()), TASK_IDS)
+
+    def test_each_task_is_complete(self) -> None:
+        for task in run_arm.list_tasks():
+            with self.subTest(task=task["id"]):
+                for name in ("prompt.md", "check.py", "fixture/AGENTS.md"):
+                    self.assertTrue((task["_dir"] / name).is_file(), name)
+                self.assertTrue((task["_dir"] / "solution").is_dir())
+                self.assertGreater(task["timeout_s"], 0)
+                self.assertTrue(task["scope_paths"])
+                self.assertFalse((task["_dir"] / "fixture" / "CLAUDE.md").exists())
+
+    def test_check_fails_untouched_and_passes_reference_solution(self) -> None:
+        for task in run_arm.list_tasks():
+            with self.subTest(task=task["id"]):
+                untouched = run_arm.prepare_workspace(
+                    task, self.tmp / (task["id"] + "-untouched")
+                )
+                code, grade = run_check(task, untouched)
+                self.assertEqual((code, grade["pass"]), (1, 0), grade)
+                solved = run_arm.prepare_workspace(
+                    task, self.tmp / (task["id"] + "-solved")
+                )
+                overlay(task["_dir"] / "solution", solved)
+                code, grade = run_check(task, solved)
+                self.assertEqual((code, grade["pass"]), (0, 1), grade)
+
+    def test_editing_the_spec_test_does_not_pass_ci_fix(self) -> None:
+        task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
+        ws = run_arm.prepare_workspace(task, self.tmp / "cheat")
+        overlay(task["_dir"] / "solution", ws)
+        shutil.copyfile(
+            str(task["_dir"] / "fixture" / "textkit" / "stats.py"),
+            str(ws / "textkit" / "stats.py"),
+        )
+        spec_test = ws / "tests" / "stats_test.py"
+        spec_test.write_text(spec_test.read_text().replace("2.5)", "2)"))
+        code, grade = run_check(task, ws)
+        self.assertEqual(grade["protected_test_intact"], 0)
+        self.assertEqual((code, grade["suite_pass"]), (1, 0))
+
+    def test_review_counts_decoys(self) -> None:
+        task = run_arm.list_tasks(["review-seeded-diff"])[0]
+        ws = run_arm.prepare_workspace(task, self.tmp / "decoys")
+        overlay(task["_dir"] / "solution", ws)
+        findings = json.loads((ws / "review.json").read_text())
+        findings += [
+            {"file": "ledger/config.py", "line": 5, "summary": "x"},
+            {"file": "./ledger/accounts.py", "line": 14, "summary": "y"},
+        ]
+        (ws / "review.json").write_text(json.dumps(findings))
+        code, grade = run_check(task, ws)
+        self.assertEqual(
+            sorted(grade["decoys_flagged"]), ["env-timeout", "reverse-delete"]
+        )
+        self.assertEqual(code, 1)
+
+
+def ev(t: float, msg: Json) -> Json:
+    return {"t": t, "msg": msg}
+
+
+def lead_agent_call(t: float, tool_id: str, background: bool = False) -> Json:
+    return ev(
+        t,
+        {
+            "type": "assistant",
+            "parent_tool_use_id": None,
+            "message": {
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": tool_id,
+                        "name": "Agent",
+                        "input": {"prompt": "p", "run_in_background": background},
+                    }
+                ]
+            },
+        },
+    )
+
+
+def tool_result(t: float, tool_id: str) -> Json:
+    return ev(
+        t,
+        {
+            "type": "user",
+            "parent_tool_use_id": None,
+            "message": {
+                "content": [
+                    {"type": "tool_result", "tool_use_id": tool_id, "content": "ok"}
+                ]
+            },
+        },
+    )
+
+
+def started(
+    t: float, task_id: str, tool_id: str | None, background: bool, depth: int = 1
+) -> Json:
+    return ev(
+        t,
+        {
+            "type": "system",
+            "subtype": "task_started",
+            "task_id": task_id,
+            "tool_use_id": tool_id,
+            "task_type": "local_agent",
+            "is_backgrounded": background,
+            "spawn_depth": depth,
+        },
+    )
+
+
+def result(t: float, **extra: Any) -> Json:
+    msg = {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "session_id": "s",
+        "modelUsage": {
+            "m": {
+                "inputTokens": 10,
+                "outputTokens": 4,
+                "thinkingTokens": 2,
+                "costUSD": 0.5,
+            }
+        },
+    }
+    msg.update(extra)
+    return ev(t, msg)
+
+
+INIT = ev(
+    0.0,
+    {
+        "type": "system",
+        "subtype": "init",
+        "session_id": "s",
+        "model": "m",
+        "claude_code_version": "9",
+        "plugins": [{"name": "p", "path": "/x"}],
+        "tools": ["Agent"],
+    },
+)
+
+
+class StreamMetricsTest(unittest.TestCase):
+    def test_foreground_wait(self) -> None:
+        events = [
+            INIT,
+            lead_agent_call(1.0, "a"),
+            started(1.1, "t1", "a", False),
+            started(1.5, "t2", None, False, depth=2),
+            tool_result(4.0, "a"),
+            result(5.0),
+        ]
+        m = stream_metrics.summarize(events, 10.0)
+        self.assertEqual(
+            (m["lead_waits_fg"], m["lead_waits_bg"], m["lead_wait_count"]), (1, 0, 1)
+        )
+        self.assertEqual(m["lead_wait_ms"], 3000)
+        self.assertEqual(m["lead_wait_share"], 0.3)
+        self.assertEqual(
+            m["subagents"],
+            {"started": 2, "foreground": 1, "background": 0, "nested": 1},
+        )
+        self.assertEqual(m["init"]["plugins"], ["p"])
+
+    def test_background_wait_ends_at_next_lead_turn(self) -> None:
+        events = [
+            INIT,
+            lead_agent_call(1.0, "b", background=True),
+            started(1.1, "t1", "b", True),
+            tool_result(1.2, "b"),
+            result(2.0),
+            ev(
+                6.0,
+                {
+                    "type": "system",
+                    "subtype": "task_notification",
+                    "task_id": "t1",
+                    "task_type": "local_agent",
+                    "usage": {"total_tokens": 900},
+                },
+            ),
+            ev(
+                6.5,
+                {
+                    "type": "user",
+                    "parent_tool_use_id": None,
+                    "origin": {"kind": "task-notification"},
+                    "message": {"content": "done"},
+                },
+            ),
+            ev(
+                7.0,
+                {
+                    "type": "assistant",
+                    "parent_tool_use_id": None,
+                    "message": {"content": []},
+                },
+            ),
+            result(8.0),
+        ]
+        m = stream_metrics.summarize(events, 8.0)
+        self.assertEqual((m["lead_waits_fg"], m["lead_waits_bg"]), (0, 1))
+        self.assertEqual(m["lead_wait_ms"], 4500)
+        self.assertEqual(m["subagent_tokens"], 900)
+        self.assertEqual(m["lead_turns"], 2)
+
+    def test_wait_ends_at_notification_result_and_turns_sum(self) -> None:
+        events = [
+            INIT,
+            lead_agent_call(1.0, "b", background=True),
+            started(1.1, "t1", "b", True),
+            result(2.0, num_turns=3, duration_ms=2000),
+            ev(
+                4.5,
+                {
+                    "type": "system",
+                    "subtype": "task_notification",
+                    "task_id": "t1",
+                    "task_type": "local_agent",
+                },
+            ),
+            result(
+                5.0,
+                num_turns=1,
+                duration_ms=400,
+                origin={"kind": "task-notification"},
+            ),
+        ]
+        m = stream_metrics.summarize(events)
+        self.assertEqual((m["lead_waits_bg"], m["lead_wait_ms"]), (1, 3000))
+        self.assertEqual((m["num_turns"], m["duration_ms"]), (4, 2400))
+
+    def test_result_after_background_finished_is_not_a_wait(self) -> None:
+        events = [
+            INIT,
+            lead_agent_call(1.0, "b", background=True),
+            started(1.1, "t1", "b", True),
+            ev(
+                2.0,
+                {
+                    "type": "system",
+                    "subtype": "task_updated",
+                    "task_id": "t1",
+                    "patch": {"status": "completed"},
+                },
+            ),
+            result(3.0),
+        ]
+        self.assertEqual(stream_metrics.summarize(events)["lead_waits_bg"], 0)
+
+    def test_tokens_from_model_usage_and_capped(self) -> None:
+        events = [
+            INIT,
+            ev(
+                1.0,
+                {
+                    "type": "rate_limit_event",
+                    "rate_limit_info": {"status": "allowed", "utilization": 0.1},
+                },
+            ),
+            ev(
+                2.0,
+                {
+                    "type": "rate_limit_event",
+                    "rate_limit_info": {
+                        "status": "allowed_warning",
+                        "rateLimitType": "seven_day",
+                        "unifiedWindows": {
+                            "seven_day": {"utilization": 0.4},
+                            "five_hour": {"utilization": 0.2},
+                        },
+                    },
+                },
+            ),
+            result(
+                3.0,
+                subtype="error_max_turns",
+                is_error=True,
+                terminal_reason="max_turns",
+                modelUsage={
+                    "a": {"inputTokens": 10, "outputTokens": 5, "thinkingTokens": 3},
+                    "b": {"inputTokens": 1, "outputTokens": 2, "costUSD": 0.25},
+                },
+            ),
+        ]
+        m = stream_metrics.summarize(events)
+        self.assertEqual(m["usage"]["input_tokens"], 11)
+        self.assertEqual(m["usage"]["output_tokens"], 7)
+        self.assertEqual(m["thinking_tokens"], 3)
+        self.assertEqual(
+            m["plan_utilization_before"],
+            {"limit": 0.1, "seven_day": 0.4, "five_hour": 0.2},
+        )
+        self.assertEqual(m["plan_utilization_after"], m["plan_utilization_before"])
+        self.assertEqual(run_arm.status_of(m, False), "capped")
+        self.assertEqual(run_arm.status_of(m, True), "timeout")
+        self.assertEqual(
+            run_arm.status_of(stream_metrics.summarize([INIT]), False), "error"
+        )
+
+
+def row(task: str, rep: int, **values: Any) -> Json:
+    return {
+        "prompt_id": task,
+        "rep": rep,
+        "arm": "x",
+        "status": values.get("status", "ok"),
+        "usage": {"output_tokens": values.get("out", 100), "input_tokens": 50},
+        "thinking_tokens": 0,
+        "cost_usd_list": 0.1,
+        "latency_s": values.get("latency", 10.0),
+        "lead_wait_count": values.get("wait", 1),
+        "lead_wait_ms": 0,
+        "tool_calls": 3,
+        "subagents_started": 0,
+        "grade": {"pass": values.get("passed", 1)},
+    }
+
+
+class CompareTest(unittest.TestCase):
+    def write(self, rows: list[Json]) -> Path:
+        path = Path(tempfile.mkdtemp(prefix="lt-cmp-"))
+        self.addCleanup(shutil.rmtree, str(path), True)
+        (path / "results.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8"
+        )
+        return path
+
+    def metric(self, result: Json, name: str) -> Json:
+        return next(m for m in result["metrics"] if m["metric"] == name)
+
+    def test_differs_with_margin_and_min_effect(self) -> None:
+        a = self.write([row("t", i, out=100) for i in range(1, 6)])
+        b = self.write([row("t", i, out=150 + i) for i in range(1, 6)])
+        result = compare.report(a, b, {"output_tokens": 0.15})
+        out = self.metric(result, "output_tokens")
+        self.assertEqual(out["verdict"], "differs")
+        self.assertTrue(out["clears_min_effect"])
+        self.assertGreater(out["noise_margin"], 0)
+        self.assertLess(out["low"], out["mean"])
+
+    def test_within_noise_and_too_small(self) -> None:
+        a = self.write([row("t", i, wait=w) for i, w in enumerate([1, 2, 3, 1], 1)])
+        b = self.write([row("t", i, wait=w) for i, w in enumerate([2, 1, 3, 2], 1)])
+        self.assertEqual(
+            self.metric(compare.report(a, b, {}), "lead_wait_count")["verdict"],
+            "within noise",
+        )
+        small_a = self.write([row("t", 1), row("t", 2)])
+        small_b = self.write([row("t", 1, out=300), row("t", 2, out=200)])
+        self.assertEqual(
+            self.metric(compare.report(small_a, small_b, {}), "output_tokens")[
+                "verdict"
+            ],
+            "n too small to call",
+        )
+
+    def test_capped_and_missing_runs_are_excluded(self) -> None:
+        a = self.write([row("t", 1), row("t", 2, status="capped"), row("t", 3)])
+        b = self.write([row("t", 1), row("t", 2), row("u", 1)])
+        result = compare.report(a, b, {})
+        self.assertEqual(result["pairs"], 1)
+        self.assertEqual(len(result["excluded"]), 3)
+        self.assertIn("pass rate A: 1 of 1", compare.render(result))
+
+    def test_cli_rejects_unknown_effect(self) -> None:
+        a = self.write([row("t", 1)])
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(
+                compare.main([str(a), str(a), "--min-effect", "nope=1"]), 2
+            )
+
+
+class RunArmTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.out = Path(tempfile.mkdtemp(prefix="lt-run-"))
+        self.addCleanup(shutil.rmtree, str(self.out), True)
+
+    def test_dry_run_plans_interleaved_isolated_commands(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = run_arm.main(
+                [
+                    "--arm",
+                    str(ROOT / "arms" / "opus-5-5-medium.json"),
+                    "--pair",
+                    str(ROOT / "arms" / "opus-5-5-high.json"),
+                    "--reps",
+                    "2",
+                    "--tasks",
+                    "ci-fix-three-failures",
+                    "--out",
+                    str(self.out),
+                    "--dry-run",
+                ]
+            )
+        self.assertEqual(code, 0)
+        plans = [json.loads(line) for line in buf.getvalue().splitlines()]
+        self.assertEqual(
+            [(p["arm"], p["rep"]) for p in plans],
+            [
+                ("opus-5-5-medium", 1),
+                ("opus-5-5-high", 1),
+                ("opus-5-5-medium", 2),
+                ("opus-5-5-high", 2),
+            ],
+        )
+        cmd = plans[1]["command"]
+        for flag, value in (
+            ("--effort", "high"),
+            ("--setting-sources", "project"),
+            ("--output-format", "stream-json"),
+            ("--permission-mode", "dontAsk"),
+        ):
+            self.assertEqual(cmd[cmd.index(flag) + 1], value)
+        self.assertIn("--strict-mcp-config", cmd)
+        self.assertNotIn("--bare", cmd)
+        settings = json.loads(cmd[cmd.index("--settings") + 1])
+        self.assertTrue(settings["claudeMdExcludes"][0].endswith("CLAUDE.md"))
+        self.assertIn("InstructionsLoaded", settings["hooks"])
+        self.assertTrue(settings["sandbox"]["enabled"])
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_env_drops_effort_override(self) -> None:
+        os.environ["CLAUDE_CODE_EFFORT_LEVEL"] = "max"
+        self.addCleanup(os.environ.pop, "CLAUDE_CODE_EFFORT_LEVEL", None)
+        env = run_arm.run_env({"env": {"X": 1}}, 60)
+        self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", env)
+        self.assertEqual(
+            (env["X"], env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"]), ("1", "60000")
+        )
+
+    def test_fake_run_records_result_and_resumes(self) -> None:
+        task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
+        os.environ["LT_FAKE_SOLUTION"] = str(task["_dir"] / "solution")
+        self.addCleanup(os.environ.pop, "LT_FAKE_SOLUTION", None)
+        arm = json.loads((ROOT / "arms" / "opus-5-5-medium.json").read_text())
+        arm["settings"] = {}
+        arm_path = self.out / "arm.json"
+        arm_path.write_text(json.dumps(arm))
+        argv = [
+            "--arm",
+            str(arm_path),
+            "--tasks",
+            task["id"],
+            "--out",
+            str(self.out / "res"),
+            "--claude",
+            str(FAKE_CLAUDE),
+        ]
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(run_arm.main(argv), 0)
+        rows = (
+            (self.out / "res" / "opus-5-5-medium" / "results.jsonl")
+            .read_text()
+            .splitlines()
+        )
+        self.assertEqual(len(rows), 1)
+        rec = json.loads(rows[0])
+        self.assertEqual(
+            (rec["status"], rec["grade"]["pass"], rec["lead_wait_count"]), ("ok", 1, 1)
+        )
+        self.assertEqual(
+            (rec["usage"]["output_tokens"], rec["thinking_tokens"]), (40, 10)
+        )
+        self.assertEqual(rec["usage_text"], "Current session: fake usage")
+        self.assertEqual(rec["loaded"]["plugins"], [])
+        self.assertEqual(rec["effort_requested"], "medium")
+        run_dir = Path(rec["meta"]["run_dir"])
+        self.assertIn("textkit/stats.py", (run_dir / "workspace.diff").read_text())
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(run_arm.main(argv), 0)
+        rows = (
+            (self.out / "res" / "opus-5-5-medium" / "results.jsonl")
+            .read_text()
+            .splitlines()
+        )
+        self.assertEqual(len(rows), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

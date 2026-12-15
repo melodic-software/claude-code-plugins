@@ -20,6 +20,14 @@
       "combine": "merge"
     },
     {
+      // reader: each long-task prompt.md is the message sent to a live `claude -p` run, and a fixture changelog
+      // fragment opens below front matter, so a title line would change what the agent reads:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/evals/long-tasks/README.md
+      "filter": ["plugins/evals/long-tasks/tasks/**"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    },
+    {
       // reader: an @AGENTS.md shim must be exactly that one line:
       // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/instruction-placement/skills/migrate/SKILL.md#L56
       "filter": [

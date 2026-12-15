@@ -1,0 +1,11 @@
+{
+  "name": "opus-5-5-medium",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "setting_sources": "project",
+  "strict_mcp_config": true,
+  "settings": {"sandbox": {"enabled": true}},
+  "append_system_prompt_file": null,
+  "agents_md_append": null,
+  "env": {}
+}

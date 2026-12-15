@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""InstructionsLoaded hook: append the hook's stdin JSON as one line to argv[1]."""
+
+import json
+import sys
+
+
+def main() -> int:
+    payload = sys.stdin.read()
+    try:
+        record = json.loads(payload)
+    except ValueError:
+        record = {"unparsed": payload[:2000]}
+    keep = (
+        "hook_event_name",
+        "file_path",
+        "memory_type",
+        "load_reason",
+        "parent_file_path",
+    )
+    with open(sys.argv[1], "a", encoding="utf-8") as out:
+        out.write(json.dumps({k: record.get(k) for k in keep}, sort_keys=True) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
