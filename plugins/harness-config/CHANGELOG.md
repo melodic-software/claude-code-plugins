@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.6.1] - 2026-12-15
+
+### Fixed
+
+- Hardening: the `audit` scripts `check-plugin-drift.sh` and `check-hook-coverage.sh` no longer look up a marketplace folder in the settings, or a plugin folder in a marketplace catalog, whose path starts with two slashes or backslashes. They report it as not checked: the drift report skips that marketplace, and the hook inventory lists its plugins as `NOT-CHECKED` and is partial.
+
 ## [7.6.0] - 2026-12-15
 
 ### Added
