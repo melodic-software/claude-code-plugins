@@ -137,8 +137,9 @@ def _adoption_precheck(
         str(_p().json_object(label).get("name") or "").casefold()
         for label in _p().json_array(pr.get("labels"))
     }
+    gated = (opts.human_gated, _p().DEFAULT_HUMAN_GATED_LABEL)
     held = next(
-        (h for h in (*opts.hold_labels, opts.human_gated) if h.casefold() in labels),
+        (h for h in (*opts.hold_labels, *gated) if h.casefold() in labels),
         None,
     )
     return kind, f"hold-label:{held}" if held else None
@@ -158,7 +159,7 @@ def adoption_refusal(
     commit's committer date, `head_committed()`,
     read last, both at least `idle_hours` old, an unreadable one not idle;
     and no hold: one of `hold_labels` (`merge_hold_labels`; None when the
-    tracker binding did not read) or the resolved `human_gated` role label. Fresh activity is excused
+    tracker binding did not read), the resolved `human_gated` role label or that role's default name. Fresh activity is excused
     while `queued_at_head()` (`lane_queued_at_head`) or `toggled_at_head()`
     (`lane_toggled_at_head`), read only then and in that order: the lane's
     own enqueue, with nobody else speaking after its pin, and its whole-review

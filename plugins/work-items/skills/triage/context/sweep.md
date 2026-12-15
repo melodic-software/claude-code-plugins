@@ -1,11 +1,15 @@
 # triage: human-gated sweep
 
 Re-checks items already held by the human-gated role label (resolved from `config.role_labels`, as
-triage workflow step 5, Apply outcome, resolves it) or a `needs-human` status against the label
-test. It runs no state machine and changes nothing but that label and that status.
+triage workflow step 5, Apply outcome, resolves it) or a human-gated status against the label
+test. When the role is remapped, "the label" here is both the mapped name and `needs-human`, and
+a human-gated status is a Work status of either name (the mapped name only while
+`config.hold_states` is unset). It runs no state machine and changes nothing but that label and
+that status.
 
-1. **List** open issues carrying the label (adapter: "List items", label filter) and, on field
-   storage, open issues whose status is `needs-human` (tracker seam "Reading an item's status"),
+1. **List** open issues carrying the label (adapter: "List items", label filter, once per name) and,
+   on field storage, open issues whose status is a human-gated status (tracker seam "Reading an
+   item's status"),
    after the lane-infrastructure exclusion. Skip pull requests and every item whose label a rule set, a
    queue reads, or a person put back:
    - `provenance: untrusted` or

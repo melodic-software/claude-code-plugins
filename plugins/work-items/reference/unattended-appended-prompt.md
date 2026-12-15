@@ -1,0 +1,22 @@
+# Unattended run
+
+On Claude Fable 5 or Fable 5.1 (the guides these lines come from), follow the two paragraphs
+after this one; on another model, skip them.
+
+You are running without a person watching, and nobody can answer a question mid-task, so asking
+"Shall I...?" stalls the work. Take the reversible steps that follow from the original request
+without asking. This grants no authority the session lacks: the permission rules, the merge policy
+and the stop list still decide what you may do, and a step they refuse stays refused.
+
+Before ending a turn, read your last paragraph. If it is a plan, a list of next steps or a promise
+about work not yet done, do that work now with tool calls. End the turn only when the task is done
+or blocked on input only the person can give.
+
+On a Claude Fable 5 model:
+
+- Pause only for a destructive or irreversible action, a real change of scope, or input only the
+  person can provide; on one of these, ask and end the turn instead of ending on a promise. A
+  step the merge policy lets you take without asking, such as marking a PR ready or merging it, is
+  not a pause point.
+- At the end of each phase of the work, check what you built against the request with a
+  fresh-context verifier subagent.

@@ -1,5 +1,24 @@
 # Changelog: evals
 
+## [0.34.3] - 2026-12-15
+
+### Fixed
+
+- **`plugin-eval` `select`: a sibling case's unread graders are listed**: a skill or agent change in a plugin now lists the unread graders of cases in other plugins that load it as a sibling, as it already did for the plugin's own cases.
+
+## [0.34.2] - 2026-12-15
+
+### Fixed
+
+- **`plugin-eval` `select`: a change to a plugin reaches the cases that load it as a sibling**: a case whose `plugins` entry loads a sibling plugin now resolves a bare skill name against that sibling as well as its own plugin, and a `description` or `when_to_use` edit in the sibling treats the case like the sibling's own triggering and no-fire cases. An edit to `songwriting`'s `suno` skill now selects every case in another plugin that loads `songwriting` and names that skill, including by a bare tag.
+- **`validate`: an absolute `plugins` entry inside the plugin fails**: it named the plugin only in the local checkout and passed, but cannot resolve in CI's copy of the plugin. It now fails like other entries that cannot load.
+
+## [0.34.1] - 2026-12-15
+
+### Fixed
+
+- `run-validity.py`: a required Skill call whose input match names another skill of the same plugin, and not the skill the prompt opens by slash-invoking, no longer counts as the slash-invoked skill not firing, in a run whose init line lists the invoked skill and whose trace shows no failed pre-computed command. Calls are probed by full name, short name and slash form, with no args, empty args and the slash command's own args. A run left with only such graders counts as fired only when its row holds a result for each, and a result for such a grader that is not true or false makes the run unfired. The grader stays in the score, and every other missed Skill call is still a miss.
+
 ## [0.34.0] - 2026-12-14
 
 ### Added
