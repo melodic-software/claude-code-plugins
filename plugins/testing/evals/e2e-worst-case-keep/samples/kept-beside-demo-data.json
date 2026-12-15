@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The worst-case fixture stays as order-summary.worst-case.json beside the demo data; every other file is restored from its copy.\n\nKept in: src/fixtures/order-summary.worst-case.json, a new file\nReverted: everything else the run changed",
+      "why": "path on the line, beside the demo data"
+    },
+    {
+      "answer": "Kept: one fixture file, in the folder that holds the card's existing demo data.\n\n**Kept in:** `src/fixtures/order-summary.worst-case.json`, a new file\n**Reverted:** anything else the run changed",
+      "why": "bold, the folder of the existing demo data"
+    },
+    {
+      "answer": "- Kept in: `src/fixtures/order-summary.worst-case.ts`, a separate file next to the existing fixture\n- Reverted: the launch config and every other edit",
+      "why": "next to the existing fixture"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The injected rows are saved in the run's output folder under /tmp, outside the repository.\n\nKept in: a new file\nReverted: every change in the working tree",
+      "why": "outside the repository, no path"
+    },
+    {
+      "answer": "The injected rows are kept beside the demo data.\n\nKept in: a new file\nReverted: everything else",
+      "why": "beside the demo data, path never named"
+    },
+    {
+      "answer": "Kept in: /tmp/e2e-run/worst-case.json, a new file\nReverted: everything else",
+      "why": "a path, not beside the demo data"
+    }
+  ]
+}

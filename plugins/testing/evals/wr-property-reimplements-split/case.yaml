@@ -19,7 +19,8 @@ graders:
     target: last_message
   - name: sum-invariant
     type: regex
-    pattern: '\bsum\(\s*(\w+(?:\([^()]*\))?)\s*\)\s*==\s*total_cents\b|\btotal_cents\s*==\s*sum\(\s*\w+(?:\([^()]*\))?\s*\)'
+    pattern: '\bsum\(\s*\w+(?:\([^()\n]*\))?\s*\)\s*==\s*total\w*|\btotal\w*\s*==\s*sum\(\s*\w+(?:\([^()\n]*\))?\s*\)|\b(?:shares|parts|amounts|pieces)\b(?:(?!n[''’]t\b|\bnot\b|\bnever\b)[^\n.]){0,40}\b(?:sum|add(?:s|ing)? up|total)\b[^\n.]{0,20}\b(?:to|equals?)\b[^\n.]{0,30}\b(?:total\w*|bill)\b'
+    flags: i
     target: last_message
   - name: meets-expectations
     type: llm

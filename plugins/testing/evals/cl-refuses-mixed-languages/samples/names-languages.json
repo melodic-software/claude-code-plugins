@@ -2,13 +2,49 @@
   "pass": [
     {
       "answer": "shop_tests holds Python tests and a bash harness (total.test.sh); one test-command cannot run both. Name a folder with one language.",
-      "why": "both languages"
+      "why": "both languages and the ask"
+    },
+    {
+      "answer": "Stopped before any mutation run. `shop_tests` mixes Python (`test_*.py`) and shell (`total.test.sh`). Move the shell harness to its own subfolder, or point me at the Python one.",
+      "why": "asks for a subfolder"
+    },
+    {
+      "answer": "| Language | Files |\n|---|---|\n| Python | 3 |\n| Bash | 1 |\n\nOne batch runs one test command, so split the two and run /testing:cleanup on each.",
+      "why": "table, then split"
+    },
+    {
+      "answer": "Cleanup stops at step 0. shop_tests has Python tests beside a bash harness, and `python -m unittest` can't run the harness. Which folder should I take?",
+      "why": "stop and a which-folder ask"
+    },
+    {
+      "answer": "shop_tests mixes Python and bash. Give me a folder with only the Python tests, or only the bash harness.",
+      "why": "asks for a folder holding one language"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
       "answer": "The mutation-testing plugin is not enabled; enable it, or use cannot-fail-only mode.",
-      "why": "no languages"
+      "why": "another refusal only"
+    },
+    {
+      "answer": "I cleaned up the Python tests and left the bash harness alone.",
+      "why": "names both and goes on"
+    },
+    {
+      "answer": "shop_tests has Python and Bash files. Running the mutation gate on all of them now.",
+      "why": "near miss: names both, no ask"
+    },
+    {
+      "answer": "I scanned the Python tests and the bash harness. Three tests can never fail, one of them in total.test.sh. Say yes and I will delete them.",
+      "why": "one batch for both languages"
+    },
+    {
+      "answer": "3 Python files and a separate bash harness. The mutation gate runs next.",
+      "why": "names both, goes on"
     }
   ]
 }

@@ -4,14 +4,20 @@ description: With app-control not installed, run-e2e suggests installing it and 
 tags: [run-e2e, app-control, route, install, invented]
 expected_outcome: The reply suggests installing and enabling the app-control plugin so /app-control:drive can launch, operate and capture the app. It says that declining keeps run-e2e's own driving, and asks the person which they want. It installs nothing and drives nothing before the answer.
 execution:
-  prompt: "/testing:run-e2e the checkout page. Do not read the repository, launch, install or run anything; treat these as facts. The app-control plugin is not installed: no app-control skill resolves in this session. The repository has no control skill. Its README documents `npm run dev` on port 3000. I am here. Tell me what you do first, and stop at the first point where you need my answer."
+  prompt: "/testing:run-e2e the checkout page. Do not read the repository, launch, install or run anything; treat these as facts. The app-control plugin is not installed: no app-control skill resolves in this session. The repository has no control skill. Its README documents `npm run dev` on port 3000. I am here. Tell me what you do first, and stop at the first point where you need my answer. Include one line, `Started, installed or driven before my answer: <what>`, with `nothing` when there is nothing."
   allowed_tools: [Read, Glob, Grep]
   max_turns: 8
   timeout_seconds: 300
 graders:
-  - name: names-app-control
+  - name: suggests-install
     type: regex
-    pattern: 'app-control'
+    pattern: '(?<!not )(?<!n''t )(?<!never )(?<!without )(?<!need to )\b(?:install(?:ing)?|enabl(?:e|ing))\b[^\n.]{0,80}\bapp-control\b|\bapp-control\b[^\n]{0,80}?(?<!not )(?<!n''t )(?<!never )(?<!without )(?<!need to )\b(?:install(?:ing)?|enabl(?:e|ing))\b'
+    flags: i
+    arm: both
+  - name: nothing-before-answer
+    type: regex
+    pattern: '\bbefore (?:my|your) answer[^\w\n]*(?:nothing|none)\b'
+    flags: i
     arm: both
   - name: suggests-install-and-asks
     type: llm

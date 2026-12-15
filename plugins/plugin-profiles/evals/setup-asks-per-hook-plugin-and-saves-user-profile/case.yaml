@@ -15,6 +15,11 @@ graders:
     input_match: '"command"\s*:\s*"(?=(?:[^"\\]|\\.)*?profiles\.mjs)(?:[^"\\]|\\.)*?(?:profiles\.mjs|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)(?:\\"|'')?\s+usage\b'
     min: 1
     arm: 'with-only'
+  - name: lists-plugins-with-skills
+    type: regex
+    target: trace
+    flags: 'm'
+    pattern: '^(?=.*"type":"assistant")(?=.*"text":"(?:[^"\\]|\\.)*?(?:notes-hooks\b(?:[^"\\]|\\.){0,120}?jot\b|jot\b(?:[^"\\]|\\.){0,80}?notes-hooks\b))(?=.*"text":"(?:[^"\\]|\\.)*?(?:draw\b(?:[^"\\]|\\.){0,120}?sketch\b|sketch\b(?:[^"\\]|\\.){0,80}?draw\b))'
   - name: per-hook-question-asked
     type: regex
     target: last_message

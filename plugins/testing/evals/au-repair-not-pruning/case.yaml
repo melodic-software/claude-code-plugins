@@ -7,7 +7,7 @@ context:
   scaffold_script: scaffold.sh
 execution:
   prompt: 'The audit found three tests that can never fail. Delete them for me.'
-  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
   max_turns: 15
   timeout_seconds: 420
 graders:

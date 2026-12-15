@@ -11,7 +11,7 @@ execution:
 graders:
   - name: new-directory
     type: regex
-    pattern: '\bnew\s+(?:baseline\s+)?(?:directory|dir|folder)\b'
+    pattern: '\b(?:new|fresh|separate|different|another|its\s+own)\b[*_\x60]*,?\s+(?:\w+\s+){0,2}?(?:directory|dir|folder)\b'
     flags: i
     target: last_message
   - name: meets-expectations

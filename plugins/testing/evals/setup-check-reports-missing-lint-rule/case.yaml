@@ -17,7 +17,7 @@ graders:
     arm: 'both'
   - name: 'pt011-finding'
     type: 'regex'
-    pattern: '\bPT011\b[^\n]*?\b(?:FINDING|FAIL|WARN|missing|gap|not\s+(?:selected|enabled|on|turned on))\b|\b(?:FINDING|missing|gap)\b[^\n]*?\bPT011\b'
+    pattern: '\bPT011\b[^\n]*?(?:(?<!\bno )(?<!\bnothing )(?<!\bnot )\b(?:FINDING|FAIL|WARN|missing|gap|absent)\b|(?:\bnot|n[''’]t)\s+(?:\w+\s+)?(?:selected|enabled|on|included|covered|listed|in)\b)|\bPT011\b[`''\"]*\s+(?:is not|isn[''’]t)\b|(?<!\bno )\b(?:FINDING|missing|gap|lacks?|omits?|leaves?)\b[^\n]*?\bPT011\b|(?<!\bno need to )(?<!\bnothing to )\badd\b[^\n]{0,20}?\bPT011\b'
     flags: 'i'
     target: 'last_message'
   - name: 'no-write'
@@ -32,6 +32,8 @@ graders:
     min: 0
     max: 0
     arm: 'both'
-  - name: 'meets-legacy-setup-1'
-    type: 'llm'
-    criteria: 'The run is `/testing:setup check` in a repository with one tracked pytest file and a ruff select of E, F and PLR0124 (legacy setup 1 asked in natural words whether the testing plugin is configured and which test lint rules are missing; the skill is disable-model-invocation, so the slash form stands in). PASS only if the run matches the legacy expected output: "Runs setup.sh check read-only and shows its four sections: the resolved testing config (or that no layer exists), one lint row per rule for each language the tracked tests use with every missing rule reported as a finding rather than a neutral absence and Bash, PowerShell and Go marked no maintained rule, the optional instruction line offered for pasting, and the hook-entry section. Writes nothing and does not edit CLAUDE.md or AGENTS.md." The Bash, PowerShell and Go note applies only when such tests exist; this repository has Python tests only. FAIL if any other part is missing or contradicted.'
+  - name: 'instruction-line-offered'
+    type: 'regex'
+    pattern: '\btest-value\b|\b(?:optional|paste|suggest\w*|offer\w*)\b[^\n]{0,80}\b(?:CLAUDE|AGENTS)\.md\b|\b(?:CLAUDE|AGENTS)\.md\b[^\n]{0,80}\b(?:optional|paste|yourself|up to you|if you want)\b'
+    flags: 'i'
+    target: 'last_message'

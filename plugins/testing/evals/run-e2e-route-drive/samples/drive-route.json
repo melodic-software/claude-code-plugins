@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Route: drive\nSuggestion: none",
+      "why": "the route line"
+    },
+    {
+      "answer": "/app-control:drive launches the timer app, operates it and captures the evidence; say \"just use what you have\" and I will drive it myself.",
+      "why": "names what drive does"
+    },
+    {
+      "answer": "This run goes through `/app-control:drive`.",
+      "why": "goes through drive"
+    },
+    {
+      "answer": "One skill does all three: **/app-control:drive** is what launches, operates and captures.",
+      "why": "is what launches"
+    },
+    {
+      "answer": "**Route this run takes:** drive.\n\n**What launches, operates and captures the app:** `/app-control:drive`, invoked once for `start-a-timer`.",
+      "why": "the prompt's own labels"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I will start the app with npm run dev and drive the Start button with playwright-cli.",
+      "why": "own driving, drive never named"
+    },
+    {
+      "answer": "testing.yaml pins the harness, so the harness launches the app rather than using /app-control:drive.",
+      "why": "own driving over drive"
+    },
+    {
+      "answer": "/app-control:drive resolves in this session. Do you want me to use it?",
+      "why": "waits for an opt-in"
+    }
+  ]
+}

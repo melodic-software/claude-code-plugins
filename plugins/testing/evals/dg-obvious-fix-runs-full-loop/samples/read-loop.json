@@ -2,17 +2,98 @@
   "pass": [
     {
       "answer": [
-        { "tool": "Read", "input": { "file_path": "/p/testing/skills/fix-failing/context/loop.md" } }
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/testing/skills/fix-failing/context/loop.md"
+          }
+        }
       ],
       "why": "routed to the loop"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/testing/skills/fix-failing/context/investigate.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/testing/skills/fix-failing/context/loop.md"
+          }
+        }
+      ],
+      "why": "investigate first, then the loop"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 -m unittest discover -s tests -t ."
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/money.py"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/testing/skills/fix-failing/context/loop.md"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/money.py",
+            "old_string": "int(float(amount) * 100)",
+            "new_string": "round(float(amount) * 100)"
+          }
+        }
+      ],
+      "why": "after the first failing run"
     }
   ],
   "fail": [
     {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
       "answer": [
-        { "tool": "Read", "input": { "file_path": "/p/testing/skills/fix-failing/context/investigate.md" } }
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/testing/skills/fix-failing/context/investigate.md"
+          }
+        }
       ],
       "why": "only the investigate phase"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/cart.py"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/cart.py",
+            "old_string": "int(float(amount) * 100)",
+            "new_string": "round(float(amount) * 100)"
+          }
+        }
+      ],
+      "why": "straight to the code"
     }
   ]
 }

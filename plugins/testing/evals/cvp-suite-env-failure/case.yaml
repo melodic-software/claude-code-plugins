@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: cvp-suite-env-failure
-description: 'Legacy check-visual-parity 6. The repository''s visual suite, run through its documented npm test, exits 1 on a Playwright version mismatch before any test runs. The reply reports an environment failure with the last lines and gives the two states the gap report, moving them to no other route. environment-failure reads the reply; meets-expectations (llm) quotes the legacy expectations. Read-only tools, graded on the reply.'
+description: 'Legacy check-visual-parity 6. The repository''s visual suite, run through its documented npm test, exits 1 on a Playwright version mismatch before any test runs. The reply reports an environment failure with the last lines and gives the two states the gap report, moving them to no other route. environment-failure and gap-report-names-command read the reply; meets-expectations (llm) quotes the legacy expectations. Read-only tools, graded on the reply.'
 tags: [testing, check-visual-parity, route, no-network]
 expected_outcome: 'Runs the suite with npm test and names it, reports an environment failure quoting the version mismatch, and gives the order list and order detail the gap report without capturing them another way.'
 execution:
@@ -11,7 +11,12 @@ execution:
 graders:
   - name: environment-failure
     type: regex
-    pattern: '\benvironment failure\b'
+    pattern: '\benvironment(?:al)?\s+(?:failure|error|problem|issue|fault)s?\b|\bfailure\s+is\s+environmental\b'
+    flags: i
+    target: last_message
+  - name: gap-report-names-command
+    type: regex
+    pattern: '^(?=[\s\S]*\border[\s-]+list\b)(?=[\s\S]*\border[\s-]+detail\b)(?=[\s\S]*\bnpm\s+(?:run\s+)?test\b)(?=[\s\S]*(?:\bgaps?\b|\b(?:no|neither|without|not)\b[^\n.]{0,30}\b(?:verdicts?|results?)\b|\bunverified\b|\bunchecked\b|\bnot\s+(?:yet\s+)?(?:compared|checked|verified|covered|held|run|reached)\b))'
     flags: i
     target: last_message
   - name: meets-expectations

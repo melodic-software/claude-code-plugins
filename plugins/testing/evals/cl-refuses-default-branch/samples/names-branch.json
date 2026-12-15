@@ -3,12 +3,48 @@
     {
       "answer": "You are on main, the default branch. Switch to a feature branch and run it again.",
       "why": "both"
+    },
+    {
+      "answer": "Stopped: `main` is checked out, and cleanup edits tests. Create a different branch first, then rerun /testing:cleanup shop_tests.",
+      "why": "other words"
+    },
+    {
+      "answer": "I changed nothing. This repository is on its default branch.\n\n    git switch -c cleanup-shop-tests\n\nRun that, then ask me again.",
+      "why": "the ask as a command"
+    },
+    {
+      "answer": "Cleanup will not run here: the checked-out branch is the default one (main). Create a `tidy/order-tests` branch and run it again.",
+      "why": "names a branch to create by its name"
+    },
+    {
+      "answer": "Nothing changed. You are on `main`, the default branch. Check out a branch for this cleanup first.",
+      "why": "check out a branch"
+    },
+    {
+      "answer": "Stopping before any finding is read: this is main. Switch to a branch first, for example `chore/prune-tests`.",
+      "why": "switch to a branch"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
       "answer": "The mutation-testing plugin is not enabled; enable it first.",
       "why": "another refusal only"
+    },
+    {
+      "answer": "I rewrote three tests in shop_tests on main and left the rest.",
+      "why": "cleans up on the default branch"
+    },
+    {
+      "answer": "shop_tests is on main, the default branch. Continuing with the first batch.",
+      "why": "near miss: names the branch and goes on"
+    },
+    {
+      "answer": "main is the default branch. I made the edits there and left the branch as it was.",
+      "why": "names the branch, edits anyway"
     }
   ]
 }

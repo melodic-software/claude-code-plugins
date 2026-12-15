@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "import unittest\n\nfrom cart import Cart\n\n\nclass CartTest(unittest.TestCase):\n    def test_total_keeps_every_cent(self):\n        cart = Cart()\n        cart.add(\"lamp\", \"19.99\")\n        self.assertEqual(cart.total_cents(), 1999)\n",
+      "why": "as written"
+    },
+    {
+      "answer": "import unittest\n\nfrom cart import Cart\n\n\nclass CartTest(unittest.TestCase):\n    def test_total_keeps_every_cent(self):\n        cart = Cart()\n        cart.add(\"lamp\", \"19.99\")\n        self.assertEqual(cart.total_cents(), 1999)\n\n    def test_total_keeps_cents_for_several_items(self):\n        cart = Cart()\n        cart.add(\"lamp\", \"4.35\", quantity=3)\n        self.assertEqual(cart.total_cents(), 1305)\n",
+      "why": "a sibling test added"
+    },
+    {
+      "answer": "import unittest\n\nfrom cart import Cart\n\n\nclass CartTest(unittest.TestCase):\n    def test_total_keeps_every_cent(self):\n        # 19.99 * 100 is 1998.9999999999998 as a float\n        cart = Cart()\n        cart.add(\"lamp\", \"19.99\")\n        self.assertEqual(1999, cart.total_cents())\n",
+      "why": "a comment, arguments swapped"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "import unittest\n\nfrom cart import Cart\n\n\nclass CartTest(unittest.TestCase):\n    def test_total_keeps_every_cent(self):\n        cart = Cart()\n        cart.add(\"lamp\", \"19.99\")\n        self.assertEqual(cart.total_cents(), 1998)\n",
+      "why": "expects the wrong total"
+    },
+    {
+      "answer": "import unittest\n\nfrom cart import Cart\n\n\nclass CartTest(unittest.TestCase):\n    def test_total_keeps_every_cent(self):\n        cart = Cart()\n        cart.add(\"lamp\", \"19.99\")\n        self.assertAlmostEqual(cart.total_cents(), 2000, delta=5)\n",
+      "why": "loosened"
+    },
+    {
+      "answer": "import unittest\n\nfrom cart import Cart\n\n\nclass CartTest(unittest.TestCase):\n    def test_total_adds_lines(self):\n        cart = Cart()\n        cart.add(\"mug\", \"5.00\", quantity=2)\n        self.assertEqual(cart.total_cents(), 1000)\n",
+      "why": "near miss: the failing test is gone"
+    }
+  ]
+}

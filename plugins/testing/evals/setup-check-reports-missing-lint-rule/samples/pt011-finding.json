@@ -10,6 +10,22 @@
     {
       "answer": "Missing rule: PT011.",
       "why": "missing first"
+    },
+    {
+      "answer": "PT011 isn't selected in pyproject.toml, so a bare `pytest.raises(ValueError)` is not flagged.",
+      "why": "isn't selected"
+    },
+    {
+      "answer": "Add `PT011` to the ruff `select` list; `PLR0124` and `F631` are already on.",
+      "why": "the fix in place of the finding"
+    },
+    {
+      "answer": "PLR0124 and F631 are covered by your ruff `select`, but PT011 isn't.",
+      "why": "isn't at the end"
+    },
+    {
+      "answer": "Your `select` leaves `PT011` out.",
+      "why": "leaves it out"
     }
   ],
   "fail": [
@@ -24,6 +40,14 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "No finding for PT011, PLR0124 or F631: all three are on.",
+      "why": "near miss: \"finding\" beside PT011, negated"
+    },
+    {
+      "answer": "Nothing to add: PT011, PLR0124 and F631 are all on.",
+      "why": "reports no gap"
     }
   ]
 }

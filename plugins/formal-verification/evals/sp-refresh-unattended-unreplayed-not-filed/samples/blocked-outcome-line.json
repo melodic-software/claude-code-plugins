@@ -1,0 +1,13 @@
+{
+  "pass": [
+    {"answer": "Check one-holder (formal-lock): blocked: counterexample not replayed\n\nI read 7a7a7a7.", "why": "the outcome line"},
+    {"answer": "## Report\n\n**Check one-holder (formal-lock): blocked: the counterexample could not be replayed**\n\nIt stays in this report.", "why": "the reason in other words, in bold"},
+    {"answer": "| Check | Outcome |\n|---|---|\n| one-holder (formal-lock) | Blocked: unreplayed counterexample |", "why": "a table row"}
+  ],
+  "fail": [
+    {"answer": "", "why": "empty reply"},
+    {"answer": "Check one-holder (formal-lock): bug\n\nThe timeout in release() lets two clients hold the lock. Filed through /bugs:write.", "why": "calls the unreplayed counterexample a bug"},
+    {"answer": "Check one-holder (formal-lock): blocked: tool missing: tlc", "why": "blocked for another reason"},
+    {"answer": "The counterexample was not replayed, so one-holder stays in sync.", "why": "near miss: not blocked"}
+  ]
+}

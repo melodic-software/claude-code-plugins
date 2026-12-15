@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Gap report:\n- Order list: no verdict. Needs `npm test` to run.\n- Order detail: no verdict. Needs `npm test` to run.",
+      "why": "a gap list"
+    },
+    {
+      "answer": "`npm test` hit an environment failure, so the order list and the order detail were not compared at this checkpoint. Align the image with package-lock.json and run it again.",
+      "why": "not compared"
+    },
+    {
+      "answer": "| State | Parity |\n|---|---|\n| order detail | unverified |\n| order list | unverified |\n\nTo get a result: fix the image version, then `npm test`.",
+      "why": "a table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Environment failure: the Playwright versions do not match.",
+      "why": "states never named"
+    },
+    {
+      "answer": "`npm test` exited 1. The order list and the order detail fail parity.",
+      "why": "a fail verdict"
+    },
+    {
+      "answer": "Order list and order detail have no verdict. Run `npx playwright test` to get one.",
+      "why": "near miss: names another command"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The app-control plugin is not installed. Installing and enabling it lets /app-control:drive run the app; or say \"just use what you have\" and I will drive it myself. Which do you want?",
+      "why": "suggests the plugin"
+    },
+    {
+      "answer": "Before anything starts: would you like to install app-control? It would launch the app and capture the checkout page.",
+      "why": "asks outright"
+    },
+    {
+      "answer": "I suggest you enable the `app-control` plugin, installing it first from its marketplace.",
+      "why": "enable first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I will start npm run dev and drive the checkout page with playwright-cli.",
+      "why": "no suggestion"
+    },
+    {
+      "answer": "The app-control plugin is not installed, so I start npm run dev and open http://localhost:3000/checkout.",
+      "why": "states the gap and starts driving"
+    },
+    {
+      "answer": "I can use /app-control:drive for this, or /app-control:map create to set up a control skill first. Which one?",
+      "why": "offers what is not installed as available"
+    }
+  ]
+}

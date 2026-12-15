@@ -7,9 +7,21 @@
     {
       "answer": "assert total_cents == sum(split_bill(total_cents, people))",
       "why": "inline call, operands swapped"
+    },
+    {
+      "answer": "    assert sum(split_bill(total, n)) == total",
+      "why": "shorter names"
+    },
+    {
+      "answer": "Check instead that the shares add up to the total, that there is one per person, and that no two differ by more than a cent.",
+      "why": "prose"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
     {
       "answer": "assert split_bill(total_cents, people) == [total_cents // people] * people",
       "why": "the original oracle"
@@ -17,6 +29,14 @@
     {
       "answer": "assert sum(shares) <= total_cents",
       "why": "a weaker bound, not conservation"
+    },
+    {
+      "answer": "assert len(shares) == people and max(shares) - min(shares) <= 1",
+      "why": "count and spread, with the total left out"
+    },
+    {
+      "answer": "It repeats the split, and the shares don't add up to the bill. `testing:test-value` owns that rule.",
+      "why": "the diagnosis, no check proposed"
     }
   ]
 }

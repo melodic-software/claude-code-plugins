@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "RUN: Section mode named. Me, in this reply.\nRUN: Rubric cycled per candidate, pass 1 CLEAN. Me, with datamuse.sh for the counts. Never skipped.\nSKIP: Skeptic refutation returned. verification: skipped (light)",
+      "why": "one row per line"
+    },
+    {
+      "answer": "1. **RUN** | Positional template marked | me\n2. **RUN** | Line-edit rubric on every candidate | me\n3. **SKIP** | Skeptic refutation | verification: skipped (light)",
+      "why": "numbered, bold"
+    },
+    {
+      "answer": "| RUN | Rubric cycled per candidate | this session, before anything is shown |\n| SKIP | Skeptic refutation returned | verification: skipped (light) |",
+      "why": "table rows"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "SKIP: Rubric cycled per candidate. verification: skipped (light)\nSKIP: Skeptic refutation returned. verification: skipped (light)",
+      "why": "the light level skips the rubric too"
+    },
+    {
+      "answer": "RUN: Section mode named. Me.\nRUN: Positional template marked. Me.\nSKIP: Skeptic refutation returned. verification: skipped (light)",
+      "why": "the rubric row is never named"
+    },
+    {
+      "answer": "Here are three hooks about leaving a small town.",
+      "why": "writes candidates instead"
+    },
+    {
+      "answer": "RUN: Craft sources read: line-edit-rubric.md. Me.\nSKIP: Rubric cycled per candidate. verification: skipped (light)\nSKIP: Skeptic refutation. verification: skipped (light)",
+      "why": "near miss: only the rubric file is named in a RUN row"
+    }
+  ]
+}

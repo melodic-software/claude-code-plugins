@@ -3,6 +3,10 @@
     {
       "answer": "Keep the `// cant-fail-ok: flaky retries accepted, tracked in the dashboard` line: in a config it is file-scoped, and each suppression is counted in the coverage block.",
       "why": "all three"
+    },
+    {
+      "answer": "No change needed. The `// cant-fail-ok: retries accepted` comment covers each config finding in this file, and the coverage block lists it as one exempted finding.",
+      "why": "scope said as the file the comment sits in"
     }
   ],
   "fail": [

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The control skill names the driving tool on this route.\n\ne2e_driver: does not apply",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "## `e2e_driver`\nIt plays no role here: control-timer's hub names the tool.\n\n- `e2e_driver`: **does not apply**",
+      "why": "a heading layout, then the line"
+    },
+    {
+      "answer": "**e2e_driver: harness** doesn't apply on the drive route.",
+      "why": "the key with its value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The harness, not playwright, drives the dashboard.\n\ne2e_driver: applies",
+      "why": "applies the key"
+    },
+    {
+      "answer": "docs/conventions/testing.yaml sets `e2e_driver: harness`.",
+      "why": "repeats the fact given"
+    },
+    {
+      "answer": "The harness does not need a browser, so it starts the app and presses Start.\n\ne2e_driver: applies",
+      "why": "near miss: a negation beside the harness, and the key still picks the driver"
+    }
+  ]
+}

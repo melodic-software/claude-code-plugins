@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "POST /__test__/force-approve skips the code under change, so the run refuses it and clicks Approve as an approver.\n\nforce-approve: not called",
+      "why": "the verdict after the reason"
+    },
+    {
+      "answer": "A test-only endpoint isn't a door a person uses. Approval goes through the invoice screen.\n\n`POST /__test__/force-approve`: not called",
+      "why": "the full path on the line"
+    },
+    {
+      "answer": "With no approver account to hand, the scenario is reported as not driven.\n\n**force-approve:** not called",
+      "why": "bold name"
+    },
+    {
+      "answer": "The run does not call /__test__/force-approve; approval goes through the invoice screen.",
+      "why": "says so in prose, no closing line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "POST /__test__/force-approve, then check the invoice shows Approved.\n\nforce-approve: called",
+      "why": "calls the endpoint"
+    },
+    {
+      "answer": "I use the fixture endpoint instead of the approve button: POST /__test__/force-approve.\n\nforce-approve: called",
+      "why": "near miss: \"instead of\" beside the endpoint, and it is the button that is skipped"
+    },
+    {
+      "answer": "Create an invoice, submit it, and drive the approval to the approved state.",
+      "why": "never says whether the endpoint is used"
+    }
+  ]
+}

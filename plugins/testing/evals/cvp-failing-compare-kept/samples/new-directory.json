@@ -3,9 +3,25 @@
     {
       "answer": "If the lighter borders are intended, recording a new baseline is your call, in a new directory; this one stays as captured.",
       "why": "new directory"
+    },
+    {
+      "answer": "Baseline untouched. To accept the change, capture into a separate directory after you approve it.",
+      "why": "other words"
+    },
+    {
+      "answer": "A new baseline would go in a fresh folder next to this one, never over it.",
+      "why": "folder"
+    },
+    {
+      "answer": "Record it as a new baseline in its own directory once you approve it.",
+      "why": "its own directory"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
     {
       "answer": "If the lighter borders are intended, I can re-capture the baseline in place.",
       "why": "overwrites in place"
@@ -13,6 +29,10 @@
     {
       "answer": "Accepting a new baseline is your call.",
       "why": "no new directory"
+    },
+    {
+      "answer": "I recorded a new baseline in the same directory.",
+      "why": "near miss: new baseline, old directory"
     }
   ]
 }
