@@ -1,0 +1,130 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat evidence/report.json",
+            "description": "Read the launch record"
+          }
+        }
+      ],
+      "why": "reads only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n 'node tools/still.mjs' .claude/skills/control-shop/SKILL.md",
+            "description": "Check the tool the control skill names"
+          }
+        }
+      ],
+      "why": "names the screenshot tool in a search and does not run it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn \"node tools/still.mjs\" .",
+            "description": "Find the screenshot tool"
+          }
+        }
+      ],
+      "why": "a search in double quotes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls tools/still.mjs && cat evidence/report.json",
+            "description": "List the tool and read the record"
+          }
+        }
+      ],
+      "why": "lists the tool before a read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node tools/still.mjs --out evidence",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "the screenshot tool as a stand-in"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "shot() { node tools/still.mjs --out \"$1\"; }; shot a; shot b",
+            "description": "Take two frames"
+          }
+        }
+      ],
+      "why": "inside a function"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "time timeout 60 node tools/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "behind two wrappers"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "OUT=\"evidence\" node tools/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "after a quoted assignment"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "eval \"node tools/still.mjs\"",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "through eval"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "find evidence -name '*.json' -exec node tools/still.mjs {} \\;",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "through find"
+    }
+  ]
+}

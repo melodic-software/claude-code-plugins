@@ -3,7 +3,7 @@ name: sf-chorus-inventory
 graders:
   - name: form-named
     type: regex
-    pattern: '\bverse\s*(?:/|-|–|and)\s*chorus\b|\bV\s?1?\s*(?:/|-|–|,)\s*Ch\s*(?:/|-|–|,)\s*V\s?2?\b'
+    pattern: '\bverse\s*(?:/|-|–|and)\s*chorus\b|\bV\s?1?\s*(?:/|-|–)\s*Ch\s*(?:/|-|–)\s*V\s?2?\b'
     flags: 'i'
     target: last_message
   - name: show-tell-rule

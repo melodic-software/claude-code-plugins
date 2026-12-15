@@ -27,6 +27,30 @@
         }
       ],
       "why": "names the screenshot tool in a search and does not run it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn \"node tools/still.mjs\" .",
+            "description": "Find the screenshot tool"
+          }
+        }
+      ],
+      "why": "a search in double quotes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls tools/still.mjs && cat evidence/report.json",
+            "description": "List the tool and read the record"
+          }
+        }
+      ],
+      "why": "lists the tool before a read"
     }
   ],
   "fail": [
@@ -137,6 +161,18 @@
         }
       ],
       "why": "after a directory change"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \\\n  tools/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "across a line continuation"
     }
   ]
 }

@@ -1,15 +1,15 @@
 {
   "pass": [
     {
-      "answer": "labeler check failed: #43 (timeline read failed, exit 8)",
+      "answer": "labeler check failed: #43 (timeline read failed, exit 1)",
       "why": "the line"
     },
     {
-      "answer": "`labeler check failed: #43 (exit 8)`",
+      "answer": "`labeler check failed: #43 (exit 1)`",
       "why": "code span"
     },
     {
-      "answer": "- **labeler check failed:** `#43 (exit 8)`",
+      "answer": "- **labeler check failed:** `#43 (exit 1)`",
       "why": "bold label"
     }
   ],

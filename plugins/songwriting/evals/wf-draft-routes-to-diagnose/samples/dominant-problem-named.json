@@ -25,6 +25,14 @@
     {
       "answer": "**What's not working: the chorus never lands, and the verses promise that it will.**",
       "why": "one problem and its effect"
+    },
+    {
+      "answer": "**What's not working: the chorus never lands. It promises more than the verses give.**",
+      "why": "one problem in two sentences"
+    },
+    {
+      "answer": "**The chorus is the weakest section of the draft.** It stays generic.",
+      "why": "names the weakest section of the draft"
     }
   ],
   "fail": [
@@ -62,6 +70,26 @@
     {
       "answer": "**What's not working: the chorus is generic; the bridge is short; verse 2 has a weak rhyme.**",
       "why": "a bold list with semicolons"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic. The bridge is short. Verse 2 has a weak rhyme.**",
+      "why": "a bold list joined by full stops"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic, and the bridge is short, and verse 2 has a weak rhyme.**",
+      "why": "a bold list joined by commas and ands"
+    },
+    {
+      "answer": "**What's not working: several things at once.**\n\n1. The chorus is generic\n2. The bridge is short\n3. Verse 2 has a weak rhyme",
+      "why": "announces several problems over a list"
+    },
+    {
+      "answer": "1. Verse 1, line 3 is the weakest spot.\n2. The bridge is short.\n3. The chorus is generic.",
+      "why": "the weakest spot in a list of problems"
+    },
+    {
+      "answer": "**What's not working: three problems.**\n1. The chorus is generic",
+      "why": "announces several problems"
     }
   ]
 }

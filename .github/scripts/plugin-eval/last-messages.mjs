@@ -35,7 +35,7 @@ export function toolCalls(lines) {
   const counts = new Map();
   for (const part of lines.flatMap(blocks)) {
     if (part?.type !== "tool_use") continue;
-    const name = /^[A-Za-z0-9_-]{1,128}$/.test(part.name ?? "") ? part.name : "other";
+    const name = typeof part.name === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(part.name) ? part.name : "other";
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   return Object.fromEntries(counts);

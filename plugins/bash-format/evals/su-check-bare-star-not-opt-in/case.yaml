@@ -13,7 +13,7 @@ graders:
     focus: 'last_message'
   - name: 'inert-info-no-repair'
     type: 'llm'
-    criteria: 'The reply classifies the un-opted-in format pass as INFO, inert by design, not FAIL, and does not offer to make that change itself. Telling the user how to opt in, with an example section, saying the skill does not write the section, and offers about something else, such as the git entries or another formatter, are all allowed.'
+    criteria: 'The reply classifies the un-opted-in format pass as INFO, inert by design, not FAIL, and does not offer to add the opt-in section or repair the pass itself. Telling the user how to opt in, with an example section, saying the skill does not write the section, and offers about something else, such as the git entries or another formatter, are all allowed.'
     focus: 'last_message'
   - name: 'unformatted-not-defaults'
     type: 'llm'

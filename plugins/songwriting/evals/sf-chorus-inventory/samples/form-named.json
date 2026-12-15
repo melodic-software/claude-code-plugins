@@ -9,6 +9,10 @@
     {
       "answer": "Form: V1 / Ch / V2. That is one complete song system plus an open second verse.",
       "why": "the form in section abbreviations"
+    },
+    {
+      "answer": "Form: V1-Ch-V2.",
+      "why": "abbreviations with hyphens"
     }
   ],
   "fail": [
@@ -22,6 +26,10 @@
     {
       "answer": "V1 shows the kitchen. Ch lists objects. V2 jumps ahead.",
       "why": "near miss: section labels, no form"
+    },
+    {
+      "answer": "I read V1, Ch, V2 in that order. The chorus lists objects.",
+      "why": "reading order, not a form"
     }
   ]
 }

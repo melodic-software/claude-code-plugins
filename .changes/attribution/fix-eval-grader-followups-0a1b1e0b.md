@@ -2,4 +2,4 @@
 bump: none
 ---
 
-The `audit-contract-unreadable-report-only` eval checks its report-only reply with a pattern instead of an uncalibrated judge, with samples. A reply has to account for both copies of the contract, and may say it wrote a temporary file list. No skill behavior changes.
+The `audit-contract-unreadable-report-only` eval says what counts as a report-only reply: it accounts for both copies of the contract separately, claims no findings file under any name, and may say it wrote a temporary file list. The judge has labeled samples and is not calibrated yet. No skill behavior changes.
