@@ -260,17 +260,17 @@ that skill and whose trace shows no failed pre-computed command; a run left with
 only dispatch graders counts as fired when its row holds a result for every
 required grader, and a dispatch result that is not true or false reads unfired. A
 required call whose input match names only a skill missing from the plugin's
-skills directory is scored as behavior too: a run that missed one, or is left
-with no other required grader, fired only when the prompt's slash-invoked skill
-loaded as above, or, with no such prompt, when its trace holds a Skill call to
-one of the plugin's skills that returned without an error. No such call is
-excused when the prompt's slash-invoked skill did not load, or when the case
-also forbids a Skill call that could be to one of the plugin's skills. The name
-is read after a "skill" key or before an "args" key and must be literal: any
+skills directory is scored the same way in such a run. In any other run it stays
+in the check, and passing it does not show the plugin's skill fired: the run is
+unfired unless the prompt slash-invokes no skill and the trace holds a Skill
+call to one of the plugin's skills that returned without an error. That reading
+is off when the case also forbids a Skill call that could be to one of the
+plugin's skills. The name is read after a "skill" key or before an "args" key
+and may hold only literal names, (?:) groups, alternatives, ? and [^"]*; any
 other pattern, one with the plugin's own name, and one with an alternative after
-the name stay in the check. Calls are probed by full name, short name and slash form, with no args,
-empty args and the slash command's own args, so a dispatch grader bound to other
-args stays in the check. A case is a no-trigger control, and exempt, when its tags (prompt.md or
+the name are read as the plugin's own. Calls are probed by full name, short name
+and slash form, with no args, empty args and the slash command's own args, so a
+dispatch grader bound to other args stays in the check. A case is a no-trigger control, and exempt, when its tags (prompt.md or
 case.yaml) or description mark it one, or it has a max-0 Skill grader with no input_match (or one
 aimed at the plugin's own skills) and no grader requiring a call. A case is an
 invocation probe when its tags include `invocation-probe`, as
@@ -3692,11 +3692,7 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
                 continue
             results = {g.get(GRADER_NAME): g for g in as_list(r.row.get(RUN_GRADERS))}
             slash = invoked is not None and slash_fired(r, invoked)
-            excused: set[str] = set()
-            if slash:
-                excused = outside | dispatch
-            elif invoked is None:
-                excused = outside
+            excused: set[str] = outside | dispatch if slash else set()
             names = [n for n in requiring if n not in excused]
             ungraded = any(
                 n in results and not isinstance(results[n].get(GRADER_PASSED), bool)
@@ -3704,13 +3700,9 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
             )
             verdicts = [results[n].get(GRADER_PASSED) for n in names if n in results]
             if not names and all(n in results for n in requiring):
-                verdicts = [slash or own_skill_ran(r, own)]
-            elif verdicts and outside.issuperset(requiring):
-                verdicts.append(False)
-            elif verdicts and any(
-                n in results and results[n].get(GRADER_PASSED) is False for n in excused
-            ):
-                verdicts.append(slash or own_skill_ran(r, own))
+                verdicts = [True]
+            elif verdicts and outside and not slash:
+                verdicts.append(invoked is None and own_skill_ran(r, own))
             if verdicts and ungraded:
                 verdicts.append(None)
             if not verdicts:

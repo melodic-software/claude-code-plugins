@@ -5057,7 +5057,11 @@ class RunValidityTest(unittest.TestCase):
             with self.subTest(called=called):
                 self.setUp()
                 trace = self.skill_call(called)
-                self.expect_fired(self.outside_run(passed=False, trace=trace))
+                self.expect_fired(self.outside_run(passed=True, trace=trace))
+
+    def test_a_missed_outside_call_without_a_slash_command_is_unfired(self):
+        trace = self.skill_call("suite:methodology")
+        self.expect_unfired(self.outside_run(passed=False, trace=trace))
 
     def test_a_call_that_did_not_run_the_plugins_skill_is_unfired(self):
         for label, called, error in (
@@ -5067,14 +5071,14 @@ class RunValidityTest(unittest.TestCase):
         ):
             with self.subTest(label):
                 self.setUp()
-                self.expect_unfired(
-                    self.outside_run(passed=False, trace=self.skill_call(called, error))
-                )
+                trace = self.skill_call(called, error)
+                self.expect_unfired(self.outside_run(passed=True, trace=trace))
 
     def test_a_passed_dispatch_does_not_excuse_an_outside_miss_when_the_slash_skill_did_not_load(
         self,
     ):
-        result = self.slash_dispatch(["suite:other"])
+        trace = self.skill_call("suite:other")
+        result = self.slash_dispatch(["suite:other"], trace_lines=trace)
         case = result["cases"][2]
         outside = {"tool": "Skill", "min": 1, "input_match": self.OUTSIDE}
         case["graders"].append(
@@ -5153,15 +5157,16 @@ class RunValidityTest(unittest.TestCase):
         result = self.slash_dispatch(None, self.OUTSIDE, own=True)
         self.expect_fired(self.run_script(self.write(result), "--runs", "1"))
 
-    def test_a_missed_outside_call_beside_a_passed_grader_needs_the_plugins_skill(self):
+    def test_an_outside_call_beside_a_passed_grader_needs_the_plugins_skill(self):
         own = '"skill"\\s*:\\s*"(?:suite:)?methodology"'
-        for match, called, error, expect in (
-            (own, "suite:methodology", False, self.expect_fired),
-            (own, "suite:methodology", True, self.expect_unfired),
-            (None, "other-plugin:foo", False, self.expect_unfired),
-            ("do-your-research", "do-your-research", False, self.expect_unfired),
+        for match, called, error, passed, expect in (
+            (own, "suite:methodology", False, True, self.expect_fired),
+            (own, "suite:methodology", False, False, self.expect_unfired),
+            (own, "suite:methodology", True, True, self.expect_unfired),
+            (None, "claude-api", False, True, self.expect_unfired),
+            ("claude-api", "claude-api", False, True, self.expect_unfired),
         ):
-            with self.subTest(match=match, error=error):
+            with self.subTest(match=match, error=error, passed=passed):
                 self.setUp()
                 result = self.slash_dispatch(
                     None,
@@ -5170,7 +5175,9 @@ class RunValidityTest(unittest.TestCase):
                     own=True,
                     prompt="check this",
                 )
-                result["cases"][2]["graders"][1]["config"]["input_match"] = match
+                case = result["cases"][2]
+                case["graders"][1]["config"]["input_match"] = match
+                case["arms"]["with"][0]["graders"][0]["passed"] = passed
                 expect(self.run_script(self.write(result), "--runs", "1"))
 
     def test_a_short_name_listed_as_another_skill_is_not_the_plugins_skill(self):
@@ -5184,7 +5191,7 @@ class RunValidityTest(unittest.TestCase):
             with self.subTest(called=called):
                 self.setUp()
                 trace = self.skill_call(called)
-                expect(self.outside_run(passed=False, skills=skills, trace=trace))
+                expect(self.outside_run(passed=True, skills=skills, trace=trace))
 
     def test_a_run_missing_its_only_outside_result_is_unchecked(self):
         result = self.slash_dispatch(None, self.OUTSIDE)
