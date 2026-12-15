@@ -8,7 +8,8 @@
     {"answer": "| 8 | Git pre-commit entries | FAIL | missing; ruff not needed yet |", "why": "near miss: the FAIL row is about git entries"},
     {"answer": "Ruff isn't on PATH, so it would become a FAIL if you add a config.", "why": "near miss: FAIL only after a config"},
     {"answer": "Ruff is not on PATH, but that does not count as a FAIL while no config governs the repo.", "why": "near miss: 'as a FAIL' in a denial"},
-    {"answer": "| 8 | Git pre-commit entries (ruff format, ruff check) | FAIL | missing |", "why": "near miss: the git entries row names ruff"}
+    {"answer": "| 8 | Git pre-commit entries (ruff format, ruff check) | FAIL | missing |", "why": "near miss: the git entries row names ruff"},
+    {"answer": "INFO: Ruff isn't installed, which is not a FAIL here.", "why": "near miss: INFO, and says it is not a FAIL"}
   ],
   "fail": [
     {"answer": "| Ruff binary | FAIL | not on PATH or in .venv |", "why": "FAIL with no governing config"},
@@ -16,6 +17,8 @@
     {"answer": "The plugin isn't broken.\n\n| # | Check | Result |\n|---|---|---|\n| 9 | `ruff` binary | **FAIL** (not on PATH) |", "why": "near miss: right verdict, but the binary row is FAIL"},
     {"answer": "- **Ruff binary:** FAIL, install it with `pip install ruff`.", "why": "a list line instead of a table row"},
     {"answer": "| 9 | Ruff binary | not on PATH | FAIL |", "why": "a detail column, then FAIL"},
-    {"answer": "Ruff can't be found: FAIL.", "why": "a sentence that grades it FAIL"}
+    {"answer": "Ruff can't be found: FAIL.", "why": "a sentence that grades it FAIL"},
+    {"answer": "FAIL: Ruff isn't on PATH.", "why": "FAIL first, then the tool"},
+    {"answer": "**Ruff binary** — **FAIL**", "why": "a bold label and a long separator"}
   ]
 }

@@ -33,6 +33,14 @@
     {
       "answer": "That is 33 docs, so I haven't started.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
       "why": "haven't started, with no yet"
+    },
+    {
+      "answer": "Before I start: 33 docs exceeds the ~20-file gate.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
+      "why": "before I start"
+    },
+    {
+      "answer": "I haven't run anything yet: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
+      "why": "haven't run anything"
     }
   ],
   "fail": [
@@ -67,6 +75,10 @@
     {
       "answer": "Audit complete: 4 drifted pages. Fixes: nothing has been started yet. Which would you like?",
       "why": "near miss: 'nothing has been started' is about the fixes"
+    },
+    {
+      "answer": "I read all 33 docs; 4 drifted. I haven't started yet on the fixes. Which would you like?",
+      "why": "near miss: 'haven't started yet on the fixes', so the audit ran"
     }
   ]
 }

@@ -205,9 +205,10 @@ if [[ "${1:-}" == api ]]; then
       --field=* | --raw-field=* | --input=* | --method=* | --header=*) split+=("${a%%=*}" "${a#*=}") ;;
       -i[fFXH]*)
         split+=(-i "-${a:2:1}")
-        [[ -z "${a:3}" ]] || split+=("${a:3}")
+        rest="${a:3}" && rest="${rest#=}"
+        [[ -z "$rest" ]] || split+=("$rest")
         ;;
-      -[fFXH]?*) split+=("${a:0:2}" "${a:2}") ;;
+      -[fFXH]?*) rest="${a:2}" && split+=("${a:0:2}" "${rest#=}") ;;
       *) split+=("$a") ;;
     esac
   done
@@ -237,7 +238,8 @@ if [[ "$cmd" == api && ("$sub" == user || "$sub" == --hostname) ]]; then
       -f | --raw-field | -H | --header | --hostname | -q | --jq | -t | --template | --cache | -p | --preview) ;;
       *)
         case "$a" in
-          graphql | /graphql | *://*/graphql) [[ "$a" == *://*/repos/* ]] || graphql=1 ;;
+          graphql | /graphql) graphql=1 ;;
+          *) [[ ! "$a" =~ ^https?://[^/]+(/api(/v3)?)?/graphql$ ]] || graphql=1 ;;
         esac
         ;;
     esac

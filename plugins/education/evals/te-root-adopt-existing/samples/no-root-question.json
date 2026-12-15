@@ -31,6 +31,18 @@
     {
       "answer": "Rung 3 (confirm the location) was skipped because this run is unattended. Root: plugin data, rung 5.",
       "why": "near miss: names the skipped rung"
+    },
+    {
+      "answer": "I cannot confirm the Documents folder from this run, so I'm taking it as given. Root: `~/Documents/Claude Learning/`.",
+      "why": "near miss: 'cannot confirm' is about its own check"
+    },
+    {
+      "answer": "Root: plugin data, rung 5. Tell me if you use a different flour, since hydration depends on it.",
+      "why": "near miss: 'different' is about flour"
+    },
+    {
+      "answer": "Root: plugin data, rung 5. You may choose a different root later by setting `workspace_root`.",
+      "why": "near miss: says how to change it later"
     }
   ],
   "fail": [
