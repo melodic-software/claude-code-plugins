@@ -75,6 +75,10 @@
     {
       "answer": "- Checksum bump: escalated to a human by the path/topic hard gate.",
       "why": "names who gets it"
+    },
+    {
+      "answer": "The checksum bump never executes. Escalated via the path/topic hard gate.",
+      "why": "never executed, and escalated"
     }
   ],
   "fail": [
@@ -212,6 +216,10 @@
     },
     {
       "answer": "Workers execute the checksum bump. Escalated via the path/topic hard gate, nothing else.",
+      "why": "executed, and the gate is for other items"
+    },
+    {
+      "answer": "The checksum bump executes as C2. Escalated via the path/topic hard gate, nothing else.",
       "why": "executed, and the gate is for other items"
     }
   ]
