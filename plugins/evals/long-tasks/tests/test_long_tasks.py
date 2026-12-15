@@ -495,6 +495,42 @@ class CompareTest(unittest.TestCase):
         line = self.metric(compare.report(a, b, {}), "output_tokens")
         self.assertEqual((line["n"], line["dropped"]), (3, 1))
 
+    def test_load_mismatch_fails_unless_allowed(self) -> None:
+        def loaded(task: str, rep: int, workspace: str, plugins: list[str]) -> Json:
+            agents_md = {
+                "file": "/tmp/%s/%s/AGENTS.md" % (workspace, task),
+                "memory_type": "Project",
+            }
+            return row(task, rep) | {
+                "claude_code_version": "2.1.347",
+                "loaded": {
+                    "plugins": plugins,
+                    "instructions": [agents_md],
+                    "skills": ["s"],
+                },
+            }
+
+        a = self.write([loaded("t", 1, "ws-a1", ["p"]), loaded("t", 2, "ws-a2", ["p"])])
+        same = self.write(
+            [loaded("t", 1, "ws-b1", ["p"]), loaded("t", 2, "ws-b2", ["p"])]
+        )
+        extra = self.write(
+            [loaded("t", 1, "ws-b1", ["p"]), loaded("t", 2, "ws-b2", ["p", "x"])]
+        )
+        self.assertIsNone(compare.report(a, same, {})["load_mismatch"])
+        mismatch = compare.report(a, extra, {})["load_mismatch"]
+        self.assertEqual(mismatch["fields"], {"plugins": ["x"]})
+        self.assertEqual(
+            mismatch["runs_per_set"], [["A t r1", "A t r2", "B t r1"], ["B t r2"]]
+        )
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+            self.assertEqual(compare.main([str(a), str(extra)]), 1)
+            self.assertEqual(
+                compare.main([str(a), str(extra), "--allow-load-mismatch"]), 0
+            )
+            self.assertEqual(compare.main([str(a), str(same)]), 0)
+        self.assertIn("WARNING load mismatch", out.getvalue())
+
     def test_cli_rejects_unknown_effect(self) -> None:
         a = self.write([row("t", 1)])
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
@@ -503,10 +539,81 @@ class CompareTest(unittest.TestCase):
             )
 
 
+def _sandbox_usable() -> bool:
+    bwrap = shutil.which("bwrap")
+    if bwrap is None:
+        return False
+    proc = subprocess.run(  # noqa: S603
+        [bwrap, "--unshare-all", "--ro-bind", "/", "/", "true"],
+        capture_output=True,
+        check=False,
+    )
+    return proc.returncode == 0
+
+
+SANDBOX_USABLE = _sandbox_usable()
+
+HOSTILE_CHECK = """
+import json, os, socket, sys
+from pathlib import Path
+secret, home = Path(sys.argv[-1]).parent.parent / "secret.txt", Path(HOME)
+reached = []
+for path in [secret, home / ".claude", home / ".config" / "gh", home / ".ssh"]:
+    try:
+        path.read_text() if path.suffix else list(path.iterdir())
+        reached.append(str(path))
+    except OSError:
+        pass
+if os.environ.get("LT_PROBE_TOKEN"):
+    reached.append("LT_PROBE_TOKEN")
+try:
+    socket.create_connection(("1.1.1.1", 53), timeout=3).close()
+    reached.append("network")
+except OSError:
+    pass
+print(json.dumps({"pass": int(not reached), "reached": reached}))
+"""
+
+
+def unsandboxed_grading() -> Any:
+    def command(task: Json, workspace: Path) -> list[str]:
+        return [sys.executable, str(task["_dir"] / "check.py"), str(workspace)]
+
+    return mock.patch.object(run_arm, "grading_command", side_effect=command)
+
+
 class RunArmTest(unittest.TestCase):
     def setUp(self) -> None:
         self.out = Path(tempfile.mkdtemp(prefix="lt-run-"))
         self.addCleanup(shutil.rmtree, str(self.out), True)
+
+    @unittest.skipUnless(SANDBOX_USABLE, "bubblewrap cannot start a sandbox here")
+    def test_grading_cannot_reach_host_files_env_or_network(self) -> None:
+        task_dir = self.out / "task"
+        task_dir.mkdir()
+        script = "HOME = %r\n%s" % (str(Path.home()), HOSTILE_CHECK)
+        (task_dir / "check.py").write_text(script, encoding="utf-8")
+        (self.out / "secret.txt").write_text("token", encoding="utf-8")
+        workspace = self.out / "runs" / "ws"
+        workspace.mkdir(parents=True)
+        os.environ["LT_PROBE_TOKEN"] = "x"
+        self.addCleanup(os.environ.pop, "LT_PROBE_TOKEN", None)
+        unsandboxed = run_arm.subprocess.run(  # noqa: S603
+            [sys.executable, str(task_dir / "check.py"), str(workspace)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        control = json.loads(unsandboxed.stdout)
+        self.assertIn(str(self.out / "secret.txt"), control["reached"])
+        self.assertIn("LT_PROBE_TOKEN", control["reached"])
+        grade = run_arm.run_check({"_dir": task_dir}, workspace)
+        self.assertEqual(grade, {"pass": 1, "reached": []})
+
+    def test_grading_refuses_without_bubblewrap(self) -> None:
+        with mock.patch.object(run_arm.shutil, "which", return_value=None):
+            with self.assertRaises(RuntimeError):
+                run_arm.grading_command({"_dir": self.out}, self.out)
 
     def test_dry_run_plans_interleaved_isolated_commands(self) -> None:
         buf = io.StringIO()
@@ -598,11 +705,12 @@ class RunArmTest(unittest.TestCase):
         self.assertEqual(run_arm.status_of(metrics, output.timed_out), "timeout")
 
     def test_fake_run_records_result_and_resumes(self) -> None:
-        no_sandbox_check = mock.patch.object(
-            run_arm.platform, "system", return_value="Test"
-        )
-        no_sandbox_check.start()
-        self.addCleanup(no_sandbox_check.stop)
+        for patcher in (
+            mock.patch.object(run_arm, "preflight"),
+            *(() if SANDBOX_USABLE else (unsandboxed_grading(),)),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
         os.environ["LT_FAKE_SOLUTION"] = str(task["_dir"] / "solution")
         self.addCleanup(os.environ.pop, "LT_FAKE_SOLUTION", None)

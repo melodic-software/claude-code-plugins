@@ -268,11 +268,59 @@ def prepare_workspace(
     return dest
 
 
+GRADING_INPUTS = ("check.py", "task.json", "fixture", "hidden")
+
+
+def _system_binds() -> list[str]:
+    binds = ["--ro-bind", "/usr", "/usr"]
+    for top in ("/bin", "/lib", "/lib64", "/sbin"):
+        path = Path(top)
+        if path.is_symlink():
+            binds += ["--symlink", os.readlink(top), top]
+        elif path.exists():
+            binds += ["--ro-bind", top, top]
+    for etc in ("/etc/ld.so.cache", "/etc/alternatives", "/etc/localtime"):
+        binds += ["--ro-bind-try", etc, etc]
+    return binds
+
+
+def grading_command(task: Json, workspace: Path) -> list[str]:
+    """check.py under bubblewrap: no network, an empty environment, and no view of the host
+    beyond system files, the Python install, the task's grading inputs and the workspace."""
+    bwrap = shutil.which("bwrap")
+    if platform.system() != "Linux" or bwrap is None:
+        raise RuntimeError(
+            "grading needs bubblewrap (bwrap) on Linux; refusing to grade"
+        )
+    python = Path(sys.executable).resolve()
+    python_home = Path(sys.base_prefix).resolve()
+    task_dir = cast(Path, task["_dir"]).resolve()
+    work = str(workspace.resolve())
+    cmd = [bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv"]
+    cmd += _system_binds()
+    cmd += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    cmd += ["--ro-bind", str(python_home), str(python_home)]
+    if not python.is_relative_to(python_home):
+        cmd += ["--ro-bind", str(python), str(python)]
+    cmd += ["--ro-bind", str(HERE / "checklib.py"), str(HERE / "checklib.py")]
+    for name in GRADING_INPUTS:
+        cmd += ["--ro-bind-try", str(task_dir / name), str(task_dir / name)]
+    cmd += ["--bind", work, work, "--chdir", work]
+    path = "%s:/usr/bin:/bin" % (python_home / "bin")
+    for key, value in (
+        ("PATH", path),
+        ("HOME", work),
+        ("TMPDIR", "/tmp"),
+        ("LANG", "C.UTF-8"),
+    ):
+        cmd += ["--setenv", key, value]
+    return [*cmd, str(python), str(task_dir / "check.py"), work]
+
+
 def run_check(task: Json, workspace: Path) -> Json:
-    check = cast(Path, task["_dir"]) / "check.py"
-    # argv list, no shell: the task's own check script
+    # argv list, no shell: bubblewrap around the task's own check script
     proc = subprocess.run(  # noqa: S603
-        [sys.executable, str(check), str(workspace)],
+        grading_command(task, workspace),
         capture_output=True,
         text=True,
         timeout=CHECK_TIMEOUT_S,
@@ -597,13 +645,28 @@ def preflight(args: argparse.Namespace, arms: list[Json]) -> None:
             "instruction files above the temp directory would load into every run: %s"
             % ", ".join(ancestors)
         )
-    if platform.system() == "Linux":
-        missing = [b for b in ("bwrap", "socat") if not shutil.which(b)]
-        if missing:
-            raise UsageError(
-                "every run needs the Bash sandbox but %s is missing"
-                % ", ".join(missing)
-            )
+    if platform.system() != "Linux":
+        raise UsageError(
+            "grading runs under bubblewrap, so the runner needs Linux or WSL"
+        )
+    missing = [b for b in ("bwrap", "socat") if not shutil.which(b)]
+    if missing:
+        raise UsageError(
+            "the run and grading sandboxes need %s; refusing to run"
+            % ", ".join(missing)
+        )
+    probe = subprocess.run(  # noqa: S603
+        [str(shutil.which("bwrap")), "--unshare-all", "--ro-bind", "/", "/", "true"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if probe.returncode != 0:
+        raise UsageError(
+            "bubblewrap cannot start a sandbox here (%s); refusing to grade unsandboxed"
+            % (probe.stderr.strip() or "exit %d" % probe.returncode)
+        )
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:

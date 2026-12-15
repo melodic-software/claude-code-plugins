@@ -2,6 +2,7 @@
 """Compare two arms of the long-task set, paired by (task, rep), with a stated noise margin.
 
     compare.py <arm-a dir> <arm-b dir> [--min-effect METRIC=VALUE ...] [--json]
+               [--allow-load-mismatch]
 
 For each metric, every (task, rep) present with status ok in both arms is one
 pair. Token, cost and time metrics compare the log ratio B/A and print it back
@@ -14,11 +15,14 @@ noise-report.py uses), and its half-width as the noise margin, then a verdict:
     differs               the interval excludes no change; with --min-effect,
                           also whether the change clears the pre-written effect
 
-Pass rate is a guard, printed per arm with a Wilson interval, plus the
-discordant pairs. Runs that are capped, timed out, or missing from either arm
-are listed and never counted.
+Runs that are capped, timed out, or missing from either arm are listed and
+left out of the metrics. Pass rate is a guard, printed per arm with a Wilson
+interval, plus the discordant pairs; it counts a capped or timed-out run as a
+failed attempt. When the runs did not all load the same set (the `loaded`
+fields and claude_code_version), a WARNING lists what varies.
 
-Exit codes: 0 the report printed, 2 usage error or unreadable input.
+Exit codes: 0 the report printed, 1 load mismatch (unless
+--allow-load-mismatch), 2 usage error or unreadable input.
 """
 
 from __future__ import annotations
@@ -210,6 +214,74 @@ def pass_rates(paired: list[Pair]) -> Json:
     return out
 
 
+LOAD_FIELDS = (
+    "instructions",
+    "plugins",
+    "plugin_errors",
+    "skills",
+    "agents",
+    "mcp_servers",
+    "tools",
+    "permission_mode",
+    "setting_sources",
+)
+
+
+def _load_items(row: Json, field: str, value: Any) -> Any:
+    if not isinstance(value, list):
+        return value
+    items: list[str] = []
+    for item in cast("list[Any]", value):
+        if field == "instructions" and isinstance(item, dict):
+            entry = cast(Json, item)
+            path = str(entry.get("file", ""))
+            _, marker, rest = path.rpartition("/%s/" % row.get("prompt_id"))
+            items.append("%s:%s" % (entry.get("memory_type"), rest if marker else path))
+        else:
+            items.append(
+                item if isinstance(item, str) else json.dumps(item, sort_keys=True)
+            )
+    return sorted(items)
+
+
+def load_signature(row: Json) -> Json:
+    """What a run loaded, with the per-run workspace path taken out of instruction files."""
+    loaded = cast(Json, row.get("loaded") or {})
+    signature: Json = {
+        field: _load_items(row, field, loaded.get(field)) for field in LOAD_FIELDS
+    }
+    signature["claude_code_version"] = row.get("claude_code_version")
+    return signature
+
+
+def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | None:
+    """None when every run of both arms loaded the same set; else the differing fields."""
+    groups: dict[str, list[str]] = {}
+    signatures: dict[str, Json] = {}
+    for side, rows in (("A", a_rows), ("B", b_rows)):
+        for (task, rep), row in sorted(rows.items()):
+            signature = load_signature(row)
+            text = json.dumps(signature, sort_keys=True)
+            signatures[text] = signature
+            groups.setdefault(text, []).append("%s %s r%d" % (side, task, rep))
+    if len(groups) < 2:
+        return None
+    values = list(signatures.values())
+    fields: Json = {}
+    for field in (*LOAD_FIELDS, "claude_code_version"):
+        seen = [v.get(field) for v in values]
+        if all(x == seen[0] for x in seen):
+            continue
+        if all(isinstance(x, list) for x in seen):
+            sets = [set(cast("list[str]", x)) for x in seen]
+            union: set[str] = sets[0].union(*sets[1:])
+            common: set[str] = sets[0].intersection(*sets[1:])
+            fields[field] = sorted(union - common)
+        else:
+            fields[field] = sorted({json.dumps(x) for x in seen})
+    return {"fields": fields, "runs_per_set": list(groups.values())}
+
+
 def report(a_dir: str | Path, b_dir: str | Path, min_effects: dict[str, float]) -> Json:
     a_rows, b_rows = load_rows(a_dir), load_rows(b_dir)
     paired, excluded = pairs(a_rows, b_rows)
@@ -229,6 +301,7 @@ def report(a_dir: str | Path, b_dir: str | Path, min_effects: dict[str, float]) 
             for m in RATIO_METRICS + COUNT_METRICS
         ],
         "pass_rate": pass_rates(tried),
+        "load_mismatch": load_mismatch(a_rows, b_rows),
     }
 
 
@@ -284,6 +357,16 @@ def render(result: Json) -> str:
         "discordant pass pairs: %d; %s"
         % (rates["discordant_pairs"], rates["noise_note"])
     )
+    mismatch = cast("Json | None", result.get("load_mismatch"))
+    if mismatch:
+        lines.append(
+            "WARNING load mismatch: the runs did not all load the same set, so a difference"
+            " above can come from that rather than the arms"
+        )
+        for field, varying in cast(Json, mismatch["fields"]).items():
+            lines.append("  %s varies: %s" % (field, ", ".join(map(str, varying))))
+        for index, runs in enumerate(cast("list[list[str]]", mismatch["runs_per_set"])):
+            lines.append("  set %d: %s" % (index + 1, ", ".join(runs)))
     return "\n".join(lines)
 
 
@@ -309,6 +392,11 @@ def main(argv: list[str] | None = None) -> int:
         help="METRIC=VALUE (ratio metrics: fraction, e.g. 0.15)",
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--allow-load-mismatch",
+        action="store_true",
+        help="exit 0 even when the runs did not all load the same set",
+    )
     args = parser.parse_args(argv)
     try:
         result = report(
@@ -320,6 +408,13 @@ def main(argv: list[str] | None = None) -> int:
         print("compare: %s" % exc, file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2) if args.json else render(result))
+    if result["load_mismatch"] and not args.allow_load_mismatch:
+        print(
+            "compare: load mismatch between runs; rerun on one setup or pass"
+            " --allow-load-mismatch",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

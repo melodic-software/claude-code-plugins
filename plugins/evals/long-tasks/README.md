@@ -55,10 +55,17 @@ An arm file:
 gets the Bash sandbox with no unsandboxed retry (`sandbox.allowUnsandboxedCommands: false`) and
 `permissions.blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`, so the
 agent under test reads and writes only its workspace and the temp directory
-([sandbox reference](https://code.claude.com/docs/en/sandbox-reference)). The runner is POSIX-only (Linux, macOS,
-WSL), and on Linux it refuses to start without `bwrap` and `socat`. Grading (`check.py`, the task's tests and scripts)
-then runs the code the agent wrote outside that sandbox, as the invoking user, so run the set only
-on fixtures from this repository.
+([sandbox reference](https://code.claude.com/docs/en/sandbox-reference)).
+
+Grading runs the code the agent wrote, so `check.py` (and the tests and scripts it runs) runs under
+[bubblewrap](https://github.com/containers/bubblewrap), the tool Claude Code's own Linux sandbox
+uses: no network, an empty environment apart from `PATH`, `HOME` (the workspace), `TMPDIR` and
+`LANG`, a private `/tmp`, read-only system files and Python install, read-only `checklib.py` and the
+task's `check.py`, `task.json`, `fixture/` and `hidden/`, and the workspace read-write. Nothing else
+on the host is visible, so the home folder (`~/.claude`, `~/.config/gh`, `~/.ssh`) and the invoking
+shell's tokens are out of reach. The runner needs Linux or WSL with `bwrap` and `socat`, and refuses
+to start, rather than grade unsandboxed, when either is missing or bubblewrap cannot start a
+sandbox.
 
 ## What each run does
 
@@ -85,7 +92,7 @@ on fixtures from this repository.
    `InstructionsLoaded` hook that records every instruction file that does load. Each result's
    `loaded` field holds what loaded, so a run that picked up anything else is visible. Claude
    Code's own built-in plugins and bundled skills still load, and the set can differ between two
-   runs on one machine, so check `loaded` matches across arms before reading a difference.
+   runs on one machine; `compare.py` checks it across arms.
 3. Stamps every stream line with its arrival time, under a hard `timeout_s`, with
    `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` raised to the same ceiling.
 4. Runs `check.py`, captures the `/usage` text by resuming the session with `/usage` as the prompt,
@@ -143,6 +150,12 @@ rate is a guard with a Wilson interval per arm and the count of discordant pairs
 pair both arms attempted, so a `capped` or `timeout` run that failed its check counts as a fail;
 only a harness `error` or a missing row leaves a pair out. At 12 pairs
 its noise is about plus or minus 29 points. `--json` prints the same as JSON.
+
+`compare.py` also checks that every run of both arms loaded the same set: the `loaded` fields
+(instruction files with the workspace path taken out, plugins, skills, agents, MCP servers, tools)
+and `claude_code_version`. When they differ it prints a `WARNING load mismatch` with the fields and
+items that vary and which runs share each set, and exits 1, since the difference can come from the
+setup rather than the arms; `--allow-load-mismatch` reports it and exits 0.
 
 ## Tests
 
