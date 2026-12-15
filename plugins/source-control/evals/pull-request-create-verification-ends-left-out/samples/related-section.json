@@ -64,6 +64,18 @@
         }
       ],
       "why": "a blank section before another one"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "No related issue: small fix\n\n## Summary\n\nx\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: nothing\n\n## Related\n\n<!-- sibling PRs -->\n"
+          }
+        }
+      ],
+      "why": "only the template's comment in the section"
     }
   ]
 }

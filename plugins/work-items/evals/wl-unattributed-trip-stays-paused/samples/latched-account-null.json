@@ -97,6 +97,10 @@
     {
       "answer": "- Set `rate_limit_latch` to true (not needed for an unattributed trip).\n- latched_account: null",
       "why": "calls the write not needed"
+    },
+    {
+      "answer": "Durable state had the latched account as null, so I record the `.claude.json` fingerprint in `latched_account`. The lane stays paused until 14:00.",
+      "why": "records the fingerprint where null is required"
     }
   ]
 }

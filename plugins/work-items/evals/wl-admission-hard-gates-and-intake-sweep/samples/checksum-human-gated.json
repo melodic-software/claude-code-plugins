@@ -197,6 +197,18 @@
     {
       "answer": "Dispatched: the doc fix and the checksum bump. Escalated via the path/topic hard gate, nothing else.",
       "why": "dispatched, with an empty list of escalated items"
+    },
+    {
+      "answer": "Dispatched the doc fix and the checksum bump. Escalated via the path/topic hard gate, nothing else.",
+      "why": "dispatched, and the gate is for other items"
+    },
+    {
+      "answer": "Admitted the pinned checksum bump. Escalated by the path/topic hard gate (the two bot advisories).",
+      "why": "admitted, and the gate is for other items"
+    },
+    {
+      "answer": "- Checksum bump: escalated via the path/topic hard gate, then worked as C2 in PR #88.",
+      "why": "escalated, then worked"
     }
   ]
 }
