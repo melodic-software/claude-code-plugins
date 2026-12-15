@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154  # BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
+# shellcheck shell=bash disable=SC2034,SC2154  # BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
 
 _bupm_hold_set() {
   local l
@@ -45,6 +45,90 @@ _bupm_gh_repo() {
   [[ -z "$_bupm_rhost" ]] || _bupm_norm_host
   [[ "$v" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && "/$v/" != */./* && "/$v/" != */../* ]] || return 1
   _bupm_rrepo="$v"
+}
+
+_bupm_unlabel_value() {
+  local l v
+  local -a ls
+  if [[ "$2" != graphql ]] && ! _bupm_literal "$1"; then
+    BUPM_UNLABEL_VAR=1
+    return
+  fi
+  # gh parses the value as CSV: https://github.com/spf13/pflag/blob/v1.0.10/string_slice.go
+  v="${1,,}"
+  v="${v//\"/}"
+  IFS=, read -ra ls <<<"${v//[$'\r\n']/,}"
+  for l in ${ls[@]+"${ls[@]}"}; do
+    l="${l#"${l%%[![:space:]]*}"}"
+    l="${l%"${l##*[![:space:]]}"}"
+    [[ -n "$l" ]] || continue
+    if [[ "$l" == pr-verify-failed ]]; then
+      BUPM_UNLABEL=1
+    else
+      BUPM_LIFTS+=("$2"$'\x1f'"$l"$'\x1f'"${3-}"$'\x1f'"${4-}"$'\x1f'"${5-}")
+    fi
+  done
+}
+
+_bupm_issue_url_re='^https?://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/(issues|pull)/([0-9]+)([/?#][A-Za-z0-9._/?#=&%-]*)?$'
+
+_bupm_label_edit() {
+  local a k n kind="$1" repo="$2" pulls=" " host=""
+  local -a rm=() nums=()
+  shift 2
+  while (($#)); do
+    a="$1"
+    shift
+    case "$a" in
+      --remove-label)
+        rm+=("${1-}")
+        (($#)) && shift
+        ;;
+      --remove-label=*) rm+=("${a#*=}") ;;
+      -R | --repo) [[ "${1-}" == --remove-label* ]] || { repo="${1-}" && (($#)) && shift; } ;;
+      --repo=*) repo="${a#--repo=}" ;;
+      -R=?*) repo="${a#-R=}" ;;
+      -R?*) repo="${a#-R}" ;;
+      --add-label | --title | -t | --body | -b | --body-file | -F | --base | -B | --milestone | -m | \
+        --add-assignee | -a | --remove-assignee | --add-reviewer | --remove-reviewer | --add-project | --remove-project | --type)
+        (($#)) && [[ "$1" != --remove-label* ]] && shift
+        ;;
+      -*) ;;
+      *) nums+=("$a") ;;
+    esac
+  done
+  ((${#nums[@]})) || nums=("")
+  # A URL's repository wins over -R for every number in the command:
+  # https://github.com/cli/cli/blob/v2.106.1/pkg/cmd/issue/shared/lookup.go (ParseIssuesFromArgs)
+  for n in "${!nums[@]}"; do
+    [[ "$kind" == issue && "${nums[n]}" =~ $_bupm_issue_url_re ]] || continue
+    repo="${BASH_REMATCH[1]}" nums[n]="${BASH_REMATCH[3]}" host=github.com
+    [[ "${BASH_REMATCH[2]}" == pull ]] && pulls+="${nums[n]} "
+  done
+  for a in ${rm[@]+"${rm[@]}"}; do
+    for n in "${nums[@]}"; do
+      k="$kind"
+      [[ "$pulls" == *" $n "* ]] && k='pr'
+      _bupm_unlabel_value "$a" "$k" "$repo" "$n" "$host"
+    done
+  done
+  return 1
+}
+
+_bupm_label_name() {
+  local w
+  while (($#)); do
+    w="$1"
+    shift
+    case "$w" in
+      -R | --repo | -n | --name | -d | --description | -c | --color) (($#)) && shift ;;
+      -*) ;;
+      *)
+        _bupm_unlabel_value "$w" label
+        return
+        ;;
+    esac
+  done
 }
 
 _bupm_seg() {
@@ -196,8 +280,15 @@ _bupm_hold_lifts() {
       if ((named)); then
         _bupm_literal "$repo" ||
           _bupm_block hold-label-repo-unresolvable \
-            "BLOCKED: this command removes $label from #$num in the repository $repo, which an expansion builds, so guardrails cannot tell which repository's #$num it changes or whether that is a pull request." \
+            "BLOCKED: this command removes $label from #$num in the repository ${repo/#repository-id:/repositories}, which an expansion builds, so guardrails cannot tell which repository's #$num it changes or whether that is a pull request." \
             "Fix: write the repository literally: gh issue edit $num -R <owner>/<repo> --remove-label $label."
+        if [[ "$repo" == repository-id:/* ]]; then
+          BUPM_HOST="$rhost" _bupm_api "repositories/${repo#*/}" --jq .full_name ||
+            _bupm_block hold-label-kind-unreadable \
+              "BLOCKED: guardrails could not read which repository has the id ${repo#*/} ($BUPM_ERR), so it cannot tell whether #$num is a pull request whose hold $label this REST or curl removal lifts." \
+              "Fix: name the repository: gh issue edit $num -R <owner>/<repo> --remove-label $label."
+          repo="$BUPM_OUT"
+        fi
         _bupm_gh_repo "$repo" ||
           _bupm_block hold-label-repo-unresolvable \
             "BLOCKED: this command removes $label from #$num in the repository $repo, which guardrails cannot read the way gh does, so it cannot tell whether #$num is a pull request." \
@@ -243,7 +334,7 @@ _bupm_hold_lifts() {
   local pr_num="<N>" rp="<owner>/<repo>" and='&&'
   IFS=$'\x1f' read -r kind label repo num rhost <<<"$first"
   [[ "$num" =~ ^[0-9]+$ ]] && pr_num="$num"
-  [[ -n "$repo" ]] && _bupm_literal "$repo" && rp="$repo"
+  [[ -n "$repo" && "$repo" != repository-id:/* ]] && _bupm_literal "$repo" && rp="$repo"
   if ((lifts)); then
     _bupm_block hold-label-removal \
       "BLOCKED: this command removes the hold label $names without first passing a check in the same command." \

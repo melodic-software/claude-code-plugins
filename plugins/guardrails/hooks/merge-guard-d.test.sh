@@ -119,6 +119,17 @@ for c in "cd sub && printf '%s\n' 'gh pr merge 7 -R o/r' && cat notes.md \`date 
   quiet "merge text beside harmless commands only: $c" "$c"
 done
 
+SUB='path[$(gh pr merge 42 -R acme/widgets)]'
+for c in "printf '%d' '$SUB'; echo \`date\`" "printf '%*s' '$SUB' x; echo \`date\`" "printf '%d' 'SECONDS[\$(gh api -X PUT repos/acme/widgets/pulls/42/merge)]'; echo \`date\`" \
+  "printf \`echo %d\` '$SUB'" "printf \"\`echo %d\`\" '$SUB'" "printf '%.*s' '$SUB' x; echo \`date\`" "printf '%1\$d' '$SUB'; echo \`date\`" "printf '%%%d' '$SUB'; echo \`date\`" \
+  "printf 'a%\\144' '$SUB'; echo \`date\`" "printf '\\u0025d' '$SUB'; echo \`date\`" "printf 'a\\u0025%%d' '$SUB'; echo \`date\`" "printf \"a\\\\\\"$'\n'"u0025d\" '$SUB'; echo \`date\`" \
+  "printf a\"%d\" '$SUB'; echo \`date\`" "printf a?d '$SUB'; echo \`date\`" "printf x{%d,y} '$SUB'; echo \`date\`"; do
+  refused "merge text a zsh printf format may evaluate: $c" "$c" backtick
+done
+for c in "printf '%b' 'gh pr merge 7 -R o/r\\n'; echo \`date\`" "printf '100%% gh pr merge 7 -R o/r\\n'; echo \`date\`" "printf '%s: %s\\n' next 'gh pr merge 7 -R o/r'; echo \`date\`" "printf %s%s a 'gh pr merge 7 -R o/r'; echo \`date\`"; do
+  quiet "merge text a printf format only prints: $c" "$c"
+done
+
 P="printf 'gh pr merge 7 -R o/r'" B="--body 'gh pr merge 7 -R o/r'"
 for c in "x=1; $P; echo \`date\`" "$P; PATH=./bin date; echo \`date\`" "$P; date >f; echo \`date\`" "$P; echo \$'x' \`date\`" \
   "$P; echo \"\$x\" \`date\`" "$P; echo \$((x)) \`date\`" "$P; date() { true; }; echo \`date\`" \
@@ -499,6 +510,45 @@ for c in 'gh api -X PATCH repos/acme/widgets/labels/needs-human -f new_name=othe
   refused "a REST rename or delete of a hold label: $c" "$c" "removes, deletes or renames the hold label"
 done
 refused "a REST delete of pr-verify-failed" 'gh api -X DELETE repos/acme/widgets/labels/pr-verify-failed' "removes the pr-verify-failed label"
+cases_of group-quiet
+for c in "${CASES[@]}"; do
+  quiet "a gh group from an expansion that lifts and merges nothing: $c" "$c"
+done
+cases_of group-blocked
+for c in "${CASES[@]}"; do
+  scenario unresolved requested failed failed
+  run "a merge of a blocked PR in a loop over gh groups: $c" "$c" 2
+  assert_contains "loop over gh groups, $c -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
+done
+
+for c in 'gh api -X DELETE https://API.GITHUB.COM/repos/o/r/labels/needs-human' 'curl -X DELETE https://API.GITHUB.COM/repos/o/r/labels/needs-human' 'gh api -X PATCH repositories/123/labels/needs-human -f new_name=x' \
+  'gh api -X DELETE repos/o/r//issues/42/labels/needs-human' 'gh api -X DELETE repos/o/r/issues/7/../42/labels/needs-human' 'gh api -X DELETE repos/o/r/issues/7/%2E%2e/42/labels/needs-human' 'gh api -X DELETE repositories/123/issues/42/labels/do-not-merge'; do
+  refused "another spelling of a hold-label route: $c" "$c" "the hold label"
+done
+for c in 'gh api -X DELETE repos/o/r//issues/42/labels' 'gh api -X DELETE repositories/123/issues/42/labels'; do
+  refused "another spelling of a label-set route: $c" "$c" "clears or replaces every label"
+done
+for c in 'gh api -X PUT repos/acme/widgets//pulls/42/merge' 'gh api -X PUT repos/acme/widgets/pulls/42//merge' 'gh api -X PUT "repos/$R/pulls/42//merge"' 'curl -X PUT https://api.github.com/repos/acme/widgets/pulls/7/../42/merge' 'curl -X PUT https://api.github.com/repos/acme/widgets/./pulls/42/merge'; do
+  refused "a merge route with an empty or dot segment: $c" "$c" "holds an empty, . or .. segment"
+done
+for c in 'gh api -X PUT repositories/123/pulls/42/merge' 'curl -X PUT https://Api.GitHub.com/repos/acme/widgets/pulls/42/merge'; do
+  scenario unresolved requested failed failed
+  run "another spelling of a blocked PR's merge route: $c" "$c" 2
+  assert_contains "merge route spelling, $c -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
+done
+scenario none none green green
+rm "$FIX/repository.json"
+run "a merge in a repository id GitHub does not answer for" 'gh api -X PUT repositories/123/pulls/42/merge' 2
+assert_contains "repository id unanswered -> says so" "$ERR" "HTTP 404 for repositories/123#42"
+run "a needs-human removal in a repository id GitHub does not answer for" 'gh api -X DELETE repositories/123/issues/7/labels/needs-human' 2
+assert_contains "repository id unanswered, removal -> says so" "$ERR" "could not read which repository has the id 123"
+scenario none none green green
+cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+run "needs-human off an issue of a repository named by its id" 'gh api -X DELETE repositories/123/issues/7/labels/needs-human' 0
+assert_eq "repository id -> reads the issue in the repository it names" $'repositories/123\nrepos/acme/widgets/issues/7' "$(calls)"
+for c in 'gh api repos/o/r//issues/42/labels' 'gh api -X DELETE repos/o/r//issues/42/labels/bug' 'gh api -X DELETE repositories/123/issues/42/labels/bug' 'gh api repositories/123/pulls/42/merge' 'gh api -X PUT repos/o/r/contents//merge.md -f message=m' 'gh api https://API.GITHUB.COM/repos/o/r/labels/needs-human'; do
+  quiet "a route spelling that lifts and merges nothing: $c" "$c"
+done
 for m in deleteLabel updateLabel; do
   scenario none none green green
   echo '{"data":{"nodes":[{"name":"needs-human"}]}}' >"$FIX/graphql_labels.json"

@@ -65,5 +65,29 @@
 {"set":"refused","label":"printed flag text before a merge with a flag before merge, with a backtick","command":"echo \"pr -x \" ; nohup gh pr --squash=true merge 5 -R o/r `echo` ; echo \" merge\"","reason":"backtick"}
 {"set":"refused","label":"a gh word from an expansion before the group","command":"gh \"$F\" pr merge 42 -R acme/widgets","reason":"the gh command word $F is not literal"}
 {"set":"refused","label":"a gh group from backticks","command":"gh `echo 'pr merge'` 42 -R acme/widgets","reason":"is not literal"}
-{"set":"refused","label":"a gh group from an expansion before a hold-label edit","command":"gh \"$G\" edit 42 --remove-label do-not-merge","reason":"the gh command word $G is not literal"}
+{"set":"refused","label":"a gh group from an expansion before a hold-label edit","command":"gh \"$G\" edit 42 --remove-label do-not-merge","reason":"removes the hold label do-not-merge"}
 {"set":"refused","label":"a gh group from an expansion, flag first","command":"gh -R acme/widgets \"${G:-pr}\" merge 42","reason":"is not literal"}
+{"set":"refused","label":"a merge behind a gh group from an expansion: gh \"$T\" merge 42 -R acme/widgets","command":"gh \"$T\" merge 42 -R acme/widgets","reason":"the gh command word"}
+{"set":"refused","label":"a merge behind a gh group from an expansion: g() { gh \"$@\"; }; g pr merge 42 -R acme/widgets","command":"g() { gh \"$@\"; }; g pr merge 42 -R acme/widgets","reason":"the gh command word"}
+{"set":"refused","label":"a merge behind a gh group from an expansion: for k in \"pr merge\"; do gh $k 42 -R acme/widgets; done","command":"for k in \"pr merge\"; do gh $k 42 -R acme/widgets; done","reason":"the gh command word"}
+{"set":"refused","label":"a loop over gh groups that merges twice: for k in pr pr; do gh \"$k\" merge 42 -R acme/widgets; done","command":"for k in pr pr; do gh \"$k\" merge 42 -R acme/widgets; done","reason":"holds 2 merges"}
+{"set":"refused","label":"a hold lift in the arguments of a function that runs gh: g() { gh \"$@\"; }; g pr edit 42 -R acme/widgets --remove-label needs-human","command":"g() { gh \"$@\"; }; g pr edit 42 -R acme/widgets --remove-label needs-human","reason":"names the hold label needs-human"}
+{"set":"refused","label":"a hold lift behind a gh group from an expansion: for k in issue pr; do gh \"$k\" edit 42 -R acme/widgets --remove-label do-not-merge; done","command":"for k in issue pr; do gh \"$k\" edit 42 -R acme/widgets --remove-label do-not-merge; done","reason":"the hold label"}
+{"set":"refused","label":"a hold lift behind a gh group from an expansion: gh \"$T\" edit 42 -R acme/widgets --remove-label needs-human","command":"gh \"$T\" edit 42 -R acme/widgets --remove-label needs-human","reason":"the hold label"}
+{"set":"refused","label":"a hold lift behind a gh group from an expansion: gh \"$T\" delete needs-human --yes","command":"gh \"$T\" delete needs-human --yes","reason":"the hold label"}
+{"set":"refused","label":"a hold lift behind a gh group from an expansion: gh \"$T\" edit needs-human --name gone","command":"gh \"$T\" edit needs-human --name gone","reason":"the hold label"}
+{"set":"group-quiet","command":"for k in issue pr; do gh \"$k\" list -R o/r --label needs-human; done"}
+{"set":"group-quiet","command":"g() { gh \"$@\"; }; g pr view 5 -R o/r --json mergeStateStatus"}
+{"set":"group-quiet","command":"gh \"$T\" view 5 --json mergeStateStatus"}
+{"set":"group-quiet","command":"for k in issue pr; do gh \"$k\" edit 5 --add-label needs-human; done"}
+{"set":"group-quiet","command":"for k in release run; do gh \"$k\" list --json name -q merge; done"}
+{"set":"group-quiet","command":"gh \"$T\" edit 5 --body-file merge.md"}
+{"set":"group-quiet","command":"gh \"$T\" edit 5 --remove-label bug"}
+{"set":"group-quiet","command":"g() { gh \"$@\"; }; g pr edit 42 -R acme/widgets --remove-label bug"}
+{"set":"group-blocked","command":"for k in issue pr; do gh \"$k\" merge 42 -R acme/widgets; done"}
+{"set":"group-blocked","command":"for k in api; do gh \"$k\" -X PUT repos/acme/widgets/pulls/42/merge; done"}
+{"set":"refused","label":"a label delete after a flag from an expansion","command":"gh \"$F\" label delete do-not-merge --yes","reason":"the hold label do-not-merge"}
+{"set":"refused","label":"a hold lift after a flag from an expansion","command":"gh \"$F\" pr edit 42 -R acme/widgets --remove-label needs-human","reason":"the hold label needs-human"}
+{"set":"refused","label":"a pr-verify-failed delete after a flag from an expansion","command":"gh \"$F\" label delete pr-verify-failed --yes","reason":"removes the pr-verify-failed label"}
+{"set":"group-quiet","command":"gh \"$F\" pr view 42 --json mergeable"}
+{"set":"group-quiet","command":"gh \"$F\" issue list --label needs-human"}

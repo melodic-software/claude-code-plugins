@@ -61,6 +61,7 @@ graphql)
   elif [[ -n "$cursor" ]]; then f="graphql_threads_$cursor.json"
   else f=graphql_threads.json; fi
   ;;
+repositories/[0-9]*) f=repository.json ;;
 */actions/artifacts\?*)
   [[ -f "$fix/artifacts_error" ]] && { echo "gh: HTTP 502" >&2; exit 1; }
   name="${endpoint#*name=}"
@@ -131,6 +132,7 @@ scenario() {
 {"state":"open","head":{"sha":"abc123"},"base":{"repo":{"full_name":"acme/widgets"}}}
 J
   echo '[{"number":42}]' >"$FIX/pulls_list.json"
+  echo '{"full_name":"acme/widgets"}' >"$FIX/repository.json"
   echo '{"data":{"repository":{"pullRequest":{"isMergeQueueEnabled":false}}}}' >"$FIX/graphql_queue.json"
   echo '{"data":{"node":{"number":42,"repository":{"nameWithOwner":"acme/widgets"}}}}' >"$FIX/graphql_node.json"
   local resolved=false
