@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/maintenance-measure-skill-edit/check-edit.sh .github/workflows/maintenance-measure-skill-edit.yml
+# test-scope: .github/scripts/measure-skill-edit/check-edit.sh .github/workflows/measure-skill-edit.yml
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-SCRIPT="$ROOT/.github/scripts/maintenance-measure-skill-edit/check-edit.sh"
+SCRIPT="$ROOT/.github/scripts/measure-skill-edit/check-edit.sh"
 
 # shellcheck source=../../../scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"

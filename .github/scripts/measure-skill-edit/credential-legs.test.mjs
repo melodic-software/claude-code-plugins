@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
-const TEXT = readFileSync(new URL("../../workflows/maintenance-measure-skill-edit.yml", import.meta.url), "utf8");
+const TEXT = readFileSync(new URL("../../workflows/measure-skill-edit.yml", import.meta.url), "utf8");
 const wf = workflowText(TEXT);
 const S = await loadSelect(selectPin(TEXT));
 const JOB = "generate-edit";

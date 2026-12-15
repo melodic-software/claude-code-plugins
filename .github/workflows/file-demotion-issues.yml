@@ -1,4 +1,4 @@
-name: Post Merge File Demotion Issues
+name: File Demotion Issues
 
 on:
   # Both jobs check out main's tip and run its scripts; no code from outside main executes here.
@@ -35,10 +35,9 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch'
       || (github.event_name == 'workflow_run'
-      && github.event.workflow_run.name == 'Post Merge Detect Silent Revert'
-      && github.event.workflow_run.event == 'push'
       && github.event.workflow_run.head_branch == 'main'
-      && github.event.workflow_run.head_repository.full_name == github.repository)
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && contains(fromJSON('["PR Require Checks:schedule", "PR Require Checks:workflow_dispatch", "Post Merge Detect Silent Revert:push"]'), format('{0}:{1}', github.event.workflow_run.name, github.event.workflow_run.event)))
     permissions:
       actions: read
       contents: read
@@ -48,14 +47,16 @@ jobs:
     with:
       runner: ubuntu-24.04
       bot-sender-ids: "41898282" # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-      trusted-workflow-run-path: ${{ github.event_name == 'workflow_run' && '.github/workflows/post-merge-detect-silent-revert.yml' || '' }}
+      trusted-workflow-run-path: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'Post Merge Detect Silent Revert' && '.github/workflows/post-merge-detect-silent-revert.yml' || '.github/workflows/pr-require-checks.yml') || '' }}
+      trusted-workflow-run-conclusions: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'Post Merge Detect Silent Revert' && 'success failure timed_out startup_failure cancelled neutral skipped action_required' || 'success failure timed_out startup_failure cancelled') || 'success' }}
+      trusted-workflow-run-events: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'Post Merge Detect Silent Revert' && 'push' || 'schedule workflow_dispatch') || '' }}
 
   file-demotion-issue:
     name: File Demotion Issue
     needs: [verify-trigger]
     if: >-
       ${{ !cancelled()
-      && ((needs.verify-trigger.result == 'skipped' && github.event_name == 'workflow_run' && github.event.workflow_run.name == 'PR Require Checks') || needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled')
+      && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled')
       && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.close-cleared != 'true')
       || (github.event.workflow_run.head_branch == 'main'
       && github.event.workflow_run.head_repository.full_name == github.repository
@@ -402,7 +403,7 @@ jobs:
       - name: Setup the revert branch push
         id: prepare
         uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with: { lane: post-merge-file-demotion-issues, activity: push-red-main-revert, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
+        with: { lane: file-demotion-issues, activity: push-red-main-revert, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
       - name: Push the signed revert branch
         id: push
         if: steps.prepare.outputs.token != ''
@@ -441,7 +442,7 @@ jobs:
       - name: Setup the revert pull request publish
         id: prepare
         uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with: { lane: post-merge-file-demotion-issues, activity: open-red-main-revert-pr, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
+        with: { lane: file-demotion-issues, activity: open-red-main-revert-pr, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
       - name: Open the revert pull request
         id: publish
         if: steps.prepare.outputs.token != ''
@@ -460,8 +461,8 @@ jobs:
         with:
           tokens: lanes-app github-token
 
-  escalate-red-main-revert:
-    name: Escalate Failed Red-Main Revert
+  report-red-main-revert-failure:
+    name: Report Failed Red-Main Revert
     needs: [file-demotion-issue, report-red-main, push-red-main-revert, open-red-main-revert-pr]
     if: ${{ always() && !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.report-red-main.outputs.log-number != '' && (needs.push-red-main-revert.result == 'failure' || needs.open-red-main-revert-pr.result == 'failure' || needs.push-red-main-revert.outputs.skip-reason != '' || needs.open-red-main-revert-pr.outputs.skip-reason != '' || needs.push-red-main-revert.outputs.head-sha == '') }}
     runs-on: ubuntu-24.04
@@ -494,7 +495,7 @@ jobs:
     needs: [verify-trigger]
     if: >-
       ${{ !cancelled()
-      && ((needs.verify-trigger.result == 'skipped' && github.event_name == 'workflow_run' && github.event.workflow_run.name == 'PR Require Checks') || needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled')
+      && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled')
       && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.close-cleared == 'true')
       || (github.event_name == 'workflow_run'
       && github.event.workflow_run.name == 'PR Require Checks'
@@ -524,11 +525,11 @@ jobs:
         with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }
       - name: Download standards
         id: standards
-        if: github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
+        if: needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Verify trusted trigger when lanes are disabled
         id: trust
-        if: github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
+        if: needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
         env:
           API_BUDGET_TOKEN: github-token
         uses: melodic-software/ci-workflows/.github/actions/check-trusted-trigger@main
@@ -538,7 +539,9 @@ jobs:
           require-kind: human
           lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID || vars.FACTORY_LANES_APP_SENDER_ID }}
           bot-sender-ids: "41898282" # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-          trusted-workflow-run-path: ""
+          trusted-workflow-run-path: ${{ github.event_name == 'workflow_run' && '.github/workflows/pr-require-checks.yml' || '' }}
+          trusted-workflow-run-conclusions: ${{ github.event_name == 'workflow_run' && 'success failure timed_out startup_failure cancelled' || 'success' }}
+          trusted-workflow-run-events: ${{ github.event_name == 'workflow_run' && 'schedule' || '' }}
       - name: Stop on untrusted trigger
         if: steps.trust.outcome != 'skipped' && steps.trust.outputs.proceed != 'true'
         env:

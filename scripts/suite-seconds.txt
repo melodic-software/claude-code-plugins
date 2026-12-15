@@ -894,8 +894,8 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/actions/setup-runner-isolation 5
 .github/scripts/branch-cleanup 6
 .github/scripts/lib 8
-.github/scripts/maintenance-measure-skill-edit 3
 .github/scripts/maintenance-reconcile-lost-runs 1
+.github/scripts/measure-skill-edit 3
 .github/scripts/plugin-eval 3
 .github/scripts/post-merge-demotion-alert 1
 .github/scripts/pr-merge 42

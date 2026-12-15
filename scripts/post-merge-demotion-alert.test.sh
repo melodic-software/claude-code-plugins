@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
 # test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
-# test-scope: .github/workflows/post-merge-file-demotion-issues.yml .github/lane-config.json
+# test-scope: .github/workflows/file-demotion-issues.yml .github/lane-config.json
 # test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/post-merge-demotion-alert/red-main.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WORKFLOW="$ROOT/.github/workflows/post-merge-file-demotion-issues.yml"
+WORKFLOW="$ROOT/.github/workflows/file-demotion-issues.yml"
 FILE_SCRIPT=.github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
 
 # shellcheck source=lib/test-harness.sh

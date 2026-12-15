@@ -24,11 +24,11 @@ const ALLOWED = new Map([
     `${NO_LOG}; step "Rewrite the rollup issue" calls gh without api_budget_wrap_gh`,
   ],
   [
-    "post-merge-file-demotion-issues.yml:close-cleared",
+    "file-demotion-issues.yml:close-cleared",
     `${NO_LOG}; .github/scripts/post-merge-demotion-alert/close-cleared-records.sh does not wrap its gh calls`,
   ],
   [
-    "post-merge-file-demotion-issues.yml:file-revert",
+    "file-demotion-issues.yml:file-revert",
     `${NO_LOG}; step "File the revert demotion issue" calls gh without api_budget_wrap_gh`,
   ],
   [
@@ -45,7 +45,7 @@ const ALLOWED = new Map([
   ],
   ["maintenance-audit-test-selection.yml:audit-test-selection", NO_LOG],
   [
-    "post-merge-file-demotion-issues.yml:file-demotion-issue",
+    "file-demotion-issues.yml:file-demotion-issue",
     ".github/scripts/post-merge-demotion-alert/failing-checks.mjs runs gh outside a counted helper (1 call site)",
   ],
 ]);

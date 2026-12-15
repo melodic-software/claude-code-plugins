@@ -1,5 +1,5 @@
 {
-  "name": "maintenance-measure-skill-edit",
+  "name": "measure-skill-edit",
   "private": true,
   "scripts": {
     "test": "node ../../../scripts/node-test.mjs"

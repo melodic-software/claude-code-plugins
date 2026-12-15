@@ -12,8 +12,8 @@
 .github/actions/setup-runner-isolation
 .github/scripts/branch-cleanup
 .github/scripts/lib
-.github/scripts/maintenance-measure-skill-edit
 .github/scripts/maintenance-reconcile-lost-runs
+.github/scripts/measure-skill-edit
 .github/scripts/post-merge-demotion-alert
 .github/scripts/plugin-eval
 .github/scripts/pr-merge

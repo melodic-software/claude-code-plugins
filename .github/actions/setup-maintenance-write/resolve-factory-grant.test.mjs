@@ -31,7 +31,7 @@ const BESPOKE_CAPABILITIES = {
       },
     },
   },
-  "maintenance-measure-skill-edit": {
+  "measure-skill-edit": {
     enabled: true,
     allowedEffects: ["branch-push", "pull-request-write"],
     activities: {
@@ -39,7 +39,7 @@ const BESPOKE_CAPABILITIES = {
       "publish-skill-edit-pr": { enabled: true, effect: "pull-request-write" },
     },
   },
-  "post-merge-file-demotion-issues": {
+  "file-demotion-issues": {
     enabled: true,
     allowedEffects: ["branch-push", "pull-request-write"],
     activities: {
@@ -78,25 +78,25 @@ const BESPOKE_CASES = [
     { contents: "read", "pull-requests": "write", issues: "write" },
   ],
   [
-    "maintenance-measure-skill-edit",
+    "measure-skill-edit",
     "apply-skill-edit-branch",
     "branch-push",
     { contents: "write", "pull-requests": "read", issues: "read" },
   ],
   [
-    "maintenance-measure-skill-edit",
+    "measure-skill-edit",
     "publish-skill-edit-pr",
     "pull-request-write",
     { contents: "read", "pull-requests": "write", issues: "write" },
   ],
   [
-    "post-merge-file-demotion-issues",
+    "file-demotion-issues",
     "push-red-main-revert",
     "branch-push",
     { contents: "write", "pull-requests": "read", issues: "read" },
   ],
   [
-    "post-merge-file-demotion-issues",
+    "file-demotion-issues",
     "open-red-main-revert-pr",
     "pull-request-write",
     { contents: "read", "pull-requests": "write", issues: "write" },

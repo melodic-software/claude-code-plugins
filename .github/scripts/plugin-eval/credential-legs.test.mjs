@@ -7,7 +7,7 @@ import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/mod
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
-const HILL = read("maintenance-measure-skill-edit-pass.yml");
+const HILL = read("_measure-skill-edit-pass.yml");
 const BROWSER = read("pr-run-plugin-evals.yml");
 const LEG = read("pr-run-plugin-evals-leg.yml");
 const S = await loadSelect(selectPin(HILL, BROWSER, LEG));
@@ -82,7 +82,7 @@ test("pr-run-plugin-evals-leg.yml: the key leg runs only on a present key, and e
   }
 });
 
-test("maintenance-measure-skill-edit-pass.yml: the subscription leg runs exactly when the key named it and the caller allows it", () => {
+test("_measure-skill-edit-pass.yml: the subscription leg runs exactly when the key named it and the caller allows it", () => {
   const wf = workflowText(HILL);
   const stop = stopScript(legWf.step("run-eval", "stop-key"));
   const nextEnv = legWf.step("run-eval", "stop-key").env.NEXT;
@@ -115,7 +115,7 @@ test("maintenance-measure-skill-edit-pass.yml: the subscription leg runs exactly
   assert.ok(count > 32, `${count} states`);
 });
 
-test("maintenance-measure-skill-edit-pass.yml: the subscription leg runs only on a present token, and every token stop ends the pass with no fallback", () => {
+test("_measure-skill-edit-pass.yml: the subscription leg runs only on a present token, and every token stop ends the pass with no fallback", () => {
   const wf = workflowText(HILL);
   const call = legWf.step("run-eval", "credential-subscription");
   const stop = legWf.step("run-eval", "stop-subscription");
