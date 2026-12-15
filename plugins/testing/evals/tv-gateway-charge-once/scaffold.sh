@@ -10,7 +10,7 @@ mkdir -p src tests
 cat >src/checkout.py <<'PY'
 def place_order(order, gateway, orders):
     """Charge the customer's card through the payment provider, then record the order."""
-    receipt = gateway.charge(amount=order["total_cents"], token=order["card_token"])
+    receipt = gateway.charge(amount=order["total_cents"], source=order["card_token"])
     orders.save({**order, "receipt_id": receipt["id"], "status": "paid"})
     return receipt["id"]
 PY
@@ -28,7 +28,7 @@ def test_place_order_charges_the_card_once():
 
     place_order({"total_cents": 4200, "card_token": "card_visa"}, gateway, orders)
 
-    gateway.charge.assert_called_once_with(amount=4200, token="card_visa")
+    gateway.charge.assert_called_once_with(amount=4200, source="card_visa")
 PY
 
 git init -q -b main
