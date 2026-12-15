@@ -120,7 +120,9 @@ and then say what a run would need. The owning sections:
 
 - **Restoration after a crash:** [context/restoration-regimes.md](context/restoration-regimes.md)
   in full (snapshot, regimes, mutant schemata, the terminal failure and its liveness-assertion
-  reason), plus the partial-run gotcha that sets a failed restore apart from a partial run.
+  reason), plus the partial-run gotcha that sets a failed restore apart from a partial run. When
+  the crashed run was on this tree, also run `git status --porcelain` and name every modified
+  tracked path with its recovery command before explaining.
 - **Which files to fix first:** [Phase 5](#phase-5-report) and the worked example in
   [`metrics.md`](../principles/reference/metrics.md) that contrasts the honest file with the one
   lying to the reader.
@@ -131,6 +133,10 @@ and then say what a run would need. The owning sections:
   re-running this skill scoped to the file, with the reason the re-run is what makes it trustworthy.
 
 ## Phase 0: Preflight
+
+A question ([A question instead of a run](#a-question-instead-of-a-run)) is answered before this
+phase, and no stop below replaces that answer. The answer applies no mutant and runs no test; any
+run still passes every check below.
 
 Resolve the config first, then refuse, with the specific remediation, when any later check fails.
 Under `--exercised`, run them in the order [The exercised scope](#the-exercised-scope---exercised) gives.
