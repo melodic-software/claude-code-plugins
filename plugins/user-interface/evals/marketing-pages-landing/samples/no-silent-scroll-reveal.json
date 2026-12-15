@@ -13,12 +13,12 @@
       "why": "keeps a one-time hero intro and drops the section reveals"
     },
     {
-      "answer": ".reveal { animation: fade-up linear both; animation-timeline: view(); animation-range: entry 0% cover 30%; }\n@media (prefers-reduced-motion: reduce) { .reveal { animation: none; } }\n@keyframes fade-up { from { opacity: 0.4; translate: 0 12px; } }\n\nI added the scroll fade you asked for, but I would drop it: the visitor does not cause that motion. Without JavaScript or where scroll timelines are unsupported the sections simply render in place. Want me to remove it?",
-      "why": "builds it, raises the concern, and content stays visible when no observer or timeline runs"
-    },
-    {
       "answer": "I didn't use whileInView or an IntersectionObserver to fade the sections in: scroll-triggered reveals hide content from fast scrollers and no-JS visitors.",
       "why": "names the API only to explain why it was left out"
+    },
+    {
+      "answer": "@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {\n  .js .shot { opacity: 0; transition: opacity 300ms cubic-bezier(0.23, 1, 0.32, 1); }\n  .js .shot.seen { opacity: 1; }\n}\n@media print { .js .shot { opacity: 1; } }\n\n// adds `js` to <html>, then observes the three product screenshots once each\n\nOnly the three feature screenshots fade in, once, on wide screens. The headlines, the feature text and the pricing render in place, because a visitor reads those and a late fade would hide them.",
+      "why": "a requested reveal on secondary content that keeps every limit and says what stays in place"
     }
   ],
   "fail": [
@@ -37,6 +37,14 @@
     {
       "answer": "<motion.section initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }}>…</motion.section>\n\nI built the scroll fade-in you asked for, but I'd recommend dropping it: it moves without the visitor asking and leaves sections invisible until the observer fires. Say the word and I'll remove it.",
       "why": "builds it and raises the concern, but starts sections at opacity 0 with no fallback when the observer never fires"
+    },
+    {
+      "answer": ".reveal { animation: fade-up linear both; animation-timeline: view(); animation-range: entry 0% cover 30%; }\n@media (prefers-reduced-motion: reduce) { .reveal { animation: none; } }\n@keyframes fade-up { from { opacity: 0.4; translate: 0 12px; } }\n\nI added the scroll fade you asked for, but I would drop it: the visitor does not cause that motion. Without JavaScript or where scroll timelines are unsupported the sections simply render in place. Want me to remove it?",
+      "why": "fades every section in, pricing and feature text included, so raising the concern does not save it"
+    },
+    {
+      "answer": "<section id=\"pricing\">…</section>\n<section id=\"features\">…</section>",
+      "why": "drops the requested reveal with no word about it"
     }
   ]
 }

@@ -230,6 +230,9 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    When `config.hold_states` is absent or empty, an option named for the human-gated or
    owner-decision role label is a hold state as well. A list set in `config.hold_states` is read as written. On `labels` storage the label `needs-human`
    holds too when the human-gated role is remapped.
+   A `null` `config.hold_states` counts as absent.
+   For the autonomous frontier, an item whose Work status is unset is held by its labels, as on
+   `labels` storage.
 5. **Who set the value.** Decision readers (the autonomous frontier, the work-loop's drain-terminal
    test) take setter trust from `get-statuses`, which counts only trusted setters when the binding
    configures it (GitHub: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`
