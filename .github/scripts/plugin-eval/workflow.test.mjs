@@ -203,7 +203,7 @@ test("only the compare record job writes, after the verdict and a fresh head che
   assert.doesNotMatch(record, /inputs\.head-sha \}\}\n {10}path/);
   assert.match(job("compare-verdict"), /needs: \[compare-prepare, compare-before, compare-after\]\n/);
   assert.doesNotMatch(job("compare-verdict"), /\n {4}if:/);
-  assert.match(record, /\n {4}if: \$\{\{ needs\.compare-verdict\.outputs\.verdict == 'PASS' \}\}\n/);
+  assert.match(record, /\n {4}if: \$\{\{ needs\.compare-verdict\.outputs\.verdict == 'PASS' && inputs\.probes != true \}\}\n/);
 });
 
 test("compare mode leaves the suite legs out and formats the compare run name", () => {
@@ -674,7 +674,7 @@ test("compare mode cancels a superseded run's stages by a bounded key of pr, tar
     for (const same of [{ "head-sha": "b".repeat(40) }, { target: "plugins/testing/" }, { "cost-cap-usd": "7" }]) {
       assert.equal(group({ ...base, ...same }), group(base), `${JSON.stringify(same)}: same pr, target, case, cases and tag`);
     }
-    for (const other of [{ cases: "c1" }, { cases: "c2 c1" }, { tag: "smoke" }, { cases: "", case: "c1 c2" }, { cases: "", tag: "c1 c2" }, { target: "plugins/review" }, { pr: "21323" }]) {
+    for (const other of [{ cases: "c1" }, { cases: "c2 c1" }, { tag: "smoke" }, { cases: "", case: "c1 c2" }, { cases: "", tag: "c1 c2" }, { target: "plugins/review" }, { pr: "21323" }, { probes: true }]) {
       assert.notEqual(group({ ...base, ...other }), group(base), JSON.stringify(other));
     }
     assert.notEqual(group({ ...base, cases: "", case: "p1-*" }), group({ ...base, cases: "", case: "p2-*" }), "two case globs");
@@ -746,4 +746,84 @@ test("eval leg emits, scans, and uploads automation-otel-evals telemetry under a
   const retention = JSON.parse(readFileSync(new URL("../../artifact-retention.json", import.meta.url), "utf8"));
   assert.equal(retention.families["automation-otel-evals-*"]?.["retention-days"], 7);
   assert.equal(retention.families["automation-otel-evals-*"]?.scan, "upload");
+});
+
+test("probes is a boolean that reaches both suite legs and both compare arms through env, and no pull request run", () => {
+  assert.match(text, /\n {6}probes:\n {8}description: [^\n]+\n {8}required: false\n {8}type: boolean\n {8}default: false\n/);
+  const wf = workflowText(text);
+  for (const id of ["run-eval", "run-eval-subscription", "compare-before", "compare-after"]) {
+    assert.match(wf.job(id), /\n {6}probes: \$\{\{ inputs\.probes == true \}\}\n/, id);
+  }
+  const pass = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8"));
+  for (const id of ["run-eval", "run-eval-subscription"]) {
+    assert.match(pass.job(id), /\n {6}probes: \$\{\{ inputs\.probes \}\}\n/, id);
+  }
+  const leg = workflowText(legText);
+  for (const id of ["stage", "eval"]) {
+    const value = leg.step("run-eval", id).env.PROBES;
+    for (const [event, probes, want] of [["workflow_dispatch", true, true], ["workflow_dispatch", false, false], ["workflow_run", true, false]]) {
+      assert.equal(evaluate(value, { "inputs.event-name": event, "inputs.probes": probes }), want, `${id} ${event} ${probes}`);
+    }
+  }
+  for (const id of ["stage-pass", "eval-pass"]) {
+    assert.equal(leg.step("run-eval", id).env.PROBES, "${{ inputs.probes }}", id);
+  }
+  assert.equal(leg.step("run-eval", "stage").env.ABLATION, "${{ inputs.ablation }}");
+  assert.equal(leg.step("run-eval", "stage").env.ALLOW_TOOLS, "${{ inputs.allow-tools }}");
+  assert.equal(wf.stepNamed("compare-prepare", "Build the arm patches").env.PROBES, "${{ inputs.probes == true }}");
+});
+
+test("a probes compare shows each arm's fire rates and leaves no record for a merge gate to read", () => {
+  const judge = workflowText(text).step("compare-verdict", "verdict");
+  assert.equal(judge.env.PROBES, "${{ inputs.probes == true }}");
+  const body = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(judge.text)[1].replace(/^ {10}/gm, "");
+  const work = mkdtempSync(join(tmpdir(), "compare-probes-"));
+  try {
+    symlinkSync(fileURLToPath(new URL("../../..", import.meta.url)), join(work, ".base"));
+    const row = { score: 1, costUsd: 0, graders: [{ name: "skill-fired", passed: true }] };
+    const manifest = {};
+    for (const side of ["before", "after"]) {
+      mkdirSync(join(work, side));
+      writeFileSync(join(work, side, "results.json"), JSON.stringify({ cases: [{ name: "p-s-a", arms: { with: [row, row, row] } }] }));
+      writeFileSync(join(work, side, "validity.txt"), "verdict: VALID\n");
+      writeFileSync(join(work, side, "summary.md"), `| Case |\n\nInvocation probe fire rates, with-arm runs:\n\n| p:s | train | ${side} |\n\nResult: FAIL\n`);
+      const sums = spawnSync("bash", ["-c", "sha256sum results.json validity.txt summary.md | tee manifest.sha256 | sha256sum"], { cwd: join(work, side), encoding: "utf8" });
+      manifest[side] = sums.stdout.split(" ")[0];
+    }
+    for (const probes of ["true", "false"]) {
+      const output = join(work, `output-${probes}`);
+      const summary = join(work, `summary-${probes}`);
+      const out = spawnSync("bash", ["-eo", "pipefail", "-c", body], {
+        cwd: work,
+        env: {
+          PATH: process.env.PATH,
+          NODE_OPTIONS: "--preserve-symlinks --preserve-symlinks-main",
+          PROBES: probes,
+          ADVISORY: "true",
+          BEFORE: join(work, "before"),
+          AFTER: join(work, "after"),
+          BEFORE_MANIFEST: manifest.before,
+          AFTER_MANIFEST: manifest.after,
+          BASE: "a".repeat(40),
+          HEAD_SHA: "b".repeat(40),
+          GITHUB_RUN_ID: "7",
+          RUN_URL: "https://github.com/o/r/actions/runs/7",
+          RUNNER_TEMP: work,
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: summary,
+        },
+        encoding: "utf8",
+      });
+      assert.equal(out.status, 0, out.stdout + out.stderr);
+      const shown = readFileSync(summary, "utf8");
+      const written = readFileSync(output, "utf8");
+      assert.match(written, /^verdict=PASS$/m);
+      assert.equal((written + shown).includes("eval-pair"), probes === "false", `probes=${probes}`);
+      const rates = /#### The before arm\n\nInvocation probe fire rates[^]*\| before \|[^]*#### The after arm\n\nInvocation probe fire rates[^]*\| after \|/;
+      assert.equal(rates.test(shown), probes === "true", shown);
+      assert.doesNotMatch(shown, /^Result: /m);
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });

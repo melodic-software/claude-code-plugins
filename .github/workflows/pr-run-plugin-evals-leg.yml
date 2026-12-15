@@ -168,6 +168,11 @@ on:
         required: false
         type: string
         default: ""
+      probes:
+        description: Run the plugin's probes/*.json as emitted invocation-probe cases instead of its eval suite.
+        required: false
+        type: boolean
+        default: false
       edit-artifact-id:
         description: Artifact id holding edit.patch in pass mode.
         required: false
@@ -367,6 +372,7 @@ jobs:
           CASE: ${{ inputs.case }}
           CASES: ${{ inputs.cases }}
           COMPARE: ${{ inputs.lane == 'eval-compare' }}
+          PROBES: ${{ inputs.probes }}
         run: bash .base/.github/scripts/plugin-eval/stage-pass.sh
       - name: Check out the pull request head
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && inputs.event-name == 'workflow_run'
@@ -397,6 +403,9 @@ jobs:
           CALIBRATE: ${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}
           CASE: ${{ inputs.case }}
           TAGS: ${{ inputs.tags }}
+          PROBES: ${{ inputs.event-name == 'workflow_dispatch' && inputs.probes }}
+          ABLATION: ${{ inputs.ablation }}
+          ALLOW_TOOLS: ${{ inputs.allow-tools }}
         run: bash .base/.github/scripts/plugin-eval/stage-suites.sh
       - name: Derive the tool grant from the selected cases
         id: grant
@@ -501,6 +510,7 @@ jobs:
           CASE: ${{ inputs.case }}
           MAX_COST: ${{ inputs.max-cost-usd }}
           ABLATION: ${{ inputs.ablation }}
+          PROBES: ${{ inputs.probes }}
           OUT: ${{ runner.temp }}/pass
         run: bash .base/.github/scripts/plugin-eval/run-pass.sh
       - name: Run the plugin eval
@@ -524,6 +534,7 @@ jobs:
           JUDGE_MODEL: ${{ inputs.judge-model }}
           CALIBRATE: ${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}
           ABLATION: ${{ inputs.ablation }}
+          PROBES: ${{ inputs.event-name == 'workflow_dispatch' && inputs.probes }}
           OUT: ${{ runner.temp }}/eval-results
         run: bash .base/.github/scripts/plugin-eval/run-plugin-eval.sh
 

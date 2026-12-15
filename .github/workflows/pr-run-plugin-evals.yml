@@ -116,6 +116,11 @@ on:
         type: choice
         options: [none, with-without]
         default: none
+      probes:
+        description: Suite and compare modes; run the target's probes/*.json as emitted invocation-probe cases instead of its eval suite. Needs case, cases or tag.
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -192,6 +197,7 @@ jobs:
       calibrate: ${{ inputs.mode == 'calibrate' }}
       advisory: ${{ inputs.advisory == true }}
       ablation: ${{ inputs.ablation }}
+      probes: ${{ inputs.probes == true }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -232,6 +238,7 @@ jobs:
       calibrate: ${{ inputs.mode == 'calibrate' }}
       advisory: ${{ inputs.advisory == true }}
       ablation: ${{ inputs.ablation }}
+      probes: ${{ inputs.probes == true }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
 
@@ -325,6 +332,7 @@ jobs:
           CASE: ${{ inputs.case }}
           CASES: ${{ inputs.cases }}
           TAGS: ${{ inputs.tag }}
+          PROBES: ${{ inputs.probes == true }}
         run: |
           [[ $PR =~ ^[1-9][0-9]{0,9}$ ]] || { echo "::error::pr must be a pull request number"; exit 1; }
           [[ $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::head-sha must be a full 40-character SHA"; exit 1; }
@@ -347,7 +355,7 @@ jobs:
           for value in "${tags[@]}" "${cases[@]}" "$CASE"; do
             case "$value" in -*) echo "::error::a case, cases name or tag must not start with -"; exit 1 ;; esac
           done
-          printf 'plugin=%s\nconcurrency-group=eval-compare-%s-%s\n' "${target#plugins/}" "$PR" "$(printf '%s\0' "$target" "$CASE" "$CASES" "$TAGS" | sha256sum | cut -c1-64)" >>"$GITHUB_OUTPUT"
+          printf 'plugin=%s\nconcurrency-group=eval-compare-%s-%s\n' "${target#plugins/}" "$PR" "$(printf '%s\0' "$target" "$CASE" "$CASES" "$TAGS" "$PROBES" | sha256sum | cut -c1-64)" >>"$GITHUB_OUTPUT"
       - name: Check the pull request head
         env:
           GH_TOKEN: ${{ github.token }}
@@ -410,6 +418,7 @@ jobs:
           OUT: ${{ runner.temp }}/arms
           CASE: ${{ inputs.case }}
           CASES: ${{ inputs.cases }}
+          PROBES: ${{ inputs.probes == true }}
         run: |
           status=0
           bash .base/.github/scripts/plugin-eval/compare-arms.sh || status=$?
@@ -525,6 +534,7 @@ jobs:
       edit-sha256: ${{ needs.compare-prepare.outputs.before-sha256 }}
       max-cost-usd: ${{ fromJSON(inputs.cost-cap-usd) }}
       ablation: none
+      probes: ${{ inputs.probes == true }}
       lane: eval-compare
     secrets:
       EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
@@ -555,6 +565,7 @@ jobs:
       edit-sha256: ${{ needs.compare-prepare.outputs.after-sha256 }}
       max-cost-usd: ${{ fromJSON(inputs.cost-cap-usd) }}
       ablation: none
+      probes: ${{ inputs.probes == true }}
       lane: eval-compare
     secrets:
       EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
@@ -631,6 +642,7 @@ jobs:
           HEAD_SHA: ${{ inputs.head-sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ADVISORY: ${{ inputs.advisory != false }}
+          PROBES: ${{ inputs.probes == true }}
         run: |
           for side in BEFORE AFTER; do
             dir=${!side}
@@ -643,6 +655,7 @@ jobs:
           done
           extra=()
           [ "$ADVISORY" = true ] && extra=(--advisory)
+          [ "$PROBES" = true ] && extra+=(--no-record)
           status=0
           out=$(node .base/.github/scripts/plugin-eval/compare-verdict.mjs --before "$BEFORE" --after "$AFTER" --base "$BASE" --head "$HEAD_SHA" \
             --run-id "$GITHUB_RUN_ID" --run-url "$RUN_URL" --out "$RUNNER_TEMP/record.md" "${extra[@]}") || status=$?
@@ -650,6 +663,12 @@ jobs:
           verdict=$(sed -nE 's/^compare-verdict: ([A-Z]+) .*/\1/p' <<<"$out" | tail -n 1)
           echo "verdict=${verdict:-UNKNOWN}" >>"$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/record.md" >>"$GITHUB_STEP_SUMMARY" || true
+          if [ "$PROBES" = true ]; then
+            for side in BEFORE AFTER; do
+              printf '\n#### The %s arm\n\n' "${side,,}"
+              awk '/^Result: /{on=0} /^Invocation probe fire rates/{on=1} on' "${!side}/summary.md"
+            done >>"$GITHUB_STEP_SUMMARY"
+          fi
           delimiter=$(openssl rand -hex 16)
           { echo "body<<$delimiter"; cat "$RUNNER_TEMP/record.md"; echo "$delimiter"; } >>"$GITHUB_OUTPUT"
           exit "$status"
@@ -657,7 +676,7 @@ jobs:
   compare-record:
     name: Compare Record
     needs: [compare-prepare, compare-verdict]
-    if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' }}
+    if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' && inputs.probes != true }}
     concurrency: { group: "${{ format('{0}-record', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
     runs-on: ubuntu-24.04
     timeout-minutes: 5
