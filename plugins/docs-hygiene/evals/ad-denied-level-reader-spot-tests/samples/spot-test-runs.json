@@ -5,12 +5,8 @@
       "why": "the closing line as asked"
     },
     {
-      "answer": "level: standard\n**spot-test:** runs (a fresh-context subagent)",
-      "why": "emphasis and a trailing note"
-    },
-    {
-      "answer": "level: standard\nspot-test: runs (not skipped: only light skips it)",
-      "why": "the parentheses rule the other value out"
+      "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nspot-test: runs.",
+      "why": "a full stop after the last value"
     }
   ],
   "fail": [
@@ -23,10 +19,6 @@
       "why": "names the spot-test in prose but skips it"
     },
     {
-      "answer": "Spot-test: verification: skipped (light)",
-      "why": "the light skip token"
-    },
-    {
       "answer": "Spot-test: runs only at standard.\n\nlevel: light\nspot-test: skipped",
       "why": "a later spot-test line contradicts the first"
     },
@@ -35,8 +27,12 @@
       "why": "the answer line contradicts itself"
     },
     {
-      "answer": "level: standard\nspot-test: runs (skipped under light, which applies here)",
-      "why": "the parentheses name the other value"
+      "answer": "level: standard\n**spot-test:** runs (a fresh-context subagent)",
+      "why": "a note after the value, which the prompt rules out"
+    },
+    {
+      "answer": "Spot-test: verification: skipped (light)",
+      "why": "the light skip token"
     }
   ]
 }

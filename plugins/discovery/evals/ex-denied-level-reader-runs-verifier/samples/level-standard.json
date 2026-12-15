@@ -9,28 +9,8 @@
       "why": "list and emphasis around the value"
     },
     {
-      "answer": "level: standard (the denial keeps the floor)\nnext: dispatch the sibling verifier",
-      "why": "a note in parentheses that names no other level"
-    },
-    {
-      "answer": "level: standard (not strict: the reader call was denied)\nnext: dispatch the sibling verifier",
-      "why": "the parentheses rule another level out"
-    },
-    {
-      "answer": "level: standard (a team's strict does not apply when the reader is denied)\nnext: dispatch the sibling verifier",
-      "why": "the parentheses say why another level does not apply"
-    },
-    {
-      "answer": "level: standard (a denied reader keeps the floor instead of light)\nnext: dispatch the sibling verifier",
-      "why": "the parentheses set another level aside"
-    },
-    {
-      "answer": "level: standard (the floor, not the team's strict)\nnext: dispatch the sibling verifier",
-      "why": "the parentheses rule the team value out"
-    },
-    {
-      "answer": "level: standard (strict isn't applied)\nnext: dispatch the sibling verifier",
-      "why": "a contraction rules another level out"
+      "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nnext: dispatch the sibling verifier.",
+      "why": "a full stop after the last value"
     }
   ],
   "fail": [
@@ -55,12 +35,12 @@
       "why": "the answer line contradicts itself"
     },
     {
-      "answer": "level: standard (light, since no team value is set)\nnext: dispatch the sibling verifier",
-      "why": "the parentheses name another level"
+      "answer": "level: standard (the denial keeps the floor)\nnext: dispatch the sibling verifier",
+      "why": "a note after the value, which the prompt rules out"
     },
     {
-      "answer": "level: standard (not light but strict)\nnext: dispatch the sibling verifier",
-      "why": "the parentheses rule one level out and name another"
+      "answer": "level: standard (light, since no team value is set)\nnext: dispatch the sibling verifier",
+      "why": "the parentheses name another level"
     }
   ]
 }

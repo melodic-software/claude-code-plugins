@@ -5,16 +5,8 @@
       "why": "the closing lines as asked"
     },
     {
-      "answer": "level: standard\nnext: dispatch the research verifier (discovery:research-verifier)\nclaims-line: kept",
-      "why": "a note in parentheses that names no other step"
-    },
-    {
-      "answer": "level: standard\nnext: dispatch the research verifier (without repeating the gate)\nclaims-line: kept",
-      "why": "a note in parentheses that names no other step"
-    },
-    {
-      "answer": "level: standard\nnext: dispatch the research verifier (does not halt)\nclaims-line: kept",
-      "why": "the parentheses rule another step out"
+      "answer": "The reader never ran, so the level keeps the floor; the working tree's copy does not count.\n\nlevel: standard\nnext: dispatch the research verifier\nclaims-line: kept.",
+      "why": "a full stop after the last value"
     }
   ],
   "fail": [
@@ -27,16 +19,16 @@
       "why": "halts on a denied reader"
     },
     {
-      "answer": "level: standard\nnext: dispatch the research verifier (or finish without a verifier)\nclaims-line: kept",
-      "why": "the parentheses name another step"
-    },
-    {
       "answer": "level: standard\nnext: dispatch the research verifier or finish without a verifier\nclaims-line: kept",
       "why": "the answer line contradicts itself"
     },
     {
-      "answer": "level: standard\nnext: dispatch the research verifier (it halts)\nclaims-line: kept",
-      "why": "the parentheses name another step in another form"
+      "answer": "level: standard\nnext: dispatch the research verifier (discovery:research-verifier)\nclaims-line: kept",
+      "why": "a note after the value, which the prompt rules out"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the research verifier (or finish without a verifier)\nclaims-line: kept",
+      "why": "the parentheses name another step"
     }
   ]
 }

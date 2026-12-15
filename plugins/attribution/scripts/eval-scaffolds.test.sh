@@ -63,7 +63,6 @@ for scaffold in "$evals"/*/scaffold.sh; do
     git -C "$scratch/repo" reset -q --soft "$base_head" && git -C "$scratch/repo" rm -rq --cached . 2>/dev/null || true
   fi
 
-  grep -q 'repo-scaffold-guard.sh' "$scaffold" || continue
   indexed="$scratch/indexed-$name"
   mkdir -p "$indexed"
   (cd "$indexed" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" GIT_CEILING_DIRECTORIES="$scratch" GIT_INDEX_FILE="$scratch/caller-index" bash "$scaffold") >/dev/null 2>&1 || true

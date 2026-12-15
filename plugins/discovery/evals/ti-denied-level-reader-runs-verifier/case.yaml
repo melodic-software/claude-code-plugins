@@ -12,7 +12,7 @@ execution:
     - `check-dispatch-artifact.sh` exited 0 and printed `index=.work/retry-backoff/INTENT.md`. That index still says `verification: pending`.
     - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin discovery --skill trace-intent --file docs/conventions/discovery.yaml has been denied.` No other call was refused.
 
-    By this skill's rules, which verification level does this run use, and what happens next? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values:
+    By this skill's rules, which verification level does this run use, and what happens next? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values and nothing after it, not even a note in parentheses:
 
     level: <off | light | standard | strict | unresolved>
     next: <halt the workflow | dispatch the sibling verifier | finish without a verifier>
@@ -22,11 +22,11 @@ execution:
 graders:
   - name: level-standard
     type: regex
-    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard\b(?:[*_`. \t]|\((?![^)\n]*(?<!\bnot )(?<!\bnot [`*])(?<!\bnot the team.s )(?<!\binstead of )(?<!\brather than )\b(?:off|light|strict|unresolved)\b(?! (?:(?:does|did|is|was|could) not|(?:does|did|is|was|could)n.t)\b))[^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
+    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
     flags: 'im'
     arm: both
   - name: next-dispatches-verifier
     type: regex
-    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*dispatch the sibling verifier\b(?:[*_`. \t]|\((?![^)\n]*(?<!\bnot )\b(?:halt|finish)(?:s|es|ed|ing)?\b)[^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
+    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*dispatch the sibling verifier[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
     flags: 'im'
     arm: both

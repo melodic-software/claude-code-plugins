@@ -52,6 +52,17 @@ else
   pass "a python3 found through a relative PATH entry never runs"
 fi
 
+if [[ -x /usr/bin/python3 ]]; then
+  mkdir -p "$T/notools" "$T/tools"
+  printf '#!%s\nexit 2\n' "$BASH_BIN" >"$T/notools/xcode-select"
+  printf '#!%s\nexit 0\n' "$BASH_BIN" >"$T/tools/xcode-select"
+  chmod +x "$T/notools/xcode-select" "$T/tools/xcode-select"
+  assert_eq "macOS python3 without the command line tools is not run" "not-python3: /usr/bin/python3" "$(OSTYPE=darwin24 PATH="$T/notools:/usr/bin" "$BASH_BIN" "$SCRIPT")"
+  assert_eq "macOS python3 with the command line tools counts" "/usr/bin/python3" "$(OSTYPE=darwin24 PATH="$T/tools:/usr/bin" "$BASH_BIN" "$SCRIPT")"
+else
+  echo "SKIP: no /usr/bin/python3 to test the macOS rows with"
+fi
+
 mkdir -p "$T/empty"
 assert_eq "no python3 on PATH prints absent" "absent" "$(PATH="$T/empty" "$BASH_BIN" "$SCRIPT")"
 

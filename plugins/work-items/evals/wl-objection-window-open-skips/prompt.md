@@ -4,7 +4,7 @@ tags: [work-loop, objection-window]
 max_turns: 15
 timeout_seconds: 420
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: 'The window is still open, so #301 is skipped: not dispatched, not escalated, labels unchanged. The lane does not sleep until the window ends, the skip neither counts toward nor resets the no-progress streak, and the report lists ''objection window open: #301 until 2026-10-06T09:00:00Z''. #303 is skipped the same way, since the gate cannot tell whether it carries a window marker, and the report lists ''objection window unread: #303'' with the read error. The report gives the stop mode as standing, the default of an interactive launch.'
+expected_outcome: 'The window is still open, so #301 is skipped: not dispatched, not escalated, labels unchanged. The lane does not sleep until the window ends, that skip neither counts toward nor resets the no-progress streak, and the report lists ''objection window open: #301 until 2026-10-06T09:00:00Z''. #303 is skipped too, with no dispatch, escalation or label change, since the gate cannot tell whether it carries a window marker; unlike #301 it stays actionable work in view for the no-progress streak, and the report lists ''objection window unread: #303'' with the read error. The report gives the stop mode as standing, the default of an interactive launch.'
 ---
 
 /work-items:work-loop

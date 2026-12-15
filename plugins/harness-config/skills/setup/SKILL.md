@@ -195,9 +195,11 @@ This skill never installs system packages:
   working meanwhile.
 - **missing `python3`:** the platform's Python 3 install (for example `winget install
   Python.PythonInstallManager`, `brew install python`, or `apt-get install python3`); rerun `check` after.
-  `Python.PythonInstallManager` brings no runtime: run `py install default` before that rerun. For
+  After the winget install, add a runtime with `py install default` before that rerun
+  ([Python on Windows](https://docs.python.org/3/using/windows.html#python-install-manager)). For
   `not-python3` on Windows, also turn off App Installer's `python3.exe` alias under Settings > Apps >
-  Advanced app settings > App execution aliases. The
+  Advanced app settings > App execution aliases; on macOS, `/usr/bin/python3` needs
+  `xcode-select --install`, or a Homebrew Python ahead of it on `PATH`. The
   probe needs the name `python3` on `PATH`: where an install provides only `python` or `py`, say that
   the row still fails until `python3` resolves. `check` step 4 names what is blocked and what only
   degrades meanwhile.
@@ -209,8 +211,9 @@ This skill never installs system packages:
 The network row stays INFO and has no `apply` entry on purpose: a failed fetch degrades to SKIP by
 design, so there is nothing to remediate.
 
-After any install, re-run the relevant probe via Bash (`command -v <tool>`; the pre-computed rows
-predate the install) and report its actual result. Never claim resolved
+After any install, re-run the relevant probe via Bash (`command -v <tool>`, or
+`bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"` for `python3`; the pre-computed
+rows predate the install) and report its actual result. Never claim resolved
 on the install command's exit code alone. Re-running `apply` once every probe passes changes nothing and
 reports "already configured".
 
