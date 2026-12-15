@@ -59,8 +59,9 @@ A case that loads a sibling plugin (a `plugins` entry such as `../../../songwrit
 rules reach it: a bare skill name in the case (a `/skill` prompt or a tag) names a skill of either
 plugin, and a `description` or `when_to_use` edit in the sibling treats a triggering or no-fire
 case as one of the sibling's own. A case's `covers.txt` narrows only a change to its own plugin,
-so a cut in the sibling runs the case whatever its `covers.txt` says. Such a case is listed
-under its own plugin, usually as `suite-only:`.
+so a cut in the sibling runs the case whatever its `covers.txt` says. A skill or agent change in
+the sibling also lists the case's `unread-graders:`. Such a case is listed under its own plugin,
+usually as `suite-only:`.
 
 ## Run it
 
