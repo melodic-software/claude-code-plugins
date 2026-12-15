@@ -84,7 +84,10 @@ api)
       elif $o == "captured" then .
       else .options as $cap | .options = [($o | split(",")[]) as $n
         | (first($cap[] | select(.name == $n)) // ($cap[0] + {name: $n}))] end)' \
-      "$GH_STUB_DIR/issue-fields.json" | jq -r "$filter"
+      "$GH_STUB_DIR/issue-fields.json" | jq -r "$filter" || {
+      printf 'gh stub: the issue-fields capture could not be read\n' >&2
+      exit 1
+    }
     ;;
   *"-X PATCH"*)
     if [[ -n "${GH_STUB_PATCH_ERR:-}" ]]; then
@@ -195,7 +198,15 @@ EOF
   assert_eq "create-item writes the value to the captured Work status field id" "48484079" "$(jq -r '.issue_field_values[0].field_id' "$STUB/field.json")"
   rm -f "$STUB/field.json"
   GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=captured run_create --title t --body b --labels a,needs-human --repo o/r >/dev/null
+  rc=$?
+  CALLS="$(<"$STUB/calls.log")"
+  assert_eq "create-item against the captured Work status options exits 0" "0" "$rc"
+  assert_contains "create-item against the captured Work status options creates the item with the human-gated label" "$CALLS" \
+    "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
+  assert_contains "create-item against the captured Work status options removes the human-gated label once the field holds it" "$CALLS" \
+    "api --method DELETE repos/o/r/issues/42/labels/needs-human"
   assert_eq "create-item against the captured Work status options writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  assert_eq "create-item against the captured Work status options writes to field 48484079" "48484079" "$(jq -r '.issue_field_values[0].field_id' "$STUB/field.json")"
   rm -f "$STUB/field.json"
   OUT="$(WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=ready,parked run_create --title t --body b --labels a,status:\ ready,status:\ parked --repo o/r)"
   assert_eq "create-item writes a configured hold state, not the first status, as the value" "parked" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
