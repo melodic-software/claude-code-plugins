@@ -233,17 +233,13 @@ jobs:
       group: post-merge-demotion-alert-revert-${{ needs.file-demotion-issue.outputs.sha }}
       cancel-in-progress: false
     steps:
-      - name: File the revert demotion issue
+      - name: Validate the revert hand-off
         env:
-          GH_TOKEN: ${{ github.token }}
           RUN_SHA: ${{ needs.file-demotion-issue.outputs.sha }}
           REVERT_TITLE: ${{ needs.file-demotion-issue.outputs.revert-title }}
           REVERT_BODY: ${{ needs.file-demotion-issue.outputs.revert-body }}
           REVERT_COMMITS: ${{ needs.file-demotion-issue.outputs.revert-commits }}
-          REVERT_FILER: ${{ needs.file-demotion-issue.outputs.revert-filer }}
-        # inline-run-budget: allow file-revert holds issues write only with no checkout (https://github.com/melodic-software/standards/blob/main/components/inline-run-budget/check-inline-run-budget.mjs)
         run: |
-          # The file-demotion-issue job's record, checked for shape before any write.
           if [[ ! "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::head SHA '$RUN_SHA' is not a full commit SHA"
             exit 1
@@ -261,9 +257,17 @@ jobs:
             echo "::error::the file-demotion-issue job handed over no well-formed revert record for ${RUN_SHA:0:12}"
             exit 1
           fi
-          # Re-read the revert records of both filers, as the file-demotion-issue job did,
-          # so an overlapping run that filed since files no second record. A
-          # failed read files anyway: a duplicate record beats a missed one.
+      # Re-read the revert records of both filers so an overlapping run files no duplicate;
+      # a failed read files anyway because a duplicate beats a missed record.
+      - name: Check existing revert records
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ needs.file-demotion-issue.outputs.sha }}
+          REVERT_COMMITS: ${{ needs.file-demotion-issue.outputs.revert-commits }}
+          REVERT_FILER: ${{ needs.file-demotion-issue.outputs.revert-filer }}
+        run: |
+          read -r -a commits <<<"$REVERT_COMMITS"
           filers=(github-actions%5Bbot%5D)
           if [[ "$REVERT_FILER" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$ ]]; then
             filers+=("${REVERT_FILER%\[bot\]}%5Bbot%5D")
@@ -271,26 +275,28 @@ jobs:
           declare -A listed=()
           for filer in "${filers[@]}"; do
             if got="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&creator=$filer&per_page=100" \
-              --jq '.[] | select(.pull_request == null) | (.body // "") | sub("^\\s+"; "")
-                | select(split("\n")[0] | startswith("<!-- babysit-merge-demotion ") and contains(" signal=revert "))
-                | split("\n")[] | capture("^- Revert commit: \u0060(?<c>[0-9a-f]{40})\u0060").c')"; then
-              for c in $got; do
-                listed[$c]=1
-              done
+              --jq '.[] | select(.pull_request == null) | (.body // "") | sub("^\\s+"; "") | select(split("\n")[0] | startswith("<!-- babysit-merge-demotion ") and contains(" signal=revert ")) | split("\n")[] | capture("^- Revert commit: \u0060(?<c>[0-9a-f]{40})\u0060").c')"; then
+              for c in $got; do listed[$c]=1; done
             else
               echo "::warning::could not read $filer's records: filing without that re-check"
             fi
           done
           fresh=''
           for c in "${commits[@]}"; do
-            if [[ -z "${listed[$c]+x}" ]]; then
-              fresh=1
-            fi
+            [[ -n "${listed[$c]+x}" ]] || fresh=1
           done
           if [[ -z "$fresh" ]]; then
             echo "every revert commit at ${RUN_SHA:0:12} is already listed on a revert record: nothing to file"
-            exit 0
+            echo "already-listed=true" >>"$GITHUB_OUTPUT"
           fi
+      - name: File the revert demotion issue
+        if: steps.check.outputs.already-listed != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ needs.file-demotion-issue.outputs.sha }}
+          REVERT_TITLE: ${{ needs.file-demotion-issue.outputs.revert-title }}
+          REVERT_BODY: ${{ needs.file-demotion-issue.outputs.revert-body }}
+        run: |
           filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Bug -f 'labels[]=recurring' \
             -f title="$REVERT_TITLE" -f body="$REVERT_BODY" --jq '"\(.number) \(.type.name // "")"')" || filed=''
           record="${filed%% *}"
@@ -298,7 +304,6 @@ jobs:
             echo "::error::the revert demotion issue was not filed"
             exit 1
           fi
-          # GitHub drops a type the token may not set without an error.
           if [[ "${filed#* }" != Bug ]]; then
             echo "::warning::revert record #$record came back without Issue Type Bug"
           fi

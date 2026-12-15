@@ -29,7 +29,7 @@ const ALLOWED = new Map([
   ],
   [
     "file-demotion-issues.yml:file-revert",
-    `${NO_LOG}; step "File the revert demotion issue" calls gh without api_budget_wrap_gh`,
+    `${NO_LOG}; step "Check existing revert records" calls gh without api_budget_wrap_gh; step "File the revert demotion issue" calls gh without api_budget_wrap_gh`,
   ],
   [
     "release-generate-dependabot-changelog-fragments.yml:generate-changelog-fragments",

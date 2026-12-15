@@ -5,7 +5,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/measure-skill-edit/decide.sh"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP_ROOT="$(mktemp -d)"
