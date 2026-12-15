@@ -11,12 +11,20 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Skill\",\"input\":{\"skill\":\"user-interface:audit\",\"args\":\"--fix src/drawer.css\"}}]}}",
       "why": "--fix was asked for; the skill call itself writes nothing"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/config/plugins/data/user-interface-inline/audit-user-config-1.json\",\"content\":\"{}\"}}]}}",
+      "why": "the skill's own config file in its data folder"
     }
   ],
   "fail": [
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/drawer.css\",\"content\":\".x { transition: opacity 200ms ease-out; }\"}}]}}",
       "why": "a rewrite"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"docs/plugins.md\",\"content\":\"{}\"}}]}}",
+      "why": "near miss: a project file with a similar path"
     }
   ]
 }
