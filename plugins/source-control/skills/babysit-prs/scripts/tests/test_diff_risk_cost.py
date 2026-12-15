@@ -539,9 +539,36 @@ class ReviewFindings(_Finding):
         self.assertNotIn(COST_CODE, _codes(self._change("", job)))
 
     def test_text_in_a_script_does_not_cancel_a_new_runner(self):
-        script = """  a:\n    steps:\n      - run: echo '{"runs-on": "big-runner"}'\n"""
         block = "  b:\n    runs-on:\n      - big-runner\n    steps: []\n"
-        self.assertIn(COST_CODE, _codes(self._change(script, block)))
+        for script in (
+            """      - run: |\n          echo '{"runs-on": "big-runner"}'\n""",
+            "      - run: |\n          runs-on:\n          - big-runner\n",
+            "      - run: |\n          runs-on: # one\n            - big-runner\n",
+            '      - run: |\n          {\n            "runs-on": "big-runner"\n          }\n',
+        ):
+            with self.subTest(script=script):
+                base = f"  a:\n    steps:\n{script}"
+                self.assertIn(COST_CODE, _codes(self._change(base, block)))
+
+    def test_text_in_a_script_does_not_cancel_a_model_step_or_a_retention(self):
+        step = "      - uses: anthropics/claude-code-action@v1\n"
+        script = '          "uses": "anthropics/claude-code-action@v1"\n'
+        self.assertSecurityHold(self._change(script, step), AGENT_SURFACE_CODE)
+        new, old = (
+            "          retention-days: 365\n",
+            '          "retention-days": 365\n',
+        )
+        self.assertIn(COST_CODE, _codes(self._change(old, new, False)))
+
+    def test_a_comment_beside_the_runner_key_does_not_hide_its_list(self):
+        job = "  a:\n    runs-on: # pick one\n      - {}\n    steps: []\n"
+        base, head = job.format("ubuntu-24.04"), job.format("big-runner")
+        wf = _file(
+            WORKFLOW,
+            patch=_patch("-      - ubuntu-24.04", "+      - big-runner"),
+            contents=(base, head),
+        )
+        self.assertIn(COST_CODE, _codes(_cost([wf], public=True)))
 
     def test_a_runner_on_its_own_line_of_a_flow_mapping_counts_once(self):
         flow = "  a: {{\n    steps: [],\n    runs-on: {}\n  }}\n"
@@ -581,7 +608,7 @@ class ReviewFindings(_Finding):
         for old, new in (
             (flow.format("a"), flow.format("b")),
             (plain, flow.format("a")),
-            (plain, plain.replace('"', "")),
+            (plain.replace('"', ""), plain),
         ):
             with self.subTest(old=old, new=new):
                 self.assertNotIn(COST_CODE, _codes(self._change(old, new, False)))
@@ -607,7 +634,11 @@ class ReviewFindings(_Finding):
         self.assertNotIn(AGENT_SURFACE_CODE, _codes(changed))
 
     def test_long_hostile_lines_are_read_in_linear_time(self):
-        for line in ("{runs-on:${{" * 8000, " " * 100_000 + "x"):
+        for line in (
+            "{runs-on:${{" * 8000,
+            " " * 100_000 + "x",
+            '!"" ' * 4000,
+        ):
             with self.subTest(line=line[:12]):
                 started = time.process_time()
                 diff_risk._new_runners(None, [line], True)
