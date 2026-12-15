@@ -7,10 +7,11 @@ import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/mod
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
-const HILL = read("maintenance-measure-skill-edit-pass.yml");
+const HILL = read("_measure-skill-edit-pass.yml");
+const EDIT = read("measure-skill-edit.yml");
 const BROWSER = read("pr-run-plugin-evals.yml");
 const LEG = read("pr-run-plugin-evals-leg.yml");
-const S = await loadSelect(selectPin(HILL, BROWSER, LEG));
+const S = await loadSelect(selectPin(HILL, EDIT, BROWSER, LEG));
 const ROLE_ERROR = /^::error::EVALS credentials not assigned or used up: /m;
 
 function checkStop(stop, legName, present, outcomes, label) {
@@ -82,7 +83,7 @@ test("pr-run-plugin-evals-leg.yml: the key leg runs only on a present key, and e
   }
 });
 
-test("maintenance-measure-skill-edit-pass.yml: the subscription leg runs exactly when the key named it and the caller allows it", () => {
+test("_measure-skill-edit-pass.yml: the subscription leg runs exactly when the key named it and the caller allows it", () => {
   const wf = workflowText(HILL);
   const stop = stopScript(legWf.step("run-eval", "stop-key"));
   const nextEnv = legWf.step("run-eval", "stop-key").env.NEXT;
@@ -115,7 +116,7 @@ test("maintenance-measure-skill-edit-pass.yml: the subscription leg runs exactly
   assert.ok(count > 32, `${count} states`);
 });
 
-test("maintenance-measure-skill-edit-pass.yml: the subscription leg runs only on a present token, and every token stop ends the pass with no fallback", () => {
+test("_measure-skill-edit-pass.yml: the subscription leg runs only on a present token, and every token stop ends the pass with no fallback", () => {
   const wf = workflowText(HILL);
   const call = legWf.step("run-eval", "credential-subscription");
   const stop = legWf.step("run-eval", "stop-subscription");
@@ -257,4 +258,51 @@ test("pr-run-plugin-evals.yml: the subscription leg keeps the cost ceiling, --no
   assert.equal(ok, false);
   assert.match(out, ROLE_ERROR);
   assert.match(out, /EVALS_CLAUDE_API_KEY stopped \(no-key\) and EVALS_CLAUDE_CODE_OAUTH_TOKEN stopped \(no-token\)/);
+});
+
+function assertEditOutcome({ stop, collect, stepCtx, prompt, present, modelRuns, outcome }) {
+  const finished = modelRuns && outcome.handoff !== "true";
+  const after = {
+    ...stepCtx,
+    "steps.run-key.outcome": modelRuns ? (finished ? "success" : "failure") : "skipped",
+    "steps.run-key.outputs.handoff": outcome.handoff,
+    "steps.run-key.outputs.structured-output-file": finished ? "out.json" : "",
+  };
+  assert.equal(runs(stop.if, after), prompt === "success" && (!present || outcome.handoff === "true"), `stop: ${JSON.stringify(after)}`);
+  assert.equal(runs(collect.if, after), finished, `collect: ${JSON.stringify(after)}`);
+}
+
+function checkEditCombination({ call, run, stop, collect, outcomes, keySet, keyOff, skipKey, prompt }) {
+  const start = S.start({ skipKey });
+  const ctx = { "needs.check-key-credit.outputs.next-leg": start["next-leg"], "steps.prompt.outcome": prompt };
+  const { outputs } = S.leg({ leg: "key", role: "evals", credentialSet: String(keySet), keyOff: String(keyOff), selected: value(call.inputs.selected, ctx) });
+  const present = outputs.present === "true";
+  assert.equal(present, keySet && !keyOff && !skipKey);
+  const stepCtx = { ...ctx, "steps.key.outputs.present": outputs.present };
+  const modelRuns = runs(run.if, stepCtx);
+  assert.equal(modelRuns, present && prompt === "success", `key=${keySet} off=${keyOff} skip=${skipKey} prompt=${prompt}`);
+  const cases = modelRuns ? outcomes : [{ handoff: "", reason: "" }];
+  for (const outcome of cases) assertEditOutcome({ stop, collect, stepCtx, prompt, present, modelRuns, outcome });
+  return cases.length;
+}
+
+test("measure-skill-edit.yml: generate-edit runs on the API key alone, and a stopped key fails the job", () => {
+  const wf = workflowText(EDIT);
+  const job = "generate-edit";
+  const call = wf.step(job, "key");
+  const run = wf.step(job, "run-key");
+  const stop = wf.step(job, "stop");
+  const collect = wf.step(job, "collect");
+  assert.doesNotMatch(wf.job(job), /CLAUDE_CODE_OAUTH_TOKEN|subscription-token|fallback-token/, "no subscription credential in the job");
+  const outcomes = [{ handoff: "", reason: "" }, ...launcherOutcomes(S.handoffReason, "api-key", false)];
+  const combos = [];
+  for (const keySet of [true, false])
+    for (const keyOff of [true, false])
+      for (const skipKey of [false, true])
+        for (const prompt of ["success", "failure"]) combos.push([keySet, keyOff, skipKey, prompt]);
+  const states = combos.reduce((n, [keySet, keyOff, skipKey, prompt]) => n + checkEditCombination({ call, run, stop, collect, outcomes, keySet, keyOff, skipKey, prompt }), 0);
+  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "", "vars.CLAUDE_API_KEYS_DISABLED": "" }), "true");
+  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "true", "vars.CLAUDE_API_KEYS_DISABLED": "true" }), "true");
+  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "true", "vars.CLAUDE_API_KEYS_DISABLED": "" }), "false");
+  assert.ok(states > 16, `${states} states`);
 });

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
 # test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
-# test-scope: .github/workflows/post-merge-file-demotion-issues.yml .github/lane-config.json
+# test-scope: .github/workflows/file-demotion-issues.yml .github/lane-config.json
 # test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/post-merge-demotion-alert/red-main.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WORKFLOW="$ROOT/.github/workflows/post-merge-file-demotion-issues.yml"
+WORKFLOW="$ROOT/.github/workflows/file-demotion-issues.yml"
 FILE_SCRIPT=.github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
 
 # shellcheck source=lib/test-harness.sh
@@ -28,11 +28,15 @@ step_body() {
       on { exit }' >"$2"
 }
 NAME='File or comment on the demotion issue'
+FILER_VALIDATE='Validate the revert hand-off'
+FILER_CHECK='Check existing revert records'
 FILER_NAME='File the revert demotion issue'
-step_body "$FILER_NAME" "$TMP_ROOT/filer.sh"
+step_body "$FILER_VALIDATE" "$TMP_ROOT/filer-validate.sh"
+step_body "$FILER_CHECK" "$TMP_ROOT/filer-check.sh"
+step_body "$FILER_NAME" "$TMP_ROOT/filer-file.sh"
 
-if [[ ! -s "$ROOT/$FILE_SCRIPT" || ! -s "$TMP_ROOT/filer.sh" ]]; then
-  fail "no $FILE_SCRIPT, or no '$FILER_NAME' step with a run: | body in $WORKFLOW"
+if [[ ! -s "$ROOT/$FILE_SCRIPT" || ! -s "$TMP_ROOT/filer-validate.sh" || ! -s "$TMP_ROOT/filer-check.sh" || ! -s "$TMP_ROOT/filer-file.sh" ]]; then
+  fail "no $FILE_SCRIPT, or missing file-revert step(s) with a run: | body in $WORKFLOW"
   test_harness::report
   exit 1
 fi
@@ -67,7 +71,7 @@ if [[ -n "$filer_job" && "$(grep -oE '^ +[a-z-]+: (read|write)( |$)' <<<"$filer_
 else
   fail "the file-revert job's permissions are not exactly issues: write, or it runs an action or the wrong condition: if='$filer_if'"
 fi
-if grep -qF "\${{" "$TMP_ROOT/filer.sh"; then
+if grep -qF "\${{" "$TMP_ROOT/filer-validate.sh" "$TMP_ROOT/filer-check.sh" "$TMP_ROOT/filer-file.sh"; then
   fail "the filer step body interpolates an expression; pass it through env"
 else
   ok "the filer step body takes the file-demotion-issue job's outputs through env"
@@ -408,10 +412,29 @@ out_value() {
     index($0, n "=") == 1 { print substr($0, length(n) + 2); exit }' "$TMP_ROOT/stub/output"
 }
 run_filer() {
-  FILER_OUT="$(PATH="$TMP_ROOT/bin:$PATH" STUB_DIR="$TMP_ROOT/stub" STUB_FAIL_READ="${FILER_FAIL_READ:-}" \
-    STUB_REVERT_POST_FAIL="${REVERT_POST_FAIL:-}" GH_TOKEN=x GITHUB_REPOSITORY=o/r \
-    RUN_SHA="$1" REVERT_TITLE="$2" REVERT_BODY="$3" REVERT_COMMITS="$4" REVERT_FILER="$5" \
-    bash -e "$TMP_ROOT/filer.sh" 2>&1)" && FILER_RC=0 || FILER_RC=$?
+  local filer_gh_out="$TMP_ROOT/stub/filer_gh_out"
+  : >"$filer_gh_out"
+  local -a filer_env=(
+    PATH="$TMP_ROOT/bin:$PATH"
+    STUB_DIR="$TMP_ROOT/stub"
+    STUB_FAIL_READ="${FILER_FAIL_READ:-}"
+    STUB_REVERT_POST_FAIL="${REVERT_POST_FAIL:-}"
+    GH_TOKEN=x
+    GITHUB_REPOSITORY=o/r
+    RUN_SHA="$1"
+    REVERT_TITLE="$2"
+    REVERT_BODY="$3"
+    REVERT_COMMITS="$4"
+    REVERT_FILER="$5"
+    GITHUB_OUTPUT="$filer_gh_out"
+  )
+  FILER_OUT="$({
+    env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-validate.sh" &&
+      env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-check.sh" && {
+      grep -qx "already-listed=true" "$filer_gh_out" ||
+        env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-file.sh"
+    }
+  } 2>&1)" && FILER_RC=0 || FILER_RC=$?
 }
 
 fix_lines() {

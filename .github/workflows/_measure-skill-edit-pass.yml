@@ -1,4 +1,4 @@
-name: Maintenance Measure Skill Edit Pass
+name: Measure Skill Edit Pass
 
 on:
   workflow_call:
