@@ -4,14 +4,15 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { contractFilesAtPin, fetchAtPin } from "../lib/ci-workflows-at-pin.mjs";
-import { CONTRACT_FILES, erroredTraces, judgeLegStreams, loadContract, withPartials } from "./eval-handoff.mjs";
+import { CONTRACT_FILES, checkoutPaths, erroredTraces, judgeLegStreams, loadContract, withPartials } from "./eval-handoff.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-const workflowPins = ["pr-run-plugin-evals-leg.yml"].flatMap((name) => [
-  ...readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8").matchAll(/repository: melodic-software\/ci-workflows\n\s+ref: (\S+)/g),
-].map((m) => m[1]));
-const PIN = workflowPins[0];
+const LEG = readFileSync(new URL("../../workflows/pr-run-plugin-evals-leg.yml", import.meta.url), "utf8");
+const stepsOf = (workflow) => workflow.split(/\n(?= {6}- )/);
+const field = (step, key) => new RegExp(`^ {8,10}${key}: (.*)$`, "m").exec(step ?? "")?.[1]?.trim();
+const ciWorkflowsCheckouts = (workflow) => stepsOf(workflow).filter((step) => field(step, "repository") === "melodic-software/ci-workflows");
+const PIN = field(ciWorkflowsCheckouts(LEG)[0], "ref");
 const CHECKOUT = [CONTRACT_FILES, ...(await contractFilesAtPin(PIN))];
 const ROOT = tempDir("eval-handoff-ci-workflows-");
 for (const path of CHECKOUT) {
@@ -69,12 +70,72 @@ test("the first stream that hands off decides, else the first stop class is kept
   assert.deepEqual(judgeLegStreams([], key, launcher), { handoff: false, reason: "", laneClass: "" });
 });
 
-test("the eval legs' sparse checkout is the contract manifest and its paths at the pin", () => {
-  const sparse = [...readFileSync(new URL("../../workflows/pr-run-plugin-evals-leg.yml", import.meta.url), "utf8").matchAll(/sparse-checkout: \|\n((?: {12}\S+\n)+)/g)]
-    .filter(([block]) => block.includes(CONTRACT_FILES))
-    .map(([, block]) => block.trim().split(/\s+/));
-  assert.equal(sparse.length, 1, "pr-run-plugin-evals-leg.yml: the shared eval leg");
-  for (const paths of sparse) assert.deepEqual(paths, CHECKOUT, "pr-run-plugin-evals-leg.yml");
+const LIST_RUN = 'node .base/.github/scripts/plugin-eval/eval-handoff.mjs checkout-paths .ci-workflows >>"$GITHUB_OUTPUT"';
+
+function manifestCheckoutProblems(workflow) {
+  const steps = stepsOf(workflow);
+  const checkouts = ciWorkflowsCheckouts(workflow);
+  if (checkouts.length !== 2) return [`${checkouts.length} ci-workflows checkouts, not the manifest's and the classifier's`];
+  const [manifest, classifier] = checkouts;
+  const list = steps.find((step) => field(step, "id") === "contract");
+  const problems = [];
+  const expect = (step, key, want, what) => field(step, key) === want || problems.push(`${what} ${key} is ${JSON.stringify(field(step, key))}, not ${JSON.stringify(want)}`);
+  expect(manifest, "id", "manifest", "the first checkout");
+  expect(manifest, "ref", "main", "the first checkout");
+  expect(manifest, "sparse-checkout", CONTRACT_FILES, "the first checkout");
+  expect(list, "run", LIST_RUN, "the contract step");
+  expect(classifier, "ref", "${{ steps.manifest.outputs.commit }}", "the classifier checkout");
+  expect(classifier, "sparse-checkout", "${{ steps.contract.outputs.paths }}", "the classifier checkout");
+  for (const step of [manifest, classifier]) {
+    expect(step, "path", ".ci-workflows", "a ci-workflows checkout");
+    expect(step, "persist-credentials", "false", "a ci-workflows checkout");
+    expect(step, "sparse-checkout-cone-mode", "false", "a ci-workflows checkout");
+  }
+  if (new Set([manifest, list, classifier].map((step) => field(step, "if"))).size !== 1) problems.push("the three steps do not share one condition");
+  const order = [manifest, list, classifier].map((step) => steps.indexOf(step));
+  if (!(order[0] < order[1] && order[1] < order[2])) problems.push(`the steps run out of order: ${order}`);
+  return problems;
+}
+
+test("the eval leg checks out the manifest at main, then exactly the files it names at that commit", () => {
+  assert.deepEqual(manifestCheckoutProblems(LEG), []);
+});
+
+test("a hand-kept sparse list or a classifier checkout at a moving ref fails the shape check", () => {
+  const handKept = LEG.replace(
+    "sparse-checkout: ${{ steps.contract.outputs.paths }}",
+    `sparse-checkout: |\n${CHECKOUT.slice(0, -1).map((path) => `            ${path}`).join("\n")}`,
+  );
+  assert.notEqual(handKept, LEG);
+  assert.match(manifestCheckoutProblems(handKept).join("\n"), /classifier checkout sparse-checkout is "\|"/);
+  const moving = LEG.replace("ref: ${{ steps.manifest.outputs.commit }}", "ref: main");
+  assert.match(manifestCheckoutProblems(moving).join("\n"), /classifier checkout ref is "main"/);
+});
+
+test("the contract step prints the manifest and every path it names, at the pin", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname, "checkout-paths", ROOT], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, `paths<<EOF:contract-paths\n${CHECKOUT.join("\n")}\nEOF:contract-paths\n`);
+});
+
+test("a file the manifest gains is checked out with no edit here", () => {
+  const manifest = readFileSync(join(ROOT, CONTRACT_FILES), "utf8");
+  const grown = checkoutPaths(`${manifest}\n  .github/actions/run-claude-cli/added-later.cjs  \n`);
+  assert.deepEqual(grown, [...CHECKOUT, ".github/actions/run-claude-cli/added-later.cjs"]);
+});
+
+test("a manifest path that is not a plain repository file stops the leg before any checkout", async () => {
+  for (const path of ["!.github/x.cjs", ".github/*.cjs", "../x.cjs", ".github/./x.cjs", "/x.cjs", "a b.cjs", "EOF:contract-paths"]) {
+    assert.throws(() => checkoutPaths(`.github/actions/run-claude-cli/contract.cjs\n${path}\n`), /not a plain repository file/, path);
+  }
+  const { spawnSync } = await import("node:child_process");
+  const bad = tempDir("eval-handoff-bad-manifest-");
+  mkdirSync(join(bad, CONTRACT_FILES, ".."), { recursive: true });
+  writeFileSync(join(bad, CONTRACT_FILES), ".github/**\n");
+  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname, "checkout-paths", bad], { encoding: "utf8" });
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, "");
 });
 
 test("the classifier loads under a workspace whose root package.json does not parse", async () => {
@@ -104,11 +165,6 @@ test("a classifier that cannot load prints no verdict and exits 2", async () => 
   assert.equal(r.status, 2);
   assert.equal(r.stdout, "");
   assert.match(r.stderr, /^eval-handoff: /);
-});
-
-test("every eval leg checks out the classifier at main", () => {
-  assert.equal(workflowPins.length, 1, "the shared eval leg workflow");
-  assert.deepEqual([...new Set(workflowPins)], ["main"]);
 });
 
 test("the pinned judgeLeg returns the fields eval-handoff reads", () => {

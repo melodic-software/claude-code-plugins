@@ -73,6 +73,20 @@ function readJson(path) {
 export const CONTRACT = ".github/actions/run-claude-cli/contract.cjs";
 export const CONTRACT_FILES = ".github/actions/run-claude-cli/contract-files.txt";
 export const contractFiles = (manifest) => manifest.split("\n").map((line) => line.trim()).filter(Boolean);
+const PLAIN_PATH = /^[\w.-]+(?:\/[\w.-]+)*$/;
+const OUTPUT_DELIMITER = "EOF:contract-paths";
+
+export function checkoutPaths(manifest) {
+  const paths = [CONTRACT_FILES, ...contractFiles(manifest)];
+  for (const path of paths) {
+    if (!PLAIN_PATH.test(path) || path.split("/").some((part) => part === "." || part === "..")) {
+      throw new Error(`the contract manifest names a path that is not a plain repository file: ${JSON.stringify(path)}`);
+    }
+  }
+  return paths;
+}
+
+export const checkoutPathsOutput = (manifest) => `paths<<${OUTPUT_DELIMITER}\n${checkoutPaths(manifest).join("\n")}\n${OUTPUT_DELIMITER}`;
 
 export function loadContract(root) {
   const dir = mkdtempSync(join(tmpdir(), "eval-handoff-contract-"));
@@ -132,7 +146,8 @@ function main(env) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    console.log(main(process.env));
+    if (process.argv[2] === "checkout-paths") console.log(checkoutPathsOutput(readFileSync(join(process.argv[3], CONTRACT_FILES), "utf8")));
+    else console.log(main(process.env));
   } catch (error) {
     console.error(`eval-handoff: ${error.message}`);
     process.exit(2);

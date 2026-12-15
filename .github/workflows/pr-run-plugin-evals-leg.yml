@@ -467,7 +467,8 @@ jobs:
         run: |
           install -D -m 0755 "$(command -v typos)" /opt/tools/bin/typos
           echo /opt/tools/bin >>"$GITHUB_PATH"
-      - name: Check out the launcher's classifier
+      - name: Check out the launcher's contract manifest
+        id: manifest
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
         uses: actions/checkout@v7
         with:
@@ -475,24 +476,21 @@ jobs:
           ref: main
           path: .ci-workflows
           persist-credentials: false
-          sparse-checkout: |
-            .github/actions/run-claude-cli/contract-files.txt
-            .github/actions/run-claude-cli/contract.cjs
-            .github/actions/check-key-credit/gate.cjs
-            .github/actions/report-lane-outcome/classify.cjs
-            .github/actions/run-claude-cli/lane-config.cjs
-            .github/actions/run-claude-cli/lane-install.cjs
-            .github/actions/run-claude-cli/lane-judge.cjs
-            .github/actions/run-claude-cli/lane-leg.cjs
-            .github/actions/run-claude-cli/lane-sandbox.cjs
-            .github/actions/run-claude-cli/lane-shared.cjs
-            .github/actions/run-claude-cli/lane-stream.cjs
-            .github/actions/run-claude-cli/lane.cjs
-            .github/actions/run-claude-cli/managed-settings.cjs
-            .github/actions/run-claude-cli/otlp-receiver.cjs
-            .github/actions/select-model-credential/select.cjs
-            .github/scripts/resolve-npm-tool-version.cjs
-            .github/actions/run-claude-cli/runner-root.cjs
+          sparse-checkout: .github/actions/run-claude-cli/contract-files.txt
+          sparse-checkout-cone-mode: false
+      - name: List the files the manifest names
+        id: contract
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        run: node .base/.github/scripts/plugin-eval/eval-handoff.mjs checkout-paths .ci-workflows >>"$GITHUB_OUTPUT"
+      - name: Check out the launcher's classifier
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/ci-workflows
+          ref: ${{ steps.manifest.outputs.commit }}
+          path: .ci-workflows
+          persist-credentials: false
+          sparse-checkout: ${{ steps.contract.outputs.paths }}
           sparse-checkout-cone-mode: false
       - name: Probe that the policy denies those reads
         id: probe
