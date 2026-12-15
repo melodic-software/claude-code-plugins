@@ -29,7 +29,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 
 - Organization standards index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index --cached || bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" index || echo "not read (exit $?)"`
 - Organization guidance index: !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance --cached || bash "${CLAUDE_PLUGIN_ROOT}/scripts/org-standards.sh" guidance || echo "not read (exit $?)"`
-- Resolved `ask_when`, file layers (a `(default)` value yields to the user layer under Settings): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get ask_when || echo "ask_when unresolved (exit $?)"`
+- Resolved `ask_when`, file layers (a `(default)` value with no dropped-layer or skipped-file line yields to the user layer under Settings; with one, it stands; `unresolved` resolves per Settings): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get ask_when || echo "ask_when unresolved (exit $?)"`
 - Resolved `domain_docs` (round step 8, "Decision record", acts on it; under `off`, never invoke `/architecture:adr`): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get domain_docs || echo "domain_docs unresolved (exit $?)"`
 
 ## Variables
