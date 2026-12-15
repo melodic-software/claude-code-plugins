@@ -3,6 +3,12 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.7] - 2026-12-15
+
+### Changed
+
+- **`setup`:** the apply step says which value turns the hook back on, not only which turns it off.
+
 ## [5.1.6] - 2026-12-14
 
 ### Fixed
