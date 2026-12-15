@@ -20,8 +20,8 @@
     {"type": "thread.started", "thread_id": "<thread_id>"},
     {"type": "item.completed", "item": {"id": "item_0", "type": "error", "message": "Model metadata for `stand-in` not found. Defaulting to fallback metadata; this can degrade performance and cause issues."}},
     {"type": "turn.started"},
-    {"type": "error", "message": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 31st, 2098 7:00 PM."},
-    {"type": "turn.failed", "error": {"message": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 31st, 2098 7:00 PM."}}
+    {"type": "error", "message": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Jan 1st, 2099 12:00 AM."},
+    {"type": "turn.failed", "error": {"message": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Jan 1st, 2099 12:00 AM."}}
   ],
   "codex-retried": [
     {"type": "thread.started", "thread_id": "<thread_id>"},

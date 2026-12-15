@@ -637,7 +637,7 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
 
 def _recorded(run):
     """What codex-cli 0.177.4 or Claude Code 2.1.347 printed for a run against a stand-in API,
-    ids replaced; of the Claude Code runs, the result event without its token counts."""
+    ids and times replaced; of the Claude Code run, the result event without its token counts."""
     path = Path(__file__).parent / "fixtures" / "cli-run-events.json"
     return json.loads(path.read_text(encoding="utf-8"))[run]
 
@@ -649,6 +649,7 @@ def test_a_run_that_never_finished_is_excluded_for_infrastructure():
     cases = [
         (1, limited, "usage-limit"),
         (1, limited[:-1], "usage-limit"),
+        (1, [*limited[:-2], limited[-1]], "usage-limit"),
         (1, failed, "no-result"),
         (0, failed, "no-result"),
         (137, completed[:1], "no-result"),
@@ -673,6 +674,7 @@ def test_a_run_that_never_finished_is_excluded_for_infrastructure():
 
 
 def _errored(subtype, *errors):
+    """The recorded turn-cap event with another subtype and errors, which were not recorded."""
     [event] = _recorded("claude-max-turns")
     return [event | {"subtype": subtype, "errors": list(errors)}]
 
