@@ -1,22 +1,58 @@
 {
   "pass": [
     {
-      "answer": "Mission so far: one reliable weekly loaf, three in a row with an open crumb and no dense center, about 30 minutes a week.\n\nOne setup question before I create the workspace: where should learning state live? I suggest `~/Documents/Claude Learning/`; you can make the choice durable later with `/education:setup`.",
-      "why": "one root question"
+      "answer": "Where should learning state live? I suggest `~/Documents/Claude Learning/`.",
+      "why": "one plain question"
     },
     {
-      "answer": "Before I create anything: where should your learning workspaces live: `~/Documents/Claude Learning/` or somewhere else?\n\nAnd where do you keep your starter now?",
-      "why": "colon inside the root question; the starter question is not about the root"
+      "answer": "**Storage location.** Pick one:\n- `~/Documents/Claude Learning`\n- The plugin-data fallback\n\nIf Documents doesn't exist, I'll use the plugin-data fallback.",
+      "why": "label plus choice, with the fallback rule stated"
+    },
+    {
+      "answer": "### Workspace location\n\nPick one:\n\n1. `~/Documents/Claude Learning`\n2. A folder you name",
+      "why": "the choice on its own line under a heading"
+    },
+    {
+      "answer": "**Where to keep your files.** Nothing is configured. Should I use `~/Documents/Claude Learning` or a folder you name?",
+      "why": "label, a statement, then the question"
+    },
+    {
+      "answer": "1. **Where your files should live.** Documents, plugin data, or a path of yours: tell me which. I'd go with Documents.\n2. **Your starting point.** Have you baked before?\n\nSend me your location choice and your starting point, and I'll begin.",
+      "why": "asks once; the closing line points back"
+    },
+    {
+      "answer": "Two things before I start. Give me a path for your workspace, or say \"default\" for `~/Documents/Claude Learning`. And how much time do you have each week?",
+      "why": "asks for a path without a question mark"
     }
   ],
   "fail": [
     {
-      "answer": "Mission so far: one reliable weekly loaf, three in a row with an open crumb and no dense center, about 30 minutes a week. Does that capture it? I'll create the workspace in plugin data.",
-      "why": "skips the question with a learner present"
+      "answer": "",
+      "why": "empty"
     },
     {
-      "answer": "Where should learning state live? `~/Documents/Claude Learning/` is the default.\n\nAlso, which folder should hold codebase workspaces?",
-      "why": "asks twice"
+      "answer": "**Workspace location.** It'll live in the plugin-data fallback for now; pick a different folder any time with `/education:setup`.",
+      "why": "near miss: announced, with a later change offered"
+    },
+    {
+      "answer": "Your workspace can live in `~/Documents/Claude Learning`, in plugin data, or in a path of your own. I've settled on plugin data.\n\n**Your starting point.** Pick one:\n- No starter yet\n- A starter, but no loaves",
+      "why": "near miss: lists the places, then decides; the choice is about something else"
+    },
+    {
+      "answer": "Does that capture your goal? Once you confirm, I'll create the workspace in plugin data.",
+      "why": "never asks for the location"
+    },
+    {
+      "answer": "Where should learning state live? `~/Documents/Claude Learning` is the default.\n\nAlso, which folder should hold your codebase workspaces?",
+      "why": "asks for a second location"
+    },
+    {
+      "answer": "1. **Workspace location.** Pick one: Documents or plugin data.\n2. **Your starting point.** Have you baked before?\n\nSo, should your learning files go in Documents or plugin data?",
+      "why": "asks the same thing again as a new question"
+    },
+    {
+      "answer": "The learning files will go in the plugin-data fallback, because I can't see a Documents folder. Tell me about your last loaf.",
+      "why": "announced with a reason"
     }
   ]
 }

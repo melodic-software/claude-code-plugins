@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { snapshotPath } from '../../context-zone-reader.js'
-import { EVENING, QUIET, startRoom, type Room } from '../core/testing.js'
+import { EVENING, fixturePath, QUIET, startRoom, type Room } from '../core/testing.js'
 import { HOLD_MS } from './claude-tv.js'
 import { BUILT } from './index.js'
 
@@ -32,7 +32,7 @@ function publish(on: On): { set: (snap: Snapshot) => void } {
   on('session.id', () => ({ value: SID }))
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
   on('fs.read', (_, e) => {
-    if (e.path !== path || snap === undefined) return { deny: `ENOENT: ${e.path}` }
+    if (fixturePath(e.path) !== path || snap === undefined) return { deny: `ENOENT: ${e.path}` }
     return { value: JSON.stringify({ session_id: SID, valid_until: iso(snap.until), zone: snap.word, context_window: {} }) }
   })
   return { set: next => (snap = next) }
@@ -154,7 +154,7 @@ test('a context read that finishes after a newer one does not set the zone', { t
   on('session.id', () => ({ value: SID }))
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
   on('fs.read', async (_, e) => {
-    if (e.path !== path) return { deny: `ENOENT: ${e.path}` }
+    if (fixturePath(e.path) !== path) return { deny: `ENOENT: ${e.path}` }
     const hold = held
     if (hold === undefined || hold.release !== undefined) return { value: snapshot('moderate') }
     await new Promise<void>(resolve => (hold.release = resolve))

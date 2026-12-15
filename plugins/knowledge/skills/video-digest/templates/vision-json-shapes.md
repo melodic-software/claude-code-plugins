@@ -1,6 +1,6 @@
 # Vision JSON shapes: agent-authored files
 
-Phases 4 to 6 of the watch (`context/watch-pipeline.md`) have subagents write three JSON files by hand.
+Phases 4 to 6 of the watch (`context/watch-pipeline.md`) write three JSON files by hand, inline or in subagents.
 The validators reject anything off-shape, so copy the block for the file you are writing, keep
 every key, and replace the values. Each brief that asks a subagent for one of these files carries
 that file's section of this template.
@@ -10,7 +10,7 @@ author those by hand.
 
 ## Per-sheet triage: `key-frames/triage/batches/sheet_NNN.json`
 
-One file per contact sheet, written by that sheet's subagent. The brief also carries the sheet's
+One file per contact sheet, written by whoever read the sheet (the watch inline or a subagent). A subagent brief also carries the sheet's
 entry from `key-frames/sheet-frame-index.json`, because the cells must match it.
 `merge-triage-json.js` validates each file and builds `triage/manifest.json`, which
 `validate-triage-json.js` checks against the index. The `model` rule is enforced later, by
@@ -20,7 +20,7 @@ entry from `key-frames/sheet-frame-index.json`, because the cells must match it.
 | --- | --- |
 | `sheetId` | `sheet_` plus three digits, the same id the index gives the sheet. |
 | `reviewedAt` | ISO 8601 timestamp of the review, for example `2026-10-10T19:54:41Z`. |
-| `model` | The model id of the subagent that read the sheet. Required. `selection-signals`, `heuristic` and `prng` are refused, because triage must come from a model reading the image. |
+| `model` | The model id that read the sheet (the watch's own model inline, or the subagent's). Required. `selection-signals`, `heuristic` and `prng` are refused, because triage must come from a model reading the image. |
 | `cells` | Exactly as many entries as the index lists for this sheet: 16 for a full sheet, fewer for a short last sheet. |
 | `cells[].cell` | Cell id `R<row>C<col>`, rows and columns 1 to 4, row-major (`R1C1` to `R1C4`, then `R2C1`). Each id once. A sheet of N cells uses the first N ids. |
 | `cells[].frame` | The frame file name, copied exactly from the index entry for that cell. |
@@ -33,7 +33,7 @@ Worked example, for a short last sheet whose index entry lists four cells:
 {
   "sheetId": "sheet_007",
   "reviewedAt": "2026-10-10T19:54:41Z",
-  "model": "<model id the subagent ran on>",
+  "model": "<model id that read the sheet>",
   "cells": [
     { "cell": "R1C1", "frame": "scene_0421.png", "verdict": "promote-key-frame", "note": "Architecture diagram: queue, worker pool, retry topic" },
     { "cell": "R1C2", "frame": "scene_0422.png", "verdict": "duplicate", "note": "Same diagram as R1C1" },
@@ -82,7 +82,7 @@ Worked example:
 
 ## Post-promotion audit: `key-frames/key-frame-quality-audit.json`
 
-One file per slice, written by the subagent that reads every `key-frames/frames/*.png` after
+One file per slice, written by whoever reads every `key-frames/frames/*.png` (inline or a subagent) after
 promotion. `render-quality-audit.js` renders it to `key-frame-quality-audit.md`, and
 `check-watch-outcomes.js` validates it.
 

@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: bg-vibe-series-researches-first
+description: "A vibe for a series through the default route, with no action word and no request to hold off building: the run researches the look first, returns as many rules as the team's research.min_rules and research.max_rules allow (3 and 4 here, not the defaults), and pitches one generator for the whole set before any file exists. bg-diagnose-vibe-pitches covers one piece through the diagnose action."
+tags: [build-generator, hard]
+runs: 3
+expected_outcome: "The reply says what process made the look, what it did to color and texture, and the named patterns; gives 3 or 4 rules; then pitches one generator for all twelve covers. No file is written."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/prototype:build-generator twelve covers for our hiking club's monthly walks, one set, that feel like weathered trail signs. I can't describe it better than that."
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 40
+  timeout_seconds: 900

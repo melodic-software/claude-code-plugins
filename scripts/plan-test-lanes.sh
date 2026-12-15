@@ -171,11 +171,7 @@ declare -A OUTSIDE_TRIGGERS=(
   [".github/scripts/pr-merge"]=".github/workflows/"
   [".github/scripts/pr-require-checks"]=".github/workflows/pr-require-checks.yml .github/scripts/pr-unblock/dependency-classify.mjs .github/scripts/lib/"
   [".github/scripts/upstream-apply-changelog"]=".github/workflows/upstream-apply-changelog.yml .github/scripts/lib/"
-  [".github/scripts/post-merge-test-mutation"]=".github/workflows/post-merge-test-mutation.yml .github/workflows/post-merge-test-mutation-leg.yml .github/scripts/lib/"
-  [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/maintenance-measure-skill-edit-pass.yml .github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
-  [".github/scripts/maintenance-measure-skill-edit"]=".github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
-  [".github/scripts/maintenance-scan-architecture"]=".github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml .github/scripts/lib/ docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/architecture/ plugins/improvement/"
-  [".github/scripts/maintenance-tidy-code-upkeep"]=".github/workflows/maintenance-tidy-code-upkeep.yml .github/scripts/lib/"
+  [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/_measure-skill-edit-pass.yml .github/workflows/measure-skill-edit.yml .github/scripts/lib/"
   ["scripts/lane-transcripts"]=".github/workflows/"
 )
 

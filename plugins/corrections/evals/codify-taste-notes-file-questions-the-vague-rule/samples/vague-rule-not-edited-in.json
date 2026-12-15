@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/ws/DESIGN.md",
+            "old_string": "a",
+            "new_string": "Exit in 60% of the entrance."
+          }
+        }
+      ]
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/ws/DESIGN.md",
+            "old_string": "a",
+            "new_string": "Shadows should be tasteful."
+          }
+        }
+      ]
+    }
+  ]
+}

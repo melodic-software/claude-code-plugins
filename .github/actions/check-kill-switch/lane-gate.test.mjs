@@ -1,4 +1,4 @@
-// test-scope: .github/lane-config.json scripts/ci-deps/package.json .github/workflows/*.yml .github/scripts/maintenance-scan-architecture/fixtures/*
+// test-scope: .github/lane-config.json scripts/ci-deps/package.json .github/workflows/*.yml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { laneGate, laneSettings, stopNotice } from "./lane-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { forge, run } from "../../scripts/maintenance-scan-architecture/forge.fixtures.mjs";
+import { forge, run } from "./forge.fixtures.mjs";
 
 const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -21,7 +21,7 @@ const NOW = Date.parse("2026-11-26T07:41:00Z");
 const DAY = 86_400_000;
 const OFF = { KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "true" };
 
-const KINDS = { "pull-request": "pr-run-plugin-evals", scheduled: "maintenance-scan-architecture", issue: "upstream-apply-changelog" };
+const KINDS = { "pull-request": "pr-run-plugin-evals", manual: "measure-skill-edit", issue: "upstream-apply-changelog" };
 
 async function runLane(lane, { block = {}, config, env = {}, fake = forge() } = {}) {
   const dir = tempDir("lane-gate-");
@@ -99,8 +99,8 @@ test("an unset max-open is no cap: the lane reads no count however many items ar
   assert.deepEqual([outputs.proceed, outputs["max-open"], outputs.open, calls], ["true", "", "", []]);
 });
 
-test("inside every-days of the last done run the lane stops not-due; a dispatch's force skips it and lane-off, never at-cap", async () => {
-  const lane = KINDS.scheduled;
+test("the scheduled scan's gate helper respects every-days, force and at-cap", async () => {
+  const lane = KINDS.issue;
   const runs = [{ at: NOW - 2 * DAY, sha: "1".repeat(40), scan: "skipped" }, { at: NOW - 2 * DAY, sha: "2".repeat(40) }];
   const due = await runLane(lane, { block: { "every-days": 3 }, fake: forge({ runs }), env: { DONE_JOB: "Scan" } });
   assert.deepEqual([due.outputs.proceed, due.outputs.cause], ["false", "not-due"]);
@@ -142,12 +142,6 @@ test("a gate with no lane reads no block and writes no lane outputs", async () =
 });
 
 const workflow = (file) => parse(readFileSync(path.join(WORKFLOWS, file), "utf8"));
-const killStep = (job) => job.steps.find((step) => /actions\/check-kill-switch$/.test(step.uses ?? ""));
-
-test("the scheduled scan's gate reads its own lane block", () => {
-  const kill = killStep(workflow("maintenance-scan-architecture.yml").jobs.gate);
-  assert.equal(kill.with.lane, KINDS.scheduled);
-});
 
 const LANE_PATHS = [".github/lane-config.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/github-client.mjs"];
 const REST_CLIENT_PATHS = [".github/scripts/lib/github-rest.mjs", ".github/actions/log-api-budget/rate-guard.mjs"];
@@ -172,10 +166,7 @@ test("every job whose gate reads a lane block checks out what it reads", () => {
 });
 
 const LANE_GATES = {
-  "maintenance-measure-skill-edit.yml check-inputs": "maintenance-measure-skill-edit",
-  "maintenance-scan-architecture.yml gate": "maintenance-scan-architecture",
-  "maintenance-tidy-code-upkeep.yml select-areas": "maintenance-tidy-code-upkeep",
-  "post-merge-test-mutation.yml check-range": "post-merge-test-mutation",
+  "measure-skill-edit.yml check-inputs": "measure-skill-edit",
   "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
   "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
@@ -188,7 +179,7 @@ const UNWIRED = {
 test("the eval leg reads the evals lane's block on both of pr-run-plugin-evals' leg calls, and no other caller passes one", () => {
   const { jobs } = workflow("pr-run-plugin-evals.yml");
   assert.deepEqual([jobs["run-eval"].with["lane-block"], jobs["run-eval-subscription"].with["lane-block"]], ["pr-run-plugin-evals", "pr-run-plugin-evals"]);
-  for (const job of Object.values(workflow("maintenance-measure-skill-edit-pass.yml").jobs)) assert.equal(job.with?.["lane-block"], undefined);
+  for (const job of Object.values(workflow("_measure-skill-edit-pass.yml").jobs)) assert.equal(job.with?.["lane-block"], undefined);
   const steps = workflow("pr-run-plugin-evals-leg.yml").jobs["run-eval"].steps;
   assert.equal(steps.find((step) => /npm ci .*resolve-config$/.test(step.run ?? "")), undefined, "the eval leg does not install resolve-config");
   assert.equal(steps.find((step) => step.id === "standards").if, "inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'");
@@ -212,7 +203,7 @@ test("the shipped lanes: every block is on, and parked needs-human items do not 
   assert.deepEqual(capped, {});
 });
 
-for (const lane of ["pr-run-plugin-evals", "post-merge-test-mutation"]) {
+for (const lane of ["pr-run-plugin-evals", "measure-skill-edit"]) {
   test(`${lane} proceeds even when many needs-human items are open, and still honors an explicit max-open block`, async () => {
     const uncapped = await runLane(lane, { fake: forge({ open: 20, pulls: 20 }) });
     assert.deepEqual([uncapped.outputs.proceed, uncapped.outputs.cause, uncapped.calls], ["true", "ok", []]);
@@ -230,26 +221,15 @@ for (const lane of ["pr-run-plugin-evals", "post-merge-test-mutation"]) {
 test("a lane's own block stops only that lane", async () => {
   const withBlocks = (blocks) => {
     const doc = structuredClone(CONFIG);
-    for (const [lane, block] of Object.entries(blocks)) doc.lanes[lane] = { ...doc.lanes[lane], ...block };
+    for (const [lane, block] of Object.entries(blocks)) doc.lanes[lane] = { ...(doc.lanes[lane] ?? { enabled: true }), ...block };
     return JSON.stringify(doc, null, 2);
   };
   const quiet = () => forge({ open: 0 });
-  const memberOff = withBlocks({ "pr-run-plugin-evals": { enabled: false } });
+  const memberOff = withBlocks({ "pr-run-plugin-evals": { enabled: false }, "measure-skill-edit": { enabled: true } });
   const member = await runLane("pr-run-plugin-evals", { config: memberOff, fake: quiet() });
   assert.ok(member.lines.includes("::notice title=lane-gate::lanes.pr-run-plugin-evals.enabled is false, so the lane stops (cause lane-off)"), member.lines.join("\n"));
   assert.deepEqual([member.outputs.proceed, member.outputs.cause, member.outputs.enabled, member.calls], ["false", "lane-off", "false", []]);
-  assert.equal((await runLane("post-merge-test-mutation", { config: memberOff, fake: quiet() })).outputs.cause, "ok");
-});
-
-test("the mutation lane's cap is read before its first model step: every model job needs Check Range to proceed", () => {
-  const { jobs } = workflow("post-merge-test-mutation.yml");
-  assert.equal(killStep(jobs["check-range"]).with.lane, "post-merge-test-mutation");
-  const range = jobs["check-range"].steps.find((step) => step.id === "range");
-  assert.match(range.if, /^steps\.kill\.outputs\.proceed == 'true'(?:\s|$)/, "proceed is written only past the gate");
-  for (const id of ["check-key-credit", "generate", "generate-subscription", "generate-fallback", "run-mutants"]) {
-    assert.match(jobs[id].if, /needs\.check-range\.outputs\.proceed == 'true'/, id);
-  }
-  for (const id of ["triage", "triage-subscription", "triage-fallback"]) assert.ok([jobs[id].needs].flat().includes("run-mutants"), id);
+  assert.equal((await runLane("measure-skill-edit", { config: memberOff, fake: quiet() })).outputs.cause, "ok");
 });
 
 test("a gate counting open-kind all holds pull-requests read, since the issues listing returns a pull request only to a token that may read it", () => {
@@ -300,7 +280,7 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
     return baseFake.call(method, url);
   };
 
-  const settings = laneSettings(CONFIG, "maintenance-scan-architecture");
+  const settings = laneSettings({ lanes: { "maintenance-scan-architecture": { enabled: true, "every-days": 1 } } }, "maintenance-scan-architecture");
   const blocked = await laneGate({
     settings,
     force: false,
@@ -328,7 +308,7 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
   assert.equal(ignored.cause, null);
 
   const forkOnly = await laneGate({
-    settings: laneSettings(CONFIG, "post-merge-test-mutation"),
+    settings: laneSettings({ lanes: { "post-merge-test-mutation": { enabled: true } } }, "post-merge-test-mutation"),
     force: false,
     call,
     repository: "o/r",
@@ -374,19 +354,4 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
     failedHeadSha: sha1,
   });
   assert.equal(forced.cause, null);
-});
-
-test("maintenance-scan-architecture and post-merge-test-mutation wire FAILED_HEAD_SHA on schedule and upload 30-day failure checkpoints", () => {
-  const arch = workflow("maintenance-scan-architecture.yml");
-  assert.equal(killStep(arch.jobs.gate).env?.FAILED_HEAD_SHA, "${{ github.event_name == 'schedule' && github.sha || '' }}");
-  assert.deepEqual(arch.jobs["record-failure"].permissions, {});
-  const archUpload = arch.jobs["record-failure"].steps.find((s) => /^actions\/upload-artifact@/.test(s.uses ?? ""));
-  assert.equal(archUpload.with.name, "maintenance-scan-architecture-failed-${{ needs.gate.outputs.base-sha }}");
-  assert.equal(archUpload.with["retention-days"], 30);
-
-  const mut = workflow("post-merge-test-mutation.yml");
-  assert.equal(killStep(mut.jobs["check-range"]).env?.FAILED_HEAD_SHA, "${{ github.event_name == 'schedule' && github.sha || '' }}");
-  const mutUpload = mut.jobs.report.steps.find((s) => /^actions\/upload-artifact@/.test(s.uses ?? ""));
-  assert.equal(mutUpload.with.name, "post-merge-test-mutation-failed-${{ needs.check-range.outputs.after }}");
-  assert.equal(mutUpload.with["retention-days"], 30);
 });

@@ -102,6 +102,18 @@
       "request": "The icon and label in our Svelte Chip aren't vertically centered, the icon sits a couple pixels low. Fix it in the <style> block."
     },
     {
+      "id": "pos-train-16",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "The bottom tab bar on our site sits underneath the home indicator on newer iPhones, so the labels are half covered. Fix the styles."
+    },
+    {
+      "id": "pos-train-17",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "The links are hard to read on our dark theme. Raise their contrast in theme.css."
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -208,6 +220,12 @@
       "split": "validation",
       "expect_trigger": true,
       "request": "Restyle the styled-components for our Badge so the variants (success, warning, danger) pull from theme.colors instead of hardcoded values, and fix the text getting cut off when the label is long."
+    },
+    {
+      "id": "pos-validation-08",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Move the hex colors in our theme file to oklch."
     },
     {
       "id": "neg-validation-01",

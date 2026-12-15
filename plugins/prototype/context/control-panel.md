@@ -16,9 +16,9 @@ an interaction just by dragging it, which shortens the feedback loop and speeds 
 - **Ranges wide enough to be wrong.** A duration slider that stops at 300ms hides the fact that
   400ms is too slow. Bracket the plausible answer on both sides.
 - **Easing as a curve, not a text field.** A bezier or spring editor if the tooling has one,
-  otherwise a select of the project's named easing curves (the motion tokens
-  `/user-interface:write-animation` builds from), or user-interface's `animation.easing.*` curves
-  when the project names none.
+  otherwise a select: the project's named easing curves first (the motion tokens
+  `/user-interface:write-animation` (if enabled) builds from), then user-interface's
+  `animation.easing.*` curves with the `animation.easing_library.*` set beside them.
 - **A speed multiplier on anything that moves**: 1x, 0.5x, 0.25x. Most motion problems are
   invisible at full speed and obvious at a quarter of it. Implement it as a multiplier on the
   duration so the curve is the same shape, just stretched.
@@ -59,6 +59,19 @@ duration: 180ms · ease: cubic-bezier(0.32, 0.72, 0, 1) · scale: 0.96
 
 A slider on its own gives a feeling. The number is what survives the prototype getting deleted,
 and it's what the recorded answer (the discipline's "When done") is written from.
+
+## Earlier settings stay one click away
+
+Taste is comparative: the person decides between the current values and the ones from four clicks
+ago, so every panel keeps a way back. Which way depends on the panel:
+
+- **A generator's own panel** (`/prototype:build-generator`): a small rail of saved configs that
+  re-applies one on click.
+- **A panel library**: its presets, when it has them.
+- **The bundled controls runtime**: a note carries its control values, and re-locating that note
+  sets them again ([controls.md](../skills/explore-directions/reference/controls.md#reading-the-values-back)).
+  Add no rail beside it.
+- **Anything else**: the copied config, kept by the person and pasted back.
 
 ## Placement
 

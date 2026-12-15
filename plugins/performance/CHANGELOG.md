@@ -3,6 +3,25 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.23] - 2026-12-15
+
+### Fixed
+
+- Shared `ratchet.py` stops everything a counter's command started, not only its shell, when the command runs past its 300 s limit or the ratchet is stopped by Ctrl-C, SIGTERM or SIGHUP. The command runs in its own session, and every process group in it gets SIGTERM, then SIGKILL after 5 s; on Windows, the command runs in a job object, which is ended. A timed-out counter's children, such as a type checker, no longer keep running after the `HARNESS FAIL` message ([#22093](https://github.com/melodic-software/claude-code-plugins/issues/22093)).
+
+## [0.17.22] - 2026-12-14
+
+### Changed
+
+- **Layout-shift defects count every unrequested shift after first paint.** The technique and glossary entries now include shifts during load, tell the reader to inspect shifts flagged as following recent input, and point at the web.dev layout-shift page.
+- **`target`: Related list points at `/user-interface:audit` (if enabled)** for slow screens, long lists and animations that drop frames.
+
+## [0.17.21] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
 ## [0.17.20] - 2026-12-14
 
 ### Changed

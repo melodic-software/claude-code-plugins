@@ -329,6 +329,15 @@ api -i repos/acme/app/pulls/8" "$(cat "$STUB/calls")"
 : >"$STUB/calls"
 probe pr view 8 -R acme/app >/dev/null 2>&1
 assert_eq "an OWNER/REPO -R is github.com's, so the cool-down stops it" "" "$(cat "$STUB/calls")"
+for r in www.github.com/acme/app https://github.com/acme/app https://u:p@www.GitHub.com/acme/app.git ssh://git@github.com:22/acme/app.git git@github.com:acme/app.git; do
+  probe pr list --repo "$r" >/dev/null 2>&1
+  probe pr list "--repo=$r" >/dev/null 2>&1
+done
+assert_eq "a github.com URL or www. host --repo is github.com's, so the cool-down stops it" "" "$(cat "$STUB/calls")"
+for r in https://ghe.example.com/acme/app ssh://git@ghe.example.com:22/acme/app.git git@ghe.example.com:acme/app.git; do
+  probe pr list -R "$r" >/dev/null 2>&1
+done
+assert_eq "github.com's cool-down stops no read to another host's URL" 3 "$(wc -l <"$STUB/calls" | tr -d ' ')"
 printf ratelimit >"$STUB/mode"
 RESET=$((now + 120)) probe api --hostname ghe.example.com repos/acme/app/pulls/9 >/dev/null 2>&1
 if [[ -e "$ST/cooldown-core-ghe.example.com" ]]; then ok "a limit on another host: its own cool-down file"; else bad "a limit on another host: its own cool-down file: missing $ST/cooldown-core-ghe.example.com"; fi
@@ -847,6 +856,20 @@ assert_eq "config-cached: a newer layer file is read again" 8 "$(cfg page_cap | 
 printf 'page_cap: 9\n' >"$CONV/github-access.local.yaml"
 touch -d '1 hour ago' "$CONV/github-access.local.yaml"
 assert_eq "config-cached: a layer file that appears is read, whatever its mtime" 9 "$(cfg page_cap | cut -f2)"
+
+mkdir -p "$TEST_TMPDIR/partial" "$PROJ/docs/agents"
+cp "$READS" "$TEST_TMPDIR/partial/gh-reads.sh"
+printf 'page_cap: 7\n' >"$PROJ/docs/agents/github-access.yaml"
+# shellcheck disable=SC2016 # literal backticks
+printf '# x\n\n<!-- BEGIN GENERATED: convention-home -->\nHome: `docs/agents`\n<!-- END GENERATED: convention-home -->\n' >"$PROJ/AGENTS.md"
+for has in "no settings helper" yaml-subset.awk; do
+  cfg_reset
+  [[ ! -e "$SCRIPT_DIR/$has" ]] || cp "$SCRIPT_DIR/$has" "$TEST_TMPDIR/partial/"
+  XDG_STATE_HOME="$STATE_HOME" CLAUDE_PROJECT_DIR="$PROJ" "$BASH" "$TEST_TMPDIR/partial/gh-reads.sh" --config page_cap >/dev/null 2>&1
+  assert_eq "config-cached: a copy with $has beside it never caches its answer for the other copies" "7 team" \
+    "$(cfg page_cap | cut -f2,3 | tr '\t' ' ')"
+done
+rm -f "$PROJ/AGENTS.md"
 
 HUB_CAPTURED_LINE='1795951520 token-headroom'
 HUB="$TEST_TMPDIR/owner-token-stop"

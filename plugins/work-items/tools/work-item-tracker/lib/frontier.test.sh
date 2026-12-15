@@ -42,8 +42,8 @@ REMAPPED='{
   ]
 }'
 IDS="$(frontier_ids true "do-not-auto-pick" <<<"$REMAPPED")"
-assert_eq "autonomous frontier drops the configured remap, not the stale default" \
-  "github:o/r#1,github:o/r#5" "$IDS"
+assert_eq "autonomous frontier drops the configured remap and the default human-gated label" \
+  "github:o/r#1" "$IDS"
 
 EMPTY='{"schema_version":"1.0","items":[]}'
 COUNT="$(frontier_count false <<<"$EMPTY")"
@@ -185,8 +185,8 @@ STATUSED='{"schema_version":"1.0","items":[
   {"id":"github:o/r#4","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0,"status":"needs-spec"},
   {"id":"github:o/r#5","state":"open","assignees":[],"labels":[],"blocked_by_count":0,"status":"ready"},
   {"id":"github:o/r#6","state":"open","assignees":[],"labels":["needs-reporter-info"],"blocked_by_count":0,"status":"agent-ready"}]}'
-assert_eq "on field storage a field hold holds and a hold label holds nothing" \
-  "github:o/r#1,github:o/r#3,github:o/r#5,github:o/r#6" "$(frontier_ids true <<<"$STATUSED")"
+assert_eq "on field storage a field hold holds, and a hold label holds only when the field is unset" \
+  "github:o/r#1,github:o/r#5,github:o/r#6" "$(frontier_ids true <<<"$STATUSED")"
 assert_eq "the default frontier ignores status" "6" "$(frontier_count false <<<"$STATUSED")"
 
 MIRRORED='{"schema_version":"1.0","items":[
@@ -210,6 +210,23 @@ assert_eq "configured hold lists and wayfind prefix decide the autonomous fronti
   "github:o/r#1,github:o/r#3,github:o/r#6" \
   "$(WIT_HOLD_LABELS_JSON='["on hold"]' WIT_HOLD_STATES_JSON='["parked"]' \
     WIT_WAYFIND_PREFIX='map:' frontier_ids true <<<"$CONFIGURED")"
+
+GATED_FIELD='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["needs-human","gated"],"blocked_by_count":0,"status":"agent-ready"}]}'
+assert_eq "on field storage neither human-gated name holds as a label" \
+  "github:o/r#1" "$(frontier_ids true gated <<<"$GATED_FIELD")"
+
+UNSET='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["needs-human"],"blocked_by_count":0,"status":null},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["needs-spec"],"blocked_by_count":0,"status":null},
+  {"id":"github:o/r#3","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0,"status":null}]}'
+assert_eq "an unset field status leaves the labels to decide the hold" \
+  "github:o/r#3" "$(frontier_ids true <<<"$UNSET")"
+UNSET_REMAPPED='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["gated"],"blocked_by_count":0,"status":null},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["area: ci"],"blocked_by_count":0,"status":null}]}'
+assert_eq "an unset field status is held by the remapped human-gated label alone" \
+  "github:o/r#2" "$(frontier_ids true gated <<<"$UNSET_REMAPPED")"
 
 LABELED='{"schema_version":"1.0","truncated":true,"items":[
   {"id":"github:o/r#1","labels":["area: ci"]},

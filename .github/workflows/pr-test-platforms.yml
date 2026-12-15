@@ -215,11 +215,14 @@ jobs:
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/hardcoded-path-check.test.sh')
         run: bash plugins/guardrails/hooks/hardcoded-path-check.test.sh
       - name: Install pinned shfmt
-        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh')
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh') || contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/bash-row-parity.test.sh')
         uses: $/.github/actions/setup-pinned-shfmt
       - name: Test block-root-delete-target-resolve on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh')
         run: bash plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh
+      - name: Test Bash-row parity on Windows
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/bash-row-parity.test.sh')
+        run: bash plugins/guardrails/hooks/bash-row-parity.test.sh
       - name: Test block-main-checkout-edit on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/block-main-checkout-edit.test.sh')
         run: bash plugins/guardrails/hooks/block-main-checkout-edit.test.sh
@@ -327,6 +330,10 @@ jobs:
       - name: Test the code-metrics Python resolver on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/code-metrics/scripts/python-resolve.test.sh')
         run: bash plugins/code-metrics/scripts/python-resolve.test.sh
+      - name: Test the ratchet's timed-out counter stop on Windows
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/performance/scripts/test_ratchet_stop.py')
+        working-directory: plugins/performance/scripts
+        run: python -m unittest -v test_ratchet_stop
       - name: Test remove-comments detect on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh')
         run: |
@@ -560,6 +567,11 @@ jobs:
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/planning/shared/tests/test_tunnel.py')
         timeout-minutes: 3
         run: python -m unittest discover -v -s plugins/planning/shared/tests -p 'test_tunnel.py'
+      - name: Test the ratchet's timed-out counter stop on macOS
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/performance/scripts/test_ratchet_stop.py')
+        timeout-minutes: 2
+        working-directory: plugins/performance/scripts
+        run: python -m unittest -v test_ratchet_stop
 
       - name: Log the API budget at the end
         if: always()

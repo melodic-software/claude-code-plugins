@@ -98,9 +98,20 @@ own offset from the top of the list. When the rows are absolutely positioned, th
 positioned too (`position: relative`), so each row's `top` is measured from the top of the list and
 not from the nearest positioned element outside the scroller.
 
+Rows just past each edge are rendered too, so fast scrolling shows no blank rows. The project's
+virtualizer sizes that buffer with its own overscan setting; this file sets no number.
+
+- **Pointer**: TanStack Virtual, Virtualizer API, `overscan`,
+  <https://tanstack.com/virtual/latest/docs/api/virtualizer>
+
 Rendering 2,000 rows renders 2,000 rows. Only what's visible should exist in the DOM. The dev
-database had forty rows; the first real customer imports ten thousand. Lists over
-`performance.virtualize_min_items` items are virtualized.
+database had forty rows; the first real customer imports ten thousand. A list that can reach more
+than `performance.virtualize_min_items` rows is virtualized: count the rows it can reach, not the
+rows it has now. Where a profile of the list exists, the cost it measured decides instead of the
+count.
+
+- **Pointer**: when judging what a large DOM costs, fetch Chrome for Developers, "Optimize DOM
+  size", <https://developer.chrome.com/docs/performance/insights/dom-size>
 
 Hunt for: `.map()` over data with no cap, no pagination, and no virtualizer, in tables, feeds, logs,
 comboboxes, and pickers.
@@ -110,6 +121,9 @@ and places the rows. Adding a virtualizer to a table is bigger than a one-line f
 list is simple, otherwise put it on the human list with this section named. Never churn an existing
 dependency without being asked.
 
+A row never plays an entrance because scrolling mounted it: `../../animation/behaviors.md`
+`group-entrance`.
+
 The human list is the part of your reply or report that names what a person must decide or do
 because the change is not yours to make alone. A project with no virtualizer gets one only as a
 dependency the person approves.
@@ -117,8 +131,8 @@ dependency the person approves.
 **Audit: Blocking.** A list, table, feed, log, combobox or picker that renders every item of data
 with no upper bound (user content, imports, logs) and has no cap, pagination or virtualizer.
 
-**Audit: Important.** A bounded list of more than `performance.virtualize_min_items` items rendered
-whole with no virtualizer.
+**Audit: Important.** A bounded list that can reach more than `performance.virtualize_min_items`
+rows, rendered whole with no virtualizer, unless a profile shows that its cost is small.
 
 ## 4. Stop work that's off-screen
 
@@ -215,6 +229,7 @@ content calls, or a cookie or header read in its layout for no per-visitor decis
 
 A request per keystroke hammers the server and creates race conditions where an older response
 overwrites a newer one. Debounce at `performance.search_debounce_ms` and discard stale responses.
+Fill each `{{key}}` placeholder as [`values.md`](../../values.md) says.
 
 Hunt for: `onChange` that calls `fetch` directly; `resize` / `scroll` listeners doing layout reads
 (`getBoundingClientRect`, `offsetHeight`) with no throttle; `wheel`, `touchstart` or `touchmove`
@@ -223,7 +238,7 @@ listeners not marked `{ passive: true }`.
 ```js
 useEffect(() => {
   const controller = new AbortController();
-  const id = setTimeout(() => search(query, controller.signal), 300);
+  const id = setTimeout(() => search(query, controller.signal), {{performance.search_debounce_ms}});
   return () => { clearTimeout(id); controller.abort(); };
 }, [query]);
 ```
@@ -258,6 +273,14 @@ screen that uses it.
 Hunt for: large dependencies imported in the root layout or a shared provider; modals and editors
 imported statically by the page that *might* open them; whole icon packs or `lodash` imported as a
 namespace.
+
+Split out what opens on demand or sits below the fold. A component visible in the first viewport is
+imported normally: lazy-loading it shows a fallback where the visitor came for content, and adds a
+request. The exception is one the framework's own lazy-loading documentation names, such as a
+component whose module needs the browser's `window` or `document` and cannot render on the server.
+
+- **Pointer**: when the project runs Next.js, its "Lazy Loading" guide,
+  <https://nextjs.org/docs/app/guides/lazy-loading>
 
 Load such a component on demand, through a dynamic `import()` in the framework's own lazy-loading
 form, with a fallback shown while it loads. The fallback reserves the component's box (the `states`

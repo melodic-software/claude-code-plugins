@@ -10,13 +10,15 @@ import { EXIT, guardValues, oneLine, pickBinary, setup, Stop } from "./runner.mj
 
 const TIMEOUT_MS = 5000;
 const PAGE_TIMEOUT_MS = 30_000;
+/** Covers fetch-docs.sh's whole backoff (up to 7 s) and leaves most of PAGE_TIMEOUT_MS for the requests. */
+const PAGE_RETRY_WAIT_S = 10;
 const reasonOf = (error) => (error?.name === "TimeoutError" ? `no answer in ${TIMEOUT_MS} ms` : oneLine(error?.message ?? error));
 
 /** One page's text, read through the plugin's fetch-docs.sh copy and the shared docs cache; throws with the reason it stayed unread. */
 export function readCachedPage(url, env = process.env) {
   const out = mkdtempSync(join(tmpdir(), "external-agents-page-"));
   try {
-    const args = [join(pluginRoot, "scripts", "fetch-docs.sh"), "--cache", "--profile", "generic", "--out", out.replaceAll("\\", "/"), url];
+    const args = [join(pluginRoot, "scripts", "fetch-docs.sh"), "--cache", "--profile", "generic", "--max-retry-wait", String(PAGE_RETRY_WAIT_S), "--out", out.replaceAll("\\", "/"), url];
     const done = spawnSync("bash", args, { env, cwd: pluginRoot, encoding: "utf8", timeout: PAGE_TIMEOUT_MS, windowsHide: true });
     if (done.error) throw done.error;
     if (done.status !== 0) throw new Error(oneLine(done.stderr ?? "") || `fetch-docs.sh exited ${done.status}`);

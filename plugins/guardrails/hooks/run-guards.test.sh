@@ -148,17 +148,15 @@ run "$PAYLOAD" "$TEST_TMPDIR/ask1.sh" "$TEST_TMPDIR/ctx1.sh" "$TEST_TMPDIR/block
 assert_exit "ask and context beside an exit 2: denied" 2 "$RC"
 assert_absent "ask and context beside an exit 2: the ask is dropped" "$OUT" '"ask"'
 
-ATT_TOP=$(git -C "$HOOK_DIR" rev-parse --show-toplevel)
-ATT_TOP="${ATT_TOP//$'\r'/}"
-mkdir -p "$ATT_TOP/.work"
-ATT_REPO=$(mktemp -d "$ATT_TOP/.work/run-guards-att.XXXXXX")
-trap 'rm -rf "$TEST_TMPDIR" "$ATT_REPO"' EXIT
+ATT_REPO="$TEST_TMPDIR/att-repo"
+HOME_BARS_TEMP_SCRATCH_RULE="$TEST_TMPDIR/home"
+mkdir -p "$HOME_BARS_TEMP_SCRATCH_RULE"
 git init -q "$ATT_REPO"
 att_run() {
   local p
   p=$(jq -nc --arg c "$2" --arg d "$ATT_REPO" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
   RC=0
-  OUT=$(env CLAUDE_CODE_SESSION_ATTENDED="$1" bash "$DISPATCH" --lib lib/powershell/ps-command.sh \
+  OUT=$(env HOME="$HOME_BARS_TEMP_SCRATCH_RULE" CLAUDE_CODE_SESSION_ATTENDED="$1" bash "$DISPATCH" --lib lib/powershell/ps-command.sh \
     block-no-verify.sh block-dangerous-git.sh block-noncanonical-commit.sh \
     block-root-delete-target.sh block-credential-read.sh <<<"$p" 2>"$TEST_TMPDIR/err") || RC=$?
   ERR=$(cat "$TEST_TMPDIR/err")
@@ -342,7 +340,7 @@ att_seed() {
   local p
   p=$(jq -nc --arg c "$2" --arg d "$ATT_REPO" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}')
   RC=0
-  OUT=$(env CLAUDE_CODE_SESSION_ATTENDED=1 HOOK_BPS_SEED_KEY="$3" HOOK_BPS_SEED_VAL="$4" PATH="$SHIM:$PATH" \
+  OUT=$(env HOME="$HOME_BARS_TEMP_SCRATCH_RULE" CLAUDE_CODE_SESSION_ATTENDED=1 HOOK_BPS_SEED_KEY="$3" HOOK_BPS_SEED_VAL="$4" PATH="$SHIM:$PATH" \
     bash "$DISPATCH" ${1:+"$1"} --lib lib/powershell/ps-command.sh \
     block-no-verify.sh block-dangerous-git.sh block-noncanonical-commit.sh \
     block-root-delete-target.sh block-credential-read.sh <<<"$p" 2>"$TEST_TMPDIR/err") || RC=$?

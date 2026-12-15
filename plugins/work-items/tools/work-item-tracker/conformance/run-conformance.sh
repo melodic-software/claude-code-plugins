@@ -4,7 +4,9 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TRACKER="$SCRIPT_DIR/../work-item-tracker.sh"
+gh_state_dir="${GHX_STATE_DIR:-}"
 source "$SCRIPT_DIR/../tests/lib.sh"
+GHX_STATE_DIR="$gh_state_dir"
 # shellcheck source=../lib/binding.sh
 source "$SCRIPT_DIR/../lib/binding.sh"
 
