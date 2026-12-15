@@ -58,8 +58,9 @@ _bupm_unport() {
 }
 
 _bupm_curl_url_re='^(--url=)?([a-z][a-z0-9+.-]*://)?([^/?#]*@)?api\.github\.com/'
-# A flag whose value is the next word, short flags bundled before it or not: https://curl.se/docs/manpage.html
-_bupm_curl_value_re='^(-[0-9#aBfgGiIjJklLMnNOpqRsSvVZ]*[AbcCdDeEFHKmoPQrtuUwxXyYz]|--(ref|user|proxy|data|json|form|cookie|output|write)[a-z-]*)$'
+# A flag whose value is the next word, and the long ones of those names that take none: https://curl.se/docs/manpage.html
+_bupm_curl_value_re='^(-[AbcCdDeEFHKmoPQrtuUwxXyYz]|--(ref|user|proxy|data|json|form|cookie|output|write)[a-z-]*)$'
+_bupm_curl_switch_re='^--(form-escape|proxytunnel|proxy-(anyauth|basic|ca-native|digest|insecure|negotiate|ntlm|ssl-allow-beast|ssl-auto-client-cert))$'
 # Short flags that take no value, then the flag they are bundled before, with any value joined to it.
 _bupm_curl_bundle_re='^-([0-9#aBfgGiIjJklLMnNOpqRsSvVZ]+)([AbcCdDeEFHKmoPQrtTuUwxXyYz].*)?$'
 
@@ -82,10 +83,13 @@ _bupm_curl() {
       -T | --upload-file) upload=1 && shift && continue ;;
       --upload-file=* | -T?*) upload=1 && continue ;;
       -G | --get) get=1 && continue ;;
-      -d* | --data | --data-* | --json | -F* | --form | --form-string) data=1 ;;
+      -d* | --data | --data=* | --data-* | --json | --json=* | -F* | --form | --form=* | --form-string | --form-string=*)
+        data=1
+        [[ "$a" =~ ^(-[dF]|--[a-z-]+=)labels= ]] && lf=1
+        ;;
       *) ;;
     esac
-    [[ "$a" =~ $_bupm_curl_value_re ]] && next=1
+    [[ "$a" =~ $_bupm_curl_value_re && ! "$a" =~ $_bupm_curl_switch_re ]] && next=1
     [[ "${a,,}" =~ $_bupm_curl_url_re ]] && ((value == 0)) && named=1
     [[ "${a,,}" == *api.github.com/* ]] && urls+=("$a")
     _bupm_unport "$a" && urls+=("$_bupm_unported")
@@ -162,7 +166,8 @@ _bupm_label_edit() {
       -R=?*) repo="${a#-R=}" ;;
       -R?*) repo="${a#-R}" ;;
       --add-label | --title | -t | --body | -b | --body-file | -F | --base | -B | --milestone | -m | \
-        --add-assignee | -a | --remove-assignee | --add-reviewer | --remove-reviewer | --add-project | --remove-project | --type)
+        --add-assignee | -a | --remove-assignee | --add-reviewer | --remove-reviewer | --add-project | --remove-project | --type | \
+        --add-blocked-by | --add-blocking | --add-sub-issue | --attach | --parent | --remove-blocked-by | --remove-blocking | --remove-sub-issue)
         (($#)) && [[ "$1" != --remove-label* ]] && shift
         ;;
       -*) ;;

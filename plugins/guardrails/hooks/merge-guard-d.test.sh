@@ -181,21 +181,58 @@ run "--admin whose merge-queue reads both fail runs with a notice" 'gh pr merge 
 assert_contains "--admin, unreadable -> says it could not tell" "$OUT" "could not tell whether acme/widgets#42 merges into a branch that uses a merge queue"
 assert_contains "--admin, unreadable -> the readiness check still runs" "$(calls)" "repos/acme/widgets/commits/abc123/check-runs"
 
-for r in 'a{/@.env' '@.env/b{' '{owner}/@.env' '@.env/{repo}'; do
+for r in 'a{/@.env' '@.env/b{' '{owner}/@.env' 'ghe.example.com/o/@.env' 'o/..'; do
+  for f in '' --admin; do
+    refused "a repository name gh could read as a file: -R $r $f" "gh pr merge 42 -R '$r' $f" "is not an owner/repo name"
+    assert_eq "a repository name gh could read as a file: -R $r $f -> no gh call" "" "$(calls)"
+  done
+done
+refused "a merge URL whose repository is no owner/repo name" "gh pr merge 'https://ghe.example.com/o/@.env/pull/42'" "is not an owner/repo name"
+assert_eq "a merge URL whose repository is no owner/repo name -> no gh call" "" "$(calls)"
+
+scenario unresolved none green green
+jq '.base.repo.full_name = "x/@/etc/hostname"' "$FIX/pr.json" >"$FIX/pr.tmp" && mv "$FIX/pr.tmp" "$FIX/pr.json"
+run "a host that answers with a file as the repository name" 'gh pr merge 42 -R ghe.example.com/acme/widgets' 2
+assert_contains "a host that answers with a file -> the threads are still read" "$ERR" "Unresolved review threads"
+assert_absent "a host that answers with a file -> gh reads no local file" "$(calls)" "reads file"
+
+for c in 'gh pr merge 42 -R evil.example/acme/widgets' 'gh pr merge https://evil.example/acme/widgets/pull/42 --admin'; do
   scenario none none green green
-  cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
-  run "--admin with -R $r" "gh pr merge 42 -R '$r' --admin" 2
-  assert_contains "--admin with -R $r -> the queue read runs" "$(calls)" graphql
-  assert_absent "--admin with -R $r -> gh reads no local file" "$(calls)" "reads file"
+  run "a merge on a host gh is not signed in to: $c" "$c" 0
+  assert_contains "a merge on a host gh is not signed in to: $c -> says so" "$OUT" "gh is not signed in to evil.example"
+  assert_eq "a merge on a host gh is not signed in to: $c -> no request" "" "$(calls)"
+done
+refused "a hold label on a host gh is not signed in to" 'gh issue edit 7 -R evil.example/acme/widgets --remove-label needs-human' "gh is not signed in to evil.example"
+assert_eq "a hold label on a host gh is not signed in to -> no request" "" "$(calls)"
+
+W=repos/acme/widgets
+for c in "gh api -iX PUT $W/pulls/42/merge" "gh api -iXPUT $W/pulls/42/merge" "gh api -X=PUT $W/pulls/42/merge" "gh api -iq .x -X PUT $W/pulls/42/merge" \
+  'gh pr merge 42 -sdR acme/widgets' 'gh pr merge 42 -sR=acme/widgets' 'gh pr merge -sdt title 42 -R acme/widgets'; do
+  scenario unresolved none green green
+  run "bundled gh flags before a merge: $c" "$c" 2
+  assert_contains "bundled gh flags before a merge: $c -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
+done
+refused "a bundled gh api method before a hold label" "gh api -iX DELETE $W/issues/42/labels/do-not-merge" "removes the hold label do-not-merge"
+refused "a bundled gh api field before a label set" "gh api -if labels[]=x $W/issues/42/labels -X PUT" "clears or replaces every label"
+for f in --attach --parent --add-blocked-by --add-blocking --add-sub-issue --remove-blocked-by --remove-blocking --remove-sub-issue; do
+  scenario none none green green
+  cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+  run "the value of $f is not the issue edited" "gh issue edit 7 -R acme/widgets --remove-label needs-human $f https://github.com/other/repo/issues/9" 0
+  assert_eq "the value of $f -> only the issue edited is read" "repos/acme/widgets/issues/7" "$(calls)"
 done
 
+scenario none none green green
+cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+run "label reads that leave a merge no time" 'gh issue edit 7 8 -R acme/widgets --remove-label needs-human; gh pr merge 42 -R acme/widgets' 2 FAKE_GH_DELAY=6
+assert_contains "label reads that leave a merge no time -> says why" "$ERR" "leave guardrails time to check its merge"
+
 API=https://api.github.com/repos/acme/widgets
-for c in "curl -sX PUT $API/pulls/42/merge" "curl -sXPUT $API/pulls/42/merge" "curl -sSLX PUT $API/pulls/42/merge" "curl -sT body.json $API/pulls/42/merge"; do
+for c in "curl -sX PUT $API/pulls/42/merge" "curl -sXPUT $API/pulls/42/merge" "curl -sSLX PUT $API/pulls/42/merge" "curl -sT body.json $API/pulls/42/merge" "curl --proxy-insecure -sX PUT $API/pulls/42/merge"; do
   scenario unresolved none green green
   run "bundled curl flags before a merge: $c" "$c" 2
   assert_contains "bundled curl flags before a merge: $c -> says why" "$ERR" "Unresolved review threads"
 done
-for c in "curl -sX DELETE $API/issues/42/labels" "curl -sd labels=bug $API/issues/42" "curl -sXPATCH -d labels=bug $API/issues/42"; do
+for c in "curl -sX DELETE $API/issues/42/labels" "curl -sd labels=bug $API/issues/42" "curl -sXPATCH -d labels=bug $API/issues/42" "curl -dlabels=bug $API/issues/42" "curl --json='{\"labels\":[]}' $API/issues/42" "curl --data=labels=bug $API/issues/42"; do
   refused "bundled curl flags before a label change: $c" "$c" "clears or replaces every label"
 done
 refused "bundled curl flags before a hold label DELETE" "curl -sX DELETE $API/issues/42/labels/needs-human" needs-human

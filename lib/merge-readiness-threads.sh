@@ -2,7 +2,10 @@
 # shellcheck disable=SC2034,SC2154  # MG_* globals are set and read by merge-readiness.sh
 
 _mg_threads_graphql() {
-  local cursor="" all="" line pages=0 next
+  local cursor="" all="" line pages=0 next of=-f rf=-f
+  # gh reads a -F value that starts with @ as a file, so only its own placeholders go through -F.
+  [[ "${MG_REPO%%/*}" == '{owner}' ]] && of=-F
+  [[ "${MG_REPO#*/}" == '{repo}' ]] && rf=-F
   local -a page
   # shellcheck disable=SC2016  # GraphQL variables, not shell
   local q='query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{isResolved path line originalLine comments(first:1){nodes{body url}}}}}}}'
@@ -11,7 +14,7 @@ _mg_threads_graphql() {
       MG_ERR="more than $((MG_MAX_PAGES * 100)) review threads"
       return 1
     }
-    page=(-F o="${MG_REPO%%/*}" -F r="${MG_REPO#*/}" -F n="$MG_NUM")
+    page=("$of" o="${MG_REPO%%/*}" "$rf" r="${MG_REPO#*/}" -F n="$MG_NUM")
     [[ -n "$cursor" ]] && page+=(-f c="$cursor")
     # shellcheck disable=SC2016  # jq string interpolation, not shell
     _mg_api graphql -f query="$q" "${page[@]}" --jq '

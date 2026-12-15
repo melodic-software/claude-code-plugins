@@ -11,7 +11,10 @@ unset CLAUDE_CODE_REMOTE CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED
 
 FIX="$TEST_TMPDIR/fixtures"
 BIN="$TEST_TMPDIR/bin"
-mkdir -p "$FIX" "$BIN"
+mkdir -p "$FIX" "$BIN" "$TEST_TMPDIR/gh"
+unset GH_HOST
+export GH_CONFIG_DIR="$TEST_TMPDIR/gh"
+printf '%s:\n    user: x\n' github.com ghe.example.com ghe.example.com:8443 >"$GH_CONFIG_DIR/hosts.yml"
 
 cat >"$BIN/gh" <<'FAKE'
 #!/usr/bin/env bash

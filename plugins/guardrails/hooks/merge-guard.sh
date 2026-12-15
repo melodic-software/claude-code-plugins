@@ -240,6 +240,7 @@ _bupm_gh_pr_merge() {
     a="$1"
     shift
     if ((flags)); then
+      [[ "$a" =~ ^-[dmrs]+([AbFRt].*)$ ]] && a="-${BASH_REMATCH[1]}"
       case "$a" in
         --) flags=0 && continue ;;
         --disable-auto | --help | -h) return 1 ;;
@@ -260,7 +261,7 @@ _bupm_gh_pr_merge() {
           repo="${1-}" && shift && continue
           ;;
         --repo=*) repo="${a#--repo=}" && continue ;;
-        -R?*) repo="${a#-R}" && continue ;;
+        -R?*) repo="${a#-R}" && repo="${repo#=}" && continue ;;
         -A | --author-email | -b | --body | -F | --body-file | --match-head-commit | -t | --subject)
           shift
           continue
@@ -298,23 +299,24 @@ _bupm_gh_api() {
     a="$1"
     shift
     case "$a" in
-      -X | --method) method="${1-}" && shift && continue ;;
+      -X | --method | -iX) method="${1-}" && shift && continue ;;
       --method=*) method="${a#--method=}" && continue ;;
-      -X?*) method="${a#-X}" && continue ;;
-      -f | --raw-field | -F | --field)
+      -X?* | -iX?*) method="${a#*X}" && method="${method#=}" && continue ;;
+      -f | --raw-field | -F | --field | -if | -iF)
         body=1
         [[ "${1-}" == labels* ]] && lf=1
         shift
         continue
         ;;
-      -f?* | -F?* | --raw-field=* | --field=*)
+      -f?* | -F?* | -if?* | -iF?* | --raw-field=* | --field=*)
         body=1
+        a="${a/#-i/-}"
         v="${a#--*=}"
         [[ "$v" == "$a" ]] && v="${a:2}" && v="${v#=}"
         [[ "$v" == labels* ]] && lf=1
         continue
         ;;
-      -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
+      -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview | -iH | -iq | -it | -ip)
         shift
         continue
         ;;
@@ -798,7 +800,13 @@ if ((BUPM_UNLABEL)) || { ((BUPM_UNLABEL_VAR || BUPM_UNLABEL_PATH_VAR)) && [[ "${
     'BLOCKED: this command removes the pr-verify-failed label, which is pr-verify'"'"'s FAIL hold on the pull request.' \
     'Only a PASS verdict at a newer head clears it, and pr-verify'"'"'s own workflow removes it then. Fix what the FAIL comment names, push, and let pr-verify judge the new head.'
 fi
-((${#BUPM_LIFTS[@]} || BUPM_UNLABEL_VAR || BUPM_UNLABEL_PATH_VAR)) && _bupm_hold_lifts
+if ((${#BUPM_LIFTS[@]} || BUPM_UNLABEL_VAR || BUPM_UNLABEL_PATH_VAR)); then
+  _bupm_hold_lifts
+  [[ -z "$BUPM_FORM" ]] || ((SECONDS - MG_T0 <= 10)) ||
+    _bupm_block label-reads-slow \
+      "BLOCKED: this command's label reads took too long to leave guardrails time to check its merge." \
+      'Fix: run the merge as its own command.'
+fi
 [[ -n "$BUPM_FORM" ]] || exit 0
 
 ((BUPM_BT)) &&
@@ -840,6 +848,10 @@ if [[ "$BUPM_REPO" == repository-id:/* ]]; then
   _bupm_api "$BUPM_REPO" --jq .full_name || _bupm_pr_unreadable
   BUPM_REPO="$BUPM_OUT"
 fi
+_bupm_check_repo() {
+  _mg_repo_ok "$BUPM_REPO" || _bupm_refuse_target "$BUPM_REPO is not an owner/repo name"
+}
+_bupm_check_repo
 
 if [[ "$BUPM_FORM" == graphql ]]; then
   # shellcheck disable=SC2016  # GraphQL variables, not shell expansions
@@ -862,6 +874,7 @@ if [[ "$BUPM_FORM" == gh-pr-merge ]]; then
     BUPM_NUM="${BASH_REMATCH[3]}"
     BUPM_HOST=""
     [[ "${BASH_REMATCH[1],,}" == github.com ]] || BUPM_HOST="${BASH_REMATCH[1]}"
+    _bupm_check_repo
   elif [[ -n "$BUPM_SEL" ]]; then
     _bupm_branch="$BUPM_SEL"
   else
