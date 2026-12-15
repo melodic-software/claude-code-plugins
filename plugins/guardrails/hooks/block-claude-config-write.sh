@@ -36,8 +36,6 @@ BCCW_CWD_RAW="${HOOK_JQ_FIELDS[2]:-}"
 [[ "$BCCW_TOOL" == Bash || "$BCCW_TOOL" == PowerShell ]] || exit 0
 MAX_COMMAND_LEN=16384
 
-# Lowercases $2 and drops quoting, splitting and grouping characters, so a name built
-# from pieces ('.cl'+'aude', ~/.cl{a,}ude, $(echo ~/.cla)ude) reads whole.
 bccw::squash_to() {
   local __sq_t="${2,,}"
   __sq_t="${__sq_t//\\//}"
@@ -45,13 +43,14 @@ bccw::squash_to() {
   printf -v "$1" '%s' "$__sq_t"
 }
 
-BCCW_TOKENS='claude|agent-hooks'
+BCCW_TOKENS='\.claude([^a-z0-9_-]|$)|claude~[0-9]|agent-hooks|plugins/cache|settings(\.local)?\.json|claude_config_dir'
 _bccw_u="${CLAUDE_CONFIG_DIR:-}"
 _bccw_u="${_bccw_u//\\//}"
 _bccw_u="${_bccw_u%/}"
 _bccw_u="${_bccw_u##*/}"
 _bccw_u="${_bccw_u,,}"
-[[ "$_bccw_u" =~ ^[a-z0-9._-]+$ ]] && BCCW_TOKENS+="|${_bccw_u//./\\.}"
+[[ "$_bccw_u" =~ ^[a-z0-9._-]+$ ]] && BCCW_TOKENS+="|${_bccw_u//./\\.}([^a-z0-9_-]|$)"
+BCCW_SQUASH=""
 bccw::squash_to BCCW_SQUASH "$BCCW_COMMAND"
 BCCW_NAMED=0
 [[ "$BCCW_SQUASH" =~ $BCCW_TOKENS ]] && BCCW_NAMED=1
@@ -70,6 +69,7 @@ BCCW_BQ=()
 BCCW_PQ=()
 BCCW_STACK=()
 BCCW_FIND_NAMES=()
+BCCW_RAW_ABS=""
 
 bccw::hit() { [[ -n "$BCCW_HIT" ]] || BCCW_HIT="$1"; }
 
@@ -136,36 +136,39 @@ BCCW_OLD=""
 BCCW_OLD_RAW="?"
 
 BCCW_ROOTS=()
+BCCW_ROOTS_RAW=()
 BCCW_ROOTS_DONE=0
 bccw::project_roots() {
   ((BCCW_ROOTS_DONE)) && return 0
   BCCW_ROOTS_DONE=1
   local r out top common
   if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
-    bccw::norm_lc_to r "$CLAUDE_PROJECT_DIR"
-    BCCW_ROOTS+=("$r")
+    bccw::norm_to r "$CLAUDE_PROJECT_DIR"
+    BCCW_ROOTS_RAW+=("$r")
   fi
-  [[ -n "$BCCW_CWD0" ]] || return 0
-  BCCW_ROOTS+=("${BCCW_CWD0,,}")
-  out=$(git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "$BCCW_CWD_RAW" \
-    rev-parse --path-format=absolute --show-toplevel --git-common-dir 2>/dev/null) || return 0
-  top="${out%%$'\n'*}"
-  common="${out#*$'\n'}"
-  common="${common%%$'\n'*}"
-  [[ "$common" == */.git ]] && top="${common%/.git}"
-  bccw::norm_lc_to r "$top"
-  BCCW_ROOTS+=("$r")
+  [[ -n "$BCCW_CWD0" ]] && BCCW_ROOTS_RAW+=("$BCCW_CWD0")
+  if [[ -n "$BCCW_CWD0" ]] && out=$(git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null \
+    -C "$BCCW_CWD_RAW" rev-parse --path-format=absolute --show-toplevel --git-common-dir 2>/dev/null); then
+    top="${out%%$'\n'*}"
+    common="${out#*$'\n'}"
+    common="${common%%$'\n'*}"
+    [[ "$common" == */.git ]] && top="${common%/.git}"
+    bccw::norm_to r "$top"
+    BCCW_ROOTS_RAW+=("$r")
+  fi
+  for r in ${BCCW_ROOTS_RAW[@]+"${BCCW_ROOTS_RAW[@]}"}; do BCCW_ROOTS+=("${r,,}"); done
 }
 
-# Prints every protected path, lowercased, one per line: files, trees, plugin data
-# roots, and the project settings files of the working directory and project roots.
 bccw::entries_to() {
   local -n __en="$1"
-  local r
+  local r f
   bccw::project_roots
   __en=(${BCCW_FILES[@]+"${BCCW_FILES[@]}"} ${BCCW_TREES[@]+"${BCCW_TREES[@]}"})
-  for r in "${BCCW_CUR,,}" ${BCCW_ROOTS[@]+"${BCCW_ROOTS[@]}"}; do
-    [[ -n "$r" ]] && __en+=("$r/.claude/settings.json" "$r/.claude/settings.local.json")
+  for r in "$BCCW_CUR" ${BCCW_ROOTS_RAW[@]+"${BCCW_ROOTS_RAW[@]}"}; do
+    [[ -n "$r" ]] || continue
+    for f in settings.json settings.local.json; do
+      if ((BCCW_NAMED)) || [[ -e "$r/.claude/$f" ]]; then __en+=("${r,,}/.claude/$f"); fi
+    done
   done
 }
 
@@ -203,8 +206,6 @@ bccw::path_hit() {
   [[ "$2" == r ]] && bccw::ancestor "$1"
 }
 
-# A target with *, ? or [ is a pattern: it hits when it can name a protected path,
-# a path under a protected tree, or (for a delete) a folder above one.
 bccw::glob_hit() {
   local e
   local -a all=()
@@ -227,10 +228,6 @@ bccw::is_tree() {
   return 1
 }
 
-# Matches pattern path $1 against path $2 one component at a time, as the shell expands a
-# glob (a * never crosses a /, and a name starting with . needs a pattern starting with .).
-# Returns 0 when they match whole, 1 when the pattern matches a folder above $2, 2 when $2
-# matches a folder above the pattern, 3 otherwise.
 bccw::glob_rel() {
   local -a pp=() ep=()
   local -i i n
@@ -248,7 +245,6 @@ bccw::glob_rel() {
   return 2
 }
 
-# Sets $1 to the path $2 resolves to through any symlink in it; fails when no part is a link.
 bccw::real_to() {
   local __rl_p="$2" __rl_acc="" __rl_part __rl_out
   local -a __rl_parts=()
@@ -332,12 +328,10 @@ bccw::resolve_to() {
     fi
     __rs_w="$BCCW_CUR/$__rs_w"
   fi
+  BCCW_RAW_ABS="$__rs_w"
   bccw::norm_to "$1" "$__rs_w"
 }
 
-# $1 is the word, $2 the kind (w: a write, r: a delete or move, which also hits a folder
-# above a protected path), and $3 "loose" for an operand of a command the guard does not
-# know: a word with whitespace is text, not a path, and an unresolved one hits only on its own.
 bccw::check_target() {
   [[ -z "$BCCW_HIT" ]] || return 0
   [[ "${3-}" == loose && "$1" == *[[:space:]]* ]] && return 0
@@ -372,7 +366,7 @@ bccw::check_target() {
     fi
     if bccw::path_hit "$p" "$2"; then
       bccw::hit "$p"
-    elif bccw::real_to r "$p" && bccw::path_hit "$r" "$2"; then
+    elif bccw::real_to r "$BCCW_RAW_ABS" && bccw::path_hit "$r" "$2"; then
       bccw::hit "$r"
     fi
   elif [[ "${p,,}" =~ $BCCW_RE_W ]] || [[ "$2" == r && "${p,,}" =~ $BCCW_RE_R ]] ||
@@ -433,881 +427,10 @@ bccw::popd() {
   fi
 }
 
-# Splits the operands of verb $1 (words $2..) into BCCW_OPS, with -t into BCCW_TDIR,
-# a recursive flag into BCCW_REC, -T into BCCW_NOTDIR, and an in-place flag into BCCW_INPLACE.
-bccw::split_opts() {
-  local verb="$1" valopts="" w c rest
-  shift
-  local -a a=("$@")
-  local -i i n=$# end=0 k
-  BCCW_OPS=()
-  BCCW_TDIR=""
-  BCCW_REC=0
-  BCCW_NOTDIR=0
-  BCCW_INPLACE=0
-  case "$verb" in
-    cp | mv | ln) valopts=St ;;
-    install) valopts=mogSt ;;
-    rsync) valopts=efTB ;;
-    scp) valopts=cFiloPS ;;
-    sed | gsed) valopts=ef ;;
-    perl) valopts=eEIMm ;;
-    truncate) valopts=sro ;;
-    xargs) valopts=IinPLdEsa ;;
-    *) ;;
-  esac
-  for ((i = 0; i < n; i++)); do
-    w="${a[i]}"
-    if ((end)) || [[ "$w" == - || "$w" != -* ]]; then
-      BCCW_OPS+=("$w")
-      continue
-    fi
-    case "$w" in
-      --) end=1 ;;
-      --target-directory=*) BCCW_TDIR="${w#*=}" ;;
-      --target-directory) BCCW_TDIR="${a[i + 1]-}" && i+=1 ;;
-      --no-target-directory) BCCW_NOTDIR=1 ;;
-      --recursive | --archive) BCCW_REC=1 ;;
-      --in-place | --in-place=*) BCCW_INPLACE=1 ;;
-      --suffix | --mode | --owner | --group | --rsh | --exclude | --include | --filter | --chmod | --exclude-from | \
-        --include-from | --files-from | --link-dest | --compare-dest | --copy-dest | --backup-dir | --temp-dir | \
-        --partial-dir | --log-file | --password-file | --rsync-path | --out-format | --chown | --expression | \
-        --file | --size | --reference)
-        i+=1
-        ;;
-      --*) ;;
-      *)
-        for ((k = 1; k < ${#w}; k++)); do
-          c="${w:k:1}"
-          rest="${w:k+1}"
-          case "$c" in
-            r | R | a) BCCW_REC=1 ;;
-            T) [[ "$verb" == cp || "$verb" == mv || "$verb" == ln || "$verb" == install ]] && BCCW_NOTDIR=1 ;;
-            i)
-              BCCW_INPLACE=1
-              [[ "$verb" == sed || "$verb" == gsed || "$verb" == perl ]] && break
-              ;;
-            *) ;;
-          esac
-          if [[ "$c" == t && "$valopts" == *t* ]]; then
-            if [[ -n "$rest" ]]; then BCCW_TDIR="$rest"; else BCCW_TDIR="${a[i + 1]-}" && i+=1; fi
-            break
-          fi
-          if [[ -n "$valopts" && "$valopts" == *"$c"* ]]; then
-            [[ -n "$rest" ]] || i+=1
-            break
-          fi
-        done
-        ;;
-    esac
-  done
-}
-
-bccw::copy() {
-  local verb="$1" dest="" s base
-  shift
-  bccw::split_opts "$verb" "$@"
-  local -a ops=(${BCCW_OPS[@]+"${BCCW_OPS[@]}"}) srcs=()
-  local -i n=${#ops[@]} rec=$BCCW_REC
-  [[ "$verb" == rsync || "$verb" == mv || "$verb" == scp ]] && rec=1
-  if [[ -n "$BCCW_TDIR" ]]; then
-    dest="$BCCW_TDIR"
-    srcs=(${ops[@]+"${ops[@]}"})
-  elif ((n >= 2)); then
-    dest="${ops[n - 1]}"
-    srcs=("${ops[@]:0:n-1}")
-  elif ((n == 1)) && [[ "$verb" == ln ]]; then
-    dest=.
-    srcs=("${ops[0]}")
-  else
-    return 0
-  fi
-  if [[ "$verb" == mv || "$verb" == ln ]]; then
-    for s in ${srcs[@]+"${srcs[@]}"}; do bccw::check_target "$s" r; done
-  fi
-  if ((BCCW_NOTDIR)); then
-    if ((rec)); then bccw::check_target "$dest" r; else bccw::check_target "$dest" w; fi
-    return 0
-  fi
-  bccw::check_target "$dest" w
-  for s in ${srcs[@]+"${srcs[@]}"}; do
-    base="${s//\\//}"
-    base="${base%/}"
-    base="${base##*/}"
-    if [[ "$base" == . || "$base" == *'*'* || "$s" == */ ]]; then
-      ((rec)) && bccw::check_target "$dest" r
-    elif ((rec)); then
-      bccw::check_target "${dest%/}/$base" r
-    else
-      bccw::check_target "${dest%/}/$base" w
-    fi
-  done
-}
-
-bccw::each_op() {
-  local kind="$1" verb="$2" w
-  shift 2
-  bccw::split_opts "$verb" "$@"
-  [[ "$kind" == w && $BCCW_REC == 1 ]] && kind=r
-  for w in ${BCCW_OPS[@]+"${BCCW_OPS[@]}"}; do bccw::check_target "$w" "$kind"; done
-}
-
-# Any operand of a command the guard does not know is read as a write target; an
-# option's attached value (--out=FILE) is too.
-bccw::default_ops() {
-  local w
-  for w in "$@"; do
-    case "$w" in
-      -*=*) bccw::check_target "${w#*=}" w loose ;;
-      -*) ;;
-      *) bccw::check_target "$w" w loose ;;
-    esac
-  done
-}
-
-bccw::is_reader() {
-  case "$1" in
-    cat | tac | nl | less | more | head | tail | jq | yq | gojq | grep | egrep | fgrep | rg | ag | ack | ls | exa | eza | \
-      lsd | tree | stat | file | wc | diff | cmp | comm | md5sum | sha1sum | sha224sum | sha256sum | sha384sum | \
-      sha512sum | b2sum | cksum | sum | test | '[' | '[[' | ']]' | echo | printf | readlink | realpath | dirname | \
-      basename | du | df | od | xxd | hexdump | strings | column | bat | batcat | source | . | which | type | whereis | \
-      true | false | : | sleep | date | shellcheck | chezmoi | case | select | let | ')' | '}' | 'fi' | 'done' | 'esac' | \
-      get-content | gc | get-childitem | gci | dir | get-item | gi | test-path | select-string | sls | \
-      resolve-path | rvpa | split-path | join-path | get-filehash | write-output | write-host | out-host | \
-      measure-object | convertfrom-json | convertto-json | get-acl | get-itemproperty | gp | format-list | fl | \
-      format-table | ft | select-object | where-object | foreach-object | '%' | '?')
-      return 0
-      ;;
-    *) return 1 ;;
-  esac
-}
-
-bccw::downloader() {
-  local verb="$1" w c
-  shift
-  local -a a=("$@")
-  local -i i k
-  for ((i = 0; i < ${#a[@]}; i++)); do
-    w="${a[i]}"
-    case "$w" in
-      --output=* | --output-document=* | --output-file=*) bccw::check_target "${w#*=}" w ;;
-      --output | --output-document | --output-file) bccw::check_target "${a[i + 1]-}" w && i+=1 ;;
-      --*) ;;
-      -?*)
-        for ((k = 1; k < ${#w}; k++)); do
-          c="${w:k:1}"
-          if [[ ("$verb" == curl && "$c" == o) || ("$verb" == wget && ("$c" == O || "$c" == o)) ]]; then
-            if ((k + 1 < ${#w})); then bccw::check_target "${w:k+1}" w; else bccw::check_target "${a[i + 1]-}" w && i+=1; fi
-            break
-          fi
-        done
-        ;;
-      *) ;;
-    esac
-  done
-}
-
-bccw::find() {
-  local w p v
-  local -a paths=() a=("$@") exec=()
-  local -i i n=$# del=0
-  for ((i = 0; i < n; i++)); do
-    w="${a[i]}"
-    [[ "$w" == -* || "$w" == '(' || "$w" == '!' ]] && break
-    paths+=("$w")
-  done
-  ((${#paths[@]})) || paths=(.)
-  for (( ; i < n; i++)); do
-    case "${a[i]}" in
-      -delete) del=1 ;;
-      -name | -iname | -path | -ipath | -wholename | -iwholename)
-        BCCW_FIND_NAMES+=("${a[i + 1]-}")
-        i+=1
-        ;;
-      -exec | -execdir | -ok | -okdir)
-        exec=()
-        for ((i++; i < n; i++)); do
-          [[ "${a[i]}" == ';' || "${a[i]}" == '+' ]] && break
-          exec+=("${a[i]}")
-        done
-        ((${#exec[@]})) || continue
-        v="${exec[0]##*/}"
-        v="${v,,}"
-        v="${v%.exe}"
-        case "$v" in
-          cp | install | ln | rsync | scp) [[ "${exec[-1]}" == *'{}'* ]] && del=1 ;;
-          *) bccw::is_reader "$v" || del=1 ;;
-        esac
-        for p in ${paths[@]+"${paths[@]}"}; do
-          bccw::check_words "${exec[@]//\{\}/${p%/}/_}"
-        done
-        ;;
-      *) ;;
-    esac
-  done
-  if ((del)); then
-    for p in ${paths[@]+"${paths[@]}"}; do bccw::find_root "$p"; done
-  fi
-  BCCW_FIND_NAMES=()
-}
-
-# A find that deletes or rewrites what it finds hits when its root is protected, or when a
-# protected path under the root can pass its -name/-path filters (a protected folder always can).
-bccw::find_root() {
-  local p e pat
-  local -a all=()
-  if ! bccw::resolve_to p "$1" || [[ "$p" == *[*?[]* ]]; then
-    bccw::check_target "$1" r
-    return 0
-  fi
-  if bccw::protected "$p"; then
-    bccw::hit "$p"
-    return 0
-  fi
-  p="${p,,}"
-  [[ "$p" == / ]] && p=""
-  bccw::entries_to all
-  for e in "${all[@]}" ${BCCW_DATA[@]+"${BCCW_DATA[@]}"}; do
-    [[ "$e" == "$p"/* ]] || continue
-    if ((${#BCCW_FIND_NAMES[@]} == 0)) || bccw::is_tree "$e" || [[ " ${BCCW_DATA[*]-} " == *" $e "* ]]; then
-      bccw::hit "$e"
-      return 0
-    fi
-    for pat in "${BCCW_FIND_NAMES[@]}"; do
-      pat="${pat,,}"
-      # shellcheck disable=SC2053  # the find filter is a glob
-      if [[ "${e##*/}" == $pat || "$e" == $pat || "$e" == *${pat#.} ]]; then
-        bccw::hit "$e"
-        return 0
-      fi
-    done
-  done
-}
-
-bccw::tar() {
-  local w
-  local -a a=("$@")
-  local -i i x=0
-  for ((i = 0; i < ${#a[@]}; i++)); do
-    w="${a[i]}"
-    case "$w" in
-      --extract | --get) x=1 ;;
-      --*) ;;
-      -*) [[ "$w" == *x* ]] && x=1 ;;
-      *) ((i == 0)) && [[ "$w" == *x* ]] && x=1 ;;
-    esac
-  done
-  ((x)) || return 0
-  for ((i = 0; i < ${#a[@]}; i++)); do
-    case "${a[i]}" in
-      -C | --directory) bccw::check_target "${a[i + 1]-}" r ;;
-      --directory=*) bccw::check_target "${a[i]#*=}" r ;;
-      *) ;;
-    esac
-  done
-}
-
-bccw::git() {
-  local w sub=""
-  local -a a=("$@") dirs=() ops=()
-  local -i i
-  for ((i = 0; i < ${#a[@]}; i++)); do
-    w="${a[i]}"
-    if [[ -z "$sub" ]]; then
-      case "$w" in
-        -C) dirs+=("${a[i + 1]-}") && i+=1 ;;
-        -c | --git-dir | --work-tree | --namespace | --config-env) i+=1 ;;
-        --work-tree=* | --git-dir=*) dirs+=("${w#*=}") ;;
-        -*) ;;
-        *) sub="$w" ;;
-      esac
-    elif [[ "$w" != -* ]]; then
-      ops+=("$w")
-    fi
-  done
-  case "$sub" in
-    checkout | switch | restore | reset | pull | merge | rebase | cherry-pick | revert | apply | am | clone | init | \
-      worktree | stash | rm | mv | clean | checkout-index | read-tree | sparse-checkout | submodule) ;;
-    *) return 0 ;;
-  esac
-  for w in ${dirs[@]+"${dirs[@]}"}; do bccw::check_target "$w" w; done
-  for w in ${ops[@]+"${ops[@]}"}; do bccw::check_target "$w" w; done
-}
-
-bccw::claude_cli() {
-  local args="${*,,}"
-  if [[ " $args " =~ \ plugins?\ (marketplace\ )?(disable|uninstall|remove|rm)\  ||
-    " $args " =~ \ config\ (set|add|remove|rm)\  ]]; then
-    bccw::hit "a Claude Code plugin or config change"
-  fi
-}
-
-bccw::interpreter() {
-  local verb="$1" w
-  shift
-  local -a a=("$@")
-  local -i i inline=0 script=0
-  for ((i = 0; i < ${#a[@]}; i++)); do
-    w="${a[i]}"
-    if ((inline || script)); then
-      bccw::check_target "$w" w loose
-      continue
-    fi
-    case "$w" in
-      -c | -e | -E | -r | -p | --eval | --print | eval)
-        bccw::textcheck "${a[i + 1]-}" && bccw::hit "inline code"
-        i+=1
-        inline=1
-        ;;
-      -m) i+=1 && script=1 ;;
-      -*) ;;
-      *)
-        if [[ "$verb" == awk || "$verb" == gawk || "$verb" == mawk ]]; then
-          bccw::textcheck "$w" && bccw::hit "inline code"
-          return 0
-        fi
-        script=1
-        ;;
-    esac
-  done
-}
-
-bccw::shell_c() {
-  local w
-  local -i hasc=0 i
-  local -a a=("$@")
-  for ((i = 0; i < ${#a[@]}; i++)); do
-    w="${a[i]}"
-    case "$w" in
-      -o | +o | -O | +O) i+=1 ;;
-      --*) ;;
-      -* | +*) [[ "$w" == *c* ]] && hasc=1 ;;
-      *)
-        ((hasc)) && BCCW_BQ+=("$w")
-        return 0
-        ;;
-    esac
-  done
-}
-
-bccw::pwsh_c() {
-  local w
-  local -i i
-  local -a a=("$@")
-  for ((i = 0; i < ${#a[@]}; i++)); do
-    w="${a[i],,}"
-    case "$w" in
-      -c | -com* | /c | /command)
-        BCCW_PQ+=("${a[*]:i+1}")
-        return 0
-        ;;
-      -e | -ec | -en* | /encodedcommand)
-        bccw::hit "an encoded PowerShell command"
-        return 0
-        ;;
-      -file | -f | -fi*) return 0 ;;
-      -executionpolicy | -ex* | -ep | -workingdirectory | -wd | -wo* | -windowstyle | -w | -wi* | -outputformat | \
-        -of | -o | -ou* | -inputformat | -if | -inp* | -configurationname | -con* | -settingsfile | -se* | \
-        -custompipename | -cu* | -psconsolefile | -ps* | -version | -v | -ve*)
-        i+=1
-        ;;
-      -*) ;;
-      *)
-        BCCW_PQ+=("${a[*]:i}")
-        return 0
-        ;;
-    esac
-  done
-}
-
-bccw::record_assign() {
-  [[ "$1" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || return 1
-  local name="${BASH_REMATCH[1],,}" val="${BASH_REMATCH[2]}"
-  [[ "$name" == cdpath ]] && BCCW_CDPATH=1
-  # shellcheck disable=SC2016  # a literal $( the command assigned
-  [[ "$val" == '$(mktemp'* ]] && val="${TMPDIR:-/tmp}/bccw-mktemp"
-  BCCW_VARS[$name]="$val"
-}
-
-bccw::check_words() {
-  [[ -z "$BCCW_HIT" ]] || return 0
-  local -a w=("$@")
-  local -i i=0 n=$#
-  local v x
-  while ((i < n)) && bccw::record_assign "${w[i]}"; do i+=1; done
-  while ((i < n)); do
-    v="${w[i]//\\//}"
-    v="${v##*/}"
-    v="${v,,}"
-    v="${v%.exe}"
-    case "$v" in
-      sudo | doas)
-        for ((i++; i < n; i++)); do
-          case "${w[i]}" in
-            -u | -g | -C | -D | -h | -p | -r | -t | -T | -U) i+=1 ;;
-            -*) ;;
-            *) break ;;
-          esac
-        done
-        ;;
-      env)
-        for ((i++; i < n; i++)); do
-          case "${w[i]}" in
-            -u | -C | -S | --unset | --chdir | --split-string) i+=1 ;;
-            -*) ;;
-            *=*) bccw::record_assign "${w[i]}" ;;
-            *) break ;;
-          esac
-        done
-        ;;
-      nice | ionice)
-        for ((i++; i < n; i++)); do
-          case "${w[i]}" in
-            -n | -c | -p) i+=1 ;;
-            -*) ;;
-            *) break ;;
-          esac
-        done
-        ;;
-      timeout)
-        for ((i++; i < n; i++)); do
-          case "${w[i]}" in
-            -s | -k | --signal | --kill-after) i+=1 ;;
-            -*) ;;
-            *)
-              i+=1
-              break
-              ;;
-          esac
-        done
-        ;;
-      command | builtin | exec | nohup | time | stdbuf | chronic | unbuffer | caffeinate | busybox | toybox)
-        for ((i++; i < n; i++)); do [[ "${w[i]}" == -* ]] || break; done
-        ;;
-      *) break ;;
-    esac
-  done
-  ((i < n)) || return 0
-  local -a rest=("${w[@]:i+1}")
-  case "$v" in
-    cd | chdir | set-location | sl)
-      x=""
-      for x in ${rest[@]+"${rest[@]}"}; do [[ "$x" == -[LPe] ]] || break; done
-      [[ "$x" == -[LPe] ]] && x=""
-      bccw::cd "$x"
-      ;;
-    pushd | push-location) bccw::pushd "${rest[0]-}" ;;
-    popd | pop-location) bccw::popd ;;
-    for)
-      if ((${#rest[@]} >= 2)) && [[ "${rest[1]}" == in ]]; then
-        x=""
-        for v in "${rest[@]:2}"; do x+="$v"$'\n'; done
-        BCCW_LOOP[${rest[0]}]="${x%$'\n'}"
-      fi
-      ;;
-    export | declare | typeset | local | readonly)
-      for x in ${rest[@]+"${rest[@]}"}; do bccw::record_assign "$x"; done
-      ;;
-    cp | mv | install | ln | rsync | scp) bccw::copy "$v" ${rest[@]+"${rest[@]}"} ;;
-    tee | truncate | sponge | chmod | chown | chgrp | touch | mkdir) bccw::each_op w "$v" ${rest[@]+"${rest[@]}"} ;;
-    rm | rmdir | unlink | shred) bccw::each_op r "$v" ${rest[@]+"${rest[@]}"} ;;
-    sed | gsed)
-      bccw::split_opts "$v" ${rest[@]+"${rest[@]}"}
-      ((BCCW_INPLACE)) && bccw::each_op w "$v" ${rest[@]+"${rest[@]}"}
-      for x in ${rest[@]+"${rest[@]}"}; do bccw::textcheck "$x" && [[ "$x" =~ (^|[;[:space:]])w ]] && bccw::hit "$x"; done
-      ;;
-    sort)
-      for ((i = 0; i < ${#rest[@]}; i++)); do
-        case "${rest[i]}" in
-          -o | --output) bccw::check_target "${rest[i + 1]-}" w ;;
-          --output=* | -o?*) x="${rest[i]#--output=}" && bccw::check_target "${x#-o}" w ;;
-          *) ;;
-        esac
-      done
-      ;;
-    dd)
-      for x in ${rest[@]+"${rest[@]}"}; do [[ "$x" == of=* ]] && bccw::check_target "${x#of=}" w; done
-      ;;
-    curl | wget) bccw::downloader "$v" ${rest[@]+"${rest[@]}"} ;;
-    tar | bsdtar) bccw::tar ${rest[@]+"${rest[@]}"} ;;
-    unzip)
-      for ((i = 0; i < ${#rest[@]}; i++)); do
-        [[ "${rest[i]}" == -d ]] && bccw::check_target "${rest[i + 1]-}" r
-      done
-      ;;
-    find) bccw::find ${rest[@]+"${rest[@]}"} ;;
-    xargs)
-      bccw::split_opts xargs ${rest[@]+"${rest[@]}"}
-      ((${#BCCW_OPS[@]})) && bccw::check_words "${BCCW_OPS[@]}"
-      ;;
-    git) bccw::git ${rest[@]+"${rest[@]}"} ;;
-    claude) bccw::claude_cli ${rest[@]+"${rest[@]}"} ;;
-    bash | sh | zsh | dash | ksh | mksh) bccw::shell_c ${rest[@]+"${rest[@]}"} ;;
-    eval) BCCW_BQ+=("${rest[*]}") ;;
-    pwsh | powershell) bccw::pwsh_c ${rest[@]+"${rest[@]}"} ;;
-    python* | py | node | nodejs | deno | bun | ruby | perl | php | lua | awk | gawk | mawk | osascript | rscript)
-      bccw::interpreter "$v" ${rest[@]+"${rest[@]}"}
-      ((BCCW_SEG_HEREDOC)) && bccw::textcheck "$BCCW_COMMAND" && bccw::hit "an inline script"
-      if [[ "$v" == perl ]]; then
-        bccw::split_opts perl ${rest[@]+"${rest[@]}"}
-        ((BCCW_INPLACE)) && bccw::each_op w perl ${rest[@]+"${rest[@]}"}
-      fi
-      ;;
-    *)
-      bccw::is_reader "$v" || bccw::default_ops ${rest[@]+"${rest[@]}"}
-      ;;
-  esac
-  return 0
-}
-
-# shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
-bccw::segment() {
-  [[ -z "$BCCW_HIT" ]] || return 0
-  local i op tg
-  BCCW_SEG_HEREDOC=0
-  for ((i = 0; i < ${#HOOK_SEG_REDIR_OP[@]}; i++)); do
-    op="${HOOK_SEG_REDIR_OP[i]}"
-    tg="${HOOK_SEG_REDIR_TARGET[i]-}"
-    [[ "${HOOK_SEG_REDIR_OPAQUE[i]-0}" == 1 ]] && continue
-    case "$op" in
-      '>' | '>>' | '>|' | '<>') bccw::check_target "$tg" w ;;
-      '>&') [[ "$tg" =~ ^([0-9]+|-)$ ]] || bccw::check_target "$tg" w ;;
-      '<<' | '<<-' | '<<<') BCCW_SEG_HEREDOC=1 ;;
-      *) ;;
-    esac
-  done
-  bccw::check_words "$@"
-  return 0
-}
-
-# Splits PowerShell text $2 into statements (array named $1), and queues the body
-# of each top-level $( ) or ( ) group for its own reading.
-bccw::ps_split_to() {
-  local -n __st="$1"
-  local s="$2" out="" c q="" nx grp=""
-  local -i i=0 len=${#s} depth=0
-  __st=()
-  while ((i < len)); do
-    c="${s:i:1}"
-    nx="${s:i+1:1}"
-    if [[ -n "$q" ]]; then
-      out+="$c"
-      ((depth)) && grp+="$c"
-      if [[ "$q" == '"' && "$c" == '`' ]]; then
-        out+="$nx"
-        ((depth)) && grp+="$nx"
-        i+=2
-        continue
-      fi
-      [[ "$c" == "$q" ]] && q=""
-      i+=1
-      continue
-    fi
-    case "$c" in
-      "'" | '"')
-        q="$c"
-        out+="$c"
-        ((depth)) && grp+="$c"
-        ;;
-      '`')
-        out+="$c$nx"
-        ((depth)) && grp+="$c$nx"
-        i+=1
-        ;;
-      '(')
-        ((depth)) && grp+="$c"
-        depth+=1
-        out+="$c"
-        ;;
-      ')')
-        ((depth)) && depth=$((depth - 1))
-        if ((depth == 0)); then
-          [[ -n "$grp" ]] && BCCW_PQ+=("$grp")
-          grp=""
-        else
-          grp+="$c"
-        fi
-        out+="$c"
-        ;;
-      ';' | '|' | '&' | $'\n' | '{' | '}')
-        if ((depth)); then
-          grp+="$c"
-          out+="$c"
-        else
-          __st+=("$out")
-          out=""
-        fi
-        ;;
-      *)
-        out+="$c"
-        ((depth)) && grp+="$c"
-        ;;
-    esac
-    i+=1
-  done
-  __st+=("$out")
-}
-
-bccw::ps_tokens_to() {
-  local -n __tk="$1"
-  local s="$2" tok="" c q="" nx
-  local -i i=0 len=${#s} depth=0 have=0
-  __tk=()
-  while ((i < len)); do
-    c="${s:i:1}"
-    nx="${s:i+1:1}"
-    if [[ -n "$q" ]]; then
-      if [[ "$q" == '"' && "$c" == '`' ]]; then
-        tok+="$nx"
-        i+=2
-        continue
-      fi
-      if [[ "$c" == "$q" ]]; then
-        if [[ "$nx" == "$q" ]]; then
-          tok+="$c"
-          i+=2
-          continue
-        fi
-        q=""
-      else
-        tok+="$c"
-      fi
-      i+=1
-      continue
-    fi
-    if ((depth)); then
-      tok+="$c"
-      [[ "$c" == '(' ]] && depth+=1
-      [[ "$c" == ')' ]] && depth=$((depth - 1))
-      i+=1
-      continue
-    fi
-    case "$c" in
-      "'" | '"')
-        q="$c"
-        have=1
-        ;;
-      '`')
-        tok+="$nx"
-        have=1
-        i+=1
-        ;;
-      '(')
-        tok+="$c"
-        have=1
-        depth+=1
-        ;;
-      '>')
-        if ((have)) && [[ "$tok" =~ ^[0-9*]$ ]]; then tok="" have=0; fi
-        ((have)) && __tk+=("$tok")
-        tok="" have=0
-        [[ "$nx" == '>' ]] && i+=1
-        __tk+=($'\x01>')
-        ;;
-      ' ' | $'\t' | $'\r')
-        ((have)) && __tk+=("$tok")
-        tok="" have=0
-        ;;
-      *)
-        tok+="$c"
-        have=1
-        ;;
-    esac
-    i+=1
-  done
-  ((have)) && __tk+=("$tok")
-}
-
-# Reads cmdlet arguments into BCCW_PS_PATH (path parameter values), BCCW_PS_POS
-# (positionals), BCCW_PS_DEST, BCCW_PS_NAME, BCCW_PS_TARGET, BCCW_PS_TYPE and BCCW_PS_REC.
-bccw::ps_args() {
-  local w name val
-  local -a a=("$@")
-  local -i i n=$# attached
-  BCCW_PS_PATH=()
-  BCCW_PS_POS=()
-  BCCW_PS_DEST=""
-  BCCW_PS_NAME=""
-  BCCW_PS_CMD=""
-  BCCW_PS_TARGET=""
-  BCCW_PS_TYPE=""
-  BCCW_PS_REC=0
-  for ((i = 0; i < n; i++)); do
-    w="${a[i]}"
-    if [[ ! "$w" =~ ^-[A-Za-z] ]]; then
-      BCCW_PS_POS+=("$w")
-      continue
-    fi
-    name="${w,,}"
-    val=""
-    attached=0
-    if [[ "$name" == *:* ]]; then
-      val="${w#*:}"
-      name="${name%%:*}"
-      attached=1
-    fi
-    case "$name" in
-      -path | -pa | -pat | -literalpath | -li* | -lp | -pspath | -filepath | -filep* | -fullname | -destination | -des* | \
-        -name | -n | -na | -nam | -newname | -ne* | -command | -com* | \
-        -value | -va* | -encoding | -en* | -itemtype | -it* | -type | -ty* | -inputobject | -inp* | -filter | -filt* | \
-        -include | -inc* | -exclude | -exc* | -delimiter | -deli* | -credential | -cr* | -stream | -st* | -width | -wi* | \
-        -erroraction | -ea | -warningaction | -wa | -outvariable | -ov | -errorvariable | -ev | -target | -ta*)
-        if ((! attached)); then
-          val="${a[i + 1]-}"
-          i+=1
-        fi
-        case "$name" in
-          -path | -pa | -pat | -literalpath | -li* | -lp | -pspath | -filepath | -filep* | -fullname) BCCW_PS_PATH+=("$val") ;;
-          -destination | -des*) BCCW_PS_DEST="$val" ;;
-          -name | -n | -na | -nam | -newname | -ne*) BCCW_PS_NAME="$val" ;;
-          -command | -com*) BCCW_PS_CMD="$val" ;;
-          -target | -ta* | -value | -va*) BCCW_PS_TARGET="$val" ;;
-          -itemtype | -it* | -type | -ty*) BCCW_PS_TYPE="${val,,}" ;;
-          *) ;;
-        esac
-        ;;
-      -recurse | -r | -re | -rec*) BCCW_PS_REC=1 ;;
-      *) ;;
-    esac
-  done
-}
-
-bccw::ps_copy() {
-  local verb="$1" dest s base src
-  shift
-  bccw::ps_args "$@"
-  local -a srcs=(${BCCW_PS_PATH[@]+"${BCCW_PS_PATH[@]}"})
-  local -a pos=(${BCCW_PS_POS[@]+"${BCCW_PS_POS[@]}"})
-  dest="$BCCW_PS_DEST"
-  if [[ "$verb" == rename ]]; then
-    ((${#srcs[@]})) || { ((${#pos[@]})) && srcs=("${pos[0]}") && pos=("${pos[@]:1}"); }
-    ((${#srcs[@]})) || return 0
-    src="${srcs[0]}"
-    bccw::check_target "$src" r
-    base="${BCCW_PS_NAME:-${pos[0]-}}"
-    [[ -n "$base" ]] || return 0
-    src="${src//\\//}"
-    [[ "$src" == */* ]] && base="${src%/*}/$base"
-    bccw::check_target "$base" w
-    return 0
-  fi
-  if [[ -z "$dest" ]]; then
-    if ((${#srcs[@]})); then
-      dest="${pos[0]-}"
-    elif ((${#pos[@]} >= 2)); then
-      dest="${pos[1]}"
-      srcs=("${pos[0]}")
-    fi
-  elif ((${#srcs[@]} == 0 && ${#pos[@]})); then
-    srcs=("${pos[0]}")
-  fi
-  [[ "$verb" == move ]] && for s in ${srcs[@]+"${srcs[@]}"}; do bccw::check_target "$s" r; done
-  [[ -n "$dest" ]] || return 0
-  bccw::check_target "$dest" w
-  for s in ${srcs[@]+"${srcs[@]}"}; do
-    base="${s//\\//}"
-    base="${base%/}"
-    base="${base##*/}"
-    if [[ "$base" == . || "$base" == *'*'* ]]; then
-      [[ "$verb" == move || $BCCW_PS_REC == 1 ]] && bccw::check_target "$dest" r
-    elif [[ "$verb" == move || $BCCW_PS_REC == 1 ]]; then
-      bccw::check_target "${dest%/}/$base" r
-    else
-      bccw::check_target "${dest%/}/$base" w
-    fi
-  done
-}
-
-bccw::ps_statement() {
-  [[ -z "$BCCW_HIT" ]] || return 0
-  local -a raw=() t=()
-  local -i i
-  local v p
-  bccw::ps_tokens_to raw "$1"
-  for ((i = 0; i < ${#raw[@]}; i++)); do
-    if [[ "${raw[i]}" == $'\x01>' ]]; then
-      p="${raw[i + 1]-}"
-      [[ -n "$p" && "$p" != '&'* ]] && bccw::check_target "$p" w
-      i+=1
-      continue
-    fi
-    t+=("${raw[i]}")
-  done
-  ((${#t[@]})) || return 0
-  if ((${#t[@]} >= 3)) && [[ "${t[1]}" == = && "${t[0]}" =~ ^\$\{?([A-Za-z_][A-Za-z0-9_:]*)\}?$ ]]; then
-    BCCW_VARS[${BASH_REMATCH[1],,}]="${t[*]:2}"
-    return 0
-  fi
-  [[ "${t[0]}" == '.' ]] && t=("${t[@]:1}")
-  ((${#t[@]})) || return 0
-  v="${t[0]//\\//}"
-  v="${v##*/}"
-  v="${v,,}"
-  v="${v%.exe}"
-  local -a rest=("${t[@]:1}")
-  case "$v" in
-    set-content | sc | add-content | ac | clear-content | clc | out-file | tee-object | tee | export-csv | epcsv | export-clixml)
-      bccw::ps_args ${rest[@]+"${rest[@]}"}
-      if ((${#BCCW_PS_PATH[@]})); then
-        for p in "${BCCW_PS_PATH[@]}"; do bccw::check_target "$p" w; done
-      elif ((${#BCCW_PS_POS[@]})); then
-        bccw::check_target "${BCCW_PS_POS[0]}" w
-      fi
-      ;;
-    new-item | ni | mkdir | md)
-      bccw::ps_args ${rest[@]+"${rest[@]}"}
-      p="${BCCW_PS_PATH[0]-${BCCW_PS_POS[0]-}}"
-      if [[ -n "$BCCW_PS_NAME" ]]; then
-        bccw::check_target "${p:-.}/$BCCW_PS_NAME" w
-      elif [[ -n "$p" ]]; then
-        bccw::check_target "$p" w
-      fi
-      if [[ "$BCCW_PS_TYPE" == sym* || "$BCCW_PS_TYPE" == hard* || "$BCCW_PS_TYPE" == junc* ]] && [[ -n "$BCCW_PS_TARGET" ]]; then
-        bccw::check_target "$BCCW_PS_TARGET" r
-      fi
-      ;;
-    remove-item | ri | rm | del | erase | rd | rmdir)
-      bccw::ps_args ${rest[@]+"${rest[@]}"}
-      for p in ${BCCW_PS_PATH[@]+"${BCCW_PS_PATH[@]}"} ${BCCW_PS_POS[@]+"${BCCW_PS_POS[@]}"}; do
-        bccw::check_target "$p" r
-      done
-      ;;
-    copy-item | copy | cpi | cp) bccw::ps_copy copy ${rest[@]+"${rest[@]}"} ;;
-    move-item | move | mi | mv) bccw::ps_copy move ${rest[@]+"${rest[@]}"} ;;
-    rename-item | rni | ren) bccw::ps_copy rename ${rest[@]+"${rest[@]}"} ;;
-    set-location | sl | cd | chdir)
-      bccw::ps_args ${rest[@]+"${rest[@]}"}
-      bccw::cd "${BCCW_PS_PATH[0]-${BCCW_PS_POS[0]-}}"
-      ;;
-    push-location | pushd)
-      bccw::ps_args ${rest[@]+"${rest[@]}"}
-      bccw::pushd "${BCCW_PS_PATH[0]-${BCCW_PS_POS[0]-}}"
-      ;;
-    pop-location | popd) bccw::popd ;;
-    invoke-expression | iex)
-      bccw::ps_args ${rest[@]+"${rest[@]}"}
-      BCCW_PQ+=("${BCCW_PS_CMD:-${BCCW_PS_POS[*]-}}")
-      ;;
-    *)
-      if [[ "${1,,}" == *']::'* || "${1,,}" == *new-object* ]]; then
-        bccw::textcheck "$1" && bccw::hit "a .NET file call"
-      else
-        bccw::check_words "${t[@]}"
-      fi
-      ;;
-  esac
-  return 0
-}
-
-bccw::ps_run() {
-  local -a st=()
-  local s
-  bccw::ps_split_to st "${1//$'\r'/}"
-  for s in ${st[@]+"${st[@]}"}; do
-    [[ -n "${s//[[:space:]]/}" ]] || continue
-    bccw::ps_statement "$s"
-  done
-}
+# shellcheck source=block-claude-config-write-bash.sh
+source "$_HOOK_SELF/block-claude-config-write-bash.sh" || exit 70
+# shellcheck source=block-claude-config-write-ps.sh
+source "$_HOOK_SELF/block-claude-config-write-ps.sh" || exit 70
 
 if ((${#BCCW_COMMAND} > MAX_COMMAND_LEN)); then
   ((BCCW_NAMED)) && bccw::hit "a command too long to read"

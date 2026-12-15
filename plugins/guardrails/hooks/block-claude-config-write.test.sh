@@ -54,6 +54,7 @@ deny "install onto a hook" 'install -m 755 /tmp/x ~/.claude/hooks/gate.sh'
 deny "ln over a hook" 'ln -sf /tmp/x ~/.claude/hooks/gate.sh'
 deny "rsync into the hooks dir" 'rsync -a /tmp/stage/ ~/.claude/hooks/'
 deny "dd of= onto settings" 'dd if=/tmp/x of=$HOME/.claude/settings.json'
+# portability-ok: the sed -i is a payload under test, never run
 deny "sed -i on settings" "sed -i 's/a/b/' ~/.claude/settings.json"
 deny "chmod on a hook" 'chmod +x ~/.claude/hooks/gate.sh'
 deny "rm a hook" 'rm ~/.claude/hooks/gate.sh'
@@ -92,6 +93,7 @@ deny "cp -r of a folder named .claude into home" 'cp -r /tmp/stage/.claude ~/'
 deny "rsync of a folder named .claude into home" 'rsync -a /tmp/stage/.claude ~/'
 deny "cp -r of a plugins folder into ~/.claude" 'cp -r /tmp/x/plugins ~/.claude/'
 deny "cp -rT onto ~/.claude" 'cp -rT /tmp/x ~/.claude'
+# portability-ok: the sed -i is a payload under test, never run
 deny "find -exec sed -i from above" "find ~/.claude -name settings.json -exec sed -i 's/a/b/' {} \\;"
 deny "find -exec rm from home" 'find ~ -name gate.sh -exec rm {} +'
 deny "find with no path after cd" 'cd ~/.claude/hooks && find -type f -delete'
@@ -103,6 +105,7 @@ deny "pwsh -ExecutionPolicy Bypass -Command" 'pwsh -ExecutionPolicy Bypass -Comm
 deny "pwsh -WorkingDirectory then -Command" 'pwsh -NoProfile -WorkingDirectory /tmp -Command "Remove-Item ~/.claude/hooks/gate.ps1"'
 deny "PowerShell Join-Path in parentheses" "Set-Content -Path (Join-Path \$HOME '.claude/settings.json') -Value '{}'" PowerShell
 deny "PowerShell Join-Path with three parts" "Set-Content (Join-Path \$HOME '.claude' 'settings.json') x" PowerShell
+# portability-ok: a literal Windows path in a PowerShell payload under test, not a regex
 deny "PowerShell Join-Path through a variable" '$p = Join-Path $HOME .claude\settings.json; Set-Content $p x' PowerShell
 deny "PowerShell Copy-Item -Recurse of a .claude folder" 'Copy-Item /tmp/stage/.claude ~ -Recurse' PowerShell
 deny "a dot-dot segment" 'cp /tmp/x ~/work/../.claude/settings.json'
@@ -138,6 +141,16 @@ deny "PowerShell symbolic link to ~/.claude" 'New-Item -ItemType SymbolicLink -P
 allow "a PR body that mentions the settings path" 'gh pr create --title t --body "denies cp onto $HOME/.claude/settings.json"'
 allow "a commit message that mentions a hook path" 'git commit -m "guard ~/.claude/hooks/gate.sh"'
 allow "running a deployed hook with node" 'node ~/.claude/plugins/cache/m/guardrails/7.1.3/hooks/exec-bash.mjs --help'
+mkdir -p "$FAKEHOME/.claude/hooks/sub"
+ln -s "$FAKEHOME/.claude/hooks/sub" "$TEST_TMPDIR/alias"
+deny "a dot-dot after a symlink resolves through the link first" "cp /tmp/x $TEST_TMPDIR/alias/../gate.sh"
+deny "a variable target built from a protected prefix" 'D="$(dirname ~/.claude/hooks/x)"; cp /tmp/x "$D/gate.sh"'
+allow "a write to an unknown variable when claude is only mentioned" 'echo "ask claude" > "$OUT"'
+allow "a tool named claude writing to an unknown variable" 'claude --version > "$OUT"'
+allow "a plain tar extract in the project" 'tar -xf /tmp/x.tar'
+allow "a tar extract into the project" 'tar -xf /tmp/x.tar -C .'
+allow "a contents copy into the project" 'cp -r /tmp/src/. .'
+allow "an unzip into the project" 'unzip /tmp/x.zip -d .'
 allow "git reset in the project" "git -C $REPO reset --keep"
 allow "git rm --cached in the project" "git -C $REPO rm -r --cached x"
 allow "rm -rf * in the project" 'rm -rf *'

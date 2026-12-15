@@ -1,36 +1,44 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
 
 const slash = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
-const tidy = (p, home) => {
-  let s = slash(p);
-  if (home && (s === '~' || s.startsWith('~/'))) s = `${home}${s.slice(1)}`;
-  return s ? slash(posix.normalize(s)) : '';
-};
+const isAbs = (p) => /^(\/|[A-Za-z]:\/)/.test(p);
+const expandHome = (p, home) => (home && (p === '~' || p.startsWith('~/')) ? `${home}${p.slice(1)}` : p);
+const lexical = (p) => (p ? slash(posix.normalize(p)) : '');
+const parent = (p) => p.slice(0, Math.max(p.lastIndexOf('/'), 0));
 
-function realOf(p) {
-  let head = p;
-  let tail = '';
-  while (head !== '') {
-    try {
-      lstatSync(head);
-      break;
-    } catch {
-      const cut = head.lastIndexOf('/');
-      tail = `${head.slice(cut)}${tail}`;
-      head = head.slice(0, Math.max(cut, 0));
+function physicalOf(p, depth = 0) {
+  const drive = /^[A-Za-z]:/.exec(p)?.[0] ?? '';
+  const parts = p.slice(drive.length).split('/');
+  let cur = drive;
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    if (part === '' || part === '.') continue;
+    if (part === '..') {
+      cur = parent(cur) || drive;
+      continue;
     }
+    const next = `${cur}/${part}`;
+    let st;
+    try {
+      st = lstatSync(next);
+    } catch {
+      return lexical([next, ...parts.slice(i + 1)].join('/'));
+    }
+    if (st.isSymbolicLink() && depth < 40) {
+      const link = slash(readlinkSync(next));
+      const rest = parts.slice(i + 1).join('/');
+      const base = isAbs(link) ? link : `${cur}/${link}`;
+      return physicalOf(rest ? `${base}/${rest}` : base, depth + 1);
+    }
+    cur = next;
   }
-  if (head === '') return p;
-  try {
-    return slash(`${slash(realpathSync(head))}${tail}`);
-  } catch {
-    return p;
-  }
+  return cur || '/';
 }
+
 const MANAGED_DIRS = [
   '/Library/Application Support/ClaudeCode',
   '/etc/claude-code',
@@ -55,7 +63,6 @@ const under = (p, dir) => dir !== '' && (lower(p) === lower(dir) || lower(p).sta
 const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
 const isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return ''; } };
-const parent = (p) => p.slice(0, Math.max(p.lastIndexOf('/'), 0));
 
 function settingsFile(target, cwd, userDir) {
   const name = /\/(settings(\.local)?\.json|managed-settings(\.d\/[^/]+)?\.json)$/i.exec(target)?.[1];
@@ -80,24 +87,72 @@ function agentHookFile(target, home, userDir) {
     || (under(target, `${u}/plugins/data`) && /\/hooks(\/|$)/i.test(target.slice(u.length + 13)))));
 }
 
+// Value syntax per https://git-scm.com/docs/git-config#_syntax
+function configValue(raw) {
+  let value = '';
+  let quoted = false;
+  let space = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const c = raw[i];
+    if (c === '\\') {
+      const esc = { n: '\n', t: '\t', b: '\b', '"': '"', '\\': '\\' }[raw[i + 1]];
+      if (esc === undefined) return null;
+      value += space + esc;
+      space = '';
+      i += 1;
+    } else if (c === '"') {
+      quoted = !quoted;
+      value += space;
+      space = '';
+    } else if (!quoted && (c === '#' || c === ';')) {
+      break;
+    } else if (!quoted && (c === ' ' || c === '\t')) {
+      if (value !== '') space += c;
+    } else {
+      value += space + c;
+      space = '';
+    }
+  }
+  return value;
+}
+
 function hooksPathOf(configText) {
   let section = '';
   let value = null;
-  for (const line of configText.split(/\r?\n/)) {
-    const head = /^\s*\[\s*([^\]\s"]+)/.exec(line);
-    if (head) section = head[1].toLowerCase();
-    const kv = /^\s*(?:\[[^\]]*\]\s*)?hookspath\s*=\s*(.*?)\s*$/i.exec(line);
-    if (kv && section === 'core') value = kv[1].replace(/^"(.*)"$/, '$1');
+  const lines = configText.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    let line = lines[i];
+    const head = /^\s*\[\s*([^\]\s"]+)(\s+"(?:[^"\\]|\\.)*")?\s*\]\s*(.*)$/.exec(line);
+    if (head) {
+      section = head[2] ? '' : head[1].toLowerCase();
+      line = head[3];
+    }
+    const kv = /^\s*([A-Za-z][A-Za-z0-9-]*)\s*=\s*(.*)$/.exec(line);
+    if (!kv || section !== 'core' || kv[1].toLowerCase() !== 'hookspath') continue;
+    let rest = kv[2];
+    while (/(^|[^\\])(\\\\)*\\$/.test(rest) && i + 1 < lines.length) {
+      i += 1;
+      rest = rest.slice(0, -1) + lines[i];
+    }
+    value = configValue(rest);
+  }
+  return value;
+}
+
+function lastHooksPath(files) {
+  let value = null;
+  for (const f of files) {
+    const v = hooksPathOf(read(f));
+    if (v !== null) value = v;
   }
   return value;
 }
 
 function resolveHooksPath(value, base, home) {
   if (!value) return '';
-  const v = slash(value);
-  if (v.startsWith('~/')) return home ? `${home}${v.slice(1)}` : '';
-  if (/^(\/|[A-Za-z]:\/)/.test(v)) return v;
-  return base ? `${base}/${v}` : '';
+  const v = expandHome(slash(value), home);
+  if (isAbs(v)) return lexical(v);
+  return base ? lexical(`${base}/${v}`) : '';
 }
 
 function gitDirOf(dir) {
@@ -105,10 +160,27 @@ function gitDirOf(dir) {
   return '';
 }
 
-function gitFile(target, home) {
+function repoOf(start) {
+  for (let d = start; d !== ''; d = parent(d)) {
+    const dotGit = `${d}/.git`;
+    if (!existsSync(dotGit)) continue;
+    let gitDir = dotGit;
+    if (isFile(dotGit)) {
+      const m = /^gitdir:\s*(.+?)\s*$/m.exec(read(dotGit));
+      if (!m) return null;
+      gitDir = isAbs(slash(m[1])) ? slash(m[1]) : `${d}/${slash(m[1])}`;
+    }
+    const common = slash(read(`${gitDir}/commondir`).trim());
+    const commonDir = common ? (isAbs(common) ? common : lexical(`${gitDir}/${common}`)) : gitDir;
+    return { top: d, gitDir, commonDir };
+  }
+  return null;
+}
+
+function gitFile(target, home, cwd) {
   const globalCfg = slash(process.env.GIT_CONFIG_GLOBAL);
-  const xdg = slash(process.env.XDG_CONFIG_HOME) || (home && `${home}/.config`);
-  const configFiles = [home && `${home}/.gitconfig`, xdg && `${xdg}/git/config`, globalCfg]
+  const configFiles = [home && `${home}/.gitconfig`, home && `${home}/.config/git/config`,
+    slash(process.env.XDG_CONFIG_HOME) && `${slash(process.env.XDG_CONFIG_HOME)}/git/config`, globalCfg]
     .filter((f) => f && f !== '/dev/null');
   if (configFiles.some((f) => lower(f) === lower(target))) return true;
   if (/\/config\.worktree$/i.test(target)) return true;
@@ -122,25 +194,15 @@ function gitFile(target, home) {
     }
   }
 
-  const globalText = configFiles.map(read).join('\n');
-  const globalHooks = resolveHooksPath(hooksPathOf(globalText), '', home);
+  const globalHooks = resolveHooksPath(lastHooksPath(configFiles), '', home);
   if (globalHooks && under(target, globalHooks)) return true;
 
-  for (let d = parent(target); d !== ''; d = parent(d)) {
-    const dotGit = `${d}/.git`;
-    if (!existsSync(dotGit)) continue;
-    let gitDir = dotGit;
-    if (isFile(dotGit)) {
-      const m = /^gitdir:\s*(.+?)\s*$/m.exec(read(dotGit));
-      if (!m) break;
-      gitDir = slash(m[1]).startsWith('/') || /^[A-Za-z]:\//.test(slash(m[1])) ? slash(m[1]) : `${d}/${slash(m[1])}`;
-    }
-    const common = slash(read(`${gitDir}/commondir`).trim());
-    const commonDir = common ? (common.startsWith('/') ? common : `${gitDir}/${common}`) : gitDir;
-    if (under(target, `${commonDir}/hooks`) || lower(target) === lower(`${commonDir}/config`)) return true;
-    const local = hooksPathOf([globalText, read(`${commonDir}/config`), read(`${gitDir}/config.worktree`)].join('\n'));
-    const hooks = resolveHooksPath(local, d, home);
-    return Boolean(hooks) && under(target, hooks);
+  for (const repo of [repoOf(parent(target)), cwd ? repoOf(cwd) : null]) {
+    if (!repo) continue;
+    if (under(target, `${repo.commonDir}/hooks`) || lower(target) === lower(`${repo.commonDir}/config`)) return true;
+    const local = lastHooksPath([...configFiles, `${repo.commonDir}/config`, `${repo.gitDir}/config.worktree`]);
+    const hooks = resolveHooksPath(local, repo.top, home);
+    if (hooks && under(target, hooks)) return true;
   }
   return false;
 }
@@ -156,13 +218,14 @@ process.stdin.on('end', () => {
     const tool = payload.tool_name || '';
     if (!['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) process.exit(0);
     const home = slash(process.env.HOME || process.env.USERPROFILE);
-    const target = tidy(payload.tool_input?.file_path || payload.tool_input?.notebook_path, home);
+    const given = expandHome(slash(payload.tool_input?.file_path || payload.tool_input?.notebook_path), home);
+    const target = lexical(given);
     if (!target) process.exit(0);
 
     const userDir = slash(process.env.CLAUDE_CONFIG_DIR) || (home && `${home}/.claude`);
     const cwd = slash(payload.cwd);
-    const hit = (t) => settingsFile(t, cwd, userDir) || agentHookFile(t, home, userDir) || gitFile(t, home);
-    const real = realOf(target);
+    const hit = (t) => settingsFile(t, cwd, userDir) || agentHookFile(t, home, userDir) || gitFile(t, home, cwd);
+    const real = isAbs(given) ? physicalOf(given) : target;
     const live = hit(target) || (real !== target && hit(real));
     if (!live) process.exit(0);
 

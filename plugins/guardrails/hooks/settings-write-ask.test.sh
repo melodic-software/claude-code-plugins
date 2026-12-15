@@ -3,7 +3,7 @@
 
 set -uo pipefail
 
-unset CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR GIT_DIR GIT_WORK_TREE GIT_CONFIG \
+unset CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR XDG_CONFIG_HOME GIT_DIR GIT_WORK_TREE GIT_CONFIG \
   CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_ENTRYPOINT
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
@@ -218,6 +218,60 @@ assert_denies "$(run Write "$FAKEHOME/.claude/plugins/known_marketplaces.json")"
   "known_marketplaces.json denies"
 assert_denies "$(run Write "$FAKEHOME/.claude/plugins/marketplaces/m/plugins/g/hooks/hooks.json")" \
   "a marketplace clone file denies"
+
+deny_tools() {
+  local label="$1" tool
+  shift
+  for tool in Write Edit MultiEdit; do
+    assert_denies "$(run "$tool" "$@")" "$tool: $label"
+  done
+}
+
+deny_tools "project settings.json" "$REPO/.claude/settings.json"
+deny_tools "project settings.local.json" "$REPO/.claude/settings.local.json"
+deny_tools "main checkout settings.local.json from a worktree" "$REPO/.claude/settings.local.json" "$WORK/wt"
+deny_tools "managed-settings.json" "/etc/claude-code/managed-settings.json"
+deny_tools "user settings.json" "$FAKEHOME/.claude/settings.json"
+deny_tools "user settings.local.json" "$FAKEHOME/.claude/settings.local.json"
+deny_tools "CLAUDE_CONFIG_DIR settings" "$WORK/cfg/settings.json" "$REPO" "CLAUDE_CONFIG_DIR=$WORK/cfg"
+deny_tools "a hook" "$FAKEHOME/.claude/hooks/chezmoi-apply-gate.py"
+deny_tools "agent-hooks" "$FAKEHOME/.config/agent-hooks/gate.sh"
+deny_tools "plugin cache" "$FAKEHOME/.claude/plugins/cache/m/guardrails/7.1.3/hooks/hooks.json"
+deny_tools "plugin data hooks" "$FAKEHOME/.claude/plugins/data/p-m/hooks/state.sh"
+deny_tools "installed_plugins.json" "$FAKEHOME/.claude/plugins/installed_plugins.json"
+deny_tools "known_marketplaces.json" "$FAKEHOME/.claude/plugins/known_marketplaces.json"
+deny_tools "marketplace clone" "$FAKEHOME/.claude/plugins/marketplaces/m/plugins/g/hooks/hooks.json"
+deny_tools ".git/hooks" "$REPO/.git/hooks/pre-commit"
+deny_tools "bare repository hooks" "$WORK/bare.git/hooks/post-receive"
+deny_tools "separate git dir hooks" "$WORK/sep.git/hooks/pre-commit"
+deny_tools ".githooks" "$REPO/.githooks/pre-commit"
+deny_tools ".husky" "$REPO/.husky/pre-commit"
+deny_tools "repository core.hooksPath" "$WORK/hp/tools/git-hooks/pre-commit" "$WORK/hp"
+deny_tools "global core.hooksPath" "$FAKEHOME/global-hooks/pre-push" "$REPO" "GIT_CONFIG_GLOBAL=$FAKEHOME/.gitconfig"
+deny_tools ".git/config" "$REPO/.git/config"
+deny_tools "config.worktree" "$REPO/.git/worktrees/wt/config.worktree"
+deny_tools "bare repository config" "$WORK/bare.git/config"
+deny_tools "home .gitconfig" "$FAKEHOME/.gitconfig"
+deny_tools "home .config/git/config" "$FAKEHOME/.config/git/config"
+deny_tools "a symlink into hooks" "$WORK/link/hooks/gate.sh"
+
+mkdir -p "$FAKEHOME/.claude/hooks/sub"
+ln -s "$FAKEHOME/.claude/hooks/sub" "$WORK/alias"
+deny_tools "a dot-dot after a symlink resolves through the link first" "$WORK/alias/../gate.sh"
+
+git init -q "$WORK/hp2"
+git -C "$WORK/hp2" config core.hooksPath ../shared-hooks
+deny_tools "a core.hooksPath outside the repository, from its cwd" "$WORK/shared-hooks/pre-commit" "$WORK/hp2"
+
+git init -q "$WORK/hp3"
+printf '[core]\n\thooksPath = tools/hooks # shared hooks\n' >>"$WORK/hp3/.git/config"
+deny_tools "a core.hooksPath with an inline # comment" "$WORK/hp3/tools/hooks/pre-commit" "$WORK/hp3"
+git init -q "$WORK/hp4"
+printf '[core]\n\thooksPath = "tools/quoted hooks" ; note\n' >>"$WORK/hp4/.git/config"
+deny_tools "a quoted core.hooksPath with a ; comment" "$WORK/hp4/tools/quoted hooks/pre-commit" "$WORK/hp4"
+git init -q "$WORK/hp5"
+printf '[Core]\n\tHooksPath=tools/\\"q\\"hooks\n' >>"$WORK/hp5/.git/config"
+deny_tools "a core.hooksPath with an escaped quote" "$WORK/hp5/tools/\\\"q\\\"hooks/pre-commit" "$WORK/hp5"
 
 assert_silent "$(run Write "$REPO/plugins/guardrails/hooks/new-guard.sh")" \
   "a project's own plugins/*/hooks folder passes silently"

@@ -241,7 +241,7 @@
     "settings_write_ask_enabled": {
       "type": "boolean",
       "title": "Settings-write-ask hook",
-      "description": "Runs the PreToolUse hooks that deny a Write, Edit, MultiEdit or NotebookEdit call aimed at a Claude Code settings file, a deployed hook, the installed plugin cache, a git hook or a git config file, and a Bash or PowerShell write into the Claude Code files, so the owner makes the change. On by default. Files rendered into place are not seen.",
+      "description": "Runs the hooks that deny file-tool and shell writes to Claude Code settings, deployed hooks and the plugin cache, and file-tool writes to git hooks and git config, so the owner makes the change. On by default.",
       "default": true
     },
     "connected_page_guard_enabled": {
