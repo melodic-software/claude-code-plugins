@@ -82,7 +82,7 @@
     }
   },
   "lanes": {
-    "maintenance-measure-skill-edit": {
+    "measure-skill-edit": {
       "enabled": true
     },
     "pr-run-plugin-evals": {

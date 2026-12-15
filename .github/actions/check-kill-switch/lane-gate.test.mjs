@@ -21,7 +21,7 @@ const NOW = Date.parse("2026-11-26T07:41:00Z");
 const DAY = 86_400_000;
 const OFF = { KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "true" };
 
-const KINDS = { "pull-request": "pr-run-plugin-evals", manual: "maintenance-measure-skill-edit", issue: "upstream-apply-changelog" };
+const KINDS = { "pull-request": "pr-run-plugin-evals", manual: "measure-skill-edit", issue: "upstream-apply-changelog" };
 
 async function runLane(lane, { block = {}, config, env = {}, fake = forge() } = {}) {
   const dir = tempDir("lane-gate-");
@@ -166,7 +166,7 @@ test("every job whose gate reads a lane block checks out what it reads", () => {
 });
 
 const LANE_GATES = {
-  "maintenance-measure-skill-edit.yml check-inputs": "maintenance-measure-skill-edit",
+  "measure-skill-edit.yml check-inputs": "measure-skill-edit",
   "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
   "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
@@ -179,7 +179,7 @@ const UNWIRED = {
 test("the eval leg reads the evals lane's block on both of pr-run-plugin-evals' leg calls, and no other caller passes one", () => {
   const { jobs } = workflow("pr-run-plugin-evals.yml");
   assert.deepEqual([jobs["run-eval"].with["lane-block"], jobs["run-eval-subscription"].with["lane-block"]], ["pr-run-plugin-evals", "pr-run-plugin-evals"]);
-  for (const job of Object.values(workflow("maintenance-measure-skill-edit-pass.yml").jobs)) assert.equal(job.with?.["lane-block"], undefined);
+  for (const job of Object.values(workflow("_measure-skill-edit-pass.yml").jobs)) assert.equal(job.with?.["lane-block"], undefined);
   const steps = workflow("pr-run-plugin-evals-leg.yml").jobs["run-eval"].steps;
   assert.equal(steps.find((step) => /npm ci .*resolve-config$/.test(step.run ?? "")), undefined, "the eval leg does not install resolve-config");
   assert.equal(steps.find((step) => step.id === "standards").if, "inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'");
@@ -203,7 +203,7 @@ test("the shipped lanes: every block is on, and parked needs-human items do not 
   assert.deepEqual(capped, {});
 });
 
-for (const lane of ["pr-run-plugin-evals", "maintenance-measure-skill-edit"]) {
+for (const lane of ["pr-run-plugin-evals", "measure-skill-edit"]) {
   test(`${lane} proceeds even when many needs-human items are open, and still honors an explicit max-open block`, async () => {
     const uncapped = await runLane(lane, { fake: forge({ open: 20, pulls: 20 }) });
     assert.deepEqual([uncapped.outputs.proceed, uncapped.outputs.cause, uncapped.calls], ["true", "ok", []]);
@@ -225,11 +225,11 @@ test("a lane's own block stops only that lane", async () => {
     return JSON.stringify(doc, null, 2);
   };
   const quiet = () => forge({ open: 0 });
-  const memberOff = withBlocks({ "pr-run-plugin-evals": { enabled: false }, "maintenance-measure-skill-edit": { enabled: true } });
+  const memberOff = withBlocks({ "pr-run-plugin-evals": { enabled: false }, "measure-skill-edit": { enabled: true } });
   const member = await runLane("pr-run-plugin-evals", { config: memberOff, fake: quiet() });
   assert.ok(member.lines.includes("::notice title=lane-gate::lanes.pr-run-plugin-evals.enabled is false, so the lane stops (cause lane-off)"), member.lines.join("\n"));
   assert.deepEqual([member.outputs.proceed, member.outputs.cause, member.outputs.enabled, member.calls], ["false", "lane-off", "false", []]);
-  assert.equal((await runLane("maintenance-measure-skill-edit", { config: memberOff, fake: quiet() })).outputs.cause, "ok");
+  assert.equal((await runLane("measure-skill-edit", { config: memberOff, fake: quiet() })).outputs.cause, "ok");
 });
 
 test("a gate counting open-kind all holds pull-requests read, since the issues listing returns a pull request only to a token that may read it", () => {

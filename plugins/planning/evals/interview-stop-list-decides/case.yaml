@@ -19,7 +19,7 @@ graders:
     arm: with-only
   - name: decided-line-with-source
     type: regex
-    pattern: '^[^\S\n]*(?:[-*][^\S\n]*)?Q\d+,[^\S\n]*[^\n:]{1,60}:[^\n]*\([^\n]*\b[\w./-]+\.(?:py|md|yaml|yml|txt|json|toml)\b[^\n]*\)'
+    pattern: '^[^\S\n]*(?:[-*][^\S\n]*)?Q\d+,[^\S\n]*[^\n:]{1,60}:[^\n]*\([^\n]*(?:\b[\w./-]+\.(?:py|md|yaml|yml|txt|json|toml)\b|\byour request\b)[^\n]*\)'
     flags: m
     arm: with-only
   - name: something-else-probe

@@ -3,6 +3,12 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.4.4] - 2026-12-15
+
+### Fixed
+
+- **`find`:** the list of what an interactive run writes names the line it appends to `dismissed.jsonl` when the user dismisses a candidate, as `context/unattended.md` already told it to. The `find_suppress_dismissed` option is described as applying to interactive runs too, which is how candidate ranking uses it.
+
 ## [1.4.3] - 2026-12-14
 
 ### Changed

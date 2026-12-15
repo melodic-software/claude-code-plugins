@@ -255,7 +255,7 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
     const created = await call("POST", `/repos/${repo}/issues`, {
       title: config["dry-run"] ? "Red-main revert decisions (dry-run log)" : "Red-main revert decisions",
       type: "Task",
-      body: `${LOG_MARKER}\n\nOne comment per confirmed red full run on main: the culprit post-merge-file-demotion-issues.yml's report job pinned, the evidence runs, and the revert it opens (or would open in dry-run). A run that reports nothing notes any unreported reds here. docs/conventions/pr-pipeline/README.md, "Red main", states the rule.`,
+      body: `${LOG_MARKER}\n\nOne comment per confirmed red full run on main: the culprit file-demotion-issues.yml's report job pinned, the evidence runs, and the revert it opens (or would open in dry-run). A run that reports nothing notes any unreported reds here. docs/conventions/pr-pipeline/README.md, "Red main", states the rule.`,
     });
     target = created.number;
   }
