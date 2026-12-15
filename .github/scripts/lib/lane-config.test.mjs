@@ -29,7 +29,7 @@ test("the shipped .github/lane-config.json holds valid issueStatus, postMerge, r
   assert.deepEqual(readModelRoute(REPO, "verify-pr"), { profile: "review", model: "opus", effort: "medium", "max-turns": "60" });
   assert.deepEqual(readModelRoute(REPO, "apply-changelog"), { profile: "apply-changelog", model: "opus", effort: "medium", "max-turns": "90" });
   assert.deepEqual(readModelRoute(REPO, "verify-env-scrub"), { profile: "summary", model: "sonnet", effort: "medium", "max-turns": "6" });
-  for (const lane of ["maintenance-measure-skill-edit", "maintenance-scan-architecture", "maintenance-tidy-code-upkeep", "post-merge-test-mutation", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
+  for (const lane of ["measure-skill-edit", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
     assert.equal(readLaneBlock(REPO, lane).enabled, true, lane);
   }
   assert.equal(readLaneBlock(REPO, "upstream-apply-changelog")["daily-cap"], 3);

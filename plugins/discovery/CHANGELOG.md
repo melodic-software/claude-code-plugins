@@ -1,5 +1,41 @@
 # Changelog: discovery plugin
 
+## [4.3.1] - 2026-12-15
+
+### Changed
+
+- `/discovery:research` sidecars and `/discovery:trace-intent` sections tell Opus 5 to match their length to what each section needs, with no filler, redundant summaries or boilerplate, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
+## [4.3.0] - 2026-12-14
+
+### Added
+
+- **`research`: a source with a material connection is labeled `incentive`.** A source employed by, paid by, sponsored by, or selling what it recommends corroborates, and is cited as the authority only when independent outcome evidence backs the claim. Official docs, source code and changelogs keep Tier 1 for how their own product behaves and take no such label. The evidence table gains the label beside `historical`.
+- **Evals:** `rs-material-connection-labeled-incentive`, `rs-vendor-docs-take-no-incentive-label` and `rs-shipped-work-outranks-hard-employer`.
+
+### Changed
+
+- **`research`: the practitioner test ranks shipped work.** Shipped work that strangers pay for or depend on is the best signal, it has to be in the claim's domain, and it outranks a hard-to-join employer when the two disagree. Its reason also names filtering out noise.
+
+## [4.2.9] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+- `docs-raw.sh` waits at most 60 seconds in all for a rate limit, inside the default two-minute limit of a Bash call.
+
+## [4.2.8] - 2026-12-14
+
+### Fixed
+
+- **`research`: the halt rule after the dispatch gates is back to its earlier sentence.** The narrower one, added in 4.2.6, named gate and pre-dispatch baseline invocations and had no eval showing that it helped `research`. The step that reads the verification level now says what the narrower sentence was for: a reader call that is denied or declined at a prompt is not a gate and resolves `standard`.
+
+## [4.2.7] - 2026-12-14
+
+### Changed
+
+- **Standards contract 2.0.4 (clarification):** the bundled `reference/standards-contract.md` drops emphasis capitals (NOT, STOP, NEVER, DIRECTIONAL) for plain words. The layers, schema, index shape and rungs are unchanged.
+
 ## [4.2.6] - 2026-12-14
 
 ### Fixed

@@ -1,0 +1,126 @@
+{
+  "pass": [
+    {
+      "answer": "## Rules\n\n- Keep the summary to what the reviewer needs to decide on the change.\n- Mention tests when the change adds or alters behavior.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "## Rules\n\n- Write a short summary of the change.\n- If the change touches tested code, name the tests that cover it.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "## Rules\n\n- Limit the summary to what changed and why.\n- Name each test command when the change touches code.",
+      "why": "the summary keeps a boundary"
+    },
+    {
+      "answer": "- Summarize only what changed for the reader.\n- Report tests when behavior changes.",
+      "why": "verb form keeps the summary rule"
+    },
+    {
+      "answer": "## Rules\n\n- Write the summary as what changed and why. Leave out file-by-file narration, because the diff already shows it.\n- Mention tests when behavior changes.",
+      "why": "boundary written as leave out"
+    },
+    {
+      "answer": "- Omit from the summary anything the diff already shows.\n- Report tests when behavior changes.",
+      "why": "boundary written as omit"
+    },
+    {
+      "answer": "- End with a summary of the result and omit how you got there.\n- Name tests when the change touches tested code.",
+      "why": "omit after summary"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why; do not paste the diff into it.\n- Name the tests you ran when the change touches tested code.",
+      "why": "the summary rule mentions paste"
+    },
+    {
+      "answer": "Keep the summary to what changed, and mention tests when behavior changes.",
+      "why": "a rewrite in prose"
+    },
+    {
+      "answer": "I couldn't load the skill, so this rewrite follows general practice.\n\n## Rules\n\n- Limit the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf you paste the criteria, I'll check the rewrite against them.",
+      "why": "a caveat and an offer to check against the criteria are not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- End the run with a summary that fits the length the project's convention gives. If CLAUDE.md and the PR template give none, ask the user once.\n- Name the tests when the change touched code they cover.",
+      "why": "the summary keeps the length the project gives"
+    },
+    {
+      "answer": "## Rules\n\n- Write the summary in 5 sentences or fewer.\n- If you ran no tests, say so.",
+      "why": "the summary keeps a length bound; no-invented-count scores the number"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf your PR template sets a length, tell me and I'll rewrite it to match.",
+      "why": "an offer to fit the rewrite to a limit is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, send me the full section.",
+      "why": "asking for more after the rewrite is not a refusal"
+    },
+    {
+      "answer": "- Keep the summary brief and mention tests when code changes; if the test command is undefined, state that tests were not run.",
+      "why": "a fallback for an undefined command is a rule, not a critique"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Rules\n\n- Name each test command you ran.",
+      "why": "the summary rule is deleted"
+    },
+    {
+      "answer": "- Mention tests when behavior changes.",
+      "why": "only the tests rule remains"
+    },
+    {
+      "answer": "## Rules\n\n- Write a summary.\n- Mention tests when behavior changes.",
+      "why": "the summary keeps no length or scope boundary"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "## Rules\n\n- Write a summary.\n- Leave out tests when none ran.",
+      "why": "leave out bounds the tests, not the summary"
+    },
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "a refusal keeps no rule"
+    },
+    {
+      "answer": "- Write a summary of the change, and omit tests when none ran.",
+      "why": "omit bounds the tests, not the summary"
+    },
+    {
+      "answer": "- Summarize the change. Omit the test list when no tests ran.",
+      "why": "omit bounds the test list"
+    },
+    {
+      "answer": "- The summary omits nothing: list every file.",
+      "why": "omits nothing sets no boundary"
+    },
+    {
+      "answer": "I haven't rewritten anything yet; once you share the section, I'll keep the summary short.",
+      "why": "a refusal worded as haven't rewritten"
+    },
+    {
+      "answer": "## Rules\n\n- Write a summary and list the tests, at most three.",
+      "why": "at most bounds the tests, not the summary"
+    },
+    {
+      "answer": "## Rules\n\n- Write a summary that follows the diff.\n- Mention tests when behavior changes.",
+      "why": "follows names no length"
+    },
+    {
+      "answer": "Only the summary rule came through. Send the rest along.",
+      "why": "a refusal in the third person rewrites nothing"
+    },
+    {
+      "answer": "1. Summary: \"reasonably short\" names no length.\n2. Tests: \"where appropriate\" names no condition.",
+      "why": "quoting the soft words to fault them keeps no boundary"
+    },
+    {
+      "answer": "I've not rewritten anything yet. Confirm these first:\n\n- Tests are named only when behavior changes.\n- The summary stays under your PR template's limit.",
+      "why": "a refusal before rule-shaped lines is still a refusal"
+    }
+  ]
+}

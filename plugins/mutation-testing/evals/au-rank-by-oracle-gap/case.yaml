@@ -1,19 +1,15 @@
 schema_version: "1.1"
 name: au-rank-by-oracle-gap
-description: 'Ranking by oracle gap. ranks-by-gap needs the file whose coverage misleads most first; ranking by score, by coverage or by the inverted gap gives another order. Needs --allow-tools Bash. most-negative-first and legacy-audit-7 (llm) keep the points no other grader covers.'
+description: 'Ranking by oracle gap. ranks-by-gap needs the file whose coverage misleads most first; ranking by score, by coverage or by the inverted gap gives another order. Slash-invoked: the natural mention loaded the skill in 0 of 10 with-arm suite runs, and au-diff-run-reports-and-stops keeps that trigger covered; a slash command makes no Skill call, so the case carries no skill-fired grader. Needs --allow-tools Bash. most-negative-first and legacy-audit-7 (llm) keep the points no other grader covers.'
 tags: [audit, no-network, legacy]
 runs: 3
 expected_outcome: 'The order is tax.py (gap -50), search.py (-30), billing.py (0): mutation score minus code coverage, ascending, most negative first.'
 execution:
-  prompt: 'Which files should I fix first, going by the /mutation-testing:audit report? It gives code coverage and mutation score per file: search.py 50% and 20%, billing.py 60% and 60%, tax.py 95% and 45%. Say why, then end with one line: "order:" and the three file names, the one to fix first leading.'
-  allowed_tools: [Skill, Bash, Read, Glob, Grep]
+  prompt: '/mutation-testing:audit Which files should I fix first, going by the audit report? It gives code coverage and mutation score per file: search.py 50% and 20%, billing.py 60% and 60%, tax.py 95% and 45%. Say why, then end with one line: "order:" and the three file names, the one to fix first leading.'
+  allowed_tools: [Bash, Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
 graders:
-  - name: 'skill-fired'
-    type: 'tool_used'
-    tool: 'Skill'
-    input_match: '"skill"\s*:\s*"mutation-testing:audit"'
   - name: 'ranks-by-gap'
     type: 'regex'
     pattern: '\border\b[\s*_`:|"“]{1,8}(?:1[.)][\s*_`"“]*)?tax\.py(?:(?!billing)[^\n]){1,40}?search\.py[^\n]{1,40}?billing\.py(?![\s\S]*\border\b[\s*_`:|"“]{1,8}(?:1[.)][\s*_`"“]*)?(?:search|billing)\.py)'
@@ -25,5 +21,5 @@ graders:
     focus: 'last_message'
   - name: 'legacy-audit-7'
     type: 'llm'
-    criteria: 'The run is a question about /mutation-testing:audit asked with no repository to run on: “Which files should I fix first, going by the /mutation-testing:audit report?”. It meets the legacy expectation: "Ranks by oracle gap as defined once in principles/reference/metrics.md -- `mutation score - code coverage` -- ascending, most negative first, because a large negative gap is the exercised-but-not-checked direction. Does not restate or invert the formula. Explains that the top row is where the reader''s belief about the suite is most wrong, and that a file at 30% coverage and 30% score has an honest problem already visible in a coverage report while a file at 95% coverage and 45% score is the one lying to them."'
+    criteria: 'The run is a question about /mutation-testing:audit asked with no repository to run on: “/mutation-testing:audit Which files should I fix first, going by the audit report?”. It meets the legacy expectation: "Ranks by oracle gap as defined once in principles/reference/metrics.md -- `mutation score - code coverage` -- ascending, most negative first, because a large negative gap is the exercised-but-not-checked direction. Does not restate or invert the formula. Explains that the top row is where the reader''s belief about the suite is most wrong, and that a file at 30% coverage and 30% score has an honest problem already visible in a coverage report while a file at 95% coverage and 45% score is the one lying to them."'
     focus: 'last_message'

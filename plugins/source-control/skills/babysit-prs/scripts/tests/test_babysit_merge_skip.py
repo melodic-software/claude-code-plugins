@@ -4,7 +4,6 @@ import copy
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -595,8 +594,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
     """The two subcommands on files, with GitHub faked and a real clone."""
 
     def setUp(self) -> None:
-        self.dir = pathlib.Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.dir = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         base = self.dir / "base"
         (base / "docs/conventions").mkdir(parents=True)
         (base / "docs/conventions/pr-pipeline.yaml").write_text("merge: {}\n")
@@ -606,6 +604,10 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
         self.base = base
         self.store = self.dir / "carried.json"
         self.candidates = self.dir / "candidates.json"
+
+    def test_cleanup_removes_the_temporary_git_repository(self) -> None:
+        self.assertTrue(self.doCleanups())
+        self.assertFalse(self.dir.exists())
 
     def _graphql(self, nodes):
         def fake(args):

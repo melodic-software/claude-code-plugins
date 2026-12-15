@@ -87,7 +87,7 @@ plan() {
   fi
   bad="$(unsupported "$json")" || return 1
   if [[ -n "$bad" ]]; then
-    printf 'migrate-binding: %s holds %s; the YAML binding cannot carry it, so fix it in the JSON file first\n' \
+    printf 'migrate-binding: %s holds %s; the migration does not carry it over, so fix it in the JSON file first\n' \
       "$json" "${bad//$'\n'/, }" >&2
     return 1
   fi

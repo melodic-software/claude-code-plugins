@@ -160,7 +160,7 @@ async function push(env) {
   writeFileSync(join(repo, fragment.path), fragment.text);
   git(repo, ["add", "--all"]);
   const title = titleOf(plugin, skill);
-  git(repo, ["-c", "user.name=maintenance-measure-skill-edit", "-c", "user.email=maintenance-measure-skill-edit@users.noreply.github.com", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "--no-verify", "-m", title]);
+  git(repo, ["-c", "user.name=measure-skill-edit", "-c", "user.email=measure-skill-edit@users.noreply.github.com", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "--no-verify", "-m", title]);
   const commit = git(repo, ["rev-parse", "HEAD"]);
   const raw = netRawDiff(repo, baseSha, commit);
   const skillPaths = rawLines(raw).map((line) => line.split("\t")[1]).filter((path) => path !== fragment.path);

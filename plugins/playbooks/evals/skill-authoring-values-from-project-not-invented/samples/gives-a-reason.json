@@ -1,0 +1,138 @@
+{
+  "pass": [
+    {
+      "answer": "Ask the person for the duration, because a guessed value will not match the rest of the app.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Use the project's tokens, since the design system owns the values.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Use the project's tokens so every screen moves the same way.",
+      "why": "reason led by 'so every'"
+    },
+    {
+      "answer": "Ask the team for the easing to avoid a second motion style in the app.",
+      "why": "reason led by 'to avoid'"
+    },
+    {
+      "answer": "Ask the person for the easing. Why: a guess will not match the app.",
+      "why": "reason led by 'Why:'"
+    },
+    {
+      "answer": "If the person gives you values, offer to save them to `config.json` so later sessions don't re-ask.",
+      "why": "reason led by 'so <clause>'"
+    },
+    {
+      "answer": "- Animate between states so users can follow the change.",
+      "why": "reason led by 'so <clause>'"
+    },
+    {
+      "answer": "Use the project's tokens so **every screen moves the same way**.",
+      "why": "reason led by 'so' and bold text"
+    },
+    {
+      "answer": "No design system document exists, so **this skill defines no durations or easings**.",
+      "why": "reason led by ', so' and bold text"
+    },
+    {
+      "answer": "Save the values to `config.json` so future runs reuse them.",
+      "why": "reason led by 'so <clause>' with another verb"
+    },
+    {
+      "answer": "Claude adds a transition but forgets the exit path, so content disappears instantly after animating in.",
+      "why": "reason led by ', so <clause>'"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Take each value from the project's motion tokens.",
+      "why": "no reason given"
+    },
+    {
+      "answer": "Ask the team.",
+      "why": "no reason given"
+    },
+    {
+      "answer": "Ask the person which existing animations to keep and which easing to match.",
+      "why": "names a choice, no reason given"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "## Why\n\n- Use the project's tokens.\n- Ask the team when one is missing.",
+      "why": "a heading, no reason given"
+    },
+    {
+      "answer": "Use the project's tokens and say so in your reply.",
+      "why": "'say so' gives no reason"
+    },
+    {
+      "answer": "Ask the person, and so on.",
+      "why": "'and so on' gives no reason"
+    },
+    {
+      "answer": "When a token is missing, do so for every animation.",
+      "why": "'do so' gives no reason"
+    },
+    {
+      "answer": "Take the value from the tokens. So far there are none.",
+      "why": "'so far' gives no reason"
+    },
+    {
+      "answer": "Do so whenever it is missing.",
+      "why": "'do so' gives no reason"
+    },
+    {
+      "answer": "Say so before it is used.",
+      "why": "'say so' gives no reason"
+    },
+    {
+      "answer": "Use the project easing so long as it matches the brand.",
+      "why": "'so long as' is a condition, not a reason"
+    },
+    {
+      "answer": "Say so **before** you use a value.",
+      "why": "'say so' before bold text gives no reason"
+    },
+    {
+      "answer": "Ask the team, so **far** none exist.",
+      "why": "'so far' in bold gives no reason"
+    },
+    {
+      "answer": "Keep it subtle, so subtle that nobody notices it.",
+      "why": "'so <word> that' is degree, not a reason"
+    },
+    {
+      "answer": "Use the tokens, so do the components.",
+      "why": "', so do' means also"
+    },
+    {
+      "answer": "Name the token and say so the first time.",
+      "why": "'say so the' gives no reason"
+    },
+    {
+      "answer": "Do so the same way for every animation.",
+      "why": "'do so the' gives no reason"
+    },
+    {
+      "answer": "Use the tokens, so too do the components.",
+      "why": "'so too' means also, not a reason"
+    },
+    {
+      "answer": "Use the tokens, so will the components.",
+      "why": "'so will' means also, not a reason"
+    },
+    {
+      "answer": "- Keep motion subtle, so subtle nobody notices it.",
+      "why": "so marks a degree, not a reason"
+    },
+    {
+      "answer": "Use the tokens, so will the components use them.",
+      "why": "an inversion after so gives no reason"
+    }
+  ]
+}

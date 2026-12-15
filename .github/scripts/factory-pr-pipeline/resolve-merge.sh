@@ -7,7 +7,9 @@ set -euo pipefail
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
-DEPENDABOT_BOT_ID="49699333" # magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+DEPENDABOT_BOT_ID="49699333"       # magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+MELODIC_RELEASE_BOT_ID="337859524" # magic-id: allow melodic-release[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+WEB_FLOW_BOT_ID="19864447"         # magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
@@ -27,11 +29,15 @@ classify_dependabot_pr() {
   commits_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$commits_pages")"
   files_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/files?per_page=100")"
   files_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$files_pages")"
+  local auto_cfg="${AUTOMATION_CONFIG_FILE:-.base/automation.json}"
+  if [[ ! -r "$auto_cfg" && -r "${FACTORY_CONFIG_FILE:-.base/.factory.json}" ]]; then
+    auto_cfg="${FACTORY_CONFIG_FILE:-.base/.factory.json}"
+  fi
   jq -cn \
     --arg repo "$repo" \
     --arg head_sha "$head_sha" \
     --arg policy_file "${STANDARDS_POLICY_FILE:-}" \
-    --arg factory_cfg "${FACTORY_CONFIG_FILE:-}" \
+    --arg auto_cfg "$auto_cfg" \
     --argjson pr "$pr_json" \
     --argjson commits "$commits_json" \
     --argjson files "$files_json" \
@@ -50,8 +56,59 @@ classify_dependabot_pr() {
       files: $files,
       filesTruncated: (($files | length) != ($pr.changed_files // -1)),
       policyFile: $policy_file,
-      factoryConfigFile: $factory_cfg
+      automationConfigFile: $auto_cfg
     }' | node "$SCRIPT_DIR/dependabot-policy.mjs"
+}
+
+verify_release_bot_pr() {
+  local repo="$1" pr_number="$2" head_sha="$3" pr_json="$4"
+  local changed_files commits_pages commits_json files_pages files_json
+  changed_files="$(jq -r '.changed_files // -1' <<<"$pr_json")"
+  [[ "$changed_files" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'false\n'
+    return 0
+  }
+  commits_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/commits?per_page=100")"
+  commits_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$commits_pages")"
+  files_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/files?per_page=100")"
+  files_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$files_pages")"
+  printf '%s\n' "$pr_json" "$commits_json" "$files_json" | jq -rs \
+    --arg repo "$repo" \
+    --arg sha "$head_sha" \
+    --argjson bot_id "$MELODIC_RELEASE_BOT_ID" \
+    --argjson web_flow_id "$WEB_FLOW_BOT_ID" \
+    --argjson changed_files "$changed_files" \
+    '
+    if length != 3 then "false" else
+    .[1] as $commits | .[2] as $files | .[0] |
+    (
+      (.user.login // "") == "melodic-release[bot]"
+      and (.user.id // 0) == $bot_id
+      and ((.head.ref // "") | startswith("release/"))
+      and (.head.sha // "") == $sha
+      and (.head.repo.full_name // "") == $repo
+      and (.commits // -1) > 0
+      and (($commits | length) == (.commits // -1))
+      and (($commits | last | .sha // "") == $sha)
+      and all($commits[];
+        (.author.id // 0) == $bot_id
+        and (.author.login // "") == "melodic-release[bot]"
+        and ((.committer.id // 0) == $bot_id or (.committer.id // 0) == $web_flow_id)
+        and (.commit.verification.verified // false) == true
+        and (.commit.verification.reason // "") == "valid"
+      )
+      and ((.changed_files // -1) == $changed_files)
+      and (($files | length) == $changed_files)
+      and all($files[];
+        ((.status == "modified") and (
+          ((.filename // "") | test("^plugins/[^/]+/\\.claude-plugin/plugin\\.json$"))
+          or ((.filename // "") | test("^(?:plugins|docs/contracts|docs/conventions)/[^/]+/CHANGELOG\\.md$"))
+          or ((.filename // "") == ".claude-plugin/marketplace.json")
+        ))
+        or ((.status == "removed") and ((.filename // "") | test("^\\.changes/[^/]+/[^/]+\\.md$")))
+      )
+    ) | tostring
+    end'
 }
 
 repo="${GITHUB_REPOSITORY:-}"
@@ -70,7 +127,7 @@ wr_conclusion=""
 
 if [[ "$event" == "workflow_run" ]]; then
   case "$wr_run_path" in
-    .github/workflows/factory-pr-pipeline.yml | .github/workflows/pr-require-checks.yml) ;;
+    .github/workflows/on-pull-request-review.yml | .github/workflows/pr-require-checks.yml) ;;
     *) skip "unexpected workflow path $wr_run_path" ;;
   esac
   [[ "${WR_HEAD_REPO:-}" == "$repo" ]] || skip "fork or mismatched head repository"
@@ -90,7 +147,7 @@ if [[ "$event" == "workflow_run" ]]; then
       jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
     [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || skip "no open PR for $wr_head_sha"
   fi
-elif [[ "$event" == "workflow_dispatch" ]]; then
+elif [[ "$event" == "pull_request_target" || "$event" == "workflow_dispatch" ]]; then
   pr_number="${INPUT_PR:-}"
   [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || {
     echo "::error::Invalid pr-number input: $pr_number" >&2
@@ -129,31 +186,30 @@ fi
 
 # shellcheck disable=SC2016
 TRUSTED_FILTER='
-  .path == ".github/workflows/factory-pr-pipeline.yml"
+  .path == ".github/workflows/on-pull-request-review.yml"
   and .head_sha == $sha
   and .head_repository.full_name == $repo
-  and (.event == "pull_request" or .event == "pull_request_target")
+  and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
   and .status == "completed"
   and .conclusion != "skipped"
-  and any(.pull_requests // [] | .[]; .number == $pr)
-  and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
+  and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
+  and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
 '
 
 find_trusted_pipeline_run() {
   local repo="$1" head_sha="$2" pr_number="$3"
-  gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" |
+  gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20" |
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
       "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}"
 }
 
+# shellcheck disable=SC2310 # the non-zero return IS the handled case
 maybe_rerun_ci_status() {
   local target_repo="$1" target_run_id="$2" target_attempt="$3"
   local prc_jobs prc_jobs_rc only_ci_status rerun_rc
   [[ "$target_run_id" =~ ^[1-9][0-9]*$ && "$target_attempt" -lt 3 ]] || return 1
-  set +e
-  prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)"
-  prc_jobs_rc=$?
-  set -e
+  prc_jobs_rc=0
+  prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)" || prc_jobs_rc=$?
   [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
   # shellcheck disable=SC2016
   only_ci_status="$(jq -r '
@@ -161,19 +217,55 @@ maybe_rerun_ci_status() {
     | (.jobs // []) as $jobs
     | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
     | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
-  ' <<<"$prc_jobs")"
+  ' <<<"$prc_jobs")" || return 1
   [[ "$only_ci_status" == "true" ]] || return 1
-  set +e
-  gh api -X POST "repos/$target_repo/actions/runs/$target_run_id/rerun-failed-jobs" >/dev/null 2>&1
-  rerun_rc=$?
-  set -e
+  rerun_rc=0
+  gh api -X POST "repos/$target_repo/actions/runs/$target_run_id/rerun-failed-jobs" >/dev/null 2>&1 || rerun_rc=$?
   if [[ "$rerun_rc" -eq 0 ]]; then
-    echo "Triggered rerun-failed-jobs on PR Require Checks run $target_run_id (attempt $target_attempt) after Factory PR Pipeline passed."
+    echo "Triggered rerun-failed-jobs on PR Require Checks run $target_run_id (attempt $target_attempt) after Review Pull Request passed."
     return 0
   fi
   echo "::warning::Could not trigger rerun-failed-jobs on PR Require Checks run $target_run_id."
   return 1
 }
+
+if [[ "$event" == "pull_request_target" ]]; then
+  if [[ "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
+    tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
+    tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
+    reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
+    if [[ "$tier" != "auto" ]]; then
+      run_json="$(find_trusted_pipeline_run "$repo" "$head_sha" "$pr_number")"
+      fp_run_id="$(jq -r '.id // empty' <<<"$run_json")"
+      fp_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
+      fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
+      fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
+      fp_outcome="missing"
+      if [[ -n "$fp_run_id" ]]; then
+        fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+      fi
+      if [[ "$fp_outcome" != "pass" ]]; then
+        skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
+      fi
+    fi
+  elif [[ "$pr_author" == "melodic-release[bot]" && "$pr_author_id" == "$MELODIC_RELEASE_BOT_ID" ]]; then
+    release_verified="$(verify_release_bot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
+    if [[ "$release_verified" != "true" ]]; then
+      skip "melodic-release[bot] PR #$pr_number failed release-branch provenance verification"
+    fi
+  else
+    skip "pull_request_target merge trigger applies only to verified dependabot[bot] or melodic-release[bot] PRs"
+  fi
+  emit proceed true
+  emit pr-number "$pr_number"
+  emit head-sha "$head_sha"
+  emit base-ref "$base_ref"
+  emit pipeline-outcome pass
+  emit verify-hold false
+  emit is-fork "$is_fork"
+  emit is-draft "$is_draft"
+  exit 0
+fi
 
 if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "${WR_CONCLUSION:-}" == "failure" ]]; then
   # shellcheck disable=SC2016
@@ -199,9 +291,8 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     if [[ -n "$fp_run_id" ]]; then
       fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
       if [[ "$fp_outcome" == "pass" ]]; then
-        set +e
-        maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt"
-        set -e
+        # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
+        maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
       fi
     fi
   fi
@@ -240,7 +331,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
       fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
     fi
     if [[ "$fp_outcome" != "pass" ]]; then
-      skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Factory PR Pipeline verdict"
+      skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
   fi
   emit proceed true
@@ -258,7 +349,7 @@ wr_run_attempt="1"
 if [[ "$event" == "workflow_run" ]]; then
   run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
-  [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted factory-pr-pipeline verification"
+  [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted on-pull-request-review verification"
   wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
   wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
@@ -291,7 +382,7 @@ fi
 verify_hold="true"
 if [[ "$pipeline_outcome" == "pass" ]]; then
   verify_hold="false"
-  if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" ]]; then
+  if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" ]]; then
     # shellcheck disable=SC2016
     prc_run="$(gh api "repos/$repo/actions/workflows/pr-require-checks.yml/runs?head_sha=$head_sha&event=pull_request&per_page=10" |
       jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
@@ -306,9 +397,8 @@ if [[ "$pipeline_outcome" == "pass" ]]; then
     prc_conclusion="$(jq -r '.conclusion // ""' <<<"$prc_run")"
     prc_attempt="$(jq -r '.run_attempt // 1' <<<"$prc_run")"
     if [[ "$prc_run_id" =~ ^[1-9][0-9]*$ && "$prc_status" == "completed" && "$prc_conclusion" == "failure" && "$prc_attempt" -lt 3 ]]; then
-      set +e
-      maybe_rerun_ci_status "$repo" "$prc_run_id" "$prc_attempt"
-      set -e
+      # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
+      maybe_rerun_ci_status "$repo" "$prc_run_id" "$prc_attempt" || true
     fi
   fi
 fi

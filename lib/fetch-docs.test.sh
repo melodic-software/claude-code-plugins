@@ -60,7 +60,8 @@ while [[ $# -gt 0 ]]; do
     ;;
   esac
 done
-name="${url##*/}"
+name="${url%%#*}"
+name="${name##*/}"
 src="$CURL_SHIM_SRC/$name"
 if [[ -f "$src.partial" ]]; then
   cp "$src.partial" "$out"
@@ -78,6 +79,12 @@ if [[ "$accept" == text/markdown && -f "$src.accept-md" ]]; then
   [[ -f "$src.accept-md.ctype" ]] && ctype="$(cat "$src.accept-md.ctype")"
 fi
 [[ -f "$src.status" ]] && status="$(cat "$src.status")"
+# One status per line, taken in turn; after the last line the page answers as usual.
+if [[ -s "$src.statuses" ]]; then
+  status="$(head -n 1 "$src.statuses")"
+  tail -n +2 "$src.statuses" >"$src.statuses.next"
+  mv "$src.statuses.next" "$src.statuses"
+fi
 etag="" lastmod="" date="Mon, 01 Jan 2001 00:00:00 GMT"
 [[ -f "$src.etag" ]] && etag="$(cat "$src.etag")"
 [[ -f "$src.lastmod" ]] && lastmod="$(cat "$src.lastmod")"
@@ -90,7 +97,17 @@ if [[ -n "$body" && -n "$maxfs" && ! -f "$src.nocap" && $(wc -c <"$body") -gt $m
 if [[ -n "$body" ]]; then cp "$body" "$out"; fi
 if [[ -n "$hdr" ]]; then
   {
-    printf 'HTTP/1.1 %s X\r\nDate: %s\r\n' "$status" "$date"
+    [[ ! -f "$src.first-hop" ]] || printf 'HTTP/1.1 301 X\r\nRetry-After: %s\r\n\r\n' "$(cat "$src.first-hop")"
+    printf 'HTTP/1.1 %s X\r\n' "$status"
+    [[ -f "$src.nodate" ]] || printf 'Date: %s\r\n' "$date"
+    if [[ -s "$src.retry-afters" ]]; then
+      printf 'Retry-After: %s\r\n' "$(head -n 1 "$src.retry-afters")"
+      tail -n +2 "$src.retry-afters" >"$src.retry-afters.next"
+      mv "$src.retry-afters.next" "$src.retry-afters"
+    fi
+    if [[ -f "$src.retry-after" && "$status" != 200 ]]; then
+      while IFS= read -r ra || [[ -n "$ra" ]]; do printf 'Retry-After: %s\r\n' "$ra"; done <"$src.retry-after"
+    fi
     [[ -z "$etag" ]] || printf 'ETag: %s\r\n' "$etag"
     [[ -z "$lastmod" ]] || printf 'Last-Modified: %s\r\n' "$lastmod"
     printf '\r\n'
@@ -106,6 +123,11 @@ printf '%s' "$wfmt"
 exit 0
 EOF
 chmod +x "$SHIM/curl"
+cat >"$SHIM/sleep" <<'EOF'
+#!/usr/bin/env bash
+[[ -z "${CURL_SHIM_LOG:-}" ]] || printf '%s\n' "$*" >>"$CURL_SHIM_LOG.sleep"
+EOF
+chmod +x "$SHIM/sleep"
 
 INDEX='https://docs.test/docs/llms.txt'
 mk_index() {
@@ -1048,6 +1070,274 @@ cache_run $((T1 + 40)) out27e --max-age 0 skills
 cache_run $((T1 + 50)) out27f --max-age 86400 skills
 assert_eq "case 27: a retitled key is still served fresh from the cache" "read cache true" \
   "$(page "$TEST_TMPDIR/out27f/manifest.json" skills '"\(.state) \(.source) \(.quarantined)"')"
+
+RC_ARGS=()
+RC_DATE='Sun, 06 Nov 1994 08:49:37 GMT'
+retry_case() {
+  local src
+  src="$(new_served "served-rc-$1")"
+  printf '%b' "$2" >"$src/skills.md.statuses"
+  [[ -z "$3" ]] || printf '%b' "$3" >"$src/skills.md.retry-after"
+  if [[ -n "$RC_DATE" ]]; then printf '%s' "$RC_DATE" >"$src/skills.md.date"; else : >"$src/skills.md.nodate"; fi
+  [[ -z "${RC_HOP:-}" ]] || printf '%s' "$RC_HOP" >"$src/skills.md.first-hop"
+  : >"$src.log.sleep"
+  DOCS_CACHE_NOW="${4:-$T1}" shim_run "$src" "$TEST_TMPDIR/out-rc-$1" ${RC_ARGS[@]+"${RC_ARGS[@]}"} skills
+  printf '%s| %s' "$(tr '\n' ' ' <"$src.log.sleep")" \
+    "$(page "$TEST_TMPDIR/out-rc-$1/manifest.json" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
+}
+assert_eq "retry: a page that was not retried records neither field" "| read null null" "$(retry_case none '' '')"
+got="$(retry_case date-30 '429\n' 'Sun, 06 Nov 1994 08:50:07 GMT')"
+assert_eq "retry: a date 30 s after the response's Date waits 30 s, whatever the local clock says" \
+  "30 | read Sun, 06 Nov 1994 08:50:07 GMT 30" "$got"
+assert_eq "retry: a date 60 s ahead, the longest wait held, is waited" "60 | read Sun, 06 Nov 1994 08:50:37 GMT 60" \
+  "$(retry_case date-60 '429\n' 'Sun, 06 Nov 1994 08:50:37 GMT')"
+assert_eq "retry: a date 5 min ahead is recorded and the page not asked again" "| unread Sun, 06 Nov 1994 08:54:37 GMT null" \
+  "$(retry_case date-300 '429\n' 'Sun, 06 Nov 1994 08:54:37 GMT')"
+assert_eq "retry: a past date waits 0 s" "0 | read Sun, 06 Nov 1994 08:49:00 GMT 0" \
+  "$(retry_case date-past '429\n' 'Sun, 06 Nov 1994 08:49:00 GMT')"
+RC_DATE=''
+assert_eq "retry: with no Date header the local clock is the reference" "20 | read Sun, 06 Nov 1994 08:49:37 GMT 20" \
+  "$(retry_case date-clock '429\n' 'Sun, 06 Nov 1994 08:49:37 GMT' 784111757)"
+RC_DATE='Sun, 06 Nov 1994 08:49:37 GMT'
+for pair in 0:0 007:7 59:59 60:60; do
+  assert_eq "retry: Retry-After ${pair%%:*} waits ${pair#*:} s" "${pair#*:} | read ${pair%%:*} ${pair#*:}" \
+    "$(retry_case "secs-${pair%%:*}" '429\n' "${pair%%:*}")"
+done
+for secs in 61 120 3600 99999999999999999999; do
+  assert_eq "retry: Retry-After $secs is recorded, not waited, and the page is asked once" "| unread $secs null 1" \
+    "$(retry_case "long-$secs" '429\n' "$secs") $(grep -c 'skills\.md' "$TEST_TMPDIR/served-rc-long-$secs.log")"
+done
+assert_eq "retry: a 503 with a longer Retry-After is not asked again either" "| unread 61 null" "$(retry_case s503-long '503\n' 61)"
+assert_eq "retry: a longer Retry-After after a wait ends the retries" "5 | unread 61 5" "$(
+  src="$(new_served served-rc-then-long)"
+  printf '429\n429\n' >"$src/skills.md.statuses"
+  printf '5\n61\n' >"$src/skills.md.retry-afters"
+  : >"$src.log.sleep"
+  shim_run "$src" "$TEST_TMPDIR/out-rc-then-long" skills
+  printf '%s| %s' "$(tr '\n' ' ' <"$src.log.sleep")" \
+    "$(page "$TEST_TMPDIR/out-rc-then-long/manifest.json" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
+)"
+RC_ARGS=(--max-retry-wait 10)
+assert_eq "retry limit: waits that fit the limit are made, the one that passes it is not" "6 | unread 6 6" \
+  "$(retry_case limit '429\n429\n' 6)"
+assert_eq "retry limit: a wait equal to the limit is made" "10 | read 10 10" "$(retry_case limit-at '429\n' 10)"
+RC_ARGS=(--max-retry-wait 0)
+assert_eq "retry limit: 0 allows no wait, the backoff included" "| unread null null" "$(retry_case limit-0 '429\n' '')"
+RC_ARGS=()
+for bad in x -1 1.5 ''; do
+  rc=0
+  bash "$SCRIPT" --out "$TEST_TMPDIR/out-rc-bad" --max-retry-wait "$bad" skills >/dev/null 2>&1 || rc=$?
+  assert_eq "retry limit: [$bad] is a usage error" 2 "$rc"
+done
+assert_eq "retry: a 503 that carries the header is retried" "5 | read 5 5" "$(retry_case s503 '503\n' 5)"
+assert_eq "retry: a 503 without the header is not" "| unread null null" "$(retry_case s503-bare '503\n' '')"
+assert_eq "retry: no other status is, header or not" "| unread null null" "$(retry_case s500 '500\n' 5)"
+assert_eq "retry: the last of several Retry-After lines wins" "9 | read 9 9" "$(retry_case last '429\n' '3\n9')"
+RC_HOP=44
+assert_eq "retry: a redirect hop's header does not count" "7 | read 7 7" "$(retry_case hop '429\n' 7)"
+RC_HOP=''
+
+waits_within_backoff() {
+  awk -v want="$1" 'BEGIN { RS = " " } NF { n++; step = 2 ^ (n - 1); if ($1 < step / 2 || $1 > step) bad = 1 }
+    END { print (!bad && n == want) ? "ok" : "bad" }' <<<"$2"
+}
+for raw in '' 1.5 -1 120s 'Sun, 06 Nov 1994 08:50:07 UTC'; do
+  got="$(retry_case "backoff-${raw//[^A-Za-z0-9]/_}" '429\n' "$raw")"
+  assert_eq "retry: Retry-After [$raw] backs off and keeps the raw value" "ok read ${raw:-null}" \
+    "$(waits_within_backoff 1 "${got%%|*}") $(sed 's/^[^|]*| //; s/ [0-9.]*$//' <<<"$got")"
+done
+got="$(retry_case spent '429\n429\n429\n429\n' '')"
+assert_eq "retry: without the header, four attempts and three growing waits, then the page is unread" \
+  "ok unread 4 http-429" "$(waits_within_backoff 3 "${got%%|*}") $(page "$TEST_TMPDIR/out-rc-spent/manifest.json" skills .state) $(
+    grep -c 'skills\.md' "$TEST_TMPDIR/served-rc-spent.log"
+  ) $(page "$TEST_TMPDIR/out-rc-spent/manifest.json" skills .reason)"
+assert_eq "retry: retry_wait_seconds is the sum of the waits" \
+  "$(awk 'BEGIN { RS = " " } NF { s += $1 * 1000 } END { printf "%d", s + 0.5 }' <<<"${got%%|*}")" \
+  "$(page "$TEST_TMPDIR/out-rc-spent/manifest.json" skills '.retry_wait_seconds * 1000 | round')"
+
+src="$(new_served served-rc-origin)"
+printf 429 >"$src/skills.md.status"
+printf 429 >"$src/settings-reference.md.status"
+printf 2 >"$src/skills.md.retry-after"
+printf 900 >"$src/settings-reference.md.retry-after"
+: >"$src.log.sleep"
+shim_run "$src" "$TEST_TMPDIR/out-rc-origin" skills settings-reference
+m="$TEST_TMPDIR/out-rc-origin/manifest.json"
+assert_eq "retry: once a page used every attempt, later pages on that origin are asked once and record the raw value" \
+  "2 2 2 | unread 2 6 | unread 900 null 1" "$(tr '\n' ' ' <"$src.log.sleep")| $(
+    page "$m" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"'
+  ) | $(
+    page "$m" settings-reference '"\(.state) \(.retry_after) \(.retry_wait_seconds)"'
+  ) $(grep -c settings-reference "$src.log")"
+
+src="$(new_served served-rc-run)"
+printf '429\n' >"$src/skills.md.statuses"
+printf '429\n' >"$src/settings-reference.md.statuses"
+printf 6 >"$src/skills.md.retry-after"
+printf 6 >"$src/settings-reference.md.retry-after"
+: >"$src.log.sleep"
+shim_run "$src" "$TEST_TMPDIR/out-rc-run" --max-retry-wait 10 skills settings-reference
+m="$TEST_TMPDIR/out-rc-run/manifest.json"
+assert_eq "retry limit: the limit covers the whole run, not each page" "6 | read 6 6 | unread 6 null" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(page "$m" skills '"\(.state) \(.retry_after) \(.retry_wait_seconds)"') | $(
+    page "$m" settings-reference '"\(.state) \(.retry_after) \(.retry_wait_seconds)"'
+  )"
+
+src="$(new_served served-rc-origin-long)"
+printf 429 >"$src/skills.md.status"
+printf 429 >"$src/settings-reference.md.status"
+printf 900 >"$src/skills.md.retry-after"
+: >"$src.log.sleep"
+shim_run "$src" "$TEST_TMPDIR/out-rc-origin-long" skills settings-reference
+assert_eq "retry: after a longer Retry-After, later pages on that origin are asked once" "| 1 1" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c 'skills\.md' "$src.log") $(grep -c settings-reference "$src.log")"
+
+src="$TEST_TMPDIR/served-rc-generic-long"
+mkdir -p "$src"
+printf '%s\n' '# Page' 'body' >"$src/page"
+printf '%s\n' '# Page' 'body' >"$src/page.md"
+printf '%s\n' '- [Page](https://docs.test/guide/page): p' >"$src/llms.txt"
+printf 429 >"$src/page.status"
+printf 404 >"$src/page.md.status"
+printf 900 >"$src/page.retry-after"
+: >"$src.log.sleep"
+env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
+  bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/out-rc-generic-long" https://docs.test/guide/page
+assert_eq "retry: the generic profile never asks a URL again that gave a longer Retry-After, and still tries its markdown copy" \
+  "| unread http-429 429 900 null | 1 1" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(gpage out-rc-generic-long '"\(.state) \(.reason) \(.status) \(.retry_after) \(.retry_wait_seconds)"') | $(
+    grep -c '/guide/page$' "$src.log"
+  ) $(grep -c '/guide/page\.md$' "$src.log")"
+
+generic_case() {
+  src="$TEST_TMPDIR/served-$1"
+  shift
+  : >"$src.log"
+  : >"$src.log.sleep"
+  env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
+    bash "$SCRIPT" --profile generic --out "$src.out" "$@"
+}
+generic_served() {
+  mkdir -p "$TEST_TMPDIR/served-$1"
+  printf '%s\n' '# Page' 'body' >"$TEST_TMPDIR/served-$1/page"
+}
+generic_served rcg-spent
+printf 429 >"$TEST_TMPDIR/served-rcg-spent/page.status"
+printf 20 >"$TEST_TMPDIR/served-rcg-spent/page.retry-after"
+generic_case rcg-spent https://docs.test/guide/page
+assert_eq "retry: a generic page that used every attempt is not asked a fifth time before its Retry-After" "20 20 20 | 4" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page$' "$src.log")"
+
+mkdir -p "$TEST_TMPDIR/served-rcg-index"
+printf '%s\n' '# Docs' >"$TEST_TMPDIR/served-rcg-index/llms.txt"
+printf 429 >"$TEST_TMPDIR/served-rcg-index/llms.txt.status"
+printf 900 >"$TEST_TMPDIR/served-rcg-index/llms.txt.retry-after"
+generic_case rcg-index https://docs.test/llms.txt
+assert_eq "retry: a held llms.txt is not asked again as the origin's index" 1 "$(grep -c '/llms\.txt$' "$src.log")"
+
+generic_served rcg-sibling
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-sibling/page.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-sibling/page.status"
+printf 900 >"$TEST_TMPDIR/served-rcg-sibling/page.retry-after"
+printf 429 >"$TEST_TMPDIR/served-rcg-sibling/page.md.status"
+printf 5 >"$TEST_TMPDIR/served-rcg-sibling/page.md.retry-after"
+generic_case rcg-sibling https://docs.test/guide/page
+assert_eq "retry: a longer Retry-After stays recorded when the markdown copy answers with a shorter one" 900 \
+  "$(jq -r '.pages[0].retry_after' "$src.out/manifest.json")"
+
+generic_served rcg-html
+html_page "$TEST_TMPDIR/served-rcg-html/page" 'Page' 'body'
+printf 'text/html' >"$TEST_TMPDIR/served-rcg-html/page.ctype"
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-html/page.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-html/page.md.status"
+printf 60 >"$TEST_TMPDIR/served-rcg-html/page.md.retry-after"
+generic_case rcg-html https://docs.test/guide/page
+assert_eq "retry: an HTML page in hand does not wait for its rate-limited markdown copy" "| 1" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page\.md$' "$src.log")"
+
+generic_served rcg-pinned
+printf '429\n429\n' >"$TEST_TMPDIR/served-rcg-pinned/page.statuses"
+printf 5 >"$TEST_TMPDIR/served-rcg-pinned/page.retry-after"
+FETCH_DOCS_ADDRESSES='docs.test=93.184.216.34' generic_case rcg-pinned --public-only https://docs.test/guide/page
+assert_eq "retry: with --public-only every repeated request is pinned to the checked address" "5 5 | 3 3" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(wc -l <"$src.log" | tr -d ' ') $(
+    grep -c -- '^-q .*--noproxy \* --connect-to ::93\.184\.216\.34: ' "$src.log"
+  )"
+
+generic_served rcg-index-first
+printf 404 >"$TEST_TMPDIR/served-rcg-index-first/page.status"
+printf '%s\n' '# Docs' >"$TEST_TMPDIR/served-rcg-index-first/llms.txt"
+printf 429 >"$TEST_TMPDIR/served-rcg-index-first/llms.txt.status"
+printf 61 >"$TEST_TMPDIR/served-rcg-index-first/llms.txt.retry-after"
+generic_case rcg-index-first https://docs.test/guide/page https://docs.test/llms.txt
+assert_eq "retry: an llms.txt that gave a longer Retry-After as the index is not asked again as a page" "| 1" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/llms\.txt$' "$src.log")"
+
+generic_served rcg-html-long
+html_page "$TEST_TMPDIR/served-rcg-html-long/page" 'Page' 'body'
+printf 'text/html' >"$TEST_TMPDIR/served-rcg-html-long/page.ctype"
+printf '%s\n' '- [Page](https://docs.test/guide/page/index.md): p' >"$TEST_TMPDIR/served-rcg-html-long/llms.txt"
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-html-long/index.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-html-long/index.md.status"
+printf 61 >"$TEST_TMPDIR/served-rcg-html-long/index.md.retry-after"
+generic_case rcg-html-long https://docs.test/guide/page https://docs.test/guide/page/index.md
+assert_eq "retry: a markdown copy that gave a longer Retry-After is not asked again as a page" "| 1" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(grep -c '/guide/page/index\.md$' "$src.log")"
+
+for raw in '' 0; do
+  generic_served "rcg-giveup-${raw:-none}"
+  printf 429 >"$TEST_TMPDIR/served-rcg-giveup-${raw:-none}/page.status"
+  [[ -z "$raw" ]] || printf '%s' "$raw" >"$TEST_TMPDIR/served-rcg-giveup-${raw:-none}/page.retry-after"
+  generic_case "rcg-giveup-${raw:-none}" https://docs.test/guide/page
+  assert_eq "retry: a generic page given up on with Retry-After [$raw] is not asked a fifth time" "3 4" \
+    "$(wc -l <"$src.log.sleep" | tr -d ' ') $(grep -c '/guide/page$' "$src.log")"
+done
+
+for url in 'https://docs.test/llms.txt#top' 'https://Docs.test/llms.txt' 'HTTPS://docs.test:443/llms.txt'; do
+  generic_case rcg-index "$url"
+  assert_eq "retry: $url is held as the origin's llms.txt" 1 "$(grep -cE '/llms\.txt(#top)?$' "$src.log")"
+done
+
+generic_served rcg-longer-copy
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-longer-copy/page.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-longer-copy/page.status"
+printf 20 >"$TEST_TMPDIR/served-rcg-longer-copy/page.retry-after"
+printf 429 >"$TEST_TMPDIR/served-rcg-longer-copy/page.md.status"
+printf 900 >"$TEST_TMPDIR/served-rcg-longer-copy/page.md.retry-after"
+generic_case rcg-longer-copy https://docs.test/guide/page
+assert_eq "retry: a longer Retry-After on the markdown copy replaces the shorter one of the page" 900 \
+  "$(jq -r '.pages[0].retry_after' "$src.out/manifest.json")"
+
+generic_case rcg-index-first https://docs.test/guide/page https://docs.test/llms.txt
+assert_eq "retry: a page that is held from an earlier request records the header it gave" "unread http-429 61" \
+  "$(jq -r '.pages[1] | "\(.state) \(.reason) \(.retry_after)"' "$src.out/manifest.json")"
+
+printf 9999999999 >"$TEST_TMPDIR/served-rcg-longer-copy/page.retry-after"
+generic_case rcg-longer-copy https://docs.test/guide/page
+assert_eq "retry: a ten-digit Retry-After counts as longer than one of 900 s" 9999999999 \
+  "$(jq -r '.pages[0].retry_after' "$src.out/manifest.json")"
+
+generic_served rcg-held-copy
+printf 429 >"$TEST_TMPDIR/served-rcg-held-copy/page.status"
+printf 5 >"$TEST_TMPDIR/served-rcg-held-copy/page.retry-after"
+printf '%s\n' '# Page' >"$TEST_TMPDIR/served-rcg-held-copy/index.md"
+printf 429 >"$TEST_TMPDIR/served-rcg-held-copy/index.md.status"
+printf 900 >"$TEST_TMPDIR/served-rcg-held-copy/index.md.retry-after"
+printf '%s\n' '- [Page](https://docs.test/guide/page/index.md): p' >"$TEST_TMPDIR/served-rcg-held-copy/llms.txt"
+generic_case rcg-held-copy https://docs.test/guide/page/index.md https://docs.test/guide/page
+assert_eq "retry: a copy held from an earlier page keeps its longer Retry-After on this page's record" 900 \
+  "$(jq -r '.pages[1].retry_after' "$src.out/manifest.json")"
+
+src="$TEST_TMPDIR/served-rc-generic"
+mkdir -p "$src"
+printf '%s\n' '# Page' 'body' >"$src/page"
+printf '429\n' >"$src/page.statuses"
+printf 12 >"$src/page.retry-after"
+: >"$src.log.sleep"
+env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$src.log" CURL_SHIM_SRC="$src" FETCH_DOCS_CLAUDE_BIN="$CLAUDE_STUB" \
+  bash "$SCRIPT" --profile generic --out "$TEST_TMPDIR/out-rc-generic" https://docs.test/guide/page
+assert_eq "retry: the generic profile waits and records the same fields" "12 | read 12 12" \
+  "$(tr '\n' ' ' <"$src.log.sleep")| $(gpage out-rc-generic '"\(.state) \(.retry_after) \(.retry_wait_seconds)"')"
 
 procedure="$SCRIPT_DIR/docs-lookup-procedure.md"
 # shellcheck disable=SC2016 # the patterns are literal procedure text
