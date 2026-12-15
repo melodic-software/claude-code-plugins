@@ -174,7 +174,8 @@ step's job: [context/security.md](context/security.md) "Deep-scan escalation" ro
 ## Step 2: Execute the review
 
 In `self` and `code` modes, start the matching Native step above first, then follow the selected
-context file; in `security` mode, dispatch the agent first, then run the Native step. Two hard rules:
+context file; in `security` mode, dispatch the `security-reviewer` agent as the selected context
+file says, then run the Native step. Two hard rules:
 
 - **Self mode never runs the checklist on the producing thread.** Dispatch a fresh-context read-only subagent; the thread that wrote the code rubber-stamps its own recap.
 - **Delegated modes synthesize, never substitute.** After the delegated reviewer returns, verify each finding against the actual diff (a subagent's report is synthesis, not evidence) before presenting.
