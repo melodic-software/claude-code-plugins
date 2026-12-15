@@ -1,5 +1,50 @@
 # Changelog: evals
 
+## [0.35.0] - 2026-12-15
+
+### Added
+
+- Long-task measurement set under `long-tasks/`: four long agentic tasks with scripted pass checks, `run_arm.py` to run one arm or two interleaved through `claude -p`, and `compare.py` to compare two arms with a stated noise margin. Each run records input, output and thinking tokens, `/usage` figures, wall time, pass or fail, lead-agent waits on subagents, and the instruction files, plugins and skills that loaded. `/evals:plugin-eval long-tasks` runs it.
+
+## [0.34.4] - 2026-12-15
+
+### Fixed
+
+- `run-validity.py`'s skill-fired check no longer reads a required call to a skill the plugin does not have, such as `claude-api`, as the plugin's own skill firing. Missing such a call no longer makes a run INVALID when the skill its prompt slash-invokes loaded. Passing one no longer counts as proof that the plugin's skill fired: without a loaded slash-invoked skill, the prompt must have no slash command of the plugin and the trace must hold a call to one of the plugin's skills that returned without an error. A grader whose pattern could match a call to the plugin's own skill is judged as before, and so is every grader of a case that also forbids such a call.
+
+## [0.34.3] - 2026-12-15
+
+### Fixed
+
+- **`plugin-eval` `select`: a sibling case's unread graders are listed**: a skill or agent change in a plugin now lists the unread graders of cases in other plugins that load it as a sibling, as it already did for the plugin's own cases.
+
+## [0.34.2] - 2026-12-15
+
+### Fixed
+
+- **`plugin-eval` `select`: a change to a plugin reaches the cases that load it as a sibling**: a case whose `plugins` entry loads a sibling plugin now resolves a bare skill name against that sibling as well as its own plugin, and a `description` or `when_to_use` edit in the sibling treats the case like the sibling's own triggering and no-fire cases. An edit to `songwriting`'s `suno` skill now selects every case in another plugin that loads `songwriting` and names that skill, including by a bare tag.
+- **`validate`: an absolute `plugins` entry inside the plugin fails**: it named the plugin only in the local checkout and passed, but cannot resolve in CI's copy of the plugin. It now fails like other entries that cannot load.
+
+## [0.34.1] - 2026-12-15
+
+### Fixed
+
+- `run-validity.py`: a required Skill call whose input match names another skill of the same plugin, and not the skill the prompt opens by slash-invoking, no longer counts as the slash-invoked skill not firing, in a run whose init line lists the invoked skill and whose trace shows no failed pre-computed command. Calls are probed by full name, short name and slash form, with no args, empty args and the slash command's own args. A run left with only such graders counts as fired only when its row holds a result for each, and a result for such a grader that is not true or false makes the run unfired. The grader stays in the score, and every other missed Skill call is still a miss.
+
+## [0.34.0] - 2026-12-14
+
+### Added
+
+- **`validate`: a case may load a sibling plugin**: when the plugin under evaluation is the suite's parent directory, `validate-cases.py` passes a relative `plugins` entry that climbs from the case to the plugin's parent and no further, and names a directory there with a plain name (letters, digits, `_`, `-`) that reaches `.claude-plugin/plugin.json` through no symlink. It still fails any other entry outside the plugin, including an absolute or symlinked one. Such a suite runs from the plugins' parent: `claude plugin eval <parent> --eval-dir <plugin>/<eval dir> --ablation none`.
+
+## [0.33.3] - 2026-12-14
+
+### Fixed
+
+- `run-validity.py` ends an INVALID verdict with `case-scoped: <case> ...` when a permission denial is its only failure, every trace was read, and each denied case has a unique plain name. CI's compare verdict then voids only those cases and judges the rest, and a suite summary's `Validity:` line names the cases left without a score, so one stray denial no longer voids a whole compare or suite run (`reading-results.md`, Case-scoped denials).
+
+- `/evals:methodology` now receives the `split_policy` value you set. Before, `reporting-only` had no effect.
+
 ## [0.33.2] - 2026-12-14
 
 ### Fixed

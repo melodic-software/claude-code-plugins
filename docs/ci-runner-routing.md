@@ -72,8 +72,8 @@ contexts of their own. Fork pull requests receive no secrets and
 no automated review, by design.
 
 On a ready pull request and in the merge group, `ci-status` also requires a passing
-Factory PR Pipeline verdict (`PR Pipeline / Publish Pipeline Verdict` from
-`.github/workflows/factory-pr-pipeline.yml`) on the head, in its `Require factory pipeline
+Review Pull Request verdict (`Review Pull Request / Publish Pipeline Verdict` from
+`.github/workflows/on-pull-request-review.yml`) on the head, in its `Require review pull request
 verdict on this head` step, through `scripts/ci-require-factory-verdict.sh`, which it runs from main's tip. The
 script fails closed for a fork head and accepts no verdict from another head.
 The only exemption is a Dependabot pull request that the Dependabot policy

@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/post-merge-test-mutation-leg.yml .github/workflows/maintenance-tidy-code-upkeep.yml .github/workflows/maintenance-scan-architecture-find-leg.yml .github/workflows/maintenance-measure-skill-edit.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/measure-skill-edit.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,7 +23,7 @@ const CAPTURED_EVAL_TRACE = fileURLToPath(
   new URL("plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl", REPO_ROOT),
 );
 
-test("extracts turns, models, stop-reason, credential name, and factory-otel artifact slug from captured Claude execution fixtures", () => {
+test("extracts turns, models, usage, cost, duration, stop-reason, credential, and automation-otel artifact slug from captured Claude execution fixtures", () => {
   const work = mkdtempSync(join(tmpdir(), "report-lane-otel-"));
   try {
     const combinedResult = structuredClone(CAPTURED_CLAUDE_RESULT);
@@ -41,7 +41,7 @@ test("extracts turns, models, stop-reason, credential name, and factory-otel art
         PATH: process.env.PATH,
         GITHUB_OUTPUT: outFile,
         EXECUTION_FILE: execFile,
-        LANE: "post-merge-test-mutation",
+        LANE: "on-mutation-tests",
         LEG_ID: "generate-subscription",
         JOB_ID: "leg",
         RUN_ATTEMPT: "2",
@@ -62,7 +62,7 @@ test("extracts turns, models, stop-reason, credential name, and factory-otel art
         }),
     );
     assert.deepEqual(kv, {
-      "lane-id": "post-merge-test-mutation",
+      "lane-id": "on-mutation-tests",
       "leg-id": "generate-subscription",
       "task-result": "success",
       "failure-class": "",
@@ -71,13 +71,19 @@ test("extracts turns, models, stop-reason, credential name, and factory-otel art
       credential: "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
       turns: "1",
       models: "claude-haiku-5-5,claude-opus-5-5",
-      "artifact-name": "factory-otel-post-merge-test-mutation-generate-subscription-2",
-      "file-stem": "post-merge-test-mutation-generate-subscription-2",
+      "duration-ms": "1855",
+      "input-tokens": "2",
+      "output-tokens": "4",
+      "cache-read-tokens": "0",
+      "cache-creation-tokens": "98015",
+      "cost-usd": "0.019605200000000003",
+      "artifact-name": "automation-otel-on-mutation-tests-generate-subscription-2",
+      "file-stem": "on-mutation-tests-generate-subscription-2",
     });
 
     const jsonlMeta = extractTelemetryMeta({
       EXECUTION_FILE: CAPTURED_EVAL_TRACE,
-      LANE: "maintenance-scan-architecture",
+      LANE: "on-scan-architecture",
       JOB_ID: "find-candidates",
       RUN_ATTEMPT: "1",
       OUTCOME: "success",
@@ -85,54 +91,87 @@ test("extracts turns, models, stop-reason, credential name, and factory-otel art
     });
     assert.equal(jsonlMeta.turns, "3");
     assert.equal(jsonlMeta.models, "claude-opus-5-5");
-    assert.equal(jsonlMeta["artifact-name"], "factory-otel-maintenance-scan-architecture-find-candidates-1");
+    assert.equal(jsonlMeta["artifact-name"], "automation-otel-on-scan-architecture-find-candidates-1");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 });
 
-test("drops secret-like credential values, falls back to record JSON, and maps failure/stop-reason", () => {
-  const meta = extractTelemetryMeta({
-    LANE: "upstream-apply-changelog scrub probe",
-    LANE_ID: "upstream-apply-changelog-scrub-probe",
-    JOB_ID: "verify-env-scrub-fallback",
-    RUN_ATTEMPT: "1",
-    OUTCOME: "failure",
-    KNOWN_FAILURE_CLASS: "max-turns",
-    CREDENTIAL: ["sk", "ant", "not", "a", "name"].join("-"),
-    RECORD_JSON: JSON.stringify({
-      turns: 6,
-      models: ["claude-sonnet-5-5"],
-      credential: { secret: "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN" },
-    }),
-  });
-  assert.equal(meta["lane-id"], "upstream-apply-changelog-scrub-probe");
-  assert.equal(meta["leg-id"], "verify-env-scrub-fallback");
-  assert.equal(meta["task-result"], "failure");
-  assert.equal(meta["failure-class"], "max-turns");
-  assert.equal(meta.credential, "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN");
-  assert.equal(meta.turns, "6");
-  assert.equal(meta.models, "claude-sonnet-5-5");
-  assert.equal(meta["artifact-name"], "factory-otel-upstream-apply-changelog-scrub-probe-verify-env-scrub-fallback-1");
+test("drops secret-like credential values, prefers log-file usage, classifies failure classes, and falls back to record JSON", () => {
+  const work = mkdtempSync(join(tmpdir(), "report-lane-otel-fail-"));
+  try {
+    const meta = extractTelemetryMeta({
+      LANE: "upstream-apply-changelog scrub probe",
+      LANE_ID: "upstream-apply-changelog-scrub-probe",
+      JOB_ID: "verify-env-scrub-fallback",
+      RUN_ATTEMPT: "1",
+      OUTCOME: "failure",
+      KNOWN_FAILURE_CLASS: "max-turns",
+      CREDENTIAL: ["sk", "ant", "not", "a", "name"].join("-"),
+      RECORD_JSON: JSON.stringify({
+        turns: 6,
+        durationMs: 4200,
+        costUsd: 0.42,
+        usage: { input: 10, output: 20, cacheRead: 30, cacheCreation: 40 },
+        models: ["claude-sonnet-5-5"],
+        credential: { secret: "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN" },
+      }),
+    });
+    assert.equal(meta["lane-id"], "upstream-apply-changelog-scrub-probe");
+    assert.equal(meta["leg-id"], "verify-env-scrub-fallback");
+    assert.equal(meta["task-result"], "failure");
+    assert.equal(meta["failure-class"], "max-turns");
+    assert.equal(meta.credential, "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN");
+    assert.equal(meta.turns, "6");
+    assert.equal(meta["duration-ms"], "4200");
+    assert.equal(meta["input-tokens"], "10");
+    assert.equal(meta["output-tokens"], "20");
+    assert.equal(meta["cache-read-tokens"], "30");
+    assert.equal(meta["cache-creation-tokens"], "40");
+    assert.equal(meta["cost-usd"], "0.42");
+    assert.equal(meta.models, "claude-sonnet-5-5");
+    assert.equal(meta["artifact-name"], "automation-otel-upstream-apply-changelog-scrub-probe-verify-env-scrub-fallback-1");
+
+    const execFile = join(work, "rate-limit.json");
+    writeFileSync(execFile, JSON.stringify([{ type: "result", subtype: "error_during_execution", is_error: true, api_error_status: 429, num_turns: 2 }]));
+    const logFile = join(work, "leg.jsonl");
+    writeFileSync(logFile, `${JSON.stringify({ usage: { input_tokens: 99, output_tokens: 11, cache_read_input_tokens: 7, cache_creation_input_tokens: 5 } })}\n`);
+    const rateLimited = extractTelemetryMeta({
+      EXECUTION_FILE: execFile,
+      LOG_FILE: logFile,
+      LANE: "on-scan-architecture",
+      OUTCOME: "failure",
+    });
+    assert.equal(rateLimited["failure-class"], "rate-limit");
+    assert.equal(rateLimited["input-tokens"], "99");
+    assert.equal(rateLimited["output-tokens"], "11");
+    assert.equal(rateLimited["cache-read-tokens"], "7");
+    assert.equal(rateLimited["cache-creation-tokens"], "5");
+
+    const missing = extractTelemetryMeta({ EXECUTION_FILE: join(work, "absent.json"), LANE: "on-scan-architecture", OUTCOME: "failure" });
+    assert.equal(missing["failure-class"], "no-execution");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
-test("composite action runs publish-stage-telemetry under always() && !cancelled() with 7-day retention", () => {
-  assert.match(ACTION, /uses: melodic-software\/ci-workflows\/\.github\/actions\/report-lane-outcome@main\n/);
+test("composite action publishes directly through publish-stage-telemetry with core-engine automation and 7-day retention", () => {
+  assert.doesNotMatch(ACTION, /report-lane-[o]utcome/);
+  assert.doesNotMatch(ACTION, /factory-[o]tel/);
   assert.match(ACTION, /uses: melodic-software\/ci-workflows\/\.github\/actions\/publish-stage-telemetry@main\n/);
   assert.match(ACTION, /if: always\(\) && !cancelled\(\) && steps\.meta\.outputs\.artifact-name != ''\n/);
+  assert.match(ACTION, /core-engine: automation\n/);
+  assert.match(ACTION, /capability: \$\{\{ steps\.meta\.outputs\.lane-id \}\}\n/);
   assert.match(ACTION, /retention-days: "7"/);
-  assert.match(ACTION, /cache-creation-tokens: "\$\{\{ steps\.report\.outputs\.cache-creation-tokens \}\}"/);
-  assert.match(ACTION, /stop-reason: "\$\{\{ steps\.meta\.outputs\.stop-reason \}\}"/);
-  assert.match(ACTION, /fallback-reason: "\$\{\{ steps\.meta\.outputs\.fallback-reason \}\}"/);
+  assert.match(ACTION, /cache-creation-tokens: \$\{\{ steps\.meta\.outputs\.cache-creation-tokens \}\}/);
+  assert.match(ACTION, /stop-reason: \$\{\{ steps\.meta\.outputs\.stop-reason \}\}/);
+  assert.match(ACTION, /fallback-reason: \$\{\{ steps\.meta\.outputs\.fallback-reason \}\}/);
 });
 
-test("all five Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
+test("both surviving Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
   const expected = [
     ["upstream-apply-changelog.yml", 6],
-    ["post-merge-test-mutation-leg.yml", 1],
-    ["maintenance-tidy-code-upkeep.yml", 3],
-    ["maintenance-scan-architecture-find-leg.yml", 1],
-    ["maintenance-measure-skill-edit.yml", 1],
+    ["measure-skill-edit.yml", 1],
   ];
   for (const [file, count] of expected) {
     const text = readFileSync(new URL(file, WORKFLOWS_DIR), "utf8");

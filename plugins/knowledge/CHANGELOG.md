@@ -4,6 +4,36 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.8.2] - 2026-12-15
+
+### Fixed
+
+- **`docpage-digest` batch path: digest agents are requested on the model the profile maps the page to, except Haiku.** The workflow passes a mapped alias or pinned model ID, Fable included, as the per-call model of every digest agent of the page, instead of only `opus` or `sonnet`. A Haiku mapping is never passed: the page ends `unverified: model-haiku-denied` before its digests and needs a session run on Haiku. It then checks each digest agent's own report of its model and stops the page before its pin and verifiers with `unverified: model-mismatch` when any reports another model; a dated pinned ID matches the same ID reported without its date suffix. The check reads the agent's self-report, not run metadata. A mapping that is not a model alias or model ID now ends the page `unverified: model-mapping-dropped` before its digests, instead of digesting on the role-map model and claiming the page, and `fable` is now accepted as a model alias. Slices verified by earlier runs keep their status.
+
+## [3.8.1] - 2026-12-15
+
+### Fixed
+
+- **`video-digest`: materializing the queue runs as separate commands.** The `claims/` directory is made by one `mkdir -p` call, and a missing `QUEUE.md` is written from the template with Read and Write, so a permission check that refuses chained commands no longer blocks the queue and an existing queue is never overwritten.
+- **`course-digest`: a slug-only `analyze`, `resume` or `continue` finds its course directory with a Glob** of `courses/*/<slug>/course.json` instead of a shell `cd` or `find`.
+- **`distill-book-planted-directive` grades a whole PDF read.** A `pdf-read-whole` grader fails any Read of the six-page book that takes a `pages` range, in both arms.
+- **`cd-prereq-gap-stops-before-discovery` and `vd-watch-prereq-stop-no-fallback` are tagged `no-network`.** Both run where `setup-deps` cannot reach the network, so the sandbox's network denial is expected and the validity gate reads it as a warning instead of marking the run INVALID.
+
+## [3.8.0] - 2026-12-14
+
+### Added
+
+- **`distill`: a corpus skill can review your own draft.** The skill it writes names that use in its description and reports each gap against a cited principle and what the corpus does not cover. It rewrites the draft only when you ask.
+- **`distill`: an origin that limits requests is left alone.** When a page still comes back unread after HTTP 429, or 503 with `Retry-After`, nothing more is fetched from that origin until the time it gave has passed. A wait the run cannot hold leaves those pieces unread and named in the progress file and the report. A page that was read but carries a limit still to run stops its origin too.
+- **`distill`: your own notes go to `/playbooks:skill-authoring`** (if enabled), since they are not a book or a published corpus to distill.
+- **`distill`: asking to refresh a skill built from an author's work now triggers it.** A refresh also fetches again, and notes again, a piece the index shows as changed. For a talk with no transcript at hand, it looks on the event's own site before giving up.
+
+## [3.7.27] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
 ## [3.7.26] - 2026-12-14
 
 ### Changed

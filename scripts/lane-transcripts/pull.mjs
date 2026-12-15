@@ -57,17 +57,8 @@ export const GH_CALL_BUDGET = 1000;
 const LEGS = ["", "-subscription", "-fallback"];
 const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffix) => `${job}${leg}${suffix}`));
 export const TRANSCRIPT_JOB_IDS = {
-  "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
-  "maintenance-scan-architecture-find-leg.yml": legs("find-candidates"),
-  "maintenance-tidy-code-upkeep.yml": legs("sweep-areas"),
-  "post-merge-test-mutation-leg.yml": [...legs("generate"), ...legs("triage")],
+  "measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
-  "ci-workflows/factory-dossier.yml": ["dossier-explore-explore", "dossier-research-research"],
-  "ci-workflows/factory-intake.yml": ["api-key", "subscription", "fallback"].map((leg) => `intake-triage-${leg}`),
-  "ci-workflows/factory-pr-pipeline.yml": ["code-review", "security-review", "spec-verify"].flatMap((stage) => ["api-key", "subscription", "fallback"].map((leg) => `${stage}-s01-${leg}`)),
-  "ci-workflows/factory-pr-pipeline-unblock.yml": ["api-key", "subscription", "fallback"].map((leg) => `unblock-fix-${leg}`),
-  "ci-workflows/factory-sweep.yml": ["sweep-simplify-sweep-simplify"],
-  "ci-workflows/factory-work.yml": ["api-key", "subscription", "fallback"].map((leg) => `work-resolve-${leg}`),
 };
 export const ATTEMPTS = 3;
 export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).flatMap((ids) => ids.flatMap((id) => Array.from({ length: ATTEMPTS }, (_, i) => `lane-transcript-${id}-${i + 1}`))))];
@@ -76,17 +67,7 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * A reusable has no runs of its own: its uploads ride on its callers' runs, and a caller that is itself a reusable rides on its own callers' runs.
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
-export const TRANSCRIPT_CALLERS = {
-  "maintenance-scan-architecture-find-leg.yml": ["maintenance-scan-architecture-find.yml"],
-  "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
-  "post-merge-test-mutation-leg.yml": ["post-merge-test-mutation.yml"],
-  "ci-workflows/factory-dossier.yml": ["factory-dossier.yml"],
-  "ci-workflows/factory-intake.yml": ["factory-intake.yml"],
-  "ci-workflows/factory-pr-pipeline.yml": ["factory-pr-pipeline.yml"],
-  "ci-workflows/factory-pr-pipeline-unblock.yml": ["factory-pr-pipeline-unblock.yml"],
-  "ci-workflows/factory-sweep.yml": ["factory-sweep.yml"],
-  "ci-workflows/factory-work.yml": ["factory-work.yml"],
-};
+export const TRANSCRIPT_CALLERS = {};
 const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
 /** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
 export const RUN_WORKFLOWS = [...new Set(Object.keys(TRANSCRIPT_JOB_IDS).flatMap(runWorkflowsOf))];
@@ -102,23 +83,25 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
 }
 
 /**
- * The workflows whose runs write lane-outcome records: each runs
- * report-lane-outcome or run-claude-cli, a ci-workflows lane reusable, or a
+ * The workflows whose runs write lane-outcome or telemetry records: each runs
+ * publish-stage-telemetry or run-claude-cli, a ci-workflows lane reusable, or a
  * local reusable that does. pull-outcomes.test.mjs reads the workflows and fails when
  * this list and theirs differ. A reusable has no runs of its own, so only its
  * callers are here.
  */
 export const LANE_WORKFLOWS = [
-  "factory-dossier.yml",
-  "factory-intake.yml",
-  "factory-pr-pipeline.yml",
-  "factory-pr-pipeline-unblock.yml",
-  "factory-sweep.yml",
-  "factory-work.yml",
-  "maintenance-measure-skill-edit.yml",
-  "maintenance-scan-architecture.yml",
-  "maintenance-tidy-code-upkeep.yml",
-  "post-merge-test-mutation.yml",
+  "measure-skill-edit.yml",
+  "on-command-label.yml",
+  "on-issue-triage.yml",
+  "on-mutation-tests.yml",
+  "on-pull-request-review.yml",
+  "on-pull-request-unblock.yml",
+  "on-scan-architecture.yml",
+  "on-simplify-code.yml",
+  "on-tidy-code.yml",
+  "on-triage-explore.yml",
+  "on-triage-research.yml",
+  "on-work-implement.yml",
   "pr-run-plugin-evals.yml",
   "upstream-apply-changelog.yml",
 ];
@@ -135,8 +118,8 @@ const OUTCOME_FIRST_DAYS = 30;
 const LISTED_RUNS_CAP = 1000;
 const MIN_WINDOW = 1000;
 /**
- * The shape of the top-level step names that run report-lane-outcome, the only
- * writer of lane-outcome annotations, here and in ci-workflows' lane reusables.
+ * The shape of the top-level step names that run publish-stage-telemetry (and earlier
+ * lane-outcome steps), here and in ci-workflows' lane reusables.
  * A job that ran no such step holds no record, so its annotations are not read.
  * This repository calls those reusables at @main, so a step renamed there, or a
  * backlog run from before a rename, must still match: hence a shape, not a list
@@ -522,7 +505,7 @@ function allPages(deps, kind, url, key) {
 
 /**
  * One run's lane-outcome records, read from each job's check-run annotations
- * (report-lane-outcome writes one per credential attempt), one job at a time,
+ * (written per credential attempt), one job at a time,
  * reading only a job that ran a LANE_STEP step. Each row names how many records
  * its job holds, so heldOutcomes can drop a job an interrupted pull left half
  * written. A record whose own run id, attempt or trace id names another run

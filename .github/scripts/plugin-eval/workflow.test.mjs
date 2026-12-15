@@ -264,14 +264,12 @@ test("a compare run records that compare mode refuses the pull request, after it
     assert.equal(evaluate(jobIf(name), ctx("compare-key-stopped")), false, name);
   }
   const CANNOT_START_JOB = "Compare Cannot Start";
-  const CANNOT_START_CAUSES = ["compare-refused", "compare-tool-not-granted", "compare-key-stopped"];
-  const recorded = [...CANNOT_START_CAUSES, "compare-selection-not-granted"];
-  assert.ok(!CANNOT_START_CAUSES.includes("compare-selection-not-granted"), "a selection-only refusal is recorded but never releases the hold");
+  const CANNOT_START_CAUSES = ["compare-refused", "compare-tool-not-granted", "compare-selection-not-granted", "compare-key-stopped"];
   assert.match(job("compare-cannot-start"), new RegExp(`^ {2}compare-cannot-start:\\n {4}name: "${CANNOT_START_JOB}: \\$\\{\\{ needs\\.compare-prepare\\.outputs\\.cannot-start \\}\\}"\\n {4}needs: compare-prepare\\n`));
   assert.match(job("compare-cannot-start"), /\n {4}permissions: \{\}\n/);
-  for (const cause of [...recorded, "evals-disabled", "", "other"]) {
+  for (const cause of [...CANNOT_START_CAUSES, "evals-disabled", "", "other"]) {
     const ctx = { "needs.compare-prepare.result": "success", "needs.compare-prepare.outputs.cannot-start": cause };
-    assert.equal(evaluate(jobIf("compare-cannot-start"), ctx), recorded.includes(cause), JSON.stringify(cause));
+    assert.equal(evaluate(jobIf("compare-cannot-start"), ctx), CANNOT_START_CAUSES.includes(cause), JSON.stringify(cause));
   }
   assert.equal(evaluate(jobIf("compare-cannot-start"), { "needs.compare-prepare.result": "failure", "needs.compare-prepare.outputs.cannot-start": "compare-refused" }), false);
 });
@@ -286,7 +284,7 @@ test("a compare run whose arms may not use the subscription token records a stop
   }
   assert.ok(names.indexOf(key.name) < names.indexOf(stopped.name));
   assert.match(key.text, /uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@main\n/);
-  const armStartStep = workflowText(readFileSync(new URL("../../workflows/maintenance-measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history");
+  const armStartStep = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history");
   const armStart = armStartStep.inputs;
   const setting = (s, name) => new RegExp(`\\n {8}${name}: (.*)\\n`).exec(s.text)?.[1];
   for (const name of ["continue-on-error", "timeout-minutes"]) {
@@ -519,7 +517,7 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
 });
 
 test("both legs of a compare pass upload each run's final reply under the manifest, and a hill-climb pass uploads none", () => {
-  const pass = workflowText(readFileSync(new URL("../../workflows/maintenance-measure-skill-edit-pass.yml", import.meta.url), "utf8"));
+  const pass = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8"));
   const leg = workflowText(legText);
   const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
   const capturedTrace = join(repoRoot, "plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl");
@@ -726,7 +724,7 @@ test("suite mode defaults ablation to none, wires ablation to both legs, and kee
   assert.doesNotMatch(legText, /EVAL_JUDGE_MODEL:\s*.*haiku/i);
 });
 
-test("eval leg emits, scans, and uploads factory-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {
+test("eval leg emits, scans, and uploads automation-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {
   const emit = step("Emit eval telemetry");
   const scan = step("Scan eval telemetry for credentials");
   const upload = step("Upload eval telemetry");
@@ -734,18 +732,18 @@ test("eval leg emits, scans, and uploads factory-otel-evals telemetry under alwa
   assert.match(emit, /LANE: \$\{\{ inputs\.lane \}\}\n/);
   assert.match(emit, /HANDOFF: \$\{\{ steps\.judge\.outputs\.handoff \}\}\n/);
   assert.match(emit, /HANDOFF_REASON: \$\{\{ steps\.judge\.outputs\.handoff-reason \}\}\n/);
-  assert.match(emit, /OUT_FILE: \$\{\{ runner\.temp \}\}\/factory-otel-evals\/telemetry\.jsonl\n/);
+  assert.match(emit, /OUT_FILE: \$\{\{ runner\.temp \}\}\/automation-otel-evals\/telemetry\.jsonl\n/);
   assert.match(emit, /\n {8}run: node \.base\/\.github\/scripts\/plugin-eval\/emit-eval-otel\.mjs$/m);
   assert.match(scan, /if: always\(\) && !cancelled\(\) && steps\.eval-otel\.outcome == 'success'\n/);
   assert.match(scan, /uses: melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main\n/);
-  assert.match(scan, /path: \$\{\{ runner\.temp \}\}\/factory-otel-evals\/$/m);
+  assert.match(scan, /path: \$\{\{ runner\.temp \}\}\/automation-otel-evals\/$/m);
   assert.match(upload, /if: \(always\(\) && !cancelled\(\) && steps\.eval-otel\.outcome == 'success'\) && steps\.eval-otel-scan\.outputs\.clean == 'true'\n/);
-  assert.match(upload, /name: factory-otel-evals-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ inputs\.pass \|\| inputs\.mode \}\}-\$\{\{ inputs\.leg \}\}\n/);
+  assert.match(upload, /name: automation-otel-evals-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ inputs\.pass \|\| inputs\.mode \}\}-\$\{\{ inputs\.leg \}\}\n/);
   assert.match(upload, /retention-days: 7\n/);
   assert.match(upload, /if-no-files-found: ignore$/m);
   assert.ok(legText.indexOf("- name: Emit eval telemetry") < legText.indexOf("- name: Scan eval telemetry for credentials"));
   assert.ok(legText.indexOf("- name: Scan eval telemetry for credentials") < legText.indexOf("- name: Upload eval telemetry"));
   const retention = JSON.parse(readFileSync(new URL("../../artifact-retention.json", import.meta.url), "utf8"));
-  assert.equal(retention.families["factory-otel-evals-*"]?.["retention-days"], 7);
-  assert.equal(retention.families["factory-otel-evals-*"]?.scan, "upload");
+  assert.equal(retention.families["automation-otel-evals-*"]?.["retention-days"], 7);
+  assert.equal(retention.families["automation-otel-evals-*"]?.scan, "upload");
 });

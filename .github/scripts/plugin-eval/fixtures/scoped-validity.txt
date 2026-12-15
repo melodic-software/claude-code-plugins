@@ -1,0 +1,2 @@
+bash ran: n/a
+verdict: INVALID (1 permission denial in the traces: with-arm Grep `/tmp/claude-eval-x`) case-scoped: measurable-criterion

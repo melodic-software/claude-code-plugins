@@ -24,7 +24,7 @@ const RECORD_NAME = /^pr-unblock-dispatched(-[1-9][0-9]{0,14})+$/;
 const RECORD_PREFIX = "pr-unblock-dispatched-";
 const RUN_RECORD_NAME = /^pr-feedback-dispatched-([1-9][0-9]{0,14})-([1-9][0-9]{0,14})$/;
 const TARGET_EVENT = "pull_request_target";
-const TARGET_DISPATCHED = ".github/workflows/pr-refine.yml";
+const TARGET_DISPATCHED = ".github/workflows/on-pull-request-unblock.yml";
 const TARGET_RECORD_NAME = /^pr-unblock-target-dispatched-([0-9a-f]{40})-([1-9][0-9]{0,14})$/;
 const RECORD_WAIT_MS = 5000;
 const RECORD_MAX_PAGES = 10;
@@ -611,7 +611,7 @@ function parseAppLabels(appLabel) {
 
 /**
  * Resolve `Work status` field-id and option-id from trusted config checked out
- * from main (`.github/lane-config.json` `issueStatus` or `pr-pipeline.yaml`
+ * from main (`.github/automation-lanes.json` `issueStatus` or `pr-pipeline.yaml`
  * `models.issue-status`), requiring no org-level API scope on GITHUB_TOKEN.
  */
 function resolveAppFieldFromConfig(configPath, appFieldName) {

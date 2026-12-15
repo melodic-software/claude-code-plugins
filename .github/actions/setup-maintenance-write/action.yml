@@ -1,23 +1,27 @@
 name: Setup Maintenance Write
 description: >-
-  Shared bootstrap, kill-switch, .factory.json grant resolution, artifact
+  Shared bootstrap, kill-switch, automation.json grant resolution, artifact
   download/SHA-256 verification, and OIDC lane-token mint for maintenance write
   jobs. Runs inside the caller job so job_workflow_ref stays the caller workflow
   for the broker.
 
 inputs:
   lane:
-    description: Lane id passed to factory grant resolution and request-lane-token.
+    description: Lane id passed to capability grant resolution and request-lane-token.
     required: true
   activity:
-    description: Activity id passed to factory grant resolution and request-lane-token.
+    description: Activity id passed to capability grant resolution and request-lane-token.
     required: true
   kill-switch-value:
-    description: Value of vars.FACTORY_LANES_ENABLED.
+    description: Value of vars.AUTOMATION_LANES_ENABLED.
     required: true
   kill-switch-repo-value:
-    description: Value of vars.FACTORY_LANES_REPO_ENABLED.
+    description: Value of vars.AUTOMATION_LANES_REPO_ENABLED.
     required: true
+  config-path:
+    description: Repository-relative configuration file path (`automation.json`).
+    required: false
+    default: automation.json
   broker-url:
     description: Value of vars.LANES_BROKER_URL (required when mint-token is true).
     required: false
@@ -72,36 +76,18 @@ inputs:
     default: "true"
 
 outputs:
-  kill-proceed:
-    description: Output proceed from check-kill-switch.
-    value: ${{ steps.kill.outputs.proceed }}
-  kill-reason:
-    description: Output reason from check-kill-switch.
-    value: ${{ steps.kill.outputs.reason }}
-  applies:
-    description: Output applies from .factory.json grant resolution.
-    value: ${{ steps.config.outputs.applies }}
-  effect:
-    description: Output effect resolved from .factory.json.
-    value: ${{ steps.config.outputs.effect }}
-  contents:
-    description: Output contents permission resolved from .factory.json.
-    value: ${{ steps.config.outputs.contents }}
-  pull-requests:
-    description: Output pull-requests permission resolved from .factory.json.
-    value: ${{ steps.config.outputs.pull-requests }}
-  issues:
-    description: Output issues permission resolved from .factory.json.
-    value: ${{ steps.config.outputs.issues }}
-  verify-outcome:
-    description: Outcome of the artifact verification step.
-    value: ${{ steps.verify.outcome }}
-  token:
-    description: Minted lane token (empty when mint-token is false or skipped).
-    value: ${{ steps.lane-token.outputs.token }}
-  skip-reason:
-    description: Output skip-reason from request-lane-token.
-    value: ${{ steps.lane-token.outputs.skip-reason }}
+  kill-proceed: { description: "Output proceed from check-kill-switch.", value: "${{ steps.kill.outputs.proceed }}" }
+  kill-reason: { description: "Output reason from check-kill-switch.", value: "${{ steps.kill.outputs.reason }}" }
+  applies: { description: "Output applies from automation.json capability grant resolution.", value: "${{ steps.config.outputs.applies }}" }
+  effect: { description: "Output effect resolved from automation.json.", value: "${{ steps.config.outputs.effect }}" }
+  contents: { description: "Output contents permission resolved from automation.json.", value: "${{ steps.config.outputs.contents }}" }
+  pull-requests: { description: "Output pull-requests permission resolved from automation.json.", value: "${{ steps.config.outputs.pull-requests }}" }
+  issues: { description: "Output issues permission resolved from automation.json.", value: "${{ steps.config.outputs.issues }}" }
+  actions: { description: "Output actions permission resolved from automation.json.", value: "${{ steps.config.outputs.actions }}" }
+  actions-variables: { description: "Output actions-variables permission resolved from automation.json.", value: "${{ steps.config.outputs.actions-variables }}" }
+  verify-outcome: { description: "Outcome of the artifact verification step.", value: "${{ steps.verify.outcome }}" }
+  token: { description: "Minted lane token (empty when mint-token is false or skipped).", value: "${{ steps.lane-token.outputs.token }}" }
+  skip-reason: { description: "Output skip-reason from request-lane-token.", value: "${{ steps.lane-token.outputs.skip-reason }}" }
 
 runs:
   using: composite
@@ -118,7 +104,7 @@ runs:
         value: ${{ inputs.kill-switch-value }}
         repo-value: ${{ inputs.kill-switch-repo-value }}
 
-    - name: Resolve the factory grant
+    - name: Resolve the capability grant
       id: config
       if: steps.kill.outputs.proceed == 'true'
       shell: bash
@@ -126,7 +112,8 @@ runs:
         LANE: ${{ inputs.lane }}
         ACTIVITY: ${{ inputs.activity }}
         BASE_PATH: .base
-      run: node .base/.github/actions/setup-maintenance-write/resolve-factory-grant.mjs
+        CONFIG_PATH: ${{ inputs.config-path }}
+      run: node .base/.github/actions/setup-maintenance-write/resolve-automation-grant.mjs
 
     - name: Download the artifact
       if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && inputs.artifact-id != ''
@@ -172,4 +159,6 @@ runs:
         contents: ${{ steps.config.outputs.contents }}
         pull-requests: ${{ steps.config.outputs.pull-requests }}
         issues: ${{ steps.config.outputs.issues }}
+        actions: ${{ steps.config.outputs.actions }}
+        actions-variables: ${{ steps.config.outputs.actions-variables }}
         kill-switch-ok: true

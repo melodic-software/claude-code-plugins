@@ -1,0 +1,137 @@
+name: On Triage Research
+
+on:
+  # workflow_run runs this file from the default branch; no PR code is checked out.
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
+    workflows: [On Issue Triage]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number to research.
+        required: true
+        type: string
+      command-label:
+        description: Command label triggering research.
+        required: false
+        type: string
+        default: needs-research
+
+permissions: {}
+
+concurrency:
+  group: >-
+    on-triage-research-${{
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.conclusion != 'success')) && format('skip-{0}', github.run_id) ||
+      inputs['issue-number'] || github.event.workflow_run.id || github.run_id
+    }}
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success'))
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-24.04
+      trusted-workflow-run-path: .github/workflows/on-issue-triage.yml
+      trusted-workflow-run-job: Triage Work Item
+      config-path: automation.json
+
+  resolve-handoff:
+    name: Resolve Handoff
+    needs: [verify-trigger]
+    if: >-
+      !cancelled() &&
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      should-invoke: ${{ steps.emit.outputs['should-invoke'] }}
+      issue-number: ${{ steps.emit.outputs['issue-number'] }}
+      command-label: ${{ steps.emit.outputs['command-label'] }}
+      traceparent: ${{ steps.emit.outputs.traceparent }}
+    steps:
+      - name: Resolve triage handoff
+        id: handoff
+        if: github.event_name == 'workflow_run'
+        uses: melodic-software/ci-workflows/.github/actions/resolve-triage-investigation-handoff@main
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          run-conclusion: ${{ github.event.workflow_run.conclusion }}
+      - name: Validate handoff or dispatch payload
+        id: emit
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ISSUE: ${{ inputs['issue-number'] }}
+          INPUT_LABEL: ${{ inputs['command-label'] || 'needs-research' }}
+          HANDOFF_OK: ${{ steps.handoff.outputs['should-invoke'] }}
+          HANDOFF_ISSUE: ${{ steps.handoff.outputs['issue-number'] }}
+          HANDOFF_LABEL: ${{ steps.handoff.outputs['command-label'] }}
+          HANDOFF_TRACE: ${{ steps.handoff.outputs.traceparent }}
+          GATE_TRACE: ${{ needs.verify-trigger.outputs.traceparent }}
+        run: |
+          if [[ "$EVENT_NAME" == workflow_run ]]; then
+            [[ "$HANDOFF_OK" == true && "$HANDOFF_LABEL" == needs-research && "$HANDOFF_ISSUE" =~ ^[1-9][0-9]*$ ]] || {
+              printf 'should-invoke=false\n' >>"$GITHUB_OUTPUT"
+              exit 0
+            }
+            printf 'should-invoke=true\nissue-number=%s\ncommand-label=%s\ntraceparent=%s\n' \
+              "$HANDOFF_ISSUE" "$HANDOFF_LABEL" "${HANDOFF_TRACE:-$GATE_TRACE}" >>"$GITHUB_OUTPUT"
+          elif [[ "$INPUT_ISSUE" =~ ^[1-9][0-9]*$ ]]; then
+            printf 'should-invoke=true\nissue-number=%s\ncommand-label=%s\ntraceparent=%s\n' \
+              "$INPUT_ISSUE" "$INPUT_LABEL" "$GATE_TRACE" >>"$GITHUB_OUTPUT"
+          else
+            printf 'should-invoke=false\n' >>"$GITHUB_OUTPUT"
+          fi
+
+  research:
+    name: Research
+    needs: [verify-trigger, resolve-handoff]
+    if: >-
+      !cancelled() &&
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
+      needs.resolve-handoff.outputs['issue-number'] != ''
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/research.yml@main
+    with:
+      agent-runner: ubuntu-24.04
+      control-runner: ubuntu-24.04
+      issue-number: ${{ needs.resolve-handoff.outputs['issue-number'] }}
+      command-label: ${{ needs.resolve-handoff.outputs['command-label'] }}
+      role: automations
+      config-path: automation.json
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+      traceparent: ${{ needs.resolve-handoff.outputs.traceparent }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

@@ -127,7 +127,7 @@ test("a row's failure class stays null when its run attempt's records disagree, 
   mkdirSync(sink, { recursive: true });
   writeRows(sink, [1, 2].map((attempt) => ({ artifact_id: attempt, run_id: 601, run_attempt: attempt, job_id: "review", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null })));
   const deps = outcomeDeps({
-    runs: { "factory-intake.yml": [laneRun(601, { attempt: 2 })] },
+    runs: { "on-issue-triage.yml": [laneRun(601, { attempt: 2 })] },
     jobs: { 601: [laneJob(1, { attempt: 1 }), laneJob(2, { attempt: 1, name: "review-2" }), laneJob(3, { attempt: 2 })] },
     annotations: {
       1: [annotation(laneRecord({ class: "rate-limit", handoff: true }))],
@@ -228,13 +228,13 @@ test("pull-outcomes lists each lane workflow's recent runs and then its backlog,
 
 /**
  * The lane workflows read from the workflow text: a `uses:` line naming
- * report-lane-outcome, run-claude-cli, a ci-workflows lane reusable, or a
+ * publish-stage-telemetry, run-claude-cli, a ci-workflows lane reusable, or a
  * local reusable that is itself a lane workflow; a workflow_call-only file
  * has no runs of its own.
  */
 test("every workflow whose runs write lane-outcome records is in LANE_WORKFLOWS, and nothing else", () => {
   const files = new Map(workflowLines());
-  const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(report-lane-outcome|run-claude-cli)|workflows\/(pr-review-cli|intake-triage|factory-(?:intake|dossier|work|pr-pipeline(?:-unblock)?|sweep))\.yml)@/;
+  const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(publish-stage-telemetry|run-claude-cli)|workflows\/(explore|implement-work-item|research|review-pull-request|run-agent-stage|run-mutation-tests|scan-architecture|simplify-code|tidy-code|triage-work-item|unblock-pull-request)\.yml)@/;
   const local = (lines) => lines.map((l) => /^\s+(- )?uses:\s*\.\/\.github\/workflows\/([^\s@]+\.yml)/.exec(l)?.[2]).filter(Boolean);
   const lane = new Set([...files].filter(([, lines]) => lines.some((l) => direct.test(l))).map(([file]) => file));
   for (let grew = true; grew; ) {
@@ -247,7 +247,7 @@ test("every workflow whose runs write lane-outcome records is in LANE_WORKFLOWS,
     return triggers.length === 1 && /workflow_call/.test(triggers[0]);
   };
   const expected = [...lane].filter((file) => !callOnly(files.get(file))).sort((a, b) => a.localeCompare(b));
-  assert.ok(expected.includes("factory-pr-pipeline.yml") && !expected.includes("pr-run-activity-read.yml"), "a lane caller is in, a reusable is out");
+  assert.ok(expected.includes("on-pull-request-review.yml") && !expected.includes("pr-run-activity-read.yml"), "a lane caller is in, a reusable is out");
   assert.deepEqual([...LANE_WORKFLOWS].sort((a, b) => a.localeCompare(b)), expected);
 });
 
@@ -348,7 +348,7 @@ const annotationReads = (deps) => deps.calls.map((c) => /check-runs\/(\d+)\/anno
  * Three runs' jobs as the jobs API returned them (`pull-outcomes-jobs.fixture.json`):
  * a PR pipeline run whose two agent legs ran `Report lane outcome` beside
  * setup and verdict jobs, an upstream-apply-changelog run whose gate job
- * skipped `Report the skipped key leg`, and a factory-work run whose gate job
+ * skipped `Report the skipped key leg`, and a work-resolve run whose gate job
  * ran `Report API budget`. A skipped job lists no steps.
  */
 const capturedJobs = JSON.parse(readFileSync(path.join(import.meta.dirname, "pull-outcomes-jobs.fixture.json"), "utf8"));
@@ -379,15 +379,14 @@ test("pull-outcomes reads the annotations of a captured job that ran a lane step
 });
 
 /**
- * The named steps whose `uses:` line runs report-lane-outcome or the local
- * report-lane-otel wrapper; ci-workflows' _agent-leg.yml and
- * _execute-agent.yml add their own.
+ * The named steps whose `uses:` line runs publish-stage-telemetry or the local
+ * report-lane-otel wrapper; ci-workflows' lane reusables add their own.
  */
 test("every workflow step that writes lane-outcome records has a LANE_STEP name", () => {
   const names = new Set(["Report lane outcome", "Report stage outcome"]);
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
-      if (!/^\s+(- )?uses:\s*\S*\/\.github\/actions\/(report-lane-outcome|report-lane-otel)\b/.test(line)) return;
+      if (!/^\s+(- )?uses:\s*\S*\/\.github\/actions\/(publish-stage-telemetry|report-lane-otel)\b/.test(line)) return;
       const head = lines.slice(0, i + 1).findLast((l) => /^\s+- /.test(l));
       const name = /^\s+- name:\s*(.+?)\s*$/.exec(head)?.[1];
       assert.ok(name, `${file}:${i + 1} names its step`);

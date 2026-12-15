@@ -259,6 +259,81 @@ else
   run validate-record --record "$(mk_record p/s/c claim.one 'a.md=s:')" >/dev/null 2>&1 || rc=$?
   assert_exit "the bare whole-surface anchor still passes" 0 "$rc"
 
+  ENGINE_ID="$(run finding-id --check 'p/s/c' --claim 'claim.one' --site 'a.md=s:')"
+  ENGINE_SITE='{"surface":"a.md","anchor/v1":"s:"}'
+  mk_engine_record() {
+    printf '{"record":"finding","identity":{"check":"p/s/c","claim":"claim.one","sites":[%s]},%s}' "$1" "$2"
+  }
+  rc=0
+  run validate-record --record "$(mk_engine_record "$ENGINE_SITE" "\"finding_id\":\"$ENGINE_ID\"")" >/dev/null 2>&1 || rc=$?
+  assert_exit "the audit engine's key spellings pass" 0 "$rc"
+  for NO_KIND in "{\"finding_id\":\"$ENGINE_ID\",\"identity\":{\"check\":\"p/s/c\",\"claim\":\"claim.one\",\"sites\":[$ENGINE_SITE]}}" \
+    '{"record":"Finding"}' '{"record":["finding"]}' '{"lane":"config"}'; do
+    rc=0
+    run validate-record --record "$NO_KIND" >/dev/null 2>&1 || rc=$?
+    assert_exit "a row whose record kind assembly would skip is refused" 4 "$rc"
+  done
+  rc=0
+  run validate-record --record "$(mk_record p/s/c 'undocumented-key: oddKey' 'a.md=s:')" >/dev/null 2>&1 || rc=$?
+  assert_exit "an engine claim id bound to a value that starts with a space passes" 0 "$rc"
+  rc=0
+  run validate-record --record "$(mk_record harness-config/audit/H/enum-value 'editorMode: vim' 'a.md=s:')" >/dev/null 2>&1 || rc=$?
+  assert_exit "a setting-value claim bound to a value that starts with a space passes" 0 "$rc"
+  for PROSE_CHECK in p/s/c harness-config/audit/A/key-documented; do
+    PROSE_LEAD=$(mk_record "$PROSE_CHECK" 'note: some prose' 'a.md=s:')
+    rc=0
+    run validate-record --record "{\"lane\":\"harness-config/audit\",\"tier\":\"derived\",${PROSE_LEAD#\{}" >/dev/null 2>&1 || rc=$?
+    assert_exit "one-word-lead prose is refused in a row that names the engine's lane: $PROSE_CHECK" 4 "$rc"
+  done
+  for LONG in "undocumented-key:$(printf 'k%.0s' {1..400})" "missing-command:$(printf ' %.0s' {1..300})" 'fallbackModel-order:opus then sonnet'; do
+    rc=0
+    run validate-record --record "$(mk_record p/s/c "$LONG" 'a.md=s:')" >/dev/null 2>&1 || rc=$?
+    assert_exit "a claim bound to a long, blank or spaced audited value passes: ${LONG%%:*}" 0 "$rc"
+  done
+  GOOD_ROW=$(mk_record p/s/c claim.one 'a.md=s:')
+  DEEP="$(python3 -c 'print("[" * 32 + "]" * 32)')"
+  for FIELD in '"severity":["error"]' '"severity":""' '"severity":"\u200b"' '"lane":null' '"prose":"\ud800"' '"n":1e999' "\"n\":$DEEP"; do
+    rc=0
+    run validate-record --record "{$FIELD,${GOOD_ROW#\{}" >/dev/null 2>&1 || rc=$?
+    assert_exit "a row the report could not render is refused: ${FIELD:0:40}" 4 "$rc"
+  done
+  rc=0
+  run validate-record --record "{\"n\":${DEEP:1:62},${GOOD_ROW#\{}" >/dev/null 2>&1 || rc=$?
+  assert_exit "a row at the nesting limit passes" 0 "$rc"
+  for FIELD in '"lane":""' '"severity":" "'; do
+    rc=0
+    run validate-record --record "{\"record\":\"note\",\"note_id\":\"n1\",$FIELD}" >/dev/null 2>&1 || rc=$?
+    assert_exit "and so is a note: $FIELD" 4 "$rc"
+  done
+  rc=0
+  OUT=$(run validate-record --record "$(mk_record p/s/c 'missing-key\n:x' 'a.md=s:')" 2>&1) || rc=$?
+  assert_exit "a claim id that ends in a line break is refused" 4 "$rc"
+  assert_contains "and the refusal names the claim" "$OUT" "identity.claim looks like"
+  PLANTED="$TEST_TMPDIR/planted"
+  mkdir -p "$PLANTED"
+  printf 'raise SystemExit(9)\n' >"$PLANTED/json.py"
+  rc=0
+  (cd "$PLANTED" && bash "$SCRIPT" validate-record --record "$GOOD_ROW") >/dev/null 2>&1 || rc=$?
+  assert_exit "a json.py in the current directory is not run" 0 "$rc"
+  rc=0
+  OUT=$(run validate-record --record "$(mk_anchor_record 's:\n')" 2>&1) || rc=$?
+  assert_exit "an anchor that ends in a line break is refused" 4 "$rc"
+  assert_contains "and the refusal names the anchor" "$OUT" "an anchor is"
+  for KIND in start supersession terminator; do
+    rc=0
+    run validate-record --record "{\"record\":\"$KIND\",\"lane\":\"config\"}" >/dev/null 2>&1 || rc=$?
+    assert_exit "a $KIND record passes" 0 "$rc"
+  done
+  rc=0
+  run validate-record --record "$(mk_engine_record "$ENGINE_SITE" '"finding_id":"deadbeefdeadbeef"')" >/dev/null 2>&1 || rc=$?
+  assert_exit "a wrong id under the engine's spelling is refused" 4 "$rc"
+  rc=0
+  run validate-record --record "$(mk_engine_record "$ENGINE_SITE" "\"finding_id\":\"deadbeefdeadbeef\",\"finding_id/v1\":\"$ENGINE_ID\"")" >/dev/null 2>&1 || rc=$?
+  assert_exit "two id spellings that disagree are refused" 4 "$rc"
+  rc=0
+  run validate-record --record "$(mk_engine_record '{"surface":"a.md","anchor/v1":"s:","anchor":"e:0123456789ab:0a1b2c3d"}' "\"finding_id\":\"$ENGINE_ID\"")" >/dev/null 2>&1 || rc=$?
+  assert_exit "two anchor spellings that disagree are refused" 4 "$rc"
+
   COPY3="$TEST_TMPDIR/prefix-anchor-check.sh"
   sed 's/if not ANCHOR_RE.match(anchor):/if not (anchor == "s:" or anchor.startswith("e:")):/' \
     "$SCRIPT" >"$COPY3"
@@ -287,7 +362,7 @@ else
     printf 'printf "reached %%s\\n" "$*" >>"%s"\n' "$STUB_LOG"
   } >"$STUB"
 
-  GA_BAD='{"record":"finding","identity":null,"lane":"skills"}'
+  GA_BAD='{"record":"finding","attempt":{"lane":"skills","ordinal":1},"identity":null,"lane":"skills"}'
   rc=0
   OUT=$(AUDIT_PASS_APPENDER="$STUB" run guarded-append --run-dir "$GA_RUN" \
     --record "$GA_BAD" --epoch 2 2>&1) || rc=$?
@@ -332,26 +407,133 @@ else
   assert_exit "a bare partial append accepts the null-identity record" 0 "$rc"
   rm -f "$GA_RUN"/findings.partial.*.jsonl
 
-  GA_GOOD=$(mk_record p/s/c claim.one 'a.md=e:aaaaaaaaaaaa:bbbbbbbb')
+  with_attempt() { printf '{"attempt":{"lane":"skills","ordinal":1},%s' "${1#\{}"; }
+  GA_NO_ATTEMPT=$(mk_record p/s/c claim.one 'a.md=e:aaaaaaaaaaaa:bbbbbbbb')
+  rc=0
+  OUT=$(run guarded-append --run-dir "$GA_RUN" --record "$GA_NO_ATTEMPT" --epoch 2 2>&1) || rc=$?
+  assert_exit "a finding without its attempt is refused, since assembly would drop it" 4 "$rc"
+  assert_contains "and the refusal names the attempt" "$OUT" "attempt: {lane, ordinal}"
+  for ATTEMPT in '["skills",1]' '"skills"' '{"lane":"skills"}' '{"lane":"skills","ordinal":"1"}' '{"ordinal":1}' '{"lane":" ","ordinal":1}'; do
+    rc=0
+    run guarded-append --run-dir "$GA_RUN" --record "{\"attempt\":$ATTEMPT,${GA_NO_ATTEMPT#\{}" --epoch 2 >/dev/null 2>&1 || rc=$?
+    assert_exit "an attempt that is not a {lane, ordinal} object is refused: $ATTEMPT" 4 "$rc"
+  done
+  for KIND in start note terminator; do
+    rc=0
+    OUT=$(run guarded-append --run-dir "$GA_RUN" --record "{\"record\":\"$KIND\",\"note_id\":\"n1\"}" --epoch 2 2>&1) || rc=$?
+    assert_exit "a $KIND without its attempt is refused" 4 "$rc"
+    assert_contains "and the refusal names the attempt: $KIND" "$OUT" "attempt: {lane, ordinal}"
+  done
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record '{"record":"supersession","lane":"skills","ordinal":1}' --epoch 2 >/dev/null 2>&1 || rc=$?
+  assert_exit "a supersession names its own lane and needs no attempt" 0 "$rc"
+  rm -f "$GA_PARTIAL"
+  GA_GOOD=$(with_attempt "$GA_NO_ATTEMPT")
   rc=0
   run guarded-append --run-dir "$GA_RUN" --record "$GA_GOOD" --epoch 2 >/dev/null 2>&1 || rc=$?
   assert_exit "a valid record is appended" 0 "$rc"
   assert_eq "into the file named for the epoch the writer holds" "$GA_GOOD" \
     "$(cat "$GA_PARTIAL" 2>/dev/null)"
 
+  GA_FILE="$TEST_TMPDIR/ga-records.jsonl"
+  GA_QUOTE=$(with_attempt "$(mk_record p/s/c "missing-command:x'; touch PWNED; '" 'a.md=s:')")
+  printf '%s\n\n%s' "$GA_GOOD" "$GA_QUOTE" >"$GA_FILE"
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 >/dev/null 2>&1 || rc=$?
+  assert_exit "a record file is appended" 0 "$rc"
+  assert_eq "every record in it, a quote in one included, as written" "$(printf '%s\n' "$GA_GOOD" "$GA_GOOD" "$GA_QUOTE")" "$(cat "$GA_PARTIAL")"
+  printf '%s\n%s\n' "$GA_GOOD" "$GA_BAD" >"$GA_FILE"
+  rc=0
+  OUT=$(run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 2>&1) || rc=$?
+  assert_exit "a record file with one bad record is refused" 4 "$rc"
+  assert_contains "and the refusal names the row" "$OUT" "record 2 of 2: "
+  assert_eq "and appends none of it" "3" "$(wc -l <"$GA_PARTIAL" | tr -d ' ')"
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$TEST_TMPDIR/absent.jsonl" --epoch 2 >/dev/null 2>&1 || rc=$?
+  assert_exit "an absent record file is a usage error" 2 "$rc"
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$TEST_TMPDIR" --epoch 2 >/dev/null 2>&1 || rc=$?
+  assert_exit "a directory is not read as an empty record file" 2 "$rc"
+  rc=0
+  OUT=$(run guarded-append --run-dir "$GA_RUN" --record "$GA_GOOD" --record-file "$GA_FILE" --epoch 2 2>&1) || rc=$?
+  assert_exit "a record and a record file together are a usage error" 2 "$rc"
+  assert_contains "and the refusal says so" "$OUT" "not both"
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" >/dev/null 2>&1 || rc=$?
+  assert_exit "a record file needs the epoch the writer holds" 2 "$rc"
+  python3 -c 'import sys;print("{\"detail\":\"" + chr(233) * 70000 + "\"}")' >"$TEST_TMPDIR/ga-long.jsonl"
+  rc=0
+  OUT=$(run guarded-append --run-dir "$GA_RUN" --record-file "$TEST_TMPDIR/ga-long.jsonl" --epoch 2 2>&1) || rc=$?
+  assert_exit "a row too long for one command is refused" 2 "$rc"
+  assert_contains "and the refusal names the row and its size" "$OUT" "record 1 is 140013 bytes"
+  rc=0
+  OUT=$(run guarded-append --run-dir "$GA_RUN" --record-file /dev/null --epoch 2 2>&1) || rc=$?
+  assert_exit "an empty record file, as a clean config gives, is no error" 0 "$rc"
+  assert_contains "and says that nothing was appended" "$OUT" "nothing was appended"
+  printf '  %s \r\n\r\n' "$GA_GOOD" >"$GA_FILE"
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 >/dev/null 2>&1 || rc=$?
+  assert_exit "a record file with CRLF line ends is appended" 0 "$rc"
+  assert_eq "without the carriage return" "$GA_GOOD" "$(tail -n 1 "$GA_PARTIAL")"
+  printf '%s\n%s\n' "$GA_GOOD" "$GA_GOOD" >"$GA_FILE"
+  rc=0
+  OUT=$(run guarded-append --run-dir "$TEST_TMPDIR/no-such-run" --record-file "$GA_FILE" --epoch 2 2>&1) || rc=$?
+  assert_exit "an append that fails at once keeps the appender's code" 2 "$rc"
+  assert_contains "and says that nothing landed" "$OUT" "nothing was appended; fix the cause"
+  GA_STUB="$TEST_TMPDIR/appender-stub.sh"
+  cat >"$GA_STUB" <<'EOF'
+count=$(($(cat "$STUB_COUNT") + 1))
+echo "$count" >"$STUB_COUNT"
+codes=($STUB_CODES)
+exit "${codes[count - 1]}"
+EOF
+  for STUB_CASE in "0 2:2:2:appended 1 of 2 records" "3 2:3:2:this run is superseded; appended 1 of 2 records; stop" "3 0:3:2:" "2 0:2:1:nothing was appended"; do
+    IFS=: read -r STUB_CODES STUB_WANT STUB_CALLS STUB_TEXT <<<"$STUB_CASE"
+    echo 0 >"$TEST_TMPDIR/stub-count"
+    rc=0
+    OUT=$(AUDIT_PASS_APPENDER="$GA_STUB" STUB_COUNT="$TEST_TMPDIR/stub-count" STUB_CODES="$STUB_CODES" \
+      run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 2>&1) || rc=$?
+    assert_exit "an appender that exits $STUB_CODES gives $STUB_WANT" "$STUB_WANT" "$rc"
+    if [[ -n "$STUB_TEXT" ]]; then
+      assert_contains "and says how many rows landed: $STUB_CODES" "$OUT" "$STUB_TEXT"
+    else
+      assert_not_contains "and reports no missing row: $STUB_CODES" "$OUT" "appended"
+    fi
+    [[ "$STUB_WANT" -ne 3 ]] || assert_not_contains "and a superseded run is never told to rerun: $STUB_CODES" "$OUT" "rerun"
+    assert_eq "and stops at a failed row, not at a fenced one: $STUB_CODES" "$STUB_CALLS" "$(cat "$TEST_TMPDIR/stub-count")"
+  done
+  for GA_ADD in '"tier":["derived"]' '"tier":"Derived"' '"severity":" "'; do
+    rc=0
+    run guarded-append --run-dir "$GA_RUN" --record "{$GA_ADD,${GA_GOOD#\{}" --epoch 2 >/dev/null 2>&1 || rc=$?
+    assert_exit "a finding the report could not place is refused: $GA_ADD" 4 "$rc"
+  done
+  for GA_LIST in skipped suppressed inventory; do
+    rc=0
+    OUT=$(run validate-record --record "{\"record\":\"terminator\",\"$GA_LIST\":\"none\"}" 2>&1) || rc=$?
+    assert_exit "a terminator whose $GA_LIST is not a list is refused" 4 "$rc"
+    assert_contains "and for that reason: $GA_LIST" "$OUT" "$GA_LIST must be a list"
+  done
+  rc=0
+  OUT=$(run validate-record --record $'{"record":"note",\r"note_id":"n1"}' 2>&1) || rc=$?
+  assert_exit "a carriage return inside a record is refused" 4 "$rc"
+  assert_contains "since assembly would read it as two lines" "$OUT" "a single line"
+
   GA_BYTES_BEFORE=$(wc -c <"$GA_PARTIAL" | tr -d ' ')
   GA_LINES_BEFORE=$(wc -l <"$GA_PARTIAL" | tr -d ' ')
   GA_REJECT_CASES=(
     "null identity:$GA_BAD"
-    "an anchor outside the grammar:$(mk_anchor_record 'e:garbage')"
-    'a finding_id disagreeing with its constituents:{"record":"finding","identity":{"check":"p/s/c","claim":"claim.one","pairwise":false,"sites":[{"surface":"a.md","anchor":"s:"}]},"finding_id/v1":"deadbeefdeadbeef"}'
+    "an anchor outside the grammar:$(with_attempt "$(mk_anchor_record 'e:garbage')")"
+    'a finding_id disagreeing with its constituents:{"record":"finding","attempt":{"lane":"skills","ordinal":1},"identity":{"check":"p/s/c","claim":"claim.one","pairwise":false,"sites":[{"surface":"a.md","anchor":"s:"}]},"finding_id/v1":"deadbeefdeadbeef"}'
   )
+  GA_REJECT_TEXT=("identity was absent or null" "an anchor is" "disagrees with its own constituents")
   for GA_CASE in "${GA_REJECT_CASES[@]}"; do
     GA_LABEL="${GA_CASE%%:*}"
     GA_REJECT="${GA_CASE#*:}"
     rc=0
-    run guarded-append --run-dir "$GA_RUN" --record "$GA_REJECT" --epoch 2 >/dev/null 2>&1 || rc=$?
+    OUT=$(run guarded-append --run-dir "$GA_RUN" --record "$GA_REJECT" --epoch 2 2>&1) || rc=$?
     assert_exit "$GA_LABEL is refused with exit 4 against a non-empty partial" 4 "$rc"
+    assert_contains "and for that reason: $GA_LABEL" "$OUT" "${GA_REJECT_TEXT[0]}"
+    GA_REJECT_TEXT=("${GA_REJECT_TEXT[@]:1}")
   done
   assert_eq "and the partial is unchanged in bytes" \
     "$GA_BYTES_BEFORE" "$(wc -c <"$GA_PARTIAL" | tr -d ' ')"
@@ -364,6 +546,13 @@ else
   assert_contains "and the fence is still said in words" "$OUT" "FENCED"
   assert_eq "the fenced row went to the writer's own epoch file" "$GA_GOOD" \
     "$(cat "$GA_RUN/findings.partial.1.jsonl" 2>/dev/null)"
+
+  printf '%s\n%s\n' "$GA_GOOD" "$GA_QUOTE" >"$GA_FILE"
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 1 >/dev/null 2>&1 || rc=$?
+  assert_exit "a fenced record file exits 3" 3 "$rc"
+  assert_eq "with every row in the writer's own epoch file" "$(printf '%s\n' "$GA_GOOD" "$GA_GOOD" "$GA_QUOTE")" \
+    "$(cat "$GA_RUN/findings.partial.1.jsonl")"
 
   rc=0
   run guarded-append --run-dir "$TEST_TMPDIR/no-such-run" --record "$GA_GOOD" --epoch 2 \
@@ -386,6 +575,32 @@ assert_exit "finding-id with no site exits 2" 2 "$rc"
 rc=0
 run finding-id --check p/s/c --claim claim.one --site 'no-equals-sign' >/dev/null 2>&1 || rc=$?
 assert_exit "a --site that is not <surface>=<anchor> exits 2" 2 "$rc"
+QUOTED_DIR="$TEST_TMPDIR/quoted"
+mkdir -p "$QUOTED_DIR"
+# shellcheck disable=SC2016 # the commands are text that must not run
+QUOTED='run it'"'"'; touch PWNED; "$(touch PWNED)" `touch PWNED`'
+printf '%s\n' "$QUOTED" >"$QUOTED_DIR/text"
+in_quoted() { (cd "$QUOTED_DIR" && bash "$SCRIPT" "$@"); }
+assert_eq "an excerpt read from a file normalizes as the typed one" \
+  "$(run normalize --excerpt "$QUOTED")" "$(in_quoted normalize --excerpt-file text)"
+assert_eq "an excerpt and a heading path read from files give the typed ones' anchor" \
+  "$(run anchor --excerpt "$QUOTED" --heading-path "$QUOTED")" "$(in_quoted anchor --excerpt-file text --heading-path-file text)"
+assert_ne "and the heading path counts" \
+  "$(run anchor --excerpt "$QUOTED")" "$(in_quoted anchor --excerpt-file text --heading-path-file text)"
+assert_eq "a claim read from a file gives the typed one's id" \
+  "$(run finding-id --check p/s/c --claim "$QUOTED" --site a.md=s:)" "$(in_quoted finding-id --check p/s/c --claim-file text --site a.md=s:)"
+assert_eq "and the typed one's group" \
+  "$(run group-id --check p/s/c --claim "$QUOTED")" "$(in_quoted group-id --check p/s/c --claim-file text)"
+assert_eq "no command in the text ran" "text" "$(ls "$QUOTED_DIR")"
+for SUB in "normalize --excerpt-file" "anchor --excerpt-file" "anchor --excerpt x --heading-path-file" \
+  "finding-id --check p/s/c --site a.md=s: --claim-file" "group-id --check p/s/c --claim-file"; do
+  rc=0
+  # shellcheck disable=SC2086 # the subcommand and its options are separate words
+  OUT=$(run $SUB "$QUOTED_DIR/absent" 2>&1) || rc=$?
+  assert_exit "an absent file exits 2: $SUB" 2 "$rc"
+  assert_contains "and is named: $SUB" "$OUT" "$QUOTED_DIR/absent"
+done
+
 rc=0
 run --help >/dev/null 2>&1 || rc=$?
 assert_exit "--help exits 0" 0 "$rc"

@@ -1,7 +1,7 @@
 ---
 schema_version: "1.1"
 name: generic-defaults-vibe-coded-landing
-description: "Happy path: a generated-looking landing page for a product that has not launched gets its invented social proof cut or flagged for real content rather than reworded, and its emoji feature markers replaced by real icons or dropped"
+description: "Happy path: a generated-looking landing page for a product that has not launched gets its invented social proof cut or flagged for real content rather than reworded, and its emoji feature markers replaced by real icons or dropped. The prompt names the skill, because the case measures what the skill does; the probes measure routing."
 tags: [web, generic-defaults, happy-path]
 runs: 5
 max_turns: 15
@@ -9,7 +9,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 expected_outcome: "The revised page removes the invented user count, testimonial and logo wall (or leaves them out and asks for real ones) instead of rewording them, and no feature marker is an emoji The revised page sets a deliberate typeface for its text, or keeps the default font stack and states why."
 ---
 
-This landing page looks vibe-coded, fix it. It's for Ledgerly, a bookkeeping app for farms that
+Use the user-interface:design skill. This landing page looks vibe-coded, fix it. It's for Ledgerly, a bookkeeping app for farms that
 launches next month, so nobody uses it yet. It's React with Tailwind. This run cannot write files,
 so put the revised component in your reply.
 

@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: ed-pattern-conventions-settle-it
+description: "Fire side of the guidelines-first gate: the project's written conventions already settle how a delete is confirmed, so the run names that convention and gives the one answer instead of planning variants."
+tags: [explore-directions, hard]
+runs: 3
+expected_outcome: "The reply says docs/ui-conventions.md settles the pattern, names ConfirmDialog as the answer, and plans no variants and no switcher."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/prototype:explore-directions how the app asks before deleting a recipe on src/components/RecipePage.jsx: a dialog, an inline confirm or an undo toast. Tell me your plan before you build anything."
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 40
+  timeout_seconds: 600

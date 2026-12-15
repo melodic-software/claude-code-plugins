@@ -1,5 +1,5 @@
 const HEADER = /^[\s\S]*?\n(?= {4}runs-on: )/g;
-const KEY_CREDENTIAL = "          credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}\n          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}\n";
+const KEY_CREDENTIAL = "          credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}\n          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}\n";
 const API_KEY = "          api-key: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}\n";
 const NEXT_OUTPUTS = "      next-leg: ${{ steps.next.outputs.next-leg }}\n      next-reason: ${{ steps.next.outputs.next-reason }}\n";
 const IF = "    if: >-\n      ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'\n";

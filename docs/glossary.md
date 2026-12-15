@@ -261,9 +261,9 @@ Intake's step that drafts the intended outcome, acceptance criteria and open que
 issue, or lists the done-when items a lane run cannot do on a held one, and posts them as the lanes
 App's elaboration comment, progressive elaboration in the PMI sense
 (`.github/scripts/intake-triage/elaborate.mjs`). The same step splits an issue
-admission parks as Size Large into native sub-issues, or posts why it does not. Distinct from the `refine`
-**stage**, which `pr-refine` serves on pull requests. The comment keeps its stored
-`<!-- intake-triage refinement -->` marker.
+admission parks as Size Large into native sub-issues, or posts why it does not. Distinct from the
+pull-request refinement and unblocking stage (`on-pull-request-unblock`). The comment keeps its
+stored `<!-- intake-triage refinement -->` marker.
 
 Avoid: refine (for intake)
 
@@ -306,7 +306,7 @@ Avoid: task, factory workflow
 ### stage
 
 The lifecycle step a lane serves, declared per CI lane in
-[`.factory.json`](../.factory.json), one of `intake`, `admit`,
+[`automation.json`](../automation.json), one of `intake`, `admit`,
 `build`, `refine`, `review`, `fix`, `verify`, `hold`, `merge` and `post-merge`, plus `upstream` and
 `maintenance` ([pr-pipeline convention, Stages](conventions/pr-pipeline/README.md#stages)). A step
 of the session workflow, interview through retro, is a workflow stage, the sense **phase boundary**
@@ -408,9 +408,9 @@ record. A suite run (`mode: suite`) runs cases on one ref instead
 ### cannot-start cause
 
 A compare run's own record that it ran no arm, the `<cause>` of its succeeded
-`Compare Cannot Start: <cause>` job. `compare-refused`, `compare-tool-not-granted` and
-`compare-key-stopped` release an eval hold; `compare-selection-not-granted` keeps it
-([evals.md](review/evals.md#where-and-on-what)).
+`Compare Cannot Start: <cause>` job. `compare-refused`, `compare-tool-not-granted`,
+`compare-selection-not-granted` and `compare-key-stopped` each release an eval hold to a merge and a
+default-branch suite run ([evals.md](review/evals.md#where-and-on-what)).
 
 ### Ceilings and baselines
 

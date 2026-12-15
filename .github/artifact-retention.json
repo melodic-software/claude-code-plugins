@@ -4,45 +4,11 @@
     "key-credit-stop-EVALS_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/maintenance-measure-skill-edit-pass.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
-        ".github/workflows/maintenance-measure-skill-edit.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
+        ".github/workflows/_measure-skill-edit-pass.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
+        ".github/workflows/measure-skill-edit.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
         ".github/workflows/pr-run-plugin-evals.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says EVALS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-run-plugin-evals-leg.yml and .github/workflows/maintenance-measure-skill-edit.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
-      "scan": "upload"
-    },
-    "post-merge-test-mutation-leg-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/post-merge-test-mutation.yml run-mutants downloads the generate result by id and checks its SHA-256, same run",
-        ".github/workflows/post-merge-test-mutation.yml report downloads the triage result by id and checks its SHA-256, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "post-merge-test-mutation-shard-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/post-merge-test-mutation.yml run-mutants merges the parallel shard outputs, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "post-merge-test-mutation-executed-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/post-merge-test-mutation.yml triage and report download it by id and check its SHA-256, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/maintenance-tidy-code-upkeep.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
-        ".github/workflows/post-merge-test-mutation.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
-      ],
-      "reason": "The marker only says AUTOMATIONS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/maintenance-scan-architecture-find-leg.yml, .github/workflows/maintenance-tidy-code-upkeep.yml, .github/workflows/post-merge-test-mutation-leg.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says EVALS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-run-plugin-evals-leg.yml and .github/workflows/measure-skill-edit.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
     "selection-audit-*": {
@@ -102,10 +68,10 @@
       "reason": "Manual inspection only; no workflow reads it after the run. A person reads a dispatched eval's results soon after starting it, and 3 days covers a weekend.",
       "scan": "upload"
     },
-    "factory-otel-evals-*": {
+    "automation-otel-evals-*": {
       "retention-days": 7,
       "readers": [
-        ".github/workflows/pr-run-plugin-evals-leg.yml factory-monitor collects factory-otel-* artifacts for eval spend and outcome telemetry across a 7-day window"
+        ".github/workflows/pr-run-plugin-evals-leg.yml automation telemetry collects automation-otel-* artifacts for eval spend and outcome telemetry across a 7-day window"
       ],
       "reason": "Structured lane-outcome JSONL telemetry for plugin eval legs (costUsd, usage, models, credential role/kind, outcome, durationMs); 7 days covers weekly spend rollups and daemon restarts, and scan-upload clears it before upload.",
       "scan": "upload"
@@ -113,7 +79,7 @@
     "eval-compare-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/maintenance-measure-skill-edit-pass.yml same run, called by pr-run-plugin-evals.yml compare mode (the arm patches)"
+        ".github/workflows/_measure-skill-edit-pass.yml same run, called by pr-run-plugin-evals.yml compare mode (the arm patches)"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
@@ -121,7 +87,7 @@
     "eval-hill-climb-pass-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/maintenance-measure-skill-edit.yml same run",
+        ".github/workflows/measure-skill-edit.yml same run",
         ".github/workflows/pr-run-plugin-evals.yml compare mode, same run"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
@@ -130,7 +96,7 @@
     "eval-hill-climb-proposal-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/maintenance-measure-skill-edit.yml same run"
+        ".github/workflows/measure-skill-edit.yml same run"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
@@ -138,8 +104,8 @@
     "eval-hill-climb-edit-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/maintenance-measure-skill-edit-pass.yml same run",
-        ".github/workflows/maintenance-measure-skill-edit.yml push-branch, same run"
+        ".github/workflows/_measure-skill-edit-pass.yml same run",
+        ".github/workflows/measure-skill-edit.yml push-branch, same run"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
@@ -147,68 +113,11 @@
     "eval-hill-climb-win-*": {
       "retention-days": 3,
       "readers": [
-        ".github/workflows/maintenance-measure-skill-edit.yml publish, same run, writes the draft pull request's body from it",
-        ".github/workflows/maintenance-measure-skill-edit.yml a person reading a winning edit and its with-versus-without results"
+        ".github/workflows/measure-skill-edit.yml publish, same run, writes the draft pull request's body from it",
+        ".github/workflows/measure-skill-edit.yml a person reading a winning edit and its with-versus-without results"
       ],
       "reason": "The publish job reads it in its own run; past that, manual inspection only. The draft pull request links the run, a person opens it soon after, and 3 days covers a weekend.",
       "scan": "upload"
-    },
-    "tidy-code-upkeep-sweeps": {
-      "retention-days": "max",
-      "max-reader": ".github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs",
-      "readers": [
-        ".github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs gate treats each listed area as swept at the record's commit time"
-      ],
-      "reason": "A clean sweep opens no pull request, so this is its only record. It must cover the gate's 90-day lookback for an area with no pull request sweep, which is more than twice the longest backstop. It holds only a commit time and slugs of areas the gate chose, never model text, so it is not scanned.",
-      "scan": "none"
-    },
-    "tidy-code-upkeep-failed": {
-      "retention-days": 30,
-      "readers": [
-        ".github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs gate skips scheduled retries for failing areas after a max-turns stop or 2 failed runs until a newer commit touches the area"
-      ],
-      "reason": "Bounded 30-day circuit breaker checkpoint for failed upkeep runs; holds only a timestamp, base SHA, area slugs, failure class and run id from a permissions: {} job, never model text, so it is not scanned.",
-      "scan": "none"
-    },
-    "maintenance-scan-architecture-failed-*": {
-      "retention-days": 30,
-      "readers": [
-        ".github/actions/check-kill-switch/lane-gate.mjs skips scheduled retries on a failed head SHA until main advances or manual workflow_dispatch overrides"
-      ],
-      "reason": "Bounded 30-day circuit breaker checkpoint keyed to a failed head SHA; holds only base SHA and run id from a permissions: {} job, never model text, so it is not scanned.",
-      "scan": "none"
-    },
-    "post-merge-test-mutation-failed-*": {
-      "retention-days": 30,
-      "readers": [
-        ".github/actions/check-kill-switch/lane-gate.mjs skips scheduled retries on a failed head SHA until main advances or manual workflow_dispatch overrides"
-      ],
-      "reason": "Bounded 30-day circuit breaker checkpoint keyed to a failed head SHA; holds only before/after SHAs and run id from the model-free report job, never model text, so it is not scanned.",
-      "scan": "none"
-    },
-    "maintenance-scan-architecture-findings-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/maintenance-scan-architecture.yml file-findings downloads it by id, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after the findings' shape check and their credential scan are clean.",
-      "scan": "plaintext"
-    },
-    "maintenance-scan-architecture-ci-health": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/maintenance-scan-architecture-find-leg.yml each scan leg downloads it by name into .work, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum. It holds only workflow names, paths, run counts, timestamps and ratios from the Actions API, never model text, so it is not scanned.",
-      "scan": "none"
-    },
-    "maintenance-tidy-code-upkeep-plan-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/maintenance-tidy-code-upkeep.yml push-branches and publish download it by id, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after its scans of the plan, the branch diffs and the publish text are clean.",
-      "scan": "plaintext"
     },
     "upstream-apply-changelog-started": {
       "retention-days": 2,

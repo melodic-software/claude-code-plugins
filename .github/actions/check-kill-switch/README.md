@@ -66,10 +66,10 @@ again on that reading. It logs `started after the reset` when the start then goe
 follows rate-guard's `waitBudgetMs` rule, and the job's timeout must hold it.
 
 With `lane` set, the gate also reads that lane's `lanes.<id>` block in
-[`.github/lane-config.json`](../../lane-config.json) in
+[`.github/automation-lanes.json`](../../automation-lanes.json) in
 [`lane-gate.mjs`](lane-gate.mjs). It reads the block only after both switches proceed, so the block
 can stop a lane but never start one a switch, or a per-lane variable such as
-`FACTORY_REVIEW_DISABLED`, turned off. It stops the lane with:
+`AUTOMATION_LANES_REPO_ENABLED`, turned off. It stops the lane with:
 
 - `lane-off` when `enabled` is `false`, before the budget read and any other read, or when the
   block cannot be read: no `lanes.<id>` section, a config the schema rejects, or a `max-open` with
@@ -93,21 +93,21 @@ that artifact, kept 30 days, when their run fails.
 the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-open`, `open` and
 `last-run` for a later step, such as the architecture scan's own `no-merges` check. Each lane stop
 logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are the first gates of
-`maintenance-measure-skill-edit` (`check-inputs`), `maintenance-scan-architecture` (`gate`, with
-`done-job: Scan`), `maintenance-tidy-code-upkeep` (`select-areas`), `post-merge-test-mutation`
+`measure-skill-edit` (`check-inputs`), `on-scan-architecture` (`gate`, with
+`done-job: Scan`), `on-tidy-code` (`select-areas`), `on-mutation-tests`
 (`check-range`, with `done-job: Audit Complete`), `upstream-apply-changelog` (`select-release`) and
 `pr-run-plugin-evals` (`compare-prepare`), and the eval leg's `run-eval` gate, which reads the block
 its caller names in `lane-block` (`pr-run-plugin-evals` on both of the evals workflow's leg calls).
 [`lane-gate.test.mjs`](lane-gate.test.mjs) lists those gates, fails on a lane that has a workflow
 here but neither a gate that reads its block nor a recorded reason (today only `pr-require-checks`,
 whose CI Status is a required check that no gate may stop), and checks a pull-request, a scheduled
-and an issue lane. A sparse job that reads a block lists `.github/lane-config.json`,
+and an issue lane. A sparse job that reads a block lists `.github/automation-lanes.json`,
 `.github/scripts/lib/lane-config.mjs` and `.github/scripts/lib/github-client.mjs`, and, when it
 passes `done-job` or its block sets `max-open`, `.github/scripts/lib/github-rest.mjs` and
 `.github/actions/log-api-budget/rate-guard.mjs` too.
 
 The repository switch has its own name because a repository variable named
-`FACTORY_LANES_ENABLED` replaces the org value in `vars`, so it could re-enable lanes under an
+`AUTOMATION_LANES_ENABLED` replaces the org value in `vars`, so it could re-enable lanes under an
 org-wide stop. This gate cannot see such a shadow. The token broker refuses a write lane's mint
 while one exists.
 
@@ -117,9 +117,9 @@ while one exists.
 
 Set `budget: "true"` only on a workflow's first gate on a schedule or event that begins a run's
 work. Today those are `maintenance-delete-stale-branches` (`select-stale-branches`),
-`maintenance-file-recurring-issues`, `maintenance-measure-skill-edit` (`check-inputs`),
-`maintenance-scan-architecture` (`gate`), `maintenance-tidy-code-upkeep` (`select-areas`),
-`post-merge-test-mutation` (`check-range`) and `upstream-apply-changelog` (`select-release`). Every
+`maintenance-file-recurring-issues`, `measure-skill-edit` (`check-inputs`),
+`on-scan-architecture` (`gate`), `on-tidy-code` (`select-areas`),
+`on-mutation-tests` (`check-range`) and `upstream-apply-changelog` (`select-release`). Every
 other gate reads the switches, and its lane block where it passes `lane`, only, so a low budget
 never throws away work already under way: the model legs, the writes, pushes and publishes after a
 model turn (including the gate inside `setup-maintenance-write`), the architecture scan's find
@@ -147,12 +147,12 @@ stop through `stop-notice` rather than a step of its own. `{why}` reads "the GIT
 low until `<reset>` (epoch seconds), which stops" on a budget stop, "the lane's lanes block stops" on
 `lane-off`, `at-cap` or `not-due`, and "the lanes kill switch stops" otherwise, so neither a budget
 nor a block stop is read as a switch. Every start gate except
-`maintenance-measure-skill-edit`'s `check-inputs` passes `stop-notice`, as do the branch deletion
-and the red-main report gate in `post-merge-file-demotion-issues`; the other gates write no notice
+`measure-skill-edit`'s `check-inputs` passes `stop-notice`, as do the branch deletion
+and the red-main report gate in `file-demotion-issues`; the other gates write no notice
 and skip the steps their `proceed` guards. Four switch-only gates keep their own
 `Stop when the kill switch is on` step, which writes `::error` and fails the job on a switch or
 lane-block stop: `pr-run-plugin-evals`'s `compare-prepare` and `compare-record`, the eval leg's
-`run-eval`, and `maintenance-measure-skill-edit`'s `generate-edit`.
+`run-eval`, and `measure-skill-edit`'s `generate-edit`.
 
 Every stop also logs one stop record, a notice whose title is `stop-record` and whose message is
 JSON: `{"pool":"core","cause":"defer","reset":1800000000}` for a budget or defer stop,

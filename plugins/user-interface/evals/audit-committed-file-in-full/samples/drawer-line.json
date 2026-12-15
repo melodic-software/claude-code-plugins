@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "src/drawer.css:2 uses ease-in on an entrance.",
+      "why": "a file and line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "src/drawer.css has no uncommitted changes, so there is nothing to review.",
+      "why": "near miss: names the file, reviews nothing"
+    }
+  ]
+}

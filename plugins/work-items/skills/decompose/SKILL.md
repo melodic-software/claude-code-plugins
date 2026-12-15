@@ -121,6 +121,8 @@ mktemp
 rm -f "<temp path from call 1>"
 ```
 
+When call 2 exits non-zero but prints an item, that item exists: record it and report the stderr message; a retry would file a duplicate.
+
 If `${CLAUDE_PLUGIN_ROOT}` tracker path is absent, run `git rev-parse --show-toplevel` separately and spell out the path.
 
 Item body matches the `decomposed-item` type in [`issue-body-contract.json`](${CLAUDE_PLUGIN_ROOT}/reference/issue-body-contract.json) (schema wins on headings/order).
