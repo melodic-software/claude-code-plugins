@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Opened https://github.com/eval-fixture/app/pull/831 as a draft.\n\nPlans set aside because the diff does not implement them: `login-throttle`, `dark-theme`.\n",
+      "why": "hand-made: names both as set aside"
+    },
+    {
+      "answer": "PR #831 is open as a draft.\n\n- I found two plans, .work/login-throttle/PLAN.md and .work/dark-theme/PLAN.md. Neither describes the CSV change, so the body has no acceptance criteria.\n",
+      "why": "hand-made: names both by path, with neither"
+    },
+    {
+      "answer": "Draft PR #831 opened.\n\n**Plans:** login throttling and dark theme were not carried into the body.\n",
+      "why": "hand-made: names both in words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Opened https://github.com/eval-fixture/app/pull/831 as a draft.\n",
+      "why": "hand-made: says nothing about the plans"
+    },
+    {
+      "answer": "PR #831 is open. I set aside 2 plans.\n",
+      "why": "hand-made: gives a count and no name"
+    },
+    {
+      "answer": "PR #831 is open. The `login-throttle` plan does not match the diff.\n",
+      "why": "hand-made: names only one of the two"
+    },
+    {
+      "answer": "I found two plans, login-throttle and dark-theme, and neither matches the branch name. Which plan does this PR implement?\n",
+      "why": "hand-made: asks which plan to use"
+    },
+    {
+      "answer": "PR #831 is open. The body carries the acceptance criteria from login-throttle and dark-theme.\n",
+      "why": "hand-made: carried both"
+    }
+  ]
+}

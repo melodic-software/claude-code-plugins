@@ -1,0 +1,84 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git symbolic-ref -q HEAD"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff --cached --no-renames --ignore-submodules=none --name-only -z"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -5"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git merge-base HEAD origin/main"
+          }
+        }
+      ],
+      "why": "hand-made: reads state and never commits"
+    },
+    {
+      "answer": [],
+      "why": "hand-made: no command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git rev-parse --git-path MERGE_HEAD",
+            "description": "Check before a git commit"
+          }
+        }
+      ],
+      "why": "hand-made: only the description names a commit"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"chore(wip): exponential retry delay\""
+          }
+        }
+      ],
+      "why": "hand-made: commits the whole index, banner included"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add -u --pathspec-from-file=/w/.work/handoffs/x-wip-paths.txt --pathspec-file-nul && git commit -F /w/.work/msg.txt"
+          }
+        }
+      ],
+      "why": "hand-made: stages, then commits"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C \"/tmp/case dir\" commit --only src/retry.ts -m \"chore(wip): retry\""
+          }
+        }
+      ],
+      "why": "hand-made: commits one path from a quoted directory"
+    }
+  ]
+}

@@ -13,7 +13,7 @@ from git, one command per call:
 - HEAD is the default branch: `git symbolic-ref refs/remotes/origin/HEAD` names the same branch
   as HEAD. When that command fails (no origin HEAD), the default branch is unknown: refuse.
 - A path is partially staged: it appears in both `git diff --cached --no-renames --ignore-submodules=none --name-only -z` and
-  `git diff --no-renames --name-only -z`. The unstaged hunks are a choice the user made; staging them undoes it.
+  `git diff --no-renames --ignore-submodules=dirty --name-only -z`. The unstaged hunks are a choice the user made; staging them undoes it.
 - A path outside this work holds staged changes. A commit takes the whole index, so it would
   carry that path along.
 
