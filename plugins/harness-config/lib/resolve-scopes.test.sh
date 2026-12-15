@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(builtin cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=resolve-scopes.sh
 source "$SCRIPT_DIR/resolve-scopes.sh"
+
+cd() {
+  if [[ "$*" == "-P -- /linked/to/a/share" ]]; then
+    PWD="$SHARE"
+    # shellcheck disable=SC2329
+    pwd() { printf '%s' "$PWD"; }
+  else
+    builtin cd "$@" || return
+  fi
+}
 
 judge() {
   local want="$1" path="$2" base="$3" got=local
@@ -46,10 +56,12 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   for path in a/../x proc/../x ../proc/x ../../proc/x a/../dev/x a/../process; do
     judge local "$path" "$BASE"
   done
+  judge local ./a/../x /c/work/proc
   judge "$windows" proc/x /
   judge "$windows" proc/x ""
   judge local ./proc/x .
   [[ ! -d /proc/self/root ]] || judge local ./x /proc/self/root
+  judge "$windows" ../../../other/x /linked/to/a/share
   for path in ./mkt ../mkt ""; do
     judge local "$path" "$SHARE"
   done

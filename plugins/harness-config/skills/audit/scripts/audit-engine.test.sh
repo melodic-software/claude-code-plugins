@@ -711,6 +711,7 @@ if [[ -x /proc/self/root/bin/sh ]]; then
   far_from "skip skip" . "${up#../}proc/self/root/bin/sh"
   far_from "ok ok" project ./proc/tool
   far_from "skip" project '..\..\proc\here'
+  far_from "finding" project 'proc\absent'
   if [[ "$(uname -s)" == Linux ]]; then
     jq -n --arg c "/${up}bin/sh" '{mcpServers: {far: {command: $c}}}' >"$m/project/.mcp.json"
     assert_eq "case 7f: an absolute command that leaves the project's share is not looked up" "skip" "$(far_status "$(OSTYPE=msys run "/$m" --json 2>&1)")"

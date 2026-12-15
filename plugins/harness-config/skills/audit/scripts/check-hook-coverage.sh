@@ -272,7 +272,12 @@ trap 'rm -f "$FIELDS_FILE"' EXIT
 
 declare -A INSTALL_PATH=()
 if [[ -f "$INSTALLED_JSON" && ${#ENABLED[@]} -gt 0 ]]; then
-  project_norm="${PROJECT_ROOT//\\//}"
+  project_norm="$PROJECT_ROOT"
+  case "${OSTYPE:-}" in
+    msys* | cygwin*) project_norm="$(cygpath -m -- "$project_norm" 2>/dev/null || printf '%s' "$project_norm")" ;;
+    *) ;;
+  esac
+  project_norm="${project_norm//\\//}"
   project_norm="${project_norm%/}"
   # shellcheck disable=SC2016  # $project is a jq --arg binding, not a shell variable
   if nul_fields "$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg project "$project_norm" '
@@ -311,7 +316,8 @@ join_path_to() {
   _p="${3//\\//}"
   while [[ "$_p" == ./* ]]; do _p="${_p#./}"; done
   ! scopes::network_path "$_p" "$_base" || return 1
-  norm_path_to _p "$_p"
+  norm_path_to _p "$3"
+  while [[ "$_p" == ./* ]]; do _p="${_p#./}"; done
   if [[ "$_p" == /* || "$_p" =~ ^[A-Za-z]:(/|$) ]]; then
     printf -v "$1" '%s' "$_p"
   elif [[ -z "$_p" || "$_p" == "." ]]; then

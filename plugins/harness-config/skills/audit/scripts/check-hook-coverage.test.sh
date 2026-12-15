@@ -292,6 +292,19 @@ assert_contains "case 15: hook enumerated" "$out" "no-registry-hook.sh"
 assert_contains "case 15: inventory complete" "$out" "INVENTORY: complete"
 assert_not_contains "case 15: missing registry not reported" "$out" "installed_plugins.json not found"
 assert_not_contains "case 15: no divergence without a cache path" "$out" "Cache-versus-loaded divergence"
+mkt_catalog "$m/project/mkt" "mkt" "guard" ".//"
+hook_file "$m/project/mkt/hooks/hooks.json" PreToolUse Bash "same-folder-hook.sh"
+assert_contains "case 15: a plugin in the marketplace folder itself is read" "$(run "$m" 2>&1)" "same-folder-hook.sh"
+
+m="$(make_machine converted-project)"
+printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "project-scope-hook.sh"
+reg "$m" "guard@mkt" "$m/cache/guard" project 'C:\here\project'
+mkdir -p "$m/bin"
+printf '#!/bin/sh\necho C:/here/project\n' >"$m/bin/cygpath"
+chmod +x "$m/bin/cygpath"
+assert_contains "case 15a: on Windows the project is matched in the form the registry holds" \
+  "$(PATH="$(cd "$m/bin" && pwd):$PATH" OSTYPE=msys run "$m" 2>&1)" "project-scope-hook.sh"
 
 for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "dotted plugin folder" "slash-only marketplace folder" "slash-only plugin folder"; do
   m="$(make_machine "mkt-network-${NET// /-}")"

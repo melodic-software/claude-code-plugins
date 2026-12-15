@@ -30,10 +30,9 @@ scopes::network_path() {
   esac
   if [[ "$path" == /* || "$path" == [A-Za-z]:/* ]]; then
     base=""
-  elif [[ "$base" == //* ]]; then
-    at=/
   else
-    base="$(cd -P -- "${base:-/}" >/dev/null 2>&1 && pwd || printf '%s' "$base")"
+    [[ "$base" == //* ]] || base="$(cd -P -- "${base:-/}" >/dev/null 2>&1 && pwd || printf '%s' "$base")"
+    [[ "$base" != //* ]] || at=/
   fi
   for rest in "$base/" "$path/"; do
     named=""
@@ -50,12 +49,12 @@ scopes::network_path() {
         *)
           named=1
           at="$at/$part"
+          case "${climbed:+1}$at" in
+            /[Pp][Rr][Oo][Cc] | /'??' | /[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
+            1*/[Pp][Rr][Oo][Cc] | 1*/'??' | 1*/[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
+            *) ;;
+          esac
           ;;
-      esac
-      case "${climbed:+1}$at" in
-        /[Pp][Rr][Oo][Cc] | /'??' | /[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
-        1*/[Pp][Rr][Oo][Cc] | 1*/'??' | 1*/[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
-        *) ;;
       esac
     done
   done

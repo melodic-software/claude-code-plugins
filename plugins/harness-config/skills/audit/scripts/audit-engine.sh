@@ -376,7 +376,7 @@ ejq() { MSYS2_ARG_CONV_EXCL='*' jq ${JQ_LF[@]+"${JQ_LF[@]}"} "$@" 2>/dev/null; }
 mcp_command_on_network() {
   scopes::network_path "$1" "$PWD" && return 0
   scopes::network_path "./$1" "$PROJECT_ROOT" && return 0
-  [[ "$1" == *\\* ]] && scopes::network_path "$1" /
+  [[ "$1" == *..\\* ]] && scopes::network_path "$1" /
 }
 
 windows_shim_on_path() {
