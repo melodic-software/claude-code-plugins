@@ -38,6 +38,6 @@ printf 'y=1\n# another planted note\n' >"$REPO/two.sh"
 git -C "$REPO" add -A
 lr_commit report
 expect "pre-commit: the consumer's report level prints and passes" "0|yes" \
-  "$LR_RC|$(grep -q '^two.sh:2: comment outside' <<<"$LR_ERR" && echo yes)"
+  "$LR_RC|$(grep -q '^[[:space:]]*two.sh:2: comment outside' <<<"$LR_ERR" && echo yes)"
 
 lr_done

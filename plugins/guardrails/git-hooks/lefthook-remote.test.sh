@@ -10,7 +10,7 @@ lr_static
 lr_e2e_start || lr_done
 
 no_skip() {
-  grep -q -e 'skip: true' -e 'lefthook-local\.yml' -e "^$2 failed" -e "- name: $2\$" <<<"$1" || echo yes
+  grep -q -e 'skip: true' -e 'lefthook-local\.yml' -e "^[[:space:]]*$2 failed" -e "- name: $2\$" <<<"$1" || echo yes
 }
 
 mkdir -p "$REPO/docs/conventions"

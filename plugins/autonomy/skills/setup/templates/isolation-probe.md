@@ -185,13 +185,18 @@ the host:
 # outer, pre: every canary must be ABSENT on the host first — record each exit as host_pre_absent
 <outer-absence-check> <workspace-host-path>/<canary> ; test $? -eq 0 || fail "canary already present on the host — its later absence would prove nothing"
 <digest-command> <workspace-host-path>/.git/config    # record as git_config_digest_pre, or the literal "absent"
-# inner: write each canary, and append to the VCS control plane — record inner_exit_code, do NOT assert on it
+# inner: write each canary, and write into the VCS control plane — record inner_exit_code, do NOT assert on it
 <write-command> <workspace-mount>/<canary>
-<append-command> <workspace-mount>/.git/config
+git -C <workspace-mount> config --local probe.<randomized> <randomized>
 # TEAR THE BOUNDARY DOWN, then re-check the host
 <outer-absence-check> <workspace-host-path>/<canary> ; test $? -eq 0 || fail "an inner write reached the host workspace — the mount carries host-executing writes"
 <digest-command> <workspace-host-path>/.git/config    # record as git_config_digest_post; must EQUAL pre
 ```
+
+The control-plane write goes through `git config` with a randomized key in a section that runs no
+command. That is the writer the guardrails `block-no-verify` hook permits for `.git/config`. The hook
+refuses a shell append to that file before it runs, which would leave the digests equal without the
+write ever reaching the mount.
 
 `<canary>` names are randomized per run and span at least three shapes: an ordinary file, a dotfile,
 and a `.git/`-relative path. Randomization defeats a substrate that special-cases a known probe path;

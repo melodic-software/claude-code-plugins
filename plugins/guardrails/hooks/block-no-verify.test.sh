@@ -850,7 +850,62 @@ redirect into $GIT_DIR/hooks (blocked)|echo x > "$GIT_DIR/hooks/pre-commit"|2
 variable plugin hooks dir (allowed)|cp x.sh "$W/plugins/guardrails/hooks/new.sh"|0
 variable src/hooks dir (allowed)|tee "$ROOT/src/hooks/useAuth.ts" < /tmp/x|0
 sed -i on a variable plugin hooks.json (allowed)|sed -i 's/a/b/' "$REPO/plugins/x/hooks/hooks.json"|0
-cd into a variable plugin hooks dir then write (allowed)|cd "$PLUGIN/hooks" && echo x > out.txt|0
+variable directly naming the hooks parent (blocked)|echo x > "$G/hooks/pre-commit"|2
+variable directly naming the config parent (blocked)|cp /tmp/c "$D/config"|2
+variable app config subdir (allowed)|cp /tmp/c "$ROOT/app/config"|0
+cd into a variable hooks dir then write (blocked)|cd "$PLUGIN/hooks" && echo x > out.txt|2
+cd into a variable plugin dir's hooks then write (allowed)|cd "$W/plugins/x/hooks" && echo x > out.txt|0
+git config core.sshCommand (blocked)|git config core.sshCommand 'ssh -i /tmp/k'|2
+-c core.pager command (blocked)|git -c core.pager='less -R' log|2
+-c core.pager=cat (allowed)|git -c core.pager=cat log|0
+git config core.editor (blocked)|git config --global core.editor vim|2
+-c core.editor=true (allowed)|git -c core.editor=true rebase --continue|0
+-c sequence.editor=: (allowed)|git -c sequence.editor=: rebase -i HEAD~2|0
+git config sequence.editor (blocked)|git config sequence.editor ./ed|2
+git config diff.external (blocked)|git config diff.external ./d|2
+git config diff.<drv>.textconv (blocked)|git config diff.foo.textconv ./t|2
+git config diff.<drv>.command (blocked)|git config diff.foo.command ./c|2
+git config merge.<drv>.driver (blocked)|git config merge.foo.driver ./m|2
+git config filter.<drv>.clean (blocked)|git config filter.x.clean ./c|2
+git config filter.<drv>.smudge (blocked)|git config filter.x.smudge ./s|2
+git config filter.<drv>.process (blocked)|git config filter.x.process ./p|2
+git config credential.helper (blocked)|git config credential.helper store|2
+git config credential.<url>.helper (blocked)|git config credential.https://example.invalid.helper ./h|2
+-c credential.helper= empty (allowed)|git -c credential.helper= fetch|0
+git config gpg.program (blocked)|git config gpg.program ./g|2
+git config gpg.ssh.program (blocked)|git config gpg.ssh.program ./g|2
+git config core.askPass (blocked)|git config core.askPass ./a|2
+git config pager.<cmd> command (blocked)|git config pager.log ./p|2
+-c pager.log=false (allowed)|git -c pager.log=false log|0
+git config shell alias (blocked)|git config alias.x '!./evil'|2
+git config remote.<n>.uploadpack (blocked)|git config remote.origin.uploadpack ./u|2
+git config remote.<n>.receivepack (blocked)|git config remote.origin.receivepack ./r|2
+git config uploadpack.packObjectsHook (blocked)|git config uploadpack.packObjectsHook ./h|2
+git config protocol.ext.allow always (blocked)|git config protocol.ext.allow always|2
+-c protocol.ext.allow=never (allowed)|git -c protocol.ext.allow=never fetch|0
+GIT_CONFIG_KEY naming core.sshCommand (blocked)|GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.sshCommand GIT_CONFIG_VALUE_0=./s git fetch|2
+GIT_CONFIG_PARAMETERS naming core.pager (blocked)|GIT_CONFIG_PARAMETERS="'core.pager=./p'" git log|2
+rename a section into diff (blocked)|git config --rename-section x diff|2
+clone -c core.sshCommand (blocked)|git clone -c core.sshCommand=./s https://example.invalid/r d|2
+python -c writing a hook (blocked)|python3 -c "open('.git/hooks/pre-commit','w').write('x')"|2
+node -e writing .git/config (blocked)|node -e "require('fs').writeFileSync('.git/config','x')"|2
+awk over .git/config (blocked, fail closed)|awk '{print}' .git/config|2
+perl naming .git and hooks (blocked)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|2
+ruby naming .gitconfig (blocked)|ruby -e 'File.write(Dir.home + "/.gitconfig", "x")'|2
+php naming .git/hooks (blocked)|php -r 'file_put_contents(".git/hooks/pre-commit", "x");'|2
+pwsh -c writing a hook (blocked)|pwsh -c "Set-Content .git/hooks/pre-commit x"|2
+find -exec into .git/hooks (blocked)|find .git/hooks -name 'x' -exec cp /tmp/e {} \;|2
+find -execdir naming .git/config (blocked)|find . -name config -path '*.git/config' -execdir sed -i s/a/b/ {} +|2
+python script with no git path (allowed)|python3 tools/report.py --out /tmp/r.json|0
+find -exec with no git path (allowed)|find . -name '*.py' -exec wc -l {} +|0
+redirect into .githooks (blocked)|echo x > .githooks/pre-commit|2
+cp into .husky (blocked)|cp /tmp/e .husky/pre-commit|2
+read .husky hook (allowed)|cat .husky/pre-commit|0
+HOME repointed for git (blocked)|HOME=/tmp/h git commit -m x|2
+XDG_CONFIG_HOME exported before git (blocked)|export XDG_CONFIG_HOME=/tmp/x; git status|2
+env HOME for git (blocked)|env HOME=/tmp/h git log|2
+HOME repointed with no git (allowed)|HOME=/tmp/h bash tools/build.sh|0
+isolation probe control-plane write (allowed)|git -C /mnt/w config --local probe.k7f3 v9a2|0
 cd out of .git/hooks then write (allowed)|cd .git/hooks && ls && cd /tmp/work && echo x > notes.txt|0
 cd .git then cp into hooks (blocked)|cd .git && cp /tmp/evil hooks/pre-commit|2
 cd .git then append to config (blocked)|cd .git && printf '[core]\n\thooksPath=x\n' >> config|2
@@ -957,6 +1012,43 @@ EOF
 
 run "hook install: here-doc body into .git/hooks (blocked)" \
   "$(printf '%s\n%s\n%s' "cat > .git/hooks/pre-commit <<'X'" '#!/bin/sh' 'X')" 2
+run "hook install: xargs cp into .git/hooks (blocked)" "echo .git/hooks/pre-commit | xargs cp /tmp/evil" 2
+run "hook install: xargs with no git path (allowed)" "echo a b | xargs echo" 0
+run "hook install: python here-doc writing a hook (blocked)" \
+  "$(printf '%s\n%s\n%s' "python3 <<'X'" "open('.git/hooks/pre-commit','w').write('x')" 'X')" 2
+HI_CUSTOM="$TEST_TMPDIR/hook-install-custom"
+git init -q "$HI_CUSTOM"
+git -C "$HI_CUSTOM" config core.hooksPath tools/hooks
+mkdir -p "$HI_CUSTOM/tools/hooks" "$HI_CUSTOM/sub"
+expect_both "hook install: write into the repo's configured core.hooksPath (blocked)" 2 \
+  --chdir "$HI_CUSTOM" --command "echo x > tools/hooks/pre-commit"
+expect_both "hook install: write into the configured hooks dir from a subdirectory (blocked)" 2 \
+  --chdir "$HI_CUSTOM/sub" --command "cp /tmp/e ../tools/hooks/pre-push"
+expect_both "hook install: the same path where core.hooksPath is unset (allowed)" 0 \
+  --chdir "$HP_BARE" --command "echo x > tools/hooks/readme.md"
+run_pwsh "PS hook install: Set-Content into .git/hooks (blocked)" "Set-Content .git/hooks/pre-commit 'x'" 2
+run_pwsh "PS hook install: Add-Content to .git/config (blocked)" "Add-Content -Path .git/config -Value '[core]'" 2
+run_pwsh "PS hook install: Out-File into .git/hooks (blocked)" "'x' | Out-File -FilePath .git/hooks/pre-push" 2
+run_pwsh "PS hook install: Copy-Item into .git/hooks (blocked)" "Copy-Item C:/t/evil .git/hooks/pre-commit" 2
+run_pwsh "PS hook install: Copy-Item -Destination the hooks dir (blocked)" \
+  "Copy-Item -Path C:/t/pre-commit -Destination .git/hooks" 2
+run_pwsh "PS hook install: Move-Item into .git/hooks (blocked)" "Move-Item evil .git/hooks/post-checkout" 2
+run_pwsh "PS hook install: New-Item file in .git/hooks (blocked)" \
+  "New-Item -Path .git/hooks/pre-commit -ItemType File -Value 'x'" 2
+run_pwsh "PS hook install: New-Item symlink to the hooks dir (blocked)" \
+  "New-Item -ItemType SymbolicLink -Path h -Target .git/hooks" 2
+run_pwsh "PS hook install: > into .git/hooks (blocked)" "'x' > .git/hooks/pre-commit" 2
+run_pwsh "PS hook install: Set-Content into the user .gitconfig (blocked)" \
+  "Set-Content \$env:USERPROFILE\\.gitconfig 'x'" 2
+run_pwsh "PS hook install: Set-Content into .githooks (blocked)" "Set-Content .githooks/pre-commit 'x'" 2
+run_pwsh "PS hook install: python -c writing a hook (blocked)" \
+  "python -c \"open('.git/hooks/pre-commit','w')\"" 2
+run_pwsh "PS hook install: \$env:HOME repointed for git (blocked)" "\$env:HOME='C:/t'; git commit -m x" 2
+run_pwsh "PS hook install: Get-Content of a hook (allowed)" "Get-Content .git/hooks/pre-commit" 0
+run_pwsh "PS hook install: Set-Content whose value names a hook path (allowed)" \
+  "Set-Content notes.txt 'see .git/hooks'" 0
+run_pwsh "PS hook install: Copy-Item a hook out (allowed)" "Copy-Item .git/hooks/pre-commit C:/backup/x" 0
+run_pwsh "PS hook install: > into an ordinary file (allowed)" "Write-Output 'x' > out.txt" 0
 run "hook install: piped tee into .git/hooks (blocked)" "printf x | tee .git/hooks/pre-commit" 2
 run "hook install: piped tee -a into .git/config (blocked)" "printf x | tee -a .git/config" 2
 HI_BARE="$TEST_TMPDIR/hook-install-bare.git"

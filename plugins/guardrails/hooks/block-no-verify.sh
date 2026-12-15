@@ -93,18 +93,60 @@ hook_config_key() {
   [[ "$k" == includeif.* && "$k" == *.path ]]
 }
 
-# core.fsmonitor set to anything but a boolean names a hook command git runs on status:
-# https://git-scm.com/docs/git-config#Documentation/git-config.txt-corefsmonitor
-hook_config_pair() {
-  hook_config_key "$1" && return 0
-  [[ "${1,,}" == core.fsmonitor ]] || return 1
-  case "${2,,}" in
-    true | false | yes | no | on | off | 1 | 0 | '') return 1 ;;
-    *) return 0 ;;
+# Keys whose value git runs as a command (https://git-scm.com/docs/git-config): core.sshCommand,
+# core.pager, core.editor, core.askPass, sequence.editor, diff.external, diff.<driver>.textconv
+# and .command, merge.<driver>.driver, filter.<driver>.clean, .smudge and .process,
+# credential.helper and credential.<url>.helper, gpg.program and gpg.<format>.program,
+# pager.<cmd>, remote.<name>.uploadpack and .receivepack, uploadpack.packObjectsHook.
+command_config_key() {
+  case "$1" in
+    core.sshcommand | core.pager | core.editor | core.askpass | sequence.editor | diff.external | \
+      credential.helper | gpg.program | uploadpack.packobjectshook) return 0 ;;
+    diff.*.textconv | diff.*.command | merge.*.driver | filter.*.clean | filter.*.smudge | \
+      filter.*.process | credential.*.helper | gpg.*.program | pager.* | remote.*.uploadpack | \
+      remote.*.receivepack) return 0 ;;
+    *) return 1 ;;
   esac
 }
 
-HOOK_KEYS_ERE='(core\.hookspath|hook\.|include\.path|includeif\.|init\.templatedir|core\.fsmonitor)'
+# A key and value that make git run a command later. core.fsmonitor runs anything but a
+# boolean; alias.<name> runs a value starting with !; protocol.ext.allow lets ext:: URLs run
+# commands unless it is never. Other command keys pass only a value that runs nothing of the
+# agent's choosing (empty, a boolean, : or cat). An unreadable value ($, `, or ? for one the
+# environment supplies) counts as a command.
+hook_config_pair() {
+  local k="${1,,}" v="${2,,}"
+  hook_config_key "$k" && return 0
+  [[ "$v" == *[\$\`]* ]] && v="?"
+  v="${v#"${v%%[![:space:]]*}"}"
+  case "$k" in
+    core.fsmonitor)
+      case "$v" in
+        true | false | yes | no | on | off | 1 | 0 | '') return 1 ;;
+        *) return 0 ;;
+      esac
+      ;;
+    alias.*) [[ "$v" == '!'* || "$v" == '?' ]] ;;
+    protocol.ext.allow) [[ "$v" != never ]] ;;
+    *)
+      command_config_key "$k" || return 1
+      case "$v" in
+        '' | true | false | yes | no | on | off | 0 | : | cat) return 1 ;;
+        *) return 0 ;;
+      esac
+      ;;
+  esac
+}
+
+HOOK_KEYS_ERE='(core\.(hookspath|fsmonitor|sshcommand|pager|editor|askpass)|hook\.|include\.path|includeif\.|init\.templatedir|sequence\.editor|diff\.|merge\.[^=]*\.driver|filter\.|credential\.[^=]*helper|gpg\.|pager\.|alias\.[^=]*=[[:space:]]*!|remote\.[^=]*\.(uploadpack|receivepack)|uploadpack\.packobjectshook|protocol\.ext\.allow)'
+CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credential|gpg|pager|alias|remote|uploadpack|protocol)(\.|$)'
+# Text naming a hooks directory or git config file, for commands whose writes this hook cannot
+# follow (interpreters, xargs, find -exec).
+GIT_PATH_ERE='\.git[\\/]+(hooks|config)|\.gitconfig|\.config[\\/]+git[\\/]+config|\.githooks|\.husky|git-common-dir|git-path[[:space:]]+(hooks|config)'
+HOME_REPOINT=0
+SAW_GIT=0
+REPO_HOOKS_DIR=""
+REPO_HOOKS_READ=0
 
 config_override_check() {
   local i cv key val kind sub="${HOOK_GITINV_SUB,,}" k
@@ -144,7 +186,7 @@ config_override_check() {
         "BLOCKED: a core.hooksPath override on git $HOOK_GITINV_SUB runs the hooks in another directory or skips the verification hooks. Only -c core.hooksPath=/dev/null on a read or checkout subcommand (rev-parse, worktree, checkout, status, ...) is allowed. $BYPASS_FIX"
     fi
     block "hook-config" \
-      "BLOCKED: -c $key on git $HOOK_GITINV_SUB defines, enables or loads a git hook, which git then runs with no permission check. $HOOK_INSTALL_FIX"
+      "BLOCKED: -c $key on git $HOOK_GITINV_SUB defines, enables or loads a git hook or a command git runs, with no permission check. $HOOK_INSTALL_FIX"
   done
   case "$sub" in
     init | clone)
@@ -174,6 +216,10 @@ env_assign_check() {
       [[ "$val" == /dev/null || "$val" == "\${$uname:-/dev/null}" || "$val" == "\${$uname-/dev/null}" ]] && return 0
       ;;
     GIT_TEMPLATE_DIR) ;;
+    HOME | XDG_CONFIG_HOME)
+      HOME_REPOINT=1
+      return 0
+      ;;
     *) return 0 ;;
   esac
   block "config-env" \
@@ -200,6 +246,81 @@ env_config_check() {
 }
 
 # Sets the named variable to hooks, config or empty for a path the shell writes.
+path_normalize_to() {
+  local -n _pn="$1"
+  local s="${2#/}/" part
+  local -a out=()
+  while [[ -n "$s" ]]; do
+    part="${s%%/*}"
+    s="${s#*/}"
+    case "$part" in
+      '' | .) ;;
+      ..) ((${#out[@]})) && unset 'out[-1]' ;;
+      *) out+=("$part") ;;
+    esac
+  done
+  local IFS=/
+  _pn="/${out[*]}"
+}
+
+# The core.hooksPath the repository around the working directory sets in its own config, read
+# with builtins once per call (no git process), as an absolute path in REPO_HOOKS_DIR.
+repo_hooks_dir_read() {
+  ((REPO_HOOKS_READ)) && return 0
+  REPO_HOOKS_READ=1
+  local d="$PWD" top="" gd="" common line sect="" key val
+  while [[ -n "$d" ]]; do
+    if [[ -d "$d/.git" ]]; then
+      top="$d" gd="$d/.git"
+      break
+    elif [[ -f "$d/.git" ]]; then
+      top="$d"
+      read -r line <"$d/.git" || [[ -n "$line" ]] || return 0
+      gd="${line#gitdir: }"
+      [[ "$gd" == /* ]] || gd="$d/$gd"
+      break
+    fi
+    [[ "$d" == / ]] && return 0
+    d="${d%/*}"
+    [[ -n "$d" ]] || d=/
+  done
+  [[ -n "$gd" ]] || return 0
+  common="$gd"
+  if [[ -f "$gd/commondir" ]]; then
+    read -r line <"$gd/commondir" || [[ -n "$line" ]] || return 0
+    [[ "$line" == /* ]] && common="$line" || common="$gd/$line"
+  fi
+  [[ -f "$common/config" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    case "$line" in
+      '['*)
+        sect="${line,,}"
+        sect="${sect#[}"
+        sect="${sect%%]*}"
+        sect="${sect//[[:space:]]/}"
+        ;;
+      *=*)
+        [[ "$sect" == core ]] || continue
+        key="${line%%=*}"
+        key="${key//[[:space:]]/}"
+        [[ "${key,,}" == hookspath ]] || continue
+        val="${line#*=}"
+        val="${val#"${val%%[![:space:]]*}"}"
+        val="${val%"${val##*[![:space:]]}"}"
+        val="${val#\"}"
+        val="${val%\"}"
+        ;;
+      *) ;;
+    esac
+  done <"$common/config"
+  [[ -n "${val:-}" && "$val" != /dev/null ]] || return 0
+  [[ "$val" == \~/* ]] && val="$HOME/${val#\~/}"
+  [[ "$val" == /* ]] || val="$top/$val"
+  path_normalize_to REPO_HOOKS_DIR "$val"
+  return 0
+}
+
 path_kind_to() {
   local -n _pk="$1"
   local p="${2//\\//}" lc gd dyn=0
@@ -218,19 +339,25 @@ path_kind_to() {
   while [[ "$p" == ?*/ ]]; do p="${p%/}"; done
   lc="${p,,}"
   [[ "$lc" == *'$'* || "$lc" == *'`'* ]] && dyn=1
-  if [[ "$lc" =~ (^|/)\.git/hooks(/|$) ]]; then
+  ((dyn)) || [[ "$p" != /* || "$p" != */.* ]] || path_normalize_to p "$p"
+  lc="${p,,}"
+  if [[ "$lc" =~ (^|/)\.git/hooks(/|$) || "$lc" =~ (^|/)\.(githooks|husky)(/|$) ]]; then
     _pk=hooks
   elif [[ "$lc" =~ (^|/)\.git/(worktrees/[^/]+/)?config(\.worktree)?$ || "$lc" =~ (^|/)\.?gitconfig$ ||
     "$lc" =~ (^|/)\.config/git/config$ ]]; then
     _pk=config
   elif ((dyn)); then
-    if [[ "$lc" =~ git-path[[:space:]]+hooks ]] ||
+    # A variable directly naming the parent of hooks/ or config may be a git directory.
+    if [[ "$lc" =~ git-path[[:space:]]+hooks || "$lc" =~ (^|/)[^/]*[\$\`][^/]*/hooks(/[^/]+)?$ ]] ||
       [[ "$lc" =~ (git-(common-)?dir|git_(common_)?dir) && "$lc" =~ /hooks(/|$) ]]; then
       _pk=hooks
-    elif [[ "$lc" =~ git-path[[:space:]]+config || "$lc" =~ xdg_config_home\}?/git/config$ ]] ||
+    elif [[ "$lc" =~ git-path[[:space:]]+config || "$lc" =~ xdg_config_home\}?/git/config$ ||
+      "$lc" =~ (^|/)[^/]*[\$\`][^/]*/config(\.worktree)?$ ]] ||
       [[ "$lc" =~ (git-(common-)?dir|git_(common_)?dir) && "$lc" =~ /config(\.worktree)?$ ]]; then
       _pk=config
     fi
+  elif repo_hooks_dir_read && [[ -n "$REPO_HOOKS_DIR" && ("$p" == "$REPO_HOOKS_DIR" || "$p" == "$REPO_HOOKS_DIR"/*) ]]; then
+    _pk=hooks
   elif [[ "$p" =~ ^(.*/)?hooks(/[^/]+)?$ ]]; then
     gd="${BASH_REMATCH[1]:-./}"
     [[ -f "${gd}HEAD" && -d "${gd}objects" ]] && _pk=hooks
@@ -268,6 +395,33 @@ write_target() {
       ;;
     *) ;;
   esac
+}
+
+# An interpreter, xargs or find -exec writes where this hook cannot follow, so it fails closed
+# when the command's text names a hooks directory or git config file anywhere, here-docs included.
+opaque_writer_check() {
+  local cmd="$1" a lc
+  shift
+  case "$cmd" in
+    python* | node | nodejs | deno | bun | ruby | perl | awk | gawk | mawk | nawk | php | pwsh | powershell | xargs) ;;
+    find)
+      for a; do
+        case "$a" in
+          -exec | -execdir | -ok | -okdir) break ;;
+          *) ;;
+        esac
+      done
+      [[ "${a:-}" == -exec* || "${a:-}" == -ok* ]] || return 0
+      ;;
+    *) return 0 ;;
+  esac
+  lc="${COMMAND,,}"
+  [[ "$lc" =~ $GIT_PATH_ERE ]] ||
+    [[ "$lc" =~ (^|[^[:alnum:]_])\.git([^[:alnum:]_]|$) && "$lc" == *hooks* ]] ||
+    { repo_hooks_dir_read && [[ -n "$REPO_HOOKS_DIR" && "$lc" == *"${REPO_HOOKS_DIR##*/}"* ]]; } ||
+    return 0
+  block "hooks-dir-write" \
+    "BLOCKED: $cmd runs code this hook cannot follow, in a command that names a git hooks directory or config file. Write hooks with the repository's hook manager (lefthook install) and config with git config, or ask the user."
 }
 
 # A directory receiving files: itself, and the hooks/ and config it may hold or a source names.
@@ -319,6 +473,7 @@ file_write_check() {
   cmd="${cmd,,}"
   cmd="${cmd%.exe}"
   args=("${w[@]:i+1}")
+  opaque_writer_check "$cmd" ${args[@]+"${args[@]}"}
   case "$cmd" in
     cd | pushd)
       kind=""
@@ -481,9 +636,9 @@ hookspath_write_check() {
     # A section renamed into core, hook, include, includeIf or init carries its keys there.
     f="${pos[${#pos[@]} - 1]}"
     f="${f,,}"
-    [[ "$f" =~ ^(core|hook|include|init)(\.|$) || "$f" == includeif* || "$f" == *[\$\`]* ]] &&
+    [[ "$f" =~ $CONFIG_SECTIONS_ERE || "$f" == includeif* || "$f" == *[\$\`]* ]] &&
       block "hook-config" \
-        "BLOCKED: git config --rename-section into ${pos[${#pos[@]} - 1]} can turn keys written elsewhere into core.hooksPath, hook.<name>.* or include.path. $HOOK_INSTALL_FIX"
+        "BLOCKED: git config --rename-section into ${pos[${#pos[@]} - 1]} can turn keys written elsewhere into a hook key or a key whose value git runs as a command. $HOOK_INSTALL_FIX"
     return 0
   fi
   ((${#pos[@]} >= 2)) || return 0
@@ -492,7 +647,7 @@ hookspath_write_check() {
   if [[ "${pos[0],,}" != core.hookspath ]]; then
     hook_config_pair "${pos[0]}" "${pos[1]}" || return 0
     block "hook-config" \
-      "BLOCKED: git config ${pos[0]} defines, enables or loads a git hook (hook.<name>.*, include.path, init.templateDir or a core.fsmonitor command), which git runs later with no permission check. $HOOK_INSTALL_FIX"
+      "BLOCKED: git config ${pos[0]} defines, enables or loads a git hook or a command git runs later (hook.<name>.*, include.path, init.templateDir, core.fsmonitor, an editor, pager, helper, driver or ! alias), with no permission check. Setting these keys is owner work. $HOOK_INSTALL_FIX"
   fi
   ((HOOK_GITINV_SUB_IDX == HOOK_GITINV_GI + 1)) || scoped=1
   if [[ "${pos[1]}" == .githooks ]] && ((scoped == 0)); then
@@ -560,6 +715,7 @@ check_segment() {
   file_write_check "$@"
 
   hook::git_invocation "${w[@]}" || (($? == 3)) || return 0
+  SAW_GIT=1
   gi=$HOOK_GITINV_GI
   w=("${HOOK_GITINV_WORDS[@]}")
   nseg=${#w[@]}
@@ -663,12 +819,134 @@ ps_env_disables_hook_manager() {
   [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_disables "$lc"
 }
 
+# Splits PowerShell text into words, a quoted string kept whole, and statement separators.
+ps_tokens() {
+  local s="$1"
+  PS_TOK=()
+  while :; do
+    s="${s#"${s%%[![:space:]]*}"}"
+    [[ -n "$s" ]] || break
+    if [[ "$s" =~ ^(\'[^\']*\'|\"[^\"]*\")(.*)$ ]] || [[ "$s" =~ ^([\;\|\{\}\(\)])(.*)$ ]] ||
+      [[ "$s" =~ ^([^[:space:]\;\|\{\}\(\)]+)(.*)$ ]]; then
+      PS_TOK+=("${BASH_REMATCH[1]}")
+      s="${BASH_REMATCH[2]}"
+    else
+      break
+    fi
+  done
+}
+
+# File writes by PowerShell cmdlets and the > operator, judged like the Bash writers.
+ps_write_check() {
+  local text="${1//$'\r'/ }" t
+  local -a st=()
+  text="${text//$'\n'/ ; }"
+  ps_tokens "$text"
+  for t in ${PS_TOK[@]+"${PS_TOK[@]}"} ';'; do
+    case "$t" in
+      ';' | '|' | '{' | '}' | '(' | ')' | '&&' | '||')
+        ((${#st[@]})) && ps_statement "${st[@]}"
+        st=()
+        ;;
+      *) st+=("$t") ;;
+    esac
+  done
+  return 0
+}
+
+ps_statement() {
+  local -a a=("$@") pos=() paths=() names=() values=()
+  local i t n cmd want="" dest="" p
+  for ((i = 0; i < ${#a[@]}; i++)); do
+    t="${a[i]}"
+    if [[ "$t" =~ ^[0-9*]?\>\>?$ ]]; then
+      p="${a[i + 1]-}"
+      write_target "${p//[\'\"]/}"
+    elif [[ "$t" =~ ^[0-9*]?\>\>?([^\&].*)$ ]]; then
+      p="${BASH_REMATCH[1]}"
+      write_target "${p//[\'\"]/}"
+    fi
+  done
+  [[ "${a[0]}" == '&' || "${a[0]}" == '.' ]] && a=("${a[@]:1}")
+  ((${#a[@]})) || return 0
+  cmd="${a[0]//[\'\"]/}"
+  cmd="${cmd##*[\\/]}"
+  cmd="${cmd,,}"
+  cmd="${cmd%.exe}"
+  opaque_writer_check "$cmd"
+  for ((i = 1; i < ${#a[@]}; i++)); do
+    t="${a[i]//[\'\"]/}"
+    [[ "$t" =~ ^[0-9*]?\>\>? ]] && {
+      [[ "$t" =~ ^[0-9*]?\>\>?$ ]] && ((i++))
+      continue
+    }
+    if [[ -n "$want" ]]; then
+      case "$want" in
+        path) paths+=("$t") ;;
+        dest) dest="$t" ;;
+        name) names+=("$t") ;;
+        value) values+=("$t") ;;
+        *) ;;
+      esac
+      want=""
+    elif [[ "$t" =~ ^-([A-Za-z]+)(:(.*))?$ ]]; then
+      n="${BASH_REMATCH[1],,}"
+      case "$n" in
+        pa* | li* | lp | ps* | fi | fil | filep*) want=path ;;
+        des*) want=dest ;;
+        na*) want=name ;;
+        ta* | va*) want=value ;;
+        en* | it* | ty* | del* | wi* | st* | filt* | inc* | exc* | cr*) want=skip ;;
+        *) want="" ;;
+      esac
+      if [[ -n "$want" && -n "${BASH_REMATCH[2]}" ]]; then
+        p="${BASH_REMATCH[3]}"
+        case "$want" in
+          path) paths+=("$p") ;;
+          dest) dest="$p" ;;
+          name) names+=("$p") ;;
+          value) values+=("$p") ;;
+          *) ;;
+        esac
+        want=""
+      fi
+    else
+      pos+=("$t")
+    fi
+  done
+  case "$cmd" in
+    set-location | sl | cd | chdir | push-location | pushd)
+      p="${paths[0]:-${pos[0]:-}}"
+      [[ -n "$p" ]] && cd_track "$p"
+      ;;
+    set-content | sc | add-content | ac | out-file | tee-object | tee)
+      for p in ${paths[@]+"${paths[@]}"} "${pos[0]:-}"; do write_target "$p"; done
+      ;;
+    new-item | ni | mkdir | md)
+      for p in ${paths[@]+"${paths[@]}"} ${pos[@]+"${pos[@]}"} ${values[@]+"${values[@]}"}; do write_target "$p"; done
+      for t in ${names[@]+"${names[@]}"}; do
+        write_target "$t"
+        for p in ${paths[@]+"${paths[@]}"}; do write_target "$p/$t"; done
+      done
+      ;;
+    copy-item | copy | cp | cpi | move-item | move | mv | mi)
+      p="${paths[0]:-${pos[0]:-}}"
+      [[ -n "$dest" ]] || { ((${#paths[@]})) && dest="${pos[0]:-}" || dest="${pos[1]:-}"; }
+      [[ -n "$dest" ]] && write_dir_target "$dest" ${p:+"$p"}
+      ;;
+    *) ;;
+  esac
+  return 0
+}
+
 ps_env_sets_hook_config() {
   local lc="${1,,}" scan head q=$'[\'"]?' sev
-  [[ "$lc" == *git_config_* || "$lc" == *git_template_dir* ]] || return 1
+  [[ "$lc" == *git_config_* || "$lc" == *git_template_dir* || "$lc" == *env:*home* ]] || return 1
   ps::blank_herestrings "$1"
   ps::blank_quoted_spans_to scan "$PS_BLANKED"
   scan="${scan,,}"
+  head='\$(\{env:|env:)(home|xdg_config_home)\}?[[:space:]]*='
+  [[ "$scan" =~ $head && "$scan" =~ (^|[^[:alnum:]_.-])git(\.exe)?([[:space:]]|$) ]] && return 0
   head='\$(\{env:|env:)git_config_(key_[0-9]+|parameters)\}?[[:space:]]*='
   [[ "$scan" =~ $head && "$lc" =~ ${head}[^\;]*${HOOK_KEYS_ERE} ]] && return 0
   head='\$(\{env:|env:)git_template_dir\}?[[:space:]]*='
@@ -725,7 +1003,8 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   guard::require_libs
   ps_env_disables_hook_manager "$COMMAND" && PS_HM_ENV_DISABLED=1
   ps_env_sets_hook_config "$COMMAND" && block "config-env" \
-    "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
+    "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, or repoints HOME or XDG_CONFIG_HOME around git, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
+  ps_write_check "$COMMAND"
   ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
   _ps_rc=$?
   _ps_sink_attempts=0
@@ -764,6 +1043,10 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
 fi
 
 hook::bash_parse_segments "$COMMAND" check_segment
+
+# HOME and XDG_CONFIG_HOME choose which global git config git reads, like GIT_CONFIG_GLOBAL.
+((HOME_REPOINT && SAW_GIT)) && block "config-env" \
+  "BLOCKED: this command repoints HOME or XDG_CONFIG_HOME and runs git, so git reads a global config this hook never saw. $HOOK_INSTALL_FIX"
 
 emit_tel "ok" ""
 exit 0
