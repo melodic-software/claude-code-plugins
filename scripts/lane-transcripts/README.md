@@ -150,7 +150,7 @@ floor would pass it and drop the rest. Every pull, failed or not, ends with a
 ## What `pull-outcomes` takes
 
 It lists the completed runs of each workflow in `LANE_WORKFLOWS` (`pull.mjs`): those that run
-`report-lane-outcome` or `run-claude-cli`, a ci-workflows lane reusable, or a local reusable that
+`publish-stage-telemetry` or `run-claude-cli`, a ci-workflows lane reusable, or a local reusable that
 does. `pull-outcomes.test.mjs` fails when that list and the workflows differ. Each workflow keeps a
 cursor in the state's `outcomes.cursors`: the creation time of its oldest run not yet read (30 days
 back on the first run). A pass first reads each workflow's recent runs, from the previous pass's
@@ -163,8 +163,7 @@ run listing filtered by creation time returns at most 1,000 runs, so a span hold
 narrowed until it fits, down to one second, which GitHub's limit of 500 queued runs per 10 seconds
 keeps under 1,000. `pull-outcomes-listing.fixture.json` holds captured listings the test fake is
 checked against. For each run it reads the jobs of every attempt and the check-run annotations of
-each job that ran a step named as `LANE_STEP` (`pull.mjs`) describes, the shape of every name a
-`report-lane-outcome` step has had (`pull-outcomes.test.mjs` fails when a step that writes a record
+each job that ran a step named as `LANE_STEP` (`pull.mjs`) describes, the shape of every name a stage telemetry / outcome step has had (`pull-outcomes.test.mjs` fails when a step that writes a record
 has another name; a job whose steps are not listed is read too), and keeps every lane-outcome
 record that `.github/scripts/lib/lane-outcome.mjs` validates, with only its known fields. It skips
 a fork's run, a first-attempt run whose conclusion is `skipped` (no job ran, so it costs no call), a

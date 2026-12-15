@@ -227,11 +227,11 @@ test("missing policy fails closed to review tier", () => {
   assert.ok(res.reasons.includes("policy-unreadable:policy-file-missing"));
 });
 
-test("CLI fails closed when factoryConfigFile is missing or invalid JSON", () => {
+test("CLI fails closed when automationConfigFile is missing or invalid JSON", () => {
   const dir = mkdtempSync(join(tmpdir(), "dep-policy-"));
   try {
     const policyPath = join(dir, "policy.json");
-    const badCfgPath = join(dir, "bad.factory.json");
+    const badCfgPath = join(dir, "bad.automation.json");
     writeFileSync(policyPath, JSON.stringify(POLICY));
     writeFileSync(badCfgPath, "{ not-json");
 
@@ -242,7 +242,7 @@ test("CLI fails closed when factoryConfigFile is missing or invalid JSON", () =>
       input: JSON.stringify({
         ...basePayload,
         policyFile: policyPath,
-        factoryConfigFile: join(dir, "missing.factory.json"),
+        automationConfigFile: join(dir, "missing.automation.json"),
       }),
       encoding: "utf8",
     });
@@ -256,7 +256,7 @@ test("CLI fails closed when factoryConfigFile is missing or invalid JSON", () =>
       input: JSON.stringify({
         ...basePayload,
         policyFile: policyPath,
-        factoryConfigFile: badCfgPath,
+        automationConfigFile: badCfgPath,
       }),
       encoding: "utf8",
     });
@@ -275,14 +275,12 @@ test("findProtectedPaths and CLI --check-protected match protected paths case-in
     { path: ".GitHub/workflows/ci.yml" },
     { path: "docs/Codeowners" },
     { path: "automation.json" },
-    { path: ".factory.json" },
     { path: "lib/cdn-pins/package.json" },
   ]);
   assert.deepEqual(direct, [
     ".GitHub/workflows/ci.yml",
     "docs/Codeowners",
     "automation.json",
-    ".factory.json",
   ]);
 
   const out = execFileSync("node", [CLI_PATH, "--check-protected"], {

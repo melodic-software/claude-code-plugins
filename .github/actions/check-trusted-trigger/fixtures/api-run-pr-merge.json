@@ -4,7 +4,7 @@
   "node_id": "WFR_kwLOTCGFQM8AAAALEcC5KQ",
   "head_branch": "main",
   "head_sha": "df8477dfd049771d641dd7f6a2d7c5d8306d89d1",
-  "path": ".github/workflows/factory-pr-pipeline-merge.yml",
+  "path": ".github/workflows/on-pull-request-merge.yml",
   "display_title": "Factory PR Pipeline Merge",
   "run_number": 737,
   "event": "workflow_dispatch",
@@ -42,7 +42,7 @@
   "run_attempt": 1,
   "referenced_workflows": [
     {
-      "path": "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline-merge.yml@main",
+      "path": "melodic-software/ci-workflows/.github/workflows/on-pull-request-merge.yml@main",
       "sha": "d3dcaf4388ae8aec49c0a3341d7d33f21e340042",
       "ref": "refs/heads/main"
     }

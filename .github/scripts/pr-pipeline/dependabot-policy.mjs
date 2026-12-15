@@ -35,7 +35,6 @@ export const PROTECTED_PATH_PATTERNS = Object.freeze([
   /^\.claude\//iu,
   /^\.githooks\//iu,
   /^(?:\.github\/)?automation\.json$/iu,
-  /^\.factory\.json$/iu,
   /^(?:.*\/)?CODEOWNERS$/iu,
   /^(?:.*\/)?\.gitmodules$/iu,
   /^\.?lefthook\.yml$/iu,
@@ -406,7 +405,7 @@ async function main() {
   }
   let repoConfig = payload.repoConfig ?? payload.overrides;
   let factoryConfigError = payload.factoryConfigError ?? "";
-  const cfgPath = payload.automationConfigFile || payload.factoryConfigFile;
+  const cfgPath = payload.automationConfigFile;
   if (!factoryConfigError && repoConfig === undefined && cfgPath) {
     const loadedCfg = loadJsonIfPresent(cfgPath);
     if (loadedCfg.status === "missing") {

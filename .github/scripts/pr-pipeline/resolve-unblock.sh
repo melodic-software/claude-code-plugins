@@ -291,7 +291,7 @@ protected_files="$(jq -c '.data.repository.pullRequest.files.nodes // []' <<<"$g
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is a fork"
 [[ "$is_draft" == "false" ]] || skip "PR #$pr_number is draft"
 [[ "$files_trunc" == "false" ]] || skip "PR #$pr_number changed files list truncated"
-[[ "$protected_files" == "0" ]] || skip "PR #$pr_number touches protected workflow or factory files"
+[[ "$protected_files" == "0" ]] || skip "PR #$pr_number touches protected workflow or automation files"
 [[ "$trusted_author" == "true" ]] || skip "PR #$pr_number author is not trusted for auto-unblock"
 [[ "$labels_trunc" == "false" ]] || skip "PR #$pr_number labels truncated"
 [[ "$hold_count" == "0" ]] || skip "PR #$pr_number carries a hold label"

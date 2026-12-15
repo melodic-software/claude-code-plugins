@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/factory-pr-pipeline/*.sh .github/scripts/factory-pr-pipeline/*.mjs .github/scripts/factory-pr-pipeline/fixtures/*.json .github/scripts/factory-pr-pipeline/fixtures/*.jsonl
+# test-scope: .github/scripts/pr-pipeline/*.sh .github/scripts/pr-pipeline/*.mjs .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -9,7 +9,7 @@ FIX_DIR="$SELF_DIR/fixtures"
 # shellcheck source=/dev/null
 . "$REPO_ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/resolve-factory-pipeline.XXXXXX")"
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/resolve-pr-pipeline.XXXXXX")"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 mkdir -p "$TMP_ROOT/bin"
@@ -147,7 +147,7 @@ TELEMETRY_WRONG_PR="$(jq -c '
 
 ZIP_HOLD="$(make_telemetry_zip "$TELEMETRY_HOLD" telemetry-hold.zip)"
 ZIP_PASS="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-pass.zip)"
-ZIP_LEGACY_MEMBER="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-legacy-member.zip factory-pr-pipeline-telemetry.jsonl)"
+ZIP_LEGACY_MEMBER="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-legacy-member.zip legacy-pipeline-telemetry.jsonl)"
 ZIP_ATTEMPT2="$(make_telemetry_zip "$TELEMETRY_ATTEMPT2" telemetry-attempt2.zip)"
 ZIP_WRONG_RUN="$(make_telemetry_zip "$TELEMETRY_WRONG_RUN" telemetry-wrong-run.zip)"
 ZIP_WRONG_PR="$(make_telemetry_zip "$TELEMETRY_WRONG_PR" telemetry-wrong-pr.zip)"
@@ -302,7 +302,7 @@ assert_has "$res" "proceed=true" "unblock paginates reviewThreads past page 1 an
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$FIX_DIR/gql-pr-21065.json" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
-assert_has "$res" "proceed=false" "unblock skips PR modifying protected workflow or .factory.json paths"
+assert_has "$res" "proceed=false" "unblock skips PR modifying protected workflow or automation.json paths"
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_OUTSIDER" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
@@ -339,8 +339,6 @@ EOF
 )"
 if [[ -f "$REPO_ROOT/automation.json" ]]; then
   AUTOMATION_CFG="$REPO_ROOT/automation.json"
-elif [[ -f "$REPO_ROOT/.factory.json" ]]; then
-  AUTOMATION_CFG="$REPO_ROOT/.factory.json"
 else
   AUTOMATION_CFG="$(write_json automation.json <<<'{}')"
 fi

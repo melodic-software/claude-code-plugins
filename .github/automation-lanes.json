@@ -23,7 +23,7 @@
       "agent-ready": ["agent-ready"],
       "confirmed": ["status: confirmed"],
       "ready": ["status: ready"],
-      "deferred": ["admission-deferred"],
+      "deferred": ["status: deferred"],
       "needs-human": ["needs-human"],
       "needs-prototype": ["needs-prototype"]
     },

@@ -105,7 +105,7 @@ function isStageDisabled(stages, activity) {
   return false;
 }
 
-export function readFactoryConfig(
+export function readAutomationConfig(
   basePath = ".base",
   configPath = DEFAULT_CONFIG_PATH,
 ) {
@@ -172,7 +172,7 @@ function validateGrant(rawGrant, effect, field) {
   return Object.freeze(grant);
 }
 
-export function resolveFactoryGrant({
+export function resolveAutomationGrant({
   basePath = ".base",
   configPath = DEFAULT_CONFIG_PATH,
   lane,
@@ -184,7 +184,7 @@ export function resolveFactoryGrant({
   if (typeof activity !== "string" || activity === "") {
     throw new Error("ACTIVITY is required");
   }
-  const doc = readFactoryConfig(basePath, configPath);
+  const doc = readAutomationConfig(basePath, configPath);
   if (
     !Object.hasOwn(doc.capabilities, lane) ||
     !isPlainObject(doc.capabilities[lane])
@@ -273,7 +273,7 @@ export function main(env = process.env) {
   const configPath = env.CONFIG_PATH || DEFAULT_CONFIG_PATH;
   const lane = env.LANE || "";
   const activity = env.ACTIVITY || "";
-  const resolved = resolveFactoryGrant({
+  const resolved = resolveAutomationGrant({
     basePath,
     configPath,
     lane,
@@ -305,7 +305,7 @@ export function main(env = process.env) {
     appendFileSync(env.GITHUB_OUTPUT, lines);
   }
   console.log(
-    `factory-grant: lane=${lane} activity=${activity} applies=${outputs.applies} effect=${outputs.effect || "none"}`,
+    `automation-grant: lane=${lane} activity=${activity} applies=${outputs.applies} effect=${outputs.effect || "none"}`,
   );
   return 0;
 }
@@ -315,7 +315,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exitCode = main();
   } catch (error) {
     console.log(
-      `::error title=factory-grant::${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`,
+      `::error title=automation-grant::${String(error?.message ?? error).replaceAll(/[\r\n%]/g, " ")}`,
     );
     process.exitCode = 1;
   }

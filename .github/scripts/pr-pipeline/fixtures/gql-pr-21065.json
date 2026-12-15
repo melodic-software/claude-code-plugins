@@ -29,7 +29,7 @@
           },
           "nodes": [
             {
-              "path": ".factory.json"
+              "path": "automation.json"
             },
             {
               "path": ".github/actions/resolve-config/callers.test.mjs"
@@ -41,22 +41,22 @@
               "path": ".github/lane-funding.json"
             },
             {
-              "path": ".github/scripts/factory-pr-pipeline/resolve-merge.sh"
+              "path": ".github/scripts/pr-pipeline/resolve-merge.sh"
             },
             {
-              "path": ".github/scripts/factory-pr-pipeline/resolve-unblock.sh"
+              "path": ".github/scripts/pr-pipeline/resolve-unblock.sh"
             },
             {
-              "path": ".github/scripts/factory-pr-pipeline/resolve.test.sh"
+              "path": ".github/scripts/pr-pipeline/resolve.test.sh"
             },
             {
               "path": ".github/scripts/pr-merge/merge-holds.mjs"
             },
             {
-              "path": ".github/workflows/factory-pr-pipeline-merge.yml"
+              "path": ".github/workflows/on-pull-request-merge.yml"
             },
             {
-              "path": ".github/workflows/factory-pr-pipeline-unblock.yml"
+              "path": ".github/workflows/on-pull-request-unblock.yml"
             },
             {
               "path": ".performance/ratchets.json"
@@ -104,7 +104,7 @@
               "author": {
                 "login": "github-actions"
               },
-              "body": "<!-- factory-pr-pipeline-verdict -->\n### Factory PR Pipeline — `hold` (`96b7259`)\n\n- **Code review:** `pass` (4 finding(s))\n- **Security review:** `escalate` (6 finding(s))\n- **Coverage:** `full` (1 shard(s)) · **Risk:** `critical` (90/100)"
+              "body": "<!-- automation-pr-pipeline-verdict -->\n### Automation PR Pipeline — `hold` (`96b7259`)\n\n- **Code review:** `pass` (4 finding(s))\n- **Security review:** `escalate` (6 finding(s))\n- **Coverage:** `full` (1 shard(s)) · **Risk:** `critical` (90/100)"
             }
           ]
         }
