@@ -147,6 +147,85 @@ For multi-week history, union `cc_logs_cold()` per the hot+cold pattern above.
 
 Join logs to traces via shared `trace_id` / `span_id` on log rows.
 
+### Refusals by category (transcripts, then `claude_code.api_refusal`)
+
+A refused request ends with `stop_reason: "refusal"`, and its `stop_details.category` names the
+policy area. Both queries bucket each refusal over the union in `cc_refusal_categories()`
+(`cc-otel.sql`): a category outside the union reads `uncategorized`.
+
+**Transcripts are the category source.** The assistant message keeps the API's
+`stop_details.category` as sent, so every union value and any new one stay visible. One message
+spans several transcript lines, so the query counts distinct message ids. It reads only
+`stop_reason`, `stop_details.category`, the message id and the timestamp: never content or the
+`explanation`. Hand it this project's transcripts in the window
+([data-sources.md](data-sources.md) §2), with `CC_OTEL_STORE` set to an absent directory:
+
+```bash
+CC_OTEL_STORE="<skill-dir>/.no-store" duckdb -csv -init "<skill-dir>/otel/cc-otel.sql" \
+  -cmd "SET VARIABLE src = '<config dir>/projects/<project folder>/*.jsonl';" -c "<query below>"
+```
+
+```sql
+-- refusals by category from transcripts: one row per union value plus uncategorized
+SELECT c.category, count(r.id) AS refusals
+FROM cc_refusal_categories() c
+LEFT JOIN (
+  SELECT DISTINCT json_extract_string(json, '$.message.id') AS id,
+         cc_refusal_bucket(json_extract_string(json, '$.message.stop_details.category'), false) AS bucket
+  FROM read_ndjson_objects(getvariable('src'), ignore_errors = true)
+  WHERE json_extract_string(json, '$.message.stop_reason') = 'refusal'
+    AND TRY_CAST(json_extract_string(json, '$.timestamp') AS TIMESTAMPTZ) >= TIMESTAMPTZ '<SINCE_ISO>') r
+  ON r.bucket = c.category
+WHERE c.category <> 'withheld'
+GROUP BY c.category, c.ord
+ORDER BY c.ord;
+```
+
+**OTEL coverage.** Event `event_name='api_refusal'` in `cc_logs` / `cc_logs_cold()` promotes
+`server_fallback_hop`, `has_category`, `has_explanation`, `category`, `model`, `effort`,
+`query_source` and `request_id`. Claude Code sets `has_category` true only for `cyber`, `bio`,
+`frontier_llm` and `reasoning_extraction`; for any other value it sets `has_category` false and
+never sends the text. In OTEL data, `cryptanalysis`, `general_harms` and a category the API adds
+later all count under `null`, so the OTEL `uncategorized` row stays 0 unless Claude Code starts
+forwarding a value outside the union. `category` is sent only with `OTEL_LOG_TOOL_DETAILS=1`:
+`withheld` counts a categorized refusal whose category was not sent. Keep the `event_name`
+filter: `safety_event` rows also fill `category`, though Claude Code sends that event only on
+v2.1.307 through v2.1.311. Use OTEL for server-side fallback hops (refusals the API already
+retried on another model, which the user never saw) and when no transcripts are at hand.
+
+- **Pointer**: when stating the refusal categories or what one means, fetch
+  [refusals and fallback: what a refusal looks like](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#refusal-response),
+  [Fable 5.2: safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#safeguard-refusals)
+  and [Sonnet 5.5: safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#safeguard-refusals)
+  live; for which values Claude Code sends, fetch
+  [monitoring: API refusal event](https://code.claude.com/docs/en/monitoring-usage#api-refusal-event).
+- **As of**: 2026-12-15 (six named categories plus `null`; Claude Code sends four)
+- **Recheck trigger**: any of those pages adds, renames or drops a category (the
+  [Messages API](https://platform.claude.com/docs/en/api/messages/create) `stop_details.category`
+  enum held 6 named values plus `null`); the API refusal event's `category` list changes from
+  its four values; a transcript report shows `uncategorized` above 0 (the API sent a new
+  category); or an OTEL report shows `uncategorized` above 0 (Claude Code widened what it sends).
+
+```sql
+-- refusals by category from OTEL, plus withheld (categorized, OTEL_LOG_TOOL_DETAILS off).
+-- Server-side fallback hops are left out: the user never saw them and they carry no category.
+SELECT c.category, count(r.bucket) AS refusals,
+       CASE WHEN NOT c.forwarded THEN 'not forwarded by Claude Code; counted under null' ELSE '' END AS note
+FROM cc_refusal_categories() c
+LEFT JOIN (
+  SELECT cc_refusal_bucket(category, has_category) AS bucket
+  FROM cc_logs
+  WHERE event_name = 'api_refusal'
+    AND server_fallback_hop IS NOT TRUE
+    AND event_time >= TIMESTAMP '<SINCE_ISO>') r ON r.bucket = c.category
+GROUP BY c.category, c.forwarded, c.ord
+ORDER BY c.ord;
+
+-- fallback hops in window: refusals the server already retried on another model
+SELECT count(*) AS fallback_hops FROM cc_logs
+WHERE event_name = 'api_refusal' AND server_fallback_hop AND event_time >= TIMESTAMP '<SINCE_ISO>';
+```
+
 ## Aspire (optional live telemetry UI)
 
 All three signals forwarded (in-memory window). Resource: `claude-code`.
