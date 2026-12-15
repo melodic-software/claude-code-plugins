@@ -342,8 +342,6 @@ for c in 'cd ../other && gh issue edit 7 --remove-label needs-human' 'GH_REPO=o/
   assert_contains "repository not named, $c -> asks for -R" "$ERR" "gh issue edit 7 -R <owner>/<repo> --remove-label needs-"
   assert_eq "repository not named, $c -> no gh call" "" "$(calls)"
 done
-# named_issue <command> [<host>]: the removal reads acme/widgets#7 (on <host>, when the repository names one) as gh would
-# edit it, passes on an issue, and is refused on a pull request and on a number GitHub does not answer for.
 named_issue() {
   local want="repos/acme/widgets/issues/7"
   [[ -n "${2-}" ]] && want="host $2"$'\n'"$want"
@@ -405,7 +403,6 @@ for c in 'gh issue edit 7 -R ~/widgets --remove-label needs-human' 'gh issue edi
   assert_contains "unreadable repository, $c -> says why" "$ERR" "which guardrails cannot read the way gh does"
   assert_eq "unreadable repository, $c -> no gh call" "" "$(calls)"
 done
-# host_apart <command>: a removal whose repository names no host, in a command that names GH_HOST or --hostname, is refused unread.
 host_apart() {
   scenario none none green green
   cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"

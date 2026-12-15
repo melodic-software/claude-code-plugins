@@ -20,16 +20,12 @@ _bupm_norm_host() {
   _bupm_rhost="${_bupm_rhost,,}"
 }
 
-# _bupm_gh_repo <value>: _bupm_rhost and _bupm_rrepo get the host and owner/repo gh reads from a -R value, as
-# ParseWithHost and NewWithHost do (a URL's host is normalized twice, a HOST/OWNER/REPO host once):
-# https://github.com/cli/go-gh/blob/v2.17.1/pkg/repository/repository.go
-# https://github.com/cli/go-gh/blob/v2.17.1/internal/git/url.go
-# https://github.com/cli/cli/blob/v2.106.1/internal/ghrepo/repo.go
-# _bupm_rhost stays empty for OWNER/REPO, which gh sends to its default host. Fails on a value gh rejects and on an
-# owner or name holding anything but letters, digits, '.', '_' and '-'.
+# _bupm_gh_repo <value>: _bupm_rhost and _bupm_rrepo get the host and owner/repo gh reads from a -R value:
+# https://github.com/cli/go-gh/blob/v2.17.1/pkg/repository/repository.go (ParseWithHost)
 _bupm_gh_repo() {
   local v="$1" path
   _bupm_rhost="" _bupm_rrepo=""
+  # https://github.com/cli/go-gh/blob/v2.17.1/internal/git/url.go (IsURL, ParseURL, RepoInfoFromURL)
   if [[ "$v" == git@* || "$v" =~ ^(ssh|git\+ssh|git|http|git\+https|https): ]]; then
     [[ "$v" =~ ^(ssh|git\+ssh|git|http|git\+https|https|ftp|ftps|file): || "$v" != *:* || "$v" == *\\* ]] || v="ssh://${v/:/\/}"
     [[ "$v" != *[%\\]* && "$v" =~ ^[a-z+]+://([^/?#]*)([^?#]*) ]] || return 1
@@ -45,6 +41,7 @@ _bupm_gh_repo() {
     _bupm_rhost="${BASH_REMATCH[1]}" v="${BASH_REMATCH[2]}"
     [[ "$_bupm_rhost" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || return 1
   fi
+  # A named host is normalized once more: https://github.com/cli/cli/blob/v2.106.1/internal/ghrepo/repo.go (NewWithHost)
   [[ -z "$_bupm_rhost" ]] || _bupm_norm_host
   [[ "$v" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && "/$v/" != */./* && "/$v/" != */../* ]] || return 1
   _bupm_rrepo="$v"

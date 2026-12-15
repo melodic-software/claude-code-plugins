@@ -174,7 +174,6 @@ _bupm_rest_path() {
     _bupm_unlabel_value "$label" rest "$lrepo" "$lnum" "$host"
     return 1
   fi
-  # A repository label's rename or delete, as gh label edit and gh label delete do it.
   if [[ "$p" =~ ^repos/[^/]+/[^/]+/labels/(.+)$ ]] && { [[ "$m" == DELETE || "$m" == PATCH || "$m" == POST ]] || ! _bupm_literal "$m"; }; then
     local name="${BASH_REMATCH[1]}"
     _bupm_literal "$name" && printf -v name '%b' "${name//%/\\x}"
@@ -228,7 +227,6 @@ _bupm_graphql() {
     [[ "$a" =~ (updatePullRequest|updateIssue) && "$a" == *labelIds* ]] && BUPM_LABELS_CLEAR="${BASH_REMATCH[1]} with labelIds"
     _bupm_literal "$a" || var=1
   done
-  # An argument from an expansion can carry mutation text the command holds elsewhere.
   if ((var)); then
     [[ "$_bupm_joined" == *removelabelsfromlabelable* || "$_bupm_joined" == *deletelabel* || "$_bupm_joined" == *updatelabel* ]] && unlabel=1
     [[ "$_bupm_joined" == *clearlabelsfromlabelable* ]] && BUPM_LABELS_CLEAR="clearLabelsFromLabelable from an expansion"
@@ -678,7 +676,6 @@ else
   _bupm_gh_pr_led() {
     local text="$1" re="$2" seen="" m lead before word w1 w2 w3 t i toks n=0
     local redir_re='^[0-9]*&?[<>]+&?[^[:space:]]+$' redir_op_re='^[0-9]*&?[<>]+&?$'
-    # Each search resumes right after the "pr" it found, so a match over printed text cannot hide one inside it.
     while [[ "$text" =~ $re ]]; do
       ((++n > 128)) && return 0
       m="${BASH_REMATCH[0]}"
