@@ -4,6 +4,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ from textwrap import dedent
 from typing import Dict, List, Tuple
 
 SCRIPT = Path(__file__).resolve().parent / "select-cases.py"
+GIT = shutil.which("git") or "git"
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
@@ -21,9 +23,9 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 
 def git(repo: Path, *args: str) -> None:
-    subprocess.run(
+    subprocess.run(  # noqa: S603 - fixed argv, no shell
         [
-            "git",
+            GIT,
             "-C",
             str(repo),
             "-c",
@@ -115,7 +117,7 @@ class SiblingSelection(unittest.TestCase):
         text = path.read_text(encoding="utf-8")
         path.write_text(text.replace(old, new), encoding="utf-8")
         commit_all(self.repo, "edit")
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603 - fixed argv, no shell
             [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
             capture_output=True,
             text=True,
