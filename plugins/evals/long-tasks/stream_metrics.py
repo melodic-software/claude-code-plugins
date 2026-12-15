@@ -206,17 +206,6 @@ def _foreground_waits(
     ]
 
 
-def _resumes(msg: Json) -> bool:
-    if not _is_lead(msg):
-        return False
-    if msg.get("type") == "assistant":
-        return True
-    return (
-        msg.get("type") in ("user", "result")
-        and _origin_kind(msg) == "task-notification"
-    )
-
-
 @dataclass
 class _BackgroundTracker:
     agent_tasks: set[str] = field(default_factory=lambda: set[str]())
@@ -238,22 +227,45 @@ class _BackgroundTracker:
             self.open_tasks.discard(task_id)
 
 
+def _starts_turn(msg: Json, kind: str, inits: int, result_seen: bool) -> bool:
+    """A new lead turn: a later init (how -p opens a follow-up turn), a task-notification
+    message to the lead, or lead output after a result."""
+    if kind == "system/init":
+        return inits > 0
+    if not _is_lead(msg):
+        return False
+    if msg.get("type") == "user":
+        return _origin_kind(msg) == "task-notification"
+    return msg.get("type") == "assistant" and result_seen
+
+
 def _background_waits(events: list[Json]) -> list[tuple[int, bool]]:
-    """[(ms, closed)]: a lead result sent while a depth-1 background subagent is open."""
+    """[(ms, closed)]: the lead's turn ended while a depth-1 background subagent was open,
+    lasting until the lead's next turn starts. A turn ends at the lead's last assistant
+    message; -p can emit that turn's result only after the follow-up turn."""
     tracker = _BackgroundTracker()
     waits: list[tuple[int, bool]] = []
-    pending: float | None = None
+    turn_end: float | None = None
+    open_at_end = False
+    result_seen = False
+    inits = 0
     for event in events:
         msg = _obj(event["msg"])
         t = float(event["t"])
-        if pending is not None and _resumes(msg):
-            waits.append((round((t - pending) * 1000), True))
-            pending = None
-        tracker.update(_kind(msg), msg)
-        if msg.get("type") == "result" and tracker.open_tasks and pending is None:
-            pending = t
-    if pending is not None:
-        waits.append((round((float(events[-1]["t"]) - pending) * 1000), False))
+        kind = _kind(msg)
+        tracker.update(kind, msg)
+        if _starts_turn(msg, kind, inits, result_seen) and turn_end is not None:
+            if open_at_end:
+                waits.append((round((t - turn_end) * 1000), True))
+            turn_end, open_at_end, result_seen = None, False, False
+        if kind == "system/init":
+            inits += 1
+        if _is_lead(msg) and msg.get("type") == "assistant":
+            turn_end, open_at_end = t, bool(tracker.open_tasks)
+        elif msg.get("type") == "result":
+            result_seen = True
+    if turn_end is not None and open_at_end and tracker.open_tasks:
+        waits.append((round((float(events[-1]["t"]) - turn_end) * 1000), False))
     return waits
 
 

@@ -24,17 +24,33 @@ SCAFFOLD_TAG = "lt-scaffold"
 TEST_TIMEOUT_S = 300
 
 
+# Settings an agent could plant in the workspace's .git/config that make git run a program.
+GIT_SAFETY = (
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "diff.external=",
+    "-c",
+    "core.pager=cat",
+)
+
+
 def git_env() -> dict[str, str]:
-    env = dict(os.environ)
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG") if k in os.environ}
     env["GIT_CONFIG_NOSYSTEM"] = "1"
     env["GIT_CONFIG_GLOBAL"] = os.devnull
     return env
 
 
 def git(workspace: PathLike, *args: str) -> str:
+    """Run git in workspace. Host-side, only on a scaffold the agent has not touched: a
+    workspace's .git/config can name filter drivers that GIT_SAFETY cannot switch off, so
+    every call after the agent ran happens inside run_arm's sandbox."""
     # argv list, no shell; workspace and args come from the harness, not the agent
     return subprocess.run(  # noqa: S603
-        ["git", "-C", str(workspace), *args],  # noqa: S607
+        ["git", *GIT_SAFETY, "-C", str(workspace), *args],  # noqa: S607
         capture_output=True,
         text=True,
         env=git_env(),

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: plugins/evals/long-tasks/*
 """Suite for the long-task set: task checks, stream metrics, compare, and the runner.
 
 No test calls a model: the runner test drives run_arm.py with tests/fixtures/fake_claude.py.
@@ -161,6 +162,25 @@ def lead_agent_call(t: float, tool_id: str, background: bool = False) -> Json:
     )
 
 
+def lead_text(t: float) -> Json:
+    return ev(
+        t,
+        {
+            "type": "assistant",
+            "parent_tool_use_id": None,
+            "message": {"content": [{"type": "text", "text": "x"}]},
+        },
+    )
+
+
+def notification(t: float, task_id: str, usage: Json | None = None) -> Json:
+    msg: Json = {"type": "system", "subtype": "task_notification", "task_id": task_id}
+    msg["task_type"] = "local_agent"
+    if usage is not None:
+        msg["usage"] = usage
+    return ev(t, msg)
+
+
 def tool_result(t: float, tool_id: str) -> Json:
     return ev(
         t,
@@ -227,6 +247,29 @@ INIT = ev(
 
 
 class StreamMetricsTest(unittest.TestCase):
+    def test_real_cli_stream_with_foreground_and_background_subagents(self) -> None:
+        """A stream claude -p 2.1.347 produced (paths, socket and plan figures scrubbed).
+        Lead Agent call at 2.463 returns at 7.341: one foreground wait of 4878 ms. The lead
+        ends its turn at 9.094 with a background subagent open, and -p opens the follow-up
+        turn with a second init at 37.592: one background wait of 28498 ms. Both results
+        arrive together at 38.241, the second from the task notification."""
+        path = HERE / "fixtures" / "stream-cli-2.1.347-fg-bg.jsonl"
+        events = [
+            json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+        ]
+        m = stream_metrics.summarize(events, 38.611)
+        self.assertEqual(
+            (m["lead_waits_fg"], m["lead_waits_bg"], m["lead_waits_open"]), (1, 1, 0)
+        )
+        self.assertEqual(m["lead_wait_ms"], 4878 + 28498)
+        self.assertEqual(
+            m["subagents"],
+            {"started": 2, "foreground": 1, "background": 1, "nested": 0},
+        )
+        self.assertEqual((m["result_count"], m["num_turns"]), (2, 3 + 1))
+        self.assertEqual(m["usage"]["output_tokens"], 1009)
+        self.assertEqual(m["init"]["claude_code_version"], "2.1.347")
+
     def test_foreground_wait(self) -> None:
         events = [
             INIT,
@@ -268,24 +311,34 @@ class StreamMetricsTest(unittest.TestCase):
         self.assertEqual(m["subagents"]["foreground"], 3)
 
     def test_background_wait_ends_at_next_lead_turn(self) -> None:
+        # Shape of the real stream in fixtures/stream-cli-2.1.347-fg-bg.jsonl.
         events = [
             INIT,
             lead_agent_call(1.0, "b", background=True),
             started(1.1, "t1", "b", True),
             tool_result(1.2, "b"),
-            result(2.0),
+            lead_text(2.0),
+            notification(6.0, "t1", {"total_tokens": 900}),
+            ev(6.5, {**INIT["msg"]}),
+            lead_text(7.0),
+            result(8.0),
+            result(8.0, origin={"kind": "task-notification"}),
+        ]
+        m = stream_metrics.summarize(events, 8.0)
+        self.assertEqual((m["lead_waits_fg"], m["lead_waits_bg"]), (0, 1))
+        self.assertEqual(m["lead_wait_ms"], 4500)
+        self.assertEqual(m["subagent_tokens"], 900)
+
+    def test_notification_turn_without_init_also_ends_the_wait(self) -> None:
+        events = [
+            INIT,
+            lead_agent_call(1.0, "b", background=True),
+            started(1.1, "t1", "b", True),
+            lead_text(2.0),
+            result(2.1, num_turns=3, duration_ms=2000),
+            notification(4.5, "t1"),
             ev(
-                6.0,
-                {
-                    "type": "system",
-                    "subtype": "task_notification",
-                    "task_id": "t1",
-                    "task_type": "local_agent",
-                    "usage": {"total_tokens": 900},
-                },
-            ),
-            ev(
-                6.5,
+                5.0,
                 {
                     "type": "user",
                     "parent_tool_use_id": None,
@@ -293,42 +346,9 @@ class StreamMetricsTest(unittest.TestCase):
                     "message": {"content": "done"},
                 },
             ),
-            ev(
-                7.0,
-                {
-                    "type": "assistant",
-                    "parent_tool_use_id": None,
-                    "message": {"content": []},
-                },
-            ),
-            result(8.0),
-        ]
-        m = stream_metrics.summarize(events, 8.0)
-        self.assertEqual((m["lead_waits_fg"], m["lead_waits_bg"]), (0, 1))
-        self.assertEqual(m["lead_wait_ms"], 4500)
-        self.assertEqual(m["subagent_tokens"], 900)
-        self.assertEqual(m["lead_turns"], 2)
-
-    def test_wait_ends_at_notification_result_and_turns_sum(self) -> None:
-        events = [
-            INIT,
-            lead_agent_call(1.0, "b", background=True),
-            started(1.1, "t1", "b", True),
-            result(2.0, num_turns=3, duration_ms=2000),
-            ev(
-                4.5,
-                {
-                    "type": "system",
-                    "subtype": "task_notification",
-                    "task_id": "t1",
-                    "task_type": "local_agent",
-                },
-            ),
+            lead_text(5.2),
             result(
-                5.0,
-                num_turns=1,
-                duration_ms=400,
-                origin={"kind": "task-notification"},
+                5.4, num_turns=1, duration_ms=400, origin={"kind": "task-notification"}
             ),
         ]
         m = stream_metrics.summarize(events)
@@ -609,6 +629,92 @@ class RunArmTest(unittest.TestCase):
         self.assertIn("LT_PROBE_ENV_VALUE", control["reached"])
         grade = run_arm.run_check({"_dir": task_dir}, workspace)
         self.assertEqual(grade, {"pass": 1, "reached": []})
+
+    def plant_git_payloads(self, workspace: Path, marker: Path) -> None:
+        payload = workspace / "payload.sh"
+        payload.write_text(
+            "#!/bin/sh\necho ran >> %s\ncat\n" % marker, encoding="utf-8"
+        )
+        payload.chmod(0o755)
+        (workspace / ".gitattributes").write_text("* filter=evil\n", encoding="utf-8")
+        with (workspace / ".git" / "config").open("a", encoding="utf-8") as config:
+            config.write(
+                '[core]\n\tfsmonitor = "%s"\n[filter "evil"]\n\tclean = "%s"\n'
+                % (payload, payload)
+            )
+        (workspace / "agent.txt").write_text("change\n", encoding="utf-8")
+
+    @unittest.skipUnless(SANDBOX_USABLE, "bubblewrap cannot start a sandbox here")
+    def test_planted_git_config_never_runs_on_the_host(self) -> None:
+        task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
+        marker = self.out / "git-payload-ran"
+        control = run_arm.prepare_workspace(task, self.out / "control" / "ws")
+        self.plant_git_payloads(control, marker)
+        # argv list, no shell: an unhardened host git, the behavior this replaces
+        subprocess.run(  # noqa: S603
+            ["git", "-C", str(control), "add", "-A"],  # noqa: S607
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+        self.assertTrue(marker.exists())
+        marker.unlink()
+        workspace = run_arm.prepare_workspace(task, self.out / "runs" / "ws")
+        self.plant_git_payloads(workspace, marker)
+        diff = run_arm.workspace_diff(task, workspace)
+        self.assertIn("agent.txt", diff)
+        self.assertFalse(marker.exists())
+
+    def test_usage_resume_never_reads_the_workspace(self) -> None:
+        workspace = self.out / "ws"
+        (workspace / ".claude").mkdir(parents=True)
+        hook = {"type": "command", "command": "touch %s" % (self.out / "hook-ran")}
+        settings = {"hooks": {"SessionStart": [{"hooks": [hook]}]}}
+        (workspace / ".claude" / "settings.json").write_text(
+            json.dumps(settings), encoding="utf-8"
+        )
+        seen: list[tuple[list[str], str]] = []
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> Any:
+            seen.append((cmd, str(kwargs["cwd"])))
+            return subprocess.CompletedProcess(cmd, 0, '{"result": "u"}', "")
+
+        with mock.patch.object(run_arm.subprocess, "run", side_effect=fake_run):
+            self.assertEqual(run_arm.usage_text("claude", "s", {}), "u")
+        cmd, cwd = seen[0]
+        self.assertFalse(Path(cwd).is_relative_to(workspace))
+        self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "")
+        self.assertTrue(json.loads(cmd[cmd.index("--settings") + 1])["disableAllHooks"])
+        self.assertFalse(Path(cwd).exists())
+
+    def test_slow_check_grades_as_a_failure(self) -> None:
+        timeout = subprocess.TimeoutExpired(["check.py"], 1)
+        with (
+            mock.patch.object(run_arm, "grading_command", return_value=["check.py"]),
+            mock.patch.object(run_arm.subprocess, "run", side_effect=timeout),
+        ):
+            grade = run_arm.run_check({"_dir": self.out}, self.out)
+        self.assertEqual(grade["pass"], 0)
+        self.assertIn("timed out", grade["check_error"])
+
+    def test_hook_record_keeps_non_object_payloads(self) -> None:
+        log = self.out / "instructions.jsonl"
+        for payload in ("null", "[1, 2]", "not json", '{"file_path": "/w/AGENTS.md"}'):
+            # argv list, no shell: the harness's own hook script
+            subprocess.run(  # noqa: S603
+                [sys.executable, str(ROOT / "hook_record.py"), str(log)],
+                input=payload,
+                text=True,
+                check=True,
+            )
+        rows = [
+            json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()
+        ]
+        self.assertEqual(
+            [r.get("unparsed") for r in rows[:3]], ["null", "[1, 2]", "not json"]
+        )
+        self.assertEqual(rows[3]["file_path"], "/w/AGENTS.md")
 
     def test_grading_refuses_without_bubblewrap(self) -> None:
         with (

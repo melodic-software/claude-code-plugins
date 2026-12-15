@@ -17,6 +17,7 @@ Exit codes: 0 every planned run recorded, 1 a run errored, 2 usage or preflight.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -30,7 +31,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
 
@@ -315,9 +316,10 @@ def _system_binds() -> list[str]:
     return binds
 
 
-def grading_command(task: Json, workspace: Path) -> list[str]:
-    """check.py under bubblewrap: no network, an empty environment, and no view of the host
-    beyond system files, the Python install, the task's grading inputs and the workspace."""
+def sandbox_command(task: Json, workspace: Path, argv: list[str]) -> list[str]:
+    """argv under bubblewrap: no network, an empty environment, and no view of the host
+    beyond system files, the Python install, the task's grading inputs and the workspace.
+    Every command that touches the workspace after the agent ran goes through here."""
     bwrap = shutil.which("bwrap")
     if platform.system() != "Linux" or bwrap is None:
         raise RuntimeError(
@@ -345,18 +347,55 @@ def grading_command(task: Json, workspace: Path) -> list[str]:
         ("LANG", "C.UTF-8"),
     ):
         cmd += ["--setenv", key, value]
-    return [*cmd, str(python), str(task_dir / "check.py"), work]
+    return [*cmd, *argv]
+
+
+def grading_command(task: Json, workspace: Path) -> list[str]:
+    python = str(Path(sys.executable).resolve())
+    check = str(cast(Path, task["_dir"]).resolve() / "check.py")
+    return sandbox_command(task, workspace, [python, check, str(workspace.resolve())])
+
+
+def workspace_diff(task: Json, workspace: Path) -> str:
+    """The agent's change against the scaffold, from git run inside the sandbox, since the
+    workspace's .git/config is the agent's to edit."""
+    for args in (
+        ["add", "-A"],
+        ["diff", "--cached", "--no-ext-diff", "--no-textconv", checklib.SCAFFOLD_TAG],
+    ):
+        cmd = sandbox_command(task, workspace, ["git", *checklib.GIT_SAFETY, *args])
+        try:
+            # argv list, no shell: git inside bubblewrap
+            proc = subprocess.run(  # noqa: S603
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=CHECK_TIMEOUT_S,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return "git %s timed out after %ds" % (args[0], CHECK_TIMEOUT_S)
+        if proc.returncode != 0:
+            return "git %s failed: %s" % (args[0], proc.stderr[-1000:])
+        if args[0] == "diff":
+            return proc.stdout
+    return ""
 
 
 def run_check(task: Json, workspace: Path) -> Json:
-    # argv list, no shell: bubblewrap around the task's own check script
-    proc = subprocess.run(  # noqa: S603
-        grading_command(task, workspace),
-        capture_output=True,
-        text=True,
-        timeout=CHECK_TIMEOUT_S,
-        check=False,
-    )
+    try:
+        # argv list, no shell: bubblewrap around the task's own check script
+        proc = subprocess.run(  # noqa: S603
+            grading_command(task, workspace),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=CHECK_TIMEOUT_S,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"pass": 0, "check_error": "check timed out after %ds" % CHECK_TIMEOUT_S}
     lines = [line for line in proc.stdout.splitlines() if line.strip()]
     try:
         grade = cast(Json, json.loads(lines[-1]))
@@ -399,10 +438,11 @@ def stream_run(
     """Run cmd, stamping each stdout line with its arrival time."""
     events: list[Json] = []
     timed_out = threading.Event()
-    with (
-        (run_dir / "stderr.txt").open("w", encoding="utf-8") as err,
-        (run_dir / "stream.jsonl").open("w", encoding="utf-8") as raw,
-    ):
+    with contextlib.ExitStack() as files:
+        err = files.enter_context((run_dir / "stderr.txt").open("w", encoding="utf-8"))
+        raw = files.enter_context(
+            (run_dir / "stream.jsonl").open("w", encoding="utf-8")
+        )
         start = time.monotonic()
         # argv list, no shell: the claude CLI with harness-built flags
         proc = subprocess.Popen(  # noqa: S603
@@ -431,20 +471,26 @@ def stream_run(
     return RunOutput(events, timed_out.is_set(), proc.returncode, latency)
 
 
-def usage_text(
-    claude: str, arm: Json, session_id: str, workspace: Path, env: dict[str, str]
-) -> str:
-    """The /usage output for the finished session (advisory: other sessions share the plan)."""
+USAGE_SETTINGS = {"disableAllHooks": True}
+
+
+def usage_command(claude: str, session_id: str) -> list[str]:
+    """/usage for the finished session, loading no settings file at all: the call runs from
+    an empty directory, so nothing the agent wrote in its workspace can configure it."""
     cmd = [claude, "-p", "/usage", "--resume", session_id, "--output-format", "json"]
-    cmd += ["--setting-sources", str(arm["setting_sources"])]
-    cmd += ["--settings", json.dumps(isolation_settings(arm), sort_keys=True)]
-    if arm["strict_mcp_config"]:
-        cmd.append("--strict-mcp-config")
+    cmd += ["--setting-sources", "", "--strict-mcp-config"]
+    return [*cmd, "--settings", json.dumps(USAGE_SETTINGS)]
+
+
+def usage_text(claude: str, session_id: str, env: dict[str, str]) -> str:
+    """The /usage output (advisory: other sessions share the plan)."""
+    cmd = usage_command(claude, session_id)
+    scratch = Path(tempfile.mkdtemp(prefix="lt-usage-"))
     try:
         # argv list, no shell: the claude CLI with harness-built flags
         proc = subprocess.run(  # noqa: S603
             cmd,
-            cwd=str(workspace),
+            cwd=str(scratch),
             env=env,
             capture_output=True,
             text=True,
@@ -455,6 +501,8 @@ def usage_text(
         return str(cast(Json, json.loads(proc.stdout)).get("result"))
     except (subprocess.TimeoutExpired, ValueError, AttributeError) as exc:
         return "unavailable: %s" % exc.__class__.__name__
+    finally:
+        shutil.rmtree(str(scratch), ignore_errors=True)
 
 
 def status_of(metrics: Json, timed_out: bool) -> str:
@@ -583,11 +631,8 @@ class Runner:
         grade = run_check(task, workspace)
         text = None
         if metrics["session_id"] and not self.args.no_usage_text:
-            text = usage_text(
-                str(self.args.claude), arm, str(metrics["session_id"]), workspace, env
-            )
-        checklib.git(workspace, "add", "-A")
-        diff = checklib.git(workspace, "diff", "--cached", checklib.SCAFFOLD_TAG)
+            text = usage_text(str(self.args.claude), str(metrics["session_id"]), env)
+        diff = workspace_diff(task, workspace)
         (run_dir / "workspace.diff").write_text(diff, encoding="utf-8")
         (run_dir / "final.txt").write_text(
             str(metrics["final_text"] or ""), encoding="utf-8"
@@ -609,7 +654,7 @@ class Runner:
             shutil.rmtree(str(run_dir))
         run_dir.mkdir(parents=True)
         workspace = Path(tempfile.mkdtemp(prefix="lt-ws-")) / str(task["id"])
-        started_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         head: Json = {"prompt_id": task["id"], "rep": rep, "arm": arm["name"]}
         try:
             record = self.execute(job, run_dir, workspace)
@@ -726,6 +771,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.reps < 1 or args.concurrency < 1:
         parser.error("--reps and --concurrency must be at least 1")
+    args.out = str(Path(str(args.out)).resolve())
     return args
 
 

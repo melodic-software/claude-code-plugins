@@ -3,14 +3,20 @@
 
 import json
 import sys
+from typing import cast
 
 
 def main() -> int:
     payload = sys.stdin.read()
     try:
-        record = json.loads(payload)
+        parsed: object = json.loads(payload)
     except ValueError:
-        record = {"unparsed": payload[:2000]}
+        parsed = None
+    if not isinstance(parsed, dict):
+        with open(sys.argv[1], "a", encoding="utf-8") as out:
+            out.write(json.dumps({"unparsed": payload[:2000]}) + "\n")
+        return 0
+    record = cast("dict[str, object]", parsed)
     keep = (
         "hook_event_name",
         "file_path",

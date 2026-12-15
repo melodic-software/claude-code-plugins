@@ -67,6 +67,16 @@ shell's tokens are out of reach. The runner needs Linux or WSL with `bwrap` and 
 to start, rather than grade unsandboxed, when either is missing or bubblewrap cannot start a
 sandbox.
 
+Nothing else touches the workspace from the host once the agent has run. `git add -A` and
+`git diff` for `workspace.diff` run in the same sandbox, since the workspace's `.git/config` is the
+agent's to edit and can name an fsmonitor, hooks path or filter driver that git would run. The
+`/usage` resume runs from a fresh empty directory with no setting sources and hooks off, so a
+`.claude/settings.json` the agent planted cannot add a hook. Host-side git, with a minimal
+environment, no system or global config and `core.fsmonitor`, `core.hooksPath` and `diff.external`
+overridden, runs only on the fresh fixture before the agent starts. The harness reads its results
+from the run directory rather than the workspace, and deletes the workspace with `shutil.rmtree`,
+which removes symlinks without following them.
+
 ## What each run does
 
 1. Copies the fixture to a fresh directory under the system temp directory, commits it, and tags
@@ -98,8 +108,8 @@ sandbox.
    runs on one machine; `compare.py` checks it across arms.
 3. Stamps every stream line with its arrival time, under a hard `timeout_s`, with
    `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` raised to the same ceiling.
-4. Runs `check.py`, captures the `/usage` text by resuming the session with `/usage` as the prompt,
-   and writes the run's stream, stderr, final text and workspace diff under
+4. Runs `check.py` (a check that exceeds its timeout grades as a fail), captures the `/usage` text
+   by resuming the session with `/usage` as the prompt, and writes the run's stream, stderr, final text and workspace diff under
    `<out>/<arm>/runs/<task>-r<rep>/`.
 
 ## Result fields
@@ -127,8 +137,11 @@ One `results.jsonl` row per (task, rep), status `ok`, `capped` (the run hit `max
 **Lead-agent wait.** A foreground wait is a lead `Agent` call whose depth-1 subagent is not
 backgrounded (`task_started.is_backgrounded: false`); it lasts from the lead's `tool_use` to the
 matching `tool_result`, and foreground calls that overlap (a parallel fan-out) count as one wait
-over their combined span. A background wait is a lead `result` sent while a depth-1 background
-subagent is still open; it lasts until the lead's next turn starts. `lead_wait_count` is their
+over their combined span. A background wait starts when the lead ends a turn (its last assistant
+message) while a depth-1 background subagent is still open, and lasts until the lead's next turn
+starts: a second `system/init`, which is how `claude -p` opens the follow-up turn, or a lead
+message from a task notification. `claude -p` can send both turns' `result` events together at
+the end, so results do not mark turn ends. `lead_wait_count` is their
 sum and `lead_wait_share` is `lead_wait_ms` over the run's wall time. Message fields follow the
 [Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript).
 
@@ -165,4 +178,6 @@ setup rather than the arms; `--allow-load-mismatch` reports it and exits 0.
 `tests/long-tasks.test.sh` runs `tests/test_long_tasks.py` with no model call: each check fails
 on its untouched fixture and passes on its reference solution, the stream parser is driven by
 synthetic foreground, background and capped streams, `compare.py` by synthetic rows, and the
-runner end to end by `tests/fixtures/fake_claude.py`.
+runner end to end by `tests/fixtures/fake_claude.py`. `tests/fixtures/stream-cli-2.1.347-fg-bg.jsonl`
+is a real `claude -p` stream with one foreground and one background subagent (paths, socket and
+plan figures replaced), and anchors the parser to what the CLI emits.

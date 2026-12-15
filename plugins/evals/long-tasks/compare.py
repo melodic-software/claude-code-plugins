@@ -398,6 +398,11 @@ def main(argv: list[str] | None = None) -> int:
         help="exit 0 even when the runs did not all load the same set",
     )
     args = parser.parse_args(argv)
+    if sys.version_info < MIN_PYTHON:
+        print(
+            "compare: Python %d.%d or later is required" % MIN_PYTHON, file=sys.stderr
+        )
+        return 2
     try:
         result = report(
             str(args.arm_a),
