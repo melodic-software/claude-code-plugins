@@ -246,15 +246,16 @@ exits 4, and nothing is written:
   refused; there is no null identity a later reader could reconstruct.
 - `check` is present and non-empty; `claim` is present and matches a claim-id grammar rather than
   free prose, which is 1.3 made mechanical: the id before the first `:` is non-empty, and a claim
-  holding whitespace must open with an id (a lowercase letter or digit, then letters, digits, `.`,
-  `_`, `/`, `-`), then `:`, then a bound parameter that starts right after the `:` and may hold
-  spaces. The parameter itself may start with a space in two cases, because the audit engine copies
-  an audited value as written: after a claim id listed in the script's `VALUE_CLAIM_IDS`, and when
-  `check` is `harness-config/audit/H/enum-value`, whose claim id is the setting's own key. The guard
-  reads `claim` and `check` for this, not `lane`, and does not verify which lane wrote the row. The
-  id is at most 200 characters, and so is a claim with no bound parameter. So
+  holding whitespace must open with a lowercase id (`a-z`, `0-9`, `.`, `_`, `/`, `-`), then `:`,
+  then a bound parameter that starts right after the `:` and may hold spaces. So
   `missing-pattern:Bash(git push --force *)` passes, and one-word-lead prose such as
   `Note: some prose` or `note: some prose` is refused.
+- The audit engine copies an audited value as written, so a claim has three allowances. The id may
+  hold capitals after its first character, as `effortLevel` does. The id is at most 200 characters,
+  and so is a claim with no bound parameter, but a bound parameter has no limit of its own. And the
+  parameter may start with a space after a claim id listed in the script's `VALUE_CLAIM_IDS`, or when
+  `check` is `harness-config/audit/H/enum-value`, whose claim id is the setting's own key. The guard
+  reads `claim` and `check` for this, not `lane`, and does not verify which lane wrote the row.
 - `sites` is a non-empty array of `(surface, anchor)` objects. **Three or more sites is a hard
   error**, because past two there is no relation the pairwise exemption could be about, only
   independently correctable occurrences the emitter was supposed to split.
@@ -269,8 +270,11 @@ exits 4, and nothing is written:
   row, so one is refused instead of going missing from the report.
 - A row to append carries `attempt` as an object, `{"lane": <lane id>, "ordinal": <integer>}`, except
   a `supersession`, which names its own lane. Assembly keeps one attempt per lane and drops a row
-  with no `attempt`. It also reads a `[lane, ordinal]` pair, and gives any other non-empty value the
-  row's `lane` and ordinal 0, but no writer emits those shapes and the guard refuses them.
+  with no `attempt`. It also reads a `[lane, ordinal]` pair, and gives any other non-empty value that
+  is not an object the row's `lane` and ordinal 0, but no writer emits those shapes and the guard
+  refuses them.
+- `lane` and `severity`, when a finding or note has them, are non-empty strings, since the report
+  groups and counts by them.
 - The anchor may be spelled `anchor/v1` or `anchor`, and the id `finding_id/v1` or `finding_id`, as
   the audit engine's rows spell it. A record holding both spellings with different values is refused.
 - `finding_id/v1` is present and equals the value derived from `check`, `claim`, and the sorted
@@ -298,4 +302,4 @@ delegate that needs the fix.
 | 1.11 | A delegate returning one non-pairwise claim at *n* sites yields *n* findings, each with one site and its own `finding_id`, all carrying one `group`. Fixing one site removes exactly that finding and leaves the other *n*-1 ids and their suppressions unchanged. |
 | 1.12 | `group` is unchanged by adding, removing, or fixing any site, and changing or dropping `group` leaves every `finding_id` unchanged. |
 | 1.13 | A record with `identity` absent or `null`, with three or more sites, with two sites and no pairwise-claim declaration, with an anchor outside the `s:` / `e:<12hex>:<8hex>` grammar, or with a `finding_id/v1` that disagrees with its own constituents, is refused by the emitter guard and never reaches the partial artifact. The guard sits **on** the append path, so refusal is the only way such a record fails to be written. |
-| 1.13a | A record whose `record` is missing or is not one of the five kinds, or that spells one key two ways with different values, is refused the same way. |
+| 1.13a | A record whose `record` is missing or is not one of the five kinds, or that spells one key two ways with different values, or that is appended without a `{lane, ordinal}` `attempt` and is not a `supersession`, is refused the same way. |

@@ -128,7 +128,8 @@ finding-identity.sh guarded-append --run-dir <run-dir> --record '<json-line>' --
 ```
 
 A row that quotes audited text goes in with `--record-file <jsonl>` in place of `--record`, so no
-quote in it reaches the shell.
+quote in it reaches the shell. Every row is checked before the first is written, and each is then its
+own `partial append`.
 
 It runs the §1 emitter guard and, only on a pass, calls `run-state.sh partial append` with the same
 arguments. `run-state.sh` still owns the partial and every rule below about writing to it; what
@@ -166,8 +167,9 @@ several attempts of one lane, interleaved with rows appended after them. Without
 assembly cannot tell an abandoned partial attempt from the successful one, and would duplicate
 findings or retain stale ones. So:
 
-- `attempt` = `{"lane": <lane id>, "ordinal": <integer>}`, the ordinal starting at 1 and incremented on every re-attempt of
+- `attempt` = `(lane id, ordinal)`, the ordinal starting at 1 and incremented on every re-attempt of
   that lane. Every record of that attempt carries it, findings included.
+  In a row it is the object `{"lane": <lane id>, "ordinal": <integer>}`.
 - An attempt opens with a **start record** and closes with its **terminating record**. Neither is a
   finding.
 - **Assembly takes, per lane, the highest-ordinal attempt that has a terminating record, and

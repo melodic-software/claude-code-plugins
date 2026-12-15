@@ -203,7 +203,7 @@ for row in rows:
         continue
     if (ordinal if isinstance(ordinal, int) else 0) != winner[0]:
         continue
-    tier = row.get("tier", "judged")
+    tier = "note" if kind == "note" else row.get("tier", "judged")
     sections[TIER_SECTION.get(tier, "behavioral")].append(row)
 
 for lane, info in sorted(lane_states.items()):
@@ -241,6 +241,7 @@ render_report() {
   AP_FINDINGS="$1" AP_REPORT="$2" python3 - <<'PY' || die "rendering failed"
 import json
 import os
+import re
 
 findings_path = os.environ["AP_FINDINGS"]
 report_path = os.environ["AP_REPORT"]
@@ -261,6 +262,31 @@ ORDER = ["notes", "suppressed", "delegated", "skipped", "verification", "invento
 # defect this ordering exists to avoid.
 SEVERITY_ORDER = ["blocker", "error", "warn", "info", "unspecified"]
 
+
+def one_line(value):
+    return " ".join("".join(c if c.isprintable() else " " for c in str(value)).split())
+
+
+def code(value):
+    """A row can quote the audited files, so each value goes in as one line of
+    code and cannot add report markup."""
+    return "`%s`" % " ".join(one_line(value).replace("`", "'").split())
+
+
+def word(value):
+    """`code` without the marks, for a name inside other markup."""
+    return code(value)[1:-1]
+
+
+BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|[-*_]{3}|[<>|]|```|~~~")
+
+
+def text(value):
+    """Prose stays text, on one line that starts no block and loads no image."""
+    line = one_line(value).replace("![", "!\\[")
+    return "\\" + line if BLOCK_START_RE.match(line) else line
+
+
 out = []
 # The ownership line is FIRST, because §2 decides whether a destination path is
 # ours by the artifact's own identifying header and never by its filename.
@@ -280,7 +306,7 @@ out.append("| HEAD at scan baseline | `%s` |" % run.get("headBaseline", "unknown
 out.append("| HEAD at audit endpoint | `%s` |" % run.get("headEndpoint", "unknown"))
 out.append("| Harness | `%s` |" % run.get("harness", "unknown"))
 out.append("| Arguments | `%s` |" % run.get("arguments", "none"))
-lane_names = ", ".join("`%s`" % lane["lane"] for lane in lanes) or "none"
+lane_names = ", ".join(code(lane["lane"]) for lane in lanes) or "none"
 # A narrowed run is marked here, so no later reader mistakes it for a full pass.
 scope_prefix = "partial-scope: " if doc.get("partialScope") else ""
 out.append("| Lane set | %s%s |" % (scope_prefix, lane_names))
@@ -312,7 +338,7 @@ counts = {name: len(sections.get(name, []) or []) for name in sections}
 by_severity = {}
 for tier_key, _label in TIERS:
     for row in sections.get(tier_key) or []:
-        name = row.get("severity") or "unspecified"
+        name = word(row.get("severity") or "unspecified")
         by_severity[name] = by_severity.get(name, 0) + 1
 ranked = [s for s in SEVERITY_ORDER if s in by_severity]
 ranked += sorted(s for s in by_severity if s not in SEVERITY_ORDER)
@@ -337,13 +363,6 @@ out.append(headline)
 out.append("")
 
 
-def code(value):
-    """A row can quote the audited files, so each value goes in as one line of
-    code and cannot add report markup."""
-    text = "".join(c if c.isprintable() else " " for c in str(value))
-    return "`%s`" % " ".join(text.replace("`", "'").split())
-
-
 def render_finding(row):
     ident = row.get("identity") or {}
     sites = ident.get("sites") or []
@@ -351,7 +370,7 @@ def render_finding(row):
         "%s @ %s" % (code(s.get("surface")), code(s.get("anchor/v1", s.get("anchor")))) for s in sites
     )
     bits = [
-        "- **%s** %s" % (code(row.get("severity", "info"))[1:-1], code(ident.get("check", "unknown"))),
+        "- **%s** %s" % (word(row.get("severity", "info")), code(ident.get("check", "unknown"))),
         "  - claim: %s" % code(ident.get("claim", "unknown")),
         "  - site: %s" % (where or "none"),
         "  - id: %s" % code(row.get("finding_id/v1", row.get("finding_id", "unknown"))),
@@ -359,7 +378,7 @@ def render_finding(row):
     if row.get("group"):
         bits.append("  - group: %s" % code(row["group"]))
     if row.get("prose"):
-        bits.append("  - %s" % " ".join(str(row["prose"]).split()))
+        bits.append("  - %s" % text(row["prose"]))
     elif row.get("detail"):
         bits.append("  - %s" % code(row["detail"]))
     return bits
@@ -376,9 +395,9 @@ for key, label in TIERS:
     else:
         by_lane = {}
         for row in rows:
-            by_lane.setdefault(row.get("lane", "unknown"), []).append(row)
+            by_lane.setdefault(word(row.get("lane") or "unknown"), []).append(row)
         for lane in sorted(by_lane):
-            out.append("### %s" % " ".join(str(lane).split()))
+            out.append("### %s" % lane)
             out.append("")
             for row in by_lane[lane]:
                 out.extend(render_finding(row))
@@ -394,9 +413,9 @@ for key in ORDER:
     else:
         for row in rows:
             if isinstance(row, dict):
-                out.append("- " + ", ".join("%s: %s" % (k, code(row[k])) for k in sorted(row)))
+                out.append("- " + ", ".join("%s: %s" % (word(k), code(row[k])) for k in sorted(row)))
             else:
-                out.append("- %s" % " ".join(str(row).split()))
+                out.append("- %s" % text(row))
     out.append("")
 
 with open(report_path, "w", encoding="utf-8") as fh:

@@ -838,7 +838,7 @@ if [[ $PROJECT_OK -eq 1 ]]; then
   if [[ -z "$schema" ]]; then
     row A schema-present finding warning "$SURF_SETTINGS" "missing-key:\$schema" "no \$schema key; editors lose autocomplete and inline validation" '$schema'
   elif [[ "$schema" != "$SCHEMA_URL" ]]; then
-    row A schema-url finding warning "$SURF_SETTINGS" "wrong-value:\$schema" "\$schema is $schema, not $SCHEMA_URL" '$schema'
+    row A schema-url finding warning "$SURF_SETTINGS" "wrong-value:\$schema" "\$schema is not the published schema, $SCHEMA_URL" '$schema'
   else
     row A schema-present ok none "$SURF_SETTINGS" "present:\$schema" "\$schema present and pointing at the published schema" -
   fi

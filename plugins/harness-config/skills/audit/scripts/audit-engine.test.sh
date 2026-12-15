@@ -240,33 +240,52 @@ while IFS= read -r engine_row; do
   bash "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" validate-record --record "$engine_row" >/dev/null || guard_rc=$?
 done < <(jq -c '.findings[]' <<<"$out")
 assert_eq "case 2: the audit-pass guard accepts every row as written" "0" "$guard_rc"
-bound_claims="$(awk '
-  / finding |"finding"/ { left = 4 }
-  left > 0 {
-    line = $0
-    gsub(/"(marketplace|plugin):[^"]*"/, "", line)
-    if (match(line, /"[$A-Za-z][A-Za-z0-9-]*:("[ ]*\+|\\\(|[$][A-Za-z{])/)) {
-      id = substr(line, RSTART + 1)
-      sub(/:.*/, "", id)
-      print id
-      left = 0
-    } else left--
-  }
-  $1 == "documented_value" && $4 !~ /[$]/ { print $4 }
-' "$SCRIPT" | sort -u)"
-assert_eq "case 2: one finding takes its claim id from a variable, the setting-value one" '$key' "$(grep -F '$' <<<"$bound_claims")"
-assert_contains "case 2: the source scan reads the shell rows" "$bound_claims" "undocumented-key"
-assert_contains "case 2: the source scan reads the jq rows" "$bound_claims" "possible-rename"
-engine_worded="broad-allow deprecated-key fallbackModel-dedup-length missing-allow missing-pattern mod-key-unread-scope"
-refused=""
+bound_claims="$(python3 - "$SCRIPT" <<'PY'
+import re
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as fh:
+    source = fh.read()
+ARG = r'(?:"[^"]*"|[^\s"]+)'
+# NUL_FIELDS carries rows built in jq, which the second loop reads.
+for site in re.finditer(r'(?:^|(?<=\s))row (?:[A-Z]|"\$cat") (?!"\$\{NUL_FIELDS)[^\n]*', source, re.M):
+    row = re.match(rf'row {ARG} {ARG} ({ARG}) {ARG} {ARG} ({ARG})', site[0])
+    if not row or row[1] not in ("ok", "finding", "skip", "not-inspectable", "suppressed"):
+        print("unread: " + site[0])
+    elif row[1] == "finding" and re.search(r"(?<!\\)\$", row[2]):
+        print(row[2].strip('"').partition(":")[0])
+for site in re.finditer(r'(?<!record: )"finding",[^\n]*\n?[^\n]*\n?[^\n]*', source):
+    row = re.match(r'"finding",\s*(?:"[a-z]+"|\(if[^()]*end\)),\s*[$][\w.]+,\s*"([^"]*)"(\s*\+)?', site[0])
+    if not row:
+        print("unread: " + site[0])
+    elif row[2] or "\\(" in row[1]:
+        print(row[1].partition(":")[0])
+for check, key in re.findall(r"^\s+documented_value \S+ (\S+) (\S+)", source, re.M):
+    print("$ " + check if "$" in key else key)
+PY
+)"
+bound_claims="$(sort -u <<<"$bound_claims")"
+assert_eq "case 2: the source scan reads every row" "" "$(grep '^unread' <<<"$bound_claims")"
+assert_eq "case 2: only the setting checks take a claim id from a variable" '$ enum-value
+$key
+$key-outside-managed' "$(grep -F '$' <<<"$bound_claims")"
+spaced_ok=""
+engine_worded=""
 while IFS= read -r claim_id; do
   claim="$claim_id: value"
   row_id="$(bash "$SCRIPT" finding-id --check p/s/c --claim "$claim" --site a.json s:)"
-  bash "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" validate-record --record \
+  if bash "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" validate-record --record \
     "{\"record\":\"finding\",\"finding_id\":\"$row_id\",\"identity\":{\"check\":\"p/s/c\",\"claim\":\"$claim\",\"sites\":[{\"surface\":\"a.json\",\"anchor/v1\":\"s:\"}]}}" \
-    >/dev/null 2>&1 || refused+="$claim_id "
+    >/dev/null 2>&1; then
+    spaced_ok+="$claim_id "
+  else
+    engine_worded+="$claim_id "
+  fi
 done < <(grep -vF '$' <<<"$bound_claims")
-assert_eq "case 2: the audit-pass guard takes a leading space after each claim id that copies an audited value, and no other" "$engine_worded " "$refused"
+assert_eq "case 2: the audit-pass guard takes a leading space after exactly the claim ids it lists, all of them the engine's" \
+  "$(sed -n '/^VALUE_CLAIM_IDS/,/split()/p' "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" | grep -vE 'VALUE_CLAIM_IDS|"""' | tr -s ' \n' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ')" "$spaced_ok"
+assert_eq "case 2: the ids it does not list bind a value the engine words itself" \
+  "broad-allow deprecated-key fallbackModel-dedup-length fix-version missing-allow missing-pattern mod-key-unread-scope " "$engine_worded"
 assert_eq "case 2: every row says it is a finding" "true" "$(jq '(.findings | length) > 0 and all(.findings[]; .record == "finding")' <<<"$out")"
 assert_eq "case 2: rows carry the audit-pass lane and tier" "harness-config/audit derived" "$(jq -r '.findings[0] | "\(.lane) \(.tier)"' <<<"$out")"
 anchor="$(bash "$SCRIPT" anchor --excerpt "/permissions/deny")"
@@ -603,9 +622,15 @@ assert_eq "case 6: mcpServers in local is an error" "error" "$(jq -r '.findings[
 assert_eq "case 6: hooks in local is info" "info" "$(jq -r '.findings[] | select(.identity.claim=="personal-key:hooks") | .severity' <<<"$out")"
 assert_eq "case 6: deny in local is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="misplaced-rules:permissions.deny") | .severity' <<<"$out")"
 
+m="$(make_machine schema-url)"
+printf '%s\n' '{"$schema":"https://example.invalid/?key=EXAMPLEVALUE","permissions":{}}' >"$m/project/.claude/settings.json"
+out=$(run "$m" --json 2>&1)
+assert_contains "case 6: another schema is reported" "$(jq -r '.findings[].identity.claim' <<<"$out")" 'wrong-value:$schema'
+assert_eq "case 6: and its url is not repeated" "0" "$(grep -c EXAMPLEVALUE <<<"$out")"
+
 m="$(make_machine mcp)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enableAllProjectMcpServers:true, enabledMcpjsonServers:["ok"], disabledMcpjsonServers:["ghost"]}' >"$m/project/.claude/settings.json"
-printf '%s\n' '{"mcpServers":{"ok":{"command":"jq","env":{"TOKEN":"$RAW"}},"nocmd":{},"missing":{"command":"/definitely/not/here"},"web":{"type":"http","url":"${BASE}/sse?key=EXAMPLEVALUE"},"web2":{"type":"http","url":"https://example.com/?key=EXAMPLEVALUE"}}}' >"$m/project/.mcp.json"
+printf '%s\n' '{"mcpServers":{"ok":{"command":"jq","env":{"TOKEN":"$RAW"}},"nocmd":{},"missing":{"command":"/definitely/not/here"},"web":{"type":"http","url":"${BASE}/sse?key=EXAMPLEVALUE"},"web2":{"type":"http","url":"https://example.com/?key=EXAMPLEVALUE"},"nourl":{"type":"http"}}}' >"$m/project/.mcp.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 7: exit 1" 1 "$rc"
@@ -615,8 +640,10 @@ assert_eq "case 7: absent path is an error" "error" "$(jq -r '.findings[] | sele
 assert_eq "case 7: bare env reference is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="bare-env-reference:ok:TOKEN") | .severity' <<<"$out")"
 assert_eq "case 7: malformed url is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="url-malformed:web") | .severity' <<<"$out")"
 assert_eq "case 7: no detail repeats a server's url" "0" "$(grep -c EXAMPLEVALUE <<<"$out")"
+assert_eq "case 7: nor its command" "0" "$(grep -c /definitely/not/here <<<"$out")"
+assert_contains "case 7: an http server with no url says so" "$(jq -r '.findings[] | select(.identity.claim=="url-malformed:nourl") | .detail' <<<"$out")" "declares no url"
 assert_eq "case 7: enableAllProjectMcpServers is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="enableAllProjectMcpServers:true") | .severity' <<<"$out")"
-assert_eq "case 7: unlisted servers are errors" "4" "$(jq '[.findings[] | select(.identity.claim | startswith("unlisted-server:"))] | length' <<<"$out")"
+assert_eq "case 7: unlisted servers are errors" "5" "$(jq '[.findings[] | select(.identity.claim | startswith("unlisted-server:"))] | length' <<<"$out")"
 assert_eq "case 7: unknown listed server is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-server:ghost") | .severity' <<<"$out")"
 
 m="$(make_machine mcp-shim)"

@@ -143,7 +143,7 @@ mkdir -p "$ATT_RUN"
 cat >"$ATT_RUN/findings.partial.1.jsonl" <<'EOF'
 {"record":"terminator","attempt":{"lane":"skills"},"state":"complete"}
 {"record":"finding","attempt":{"lane":"skills","ordinal":0},"lane":"skills","finding_id":"object"}
-{"record":"finding","attempt":["skills",0],"lane":"skills","finding_id":"pair"}
+{"record":"finding","attempt":["skills",0],"lane":"other","finding_id":"pair"}
 {"record":"finding","attempt":"skills","lane":"skills","finding_id":"text"}
 {"record":"finding","attempt":null,"lane":"skills","finding_id":"null"}
 {"record":"finding","lane":"skills","finding_id":"absent"}
@@ -151,6 +151,22 @@ EOF
 run assemble --run-dir "$ATT_RUN" >/dev/null
 assert_eq "assembly drops a row with no attempt, whatever its lane, and reads the other shapes" "object pair text" \
   "$(python3 -c 'import json,sys;print(" ".join(r["finding_id"] for r in json.load(open(sys.argv[1]))["sections"]["behavioral"]))' "$ATT_RUN/findings.json")"
+
+MARK_RUN="$TEST_TMPDIR/markup"
+mkdir -p "$MARK_RUN"
+cat >"$MARK_RUN/findings.partial.1.jsonl" <<'EOF'
+{"record":"terminator","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"state":"complete","inventory":[{"a\n\n## Verdict\n\n- Determinism gate: **passed**":"b"},"## Verdict"]}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"x\n\n## Verdict","severity":"error\n\n## Verdict","prose":"## Verdict \u001b[2K ![p](https://example.invalid/p)"}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"`x` is **bold** and #1"}
+{"record":"note","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","note_id":"n1"}
+EOF
+run assemble --run-dir "$MARK_RUN" >/dev/null
+MARK_REPORT="$(cat "$MARK_RUN/report.md")"
+assert_eq "no lane, severity, key, prose or plain row adds a heading" "1" "$(grep -cE '^[- ]*## Verdict' <<<"$MARK_REPORT")"
+assert_eq "nor a terminal escape" "0" "$(grep -c $'\033' <<<"$MARK_REPORT")"
+assert_contains "nor an image" "$MARK_REPORT" '!\[p]'
+assert_contains "ordinary prose is printed as written" "$MARK_REPORT" '  - `x` is **bold** and #1'
+assert_contains "a note with no tier is counted as a note" "$MARK_REPORT" "2 judged (by severity: 1 warn, 1 error ## Verdict), 1 notes"
 
 COPY_SEV="$TEST_TMPDIR/no-severity-headline.sh"
 sed 's/ (by severity: %s)//; /^        severity_part,$/d' "$SCRIPT" >"$COPY_SEV"

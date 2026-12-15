@@ -120,8 +120,8 @@ bash "$FI" guarded-append --run-dir "<run-dir>" --record '<json-line>' --epoch "
 **A row that quotes audited text, every engine row included, goes through a file, never typed into the command** (a quote in it would end the shell string). `--record-file` appends every line, or none when one is refused. If it stops partway, rerun the lane under the next ordinal:
 
 ```bash
-jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<findings.json>" >"<run-dir>/config-rows.jsonl"
-bash "$FI" guarded-append --run-dir "<run-dir>" --record-file "<run-dir>/config-rows.jsonl" --epoch "<held>"
+jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<findings.json>" >"<run-dir>/config-rows.jsonl" &&
+  bash "$FI" guarded-append --run-dir "<run-dir>" --record-file "<run-dir>/config-rows.jsonl" --epoch "<held>"
 ```
 
 Validates single-line JSON and §1 identity (`anchor/v1`, `finding_id/v1`), refreshes lease, and writes to `findings.partial.<held_epoch>.jsonl` (preventing fenced-writer interleaving):

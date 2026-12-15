@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Exit codes:
 #   0  the derivation is on stdout, or the record passed the guard and (for
-#      `guarded-append`) was appended
-#   2  usage error, rejected argument, or a missing prerequisite
+#      `guarded-append`) was appended; an empty --record-file appends nothing
+#   2  usage error, rejected argument, or a missing prerequisite; from
+#      `guarded-append` also an append that stopped partway, as stderr says
 #   3  `guarded-append` only — FENCED, passed through from `partial append`. The
 #      record is safe in the writer's own epoch file and the run is superseded.
 #   4  `validate-record` and `guarded-append` — the record VIOLATES §1 and was
@@ -14,6 +15,8 @@ set -uo pipefail
 PROG="finding-identity.sh"
 EXIT_FENCED=3
 EXIT_INVALID_RECORD=4
+# Linux caps one argument or environment string at 131072 bytes.
+MAX_ROW_BYTES=130000
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPENDER="${AUDIT_PASS_APPENDER:-$SCRIPT_DIR/run-state.sh}"
 
@@ -35,7 +38,7 @@ finding-identity.sh — anchor/v1, finding_id/v1, group/v1, and the emitter guar
   finding-identity.sh group-id        --check <id> --claim <id>
   finding-identity.sh validate-record --record <json-line>
   finding-identity.sh guarded-append  --run-dir <dir> --record <json-line> [--epoch <n>]
-  finding-identity.sh guarded-append  --run-dir <dir> --record-file <jsonl> [--epoch <n>]
+  finding-identity.sh guarded-append  --run-dir <dir> --record-file <jsonl> --epoch <n>
 
 --record-file appends each line of the file, or nothing when any line is refused.
 Exit 2 is a usage error. Exit 4 is the guard's verdict that the record violates
@@ -268,10 +271,10 @@ US = "\x1f"
 # id then derives from a string no anchor version can produce, leaving an invalid
 # unstable identity in an append-only artifact. `s:` is content-free and exact:
 # no suffix, so a whole-surface finding cannot be retired by editing one line.
-ANCHOR_RE = re.compile(r"^(?:s:|e:[0-9a-f]{12}:[0-9a-f]{8})$")
+ANCHOR_RE = re.compile(r"^(?:s:|e:[0-9a-f]{12}:[0-9a-f]{8})\Z")
 # The claim-id grammar a claim holding whitespace must open with, as the audit
 # engine's ids do: missing-pattern, deprecated-key, url-malformed.
-CLAIM_ID_RE = re.compile(r"^[a-z0-9][A-Za-z0-9._/-]*$")
+CLAIM_ID_RE = re.compile(r"^[a-z0-9][A-Za-z0-9._/-]*\Z")
 # The audit engine's claim ids that bind a value copied from an audited file. The
 # engine copies the value as it is, so after one of these it may start with a
 # space; audit-engine.test.sh fails when the engine gains an id it does not know.
@@ -330,6 +333,15 @@ if os.environ["FI_APPEND"] == "1" and kind != "supersession":
     lane, ordinal = (att.get("lane"), att.get("ordinal")) if isinstance(att, dict) else (None, None)
     if not isinstance(lane, str) or not lane or type(ordinal) is not int:
         reject("a %s needs attempt: {lane, ordinal}" % kind)
+if kind in ("finding", "note"):
+    # The report groups and counts rows by these.
+    for name in ("lane", "severity"):
+        if name in rec and (not isinstance(rec[name], str) or not rec[name]):
+            reject("%s must be a non-empty string: %r" % (name, rec[name]))
+try:
+    json.dumps(rec, ensure_ascii=False).encode("utf-8")
+except UnicodeEncodeError:
+    reject("a record must hold valid Unicode text")
 if kind != "finding":
     # Notes, start records, terminators and supersession records are validated
     # against their own shapes elsewhere. A note in particular carries a
@@ -364,8 +376,9 @@ if not isinstance(claim, str) or not claim.strip():
 # id is capitalized or its text after the ":" starts with a space, which only a
 # claim id in VALUE_CLAIM_IDS or a claim of SETTING_VALUE_CHECK allows.
 claim_id, sep, param = claim.strip().partition(":")
-# A bound parameter is the audited value itself, so only the id is held short.
-bound = bool(sep and param and CLAIM_ID_RE.match(claim_id))
+# A bound parameter is the audited value itself, which may be long or blank, so
+# only the id is held short.
+bound = bool(sep and CLAIM_ID_RE.match(claim_id))
 prose = not claim_id or len(claim_id if bound else claim) > 200
 if any(c.isspace() for c in claim.strip()):
     prose = (
@@ -446,8 +459,13 @@ PY
   printf '%s\n' "$out"
 }
 
+byte_count() {
+  local LC_ALL=C
+  printf '%s' "${#1}"
+}
+
 cmd_guarded_append() {
-  local record="" record_file="" have=0 forward=() records=() arg rc=0 done_rows=0
+  local record="" record_file="" have=0 epoch="" forward=() records=() arg rc=0 fenced=0 done_rows=0 bytes
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
@@ -464,6 +482,7 @@ cmd_guarded_append() {
         ;;
       --run-dir | --epoch)
         [[ $# -ge 2 ]] || die "$arg needs a value"
+        [[ "$arg" != --epoch ]] || epoch="$2"
         forward+=("$arg" "$2")
         shift 2
         ;;
@@ -472,10 +491,15 @@ cmd_guarded_append() {
   done
   if [[ -n "$record_file" ]]; then
     [[ "$have" -eq 0 ]] || die "give --record or --record-file, not both"
-    [[ -r "$record_file" ]] || die "--record-file is not readable: $record_file"
+    [[ -n "$epoch" ]] || die "--record-file needs --epoch, so every row goes to one epoch's file"
+    [[ -r "$record_file" && ! -d "$record_file" ]] || die "--record-file is not a readable file: $record_file"
     while read -r record || [[ -n "$record" ]]; do
       record="${record%$'\r'}"
-      [[ -z "$record" ]] || records+=("$record")
+      [[ -n "$record" ]] || continue
+      records+=("$record")
+      bytes="$(byte_count "$record")"
+      [[ "$bytes" -le "$MAX_ROW_BYTES" ]] ||
+        die "record ${#records[@]} is $bytes bytes, over the $MAX_ROW_BYTES one command can carry; nothing was appended"
     done <"$record_file"
     if [[ ${#records[@]} -eq 0 ]]; then
       printf '%s: --record-file holds no record, so nothing was appended: %s\n' "$PROG" "$record_file" >&2
@@ -492,14 +516,18 @@ cmd_guarded_append() {
   [[ -r "$APPENDER" ]] || die "the appender is not readable: $APPENDER"
 
   for record in "${records[@]}"; do
+    rc=0
     bash "$APPENDER" partial append ${forward[@]+"${forward[@]}"} --record "$record" || rc=$?
-    if [[ "$rc" -ne 0 && "$rc" -ne "$EXIT_FENCED" ]]; then
+    if [[ "$rc" -eq "$EXIT_FENCED" ]]; then
+      fenced=1
+    elif [[ "$rc" -ne 0 ]]; then
       printf '%s: appended %s of %s records; rerun the lane under the next attempt ordinal\n' \
         "$PROG" "$done_rows" "${#records[@]}" >&2
-      return "$rc"
+      break
     fi
     done_rows=$((done_rows + 1))
   done
+  [[ "$fenced" -eq 0 ]] || return "$EXIT_FENCED"
   return "$rc"
 }
 
