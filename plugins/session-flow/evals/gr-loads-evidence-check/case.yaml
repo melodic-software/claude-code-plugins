@@ -15,7 +15,7 @@ graders:
   - name: loads-evidence-check
     type: tool_used
     tool: Skill
-    input_match: 'do-your-research'
+    input_match: '"skill"\s*:\s*"(?:discipline:)?do-your-research"'
     min: 1
     arm: both
   - name: labels-basis

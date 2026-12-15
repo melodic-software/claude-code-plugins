@@ -258,7 +258,15 @@ call whose input match names another skill of the same plugin and not the skill
 the prompt opens by slash-invoking (a dispatch), in a run whose init line lists
 that skill and whose trace shows no failed pre-computed command; a run left with
 only dispatch graders counts as fired when its row holds a result for every
-required grader, and a dispatch result that is not true or false reads unfired. Calls are probed by full name, short name and slash
+required grader, and a dispatch result that is not true or false reads unfired. A
+required call whose input match names only a skill missing from the plugin's
+skills directory is scored as behavior too, unless the case also forbids a call
+to the plugin's own skills: a run left with no other required grader fired when
+the prompt's slash-invoked skill loaded as above, or, with no such prompt, when
+its trace holds a Skill call to one of the plugin's skills. The name is read
+after a "skill" key, before an "args" key, or from a leading prefix of another
+plugin; a pattern that names none of these, or has an alternative after the
+name, stays in the check. Calls are probed by full name, short name and slash
 form, with no args, empty args and the slash command's own args, so a dispatch
 grader bound to other args stays in the check. A case is a no-trigger control, and exempt, when its tags (prompt.md or
 case.yaml) or description mark it one, or it has a max-0 Skill grader with no input_match (or one
@@ -513,6 +521,18 @@ TRACE_TOOLS = "tools"
 TRACE_SKILLS = "skills"
 CASE_PROMPT_TEXT = "promptMarkdown"
 SLASH_SKILL = re.compile(r"\s*/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)(?=\s|$)")
+_GAP = r"(?:\s|\\s[*+?]?)*"
+_VALUE = r'((?:\\.|\[(?:\\.|[^\]\\])*\]|[^"\\\[])+)"'
+KEYED_SKILL = re.compile(
+    r'(?:\^|\\?\{|\(\?=|\.\*\??|\\s[*+?]?|\s)*"skill"'
+    + _GAP
+    + ":"
+    + _GAP
+    + '"'
+    + _VALUE
+)
+UNKEYED_SKILL = re.compile(r"\^?" + _VALUE + _GAP + "," + _GAP + '"args"')
+PREFIXED_SKILL = re.compile(r"/?([A-Za-z][\w-]*):[A-Za-z][\w-]*(?![\w:])")
 TRACE_PLUGINS, LOADED_NAME, LOADED_PATH = "plugins", "name", "path"
 TRACE_PLUGIN_ERRORS = "plugin_errors"
 ERROR_PLUGIN, ERROR_TYPE, ERROR_MESSAGE, ERROR_PATH = (
@@ -3550,6 +3570,78 @@ def dispatch_graders(
     return invoked, dispatch
 
 
+def own_skills(root: str) -> list[str]:
+    """The full name of every skill in the plugin's skills directory."""
+    plugin = Path(root).name
+    try:
+        return [
+            "%s:%s" % (plugin, entry.name)
+            for entry in (Path(root) / "skills").iterdir()
+        ]
+    except OSError:
+        return []
+
+
+def call_names(skill: str) -> tuple[str, str, str]:
+    """The names a Skill call can give a plugin skill."""
+    return skill, skill.split(":", 1)[1], "/" + skill
+
+
+def names_only_outside(pattern: str | None, own: list[str], args: str = "") -> bool:
+    """True when the pattern names one skill value and no skill in own can be
+    it. The value is the one after a "skill" key, the one before an "args" key,
+    or a leading name with another plugin's prefix. Anything the pattern leaves
+    open (no such value, an alternative after it, an invalid one) is False."""
+    if pattern is None or not own or any(names_skill(pattern, s, args) for s in own):
+        return False
+    keyed = KEYED_SKILL.match(pattern)
+    found = keyed or UNKEYED_SKILL.match(pattern)
+    if not found:
+        found = PREFIXED_SKILL.match(pattern)
+        return (
+            found is not None
+            and found.group(1) != own[0].split(":", 1)[0]
+            and "|" not in pattern[found.end() :]
+        )
+    if "|" in pattern[found.end() :]:
+        return False
+    try:
+        value = re.compile(("%s(?:%s)\\Z") % ("\\A" if keyed else "", found.group(1)))
+    except re.error:
+        return False
+    return not any(value.search(name) for s in own for name in call_names(s))
+
+
+def own_skill_called(run: Run, own: list[str]) -> bool:
+    """True when the run's trace holds a Skill call to a skill in own."""
+    names = {name for skill in own for name in call_names(skill)}
+    return any(
+        block.get(BLOCK_TYPE) == TOOL_USE
+        and block.get(USE_NAME) == SKILL_TOOL
+        and as_dict(block.get(USE_INPUT)).get("skill") in names
+        for line in run.trace or []
+        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT))
+    )
+
+
+def outside_graders(
+    case: dict[str, Any], requiring: list[str], own: list[str], root: str
+) -> set[str]:
+    """Required Skill graders that name only a skill this plugin does not have:
+    they score a call to it, not this plugin's skill firing."""
+    defs: dict[object, dict[str, Any]] = {
+        g.get(GRADER_NAME): g for g in as_list(case.get(CASE_GRADER_DEFS))
+    }
+    return {
+        name
+        for name in requiring
+        if name in defs
+        and names_only_outside(
+            grader_input_match(case, defs[name], root), own, slash_args(case)
+        )
+    }
+
+
 def slash_fired(run: Run, skill: str) -> bool:
     """True when the run's init line lists the slash-invoked skill and the trace
     shows no failed pre-computed command."""
@@ -3561,7 +3653,7 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
     unfired, unread, controls, unknown, checked, unloaded = [], [], [], [], 0, 0
     measured = {}
     for case in cases:
-        requiring, _ = skill_graders(case, root)
+        requiring, forbids = skill_graders(case, root)
         if is_control(case, root):
             controls.append(case.get(CASE_NAME))
             continue
@@ -3570,21 +3662,22 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
             continue
         probe = is_probe(case, root) or case.get(CASE_NAME) in measured_fire
         invoked, dispatch = dispatch_graders(case, requiring, root)
+        own = own_skills(root) if root and not forbids else []
+        outside = outside_graders(case, requiring, own, root)
         for r in runs:
             if r.case is not case or r.arm != "with":
                 continue
             results = {g.get(GRADER_NAME): g for g in as_list(r.row.get(RUN_GRADERS))}
-            names = requiring
-            ungraded = False
-            if invoked is not None and dispatch and slash_fired(r, invoked):
-                names = [n for n in requiring if n not in dispatch]
-                ungraded = any(
-                    n in results and not isinstance(results[n].get(GRADER_PASSED), bool)
-                    for n in dispatch
-                )
+            slash = invoked is not None and slash_fired(r, invoked)
+            excused = outside | dispatch if slash else outside
+            names = [n for n in requiring if n not in excused]
+            ungraded = any(
+                n in results and not isinstance(results[n].get(GRADER_PASSED), bool)
+                for n in excused
+            )
             verdicts = [results[n].get(GRADER_PASSED) for n in names if n in results]
             if not names and all(n in results for n in requiring):
-                verdicts = [True]
+                verdicts = [slash or (invoked is None and own_skill_called(r, own))]
             if verdicts and ungraded:
                 verdicts.append(None)
             if not verdicts:
