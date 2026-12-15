@@ -57,7 +57,7 @@ export const GH_CALL_BUDGET = 1000;
 const LEGS = ["", "-subscription", "-fallback"];
 const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffix) => `${job}${leg}${suffix}`));
 export const TRANSCRIPT_JOB_IDS = {
-  "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
+  "measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
 };
 export const ATTEMPTS = 3;
@@ -90,7 +90,7 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
  * callers are here.
  */
 export const LANE_WORKFLOWS = [
-  "maintenance-measure-skill-edit.yml",
+  "measure-skill-edit.yml",
   "on-command-label.yml",
   "on-issue-triage.yml",
   "on-mutation-tests.yml",

@@ -18,7 +18,7 @@ Automation callers (`on-*.yml`) invoke reusable workflows in `melodic-software/c
 |---|---|
 | `pr-require-checks` | PR/MQ |
 | `pr-run-plugin-evals` | Dispatch |
-| `maintenance-measure-skill-edit` | Dispatch |
+| `measure-skill-edit` | Dispatch |
 | `upstream-apply-changelog` | Schedule |
 
 ## Claude Code CLI releases
@@ -99,7 +99,7 @@ GitHub merge queue; `.github/workflows/on-pull-request-merge.yml` (`stages.merge
 
 ### Red main
 
-`.github/workflows/post-merge-file-demotion-issues.yml`.
+`.github/workflows/file-demotion-issues.yml`.
 
 ### Review-lane holds
 

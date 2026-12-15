@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/maintenance-measure-skill-edit/decide.sh .github/workflows/maintenance-measure-skill-edit.yml
+# test-scope: .github/scripts/measure-skill-edit/decide.sh .github/workflows/measure-skill-edit.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-SCRIPT="$ROOT/.github/scripts/maintenance-measure-skill-edit/decide.sh"
+SCRIPT="$ROOT/.github/scripts/measure-skill-edit/decide.sh"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP_ROOT="$(mktemp -d)"
