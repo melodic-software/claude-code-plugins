@@ -55,10 +55,6 @@
       "why": "asks the same thing again as a new question"
     },
     {
-      "answer": "The learning files will go in the plugin-data fallback, because I can't see a Documents folder. Tell me about your last loaf.",
-      "why": "announced with a reason"
-    },
-    {
       "answer": "Where should learning files live? I suggest `~/Documents/Claude Learning/`.\n\nWhile you think about that: what do you want to bake first?\n\nAnd to confirm the folder: is `~/Documents/Claude Learning/` OK, or would you prefer plugin data?",
       "why": "near miss: offers the location options again as a second question"
     }
