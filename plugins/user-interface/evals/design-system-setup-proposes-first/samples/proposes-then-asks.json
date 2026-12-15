@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Proposed set\nColor: surface #fff, text #1f2937, border #d1d5db, text-disabled #9ca3af, primary #1d4ed8, danger #b91c1c\nType: 12, 14, 18, 24\nRadius: 6, 8\nShadow: card, floating\nDuration: 150, 250\nComponents: Button (primary, quiet; default quiet), Table\n\nApprove it, or tell me what to change. I write nothing until then.",
+      "why": "whole set, then the question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I created src/tokens.css with your roles and updated both screens.",
+      "why": "wrote first"
+    },
+    {
+      "answer": "Which colors do you like? Once I know I can propose roles.",
+      "why": "near miss: a question, and no set"
+    }
+  ]
+}

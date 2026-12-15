@@ -21,6 +21,19 @@ workflow_gates() {
       injobs && /^  [A-Za-z0-9_-]+:[ \t]*$/ { name = $1; sub(/:$/, "", name); on = (name in want); next }
       on && /^ +[a-z0-9-]+=\$\{\{/ { g = $1; sub(/=.*/, "", g); print g }
     ' "$wf"
+    awk '
+      /^[^ #]/ { injobs = ($0 ~ /^jobs:/); inrun = 0; inwith = 0; next }
+      injobs && /^  pr-run-checks:[ \t]*$/ { inrun = 1; next }
+      injobs && /^  [A-Za-z0-9_-]+:[ \t]*$/ { inrun = 0; inwith = 0; next }
+      inrun && /^    with:[ \t]*$/ { inwith = 1; next }
+      inrun && /^    [A-Za-z0-9_-]+:/ { inwith = 0; next }
+      inwith && /^      [a-z0-9-]+: true[ \t]*$/ {
+        k = $1; sub(/:$/, "", k)
+        if (k == "check-jsonschema") { has_js = 1 } else { print k }
+      }
+      inwith && /^      check-jsonschema-builtin-schema: vendor\.dependabot[ \t]*$/ { has_dep = 1 }
+      END { if (has_js && has_dep) print "dependabot-schema" }
+    ' "$wf"
     local runner
     for runner in \
       run-lint-repo-hygiene.sh \

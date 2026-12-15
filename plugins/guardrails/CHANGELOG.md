@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.3] - 2026-12-14
+
+### Fixed
+
+- The run-guards and bash-row-parity test suites pass in a checkout under the temp directory, on Git Bash and with shfmt 3.15.0 as well as 3.14.1. No guard changes.
+
 ## [7.1.2] - 2026-12-14
 
 ### Fixed

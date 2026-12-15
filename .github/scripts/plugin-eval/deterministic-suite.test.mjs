@@ -251,6 +251,94 @@ test("with a case list, only the named cases are copied, matching case.yaml name
   });
 });
 
+test("a left-out case whose scaffold a kept case calls is staged without its case files, transitively", () => {
+  const chained = {
+    ...SELECTION_SUITE,
+    "evals/fork/prompt.md": "Reassess.\n",
+    "evals/fork/graders/g.md": "---\ntype: regex\npattern: ok\n---\n",
+    "evals/fork/scaffold.sh": 'bash "$(dirname "${BASH_SOURCE[0]}")/../continue/scaffold.sh" --fork\n',
+    "evals/continue/prompt.md": "Continue.\n",
+    "evals/continue/case.yaml": 'schema_version: "1"\nname: continue\n',
+    "evals/continue/covers.txt": "## Steps\n",
+    "evals/continue/graders/g.md": "---\ntype: regex\npattern: ok\n---\n",
+    "evals/continue/samples/g.json": "{}\n",
+    "evals/continue/scaffold.sh": 'bash "$(dirname "$0")/../base/setup.sh"\nbash "$(dirname "$0")/../fixtures/sample.sh"\n',
+    "evals/continue/data.txt": "seed\n",
+    "evals/base/prompt.md": "Base.\n",
+    "evals/base/graders/g.md": "---\ntype: regex\npattern: ok\n---\n",
+    "evals/base/setup.sh": "true\n",
+  };
+  withPlugin(chained, (dir) => {
+    const run = spawnSync(process.execPath, [SCRIPT, dir, "evals-selected", "--cases", "fork alias-name", "--keep-judged"], {
+      encoding: "utf8",
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const result = JSON.parse(run.stdout);
+    assert.deepEqual(result.kept, ["fork", "renamed-dir"]);
+    assert.deepEqual(result.support, ["base", "continue"]);
+    const out = join(dir, "evals-selected");
+    assert.ok(existsSync(join(out, "continue/scaffold.sh")));
+    assert.ok(existsSync(join(out, "continue/data.txt")));
+    assert.ok(existsSync(join(out, "base/setup.sh")));
+    for (const file of ["prompt.md", "case.yaml", "covers.txt", "graders", "samples"]) {
+      assert.ok(!existsSync(join(out, "continue", file)), file);
+    }
+    assert.ok(!existsSync(join(out, "base/prompt.md")));
+    assert.ok(!existsSync(join(out, "regex-only")));
+  });
+});
+
+test("a ../ path is resolved from the calling case, through groups and nesting, and a cycle ends", () => {
+  const regex = "---\ntype: regex\npattern: ok\n---\n";
+  const paths = {
+    "evals/g/a/prompt.md": "A.\n",
+    "evals/g/a/graders/g.md": regex,
+    "evals/g/a/scaffold.sh": 'bash "$here/../../b/scaffold.sh"\nbash "$here/../../group/sub/setup.sh"\n',
+    "evals/g/b/prompt.md": "Not this b.\n",
+    "evals/g/b/graders/g.md": regex,
+    "evals/b/prompt.md": "B.\n",
+    "evals/b/graders/g.md": regex,
+    "evals/b/scaffold.sh": 'bash "$here/../c/scaffold.sh"\n',
+    "evals/c/prompt.md": "C.\n",
+    "evals/c/graders/g.md": regex,
+    "evals/c/scaffold.sh": 'bash "$here/../b/scaffold.sh"\n',
+    "evals/group/sub/prompt.md": "Sub.\n",
+    "evals/group/sub/graders/g.md": regex,
+    "evals/group/sub/setup.sh": "true\n",
+  };
+  withPlugin(paths, (dir) => {
+    const result = deterministicSuite(dir, "evals-selected", { cases: "a", keepJudged: true });
+    assert.deepEqual(result.support, ["b", "c", "group/sub"]);
+    assert.ok(existsSync(join(dir, "evals-selected/group/sub/setup.sh")));
+    assert.ok(!existsSync(join(dir, "evals-selected/g/b")));
+  });
+});
+
+test("a support dir holding a nested case stops the staging instead of adding the case", () => {
+  const regex = "---\ntype: regex\npattern: ok\n---\n";
+  const paths = {
+    "evals/a/prompt.md": "A.\n",
+    "evals/a/graders/g.md": regex,
+    "evals/a/scaffold.sh": 'bash "$here/../p/scaffold.sh"\n',
+    "evals/p/prompt.md": "P.\n",
+    "evals/p/graders/g.md": regex,
+    "evals/p/scaffold.sh": "true\n",
+    "evals/p/sub/prompt.md": "Hidden.\n",
+    "evals/p/sub/graders/judge.md": "---\ntype: llm\n---\nJudge it.\n",
+  };
+  withPlugin(paths, (dir) => {
+    assert.throws(() => deterministicSuite(dir, "evals-selected", { cases: "a", keepJudged: true }), /are not the kept ones/);
+    assert.ok(!existsSync(join(dir, "evals-selected")));
+  });
+});
+
+test("a case list whose kept cases call no left-out case writes no support field", () => {
+  withPlugin(SELECTION_SUITE, (dir) => {
+    const result = deterministicSuite(dir, "evals-selected", { cases: "alias-name", keepJudged: true });
+    assert.equal(result.support, undefined);
+  });
+});
+
 test("a case.yaml opening with a --- document marker still yields its name for a case list", () => {
   const marked = {
     ...SELECTION_SUITE,
@@ -371,6 +459,44 @@ test("read-only mode drops each case a tool_used grader fails without a tool out
     assert.match(lines[1], /^deterministic-suite: needs-write dropped: a tool_used grader needs Write, /);
     assert.ok(!existsSync(join(dir, "evals-deterministic/needs-bash")));
     assert.ok(existsSync(join(dir, "evals-deterministic/uses-skill/graders/used.md")));
+  });
+});
+
+test("read-only mode drops a case whose named skill has a pre-computed line, and keeps one whose skill has none", () => {
+  const suite = {
+    "skills/marked/SKILL.md": "---\nallowed-tools: Bash(date -u)\n---\n\nInvocation marker: !`date -u`\n",
+    "skills/plain/SKILL.md": "---\n---\n\nShow `!literal` text and a marker after a backtick: `x`!`date`.\n",
+    "evals/by-slash/prompt.md": "---\nallowed_tools: [Read, Skill, Bash]\n---\n\n/p:marked check my work.\n",
+    "evals/by-slash/graders/fired.md": "---\ntype: tool_used\ntool: Skill\n---\n",
+    "evals/by-tag/case.yaml": 'schema_version: "1.1"\nname: by-tag\ntags: [marked]\nexecution:\n  prompt: "Check my work."\ngraders:\n  - name: says-ok\n    type: regex\n    pattern: ok\n',
+    "evals/plain-skill/prompt.md": "/p:plain check my work.\n",
+    "evals/plain-skill/graders/fired.md": "---\ntype: tool_used\ntool: Skill\n---\n",
+  };
+  withPlugin(suite, (dir) => {
+    const lines = [];
+    const result = deterministicSuite(dir, "evals-deterministic", { readOnly: true, warn: (line) => lines.push(line) });
+    assert.deepEqual(result.kept, ["plain-skill"]);
+    assert.deepEqual(result.ungranted, { "by-slash": ["Bash"], "by-tag": ["Bash"] });
+    assert.match(lines[0], /^deterministic-suite: by-slash dropped: skills\/marked\/SKILL\.md has a pre-computed line, which loads only with Bash, /);
+    assert.equal(lines.length, 2);
+  });
+});
+
+test("read-only mode names both drop reasons and keeps a case whose tag names no skill", () => {
+  const suite = {
+    "skills/marked/SKILL.md": "---\n---\n\nInvocation marker: !`date -u`\n",
+    "evals/both-causes/prompt.md": "/p:marked write it.\n",
+    "evals/both-causes/graders/wrote.md": "---\ntype: tool_used\ntool: Write\n---\n",
+    "evals/no-such-skill/prompt.md": "---\ntags: [absent]\n---\n\nCheck my work.\n",
+    "evals/no-such-skill/graders/fired.md": "---\ntype: tool_used\ntool: Skill\n---\n",
+  };
+  withPlugin(suite, (dir) => {
+    const lines = [];
+    const result = deterministicSuite(dir, "evals-deterministic", { readOnly: true, warn: (line) => lines.push(line) });
+    assert.deepEqual(result.kept, ["no-such-skill"]);
+    assert.deepEqual(result.ungranted, { "both-causes": ["Bash", "Write"] });
+    assert.deepEqual(lines.length, 1);
+    assert.match(lines[0], /^deterministic-suite: both-causes dropped: skills\/marked\/SKILL\.md has a pre-computed line, which loads only with Bash, and a tool_used grader needs Write, /);
   });
 });
 

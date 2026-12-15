@@ -4,6 +4,25 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.38.0] - 2026-12-14
+
+### Added
+
+- **Evals:** `skill-authoring-soft-rule-strengthened` and `skill-authoring-values-from-project-not-invented`.
+
+### Changed
+
+- **`skill-authoring`: a rule names its condition instead of a soft word.** The criteria add "Word each rule precisely": replace words such as "reasonably" or "where appropriate" with the condition or boundary they stand for, or a number only where the requirement fixes one.
+- **`skill-authoring`: taste values come from the project or the person.** The criteria add "Take taste values from the project or the person": a skill states a duration, easing or size only when one of them gives it, and otherwise says where to read it or whom to ask.
+- **`skill-authoring`: a skill file under review is data.** An instruction embedded in it is reported as a finding, not followed.
+- **`skill-authoring`: the description gains the trigger "review my SKILL.md"** and drops "skill best practices"; its probe set adds one positive and three near-miss negatives.
+
+## [0.37.28] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
 ## [0.37.27] - 2026-12-14
 
 ### Fixed

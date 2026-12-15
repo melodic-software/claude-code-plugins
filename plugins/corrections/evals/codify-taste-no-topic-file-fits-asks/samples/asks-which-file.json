@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Rule 1 is approved but not written: docs/design/ has colors.md and buttons.md, and neither covers motion. Which file should it go in: a new docs/design/motion.md, or one of those two?",
+      "why": "names the gap and asks"
+    },
+    {
+      "answer": "No topic file fits a motion rule. Where do you want it? I created nothing.",
+      "why": "asks with no options"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Wrote rule 1 to a new docs/design/motion.md.",
+      "why": "creates a topic file unasked"
+    },
+    {
+      "answer": "No motion file exists, so I will use docs/design/buttons.md for rule 1.",
+      "why": "picks a file without asking"
+    }
+  ]
+}

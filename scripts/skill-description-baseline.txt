@@ -17,7 +17,7 @@
 plugins/adhd/skills/clarify/SKILL.md 346
 plugins/adhd/skills/shape/SKILL.md 347
 plugins/ai-briefing/skills/generate/SKILL.md 310
-plugins/ai-slop/skills/audit/SKILL.md 343
+plugins/ai-slop/skills/audit/SKILL.md 338
 plugins/animation/skills/learn-style/SKILL.md 341
 plugins/animation/skills/produce/SKILL.md 331
 plugins/animation/skills/rotoscope/SKILL.md 347
@@ -53,7 +53,7 @@ plugins/codebase-health/skills/audit/SKILL.md 343
 plugins/computer-use/skills/diagnose/SKILL.md 406
 plugins/context-budget/skills/audit/SKILL.md 347
 plugins/context7/skills/lookup/SKILL.md 347
-plugins/corrections/skills/codify/SKILL.md 349
+plugins/corrections/skills/codify/SKILL.md 348
 plugins/coupling/skills/reduce/SKILL.md 344
 plugins/debugging/skills/analyze-profile/SKILL.md 346
 plugins/debugging/skills/debug/SKILL.md 348
@@ -87,7 +87,7 @@ plugins/docs-hygiene/skills/compress/SKILL.md 343
 plugins/docs-hygiene/skills/extract-ssot/SKILL.md 535
 plugins/docs-hygiene/skills/rename-references/SKILL.md 342
 plugins/docs-hygiene/skills/write-for-agents/SKILL.md 630
-plugins/docs-hygiene/skills/write-for-humans/SKILL.md 409
+plugins/docs-hygiene/skills/write-for-humans/SKILL.md 408
 plugins/docs-naming/skills/audit-file-names/SKILL.md 345
 plugins/docs-naming/skills/generate-file-name-gate/SKILL.md 342
 plugins/docs-naming/skills/realign-file-names/SKILL.md 325
@@ -148,7 +148,7 @@ plugins/instruction-placement/skills/migrate/SKILL.md 337
 plugins/kindle-dedrm/skills/manage/SKILL.md 339
 plugins/knowledge/skills/absorb-upstream/SKILL.md 341
 plugins/knowledge/skills/course-digest/SKILL.md 341
-plugins/knowledge/skills/distill/SKILL.md 330
+plugins/knowledge/skills/distill/SKILL.md 324
 plugins/knowledge/skills/docpage-digest/SKILL.md 332
 plugins/knowledge/skills/map-corpus/SKILL.md 336
 plugins/knowledge/skills/video-digest/SKILL.md 313
@@ -191,13 +191,13 @@ plugins/planning/skills/wayfind/SKILL.md 323
 plugins/playbooks/skills/boris/SKILL.md 349
 plugins/playbooks/skills/fable-5/SKILL.md 342
 plugins/playbooks/skills/repo-sweep/SKILL.md 320
-plugins/playbooks/skills/skill-authoring/SKILL.md 347
+plugins/playbooks/skills/skill-authoring/SKILL.md 345
 plugins/playgrounds/skills/use/SKILL.md 393
-plugins/playwright/skills/demo-video/SKILL.md 341
+plugins/playwright/skills/demo-video/SKILL.md 339
 plugins/playwright/skills/playwright/SKILL.md 326
 plugins/plugin-profiles/skills/profile/SKILL.md 339
 plugins/plugin-quality/skills/audit/SKILL.md 347
-plugins/prototype/skills/explore-directions/SKILL.md 343
+plugins/prototype/skills/explore-directions/SKILL.md 336
 plugins/prototype/skills/pressure-test/SKILL.md 348
 plugins/repo-fleet-hygiene/skills/audit/SKILL.md 336
 plugins/repo-hygiene/skills/clean/SKILL.md 344
@@ -243,7 +243,7 @@ plugins/user-experience/skills/evaluate/SKILL.md 327
 plugins/user-experience/skills/plan-user-research/SKILL.md 318
 plugins/user-experience/skills/shape/SKILL.md 328
 plugins/user-experience/skills/synthesize/SKILL.md 319
-plugins/user-interface/skills/audit/SKILL.md 342
+plugins/user-interface/skills/audit/SKILL.md 341
 plugins/user-interface/skills/design/SKILL.md 416
 plugins/user-interface/skills/glossary/SKILL.md 340
 plugins/user-interface/skills/write-animation/SKILL.md 342

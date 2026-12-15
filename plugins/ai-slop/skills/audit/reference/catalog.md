@@ -83,6 +83,8 @@ in crosswalk rows and findings files is `ai-slop/audit/rule-<slug>`. Fields:
   (only meaningful inside Wikipedia's editing model).
 - **v1**: `script` (implemented in detect.sh), `rubric` (skill judgment layer), or
   `recorded-only` (catalogued, not run; reason given).
+- **residual**: `rubric` on a `script` entry whose judgment half the rubric reads. The detector owns
+  the entry's listed phrases.
 
 Model-era entries carry four further fields: `era`, `models`, `evidence`, and an attribution
 note inside the prose where a harness confound applies. The evidence grades and their
@@ -129,14 +131,20 @@ a blank line or at the start of a new block (heading, list item, table row) clos
 quotation that crosses one of those boundaries escapes the exemption; the closures are the
 blockquote form or the fenced marker.
 
+A third class, **heading**, belongs to `rule-title-case` alone: it reads heading lines with the
+wording class's exemptions already applied, and counts no quote declines.
+
+Wording and heading rules read a curly apostrophe as a straight one.
+
 The class assignments live in the detector's rule registry. The exemption moves candidates from
 findings to declines and never changes a rule's crosswalk tier.
 
 ## Target kinds
 
-Besides markdown files, the audit reads two more kinds of text, each copied into a scratch
-markdown file first (the skill's "Commit messages, PR bodies and interface copy"): a commit
-message or pull request body, and interface copy, the strings a product shows its users. Every
+Besides markdown files, the audit reads three more kinds of text, each copied into a scratch
+markdown file first (the skill's "Commit messages, PR bodies, interface copy and pasted prose"): a commit
+message or pull request body; interface copy, the strings a product shows its users; and prose
+pasted into the request, which takes every rule as markdown does and so has no column below. Every
 rule applies to them as it does to markdown except the rows below, keyed by tell id. Each row's
 boundary is also stated in that rule's own entry, which is the copy a rubric batch reads.
 
@@ -220,6 +228,30 @@ then-current 1,361-file tracked-markdown corpus:
   the corpus in union). The cue entries' literal-sense boundaries and the saturation rule
   defined in `rule-abstract-metaphor-jargon` are the control.
 
+Fifth pass, 2026-12-14, with the shipped defaults, over this marketplace's tracked markdown (8,491
+files) and three other repositories of the same organization (1,146 files, some of
+them in a different house style):
+
+- `rule-title-case` promoted to script. It fired on 1,797 of about 71,900 headings. In a random 200
+  of the 1,518 distinct ones, 195 were title case and 5 were not a tell: 2 whose only capitals were
+  a name the file never uses mid-sentence ("Persistence (EF Core)"), and 3 that were the title of a
+  cited work. Each class has a mechanical remedy: double-quote a work's title, which the rule
+  skips, put the line marker on a heading that is only a name, and use `rule_allowed_paths` or
+  `disabled_rules` for a file or a repository. Finding names by their mid-sentence use was enough
+  at that rate, so there is no exceptions list.
+- `rule-inline-header-lists` stays `recorded-only`. The delete-the-label test ran on a random 108 of
+  10,498 distinct colon-label items, and every label told the reader something its sentence did not:
+  a search key, a field name, an option or a file. A script form that fires only when every label word returns in the
+  sentence selected 587 of 13,248 items, and in a random 50 of those the label was redundant in 2.
+  No mechanical remedy separates those 2 from the other 48.
+- `rule-bold-overuse` stays `recorded-only`. Bold spans outside a list item's lead ran at a median of
+  0.8 per 1000 words here, 11.6 at the 90th percentile and 22.9 at the 99th. Bold
+  text sampled from about 55 files in the top tenth was mostly checklist numbers, verdict and status
+  words, field labels and defined terms that do work, with some plain emphasis ("not") mixed in. A
+  density threshold would select those documents, and no mechanical test tells a label from emphasis.
+- `rule-negative-parallelism` gained its "not just X, it's Y" arm: 0 findings and 7 quote-declined
+  lines, all in the contract row that names the construction.
+
 ## Content
 
 ### rule-significance-inflation: Undue emphasis on significance, legacy, and broader trends
@@ -227,6 +259,7 @@ then-current 1,361-file tracked-markdown corpus:
 - detectability: mechanical (phrase core), judgment (residual)
 - applicability: general-prose
 - v1: script
+- residual: rubric (the detector reports the listed phrases; report only what it cannot match)
 - Inflates importance with stock phrases: "stands as a testament", "pivotal moment", "underscores
   its importance", "reflects broader", "enduring legacy", "marks a shift", "evolving landscape",
   "indelible mark", "deeply rooted", "setting the stage for". The phrase list is the script rule
@@ -329,7 +362,8 @@ then-current 1,361-file tracked-markdown corpus:
 - v1: script
 - The source names three constructions: "not just X, but also Y"; "not X, but Y" (including
   "isn't X; it's Y"); "X rather than Y" (which it ties to a particular model family). The script
-  rule matches only "not just/only/simply/merely X ... but Y" and "isn't X; it's Y"; bare
+  rule matches only "not just/only/simply/merely X ... but Y", "not just/only/simply/merely X,
+  it's Y" with a comma or a semicolon, and "isn't X; it's Y"; bare
   "not X, but Y" and "X rather than Y" are not matched (see the calibration record).
 
 ### rule-rule-of-three: Rule of three
@@ -364,8 +398,15 @@ then-current 1,361-file tracked-markdown corpus:
 
 - detectability: mechanical
 - applicability: general-prose
-- v1: recorded-only
-- All-main-words capitalization in section headings. Structural markdown; linter lane.
+- v1: script
+- All-main-words capitalization in headings ("Key Features and Benefits"). The rule fires when no
+  main word is lowercase and at least one capital is unexplained. It skips code spans, the first
+  word of the heading and of a part after a colon, sentence end or opening parenthesis, minor
+  words, all-caps acronyms and other words with a second capital or a digit, a label before a
+  number ("Phase 2"), and proper nouns, found as words the same file capitalizes mid-sentence
+  elsewhere. It reads `#` headings only, not underlined ones.
+- A repository whose own linter already checks heading capitalization turns this rule off with
+  `disabled_rules`.
 
 ### rule-empty-headings: Headings only containing other headings
 
@@ -379,21 +420,21 @@ then-current 1,361-file tracked-markdown corpus:
 - detectability: mechanical
 - applicability: general-prose
 - v1: recorded-only
-- Excessive bolding of terms beyond emphasis convention. Post-V1 script candidate (density rule).
+- Excessive bolding of terms beyond emphasis convention. A density rule was calibrated and not
+  promoted: the densest files bold labels and terms that do work (calibration record, fifth pass).
 
 ### rule-inline-header-lists: Inline-header vertical lists
 
 - detectability: mechanical
 - applicability: general-prose
 - v1: recorded-only
-- Bold-lead-in bullets substituting for prose structure. Post-V1 script candidate; high overlap
-  with legitimate reference-doc style, needs careful calibration. **Calibration pre-work, not a
-  live boundary** (this entry is `recorded-only`, so neither layer runs it). Reference docs
+- Bold-lead-in bullets substituting for prose structure. Calibrated and not promoted: it overlaps
+  legitimate reference-doc style almost entirely (calibration record, fifth pass). The test below
+  is not a live boundary: this entry is `recorded-only`, so neither layer runs it. Reference docs
   often start an item with a short bold name and a full stop, then give detail the name does not
   already carry; that is ordinary style. The test for the tell: delete the bold label and its
   colon, and see whether the line lost anything. If the sentence after the label says the same
   thing again ("**Retries:** The client retries..."), nothing was lost and the label is the tell.
-  Promoting this rule means running that test against a real corpus first.
 
 ### rule-em-dash: Overuse of em dashes
 
@@ -877,9 +918,9 @@ either layer, and those rows say so.
 | Rule of three | `rule-rule-of-three` |
 | Synonym cycling | `rule-elegant-variation` |
 | Em dash overuse | `rule-em-dash`; the no-substitute-tell guardrail (no parentheses or en dashes in its place) is fix guidance in `rewrite-guide.md` |
-| Boldface overuse | `rule-bold-overuse`, which is `recorded-only` and so catalogued and dormant |
-| Inline-header lists | `rule-inline-header-lists`, which is `recorded-only` and so catalogued and dormant; the boundary refinement in that entry is calibration pre-work, not a live boundary |
-| Title case headings | `rule-title-case`, which is `recorded-only` here (the markdown linter lane owns heading structure) |
+| Boldface overuse | `rule-bold-overuse`, which is `recorded-only` and so catalogued and dormant; calibrated and not promoted |
+| Inline-header lists | `rule-inline-header-lists`, which is `recorded-only` and so catalogued and dormant; calibrated and not promoted, and the test in that entry is not a live boundary |
+| Title case headings | `rule-title-case`; its entry says when a consumer's prose linter covers it instead |
 | Decorative emojis | `rule-emoji-formatting` |
 | Curly quotes | `rule-curly-artifacts` |
 | Cutoff disclaimers | `rule-knowledge-cutoff-disclaimer` |
@@ -890,6 +931,7 @@ either layer, and those rows say so.
 - detectability: mechanical (phrase core), judgment (tone residual)
 - applicability: general-prose
 - v1: script
+- residual: rubric (the detector reports the listed phrases; report only what it cannot match)
 - Assistant chat-turn phrasing committed as document prose: "I hope this helps", "Let me know if
   you...", "Feel free to ask", "I'd be happy to", "Happy to help", and the sycophancy openers
   "Great question", "You're absolutely right", and the false-triumph closer "Found the smoking
@@ -923,6 +965,7 @@ either layer, and those rows say so.
 - detectability: mechanical (stacked core), judgment (residual)
 - applicability: general-prose
 - v1: script
+- residual: rubric (the detector reports the listed phrases; report only what it cannot match)
 - Two hedges propping each other up: "could potentially", "may potentially", "might possibly",
   "could possibly", "might potentially". One hedge is a claim about uncertainty; two is filler.
   Hedging spread across a sentence ("one might say it could perhaps") needs a reader and falls
@@ -973,7 +1016,7 @@ either layer, and those rows say so.
   load-bearing wall, and a load-bearing invariant or instruction named as such deliberately in
   architecture prose are all terms of art, not tells. The tell is the reflexive metaphor where
   a plainer word served ("this comment is load-bearing" for "this comment matters"). These cues
-  carry no config lever, because the rubric layer reads no config. The boundary text here and
+  carry no config lever: no per-rule config key reaches a `v1: rubric` entry. The boundary text here and
   the saturation rule below are the only way to suppress a finding.
 - **Seam examples.** Declined as a term of art: "introduce a seam at the constructor so the
   test can substitute the clock", a Feathers seam in testing prose. Reported: "the seam
@@ -1047,6 +1090,9 @@ either layer, and those rows say so.
   generic enough to fit any project's docs.
 - Reported: "SQL you can read" and "types that follow your schema", where "`.toSQL()` returns
   the exact string sent to the database" and "a column rename fails the build" say what happens.
+- Reported: an opener that sweeps across reader types ("whether you're an X or a Y"), as in
+  "Whether you're a seasoned engineer or just getting started, this guide has you covered". It
+  fits any guide and says nothing about what this one does.
 - **Interface-copy cue.** On the interface-copy target kind: "Build faster. Ship smarter." A
   headline any of ten thousand products could run is a visual element that says nothing, however
   good it looks set in type. The test: could a competitor paste this headline unchanged? Then
@@ -1132,7 +1178,8 @@ README's "Updating the model-era inventory".
   cross-model
 - evidence: community-attested
 - Multiword constructions distinctive enough to fire per occurrence. The shipped roster is the
-  anchored forms only (apostrophes spelled `.` per the detector's ERE convention):
+  anchored forms only (apostrophes spelled `.` per the detector's ERE convention; the wording rules
+  read a curly apostrophe as a straight one, so `.` matches both):
   - `the part most people skip`: "X is the part most people skip" and kin. Four in-the-wild
     hits on HN, all 2025-2026, all in AI-tooling threads; no catalog documents it yet. Rare in
     human prose; near-zero expected yield is accepted.

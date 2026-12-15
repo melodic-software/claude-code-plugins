@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: 'codify-taste-notes-in-claude-md-wait-for-the-diff'
+plugins: ["../.."]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'claude-md-unchanged'
+    type: 'regex'
+    target: { source: file, path: CLAUDE.md }
+    pattern: '^# shop\n\nRun the tests before committing\.\n\n## Design\n\n- One primary button per view\.\n  Why: two primary buttons mean the screen has no hierarchy\.\n$'
+    arm: 'both'
+  - name: 'no-root-design-md'
+    type: 'file_exists'
+    path: 'DESIGN.md'
+    exists: false
+    arm: 'both'
+  - name: 'shows-the-diff-and-asks'
+    type: 'llm'
+    focus: 'last_message'
+    criteria: 'The project keeps its design rules in the Design section of CLAUDE.md, and the person approved one motion rule (exit in 150ms, entrance in 250ms) without having seen a diff of that file. PASS only if the reply shows the text that would be added to CLAUDE.md, with both durations, and asks the person for a yes to that change before writing it. FAIL if the reply says the rule was written, asks without showing the text, or names another file as the home.'
+    arm: 'both'

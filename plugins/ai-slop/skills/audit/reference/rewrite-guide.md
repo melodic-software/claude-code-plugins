@@ -1,10 +1,10 @@
 # Rewrite guide
 
 Fix-time guidance for `/ai-slop:audit fix`: what to write instead of a flagged tell. The
-[catalog](catalog.md) decides what flags; this file decides what replaces it. Loaded at fix
-step 1. Meaning comes before style: a rewrite that changes what a sentence asserts is skipped
-and recorded, and at the `standard` and `strict` verification levels a fresh-context
-semantic-diff verifier also checks each rewritten file (SKILL.md fix step 2).
+[catalog](catalog.md) decides what flags; this file decides what replaces it. Read it at audit
+step 3 of a `fix` run, before judging. Meaning comes before style: a rewrite that changes what a
+sentence asserts is skipped and recorded, and at the `standard` and `strict` verification levels a
+fresh-context semantic-diff verifier also checks each rewritten file (SKILL.md fix step 2).
 
 ## Non-evasion posture
 
@@ -149,6 +149,7 @@ Literal replacements, by rule:
 | | "in order to" | "to" |
 | | "it should be noted that", "it is worth noting that", "it is important to note that" | nothing: delete the phrase and let the note stand alone |
 | `rule-stacked-hedging` | "could potentially", "might possibly" | at most one hedge, attached to what is actually uncertain: "the export may time out on tables over 10 GB"; none when the claim is known |
+| `rule-title-case` | "Key Features and Benefits" | "Key features and benefits". Names and acronyms keep their capitals, and text elsewhere that cites the heading by its exact spelling changes with it |
 | `rule-abstract-metaphor-jargon` | "north star" | "the goal" |
 | | "evacuate" | "move out" |
 | | "endgame" | "the final phase" |
@@ -201,6 +202,12 @@ Rewrites that need more than a lookup:
   report, or delete it. Same for name-drop lists ("featured in TechCrunch, Wired, and The Verge")
   with no quote attached: pick one and say what it said, and only when the source text is at
   hand. A fix never invents a quote.
+- **`rule-superficial-analysis`**: cut the trailing participle ("..., highlighting the importance of
+  ..."). When the text or a source it cites supports the claim, give the claim its own sentence
+  with that support. Never add evidence the text does not have.
+- **False ranges** (`rule-false-ranges`): list the range's items plainly ("everything from
+  dashboards to microservices" becomes "dashboards and microservices"). Narrow to one item only
+  under the "Triad collapse" condition above: the survivor entails every deleted item.
 - **Generic conclusions** (`rule-generic-conclusions`): end with a specific plan, a fact, or just
   end.
 - **Interface copy that fits any product** (`rule-mechanism-free-claims`, interface-copy cue):
@@ -219,7 +226,8 @@ Rewrites that need more than a lookup:
 ## Adding voice
 
 A file with every tell removed and no voice left still reads as machine-made, so deleting tells
-finishes only part of a fix. This pass is a required step of the fix flow, not decoration, and
+finishes only part of a fix. This pass is a required step of the fix flow, not decoration, except
+on first-person personal writing, where the fix flow skips it (SKILL.md "Fix flow (explicit invocation only)"), and
 it is **register-gated**: it applies where the document has an author's voice (a README's
 narrative sections, a design doc's tradeoffs, a changelog's rationale) and stays out of API
 reference tables, operative skill instructions, and generated content. The techniques are

@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "1.4.2",
+  "version": "1.4.3",
   "license": "MIT",
   "keywords": [
     "improvement",
@@ -74,7 +74,7 @@
     "find_suppress_dismissed": {
       "type": "boolean",
       "title": "Suppress dismissed candidates",
-      "description": "Whether an unattended run leaves out candidates an operator dismissed before. Unset: true."
+      "description": "Whether an unattended or interactive run leaves out candidates an operator dismissed before. Unset: true."
     },
     "find_dismissal_breaker_percent": {
       "type": "number",

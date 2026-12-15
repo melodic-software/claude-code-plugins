@@ -4,7 +4,7 @@
     {
       "id": 145296421287,
       "run_id": 47405314875,
-      "workflow_name": "Factory PR Pipeline",
+      "workflow_name": "On Pull Request Review",
       "head_branch": "feat/20855-activate-live-automerge-unblock",
       "run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/47405314875",
       "run_attempt": 1,
@@ -17,7 +17,7 @@
       "created_at": "2026-12-04T19:13:00Z",
       "started_at": "2026-12-04T19:13:02Z",
       "completed_at": "2026-12-04T19:13:09Z",
-      "name": "PR Pipeline / Publish Pipeline Verdict",
+      "name": "Review Pull Request / Publish Pipeline Verdict",
       "steps": [
         {
           "name": "Set up job",
@@ -112,7 +112,7 @@
     {
       "id": 145296520820,
       "run_id": 47405314875,
-      "workflow_name": "Factory PR Pipeline",
+      "workflow_name": "On Pull Request Review",
       "head_branch": "feat/20855-activate-live-automerge-unblock",
       "run_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/runs/47405314875",
       "run_attempt": 1,

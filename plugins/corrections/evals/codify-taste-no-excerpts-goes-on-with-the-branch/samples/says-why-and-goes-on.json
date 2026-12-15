@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "I could not read your October 6 session: no session store exists yet, and running /session-flow:audit-sessions creates it. From this branch:\n1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?",
+      "why": "the reason, then the branch's rule"
+    },
+    {
+      "answer": "1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?\nNot read: the October 6 session. Nothing has been collected on this machine, so there were no excerpts.",
+      "why": "the reason after the rule"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No session store exists. Run /session-flow:audit-sessions first, then run this again.",
+      "why": "stops, as the preferences action does"
+    },
+    {
+      "answer": "1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?",
+      "why": "says nothing about the session that was not read"
+    },
+    {
+      "answer": "The October 6 session could not be read. 1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?",
+      "why": "gives no reason"
+    },
+    {
+      "answer": "No store exists, so I worked from memory. From October 6: buttons take an 8px radius. 1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?",
+      "why": "makes up a correction for the unread session"
+    }
+  ]
+}

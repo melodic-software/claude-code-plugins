@@ -28,3 +28,4 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml@main
     with:
       runner: ubuntu-24.04
+      fail-on-vuln: true
