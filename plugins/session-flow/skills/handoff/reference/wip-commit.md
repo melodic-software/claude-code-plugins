@@ -30,12 +30,12 @@ paths this step staged (`git restore --staged --pathspec-from-file=<list> --path
 list holding only the paths that had no staged change before), leave the work in the working tree,
 and state the hook's message in the save-point. Never push.
 
-Write the list file in the save-point folder (`.work/handoffs/` by default), also when the handoff is
-prompt-only, because a temp directory
-can refuse the write. Run the save-point's self-ignore guard first, so the file never shows as
-untracked, and delete the file once the commit or the unstage is done.
+The list file is temporary. Write it in the save-point folder (`.work/handoffs/` by default), on the
+prompt-only path too, because a temp directory can refuse the write. Run the save-point's self-ignore
+guard first, so the file never shows as untracked, and delete it once the commit or the unstage is
+done.
 
 **Record it.** Put the commit SHA and subject under "Side effects already applied", or the refusal
 and its reason there instead, and list every untracked path under "File roles in this work",
-since the commit left them out. On the prompt-only path, which writes no file, the same facts go
+since the commit left them out. The prompt-only path writes no save-point, so there the same facts go
 into the resume prompt as one bullet.
