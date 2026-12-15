@@ -1060,12 +1060,13 @@ TERM_GRACE_SECONDS = 10
 
 
 def kill_tree(*processes: subprocess.Popen) -> None:
-    """End each running process and what it started. Each must lead its own process group.
+    """End each process not yet waited for and what it started. Each must lead its own process
+    group; one that has exited still holds its group's id until it is waited for.
 
     Claude Code runs each Bash command in a process group of its own and ends it on SIGTERM
     (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so SIGKILL follows only
     after one shared grace period."""
-    running = [process for process in processes if process.poll() is None]
+    running = [process for process in processes if process.returncode is None]
     if os.name == "nt":
         for process in running:
             subprocess.run(
@@ -1080,12 +1081,14 @@ def kill_tree(*processes: subprocess.Popen) -> None:
         with contextlib.suppress(OSError):
             os.killpg(process.pid, signal.SIGTERM)
     deadline = time.monotonic() + TERM_GRACE_SECONDS
-    for process in running:
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            process.wait(timeout=max(0.0, deadline - time.monotonic()))
-    for process in running:
-        with contextlib.suppress(OSError):
-            os.killpg(process.pid, signal.SIGKILL)
+    try:
+        for process in running:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=max(0.0, deadline - time.monotonic()))
+    finally:
+        for process in running:
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, signal.SIGKILL)
 
 
 def live_runner(cfg: argparse.Namespace):

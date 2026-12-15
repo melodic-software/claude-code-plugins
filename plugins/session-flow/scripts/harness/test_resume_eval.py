@@ -156,7 +156,10 @@ def test_child_env_leaves_the_saved_logins_as_the_only_credential():
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
         "ANTHROPIC_PROFILE",
+        "ANTHROPIC_CONFIG_DIR",
         "ANTHROPIC_FEDERATION_RULE_ID",
+        "ANTHROPIC_IDENTITY_TOKEN",
+        "ANTHROPIC_IDENTITY_TOKEN_FILE",
         "CLAUDE_CODE_USE_BEDROCK",
         "CLAUDE_CODE_USE_VERTEX",
         "CLAUDE_CODE_USE_FOUNDRY",
@@ -755,6 +758,73 @@ def test_a_run_that_delivered_before_its_time_limit_is_graded(tmp_path):
     assert resume_eval.exclusion_reason(code, out, err, events) is None
 
 
+def test_a_run_cut_off_in_a_turn_after_its_result_is_excluded():
+    done = _result(subtype="success")
+    later = [*done, {"type": "assistant", "message": {"content": []}}]
+    for code, events, excluded in (
+        (124, done, False),
+        (124, later, True),
+        (0, later, False),
+    ):
+        got = resume_eval.exclusion_reason(code, "", "timed out after 3 s: ", events)
+        assert (got is not None) is excluded, (code, len(events))
+        assert got is None or got[0] is resume_eval.Kind.NO_RESULT
+
+
+def test_a_child_left_behind_by_an_exited_call_is_stopped(tmp_path):
+    import time
+
+    pid_file = tmp_path / "pid"
+    started = time.monotonic()
+    code, out, _ = resume_eval.default_call(
+        ["sh", "-c", 'echo said; sleep 120 & echo $! > "$0"', str(pid_file)],
+        str(tmp_path),
+        dict(os.environ),
+        timeout=2,
+    )
+    assert (code, out) == (124, "said\n")
+    assert _gone(int(pid_file.read_text(encoding="utf-8")))
+    assert time.monotonic() - started < 25
+
+
+def test_a_second_interrupt_still_kills_what_ignores_sigterm(tmp_path, monkeypatch):
+    import subprocess
+    import time
+
+    import hop_chain
+
+    pid_file = tmp_path / "pid"
+    process = subprocess.Popen(
+        _hanging_call(pid_file, "ignores"),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    for _ in range(400):
+        if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+            break
+        time.sleep(0.05)
+    real_wait = process.wait
+
+    def interrupted(timeout=None):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(process, "wait", interrupted)
+    try:
+        hop_chain.kill_tree(process)
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("the interrupt was swallowed")
+    finally:
+        monkeypatch.undo()
+    try:
+        assert real_wait(timeout=20) < 0
+    finally:
+        process.kill()
+    assert _gone(int(pid_file.read_text(encoding="utf-8")))
+
+
 def test_a_child_started_while_the_batch_stops_is_stopped_too(tmp_path, monkeypatch):
     import subprocess
 
@@ -783,8 +853,9 @@ def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path):
     import time
 
     batch = (
-        "import json, os, sys\n"
+        "import json, os, signal, sys\n"
         "from pathlib import Path\n"
+        "signal.signal(signal.SIGHUP, signal.SIG_DFL)\n"
         "sys.path.insert(0, sys.argv[1])\n"
         "import resume_eval\n"
         "call, out = json.loads(sys.argv[2]), Path(sys.argv[3])\n"
@@ -813,7 +884,10 @@ def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path):
                 break
             time.sleep(0.05)
         process.send_signal(signum)
-        assert process.wait(timeout=40) == 128 + signum
+        try:
+            assert process.wait(timeout=40) == 128 + signum
+        finally:
+            process.kill()
         assert _gone(int(pid_file.read_text(encoding="utf-8")))
 
 

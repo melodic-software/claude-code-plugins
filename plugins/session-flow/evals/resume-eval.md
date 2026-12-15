@@ -161,17 +161,19 @@ infrastructure exclusions remain (re-run the same command).
 Each child call is stopped, with what it started, after `--timeout-seconds` (default 900): SIGTERM
 first, then SIGKILL. SIGTERM, SIGHUP or Ctrl-C to the harness stops every running child the same
 way; a SIGKILL of the harness does not. A call stopped at the limit is an infrastructure exclusion
-unless a result was already printed, as is a run that ends without a result, with a failed Codex
+unless its last turn had already printed a result, as is a run that ends without a result, with a failed Codex
 turn or with an error result other than the turn cap. A Claude reader's two turns run under
 `reader.max_turns` and `reader.followup.max_turns`; a turn stopped at its cap is a non-delivery.
 `codex exec` has no turn cap, so only the time limit bounds it.
 
 Children receive none of the credential variables in `CREDENTIAL_ENV` (`resume_eval.py`), so they
-use the saved Claude and Codex logins. A key set by `apiKeyHelper` or a settings file's `env`, and a
-login saved from an API key, are outside that list: check them before a run. When either product
+use the saved Claude and Codex logins. A key set by `apiKeyHelper` or a settings file's `env`, a
+login saved from an API key and an active profile in `~/.config/anthropic` are outside that list:
+check them before a run. When either product
 changes which variables select a credential, update the list from Claude Code's
-[precedence](https://code.claude.com/docs/en/authentication#authentication-precedence) and
-[variables](https://code.claude.com/docs/en/env-vars) pages and Codex's
+[precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
+[variables](https://code.claude.com/docs/en/env-vars) and
+[federation](https://platform.claude.com/docs/en/manage-claude/wif-reference) pages and Codex's
 [variables](https://learn.chatgpt.com/docs/config-file/environment-variables) page.
 Compare only groups run under the same limits and exclusion rules.
 

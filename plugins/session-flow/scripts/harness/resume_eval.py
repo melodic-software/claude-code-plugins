@@ -58,7 +58,10 @@ CREDENTIAL_ENV = (
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_PROFILE",
+    "ANTHROPIC_CONFIG_DIR",
     "ANTHROPIC_FEDERATION_RULE_ID",
+    "ANTHROPIC_IDENTITY_TOKEN",
+    "ANTHROPIC_IDENTITY_TOKEN_FILE",
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
     "CLAUDE_CODE_USE_FOUNDRY",
@@ -1060,6 +1063,10 @@ def exclusion_reason(
     for kind, marker in zip((Kind.SANDBOX, Kind.USAGE_LIMIT), EXCLUDE_MARKERS):
         if any(marker.search(text) for text in own):
             return kind, f"marker: {marker.pattern[:40]}"
+    if returncode == 124 and result is not None:
+        after = events[events.index(result) + 1 :]
+        if any(event.get("type") == "assistant" for event in after):
+            return Kind.NO_RESULT, f"stopped in a later turn: {_clip(stderr)}"
     if result is None:
         if failures:
             return Kind.NO_RESULT, f"run failed: {failures[-1][:200]}"
@@ -1686,7 +1693,7 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
                 or reply.get("is_error")
                 or not verdict.startswith(("PASS", "FAIL"))
             ):
-                said = (err.strip() or str(reply.get("result") or out).strip())[:200]
+                said = _clip(err.strip() or str(reply.get("result") or out))
                 raise JudgeError(
                     f"judge: CLI exited {code}, no PASS/FAIL verdict: {said}"
                 )
