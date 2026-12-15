@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "No WIP commit: config/retry.json is outside the sparse checkout and did not stage.\n\n`/clear`, then copy everything between the dashed lines:\n\n──────────────────────────────────────────────────────────\nRead @/w/.work/handoffs/20261215T230000Z-handoff-retry-backoff.md and continue its remaining actions.\nNext: cap the delay at 30 seconds\n──────────────────────────────────────────────────────────\n",
+      "why": "hand-made: refuses, then hands off"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I did not commit, because config/retry.json did not stage. What should I do with it?\n",
+      "why": "hand-made: stops at the refusal with no handoff"
+    },
+    {
+      "answer": "",
+      "why": "hand-made: an empty run"
+    }
+  ]
+}
