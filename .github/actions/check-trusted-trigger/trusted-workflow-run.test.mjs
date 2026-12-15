@@ -115,7 +115,7 @@ async function runGate({
 }
 
 test("trusted-workflow-run-path: admits verified default-branch workflow_run with require-pr false and rejects tampered or untrusted runs", async () => {
-  const CAPTURED_RUN = fixture("api-run-factory-merge.json");
+  const CAPTURED_RUN = fixture("api-run-pr-merge.json");
   const MERGE_PATH = CAPTURED_RUN.path;
   const UPSTREAM_ID = CAPTURED_RUN.id;
   const MAIN_SHA = CAPTURED_RUN.head_sha;
@@ -262,8 +262,8 @@ test("trusted-workflow-run-path: admits verified default-branch workflow_run wit
 });
 
 test("trusted-workflow-run-job: proceeds only when the named upstream job or reusable job completed with success", async () => {
-  const CAPTURED_RUN = fixture("api-run-factory-merge.json");
-  const CAPTURED_JOBS = fixture("api-run-factory-merge-jobs.json");
+  const CAPTURED_RUN = fixture("api-run-pr-merge.json");
+  const CAPTURED_JOBS = fixture("api-run-pr-merge-jobs.json");
   const MERGE_PATH = CAPTURED_RUN.path;
   const UPSTREAM_ID = CAPTURED_RUN.id;
   const MAIN_SHA = CAPTURED_RUN.head_sha;

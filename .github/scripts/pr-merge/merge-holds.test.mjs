@@ -1898,7 +1898,7 @@ test("trackerBindingText: a .yaml file's tracker mapping as JSON, null when it b
 test("queueHolds: the kill switch holds only the lanes App's pull request, until both read true", () => {
   const app = { user: { id: 99, type: "Bot" } };
   const text =
-    "#7: the lanes kill switch is on (FACTORY_LANES_ENABLED or FACTORY_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
+    "#7: the lanes kill switch is on (AUTOMATION_LANES_ENABLED or AUTOMATION_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
   for (const [name, lanes] of [
     ["off", { ...ON, enabled: "false" }],
     ["repo off", { ...ON, repoEnabled: "1" }],

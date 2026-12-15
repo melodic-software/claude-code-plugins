@@ -222,12 +222,10 @@ test("no trace leaves a pass runner: a pass uploads its result, summary and vali
   assert.doesNotMatch(writePromptScript, /traces\//);
 });
 
-test("every ci-workflows action, and the classifier each pass leg checks out, tracks main", () => {
+test("every ci-workflows action checks out from main", () => {
   const refs = [...(main + pass + leg).matchAll(/uses: melodic-software\/ci-workflows\/[^@\n]+@(\S+)/g)].map(([, ref]) => ref);
   assert.ok(refs.length >= 2);
   for (const ref of refs) assert.equal(ref, "main");
-  const classifier = [...leg.matchAll(/repository: melodic-software\/ci-workflows\n {10}ref: (\S+)/g)].map(([, ref]) => ref);
-  assert.deepEqual(classifier, ["main"]);
 });
 
 test("the model step is read-only, on the evals key alone, and frames what it reads as data", () => {
@@ -285,7 +283,7 @@ test("the verdict names the stopping gate, and only a win is kept, for 3 days", 
     for (const [, withBlock] of blocks) {
       const name = /\n? {10}name: (.+)\n/.exec(withBlock)?.[1] ?? "";
       const days = /\n? {10}(retention-days: \d+)\n/.exec(withBlock)?.[1] ?? "";
-      if (label === "leg" && name.startsWith("factory-otel-evals-")) {
+      if (label === "leg" && name.startsWith("automation-otel-evals-")) {
         assert.equal(days, "retention-days: 7", `${label} ${name}`);
       } else {
         assert.ok(["retention-days: 1", "retention-days: 3"].includes(days), `${label} ${name}: ${days}`);

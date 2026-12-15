@@ -138,7 +138,7 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 | `architecture` | Scan the architecture loads it, and `improvement:find` runs `architecture:improve deepening --unattended` inline |
 | `bash-format` | Required CI runs its `lint-full.sh` |
 | `code-metrics` | Required CI runs its `audit-size.sh --check` |
-| `code-tidying` | Tidy code by area loads `code-tidying:tidy` and runs its upkeep scripts; Required CI runs its `comment-lint.sh` |
+| `code-tidying` | Tidy code by area loads `code-tidying:tidy` and runs its tidy scripts; Required CI runs its `comment-lint.sh` |
 | `context7` | File upstream drift runs its `lookup` skill's `update.sh` drift check |
 | `evals` | Plugin evals, One skill-edit eval pass and Measure a skill edit run its case validator and scoring scripts; Required CI runs its `validate-cases.py` |
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |
@@ -196,7 +196,7 @@ otherwise they run only in a person's own Claude Code session:
 **Reason**: the pass must never slow the pull request. A pass inside an open pull request pushes a
 commit, and that commit starts CI and both reviews again on the new head. The in-run tidy is the
 one place inside a pull request that costs nothing: its edits are already in the first head, so
-there is no extra push or review round. For the other pull requests, the upkeep batch is the
+there is no extra push or review round. For the other pull requests, the tidy batch is the
 cheapest post-merge place:
 
 - It already reads each area's churn from git history.
@@ -208,7 +208,7 @@ cheapest post-merge place:
 [#17133](https://github.com/melodic-software/claude-code-plugins/issues/17133)). The model lane a
 merge starts:
 
-- `on-work-implement.yml` and `on-simplify-code.yml`, via `workflow_run` when `On Pull Request Merge` completes successfully on `main`. Both validate triggers via `verify-trigger.yml@main` and run only while `AUTOMATION_LANES_ENABLED` / `AUTOMATION_LANES_REPO_ENABLED` (or fallback `FACTORY_LANES_*`) read `true`; `automation.json` holds their stage toggles (`stages.work-implementation`, `stages.code-simplification`) and admission limits (`workAdmission`).
+- `on-work-implement.yml` and `on-simplify-code.yml`, via `workflow_run` when `On Pull Request Merge` completes successfully on `main`. Both validate triggers via `verify-trigger.yml@main` and run only while `AUTOMATION_LANES_ENABLED` / `AUTOMATION_LANES_REPO_ENABLED` read `true`; `automation.json` holds their stage toggles (`stages.work-implementation`, `stages.code-simplification`) and admission limits (`workAdmission`).
 
 ## Is a lifecycle UI needed?
 

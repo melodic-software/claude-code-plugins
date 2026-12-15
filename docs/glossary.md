@@ -261,9 +261,9 @@ Intake's step that drafts the intended outcome, acceptance criteria and open que
 issue, or lists the done-when items a lane run cannot do on a held one, and posts them as the lanes
 App's elaboration comment, progressive elaboration in the PMI sense
 (`.github/scripts/intake-triage/elaborate.mjs`). The same step splits an issue
-admission parks as Size Large into native sub-issues, or posts why it does not. Distinct from the `refine`
-**stage**, which `pr-refine` serves on pull requests. The comment keeps its stored
-`<!-- intake-triage refinement -->` marker.
+admission parks as Size Large into native sub-issues, or posts why it does not. Distinct from the
+pull-request refinement and unblocking stage (`on-pull-request-unblock`). The comment keeps its
+stored `<!-- intake-triage refinement -->` marker.
 
 Avoid: refine (for intake)
 

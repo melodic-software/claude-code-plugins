@@ -112,14 +112,28 @@ jobs:
       - name: Report the skipped key leg
         if: steps.credit.outputs.next-leg == 'subscription'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
         with:
-          outcome: skipped
+          core-engine: automation
+          pipeline-name: ${{ inputs.lane }}
+          task-name: ${{ inputs.lane }}
+          stage: ${{ inputs.lane }}
           lane: ${{ inputs.lane }}
-          lane-id: ${{ inputs.lane }}
-          credential: EVALS_CLAUDE_API_KEY
-          known-failure-class: credit-stop
+          capability: ${{ inputs.lane }}
+          leg-id: key
+          task-result: skipped
+          failure-class: credit-stop
           handoff: "false"
+          entity-kind: repo
+          entity-id: ${{ github.repository }}
+          provider: anthropic
+          provider-system: anthropic
+          harness: claude-code
+          credential: EVALS_CLAUDE_API_KEY
+          artifact-name: automation-otel-${{ inputs.lane }}-${{ inputs.pass }}-skipped-${{ github.run_id }}-${{ github.run_attempt }}
+          file-stem: ${{ inputs.lane }}-${{ inputs.pass }}-skipped-${{ github.run_id }}-${{ github.run_attempt }}
+          write-summary: "false"
+          retention-days: "7"
 
   run-eval:
     name: Run Eval

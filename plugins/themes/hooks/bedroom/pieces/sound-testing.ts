@@ -5,7 +5,7 @@ import { ctxOf, usePieces } from '../core/context.js'
 import type { Ctx, Fields, Piece } from '../core/piece.js'
 import { load } from '../core/saved.js'
 import { useOptions } from '../core/settings.js'
-import { EVENING } from '../core/testing.js'
+import { EVENING, fixturePath } from '../core/testing.js'
 import { startShader } from '../core/values.js'
 import { DEFAULT_STATE } from '../scene/lib.js'
 import { lengthOf } from './sound-bank.js'
@@ -27,7 +27,8 @@ export type FakeMixer = { ran: Ran[]; outbox: string[]; wake?: () => void; ended
 const READY = 'ready C:\\Temp\\claude-bedroom-sound-1\\commands.txt\n'
 export const COMMANDS = '/mnt/c/Temp/claude-bedroom-sound-1/commands.txt'
 /** True for a write to COMMANDS; on a Windows host the harness hands fs.write the path resolved there, as D:\mnt\c\... */
-export const isCommands = (path: string): boolean => path.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/') === COMMANDS
+export const isCommands = (path: string): boolean => fixturePath(path) === COMMANDS
+export const isMixerTool = (path: string): boolean => ['/win/powershell.exe', '/usr/bin/wslpath'].includes(fixturePath(path))
 
 /** Reads a command file as the mixer does: only a file that ends with `end`, each line above the last run, one-shots first. */
 export function runFile(m: FakeMixer, text: string, at: number): void {

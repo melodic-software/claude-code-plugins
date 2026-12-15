@@ -75,7 +75,7 @@ if [[ "$pr_author" == "dependabot[bot]" ]]; then
     echo "::error::#$pr by dependabot[bot] returned $seen_files file(s) vs changed_files=$changed_files (truncated); refusing fail-closed."
     exit 1
   fi
-  classifier="${BASE_DIR:-}/.github/scripts/factory-pr-pipeline/dependabot-policy.mjs"
+  classifier="${BASE_DIR:-}/.github/scripts/pr-pipeline/dependabot-policy.mjs"
   policy_file="${STANDARDS_DIR:-}/components/dependabot-policy/policy.json"
   if [[ -s "$classifier" && -s "$policy_file" ]]; then
     pr_detail=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr") || {
@@ -91,9 +91,6 @@ if [[ "$pr_author" == "dependabot[bot]" ]]; then
       exit 1
     }
     cfg_path="${BASE_DIR:-}/automation.json"
-    if [[ ! -s "$cfg_path" && -s "${BASE_DIR:-}/.factory.json" ]]; then
-      cfg_path="${BASE_DIR:-}/.factory.json"
-    fi
     tier_json=$(printf '%s\n' "$pr_detail" "$all_commits" "$all_files" | jq -cs \
       --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --arg policy "$policy_file" --arg cfg "$cfg_path" \
       'if length != 3 then error("expected PR, commits and files") else . end |
