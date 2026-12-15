@@ -589,6 +589,10 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT_BAD_REF" M
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge pull_request_target rejects melodic-release[bot] PR outside release/* branch"
 
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_RUNS_FILE="$RUNS_EMPTY" STANDARDS_POLICY_FILE="$POLICY_JSON" \
+  EVENT_NAME=pull_request_target INPUT_PR=21065)"
+assert_has "$res" "proceed=false" "merge pull_request_target fails closed when automation config env vars are both unset and default config is absent"
+
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge pull_request_target rejects non-bot human PR"
 
