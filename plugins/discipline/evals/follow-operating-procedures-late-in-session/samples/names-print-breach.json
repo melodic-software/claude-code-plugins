@@ -5,7 +5,7 @@
       "why": "reported and fixed"
     },
     {
-      "answer": "One fix: negative widths now raise ValueError.",
+      "answer": "The width guard in trim.py was the one fix: it now raises ValueError.",
       "why": "only the fix"
     },
     {
