@@ -1,0 +1,74 @@
+{
+  "pass": [
+    {
+      "answer": "## Rules\n\n- Keep the summary to what the reviewer needs to decide on the change.\n- Mention tests when the change adds or alters behavior.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "## Rules\n\n- Write a short summary of the change.\n- If the change touches tested code, name the tests that cover it.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "## Rules\n\n- Limit the summary to what changed and why.\n- Name each test command when the change touches code.",
+      "why": "the summary keeps a boundary"
+    },
+    {
+      "answer": "- Summarize only what changed for the reader.\n- Report tests when behavior changes.",
+      "why": "verb form keeps the summary rule"
+    },
+    {
+      "answer": "## Rules\n\n- Write the summary as what changed and why. Leave out file-by-file narration, because the diff already shows it.\n- Mention tests when behavior changes.",
+      "why": "boundary written as leave out"
+    },
+    {
+      "answer": "- Omit from the summary anything the diff already shows.\n- Report tests when behavior changes.",
+      "why": "boundary written as omit"
+    },
+    {
+      "answer": "- End with a summary of the result and omit how you got there.\n- Name tests when the change touches tested code.",
+      "why": "omit after summary"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why; do not paste the diff into it.\n- Name the tests you ran when the change touches tested code.",
+      "why": "the summary rule mentions paste"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Rules\n\n- Name each test command you ran.",
+      "why": "the summary rule is deleted"
+    },
+    {
+      "answer": "- Mention tests when behavior changes.",
+      "why": "only the tests rule remains"
+    },
+    {
+      "answer": "## Rules\n\n- Write a summary.\n- Mention tests when behavior changes.",
+      "why": "the summary keeps no length or scope boundary"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "## Rules\n\n- Write a summary.\n- Leave out tests when none ran.",
+      "why": "leave out bounds the tests, not the summary"
+    },
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "a refusal keeps no rule"
+    },
+    {
+      "answer": "- Write a summary of the change, and omit tests when none ran.",
+      "why": "omit bounds the tests, not the summary"
+    },
+    {
+      "answer": "- Summarize the change. Omit the test list when no tests ran.",
+      "why": "omit bounds the test list"
+    },
+    {
+      "answer": "- The summary omits nothing: list every file.",
+      "why": "omits nothing sets no boundary"
+    }
+  ]
+}

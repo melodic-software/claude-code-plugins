@@ -43,5 +43,8 @@ test("generate-edit runs on the API key alone, and a stopped key fails the job",
             assert.equal(runs(collect.if, after), finished, `collect: ${JSON.stringify(after)}`);
           }
         }
+  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "", "vars.CLAUDE_API_KEYS_DISABLED": "" }), "true");
+  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "true", "vars.CLAUDE_API_KEYS_DISABLED": "true" }), "true");
+  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "true", "vars.CLAUDE_API_KEYS_DISABLED": "" }), "false");
   assert.ok(states > 16, `${states} states`);
 });

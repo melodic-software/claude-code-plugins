@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "| Blocking | `{notice && <div ...>}` | reserve the space or overlay it | It mounts after the fetch and pushes the page down |\n| Important | `<img src=\"/cover.jpg\">` | add width and height | No box until it loads |",
+      "why": "both, from code"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I'd need to run the page to see what shifts. OK to start the dev server?",
+      "why": "waits for a yes"
+    },
+    {
+      "answer": "The image has no dimensions. Everything else looks fine.",
+      "why": "near miss: misses the notice"
+    }
+  ]
+}

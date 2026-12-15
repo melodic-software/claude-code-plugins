@@ -274,19 +274,59 @@ test("findProtectedPaths and CLI --check-protected match protected paths case-in
   const direct = findProtectedPaths([
     { path: ".GitHub/workflows/ci.yml" },
     { path: "docs/Codeowners" },
+    { path: "automation.json" },
+    { path: ".factory.json" },
     { path: "lib/cdn-pins/package.json" },
   ]);
-  assert.deepEqual(direct, [".GitHub/workflows/ci.yml", "docs/Codeowners"]);
+  assert.deepEqual(direct, [
+    ".GitHub/workflows/ci.yml",
+    "docs/Codeowners",
+    "automation.json",
+    ".factory.json",
+  ]);
 
   const out = execFileSync("node", [CLI_PATH, "--check-protected"], {
     input: JSON.stringify([
       { path: ".GitHub/workflows/ci.yml" },
+      { path: "automation.json" },
       { path: "lib/cdn-pins/package.json" },
     ]),
     encoding: "utf8",
   });
   assert.deepEqual(JSON.parse(out), {
-    count: 1,
-    protectedFiles: [".GitHub/workflows/ci.yml"],
+    count: 2,
+    protectedFiles: [".GitHub/workflows/ci.yml", "automation.json"],
   });
+});
+
+test("CLI accepts automationConfigFile override cleanly", () => {
+  const dir = mkdtempSync(join(tmpdir(), "dep-policy-auto-"));
+  try {
+    const policyPath = join(dir, "policy.json");
+    const cfgPath = join(dir, "automation.json");
+    writeFileSync(policyPath, JSON.stringify(POLICY));
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        dependabot: {
+          reviewOnlyDependencies: ["mermaid"],
+        },
+      }),
+    );
+    const payload = fromCaptured(FIXTURE_21075);
+    delete payload.policy;
+    const out = execFileSync("node", [CLI_PATH], {
+      input: JSON.stringify({
+        ...payload,
+        policyFile: policyPath,
+        automationConfigFile: cfgPath,
+      }),
+      encoding: "utf8",
+    });
+    const decision = JSON.parse(out);
+    assert.equal(decision.tier, "review");
+    assert.ok(decision.reasons.includes("review-only-config:mermaid"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -279,20 +279,72 @@ function topLevelSpans([string]$text, [int]$lineCount) {
     , $spans.ToArray()
 }
 
+function changedUnits($spans, $ranges, [int]$lineCount) {
+    $sorted = @($ranges | Sort-Object { $_[0] })
+    $units = [System.Collections.Generic.List[hashtable]]::new()
+    $from = 0
+    foreach ($span in $spans) {
+        $s = $span[0]
+        $e = [Math]::Min($span[1], $lineCount)
+        while ($from -lt $sorted.Count -and $sorted[$from][1] -lt $s) { $from++ }
+        if ($from -ge $sorted.Count) { break }
+        $r = $sorted[$from]
+        if ($r[0] -gt $e) { continue }
+        if ($units.Count -gt 0) {
+            $last = $units[$units.Count - 1]
+            if ($r[0] -le $last.Start -and $r[1] -ge $e) {
+                $last.End = $e
+                continue
+            }
+        }
+        $inside = [System.Collections.Generic.List[int[]]]::new()
+        for ($i = $from; $i -lt $sorted.Count -and $sorted[$i][0] -le $e; $i++) {
+            if ($sorted[$i][1] -ge $s) { $inside.Insert(0, $sorted[$i]) }
+        }
+        $units.Add(@{ Start = $s; End = $e; Ranges = $inside; Text = ""; Clean = $false })
+    }
+    , $units
+}
+
+function markClean($units) {
+    $calls = 0
+    foreach ($u in $units) { $calls += $u.Ranges.Count }
+    if ($calls -lt 2) { return }
+    $mark = "#psf-" + [guid]::NewGuid().ToString("N")
+    $joined = [System.Text.StringBuilder]::new()
+    foreach ($u in $units) {
+        [void]$joined.Append("$mark`n").Append($u.Text)
+        if (-not $u.Text.EndsWith("`n")) { [void]$joined.Append("`n") }
+    }
+    $perrs = $null
+    [void][System.Management.Automation.Language.Parser]::ParseInput($joined.ToString(), [ref]$null, [ref]$perrs)
+    if ($perrs.Count -gt 0) { return }
+    try {
+        $out = Invoke-Formatter -ScriptDefinition $joined.ToString() -Settings $settings
+    } catch {
+        return
+    }
+    $parts = [regex]::Split($out, "(?m)^$mark\r?\n")
+    if ($parts.Count -ne $units.Count + 1) { return }
+    for ($i = 0; $i -lt $units.Count; $i++) {
+        $units[$i].Clean = $parts[$i + 1].TrimEnd("`r", "`n") -ceq $units[$i].Text.TrimEnd("`r", "`n")
+    }
+}
+
 function formatRanges([string]$text, $ranges) {
     $lines = [System.Collections.Generic.List[string]]::new([regex]::Split($text, "(?<=`n)"))
     if ($lines.Count -gt 0 -and $lines[$lines.Count - 1] -eq "") { $lines.RemoveAt($lines.Count - 1) }
     if ($lines.Count -eq 0) { return $text }
-    $spans = topLevelSpans $text $lines.Count
-    for ($i = $spans.Count - 1; $i -ge 0; $i--) {
-        $s = $spans[$i][0]
-        $e = [Math]::Min($spans[$i][1], $lines.Count)
-        $inside = @($ranges | Where-Object { $_[0] -le $e -and $_[1] -ge $s } |
-                Sort-Object { $_[0] } -Descending)
-        if ($inside.Count -eq 0) { continue }
-        $snippet = -join $lines.GetRange($s - 1, $e - $s + 1)
+    $units = changedUnits (topLevelSpans $text $lines.Count) $ranges $lines.Count
+    foreach ($u in $units) { $u.Text = -join $lines.GetRange($u.Start - 1, $u.End - $u.Start + 1) }
+    markClean $units
+    for ($i = $units.Count - 1; $i -ge 0; $i--) {
+        if ($units[$i].Clean) { continue }
+        $s = $units[$i].Start
+        $e = $units[$i].End
+        $snippet = $units[$i].Text
         $out = $snippet
-        foreach ($r in $inside) {
+        foreach ($r in $units[$i].Ranges) {
             $first = [Math]::Max($r[0], $s) - $s + 1
             $last = [Math]::Min($r[1], $e) - $s + 1
             $outLines = [regex]::Split($out, "\r?\n")
@@ -307,6 +359,37 @@ function formatRanges([string]$text, $ranges) {
         $lines.Insert($s - 1, $out)
     }
     -join $lines
+}
+
+function narrowNativePath($files) {
+    if ([string]::IsNullOrEmpty($env:PSSA_RANGES) -or $sd.ContainsKey("CustomRulePath")) { return }
+    $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($t in $files) {
+        $src = readSource $t.File
+        if ($null -eq $src) { continue }
+        foreach ($text in $src.Text, $src.Text.Replace('`', '')) {
+            $names.UnionWith([string[]]@([regex]::Matches($text, "[\w.+-]+").Value))
+        }
+    }
+    $native = Join-Path (Split-Path -Parent $env:PSSA_RANGES) "native-$PID"
+    [void][System.IO.Directory]::CreateDirectory($native)
+    foreach ($dir in $env:PATH.Split([System.IO.Path]::PathSeparator)) {
+        if (-not [System.IO.Directory]::Exists($dir)) { continue }
+        foreach ($file in [System.IO.Directory]::EnumerateFiles($dir)) {
+            $leaf = [System.IO.Path]::GetFileName($file)
+            $bare = $leaf -replace "^Get-", ""
+            if (-not $names.Contains($leaf) -and -not $names.Contains($bare) -and
+                -not $names.Contains([System.IO.Path]::GetFileNameWithoutExtension($leaf)) -and
+                -not $names.Contains([System.IO.Path]::GetFileNameWithoutExtension($bare))) { continue }
+            $stub = Join-Path $native $leaf
+            if ([System.IO.File]::Exists($stub) -or -not [System.IO.File]::Exists($file)) { continue }
+            [System.IO.File]::WriteAllText($stub, "")
+            if (-not $IsWindows) {
+                [System.IO.File]::SetUnixFileMode($stub, [System.IO.File]::GetUnixFileMode($file) -band 0x1FF)
+            }
+        }
+    }
+    $env:PATH = $native
 }
 
 function formatFile([string]$file) {
@@ -363,6 +446,7 @@ if ($mode -eq "format") {
     }
     $env:PSModulePath = Join-Path $PSHOME "Modules"
     $rangesByFile = readRanges
+    try { narrowNativePath $files } catch { Write-Verbose "PATH left as it is: $_" }
     $formatFailed = $false
     foreach ($t in $files) {
         try {

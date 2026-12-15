@@ -2,10 +2,11 @@
   "skill": "prototype:explore-directions",
   "plugin": "prototype",
   "skill_dir": "plugins/prototype/skills/explore-directions",
-  "ranking_note": "Authored from the before descriptions at commit 3e2d300ad331d7dfd63f399486154edd370a07aa, frozen before any rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the same-plugin siblings prototype:pressure-test (a throwaway terminal app or HTML demo stepping business logic, state or a data model through awkward cases) and prototype:build-generator (a tunable throwaway generator for an artifact prompting cannot hit). explore-directions owns building a few structurally different throwaway layouts of one screen, switchable in place, to decide what it should look like.",
+  "ranking_note": "Authored from the before descriptions at commit 3e2d300ad331d7dfd63f399486154edd370a07aa, frozen before any rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the same-plugin siblings prototype:pressure-test (a throwaway terminal app or HTML demo stepping business logic, state or a data model through awkward cases) and prototype:build-generator (a tunable throwaway generator for an artifact prompting cannot hit). explore-directions owns building a few structurally different throwaway layouts of one screen, switchable in place, to decide what it should look like. user-interface:write-animation competes for motion phrasing: it writes one animation, and explore-directions builds several to compare.",
   "competitors": [
     "prototype:pressure-test",
-    "prototype:build-generator"
+    "prototype:build-generator",
+    "user-interface:write-animation"
   ],
   "queries": [
     {
@@ -69,6 +70,18 @@
       "request": "Sketch three competing structures for a parcel tracking screen with a toggle so the product owner can try each one."
     },
     {
+      "id": "pos-train-06",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "We're torn on how the notification tray should animate in. Build a few different takes so I can flip between them and pick one."
+    },
+    {
+      "id": "pos-val-06",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Show me some alternative ways the cart drawer could move when it opens, side by side choices I can try before we decide."
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -97,6 +110,12 @@
       "split": "train",
       "expect_trigger": false,
       "request": "Draft a sitemap for the admin area: which sections live under settings, billing and team, and how the navigation nests."
+    },
+    {
+      "id": "neg-train-06",
+      "split": "train",
+      "expect_trigger": false,
+      "request": "Animate this dropdown so it fades and slides in when it opens."
     },
     {
       "id": "neg-val-01",

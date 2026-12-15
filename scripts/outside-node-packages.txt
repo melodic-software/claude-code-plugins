@@ -14,11 +14,8 @@
 .github/scripts/lib
 .github/scripts/maintenance-measure-skill-edit
 .github/scripts/maintenance-reconcile-lost-runs
-.github/scripts/maintenance-scan-architecture
-.github/scripts/maintenance-tidy-code-upkeep
 .github/scripts/post-merge-demotion-alert
 .github/scripts/plugin-eval
-.github/scripts/post-merge-test-mutation
 .github/scripts/pr-merge
 .github/scripts/pr-require-checks
 .github/scripts/pr-unblock

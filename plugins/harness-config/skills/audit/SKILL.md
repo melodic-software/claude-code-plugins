@@ -98,15 +98,6 @@ inspectable, carry that into the report, and do not reach for another reader to 
 
 ---
 
-## Track progress
-
-For any full audit run (Phases 1-5), keep a phase checklist and tick each phase as it completes,
-either in-response or by copying `${CLAUDE_PLUGIN_ROOT}/skills/audit/templates/checklist.md`
-into wherever the consuming repo keeps working task notes. Phase 5 is SKIPPED in default report-only
-mode.
-
----
-
 ## Phase 1: Run the engine
 
 Run the engine once, with the findings file in the topic's memory slice (the `memory_dir` the
@@ -237,6 +228,7 @@ gone" nor "the key is unchanged" is reportable from a read that may have been cu
 The fetcher writes `<dir>/manifest.json` beside the pages: per page `url`, `retrieved`, `sha256`,
 `status`, `content_type`, `bytes`, `lines`, `state`, and `reason`, plus `claude_version` for the run.
 A page it reports `unread` supports no finding.
+When offline, skip this fetch. In the report, note that gap and the pages Phase 1 left `unread`.
 
 Then run the citation check over that directory (it reads pages through the same fetcher):
 

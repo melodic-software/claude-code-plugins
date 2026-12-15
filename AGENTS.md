@@ -16,7 +16,7 @@ Merge when the task wants the change landed, `CI Status` is green on head, no ho
 
 Run at most one full `.github` Node suite per host at a time. Keep agent-run shell commands plain (absolute paths, no `cd`, `VAR=` prefix, `export`, or redirects), label recommendations `Basis:`, state target counts before bulk edits, and write concise current-state code and docs without provenance notes.
 
-Org standards live in `melodic-software/standards` ([index](https://github.com/melodic-software/standards/blob/main/standards/README.md), [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md)); repo review rules live in [`docs/review/`](docs/review/README.md) and plugin contracts in `docs/contracts/<name>/`.
+Org standards live in `melodic-software/standards` ([index](https://github.com/melodic-software/standards/blob/main/standards/README.md), [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md)); repo review rules live in [`docs/review/`](docs/review/README.md) and plugin contracts in `docs/contracts/<name>/`. Automation checks, stages, ratchets, and capabilities live in [`automation.json`](automation.json).
 
 <!-- BEGIN GENERATED: convention-home -->
 Team conventions live in `docs/conventions`: its `<concern>.yaml` and `.md` files hold this repository's plugin settings (ADR 0064).

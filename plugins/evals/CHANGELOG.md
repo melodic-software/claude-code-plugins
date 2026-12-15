@@ -1,5 +1,27 @@
 # Changelog: evals
 
+## [0.34.0] - 2026-12-14
+
+### Added
+
+- **`validate`: a case may load a sibling plugin**: when the plugin under evaluation is the suite's parent directory, `validate-cases.py` passes a relative `plugins` entry that climbs from the case to the plugin's parent and no further, and names a directory there with a plain name (letters, digits, `_`, `-`) that reaches `.claude-plugin/plugin.json` through no symlink. It still fails any other entry outside the plugin, including an absolute or symlinked one. Such a suite runs from the plugins' parent: `claude plugin eval <parent> --eval-dir <plugin>/<eval dir> --ablation none`.
+
+## [0.33.3] - 2026-12-14
+
+### Fixed
+
+- `run-validity.py` ends an INVALID verdict with `case-scoped: <case> ...` when a permission denial is its only failure, every trace was read, and each denied case has a unique plain name. CI's compare verdict then voids only those cases and judges the rest, and a suite summary's `Validity:` line names the cases left without a score, so one stray denial no longer voids a whole compare or suite run (`reading-results.md`, Case-scoped denials).
+
+- `/evals:methodology` now receives the `split_policy` value you set. Before, `reporting-only` had no effect.
+
+## [0.33.2] - 2026-12-14
+
+### Fixed
+
+- **`win-test.py` names `failed` as a health reading that keeps its case.** A summary health line can
+  now read `skill loaded: failed`. The script leaves out only `no` and `unknown` cases, as before, and
+  its usage text says the validity gate judges a failed load.
+
 ## [0.33.1] - 2026-12-14
 
 ### Fixed

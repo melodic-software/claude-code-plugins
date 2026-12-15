@@ -1,7 +1,0 @@
-{
-  "name": "post-merge-test-mutation",
-  "private": true,
-  "scripts": {
-    "test": "node ../../../scripts/node-test.mjs"
-  }
-}
