@@ -251,7 +251,7 @@ secret_findings() {
   sed -n -e 's/^\(.*\) (line \([0-9,]*\))$/\2 \1/p' -e 's/^\(.* (line unknown)\)$/unknown \1/p' |
     while read -r nums label; do
       if [[ "$nums" == unknown ]]; then
-        printf '%s\t0\t%s: secret or credential pattern: %s\n' "$2" "$1" "$label" >>"$whole"
+        printf '%s\t0\t%s: secret or credential pattern: %s\n' "$2" "$1" "$label" >&3
         continue
       fi
       for n in ${nums//,/ }; do
@@ -451,12 +451,12 @@ content_scan() {
     } | awk '$0 == "--" { p2 = 1; next }
       { l = $0; sub(/ \(line [0-9,]*\)$/, "", l) }
       p2 && (l in seen) { next }
-      !p2 { seen[l] } { print }' | secret_findings "${labels[i]}" "$i" >>"$whole"
+      !p2 { seen[l] } { print }' | secret_findings "${labels[i]}" "$i" 3>>"$whole" >>"$whole"
   done
   for ((i = 0; i < scanned; i++)); do
     [[ -n "${hits[order[i]]:-}" ]] || continue
     secret_exempt "${names[i]}" && continue
-    secrets::scan_text "${texts[i]}" | secret_findings "${shown[i]}" "${order[i]}" >>"${sinks[i]}"
+    secrets::scan_text "${texts[i]}" | secret_findings "${shown[i]}" "${order[i]}" 3>>"$whole" >>"${sinks[i]}"
   done
 
   local n label
