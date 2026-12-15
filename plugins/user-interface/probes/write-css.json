@@ -114,6 +114,30 @@
       "request": "The links are hard to read on our dark theme. Raise their contrast in theme.css."
     },
     {
+      "id": "pos-train-18",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "buttons.css has .btn--primary and .btn--ghost. We need a .btn--danger next to them, in red."
+    },
+    {
+      "id": "pos-train-19",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Tapping a row on Android flashes a gray box over it. Get rid of that in list.css."
+    },
+    {
+      "id": "pos-train-20",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Turn these into custom properties in colors.css: a blue for links, a gray for borders and a green for success, each with a darker hover step."
+    },
+    {
+      "id": "pos-train-21",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Our header logo is black, so it vanishes when the page goes dark. Show logo-light.svg there instead, from the stylesheet."
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -226,6 +250,24 @@
       "split": "validation",
       "expect_trigger": true,
       "request": "Move the hex colors in our theme file to oklch."
+    },
+    {
+      "id": "pos-validation-09",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "On an iPhone the page zooms in whenever I touch the search box, and stays zoomed. Fix the rule in search.css that causes it."
+    },
+    {
+      "id": "pos-validation-10",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "The inner box in panel.css has its corner radius typed in as a number. Rewrite it with calc() from --panel-radius and --panel-padding."
+    },
+    {
+      "id": "pos-validation-11",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "The last row of our full-height menu sits behind Safari's address bar until I scroll. Correct the height in menu.css, the markup is fine."
     },
     {
       "id": "neg-validation-01",
