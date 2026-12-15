@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.3.5] - 2026-12-15
+
+### Fixed
+
+- observability: the skill reads its context files by path instead of searching the plugin directory, and its context table names the section on guardrails `cli-flag-verify` catches and when that check runs.
+
 ## [13.3.4] - 2026-12-14
 
 ### Removed

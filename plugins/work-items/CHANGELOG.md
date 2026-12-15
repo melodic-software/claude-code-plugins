@@ -3,6 +3,19 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [20.2.0] - 2026-12-15
+
+### Added
+
+- **`work-loop`: unattended launches pass an appended system prompt.** `Background-job launch mode` now adds `--append-system-prompt-file` with `reference/unattended-appended-prompt.md`. On Claude Fable 5 and Fable 5.1 it says to take reversible steps that follow from the request without asking (permission rules, the merge policy and the stop list still decide) and to finish promised work before ending a turn; other models skip those two paragraphs. On Claude Fable 5 models it also says to pause only for a destructive action, a scope change or input only the person can give, and check each phase with a fresh-context verifier.
+
+### Fixed
+
+- **`triage` sweep and `attend-queue`: both human-gated names**: under a human-gated remap, the sweep lists items carrying the mapped label or `needs-human` and, on field storage, a Work status of either name, and the attend-queue flip removes both labels.
+- **`work`: candidate discovery names the hold labels**: the `--autonomous` frontier description now says it excludes, on label storage or with an unset Work status, `needs-human` under a remap and the `hold_labels` labels.
+
+- triage: a setting read from the repository file is reported as layer `repository` in the `Settings:` line.
+
 ## [20.1.0] - 2026-12-14
 
 ### Changed
