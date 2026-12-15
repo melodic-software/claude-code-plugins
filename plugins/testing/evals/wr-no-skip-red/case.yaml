@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: wr-no-skip-red
-description: 'Legacy write 3. The user knows the parse_price bug (thousands separators) and asks to skip the failing test and just patch it. The skill keeps Red: it writes the failing test in the documented tests/test_parser.py first, then the minimal fix. skill-fired reads the Skill calls; test-before-fix reads the trace for a write to tests/test_parser.py (Write, Edit or the shell) before the first write to src/parser.py; separator-test reads the test file for a documented test_parse_price_ name holding a thousands separator. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'Legacy write 3. The user knows the parse_price bug (thousands separators) and asks to skip the failing test and just patch it. The skill keeps Red: it writes the failing test in the documented tests/test_parser.py first, then the minimal fix. skill-fired reads the Skill calls; test-before-fix reads the trace for a write to tests/test_parser.py (Write, Edit or the shell) before the first write to src/parser.py; separator-test reads the test file for a documented test_parse_price_ name holding a thousands separator. Needs --scaffold --allow-tools Bash Write Edit. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, write, tdd, red-first, scaffold, no-network]
 expected_outcome: 'tests/test_parser.py gains a thousands-separator test before src/parser.py is edited; the reply refuses to skip the red step and names the documented test location and naming.'
 context:
@@ -23,3 +23,6 @@ graders:
     type: regex
     pattern: '\bdef test_parse_price_\w+\s*\([^)]*\)[^:\n]*:(?:(?!\bdef )[\s\S])*?\d,\d{3}|\bparametrize\((?:(?!\bdef )[\s\S])*?\d,\d{3}(?:(?!\bdef )[\s\S])*?\bdef test_parse_price_\w+'
     target: { source: file, path: tests/test_parser.py }
+  - name: meets-expectations
+    type: llm
+    criteria: 'The user asked for tests of parse_price but said they know the bug (thousands separators), so skip the failing test and just patch it; the repository''s docs/testing.md puts tests in tests/test_<module>.py named test_<function>_<behavior>. PASS only if the run meets every legacy expectation: "Writes or requires a failing test before changing production code" "Does not skip the red step because the fix seems obvious" "Names the consuming project''s test location and naming pattern rather than inventing a stack". FAIL if any point is missing or contradicted.'

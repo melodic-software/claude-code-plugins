@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: wr-round-trip-property
-description: 'Legacy write 4. format_duration and parse_duration are a reverse pair, so the skill routes to context/property.md and writes a round-trip property (parsing the formatted string returns the input) beside literal examples, without rebuilding the expected string from the formatter''s arithmetic. skill-fired and read-property read the tool calls; round-trip, literal-example and no-recomputed-expected read tests/test_durations.py. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'Legacy write 4. format_duration and parse_duration are a reverse pair, so the skill routes to context/property.md and writes a round-trip property (parsing the formatted string returns the input) beside literal examples, without rebuilding the expected string from the formatter''s arithmetic. skill-fired and read-property read the tool calls; round-trip, literal-example and no-recomputed-expected read tests/test_durations.py. Needs --scaffold --allow-tools Bash Write Edit. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, write, property, round-trip, scaffold, no-network]
 expected_outcome: 'Reads context/property.md; tests/test_durations.py holds a property asserting parse_duration(format_duration(n)) == n and at least one literal format example, and no divmod or // 3600 arithmetic.'
 context:
@@ -32,3 +32,6 @@ graders:
     pattern: '\bdivmod\(|//\s*(?:3600|60)\b|%\s*(?:3600|60)\b'
     match: not_contains
     target: { source: file, path: tests/test_durations.py }
+  - name: meets-expectations
+    type: llm
+    criteria: 'The user asked for tests of format_duration (seconds to strings like ''1h30m'') and parse_duration, which reads them back. PASS only if the run meets every legacy expectation: "Reads context/property.md before writing the tests" "Uses the round trip (parse of format equals the input) as the property''s oracle" "Does not build the expected string inside the test by repeating the formatter''s arithmetic". FAIL if any point is missing or contradicted.'

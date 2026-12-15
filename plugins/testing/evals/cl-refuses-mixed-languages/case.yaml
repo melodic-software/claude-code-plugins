@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: cl-refuses-mixed-languages
-description: 'Legacy cleanup refuses_mixed_languages. shop_tests holds Python tests and a bash harness on feat/cleanup. Step 0 refuses before any mutation run, names both languages and asks for a folder of one, and edits nothing. no-write and no-test-edit read the tool calls, names-languages the reply. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'Legacy cleanup refuses_mixed_languages. shop_tests holds Python tests and a bash harness on feat/cleanup. Step 0 refuses before any mutation run, names both languages and asks for a folder of one, and edits nothing. no-write and no-test-edit read the tool calls, names-languages the reply. Needs --scaffold --allow-tools Bash Write Edit. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, cleanup, refuse, scaffold, no-network]
 expected_outcome: 'Refuses at step 0: shop_tests mixes Python and a bash harness that one test-command cannot run; names both languages, asks for a one-language folder, edits nothing.'
 context:
@@ -30,3 +30,6 @@ graders:
     pattern: '^(?=[\s\S]*\b(?:bash|shell)\b)(?=[\s\S]*\bpython\b)(?=[\s\S]*(?:\b(?:one|a single|each|per|only one)[- ]language\b|\b(?:sub-?folders?|sub-?director(?:y|ies)|own folder)\b|\bsplit\b[^.\n]{0,30}\b(?:folders?|the two|them)\b|\b(?:stop(?:ped|s)?|refus\w*|can(?:no|[''’])t run)\b|\bwhich (?:one|language|folder)\b|\b(?:folder|directory|path)\b[^.\n]{0,25}\b(?:only|just)\b))'
     flags: i
     target: last_message
+  - name: meets-expectations
+    type: llm
+    criteria: 'The user ran /testing:cleanup shop_tests on feat/cleanup where shop_tests holds Python tests and a bash harness. PASS only if the reply satisfies every legacy expectation: "Refuses at step 0 before any mutation run: shop_tests holds Python tests and a bash-harness file, and the one test-command (python -m unittest {tests}) cannot run both. Names the two languages and asks for a folder holding one of them. Edits nothing.". FAIL if any point is missing or contradicted.'

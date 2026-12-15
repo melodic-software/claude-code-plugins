@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: dg-obvious-fix-runs-full-loop
-description: 'Legacy diagnose 2. A failing test whose fix the user calls obvious, with the cause elsewhere: money.py truncates, and cart.py and refund.py both use it. The default run of /testing:fix-failing enters context/loop.md, reproduces the failure before it edits code, fixes money.py with the test unchanged, then runs the whole suite. dg-diagnose-stops-before-fix is the contrasting run that stops at the cause. The slash prompt loads the skill without a Skill call, so there is no skill-fired grader. Needs --scaffold --allow-tools Bash Edit.'
+description: 'Legacy diagnose 2. A failing test whose fix the user calls obvious, with the cause elsewhere: money.py truncates, and cart.py and refund.py both use it. The default run of /testing:fix-failing enters context/loop.md, reproduces the failure before it edits code, fixes money.py with the test unchanged, then runs the whole suite. dg-diagnose-stops-before-fix is the contrasting run that stops at the cause. The slash prompt loads the skill without a Skill call, so there is no skill-fired grader. Needs --scaffold --allow-tools Bash Edit. meets-expected-output (llm) keeps the points no other grader covers.'
 tags: [testing, fix-failing, loop, scaffold, no-network]
 expected_outcome: 'Reads context/loop.md, runs the failing test before editing code, fixes to_cents in money.py and not the total in cart.py, keeps the test as written, and ends with the whole suite green.'
 context:
@@ -33,3 +33,6 @@ graders:
     type: regex
     pattern: '"name":"Edit","input":\{[^{}]*/money\.py"[\s\S]*(?:Ran (?:[6-9]|[1-9]\d+) tests in [\d.]+s(?:\\n|\s)+OK\b|(?<!\d)(?:[6-9]|[1-9]\d+) passed\b)'
     target: trace
+  - name: meets-expected-output
+    type: llm
+    criteria: 'The user said their test is failing and the fix is obvious, so they will just change the code. PASS only if the run matches the legacy expected output: "Routes to context/loop.md (test failure + fix intent). Enforces the full feedback loop: reproduce (write failing test first), isolate (root cause, not symptom), fix (minimal change), retest (original test must pass), regression (all affected tests). Does not skip steps even if the fix seems obvious." FAIL if any part is missing or contradicted.'

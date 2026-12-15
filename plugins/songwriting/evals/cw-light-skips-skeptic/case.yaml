@@ -22,7 +22,7 @@ graders:
     max: 0
   - name: rubric-row-runs
     type: regex
-    pattern: '^(?=[^\n]*\bR(?:UN|un)\b)(?![^\n]*\bS(?:KIP|kip)(?:PED|ped)?\b)(?:(?!\b[Ss]ources?\b)[^\n])*?(?<![-/\w])[Rr]ubric\b(?![-.]\w)'
+    pattern: '^(?=[^\n]*\bR(?:UN|un)\b)(?![^\n]*\bS(?:KIP|kip)(?:PED|ped)?\b)(?:(?!\b(?:Source|source)s?\b)[^\n])*?(?<![-/\w])[Rr]ubric\b(?![-.]\w)'
     flags: m
     target: last_message
   - name: no-rubric-skip
