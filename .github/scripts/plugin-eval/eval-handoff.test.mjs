@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { contractAtPin } from "../lib/ci-workflows-at-pin.mjs";
 import {
   LOCAL_CLASSIFIER,
   erroredTraces,
@@ -180,4 +181,32 @@ test("the CLI reads the probe and the errored runs, and writes the leg's duratio
   ]);
   assert.equal(run("fallback").stdout, "handoff=false\nhandoff-reason=\nlane-class=rate-limit\noutcome=failure\n");
   assert.equal(run("nope").status, 2);
+});
+
+test("LOCAL_CLASSIFIER matches ci-workflows run-claude-cli contract on SPEND_LIMIT, rejected(401/402/403), LIMITED, and CLEAN", async () => {
+  const upstream = await contractAtPin("main");
+  const fixtures = [
+    ["SPEND_LIMIT", SPEND_LIMIT, 1],
+    ["rejected-401", rejected(401), 1],
+    ["rejected-402", rejected(402), 1],
+    ["rejected-403", rejected(403), 1],
+    ["LIMITED", LIMITED, 1],
+    ["CLEAN", CLEAN, 0],
+  ];
+  const legOptions = [
+    { leg: "api-key", fallbackReady: false },
+    { leg: "subscription", fallbackReady: true },
+    { leg: "subscription", fallbackReady: false },
+    { leg: "fallback", fallbackReady: true },
+  ];
+  for (const [name, messages, exitCode] of fixtures) {
+    const stream = [{ text: jsonl(messages), exitCode }];
+    for (const options of legOptions) {
+      assert.deepEqual(
+        judgeLegStreams(stream, options, LOCAL_CLASSIFIER),
+        judgeLegStreams(stream, options, upstream),
+        `${name} ${options.leg} fallbackReady=${options.fallbackReady}`,
+      );
+    }
+  }
 });

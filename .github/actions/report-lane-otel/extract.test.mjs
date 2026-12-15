@@ -97,7 +97,7 @@ test("extracts turns, models, usage, cost, duration, stop-reason, credential, an
   }
 });
 
-test("drops secret-like credential values, prefers log-file usage, classifies failure classes, and falls back to record JSON", () => {
+test("drops secret-like credential values, prefers log-file usage, and classifies failure classes across status, max-turns, and error types", () => {
   const work = mkdtempSync(join(tmpdir(), "report-lane-otel-fail-"));
   try {
     const meta = extractTelemetryMeta({
@@ -108,45 +108,57 @@ test("drops secret-like credential values, prefers log-file usage, classifies fa
       OUTCOME: "failure",
       KNOWN_FAILURE_CLASS: "max-turns",
       CREDENTIAL: ["sk", "ant", "not", "a", "name"].join("-"),
-      RECORD_JSON: JSON.stringify({
-        turns: 6,
-        durationMs: 4200,
-        costUsd: 0.42,
-        usage: { input: 10, output: 20, cacheRead: 30, cacheCreation: 40 },
-        models: ["claude-sonnet-5-5"],
-        credential: { secret: "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN" },
-      }),
+      TURNS_INPUT: "6",
+      MODELS_INPUT: "claude-sonnet-5-5",
     });
     assert.equal(meta["lane-id"], "upstream-apply-changelog-scrub-probe");
     assert.equal(meta["leg-id"], "verify-env-scrub-fallback");
     assert.equal(meta["task-result"], "failure");
     assert.equal(meta["failure-class"], "max-turns");
-    assert.equal(meta.credential, "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN");
+    assert.equal(meta.credential, "");
     assert.equal(meta.turns, "6");
-    assert.equal(meta["duration-ms"], "4200");
-    assert.equal(meta["input-tokens"], "10");
-    assert.equal(meta["output-tokens"], "20");
-    assert.equal(meta["cache-read-tokens"], "30");
-    assert.equal(meta["cache-creation-tokens"], "40");
-    assert.equal(meta["cost-usd"], "0.42");
     assert.equal(meta.models, "claude-sonnet-5-5");
     assert.equal(meta["artifact-name"], "automation-otel-upstream-apply-changelog-scrub-probe-verify-env-scrub-fallback-1");
 
-    const execFile = join(work, "rate-limit.json");
-    writeFileSync(execFile, JSON.stringify([{ type: "result", subtype: "error_during_execution", is_error: true, api_error_status: 429, num_turns: 2 }]));
     const logFile = join(work, "leg.jsonl");
     writeFileSync(logFile, `${JSON.stringify({ usage: { input_tokens: 99, output_tokens: 11, cache_read_input_tokens: 7, cache_creation_input_tokens: 5 } })}\n`);
-    const rateLimited = extractTelemetryMeta({
-      EXECUTION_FILE: execFile,
-      LOG_FILE: logFile,
-      LANE: "on-scan-architecture",
-      OUTCOME: "failure",
-    });
-    assert.equal(rateLimited["failure-class"], "rate-limit");
-    assert.equal(rateLimited["input-tokens"], "99");
-    assert.equal(rateLimited["output-tokens"], "11");
-    assert.equal(rateLimited["cache-read-tokens"], "7");
-    assert.equal(rateLimited["cache-creation-tokens"], "5");
+
+    const cases = [
+      ["status-401", [{ type: "result", subtype: "error_during_execution", api_error_status: 401 }], "", "auth"],
+      ["status-402", [{ type: "result", subtype: "error_during_execution", api_error_status: 402 }], "", "auth"],
+      ["status-403", [{ type: "result", subtype: "error_during_execution", api_error_status: 403 }], "", "auth"],
+      ["status-429", [{ type: "result", subtype: "error_during_execution", api_error_status: 429 }], "", "rate-limit"],
+      ["status-500", [{ type: "result", subtype: "error_during_execution", api_error_status: 500 }], "", "overloaded"],
+      ["status-503", [{ type: "result", subtype: "error_during_execution", api_error_status: 503 }], "", "overloaded"],
+      ["status-400", [{ type: "result", subtype: "error_during_execution", api_error_status: 400 }], "", "other"],
+      ["error-max-turns", [{ type: "result", subtype: "error_max_turns", num_turns: 12 }], "", "max-turns"],
+      ["success-over-max-turns", [{ type: "result", subtype: "success", num_turns: 11 }], "10", "max-turns"],
+      ["success-within-max-turns", [{ type: "result", subtype: "success", num_turns: 10 }], "10", "other"],
+      ["err-authentication", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "authentication_error" }] }], "", "auth"],
+      ["err-billing", [{ type: "result", subtype: "error_during_execution", errors: ['{"type":"billing_error"}'] }], "", "auth"],
+      ["err-permission", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "permission_error" }] }], "", "auth"],
+      ["err-rate-limit", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "rate_limit_error" }] }], "", "rate-limit"],
+      ["err-overloaded", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "overloaded_error" }] }], "", "overloaded"],
+      ["err-timeout", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "timeout_error" }] }], "", "overloaded"],
+      ["err-api", [{ type: "result", subtype: "error_during_execution", errors: [{ type: "api_error" }] }], "", "overloaded"],
+      ["empty-messages", [], "", "other"],
+    ];
+    for (const [name, payload, maxTurns, expectedClass] of cases) {
+      const execFile = join(work, `${name}.json`);
+      writeFileSync(execFile, JSON.stringify(payload));
+      const classified = extractTelemetryMeta({
+        EXECUTION_FILE: execFile,
+        LOG_FILE: logFile,
+        LANE: "on-scan-architecture",
+        OUTCOME: "failure",
+        MAX_TURNS: maxTurns,
+      });
+      assert.equal(classified["failure-class"], expectedClass, name);
+      assert.equal(classified["input-tokens"], "99", `${name} input-tokens`);
+      assert.equal(classified["output-tokens"], "11", `${name} output-tokens`);
+      assert.equal(classified["cache-read-tokens"], "7", `${name} cache-read-tokens`);
+      assert.equal(classified["cache-creation-tokens"], "5", `${name} cache-creation-tokens`);
+    }
 
     const missing = extractTelemetryMeta({ EXECUTION_FILE: join(work, "absent.json"), LANE: "on-scan-architecture", OUTCOME: "failure" });
     assert.equal(missing["failure-class"], "no-execution");
