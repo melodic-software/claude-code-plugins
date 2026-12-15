@@ -88,18 +88,17 @@ sha256_to() {
 ANCHOR_SENTINEL=6e340b9c
 
 anchor_to() {
-  local rest="$2" line norm="" e
-  while :; do
-    line="${rest%%$'\n'*}"
-    while [[ "$line" == *[[:space:]] ]]; do line="${line%[[:space:]]}"; done
+  local line norm="" breaks="" e
+  while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line//[[:space:]]/ }"
     while [[ "$line" == *"  "* ]]; do line="${line//  / }"; done
-    norm+="$line"
-    [[ "$rest" == *$'\n'* ]] || break
-    rest="${rest#*$'\n'}"
-    norm+=$'\n'
-  done
-  while [[ "$norm" == *$'\n' ]]; do norm="${norm%$'\n'}"; done
+    line="${line% }"
+    if [[ -n "$line" ]]; then
+      norm+="$breaks$line"
+      breaks=""
+    fi
+    breaks+=$'\n'
+  done <<<"$2"
   sha256_to e "$norm"
   printf -v "$1" 'e:%s:%s' "${e:0:12}" "$ANCHOR_SENTINEL"
 }
@@ -373,6 +372,8 @@ msys* | cygwin*) JQ_LF=(-b) ;;
 *) ;;
 esac
 ejq() { MSYS2_ARG_CONV_EXCL='*' jq ${JQ_LF[@]+"${JQ_LF[@]}"} "$@" 2>/dev/null; }
+
+network_path() { [[ "$1" == [/\\][/\\]* ]]; }
 
 windows_shim_on_path() {
   local ext
@@ -1290,6 +1291,8 @@ if [[ $MCP_OK -eq 1 ]]; then
       cmd="$(jqf "$MCP" -r --arg s "$srv" '.mcpServers[$s].command // empty')"
       if [[ -z "$cmd" ]]; then
         row C server-command finding error "$SURF_MCP" "missing-command:$srv" "stdio server $srv declares no command" "/mcpServers/$srv/command"
+      elif network_path "$cmd"; then
+        row C server-command skip none "$SURF_MCP" "network-path:$srv" "the command $srv declares is a network path, so this engine did not check that it exists" -
       elif [[ "$cmd" == /* || "$cmd" == ./* || "$cmd" == ../* ]]; then
         if [[ -f "$cmd" || -f "$PROJECT_ROOT/$cmd" ]]; then
           row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "the command $srv declares exists" -
@@ -1476,6 +1479,10 @@ while IFS=$'\t' read -r src event matcher cmd timeout htype hif hargs; do
   fi
   if [[ $HOOK_ASSIGNED -eq 1 && "$first" != */* ]]; then
     row D hook-path skip none "$surface" "shell-assignment:$event:$cmd_ref" "the command opens with a shell variable assignment, not a path; this engine does not path-check it" -
+    continue
+  fi
+  if network_path "$first"; then
+    row D hook-path skip none "$surface" "network-path:$event:$cmd_ref" "the command's program is a network path, so this engine did not check that it exists" -
     continue
   fi
   case "$first" in
@@ -2175,10 +2182,12 @@ if [[ -n "$OUT" ]]; then
       '. as [$f,$s] | {schemaVersion:1,producer:"harness-config/audit-engine/1",target:$root,lane:"harness-config/audit",findings:$f,suppressed:$s}' >"$OUT"
 fi
 
+JQ_PRINTABLE='def printable: . as $s | [range(0; length; 500) as $i | $s[$i:$i + 500] | gsub("[\\p{Cc}\\p{Cf}]"; "?")] | add // "";
+'
 if [[ "$MODE" == "json" ]]; then
   jq '.' <<<"$DOC"
 else
-  DOC="$(jq 'walk(if type == "string" then gsub("[\\p{Cc}\\p{Cf}]"; "?") else . end)' <<<"$DOC")"
+  DOC="$(jq "$JQ_PRINTABLE"'walk(if type == "string" then printable else . end)' <<<"$DOC")"
   echo "Audit engine"
   echo "============"
   jq -r '"Project root: \(.project_root)"' <<<"$DOC"
@@ -2206,7 +2215,7 @@ else
   jq -r '.rows[] | select(.status=="skip" or .status=="not-inspectable") | "  \(.category) \(.check | sub("^harness-config/audit/"; "")): \(.detail)"' <<<"$DOC"
   echo
   jq -r '.skill_listing | if .measured then "Skill listing: measured from \(.log); overflow=\(.overflow)" else "Skill listing: not measured" end' <<<"$DOC"
-  [[ -n "$OUT" ]] && jq -rn --arg out "$OUT" '"Findings written to: \($out | gsub("[\\p{Cc}\\p{Cf}]"; "?"))"'
+  [[ -n "$OUT" ]] && jq -rn --arg out "$OUT" "$JQ_PRINTABLE"'"Findings written to: \($out | printable)"'
 fi
 
 [[ $ERROR_COUNT -eq 0 ]] && exit 0

@@ -122,7 +122,7 @@ FI="${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/finding-identity.sh"
 bash "$FI" guarded-append --run-dir "<run-dir>" --record '<json-line>' --epoch "<held>"
 ```
 
-**Rows that quote audited text, every engine row included, go through `--record-file`, never typed into the command:** [command and exit codes](reference/finding-identity.md#appending-rows-from-a-file).
+**Rows that quote audited text, every engine row included, go through `--record-file`, never typed into the command; the text their ids come from goes in by file too:** [commands and exit codes](reference/finding-identity.md#appending-rows-from-a-file).
 
 Validates single-line JSON and §1 identity (`anchor/v1`, `finding_id/v1`), refreshes lease, and writes to `findings.partial.<held_epoch>.jsonl` (preventing fenced-writer interleaving):
 

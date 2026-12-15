@@ -32,8 +32,9 @@ usage() {
   cat <<'EOF'
 finding-identity.sh — anchor/v1, finding_id/v1, group/v1, and the emitter guard.
 
-  finding-identity.sh normalize       --excerpt <text> [--in-fence]
+  finding-identity.sh normalize       --excerpt <text> | --excerpt-file <file> [--in-fence]
   finding-identity.sh anchor          --excerpt <text> [--heading-path <text>] [--in-fence]
+  finding-identity.sh anchor          --excerpt-file <file> [--heading-path-file <file>] [--in-fence]
   finding-identity.sh anchor          --whole
   finding-identity.sh finding-id      --check <id> --claim <id> --site <surface>=<anchor> ...
   finding-identity.sh group-id        --check <id> --claim <id>
@@ -41,6 +42,8 @@ finding-identity.sh — anchor/v1, finding_id/v1, group/v1, and the emitter guar
   finding-identity.sh guarded-append  --run-dir <dir> --record <json-line> [--epoch <n>]
   finding-identity.sh guarded-append  --run-dir <dir> --record-file <jsonl> --epoch <n>
 
+Text quoted from an audited file goes in with --excerpt-file, --heading-path-file or, on finding-id and group-id,
+--claim-file, not typed into the command.
 --record-file appends each line of the file, or nothing when any line is refused.
 guarded-append also needs attempt: {lane, ordinal} on every row but a supersession; validate-record does not check it.
 Exit 2 is a usage error, a row too long to append, or an append that failed. Exit 4 is the guard's verdict that the record violates
@@ -54,6 +57,11 @@ sha256_stdin() {
   else
     shasum -a 256 | cut -d' ' -f1
   fi
+}
+
+read_text() {
+  [[ -f "$2" && -r "$2" ]] || die "$1 is not a readable file: $2"
+  printf -v "$3" '%s' "$(<"$2")"
 }
 
 sha256_string() { printf '%s' "$1" | sha256_stdin; }
@@ -109,6 +117,12 @@ cmd_normalize() {
         have=1
         shift 2
         ;;
+      --excerpt-file)
+        [[ $# -ge 2 ]] || die "--excerpt-file needs a value"
+        read_text "$1" "$2" excerpt
+        have=1
+        shift 2
+        ;;
       --in-fence)
         in_fence=1
         shift
@@ -132,9 +146,20 @@ cmd_anchor() {
         have=1
         shift 2
         ;;
+      --excerpt-file)
+        [[ $# -ge 2 ]] || die "--excerpt-file needs a value"
+        read_text "$1" "$2" excerpt
+        have=1
+        shift 2
+        ;;
       --heading-path)
         [[ $# -ge 2 ]] || die "--heading-path needs a value"
         heading="$2"
+        shift 2
+        ;;
+      --heading-path-file)
+        [[ $# -ge 2 ]] || die "--heading-path-file needs a value"
+        read_text "$1" "$2" heading
         shift 2
         ;;
       --whole)
@@ -186,6 +211,7 @@ cmd_finding_id() {
     case "$1" in
       --check) check="${2-}" ;;
       --claim) claim="${2-}" ;;
+      --claim-file) read_text "$1" "${2-}" claim ;;
       --site) sites+=("${2-}") ;;
       *) die "unknown argument: $1" ;;
     esac
@@ -223,6 +249,7 @@ cmd_group_id() {
     case "$1" in
       --check) check="${2-}" ;;
       --claim) claim="${2-}" ;;
+      --claim-file) read_text "$1" "${2-}" claim ;;
       *) die "unknown argument: $1" ;;
     esac
     [[ $# -ge 2 ]] || die "$1 needs a value"

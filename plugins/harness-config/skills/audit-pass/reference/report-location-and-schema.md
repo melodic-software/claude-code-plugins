@@ -157,7 +157,7 @@ stay stated here in full rather than deferring to the implementation.
 assembly render the lane; whether the lane is *done* is a separate question, and conflating them
 would carry an outstanding `/doctor` handoff forward on every resume instead of closing it. A
 terminator carrying `handed-back`, `declined`, or an ordinary lane completion marks the lane
-**complete**; a terminator carrying **`open`** marks it **incomplete**, so `--resume` re-runs it,
+**complete**; a terminator carrying **`open`** or `skipped` marks it **incomplete**, so `--resume` re-runs it,
 which for a delegated lane is a re-prompt rather than a re-scan.
 
 **Every record carries an attempt id, and an attempt is delimited at both ends.** A lane can be

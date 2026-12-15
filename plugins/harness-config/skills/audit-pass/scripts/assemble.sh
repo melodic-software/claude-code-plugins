@@ -187,7 +187,7 @@ for lane, (ordinal, term) in sorted(terminated.items()):
         "state": state,
         # `open` is an ASSEMBLY TERMINATOR, not a completion: it lets assembly
         # render the lane while leaving it incomplete so --resume re-runs it.
-        "complete": state != "open",
+        "complete": state not in ("open", "skipped"),
         "verification": term.get("verification", "skipped"),
     }
     for key in ("skipped", "suppressed", "inventory"):
@@ -283,7 +283,7 @@ def word(value):
     return re.sub(r"([\\*_~\[\]<>&])", r"\\\1", code(value)[1:-1])
 
 
-BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$|[>|]|```|~~~")  # portability-ok: a Python pattern, not grep or sed
+BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|([-*_])(?:\s*\1)+\s*$|[>|]|```|~~~")  # portability-ok: a Python pattern, not grep or sed
 
 
 def text(value):

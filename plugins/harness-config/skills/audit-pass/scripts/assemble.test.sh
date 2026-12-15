@@ -201,7 +201,7 @@ rows = [
     {"record": "finding", "attempt": att, "severity": bad("severity"), "finding_id": bad("id"), "group": bad("group"),
      "prose": " ", "detail": bad("detail"), "identity": {"check": bad("check"), "claim": bad("claim"), "sites": [site]}},
 ]
-for mark in ("- - -", "_ _ _", "***", "> q", "* item"):
+for mark in ("- - -", "_ _ _", "***", "> q", "* item", "--"):
     rows.append({"record": "finding", "attempt": att, "prose": mark})
 meta = {
     "target": bad("target"),
@@ -226,7 +226,7 @@ done
 # shellcheck disable=SC2001 # a pattern with a repeat, which ${var//} cannot match
 assert_eq "no value anywhere holds a live image" "0" "$(sed 's/`[^`]*`//g' <<<"$HOSTILE" | grep -cF '![')"
 assert_eq "nor adds a heading to a list item" "0" "$(grep -cE '^ *- #' <<<"$HOSTILE")"
-for MARK in '- - -' '_ _ _' '***' '> q' '* item'; do
+for MARK in '- - -' '_ _ _' '***' '> q' '* item' '--'; do
   assert_contains "prose starts no rule, quote or list: $MARK" "$HOSTILE" "  - \\$MARK"
 done
 mkdir -p "$TEST_TMPDIR/planted"
@@ -273,6 +273,30 @@ EOF
 rc=0
 run assemble --run-dir "$BAD_DIR" >/dev/null 2>&1 || rc=$?
 assert_exit "a malformed partial row fails assembly rather than being skipped" 2 "$rc"
+
+SKIP_ROW="$(grep -F '"verification": "skipped", "skipped": [' "$SCRIPT_DIR/../reference/finding-identity.md")"
+SKIP_ROW="${SKIP_ROW//<lane>/config}"
+SKIP_ROW="${SKIP_ROW//<n>/2}"
+SKIP_ROW="${SKIP_ROW//<reason>/the append was killed twice}"
+rc=0
+bash "$SCRIPT_DIR/finding-identity.sh" validate-record --for-append --record "$SKIP_ROW" >/dev/null 2>&1 || rc=$?
+assert_exit "the documented row for a skipped lane passes the guard" 0 "$rc"
+for STATE in open skipped; do
+  SKIP_DIR="$TEST_TMPDIR/skip-$STATE"
+  mkdir -p "$SKIP_DIR"
+  {
+    printf '%s\n' '{"record":"start","attempt":{"lane":"config","ordinal":1}}' \
+      '{"record":"finding","attempt":{"lane":"config","ordinal":1},"lane":"config","tier":"derived","severity":"error","finding_id":"landedbeforekill","identity":{"check":"p/s/c","claim":"claim.a","sites":[{"surface":"a.md","anchor":"s:"}]}}'
+    printf '%s\n' "${SKIP_ROW/\"state\": \"open\"/\"state\": \"$STATE\"}"
+  } >"$SKIP_DIR/findings.partial.1.jsonl"
+  run assemble --run-dir "$SKIP_DIR" >/dev/null 2>&1
+  assert_eq "a lane recorded as skipped is not complete: $STATE" "$STATE False" \
+    "$(python3 -c 'import json,sys;l=json.load(open(sys.argv[1]))["lanes"][0];print(l["state"],l["complete"])' "$SKIP_DIR/findings.json")"
+  SKIP_REPORT=$(cat "$SKIP_DIR/report.md")
+  assert_contains "the report gives the reason: $STATE" "$SKIP_REPORT" '- `lane`: `config`, `reason`: `the append was killed twice`'
+  assert_contains "and counts it as skipped: $STATE" "$SKIP_REPORT" "1 skipped, across 1 lanes"
+  assert_not_contains "without the rows of the killed attempt: $STATE" "$SKIP_REPORT" "landedbeforekill"
+done
 
 COPY="$TEST_TMPDIR/no-epoch-select.sh"
 # shellcheck disable=SC2016  # the $ sequences are literal script text, not expansions

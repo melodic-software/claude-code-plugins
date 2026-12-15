@@ -575,6 +575,32 @@ assert_exit "finding-id with no site exits 2" 2 "$rc"
 rc=0
 run finding-id --check p/s/c --claim claim.one --site 'no-equals-sign' >/dev/null 2>&1 || rc=$?
 assert_exit "a --site that is not <surface>=<anchor> exits 2" 2 "$rc"
+QUOTED_DIR="$TEST_TMPDIR/quoted"
+mkdir -p "$QUOTED_DIR"
+# shellcheck disable=SC2016 # the commands are text that must not run
+QUOTED='run it'"'"'; touch PWNED; "$(touch PWNED)" `touch PWNED`'
+printf '%s\n' "$QUOTED" >"$QUOTED_DIR/text"
+in_quoted() { (cd "$QUOTED_DIR" && bash "$SCRIPT" "$@"); }
+assert_eq "an excerpt read from a file normalizes as the typed one" \
+  "$(run normalize --excerpt "$QUOTED")" "$(in_quoted normalize --excerpt-file text)"
+assert_eq "an excerpt and a heading path read from files give the typed ones' anchor" \
+  "$(run anchor --excerpt "$QUOTED" --heading-path "$QUOTED")" "$(in_quoted anchor --excerpt-file text --heading-path-file text)"
+assert_ne "and the heading path counts" \
+  "$(run anchor --excerpt "$QUOTED")" "$(in_quoted anchor --excerpt-file text --heading-path-file text)"
+assert_eq "a claim read from a file gives the typed one's id" \
+  "$(run finding-id --check p/s/c --claim "$QUOTED" --site a.md=s:)" "$(in_quoted finding-id --check p/s/c --claim-file text --site a.md=s:)"
+assert_eq "and the typed one's group" \
+  "$(run group-id --check p/s/c --claim "$QUOTED")" "$(in_quoted group-id --check p/s/c --claim-file text)"
+assert_eq "no command in the text ran" "text" "$(ls "$QUOTED_DIR")"
+for SUB in "normalize --excerpt-file" "anchor --excerpt-file" "anchor --excerpt x --heading-path-file" \
+  "finding-id --check p/s/c --site a.md=s: --claim-file" "group-id --check p/s/c --claim-file"; do
+  rc=0
+  # shellcheck disable=SC2086 # the subcommand and its options are separate words
+  OUT=$(run $SUB "$QUOTED_DIR/absent" 2>&1) || rc=$?
+  assert_exit "an absent file exits 2: $SUB" 2 "$rc"
+  assert_contains "and is named: $SUB" "$OUT" "$QUOTED_DIR/absent"
+done
+
 rc=0
 run --help >/dev/null 2>&1 || rc=$?
 assert_exit "--help exits 0" 0 "$rc"

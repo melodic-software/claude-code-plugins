@@ -673,6 +673,20 @@ assert_eq "case 7: enableAllProjectMcpServers is an error" "error" "$(jq -r '.fi
 assert_eq "case 7: unlisted servers are errors" "5" "$(jq '[.findings[] | select(.identity.claim | startswith("unlisted-server:"))] | length' <<<"$out")"
 assert_eq "case 7: unknown listed server is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-server:ghost") | .severity' <<<"$out")"
 
+m="$(make_machine network)"
+printf '#!/bin/sh\n' >"$m/tool"
+chmod +x "$m/tool"
+printf '%s\n' "$CLEAN_SETTINGS" | jq --arg t "/$m/tool" '. + {enabledMcpjsonServers: ["slash", "back", "mixed"], hooks: {PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: $t, timeout: 10}, {type: "command", command: "\\\\host\\files\\tool", args: ["x"], timeout: 10}]}]}}' >"$m/project/.claude/settings.json"
+jq -n --arg t "/$m/tool" '{mcpServers: {slash: {command: $t}, back: {command: "\\\\host\\files\\tool"}, mixed: {command: "/\\host/files/tool"}}}' >"$m/project/.mcp.json"
+out=$(run "$m" --json 2>&1)
+assert_eq "case 7c: a network path in an MCP command is not looked up" "network-path:back skip,network-path:mixed skip,network-path:slash skip" \
+  "$(jq -r '[.rows[] | select(.check | endswith("/server-command")) | "\(.claim) \(.status)"] | sort | join(",")' <<<"$out")"
+assert_eq "case 7c: nor is one in a hook command" "skip skip" \
+  "$(jq -r '[.rows[] | select(.check | endswith("/hook-path")) | select(.claim | startswith("network-path:PreToolUse:")) | .status] | join(" ")' <<<"$out")"
+assert_eq "case 7c: and no hook-path row says it was" "2" "$(jq '[.rows[] | select(.check | endswith("/hook-path"))] | length' <<<"$out")"
+table_out="$(run "$m" --table 2>&1)" || true
+assert_contains "case 7c: the table says it was not checked" "$table_out" "is a network path, so this engine did not check that it exists"
+
 m="$(make_machine mcp-shim)"
 mkdir -p "$m/bin"
 printf '@echo off\r\n' >"$m/bin/fakeshim.cmd"
@@ -900,6 +914,19 @@ assert_eq "case 15: a claim read from a file gives the typed one's id" \
   "$(bash "$SCRIPT" finding-id --check x --claim "$quoted" --site a "$file_anchor")" \
   "$(cd "$quoted_dir" && bash "$SCRIPT" finding-id --check x --claim-file text --site a "$file_anchor")"
 assert_eq "case 15: and no command in the text ran" "text" "$(ls "$quoted_dir")"
+long_spaces="$(printf '%*s' 20000 '')"
+printf -v long_breaks '\n%.0s' {1..40000}
+if command -v timeout >/dev/null 2>&1; then
+  assert_eq "case 15: thousands of trailing spaces and line breaks are trimmed in one pass" \
+    "$(bash "$SCRIPT" anchor --excerpt $'a\n\nb')" \
+    "$(timeout 20 bash "$SCRIPT" anchor --excerpt "a$long_spaces"$'\n\n'"b$long_spaces$long_breaks")"
+  m="$(make_machine invisible)"
+  printf '%s\n' "$CLEAN_SETTINGS" >"$m/project/.claude/settings.json"
+  jq -n '{mcpServers: ([range(5) | {key: ("a\(.)" + "\u200b" * 20000 + "b"), value: {}}] | from_entries)}' >"$m/project/.mcp.json"
+  export -f run
+  table_out="$(SCRIPT="$SCRIPT" TEST_TMPDIR="$TEST_TMPDIR" DOCS="$DOCS" BASELINE="$BASELINE" CLI="$CLI" timeout 60 bash -c 'run "$1" --table' _ "$m" 2>&1)" || true
+  assert_contains "case 15: the table cleans thousands of invisible characters in time" "$table_out" "a4$(printf '?%.0s' {1..20000})b"
+fi
 for sub in "anchor --excerpt-file" "finding-id --check x --site a s: --claim-file"; do
   rc=0
   # shellcheck disable=SC2086  # the subcommand and its options are separate words

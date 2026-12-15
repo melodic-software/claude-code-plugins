@@ -270,9 +270,9 @@ exits 4, and nothing is written:
   row, so one is refused instead of going missing from the report.
 - A row to append carries `attempt` as an object, `{"lane": <lane id>, "ordinal": <integer>}`, except
   a `supersession`, which names its own lane. Assembly keeps one attempt per lane and drops a row
-  with no `attempt`. It also reads a `[lane, ordinal]` pair, and gives any other non-empty value that
-  is not an object the row's `lane` and ordinal 0, but no writer emits those shapes and the guard
-  refuses them.
+  with no `attempt`, or with one that is empty, `0` or `false`. It also reads a `[lane, ordinal]` pair,
+  and gives any other value that is not an object the row's `lane` and ordinal 0, but no writer emits
+  those shapes and the guard refuses them.
 - `lane` and `severity`, when a finding or note has them, are non-empty strings that print as something, since the
   report groups and counts by them. A finding's `tier`, when present, is `derived`, `judged` or `delegated`,
   and a terminator's `skipped`, `suppressed` and `inventory` are lists.
@@ -294,7 +294,9 @@ delegate that needs the fix.
 
 A row that quotes audited text, every engine row included, is never typed into the command, because a
 quote in it would end the shell string. Write a judged row to the file with the Write tool, never
-with `echo` or a heredoc. `--record-file` checks every line first and appends all of them, or none
+with `echo` or a heredoc. Derive its ids the same way: write the quoted text to a file and pass it with
+`anchor --excerpt-file` and `--heading-path-file`, and with `finding-id --claim-file` or `group-id
+--claim-file` when the claim holds audited text. `--record-file` checks every line first and appends all of them, or none
 when one is refused; the refusal names the row.
 
 ```bash
@@ -303,12 +305,18 @@ jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<findings.json>
 ```
 
 - **Exit 2:** a usage error, a row over 130,000 bytes, or an append that failed. When stderr says some
-  rows landed, or the command was killed before it said anything, rerun the lane under the next
-  ordinal. If the same command is killed twice, record the lane as `skipped` with that reason.
-  A row over 130,000 bytes fails again on a rerun, so record the lane as `skipped` with the message
-  as the reason.
+  rows landed, or the command was killed, whatever it printed, rerun the lane under the next
+  ordinal. If the same command is killed twice, or a row is over 130,000 bytes, which fails again on a
+  rerun, record the lane as skipped.
 - **Exit 3 (`FENCED`):** as for one record. Stderr says so when later rows did not land.
 - **Exit 4:** a row breaks one of the rules above. Nothing was written; fix the lane.
+
+To record a lane as skipped, append this row under the lane's next unused ordinal, with the
+reason in plain words. The report lists the reason, and `--resume` runs the lane again:
+
+```json
+{"record": "terminator", "attempt": {"lane": "<lane>", "ordinal": <n>}, "state": "open", "verification": "skipped", "skipped": [{"lane": "<lane>", "reason": "<reason>"}]}
+```
 
 | # | Assertion |
 |---|---|
