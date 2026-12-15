@@ -54,8 +54,56 @@ export const DEFAULT_GRANTS_BY_EFFECT = Object.freeze({
   }),
 });
 
+const STAGE_KEYS_BY_ACTIVITY = Object.freeze({
+  triage: Object.freeze(["work-triage"]),
+  admit: Object.freeze(["work-admission"]),
+  explore: Object.freeze(["exploration"]),
+  research: Object.freeze(["research"]),
+  implement: Object.freeze(["work-implementation"]),
+  "spec-verify": Object.freeze(["specVerify", "spec-verify"]),
+  unblock: Object.freeze(["pull-request-unblocking"]),
+  merge: Object.freeze(["merge"]),
+  simplify: Object.freeze(["code-simplification"]),
+  "simplify-code": Object.freeze(["code-simplification"]),
+  tidy: Object.freeze(["code-tidying"]),
+  "tidy-code": Object.freeze(["code-tidying"]),
+  "scan-architecture": Object.freeze([
+    "scanArchitecture",
+    "architecture-scanning",
+  ]),
+  "file-architecture-findings": Object.freeze([
+    "scanArchitecture",
+    "architecture-scanning",
+  ]),
+  "run-mutation-tests": Object.freeze([
+    "mutationTesting",
+    "mutation-testing",
+  ]),
+  "analyze-telemetry": Object.freeze(["telemetry-analysis"]),
+});
+
 const isPlainObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+
+function isStageDisabled(stages, activity) {
+  if (!isPlainObject(stages)) {
+    return false;
+  }
+  const keys = [activity, ...(STAGE_KEYS_BY_ACTIVITY[activity] ?? [])];
+  for (const key of keys) {
+    const stage = stages[key];
+    if (!isPlainObject(stage)) {
+      continue;
+    }
+    if (
+      (typeof stage.enabled === "boolean" && !stage.enabled) ||
+      stage.mode === "off"
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export function readFactoryConfig(
   basePath = ".base",
@@ -175,13 +223,7 @@ export function resolveFactoryGrant({
   if (activityPolicy.enabled !== undefined && !activityPolicy.enabled) {
     return Object.freeze({ applies: false, effect: "", grant: null });
   }
-  if (
-    isPlainObject(doc.stages) &&
-    isPlainObject(doc.stages[activity]) &&
-    ((typeof doc.stages[activity].enabled === "boolean" &&
-      !doc.stages[activity].enabled) ||
-      doc.stages[activity].mode === "off")
-  ) {
+  if (isStageDisabled(doc.stages, activity)) {
     return Object.freeze({ applies: false, effect: "", grant: null });
   }
   const allowedEffects =
