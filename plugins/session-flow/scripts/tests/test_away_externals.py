@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh
+# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh plugins/session-flow/scripts/tests/fixtures/workflow-agent-denied-call.jsonl
 """Contract tests for the away report's external actions: which commands count, and which agents'
 transcripts are read."""
 

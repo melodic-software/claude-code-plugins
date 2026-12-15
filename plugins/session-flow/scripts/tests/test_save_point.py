@@ -31,6 +31,7 @@ NEUTRAL_PROJECTS = "/work/projects"
 FIXTURE_MANIFEST = (
     ".markdownlint-cli2.jsonc",
     "claude-auth-status.json",
+    "workflow-agent-denied-call.jsonl",
     "projects/-work-repo/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jsonl",
     "projects/-work-repo/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jsonl",
     "projects/-work-repo/cccccccc-cccc-4ccc-8ccc-cccccccccccc.jsonl",

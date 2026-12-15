@@ -416,7 +416,7 @@ def _hide_credentials(command: str) -> str:
     kept = [at for at in range(len(command)) if at not in dropped]
     spans = sorted(
         (places[match.start(1)], places[match.end(1) - 1] + 1)
-        for places in (range(len(command)), kept)
+        for places in ([range(len(command)), kept] if dropped else [kept])
         for text in ["".join(command[at] for at in places)]
         for tool, flags in _CREDENTIALS
         if (named := tool.search(text))
