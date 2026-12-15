@@ -38,7 +38,7 @@ verify_on_main() {
   if tag_err="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/main" 2>&1 >/dev/null)"; then
     echo "::error::untrusted-actor: tags/main shadows refs/heads/main"
     exit 1
-  elif [[ "$tag_err" != *"404"* && "$tag_err" != *"Not Found"* ]]; then
+  elif [[ "$tag_err" != *"HTTP 404"* ]]; then
     echo "::error::untrusted-actor: could not verify tags/main absence"
     exit 1
   fi

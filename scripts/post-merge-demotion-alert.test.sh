@@ -2567,6 +2567,10 @@ WR_TAG_MODE=error refused "workflow_dispatch fails closed on non-404 tags/main e
 WR_COMPARE='{"status": "diverged"}' refused "workflow_dispatch refuses an off-main head SHA" workflow_dispatch 4242 41898282 'github-actions[bot]'
 [[ "$OUT" == *'is not on main'* ]] || fail "expected off-main error on dispatch, got out='$OUT'"
 CUR_ATTEMPT=2 refused "workflow_dispatch refuses github-actions[bot] on attempt 2" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'untrusted-actor:'* && -z "$LOG" ]] || fail "expected pre-API untrusted-actor on attempt 2, got out='$OUT' log='$LOG'"
+WR_OWN='{"id": 9001, "run_attempt": 1, "triggering_actor": {"id": 200}}' \
+  refused "workflow_dispatch refuses a non-human numeric rerunner on attempt 1" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'untrusted-rerunner: actor 200'* ]] || fail "expected untrusted-rerunner for actor 200 on dispatch attempt 1, got out='$OUT'"
 CUR_ATTEMPT=2 WR_OWN='{"id": 9001, "run_attempt": 2, "triggering_actor": {"id": 200}}' \
   refused "workflow_dispatch refuses a bot numeric rerunner on attempt 2" workflow_dispatch 4242 41898282 a-human
 [[ "$OUT" == *'untrusted-rerunner: actor 200'* ]] || fail "expected untrusted-rerunner for actor 200 on dispatch, got out='$OUT'"
