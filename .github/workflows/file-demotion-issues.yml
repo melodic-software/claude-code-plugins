@@ -257,8 +257,6 @@ jobs:
             echo "::error::the file-demotion-issue job handed over no well-formed revert record for ${RUN_SHA:0:12}"
             exit 1
           fi
-      # Re-read the revert records of both filers so an overlapping run files no duplicate;
-      # a failed read files anyway because a duplicate beats a missed record.
       - name: Check existing revert records
         id: check
         env:

@@ -414,14 +414,27 @@ out_value() {
 run_filer() {
   local filer_gh_out="$TMP_ROOT/stub/filer_gh_out"
   : >"$filer_gh_out"
+  local -a filer_env=(
+    PATH="$TMP_ROOT/bin:$PATH"
+    STUB_DIR="$TMP_ROOT/stub"
+    STUB_FAIL_READ="${FILER_FAIL_READ:-}"
+    STUB_REVERT_POST_FAIL="${REVERT_POST_FAIL:-}"
+    GH_TOKEN=x
+    GITHUB_REPOSITORY=o/r
+    RUN_SHA="$1"
+    REVERT_TITLE="$2"
+    REVERT_BODY="$3"
+    REVERT_COMMITS="$4"
+    REVERT_FILER="$5"
+    GITHUB_OUTPUT="$filer_gh_out"
+  )
   FILER_OUT="$({
     set -euo pipefail
-    env PATH="$TMP_ROOT/bin:$PATH" STUB_DIR="$TMP_ROOT/stub" STUB_FAIL_READ="${FILER_FAIL_READ:-}" \
-      STUB_REVERT_POST_FAIL="${REVERT_POST_FAIL:-}" GH_TOKEN=x GITHUB_REPOSITORY=o/r \
-      RUN_SHA="$1" REVERT_TITLE="$2" REVERT_BODY="$3" REVERT_COMMITS="$4" REVERT_FILER="$5" \
-      GITHUB_OUTPUT="$filer_gh_out" \
-      bash -ec 'bash -e "$1"; bash -e "$2"; grep -qx "already-listed=true" "$GITHUB_OUTPUT" || bash -e "$3"' _ \
-      "$TMP_ROOT/filer-validate.sh" "$TMP_ROOT/filer-check.sh" "$TMP_ROOT/filer-file.sh"
+    env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-validate.sh"
+    env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-check.sh"
+    if ! grep -qx "already-listed=true" "$filer_gh_out"; then
+      env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-file.sh"
+    fi
   } 2>&1)" && FILER_RC=0 || FILER_RC=$?
 }
 
