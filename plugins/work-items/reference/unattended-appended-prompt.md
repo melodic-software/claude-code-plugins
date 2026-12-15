@@ -1,7 +1,7 @@
 # Unattended run
 
-On Claude Fable 5 or Fable 5.1 (the guides these lines come from), follow the first two
-paragraphs; on another model, skip them.
+On Claude Fable 5 or Fable 5.1 (the guides these lines come from), follow the two paragraphs
+after this one; on another model, skip them.
 
 You are running without a person watching, and nobody can answer a question mid-task, so asking
 "Shall I...?" stalls the work. Take the reversible steps that follow from the original request
