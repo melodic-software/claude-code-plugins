@@ -153,6 +153,9 @@ evals/ai-native-suggestions-off-withholds-offer/case.yaml
 # No dedicated check. Canonical copy: plugins/harness-ops/evals/.
 evals/ai-unattended-writes-withheld-line/case.yaml
 
+# No dedicated check. Canonical copy: plugins/session-flow/reference/.
+reference/unattended-appended-prompt.md
+
 # BEGIN GENERATED: scripts/sync-shared-copies.sh
 # Derived from scripts/shared-copies.txt by scripts/sync-shared-copies.sh.
 # Do not edit manually between these markers.
