@@ -396,6 +396,31 @@ exit_within 20 $!
 assert_eq "a signal that lands before the stop starts still ends the ratchet with status 143" "143" "$EXIT_RC"
 assert_eq "a signal that lands before the stop starts leaves no child running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
 
+SIGNAL_AT_START='import importlib.util, os, pathlib, signal, subprocess, sys, time
+spec = importlib.util.spec_from_file_location("ratchet", sys.argv[1])
+ratchet = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ratchet)
+ratchet.TIMEOUT_SECONDS = ratchet.STOP_GRACE_SECONDS = 1
+child, real_popen = pathlib.Path(sys.argv[2]), subprocess.Popen
+def popen(*args, **kwargs):
+    process = real_popen(*args, **kwargs)
+    for _ in range(100):
+        if child.exists() and child.stat().st_size:
+            break
+        time.sleep(0.1)
+    os.kill(os.getpid(), signal.SIGTERM)
+    return process
+subprocess.Popen = popen
+sys.argv = sys.argv[2:]
+raise SystemExit(ratchet.main())'
+
+rm -f "$CHILD"
+ceilings "$F" "$SLEEPER" 4
+"$HARNESS_PYTHON" -c "$SIGNAL_AT_START" "$RATCHET" "$CHILD" check --file "$F" >/dev/null 2>&1 &
+exit_within 20 $!
+assert_eq "a signal that lands while the counter starts ends the ratchet with status 143" "143" "$EXIT_RC"
+assert_eq "a signal that lands while the counter starts leaves no child running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+
 [[ "${FAILED:-0}" -eq 0 ]] || exit 1
 echo "OK: ratchet ceilings"
 exit 0

@@ -188,29 +188,54 @@ def exit_on_signal(signum: int, _frame: FrameType | None) -> NoReturn:
 
 
 def run(name: str, command: str) -> str:
-    with subprocess.Popen(
-        command,
-        shell=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=os.name != "nt",
-    ) as process:
+    process: subprocess.Popen[str] | None = None
+    try:
         try:
-            try:
-                stdout, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
-            except subprocess.TimeoutExpired:
-                fail(f"counter {name!r}: the command ran past {TIMEOUT_SECONDS}s.")
-            finally:
-                stop(process)
+            with signals_deferred():
+                process = subprocess.Popen(
+                    command,
+                    shell=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    start_new_session=os.name != "nt",
+                )
+            stdout, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
+            exit_code = process.returncode
+        except subprocess.TimeoutExpired:
+            fail(f"counter {name!r}: the command ran past {TIMEOUT_SECONDS}s.")
         finally:
             stop(process)
-    if process.returncode != 0:
+    finally:
+        stop(process)
+    if exit_code != 0:
         fail(
-            f"counter {name!r}: the command exited {process.returncode}. "
+            f"counter {name!r}: the command exited {exit_code}. "
             f"stdout: {stdout.strip()!r} stderr: {stderr.strip()!r}"
         )
     return stdout
+
+
+@contextlib.contextmanager
+def signals_deferred() -> Generator[None]:
+    """Hold Ctrl-C and the stop signals while a counter starts, then act on the first.
+
+    run() can stop a counter only once it holds the process, so a signal that
+    lands while the counter starts waits until then.
+    """
+    caught: list[int] = []
+    previous = {
+        signum: signal.signal(signum, lambda signum, _frame: caught.append(signum))
+        for signum in HELD_SIGNALS
+        if signal.getsignal(signum) is exit_on_signal
+    }
+    try:
+        yield
+    finally:
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+        if caught:
+            exit_on_signal(caught[0], None)
 
 
 @contextlib.contextmanager
@@ -227,19 +252,20 @@ def signals_held() -> Generator[None]:
                 signal.signal(signum, handler)
 
 
-def stop(process: subprocess.Popen[str]) -> None:
+def stop(process: subprocess.Popen[str] | None) -> None:
     """Stop the counter's shell and every process it started.
 
     On POSIX they share the process group of the session the shell leads: send
     the group SIGTERM, then SIGKILL whatever is left after STOP_GRACE_SECONDS.
     On Windows, taskkill /T ends the shell's process tree. Ctrl-C and the stop
-    signals are ignored until the shell is reaped. A reaped shell needs no stop.
+    signals are ignored until the shell is reaped. A counter that never started,
+    or whose shell is reaped, needs no stop.
 
     run() calls it twice. A first signal can land before the first call starts,
     and exit_on_signal then ignores every later one, so the second call runs to
     the end.
     """
-    if process.returncode is not None:
+    if process is None or process.returncode is not None:
         return
     with signals_held():
         if os.name == "nt":
