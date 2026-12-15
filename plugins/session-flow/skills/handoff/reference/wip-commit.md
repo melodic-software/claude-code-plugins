@@ -29,7 +29,8 @@ never shows as untracked. When step 2 refuses the memory root, or a write there 
 commit and go on with the handoff. Delete the list before you write the save-point or the resume
 prompt, whatever the outcome. If the delete fails, name the file there.
 
-When the list is empty, or becomes empty when you check it below, this step stages nothing: skip the `git add` and every unstage, and when
+Before the `git add` below, drop each list entry that the check before it does not name. When the list
+is empty, then or from the start, this step stages nothing: skip the `git add` and every unstage, and when
 nothing was staged before either, make no commit and record "nothing to commit".
 
 When none of the refusals above holds, go on:
@@ -37,12 +38,12 @@ When none of the refusals above holds, go on:
 **Otherwise commit.** The paths are the tracked files this work changed, the ones the save-point's
 "File roles in this work" section names. Paths are data: never type one into a command line.
 Write the list NUL-separated to a file with the Write tool, check each entry against
-`git diff --no-renames --ignore-submodules=dirty --name-only -z` output, drop an entry it does not name, and stage with
+`git diff --no-renames --ignore-submodules=dirty --name-only -z` output, and stage with
 `git --literal-pathspecs add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
 file. A tracked file changed outside this work stays out of the commit, and the save-point lists it
 as left uncommitted.
-When the user had already staged a dropped file whole, it is still committed. When it is a submodule whose changes are all uncommitted inside it, it is not, and the
-save-point lists it as left uncommitted.
+When the user had already staged a dropped file whole, it is still committed. When it is a submodule whose
+changes are all uncommitted inside it, it is not, and the save-point lists it as left uncommitted.
 After staging and before the commit, check that
 `git diff --cached --no-renames --ignore-submodules=none --name-only -z` names every listed path, and
 that each file it names belongs to this work. If either fails, unstage what this step staged and refuse.
