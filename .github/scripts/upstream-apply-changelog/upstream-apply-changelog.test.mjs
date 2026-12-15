@@ -1533,7 +1533,7 @@ test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-
   assert.doesNotMatch(trigger, /github\.run_attempt != '1'/);
   assert.match(trigger, /^ {4}uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main$/m);
   assert.match(trigger, /^ {6}runner: ubuntu-24\.04$/m);
-  assert.match(trigger, /^ {6}allow-schedule: true$/m);
+  assert.match(trigger, /^ {6}allow-schedule: \$\{\{ github\.run_attempt == '1' \}\}$/m);
   const gate = jobOf("select-release");
   assert.match(gate, /^ {4}needs: \[check-latest-release, verify-trigger\]$/m);
   assert.match(gate, /^ {6}&& needs\.verify-trigger\.outputs\.proceed == 'true' \}\}$/m);

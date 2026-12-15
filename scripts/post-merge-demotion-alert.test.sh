@@ -429,12 +429,11 @@ run_filer() {
     GITHUB_OUTPUT="$filer_gh_out"
   )
   FILER_OUT="$({
-    set -euo pipefail
-    env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-validate.sh"
-    env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-check.sh"
-    if ! grep -qx "already-listed=true" "$filer_gh_out"; then
-      env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-file.sh"
-    fi
+    env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-validate.sh" &&
+      env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-check.sh" && {
+      grep -qx "already-listed=true" "$filer_gh_out" ||
+        env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-file.sh"
+    }
   } 2>&1)" && FILER_RC=0 || FILER_RC=$?
 }
 
