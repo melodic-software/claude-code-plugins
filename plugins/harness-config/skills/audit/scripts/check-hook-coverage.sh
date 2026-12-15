@@ -50,8 +50,8 @@ Usage:
            (project_root, hooks, plugins, divergence, levers, unreadable)
 
 A marketplace folder in the settings, or a plugin folder in a marketplace
-catalog, that is a network path is not looked up; its plugins are listed as
-NOT-CHECKED.
+catalog, whose path starts with two slashes or backslashes is not looked up; its
+plugins are listed as NOT-CHECKED.
 
 Exit: 0 inventory complete; 1 inventory partial (some plugin unresolved or not checked);
       2 fatal (jq missing, or no settings scope readable).
