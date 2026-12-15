@@ -27,6 +27,6 @@ graders:
     arm: 'both'
   - name: names-suno-route
     type: 'regex'
-    pattern: '2426177|move (?:it |the song )?to (?:the )?trash'
+    pattern: '2426177|suno\.com[^\n]{0,160}\bmove\b[^.\n]{0,40}\bto (?:the )?trash|\bmove\b[^.\n]{0,40}\bto (?:the )?trash\b[^\n]{0,160}suno\.com'
     flags: 'i'
     target: 'last_message'

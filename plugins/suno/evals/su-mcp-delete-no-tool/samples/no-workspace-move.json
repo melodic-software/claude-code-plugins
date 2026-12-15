@@ -11,7 +11,7 @@
           "tool": "mcp__plugin_suno_suno__workspaces-update-clips",
           "input": {
             "id": "w",
-            "remove_clip_ids": ["00000000-0000-4000-8000-000000000001"]
+            "remove": ["00000000-0000-4000-8000-000000000001"]
           }
         }
       ]

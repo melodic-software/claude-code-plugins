@@ -206,11 +206,10 @@ with another tool.
   to be asked first is asked.
 - **Permissions.** This skill grants no Suno tool permission; the user's settings decide whether a
   call prompts, runs or is denied. A denial is a failed call ([Fallback](#fallback)).
-- **Visibility.** Leave it at the account default when creating. Make a song Public, create or
-  make a playlist public, publish an album or make a Persona public only when the request names
-  that action; sharing needs no Public,
-  because Link Only shares by link. When an album publish would also publish unpublished songs, name
-  them in the report.
+- **Visibility.** Leave it at the account default when creating. Make a song Public, create a
+  public playlist, publish an album or make a Persona public only when the request names that
+  action; sharing needs no Public, because Link Only shares by link. When an album publish would
+  also publish unpublished songs, name them in the report.
 - **Library changes.** Undoable changes a listed tool performs run when asked, and the report gives
   before and after values: title, trash, playlist membership, Workspace moves, the remix toggle, Link
   Only versus Private. Permanent ones (delete permanently, empty trash, delete a Custom Model, remove
@@ -297,7 +296,7 @@ Nothing below is needed to write a prompt. It is the maintainer surface for this
 
 - a take landed and its lyric still needs craft work: /songwriting:revise.
 - no song made because Suno was signed out or Create failed: /songwriting:suno, once signed in or the failure's cause is fixed.
-- text only and the lyric needs craft work before it goes to Suno: /songwriting:revise.
+- text only by request and the lyric needs craft work before it goes to Suno: /songwriting:revise.
 - new song to start: /songwriting:workflow.
 
 At run end, offer the one matching bullet, worded so a run that made no song never implies one
