@@ -2,100 +2,140 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { main, resolveFactoryGrant } from "./resolve-factory-grant.mjs";
+import {
+  DEFAULT_CONFIG_PATH,
+  DEFAULT_GRANTS_BY_EFFECT,
+  main,
+  resolveFactoryGrant,
+} from "./resolve-factory-grant.mjs";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const BESPOKE_CAPABILITIES = {
+  "upstream-apply-changelog": {
+    enabled: true,
+    allowedEffects: ["branch-push", "pull-request-write"],
+    activities: {
+      "apply-changelog-branches": { enabled: true, effect: "branch-push" },
+      "publish-changelog-intake": {
+        enabled: true,
+        effect: "pull-request-write",
+      },
+      "push-native-baseline-branch": { enabled: true, effect: "branch-push" },
+      "publish-native-baseline-pr": {
+        enabled: true,
+        effect: "pull-request-write",
+      },
+    },
+  },
+  "maintenance-measure-skill-edit": {
+    enabled: true,
+    allowedEffects: ["branch-push", "pull-request-write"],
+    activities: {
+      "apply-skill-edit-branch": { enabled: true, effect: "branch-push" },
+      "publish-skill-edit-pr": { enabled: true, effect: "pull-request-write" },
+    },
+  },
+  "post-merge-file-demotion-issues": {
+    enabled: true,
+    allowedEffects: ["branch-push", "pull-request-write"],
+    activities: {
+      "push-red-main-revert": { enabled: true, effect: "branch-push" },
+      "open-red-main-revert-pr": {
+        enabled: true,
+        effect: "pull-request-write",
+      },
+    },
+  },
+};
 
-const LIVE_CASES = [
-  [
-    "upstream-apply-changelog",
-    "apply-changelog",
-    "read",
-    { contents: "read", "pull-requests": "read", issues: "read" },
-  ],
+const BESPOKE_CASES = [
   [
     "upstream-apply-changelog",
     "apply-changelog-branches",
-    "mutate-branch",
+    "branch-push",
     { contents: "write", "pull-requests": "read", issues: "read" },
   ],
   [
     "upstream-apply-changelog",
     "publish-changelog-intake",
-    "publish-pr",
+    "pull-request-write",
     { contents: "read", "pull-requests": "write", issues: "write" },
   ],
   [
     "upstream-apply-changelog",
     "push-native-baseline-branch",
-    "mutate-branch",
+    "branch-push",
     { contents: "write", "pull-requests": "read", issues: "read" },
   ],
   [
     "upstream-apply-changelog",
     "publish-native-baseline-pr",
-    "publish-pr",
-    { contents: "read", "pull-requests": "write", issues: "write" },
-  ],
-  [
-    "maintenance-tidy-code-upkeep",
-    "apply-upkeep-branches",
-    "mutate-branch",
-    { contents: "write", "pull-requests": "read", issues: "read" },
-  ],
-  [
-    "maintenance-tidy-code-upkeep",
-    "publish-upkeep-prs",
-    "publish-pr",
+    "pull-request-write",
     { contents: "read", "pull-requests": "write", issues: "write" },
   ],
   [
     "maintenance-measure-skill-edit",
     "apply-skill-edit-branch",
-    "mutate-branch",
+    "branch-push",
     { contents: "write", "pull-requests": "read", issues: "read" },
   ],
   [
     "maintenance-measure-skill-edit",
     "publish-skill-edit-pr",
-    "publish-pr",
+    "pull-request-write",
     { contents: "read", "pull-requests": "write", issues: "write" },
-  ],
-  [
-    "maintenance-scan-architecture",
-    "file-architecture-findings",
-    "mutate-issue",
-    { contents: "read", "pull-requests": "read", issues: "write" },
   ],
   [
     "post-merge-file-demotion-issues",
     "push-red-main-revert",
-    "mutate-branch",
+    "branch-push",
     { contents: "write", "pull-requests": "read", issues: "read" },
   ],
   [
     "post-merge-file-demotion-issues",
     "open-red-main-revert-pr",
-    "publish-pr",
+    "pull-request-write",
     { contents: "read", "pull-requests": "write", issues: "write" },
   ],
 ];
 
-test("live .factory.json resolves all 12 maintenance, upstream, and post-merge activities with canonical grants", () => {
-  const outDir = tempDir("factory-grant-live-");
-  for (const [lane, activity, effect, grant] of LIVE_CASES) {
+test("DEFAULT_CONFIG_PATH is automation.json and covers every canonical broker effect", () => {
+  assert.equal(DEFAULT_CONFIG_PATH, "automation.json");
+  assert.deepEqual(Object.keys(DEFAULT_GRANTS_BY_EFFECT), [
+    "read-only",
+    "comment",
+    "label",
+    "issue-write",
+    "branch-push",
+    "pull-request-write",
+    "merge-queue",
+  ]);
+  assert.deepEqual(DEFAULT_GRANTS_BY_EFFECT["merge-queue"], {
+    contents: "write",
+    "pull-requests": "write",
+    issues: "write",
+    actions: "read",
+  });
+});
+
+test("automation.json capabilities resolve all 8 bespoke write activities with canonical grants", () => {
+  const dir = tempDir("automation-grant-bespoke-");
+  writeFileSync(
+    join(dir, "automation.json"),
+    JSON.stringify({ schemaVersion: 1, capabilities: BESPOKE_CAPABILITIES }),
+  );
+  const outDir = tempDir("automation-grant-out-");
+  for (const [lane, activity, effect, grant] of BESPOKE_CASES) {
     assert.deepEqual(
-      resolveFactoryGrant({ basePath: REPO_ROOT, lane, activity }),
+      resolveFactoryGrant({ basePath: dir, lane, activity }),
       { applies: true, effect, grant },
       `${lane}/${activity}`,
     );
     const outFile = join(outDir, `${lane}-${activity}.out`);
     writeFileSync(outFile, "");
     const status = main({
-      BASE_PATH: REPO_ROOT,
+      BASE_PATH: dir,
       LANE: lane,
       ACTIVITY: activity,
       GITHUB_OUTPUT: outFile,
@@ -126,32 +166,101 @@ test("live .factory.json resolves all 12 maintenance, upstream, and post-merge a
   }
 });
 
-test("disabled lane or activity yields applies=false without throwing", () => {
-  const dir = tempDir("factory-grant-disabled-");
+test("every canonical allowedEffect resolves expected GITHUB_OUTPUT permissions including merge-queue actions: read", () => {
+  const dir = tempDir("automation-grant-effects-");
+  const allEffects = Object.keys(DEFAULT_GRANTS_BY_EFFECT);
   writeFileSync(
-    join(dir, ".factory.json"),
+    join(dir, "automation.json"),
     JSON.stringify({
       schemaVersion: 1,
-      lanes: {
-        "off-lane": {
-          enabled: false,
-          allowedEffects: ["mutate-issue"],
-          activities: { act: { enabled: true, effect: "mutate-issue" } },
-        },
-        "on-lane": {
+      capabilities: {
+        "all-effects": {
           enabled: true,
-          allowedEffects: ["mutate-issue"],
-          activities: { act: { enabled: false, effect: "mutate-issue" } },
+          allowedEffects: allEffects,
+          activities: Object.fromEntries(
+            allEffects.map((effect) => [effect, { enabled: true, effect }]),
+          ),
+        },
+      },
+    }),
+  );
+  assert.ok(allEffects.length > 0);
+  for (const effect of allEffects) {
+    const outFile = join(dir, `${effect}.out`);
+    writeFileSync(outFile, "");
+    assert.equal(
+      main({
+        BASE_PATH: dir,
+        LANE: "all-effects",
+        ACTIVITY: effect,
+        GITHUB_OUTPUT: outFile,
+      }),
+      0,
+    );
+    const parsed = Object.fromEntries(
+      readFileSync(outFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => {
+          const idx = line.indexOf("=");
+          return [line.slice(0, idx), line.slice(idx + 1)];
+        }),
+    );
+    assert.equal(parsed.effect, effect);
+    assert.equal(parsed.actions, effect === "merge-queue" ? "read" : "");
+  }
+});
+
+test("disabled capability, activity, or stage yields applies=false without throwing", () => {
+  const dir = tempDir("automation-grant-disabled-");
+  writeFileSync(
+    join(dir, "automation.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      stages: {
+        "stage-off": { enabled: false },
+        "mode-off": { mode: "off" },
+      },
+      capabilities: {
+        "off-cap": {
+          enabled: false,
+          allowedEffects: ["issue-write"],
+          activities: { act: { enabled: true, effect: "issue-write" } },
+        },
+        "on-cap": {
+          enabled: true,
+          allowedEffects: ["issue-write"],
+          activities: {
+            act: { enabled: false, effect: "issue-write" },
+            "stage-off": { enabled: true, effect: "issue-write" },
+            "mode-off": { enabled: true, effect: "issue-write" },
+          },
         },
       },
     }),
   );
   assert.deepEqual(
-    resolveFactoryGrant({ basePath: dir, lane: "off-lane", activity: "act" }),
+    resolveFactoryGrant({ basePath: dir, lane: "off-cap", activity: "act" }),
     { applies: false, effect: "", grant: null },
   );
   assert.deepEqual(
-    resolveFactoryGrant({ basePath: dir, lane: "on-lane", activity: "act" }),
+    resolveFactoryGrant({ basePath: dir, lane: "on-cap", activity: "act" }),
+    { applies: false, effect: "", grant: null },
+  );
+  assert.deepEqual(
+    resolveFactoryGrant({
+      basePath: dir,
+      lane: "on-cap",
+      activity: "stage-off",
+    }),
+    { applies: false, effect: "", grant: null },
+  );
+  assert.deepEqual(
+    resolveFactoryGrant({
+      basePath: dir,
+      lane: "on-cap",
+      activity: "mode-off",
+    }),
     { applies: false, effect: "", grant: null },
   );
   const outFile = join(dir, "disabled.out");
@@ -159,7 +268,7 @@ test("disabled lane or activity yields applies=false without throwing", () => {
   assert.equal(
     main({
       BASE_PATH: dir,
-      LANE: "on-lane",
+      LANE: "on-cap",
       ACTIVITY: "act",
       GITHUB_OUTPUT: outFile,
     }),
@@ -168,21 +277,21 @@ test("disabled lane or activity yields applies=false without throwing", () => {
   assert.match(readFileSync(outFile, "utf8"), /^applies=false\n/);
 });
 
-test("undefined lane, undefined activity, forbidden effect, and ceiling escalation fail closed", () => {
-  const dir = tempDir("factory-grant-errors-");
+test("undefined capability, undefined activity, forbidden effect, and ceiling escalation fail closed", () => {
+  const dir = tempDir("automation-grant-errors-");
   writeFileSync(
-    join(dir, ".factory.json"),
+    join(dir, "automation.json"),
     JSON.stringify({
       schemaVersion: 1,
-      lanes: {
-        "strict-lane": {
+      capabilities: {
+        "strict-cap": {
           enabled: true,
-          allowedEffects: ["mutate-issue"],
+          allowedEffects: ["issue-write"],
           activities: {
-            forbidden: { enabled: true, effect: "mutate-branch" },
+            forbidden: { enabled: true, effect: "branch-push" },
             escalated: {
               enabled: true,
-              effect: "mutate-issue",
+              effect: "issue-write",
               grant: {
                 contents: "write",
                 "pull-requests": "read",
@@ -191,7 +300,7 @@ test("undefined lane, undefined activity, forbidden effect, and ceiling escalati
             },
             narrowed: {
               enabled: true,
-              effect: "mutate-issue",
+              effect: "issue-write",
               grant: {
                 contents: "read",
                 "pull-requests": "read",
@@ -207,7 +316,7 @@ test("undefined lane, undefined activity, forbidden effect, and ceiling escalati
     () =>
       resolveFactoryGrant({
         basePath: dir,
-        lane: "missing-lane",
+        lane: "missing-cap",
         activity: "act",
       }),
     /not defined/,
@@ -216,7 +325,7 @@ test("undefined lane, undefined activity, forbidden effect, and ceiling escalati
     () =>
       resolveFactoryGrant({
         basePath: dir,
-        lane: "strict-lane",
+        lane: "strict-cap",
         activity: "missing-activity",
       }),
     /not defined/,
@@ -225,16 +334,16 @@ test("undefined lane, undefined activity, forbidden effect, and ceiling escalati
     () =>
       resolveFactoryGrant({
         basePath: dir,
-        lane: "strict-lane",
+        lane: "strict-cap",
         activity: "forbidden",
       }),
-    /forbidden by lane/,
+    /forbidden by capability/,
   );
   assert.throws(
     () =>
       resolveFactoryGrant({
         basePath: dir,
-        lane: "strict-lane",
+        lane: "strict-cap",
         activity: "escalated",
       }),
     /exceeds effect/,
@@ -242,19 +351,19 @@ test("undefined lane, undefined activity, forbidden effect, and ceiling escalati
   assert.deepEqual(
     resolveFactoryGrant({
       basePath: dir,
-      lane: "strict-lane",
+      lane: "strict-cap",
       activity: "narrowed",
     }),
     {
       applies: true,
-      effect: "mutate-issue",
+      effect: "issue-write",
       grant: { contents: "read", "pull-requests": "read", issues: "read" },
     },
   );
 });
 
 test("symlink escape outside base-path is refused", () => {
-  const dir = tempDir("factory-grant-escape-");
+  const dir = tempDir("automation-grant-escape-");
   const base = join(dir, "base");
   mkdirSync(base);
   const outside = join(dir, "outside.json");
@@ -262,16 +371,16 @@ test("symlink escape outside base-path is refused", () => {
     outside,
     JSON.stringify({
       schemaVersion: 1,
-      lanes: {
+      capabilities: {
         x: {
           enabled: true,
-          allowedEffects: ["read"],
-          activities: { y: { enabled: true, effect: "read" } },
+          allowedEffects: ["read-only"],
+          activities: { y: { enabled: true, effect: "read-only" } },
         },
       },
     }),
   );
-  symlinkSync(outside, join(base, ".factory.json"));
+  symlinkSync(outside, join(base, "automation.json"));
   assert.throws(
     () => resolveFactoryGrant({ basePath: base, lane: "x", activity: "y" }),
     /resolves outside base-path/,
