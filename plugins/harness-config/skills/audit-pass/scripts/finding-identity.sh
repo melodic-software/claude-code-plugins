@@ -273,6 +273,15 @@ def reject(msg):
     sys.exit(4)
 
 
+def either(obj, name, other):
+    """The value under `name` or its other accepted spelling. The audit engine
+    writes `anchor/v1` and `finding_id`; a lane may write `anchor` and
+    `finding_id/v1`. A row holding both with different values is refused."""
+    if name in obj and other in obj and obj[name] != obj[other]:
+        reject("%s and %s disagree: %r vs %r" % (name, other, obj[name], obj[other]))
+    return obj[name] if name in obj else obj.get(other)
+
+
 if "\n" in raw.strip("\n"):
     reject("a record must be a single line")
 try:
@@ -348,7 +357,7 @@ for site in sites:
     if not isinstance(site, dict):
         reject("each site must be an object with surface and anchor")
     surface = site.get("surface")
-    anchor = site.get("anchor")
+    anchor = either(site, "anchor/v1", "anchor")
     if not isinstance(surface, str) or not surface:
         reject("each site requires a surface")
     if not isinstance(anchor, str) or not anchor:
@@ -362,7 +371,7 @@ for site in sites:
 body = US.join([check, claim] + sorted(pairs))
 derived = hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
 
-stored = rec.get("finding_id/v1")
+stored = either(rec, "finding_id/v1", "finding_id")
 if not stored:
     reject("a finding record requires finding_id/v1")
 if stored != derived:

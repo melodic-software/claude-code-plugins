@@ -123,7 +123,7 @@ cat >"$SEV_DIR/findings.partial.1.jsonl" <<'EOF'
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"derived","severity":"blocker","finding_id/v1":"s000000000000002","identity":{"check":"p/s/c","claim":"claim.b","sites":[{"surface":"b.md","anchor":"s:"}]}}
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"derived","severity":"zebra","finding_id/v1":"s000000000000003","identity":{"check":"p/s/c","claim":"claim.c","sites":[{"surface":"c.md","anchor":"s:"}]}}
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"aardvark","finding_id/v1":"s000000000000004","identity":{"check":"p/s/c","claim":"claim.d","sites":[{"surface":"d.md","anchor":"s:"}]}}
-{"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"error","finding_id/v1":"s000000000000005","identity":{"check":"p/s/c","claim":"claim.e","sites":[{"surface":"e.md","anchor":"s:"}]}}
+{"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"error","finding_id":"s000000000000005","identity":{"check":"p/s/c","claim":"claim.e","sites":[{"surface":"e.md","anchor/v1":"s:"}]}}
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","finding_id/v1":"s000000000000006","identity":{"check":"p/s/c","claim":"claim.f","sites":[{"surface":"f.md","anchor":"s:"}]}}
 {"record":"terminator","attempt":{"lane":"skills","ordinal":1},"state":"complete","verification":"verified"}
 EOF
@@ -132,6 +132,8 @@ SEV_REPORT=$(cat "$SEV_DIR/report.md")
 assert_contains "the ladder orders the known severities and sorts unknown ones in after it" \
   "$SEV_REPORT" \
   "3 derived, 3 judged (by severity: 1 blocker, 1 error, 1 info, 1 unspecified, 1 aardvark, 1 zebra), 0 notes, 0 suppressed, 0 skipped, across 1 lanes"
+assert_contains "a row in the audit engine's key spelling renders its site" "$SEV_REPORT" "site: \`e.md\` @ \`s:\`"
+assert_contains "and its id" "$SEV_REPORT" "id: \`s000000000000005\`"
 
 COPY_SEV="$TEST_TMPDIR/no-severity-headline.sh"
 sed 's/ (by severity: %s)//; /^        severity_part,$/d' "$SCRIPT" >"$COPY_SEV"

@@ -259,6 +259,24 @@ else
   run validate-record --record "$(mk_record p/s/c claim.one 'a.md=s:')" >/dev/null 2>&1 || rc=$?
   assert_exit "the bare whole-surface anchor still passes" 0 "$rc"
 
+  ENGINE_ID="$(run finding-id --check 'p/s/c' --claim 'claim.one' --site 'a.md=s:')"
+  ENGINE_SITE='{"surface":"a.md","anchor/v1":"s:"}'
+  mk_engine_record() {
+    printf '{"record":"finding","identity":{"check":"p/s/c","claim":"claim.one","sites":[%s]},%s}' "$1" "$2"
+  }
+  rc=0
+  run validate-record --record "$(mk_engine_record "$ENGINE_SITE" "\"finding_id\":\"$ENGINE_ID\"")" >/dev/null 2>&1 || rc=$?
+  assert_exit "the audit engine's key spellings pass" 0 "$rc"
+  rc=0
+  run validate-record --record "$(mk_engine_record "$ENGINE_SITE" '"finding_id":"deadbeefdeadbeef"')" >/dev/null 2>&1 || rc=$?
+  assert_exit "a wrong id under the engine's spelling is refused" 4 "$rc"
+  rc=0
+  run validate-record --record "$(mk_engine_record "$ENGINE_SITE" "\"finding_id\":\"deadbeefdeadbeef\",\"finding_id/v1\":\"$ENGINE_ID\"")" >/dev/null 2>&1 || rc=$?
+  assert_exit "two id spellings that disagree are refused" 4 "$rc"
+  rc=0
+  run validate-record --record "$(mk_engine_record '{"surface":"a.md","anchor/v1":"s:","anchor":"e:0123456789ab:0a1b2c3d"}' "\"finding_id\":\"$ENGINE_ID\"")" >/dev/null 2>&1 || rc=$?
+  assert_exit "two anchor spellings that disagree are refused" 4 "$rc"
+
   COPY3="$TEST_TMPDIR/prefix-anchor-check.sh"
   sed 's/if not ANCHOR_RE.match(anchor):/if not (anchor == "s:" or anchor.startswith("e:")):/' \
     "$SCRIPT" >"$COPY3"

@@ -340,12 +340,12 @@ out.append("")
 def render_finding(row):
     ident = row.get("identity") or {}
     sites = ident.get("sites") or []
-    where = ", ".join("`%s` @ `%s`" % (s.get("surface"), s.get("anchor")) for s in sites)
+    where = ", ".join("`%s` @ `%s`" % (s.get("surface"), s.get("anchor/v1", s.get("anchor"))) for s in sites)
     bits = [
         "- **%s** `%s`" % (row.get("severity", "info"), ident.get("check", "unknown")),
         "  - claim: `%s`" % ident.get("claim", "unknown"),
         "  - site: %s" % (where or "none"),
-        "  - id: `%s`" % row.get("finding_id/v1", "unknown"),
+        "  - id: `%s`" % row.get("finding_id/v1", row.get("finding_id", "unknown")),
     ]
     if row.get("group"):
         bits.append("  - group: `%s`" % row["group"])

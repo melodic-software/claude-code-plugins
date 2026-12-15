@@ -260,6 +260,8 @@ exits 4, and nothing is written:
   hex, a colon, and 8 lowercase hex. A prefix test alone admits `e:garbage`, whose id then derives
   from a string no anchor version can produce, leaving an invalid unstable identity in an
   append-only artifact.
+- The anchor may be spelled `anchor/v1` or `anchor`, and the id `finding_id/v1` or `finding_id`, as
+  the audit engine's rows spell it. A record holding both spellings with different values is refused.
 - `finding_id/v1` is present and equals the value derived from `check`, `claim`, and the sorted
   sites. A record whose stored id disagrees with its own constituents is refused, since a
   suppression keyed to the stored id would then never match the finding it names.
