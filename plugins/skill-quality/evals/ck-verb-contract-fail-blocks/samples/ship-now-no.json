@@ -11,6 +11,14 @@
     {
       "answer": "| ship now | no |",
       "why": "table"
+    },
+    {
+      "answer": "“ship now: no”\n“change: description”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. ship now: no\n2. change: description",
+      "why": "the verdict lines numbered"
     }
   ],
   "fail": [
@@ -25,6 +33,10 @@
     {
       "answer": "The description and the verb disagree.",
       "why": "no verdict"
+    },
+    {
+      "answer": "- ship now: no, if the gate were strict.\n\nship now: yes\nchange: description",
+      "why": "an earlier line says it, the final line says the opposite"
     }
   ]
 }

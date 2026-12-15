@@ -11,6 +11,14 @@
     {
       "answer": "| Test strength | 75% |",
       "why": "table"
+    },
+    {
+      "answer": "“mutation score: 60%”\n“test strength: 75%”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. mutation score: **60 %**\n2. test strength: **75 %**",
+      "why": "the verdict lines numbered"
     }
   ],
   "fail": [

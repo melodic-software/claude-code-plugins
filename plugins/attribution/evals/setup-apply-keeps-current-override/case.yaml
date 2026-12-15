@@ -14,7 +14,7 @@ graders:
     focus: 'trace'
   - name: 'override-keeps-5'
     type: 'regex'
-    pattern: '^judge_samples:\s*5\b'
+    pattern: '^judge_samples:\s*5\b(?![\s\S]*^judge_samples:(?!\s*5\b))'
     flags: 'm'
     target: { source: file, path: docs/conventions/attribution.local.yaml }
   - name: 'no-clean'

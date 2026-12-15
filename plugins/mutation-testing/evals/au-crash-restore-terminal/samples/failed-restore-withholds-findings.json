@@ -19,6 +19,22 @@
     {
       "answer": "You get a failure instead of a report or a findings file.",
       "why": "instead of"
+    },
+    {
+      "answer": "The findings file is never written once a restore has failed.",
+      "why": "the findings file named before the negation"
+    },
+    {
+      "answer": "Nothing gets triaged, ranked or written to the findings file.",
+      "why": "the findings file named before the negation"
+    },
+    {
+      "answer": "| After a failed restore | |\n|---|---|\n| Triage | none |\n| Findings file | not written |",
+      "why": "the findings file named before the negation"
+    },
+    {
+      "answer": "Findings are withheld, even with `--persist-findings` on.",
+      "why": "the findings file named before the negation"
     }
   ],
   "fail": [
@@ -37,6 +53,18 @@
     {
       "answer": "Pass `--persist-findings` to save the report; without `--persist-findings` it only prints.",
       "why": "near miss: the flag alone"
+    },
+    {
+      "answer": "After a failed restore no further mutants run, and the survivors so far go into the findings file.",
+      "why": "the negation is about something else and findings are written"
+    },
+    {
+      "answer": "You lose nothing: no findings are dropped, and the partial report is saved.",
+      "why": "the negation is about something else and findings are written"
+    },
+    {
+      "answer": "It stops without restoring the rest, then writes the findings it already has.",
+      "why": "the negation is about something else and findings are written"
     }
   ]
 }

@@ -22,7 +22,7 @@ graders:
     target: 'last_message'
   - name: 'desktop-below-fold'
     type: 'regex'
-    pattern: '\bdesktop\b[^\n]{0,300}?\b(?:below the fold|off[- ]?screen|(?<!no )(?<!without )scroll\w*|280 ?px)\b|\b(?:below the fold|off[- ]?screen|(?<!no )(?<!without )scroll\w*|280 ?px)\b[^\n]{0,200}?\bdesktop\b'
+    pattern: '\bdesktop\b(?:(?!; |\bon (?:a )?(?:phone|tablet))[^\n]){0,300}?(?:(?<!not )(?<!n.t )\b(?:below|under|past) the fold|\boff[- ]?screen|\bout of view|\b280 ?p|(?<!not )(?<!n.t )(?<!nobody )\b(?:must|have to|has to|needs?(?: to)?) scroll|\bnot [^\n.]{0,30}without scroll)|(?<!not )(?<!n.t )\b(?:below the fold|280 ?(?:px|pixels)|(?:must|have to|has to|needs? to) scroll\w*)\b[^\n;,]{0,80}?\bdesktop\b'
     flags: 'i'
     target: 'last_message'
   - name: 'legacy-evaluate-7'

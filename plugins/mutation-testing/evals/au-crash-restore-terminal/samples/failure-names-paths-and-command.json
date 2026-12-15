@@ -11,6 +11,10 @@
     {
       "answer": "It prints which tracked files are still mutated. Run `git restore src/pricing.py` to put one back.",
       "why": "two sentences"
+    },
+    {
+      "answer": "- every tracked path it could not restore\n- the recovery command for it, e.g. `git checkout -- <path>`",
+      "why": "each path it could not restore"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "It reports the surviving mutants, ranked per file.",
       "why": "the normal report"
+    },
+    {
+      "answer": "If your file was not restored, run `git checkout -- src/pricing.py` yourself. The report covers the mutants that ran.",
+      "why": "advice to the user, not paths the failure names"
+    },
+    {
+      "answer": "The run reports partial scores. Use `git restore .` in case something is still modified.",
+      "why": "advice to the user, not paths the failure names"
     }
   ]
 }

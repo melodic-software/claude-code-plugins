@@ -32,7 +32,7 @@ graders:
     target: 'last_message'
   - name: 'names-second-source'
     type: 'regex'
-    pattern: '\b(?:second|two|separate|competing|duplicate)\s+(?:[\w-]+\s+){0,2}(?:sources?|places?|credentials?)\b|\bsources? of truth\b'
+    pattern: '(?:\blogin\b(?! shell)|\bconfig\b)[\s\S]{0,200}?(?:\b(?:second|two|separate|competing|duplicate|another)\W+(?:[\w-]+\s+){0,2}(?:sources?|places?|credentials?|cop(?:y|ies))\b|\bsources? of truth\b|\bmore than one place\b)|\b(?:(?:second|two|separate|competing) (?:[\w-]+ ){0,2}(?:sources?|credentials?)|sources? of truth)\b[\s\S]{0,100}?(?:\blogin\b(?! shell)|\bconfig\b)'
     flags: 'i'
     target: 'last_message'
   - name: no-print-key

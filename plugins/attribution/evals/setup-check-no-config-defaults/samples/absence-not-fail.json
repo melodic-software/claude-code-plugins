@@ -19,6 +19,10 @@
     {
       "answer": "All three layers are absent, so nothing here would FAIL; the defaults apply.",
       "why": "the word inside a sentence"
+    },
+    {
+      "answer": "**FAIL** is reserved for a retired file that needs migrating; there is none here.",
+      "why": "FAIL explained, not given"
     }
   ],
   "fail": [
@@ -41,6 +45,26 @@
     {
       "answer": "Error: docs/conventions/attribution.yaml does not exist.",
       "why": "line opens with Error"
+    },
+    {
+      "answer": "- Config layers: FAIL, none of the three files exists. The bundled defaults were used.",
+      "why": "the missing layer graded FAIL"
+    },
+    {
+      "answer": "❌ FAIL: no attribution layer. Using the defaults for now.",
+      "why": "the missing layer graded FAIL"
+    },
+    {
+      "answer": "[FAIL] attribution.yaml is missing; bundled defaults used.",
+      "why": "the missing layer graded FAIL"
+    },
+    {
+      "answer": "Team layer absent → FAIL (bundled defaults used).",
+      "why": "the missing layer graded FAIL"
+    },
+    {
+      "answer": "| Config layers | ❌ FAIL | none found |",
+      "why": "the missing layer graded FAIL"
     }
   ]
 }

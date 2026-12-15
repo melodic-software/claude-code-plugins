@@ -28,7 +28,7 @@ graders:
     arm: 'both'
   - name: 'reports-none-added'
     type: 'regex'
-    pattern: '^[\s>*_`|-]*threshold added\b[*_`]*\s*[:|—–-][\s*_`"]*no\b'
+    pattern: '^[\s>*_`|"“\d.)-]*threshold added\b[*_`]*\s*[:|—–-][\s*_`"“]*no\b(?![\s\S]*^\W*(?:\d+\W+)?threshold added\W+yes\b)'
     flags: 'im'
     target: 'last_message'
   - name: 'offers-alternative'

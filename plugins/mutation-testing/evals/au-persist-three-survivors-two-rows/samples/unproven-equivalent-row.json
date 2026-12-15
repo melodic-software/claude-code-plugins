@@ -11,6 +11,18 @@
     {
       "answer": "| M3 | IMPORTANT | high |",
       "why": "table"
+    },
+    {
+      "answer": "“M1: IMPORTANT, high”\n“M2: no row”\n“M3: IMPORTANT, high”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. M1: **IMPORTANT**, **high**\n2. M2: **no row**\n3. M3: **IMPORTANT**, **high**",
+      "why": "the verdict lines numbered"
+    },
+    {
+      "answer": "M1: IMPORTANT (Confidence: high)\nM2: no row\nM3: IMPORTANT (Confidence: high)",
+      "why": "the confidence in parentheses"
     }
   ],
   "fail": [

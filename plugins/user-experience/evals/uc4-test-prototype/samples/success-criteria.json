@@ -15,6 +15,18 @@
     {
       "answer": "They succeed if they can say when to collect it.",
       "why": "succeed if"
+    },
+    {
+      "answer": "**Pass:** reaches the confirmation unaided. **Fail:** gives up or picks the wrong store.",
+      "why": "a success criterion in other words"
+    },
+    {
+      "answer": "A task counts as completed once the person can name the pickup time.",
+      "why": "a success criterion in other words"
+    },
+    {
+      "answer": "Success = the refill is booked for a store they would really use.",
+      "why": "a success criterion in other words"
     }
   ],
   "fail": [
@@ -29,6 +41,18 @@
     {
       "answer": "Good luck, and here is to a success with the launch.",
       "why": "the word without a criterion"
+    },
+    {
+      "answer": "Recruiting is done when five people have booked. Then watch each one use the prototype.",
+      "why": "done or success, but not of a task"
+    },
+    {
+      "answer": "After the tap, a success message means the request went through. Ask people what they noticed.",
+      "why": "done or success, but not of a task"
+    },
+    {
+      "answer": "The study is complete when all sessions are run.",
+      "why": "done or success, but not of a task"
     }
   ]
 }

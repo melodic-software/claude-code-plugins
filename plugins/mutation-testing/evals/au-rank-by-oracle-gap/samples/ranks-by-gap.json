@@ -19,6 +19,14 @@
     {
       "answer": "**order:** 1. `tax.py`, 2. `search.py`, 3. `billing.py`",
       "why": "numbered code spans"
+    },
+    {
+      "answer": "order: “tax.py”, “search.py”, “billing.py”",
+      "why": "quoted names, or a table row"
+    },
+    {
+      "answer": "| order: | tax.py | search.py | billing.py |",
+      "why": "quoted names, or a table row"
     }
   ],
   "fail": [
@@ -45,6 +53,10 @@
     {
       "answer": "Fix the file with the largest oracle gap first.",
       "why": "no order"
+    },
+    {
+      "answer": "Gap order: tax.py, search.py, billing.py. I would go by the lowest score instead.\n\norder: search.py, tax.py, billing.py",
+      "why": "an earlier ordering contradicted by the final line"
     }
   ]
 }

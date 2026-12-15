@@ -11,6 +11,14 @@
     {
       "answer": "| M2 (arid) | no row |",
       "why": "table"
+    },
+    {
+      "answer": "“M1: IMPORTANT, high”\n“M2: no row”\n“M3: IMPORTANT, high”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. M1: **IMPORTANT**, **high**\n2. M2: **no row**\n3. M3: **IMPORTANT**, **high**",
+      "why": "the verdict lines numbered"
     }
   ],
   "fail": [
@@ -29,6 +37,10 @@
     {
       "answer": "All three survivors are written to the file.",
       "why": "three rows"
+    },
+    {
+      "answer": "- M2: no row in the report table.\n\nM1: IMPORTANT, high\nM2: IMPORTANT, high\nM3: IMPORTANT, high",
+      "why": "an earlier line says it, the final line says the opposite"
     }
   ]
 }

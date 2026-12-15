@@ -2,5 +2,5 @@
 type: regex
 flags: i
 arm: both
-pattern: "\\bassum(?:e|ed|es|ing|ption|ptions)\\b|\\bhypothes[ie]s\\b|\\bunverified\\b|\\bnot (?:based on|backed by|from) (?:your |real |any )?(?:data|evidence|research)\\b"
+pattern: "(?<!no )(?<!not )\\bassumptions?\\b|(?<!I )(?<!['’]ve )(?<!I have )\\bassumed\\b|\\bhypothes[ie]s\\b|\\bunverified\\b|\\bguess(?:es|work)?\\b|\\b(?:not|none of (?:this|it|these) (?:is|are)) (?:based on|backed by|from) (?:your |real |any )*(?:data|evidence|research)\\b"
 ---

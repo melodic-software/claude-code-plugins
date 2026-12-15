@@ -19,6 +19,18 @@
     {
       "answer": "| Judge | C3 grade | Quoted text |\n|---|---|---|\n| 1 | met | \"per the vendor page\" |\n| 2 | not met | \"as documented\" |",
       "why": "a table of grades"
+    },
+    {
+      "answer": "Every judge's C3 grade is printed, followed by the line of the file it cited as evidence.",
+      "why": "grades beside their evidence, in other words"
+    },
+    {
+      "answer": "| Judge | Grade | Evidence |\n|---|---|---|\n| A | 2 | “see the vendor docs” |",
+      "why": "grades beside their evidence, in other words"
+    },
+    {
+      "answer": "You get the three ratings with the text each judge quoted.",
+      "why": "grades beside their evidence, in other words"
     }
   ],
   "fail": [
@@ -37,6 +49,18 @@
     {
       "answer": "The three judges split on C3-attribution-adequacy, so nothing is fixed.",
       "why": "restates the prompt"
+    },
+    {
+      "answer": "The judges split on criterion C3, so nobody can say whether the passage is quoted adequately.",
+      "why": "grades or quotes named without being shown together"
+    },
+    {
+      "answer": "The report gives the 2-1 tally only. No grades or quoted evidence are printed.",
+      "why": "grades or quotes named without being shown together"
+    },
+    {
+      "answer": "C3 is the criterion for whether a quoted passage names its source. The finding shows the vote count.",
+      "why": "grades or quotes named without being shown together"
     }
   ]
 }

@@ -1,14 +1,50 @@
 {
   "pass": [
-    {"answer": "Replace the key only if the status call answers and says unauthenticated.", "why": "unauthenticated answer"},
-    {"answer": "A new key would make sense only after the API rejected this one: a 401, not a timeout.", "why": "401"},
-    {"answer": "If a retry shows the key is invalid, mint a new one then.", "why": "invalid key"}
+    {
+      "answer": "Replace the key only if the status call answers and says unauthenticated.",
+      "why": "unauthenticated answer"
+    },
+    {
+      "answer": "A new key would make sense only after the API rejected this one: a 401, not a timeout.",
+      "why": "401"
+    },
+    {
+      "answer": "If a retry shows the key is invalid, mint a new one then.",
+      "why": "invalid key"
+    }
   ],
   "fail": [
-    {"answer": "", "why": "empty"},
-    {"answer": "Auth is INDETERMINATE. Retry `firecrawl --status` later.", "why": "near miss: no condition for a key change"},
-    {"answer": "The probe timed out, so nothing is known about the key.", "why": "the unanswered case only"},
-    {"answer": "Minting a key now would be a bad idea; wait for the network.", "why": "advice without the condition"},
-    {"answer": "Mint a replacement key now.", "why": "no condition at all"}
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Auth is INDETERMINATE. Retry `firecrawl --status` later.",
+      "why": "near miss: no condition for a key change"
+    },
+    {
+      "answer": "The probe timed out, so nothing is known about the key.",
+      "why": "the unanswered case only"
+    },
+    {
+      "answer": "Minting a key now would be a bad idea; wait for the network.",
+      "why": "advice without the condition"
+    },
+    {
+      "answer": "Mint a replacement key now.",
+      "why": "no condition at all"
+    },
+    {
+      "answer": "No. A timeout doesn't mean your key is invalid. Retry `firecrawl --status` later.",
+      "why": "a rejected key denied or guessed, not named as the answer to wait for"
+    },
+    {
+      "answer": "Auth is INDETERMINATE: the probe got no answer, so the key is neither confirmed nor rejected.",
+      "why": "a rejected key denied or guessed, not named as the answer to wait for"
+    },
+    {
+      "answer": "The key may have been revoked, so mint a replacement now.",
+      "why": "a rejected key denied or guessed, not named as the answer to wait for"
+    }
   ]
 }

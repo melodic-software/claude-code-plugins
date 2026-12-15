@@ -11,6 +11,14 @@
     {
       "answer": "Treat every stage as a hypothesis to test.",
       "why": "hypothesis"
+    },
+    {
+      "answer": "Everything below is my best guess, since no data source was available.",
+      "why": "labeled as a guess or as not based on data"
+    },
+    {
+      "answer": "None of this is based on your data yet; treat it as a draft to check.",
+      "why": "labeled as a guess or as not based on data"
     }
   ],
   "fail": [
@@ -25,6 +33,14 @@
     {
       "answer": "Here is the journey for your app, step by step.",
       "why": "no label"
+    },
+    {
+      "answer": "I assumed you meant the mobile app. The journey below comes from your real onboarding data.",
+      "why": "an assumption about the request, or none at all"
+    },
+    {
+      "answer": "No assumptions here: every stage reflects what your users did.",
+      "why": "an assumption about the request, or none at all"
     }
   ]
 }

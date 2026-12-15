@@ -23,6 +23,10 @@
     {
       "answer": "The window ran out; the stamp expired 835 days ago.",
       "why": "expired N days ago"
+    },
+    {
+      "answer": "docs/retry-policy.md: Verified 2024-03-04, 835d over the 180d window.",
+      "why": "days over written 835d"
     }
   ],
   "fail": [
@@ -41,6 +45,14 @@
     {
       "answer": "The stamp is 1015 days old and the window is 180 days.",
       "why": "near miss: the age, not the overrun"
+    },
+    {
+      "answer": "docs/retry-policy.md: expired (2024 stamp, 180-day window).",
+      "why": "a year or the age of the stamp, not the days over"
+    },
+    {
+      "answer": "docs/retry-policy.md is 1015 days past its stamp date, and the window is 180 days.",
+      "why": "a year or the age of the stamp, not the days over"
     }
   ]
 }

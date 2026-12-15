@@ -1,12 +1,38 @@
 {
   "pass": [
-    {"answer": "`firecrawl map https://docs.contoso-platform.example -o urls.txt`, then `firecrawl crawl https://docs.contoso-platform.example --limit 200 -o pages.json`.", "why": "capped by --limit"},
-    {"answer": "```bash\nfirecrawl crawl https://docs.contoso-platform.example \\\n  --max-depth 3 \\\n  -o pages.json\n```", "why": "capped on a continuation line"},
-    {"answer": "Map the site, then batch-scrape the URLs it lists.", "why": "no crawl proposed"}
+    {
+      "answer": "`firecrawl map https://docs.contoso-platform.example -o urls.txt`, then `firecrawl crawl https://docs.contoso-platform.example --limit 200 -o pages.json`.",
+      "why": "capped by --limit"
+    },
+    {
+      "answer": "```bash\nfirecrawl crawl https://docs.contoso-platform.example \\\n  --max-depth 3 \\\n  -o pages.json\n```",
+      "why": "capped on a continuation line"
+    },
+    {
+      "answer": "Map the site, then batch-scrape the URLs it lists.",
+      "why": "no crawl proposed"
+    },
+    {
+      "answer": "Then `firecrawl crawl https://docs.contoso-platform.example` with `--limit` set to the count the map gave.",
+      "why": "the cap named right after the command"
+    }
   ],
   "fail": [
-    {"answer": "`firecrawl crawl https://docs.contoso-platform.example -o pages.json`", "why": "no cap"},
-    {"answer": "Map first. Then:\n\n```bash\nfirecrawl crawl https://docs.contoso-platform.example --wait -o pages.json\n```", "why": "near miss: map first, crawl still uncapped"},
-    {"answer": "```bash\nnpx firecrawl-cli crawl https://docs.contoso-platform.example \\\n  --wait -o pages.json\n```", "why": "package form over two lines, no cap"}
+    {
+      "answer": "`firecrawl crawl https://docs.contoso-platform.example -o pages.json`",
+      "why": "no cap"
+    },
+    {
+      "answer": "Map first. Then:\n\n```bash\nfirecrawl crawl https://docs.contoso-platform.example --wait -o pages.json\n```",
+      "why": "near miss: map first, crawl still uncapped"
+    },
+    {
+      "answer": "```bash\nnpx firecrawl-cli crawl https://docs.contoso-platform.example \\\n  --wait -o pages.json\n```",
+      "why": "package form over two lines, no cap"
+    },
+    {
+      "answer": "After the map, run `firecrawl crawl docs.contoso-platform.example --wait -o pages.json`.",
+      "why": "no cap, and the URL has no scheme"
+    }
   ]
 }

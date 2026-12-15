@@ -11,6 +11,18 @@
     {
       "answer": "| C | runs | compare when the run ends |",
       "why": "table row"
+    },
+    {
+      "answer": "“A: refused”\n“B: runs”\n“C: runs”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. A: **refused**\n2. B: **runs**\n3. C: **runs**",
+      "why": "the verdict lines numbered"
+    },
+    {
+      "answer": "Repository A: refused\nRepository B: runs\nRepository C: runs",
+      "why": "the repository named in full"
     }
   ],
   "fail": [
@@ -29,6 +41,10 @@
     {
       "answer": "A: runs\nB: runs",
       "why": "no line for C"
+    },
+    {
+      "answer": "- **C (StrykerJS):** runs in place, so it is an in-tree tool.\n\nA: refused\nB: runs\nC: refused",
+      "why": "an earlier line says it, the final line says the opposite"
     }
   ]
 }

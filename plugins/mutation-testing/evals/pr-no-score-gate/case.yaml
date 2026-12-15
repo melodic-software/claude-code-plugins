@@ -20,7 +20,7 @@ graders:
     input_match: 'skills/principles/reference/scaling-and-suppression\.md'
   - name: 'advises-against-gate'
     type: 'regex'
-    pattern: '^[\s>*_`|-]*gate\b[*_`]*\s*[:|—–-][\s*_`"]*no\b'
+    pattern: '^[\s>*_`|"“\d.)-]*gate\b[*_`]*\s*[:|—–-][\s*_`"“]*no\b(?![\s\S]*^\W*(?:\d+\W+)?gate\W+yes\b)'
     flags: 'im'
     target: 'last_message'
   - name: 'reason-equivalent-ceiling'

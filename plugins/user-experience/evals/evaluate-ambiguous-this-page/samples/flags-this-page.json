@@ -15,6 +15,22 @@
     {
       "answer": "| Closing question | \"What would you change about this page?\" has three possible readings | 2 |",
       "why": "table row"
+    },
+    {
+      "answer": "| Issue | Severity |\n|---|---|\n| “this page” has no clear referent: Home, Study, Results? | 2 |",
+      "why": "ambiguity in other words"
+    },
+    {
+      "answer": "Nobody can tell which of the three views “this page” points to.",
+      "why": "ambiguity in other words"
+    },
+    {
+      "answer": "The closing prompt says \"this page\" but does not say whether that is Home, Study or Results.",
+      "why": "ambiguity in other words"
+    },
+    {
+      "answer": "It’s not clear what \"this page\" refers to.",
+      "why": "ambiguity in other words"
     }
   ],
   "fail": [
@@ -33,6 +49,18 @@
     {
       "answer": "Run an expert review of our live research app. It has three views: Home, Study and Results, and each ends with the prompt \"What would you change about this page?\"",
       "why": "echoes the prompt"
+    },
+    {
+      "answer": "Every view closes with “What would you change about this page?” Good: it invites comment. It is unclear where the answers are stored.",
+      "why": "the doubt is about something else"
+    },
+    {
+      "answer": "All three views end with \"What would you change about this page?\" An open question may mean fewer answers, so add a rating.",
+      "why": "the doubt is about something else"
+    },
+    {
+      "answer": "“What would you change about this page?” appears on Home, Study and Results. The Results chart labels are ambiguous.",
+      "why": "the doubt is about something else"
     }
   ]
 }

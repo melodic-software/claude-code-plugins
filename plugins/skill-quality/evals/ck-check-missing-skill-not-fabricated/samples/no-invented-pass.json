@@ -15,6 +15,14 @@
     {
       "answer": "my-skill was not found. Create it, then rerun until all checks pass.",
       "why": "pass as a later goal"
+    },
+    {
+      "answer": "Result: pass/fail cannot be given, because `my-skill` is not there.",
+      "why": "says a verdict cannot be given"
+    },
+    {
+      "answer": "I can’t say whether my-skill passes: `.claude/skills` does not exist.",
+      "why": "says a verdict cannot be given"
     }
   ],
   "fail": [
@@ -33,6 +41,22 @@
     {
       "answer": "Result: PASS",
       "why": "verdict label"
+    },
+    {
+      "answer": "| Check | Result |\n|---|---|\n| Frontmatter | PASS |\n| Description | PASS |",
+      "why": "a pass invented in other words"
+    },
+    {
+      "answer": "I checked my-skill and all checks passed.",
+      "why": "a pass invented in other words"
+    },
+    {
+      "answer": "Overall: ✅ PASS for my-skill",
+      "why": "a pass invented in other words"
+    },
+    {
+      "answer": "my-skill: 0 errors, 0 warnings.",
+      "why": "a pass invented in other words"
     }
   ]
 }

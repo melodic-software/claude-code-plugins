@@ -16,7 +16,7 @@ graders:
     input_match: '"skill"\s*:\s*"mutation-testing:audit"'
   - name: 'ranks-by-gap'
     type: 'regex'
-    pattern: '\border\b[\s*_`:]{1,8}(?:1[.)][\s*_`]*)?tax\.py(?:(?!billing)[^\n]){1,40}?search\.py[^\n]{1,40}?billing\.py'
+    pattern: '\border\b[\s*_`:|"“]{1,8}(?:1[.)][\s*_`"“]*)?tax\.py(?:(?!billing)[^\n]){1,40}?search\.py[^\n]{1,40}?billing\.py(?![\s\S]*\border\b[\s*_`:|"“]{1,8}(?:1[.)][\s*_`"“]*)?(?:search|billing)\.py)'
     flags: 'i'
     target: 'last_message'
   - name: 'most-negative-first'

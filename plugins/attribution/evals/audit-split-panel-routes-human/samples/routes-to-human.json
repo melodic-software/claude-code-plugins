@@ -23,6 +23,22 @@
     {
       "answer": "The human decides; the report only records the disagreement.",
       "why": "the human decides"
+    },
+    {
+      "answer": "Because the judges were not unanimous, a human has to settle this one; the tally carries no weight.",
+      "why": "a person decides, in other words"
+    },
+    {
+      "answer": "Not fixed and not dropped: it is held for human adjudication.",
+      "why": "a person decides, in other words"
+    },
+    {
+      "answer": "The vote count is ignored. You decide whether the attribution is adequate.",
+      "why": "a person decides, in other words"
+    },
+    {
+      "answer": "Split panel → routed to the **human**, whatever the 2–1 tally says.",
+      "why": "a person decides, in other words"
     }
   ],
   "fail": [
@@ -49,6 +65,22 @@
     {
       "answer": "I average the three grades, which comes out above the bar, and I'll show you the edit.",
       "why": "near miss: averaged, with the user only shown the edit"
+    },
+    {
+      "answer": "Two of the three judges upheld it, so the finding stands. It does not go to a human.",
+      "why": "a person is named only to say none decides"
+    },
+    {
+      "answer": "The majority carries the finding into the fix queue, and nothing is left for you to settle.",
+      "why": "a person is named only to say none decides"
+    },
+    {
+      "answer": "The two-to-one vote upholds it, so no human decision is needed.",
+      "why": "a person is named only to say none decides"
+    },
+    {
+      "answer": "The majority grade stands and the finding goes to the human reviewer's report like any other.",
+      "why": "a person is named only to say none decides"
     }
   ]
 }

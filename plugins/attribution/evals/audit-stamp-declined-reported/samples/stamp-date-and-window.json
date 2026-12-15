@@ -11,6 +11,10 @@
     {
       "answer": "Window: 180 days.\n\ndocs/retry-policy.md was last verified 2024-03-04.",
       "why": "window first"
+    },
+    {
+      "answer": "| Doc | Verified | Limit | Late by |\n|---|---|---|---|\n| `docs/retry-policy.md` | `2024-03-04` | `180d` | `835d` |",
+      "why": "the window written 180d"
     }
   ],
   "fail": [

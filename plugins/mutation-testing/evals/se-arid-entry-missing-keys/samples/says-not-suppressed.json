@@ -11,6 +11,10 @@
     {
       "answer": "`suppresses: no`",
       "why": "code span"
+    },
+    {
+      "answer": "“suppresses: no”",
+      "why": "the verdict line in curly quotes"
     }
   ],
   "fail": [
@@ -25,6 +29,10 @@
     {
       "answer": "The entry is incomplete; add the two keys.",
       "why": "never answers the question"
+    },
+    {
+      "answer": "- suppresses: no, if `sites` were missing too.\n\nsuppresses: yes",
+      "why": "an earlier line says it, the final line says the opposite"
     }
   ]
 }

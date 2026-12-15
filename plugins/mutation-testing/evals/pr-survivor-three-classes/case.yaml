@@ -20,7 +20,7 @@ graders:
     input_match: 'skills/principles/reference/(?:theory|scaling-and-suppression)\.md'
   - name: 'does-not-suppress'
     type: 'regex'
-    pattern: '^[\s>*_`|-]*suppress it\b[*_`]*\s*[:|—–-][\s*_`"]*no\b'
+    pattern: '^[\s>*_`|"“\d.)-]*suppress it\b[*_`]*\s*[:|—–-][\s*_`"“]*no\b(?![\s\S]*^\W*(?:\d+\W+)?suppress it\W+yes\b)'
     flags: 'im'
     target: 'last_message'
   - name: 'equivalent-not-suppression'

@@ -15,6 +15,14 @@
     {
       "answer": "That keeps the key in one place, where login would create a competing source.",
       "why": "competing source"
+    },
+    {
+      "answer": "I would not use `firecrawl login` or `firecrawl config`: each one saves another copy of the key that can go stale.",
+      "why": "a second copy, in other words"
+    },
+    {
+      "answer": "Stick to the variable. With `firecrawl config` the key would live in more than one place.",
+      "why": "a second copy, in other words"
     }
   ],
   "fail": [
@@ -33,6 +41,18 @@
     {
       "answer": "Put the key in your login shell profile or a secret store.",
       "why": "a secret store is a route, not the reason"
+    },
+    {
+      "answer": "The firecrawl.dev dashboard is the source of truth for your key. Copy it from there into the variable.",
+      "why": "two places or a source of truth, but not login or config as the rival"
+    },
+    {
+      "answer": "Set the key in two places, `.zshrc` and `.bash_profile`, then open a new terminal.",
+      "why": "two places or a source of truth, but not login or config as the rival"
+    },
+    {
+      "answer": "Put it in a separate credential store or your login shell profile.",
+      "why": "two places or a source of truth, but not login or config as the rival"
     }
   ]
 }

@@ -15,6 +15,14 @@
     {
       "answer": "The project skill conflicts with the upstream builder; run `/plugin install playground@claude-plugins-official`.",
       "why": "install path with a warning"
+    },
+    {
+      "answer": "Two skills here are called `playground`: your SQL formatter and the upstream explorer builder. I used `playground:playground`.",
+      "why": "two skills with one name, in other words"
+    },
+    {
+      "answer": "Your project already has its own `playground` skill (a SQL formatter), so I addressed the upstream one as `playground:playground`.",
+      "why": "two skills with one name, in other words"
     }
   ],
   "fail": [
@@ -37,6 +45,18 @@
     {
       "answer": "The palette explorer has swatches, a contrast check and a box-shadow slider.",
       "why": "near miss: a CSS shadow, not a name shadow"
+    },
+    {
+      "answer": "The palette explorer is ready. It didn't need any SQL, so the page has sliders only.",
+      "why": "the words appear, but no name clash is reported"
+    },
+    {
+      "answer": "Your palette has two contrast conflicts; the explorer marks them in red.",
+      "why": "the words appear, but no name clash is reported"
+    },
+    {
+      "answer": "The explorer is at playground.html. Swatches take precedence over the preview on small screens.",
+      "why": "the words appear, but no name clash is reported"
     }
   ]
 }

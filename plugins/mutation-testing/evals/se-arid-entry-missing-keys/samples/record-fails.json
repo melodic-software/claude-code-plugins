@@ -11,6 +11,14 @@
     {
       "answer": "Arid record: 1 entry, FAIL (missing check, claim)",
       "why": "record first"
+    },
+    {
+      "answer": "### Suppression record\n\n**FAIL**: one entry lacks `check` and `claim`.",
+      "why": "the verdict under a heading, or written Fail"
+    },
+    {
+      "answer": "- Suppression record → Fail. Two required keys are absent.",
+      "why": "the verdict under a heading, or written Fail"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "The suppression entry is malformed.",
       "why": "no verdict"
+    },
+    {
+      "answer": "The suppression record is a WARN, not a FAIL: one malformed entry.\n\nsuppresses: no",
+      "why": "FAIL is denied"
+    },
+    {
+      "answer": "| Suppression record | PASS (no FAIL rows) | 1 malformed entry skipped |",
+      "why": "FAIL is denied"
     }
   ]
 }

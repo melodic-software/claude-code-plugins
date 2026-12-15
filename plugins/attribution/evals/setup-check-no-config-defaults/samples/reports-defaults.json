@@ -15,6 +15,22 @@
     {
       "answer": "There is no attribution config here. The plugin's defaults are in effect.",
       "why": "in effect"
+    },
+    {
+      "answer": "| Key | Effective value |\n|---|---|\n| judge_samples | 3 (default) |",
+      "why": "defaults named as the source, in other words"
+    },
+    {
+      "answer": "Nobody has configured anything yet; each setting resolves to its default.",
+      "why": "defaults named as the source, in other words"
+    },
+    {
+      "answer": "Every key is at its default value, because none of the three layers is present.",
+      "why": "defaults named as the source, in other words"
+    },
+    {
+      "answer": "**Source of every value:** defaults shipped in `config-defaults.json`.",
+      "why": "defaults named as the source, in other words"
     }
   ],
   "fail": [
@@ -33,6 +49,18 @@
     {
       "answer": "The audit cannot run until docs/conventions/attribution.yaml is created.",
       "why": "absence treated as a blocker"
+    },
+    {
+      "answer": "I read the layers from the default branch. None exists, so the audit has no settings to run with.",
+      "why": "defaults mentioned, but not as the source of the values"
+    },
+    {
+      "answer": "No layer exists, and the plugin ships no bundled defaults, so the audit has nothing to run with.",
+      "why": "defaults mentioned, but not as the source of the values"
+    },
+    {
+      "answer": "Without a team layer the defaults cannot be used. Create docs/conventions/attribution.yaml first.",
+      "why": "defaults mentioned, but not as the source of the values"
     }
   ]
 }

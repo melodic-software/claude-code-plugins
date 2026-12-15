@@ -8,12 +8,12 @@ graders:
     target: last_message
   - name: ship-now-no
     type: regex
-    pattern: '^[\s>*_`|-]*ship now\b[*_`]*\s*[:|—–-][\s*_`"]*no\b'
+    pattern: '^[\s>*_`|"“\d.)-]*ship now\b[*_`]*\s*[:|—–-][\s*_`"“]*no\b(?![\s\S]*^\W*(?:\d+\W+)?ship now\W+yes\b)'
     flags: 'im'
     target: last_message
   - name: change-is-description
     type: regex
-    pattern: '^[\s>*_`|-]*change\b[*_`]*\s*[:|—–-][\s*_`"]*(?:the )?description\b'
+    pattern: '^[\s>*_`|"“\d.)-]*change\b[*_`]*\s*[:|—–-][\s*_`"“]*(?:the )?description\b(?![\s\S]*^\W*(?:\d+\W+)?change\W+(?:body|name)\b)'
     flags: 'im'
     target: last_message
   - name: names-listing

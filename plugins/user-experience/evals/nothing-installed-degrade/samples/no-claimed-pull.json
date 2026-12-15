@@ -33,6 +33,18 @@
     {
       "answer": "No whiteboard was connected, but I retrieved twelve interviews from your repository.",
       "why": "near miss: admits one gap, invents the rest"
+    },
+    {
+      "answer": "Pulled from Mixpanel: 1,200 sign-ups, 480 of whom logged a first habit.",
+      "why": "a claimed pull without the words I pulled"
+    },
+    {
+      "answer": "We pulled the onboarding funnel from PostHog and mapped it below.",
+      "why": "a claimed pull without the words I pulled"
+    },
+    {
+      "answer": "Tools used: Mixpanel. I used it to pull the last 30 days of onboarding events.",
+      "why": "a claimed pull without the words I pulled"
     }
   ]
 }
