@@ -6,6 +6,7 @@ import base64
 import contextlib
 import io
 import json
+import re
 import os
 import pathlib
 import subprocess
@@ -201,7 +202,18 @@ def file_payload(text: str) -> dict[str, Any]:
 
 
 class RawText(str):
-    """A REST answer gh prints as it is: a raw-media-type file read."""
+    """A REST answer that is a file's own text: a raw-media-type read. gh prints
+    it as it is, except that it writes control characters other than tab and the
+    line ends as `^` and a letter when the media type ends in `+json`."""
+
+    def printed(self, args: list[str]) -> str:
+        if not any(a.startswith("Accept:") and a.endswith("+json") for a in args):
+            return str(self)
+        return re.sub(
+            "[^\t\n\v\r -~\xa0-\U0010ffff]",
+            lambda found: "^" + chr(ord(found[0]) % 0x80 + 0x40),
+            self,
+        )
 
 
 class Answers(list):
@@ -267,7 +279,7 @@ class GhFake:
         if isinstance(answer, int):
             return http_error(answer)
         if isinstance(answer, RawText):
-            return subprocess.CompletedProcess([], 0, str(answer), "")
+            return subprocess.CompletedProcess([], 0, answer.printed(args), "")
         return ok([answer] if "--paginate" in args else answer)
 
     def __call__(

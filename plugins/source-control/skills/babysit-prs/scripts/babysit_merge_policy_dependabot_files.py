@@ -185,12 +185,14 @@ def _raw_at(
     """The file's text at `sha` through the raw media type, which serves
     files over 1 MB (docs.github.com/en/rest/repos/contents#get-repository-content,
     as of 2026-10-21; recheck when that section changes its size limits);
-    None when absent. Every line end reads as a newline unless `exact` keeps
-    the file's own. Raises `PolicyReadError` on any other failure."""
+    None when absent. `exact` reads the text as it is stored: otherwise each
+    line end is a newline and gh rewrites control characters, as it does for a
+    `+json` media type. Raises `PolicyReadError` on any other failure."""
     endpoint = f"repos/{owner}/{name}/contents/{quote(path)}?ref={sha}"
+    media = f"application/vnd.github.raw{'' if exact else '+json'}"
     try:
         proc = _p().gh_capture(
-            ["api", endpoint, "-H", "Accept: application/vnd.github.raw+json"],
+            ["api", endpoint, "-H", f"Accept: {media}"],
             binary=exact,
         )
         text = proc.stdout.decode("utf-8") if exact else proc.stdout

@@ -268,10 +268,12 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
             "lock-resolved:node_modules/x;cdn-sync-author",
         )
 
-    def test_a_requirements_fix_is_checked_with_its_own_line_ends(self) -> None:
+    def test_a_requirements_fix_is_checked_as_it_is_stored(self) -> None:
         for text, why in (
             ("numpy==2.5.4\r\n", None),
             ("numpy==2.5.4\n# one\r# two\n", "requirements-format"),
+            ("numpy==2.5.4\n# one\f# two\n", "requirements-format"),
+            ("numpy==2.5.4\n# one\x85# two\n", "requirements-format"),
         ):
             with self.subTest(text=text):
                 reason = self.lane_fix_reason(

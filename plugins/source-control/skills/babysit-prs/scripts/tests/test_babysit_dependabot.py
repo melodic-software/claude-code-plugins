@@ -1718,6 +1718,19 @@ FIX_VECTORS: list[tuple[str, str, str, str | None]] = [
         "a==2\npython_version < '3.9'\n",
         "requirements-new-package:python-version",
     ),
+    (
+        "requirements.txt",
+        "https://x.example/a-1.whl\n",
+        "https==1.0\n",
+        "requirements-new-package:https",
+    ),
+    (
+        "requirements.txt",
+        "./a-1.whl\nvendor/b.whl\n",
+        "./a-1.whl\n",
+        "requirements-package-removed:unnamed",
+    ),
+    ("requirements.txt", "a[x]>=1\nb(==1)\n", "a[x]==2\nb==2\n", None),
     ("requirements.txt", "a==1\n", "a==2\n\x1f\n", "requirements-line"),
     ("requirements.txt", "a==1\n", "a==2\n\ufeff# note\n", "requirements-line"),
     (

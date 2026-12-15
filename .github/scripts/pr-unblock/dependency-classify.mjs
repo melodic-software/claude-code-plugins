@@ -499,7 +499,7 @@ export function lockRefusal(before, after) {
   return null;
 }
 
-const PROJECT = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)/;
+const PROJECT = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?![^ \t[(=<>!~;@])/;
 const projectOf = (line) => {
   const name = /^[A-Za-z0-9]/.test(line) ? PROJECT.exec(line)?.[1] : null;
   return name ? name.toLowerCase().replace(/[-_.]+/g, "-") : null;
@@ -521,6 +521,8 @@ function formatChanged(before, after) {
   return LINE_ENDS.some((end) => after.includes(end)) || /\r(?!\n)/.test(after);
 }
 
+const requirementName = (code) => projectOf(code) ?? (/^[^-]/.test(code) ? "unnamed" : null);
+
 function requirementHashes(text) {
   const found = new Map();
   let last = [];
@@ -529,7 +531,7 @@ function requirementHashes(text) {
     const line = raw.replace(/\r$/, "");
     const code = line.split(/(?:^|[ \t])#/, 1)[0];
     if (!continued) {
-      const name = projectOf(code.replace(/^[ \t]+/, ""));
+      const name = requirementName(code.replace(/^[ \t]+/, ""));
       last = (name && found.get(name)) ?? [];
       if (name) found.set(name, last);
       if (name) last.push(false);

@@ -1130,7 +1130,9 @@ _LOCK_KEY = re.compile(
 _PACKAGE_NAME = re.compile(r"(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*")
 _LOCK_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?")
 _INTEGRITY = re.compile(r"sha512-[A-Za-z0-9+/]+={0,2}")
-_PROJECT = re.compile(r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
+_PROJECT = re.compile(
+    r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?![^ \t\[(=<>!~;@])"
+)
 
 
 def in_fix_scope(path: Any, config: Sequence[tuple[str, str]] | None) -> bool:
@@ -1537,8 +1539,8 @@ def _encoding(text: str) -> str | None:
 
 def _requirement_hashes(text: str) -> dict[str, list[bool]]:
     """Whether each requirement line, with the lines that continue it, carries a
-    `--hash`, by project name. A line continues when it ends in a backslash and
-    holds no comment."""
+    `--hash`, by `_requirement_name`. A line continues when it ends in a
+    backslash and holds no comment."""
     found: dict[str, list[bool]] = {}
     last: list[bool] = []
     continued = False
@@ -1546,7 +1548,7 @@ def _requirement_hashes(text: str) -> dict[str, list[bool]]:
         line = raw.removesuffix("\r")
         code = re.split(r"(?:^|[ \t])#", line, maxsplit=1)[0]
         if not continued:
-            name = _project(code.lstrip(" \t"))
+            name = _requirement_name(code.lstrip(" \t"))
             last = found.setdefault(name, []) if name else []
             if name:
                 last.append(False)
@@ -1554,6 +1556,11 @@ def _requirement_hashes(text: str) -> dict[str, list[bool]]:
             last[-1] = True
         continued = code == line and line.endswith("\\")
     return found
+
+
+def _requirement_name(code: str) -> str | None:
+    """A line's project, `unnamed` for a URL or path, None for an option."""
+    return _project(code) or ("unnamed" if code and code[0] != "-" else None)
 
 
 def _project(line: str) -> str | None:
