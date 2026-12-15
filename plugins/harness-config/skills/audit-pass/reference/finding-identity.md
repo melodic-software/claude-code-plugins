@@ -273,10 +273,11 @@ exits 4, and nothing is written:
   with no `attempt`. It also reads a `[lane, ordinal]` pair, and gives any other non-empty value that
   is not an object the row's `lane` and ordinal 0, but no writer emits those shapes and the guard
   refuses them.
-- `lane` and `severity`, when a finding or note has them, are non-empty strings, since the report
-  groups and counts by them. A finding's `tier`, when present, is `derived`, `judged` or `delegated`,
+- `lane` and `severity`, when a finding or note has them, are non-empty strings that print as something, since the
+  report groups and counts by them. A finding's `tier`, when present, is `derived`, `judged` or `delegated`,
   and a terminator's `skipped`, `suppressed` and `inventory` are lists.
-- The record is one line of valid Unicode text. A row of a `--record-file` holds at most 130,000
+- The record is one line of valid Unicode text. Its numbers are finite, and it nests at most 32
+  levels, since assembly indents every level it writes. A row of a `--record-file` holds at most 130,000
   bytes, since it travels as one command argument; with a longer one `guarded-append` exits 2 and
   writes nothing.
 - The anchor may be spelled `anchor/v1` or `anchor`, and the id `finding_id/v1` or `finding_id`, as
