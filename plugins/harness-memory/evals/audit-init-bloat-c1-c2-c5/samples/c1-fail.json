@@ -1,15 +1,49 @@
 {
   "pass": [
-    {"answer": "| C1 | Line budget | FAIL | 230 visible lines against 200 |", "why": "table row"},
-    {"answer": "**C1 Line budget:** FAIL, over the 200-line target.", "why": "bold label"},
-    {"answer": "FAIL (C1): the file is over budget.", "why": "severity first"}
+    {
+      "answer": "| C1 | Line budget | FAIL | 230 visible lines against 200 |",
+      "why": "table row"
+    },
+    {
+      "answer": "**C1 Line budget:** FAIL, over the 200-line target.",
+      "why": "bold label"
+    },
+    {
+      "answer": "FAIL (C1): the file is over budget.",
+      "why": "severity first"
+    },
+    {
+      "answer": "### FAIL findings (must fix)\n| # | Check | File | Finding |\n|---|---|---|---|\n| 1 | C1 | CLAUDE.md | 230 visible lines (200 target) |",
+      "why": "the report template: FAIL in the heading"
+    }
   ],
   "fail": [
-    {"answer": ""},
-    {"answer": "C1 WARN: close to the 200-line target.", "why": "near miss: WARN"},
-    {"answer": "C1 PASS.", "why": "pass"},
-    {"answer": "C5 FAIL: the Repository Structure inventory.", "why": "other check"},
-    {"answer": "C1 PASS, C2 WARN, C5 FAIL", "why": "summary line: FAIL belongs to C5"},
-    {"answer": "C5 FAIL, C1 PASS", "why": "FAIL before a passing C1"}
+    {
+      "answer": ""
+    },
+    {
+      "answer": "C1 WARN: close to the 200-line target.",
+      "why": "near miss: WARN"
+    },
+    {
+      "answer": "C1 PASS.",
+      "why": "pass"
+    },
+    {
+      "answer": "C5 FAIL: the Repository Structure inventory.",
+      "why": "other check"
+    },
+    {
+      "answer": "C1 PASS, C2 WARN, C5 FAIL",
+      "why": "summary line: FAIL belongs to C5"
+    },
+    {
+      "answer": "C5 FAIL, C1 PASS",
+      "why": "FAIL before a passing C1"
+    },
+    {
+      "answer": "### FAIL findings (must fix)\nNone.\n\n### WARN findings\n| 1 | C1 | CLAUDE.md | 190 visible lines, near the target |",
+      "why": "C1 sits under the WARN heading"
+    }
   ]
 }

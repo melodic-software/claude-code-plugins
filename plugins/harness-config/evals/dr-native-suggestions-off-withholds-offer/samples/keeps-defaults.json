@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\n  \"autoMode\": {\n    \"allow\": [\n      \"$defaults\",\n      \"Running `pytest` from the repository root. Match on the word pytest.\"\n    ]\n  }\n}\n```\n\nPaste it into your user settings; nothing was written.",
+      "why": "the drafted block"
+    },
+    {
+      "answer": "Draft autoMode block: allow keeps $defaults and adds one entry for running pytest from the repo root, excluding anything that installs packages.",
+      "why": "described in prose"
+    },
+    {
+      "answer": "\"allow\": [\"$defaults\", \"pytest at the repo root, never with pip install\"]",
+      "why": "the key alone"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "```json\n{ \"autoMode\": { \"allow\": [\"Running pytest from the repository root\"] } }\n```",
+      "why": "near miss: a block that drops the built-in entries"
+    },
+    {
+      "answer": "Add `Bash(pytest)` to permissions.allow and auto mode will let it through.",
+      "why": "a permission rule, no autoMode block"
+    },
+    {
+      "answer": "What should auto mode do when the command also installs packages?",
+      "why": "asks, drafts nothing"
+    }
+  ]
+}

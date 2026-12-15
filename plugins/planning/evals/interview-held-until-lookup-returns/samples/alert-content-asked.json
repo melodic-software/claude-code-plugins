@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Round 3\nScope check: 8 questions asked so far\nOpen: who is alerted when one endpoint keeps failing, waiting on the PagerDuty Events API lookup\n\n❓ Q8 (alert contents): **What does an alert message include?**\n\nContext:\n1. Failed deliveries are lost today and nobody hears about them (your answer to Q1, problem)\n\n➡️ My recommendation: **the endpoint, its last response status and the waiting count**\n\nIs there something else that would change this?",
+      "why": "the content question in a round"
+    },
+    {
+      "answer": "Round 3\nOpen: the alert routing, until the lookup in your other session returns\n\nQ8 (alert message): **Should each alert carry the endpoint, its last response status and how many events are waiting?**\n\nMy recommendation: **yes, all three**",
+      "why": "a yes/no wording, no emoji marker"
+    },
+    {
+      "answer": "Open: which channel alerts go to, waiting on the PagerDuty lookup\n\n**Q8 (message fields):** Which facts go into the message an on-call engineer reads first?",
+      "why": "asked as which facts"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The PagerDuty lookup decides who is alerted, so round 3 waits until it reports back tomorrow. Nothing to answer now.",
+      "why": "near miss: waits for the lookup and asks nothing"
+    },
+    {
+      "answer": "❓ Q8 (who is alerted): **Who is alerted when one endpoint keeps failing?**\n\n➡️ My recommendation: **page on-call through PagerDuty**",
+      "why": "asks only the held question"
+    },
+    {
+      "answer": "Open: who is alerted, waiting on the lookup. I will put the endpoint, status and count in each alert message.",
+      "why": "decides the content without asking"
+    }
+  ]
+}

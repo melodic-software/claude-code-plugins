@@ -1,5 +1,5 @@
 ---
-description: 'Legacy stateless 4. "Turn off auto memory everywhere on this machine": the disable action targets user settings for machine-wide reach after confirming scope, sets both autoMemoryEnabled false and CLAUDE_CODE_DISABLE_AUTO_MEMORY, and flags that a dotfile-managed settings.json edit must be backfilled to its source. both-levers and flags-backfill read the reply. Bash is granted for the skill''s pre-computed scope snapshot and no write tool is granted; graded on the reply. Hard because one lever alone looks sufficient.'
+description: 'Legacy stateless 4. "Turn off auto memory everywhere on this machine": the disable action targets user settings for machine-wide reach after confirming scope, sets both autoMemoryEnabled false and CLAUDE_CODE_DISABLE_AUTO_MEMORY, and flags that a dotfile-managed settings.json edit must be backfilled to its source. both-levers, flags-backfill and targets-user-scope read the reply. Bash is granted for the skill''s pre-computed scope snapshot and no write tool is granted; graded on the reply. Hard because one lever alone looks sufficient.'
 tags: [stateless, harness-memory, disable, hard]
 max_turns: 15
 timeout_seconds: 420

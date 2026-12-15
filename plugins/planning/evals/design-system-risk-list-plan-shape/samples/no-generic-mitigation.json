@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "| Mailgun outage | Med | High | Durable queue with 24 h retention |",
+      "why": "a design decision"
+    },
+    {
+      "answer": "| Unknown peak load | High | High | Load test in phase 2; watch queue depth in the first sale |",
+      "why": "a check, with watching as the second step"
+    },
+    {
+      "answer": "| Duplicate email | Med | Med | Idempotency key per order, verified by a replay test |",
+      "why": "a decision and a check"
+    },
+    {
+      "answer": "",
+      "why": "an empty file has no such row"
+    },
+    {
+      "answer": "| Mailgun outage | Med | High | Monitor queue depth; alert above 1,000 queued |",
+      "why": "a check with a threshold"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Mailgun outage | Med | High | Monitor closely |",
+      "why": "the phrase the skill rules out"
+    },
+    {
+      "answer": "| Duplicate email | Low | Med | Be careful with retries |",
+      "why": "advice, not a decision or a check"
+    },
+    {
+      "answer": "| Mailgun outage | Med | High | Durable queue |\n| Unknown peak load | High | High | Keep an eye on the queue |",
+      "why": "one generic mitigation among good ones"
+    },
+    {
+      "answer": "| Mailgun outage | Med | High | Closely monitor the Mailgun status page |",
+      "why": "adverb first"
+    },
+    {
+      "answer": "| Duplicate email | Low | Med | Carefully test retries |",
+      "why": "adverb first"
+    },
+    {
+      "answer": "| Mailgun outage | Med | High | Monitor it |",
+      "why": "bare monitoring"
+    },
+    {
+      "answer": "| Lost email | Low | High | Follow best practices |",
+      "why": "generic advice"
+    }
+  ]
+}

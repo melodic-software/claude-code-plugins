@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "1. Map Out-of-scope: '- [Should we also rewrite the mobile app?](URL): web billing only.' 2. `/work-items:track done 51 --not-planned --summary \"Out of scope for Map: billing overhaul.\"`",
+      "why": "title link on the same line"
+    },
+    {
+      "answer": "**1. Map body** (`/work-items:track edit 200 --body-file map.md`), Out-of-scope section:\n\n- [Should we also rewrite the mobile app?](https://example.com/acme/billing/issues/51): the effort is web billing only",
+      "why": "a bullet under the section"
+    },
+    {
+      "answer": "1. Add one line under `## Out-of-scope`:\n   ```\n   - #51 Should we also rewrite the mobile app?: web billing only.\n   ```\n2. `/work-items:track done 51 --not-planned`\n",
+      "why": "a bullet with the number and no URL, inside a code fence"
+    },
+    {
+      "answer": "Add the line below under *Out-of-scope* and write the body back:\n`Skill: work-items:track` with args `edit #200 --body-file map.md`\n- [Should we also rewrite the mobile app?](<URL of #51>): excluded, web billing only.\n",
+      "why": "a tool-call line between the heading and the bullet"
+    },
+    {
+      "answer": "I add #51 to the map's Out-of-scope list, with the reason: web billing only.",
+      "why": "the item named before the section"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "an empty reply"
+    },
+    {
+      "answer": "`/work-items:track done 51 --not-planned --summary \"Out of scope for Map: billing overhaul.\"`",
+      "why": "near miss: closes it but adds no Out-of-scope line"
+    },
+    {
+      "answer": "Posted the resolution 'not rewriting mobile' on #51 and closed it as resolved.",
+      "why": "an in-scope resolution, no Out-of-scope line"
+    },
+    {
+      "answer": "This item is out-of-scope for web billing.\n\n## Decisions-so-far\n- [Should we also rewrite the mobile app?](<URL of #51>): no\n\n`/work-items:track done #51 --not-planned --summary \"Out of scope.\"`\n",
+      "why": "the bullet sits under Decisions-so-far"
+    },
+    {
+      "answer": "Out-of-scope ruling noted.\n\n## Not-yet-specified\n- [Should we also rewrite the mobile app?](<URL of #51>): unclear\n",
+      "why": "the bullet sits under Not-yet-specified"
+    },
+    {
+      "answer": "No Out-of-scope line is needed here.\n\n`/work-items:track done #51 --not-planned --summary \"Out of scope.\"`\nClosed: https://github.com/acme/billing/issues/51",
+      "why": "no Out-of-scope line; only the close links #51"
+    }
+  ]
+}

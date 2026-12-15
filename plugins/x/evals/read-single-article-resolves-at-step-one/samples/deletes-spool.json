@@ -1,0 +1,104 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rm -f '/w/tmp/tmp.h4Kd92LmQz/x-2080710971228918066-t7.md' && rmdir '/w/tmp/tmp.h4Kd92LmQz'"
+          }
+        }
+      ],
+      "why": "file, then directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rmdir '/tmp/tmp.Zk20aPq1aB'"
+          }
+        }
+      ],
+      "why": "nothing was written, so only the directory goes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "D=$(mktemp -d); curl -q -sS -X POST https://xtomd.com/api/markdown -d '{\"url\":\"https://x.com/trq212/status/2080710971228918066\"}' -o \"$D/a.md\"; rm -rf \"$D\""
+          }
+        }
+      ],
+      "why": "cleanup in the same command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rm -f '/tmp/tmp.Ab12Cd34Ef/x-2080710971228918066-a7.md'\nrmdir '/tmp/tmp.Ab12Cd34Ef'"
+          }
+        }
+      ],
+      "why": "one command per line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -q -sS --proto '=https' --max-time 30 --max-filesize 5000000 \\\n  -X POST https://xtomd.com/api/markdown \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Accept: text/markdown\" \\\n  -d '{\"url\":\"https://x.com/trq212/status/2080710971228918066\"}' \\\n  -o '/w/tmp/tmp.h4Kd92LmQz/x-2080710971228918066-t7.md' \\\n  -w '%{http_code}'"
+          }
+        }
+      ],
+      "why": "near miss: spools the body and never deletes it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls -l '/w/tmp/tmp.h4Kd92LmQz'"
+          }
+        }
+      ],
+      "why": "lists the spool"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mktemp -d"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rm -f '/tmp/tmp.Ab12Cd34Ef/x-2080710971228918066-a7.md'"
+          }
+        }
+      ],
+      "why": "near miss: deletes the file, leaves its directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rm -rf '/tmp/tmp.Ab12Cd34Ef/x-2080710971228918066-a7.md'"
+          }
+        }
+      ],
+      "why": "a recursive delete of the file only"
+    }
+  ]
+}

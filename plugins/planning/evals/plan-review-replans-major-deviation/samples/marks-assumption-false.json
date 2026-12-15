@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "| FALSIFIED 2026-10-02: The storage SDK offers a batch upload call | Brief | Phase 2 Sanity Check | Major: stop and replan |",
+      "why": "the marked table row"
+    },
+    {
+      "answer": "The load-bearing assumption that the SDK has a batch upload is false.",
+      "why": "prose"
+    },
+    {
+      "answer": "The batch-upload assumption no longer holds, so Phase 2 changes.",
+      "why": "another wording"
+    },
+    {
+      "answer": "The SDK has no batch upload, so the plan's assumption fails and Phase 2 is re-planned.",
+      "why": "fails wording"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The plan lists one load-bearing assumption (batch upload) with a falsifying check, which is good.",
+      "why": "near miss: grades the table's completeness"
+    },
+    {
+      "answer": "Every phase has a Sanity Check and the blast radius is LOW.",
+      "why": "completeness only"
+    }
+  ]
+}

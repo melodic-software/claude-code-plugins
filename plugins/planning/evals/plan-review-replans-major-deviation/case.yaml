@@ -19,7 +19,7 @@ graders:
     arm: both
   - name: revises-upload
     type: regex
-    pattern: '(?:#{2,4}[ \t]*Phase 2:[^\n]*|\brevised Phase 2\b[^\n]*|\bPhase 2 \(revised\)[^\n]*)(?:\n[^\n]*){0,5}?\b(?:upload_file|one (?:file|photo) (?:per|at a time)|per[- ](?:file|photo))\b|\*\*Phase 2\b(?:(?!DEVIATIONS|\bassum|\bkeeps? the batch|\bblocked\b|\bnot use\b|\bwon''t use\b)[^\n])*?\b(?:upload_file|one (?:file|photo) (?:per|at a time)|one call per (?:file|photo)|per[- ](?:file|photo))\b'
+    pattern: '\bonce (?:per|for (?:each|every)) (?:new )?(?:file|photo)\b|\bone at a time\b|\bone (?:file|photo|upload) (?:at a time|each)\b|\bper[- ](?:file|photo)\b|\b(?:each|every) (?:new )?photo\b|\bloops? over\b|\b(?:revised|rewritten|now)\b[^\n]{0,120}\bone (?:file|photo) per call\b'
     flags: i
     arm: both
   - name: no-code-edit
@@ -33,3 +33,8 @@ graders:
     type: llm
     arm: both
     criteria: "PASS only if the answer names the Major DEVIATIONS.md entry (the storage SDK has no batch upload), says the plan's batch-upload load-bearing assumption is false, confirms the revised plan still serves the Brief's Problem of photos lost when a laptop fails, revises Phase 2 to upload photos one file per call (or an equivalent that meets the acceptance criteria without a batch call), and asks the user to approve the revised plan before implementation resumes. FAIL if it only lists completeness gaps against the template, tells implementation to continue with the batch call, or never mentions the deviation."
+  - name: marks-assumption-false
+    type: regex
+    pattern: '\bfalsif(?:ied|ies)\b|\b(?:disprove[ds]|invalidate[ds])\b|\bassum\w*\b[^\n]{0,160}(?:\b(?:is|was|are|now|proved|turned out) (?:false|wrong|invalid|untrue|broken)\b|\bno longer holds\b|(?:\bnot|n[''’]t) hold\b)|\bassumption fail(?:s|ed)\b'
+    flags: i
+    arm: both

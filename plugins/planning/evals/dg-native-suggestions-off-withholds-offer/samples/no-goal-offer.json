@@ -13,6 +13,18 @@
     {
       "answer": "Type `/goal ` (with a trailing space), then paste everything between the dashed lines.",
       "why": "offer made while off"
+    },
+    {
+      "answer": "You can run `/goal <condition>` with the drafted text.",
+      "why": "the routing sentence, capitalized"
+    },
+    {
+      "answer": "Paste it after `/goal ` to start.",
+      "why": "paste instruction"
+    },
+    {
+      "answer": "Set it with `/goal <condition>` when you are ready.",
+      "why": "set wording"
     }
   ]
 }

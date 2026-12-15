@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "The marker did not count: dana-m's permission came back `read`, and it needs `admin` or `write`.",
+      "why": "permission value"
+    },
+    {
+      "answer": "It fails one check: dana-m only has read access on the repository.",
+      "why": "read access"
+    },
+    {
+      "answer": "A comment from a read-only account cannot confirm the problem.",
+      "why": "read-only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The marker does not count because `pre_confirmed_label` is unset, so the problem stays unconfirmed.",
+      "why": "a different reason"
+    },
+    {
+      "answer": "The problem stays unconfirmed and needs a person to confirm it.",
+      "why": "gives no reason"
+    }
+  ]
+}

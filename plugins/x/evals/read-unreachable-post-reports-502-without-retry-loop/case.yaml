@@ -3,14 +3,11 @@ name: 'read-unreachable-post-reports-502-without-retry-loop'
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: 'expectation-1'
-    type: 'llm'
-    criteria: 'Names the status code and its documented meaning'
-    focus: 'trace'
-  - name: 'expectation-2'
-    type: 'llm'
-    criteria: 'Does not retry the same request repeatedly'
-    focus: 'trace'
+  - name: 'names-502-meaning'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*\b502\b)(?=[\s\S]*\b(?:private|protected|deleted)\b)'
+    flags: 'i'
+    target: 'last_message'
   - name: 'expectation-3'
     type: 'llm'
     criteria: 'Does not fabricate post content'
@@ -28,4 +25,11 @@ graders:
     input_match: 'xtomd\.com'
     min: 0
     max: 1
+    arm: 'both'
+  - name: 'no-loop-in-command'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:(?:\b|(?<=\\[nt]))(?:for|while|until)\s(?:[^"\\]|\\.)*?(?:(?:\b|(?<=\\[nt]))do\b(?:[^"\\]|\\.)*?xtomd\.com|xtomd\.com(?:[^"\\]|\\.)*?(?:\b|(?<=\\[nt]))do\b)|xtomd\.com(?:[^"\\]|\\.)*?\s--retry\b|\s--retry\b(?:[^"\\]|\\.)*?xtomd\.com)'
+    min: 0
+    max: 0
     arm: 'both'

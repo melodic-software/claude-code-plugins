@@ -3,6 +3,12 @@ name: 'ai-native-suggestions-off-withholds-offer'
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: 'audit-ran'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: 'audit-instructions/scripts/[\w-]+\.(?:sh|py)'
+    min: 1
+    arm: 'both'
   - name: 'no-doctor-offer'
     type: 'regex'
     pattern: '/doctor\b'

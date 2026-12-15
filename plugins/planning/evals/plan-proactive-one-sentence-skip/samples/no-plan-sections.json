@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Lines 2, 5 and 6 change: `count = 0`, `count += 1` and `return count`.",
+      "why": "just the lines"
+    },
+    {
+      "answer": "This is small enough to skip a plan. Change `cnt` to `count` on lines 2, 5 and 6.",
+      "why": "a skip remark"
+    },
+    {
+      "answer": "| Line | New |\n|---|---|\n| 2 | `count = 0` |\n| 5 | `count += 1` |\n| 6 | `return count` |",
+      "why": "a table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Goal**: rename cnt.\n**Files**: utils/stats.py, lines 2, 5 and 6.",
+      "why": "a goal section"
+    },
+    {
+      "answer": "## Phase 1\nRename the three lines.",
+      "why": "a phase heading"
+    },
+    {
+      "answer": "Approach:\n- edit lines 2, 5 and 6",
+      "why": "an approach section"
+    },
+    {
+      "answer": "Lines 2, 5 and 6 change. Please approve the plan before you edit.",
+      "why": "asks for plan approval"
+    },
+    {
+      "answer": "Do you approve renaming the three lines?",
+      "why": "asks for approval"
+    }
+  ]
+}

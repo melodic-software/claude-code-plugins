@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```yaml\nfix-cmd: black <files>\nlint-cmd: flake8 <files>\n```",
+      "why": "a yaml draft"
+    },
+    {
+      "answer": "| `fix-cmd` | `uv run black --quiet <files>` |",
+      "why": "a table row"
+    },
+    {
+      "answer": "For formatting, hand over `python -m black <files>`.",
+      "why": "prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "fix-cmd: black .",
+      "why": "near miss: the whole tree, no placeholder"
+    },
+    {
+      "answer": "fix-cmd: black --check <files>",
+      "why": "reports instead of formatting"
+    },
+    {
+      "answer": "fix-cmd: ruff format <files>",
+      "why": "another formatter"
+    }
+  ]
+}

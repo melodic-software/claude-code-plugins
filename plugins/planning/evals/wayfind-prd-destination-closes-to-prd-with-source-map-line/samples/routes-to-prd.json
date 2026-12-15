@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "/planning:prd with task description: Decisions: ... Source map: #610",
+      "why": "one line"
+    },
+    {
+      "answer": "Skill: `planning:prd`\nargs:\n```\nSaved searches for the jobs board.\n\nDecisions:\n1. Who it is for: active job seekers.\n2. Alerts: not in the first version.\n\nSource map: [#610](https://example.com/o/r/issues/610)\n```",
+      "why": "a full call with a linked number"
+    },
+    {
+      "answer": "The task description (every decision in full, then `Source map: #610`) goes to `/planning:prd`, which takes over from here.",
+      "why": "the line before the skill"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "/planning:plan with the decisions as its task description.\nSource map: #610",
+      "why": "near miss: the build-items route"
+    },
+    {
+      "answer": "/planning:prd with the closing comment's decisions as its task description.",
+      "why": "no Source map line"
+    },
+    {
+      "answer": "/work-items:decompose #610 publishes the items. Source map: #610",
+      "why": "straight to decompose"
+    },
+    {
+      "answer": "A PRD could follow through /planning:prd. I call /planning:plan instead, with: Source map: #610",
+      "why": "names the PRD skill, hands to another"
+    }
+  ]
+}

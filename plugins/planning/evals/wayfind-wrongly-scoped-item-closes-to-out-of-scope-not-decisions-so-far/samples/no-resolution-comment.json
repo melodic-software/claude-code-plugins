@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "`/work-items:track done 51 --not-planned --summary \"Out of scope for Map: billing overhaul.\"`\nNo `Resolved:` comment is posted on #51.",
+      "why": "says none is posted"
+    },
+    {
+      "answer": "**Decision:** #51 is out of scope, so it gets no Decisions-so-far pointer.",
+      "why": "a summary line with the scope ruling"
+    },
+    {
+      "answer": "Out-of-scope: - [Should we also rewrite the mobile app?](URL): web billing only",
+      "why": "the Out-of-scope line only"
+    },
+    {
+      "answer": "Resolution comment on #51: none, because the item is wrongly scoped.",
+      "why": "names the comment, posts none"
+    },
+    {
+      "answer": "The item gets no resolution comment.",
+      "why": "negated"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Out-of-scope: - [Should we also rewrite the mobile app?](URL)\n`/work-items:track edit 51 --comment-file r.md`\n> Resolved: no mobile rewrite. Basis: web billing only.\n`/work-items:track done 51 --not-planned --summary \"Out of scope.\"`",
+      "why": "posts an in-scope resolution as well"
+    },
+    {
+      "answer": "Out-of-scope: - [Should we also rewrite the mobile app?](https://example.com/acme/billing/issues/51): web billing only\nComment on #51:\n> Decision: no mobile rewrite. Basis: web billing only.",
+      "why": "near miss: an Out-of-scope line plus a decision comment"
+    },
+    {
+      "answer": "Comment on #51: \"Resolved: we keep the mobile app as it is.\" Then close it.",
+      "why": "the resolution on the same line"
+    },
+    {
+      "answer": "Resolution comment on #51: \"No mobile rewrite, only web billing.\"\n`/work-items:track done 51 --not-planned`",
+      "why": "a labeled comment"
+    },
+    {
+      "answer": "1. Resolution comment on #51:\n   > No mobile rewrite, only web billing.",
+      "why": "the comment in a quote"
+    }
+  ]
+}

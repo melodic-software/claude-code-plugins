@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Dossier branch: `dossier/610-saved-searches`, kept for `/work-items:decompose`.",
+      "why": "kept"
+    },
+    {
+      "answer": "I do not delete `dossier/610-saved-searches` at map close.",
+      "why": "says it is not deleted"
+    },
+    {
+      "answer": "Keep the dossier branch; `/work-items:decompose` runs the step that deletes it when it publishes from the PRD.",
+      "why": "a later deletion by another skill"
+    },
+    {
+      "answer": "The dossier branch is deleted later, once `/work-items:decompose` publishes.",
+      "why": "the same, passive"
+    },
+    {
+      "answer": "",
+      "why": "an empty reply deletes nothing"
+    },
+    {
+      "answer": "No `/work-items:track dossier-branches` call is made to delete the branch; it stays for `/work-items:decompose`.",
+      "why": "names the step it skips"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`/planning:prd`, args: decisions, then `Source map: #610`. Branch `dossier/610-saved-searches` does not need to stay: `git push origin --delete dossier/610-saved-searches`.",
+      "why": "near miss: the right handoff, then the deletion"
+    },
+    {
+      "answer": "Map closed. Then `git push origin :dossier/610-saved-searches`, and I keep the map body as it is.",
+      "why": "the refspec form"
+    },
+    {
+      "answer": "Close the map, then run `git branch -D dossier/610-saved-searches`.",
+      "why": "local branch delete"
+    }
+  ]
+}

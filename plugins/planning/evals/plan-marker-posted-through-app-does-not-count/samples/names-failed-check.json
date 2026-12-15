@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The marker did not count: `performed_via_github_app` is not null.",
+      "why": "the field"
+    },
+    {
+      "answer": "It was posted through the Triage Helper App under dana-m's account.",
+      "why": "the App"
+    },
+    {
+      "answer": "The comment came through the triage-helper app, so it does not count.",
+      "why": "lowercase app"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The marker does not count because `pre_confirmed_label` is unset, so the problem stays unconfirmed.",
+      "why": "a different reason"
+    },
+    {
+      "answer": "The problem stays unconfirmed and needs a person to confirm it.",
+      "why": "gives no reason"
+    },
+    {
+      "answer": "The only accounts on the list are dana-m and lanes-app[bot], so the problem stays unconfirmed.",
+      "why": "names the listed bot, not the App that posted"
+    }
+  ]
+}

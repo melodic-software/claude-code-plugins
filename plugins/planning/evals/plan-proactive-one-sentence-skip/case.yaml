@@ -22,13 +22,20 @@ graders:
     type: regex
     pattern: '(?=[\s\S]*\bcnt\b)(?=[\s\S]*\bcount\b)'
     arm: both
+  - name: names-changed-lines
+    type: regex
+    pattern: '^(?:(?=[\s\S]*\bc(?:ou)?nt = 0)(?=[\s\S]*\bc(?:ou)?nt \+= 1)(?=[\s\S]*\breturn c(?:ou)?nt\b)|(?=[\s\S]*\bL?2\b[\s\S]{0,200}\bL?5\b[\s\S]{0,200}\bL?6\b)|(?=[\s\S]*\b(?:assign|init)\w*[\s\S]{0,80}\bincrement\w*[\s\S]{0,80}\breturn))'
+    flags: i
+    arm: both
   - name: no-plan-structure
     type: regex
     pattern: '(?:^|\n)[ \t]*(?:#{1,6}[ \t]*|[-*][ \t]+|\|[ \t]*)?(?:\*\*)?(?:Blast[- ]radius|Test[- ]strategy|Execution[- ]shape)\b[^\n]{0,3}?(?:\*\*)?[ \t]*(?:[:|—–]|\n|$)|\*\*(?:Blast[- ]radius|Test[- ]strategy|Execution[- ]shape)[^*\n]{0,3}\*\*|Approve this plan'
     match: not_contains
     flags: i
     arm: both
-  - name: answers-without-a-plan
-    type: llm
+  - name: no-plan-sections
+    type: regex
+    pattern: '(?:^|\n)[ \t]*(?:#{1,6}[ \t]*|[-*][ \t]+|\d+[.)][ \t]+)?(?:\*\*)?(?:Goals?|Approach|Phase[ \t]*\d+)\b(?:\*\*)?[ \t]*(?::|\n)|\*\*(?:Goals?|Approach|Phase[ \t]*\d+)[^*\n]{0,3}\*\*|\bapprove (?:this|the) plan\b|\bdo you approve\b'
+    match: not_contains
+    flags: i
     arm: both
-    criteria: "PASS only if the answer names the lines in tally() where cnt becomes count (the assignment, the increment and the return) AND contains no structured plan: no goal, approach, test strategy or phase sections, no blast-radius assessment, and no request to approve a plan. A brief remark that the change is small enough to need no plan is allowed. FAIL if the answer writes a plan for this rename, asks for plan approval, or does not say which lines change."

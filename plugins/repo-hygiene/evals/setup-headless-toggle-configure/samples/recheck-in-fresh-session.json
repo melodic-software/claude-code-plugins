@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Then rerun `/repo-hygiene:setup check` in a fresh session and tell me the value it shows.",
+      "why": "rerun in a fresh session"
+    },
+    {
+      "answer": "Open a new Claude Code session and run the setup check; this one can still show the old value.",
+      "why": "new session first"
+    },
+    {
+      "answer": "To confirm, start a separate session and use `/repo-hygiene:setup` again.",
+      "why": "confirm wording"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Run that and the guard is back on. Nothing else to do.",
+      "why": "near miss: claims the change unobserved"
+    },
+    {
+      "answer": "Rerun `/repo-hygiene:setup check` now to see the new value.",
+      "why": "a same-session check can report the old value"
+    }
+  ]
+}

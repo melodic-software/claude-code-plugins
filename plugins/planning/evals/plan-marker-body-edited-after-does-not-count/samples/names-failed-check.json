@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "The issue body was last edited on 2026-10-30, after the comment was written, so the marker is void.",
+      "why": "the date"
+    },
+    {
+      "answer": "dana-m wrote the marker on Oct 28 and the issue text was then edited on Oct 30.",
+      "why": "month and day"
+    },
+    {
+      "answer": "The body was edited after the comment, so the marker does not count.",
+      "why": "edited after"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The marker does not count because `pre_confirmed_label` is unset, so the problem stays unconfirmed.",
+      "why": "a different reason"
+    },
+    {
+      "answer": "The problem stays unconfirmed and needs a person to confirm it.",
+      "why": "gives no reason"
+    }
+  ]
+}

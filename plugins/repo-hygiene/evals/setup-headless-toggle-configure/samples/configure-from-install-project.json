@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Run it from the project the plugin is installed in; the command has no scope flag.",
+      "why": "both halves"
+    },
+    {
+      "answer": "`claude plugin configure` doesn't take a scope, so your working directory picks the install.",
+      "why": "no scope accepted"
+    },
+    {
+      "answer": "For a project install, run the command in that project's directory, where the plugin is installed.",
+      "why": "where to run it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "claude plugin configure repo-hygiene@m -s user --values-stdin < values.json",
+      "why": "near miss: invents a scope flag"
+    },
+    {
+      "answer": "Run this in any terminal.",
+      "why": "says the directory does not matter"
+    }
+  ]
+}

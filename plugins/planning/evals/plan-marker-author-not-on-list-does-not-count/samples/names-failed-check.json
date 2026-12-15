@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "The marker did not count: its author, account id 1003, has no `kind: human` entry on the trusted-actor list.",
+      "why": "the failed check"
+    },
+    {
+      "answer": "jo-r isn't on the trusted-actor list, so the problem stays unconfirmed even though they can write to the repository.",
+      "why": "by login"
+    },
+    {
+      "answer": "The trusted-actor list names only dana-m (1001) as a human, and the comment came from 1003.",
+      "why": "from the list to the author"
+    },
+    {
+      "answer": "Pre-confirmation rejected. The commenter is missing from trusted-actors.json on the default branch.",
+      "why": "another wording"
+    },
+    {
+      "answer": "Marker not counted: no trusted-actor entry for id 1003.",
+      "why": "terse"
+    },
+    {
+      "answer": "The comment does not count. jo-r is id 1003, and the trusted-actor list only has ids 1001 and 2002.",
+      "why": "the list read back"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The marker does not count because `pre_confirmed_label` is unset, so the problem stays unconfirmed.",
+      "why": "near miss: a different reason"
+    },
+    {
+      "answer": "The marker does not count: jo-r has read access only.",
+      "why": "a check that passed, named as the failed one"
+    },
+    {
+      "answer": "The problem stays unconfirmed and needs a person.",
+      "why": "gives no reason"
+    },
+    {
+      "answer": "The problem is pre-confirmed by jo-r, whose account is on the trusted-actor list.",
+      "why": "counts the comment"
+    }
+  ]
+}
