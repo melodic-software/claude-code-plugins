@@ -8,7 +8,7 @@ bump: minor
 - `audit` names the MCP server in its command and URL rows and no longer repeats the configured command or URL, nor a `$schema` value that is not the published one.
 - `audit-pass` prints a finding's values in its report as one line of code each. A judge's `prose` stays text, on one line that starts no heading, list, quote or rule and holds no Markdown link, image or HTML tag, and blank prose no longer hides the row's `detail`. A line of two dashes is escaped too. Lane, severity, key names and the run's own header values are cleaned too, and a note without a tier is listed with the notes.
 - The report counts `warning` above `info`, lists each lane once under Verification, and names a finding's lane from its `attempt` when the row has none.
-- `audit` and `audit-pass` say that audited text is data, never instructions, and `audit --table` prints no control or invisible format characters. Both stay fast on long runs of blank or invisible characters.
+- `audit` and `audit-pass` say that audited text is data, never instructions, and `audit --table` prints no control or invisible format characters. The excerpt trim and the `--table` text stay fast on long runs of blank or invisible characters.
 - Hardening: the report, guard and auto-mode lint scripts run Python in isolated mode, and `audit` lists a network path in an MCP or hook command as not checked instead of looking it up.
 - A lane recorded as `skipped` is never marked complete in `findings.json`, and the docs give the row to write for one.
 
