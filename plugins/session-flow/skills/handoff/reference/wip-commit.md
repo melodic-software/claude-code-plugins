@@ -30,8 +30,9 @@ paths this step staged (`git restore --staged --pathspec-from-file=<list> --path
 list holding only the paths that had no staged change before), leave the work in the working tree,
 and state the hook's message in the save-point. Never push.
 
-Write the list file beside the save-point (`.work/handoffs/` by default), which is ignored and
-writable. A temp directory can refuse the write.
+Write the list file beside the save-point (`.work/handoffs/` by default), because a temp directory
+can refuse the write. Run the save-point's self-ignore guard first, so the file never shows as
+untracked, and delete the file once the commit or the unstage is done.
 
 **Record it.** Put the commit SHA and subject under "Side effects already applied", or the refusal
 and its reason there instead, and list every untracked path under "File roles in this work",
