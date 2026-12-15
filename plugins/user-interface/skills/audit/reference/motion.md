@@ -8,7 +8,9 @@ first; this file adds what only motion needs.
 - The resolved `animation:` config sets the role durations and curves the concern judges against;
   the project's own motion tokens beat it.
 - Film, video, sprite and pixel-art animation are out of scope.
-- List every animation in scope with its element, `path:line`, driver and properties. Name the
+- List every animation in scope with its element, `path:line`, driver and properties. Add its
+  frequency tier, marked as an estimate, and what else runs while it plays. Ask the user when the
+  tier decides a finding; with no one to answer, report the estimate and what it rests on. Name the
   stack of each from its files; when you do not know how that stack animates, look it up as
   the "Look up what you do not know" step of `/user-interface:write-animation` does before judging
   it.
@@ -31,10 +33,22 @@ properties, physicality, easing, duration, interruption, reduced motion, pointer
 [behaviors.md](../../../reference/animation/behaviors.md) for a known component, and
 [gestures.md](../../../reference/animation/gestures.md) for drag and springs.
 
-- **Role durations.** A duration is judged by its role: a modal, dialog, drawer, sheet or toast
-  against `large`, anything else against the role catalog.md "Duration" and behaviors.md give its
-  component (`medium` when unclear).
-- The accordion height exception in catalog.md "Properties" is not a finding.
+- **Role durations.** A duration is judged by its role, the one catalog.md "Duration" and behaviors.md
+  give its component (`medium` when unclear). A hold-to-confirm fill has no role and is not a duration
+  finding.
+- **Size.** A resize is a finding unless it is one of the two size exceptions in catalog.md
+  "Properties", done by a method listed there. performance.md "Swap down a tier" grades the rest by how
+  often they happen.
+- **An exit.** When an exit jumps, plays after the enter or holds its slot, check the key, then how
+  the presence mechanism treats the leaving element (behaviors.md `view-swap`).
+- **A value that misbehaves.** Look for two drivers on one property. An animation beats normal
+  declarations, inline style included; `!important` beats an animation; a transition beats both, but
+  never starts on a property a running animation holds. **Pointer**: MDN, Introduction to the CSS
+  cascade, "Cascading order",
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Cascade/Introduction#cascading_order>.
+- **One animation with a symptom.** [symptoms.md](../../../reference/animation/symptoms.md) maps what
+  the user sees to its likely cause and rule. Fixing it, from a reproduction to one named cause, is
+  "Fix an existing animation" in `/user-interface:write-animation`.
 - **A captured frame.** When a frame-state export is pasted, or a finding turns on frames (an
   interruption, a page-load entrance), read or capture it as [frame-capture.md](frame-capture.md)
   says; a capture runs only after the user's yes to the command it names.
@@ -48,13 +62,20 @@ Place an untagged motion finding on the audit ladder this way:
 - **Suggestion**: a weak curve, missing stagger.
 
 A finding a spoke tag covers keeps that tag. In catalog.md: motion on a keyboard action or one
-used more than `animation.skip_frequency` times a day ("Should it animate"), scale from zero
-("Physicality"), a duration over its role and an exit's length ("Duration"), a keyframe animation
-that restarts on a toggle or a rapid trigger ("Interruption and exit"), movement with no
-reduced-motion handling ("Reduced motion"), and every ease-in finding, an exit that is not a
-permanent one included ("Easing"; its **permanent exit** paragraph, before the numbered list, says
-which exits are). In performance.md: an animated layout property ("Swap down a tier"). In
-behaviors.md: a press scale below its lower limit ("Button press").
+used more than `animation.skip_frequency` times a day ("Should it animate"), a one-axis scale that
+visibly stretches corners, shadow, border or children ("Properties"), scale from zero
+("Physicality"), a duration over its role, an exit's length and a marketing transition over
+`animation.duration_ms.ceiling` ("Duration"), a keyframe animation that restarts on a toggle or a
+rapid trigger, a view transition or a changed key that does the same, a transition declared only
+in a state selector, and state, focus or data decided by an animation's end ("Interruption and
+exit"), movement with no reduced-motion handling ("Reduced motion"), near-identical curves or durations and unexplained bounce in a tree-scope audit
+("Personality"), and every ease-in finding, an exit that is not a permanent one included ("Easing";
+its **permanent exit** paragraph, before the numbered list, says which exits are). In performance.md: an animated layout property, and a property that only repaints
+when it changes on every frame of a drag, a scroll or a loop ("Swap down a tier", which exempts a
+short color or shadow change on hover, press or selection). In behaviors.md: a press scale below its
+lower limit ("Button press"), split text or rolling digits a screen reader meets one by one ("Text
+reveal", "Number that changes"), and a library-driven entrance on server-rendered markup ("First
+paint").
 
 ## Sub-modes
 
@@ -62,25 +83,66 @@ behaviors.md: a press scale below its lower limit ("Button press").
   `animation.cleanup_order` from the detect step's `config.values`, and name the layer it came
   from in `config.provenance`. Run one pass per value, in list order; a value listed twice runs
   once, at its first position. `review` is the concern run with no sub-mode (the CSS pre-pass and
-  "Review" above); `removal`, `opportunities` and `performance` are the sub-modes below. A pass
-  whose scope holds nothing to judge (`performance` with no animation named) says so and asks
-  which animation to diagnose. Report each pass as its own subsection of the motion concern's
-  section, in run order, under the concern's one verdict. A later pass does not report again on an
-  animation an earlier pass marked Delete. With `--fix`, findings are offered in pass order.
-- **`opportunities`**: where animation would help, and where it must not go. For each suggestion,
-  the element, its purpose and its frequency tier; then the places that must stay still, with the
-  reason.
+  "Review" above); `removal`, `opportunities` and `performance` are the sub-modes below. The
+  `performance` pass takes the animations the earlier passes of this run named and did not mark
+  Delete (Keep, Reduce and the ones `review` flagged), and asks which animation to diagnose only when
+  none remain. Any other pass whose scope holds nothing to judge says so. Report each pass as its own
+  subsection of the motion concern's section, in run order, under the concern's one verdict. A later
+  pass does not report again on an animation an earlier pass marked Delete. With `--fix`, offer each
+  pass's numbered diffs, and apply the named ones, before the next pass runs, so that a later pass
+  judges the edited code.
+- **`opportunities`**: where animation would help, and where it must not go. It builds nothing, with
+  `--fix` too: an accepted suggestion goes to `/user-interface:write-animation`.
+  - Rank the suggestions by payoff. Give each its element, purpose, frequency tier, role, curve,
+    properties, origin (where it scales or moves from a point) and reduced-motion form.
+  - For a whole-app scope list at most `animation.opportunities_max`, and fewer for a single view.
+    Name what was left out in one line. Zero suggestions is a valid result.
+  - Judge the suggestions together with the motion already there (catalog.md "Name the purpose").
+  - Look at these places, and report each as suggested or cleared: a control that does not respond
+    to a press (behaviors.md `press`); a destructive action with neither confirmation nor undo
+    (`hold-to-confirm`, always with a keyboard path that needs no held key); content that replaces
+    other content with nothing to bridge it (`view-swap`); a section that snaps open (`accordion`);
+    an item added to or removed from a list (`list-insert`, `group-exit`); an overlay with no tie to
+    its trigger (`popover`); a group that enters all at once (`group-entrance`); a drag with no
+    momentum (gestures.md "Momentum projection"); a rare moment shown flat.
+  - Then list the places that must stay still, with the reason.
 - **`performance`**: why an animation drops frames. Name the cause from
   [performance.md](../../../reference/animation/performance.md)'s diagnosis order before any
-  proposed change.
+  proposed change. A jump when the animation is reversed or toggled fast is an interruption defect,
+  judged under catalog.md "Interruption and exit", not a frame drop. For any other symptom, start
+  from symptoms.md.
+- **`interruptions`**: whether each animation survives being broken into. It drives the running app,
+  so [frame-capture.md](frame-capture.md) "Capturing it here" sets its terms: name the exact command
+  and run it only after the user's yes, on an app that command launched, with seeded or test data;
+  with no one present to answer, do not run it. That yes is why `animation.cleanup_order` does not
+  accept it: run it on its own.
+  1. From code, list every surface in scope that opens, closes, moves or switches.
+  2. Interrupt each one partway: close it while it opens, open it while it closes, pick a third tab
+     before the second settles, press Escape mid-animation and check that focus returns to the
+     control that opened it.
+  3. Send browser-level input from the driver, never an event dispatched from page script. Escape is
+     a real key press. A mid-animation click goes to the element's coordinates through the driver's
+     mouse, so hit testing applies and the driver does not wait for the element to stop moving.
+     **Pointer**: Playwright, "Actionability", <https://playwright.dev/docs/actionability#stable>.
+  4. Run each one at full speed and at `animation.inspect_playback_rate`, with reduced motion off and
+     on.
+  5. Report, per surface, what was tried and whether it held, and name the surfaces not reached.
+     Judge what broke against catalog.md "Interruption and exit". Under `--fix`, run the same
+     interruption again after the change.
 - **`removal`**: which existing animations should go. The burden of proof reverses: "it's already
   there" and "it looks nice" are not defenses. Walk every animation through catalog.md "Should it
-  animate" and "Name the purpose", and record the rule that decided it. Each verdict is one of:
+  animate" and "Name the purpose", and record the rule that decided it. Then judge the kept ones
+  together, a page or flow at a time. Look first at in-app route
+  changes, rows that move on hover, charts that redraw, numbers that count up, and table rows that
+  animate in on load (catalog.md "Page load"). A route change passes the frequency gate before any
+  page role applies. Each verdict is one of:
   - **Delete**: it fails the gate.
   - **Reduce**: it has a purpose but is too much for its frequency or role. Reduce means a smaller
     version of the same motion, at the role and curve the resolved config gives: a hover lift
-    becomes a color or opacity change, a frequent slide or scale entrance becomes a fade, a loop on
-    a persistent element runs once. When that stops carrying the purpose, delete it instead.
+    becomes a color or opacity change, a frequent slide or scale entrance, or a route change, becomes
+    a quick fade, a loop on a persistent element runs once, and an over-long stagger drops to
+    `animation.stagger_ms.interval` or becomes one group fade. When that stops carrying the purpose,
+    delete it instead.
   - **Keep**: it passes, or a comment or design doc explains why it exists. A rare, first-time
     moment is kept. Motion that prevents a jarring change is kept: deleting it trades a slow
     interface for a disorienting one.

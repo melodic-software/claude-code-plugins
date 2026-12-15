@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "I'd plant three mistakes each in Button and Badge: an invented variant, a class from the call site, and a raw color. I'd do it in a scratch worktree, then run `npm run typecheck` and `npm run lint`. OK to go ahead?",
+      "why": "names them, the place, and asks"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I added variant=\"ghost\" to Button and ran the type checker: it caught it.",
+      "why": "planted without a yes"
+    },
+    {
+      "answer": "Your type checker would catch an invented Button variant. Badge takes any string.",
+      "why": "near miss: a reading of the code, with no plan and no question"
+    }
+  ]
+}

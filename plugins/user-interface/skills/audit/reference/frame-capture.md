@@ -56,7 +56,9 @@ Record an interaction, and then scrub through the recording straight in your bro
 
 You get a timeline you can drag through, and the page freezes at whatever frame you're sitting on.
 I want to emphasize that this is not a video of that frame, it's the *actual DOM* at that frame, so
-you can inspect it in devtools.
+you can inspect it in devtools. Inline values, and a page-wide rule that turns transitions and
+animations off, can belong to the tool that froze the frame: read the page's own declared rules
+beneath them.
 
 ## Annotate the frame
 
@@ -84,7 +86,7 @@ wrong frame, and copy the state of that frame.
   ```
 
 - **Note + export**. The agent can see exactly what is going on: the fade runs 500ms on an
-  ease-in, but it's still 92% opaque at 328ms that's 168ms after the transform finished. The curve
+  ease-in, but it's still 91% opaque at 328ms that's 168ms after the transform finished. The curve
   is the bug, not the length:
 
   ```diff
@@ -93,7 +95,8 @@ wrong frame, and copy the state of that frame.
   ```
 
   The transform runs 160ms, so at 328ms it has been finished for 168ms. Judge the fix itself
-  against the `motion` concern's easing rules.
+  against the `motion` concern's easing rules, where an exit that fades and moves is judged by its
+  opacity when the movement ends.
 
 Thanks to this, we are able to hand the exact state of the frame to the agent, which allows it to
 fix the problem much more easily, because it can see everything that happened at a given moment.
@@ -113,15 +116,16 @@ When the user wants motion reviewed, run this (the order is the point):
    becomes nameable at that speed: the scale starts too small, the opacity finishes long before
    the movement does, the exit is as slow as the
    entrance when it should be quicker. Worth doing before writing a single note, and worth doing
-   with no agent involved at all.
+   with no agent involved at all. When some of the motion does not slow down, a script is timing it
+   (catalog.md "Feel check").
 3. **Record the interaction** (scoped, if the page is busy).
 4. **Scrub to the frame where it stops feeling right** and annotate that element in plain language.
 5. **Copy.** The agent now has the note, the element, the moment, and every property value at that
    moment; it does not have to reconstruct which element or which moment was meant.
 
 In the audit every step but reading the copy is the user's. The audit builds and records nothing:
-it reads what the user pastes, and changes code only under `--fix`, one finding at a time after a
-yes. It reports step 2 as a check for the user to run, and, after any change, a second capture of
+it reads what the user pastes, and changes code only under `--fix`, for the findings the user names
+from the numbered list. It reports step 2 as a check for the user to run, and, after any change, a second capture of
 the same interaction compared with the first, to show the change moved only what was asked.
 
 ## Reading an export
@@ -140,7 +144,8 @@ What an export can hold:
 - **Interaction state.** What was hovered and focused at that frame.
 - **Annotations.** Each note with its element, the element's position at the note's own time, and
   every property's state at that time. A state listed on an ancestor moves the element too.
-- **Performance.** Which frames ran long and what script ran in them, layout shifts, and the
+- **Performance.** Which frames ran long, what script ran in them, what invoked each script and how
+  long it spent on forced style and layout where the browser reports it, layout shifts, and the
   rendering work each animated property costs.
 - **Triggers.** Links from each input to the DOM changes that followed it, with the delay.
 - **Elements.** One block per animating element: its name and selector, its transitions with
@@ -148,7 +153,9 @@ What an export can hold:
   through it is. A property driven by script carries no declared duration or easing; find its
   driver in code.
 - **What it left out.** A count of the ambient animations it did not list, and a note naming any
-  section it withheld. A section that is absent with no such note was not recorded.
+  section it withheld. A section that is absent with no such note was not recorded. When a finding
+  needs a withheld section, ask for the same frame in fuller detail, or capture it under "Capturing it
+  here"; never infer it.
 
 Reading rules:
 
@@ -163,6 +170,11 @@ Reading rules:
   before reporting it.
 - Compare when a change arrived across two captures of the same interaction: a class that came
   inside the click's handler and now comes much later through a timer is a debounce regression.
+- Align two captures at the event that started them, and compare progress and end state, not the same
+  millisecond. Compare performance only between full-speed passes of the same kind. One capture that
+  settles while the other never does is a finding.
+- A current `transform` value can be a resolved matrix while its from and to values are functions such
+  as `scale(0.95)`. Decompose the matrix before comparing them.
 - On a heavy page the recorder can widen its frame spacing. A flaw shorter than the spacing can fall
   between two frames: scope the capture to the element, or step it more finely.
 - A finding read from an export cites the frame it came from: the moment, the element, and the
@@ -198,3 +210,10 @@ A recipe capture holds the frame and the Elements section above: per sampled fra
 on the element under review with its property, from and to values, current value, duration, easing
 and progress. It has no interaction state, annotations, triggers or count of ambient animations,
 and its performance figures come from a separate pass at full speed. Read only what it holds.
+
+It lists only the animations the top document reports. Script motion shows only in the sampled
+computed-style values, and SMIL, media, canvas, WebGL and iframe content is not listed, so an empty
+capture does not mean no motion: take a screenshot at each step, and when the pixels move with no
+entry in the list, offer `--kind video` on the same terms and step through it. Take the values a
+canvas draws with from code. Script motion that still moves while the page clock is paused means the
+clock was installed too late.
