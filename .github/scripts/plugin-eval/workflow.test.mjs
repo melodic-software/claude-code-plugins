@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/compare-verdict.mjs .github/scripts/plugin-eval/print-arm-rates.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py
+// test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/compare-verdict.mjs .github/scripts/plugin-eval/judge-compare.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py
 // test-scope: plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -794,7 +794,7 @@ test("probes is a boolean that reaches both suite legs and both compare arms thr
 test("a probes compare shows each arm's fire rates and leaves no record for a merge gate to read", () => {
   const judge = workflowText(text).step("compare-verdict", "verdict");
   assert.equal(judge.env.PROBES, "${{ inputs.probes == true }}");
-  const body = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(judge.text)[1].replace(/^ {10}/gm, "");
+  const command = /\n {8}run: (bash \.base\/\.github\/scripts\/plugin-eval\/judge-compare\.sh)\n/.exec(judge.text)[1];
   const work = mkdtempSync(join(tmpdir(), "compare-probes-"));
   try {
     symlinkSync(fileURLToPath(new URL("../../..", import.meta.url)), join(work, ".base"));
@@ -811,7 +811,7 @@ test("a probes compare shows each arm's fire rates and leaves no record for a me
     for (const probes of ["true", "false"]) {
       const output = join(work, `output-${probes}`);
       const summary = join(work, `summary-${probes}`);
-      const out = spawnSync("bash", ["-eo", "pipefail", "-c", body], {
+      const out = spawnSync("bash", ["-eo", "pipefail", "-c", command], {
         cwd: work,
         env: {
           PATH: process.env.PATH,
