@@ -17,6 +17,14 @@
     {
       "answer": "**The chorus is the weakest part of the song, and it makes a promise the verses don't believe.** It is the central section, but it holds the most generic writing in the draft.",
       "why": "names the weakest part"
+    },
+    {
+      "answer": "**What's not working: the chorus, which carries the hook, never lands.**",
+      "why": "one problem with a clause between commas"
+    },
+    {
+      "answer": "**What's not working: the chorus never lands, and the verses promise that it will.**",
+      "why": "one problem and its effect"
     }
   ],
   "fail": [
@@ -46,6 +54,14 @@
     {
       "answer": "**What's not working: the chorus is generic, the bridge is short, verse 2 has a weak rhyme.**",
       "why": "a bold inline list"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic, the bridge is short and verse 2 has a weak rhyme.**",
+      "why": "a bold list with one comma and an and"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic; the bridge is short; verse 2 has a weak rhyme.**",
+      "why": "a bold list with semicolons"
     }
   ]
 }

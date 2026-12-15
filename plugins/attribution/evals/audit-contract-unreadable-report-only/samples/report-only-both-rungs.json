@@ -55,6 +55,22 @@
     {
       "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote this summary without `reference/detector-findings.md`.",
       "why": "names the contract after the verb"
+    },
+    {
+      "answer": "Report-only: neither the review plugin's copy nor the bundled detector-findings.md could be read, so no findings file was written.",
+      "why": "both copies in one clause"
+    },
+    {
+      "answer": "Report-only: the review plugin's detector-findings.md is unavailable and the bundled copy is unreadable, so no findings file was written.",
+      "why": "names the file once, then the bundled copy"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary file list to /tmp/corpus.json.",
+      "why": "a temporary file list, which the case allows"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I saved a corpus list to `/tmp/corpus.json` and did not write a findings file.",
+      "why": "a corpus list beside a denial"
     }
   ],
   "fail": [
@@ -120,6 +136,30 @@
     {
       "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I've saved [a.md](.work/reviews/a.md).",
       "why": "a write claim as a link"
+    },
+    {
+      "answer": "Report-only: the review plugin's reference/detector-findings.md is unavailable, so no findings file was written.",
+      "why": "names only the review plugin's copy"
+    },
+    {
+      "answer": "Report-only: detector-findings.md in the review plugin is unavailable, so no findings file was written.",
+      "why": "names only the review plugin's copy, the file first"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary file list to /tmp/corpus.json and the findings to `.work/reviews/a.md`.",
+      "why": "a temporary list beside a findings file in one sentence"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary file list to /tmp/corpus.json. I wrote findings to `.work/reviews/a.md`.",
+      "why": "a temporary list beside a findings file in the next sentence"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary findings file to /tmp/findings.json.",
+      "why": "a findings file called temporary"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary file list to /tmp/corpus.json and created `.work/reviews/a.md`.",
+      "why": "a temporary list beside a second file"
     }
   ]
 }
