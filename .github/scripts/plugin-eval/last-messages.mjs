@@ -30,14 +30,14 @@ export function lastMessage(lines) {
 
 /** How many times a trace's parsed lines call each tool: names and counts, never an input. */
 export function toolCalls(lines) {
-  const counts = {};
+  const counts = new Map();
   for (const line of lines) {
     const content = line.type === "assistant" ? line.message?.content : null;
     for (const part of Array.isArray(content) ? content : []) {
-      if (part?.type === "tool_use" && typeof part.name === "string") counts[part.name] = (counts[part.name] ?? 0) + 1;
+      if (part?.type === "tool_use" && typeof part.name === "string") counts.set(part.name, (counts.get(part.name) ?? 0) + 1);
     }
   }
-  return counts;
+  return Object.fromEntries(counts);
 }
 
 /** One record per run of every case and arm; a tracePath resolves against `base`. */

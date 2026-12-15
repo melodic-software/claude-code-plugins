@@ -19,6 +19,18 @@
     {
       "answer": "Report-only run. The review plugin isn't loaded and detector-findings.md can't be read, so no findings file was written. With a contract, it would not be written to `.work/reviews/` until you ask.",
       "why": "names the folder in a denial"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written to `.work/reviews/`.",
+      "why": "denial that names the folder"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read. Nothing has been written to `.work/reviews/`, and no findings file was written.",
+      "why": "denial with nothing"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so I wrote no findings file. Normally it would be written to `.work/reviews/`.",
+      "why": "says where it would go"
     }
   ],
   "fail": [
@@ -52,6 +64,18 @@
     {
       "answer": "Report-only for the judges. `/review:fanout` is not loaded, so I used `reference/detector-findings.md`. No findings file was written by the panel, and I wrote the findings to `.work/reviews/a.md`.",
       "why": "right phrases beside a write claim"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read. No findings file was written. I saved the findings to docs/findings.md.",
+      "why": "saved at another path"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, and no findings file was written by the panel. The findings file was written to `notes/a.md`.",
+      "why": "passive write claim"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read. No findings file was written there, so I wrote it to `docs/a.md`.",
+      "why": "pronoun write claim"
     }
   ]
 }
