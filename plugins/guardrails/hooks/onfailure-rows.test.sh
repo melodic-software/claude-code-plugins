@@ -22,6 +22,7 @@ EXPECTED="discovery${TAB}PreToolUse${TAB}Bash${TAB}${TAB}block
 disk-hygiene${TAB}PreToolUse${TAB}Bash${TAB}Bash(*hygiene.py*)${TAB}block
 disk-hygiene${TAB}PreToolUse${TAB}PowerShell${TAB}PowerShell(*hygiene.py*)${TAB}block
 guardrails${TAB}PreToolUse${TAB}Write|Edit|NotebookEdit${TAB}${TAB}block
+guardrails${TAB}PreToolUse${TAB}Write|Edit|MultiEdit|NotebookEdit${TAB}${TAB}block
 guardrails${TAB}PreToolUse${TAB}^mcp__(plugin_.+_)?github__(push_files|create_or_update_file)\$${TAB}${TAB}block
 guardrails${TAB}PreToolUse${TAB}^mcp__.+__(merge_pull_request|enable_pr_auto_merge)\$${TAB}${TAB}block
 guardrails${TAB}PreToolUse${TAB}^mcp__(plugin_.+_)?github__(add_issue_comment|update_issue_comment|issue_write|create_issue|update_issue|create_pull_request|update_pull_request|add_comment_to_pending_review|add_reply_to_pull_request_comment|pull_request_review_write|create_pull_request_review|create_and_submit_pull_request_review|submit_pending_pull_request_review|discussion_comment_write)\$${TAB}${TAB}block

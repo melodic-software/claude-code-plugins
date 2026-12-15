@@ -218,26 +218,41 @@ make themselves. It matches:
   directory, `settings.local.json` at the main checkout's root, plus `managed-settings.json` and
   `managed-settings.d/` drop-ins in the managed system directory;
 - deployed hooks and plugin code: `hooks/` in the user settings directory, `~/.config/agent-hooks/`
-  (`XDG_CONFIG_HOME` when set), the installed plugin cache `plugins/cache/`, and any `hooks` folder
-  under `plugins/data/`;
+  (`XDG_CONFIG_HOME` when set), the installed plugin cache `plugins/cache/`, the marketplace clones
+  `plugins/marketplaces/`, `plugins/installed_plugins.json`, `plugins/known_marketplaces.json`, and
+  any `hooks` folder under `plugins/data/`;
 - git hooks and git config: `.git/hooks/`, the `hooks/` and `config` of any git directory (a bare
   repository, a separate git dir, a linked worktree's common dir), `.githooks/`, `.husky/`, the
   repository's or the global `core.hooksPath`, `.git/config`, any `config.worktree`,
   `~/.gitconfig` and `~/.config/git/config`.
 
-A fixture or example named `.claude/settings.json` elsewhere is not matched, nor is a project's own
-`hooks/` source folder such as `plugins/<name>/hooks/` or `src/hooks/`.
+The path is normalized (`..`, `//`, a leading `~/`) and resolved through symlinks before it is
+matched. A fixture or example named `.claude/settings.json` elsewhere is not matched, nor is a
+project's own `hooks/` source folder such as `plugins/<name>/hooks/` or `src/hooks/`.
 
 The `block-claude-config-write` guard on the `Bash|PowerShell` row denies a shell write into the
-same Claude Code files: the settings files, `hooks/`, `~/.config/agent-hooks/`, the plugin cache and
-plugin data `hooks` folders. It reads redirects, `tee`, `cp`, `mv`, `install`, `ln`, `rsync`,
-`dd of=`, `sed -i`, `chmod`, `rm`, `curl -o`, `find -delete`, and PowerShell `Set-Content`,
-`Add-Content`, `Out-File`, `Copy-Item`, `Move-Item`, `New-Item` and `Remove-Item`. It expands `~`,
-`$HOME`, `$env:USERPROFILE` and variables the command assigns, and follows `cd` and
-`Set-Location`. Deleting or moving a folder that holds one of these files is denied too. An
-interpreter (`python`, `node`, `perl` and others) whose inline code names one of these paths is
-denied whether it reads or writes. Reads (`cat`, `jq`, `grep`, `Get-Content`, copying a file out)
-pass. Git hooks and git config files on the shell route belong to `block-no-verify`.
+same Claude Code files: the settings files, `hooks/`, `~/.config/agent-hooks/`, the plugin cache,
+the marketplace clones, `installed_plugins.json`, `known_marketplaces.json` and plugin data `hooks`
+folders.
+
+- **Writers it reads:** redirects, `tee`, `cp`, `mv`, `install`, `ln` (its source too), `rsync`,
+  `dd of=`, `sed -i`, `sort -o`, `chmod`, `rm`, `curl -o`, `tar -x -C`, `find -delete` and
+  `find -exec`, `git checkout` and the other git commands that change files, `claude plugin
+  disable|uninstall` and `claude config set`. PowerShell: `Set-Content`, `Add-Content`, `Out-File`,
+  `Copy-Item`, `Move-Item`, `New-Item` (including links) and `Remove-Item`.
+- **Any other command** whose operand names a protected path is denied unless it is a known reader
+  (`cat`, `jq`, `grep`, `head`, `diff`, `ls`, `Get-Content` and similar).
+- **Paths:** it expands `~`, `$HOME`, `$env:USERPROFILE`, braces, `for` loop values and variables
+  the command assigns. It follows `cd`, `cd -`, `pushd`/`popd` and `Set-Location`, and resolves
+  symlinks already on disk. A glob is matched as a pattern.
+- **Fails closed:** a target it cannot resolve (an unknown variable, `$(...)`, `Join-Path`, an
+  unknown directory after `CDPATH`) is denied when the command names a protected location. So is an
+  interpreter (`python`, `node`, `perl` and others) whose inline code names one, whether it reads or
+  writes.
+- **Passes:** reads (`cat`, `jq`, `grep`, `Get-Content`, copying a file out, a `tar` backup),
+  running a deployed hook, `chezmoi apply`, and prose that only mentions a path.
+
+Git hooks and git config files on the shell route belong to `block-no-verify`.
 
 Kill switch for both: the `settings_write_ask_enabled` plugin option.
 

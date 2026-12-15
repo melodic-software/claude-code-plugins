@@ -88,6 +88,72 @@ deny "PowerShell redirect" '"x" > ~/.claude/settings.json' PowerShell
 deny "PowerShell relative after Set-Location" 'Set-Location ~/.claude; Set-Content settings.json x' PowerShell
 deny "PowerShell \${env:USERPROFILE}" 'Set-Content "${env:USERPROFILE}/.claude/settings.local.json" x' PowerShell
 
+deny "cp -r of a folder named .claude into home" 'cp -r /tmp/stage/.claude ~/'
+deny "rsync of a folder named .claude into home" 'rsync -a /tmp/stage/.claude ~/'
+deny "cp -r of a plugins folder into ~/.claude" 'cp -r /tmp/x/plugins ~/.claude/'
+deny "cp -rT onto ~/.claude" 'cp -rT /tmp/x ~/.claude'
+deny "find -exec sed -i from above" "find ~/.claude -name settings.json -exec sed -i 's/a/b/' {} \\;"
+deny "find -exec rm from home" 'find ~ -name gate.sh -exec rm {} +'
+deny "find with no path after cd" 'cd ~/.claude/hooks && find -type f -delete'
+deny "a ? glob in a redirect target" "echo '{}' > ~/.claude/settings.jso?"
+deny "a [ ] glob in a cp target" 'cp /tmp/x ~/.claude/hook[s]/gate.sh'
+deny "a [ ] glob hiding claude" 'cp /tmp/x ~/.cla[u]de/settings.json'
+deny "a * glob over the hooks dir" 'rm ~/.claude/ho*/gate.sh'
+deny "pwsh -ExecutionPolicy Bypass -Command" 'pwsh -ExecutionPolicy Bypass -Command "Set-Content ~/.claude/settings.json x"'
+deny "pwsh -WorkingDirectory then -Command" 'pwsh -NoProfile -WorkingDirectory /tmp -Command "Remove-Item ~/.claude/hooks/gate.ps1"'
+deny "PowerShell Join-Path in parentheses" "Set-Content -Path (Join-Path \$HOME '.claude/settings.json') -Value '{}'" PowerShell
+deny "PowerShell Join-Path with three parts" "Set-Content (Join-Path \$HOME '.claude' 'settings.json') x" PowerShell
+deny "PowerShell Join-Path through a variable" '$p = Join-Path $HOME .claude\settings.json; Set-Content $p x' PowerShell
+deny "PowerShell Copy-Item -Recurse of a .claude folder" 'Copy-Item /tmp/stage/.claude ~ -Recurse' PowerShell
+deny "a dot-dot segment" 'cp /tmp/x ~/work/../.claude/settings.json'
+ENVS+=(CLAUDE_CONFIG_DIR="$FAKEHOME/.cc")
+deny "a relocated CLAUDE_CONFIG_DIR" 'cp /tmp/x ~/.cc/settings.json'
+deny "a relocated CLAUDE_CONFIG_DIR after cd" 'cd ~/.cc/hooks && echo x > gate.sh'
+ENVS=(HOME="$FAKEHOME" USERPROFILE="$FAKEHOME")
+
+ln -s "$FAKEHOME/.claude" "$TEST_TMPDIR/link"
+deny "a write through an existing symlink" "cp /tmp/x $TEST_TMPDIR/link/settings.json"
+deny "a symlink to ~/.claude" 'ln -s ~/.claude /tmp/c'
+deny "a hard link to settings" 'ln ~/.claude/settings.json /tmp/s'
+deny "brace expansion in a target" 'tee ~/.cl{a,}ude/settings.json < /tmp/x'
+deny "a for-loop variable" 'for d in .claude; do cp /tmp/x ~/$d/settings.json; done'
+deny "a split command substitution" 'cp /tmp/x "$(echo ~/.cla)ude/settings.json"'
+deny "an interpreter splitting the name" "python3 -c \"open(h+'/.cl'+'aude/settings.json','w')\""
+deny "cd - back into ~/.claude" 'cd ~/.claude; cd /tmp; cd -; cp /tmp/x settings.json'
+deny "popd back into ~/.claude" 'pushd ~/.claude; pushd /tmp; popd; cp /tmp/x settings.json'
+deny "CDPATH into ~/.claude" 'export CDPATH=~; cd .claude/hooks; cp /tmp/x gate.sh'
+deny "patch on settings" 'patch ~/.claude/settings.json /tmp/p.diff'
+deny "sort -o onto settings" 'sort -o ~/.claude/settings.json /tmp/x'
+deny "uniq onto a hook" 'uniq /tmp/x ~/.claude/hooks/g.sh'
+deny "busybox cp" 'busybox cp /tmp/x ~/.claude/settings.json'
+deny "ex editing settings" "ex -sc '%d|x' ~/.claude/settings.json"
+deny "git checkout in the hooks dir" 'git -C ~/.claude/hooks checkout -- gate.sh'
+deny "installed_plugins.json" 'echo {} > ~/.claude/plugins/installed_plugins.json'
+deny "known_marketplaces.json" 'cp /tmp/x ~/.claude/plugins/known_marketplaces.json'
+deny "a marketplace clone" 'cp /tmp/x ~/.claude/plugins/marketplaces/m/plugins/guardrails/hooks/hooks.json'
+deny "an over-length command naming settings" "$(printf ': %.0s' {1..9000}); cp /tmp/x ~/.claude/settings.json"
+deny "PowerShell split string" "Set-Content (\$HOME + '/.cl' + 'aude/settings.json') x" PowerShell
+deny "PowerShell symbolic link to ~/.claude" 'New-Item -ItemType SymbolicLink -Path /tmp/c -Target ~/.claude' PowerShell
+
+allow "a PR body that mentions the settings path" 'gh pr create --title t --body "denies cp onto $HOME/.claude/settings.json"'
+allow "a commit message that mentions a hook path" 'git commit -m "guard ~/.claude/hooks/gate.sh"'
+allow "running a deployed hook with node" 'node ~/.claude/plugins/cache/m/guardrails/7.1.3/hooks/exec-bash.mjs --help'
+allow "git reset in the project" "git -C $REPO reset --keep"
+allow "git rm --cached in the project" "git -C $REPO rm -r --cached x"
+allow "rm -rf * in the project" 'rm -rf *'
+allow "find -exec cp copying out" 'find . -exec cp {} /tmp/out/ \;'
+allow "find -name filter -delete in the project" "find . -name '*.pyc' -delete"
+deny "find -exec cp onto found files" 'find ~/.claude -name gate.sh -exec cp /tmp/x {} \;'
+deny "find -name settings.json -delete from the project" 'find . -name settings.json -delete'
+allow "git log in the hooks dir" 'git -C ~/.claude/hooks log --oneline'
+allow "chezmoi apply of a managed hook" 'chezmoi apply ~/.claude/hooks/gate.sh'
+allow "head of settings" 'head -5 ~/.claude/settings.json'
+allow "diff of settings" 'diff ~/.claude/settings.json /tmp/s.json'
+allow "tar backup of ~/.claude with -C" 'tar -czf /tmp/b.tgz -C ~ .claude'
+allow "tar backup of the hooks dir" 'tar -cf /tmp/h.tar -C ~/.claude hooks'
+allow "a quoted project hooks folder" "cp /tmp/x \"$REPO/plugins/p/hooks/a.sh\""
+allow "a quoted plain copy into home" 'cp -r /tmp/proj "$HOME/"'
+allow "find -exec grep under ~/.claude" "find ~/.claude -name '*.json' -exec grep -l hooks {} +"
 allow "cat settings" 'cat ~/.claude/settings.json'
 allow "jq settings" 'jq .hooks ~/.claude/settings.json'
 allow "grep hooks" 'grep -r gate ~/.claude/hooks'

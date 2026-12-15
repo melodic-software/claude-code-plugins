@@ -32,6 +32,7 @@
             "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/settings-write-ask.mjs"],
             "timeout": 30,
+            "onFailure": "block",
             "statusMessage": "Checking whether this write targets a Claude Code settings file, a hook, the plugin cache, or git config..."
           }
         ]

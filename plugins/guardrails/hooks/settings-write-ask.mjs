@@ -1,9 +1,36 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { posix } from 'node:path';
 
 const slash = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
+const tidy = (p, home) => {
+  let s = slash(p);
+  if (home && (s === '~' || s.startsWith('~/'))) s = `${home}${s.slice(1)}`;
+  return s ? slash(posix.normalize(s)) : '';
+};
+
+function realOf(p) {
+  let head = p;
+  let tail = '';
+  while (head !== '') {
+    try {
+      lstatSync(head);
+      break;
+    } catch {
+      const cut = head.lastIndexOf('/');
+      tail = `${head.slice(cut)}${tail}`;
+      head = head.slice(0, Math.max(cut, 0));
+    }
+  }
+  if (head === '') return p;
+  try {
+    return slash(`${slash(realpathSync(head))}${tail}`);
+  } catch {
+    return p;
+  }
+}
 const MANAGED_DIRS = [
   '/Library/Application Support/ClaudeCode',
   '/etc/claude-code',
@@ -47,6 +74,9 @@ function agentHookFile(target, home, userDir) {
   if (configHomes.some((c) => c && under(target, `${c}/agent-hooks`))) return true;
   return [userDir, home && `${home}/.claude`].some((u) => u && (under(target, `${u}/hooks`)
     || under(target, `${u}/plugins/cache`)
+    || under(target, `${u}/plugins/marketplaces`)
+    || lower(target) === lower(`${u}/plugins/installed_plugins.json`)
+    || lower(target) === lower(`${u}/plugins/known_marketplaces.json`)
     || (under(target, `${u}/plugins/data`) && /\/hooks(\/|$)/i.test(target.slice(u.length + 13)))));
 }
 
@@ -125,14 +155,15 @@ process.stdin.on('end', () => {
     }
     const tool = payload.tool_name || '';
     if (!['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) process.exit(0);
-    const target = slash(payload.tool_input?.file_path || payload.tool_input?.notebook_path);
+    const home = slash(process.env.HOME || process.env.USERPROFILE);
+    const target = tidy(payload.tool_input?.file_path || payload.tool_input?.notebook_path, home);
     if (!target) process.exit(0);
 
-    const home = slash(process.env.HOME || process.env.USERPROFILE);
     const userDir = slash(process.env.CLAUDE_CONFIG_DIR) || (home && `${home}/.claude`);
     const cwd = slash(payload.cwd);
-    const live = settingsFile(target, cwd, userDir) || agentHookFile(target, home, userDir)
-      || gitFile(target, home);
+    const hit = (t) => settingsFile(t, cwd, userDir) || agentHookFile(t, home, userDir) || gitFile(t, home);
+    const real = realOf(target);
+    const live = hit(target) || (real !== target && hit(real));
     if (!live) process.exit(0);
 
     const reason = 'guardrails: this edit changes a Claude Code settings file, a hook, the installed plugin '

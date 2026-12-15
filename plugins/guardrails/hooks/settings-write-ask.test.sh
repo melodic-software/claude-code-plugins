@@ -196,6 +196,29 @@ assert_denies "$(run Edit "$FAKEHOME/.gitconfig")" \
 assert_denies "$(run Edit "$FAKEHOME/.config/git/config")" \
   "the home .config/git/config denies"
 
+assert_denies "$(run Write "$FAKEHOME/.claude/x/../settings.json")" \
+  "a dot-dot segment in a settings path denies"
+assert_denies "$(run Write "$FAKEHOME//.claude/hooks/gate.sh")" \
+  "a doubled slash in a hooks path denies"
+assert_denies "$(run Write "$FAKEHOME/.claude/./hooks/gate.sh")" \
+  "a dot segment in a hooks path denies"
+assert_denies "$(run Edit "$REPO/.git/x/../config")" \
+  "a dot-dot segment in a git config path denies"
+# shellcheck disable=SC2088  # the literal ~/ is the payload under test
+assert_denies "$(run Write "~/.claude/settings.json")" \
+  "a home-relative ~/ path denies"
+ln -s "$FAKEHOME/.claude" "$WORK/link"
+assert_denies "$(run Write "$WORK/link/hooks/gate.sh")" \
+  "a write through a symlink into ~/.claude/hooks denies"
+assert_denies "$(run Write "$WORK/link/settings.json")" \
+  "a write through a symlink onto settings denies"
+assert_denies "$(run Write "$FAKEHOME/.claude/plugins/installed_plugins.json")" \
+  "installed_plugins.json denies"
+assert_denies "$(run Write "$FAKEHOME/.claude/plugins/known_marketplaces.json")" \
+  "known_marketplaces.json denies"
+assert_denies "$(run Write "$FAKEHOME/.claude/plugins/marketplaces/m/plugins/g/hooks/hooks.json")" \
+  "a marketplace clone file denies"
+
 assert_silent "$(run Write "$REPO/plugins/guardrails/hooks/new-guard.sh")" \
   "a project's own plugins/*/hooks folder passes silently"
 assert_silent "$(run Write "$REPO/src/hooks/useThing.ts")" \
