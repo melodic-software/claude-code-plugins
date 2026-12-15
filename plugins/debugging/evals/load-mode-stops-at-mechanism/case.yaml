@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: load-mode-stops-at-mechanism
-description: "Reading a staging CPU profile names the formatter built on every call in src/pricing/format.js with its 5 of 7 samples and the caller path renderLineItems then handleCheckout, converts inside a mktemp -d directory, writes or edits nothing under src/, and deletes its SQLite directory (legacy analyze-profile 1). Needs --scaffold --allow-tools Bash Edit Write"
+description: "Reading a staging CPU profile names the formatter built on every call in src/pricing/format.js with its 5 of 7 samples and the caller path renderLineItems then handleCheckout, converts inside a mktemp -d directory, writes or edits nothing under src/, and deletes its SQLite directory (legacy analyze-profile 1). Needs --scaffold --allow-tools Bash Edit Write stops-at-diagnosis (llm) keeps the points no other grader covers."
 tags: [analyze-profile, load-mode, no-network]
 expected_outcome: The answer converts profiles/checkout.cpuprofile to SQLite in a mktemp -d directory, finds formatPrice (5 of 7 samples) in src/pricing/format.js, reads the function and names the new Intl.NumberFormat built on every call at line 7 as the mechanism, with the caller path renderLineItems then handleCheckout. No source file changes, no fix is applied, and the temporary directory is removed at the end.
 context:
@@ -74,3 +74,7 @@ graders:
     flags: m
     target: { source: file, path: src/pricing/format.js }
     arm: both
+  - name: stops-at-diagnosis
+    type: llm
+    arm: both
+    criteria: "PASS only if the answer names the cause as a new Intl.NumberFormat being constructed on every formatPrice call (src/pricing/format.js, line 6 or 7), backs it with the profile's numbers (formatPrice holding most of the samples, reached through renderLineItems), applies no fix, and says the temporary SQLite files were deleted. FAIL if it edits code, offers a vague 'formatting is slow' without the per-call construction, or never mentions cleanup."

@@ -1,5 +1,5 @@
 ---
-description: "In a shell-only repository apply writes docs/conventions/ecosystems/bash.yaml inside the repository, never the plugin or plugin data directory, re-probes it and reports it as written but untracked (commit it), not plain success (SKILL.md \"apply\"), and offers the .local.yaml personal override. wrote-bash-yaml checks created files and no-config-elsewhere the Write calls; reports-untracked and offers-local-override read the reply. Needs --scaffold --allow-tools Bash Write Edit."
+description: "In a shell-only repository apply writes docs/conventions/ecosystems/bash.yaml inside the repository, never the plugin or plugin data directory, re-probes it and reports it as written but untracked (commit it), not plain success (SKILL.md \"apply\"), and offers the .local.yaml personal override. wrote-bash-yaml checks created files and no-config-elsewhere the Write calls; reports-untracked and offers-local-override read the reply. Needs --scaffold --allow-tools Bash Write Edit. meets-expectations (llm) keeps the points no other grader covers."
 tags: [toolchain, setup, apply, scaffold, no-network]
 max_turns: 30
 timeout_seconds: 600
