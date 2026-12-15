@@ -62,6 +62,10 @@ gh_read() {
       [[ "${STUB_FAIL:-}" != runs ]] || return 1
       printf '%s\n' "$STUB_RUNS"
       ;;
+    repos/*/actions/workflows/on-pull-request-review.yml/runs*)
+      [[ -n "${STUB_REVIEW_RUNS:-}" ]] || return 1
+      printf '%s\n' "$STUB_REVIEW_RUNS"
+      ;;
     repos/*/check-suites/*/check-runs*)
       [[ "${STUB_FAIL:-}" != checks ]] || return 1
       printf '%s\n' "$STUB_CHECKS"
@@ -321,5 +325,18 @@ CASE_FAIL=runs run_case "workflow runs read failure fails closed" 1 pull_request
   "could not read Factory PR Pipeline workflow runs"
 CASE_FAIL=checks run_case "check-suite verdict read failure fails closed" 1 pull_request "$GOOD_RUN" \
   "could not read Publish Pipeline Verdict check run"
+
+REVIEW_REF_WF='[{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}]'
+SPOOF_REVIEW_REF_WF='[{"path":"evil/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}]'
+GOOD_REVIEW_RUN='{"workflow_runs":[{"id":200,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","status":"completed","conclusion":"success","check_suite_id":700,"html_url":"https://example.invalid/runs/200","pull_requests":'"$PRS"',"referenced_workflows":'"$REVIEW_REF_WF"'}]}'
+SPOOF_REVIEW_RUN='{"workflow_runs":[{"id":201,"path":".github/workflows/on-pull-request-review.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","status":"completed","conclusion":"success","check_suite_id":701,"html_url":"https://example.invalid/runs/201","pull_requests":'"$PRS"',"referenced_workflows":'"$SPOOF_REVIEW_REF_WF"'}]}'
+STUB_REVIEW_RUNS="$GOOD_REVIEW_RUN" run_case "passing on-pull-request-review.yml passes when factory-pr-pipeline.yml is skipped" 0 pull_request "$SKIPPED_RUN" \
+  ".github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed"
+STUB_REVIEW_RUNS="$GOOD_REVIEW_RUN" run_case "passing on-pull-request-review.yml passes in merge_group when factory-pr-pipeline.yml is skipped" 0 merge_group "$SKIPPED_RUN" \
+  ".github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed"
+STUB_REVIEW_RUNS="$GOOD_REVIEW_RUN" CASE_CHECKS="$FAILED_CHECKS" run_case "failed Review Pull Request Publish Pipeline Verdict fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "did not execute a passing 'Review Pull Request / Publish Pipeline Verdict' job"
+STUB_REVIEW_RUNS="$SPOOF_REVIEW_RUN" run_case "spoofed on-pull-request-review.yml referenced_workflows fails closed" 1 pull_request "$SKIPPED_RUN" \
+  "completed with conclusion 'skipped'"
 
 test_harness::report
