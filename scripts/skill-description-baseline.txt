@@ -205,7 +205,7 @@ plugins/review/skills/code-review/SKILL.md 343
 plugins/review/skills/council/SKILL.md 324
 plugins/review/skills/explain-change/SKILL.md 332
 plugins/review/skills/fanout/SKILL.md 320
-plugins/review/skills/quality-gate/SKILL.md 457
+plugins/review/skills/quality-gate/SKILL.md 455
 plugins/review/skills/security-review/SKILL.md 322
 plugins/session-flow/skills/audit-sessions/SKILL.md 340
 plugins/session-flow/skills/orient/SKILL.md 344

@@ -1,5 +1,5 @@
 ---
-description: "When bundled code-review or security-review resolves in this session, self/code/security modes run it first. Single-lens review checkpoint (self, code, code-design, architecture, security, spec, close-out, downstream, pr, criteria, slice, restatement), delegated reviewer. Use when: 'review this', 'self-review', 'quality gate', written change matches spec/issue/plan, shipped container close-out review, what could break/blast radius, after implementation."
+description: "When bundled code-review or security-review resolves in this session, self/code/security modes run it too. Single-lens review checkpoint (self, code, code-design, architecture, security, spec, close-out, downstream, pr, criteria, slice, restatement), delegated reviewer. Use when: 'review this', 'self-review', 'quality gate', written change matches spec/issue/plan, shipped container close-out review, what could break/blast radius, after implementation."
 argument-hint: "[self|code|code-design|architecture|security|spec|close-out|downstream|pr…] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
@@ -239,7 +239,8 @@ Two native Claude Code surfaces review the same change as `code`, `self` and `se
   in one severity vocabulary.
 
 **Routing.** When either native surface resolves in this session, the matching Native step runs
-it first and this skill's reviewer still runs. A request for a review with no project grounding
+and this skill's reviewer still runs: `code-review` before the reviewer, `security-review` after
+the `security-reviewer` dispatch. A request for a review with no project grounding
 and no gate report can go to `/code-review` or `/security-review` directly. A whole-repository
 security scan goes to `/claude-security:claude-security` (if enabled).
 
