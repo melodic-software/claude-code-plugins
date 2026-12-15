@@ -46,7 +46,30 @@ Job = tuple[Json, Json, int]
 MIN_PYTHON = (3, 12)
 TASKS_DIR = HERE / "tasks"
 DEFAULT_TOOLS = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "Agent", "TodoWrite"]
-STRIPPED_ENV = ("CLAUDE_CODE_EFFORT_LEVEL",)
+PASSED_ENV = (
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TERM",
+    "TZ",
+    "LANG",
+    "TMPDIR",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_STATE_HOME",
+    "XDG_RUNTIME_DIR",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "SSL_CERT_FILE",
+    "NODE_EXTRA_CA_CERTS",
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+)
+PASSED_ENV_PREFIXES = ("LC_", "ANTHROPIC_")
 ANCESTOR_INSTRUCTIONS = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
 CHECK_TIMEOUT_S = 900
 USAGE_TIMEOUT_S = 120
@@ -211,7 +234,14 @@ def claude_command(
 
 
 def run_env(arm: Json, timeout_s: int) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in STRIPPED_ENV}
+    """Only what the CLI needs to start and authenticate, so the agent's commands never see
+    other tokens or this session's own variables; CLAUDE_CODE_EFFORT_LEVEL, which outranks
+    --effort, stays out with the rest."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k in PASSED_ENV or k.startswith(PASSED_ENV_PREFIXES)
+    }
     env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = str(timeout_s * 1000)
     env.update({str(k): str(v) for k, v in cast(Json, arm["env"]).items()})
     return env

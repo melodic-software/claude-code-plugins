@@ -686,10 +686,12 @@ class RunArmTest(unittest.TestCase):
         self.assertIn("network", settings["sandbox"])
 
     def test_env_drops_effort_override(self) -> None:
-        os.environ["CLAUDE_CODE_EFFORT_LEVEL"] = "max"
-        self.addCleanup(os.environ.pop, "CLAUDE_CODE_EFFORT_LEVEL", None)
+        for name in ("CLAUDE_CODE_EFFORT_LEVEL", "GH_TOKEN", "CLAUDE_CODE_SESSION_ID"):
+            os.environ[name] = "x"
+            self.addCleanup(os.environ.pop, name, None)
+            self.assertNotIn(name, run_arm.run_env({"env": {}}, 60))
         env = run_arm.run_env({"env": {"X": 1}}, 60)
-        self.assertNotIn("CLAUDE_CODE_EFFORT_LEVEL", env)
+        self.assertEqual(env["PATH"], os.environ["PATH"])
         self.assertEqual(
             (env["X"], env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"]), ("1", "60000")
         )
@@ -714,10 +716,9 @@ class RunArmTest(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
-        os.environ["LT_FAKE_SOLUTION"] = str(task["_dir"] / "solution")
-        self.addCleanup(os.environ.pop, "LT_FAKE_SOLUTION", None)
         arm = json.loads((ROOT / "arms" / "opus-5-5-medium.json").read_text())
         arm["settings"] = {}
+        arm["env"] = {"LT_FAKE_SOLUTION": str(task["_dir"] / "solution")}
         arm_path = self.out / "arm.json"
         arm_path.write_text(json.dumps(arm))
         argv = [

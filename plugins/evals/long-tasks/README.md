@@ -73,8 +73,11 @@ sandbox.
    it `lt-scaffold`. It refuses to run when a `CLAUDE.md`, `CLAUDE.local.md` or
    `.claude/CLAUDE.md` sits above that directory, since one would load and stop `AGENTS.md` from
    loading ([memory](https://code.claude.com/docs/en/memory)).
-2. Runs, with `CLAUDE_CODE_EFFORT_LEVEL` removed from the environment because it outranks
-   `--effort` ([model config](https://code.claude.com/docs/en/model-config)):
+2. Runs with an allowlisted environment (`PASSED_ENV` in `run_arm.py`: the shell basics, locale,
+   XDG and proxy variables, and the Anthropic auth variables) plus the arm's `env`, so the agent's
+   commands see no other token and none of the invoking session's variables. That also keeps out
+   `CLAUDE_CODE_EFFORT_LEVEL`, which outranks `--effort`
+   ([model config](https://code.claude.com/docs/en/model-config)):
 
    ```text
    claude -p <prompt.md> --output-format stream-json --verbose --model M --effort E
