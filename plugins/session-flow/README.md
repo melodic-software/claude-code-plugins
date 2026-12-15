@@ -646,6 +646,7 @@ or revert, and over a partially staged path. A handoff another skill, a hook or 
 starts never commits. Default `false`. It resolves like `worker_continuation`, from the same
 `docs/conventions/session-flow.yaml`, where only an unquoted `true` or `false` is valid, and
 `/session-flow:setup apply wip_commit=true` writes it.
+The commit is refused too when a file outside the work is staged.
 
 **`retro_lenses`.** Read by `/session-flow:retro` session mode before its Phase 2 analysis. `1`
 (default) runs one pass, in a fresh-context subagent that also proposes the scores unless the

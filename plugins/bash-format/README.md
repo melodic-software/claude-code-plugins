@@ -70,7 +70,7 @@ The plugin ships no rules of its own.
   the repository gitignores, silently, since a rewrite of an ignored file has no git checkout to
   undo it. Set `bash_format_lint_gitignored` to `true` to act on them too. A tracked file that
   matches an ignore pattern stays in scope, and when git cannot decide (absent, no repository, an
-  error) this check skips nothing and the scope rule below decides.
+  error) the hook acts as before: this check skips nothing, and the scope rule below decides.
 - **Scope: files inside the current project, when `CLAUDE_PROJECT_DIR` is set.** With
   `CLAUDE_PROJECT_DIR` set, the session hook acts only on shell files under it (symlink-resolved): a
   `.sh`/`.bash` file written *outside* the project, e.g. to a temp or scratchpad directory, is
@@ -83,7 +83,7 @@ The plugin ships no rules of its own.
   (`KYLESE~1`) of in-project paths, a per-volume concern: only volumes with 8.3 generation enabled
   produce such paths. If `CLAUDE_PROJECT_DIR` is **unset** (e.g. some headless `-p` sessions), the
   check falls back to git: a file inside a git working tree is processed, and a file outside one, or
-  any file when `git` is not on `PATH`, is silently skipped.
+  any file when `git` is not on `PATH` or cannot read the repository, is silently skipped.
 
 ## Git hook entries
 

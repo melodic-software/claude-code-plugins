@@ -65,6 +65,7 @@ authority never commit. The skill refuses the commit, and says why in the save-p
 merge, rebase, cherry-pick or revert, on a detached HEAD, on the default branch, and over a
 partially staged path. It never skips commit hooks and never pushes. `false` keeps the handoff
 from committing anything.
+The commit is refused too when a file outside the work is staged.
 
 `compact_focus_enabled` turns the compact-focus hook on or off. `scripts/focus.py` owns the
 per-session focus file `<plugin data>/focus/<session>.md`; the hook writes a typed `/goal`

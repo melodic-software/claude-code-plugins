@@ -12,7 +12,7 @@ from git, one command per call:
 - HEAD is detached: `git symbolic-ref -q HEAD` prints nothing.
 - HEAD is the default branch: `git symbolic-ref refs/remotes/origin/HEAD` names the same branch
   as HEAD. When that command fails (no origin HEAD), the default branch is unknown: refuse.
-- A path is partially staged: it appears in both `git diff --cached --name-only -z` and
+- A path is partially staged: it appears in both `git diff --cached --no-renames --name-only -z` and
   `git diff --name-only -z`. The unstaged hunks are a choice the user made; staging them undoes it.
 - A path outside this work holds staged changes. A commit takes the whole index, so it would
   carry that path along.
@@ -30,14 +30,20 @@ paths this step staged (`git --literal-pathspecs restore --staged --pathspec-fro
 list holding only the paths that had no staged change before), leave the work in the working tree,
 and state the hook's message in the save-point. Never push.
 
-The list file is temporary. Write it in the save-point folder (`.work/handoffs/` by default), on the
-prompt-only path too, because a temp directory can refuse the write. Run the self-ignore guard first ([save-point.md](../../../reference/save-point.md)
-"Where save-points live"), so the file never shows as untracked, and delete the list before you write
-the save-point or the resume prompt, whatever the outcome.
+Run every git command here from the repository root: git prints these paths from the root and reads
+the list from the current directory.
 
-When the list is empty, skip the `git add`, and make no commit if nothing is staged either. Before
-the commit, check that `git diff --cached --name-only -z` names only this work's files. If it names
-another, unstage what this step staged and refuse.
+The list file is temporary. Write it in the save-point folder (`.work/handoffs/` by default), on the
+prompt-only path too, because a temp directory can refuse the write. Name it
+`<TS>-wip-paths.txt`. Run the self-ignore guard first
+([save-point.md](../../../reference/save-point.md) "Where save-points live"), so the file never shows
+as untracked, and delete the list before you write the save-point or the resume prompt, whatever the
+outcome. If the delete fails, name the file there.
+
+When the list is empty, this step stages nothing: skip the `git add` and every unstage, and when
+nothing was staged before either, make no commit and record "nothing to commit". Before the commit,
+check that `git diff --cached --no-renames --name-only -z` names every listed path and only this
+work's files. Otherwise unstage what this step staged and refuse.
 
 **Record it.** Put the commit SHA and subject under "Side effects already applied", or the refusal
 and its reason there instead, and list every untracked path under "File roles in this work",

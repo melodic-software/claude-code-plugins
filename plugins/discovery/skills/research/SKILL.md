@@ -342,7 +342,8 @@ research can mean either surface.
   `discovery:researcher` workers under this discipline (source tiers, recency gate, coverage
   ledger), and grades every run off disk with a fresh verifier before surfacing it.
 
-Settle this route before the envelope, the baseline or any gate probe.
+Settle this route before the envelope, the baseline or any gate probe. Only the main conversation
+settles it; a dispatched run skips it.
 
 **Routing.** When the deep tier selects one topic, launch the bundled workflow instead of this
 skill's own path when all of these hold:
@@ -362,8 +363,9 @@ again in the report, then run this skill's deep tier without waiting for an answ
 ask always takes this skill's split.
 
 Once the bundled workflow launches, neither "Routing. Dispatch by default" nor the probe in "Running
-inline" applies, so a gate that could not run halts nothing. When it does not launch, a question you
-did ask still waits for its answer.
+inline" applies, so a gate that could not run halts nothing. If it fails after launch and you run
+this skill's own path instead, both apply again. When it does not launch, a question you did ask
+still waits for its answer, but never ask one only to offer `/deep-research`.
 
 **Mutation gate.** This skill writes only its own research slice. A workflow report is not a
 graded `RESEARCH.md`, and this skill never writes one from it.
