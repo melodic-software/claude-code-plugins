@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py
+# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/skills/plugin-eval/scripts/fixtures/select-siblings/**
 """Sibling-plugin selection tests for plugins/evals/skills/plugin-eval/scripts/select-cases.py."""
 
 import json
@@ -10,10 +10,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from textwrap import dedent
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 SCRIPT = Path(__file__).resolve().parent / "select-cases.py"
+FIXTURE = SCRIPT.parent / "fixtures" / "select-siblings"
 GIT = shutil.which("git") or "git"
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
@@ -44,72 +44,22 @@ def git(repo: Path, *args: str) -> None:
     )
 
 
-def write(repo: Path, rel_path: str, content: str) -> None:
-    path = repo / rel_path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dedent(content).lstrip("\n"), encoding="utf-8")
-
-
 def commit_all(repo: Path, message: str) -> None:
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", message)
 
 
-SKILL = """
----
-description: "Write lyric drafts for songs and verses."
----
-
-# Lyric
-
-Count the syllables in every line.
-Keep the chorus to four lines.
-"""
-
-SIBLING = 'plugins: ["../..", "../../../host"]\n'
-REGEX = "  - name: says\n    type: regex\n    pattern: 'verse'\n    target: 'last_message'\n"
-NO_SKILL = "  - name: no-skill\n    type: tool_used\n    tool: 'Skill'\n    max: 0\n"
-
-
-def case(plugins: str, tags: str, prompt: str, graders: str) -> Tuple[str, str]:
-    return (
-        "---\n%stags: [%s]\n---\n\n%s\n" % (plugins, tags, prompt),
-        "graders:\n%s" % graders,
-    )
-
-
 class SiblingSelection(unittest.TestCase):
-    """plugins/guest holds cases that load plugins/host as a sibling and
-    cases that load only guest; the host's skill changes. A guest:lyric tag
-    names guest's skill, so only bare names reach the sibling."""
+    """fixtures/select-siblings: plugins/guest holds cases that load
+    plugins/host as a sibling and cases that load only guest; the host's
+    skill changes. A guest:lyric tag names guest's skill, so only bare
+    names reach the sibling."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = Path(self.tmp.name)
+        shutil.copytree(FIXTURE, self.repo, dirs_exist_ok=True)
         git(self.repo, "init", "-q")
-        write(
-            self.repo, "plugins/host/.claude-plugin/plugin.json", '{"name": "host"}\n'
-        )
-        write(
-            self.repo, "plugins/guest/.claude-plugin/plugin.json", '{"name": "guest"}\n'
-        )
-        write(self.repo, "plugins/host/skills/lyric/SKILL.md", SKILL)
-        cases = {
-            "loads-host-tag": case(
-                SIBLING, "lyric", "Draft a verse about rain.", REGEX
-            ),
-            "loads-host-no-fire": case(
-                SIBLING, "no-fire", "What time is it?", NO_SKILL
-            ),
-            "loads-host-guest-tag": case(
-                SIBLING, "guest:lyric", "Draft a verse about hail.", REGEX
-            ),
-            "alone-tag": case("", "lyric", "Draft a verse about snow.", REGEX),
-            "alone-no-fire": case("", "no-fire", "What day is it?", NO_SKILL),
-        }
-        for name, (prompt, graders) in cases.items():
-            write(self.repo, "plugins/guest/evals/%s/prompt.md" % name, prompt)
-            write(self.repo, "plugins/guest/evals/%s/case.yaml" % name, graders)
         commit_all(self.repo, "base")
         git(self.repo, "tag", "base")
 
