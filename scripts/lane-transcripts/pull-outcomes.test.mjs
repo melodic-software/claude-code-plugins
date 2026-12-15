@@ -386,7 +386,7 @@ test("every workflow step that writes lane-outcome records has a LANE_STEP name"
   const names = new Set(["Report lane outcome", "Report stage outcome"]);
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
-      if (!/^\s+(- )?uses:\s*(?:melodic-software\/ci-workflows|\S*)\/\.github\/actions\/(publish-stage-telemetry|report-lane-otel)\b/.test(line)) return;
+      if (!/^\s+(- )?uses:\s*\S*\/\.github\/actions\/(publish-stage-telemetry|report-lane-otel)\b/.test(line)) return;
       const head = lines.slice(0, i + 1).findLast((l) => /^\s+- /.test(l));
       const name = /^\s+- name:\s*(.+?)\s*$/.exec(head)?.[1];
       assert.ok(name, `${file}:${i + 1} names its step`);

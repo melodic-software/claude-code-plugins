@@ -151,27 +151,7 @@ jobs:
         if: steps.credit.outputs.next-leg == 'subscription'
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
-        with:
-          core-engine: automation
-          pipeline-name: eval-browser-dispatch
-          task-name: eval-browser-dispatch
-          stage: eval-browser-dispatch
-          lane: eval-browser-dispatch
-          capability: eval-browser-dispatch
-          leg-id: key
-          task-result: skipped
-          failure-class: credit-stop
-          handoff: "false"
-          entity-kind: repo
-          entity-id: ${{ github.repository }}
-          provider: anthropic
-          provider-system: anthropic
-          harness: claude-code
-          credential: EVALS_CLAUDE_API_KEY
-          artifact-name: automation-otel-eval-browser-dispatch-skipped-${{ github.run_id }}-${{ github.run_attempt }}
-          file-stem: eval-browser-dispatch-skipped-${{ github.run_id }}-${{ github.run_attempt }}
-          write-summary: "false"
-          retention-days: "7"
+        with: { core-engine: automation, pipeline-name: eval-browser-dispatch, task-name: eval-browser-dispatch, stage: eval-browser-dispatch, lane: eval-browser-dispatch, capability: eval-browser-dispatch, leg-id: key, task-result: skipped, failure-class: credit-stop, handoff: "false", entity-kind: repo, entity-id: "${{ github.repository }}", provider: anthropic, provider-system: anthropic, harness: claude-code, credential: EVALS_CLAUDE_API_KEY, artifact-name: "automation-otel-eval-browser-dispatch-skipped-${{ github.run_id }}-${{ github.run_attempt }}", file-stem: "eval-browser-dispatch-skipped-${{ github.run_id }}-${{ github.run_attempt }}", write-summary: "false", retention-days: "7" }
 
   run-eval:
     name: Run Eval

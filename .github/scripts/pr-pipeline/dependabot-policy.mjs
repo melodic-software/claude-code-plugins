@@ -54,6 +54,9 @@ const MANIFEST_PATTERNS = Object.freeze({
 const isObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+const isTrue = (value) => typeof value === "boolean" && value;
+const isFalse = (value) => typeof value === "boolean" && !value;
+
 const isStringList = (value) =>
   Array.isArray(value) &&
   value.every((entry) => typeof entry === "string" && entry.length > 0);
@@ -114,16 +117,7 @@ function parseYamlEntries(blockText) {
   return entries.length > 0 ? entries : null;
 }
 
-export function parseDependabotCommitMetadata(message, branch) {
-  const text = String(message ?? "").replaceAll("\r\n", "\n");
-  const ref = String(branch ?? "");
-  if (!ref.startsWith("dependabot") || ref.length < 11) return null;
-  const rawEco = ref.split(ref[10])[1] ?? "";
-  const block = /^-{3}\n([\s\S]*?)\n^\.{3}$/mu.exec(text);
-  if (!block || !rawEco) return null;
-  const entries = parseYamlEntries(block[1]);
-  if (!entries) return null;
-
+function collectLinkedUpdates(text) {
   const linked = new Map();
   for (const line of text.matchAll(/^Updates `(\S+)` (?:from (\S+) )?to (\S+)\.?$/gmu)) {
     linked.set(line[1], [
@@ -131,25 +125,45 @@ export function parseDependabotCommitMetadata(message, branch) {
       { prevVersion: line[2] ?? "", newVersion: line[3] },
     ]);
   }
+  return linked;
+}
+
+function buildUpdateEntry({ entry, index, linked, seen, bump, rawEco }) {
+  const name = entry["dependency-name"];
+  if (!name) return null;
+  const nth = seen.get(name) ?? 0;
+  seen.set(name, nth + 1);
+  const link = linked.get(name)?.[nth];
+  const fallbackPrev = index === 0 ? (bump?.[1] ?? "") : "";
+  const fallbackNext = index === 0 ? (bump?.[2] ?? "") : "";
+  const prevVersion = link?.prevVersion || fallbackPrev;
+  const newVersion = entry["dependency-version"] || link?.newVersion || fallbackNext;
+  return {
+    dependencyName: name,
+    updateType: entry["update-type"] || calculateUpdateType(prevVersion, newVersion),
+    packageEcosystem: ECOSYSTEM_MAP[rawEco] ?? rawEco,
+    prevVersion,
+    newVersion,
+  };
+}
+
+export function parseDependabotCommitMetadata(message, branch) {
+  const text = String(message ?? "").replaceAll("\r\n", "\n");
+  const ref = String(branch ?? "");
+  if (!ref.startsWith("dependabot") || ref.length < 11) return null;
+  const rawEco = ref.split(ref[10])[1] ?? "";
+  const block = /^-{3}\n([\s\S]*?)\n^\.{3}$/mu.exec(text);
+  const entries = block && rawEco ? parseYamlEntries(block[1]) : null;
+  if (!entries) return null;
+
+  const linked = collectLinkedUpdates(text);
   const bump = /^Bumps .* from (v?\d[^ ]*) to (v?\d[^ ]*)\.$/mu.exec(text);
   const seen = new Map();
   const updates = [];
   for (const [index, entry] of entries.entries()) {
-    const name = entry["dependency-name"];
-    if (!name) return null;
-    const nth = seen.get(name) ?? 0;
-    seen.set(name, nth + 1);
-    const link = linked.get(name)?.[nth];
-    const prevVersion = link?.prevVersion || (index === 0 ? (bump?.[1] ?? "") : "");
-    const newVersion =
-      entry["dependency-version"] || link?.newVersion || (index === 0 ? (bump?.[2] ?? "") : "");
-    updates.push({
-      dependencyName: name,
-      updateType: entry["update-type"] || calculateUpdateType(prevVersion, newVersion),
-      packageEcosystem: ECOSYSTEM_MAP[rawEco] ?? rawEco,
-      prevVersion,
-      newVersion,
-    });
+    const update = buildUpdateEntry({ entry, index, linked, seen, bump, rawEco });
+    if (!update) return null;
+    updates.push(update);
   }
   return updates;
 }
@@ -228,12 +242,12 @@ function parsePolicy(policy) {
     publisherAllowlist: [...new Set([...autoPublishers, ...actionFast, ...ownFast])].map(globToRegExp),
     ownPatterns: ownFast.map(globToRegExp),
     reviewOnly,
-    excludeSemverMajor: excludeSemverMajor !== false,
+    excludeSemverMajor: !isFalse(excludeSemverMajor),
   };
 }
 
 function verifyCommits(commits, commitsTruncated, headSha) {
-  if (commitsTruncated === true || !Array.isArray(commits) || commits.length === 0) {
+  if (isTrue(commitsTruncated) || !Array.isArray(commits) || commits.length === 0) {
     return "commits-unavailable-or-truncated";
   }
   const tip = commits.at(-1);
@@ -246,7 +260,7 @@ function verifyCommits(commits, commitsTruncated, headSha) {
     const authorId = commit?.authorId ?? commit?.author?.id;
     const committerId = commit?.committerId ?? commit?.committer?.id;
     if (
-      verified !== true ||
+      !isTrue(verified) ||
       reason !== "valid" ||
       authorId !== DEPENDABOT_ID ||
       committerId !== WEB_FLOW_ID
@@ -295,6 +309,53 @@ function collectFilePaths(files) {
   );
 }
 
+function checkDependabotUpdates(input, parsedPolicy, filePaths, repoConfig, headCommit) {
+  const reasons = [];
+  const headMsg = headCommit?.message ?? headCommit?.commit?.message ?? "";
+  const updates = parseDependabotCommitMetadata(headMsg, input.pr?.headRef) ?? [];
+  if (updates.length === 0) {
+    return { reasons: ["unreadable-dependabot-metadata"], updates };
+  }
+  const mismatch = findMetadataMismatch(input.pr ?? {}, updates);
+  if (mismatch) reasons.push(`metadata-mismatch:${mismatch}`);
+  if ("error" in parsedPolicy) return { reasons, updates };
+
+  const activeEcosystems = new Set(updates.map((u) => u.packageEcosystem));
+  for (const filePath of filePaths) {
+    if (![...activeEcosystems].some((eco) => MANIFEST_PATTERNS[eco]?.test(filePath))) {
+      reasons.push(`non-manifest-file:${filePath}`);
+    }
+  }
+  const ctx = {
+    repoLower: String(input.repository ?? "").toLowerCase(),
+    filePaths,
+    configReviewOnly: new Set(repoConfig.reviewOnlyDependencies ?? []),
+  };
+  for (const update of updates) {
+    reasons.push(...evaluateUpdate(update, parsedPolicy, ctx));
+  }
+  return { reasons, updates };
+}
+
+function collectPolicyReasons(input) {
+  const reasons = [];
+  if (input.policyError) reasons.push(`policy-unreadable:${input.policyError}`);
+  const parsedPolicy = input.policyError ? { error: input.policyError } : parsePolicy(input.policy);
+  if ("error" in parsedPolicy && !input.policyError) reasons.push(parsedPolicy.error);
+  return { parsedPolicy, reasons };
+}
+
+function collectFileAndConfigReasons(input, repoConfig) {
+  const reasons = [];
+  if (input.factoryConfigError) reasons.push(`factory-config-unreadable:${input.factoryConfigError}`);
+  if (isFalse(repoConfig.autoTierEnabled)) reasons.push("auto-tier-disabled-by-config");
+  const files = Array.isArray(input.files) ? input.files : [];
+  const protectedFiles = findProtectedPaths(files, repoConfig.protectedPathPrefixes ?? []);
+  if (isTrue(input.filesTruncated) || files.length === 0) reasons.push("files-unavailable-or-truncated");
+  for (const p of protectedFiles) reasons.push(`protected-path:${p}`);
+  return { filePaths: collectFilePaths(files), protectedFiles, reasons };
+}
+
 export function classifyDependabotPolicy(input) {
   const login = String(input.pr?.authorLogin ?? "").toLowerCase();
   const idOk = input.pr?.authorId === undefined || input.pr?.authorId === DEPENDABOT_ID;
@@ -302,65 +363,28 @@ export function classifyDependabotPolicy(input) {
     return { isDependabot: false, tier: "not-dependabot", reasons: [], protectedFiles: [], updates: [] };
   }
 
-  const reasons = [];
   const rawConfig = input.repoConfig ?? input.overrides;
   const repoConfig = isObject(rawConfig) ? rawConfig : {};
-  if (input.factoryConfigError) {
-    reasons.push(`factory-config-unreadable:${input.factoryConfigError}`);
-  }
-  if (repoConfig.autoTierEnabled === false) {
-    reasons.push("auto-tier-disabled-by-config");
-  }
-
-  const files = Array.isArray(input.files) ? input.files : [];
-  const filePaths = collectFilePaths(files);
-  const protectedFiles = findProtectedPaths(files, repoConfig.protectedPathPrefixes ?? []);
-  if (input.filesTruncated === true || files.length === 0) reasons.push("files-unavailable-or-truncated");
-  for (const p of protectedFiles) reasons.push(`protected-path:${p}`);
-
-  if (input.policyError) reasons.push(`policy-unreadable:${input.policyError}`);
-  const parsedPolicy = input.policyError ? { error: input.policyError } : parsePolicy(input.policy);
-  if ("error" in parsedPolicy && !input.policyError) reasons.push(parsedPolicy.error);
-
+  const fileCheck = collectFileAndConfigReasons(input, repoConfig);
+  const { parsedPolicy, reasons: policyReasons } = collectPolicyReasons(input);
   const commits = Array.isArray(input.commits) ? input.commits : [];
   const commitErr = verifyCommits(commits, input.commitsTruncated, String(input.pr?.headSha ?? ""));
-  if (commitErr) reasons.push(commitErr);
+  const updateCheck = checkDependabotUpdates(input, parsedPolicy, fileCheck.filePaths, repoConfig, commits.at(-1));
 
-  const headCommit = commits.at(-1);
-  const headMsg = headCommit?.message ?? headCommit?.commit?.message ?? "";
-  const updates = parseDependabotCommitMetadata(headMsg, input.pr?.headRef) ?? [];
-  if (updates.length === 0) {
-    reasons.push("unreadable-dependabot-metadata");
-  } else {
-    const mismatch = findMetadataMismatch(input.pr ?? {}, updates);
-    if (mismatch) reasons.push(`metadata-mismatch:${mismatch}`);
-  }
-
-  if (!("error" in parsedPolicy) && updates.length > 0) {
-    const activeEcosystems = [...new Set(updates.map((u) => u.packageEcosystem))];
-    for (const filePath of filePaths) {
-      const allowedManifest = activeEcosystems.some(
-        (eco) => MANIFEST_PATTERNS[eco]?.test(filePath) === true,
-      );
-      if (!allowedManifest) reasons.push(`non-manifest-file:${filePath}`);
-    }
-    const ctx = {
-      repoLower: String(input.repository ?? "").toLowerCase(),
-      filePaths,
-      configReviewOnly: new Set(repoConfig.reviewOnlyDependencies ?? []),
-    };
-    for (const update of updates) {
-      reasons.push(...evaluateUpdate(update, parsedPolicy, ctx));
-    }
-  }
-
-  const deduped = [...new Set(reasons)];
+  const deduped = [
+    ...new Set([
+      ...fileCheck.reasons,
+      ...policyReasons,
+      ...(commitErr ? [commitErr] : []),
+      ...updateCheck.reasons,
+    ]),
+  ];
   return {
     isDependabot: true,
     tier: deduped.length === 0 ? "auto" : "review",
     reasons: deduped,
-    protectedFiles,
-    updates,
+    protectedFiles: fileCheck.protectedFiles,
+    updates: updateCheck.updates,
   };
 }
 
@@ -382,6 +406,35 @@ async function readInput(filePath) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+function loadCliPolicy(payload) {
+  const policyError = payload.policyError ?? "";
+  if (policyError || payload.policy !== undefined) {
+    return { policy: payload.policy, policyError };
+  }
+  const loaded = loadJsonIfPresent(payload.policyFile);
+  if (loaded.status === "missing") return { policy: undefined, policyError: "policy-file-missing" };
+  if (loaded.status === "error") return { policy: undefined, policyError: loaded.error };
+  return { policy: loaded.value, policyError: "" };
+}
+
+function loadCliRepoConfig(payload) {
+  const initialConfig = payload.repoConfig ?? payload.overrides;
+  const factoryConfigError = payload.factoryConfigError ?? "";
+  const cfgPath = payload.automationConfigFile;
+  if (factoryConfigError || initialConfig !== undefined || !cfgPath) {
+    return { repoConfig: initialConfig, factoryConfigError };
+  }
+  const loadedCfg = loadJsonIfPresent(cfgPath);
+  if (loadedCfg.status === "missing") return { repoConfig: initialConfig, factoryConfigError: "factory-config-missing" };
+  if (loadedCfg.status === "error") return { repoConfig: initialConfig, factoryConfigError: loadedCfg.error };
+  if (!isObject(loadedCfg.value)) return { repoConfig: initialConfig, factoryConfigError: "factory-config-not-object" };
+  const dep = loadedCfg.value.dependabot;
+  if (dep !== undefined && !isObject(dep)) {
+    return { repoConfig: initialConfig, factoryConfigError: "factory-config-dependabot-invalid" };
+  }
+  return { repoConfig: isObject(dep) ? dep : initialConfig, factoryConfigError: "" };
+}
+
 async function main() {
   if (process.argv[2] === "--check-protected") {
     const raw = await readInput(process.argv[3]);
@@ -395,31 +448,8 @@ async function main() {
   }
   const raw = await readInput(process.argv[2]);
   const payload = JSON.parse(raw);
-  let policy = payload.policy;
-  let policyError = payload.policyError ?? "";
-  if (!policyError && policy === undefined) {
-    const loaded = loadJsonIfPresent(payload.policyFile);
-    if (loaded.status === "missing") policyError = "policy-file-missing";
-    else if (loaded.status === "error") policyError = loaded.error;
-    else policy = loaded.value;
-  }
-  let repoConfig = payload.repoConfig ?? payload.overrides;
-  let factoryConfigError = payload.factoryConfigError ?? "";
-  const cfgPath = payload.automationConfigFile;
-  if (!factoryConfigError && repoConfig === undefined && cfgPath) {
-    const loadedCfg = loadJsonIfPresent(cfgPath);
-    if (loadedCfg.status === "missing") {
-      factoryConfigError = "factory-config-missing";
-    } else if (loadedCfg.status === "error") {
-      factoryConfigError = loadedCfg.error;
-    } else if (!isObject(loadedCfg.value)) {
-      factoryConfigError = "factory-config-not-object";
-    } else if (loadedCfg.value.dependabot !== undefined && !isObject(loadedCfg.value.dependabot)) {
-      factoryConfigError = "factory-config-dependabot-invalid";
-    } else if (isObject(loadedCfg.value.dependabot)) {
-      repoConfig = loadedCfg.value.dependabot;
-    }
-  }
+  const { policy, policyError } = loadCliPolicy(payload);
+  const { repoConfig, factoryConfigError } = loadCliRepoConfig(payload);
   const decision = classifyDependabotPolicy({
     ...payload,
     policy,

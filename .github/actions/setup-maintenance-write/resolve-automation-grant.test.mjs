@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
 import {
   DEFAULT_CONFIG_PATH,
   DEFAULT_GRANTS_BY_EFFECT,
@@ -12,7 +11,22 @@ import {
   resolveAutomationGrant,
 } from "./resolve-automation-grant.mjs";
 
-const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+function findRepoRoot(startDir) {
+  let dir = startDir;
+  while (!existsSync(join(dir, "automation.json"))) {
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error("repo root not found");
+    }
+    dir = parent;
+  }
+  return dir;
+}
+
+const REPO_ROOT = findRepoRoot(dirname(fileURLToPath(import.meta.url)));
+const { tempDir } = await import(
+  pathToFileURL(join(REPO_ROOT, "lib/test-tmp.mjs")).href
+);
 
 const BESPOKE_CAPABILITIES = {
   "upstream-apply-changelog": {

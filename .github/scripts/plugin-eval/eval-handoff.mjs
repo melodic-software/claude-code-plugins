@@ -29,6 +29,8 @@ const ERROR_TYPE_ALLOWLIST = [
   ["api_error", "overloaded"],
 ];
 
+const isTrue = (value) => typeof value === "boolean" && value;
+const isFalse = (value) => typeof value === "boolean" && !value;
 const toStringLikeJq = (value) => (typeof value === "string" ? value : JSON.stringify(value));
 const isoSeconds = (date) => (Number.isNaN(date.getTime()) ? null : date.toISOString().replace(/\.000Z$/u, "Z"));
 const isoFromEpoch = (value) =>
@@ -49,7 +51,7 @@ export function linesToMessages(text) {
 
 function cliOnlyRun(messages) {
   const result = messages.findLast((m) => m?.type === "result");
-  if (result?.is_error !== true) return null;
+  if (!isTrue(result?.is_error)) return null;
   const assistants = messages.filter((m) => m?.type === "assistant");
   const content = assistants.flatMap((m) => (Array.isArray(m.message?.content) ? m.message.content : []));
   if (content.some((block) => block?.type === "tool_use")) return null;
@@ -140,7 +142,7 @@ export function judgeLeg({ leg, executionFile, exitCode = null, timedOut = false
   const messages = Array.isArray(parsed) ? parsed : [];
   if (limitResets !== null) return { failureClass: "rate-limit", resets: limitResets, messages };
   const result = messages.findLast((m) => m?.type === "result");
-  if (!timedOut && exitCode === 0 && result && result.is_error === false) {
+  if (!timedOut && exitCode === 0 && result && isFalse(result.is_error)) {
     return { failureClass: "", resets: null, messages };
   }
   let failureClass =
@@ -226,7 +228,7 @@ export function judgeLegStreams(streams, options, classifier = LOCAL_CLASSIFIER)
 }
 
 function authFailed(result) {
-  return result?.partial === true && result.partialReason === "auth_failed";
+  return isTrue(result?.partial) && result.partialReason === "auth_failed";
 }
 
 export function withPartials(verdict, results, { leg, fallbackReady }, classifier = LOCAL_CLASSIFIER) {

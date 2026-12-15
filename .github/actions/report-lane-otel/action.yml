@@ -23,21 +23,7 @@ runs:
       if: always() && !cancelled()
       continue-on-error: true
       shell: bash
-      env:
-        EXECUTION_FILE: ${{ inputs.execution-file }}
-        LOG_FILE: ${{ inputs.log-file }}
-        LANE: ${{ inputs.lane }}
-        LANE_ID: ${{ inputs.lane-id }}
-        LEG_ID: ${{ inputs.leg-id }}
-        JOB_ID: ${{ github.job }}
-        RUN_ATTEMPT: ${{ github.run_attempt }}
-        OUTCOME: ${{ inputs.outcome }}
-        KNOWN_FAILURE_CLASS: ${{ inputs.known-failure-class }}
-        FALLBACK_REASON: ${{ inputs.fallback-reason }}
-        MAX_TURNS: ${{ inputs.max-turns }}
-        CREDENTIAL: ${{ inputs.credential }}
-        TURNS_INPUT: ${{ inputs.turns }}
-        MODELS_INPUT: ${{ inputs.models }}
+      env: { EXECUTION_FILE: "${{ inputs.execution-file }}", LOG_FILE: "${{ inputs.log-file }}", LANE: "${{ inputs.lane }}", LANE_ID: "${{ inputs.lane-id }}", LEG_ID: "${{ inputs.leg-id }}", JOB_ID: "${{ github.job }}", RUN_ATTEMPT: "${{ github.run_attempt }}", OUTCOME: "${{ inputs.outcome }}", KNOWN_FAILURE_CLASS: "${{ inputs.known-failure-class }}", FALLBACK_REASON: "${{ inputs.fallback-reason }}", MAX_TURNS: "${{ inputs.max-turns }}", CREDENTIAL: "${{ inputs.credential }}", TURNS_INPUT: "${{ inputs.turns }}", MODELS_INPUT: "${{ inputs.models }}" }
       run: node "$GITHUB_ACTION_PATH/extract.mjs"
     - name: Publish leg trace telemetry
       if: always() && !cancelled() && steps.meta.outputs.artifact-name != ''

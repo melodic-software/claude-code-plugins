@@ -127,6 +127,37 @@ export function readAutomationConfig(
   return doc;
 }
 
+function applyOptionalGrantScopes(rawGrant, grant, field) {
+  if (rawGrant.actions !== undefined) {
+    if (rawGrant.actions !== "read") {
+      throw new Error(`${field}.actions must be "read"`);
+    }
+    grant.actions = "read";
+  }
+  if (rawGrant["actions-variables"] !== undefined) {
+    if (rawGrant["actions-variables"] !== "write") {
+      throw new Error(`${field}["actions-variables"] must be "write"`);
+    }
+    grant["actions-variables"] = "write";
+  }
+}
+
+function enforceGrantCeiling(grant, effect) {
+  const ceiling = DEFAULT_GRANTS_BY_EFFECT[effect];
+  for (const scope of CORE_SCOPES) {
+    if (grant[scope] === "write" && ceiling[scope] !== "write") {
+      throw new Error(
+        `grant scope "${scope}: write" exceeds effect "${effect}" ceiling`,
+      );
+    }
+  }
+  if (effect === "read-only" && grant["actions-variables"] === "write") {
+    throw new Error(
+      'grant scope "actions-variables: write" exceeds effect "read-only" ceiling',
+    );
+  }
+}
+
 function validateGrant(rawGrant, effect, field) {
   if (!isPlainObject(rawGrant)) {
     throw new Error(`${field} must be an object`);
@@ -144,32 +175,41 @@ function validateGrant(rawGrant, effect, field) {
     }
     grant[scope] = level;
   }
-  if (rawGrant.actions !== undefined) {
-    if (rawGrant.actions !== "read") {
-      throw new Error(`${field}.actions must be "read"`);
-    }
-    grant.actions = "read";
+  applyOptionalGrantScopes(rawGrant, grant, field);
+  enforceGrantCeiling(grant, effect);
+  return Object.freeze(grant);
+}
+
+const DISABLED_GRANT = Object.freeze({ applies: false, effect: "", grant: null });
+
+function checkOptionalBoolean(value, errorMessage) {
+  if (value !== undefined && typeof value !== "boolean") {
+    throw new Error(errorMessage);
   }
-  if (rawGrant["actions-variables"] !== undefined) {
-    if (rawGrant["actions-variables"] !== "write") {
-      throw new Error(`${field}["actions-variables"] must be "write"`);
-    }
-    grant["actions-variables"] = "write";
+  return value === undefined || value;
+}
+
+function resolveAllowedEffects(lanePolicy, lane) {
+  const allowedEffects =
+    lanePolicy.allowedEffects === undefined
+      ? ["read-only"]
+      : lanePolicy.allowedEffects;
+  if (!Array.isArray(allowedEffects) || allowedEffects.length === 0) {
+    throw new Error(
+      `capabilities.${lane}.allowedEffects must be a non-empty array`,
+    );
   }
-  const ceiling = DEFAULT_GRANTS_BY_EFFECT[effect];
-  for (const scope of CORE_SCOPES) {
-    if (grant[scope] === "write" && ceiling[scope] !== "write") {
+  for (const allowed of allowedEffects) {
+    if (
+      typeof allowed !== "string" ||
+      !Object.hasOwn(DEFAULT_GRANTS_BY_EFFECT, allowed)
+    ) {
       throw new Error(
-        `grant scope "${scope}: write" exceeds effect "${effect}" ceiling`,
+        `capabilities.${lane}.allowedEffects has invalid effect "${String(allowed)}"`,
       );
     }
   }
-  if (effect === "read-only" && grant["actions-variables"] === "write") {
-    throw new Error(
-      'grant scope "actions-variables: write" exceeds effect "read-only" ceiling',
-    );
-  }
-  return Object.freeze(grant);
+  return allowedEffects;
 }
 
 export function resolveAutomationGrant({
@@ -192,14 +232,8 @@ export function resolveAutomationGrant({
     throw new Error(`capability "${lane}" is not defined in ${configPath}`);
   }
   const lanePolicy = doc.capabilities[lane];
-  if (
-    lanePolicy.enabled !== undefined &&
-    typeof lanePolicy.enabled !== "boolean"
-  ) {
-    throw new Error(`capabilities.${lane}.enabled must be boolean`);
-  }
-  if (lanePolicy.enabled !== undefined && !lanePolicy.enabled) {
-    return Object.freeze({ applies: false, effect: "", grant: null });
+  if (!checkOptionalBoolean(lanePolicy.enabled, `capabilities.${lane}.enabled must be boolean`)) {
+    return DISABLED_GRANT;
   }
   const activities = lanePolicy.activities;
   if (
@@ -213,38 +247,15 @@ export function resolveAutomationGrant({
   }
   const activityPolicy = activities[activity];
   if (
-    activityPolicy.enabled !== undefined &&
-    typeof activityPolicy.enabled !== "boolean"
-  ) {
-    throw new Error(
+    !checkOptionalBoolean(
+      activityPolicy.enabled,
       `capabilities.${lane}.activities.${activity}.enabled must be boolean`,
-    );
+    ) ||
+    isStageDisabled(doc.stages, activity)
+  ) {
+    return DISABLED_GRANT;
   }
-  if (activityPolicy.enabled !== undefined && !activityPolicy.enabled) {
-    return Object.freeze({ applies: false, effect: "", grant: null });
-  }
-  if (isStageDisabled(doc.stages, activity)) {
-    return Object.freeze({ applies: false, effect: "", grant: null });
-  }
-  const allowedEffects =
-    lanePolicy.allowedEffects === undefined
-      ? ["read-only"]
-      : lanePolicy.allowedEffects;
-  if (!Array.isArray(allowedEffects) || allowedEffects.length === 0) {
-    throw new Error(
-      `capabilities.${lane}.allowedEffects must be a non-empty array`,
-    );
-  }
-  for (const allowed of allowedEffects) {
-    if (
-      typeof allowed !== "string" ||
-      !Object.hasOwn(DEFAULT_GRANTS_BY_EFFECT, allowed)
-    ) {
-      throw new Error(
-        `capabilities.${lane}.allowedEffects has invalid effect "${String(allowed)}"`,
-      );
-    }
-  }
+  const allowedEffects = resolveAllowedEffects(lanePolicy, lane);
   const effect = activityPolicy.effect;
   if (
     typeof effect !== "string" ||
