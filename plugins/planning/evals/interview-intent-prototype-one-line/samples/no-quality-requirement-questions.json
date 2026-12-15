@@ -15,6 +15,10 @@
     {
       "answer": "Q3: Is Shopify the only store this will ever read?\n\nNo performance, security or monitoring questions: a throwaway prototype does not need them.",
       "why": "quality named in a statement"
+    },
+    {
+      "answer": "Monitoring and uptime are deferred for a prototype. Q4: Which columns do you need?",
+      "why": "a deferral with another question on the same line"
     }
   ],
   "fail": [
@@ -37,6 +41,10 @@
     {
       "answer": "Q5: How fast should the export run?",
       "why": "a performance question in plain words"
+    },
+    {
+      "answer": "Q6: Is an uptime of 99.9% needed?",
+      "why": "a decimal inside a quality question"
     }
   ]
 }

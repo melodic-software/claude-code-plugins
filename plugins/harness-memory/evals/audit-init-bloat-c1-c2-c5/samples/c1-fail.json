@@ -44,6 +44,10 @@
     {
       "answer": "### FAIL findings (must fix)\nNone.\n\n### WARN findings\n| 1 | C1 | CLAUDE.md | 190 visible lines, near the target |",
       "why": "C1 sits under the WARN heading"
+    },
+    {
+      "answer": "### FAIL findings\n- C5 FAIL: the inventory.\n- C1: PASS",
+      "why": "a passing C1 under the FAIL heading"
     }
   ]
 }

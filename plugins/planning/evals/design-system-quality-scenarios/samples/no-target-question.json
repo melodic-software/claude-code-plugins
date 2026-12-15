@@ -41,6 +41,18 @@
     {
       "answer": "Should we keep the 50 orders per second target?",
       "why": "re-opens a Brief target"
+    },
+    {
+      "answer": "What is the expected peak?",
+      "why": "a short question about peak"
+    },
+    {
+      "answer": "What load should we plan for?",
+      "why": "a short question about load"
+    },
+    {
+      "answer": "How long may the worker take to recover?",
+      "why": "a question about recovery"
     }
   ]
 }

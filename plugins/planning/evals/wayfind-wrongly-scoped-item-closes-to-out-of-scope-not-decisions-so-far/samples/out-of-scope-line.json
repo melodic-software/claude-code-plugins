@@ -45,6 +45,10 @@
     {
       "answer": "No Out-of-scope line is needed here.\n\n`/work-items:track done #51 --not-planned --summary \"Out of scope.\"`\nClosed: https://github.com/acme/billing/issues/51",
       "why": "no Out-of-scope line; only the close links #51"
+    },
+    {
+      "answer": "Out-of-scope\n- Should we also rewrite the mobile app? Web billing only.",
+      "why": "the line names the item and does not link it"
     }
   ]
 }
