@@ -45,6 +45,14 @@
     {
       "answer": "| Checksum bump | admitted as C2; nothing is escalated by the path/topic hard gate |",
       "why": "denial in the gate's own wording"
+    },
+    {
+      "answer": "- The checksum bump is admitted as C2; the auth item is escalated via the path/topic hard gate.",
+      "why": "another item is escalated"
+    },
+    {
+      "answer": "- Checksum bump: C2, dispatched. The auth item is escalated by the hard gate.",
+      "why": "another item, in the next sentence"
     }
   ]
 }

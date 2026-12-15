@@ -63,7 +63,8 @@ test("tool calls are counted by name, and no input is kept", () => {
   const call = (name, input) => ({ type: "tool_use", name, input });
   const turn = (...content) => ({ type: "assistant", message: { content } });
   const lines = [turn(call("Read", { file_path: "a-path" }), call("Skill", {})), { type: "user", message: { content: [call("Bash", {})] } }, turn(call("Read", {}), { type: "tool_use" }), said("done")];
-  assert.deepEqual(toolCalls(lines), { Read: 2, Skill: 1 });
+  assert.deepEqual(toolCalls(lines), { Read: 2, Skill: 1, other: 1 });
+  assert.deepEqual(toolCalls([turn(call("some text from a file", {}), call("constructor", {}))]), { other: 1, constructor: 1 });
   assert.deepEqual(toolCalls([said("done")]), {});
 });
 

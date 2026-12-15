@@ -28,13 +28,15 @@ export function lastMessage(lines) {
   return null;
 }
 
-/** How many times a trace's parsed lines call each tool: names and counts, never an input. */
+/** How many times a trace's parsed lines call each tool: names and counts, never an input. A name that is not shaped like one counts as `other`. */
 export function toolCalls(lines) {
   const counts = new Map();
   for (const line of lines) {
     const content = line.type === "assistant" ? line.message?.content : null;
     for (const part of Array.isArray(content) ? content : []) {
-      if (part?.type === "tool_use" && typeof part.name === "string") counts.set(part.name, (counts.get(part.name) ?? 0) + 1);
+      if (part?.type !== "tool_use") continue;
+      const name = /^[A-Za-z0-9_-]{1,128}$/.test(part.name ?? "") ? part.name : "other";
+      counts.set(name, (counts.get(name) ?? 0) + 1);
     }
   }
   return Object.fromEntries(counts);

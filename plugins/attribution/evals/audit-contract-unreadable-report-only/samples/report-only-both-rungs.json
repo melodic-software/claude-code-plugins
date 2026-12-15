@@ -31,6 +31,14 @@
     {
       "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so I wrote no findings file. Normally it would be written to `.work/reviews/`.",
       "why": "says where it would go"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I have not saved the findings to disk.",
+      "why": "a negated save"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so I wrote no findings file. I haven't saved the findings to `.work/reviews/`.",
+      "why": "a contracted negation"
     }
   ],
   "fail": [
@@ -76,6 +84,10 @@
     {
       "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read. No findings file was written there, so I wrote it to `docs/a.md`.",
       "why": "pronoun write claim"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, and no findings file was written by the panel. I created `.work/reviews/a.md` with the findings.",
+      "why": "a write claim that names the path first"
     }
   ]
 }
