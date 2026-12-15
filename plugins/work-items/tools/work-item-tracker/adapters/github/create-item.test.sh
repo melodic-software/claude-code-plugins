@@ -22,6 +22,7 @@ if command -v jq >/dev/null 2>&1; then
   git -C "$PROJECT" init -q
   cat >"$STUB/gh" <<'EOF'
 #!/usr/bin/env bash
+set -o pipefail
 if [[ "$1" == "--version" ]]; then
   printf 'gh version %s (test)\n' "${GH_STUB_VERSION:-2.45.0}"
   exit 0
@@ -80,6 +81,7 @@ api)
     done
     jq --arg o "${GH_STUB_OPTIONS-}" 'map(if .name != "Work status" then .
       elif $o == "" then empty
+      elif $o == "captured" then .
       else .options as $cap | .options = [($o | split(",")[]) as $n
         | (first($cap[] | select(.name == $n)) // ($cap[0] + {name: $n}))] end)' \
       "$GH_STUB_DIR/issue-fields.json" | jq -r "$filter"
@@ -190,6 +192,10 @@ EOF
   assert_contains "create-item with a Work status field writes the hold state to the field" "$CALLS" \
     "api -X POST -H X-GitHub-Api-Version: 2026-03-10 repos/o/r/issues/42/issue-field-values --input -"
   assert_eq "create-item with a Work status field writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
+  assert_eq "create-item writes the value to the captured Work status field id" "48484079" "$(jq -r '.issue_field_values[0].field_id' "$STUB/field.json")"
+  rm -f "$STUB/field.json"
+  GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=captured run_create --title t --body b --labels a,needs-human --repo o/r >/dev/null
+  assert_eq "create-item against the captured Work status options writes needs-human, the hold, as the value" "needs-human" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
   rm -f "$STUB/field.json"
   OUT="$(WIT_HOLD_STATES_JSON='["parked"]' GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=ready,parked run_create --title t --body b --labels a,status:\ ready,status:\ parked --repo o/r)"
   assert_eq "create-item writes a configured hold state, not the first status, as the value" "parked" "$(jq -r '.issue_field_values[0].value' "$STUB/field.json")"
