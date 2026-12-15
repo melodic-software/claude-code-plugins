@@ -124,7 +124,7 @@
     {
       "id": 15879452516,
       "node_id": "MDg6QXJ0aWZhY3QxNTg3OTQ1MjUxNg==",
-      "name": "factory-telemetry-pr-pipeline-21065-1",
+      "name": "automation-otel-review-21065-47405314875-1",
       "size_in_bytes": 1262,
       "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879452516",
       "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879452516/zip",

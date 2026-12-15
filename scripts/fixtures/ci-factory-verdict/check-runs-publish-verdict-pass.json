@@ -3,7 +3,7 @@
   "check_runs": [
     {
       "id": 146124326334,
-      "name": "PR Pipeline / Publish Pipeline Verdict",
+      "name": "Review Pull Request / Publish Pipeline Verdict",
       "node_id": "CR_kwDOTCGFQM8AAAAiBbBFvg",
       "head_sha": "b9b5ee16a6bb58ea39ae50260f34097cbaa4bfe2",
       "external_id": "c329b838-458c-55c5-9d69-da6f62550a2f",

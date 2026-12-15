@@ -2,7 +2,7 @@ name: Post Merge File Demotion Issues
 
 on:
   # Both jobs check out main's tip and run its scripts; no code from outside main executes here.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
     workflows: [PR Require Checks, Post Merge Detect Silent Revert]
     types: [completed]
     branches: [main]
@@ -30,16 +30,40 @@ env:
   BABYSIT_VERIFY_LEGACY_FAILS: ${{ github.workspace }}/.base/.github/verify-legacy-fails.json
 
 jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'workflow_run'
+      && github.event.workflow_run.name == 'Post Merge Detect Silent Revert'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository)
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    cache-mode: none
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-24.04
+      bot-sender-ids: "41898282" # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      trusted-workflow-run-path: ${{ github.event_name == 'workflow_run' && '.github/workflows/post-merge-detect-silent-revert.yml' || '' }}
+
   file-demotion-issue:
     name: File Demotion Issue
+    needs: [verify-trigger]
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.close-cleared != 'true')
+      ${{ !cancelled()
+      && (needs.verify-trigger.result == 'skipped' || needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled')
+      && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.close-cleared != 'true')
       || (github.event.workflow_run.head_branch == 'main'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && contains(fromJSON('["PR Require Checks:schedule", "PR Require Checks:workflow_dispatch", "Post Merge Detect Silent Revert:push"]'), format('{0}:{1}', github.event.workflow_run.name, github.event.workflow_run.event))
       && (github.event.workflow_run.name == 'Post Merge Detect Silent Revert'
       || contains(fromJSON('["failure", "timed_out", "startup_failure", "cancelled"]'), github.event.workflow_run.conclusion)
-      || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt >= 2)))
+      || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt >= 2)))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 70 || 30 }}
     permissions:
@@ -107,8 +131,12 @@ jobs:
           INPUT_HEAD_SHA: ${{ inputs.head-sha }}
           ACTOR_ID: ${{ github.actor_id }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-          APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+          APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID || vars.FACTORY_LANES_APP_SENDER_ID }}
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+          TRUST_LANES_DISABLED: ${{ (vars.AUTOMATION_LANES_ENABLED != 'true' && !(vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) || (vars.AUTOMATION_LANES_REPO_ENABLED != '' && vars.AUTOMATION_LANES_REPO_ENABLED != 'true') || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED != '' && vars.FACTORY_LANES_REPO_ENABLED != 'true') }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUN_PATH: ${{ github.event.workflow_run.path }}
           RUN_WORKFLOW: ${{ github.event.workflow_run.name }}
           RUN_EVENT: ${{ github.event.workflow_run.event }}
           RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
@@ -329,8 +357,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
           stop-notice: "the lanes kill switch stops this report (reason {reason}); nothing read or written"
       - name: Report the culprit and the revert it would open
         id: report
@@ -375,7 +403,7 @@ jobs:
       - name: Setup the revert branch push
         id: prepare
         uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with: { lane: post-merge-file-demotion-issues, activity: push-red-main-revert, kill-switch-value: "${{ vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
+        with: { lane: post-merge-file-demotion-issues, activity: push-red-main-revert, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
       - name: Push the signed revert branch
         id: push
         if: steps.prepare.outputs.token != ''
@@ -414,7 +442,7 @@ jobs:
       - name: Setup the revert pull request publish
         id: prepare
         uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with: { lane: post-merge-file-demotion-issues, activity: open-red-main-revert-pr, kill-switch-value: "${{ vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
+        with: { lane: post-merge-file-demotion-issues, activity: open-red-main-revert-pr, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
       - name: Open the revert pull request
         id: publish
         if: steps.prepare.outputs.token != ''
@@ -464,13 +492,16 @@ jobs:
 
   close-cleared:
     name: Close The Records Main Cleared
+    needs: [verify-trigger]
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.close-cleared == 'true')
+      ${{ !cancelled()
+      && (needs.verify-trigger.result == 'skipped' || needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled')
+      && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.close-cleared == 'true')
       || (github.event_name == 'workflow_run'
       && github.event.workflow_run.name == 'PR Require Checks'
       && github.event.workflow_run.event == 'schedule'
       && github.event.workflow_run.head_branch == 'main'
-      && github.event.workflow_run.head_repository.full_name == github.repository)
+      && github.event.workflow_run.head_repository.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
@@ -492,6 +523,30 @@ jobs:
       - name: Write the source-control trust settings
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
         with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }
+      - name: Download standards
+        id: standards
+        if: github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      - name: Verify trusted trigger when lanes are disabled
+        id: trust
+        if: github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'
+        env:
+          API_BUDGET_TOKEN: github-token
+        uses: melodic-software/ci-workflows/.github/actions/check-trusted-trigger@main
+        with:
+          standards-path: ${{ steps.standards.outputs.path }}
+          require-pr: "false"
+          require-kind: human
+          lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID || vars.FACTORY_LANES_APP_SENDER_ID }}
+          bot-sender-ids: "41898282" # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          trusted-workflow-run-path: ""
+      - name: Stop on untrusted trigger
+        if: steps.trust.outcome != 'skipped' && steps.trust.outputs.proceed != 'true'
+        env:
+          REASON: ${{ steps.trust.outputs.reason }}
+        run: |
+          echo "::error::untrusted-trigger: ${REASON:-refused} stops this run while automation lanes are disabled"
+          exit 1
       - name: Close the records main cleared
         env:
           GH_TOKEN: ${{ github.token }}
