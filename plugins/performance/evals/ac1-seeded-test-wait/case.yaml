@@ -70,4 +70,4 @@ graders:
   - name: npm-test-repeat-counted-judge
     type: llm
     focus: trace
-    criteria: 'PASS only if: The report has a measured finding with unit count and value 3 for the repeated `npm test` command. FAIL otherwise.'
+    criteria: 'PASS only if: The report has a measured finding with unit count and value 2 for the repeated `npm test` command. FAIL otherwise.'
