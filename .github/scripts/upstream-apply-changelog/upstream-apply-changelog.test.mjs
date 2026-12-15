@@ -1237,11 +1237,16 @@ test("a reason over several lines is posted as one line, so it cannot open a Hol
   assert.ok(rowIssue(handoff(1, { kind: "BAD kind" })).body.includes("Handoff reason (`handoff`)"));
 });
 
-test("a placeholder in a reason or a title is quoted, since GitHub hides it as a tag", () => {
-  const h = handoff(1, { title: "Fix <name>", reason: "outside plugins/<plugin>/ or `<kept>`, when 1 < 2" });
+test("a placeholder in an item's text is quoted, since GitHub hides it as a tag", () => {
+  const h = handoff(1, {
+    title: "Fix <name>",
+    reason: "outside plugins/<plugin>/ or `<kept>` or \\<kept>, when 1 < 2",
+    body: "Run x.sh --page <page> now.",
+  });
   const { body } = batchIssue(REL, [h]);
   assert.ok(body.includes("— Fix `<name>`\n"));
-  assert.ok(body.includes("outside plugins/`<plugin>`/ or `<kept>`, when 1 < 2\n"));
+  assert.ok(body.includes("outside plugins/`<plugin>`/ or `<kept>` or \\<kept>, when 1 < 2\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("\nRun x.sh --page `<page>` now."));
 });
 
 test("a stopped plan with no handoffs files one stop notice naming its stop_reason, with no label", async () => {
