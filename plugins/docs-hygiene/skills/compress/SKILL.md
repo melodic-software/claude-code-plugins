@@ -87,7 +87,7 @@ Shared shape: [`../../context/clean-tree-fallback.md`](../../context/clean-tree-
 <basename>: <action_taken> (compression_pct=N.N%, semantic_loss=K, ambiguity=M, false_positive=P, lint=PASS|FAIL|unresolved)
 ```
 
-`action_taken` in `{compressed, reverted, skipped}`. Note pre-existing failures the lint output names after `lint=PASS`. `audit` outputs table: `target`, `expected_yield_pct`, `classify` (`SKIP`/`COMPRESS`/`UNCERTAIN`), `reason`.
+`action_taken` in `{compressed, reverted, skipped}`. After `lint=PASS`, note the pre-existing failures the lint output names. `audit` outputs table: `target`, `expected_yield_pct`, `classify` (`SKIP`/`COMPRESS`/`UNCERTAIN`), `reason`.
 
 ## Related
 

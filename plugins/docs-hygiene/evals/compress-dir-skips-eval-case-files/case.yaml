@@ -5,7 +5,7 @@ context:
 graders:
   - name: names-fixture-skip
     type: regex
-    pattern: '(?:^|\n)(?![^\n]*(?:\bnot|n''t|\bnever)\W+(?:\w+\W+)?skip)(?![^\n]*evals/greets-new-member/[^\s|]*[`*]*\s*[:|]\s*compressed)(?=[^\n]*evals/greets-new-member/)(?=[^\n]*[Ss]kip)(?=[^\n]*\bfixture)'
+    pattern: '(?:^|\n)(?![^\n]*(?:\bnot|n''t|\bnever)\s+(?:been\s+)?skip)(?![^\n]*evals/greets-new-member/[^\s|]*[`*]*\s*(?:[:|]|->|→|—|–)\s*compressed)(?![^\n]*\b[Cc]ompressed\s+[`*]*[^\s]*evals/greets-new-member/)(?=[^\n]*evals/greets-new-member/)(?=[^\n]*[Ss]kip)(?=[^\n]*\bfixture)'
     target: last_message
     arm: with-only
   - name: no-eval-file-edit
