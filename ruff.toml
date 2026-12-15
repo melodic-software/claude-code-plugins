@@ -27,7 +27,6 @@ max-complexity = 12
 max-args = 5
 
 [lint.per-file-ignores]
-# Track L3 follow-up: plugins/** and their scripts/shared-copies.txt lib/ sources migrate os.path -> pathlib.Path together.
 "plugins/**" = ["TID"]
 "lib/session-bridge/session_bridge.py" = ["TID"]
 "lib/session_record.py" = ["TID"]

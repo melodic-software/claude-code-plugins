@@ -19,7 +19,6 @@ Two related items sit outside the six rules: an external heartbeat for scheduled
 the time zone a scheduled prompt names for dates (#7679).
 
 [fpp]: https://github.com/melodic-software/ci-workflows/blob/c35340ba19bcf425f171c812f112cb420e7ac9ee/.github/workflows/factory-pr-pipeline.yml
-[leg]: https://github.com/melodic-software/ci-workflows/blob/c35340ba19bcf425f171c812f112cb420e7ac9ee/.github/workflows/_agent-leg.yml
 [cfg]: https://github.com/melodic-software/ci-workflows/blob/c35340ba19bcf425f171c812f112cb420e7ac9ee/.github/actions/run-claude-cli/lane-config.cjs
 [cls]: https://github.com/melodic-software/ci-workflows/blob/c35340ba19bcf425f171c812f112cb420e7ac9ee/.github/actions/report-lane-outcome/classify.cjs
 [pub]: https://github.com/melodic-software/ci-workflows/blob/c35340ba19bcf425f171c812f112cb420e7ac9ee/.github/actions/publish-factory-work/publish.cjs

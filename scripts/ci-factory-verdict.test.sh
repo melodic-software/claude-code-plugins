@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml scripts/ci-require-factory-verdict.sh .github/scripts/factory-pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-factory-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-factory-verdict/check-runs-publish-verdict-pass.json
+# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-factory-verdict.sh .github/scripts/factory-pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-factory-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-factory-verdict/check-runs-publish-verdict-pass.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

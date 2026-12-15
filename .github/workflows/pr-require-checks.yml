@@ -994,6 +994,17 @@ jobs:
           scan-mode: git
           log-opts: ${{ contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name) && 'HEAD' || '' }}
 
+      - name: Check local links and anchors
+        id: lychee
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/lychee-offline@main
+        with:
+          config: lychee.toml
+          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
+          exclude: >-
+            (^|/)plugins/attribution/skills/audit/evals/fixtures/golden/
+            (^|/)scripts/fixtures/hooks-lifecycle-table\.md$
+
       - name: Check editorconfig conformance
         id: editorconfig
         continue-on-error: true
@@ -1116,12 +1127,13 @@ jobs:
         env:
           CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_TOKEN: ${{ github.token }}
-          STEP_LOG_CHECKS: typos gitleaks editorconfig machine-specific-paths comment-hygiene workflow-naming graphql-operations
+          STEP_LOG_CHECKS: typos gitleaks lychee-offline editorconfig machine-specific-paths comment-hygiene workflow-naming graphql-operations
           CHECK_RESULTS: |
             repo-hygiene=${{ steps.repo_hygiene.outcome }}
             workflow-hygiene=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_hygiene.outcome }}
             typos=${{ steps.typos.outcome }}
             gitleaks=${{ steps.gitleaks.outcome }}
+            lychee-offline=${{ steps.lychee.outcome }}
             editorconfig=${{ steps.editorconfig.outcome }}
             workflow-naming=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_naming.outcome }}
             graphql-operations=${{ steps.graphql_operations.outcome }}
@@ -1164,8 +1176,7 @@ jobs:
       actionlint: true
       exec-bit: true
       eol-renormalize: true
-      lychee-offline: true
-      lychee-offline-exclude: '(^|/)plugins/attribution/skills/audit/evals/fixtures/golden/ (^|/)scripts/fixtures/hooks-lifecycle-table\.md$'
+      lychee-offline: false
       check-jsonschema: true
       check-jsonschema-files: .github/dependabot.yml
       check-jsonschema-builtin-schema: vendor.dependabot

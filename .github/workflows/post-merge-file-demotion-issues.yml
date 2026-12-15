@@ -2,7 +2,7 @@ name: Post Merge File Demotion Issues
 
 on:
   # Both jobs check out main's tip and run its scripts; no code from outside main executes here.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
     workflows: [PR Require Checks, Post Merge Detect Silent Revert]
     types: [completed]
     branches: [main]
@@ -132,7 +132,7 @@ jobs:
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID || vars.FACTORY_LANES_APP_SENDER_ID }}
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
-          TRUST_LANES_DISABLED: ${{ (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) != 'true' || ((vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) != '' && (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) != 'true') }}
+          TRUST_LANES_DISABLED: ${{ (vars.AUTOMATION_LANES_ENABLED != 'true' && !(vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) || (vars.AUTOMATION_LANES_REPO_ENABLED != '' && vars.AUTOMATION_LANES_REPO_ENABLED != 'true') || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED != '' && vars.FACTORY_LANES_REPO_ENABLED != 'true') }}
           CURRENT_RUN_ID: ${{ github.run_id }}
           CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
           RUN_PATH: ${{ github.event.workflow_run.path }}

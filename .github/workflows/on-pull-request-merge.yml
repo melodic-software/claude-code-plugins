@@ -2,11 +2,11 @@ name: On Pull Request Merge
 
 on:
   # workflow_run runs this file from the default branch; no PR code is checked out.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run resolver with no fork checkout
     workflows: [On Pull Request Review, PR Require Checks]
     types: [completed]
     branches-ignore: ['gh-readonly-queue/**']
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request_target: # zizmor: ignore[dangerous-triggers] trusted default-branch resolver checking same-repo Dependabot/release identity without fork checkout
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
   workflow_dispatch:
     inputs:
@@ -25,7 +25,7 @@ jobs:
   resolve-merge:
     name: Resolve Merge
     # magic-id: allow dependabot[bot] (49699333) and melodic-release[bot] (337859524) user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-    if: (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true' && (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && ((github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333) || (github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')))) || (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'neutral' && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_target' || github.event.workflow_run.event == 'workflow_dispatch') && (github.event.workflow_run.name != 'PR Require Checks' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'dependabot')))))))
+    if: (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) && (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && ((github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333) || (github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')))) || (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'neutral' && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_target' || github.event.workflow_run.event == 'workflow_dispatch') && (github.event.workflow_run.name != 'PR Require Checks' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'dependabot')))))))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -96,9 +96,10 @@ jobs:
     name: Merge Pull Request
     needs: [resolve-merge]
     if: >-
+      !cancelled() &&
       needs.resolve-merge.outputs.proceed == 'true' &&
-      (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true' &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
       needs.resolve-merge.outputs['pr-number'] != ''
     cache-mode: none
     permissions:

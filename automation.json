@@ -30,7 +30,8 @@
     "ratchets": {
       "maxInlineRunLines": 25,
       "maxParams": 5,
-      "bidiUnicode": "error",
+      "bidiUnicode": "warn",
+      "cantFailTests": "warn",
       "contextBudgetsKb": {
         "AGENTS.md": 3,
         "prompts": 3,

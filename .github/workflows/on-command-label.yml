@@ -26,8 +26,8 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true' &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'issues' &&
       github.event.action == 'labeled' &&
@@ -52,8 +52,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true' &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
       ((github.event_name == 'workflow_dispatch' && inputs['command-label'] == 'needs-exploration') ||
       (github.event_name == 'issues' && github.event.label.name == 'needs-exploration'))
     cache-mode: none
@@ -86,8 +86,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true' &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
       ((github.event_name == 'workflow_dispatch' && inputs['command-label'] == 'needs-research') ||
       (github.event_name == 'issues' && github.event.label.name == 'needs-research'))
     cache-mode: none
@@ -120,8 +120,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true' &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
       ((github.event_name == 'workflow_dispatch' && inputs['command-label'] == 'needs-simplification') ||
       (github.event_name == 'issues' && github.event.label.name == 'needs-simplification'))
     cache-mode: none

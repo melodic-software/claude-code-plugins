@@ -150,7 +150,7 @@ export function resolveFactoryGrant({
   ) {
     throw new Error(`capabilities.${lane}.enabled must be boolean`);
   }
-  if (lanePolicy.enabled === false) {
+  if (lanePolicy.enabled !== undefined && !lanePolicy.enabled) {
     return Object.freeze({ applies: false, effect: "", grant: null });
   }
   const activities = lanePolicy.activities;
@@ -172,13 +172,14 @@ export function resolveFactoryGrant({
       `capabilities.${lane}.activities.${activity}.enabled must be boolean`,
     );
   }
-  if (activityPolicy.enabled === false) {
+  if (activityPolicy.enabled !== undefined && !activityPolicy.enabled) {
     return Object.freeze({ applies: false, effect: "", grant: null });
   }
   if (
     isPlainObject(doc.stages) &&
     isPlainObject(doc.stages[activity]) &&
-    (doc.stages[activity].enabled === false ||
+    ((typeof doc.stages[activity].enabled === "boolean" &&
+      !doc.stages[activity].enabled) ||
       doc.stages[activity].mode === "off")
   ) {
     return Object.freeze({ applies: false, effect: "", grant: null });

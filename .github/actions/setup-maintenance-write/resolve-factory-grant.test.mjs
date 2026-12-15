@@ -184,6 +184,7 @@ test("every canonical allowedEffect resolves expected GITHUB_OUTPUT permissions 
       },
     }),
   );
+  assert.ok(allEffects.length > 0);
   for (const effect of allEffects) {
     const outFile = join(dir, `${effect}.out`);
     writeFileSync(outFile, "");

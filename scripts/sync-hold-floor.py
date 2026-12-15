@@ -119,9 +119,7 @@ def _is_file(path: str) -> bool:
 
 def path_holds() -> bool:
     """pr-pipeline.yaml's `merge.diff-check.path-holds`: absent is false."""
-    bash = babysit_merge_policy.resolve_bash(
-        os.environ, sys.platform, _is_file
-    )
+    bash = babysit_merge_policy.resolve_bash(os.environ, sys.platform, _is_file)
     if bash is None:
         raise SystemExit("sync-hold-floor: no usable bash found")
     found = subprocess.run(

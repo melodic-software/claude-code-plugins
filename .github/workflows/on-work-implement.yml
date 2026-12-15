@@ -4,7 +4,7 @@ on:
   issues:
     types: [field_added, labeled]
   # workflow_run runs this file from the default branch; no PR code is checked out.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
     workflows: [On Pull Request Merge]
     types: [completed]
     branches: [main]
@@ -30,8 +30,8 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true' &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.repository.full_name == github.repository &&
@@ -62,8 +62,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED) == 'true' &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED) == 'true'
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true'))
     cache-mode: none
     permissions:
       contents: read
