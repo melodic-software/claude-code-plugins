@@ -1,5 +1,5 @@
 ---
-description: "Design, build or polish UI, design systems, CLI/TUI, PowerShell, banners and mods. Use when asked to build a component, form or page in any stack, fix a screen that looks off, shape a component's props, choose type, palette (dark too), library or design tool, or decide how UI should look, even one radius with every number given. Not for CSS: /user-interface:write-css; variants: /prototype:explore-directions."
+description: "Design, build or polish UI, design systems, CLI/TUI, PowerShell, banners, mods. Use to build a component, form or page in any stack, fix a screen that looks off, shape a component's props, choose typography, palette (dark too), UI library or design tool, or decide how UI looks, even one radius or shadow with every number given. Not for CSS: /user-interface:write-css; variants: /prototype:explore-directions."
 argument-hint: "[what to design]"
 user-invocable: true
 disable-model-invocation: false

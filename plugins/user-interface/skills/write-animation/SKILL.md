@@ -1,5 +1,5 @@
 ---
-description: "Write or fix one interface animation in any stack, first deciding if it should move. Use when asked to animate a menu, dialog, panel or list item opening, closing or leaving, to 'add an entrance animation' or 'make this feel smoother', or for drag, swipe, press feedback, curves, stagger or reduced motion. Load it before any motion code."
+description: "Write or fix one UI animation in any stack, first deciding if it should move. Use to animate a menu, dialog, panel or list item opening, closing, leaving or changing state, 'add an entrance animation' or 'make this feel smoother', or for drag, swipe, press feedback, curves, stagger or reduced motion. Load it before any UI motion code."
 argument-hint: "[brief] [<target>]"
 user-invocable: true
 disable-model-invocation: false

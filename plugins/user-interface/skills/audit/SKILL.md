@@ -1,5 +1,5 @@
 ---
-description: "Review built UI code and report problems by severity, read-only by default. Use when asked to review or audit UI, accessibility or animations in changes, a file, a pasted snippet or the whole app, find why motion stutters or is janky, say where motion helps or can go, or check UI before launch. Load it before judging even a few lines."
+description: "Review built UI code and report problems by severity, read-only by default. Use to review or audit UI, accessibility or animations in changes, a file, a pasted snippet or the whole app, find why motion stutters or is janky, say which motion to add or cut, or check UI before launch. Load it before judging even a few lines of UI code."
 argument-hint: "[diff|tree|launch] [<concern>] [opportunities|performance|removal|cleanup…] [--fix] [<target>]"
 user-invocable: true
 disable-model-invocation: false

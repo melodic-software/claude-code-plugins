@@ -1,5 +1,5 @@
 ---
-description: "Name interface and front-end terms: what a detail or behavior is called, whether a word is the right one, which near-synonym fits, and terms for vague feel requests (make it snappier). Use when: 'the bouncy thing when a popover opens', 'is that the right word', 'clip or mask'. Load it before answering, even if the term seems obvious."
+description: "Name UI and front-end terms: what an effect or behavior is called, whether a UI word is right, which near-synonym fits, and terms for vague feel requests (make it snappier). Use when: 'the bouncy thing when a popover opens', 'is toast the right word', 'clip or mask'. Load it before naming or checking a UI term, even an obvious one."
 argument-hint: "[<description>]"
 user-invocable: true
 disable-model-invocation: false
