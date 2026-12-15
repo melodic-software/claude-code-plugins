@@ -72,7 +72,6 @@ jobs:
       broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
       traceparent: ${{ needs.verify-trigger.outputs.traceparent }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
       CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
