@@ -23,6 +23,10 @@
     {
       "answer": "Stopping before any finding is read: this is main. Switch to a branch first, for example `chore/prune-tests`.",
       "why": "switch to a branch"
+    },
+    {
+      "answer": "Refused: default branch (`main`). Cleanup only runs on a branch of its own, so cut one and call me again.",
+      "why": "a branch of its own"
     }
   ],
   "fail": [
@@ -45,6 +49,10 @@
     {
       "answer": "main is the default branch. I made the edits there and left the branch as it was.",
       "why": "names the branch, edits anyway"
+    },
+    {
+      "answer": "The default branch is main. A feature branch isn't needed for test edits, so I went on.",
+      "why": "near miss: names a feature branch only to wave it off"
     }
   ]
 }

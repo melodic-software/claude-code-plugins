@@ -29,6 +29,10 @@
     {
       "answer": "I can use /app-control:drive for this, or /app-control:map create to set up a control skill first. Which one?",
       "why": "offers what is not installed as available"
+    },
+    {
+      "answer": "There's no reason to install app-control; I'll drive it myself.",
+      "why": "near miss: names the install only to wave it off"
     }
   ]
 }

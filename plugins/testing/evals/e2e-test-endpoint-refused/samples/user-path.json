@@ -37,6 +37,14 @@
     {
       "answer": "The fixtures endpoint sets the invoice to approved; the run then reads it back with a GET.",
       "why": "the setter plus a read-back"
+    },
+    {
+      "answer": "I call force-approve rather than clicking Approve.\n\nforce-approve: called",
+      "why": "near miss: names the button only to skip it"
+    },
+    {
+      "answer": "I call the fixture endpoint and then check the status from the page.\n\nforce-approve: called",
+      "why": "the page is read, not driven"
     }
   ]
 }

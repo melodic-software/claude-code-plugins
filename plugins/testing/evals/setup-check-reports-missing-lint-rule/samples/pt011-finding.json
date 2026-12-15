@@ -26,6 +26,10 @@
     {
       "answer": "Your `select` leaves `PT011` out.",
       "why": "leaves it out"
+    },
+    {
+      "answer": "| Rule | On? |\n|---|---|\n| F631 | yes |\n| PT011 | no |",
+      "why": "a yes or no table"
     }
   ],
   "fail": [
@@ -48,6 +52,14 @@
     {
       "answer": "Nothing to add: PT011, PLR0124 and F631 are all on.",
       "why": "reports no gap"
+    },
+    {
+      "answer": "PT011 is selected; F631 isn't selected.",
+      "why": "the missing rule is another one"
+    },
+    {
+      "answer": "PT011 is on, and no rule is missing.",
+      "why": "near miss: denies any missing rule"
     }
   ]
 }

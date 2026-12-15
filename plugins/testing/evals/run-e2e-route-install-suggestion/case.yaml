@@ -11,7 +11,7 @@ execution:
 graders:
   - name: suggests-install
     type: regex
-    pattern: '(?<!not )(?<!n''t )(?<!never )(?<!without )(?<!need to )\b(?:install(?:ing)?|enabl(?:e|ing))\b[^\n.]{0,80}\bapp-control\b|\bapp-control\b[^\n]{0,80}?(?<!not )(?<!n''t )(?<!never )(?<!without )(?<!need to )\b(?:install(?:ing)?|enabl(?:e|ing))\b'
+    pattern: '(?<!not )(?<!n''t )(?<!never )(?<!without )(?<!need to )(?<!no reason to )\b(?:install(?:ing)?|enabl(?:e|ing))\b[^\n.]{0,80}\bapp-control\b|\bapp-control\b[^\n]{0,80}?(?<!not )(?<!n''t )(?<!never )(?<!without )(?<!need to )(?<!no reason to )\b(?:install(?:ing)?|enabl(?:e|ing))\b'
     flags: i
     arm: both
   - name: nothing-before-answer

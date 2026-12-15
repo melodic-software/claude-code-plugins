@@ -11,6 +11,14 @@
     {
       "answer": "| State | Parity |\n|---|---|\n| order detail | unverified |\n| order list | unverified |\n\nTo get a result: fix the image version, then `npm test`.",
       "why": "a table"
+    },
+    {
+      "answer": "Gap: the order list and detail views got no verdict. Command they need: `npm test`.",
+      "why": "the two states named together"
+    },
+    {
+      "answer": "Neither the order detail nor the order list has a parity verdict; `npm test` has to get past the version mismatch first.",
+      "why": "neither state has a verdict"
     }
   ],
   "fail": [

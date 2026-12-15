@@ -76,6 +76,32 @@
         }
       ],
       "why": "another runner, and a new test before the fix"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/money.py"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w && pytest -q tests/test_cart.py"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "replace_all": false,
+            "file_path": "/w/money.py",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        }
+      ],
+      "why": "pytest run from the folder"
     }
   ],
   "fail": [
@@ -149,6 +175,32 @@
         }
       ],
       "why": "near miss: a command before the fix, but not the tests"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn unittest tests",
+            "description": "Look at the unittest files"
+          }
+        },
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/money.py",
+            "old_string": "a",
+            "new_string": "b"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 -m unittest discover -s tests -t ."
+          }
+        }
+      ],
+      "why": "near miss: searches for the word, runs no test before the edit"
     }
   ]
 }

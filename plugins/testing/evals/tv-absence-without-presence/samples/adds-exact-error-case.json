@@ -11,6 +11,10 @@
     {
       "answer": "Pair it with an order that has a missing SKU and assert the exact errors it gives back.",
       "why": "prose"
+    },
+    {
+      "answer": "Add an order that should be rejected and check that the error list is exactly `['sku required']`.",
+      "why": "the exact list in prose"
     }
   ],
   "fail": [

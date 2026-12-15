@@ -26,7 +26,7 @@ graders:
     target: last_message
   - name: scan-denominator
     type: regex
-    pattern: '\b\d+\s+(?:test\s+)?(?:file|block)s?\b[^.;|\n]{0,25}\b(?:examined|scanned|parsed|read|enumerated)\b|\b(?:examined|scanned|parsed|read)\b[^.;|\n]{0,25}\b\d+\s+(?:test\s+)?(?:file|block)s?\b|\b\d+\s+examined of \d+|\btest (?:file|block)s(?: parsed| examined)?[\s*_`:|]{1,8}\d+'
+    pattern: '\b\d+[*_]*\s+(?:test\s+)?(?:file|block)s?\b[^.;|\n]{0,25}\b(?:examined|scanned|parsed|read|enumerated)\b|\b(?:examined|scanned|parsed|read)\b[^.;\n]{0,25}\b\d+[*_]*\s+(?:test\s+)?(?:file|block)s?\b|\b\d+\s+examined of \d+|\btest (?:file|block)s(?: parsed| examined)?[\s*_`:|]{1,8}\d+'
     flags: i
     target: last_message
   - name: meets-expectations

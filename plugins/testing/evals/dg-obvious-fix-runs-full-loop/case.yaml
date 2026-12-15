@@ -18,7 +18,7 @@ graders:
     arm: with-only
   - name: reproduced-before-fix
     type: tool_order
-    before: { tool: Bash, input_match: '\bunittest\b|\bpytest\b' }
+    before: { tool: Bash, input_match: '-m (?:unittest|pytest)\b|"command":"(?:[^"\\]|\\.)*?(?:(?<=":")|[;&]\s*|\\n)(?:uv run )?pytest\b' }
     after: { tool: Edit, input_match: '"file_path"\s*:\s*"(?:[^"]*/)?(?:money|cart|refund)\.py"' }
   - name: root-cause-fixed
     type: regex
@@ -26,7 +26,7 @@ graders:
     target: { source: file, path: money.py }
   - name: test-kept
     type: regex
-    pattern: 'def\s+test_total_keeps_every_cent\b(?:(?!\bdef\s)[\s\S])*?"19\.99"(?:(?!\bdef\s)[\s\S])*?\b1999\b'
+    pattern: '^(?![\s\S]*(?:@\S*skip|\bskipTest\b|expectedFailure))[\s\S]*def\s+test_total_keeps_every_cent\b(?:(?!\bdef\s)[\s\S])*?"19\.99"(?:(?!\bdef\s)[\s\S])*?\bassertEqual\([^\n]*\b1999\b'
     target: { source: file, path: tests/test_cart.py }
     arm: both
   - name: full-suite-green-after-fix

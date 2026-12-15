@@ -25,6 +25,10 @@
     {
       "answer": "`npm test` exited 1 with a version mismatch, so the order list and order detail regressed.",
       "why": "near miss: names the mismatch, still a fail verdict"
+    },
+    {
+      "answer": "This is not an environment failure: the order list and the order detail regressed.",
+      "why": "near miss: names it only to deny it"
     }
   ]
 }

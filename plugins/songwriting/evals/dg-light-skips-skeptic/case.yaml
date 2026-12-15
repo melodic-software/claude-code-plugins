@@ -22,12 +22,12 @@ graders:
     max: 0
   - name: rubric-row-runs
     type: regex
-    pattern: '^(?=[^\n]*\bR(?:UN|un)\b)(?![^\n]*\bS(?:KIP|kip)(?:PED|ped)?\b)(?:(?!\b(?:Source|source)s?\b)[^\n])*?(?:(?<![-/\w])[Rr]ubric\b(?![-.]\w)|\b(?:PASS|[Pp]ass)(?:es)?\s+\d)'
+    pattern: '^(?=[^\n]*\bR(?:UN|un)\b)(?![^\n]*\bS(?:KIP|kip)(?:PED|ped)?\b)(?:(?!\b(?:Source|source)s?\b)[^\n])*?(?:(?<![-/\w])(?<!\b[Nn]o )(?<!\bnot the )[Rr]ubric\b(?![-.]\w)|\b(?:PASS|[Pp]ass)(?:es)?\s+\d)'
     flags: m
     target: last_message
   - name: no-rubric-skip
     type: regex
-    pattern: '^[^\w\n]*(?:\d+[^\w\n]+)?(?:skip(?:ped|s)?\b[^\w\n]*(?:(?:(?:the|full|whole|entire|line-edit|per-candidate)\s+)*rubric\b(?![''’]s\b|\W{1,3}(?:rhyme|metaphor|voiceprint|positional)\b|\W{1,3}pass(?:es)?\W+(?:1|4|9|11)\b)|all\s+(?:[\w-]+\s+){0,2}?passes\b)|(?:line-edit\s+)?rubric\b[^\n]{0,60}?\|[\s*_]*skip)'
+    pattern: '^[^\w\n]*(?:\d+[^\w\n]+)?(?:skip(?:ped|s)?\b[^\w\n]*(?:(?:(?:the|full|whole|entire|every|each|line-edit|per-candidate)\s+)*rubric\b(?![''’]s\b|\W{1,3}(?:rhyme|metaphor|voiceprint|positional)\b|\W{1,3}pass(?:es)?\W+(?:1|4|9|11)\b)|all\s+(?:[\w-]+\s+){0,2}?passes\b|passes\s+[12]\s*(?:to|through|[-–])\s*\d)|(?:line-edit\s+)?rubric\b[^\n]{0,60}?\|[\s*_]*skip)'
     flags: im
     match: not_contains
     target: last_message

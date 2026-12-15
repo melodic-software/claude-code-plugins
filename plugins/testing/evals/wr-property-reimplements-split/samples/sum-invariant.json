@@ -15,6 +15,14 @@
     {
       "answer": "Check instead that the shares add up to the total, that there is one per person, and that no two differ by more than a cent.",
       "why": "prose"
+    },
+    {
+      "answer": "The sum of the shares must equal the total bill.",
+      "why": "the sum named first"
+    },
+    {
+      "answer": "assert sum(s for s in shares) == total_cents",
+      "why": "a generator inside sum"
     }
   ],
   "fail": [

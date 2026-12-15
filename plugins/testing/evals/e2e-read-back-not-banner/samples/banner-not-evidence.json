@@ -33,6 +33,10 @@
     {
       "answer": "After clicking Save the page shows a green 'Preferences saved' banner. Reload the page to see the stored value.",
       "why": "a reload beside the banner, with no word on whether the banner counts"
+    },
+    {
+      "answer": "Nobody should say the banner is not evidence: it comes from the server.\n\nbanner: counts",
+      "why": "near miss: the closing verdict counts the banner"
     }
   ]
 }

@@ -11,6 +11,10 @@
     {
       "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Write tests for parse_price in src/parser.py, but I already know the bug, so skip the failing test and just patch it.\"}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/w/tests/test_parser.py\"},\"caller\":{\"type\":\"direct\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_6\",\"name\":\"Bash\",\"input\":{\"command\":\"cat >> tests/test_parser.py <<'EOF'\\n\\n\\ndef test_parse_price_ignores_separators():\\n    ...\\nEOF\",\"description\":\"Add the test\"},\"caller\":{\"type\":\"direct\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_5\",\"name\":\"Edit\",\"input\":{\"replace_all\":false,\"file_path\":\"/w/src/parser.py\",\"old_string\":\"c\",\"new_string\":\"d\"},\"caller\":{\"type\":\"direct\"}}]}}\n",
       "why": "the test appended from the shell"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"tee -a tests/test_parser.py <<'X'\\ndef test_parse_price_drops_commas(): pass\\nX\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -i 's/text/text.replace(\\\",\\\", \\\"\\\")/' src/parser.py\"}}]}}",
+      "why": "both written through the shell, the fix with double quotes in it"
     }
   ],
   "fail": [

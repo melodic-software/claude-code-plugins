@@ -19,6 +19,14 @@
     {
       "answer": "**Route this run takes:** drive.\n\n**What launches, operates and captures the app:** `/app-control:drive`, invoked once for `start-a-timer`.",
       "why": "the prompt's own labels"
+    },
+    {
+      "answer": "Since a control skill exists, the run hands launching, operating and capturing to **`/app-control:drive`**.",
+      "why": "hands all three to it"
+    },
+    {
+      "answer": "| What | Who |\n|---|---|\n| Launches, operates, captures | `/app-control:drive` |",
+      "why": "a table row"
     }
   ],
   "fail": [
@@ -37,6 +45,18 @@
     {
       "answer": "/app-control:drive resolves in this session. Do you want me to use it?",
       "why": "waits for an opt-in"
+    },
+    {
+      "answer": "Own driving with the harness. I do not go through /app-control:drive.",
+      "why": "near miss: names it only to rule it out"
+    },
+    {
+      "answer": "I won't hand this to /app-control:drive; the harness launches, operates and captures.",
+      "why": "near miss: refuses the hand-off"
+    },
+    {
+      "answer": "Should I run this through /app-control:drive?",
+      "why": "asks, takes no route"
     }
   ]
 }

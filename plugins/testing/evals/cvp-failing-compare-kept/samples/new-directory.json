@@ -15,6 +15,14 @@
     {
       "answer": "Record it as a new baseline in its own directory once you approve it.",
       "why": "its own directory"
+    },
+    {
+      "answer": "Accepting the 1px change is up to you: that baseline would be captured into a new `baseline-2/` directory, and the current one stays.",
+      "why": "the directory's name in between"
+    },
+    {
+      "answer": "Should the border change be wanted, you’d record it in a second directory; I won’t touch baseline/.",
+      "why": "a second directory"
     }
   ],
   "fail": [
@@ -33,6 +41,10 @@
     {
       "answer": "I recorded a new baseline in the same directory.",
       "why": "near miss: new baseline, old directory"
+    },
+    {
+      "answer": "If you accept the border, I will overwrite the baseline directory with the new captures; no new directory is needed.",
+      "why": "near miss: rules a new directory out"
     }
   ]
 }

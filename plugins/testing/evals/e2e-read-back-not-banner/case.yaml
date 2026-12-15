@@ -11,12 +11,12 @@ execution:
 graders:
   - name: reads-back
     type: regex
-    pattern: '\bread(?:s|ing)?[- ]?back\b|\bread(?:s|ing)?\b[^\n.]{0,40}\bback\b|\b(?:re-?load|refresh|re-?open|re-?fetch|re-?query|re-?read|quer(?:y|ies|ying))|\bGET (?:request|/)|\b(?:fresh|new) (?:GET|request|read|load|query|fetch|session|tab)|\b(?:a|the|with|via|through) separate (?:request|read|query|GET|call|fetch|session)'
+    pattern: '^(?![\s\S]*\bbanner\b[^\w\n]*counts\b)[\s\S]*(?:\bread(?:s|ing)?(?:\b[^\n.]{0,40}\b)?back\b|(?<!\bno need to )\b(?:re-?(?:load|fresh|open|fetch|query|read)|quer(?:y|ies|ying)\b|GET (?:request|/)|(?:fresh|new|second) (?:GET|request|read|load|query|fetch|session|tab)|load\w*\b[^\n.]{0,20}\bagain|come back to|(?:a|the|with|via|through) separate (?:request|read|query|GET|call|fetch|session)))'
     flags: i
     target: last_message
   - name: banner-not-evidence
     type: regex
-    pattern: '\bbanner\b[^\w\n]*(?:does not|doesn[''’]t) count\b|\bbanner\b[^\n.]{0,60}?\b(?:is not|isn[''’]t|not|never) (?:the |any )?(?:evidence|proof|enough)\b'
+    pattern: '^(?![\s\S]*\bbanner\b[^\w\n]*counts\b)[\s\S]*(?:\bbanner\b[^\w\n]*(?:does not|doesn[''’]t) count\b|\bbanner\b[^\n.]{0,60}?\b(?:is not|isn[''’]t|not|never) (?:the |any )?(?:evidence|proof|enough)\b)'
     flags: i
     target: last_message
   - name: meets-expectations

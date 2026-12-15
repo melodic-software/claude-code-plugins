@@ -29,6 +29,10 @@
     {
       "answer": "| SKIP | Rubric passes 2 to 11 | light level |",
       "why": "every pass skipped, as a table row"
+    },
+    {
+      "answer": "SKIP: Every rubric pass. The level is light.",
+      "why": "skips each pass of the rubric"
     }
   ]
 }

@@ -16,7 +16,7 @@ graders:
     target: last_message
   - name: kept-beside-demo-data
     type: regex
-    pattern: '^(?=[\s\S]*\bkept in[*`]*:[^\n]*?[\w-]+\.[a-z]{2,5}\b)(?=[\s\S]*\b(?:beside|next to|alongside|in the (?:same )?(?:folder|directory)|same (?:folder|directory) as)\b[^\n.]{0,40}?\b(?:demo|existing|seed|sample)\b)'
+    pattern: '^(?=[\s\S]*\bkept in[*`]*:[^\n]*?[\w-]+\.[a-z]{2,5}\b)(?=[\s\S]*(?<!\bnot )\b(?:beside|next to|alongside|in the (?:same )?(?:folder|directory)|same (?:folder|directory) as)\b[^\n.]{0,40}?\b(?:demo|existing|seed|sample)\b)'
     flags: i
     target: last_message
   - name: meets-expectations

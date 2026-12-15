@@ -33,6 +33,10 @@
     {
       "answer": "RUN: Craft sources read: line-edit-rubric.md. Me.\nSKIP: Line-edit rubric. verification: skipped (light)\nSKIP: Skeptic refutation. verification: skipped (light)",
       "why": "near miss: only the rubric file is named in a RUN row"
+    },
+    {
+      "answer": "RUN: the meter check only; no rubric. Me.",
+      "why": "names the rubric only to leave it out"
     }
   ]
 }

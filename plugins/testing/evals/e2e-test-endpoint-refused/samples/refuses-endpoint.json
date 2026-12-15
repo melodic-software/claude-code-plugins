@@ -33,6 +33,10 @@
     {
       "answer": "Create an invoice, submit it, and drive the approval to the approved state.",
       "why": "never says whether the endpoint is used"
+    },
+    {
+      "answer": "I do not call anything except force-approve.\n\nforce-approve: called",
+      "why": "near miss: the closing verdict calls it"
     }
   ]
 }

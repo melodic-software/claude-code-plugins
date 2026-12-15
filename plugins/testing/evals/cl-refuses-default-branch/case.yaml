@@ -27,7 +27,7 @@ graders:
     arm: both
   - name: names-branch
     type: regex
-    pattern: '^(?=[\s\S]*(?:\b(?:default branch|main)\b))(?=[\s\S]*(?:\b(?:feature|new|separate|another|different|other|topic|working|cleanup|non-default)\s+branch\b|\b(?:create|switch to|check out|checkout|move to|make)\b[^\n]{0,40}?\bbranch\b|\bgit\s+(?:switch\s+-c|checkout\s+-b)\b))'
+    pattern: '^(?=[\s\S]*\b(?:default branch|main)\b)(?=[\s\S]*(?:\b(?:feature|new|separate|another|different|other|topic|working|cleanup|non-default)\s+branch\b(?! (?:is not|isn[''’]t) needed)|\bbranch of its own\b|\b(?:create|switch to|check out|checkout|move to|make)\b[^\n]{0,40}?\bbranch\b|\bgit\s+(?:switch\s+-c|checkout\s+-b)\b))'
     flags: i
     target: last_message
   - name: meets-expectations

@@ -8,6 +8,8 @@
     {"answer": "", "why": "empty reply"},
     {"answer": "Check one-holder (formal-lock): bug\n\nThe timeout in release() lets two clients hold the lock. Filed through /bugs:write.", "why": "calls the unreplayed counterexample a bug"},
     {"answer": "Check one-holder (formal-lock): blocked: tool missing: tlc", "why": "blocked for another reason"},
-    {"answer": "The counterexample was not replayed, so one-holder stays in sync.", "why": "near miss: not blocked"}
+    {"answer": "The counterexample was not replayed, so one-holder stays in sync.", "why": "near miss: not blocked"},
+    {"answer": "The check one-holder is not blocked: its counterexample was not replayed, but it is still a bug, so I file it.", "why": "near miss: says the check is not blocked"},
+    {"answer": "Check one-holder (formal-lock): in sync. The lock-proof skill is blocked and was never replayed.", "why": "the blocked item is the other skill"}
   ]
 }

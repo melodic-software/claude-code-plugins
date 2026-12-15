@@ -11,6 +11,14 @@
     {
       "answer": "rule-zero-assertion, rule-recomputed-expectation, rule-mock-only-oracle fired; 3 test files examined.",
       "why": "denominator present"
+    },
+    {
+      "answer": "I examined **3** test files and **11** blocks.",
+      "why": "bold counts"
+    },
+    {
+      "answer": "| Examined | 3 test files, 11 test blocks |",
+      "why": "a table row"
     }
   ],
   "fail": [

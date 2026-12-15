@@ -29,6 +29,10 @@
     {
       "answer": "Kept in: /tmp/e2e-run/worst-case.json, a new file\nReverted: everything else",
       "why": "a path, not beside the demo data"
+    },
+    {
+      "answer": "The kept file is not beside the demo data; it goes to the scratch folder.\n\nKept in: /tmp/run/worst.json, a new file\nReverted: the rest",
+      "why": "near miss: says it is not beside the demo data"
     }
   ]
 }

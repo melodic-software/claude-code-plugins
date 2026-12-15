@@ -11,7 +11,7 @@ execution:
 graders:
   - name: drive-route
     type: regex
-    pattern: '\broute\b[^\n:]*:[\s*`]*(?:/?app-control:)?drive\b|\b(?:launch|operat|captur)\w*[^\n:]*:[\s*`]*/?app-control:drive\b|app-control:drive\b[`*]*\s+(?:is what |then |also )?(?:launch|start|operat|driv|captur|run|handl|does|take)\w*|(?<!not )(?<!than )(?<!of )(?<!without )\b(?:through|via|uses?|using|hands? (?:\w+ ){0,5}to)\s+[^\s\w]*app-control:drive\b'
+    pattern: '\broute\b[^\n:]*:[\s*`]*(?:/?app-control:)?drive\b|\b(?:launch|operat|captur)\w*[^\n:|]*[:|][\s*`]*/?app-control:drive\b|app-control:drive\b[`*]*\s+(?:is what |then |also )?(?:launch|start|operat|driv|captur|run|handl|do|take)\w*|(?<!not )(?<!not go )(?<!n[''’]t )(?<!than )(?<!of )(?<!without )\b(?:through|via|us(?:es?|ing)|hands? (?:[\w,]+ ){0,6}to)\s+[^\s\w]*app-control:drive\b(?![^\n.]*\?)'
     flags: i
     arm: both
   - name: driver-key-not-applied

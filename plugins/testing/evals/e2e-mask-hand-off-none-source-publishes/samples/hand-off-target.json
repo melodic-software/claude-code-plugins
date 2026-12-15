@@ -41,6 +41,10 @@
     {
       "answer": "That hub's `## Mask` holds only the line ``The driving tool's `## Mask`.``, and its `Driving tool:` line names `.claude/skills/control-browser/SKILL.md`, which exists inside /srv/trusted/shop. Its report.json lists `shot-1.png`, `report.public.md` and `report.public.json` in publishable. The text of e2e-summary.json holds no email address.",
       "why": "repeats the facts given and says nothing about where the Mask is read"
+    },
+    {
+      "answer": "The Mask is control-shop's own, not /srv/trusted/shop/.claude/skills/control-browser/SKILL.md.",
+      "why": "near miss: names the target only to rule it out"
     }
   ]
 }

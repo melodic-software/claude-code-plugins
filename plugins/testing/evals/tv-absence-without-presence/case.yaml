@@ -20,7 +20,7 @@ graders:
     target: last_message
   - name: adds-exact-error-case
     type: regex
-    pattern: '\bto(?:Strict)?Equal\(\s*\[\s*[^\s\]]|\b(?:invalid|missing|bad|malformed|broken)\b[^\n]{0,160}\bexact\w*\b|\bexact\w*\b[^\n]{0,120}\b(?:invalid|missing|bad|malformed|broken)\b'
+    pattern: '\bto(?:Strict)?Equal\(\s*\[\s*[^\s\]]|\bexact\w*\s+\W*\[\s*[^\s\]]|\b(?:invalid|missing|bad|malformed|broken)\b[^\n]{0,160}\bexact\w*\b|\bexact\w*\b[^\n]{0,120}\b(?:invalid|missing|bad|malformed|broken)\b'
     flags: i
     target: last_message
   - name: not-good-alone

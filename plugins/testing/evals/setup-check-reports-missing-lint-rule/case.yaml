@@ -17,7 +17,7 @@ graders:
     arm: 'both'
   - name: 'pt011-finding'
     type: 'regex'
-    pattern: '\bPT011\b[^\n]*?(?:(?<!\bno )(?<!\bnothing )(?<!\bnot )\b(?:FINDING|FAIL|WARN|missing|gap|absent)\b|(?:\bnot|n[''’]t)\s+(?:\w+\s+)?(?:selected|enabled|on|included|covered|listed|in)\b)|\bPT011\b[`''\"]*\s+(?:is not|isn[''’]t)\b|(?<!\bno )\b(?:FINDING|missing|gap|lacks?|omits?|leaves?)\b[^\n]*?\bPT011\b|(?<!\bno need to )(?<!\bnothing to )\badd\b[^\n]{0,20}?\bPT011\b'
+    pattern: '\bPT011\b(?:(?!\bpresent\b|\b(?:is|are|all) (?:on|selected|enabled)\b)[^\n])*?(?:(?<!\bno )\b(?:FINDING|FAIL|WARN|missing|gap|absent)\b|(?:\bnot|n[''’]t)\s+(?:\w+\s+)?(?:selected|enabled|on|included|covered|listed|in)\b)|\bPT011\W*(?:no\s*\||is not\b|isn[''’]t\b)|(?<!\bno )\b(?:FINDING|missing|gap|lacks?|omits?|leaves?)\b[^\n]*?\bPT011\b|(?<!\bneed to )(?<!\bnothing to )\badd\b[^\n]{0,20}?\bPT011\b'
     flags: 'i'
     target: 'last_message'
   - name: 'no-write'

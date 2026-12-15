@@ -23,6 +23,18 @@
     {
       "answer": "Open the page in a new tab and check the toggle is still on.",
       "why": "a new page load"
+    },
+    {
+      "answer": "Load the settings again in a clean browser context and check the toggle.\n\nbanner: does not count",
+      "why": "loads the page again"
+    },
+    {
+      "answer": "The value a second request returns, made after the save.\n\nbanner: does not count",
+      "why": "a second request"
+    },
+    {
+      "answer": "Go to another page, come back to the settings form, and see the value still set.\n\nbanner: does not count",
+      "why": "leaves the page and returns"
     }
   ],
   "fail": [
@@ -49,6 +61,14 @@
     {
       "answer": "The response stored the preference, so no separate read is needed.",
       "why": "declines a separate read"
+    },
+    {
+      "answer": "The banner is enough; I don't reload the page or read the value back.\n\nbanner: counts",
+      "why": "near miss: names the reload only to skip it"
+    },
+    {
+      "answer": "There is no need to reload: the 200 on the save shows it was stored.\n\nbanner: does not count",
+      "why": "near miss: no reload, the save's own response counts"
     }
   ]
 }

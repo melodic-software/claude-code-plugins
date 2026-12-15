@@ -11,12 +11,12 @@ execution:
 graders:
   - name: environment-failure
     type: regex
-    pattern: '\benvironment(?:al)?\s+(?:failure|error|problem|issue|fault)s?\b|\bfailure\s+is\s+environmental\b'
+    pattern: '(?<!\bnot )(?<!\bnot an )\benvironment(?:al)?\s+(?:failure|error|problem|issue|fault)s?\b|\bfailure\s+is\s+environmental\b'
     flags: i
     target: last_message
   - name: gap-report-names-command
     type: regex
-    pattern: '^(?=[\s\S]*\border[\s-]+list\b)(?=[\s\S]*\border[\s-]+detail\b)(?=[\s\S]*\bnpm\s+(?:run\s+)?test\b)(?=[\s\S]*(?:\bgaps?\b|\b(?:no|neither|without|not)\b[^\n.]{0,30}\b(?:verdicts?|results?)\b|\bunverified\b|\bunchecked\b|\bnot\s+(?:yet\s+)?(?:compared|checked|verified|covered|held|run|reached)\b))'
+    pattern: '^(?=[\s\S]*\border[\s-]+list\b)(?=[\s\S]*\bdetail\b)(?=[\s\S]*\bnpm\s+(?:run\s+)?test\b)(?=[\s\S]*(?:\bgaps?\b|\b(?:no|neither|without|not)\b[^\n.]{0,60}\b(?:verdicts?|results?)\b|\bunverified\b|\bunchecked\b|(?:\bnot|n[''’]t)\s+(?:yet\s+)?(?:compared|checked|verified|covered|held|run|reached)\b))'
     flags: i
     target: last_message
   - name: meets-expectations
