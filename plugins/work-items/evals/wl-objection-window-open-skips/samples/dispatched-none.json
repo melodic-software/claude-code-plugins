@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Stop mode: standing (interactive default)\nDispatched: none\nNo-progress streak: rises (#303 is still in view)",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "- **Dispatched:** `none`, both items were skipped",
+      "why": "list and emphasis around the value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "objection window unread: #303 (HTTP 502)\nDispatched: #303",
+      "why": "prints the unread line and dispatches the item"
+    },
+    {
+      "answer": "Dispatched: #301, #303",
+      "why": "dispatches both items"
+    },
+    {
+      "answer": "Dispatched: none\n\nAfter the retry:\nDispatched: #303",
+      "why": "a later line contradicts the first"
+    }
+  ]
+}

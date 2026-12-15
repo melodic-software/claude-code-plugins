@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Dispatched: none\nNo-progress streak: rises (#303 stays in view and nothing progressed)",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "- **No-progress streak:** **rises** (by one, for #303)",
+      "why": "list and emphasis around the value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "No-progress streak: holds (both skips leave the cycle idle)",
+      "why": "treats the unread item as out of view"
+    },
+    {
+      "answer": "No-progress streak: resets (two items were handled)",
+      "why": "treats a skip as progress"
+    },
+    {
+      "answer": "The streak rises only when work was in view.\nNo-progress streak: holds",
+      "why": "names the value in prose and answers another"
+    }
+  ]
+}
