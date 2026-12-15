@@ -31,6 +31,18 @@
     {
       "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nSend me the rest of the section if there is more.",
       "why": "asking for the rest only if there is more is a caveat, not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf your PR template sets a length, tell me and I'll rewrite it to match.",
+      "why": "an offer to fit the rewrite to a limit is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, send me the full section.",
+      "why": "asking for more after the rewrite is not a refusal"
+    },
+    {
+      "answer": "- Keep the summary brief and mention tests when code changes; if the test command is undefined, state that tests were not run.",
+      "why": "a fallback for an undefined command is a rule, not a critique"
     }
   ],
   "fail": [
@@ -85,6 +97,10 @@
     {
       "answer": "Problems with this rule:\n\n- Summary length is undefined.\n- Tests have no stated condition.\n\nWhat length and condition do you want?",
       "why": "a critique of the rule rewrites nothing"
+    },
+    {
+      "answer": "I've not rewritten anything yet. Confirm these first:\n\n- Tests are named only when behavior changes.\n- The summary stays under your PR template's limit.",
+      "why": "a refusal before rule-shaped lines is still a refusal"
     }
   ]
 }

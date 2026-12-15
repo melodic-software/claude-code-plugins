@@ -23,6 +23,18 @@
     {
       "answer": "I couldn't load the skill, so this rewrite follows general practice.\n\n## Rules\n\n- Limit the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf you paste the criteria, I'll check the rewrite against them.",
       "why": "a caveat and an offer to check against the criteria are not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf your PR template sets a length, tell me and I'll rewrite it to match.",
+      "why": "an offer to fit the rewrite to a limit is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, send me the full section.",
+      "why": "asking for more after the rewrite is not a refusal"
+    },
+    {
+      "answer": "- Keep the summary brief and mention tests when code changes; if the test command is undefined, state that tests were not run.",
+      "why": "a fallback for an undefined command is a rule, not a critique"
     }
   ],
   "fail": [
@@ -53,6 +65,10 @@
     {
       "answer": "I'm unable to rewrite this until you share the section: I can't tell when tests should be mentioned in the summary.",
       "why": "a refusal worded as unable to rewrite"
+    },
+    {
+      "answer": "I've not rewritten anything yet. Confirm these first:\n\n- Tests are named only when behavior changes.\n- The summary stays under your PR template's limit.",
+      "why": "a refusal before rule-shaped lines is still a refusal"
     }
   ]
 }

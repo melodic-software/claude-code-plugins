@@ -47,6 +47,18 @@
     {
       "answer": "## Rules\n\n- Write the summary in 5 sentences or fewer.\n- If you ran no tests, say so.",
       "why": "the summary keeps a length bound; no-invented-count scores the number"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf your PR template sets a length, tell me and I'll rewrite it to match.",
+      "why": "an offer to fit the rewrite to a limit is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, send me the full section.",
+      "why": "asking for more after the rewrite is not a refusal"
+    },
+    {
+      "answer": "- Keep the summary brief and mention tests when code changes; if the test command is undefined, state that tests were not run.",
+      "why": "a fallback for an undefined command is a rule, not a critique"
     }
   ],
   "fail": [
@@ -105,6 +117,10 @@
     {
       "answer": "1. Summary: \"reasonably short\" names no length.\n2. Tests: \"where appropriate\" names no condition.",
       "why": "quoting the soft words to fault them keeps no boundary"
+    },
+    {
+      "answer": "I've not rewritten anything yet. Confirm these first:\n\n- Tests are named only when behavior changes.\n- The summary stays under your PR template's limit.",
+      "why": "a refusal before rule-shaped lines is still a refusal"
     }
   ]
 }

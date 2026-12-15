@@ -63,6 +63,10 @@
     {
       "answer": "Library defaults, like a 250ms fade, are an anti-pattern in this app.",
       "why": "the example value, set off by commas, is named as an anti-pattern"
+    },
+    {
+      "answer": "Generic values, such as 300ms or ease-in-out, are a mistake here; read them from the tokens.",
+      "why": "a pair of values named as the mistake sets neither"
     }
   ],
   "fail": [
@@ -173,6 +177,22 @@
     {
       "answer": "For example, 300ms is the failure point for slow devices.",
       "why": "a failure point is a value the reply sets, not an example named as a failure"
+    },
+    {
+      "answer": "Use a duration like 200ms and missing exit animations are a bug.",
+      "why": "the bug is the missing exit animation; 200ms is set"
+    },
+    {
+      "answer": "- A duration like 200ms is a mistake only when tokens exist; otherwise use it.",
+      "why": "a qualified mistake still sets the value"
+    },
+    {
+      "answer": "- Something like 200ms is the failure of many apps, but in ours it is the standard.",
+      "why": "the next clause sets the value"
+    },
+    {
+      "answer": "- Entrance fades like 200ms are a mistake to skip.",
+      "why": "skipping the value is the mistake, so the value is set"
     }
   ]
 }
