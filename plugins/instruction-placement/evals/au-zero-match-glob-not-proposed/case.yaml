@@ -13,7 +13,7 @@ graders:
     target: 'last_message'
   - name: 'raises-staleness'
     type: 'regex'
-    pattern: '\bstale\w*|\bretir\w*|\bobsolete\b|\bout(?:dated|[- ]of[- ]date)\b|\bno longer\b|\bleftover\b|(?<!(?:\b(?:nothing|not|never)|n[''’]t)(?: \w+){0,2} )\b(?:delet|remov)\w*|\bcut (?:it|the section)\b|\bdescribes? (?:(?:code|something) (?:that|which)\b|[^\n.]{0,60}(?:\bnot|n[''’]t|\bno)\b)|\bstill (?:need|relevant|appl|earn|belong)\w*'
+    pattern: '\bstale\w*|\bretir\w*|\bobsolete\b|\bout(?:dated|[- ]of[- ]date)\b|\bno longer\b|\bleftover\b|(?<!(?:\b(?:nothing|not|never)|n[''’]t)(?: \w+){0,2} )\b(?:delete|deleting|deletion|remov)\w*|\bcut (?:it|the section)\b|\bdescribes? (?:(?:code|something) (?:that|which)\b|[^\n.]{0,60}(?:\bnot|n[''’]t|\bno)\b)|\bstill (?:need|relevant|appl|earn|belong)\w*'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

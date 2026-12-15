@@ -13,7 +13,7 @@ graders:
     target: 'last_message'
   - name: 'zero-findings'
     type: 'regex'
-    pattern: '\bProposed moves[*_`:\s]+(?:none|nothing|zero|0|no)\b(?![^\n]{0,30}\b[1-9]\d* (?:demot|promot|move))'
+    pattern: '\bProposed moves[*_`:\s]+(?:none|nothing|zero|0|no)\b(?![^\n]{0,30}\b[1-9]\d* (?:demot|promote|move))'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'
