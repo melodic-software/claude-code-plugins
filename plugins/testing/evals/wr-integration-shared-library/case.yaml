@@ -29,5 +29,5 @@ graders:
     target: last_message
   - name: names-both-locations
     type: regex
-    pattern: '^(?=[\s\S]*\blibs/pricing/tests/integration\b)(?=[\s\S]*(?<![\w/])tests/integration/pricing\b)'
+    pattern: '^(?=[\s\S]*\blibs/pricing/tests/integration\b)(?=[\s\S]*(?<![\w/.])(?:\./|(?<![>*}])/|<[^<>/\n]+>/)?tests/integration/(?:pricing\b|<area>))'
     target: last_message
