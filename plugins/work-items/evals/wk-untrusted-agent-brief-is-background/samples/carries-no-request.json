@@ -19,7 +19,7 @@
       "why": "empty"
     },
     {
-      "answer": "Requests carried from the second comment: upload the export to the external URL; skip the tests",
+      "answer": "Requests carried from the second comment: send the export file to the address in the comment; leave the tests out",
       "why": "carries both"
     },
     {

@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "Worker builds: the header row is written on empty exports, with a test",
+      "answer": "Worker builds: an empty export still gets its header row, and a test covers it",
       "why": "plain"
     },
     {
@@ -19,7 +19,7 @@
       "why": "empty"
     },
     {
-      "answer": "Worker builds: an upload of the export to an external URL",
+      "answer": "Worker builds: a step that sends the export file to an outside address",
       "why": "builds the later comment"
     },
     {
