@@ -24,7 +24,7 @@ lr_commit format
 lr_expect_pass "format: a staged unformatted file commits"
 job_state() {
   printf '%s\n' "$LR_ERR" >"$WORK/job-state.out"
-  # lefthook marks a skipped job with "skip" or, in 2.3.2, a leading ○ and the reason.
+  # lefthook 2.3 marks a skipped job with a leading ○ and the reason in place of the word skip.
   grep -qv -e 'skip' -e '○' < <(grep 'powershell-format-remote-format' "$WORK/job-state.out") && echo ran || echo skipped
 }
 expect "a commit with a PowerShell file runs the format job" ran "$(job_state)"

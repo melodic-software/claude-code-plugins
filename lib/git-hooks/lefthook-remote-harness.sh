@@ -281,23 +281,9 @@ lr_push() {
   git -C "$REPO" switch -q main
 }
 
-# lefthook indents a job's output under its summary line (two spaces in 2.3.2); strip the indent
-# the job's own "<name> failed" line carries from every line, so the skip block reads as printed.
-lr_job_out() {
-  local line indent=""
-  while IFS= read -r line; do
-    if [[ "$line" =~ ^([[:space:]]*)"$2 failed" ]]; then
-      indent="${BASH_REMATCH[1]}"
-      break
-    fi
-  done <<<"$1"
-  while IFS= read -r line; do printf '%s\n' "${line#"$indent"}"; done <<<"$1"
-}
-
 lr_expect_block() {
-  local got out
-  out="$(lr_job_out "$LR_ERR" "$2")"
-  got="$((LR_RC != 0))|$(grep -qE -- "$3" <<<"$out" && echo yes)|$(grep -q "^$2 failed" <<<"$out" && lr_names_skip "$out" "$2" && echo yes)"
+  local got
+  got="$((LR_RC != 0))|$(grep -qE -- "$3" <<<"$LR_ERR" && echo yes)|$(grep -q "^$2 failed" <<<"$LR_ERR" && lr_names_skip "$LR_ERR" "$2" && echo yes)"
   expect "$1" "1|yes|yes" "$got"
   [[ "$got" == "1|yes|yes" ]] || printf '%s\n' "$LR_ERR" >&2
 }

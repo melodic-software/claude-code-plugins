@@ -13,4 +13,3 @@ bump: patch
   - An interpreter (`python`, `node`, `ruby`, `perl`, `awk`, `php`, `pwsh`), `xargs` or `find -exec` in a command that names a hooks directory or git config file.
   - PowerShell `Set-Content`, `Add-Content`, `Out-File`, `Tee-Object`, `Copy-Item`, `Move-Item`, `New-Item` (symbolic links included) and `>` into those paths.
 - Reading hooks (`cat .git/hooks/pre-commit`, `ls .git/hooks`, `Get-Content`), `git config --get`, `git hook list`, `lefthook install`, and writes to a project's own `hooks/` folders (`plugins/*/hooks/`, `src/hooks/`) still pass.
-- The lefthook remote tests read a job's skip guidance through the indent lefthook 2.3.2 adds under its summary line.
