@@ -188,7 +188,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path, PurePath
-from typing import Any, FrozenSet, List, Optional
+from typing import Any, FrozenSet, List, Optional, Set, cast
 
 MIN_PYTHON = (3, 8)
 
@@ -1091,32 +1091,41 @@ def sibling_plugin(root, case_dir, entry):
     return sibling
 
 
-def sibling_plugins(eval_dir):
+def case_siblings(root: Optional[Path], case_dir: str) -> Set[Path]:
+    """The resolved directories of the sibling plugins one case loads beside
+    the plugin at root (sibling_root). A file that does not parse sets no
+    `plugins` field."""
+    yaml_data = prompt_fm = None
+    yaml_path = Path(case_dir) / "case.yaml"
+    prompt_path = Path(case_dir) / "prompt.md"
+    try:
+        if yaml_path.is_file():
+            yaml_data = read_case_yaml(yaml_path)
+    except (ParseError, OSError):
+        pass
+    try:
+        if prompt_path.is_file():
+            block = split_frontmatter(read_text(prompt_path))
+            prompt_fm = None if block is None else parse_yaml(block)
+    except (ParseError, OSError):
+        pass
+    plugins = case_plugins(yaml_data, prompt_fm)
+    value: object = plugins[0] if plugins else None
+    found: Set[Path] = set()
+    for entry in cast(List[object], value) if isinstance(value, list) else ():
+        sibling = isinstance(entry, str) and sibling_plugin(root, case_dir, entry)
+        if sibling:
+            found.add(sibling)
+    return found
+
+
+def sibling_plugins(eval_dir: str) -> List[str]:
     """The resolved directories of the sibling plugins the suite's cases load,
-    sorted. A file that does not parse sets no `plugins` field."""
+    sorted."""
     root = sibling_root(eval_dir)
-    found = set()
-    for case_dir in discover_cases(eval_dir):
-        yaml_data = prompt_fm = None
-        yaml_path = Path(case_dir) / "case.yaml"
-        prompt_path = Path(case_dir) / "prompt.md"
-        try:
-            if yaml_path.is_file():
-                yaml_data = read_case_yaml(yaml_path)
-        except (ParseError, OSError):
-            pass
-        try:
-            if prompt_path.is_file():
-                block = split_frontmatter(read_text(prompt_path))
-                prompt_fm = None if block is None else parse_yaml(block)
-        except (ParseError, OSError):
-            pass
-        plugins = case_plugins(yaml_data, prompt_fm)
-        value = plugins[0] if plugins else None
-        for entry in value if isinstance(value, list) else ():
-            sibling = isinstance(entry, str) and sibling_plugin(root, case_dir, entry)
-            if sibling:
-                found.add(str(sibling))
+    found: Set[str] = set()
+    for case_dir in cast(List[str], discover_cases(eval_dir)):
+        found.update(str(sibling) for sibling in case_siblings(root, case_dir))
     return sorted(found)
 
 

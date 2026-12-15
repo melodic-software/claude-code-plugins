@@ -280,35 +280,6 @@ def _case_is_judged_only(case_dir):
     return (yaml_left + len(md_files) - len(paid_files)) == 0
 
 
-def case_siblings(
-    eval_dir: str, case_dir: str, yaml_data: object, prompt_fm: object
-) -> FrozenSet[str]:
-    """Names of the sibling plugins a case loads beside its own, as the
-    validator resolves its `plugins` entries. A sibling is in the case's
-    session as fully as its own plugin, so a bare skill or agent name may
-    name either one, and the sibling's own-case rules reach the case."""
-    found = cast(
-        Optional[Tuple[object, str]],
-        validate_cases.case_plugins(
-            yaml_data if isinstance(yaml_data, dict) else None,
-            prompt_fm if isinstance(prompt_fm, dict) else None,
-        ),
-    )
-    value = found[0] if found else None
-    if not isinstance(value, list):
-        return frozenset()
-    root = cast(Optional[Path], validate_cases.sibling_root(eval_dir))
-    names: Set[str] = set()
-    for entry in cast(List[object], value):
-        if isinstance(entry, str):
-            sibling = cast(
-                Optional[Path], validate_cases.sibling_plugin(root, case_dir, entry)
-            )
-            if sibling:
-                names.add(sibling.name)
-    return frozenset(names)
-
-
 def load_case(repo_root, plugin, eval_dir, case_dir):
     """Load one eval case into a CaseInfo record."""
     rel_from_eval = os.path.relpath(case_dir, eval_dir).replace(os.sep, "/")
@@ -362,11 +333,14 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
     if not name:
         name = os.path.basename(case_dir)
 
-    siblings = case_siblings(
-        cast(str, eval_dir),
-        cast(str, case_dir),
-        cast(object, yaml_data),
-        cast(object, prompt_fm),
+    siblings: FrozenSet[str] = frozenset(
+        sibling.name
+        for sibling in cast(
+            Set[Path],
+            validate_cases.case_siblings(
+                validate_cases.sibling_root(eval_dir), case_dir
+            ),
+        )
     )
     graders = validate_cases.collect_graders(case_dir, rel_from_eval, yaml_data, [])
     prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
