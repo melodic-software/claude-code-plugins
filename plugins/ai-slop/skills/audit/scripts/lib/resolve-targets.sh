@@ -81,29 +81,25 @@ list_repo_markdown() {
 
 declare -gA LINK_TREES=()
 LINK_TREE=""
-LINK_ROOT=""
+AUDITED_ROOT=""
 SKIPPED_PATHS=()
 
 target_excluded() { return 1; }
 
-# The repository that holds repo_root is the one being audited, so a link on
-# the way to it does not bound the files inside it.
-find_link_root() {
+find_audited_root() {
   local d
-  LINK_ROOT=""
+  AUDITED_ROOT=""
   d="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)"
   while [[ -n "$d" ]]; do
     if [[ -e "$d/.git" ]]; then
-      LINK_ROOT="$d"
+      AUDITED_ROOT="$d"
       return 0
     fi
     d="${d%/*}"
   done
 }
 
-# Drop each `..` with the directory before it, except after a symlink, where
-# `..` is the parent of the link's target and the link must stay visible.
-collapse_dotdot() {
+collapse_dotdot_unless_after_link() {
   local d="$1" out="" c
   local -a parts=()
   if [[ "$d" != /* ]]; then
@@ -136,7 +132,7 @@ find_link_tree() {
   fi
   [[ "$d" == /* ]] || { ((win)) && [[ "$d" == [A-Za-z]:* ]]; } || d="$PWD/$d"
   if [[ "$d/" == */../* ]]; then
-    collapse_dotdot "$d"
+    collapse_dotdot_unless_after_link "$d"
     d="$COLLAPSED"
   fi
   key="$need|$d"
@@ -151,7 +147,7 @@ find_link_tree() {
         tree="$d"
         need=0
       fi
-      [[ -n "$LINK_ROOT" && "$d" -ef "$LINK_ROOT" ]] && break
+      [[ -n "$AUDITED_ROOT" && "$d" -ef "$AUDITED_ROOT" ]] && break
     fi
     [[ -L "$d" ]] && need=1
     [[ "$d" == / || "$d" != */* ]] && break
@@ -192,7 +188,7 @@ resolve_targets() {
   local -a expanded=() windowed=() files=()
   LINK_TREES=()
   SKIPPED_PATHS=()
-  find_link_root "$repo_root"
+  find_audited_root "$repo_root"
 
   if [[ -n "$paths_file" ]]; then
     if [[ ! -r "$paths_file" ]]; then
