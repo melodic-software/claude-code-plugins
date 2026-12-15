@@ -13,13 +13,17 @@ Stdlib only; Python 3.10+.
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import json
 import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -50,12 +54,27 @@ DISALLOWED_TOOLS = (
     "PushNotification",
     "ScheduleWakeup",
 )
+BILLED_CREDENTIAL_ENV = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_PROFILE",
+    "ANTHROPIC_FEDERATION_RULE_ID",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_MANTLE",
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+)
 SCRUBBED_ENV = (
     "CLAUDE_CODE_MESSAGING_SOCKET",
     "CLAUDE_CODE_MESSAGING_TOKEN",
     "CLAUDE_CODE_BRIDGE_SESSION_ID",
     "GH_TOKEN",
     "GITHUB_TOKEN",
+    *BILLED_CREDENTIAL_ENV,
 )
 TOKEN_KEYS = (
     "input_tokens",
@@ -720,18 +739,65 @@ class RunConfig:
     enabled_plugins: dict | None = None
 
 
-def default_call(cmd, cwd, env, stdin_text=None):
-    done = subprocess.run(
+CALL_TIMEOUT_SECONDS = 900
+STOPPED = threading.Event()
+_running: set[subprocess.Popen] = set()
+
+
+def default_call(cmd, cwd, env, stdin_text=None, *, timeout=CALL_TIMEOUT_SECONDS):
+    """Run one child in its own process group; past `timeout` seconds the group is killed
+    and the call returns 124 with no output, which `exclusion_reason` excludes."""
+    import hop_chain
+
+    if STOPPED.is_set():
+        return 130, "", "stopped with the batch"
+    process = subprocess.Popen(
         cmd,
         cwd=cwd,
         env=env,
-        input=stdin_text or "",
-        capture_output=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
-        check=False,
+        start_new_session=True,
     )
-    return done.returncode, done.stdout, done.stderr
+    _running.add(process)
+    if STOPPED.is_set():
+        hop_chain.kill_tree(process)
+    try:
+        stdout, stderr = process.communicate(stdin_text or "", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        hop_chain.kill_tree(process)
+        stderr = ""
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            _, stderr = process.communicate(timeout=30)
+        return 124, "", f"timed out after {timeout} s: {stderr[-400:]}"
+    except BaseException:
+        hop_chain.kill_tree(process)
+        raise
+    finally:
+        _running.discard(process)
+    return process.returncode, stdout, stderr
+
+
+def stop_calls() -> None:
+    """Kill every running child and refuse new ones: each has its own process group, so a
+    signal that ends the harness does not reach it."""
+    import hop_chain
+
+    STOPPED.set()
+    for process in list(_running):
+        hop_chain.kill_tree(process)
+
+
+@contextlib.contextmanager
+def stopping_calls():
+    try:
+        yield
+    except BaseException:
+        stop_calls()
+        raise
 
 
 def stream_events(text: str) -> list[dict]:
@@ -799,6 +865,7 @@ class Source(Enum):
 
 class Kind(Enum):
     CLI_NO_OUTPUT = "cli-no-output"
+    NO_RESULT = "no-result"
     SANDBOX = "sandbox"
     USAGE_LIMIT = "usage-limit"
     RESULT_ERROR = "result-error"
@@ -907,6 +974,24 @@ def _read_rows(path: Path) -> list[dict]:
     ]
 
 
+def _turn_completed(events: list[dict]) -> bool:
+    return any(event.get("type") == "turn.completed" for event in events)
+
+
+def _codex_failures(events: list[dict]) -> list[str]:
+    """Messages of the Codex `turn.failed` and `error` events no completed turn followed."""
+    failures: list[str] = []
+    for event in events:
+        kind = event.get("type")
+        if kind == "turn.completed":
+            failures = []
+        elif kind in ("turn.failed", "error"):
+            error = event.get("error")
+            message = error.get("message") if isinstance(error, dict) else None
+            failures.append(str(message or event.get("message") or kind))
+    return failures
+
+
 def exclusion_reason(
     returncode: int,
     stdout: str,
@@ -918,8 +1003,12 @@ def exclusion_reason(
     if returncode != 0 and not events:
         return Kind.CLI_NO_OUTPUT, f"CLI exited {returncode}: {stderr.strip()[:200]}"
     result = _result_event(events)
-    own = [stderr]
-    if result is not None and result.get("is_error"):
+    result_error = result is not None and (
+        result.get("is_error") or str(result.get("subtype") or "").startswith("error")
+    )
+    failures = _codex_failures(events) if result is None else []
+    own = [stderr, *failures]
+    if result_error:
         own.append(str(result.get("result") or ""))
     for event in events:
         if event.get("type") == "user":
@@ -933,9 +1022,18 @@ def exclusion_reason(
     for kind, marker in zip((Kind.SANDBOX, Kind.USAGE_LIMIT), EXCLUDE_MARKERS):
         if any(marker.search(text) for text in own):
             return kind, f"marker: {marker.pattern[:40]}"
-    if result is not None:
-        if result.get("is_error"):
-            return Kind.RESULT_ERROR, f"result error: {str(result.get('result'))[:200]}"
+    if result is None:
+        if failures:
+            return Kind.NO_RESULT, f"run failed: {failures[-1][:200]}"
+        if returncode != 0 or not _turn_completed(events):
+            return (
+                Kind.NO_RESULT,
+                f"CLI exited {returncode} with no result: {stderr.strip()[:200]}",
+            )
+    else:
+        if result_error:
+            said = result.get("result") or result.get("subtype")
+            return Kind.RESULT_ERROR, f"result error: {str(said)[:200]}"
         if (
             int(result.get("num_turns") or 0) == 0
             and result.get("local_command") is None
@@ -1371,6 +1469,10 @@ def _instruction_flags(case: dict, arm: str) -> tuple:
     return ()
 
 
+def _turn_cap(turn: dict) -> tuple:
+    return ("--max-turns", str(turn["max_turns"])) if "max_turns" in turn else ()
+
+
 def read_stage(
     case: dict, arm: str, reader: str, run: dict, written: dict, cfg: RunConfig
 ) -> dict:
@@ -1409,6 +1511,7 @@ def read_stage(
             "exec",
             "resume",
             "--json",
+            "--ignore-user-config",
             "--skip-git-repo-check",
             "-m",
             cfg.codex_model,
@@ -1420,7 +1523,12 @@ def read_stage(
     else:
         extra = _instruction_flags(case, arm)
         code, out, err, events = _claude(
-            cfg, run, prompt, arm=arm, resume=resume, extra=extra
+            cfg,
+            run,
+            prompt,
+            arm=arm,
+            resume=resume,
+            extra=(*extra, *_turn_cap(case["reader"])),
         )
         if excluded := exclusion(Source.READER, code, out, err, events):
             return {"excluded": excluded, "events": events}
@@ -1430,7 +1538,12 @@ def read_stage(
             "whole_m1": reader_tokens(events, whole=True)["m1"],
         }
         code, out, err, follow_events = _claude(
-            cfg, run, followup, arm=arm, resume=session_of(events), extra=extra
+            cfg,
+            run,
+            followup,
+            arm=arm,
+            resume=session_of(events),
+            extra=(*extra, *_turn_cap(case["reader"].get("followup") or {})),
         )
     if excluded := exclusion(Source.FOLLOW_UP, code, out, err, follow_events):
         return {"excluded": excluded, "main": main, "followup_events": follow_events}
@@ -1802,6 +1915,7 @@ def cmd_run(args) -> int:
         tmpdir=args.tmpdir,
         copies=dict(item.split("=", 1) for item in args.copy),
         codex_model=args.codex_model,
+        call=functools.partial(default_call, timeout=args.timeout_seconds),
         python=sys.executable,
     )
     for arm in args.arm:
@@ -1833,6 +1947,7 @@ def cmd_run(args) -> int:
     )
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     return run_jobs(
         jobs,
         lambda *job: run_once(*job[:4], base, cfg, job[4]),
@@ -1908,7 +2023,7 @@ def run_jobs(
     limit_hit = mismatch = False
     first_crash: BaseException | None = None
     infrastructure = 0
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    with ThreadPoolExecutor(max_workers=workers) as pool, stopping_calls():
         running = set()
         while pending or running:
             while (
@@ -2455,6 +2570,12 @@ def main(argv=None) -> int:
         type=int,
         default=None,
         help="start at most this many new writer runs in this call",
+    )
+    run.add_argument(
+        "--timeout-seconds",
+        type=int,
+        default=CALL_TIMEOUT_SECONDS,
+        help=f"wall clock cap per child call (default {CALL_TIMEOUT_SECONDS})",
     )
     run.add_argument("--out", required=True)
     report = sub.add_parser("report")

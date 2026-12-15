@@ -151,6 +151,31 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         assert tool in resume_eval.DISALLOWED_TOOLS
 
 
+def test_child_env_leaves_the_saved_logins_as_the_only_credential():
+    billed = (
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_PROFILE",
+        "ANTHROPIC_FEDERATION_RULE_ID",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY",
+        "CLAUDE_CODE_USE_MANTLE",
+        "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+        "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY",
+    )
+    env = resume_eval.child_env(
+        {**dict.fromkeys(billed, "x"), "CLAUDE_CODE_OAUTH_TOKEN": "t"},
+        tmpdir="/e/t",
+        stub_bin="/e/bin",
+        gh_config="/e/gh",
+    )
+    assert not set(billed) & set(env)
+    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "t", "the subscription token stays"
+
+
 def test_claude_command_runs_the_lane_mode_with_the_copy_and_the_fences():
     cmd = resume_eval.claude_command(
         "go on",
@@ -599,6 +624,129 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
     )
 
 
+def test_a_run_that_never_finished_is_excluded_for_infrastructure():
+    started = {"type": "thread.started", "thread_id": "th-1"}
+    done = {"type": "turn.completed", "usage": {"input_tokens": 1}}
+    limit = "You've hit your usage limit."
+    talk = {"type": "assistant", "message": {"id": "m1", "content": []}}
+    cases = [
+        (
+            1,
+            [started, {"type": "turn.failed", "error": {"message": limit}}],
+            "usage-limit",
+        ),
+        (1, [started, {"type": "error", "message": limit}], "usage-limit"),
+        (
+            0,
+            [started, {"type": "turn.failed", "error": {"message": "model gone"}}],
+            "no-result",
+        ),
+        (137, [started], "no-result"),
+        (143, [talk], "no-result"),
+        (0, [talk], "no-result"),
+        (0, [], "no-result"),
+    ]
+    for code, events, kind in cases:
+        for source in (resume_eval.Source.WRITER, resume_eval.Source.READER):
+            got = resume_eval.exclusion(source, code, "", "", events)
+            assert got is not None and got.kind.value == kind, (code, events, got)
+            assert got.cause is resume_eval.Cause.INFRASTRUCTURE
+    retried = [started, {"type": "error", "message": "Reconnecting 1/5"}, done]
+    assert resume_eval.exclusion_reason(0, "", "", retried) is None
+    assert resume_eval.exclusion_reason(0, "", "", [started, done]) is None
+
+
+def test_a_run_stopped_at_its_turn_cap_did_not_deliver():
+    capped = _result(subtype="error_max_turns", num_turns=40)
+    del capped[0]["result"]
+    got = resume_eval.exclusion(resume_eval.Source.READER, 1, "", "", capped)
+    assert got is not None and got.kind is resume_eval.Kind.RESULT_ERROR
+    assert got.cause is resume_eval.Cause.BEHAVIOR
+    assert "error_max_turns" in got.text
+
+
+def _gone(pid):
+    import time
+
+    for _ in range(100):
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
+                if handle.read().rsplit(")", 1)[1].split()[0] == "Z":
+                    return True
+        except OSError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _hanging_call(pid_file):
+    import sys
+
+    return [
+        sys.executable,
+        "-c",
+        "import subprocess, sys, time\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+        "open(sys.argv[1], 'w').write(str(child.pid))\n"
+        'print(\'{"type": "assistant"}\', flush=True)\n'
+        "print('retrying: usage limit', file=sys.stderr, flush=True)\n"
+        "time.sleep(120)",
+        str(pid_file),
+    ]
+
+
+def test_a_call_past_its_time_limit_is_killed_with_its_children_and_excluded(tmp_path):
+    pid_file = tmp_path / "pid"
+    code, out, err = resume_eval.default_call(
+        _hanging_call(pid_file), str(tmp_path), dict(os.environ), timeout=3
+    )
+    assert code == 124 and out == ""
+    assert "timed out after 3 s" in err and "usage limit" in err
+    assert _gone(int(pid_file.read_text(encoding="utf-8")))
+    got = resume_eval.exclusion(resume_eval.Source.READER, code, out, err, [])
+    assert got is not None and got.cause is resume_eval.Cause.INFRASTRUCTURE
+    assert "timed out" in got.text
+
+
+def test_an_interrupted_batch_stops_its_running_calls(tmp_path, monkeypatch):
+    import time
+
+    pid_file = tmp_path / "pid"
+    codes = []
+
+    def runner(case, arm, readers, index, out_dir):
+        for _ in range(2):
+            codes.append(
+                resume_eval.default_call(
+                    _hanging_call(pid_file), str(tmp_path), dict(os.environ), timeout=60
+                )[0]
+            )
+        return []
+
+    def interrupt(*_args, **_kwargs):
+        for _ in range(400):
+            if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.05)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("concurrent.futures.wait", interrupt)
+    started = time.monotonic()
+    try:
+        resume_eval.run_jobs(
+            [({"name": "c"}, "before", ["claude-code"], 0)], runner, tmp_path, 1
+        )
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("the interrupt was swallowed")
+    finally:
+        resume_eval.STOPPED.clear()
+    assert time.monotonic() - started < 50
+    assert len(codes) == 2 and 0 not in codes
+    assert _gone(int(pid_file.read_text(encoding="utf-8")))
+
+
 def test_codex_rollouts_move_out_of_the_store_by_thread_id(tmp_path):
     store = tmp_path / "sessions" / "2026" / "10" / "24"
     store.mkdir(parents=True)
@@ -933,8 +1081,11 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         ["git", "remote", "add", "origin", str(origin)], cwd=origin, check=True
     )
     calls = []
+    commands = []
 
     def fake(cmd, cwd, env, stdin_text=None):
+        if cmd[0] in ("claude", "codex"):
+            commands.append(cmd)
         if cmd[0] == "codex":
             prompt = cmd[-1]
             calls.append("codex: " + prompt)
@@ -1063,6 +1214,15 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     assert (kept / "gh-calls.log").read_text(encoding="utf-8").splitlines() == [
         "pr view 4318"
     ]
+    caps = [
+        cmd[cmd.index("--max-turns") + 1] if "--max-turns" in cmd else None
+        for cmd in commands
+        if cmd[0] == "claude" and "--no-session-persistence" not in cmd
+    ]
+    assert caps == [None, None, "40", "10"], "the reader turns carry the case's caps"
+    codex_commands = [cmd for cmd in commands if cmd[0] == "codex"]
+    assert len(codex_commands) == 2
+    assert all("--ignore-user-config" in cmd for cmd in codex_commands)
 
 
 def test_multi_hop_writes_one_handoff_per_hop_and_applies_scripted_turns(tmp_path):

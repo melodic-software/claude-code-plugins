@@ -158,6 +158,17 @@ has no plugin copy to seed from or the session is worktree-isolated, 3 on the re
 4 on a usage limit, 5 when a case and arm's seed hash differs between runs, and 6 while
 infrastructure exclusions remain (re-run the same command).
 
+Each child call is stopped with its whole process group after `--timeout-seconds` (default 900)
+and counts as an infrastructure exclusion, as does a run that ends without a result or with a
+failed Codex turn. A Claude reader's two turns run under `reader.max_turns` and
+`reader.followup.max_turns`; a turn stopped at its cap is a non-delivery. `codex exec` has no turn
+cap, so only the time limit bounds it. Children use the saved Claude and Codex logins:
+`BILLED_CREDENTIAL_ENV` in `resume_eval.py` lists the credential variables they never receive.
+When either product changes which variables select a credential, update that list from the
+[Claude Code precedence](https://code.claude.com/docs/en/authentication#authentication-precedence)
+and [Codex non-interactive](https://learn.chatgpt.com/docs/non-interactive-mode) pages.
+Compare only groups run under the same limits and exclusion rules.
+
 `report` writes one `<arm>.<reader>.json` per group in plugin eval's schema; with more than one
 `--graded`, groups are suffixed `@<n>` by file position, which makes an A/A pair. With
 `--baseline`, each group of the same reader also gets
