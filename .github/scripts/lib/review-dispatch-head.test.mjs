@@ -20,7 +20,6 @@ const OTHER = { ...HOLD, name: "needs-human" };
 const { sha: SHA, repo: HEAD_REPO } = PULL.head;
 const withHeadRepo = (repo) => ({ ...PULL, head: { ...PULL.head, repo } });
 
-// Runs the workflow's own step text; `gh` answers with `pull`, or fails when it is null.
 function check(pull, inputs = {}) {
   const dir = mkdtempSync(join(tmpdir(), "review-dispatch-head-"));
   try {
