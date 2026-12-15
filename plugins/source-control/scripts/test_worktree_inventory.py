@@ -89,6 +89,47 @@ class Fixture(unittest.TestCase):
         return Path(marker.read_text().strip().removeprefix("gitdir: "))
 
 
+class DiscoveryTest(Fixture):
+    def test_discovery_budget_spans_roots_beyond_32768_directories(self):
+        api = runpy.run_path(str(PROGRAM))
+        scan = api["Inventory"]()
+        scan.visited.update(self.home / str(i) for i in range(32768))
+        scan.visit(self.link)
+        self.assertEqual(scan.checkouts, {self.link})
+        self.assertEqual(scan.issues, [])
+        with patch.dict(api["Inventory"].visit.__globals__, SCAN_LIMIT=32769):
+            scan.visit(self.link)
+            with self.assertRaisesRegex(api["IncompleteError"], "scan-limit"):
+                scan.visit(self.main)
+
+    def test_full_pending_list_only_blocks_another_directory(self):
+        api = runpy.run_path(str(PROGRAM))
+        scan = api["Inventory"]()
+        folder = self.home / "plain"
+        folder.mkdir()
+        (folder / "file").touch()
+        pending = [self.link]
+        with patch.dict(api["Inventory"].visit.__globals__, PENDING_LIMIT=1):
+            scan.visit_one(folder, pending)
+            (folder / "child").mkdir()
+            with self.assertRaisesRegex(api["IncompleteError"], "pending-limit"):
+                scan.visit_one(folder, pending)
+        self.assertEqual(pending, [self.link])
+
+    def test_deadline_applies_inside_the_final_directory(self):
+        api = runpy.run_path(str(PROGRAM))
+        scan = api["Inventory"]()
+        folder = self.home / "plain"
+        folder.mkdir()
+        (folder / "file").touch()
+        with patch.dict(
+            api["Inventory"].visit.__globals__,
+            monotonic=iter([0, scan.deadline]).__next__,
+        ):
+            scan.visit(folder)
+        self.assertEqual(scan.issues, ["time-limit"])
+
+
 @unittest.skipUnless(sys.platform == "win32", "Native Windows inventory")
 class WindowsInventoryTest(Fixture):
     def setUp(self):
@@ -333,11 +374,13 @@ class InventoryTest(Fixture):
         self.invoke()
         self.assertEqual([r["path"] for r in self.read()["rows"]], [str(self.link)])
         api = runpy.run_path(str(PROGRAM))
-        with patch.dict(api["Inventory"].visit.__globals__, SCAN_LIMIT=3):
+        with patch.dict(
+            api["Inventory"].visit.__globals__, SCAN_LIMIT=3, PENDING_LIMIT=3
+        ):
             scan = api["Inventory"]()
             with self.assertRaisesRegex(api["IncompleteError"], "scan-limit"):
                 scan.visit(group)
-            self.assertIn("scan-limit", scan.issues)
+            self.assertIn("pending-limit", scan.issues)
 
     def test_internal_file_links_do_not_hide_checkouts(self):
         packages = self.root / ".npm-seed" / "node_modules"

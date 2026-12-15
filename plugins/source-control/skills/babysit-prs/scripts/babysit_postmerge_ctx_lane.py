@@ -79,7 +79,7 @@ class _ContextLaneMixin:
 
     def lane_alerted(self, run_id: int) -> bool:
         """Whether dispatch-post-merge-runs already sent full run `run_id` to
-        post-merge-file-demotion-issues.yml: its `pr-merge-alerted-<id>` artifact was
+        file-demotion-issues.yml: its `pr-merge-alerted-<id>` artifact was
         uploaded by a run `_lane_sender` accepts. A same-name artifact any
         other run uploaded is no record. A failed read raises."""
         return (
