@@ -51,8 +51,8 @@ On a draft pull request every lane but
 `ci-status` passes those skips with the notice `draft: lanes not run; the
 ready_for_review run lints and tests this SHA` (`scripts/check-docs-only-gate.sh`
 pins both forms). The `ready_for_review` run lints and tests the same SHA, and a
-green draft cannot admit a merge: the merge-queue ruleset has no bypass actor, so
-every merge waits for the merge-group run, which runs every lane. `test-windows` is deliberately outside that
+green draft does not admit a merge: a merge through the queue waits for the
+merge-group run, which runs every lane. `test-windows` is deliberately outside that
 aggregate, as an informational platform lane; `pr-test-platforms.yml` says so at the
 top of the file and warns against wiring it into any required check. It runs in
 its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the

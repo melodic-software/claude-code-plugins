@@ -394,6 +394,82 @@ class ReviewFindings(_Finding):
         wf = _file(WORKFLOW, patch=patch, contents=("", head))
         self.assertIn(COST_CODE, _codes(_cost([wf], public=True)))
 
+    _RUNNER_FORMS = (
+        '  build:\n    "runs-on": {}\n    steps: []\n',
+        "  build:\n    'runs-on': {}\n    steps: []\n",
+        "  build: {{runs-on: {}, steps: []}}\n",
+        '  build: {{"runs-on": {}, "steps": []}}\n',
+        "  build: {{steps: [], runs-on: {}}}\n",
+        "  build: {{steps: [],\n    runs-on: {}}}\n",
+    )
+
+    def _form(self, form: str, value: str, public: bool, read: bool = True):
+        body = form.format(value)
+        added = _patch(*(f"+{line}" for line in body.splitlines()))
+        contents = ("", f"jobs:\n{body}") if read else None
+        wf = _file(WORKFLOW, patch=added, contents=contents)
+        return _codes(_cost([wf], public=public))
+
+    def test_a_runner_holds_however_its_key_is_written(self):
+        for form in self._RUNNER_FORMS:
+            for value in ("big-runner", "[gpu-a100]", "{group: larger-runners}"):
+                for read in (True, False):
+                    with self.subTest(form=form, value=value, read=read):
+                        self.assertIn(COST_CODE, self._form(form, value, True, read))
+            with self.subTest(form=form, public=False):
+                self.assertIn(COST_CODE, self._form(form, "ubuntu-24.04", False))
+
+    def test_a_free_runner_under_a_quoted_or_flow_key_does_not_hold(self):
+        for form in self._RUNNER_FORMS[:-1]:
+            for value in ("ubuntu-24.04", "[self-hosted, gpu-a100]"):
+                with self.subTest(form=form, value=value):
+                    self.assertNotIn(COST_CODE, self._form(form, value, True))
+
+    def test_a_flow_runner_in_a_comment_does_not_hold(self):
+        line = "# build: {runs-on: big-runner}"
+        wf = _file(WORKFLOW, patch=_patch(f"+{line}"), contents=("", f"{line}\n"))
+        self.assertNotIn(COST_CODE, _codes(_cost([wf], public=True)))
+
+    def test_a_block_runner_under_a_quoted_key_holds(self):
+        lines = ('    "runs-on":', "      group: larger-runners")
+        head = "jobs:\n  build:\n" + "\n".join(lines) + "\n    steps: []\n"
+        added = _patch(*(f"+{line}" for line in lines))
+        for contents in (("", head), None):
+            with self.subTest(contents=contents):
+                wf = _file(WORKFLOW, patch=added, contents=contents)
+                self.assertIn(COST_CODE, _codes(_cost([wf], public=True)))
+
+    def test_a_model_action_holds_however_its_key_is_written(self):
+        name = "anthropics/claude-code-action@v1"
+        for line in (
+            f'+      - "uses": {name}',
+            f"+      - 'uses': {name}",
+            f"+      - {{uses: {name}}}",
+            f'+      - {{"uses": "{name}"}}',
+        ):
+            with self.subTest(line=line):
+                wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
+                self.assertSecurityHold(_cost([wf], public=True), AGENT_SURFACE_CODE)
+
+    def test_a_quoted_local_uses_has_its_timeouts_read(self):
+        base = 'jobs:\n  a:\n    "uses": ./.github/workflows/leg.yml\n    with:\n'
+        old, new = ("      leg-timeout-minutes: 30", "      leg-timeout-minutes: 90")
+        wf = _file(
+            WORKFLOW,
+            patch=_patch(f"-{old}", f"+{new}"),
+            contents=(f"{base}{old}\n", f"{base}{new}\n"),
+        )
+        self.assertIn(COST_CODE, _codes(_cost([wf], public=False)))
+
+    def test_a_raised_retention_holds_however_its_key_is_written(self):
+        for line in (
+            '+          "retention-days": 120',
+            "+        with: {name: logs, retention-days: 120}",
+        ):
+            with self.subTest(line=line):
+                wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
+                self.assertIn(COST_CODE, _codes(_cost([wf], public=False)))
+
     def test_free_standard_runners_do_not_hold_on_a_public_repository(self):
         for value in (
             "ubuntu-24.04",

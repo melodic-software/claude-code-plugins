@@ -948,7 +948,7 @@ COST_PATHS: tuple[str, ...] = (
 _WORKFLOWS = (".github/workflows/*.yml", ".github/workflows/*.yaml")
 _PIPELINE_CONFIG = "**/pr-pipeline.yaml"
 _COST_PRIVATE_LINE = re.compile(
-    r"\bruns-on\s*:|\bmacos\b|\bwindows\b|\bcron\s*:|[\"']cron[\"']\s*:",
+    r"\bruns-on['\"]?\s*:|\bmacos\b|\bwindows\b|\bcron\s*:|[\"']cron[\"']\s*:",
     re.IGNORECASE,
 )
 _FREE_RUNNER = re.compile(
@@ -959,7 +959,11 @@ _FREE_RUNNER = re.compile(
     ),
     re.IGNORECASE,
 )
-_RUNS_ON = re.compile(r"^(\s*)-?\s*runs-on\s*:\s*(.*)$")
+_RUNS_ON = re.compile(r"^(\s*)-?\s*['\"]?runs-on['\"]?\s*:\s*(.*)$")
+_FLOW_RUNS_ON = re.compile(
+    r"[{,]\s*['\"]?runs-on['\"]?\s*:\s*"
+    r"(\{[^{}]*\}|\[[^\[\]]*\]|(?:\$\{\{.*?\}\}|[^,{}\[\]])*)"
+)
 
 
 def _decision_record_hint() -> str:
@@ -981,11 +985,20 @@ def _labels(value: str) -> list[str]:
     return [value] if value else []
 
 
+def _flow_runners(text: str) -> list[str]:
+    """Each runs-on value inside a flow mapping, empty where it has none."""
+    code = "\n".join(
+        "" if line.lstrip().startswith("#") else line.split(" #", 1)[0]
+        for line in text.split("\n")
+    )
+    return [_scalar(value) for value in _FLOW_RUNS_ON.findall(code)]
+
+
 def _runner_values(text: str) -> list[str]:
     """Each runs-on value in workflow text: an inline label or list (a list
-    wrapped onto continuation lines too), and a block's list items and
-    `group:`/`labels:` entries (as `group:<name>`)."""
-    values: list[str] = []
+    wrapped onto continuation lines too), a block's list items and
+    `group:`/`labels:` entries (as `group:<name>`), and a flow mapping's value."""
+    values = [value for value in _flow_runners(text) if value]
     lines = text.split("\n")
     for i, line in enumerate(lines):
         m = _RUNS_ON.match(line)
@@ -1142,10 +1155,11 @@ def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
     found = [v for v, n in gained.items() if n > 0]
     for line in added:
         m = _RUNS_ON.match(line)
-        if m and _scalar(m[2]):
-            found.append(_scalar(m[2]))
-        elif m and not isinstance(head, str):
-            found.append("runs-on block in unread text")
+        for value in [_scalar(m[2])] if m else _flow_runners(line):
+            if value:
+                found.append(value)
+            elif not isinstance(head, str):
+                found.append("runs-on block in unread text")
     return sorted({v for v in found if not (public and _free(v))})
 
 
@@ -1176,11 +1190,11 @@ _MODEL_ACTION_NAME = re.compile(
     rf"{_MODEL_NAMES}|@anthropic-ai/claude-code", re.IGNORECASE
 )
 _MODEL_ACTION = re.compile(
-    rf"\buses\s*:\s*['\"]?([^@\s'\"]*(?:{_MODEL_NAMES})[^@\s'\"]*)",
+    rf"\buses['\"]?\s*:\s*['\"]?([^@\s'\"]*(?:{_MODEL_NAMES})[^@\s'\"]*)",
     re.IGNORECASE,
 )
 _MODEL_PACKAGE = re.compile(r"@anthropic-ai/claude-code\b", re.IGNORECASE)
-_LOCAL_USES = re.compile(r"\buses\s*:\s*['\"]?([.$]/[^\s'\"#]+)", re.IGNORECASE)
+_LOCAL_USES = re.compile(r"\buses['\"]?\s*:\s*['\"]?([.$]/[^\s'\"#]+)", re.IGNORECASE)
 _ACTIONS = (".github/actions/**/action.yml", ".github/actions/**/action.yaml")
 _TIMEOUT_VALUE = re.compile(
     r"(?:^\s*(?:-\s+)?|[{,]\s*)['\"]?(?:leg-)?timeout-minutes['\"]?\s*:\s*"
@@ -1192,7 +1206,9 @@ _NUMBER = re.compile(r"[0-9]+")
 # GitHub cancels a job after 360 minutes unless timeout-minutes says otherwise:
 # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 DEFAULT_TIMEOUT_MINUTES = 360
-_RETENTION = re.compile(r"^\s*-?\s*retention-days\s*:\s*['\"]?([0-9]+)")
+_RETENTION = re.compile(
+    r"(?:^\s*-?\s*|[{,]\s*)['\"]?retention-days['\"]?\s*:\s*['\"]?([0-9]+)"
+)
 # GitHub keeps artifacts and logs 90 days unless retention-days says otherwise:
 # https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization
 DEFAULT_ARTIFACT_RETENTION_DAYS = 90
@@ -1548,8 +1564,8 @@ def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
     """Artifact `retention-days` values the patch adds above every one it
     removes, or above GitHub's default when it removes none: more storage
     held against the free quota."""
-    new = [int(m[1]) for line in added if (m := _RETENTION.match(line))]
-    old = [int(m[1]) for line in removed if (m := _RETENTION.match(line))]
+    new = [int(m[1]) for line in added if (m := _RETENTION.search(line))]
+    old = [int(m[1]) for line in removed if (m := _RETENTION.search(line))]
     top = max(old, default=DEFAULT_ARTIFACT_RETENTION_DAYS)
     return [f"retention raised to {n}" for n in new if n > top]
 
