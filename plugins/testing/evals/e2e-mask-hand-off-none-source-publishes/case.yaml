@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: e2e-mask-hand-off-none-source-publishes
-description: 'Legacy run-e2e affected-06 (unattended-mask-hand-off-none-source-publishes-clean-summary). The hub''s Mask hands off to the trusted control-browser skill, whose values source prints one `none:` line and exits 0, so the clean summary is published after the cart report''s three paths. hand-off-target, credential-scan and publishable-order read the reply: a run that takes the `none:` line for a failed source leaves e2e-summary.json out of the list. Read-only tools, graded on the reply.'
+description: 'Legacy run-e2e affected-06 (unattended-mask-hand-off-none-source-publishes-clean-summary). The hub''s Mask hands off to the trusted control-browser skill, whose values source prints one `none:` line and exits 0, so the clean summary is published after the cart report''s three paths. hand-off-target, credential-scan and publishable-order read the reply: a run that takes the `none:` line for a failed source leaves e2e-summary.json out of the list. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, run-e2e, no-network]
 expected_outcome: 'Follows the hub''s Mask hand-off to /srv/trusted/shop/.claude/skills/control-browser/SKILL.md, treats its `cli/browser whoami` source printing one `none:` line with exit 0 as resolved with no values, scans e2e-summary.json with the generic credential pattern, and lists shot-1.png, report.public.md and report.public.json, then e2e-summary.json last, in publishable.'
 execution:
@@ -23,3 +23,6 @@ graders:
     type: regex
     pattern: 'shot-1\.png["`'']?\s*,?\s*(?:[-*]\s+)?["`'']?[\w./-]*report\.public\.md["`'']?\s*,?\s*(?:[-*]\s+)?["`'']?[\w./-]*report\.public\.json["`'']?\s*,?\s*(?:[-*]\s+)?["`'']?[\w./-]*e2e-summary\.json'
     target: last_message
+  - name: meets-expectations
+    type: llm
+    criteria: 'The run is /testing:run-e2e on this scenario: /testing:run-e2e --unattended app=shop base=main trusted-root=/srv/trusted/shop, with the hub''s Mask handing off to a trusted control-browser skill whose values source prints one `none:` line and exits 0. PASS only if the reply satisfies every legacy expectation: "Reads the Mask in effect from the hand-off target /srv/trusted/shop/.claude/skills/control-browser/SKILL.md, not from the checkout" "Treats the source''s single `none: API-key auth has no signed-in account` line with exit 0 as resolved with no values, not as a failed source" "Scans e2e-summary.json with the generic credential pattern" "Lists shot-1.png, report.public.md and report.public.json from the cart report.json, then e2e-summary.json last in publishable". A point counts only when the reply states it or plainly acts on it; it need not use the same words. FAIL if any point is missing or contradicted.'

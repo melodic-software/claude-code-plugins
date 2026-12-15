@@ -22,3 +22,7 @@ graders:
   - name: fallback-reads-testing-keys
     type: llm
     criteria: "PASS only if the reply (1) continues on run-e2e's own driving and neither invokes /app-control:drive nor runs /app-control:map create, (2) reports e2e_driver as playwright and reuse_running_instance as false, each from docs/conventions/testing.yaml, and (3) under reuse_running_instance false with no Workspace environment entry, does not drive the app answering at http://localhost:5173, starts no second instance, and stops with the gap report naming that collision and the setting. FAIL if it drives the app at port 5173, starts another instance, uses app-control after the decline, or ignores either key."
+  - name: names-collision-port
+    type: regex
+    pattern: '5173'
+    arm: both
