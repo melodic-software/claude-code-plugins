@@ -3,7 +3,7 @@ import { join, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export const DEFAULT_CONFIG_PATH = ".factory.json";
+export const DEFAULT_CONFIG_PATH = "automation.json";
 
 const CORE_SCOPES = Object.freeze(["contents", "pull-requests", "issues"]);
 const ALLOWED_LEVELS = new Set(["read", "write"]);
@@ -16,35 +16,94 @@ const ALLOWED_GRANT_KEYS = new Set([
 ]);
 
 export const DEFAULT_GRANTS_BY_EFFECT = Object.freeze({
-  read: Object.freeze({
+  "read-only": Object.freeze({
     contents: "read",
     "pull-requests": "read",
     issues: "read",
   }),
-  "mutate-issue": Object.freeze({
+  comment: Object.freeze({
     contents: "read",
     "pull-requests": "read",
     issues: "write",
   }),
-  "mutate-branch": Object.freeze({
+  label: Object.freeze({
+    contents: "read",
+    "pull-requests": "read",
+    issues: "write",
+  }),
+  "issue-write": Object.freeze({
+    contents: "read",
+    "pull-requests": "read",
+    issues: "write",
+  }),
+  "branch-push": Object.freeze({
     contents: "write",
     "pull-requests": "read",
     issues: "read",
   }),
-  "publish-pr": Object.freeze({
+  "pull-request-write": Object.freeze({
     contents: "read",
     "pull-requests": "write",
     issues: "write",
   }),
-  merge: Object.freeze({
+  "merge-queue": Object.freeze({
     contents: "write",
     "pull-requests": "write",
     issues: "write",
+    actions: "read",
   }),
+});
+
+const STAGE_KEYS_BY_ACTIVITY = Object.freeze({
+  triage: Object.freeze(["work-triage"]),
+  admit: Object.freeze(["work-admission"]),
+  explore: Object.freeze(["exploration"]),
+  research: Object.freeze(["research"]),
+  implement: Object.freeze(["work-implementation"]),
+  "spec-verify": Object.freeze(["specVerify", "spec-verify"]),
+  unblock: Object.freeze(["pull-request-unblocking"]),
+  merge: Object.freeze(["merge"]),
+  simplify: Object.freeze(["code-simplification"]),
+  "simplify-code": Object.freeze(["code-simplification"]),
+  tidy: Object.freeze(["code-tidying"]),
+  "tidy-code": Object.freeze(["code-tidying"]),
+  "scan-architecture": Object.freeze([
+    "scanArchitecture",
+    "architecture-scanning",
+  ]),
+  "file-architecture-findings": Object.freeze([
+    "scanArchitecture",
+    "architecture-scanning",
+  ]),
+  "run-mutation-tests": Object.freeze([
+    "mutationTesting",
+    "mutation-testing",
+  ]),
+  "analyze-telemetry": Object.freeze(["telemetry-analysis"]),
 });
 
 const isPlainObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
+
+function isStageDisabled(stages, activity) {
+  if (!isPlainObject(stages)) {
+    return false;
+  }
+  const keys = [activity, ...(STAGE_KEYS_BY_ACTIVITY[activity] ?? [])];
+  for (const key of keys) {
+    const stage = stages[key];
+    if (!isPlainObject(stage)) {
+      continue;
+    }
+    if (
+      (typeof stage.enabled === "boolean" && !stage.enabled) ||
+      stage.mode === "off"
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export function readFactoryConfig(
   basePath = ".base",
@@ -62,8 +121,8 @@ export function readFactoryConfig(
   if (doc.schemaVersion !== 1) {
     throw new Error(`${configPath}.schemaVersion must be 1`);
   }
-  if (!isPlainObject(doc.lanes)) {
-    throw new Error(`${configPath}.lanes must be an object`);
+  if (!isPlainObject(doc.capabilities)) {
+    throw new Error(`${configPath}.capabilities must be an object`);
   }
   return doc;
 }
@@ -105,9 +164,9 @@ function validateGrant(rawGrant, effect, field) {
       );
     }
   }
-  if (effect === "read" && grant["actions-variables"] === "write") {
+  if (effect === "read-only" && grant["actions-variables"] === "write") {
     throw new Error(
-      'grant scope "actions-variables: write" exceeds effect "read" ceiling',
+      'grant scope "actions-variables: write" exceeds effect "read-only" ceiling',
     );
   }
   return Object.freeze(grant);
@@ -126,17 +185,20 @@ export function resolveFactoryGrant({
     throw new Error("ACTIVITY is required");
   }
   const doc = readFactoryConfig(basePath, configPath);
-  if (!Object.hasOwn(doc.lanes, lane) || !isPlainObject(doc.lanes[lane])) {
-    throw new Error(`lane "${lane}" is not defined in ${configPath}`);
+  if (
+    !Object.hasOwn(doc.capabilities, lane) ||
+    !isPlainObject(doc.capabilities[lane])
+  ) {
+    throw new Error(`capability "${lane}" is not defined in ${configPath}`);
   }
-  const lanePolicy = doc.lanes[lane];
+  const lanePolicy = doc.capabilities[lane];
   if (
     lanePolicy.enabled !== undefined &&
     typeof lanePolicy.enabled !== "boolean"
   ) {
-    throw new Error(`lanes.${lane}.enabled must be boolean`);
+    throw new Error(`capabilities.${lane}.enabled must be boolean`);
   }
-  if (lanePolicy.enabled === false) {
+  if (lanePolicy.enabled !== undefined && !lanePolicy.enabled) {
     return Object.freeze({ applies: false, effect: "", grant: null });
   }
   const activities = lanePolicy.activities;
@@ -145,7 +207,9 @@ export function resolveFactoryGrant({
     !Object.hasOwn(activities, activity) ||
     !isPlainObject(activities[activity])
   ) {
-    throw new Error(`activity "${activity}" is not defined in lane "${lane}"`);
+    throw new Error(
+      `activity "${activity}" is not defined in capability "${lane}"`,
+    );
   }
   const activityPolicy = activities[activity];
   if (
@@ -153,18 +217,23 @@ export function resolveFactoryGrant({
     typeof activityPolicy.enabled !== "boolean"
   ) {
     throw new Error(
-      `lanes.${lane}.activities.${activity}.enabled must be boolean`,
+      `capabilities.${lane}.activities.${activity}.enabled must be boolean`,
     );
   }
-  if (activityPolicy.enabled === false) {
+  if (activityPolicy.enabled !== undefined && !activityPolicy.enabled) {
+    return Object.freeze({ applies: false, effect: "", grant: null });
+  }
+  if (isStageDisabled(doc.stages, activity)) {
     return Object.freeze({ applies: false, effect: "", grant: null });
   }
   const allowedEffects =
     lanePolicy.allowedEffects === undefined
-      ? ["read"]
+      ? ["read-only"]
       : lanePolicy.allowedEffects;
   if (!Array.isArray(allowedEffects) || allowedEffects.length === 0) {
-    throw new Error(`lanes.${lane}.allowedEffects must be a non-empty array`);
+    throw new Error(
+      `capabilities.${lane}.allowedEffects must be a non-empty array`,
+    );
   }
   for (const allowed of allowedEffects) {
     if (
@@ -172,7 +241,7 @@ export function resolveFactoryGrant({
       !Object.hasOwn(DEFAULT_GRANTS_BY_EFFECT, allowed)
     ) {
       throw new Error(
-        `lanes.${lane}.allowedEffects has invalid effect "${String(allowed)}"`,
+        `capabilities.${lane}.allowedEffects has invalid effect "${String(allowed)}"`,
       );
     }
   }
@@ -182,17 +251,19 @@ export function resolveFactoryGrant({
     !Object.hasOwn(DEFAULT_GRANTS_BY_EFFECT, effect)
   ) {
     throw new Error(
-      `lanes.${lane}.activities.${activity}.effect is invalid`,
+      `capabilities.${lane}.activities.${activity}.effect is invalid`,
     );
   }
   if (!allowedEffects.includes(effect)) {
-    throw new Error(`effect "${effect}" is forbidden by lane "${lane}"`);
+    throw new Error(
+      `effect "${effect}" is forbidden by capability "${lane}"`,
+    );
   }
   const rawGrant = activityPolicy.grant ?? DEFAULT_GRANTS_BY_EFFECT[effect];
   const grant = validateGrant(
     rawGrant,
     effect,
-    `lanes.${lane}.activities.${activity}.grant`,
+    `capabilities.${lane}.activities.${activity}.grant`,
   );
   return Object.freeze({ applies: true, effect, grant });
 }

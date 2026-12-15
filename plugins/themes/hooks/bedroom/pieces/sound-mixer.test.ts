@@ -26,7 +26,7 @@ import {
   purr,
   thunderFor,
 } from './sound.js'
-import { wait, NIGHT, type FakeMixer, COMMANDS, isCommands, runFile, mixerChild, sky, stand, ranBy, onWindows, quiet } from './sound-testing.js'
+import { wait, NIGHT, type FakeMixer, COMMANDS, isCommands, isMixerTool, runFile, mixerChild, sky, stand, ranBy, onWindows, quiet } from './sound-testing.js'
 
 declare function setTimeout(fn: () => void, ms: number): unknown
 
@@ -36,7 +36,7 @@ test('in the plugin, one mixer plays the bed, the television and a change of wea
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000, tokens: 20_000, percent: 10 }, rateLimits: [] } }))
   on('session.info', () => ({ value: { platform: 'wsl', isHosted: false } as never }))
   on('env.get', (_, e) => ({ value: e.name === 'PATH' ? '/win:/usr/bin' : undefined }))
-  on('fs.exists', (_, e) => ({ value: ['/win/powershell.exe', '/usr/bin/wslpath'].includes(String(e.path).replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')) }))
+  on('fs.exists', (_, e) => ({ value: isMixerTool(String(e.path)) }))
   on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === '-u' ? `${COMMANDS}\n` : 'W:\\room\\sounds\\bedroom\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
   on('audio.play', () => ({ value: undefined }))
   let clockNow = (): number => 0

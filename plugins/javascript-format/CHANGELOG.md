@@ -3,6 +3,12 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.4] - 2026-12-15
+
+### Fixed
+
+- The plugin description and the on/off option say formatting runs after each `Write` or `Edit`, which is what the hook does. They said once per batch of tool calls.
+
 ## [5.1.3] - 2026-12-14
 
 ### Changed

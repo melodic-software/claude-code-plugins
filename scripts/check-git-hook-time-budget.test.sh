@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GITHUB_ACTIONS
+unset GITHUB_ACTIONS
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SELF_DIR/check-git-hook-time-budget.sh"
 
+# shellcheck source=test-git-helpers.sh
+. "$SELF_DIR/test-git-helpers.sh" || exit 2
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
 
@@ -16,7 +18,7 @@ gate() { bash "$SCRIPT" --sizes 120 --ref-ms 1000 --ref-host-ms 1000 "$@"; }
 x=1
 case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) x=10 ;; *) ;; esac
 
-g() { git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "${@:2}"; }
+g() { git_test_config "$@"; }
 
 make_root() {
   local r=$1 cfg=plugins/dummy/git-hooks
@@ -35,6 +37,110 @@ make_root() {
   printf 'root\n' >"$r/README.md"
   g "$r" init -q -b main && g "$r" add -A && g "$r" commit -q -m base
 }
+
+scope_commit() { g "$r" add -A && g "$r" commit -qm "$1" || exit 2; }
+probe() {
+  local label="$1" expected="$2" base="$3" out rc=0
+  out="$(gate --root "$r" --base "$base" --scope-only 2>"$r/.git/probe.log")" || rc=$?
+  if [[ "$rc:$out" == "$expected" ]]; then
+    ok "$label"
+  else
+    fail "$label: expected $expected, got $rc:$out: $(cat "$r/.git/probe.log")"
+  fi
+}
+check_change() {
+  scope_commit "$1"
+  probe "$1" "0:applies=$2" HEAD^1
+}
+
+r="$TMP/manifest-scope"
+mkdir -p "$r"
+g "$r" init -q -b main || exit 2
+plugin="$r/plugins/spelling"
+asset="$plugin/config/default-typos.toml"
+hook="$plugin/git-hooks/lint.sh"
+entries="$plugin/git-hooks/entries.json"
+manifest="$r/plugins/new/.claude-plugin/plugin.json"
+nested="$r/plugins/corrections/evals/stub/.claude-plugin/plugin.json"
+mkdir -p "$plugin/config" "$plugin/git-hooks" "$(dirname "$manifest")" "$(dirname "$nested")"
+echo 'skip_lfs: true' >"$r/lefthook.yml"
+printf '%s\n' 'pre-commit:' '  jobs:' '    - name: lint' '      script: lint.sh' >"$plugin/git-hooks/lefthook-remote.yml"
+echo '{"entries":[{"assets":["config/default-typos.toml"]}]}' >"$entries"
+echo ':' >"$hook"
+echo '# defaults' >"$asset"
+scope_commit base
+
+echo '{}' >"$manifest"
+check_change 'add a plugin' true
+echo '{"version":"2"}' >"$manifest"
+check_change 'edit a plugin manifest' false
+g "$r" mv plugins/new plugins/renamed || exit 2
+check_change 'rename a plugin' true
+g "$r" rm -q plugins/renamed/.claude-plugin/plugin.json || exit 2
+check_change 'remove a plugin' true
+quoted="$r/plugins/café/.claude-plugin"
+mkdir -p "$quoted"
+echo '{}' >"$quoted/plugin.json"
+check_change 'add a plugin whose name Git normally quotes' true
+
+echo '{}' >"$nested"
+check_change 'add a nested fixture manifest' false
+echo '{"version":"2"}' >"$nested"
+check_change 'edit a nested fixture manifest' false
+rm "$nested"
+check_change 'remove a nested fixture manifest' false
+echo '# changed' >>"$hook"
+check_change 'edit a hook script' true
+echo '# first' >>"$asset"
+check_change 'edit a declared asset outside git-hooks' true
+echo '{}' >"$nested"
+echo '# second' >>"$asset"
+check_change 'a nested fixture sorts before a changed hook asset' true
+
+echo '# example' >"$r/docs.md"
+check_change 'documentation only' false
+probe 'empty diff' '0:applies=false' HEAD
+probe 'unknown base' '2:' missing-ref
+other="$(g "$r" commit-tree -m unrelated 'HEAD^{tree}')" || exit 2
+probe 'no merge base' '2:' "$other"
+mkdir -p "$r/.git/bin"
+cat >"$r/.git/bin/git" <<'EOF'
+#!/usr/bin/env bash
+if [[ " $* " == *" diff "* ]]; then
+  if [[ "$DIFF_CASE" == newline ]]; then
+    printf 'M\0plugins/spelling/git-hooks/bad\nname.sh\0'
+  else
+    printf 'M\0README.md\0A\0'
+  fi
+  exit 0
+fi
+exec "$REAL_GIT" "$@"
+EOF
+chmod +x "$r/.git/bin/git"
+DIFF_CASE=truncated REAL_GIT="$(command -v git)" PATH="$r/.git/bin:$PATH" probe 'missing path in a diff record' '2:' HEAD
+DIFF_CASE=newline REAL_GIT="$(command -v git)" PATH="$r/.git/bin:$PATH" probe 'hook path containing a newline' '0:applies=true' HEAD
+printf -v quoted_path '%q' $'plugins/spelling/git-hooks/bad\nname.sh'
+if grep -Fq "GIT HOOK TIME BUDGET: $quoted_path changed;" "$r/.git/probe.log"; then
+  ok 'the timing log quotes control characters'
+else
+  fail 'the timing log should show the quoted hook path'
+fi
+mkdir -p "$r/.git/no-jq"
+printf '#!/usr/bin/env bash\nexit 127\n' >"$r/.git/no-jq/jq"
+chmod +x "$r/.git/no-jq/jq"
+PATH="$r/.git/no-jq:$PATH" probe 'unavailable jq' '2:' HEAD
+echo '{' >"$entries"
+probe 'unreadable asset declarations' '2:' HEAD
+for invalid in null '{}' '"path"' '[null]' '[{}]' '[[]]' '[""]' '["bad\u0000path"]' '["/absolute"]' '["../outside"]'; do
+  printf '{"entries":[{"assets":%s}]}\n' "$invalid" >"$entries"
+  probe "invalid assets: $invalid" '2:' HEAD
+done
+echo '{"entries":[{}]}' >"$entries"
+probe 'omitted optional assets' '0:applies=false' HEAD
+if [[ "${1:-}" == --scope-only ]]; then
+  test_harness::report
+  exit $?
+fi
 
 RECORD_COMMIT="git diff --cached --name-only | wc -l | tr -d ' ' >'$TMP/REC/staged'"
 RECORD_PUSH="printf '%s %s\n' \"\$1\" \"\$2\" >'$TMP/REC/args'; cat >'$TMP/REC/stdin'; git rev-parse HEAD HEAD~1 >'$TMP/REC/heads'"
@@ -107,6 +213,34 @@ else
   fail "the pre-push range should hold the one fixture file whatever the change's size, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 
+r="$TMP/branchchecks"
+make_root "$r" ':' "${RECORD_RANGE//wide/branchchecks}
+printf '%s\\n' \"\$PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS\" >'$r/rec/deadline'"
+mkdir -p "$r/scripts"
+printf '%s\n' '#!/usr/bin/env bash' 'default_deadline_ms=1200' 'exit 0' >"$r/scripts/pre-push-branch-checks.sh"
+g "$r" add -A
+g "$r" commit -q -m "a root with the branch checks script"
+gate --root "$r" --force --runs 1 >/dev/null 2>&1
+if [[ "$(cat "$r/rec/range" 2>/dev/null)" == 11 ]] && [[ "$(g "$r" diff --name-only)" == "" ]]; then
+  ok "where the root has the branch checks script, the fixture commit also changes it, so the push runs every whole-branch check"
+else
+  fail "the fixture commit should add scripts/pre-push-branch-checks.sh to the 10 fixture files and leave the root untouched, held: $(cat "$r/rec/range" 2>/dev/null)"
+fi
+if [[ "$(cat "$r/rec/deadline" 2>/dev/null)" == 1200 ]]; then
+  ok "the gate gives the branch checks that script's own default deadline, scaled by the push ratio"
+else
+  fail "at ratio 1 the deadline should be the script's default_deadline_ms of 1200, held: $(cat "$r/rec/deadline" 2>/dev/null)"
+fi
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$r/scripts/pre-push-branch-checks.sh"
+g "$r" commit -q -am "the branch checks script without its deadline line"
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if ((rc == 2)) && [[ "$out" == *"has no default_deadline_ms=<ms> line"* ]]; then
+  ok "a branch checks script with no default deadline line stops the gate instead of judging against the budget"
+else
+  fail "the gate should exit 2 when HEAD's branch checks script has no default_deadline_ms line (exit $rc): $out"
+fi
+
 r="$TMP/ownroot"
 make_root "$r" ':' ':'
 mkdir -p "$r/scripts"
@@ -140,6 +274,8 @@ excluded_case() {
   printf '%s\n' ':' >"$r/.lefthook/pre-commit/grouped-fast.sh"
   printf '%s\n' "${slow_group:-:}" >"$r/.lefthook/pre-commit/grouped-slow.sh"
   printf '%s\n' 'pre-commit:' "$@" >>"$r/lefthook.yml"
+  mkdir -p "$r/scripts"
+  printf '%s\n' '# known' "$slow linux 120" "$slow windows 120" >"$r/scripts/git-hook-over-budget.txt"
   g "$r" add -A && g "$r" commit -q -m "exclude the slow entry"
   if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
     [[ "$out" == *"$slow"*"outside the total: lefthook.yml exclude_tags skips it here"* ]]; then
@@ -160,6 +296,69 @@ if [[ "$out" == *"group grouped total"* ]]; then
   ok "the piped group's other member still counts toward the total"
 else
   fail "the group's remaining member should still be timed into the total: $out"
+fi
+
+r="$TMP/excluded-block"
+over="$r/scripts/git-hook-over-budget.txt"
+printf '%s\n' 'commit-entry linux 400' 'commit-entry windows 400' >"$over"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"repositories that pull lefthook-remote.yml"* ]]; then
+  ok "a slow plugin entry excluded here fails below the size its over-budget row names"
+else
+  fail "the excluded entry should fail at 120 lines when its row starts at 400 (exit $rc): $out"
+fi
+cp "$r/.lefthook/pre-commit/commit-entry.sh" "$TMP/always-slow.sh"
+printf '%s\n' "[ -e '$TMP/slow-once' ] || { : >'$TMP/slow-once'; sleep 5; }" >"$r/.lefthook/pre-commit/commit-entry.sh"
+if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
+  [[ "$out" == *"commit-entry"*"timed again below"*"commit-entry timed again: "*"within the"* && "$out" != *FAIL:* ]]; then
+  ok "an excluded entry over budget once and within it when timed again passes"
+else
+  fail "an entry slow only the first time should pass on the second timing: $out"
+fi
+printf '%s\n' "[ -e '$TMP/crash-once' ] && { echo broke; exit 3; }" ": >'$TMP/crash-once'" 'sleep 5' >"$r/.lefthook/pre-commit/commit-entry.sh"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"*"then exited 3 when timed again"*"| broke"* ]]; then
+  ok "an excluded entry over budget once that crashes when timed again fails"
+else
+  fail "a crash in the second timing should fail, not count as fast (exit $rc): $out"
+fi
+cp "$TMP/always-slow.sh" "$r/.lefthook/pre-commit/commit-entry.sh"
+other=windows
+((x == 10)) && other=linux
+printf '%s\n' "commit-entry $other 120" >"$over"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"* ]]; then
+  ok "an over-budget row for the other platform does not excuse the entry here"
+else
+  fail "a row for $other should not excuse the entry on this platform (exit $rc): $out"
+fi
+rm -f "$over"
+out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: commit-entry alone took"* ]]; then
+  ok "a slow plugin entry excluded here fails with no over-budget list"
+else
+  fail "an unlisted slow excluded entry should fail (exit $rc): $out"
+fi
+printf '%s\n' 'commit-entry mac 120' >"$over"
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if ((rc == 2)) && [[ "$out" == *"got: commit-entry mac 120"* ]]; then
+  ok "a malformed over-budget row is a setup error that names the row"
+else
+  fail "a malformed row should exit 2 naming it (exit $rc): $out"
+fi
+
+r="$TMP/ps-rules"
+make_root "$r" "cp PSScriptAnalyzerSettings.psd1 '$TMP/ps-rules.psd1'" ':'
+gate --root "$r" --force --runs 1 >/dev/null 2>&1
+if grep -q 'PSAvoidUsingCmdletAliases.*Enable = [$]true' "$TMP/ps-rules.psd1" 2>/dev/null; then
+  ok "a root with no analyzer settings still times PowerShell entries with formatting rules on"
+else
+  fail "the fixture's analyzer settings should turn formatting rules on: $(cat "$TMP/ps-rules.psd1" 2>&1)"
 fi
 
 r="$TMP/excluded-ci"
@@ -411,24 +610,6 @@ if [[ "$out" == applies=false ]]; then
   ok "--scope-only prints only applies=false when the change touches no hook surface"
 else
   fail "--scope-only should print applies=false on an empty change, got: $out"
-fi
-mkdir -p "$r/plugins/new/.claude-plugin"
-echo '{"name": "new"}' >"$r/plugins/new/.claude-plugin/plugin.json"
-g "$r" add -A
-g "$r" commit -q -m "add a plugin"
-out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
-if [[ "$out" == applies=true ]]; then
-  ok "adding a plugin makes the gate apply, so growth is timed without a hook change"
-else
-  fail "--scope-only should print applies=true after a plugin.json is added, got: $out"
-fi
-echo '{"name": "new", "version": "1"}' >"$r/plugins/new/.claude-plugin/plugin.json"
-g "$r" commit -q -am "edit a plugin"
-out="$(gate --root "$r" --base HEAD~1 --scope-only 2>/dev/null)"
-if [[ "$out" == applies=false ]]; then
-  ok "editing an existing plugin.json does not make the gate apply"
-else
-  fail "--scope-only should print applies=false for a plugin.json edit, got: $out"
 fi
 
 r="$TMP/runscope"

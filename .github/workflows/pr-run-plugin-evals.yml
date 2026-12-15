@@ -111,7 +111,7 @@ on:
         type: boolean
         default: true
       ablation:
-        description: Suite mode ablation arm mode (none runs with-plugin only; with-without runs both arms).
+        description: Suite mode ablation arm mode (none runs with-plugin only; with-without runs both arms, except that a staged suite with a case that loads a sibling plugin runs none, whatever case or tag selects).
         required: false
         type: choice
         options: [none, with-without]
@@ -285,8 +285,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
           lane: pr-run-plugin-evals
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
@@ -430,7 +430,7 @@ jobs:
             exit 0
           fi
           if [ "$status" = 5 ] && grep -qx 'refused=selection-not-granted' "$GITHUB_OUTPUT"; then
-            echo "::notice::cannot-start=compare-selection-not-granted: every selected case needs a tool compare mode does not grant, so no arm runs and the eval hold stays"
+            echo "::notice::cannot-start=compare-selection-not-granted: every selected case needs a tool compare mode does not grant, so no arm runs; the cases run in a default-branch suite after merge"
             echo "cannot-start=compare-selection-not-granted" >>"$GITHUB_OUTPUT"
             exit 0
           fi
@@ -446,7 +446,7 @@ jobs:
           leg: key
           role: evals
           credential-set: ${{ secrets.EVALS_CLAUDE_API_KEY != '' }}
-          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' || vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
           key-job: pass
           window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
           reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
@@ -518,7 +518,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/maintenance-measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       plugin: ${{ needs.compare-prepare.outputs.plugin }}
       tags: ${{ inputs.tag }}
@@ -548,7 +548,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/maintenance-measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
     with:
       plugin: ${{ needs.compare-prepare.outputs.plugin }}
       tags: ${{ inputs.tag }}
@@ -687,8 +687,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
 
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'

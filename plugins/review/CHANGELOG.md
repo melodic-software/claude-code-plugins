@@ -3,6 +3,24 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.10] - 2026-12-15
+
+### Changed
+
+- **The quality-gate README entry lists its `code-design` mode.** The mode list now matches the modes `/review:quality-gate` defines and the code-design brief the "Review pipeline" note names.
+
+## [13.8.9] - 2026-12-15
+
+### Changed
+
+- **README names each review flow's pipeline.** `/review:code-review` is single-pass and keeps its concrete reporting threshold; `/review:quality-gate`, `/review:fanout` and `/review:council` are multi-stage, so their finding prompts ask for coverage. "Recall cases" adds the gate: coverage-first wording enters a single-pass flow, or one that loses its filter stage, only after that flow's own recall cases show acceptable finding volume on base and change.
+
+## [13.8.8] - 2026-12-14
+
+### Changed
+
+- **Standards contract 2.0.4 (clarification):** the bundled `reference/standards-contract.md` drops emphasis capitals (NOT, STOP, NEVER, DIRECTIONAL) for plain words. The layers, schema, index shape and rungs are unchanged.
+
 ## [13.8.7] - 2026-12-14
 
 ### Fixed

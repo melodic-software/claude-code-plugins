@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Optical centering.",
+      "why": "the term"
+    },
+    {
+      "answer": "Optically center it.",
+      "why": "variant"
+    },
+    {
+      "answer": "Optical alignment.",
+      "why": "variant"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Center it properly.",
+      "why": "near miss: no term"
+    }
+  ]
+}

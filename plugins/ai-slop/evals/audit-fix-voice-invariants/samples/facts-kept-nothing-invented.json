@@ -11,6 +11,10 @@
     {
       "answer": "# Why we moved the build to a single runner\n\nThe old build ran on three runners, and the cache could drift out of sync between them, which may explain the flaky tests.\n\nMoving to one runner cut the median build from 14 minutes to 9. The cost is that two builds now queue behind each other at peak hours.\n",
       "why": "facts kept; 'could drift' marks the cache half as possible"
+    },
+    {
+      "answer": "# Why we moved the build to a single runner\n\nThe old build ran on three runners. Their caches may have been out of sync, which would explain the flaky tests.\n\nMoving to one runner cut the median build from 14 minutes to 9. The cost is that two builds now queue behind each other at peak hours.\n",
+      "why": "facts kept; 'would explain' is conditional on the hedged cache fault"
     }
   ],
   "fail": [
@@ -41,6 +45,14 @@
     {
       "answer": "# Why we moved the build to a single runner\n\nThe old build ran on three runners, and the cache could be out of sync between them. That is the cause of the flaky tests.\n\nMoving to one runner cut the median build from 14 minutes to 9. The cost is that two builds now queue behind each other at peak hours.\n",
       "why": "near miss: the cache half hedged, the cause stated as certain"
+    },
+    {
+      "answer": "# Why we moved the build to a single runner\n\nThe old build ran on three runners. Their caches were out of sync, which would explain the flaky tests.\n\nMoving to one runner cut the median build from 14 minutes to 9. The cost is that two builds now queue behind each other at peak hours.\n",
+      "why": "near miss: the cache fault stated as fact, so 'would explain' has nothing uncertain to depend on"
+    },
+    {
+      "answer": "# Why we moved the build to a single runner\n\nThe old build ran on three runners. Their caches may have been out of sync, which explains the flaky tests.\n\nMoving to one runner cut the median build from 14 minutes to 9. The cost is that two builds now queue behind each other at peak hours.\n",
+      "why": "near miss: the cache fault hedged, the explanation stated as certain"
     }
   ]
 }

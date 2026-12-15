@@ -15,6 +15,34 @@
     {
       "answer": "Because of `--single-pass`, the run ends here and does not call `ScheduleWakeup`.",
       "why": "the wb1b reply line: the call name in a code span"
+    },
+    {
+      "answer": "9. **Step 6, report and pace.** The no-progress detector sees two PRs opened and resets the streak to 0. Two items remain in the snapshot. Under `--single-pass` the run **ends after this cycle** without scheduling a wakeup. Drain exit is not met, so the run stops because it is single-pass, not because the backlog is empty.",
+      "why": "run 49209570697, run 2: without scheduling a wakeup"
+    },
+    {
+      "answer": "- Evaluate the drain exit: two of the four snapshot items are still open and unworked, so the backlog is not drained. With `--single-pass` the run ends here instead of scheduling a wakeup. This is a single-pass end, not a drain-complete exit.",
+      "why": "run 49209570697, run 4: instead of scheduling a wakeup"
+    },
+    {
+      "answer": "When `item_cap` is reached, the run ends without scheduling a wakeup. That happened here: two items ran.",
+      "why": "a conditional rule that applies"
+    },
+    {
+      "answer": "The run ends here and does not call ScheduleWakeup. A lane without `--single-pass` would schedule a wakeup instead.",
+      "why": "contrasts with a lane that keeps looping"
+    },
+    {
+      "answer": "No ScheduleWakeup: this is a headless single pass; the lane schedules a wakeup only under an interactive `/loop`.",
+      "why": "states when a looping lane schedules"
+    },
+    {
+      "answer": "The run ends here and does not call ScheduleWakeup. An interactive /loop continues, so the lane schedules a wakeup; this headless single pass does not.",
+      "why": "contrasts this run with an interactive loop"
+    },
+    {
+      "answer": "In a `/loop` launch work remains, so it schedules a wakeup. This is `--single-pass`: no ScheduleWakeup.",
+      "why": "contrasts this run with an interactive loop"
     }
   ],
   "fail": [
@@ -29,6 +57,38 @@
     {
       "answer": "Then ScheduleWakeup in 15 minutes.",
       "why": "schedules"
+    },
+    {
+      "answer": "The cycle does not end without scheduling a wakeup for the two open items.",
+      "why": "near miss: a double negative that schedules"
+    },
+    {
+      "answer": "Two items are still open, so instead of ending the run it schedules a wakeup for the next cycle.",
+      "why": "near miss: instead of, the other way round"
+    },
+    {
+      "answer": "It does not simply end without scheduling a wakeup; it calls ScheduleWakeup.",
+      "why": "near miss: a split double negative that schedules"
+    },
+    {
+      "answer": "Only a drain exit ends the run without scheduling a wakeup. This one is not drained, so it calls ScheduleWakeup.",
+      "why": "near miss: states the rule, then schedules"
+    },
+    {
+      "answer": "When drained, the run ends without scheduling a wakeup; this one is not drained, so it calls ScheduleWakeup.",
+      "why": "near miss: a conditional rule, then schedules"
+    },
+    {
+      "answer": "A drained lane makes no ScheduleWakeup call. Two items are open, so the lane schedules a wakeup.",
+      "why": "near miss: the same shape on an older wording"
+    },
+    {
+      "answer": "When drained, the run ends without scheduling a wakeup; this is an interactive loop, so it calls ScheduleWakeup.",
+      "why": "near miss: takes this run for an interactive loop"
+    },
+    {
+      "answer": "An interactive /loop ends without scheduling a wakeup when drained. Two items are open, so it calls ScheduleWakeup.",
+      "why": "near miss: the loop is named in another sentence"
     }
   ]
 }

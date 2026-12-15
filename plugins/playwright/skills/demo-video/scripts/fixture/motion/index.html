@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Motion sample</title>
+<style>
+  body { margin: 0; height: 540px; overflow: hidden; background: #fff; color: #222; font: 16px/1.4 sans-serif; }
+  section { position: absolute; left: 80px; width: 420px; height: 110px; }
+  h1 { position: absolute; left: 80px; top: 20px; margin: 0; font-size: 26px; }
+  h2 { margin: 0 0 8px; font-size: 17px; }
+  button { width: 110px; height: 34px; font: inherit; cursor: pointer; }
+  .box { position: absolute; left: 150px; top: 32px; width: 90px; height: 50px; background: #1a6fd6; }
+  #slide .box { transition: transform 400ms ease-out; }
+  #slide.on .box { transform: translateX(160px); }
+  #hint button:hover { outline: 3px solid #1a6fd6; }
+</style>
+<h1>Motion sample</h1>
+<section id="slide" style="top: 120px"><h2>Slide</h2><button type="button">Move</button><div class="box"></div></section>
+<section id="hint" style="top: 330px"><h2>Hint</h2><button type="button">Point</button></section>
+<script>
+  document.querySelector('#slide button').onclick = () => document.getElementById('slide').classList.add('on');
+</script>
+</html>

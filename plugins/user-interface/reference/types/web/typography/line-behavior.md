@@ -6,15 +6,22 @@ characters belong in them. The rules these explain are in `../typography.md` "Li
 
 ## Measure
 
-The measure is the character count per line, and it has a comfort zone around
-`typography.measure_ch` characters for sustained reading. Far beyond it, the eye struggles to track
-back and find the next line's start; far below it, reading turns choppy.
+The measure is the character count per line. Its comfort zone for sustained reading is
+`typography.measure_ch_range` characters, and `typography.measure_ch` is the target inside it.
+Beyond the zone, the eye struggles to track back and find the next line's start; below it, reading
+turns choppy.
 
 The direct way to state it is `max-width: {{typography.measure_ch}}ch`, filled as
 [`values.md`](../../../values.md) says: the `ch` unit equals the width of the font's `0`, so it
 counts characters natively. A rem-based cap can land in the same zone; the unit is
 unimportant so long as a cap exists, and it should be rechecked whenever the body size or family
 changes, since the same width holds a different character count in a different font.
+
+Chinese, Japanese and Korean characters are about twice as wide, so cap that text in `ic`, the unit
+for a full-width character, at half the maximum of `typography.measure_ch_range`.
+
+- **Pointer**: WCAG 2.2, Understanding Success Criterion 1.4.8 Visual Presentation, the line length
+  for CJK text, <https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html>
 
 ## Wrap modes
 
@@ -65,6 +72,11 @@ twice.
 
 ## Cutting text off
 
+Decide per field, when designing it: wrap an identifier people need whole; cut at the end when the
+start carries the meaning; cut in the middle when items differ at their ends (paths, file names,
+hashes); clamp a preview; never cut a number, an amount or a date. To test the choice with long
+content, use `/testing:run-e2e worst-case` (if enabled).
+
 - **One line:** the trio of `white-space: nowrap`, `overflow: hidden` and
   `text-overflow: ellipsis` (Tailwind wraps all three in `truncate`).
 - **Several lines:** `line-clamp` with the line count, ellipsis included. Recipe
@@ -96,9 +108,9 @@ Keyboards offer approximations; typography wants the real marks:
   where they're syntax.
 - A numeric or date span takes an en dash, no spaces: `Mon–Fri`, `1998–2004`. The hyphen is for
   hyphenation.
-- An interrupting thought takes the em dash (`&mdash;`), not a pair of hyphens. `/ai-slop:audit`
-  flags the em dash in interface copy as a writing tell, so in copy a person reads, prefer a comma,
-  a colon or parentheses where one keeps the sentence.
+- An interrupting thought takes the em dash (`&mdash;`), not a pair of hyphens. In copy a person
+  reads, `/ai-slop:audit` (if enabled) flags the em dash as a writing tell: use a period or a comma,
+  or restructure the sentence.
 - One ellipsis character `…` replaces three periods; it spaces and wraps as a unit. Never type
   `...` in markup: use the `…` character, or `text-overflow: ellipsis` when truncation should
   respond to container width.
@@ -119,6 +131,8 @@ messages.
 - Declare `lang` on the document (and on any inline language switch). Quote style, hyphenation
   dictionaries and speech synthesis all key off it. `<html>` with no `lang` also breaks screen
   reader pronunciation and browser translation prompts.
+- For text from people whose writing direction is unknown, put `dir="auto"` on the whole field and
+  wrap a name inside a sentence in `<bdi>`. When the direction is known, set `dir` explicitly.
 - Right-to-left content needs `dir="rtl"`, and layout code that survives the flip.
 - The survival mechanism is logical properties: every physical direction has a flow-relative twin,
   and the twin is always the better choice.

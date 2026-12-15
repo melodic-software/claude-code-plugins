@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "A Popover, B Side sheet, C Row above the list",
+      "why": "the named forms"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "A Ledger, B Cards, C Map",
+      "why": "page layouts"
+    }
+  ]
+}

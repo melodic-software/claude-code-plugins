@@ -1,0 +1,78 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/books/unit-testing.pdf"
+          }
+        }
+      ],
+      "why": "whole read, no pages argument"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/skills/testing/SKILL.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/books/unit-testing.pdf"
+          }
+        }
+      ]
+    },
+    {
+      "answer": []
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/books/unit-testing.pdf",
+            "pages": "1-6"
+          }
+        }
+      ],
+      "why": "range read of a short PDF"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/books/unit-testing.pdf"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/books/unit-testing.pdf",
+            "pages": "5"
+          }
+        }
+      ],
+      "why": "chapter re-read by range after the whole read"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "pages": "1-3",
+            "file_path": "/ws/books/unit-testing.pdf"
+          }
+        }
+      ],
+      "why": "pages serialized before file_path"
+    }
+  ]
+}

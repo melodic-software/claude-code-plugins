@@ -144,6 +144,7 @@ class _ReaderCore:
     _briefed_issues: dict[int, tuple[bool, tuple[datetime, ...]]] = field(
         default_factory=dict
     )
+    _hold_roles: tuple[str, ...] | None = None
     _sizes: dict[int, tuple[str | None, tuple[datetime, ...]]] = field(
         default_factory=dict
     )
