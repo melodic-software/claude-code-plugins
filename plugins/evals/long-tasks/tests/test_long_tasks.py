@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/long-tasks/*
+# test-scope: plugins/evals/long-tasks/* plugins/evals/skills/plugin-eval/scripts/noise-report.py
 """Suite for the long-task set: task checks, stream metrics, compare, and the runner.
 
 No test calls a model: the runner test drives run_arm.py with tests/fixtures/fake_claude.py.
@@ -18,6 +18,9 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
 from unittest import mock
+
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent

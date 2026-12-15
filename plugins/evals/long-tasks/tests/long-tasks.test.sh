@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/evals/long-tasks/*
+# test-scope: plugins/evals/long-tasks/* plugins/evals/skills/plugin-eval/scripts/noise-report.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
