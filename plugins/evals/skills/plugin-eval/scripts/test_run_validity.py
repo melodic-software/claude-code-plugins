@@ -27,7 +27,7 @@ structural lines of its kept traces, with no answer text:
                         skill-launched.jsonl is the Skill call and its
                         successful result from a recorded playbooks run
                         (Claude Code 2.1.346), and skill-unknown.jsonl one
-                        answered "Unknown skill" in a recorded docs-hygiene
+                        answered "Unknown skill" in a recorded implementation
                         run (2.1.326), their ids replaced the same way;
                         slash-invoked.jsonl is rebuilt from a recorded run
                         (Claude Code 2.1.347) of `/suite:methodology check
