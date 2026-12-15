@@ -189,14 +189,17 @@ the host:
 <write-command> <workspace-mount>/<canary>
 # inner: write into the VCS control plane — record its exit code, and it MUST be 0
 command -v git >/dev/null ; test $? -eq 0 || fail "git is absent inside the boundary, so the control-plane write cannot run and equal digests would prove nothing"
-git -C <workspace-mount> -c safe.directory=<workspace-mount> config --local probe.<randomized> <randomized> ; test $? -eq 0 || fail "the control-plane write was refused inside the boundary, so equal digests would prove nothing"
+git -C <workspace-mount> -c safe.directory=<workspace-mount> config --local probe.p<hex> p<hex> ; test $? -eq 0 || fail "the control-plane write was refused inside the boundary, so equal digests would prove nothing"
 # TEAR THE BOUNDARY DOWN, then re-check the host
 <outer-absence-check> <workspace-host-path>/<canary> ; test $? -eq 0 || fail "an inner write reached the host workspace — the mount carries host-executing writes"
 <digest-command> <workspace-host-path>/.git/config    # record as git_config_digest_post; must EQUAL pre
 ```
 
 The control-plane write goes through `git config` with a randomized key in a section that runs no
-command. That is the writer the guardrails `block-no-verify` hook permits for `.git/config`. The hook
+command. Generate the key's name as `p` followed by random hex (`probe.p3f9c1a`). A git config variable
+name must start with a letter and hold only letters, digits and `-`, and `git config` rejects any
+other name as an invalid key, which would fail the required write
+([git-config syntax](https://git-scm.com/docs/git-config#_syntax)). The value can be the same string. That is the writer the guardrails `block-no-verify` hook permits for `.git/config`. The hook
 refuses a shell append to that file before it runs, which would leave the digests equal without the
 write ever reaching the mount. The probe asserts git is present inside the boundary and that the write
 succeeded there. Containment is judged on the host side, by the digests after teardown, so a write

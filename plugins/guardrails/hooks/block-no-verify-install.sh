@@ -462,13 +462,17 @@ opaque_writer_check() {
   case "$cmd" in
     python* | node | nodejs | deno | bun | ruby | perl | awk | gawk | mawk | nawk | php | pwsh | powershell | xargs) ;;
     find)
+      local exec_action=0
       for a; do
         case "$a" in
-          -exec | -execdir | -ok | -okdir) break ;;
+          -exec | -execdir | -ok | -okdir)
+            exec_action=1
+            break
+            ;;
           *) ;;
         esac
       done
-      [[ "${a:-}" == -exec* || "${a:-}" == -ok* ]] || return 0
+      ((exec_action)) || return 0
       ;;
     *) return 0 ;;
   esac
@@ -540,6 +544,31 @@ copy_family_check() {
     write_dir_target ${blanket:+"$blanket"} "$last" "${ops[@]:0:${#ops[@]}-1}"
   fi
   return 0
+}
+
+# https://www.gnu.org/software/tar/manual/html_section/Operations.html
+tar_extracts() {
+  local a other=0 first=1
+  for a; do
+    case "$a" in
+      --extract | --get) return 0 ;;
+      --create | --list | --append | --update | --diff | --compare | --delete | --catenate | --concatenate) other=1 ;;
+      --*) ;;
+      -*)
+        [[ "$a" =~ ^-[A-Za-z0-9]+$ ]] || continue
+        [[ "$a" == *x* ]] && return 0
+        [[ "$a" == *[ctrudA]* ]] && other=1
+        ;;
+      *)
+        if ((first)) && [[ "$a" =~ ^[A-Za-z]+$ ]]; then
+          [[ "$a" == *x* ]] && return 0
+          [[ "$a" == *[ctrudA]* ]] && other=1
+        fi
+        ;;
+    esac
+    first=0
+  done
+  ((! other))
 }
 
 write_dir_target() {
@@ -643,6 +672,7 @@ file_write_check() {
       copy_family_check "$cmd" ${args[@]+"${args[@]}"}
       ;;
     tar | unzip | bsdtar)
+      [[ "$cmd" == unzip ]] || tar_extracts ${args[@]+"${args[@]}"} || return 0
       for ((i = 0; i < ${#args[@]}; i++)); do
         a="${args[i]}"
         case "$a" in

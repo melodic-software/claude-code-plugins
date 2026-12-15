@@ -149,6 +149,16 @@ HOME repointed with no git (allowed)|HOME=/tmp/h bash tools/build.sh|0
 isolation probe control-plane write (allowed)|git -C /mnt/w config --local probe.k7f3 v9a2|0
 isolation probe write with safe.directory (allowed)|git -C /mnt/w -c safe.directory=/mnt/w config --local probe.k7f3 v9a2|0
 env HOME on a non-git command before git (allowed)|env HOME=/tmp/h npm test && git status|0
+isolation probe write with a p<hex> key (allowed)|git -C /mnt/w -c safe.directory=/mnt/w config --local probe.p3f9c1a p3f9c1a|0
+find -executable over .git/hooks (allowed, no exec action)|find .git/hooks -type f -executable|0
+find -exec still blocked over .git/hooks (blocked)|find .git/hooks -type f -executable -exec chmod -x {} +|2
+tar create from .git with -C (allowed)|tar -czf /tmp/hooks.tgz -C .git hooks|0
+tar list with -C .git (allowed)|tar -tf /tmp/a.tar -C .git|0
+tar --create with --directory .git (allowed)|tar --create --file /tmp/a.tar --directory .git hooks|0
+tar extract bundled -xzf into .git/hooks (blocked)|tar -xzf x.tgz -C .git/hooks|2
+tar --extract with --directory=.git (blocked)|tar --extract --file x.tar --directory=.git|2
+tar --get with -C .git (blocked)|tar --get -f x.tar -C .git|2
+tar old-style xf with -C .git (blocked)|tar xf x.tar -C .git|2
 env HOME on git (blocked)|env HOME=/tmp/h git status|2
 sudo HOME on git (blocked)|sudo HOME=/tmp/h git commit -m x|2
 sudo -u root HOME on git (blocked)|sudo -u root HOME=/tmp/h git commit -m x|2
