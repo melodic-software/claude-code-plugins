@@ -267,6 +267,11 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
   for (const key of ["TRUST_LANES_DISABLED", "CURRENT_RUN_ID", "CURRENT_RUN_ATTEMPT", "RUN_PATH", "TRUSTED_ACTORS_PATH"]) {
     assert.match(alert, new RegExp(`\\n {10}${key}: \\$\\{\\{ `), `Read the failed run receives ${key}`);
   }
+  assert.match(
+    alert,
+    /\n {10}TRUST_LANES_DISABLED: \$\{\{ needs\.verify-trigger\.outputs\.proceed != 'true' && needs\.verify-trigger\.outputs\.reason == 'automation-lanes-disabled' \}\}/,
+    "TRUST_LANES_DISABLED binds to verify-trigger outputs rather than live vars.*"
+  );
 });
 
 test("label-paths can label pull requests and runs no model", () => {
