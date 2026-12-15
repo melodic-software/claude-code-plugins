@@ -889,11 +889,13 @@ if ((BUPM_ADMIN)); then
   _bupm_qerr=""
   _bupm_qrepo="${BUPM_REPO}#${BUPM_NUM}"
   if [[ "${CLAUDE_CODE_REMOTE:-}" != true ]]; then
-    _bupm_f=-f
-    [[ "$BUPM_REPO" == *'{'* ]] && _bupm_f=-F
+    # gh reads a -F value that starts with @ as a file, so only its own placeholders go through -F.
+    _bupm_of=-f _bupm_rf=-f
+    [[ "${BUPM_REPO%%/*}" == '{owner}' ]] && _bupm_of=-F
+    [[ "${BUPM_REPO#*/}" == '{repo}' ]] && _bupm_rf=-F
     # shellcheck disable=SC2016  # GraphQL variables, not shell expansions
     if _bupm_api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){isMergeQueueEnabled}}}' \
-      "$_bupm_f" o="${BUPM_REPO%%/*}" "$_bupm_f" r="${BUPM_REPO#*/}" -F n="$BUPM_NUM" \
+      "$_bupm_of" o="${BUPM_REPO%%/*}" "$_bupm_rf" r="${BUPM_REPO#*/}" -F n="$BUPM_NUM" \
       --jq '.data.repository.pullRequest.isMergeQueueEnabled'; then
       _bupm_q="$BUPM_OUT"
     else

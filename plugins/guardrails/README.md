@@ -1757,8 +1757,8 @@ on a PR that changes a workflow or action file and whose run loaded the base bra
 pr-verify judges the PR, a merge waits for a PASS at its head until 30 minutes after the head's
 last check finished, then runs with a notice. An `--admin` merge into a base branch that uses a merge
 queue is blocked. The guard also blocks removing the `pr-verify-failed` label, and removing
-another hold label (`do-not-merge`, `needs-human`, `needs-session`) except as one command that
-first passes its checks guard. The merge-guard row under [The guards](#the-guards) lists every condition and merge path.
+another hold label (`security: outside-actor`, `do-not-merge`, `needs-human`, `needs-session`),
+except a lift of one of the last three as one command that first passes its checks guard. The merge-guard row under [The guards](#the-guards) lists every condition and merge path.
 
 **`merge_guard_ignored_checks`.** Lists `<app slug>:<check name>` entries the merge guard never
 judges as pending or failing, the only way a failed check is cleared. Adding

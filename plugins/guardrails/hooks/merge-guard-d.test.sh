@@ -181,6 +181,28 @@ run "--admin whose merge-queue reads both fail runs with a notice" 'gh pr merge 
 assert_contains "--admin, unreadable -> says it could not tell" "$OUT" "could not tell whether acme/widgets#42 merges into a branch that uses a merge queue"
 assert_contains "--admin, unreadable -> the readiness check still runs" "$(calls)" "repos/acme/widgets/commits/abc123/check-runs"
 
+for r in 'a{/@.env' '@.env/b{' '{owner}/@.env' '@.env/{repo}'; do
+  scenario none none green green
+  cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+  run "--admin with -R $r" "gh pr merge 42 -R '$r' --admin" 2
+  assert_contains "--admin with -R $r -> the queue read runs" "$(calls)" graphql
+  assert_absent "--admin with -R $r -> gh reads no local file" "$(calls)" "reads file"
+done
+
+API=https://api.github.com/repos/acme/widgets
+for c in "curl -sX PUT $API/pulls/42/merge" "curl -sXPUT $API/pulls/42/merge" "curl -sSLX PUT $API/pulls/42/merge" "curl -sT body.json $API/pulls/42/merge"; do
+  scenario unresolved none green green
+  run "bundled curl flags before a merge: $c" "$c" 2
+  assert_contains "bundled curl flags before a merge: $c -> says why" "$ERR" "Unresolved review threads"
+done
+for c in "curl -sX DELETE $API/issues/42/labels" "curl -sd labels=bug $API/issues/42" "curl -sXPATCH -d labels=bug $API/issues/42"; do
+  refused "bundled curl flags before a label change: $c" "$c" "clears or replaces every label"
+done
+refused "bundled curl flags before a hold label DELETE" "curl -sX DELETE $API/issues/42/labels/needs-human" needs-human
+for c in "curl -sG -d labels=bug $API/issues/42" "curl -Gs -d labels=bug $API/issues/42" "curl -sGd labels=bug $API/issues/42" "curl -sS $API/pulls/42/merge"; do
+  quiet "a curl read with bundled flags: $c" "$c"
+done
+
 for c in 'gh pr merge 42 -R acme/widgets --admin=true' 'gh pr merge 42 -R acme/widgets --admin=1' 'gh pr merge 42 -R acme/widgets --admin=T'; do
   scenario none none green green
   cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"

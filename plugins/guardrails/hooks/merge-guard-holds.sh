@@ -60,6 +60,8 @@ _bupm_unport() {
 _bupm_curl_url_re='^(--url=)?([a-z][a-z0-9+.-]*://)?([^/?#]*@)?api\.github\.com/'
 # A flag whose value is the next word, short flags bundled before it or not: https://curl.se/docs/manpage.html
 _bupm_curl_value_re='^(-[0-9#aBfgGiIjJklLMnNOpqRsSvVZ]*[AbcCdDeEFHKmoPQrtuUwxXyYz]|--(ref|user|proxy|data|json|form|cookie|output|write)[a-z-]*)$'
+# Short flags that take no value, then the flag they are bundled before, with any value joined to it.
+_bupm_curl_bundle_re='^-([0-9#aBfgGiIjJklLMnNOpqRsSvVZ]+)([AbcCdDeEFHKmoPQrtTuUwxXyYz].*)?$'
 
 _bupm_curl() {
   local -a all=("$@") urls=()
@@ -69,6 +71,10 @@ _bupm_curl() {
     _bupm_literal "$1" || var=1
     a="$1" value=$next next=0
     shift
+    if ((value == 0)) && [[ "$a" =~ $_bupm_curl_bundle_re ]]; then
+      [[ "${BASH_REMATCH[1]}" == *G* ]] && get=1
+      [[ -n "${BASH_REMATCH[2]}" ]] && a="-${BASH_REMATCH[2]}"
+    fi
     case "$a" in
       -X | --request) method="${1-}" && shift && continue ;;
       --request=*) method="${a#--request=}" && continue ;;

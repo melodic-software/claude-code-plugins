@@ -8,6 +8,7 @@ bump: minor
 - The merge guard reads a removed label the way `gh` does, as a comma-separated value that may start with a line break or hold double quotes, so `--remove-label '"pr-verify-failed"'` is blocked too.
 - The merge guard finds the `gh` group and subcommand past any flags written before them, as `gh` does, so a merge or a label removal whose flags come before its subcommand, or before the group, is judged as the plain form is. A leading flag whose arity it does not know is read both with and without a value, and a `gh pr` flag built from an expansion before the subcommand is blocked. A trailing `-R` with no value no longer hangs the guard, and a `gh` word before the group built from an expansion is blocked when the command merges (`gh "$F" pr merge`) or lifts, renames or deletes a hold label, a `gh api` call behind it included; a group that a literal `for` list binds is judged as each value.
 - The merge guard's merge-text test resumes its search right after each `pr` it finds, so a match that starts in printed text no longer hides a merge inside it.
+- The merge guard reads `curl` short flags bundled before another, so `curl -sX PUT .../merge` is judged as `curl -s -X PUT` is.
 
 ### Added
 

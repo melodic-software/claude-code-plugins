@@ -27,6 +27,7 @@ while (($#)); do
     [[ "$2" == query=* ]] && query="${2#query=}"
     [[ "$2" == c=* ]] && cursor="${2#c=}"
     [[ "$2" == id=* ]] && printf 'node %s\n' "${2#id=}" >>"$fix/calls"
+    [[ "$1" == -F || "$1" == --field ]] && [[ "$2" == *=@* ]] && printf 'reads file %s\n' "${2#*=@}" >>"$fix/calls"
     shift 2
     ;;
   -X | --method | -H | --header) shift 2 ;;
