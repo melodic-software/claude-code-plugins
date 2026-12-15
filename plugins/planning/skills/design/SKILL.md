@@ -429,7 +429,10 @@ For a scope whose row names a typed artifact, read [`${CLAUDE_SKILL_DIR}/referen
   [`design-principles.md`](${CLAUDE_PLUGIN_ROOT}/reference/design-principles.md) lists.
 - **Never browse the plugin's own folder.** Open a plugin file only at the path this skill
   names, and run only the plugin scripts it names. Never list, search or `cd` into the plugin
-  root, and never read its `evals/`.
+  root, and never read its `evals/`. Open a plugin file with the Read tool, never `cat`, `sed` or
+  `grep`, and run each command as its own Bash call, never joined to another by `;`, `&&` or
+  a loop: this plugin's own-folder gate denies the whole call when any part of it reads the
+  plugin folder.
 
 ## What this skill does not do
 
