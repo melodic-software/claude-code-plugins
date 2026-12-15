@@ -230,24 +230,38 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
   assert.equal(acted.length, cases.length);
   assert.ok(!acted.includes("error"), "every case is well formed for the step");
   const mismatches = cases.filter((c, i) => {
+    const isCanary = c.name === "Post Merge Detect Silent Revert";
     const ctx = {
       event_name: "workflow_run",
       repository: "o/r",
-      vt: { result: "skipped", outputs: {} },
+      vt: isCanary ? { result: "success", outputs: { proceed: "true", reason: "ok" } } : { result: "skipped", outputs: {} },
       wr: { name: c.name, event: c.event, conclusion: c.conclusion, run_attempt: c.attempt, head_branch: c.branch, head_repository: { full_name: c.repo } },
     };
     return admits(ctx, C, F) !== (acted[i] === "acts");
   });
   assert.deepEqual(mismatches, [], "the job if and the file step disagree on these workflow_run events");
   assert.ok(acted.includes("acts") && acted.includes("exits"), "the cases cover both outcomes");
+  assert.equal(
+    admits({
+      event_name: "workflow_run",
+      repository: "o/r",
+      vt: { result: "skipped", outputs: {} },
+      wr: { name: "Post Merge Detect Silent Revert", event: "push", conclusion: "failure", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } },
+    }, C, F),
+    false,
+    "a skipped verify-trigger never admits Post Merge Detect Silent Revert",
+  );
   const dispatch = (inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") =>
     admits({ event_name: "workflow_dispatch", ref, repository: "o/r", vt, wr: {}, inputs }, C, F);
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40), "close-cleared": "" }), true, "a red-run dispatch runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }), true, "a red-run dispatch without the input runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "automation-lanes-disabled" } }), true, "a red-run dispatch still files when lanes switch is off");
+  assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "skipped", outputs: {} }), false, "a skipped verify-trigger never admits workflow_dispatch");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, undefined, "refs/heads/feature"), false, "an off-main dispatch is stopped");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "untrusted-actor" } }), false, "an untrusted dispatch is stopped by verify-trigger");
   assert.equal(dispatch({ "close-cleared": "true" }), false, "a close-cleared dispatch files nothing");
+  const vtBlock = text.slice(text.indexOf("\n  verify-trigger:\n"), text.indexOf("\n  file-demotion-issue:\n"));
+  assert.doesNotMatch(vtBlock, /workflow_run\.conclusion == 'success'/, "verify-trigger admits Post Merge Detect Silent Revert regardless of conclusion");
   for (const key of ["TRUST_LANES_DISABLED", "CURRENT_RUN_ID", "CURRENT_RUN_ATTEMPT", "RUN_PATH", "TRUSTED_ACTORS_PATH"]) {
     assert.match(alert, new RegExp(`\\n {10}${key}: \\$\\{\\{ `), `Read the failed run receives ${key}`);
   }
@@ -368,5 +382,97 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
     for (const [, runLine] of block.matchAll(/\n {8}run: (.*)/g)) {
       assert.doesNotMatch(runLine, /\$\{\{/);
     }
+  }
+});
+
+test("read-failed-run.sh verifies workflow_run metadata when automation lanes are disabled", () => {
+  const scriptPath = new URL("./read-failed-run.sh", import.meta.url).pathname;
+  const sha = "a".repeat(40);
+  const tipSha = "b".repeat(40);
+  const dir = mkdtempSync(path.join(tmpdir(), "read-failed-run-"));
+  const ghStub = [
+    "#!/usr/bin/env bash",
+    'endpoint="$2"',
+    'case "$endpoint" in',
+    '  repos/o/r/actions/runs/501) printf "%s\\n" "$STUB_UPSTREAM" ;;',
+    '  repos/o/r/actions/runs/901) printf "%s\\n" "$STUB_OWN" ;;',
+    '  repos/o/r/git/ref/tags/main) echo "HTTP 404: Not Found" >&2; exit 1 ;;',
+    `  repos/o/r/git/ref/heads/main) echo "${tipSha}" ;;`,
+    `  repos/o/r/compare/${sha}...${tipSha}) echo '{"status":"ahead"}' ;;`,
+    '  *) echo "unexpected gh call: $*" >&2; exit 2 ;;',
+    "esac",
+  ].join("\n");
+  try {
+    writeFileSync(path.join(dir, "gh"), ghStub);
+    chmodSync(path.join(dir, "gh"), 0o755);
+    const trustedPath = path.join(dir, "trusted.json");
+    writeFileSync(trustedPath, JSON.stringify({ version: 1, actors: [{ id: 1001, login: "owner", kind: "human" }] }));
+    const runCase = (overrides = {}) => {
+      const outFile = path.join(dir, `out-${Math.random().toString(16).slice(2)}.txt`);
+      writeFileSync(outFile, "");
+      const runPath = overrides.RUN_PATH ?? ".github/workflows/post-merge-detect-silent-revert.yml";
+      const runEvent = overrides.RUN_EVENT ?? "push";
+      const runConclusion = overrides.RUN_CONCLUSION ?? "failure";
+      const runAttempt = overrides.RUN_ATTEMPT ?? "1";
+      const curAttempt = overrides.CURRENT_RUN_ATTEMPT ?? "1";
+      const rerunnerId = overrides.RERUNNER_ID ?? 41898282;
+      const upstream = JSON.stringify({
+        id: 501,
+        run_attempt: Number(runAttempt),
+        path: runPath,
+        event: runEvent,
+        conclusion: runConclusion,
+        head_branch: "main",
+        head_sha: sha,
+        repository: { full_name: "o/r" },
+        head_repository: { full_name: "o/r" },
+      });
+      const own = JSON.stringify({ id: 901, run_attempt: Number(curAttempt), triggering_actor: { id: rerunnerId } });
+      const res = spawnSync("bash", [scriptPath], {
+        encoding: "utf8",
+        env: {
+          PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+          EVENT_NAME: "workflow_run",
+          TRUST_LANES_DISABLED: "true",
+          GITHUB_REPOSITORY: "o/r",
+          GITHUB_OUTPUT: outFile,
+          APP_SENDER_ID: "99999",
+          TRUSTED_ACTORS_PATH: trustedPath,
+          CURRENT_RUN_ID: "901",
+          CURRENT_RUN_ATTEMPT: curAttempt,
+          RUN_PATH: runPath,
+          RUN_WORKFLOW: "Post Merge Detect Silent Revert",
+          RUN_EVENT: runEvent,
+          RUN_CONCLUSION: runConclusion,
+          RUN_BRANCH: "main",
+          RUN_REPO: "o/r",
+          RUN_SHA: sha,
+          RUN_URL: "https://github.com/o/r/actions/runs/501",
+          RUN_ID: "501",
+          RUN_WORKFLOW_ID: "77",
+          RUN_CREATED: "2026-12-15T00:00:00Z",
+          RUN_ATTEMPT: runAttempt,
+          RUN_TRIGGERING_ACTOR: "owner",
+          RUN_COMMIT_MESSAGE: "test",
+          STUB_UPSTREAM: upstream,
+          STUB_OWN: own,
+          ...overrides,
+        },
+      });
+      return { res, out: readFileSync(outFile, "utf8") };
+    };
+    const canaryFail = runCase({ RUN_CONCLUSION: "failure" });
+    assert.equal(canaryFail.res.status, 0, canaryFail.res.stderr + canaryFail.res.stdout);
+    assert.match(canaryFail.out, /^conclusion=failure$/m);
+    const prChecksFail = runCase({ RUN_PATH: ".github/workflows/pr-require-checks.yml", RUN_WORKFLOW: "PR Require Checks", RUN_EVENT: "schedule", RUN_CONCLUSION: "failure" });
+    assert.equal(prChecksFail.res.status, 0, prChecksFail.res.stderr + prChecksFail.res.stdout);
+    const prChecksPassAttempt1 = runCase({ RUN_PATH: ".github/workflows/pr-require-checks.yml", RUN_WORKFLOW: "PR Require Checks", RUN_EVENT: "schedule", RUN_CONCLUSION: "success", RUN_ATTEMPT: "1" });
+    assert.notEqual(prChecksPassAttempt1.res.status, 0);
+    assert.match(prChecksPassAttempt1.res.stdout, /attempt-1 succeeding/);
+    const untrustedRerun = runCase({ CURRENT_RUN_ATTEMPT: "2", RERUNNER_ID: 41898282 });
+    assert.notEqual(untrustedRerun.res.status, 0);
+    assert.match(untrustedRerun.res.stdout, /untrusted-rerunner/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
