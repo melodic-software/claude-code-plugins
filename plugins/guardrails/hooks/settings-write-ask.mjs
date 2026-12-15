@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 
 const slash = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
 const MANAGED_DIRS = [
@@ -22,6 +23,98 @@ function localSettingsRoot(cwd) {
   }
 }
 
+const lower = (p) => p.toLowerCase();
+const under = (p, dir) => dir !== '' && (lower(p) === lower(dir) || lower(p).startsWith(`${lower(dir)}/`));
+const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
+const isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return ''; } };
+const parent = (p) => p.slice(0, Math.max(p.lastIndexOf('/'), 0));
+
+function settingsFile(target, cwd, userDir) {
+  const name = /\/(settings(\.local)?\.json|managed-settings(\.d\/[^/]+)?\.json)$/i.exec(target)?.[1];
+  if (!name) return false;
+  const dir = target.slice(0, -name.length - 1).toLowerCase();
+  const inDir = (d) => d !== '' && dir === d.toLowerCase();
+  if (/^managed/i.test(name)) return MANAGED_DIRS.some(inDir);
+  if (inDir(userDir)) return true;
+  const atRoot = (r) => inDir(r && `${r}/.claude`);
+  return atRoot(slash(process.env.CLAUDE_PROJECT_DIR)) || atRoot(cwd)
+    || (/local/i.test(name) && cwd !== '' && atRoot(localSettingsRoot(cwd)));
+}
+
+function agentHookFile(target, home, userDir) {
+  const configHomes = [slash(process.env.XDG_CONFIG_HOME), home && `${home}/.config`];
+  if (configHomes.some((c) => c && under(target, `${c}/agent-hooks`))) return true;
+  return [userDir, home && `${home}/.claude`].some((u) => u && (under(target, `${u}/hooks`)
+    || under(target, `${u}/plugins/cache`)
+    || (under(target, `${u}/plugins/data`) && /\/hooks(\/|$)/i.test(target.slice(u.length + 13)))));
+}
+
+function hooksPathOf(configText) {
+  let section = '';
+  let value = null;
+  for (const line of configText.split(/\r?\n/)) {
+    const head = /^\s*\[\s*([^\]\s"]+)/.exec(line);
+    if (head) section = head[1].toLowerCase();
+    const kv = /^\s*(?:\[[^\]]*\]\s*)?hookspath\s*=\s*(.*?)\s*$/i.exec(line);
+    if (kv && section === 'core') value = kv[1].replace(/^"(.*)"$/, '$1');
+  }
+  return value;
+}
+
+function resolveHooksPath(value, base, home) {
+  if (!value) return '';
+  const v = slash(value);
+  if (v.startsWith('~/')) return home ? `${home}${v.slice(1)}` : '';
+  if (/^(\/|[A-Za-z]:\/)/.test(v)) return v;
+  return base ? `${base}/${v}` : '';
+}
+
+function gitDirOf(dir) {
+  if (isFile(`${dir}/HEAD`) && isDir(`${dir}/objects`) && isDir(`${dir}/refs`)) return dir;
+  return '';
+}
+
+function gitFile(target, home) {
+  const globalCfg = slash(process.env.GIT_CONFIG_GLOBAL);
+  const xdg = slash(process.env.XDG_CONFIG_HOME) || (home && `${home}/.config`);
+  const configFiles = [home && `${home}/.gitconfig`, xdg && `${xdg}/git/config`, globalCfg]
+    .filter((f) => f && f !== '/dev/null');
+  if (configFiles.some((f) => lower(f) === lower(target))) return true;
+  if (/\/config\.worktree$/i.test(target)) return true;
+  if (/\/\.git\/(config$|hooks(\/|$))/i.test(target)) return true;
+  if (/\/(\.githooks|\.husky)(\/|$)/i.test(target)) return true;
+
+  for (let d = parent(target); d !== ''; d = parent(d)) {
+    const gitDir = gitDirOf(d);
+    if (gitDir && (under(target, `${gitDir}/hooks`) || lower(target) === lower(`${gitDir}/config`))) {
+      return true;
+    }
+  }
+
+  const globalText = configFiles.map(read).join('\n');
+  const globalHooks = resolveHooksPath(hooksPathOf(globalText), '', home);
+  if (globalHooks && under(target, globalHooks)) return true;
+
+  for (let d = parent(target); d !== ''; d = parent(d)) {
+    const dotGit = `${d}/.git`;
+    if (!existsSync(dotGit)) continue;
+    let gitDir = dotGit;
+    if (isFile(dotGit)) {
+      const m = /^gitdir:\s*(.+?)\s*$/m.exec(read(dotGit));
+      if (!m) break;
+      gitDir = slash(m[1]).startsWith('/') || /^[A-Za-z]:\//.test(slash(m[1])) ? slash(m[1]) : `${d}/${slash(m[1])}`;
+    }
+    const common = slash(read(`${gitDir}/commondir`).trim());
+    const commonDir = common ? (common.startsWith('/') ? common : `${gitDir}/${common}`) : gitDir;
+    if (under(target, `${commonDir}/hooks`) || lower(target) === lower(`${commonDir}/config`)) return true;
+    const local = hooksPathOf([globalText, read(`${commonDir}/config`), read(`${gitDir}/config.worktree`)].join('\n'));
+    const hooks = resolveHooksPath(local, d, home);
+    return Boolean(hooks) && under(target, hooks);
+  }
+  return false;
+}
+
 let raw = '';
 process.stdin.on('data', (d) => { raw += d; });
 process.stdin.on('end', () => {
@@ -31,30 +124,21 @@ process.stdin.on('end', () => {
       process.exit(0);
     }
     const tool = payload.tool_name || '';
-    if (!['Write', 'Edit', 'NotebookEdit'].includes(tool)) process.exit(0);
+    if (!['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) process.exit(0);
     const target = slash(payload.tool_input?.file_path || payload.tool_input?.notebook_path);
     if (!target) process.exit(0);
 
-    const name = /\/(settings(\.local)?\.json|managed-settings(\.d\/[^/]+)?\.json)$/i.exec(target)?.[1];
-    if (!name) process.exit(0);
-    const dir = target.slice(0, -name.length - 1).toLowerCase();
-    const isDir = (d) => d !== '' && dir === d.toLowerCase();
-
     const home = slash(process.env.HOME || process.env.USERPROFILE);
     const userDir = slash(process.env.CLAUDE_CONFIG_DIR) || (home && `${home}/.claude`);
-    const userGlobal = /^settings\.json$/i.test(name) && isDir(userDir);
-
     const cwd = slash(payload.cwd);
-    const atRoot = (r) => isDir(r && `${r}/.claude`);
-    const live = userGlobal || (/^managed/i.test(name)
-      ? MANAGED_DIRS.some(isDir)
-      : atRoot(slash(process.env.CLAUDE_PROJECT_DIR)) || atRoot(cwd)
-        || (/local/i.test(name) && cwd !== '' && atRoot(localSettingsRoot(cwd))));
+    const live = settingsFile(target, cwd, userDir) || agentHookFile(target, home, userDir)
+      || gitFile(target, home);
     if (!live) process.exit(0);
 
-    const reason = 'guardrails: this edit changes settings for every future session, so it was refused. '
-      + 'Do not retry it another way. If it is still needed, show the owner the file and the exact change '
-      + 'so they can make it themselves.';
+    const reason = 'guardrails: this edit changes a Claude Code settings file, a hook, the installed plugin '
+      + 'cache, or a git hook or git config file, which run or configure code in every future session, so it '
+      + 'was refused. Do not retry it another way. If it is still needed, show the owner the file and the '
+      + 'exact change so they can make it themselves.';
 
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {

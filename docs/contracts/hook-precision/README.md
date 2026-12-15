@@ -110,7 +110,7 @@ file-editing tool. That looks like an upstream matching gap, not a marketplace d
 not fixed here (#3680).
 
 Any hook whose matcher includes Write and must see every write (for example the guardrails
-settings-write checkpoint, matcher `Write|Edit|NotebookEdit`) stays unconditioned. One `Edit(...)` gate
+settings-write checkpoint, matcher `Write|Edit|MultiEdit|NotebookEdit`) stays unconditioned. One `Edit(...)` gate
 on that row would drop every Write silently.
 
 - **Claim:** the gap is in Claude Code's `if` matcher, which this marketplace does not patch. It

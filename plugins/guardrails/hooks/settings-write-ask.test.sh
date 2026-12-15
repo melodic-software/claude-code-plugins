@@ -97,8 +97,8 @@ assert_silent "$(run Write "$REPO/sub/.claude/settings.local.json")" \
 assert_silent "$(run Write "$REPO/.claude/settings.json" "$REPO/sub")" \
   "a repository-root settings.json passes silently from a subdirectory cwd"
 
-assert_silent "$(run Write "$FAKEHOME/.claude/settings.local.json")" \
-  "settings.local.json in the user settings directory passes silently"
+assert_denies "$(run Write "$FAKEHOME/.claude/settings.local.json")" \
+  "settings.local.json in the user settings directory denies"
 
 assert_silent "$(run Write "$REPO/docs/managed-settings.json")" \
   "a managed-settings.json outside the managed directory passes silently"
@@ -143,14 +143,82 @@ assert_denies "$(run Write "$REPO/.claude/settings.json" "$REPO" "CLAUDE_CODE_SE
 assert_silent "$(run Write "$REPO/src/settings.json" "$REPO" "CLAUDE_CODE_SESSION_ATTENDED=0")" \
   "an unmatched path still passes silently"
 
+git init -q --bare "$WORK/bare.git"
+git init -q "$WORK/hp"
+git -C "$WORK/hp" config core.hooksPath tools/git-hooks
+git init -q --separate-git-dir "$WORK/sep.git" "$WORK/sep"
+printf '[core]\n\thooksPath = ~/global-hooks\n' >"$FAKEHOME/.gitconfig"
+
+for tool in Write Edit MultiEdit NotebookEdit; do
+  assert_denies "$(run "$tool" "$FAKEHOME/.claude/hooks/chezmoi-apply-gate.py")" \
+    "$tool into ~/.claude/hooks denies"
+done
+assert_denies "$(run Write "$FAKEHOME/.claude/hooks/nested/gate.sh")" \
+  "a nested file under ~/.claude/hooks denies"
+assert_denies "$(run Write "$FAKEHOME/.config/agent-hooks/gate.sh")" \
+  "a file under ~/.config/agent-hooks denies"
+assert_denies "$(run Write "$WORK/xdg/agent-hooks/gate.sh" "$REPO" "XDG_CONFIG_HOME=$WORK/xdg")" \
+  "agent-hooks under a relocated XDG_CONFIG_HOME denies"
+assert_denies "$(run Write "$FAKEHOME/.claude/plugins/cache/m/guardrails/7.1.3/hooks/hooks.json")" \
+  "a file in the installed plugin cache denies"
+assert_denies "$(run Write "$FAKEHOME/.claude/plugins/cache/m/guardrails/7.1.3/README.md")" \
+  "any file in the installed plugin cache denies"
+assert_denies "$(run Write "$FAKEHOME/.claude/plugins/data/p-m/hooks/state.sh")" \
+  "a hooks file under the plugin data directory denies"
+assert_denies "$(run Write "$WORK/cfg/hooks/gate.sh" "$REPO" "CLAUDE_CONFIG_DIR=$WORK/cfg")" \
+  "hooks under CLAUDE_CONFIG_DIR denies"
+assert_denies "$(run Write "$REPO/.git/hooks/pre-commit")" \
+  "a repository's .git/hooks file denies"
+assert_denies "$(run Write "$REPO/.git/hooks/pre-commit" "$WORK/wt")" \
+  "the common-dir hooks file denies from a linked worktree"
+assert_denies "$(run Write "$WORK/bare.git/hooks/post-receive")" \
+  "a bare repository's hooks file denies"
+assert_denies "$(run Write "$WORK/sep.git/hooks/pre-commit")" \
+  "a separate git dir's hooks file denies"
+assert_denies "$(run Write "$REPO/.githooks/pre-commit")" \
+  "a .githooks file denies"
+assert_denies "$(run Edit "$REPO/.husky/pre-commit")" \
+  "a .husky file denies"
+assert_denies "$(run Write "$WORK/hp/tools/git-hooks/pre-commit" "$WORK/hp")" \
+  "a file in the repository's core.hooksPath denies"
+assert_denies "$(run Write "$FAKEHOME/global-hooks/pre-push" "$REPO" "GIT_CONFIG_GLOBAL=$FAKEHOME/.gitconfig")" \
+  "a file in the global core.hooksPath denies"
+assert_denies "$(run Edit "$REPO/.git/config")" \
+  "a repository's .git/config denies"
+assert_denies "$(run Edit "$REPO/.git/config.worktree")" \
+  "config.worktree denies"
+assert_denies "$(run Edit "$REPO/.git/worktrees/wt/config.worktree")" \
+  "a linked worktree's config.worktree denies"
+assert_denies "$(run Edit "$WORK/bare.git/config")" \
+  "a bare repository's config denies"
+assert_denies "$(run Edit "$FAKEHOME/.gitconfig")" \
+  "the home .gitconfig denies"
+assert_denies "$(run Edit "$FAKEHOME/.config/git/config")" \
+  "the home .config/git/config denies"
+
+assert_silent "$(run Write "$REPO/plugins/guardrails/hooks/new-guard.sh")" \
+  "a project's own plugins/*/hooks folder passes silently"
+assert_silent "$(run Write "$REPO/src/hooks/useThing.ts")" \
+  "a project's src/hooks folder passes silently"
+assert_silent "$(run Write "$WORK/hp/tools/other/x.sh" "$WORK/hp")" \
+  "a file beside the core.hooksPath directory passes silently"
+assert_silent "$(run Write "$FAKEHOME/.claude/plugins/data/p-m/state.json")" \
+  "plugin data outside a hooks folder passes silently"
+assert_silent "$(run Write "$FAKEHOME/.claude/notes.md")" \
+  "another file in the user settings directory passes silently"
+assert_silent "$(run Write "$REPO/docs/config")" \
+  "a file named config outside a git directory passes silently"
+assert_silent "$(run Read "$FAKEHOME/.claude/hooks/chezmoi-apply-gate.py")" \
+  "reading a hook passes silently"
+
 matcher=$(node -e '
   const h = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   const row = h.hooks.PreToolUse.find((r) =>
     r.hooks.some((c) => JSON.stringify(c).includes("settings-write-ask")));
   process.stdout.write(row ? row.matcher : "");
 ' "$SCRIPT_DIR/hooks.json")
-if [[ "$matcher" == "Write|Edit|NotebookEdit" ]]; then
-  ok "hooks.json routes exactly Write, Edit and NotebookEdit to the hook"
+if [[ "$matcher" == "Write|Edit|MultiEdit|NotebookEdit" ]]; then
+  ok "hooks.json routes exactly Write, Edit, MultiEdit and NotebookEdit to the hook"
 else
   fail "hooks.json matcher is '$matcher'"
 fi

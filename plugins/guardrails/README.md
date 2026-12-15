@@ -123,7 +123,7 @@ In a session that loads a mod, don't rely on this plugin's `PreToolUse` hooks al
 | **block-fix-request-post** | PreToolUse · Bash \| PowerShell **and** the GitHub MCP comment, review, issue and pull-request write tools (`mcp__github__add_issue_comment`, `pull_request_review_write`, and the rest named in `hooks/hooks.json`) | **Blocks** (exit 2) | An agent posting the PR-fix lane fix request: a line starting `PR-fix lane: please fix this finding`, any case, which the address-feedback lane (`FIX_REQUEST` in `.github/scripts/pr-unblock/address-feedback.mjs`) acts on with push credentials when someone with write access posts it. A local session posts with the owner's token, so only the owner posts it, typed in the GitHub UI ([#8438](https://github.com/melodic-software/claude-code-plugins/issues/8438)). Covers `gh pr\|issue comment\|review\|create\|edit`, a writing `gh api` (GraphQL only for a mutation), and `curl` with a body to a GitHub API route; the body is read inline, from heredocs, and from every `--body-file`, `-F k=@file`, `--input`, `-d @file`, `cat` or `<` file. A line after `>`, inside a fence, or a mention later in a line passes, as does a command that only reads or greps the phrase. Escape: `block_fix_request_post_enabled`; for sessions working in a repository, `fix_request_post: allow` (default `block`) in its `docs/conventions/guardrails.yaml` at the local `origin/HEAD`, which then applies to posts to any repository. |
 | **block-github-post-content** | PreToolUse · Bash \| PowerShell | **Blocks** (exit 2) | A command that posts a secret or a hardcoded machine-specific path to GitHub: `gh pr\|issue comment\|review\|create\|edit`, a writing `gh api`, or `curl` with a body to a GitHub API route, bare or inside `bash -c`, `eval`, or a script wrapper's command after `--` (split on `+++`). Reads the same bodies as block-fix-request-post, through `lib/github-post/github-post-body.sh`, and runs the secret-pattern-detection and hardcoded-path-check pattern sets over them. A secret block names the pattern class, never the value. The path scan skips the whole command and the file paths it names, so a wrapper path or a `--body-file` operand is not judged. Under the Bash tool, an `--attach` operand is judged for paths by what gh can post from it (the text after its first `#` and its base name), so its source directory is exempt, except one whose alt text holds `/` or `\`, one the shell would expand, one that follows a dash flag without `=`, and a joined `--attach=<v>` whose preceding word the shell would expand, which are judged whole. Under PowerShell every `--attach` operand is judged whole, because PowerShell's argument passing to native commands can change what gh receives. A command that posts nothing passes. Escape: `block_github_post_content_enabled`; `secret_pattern_detection_enabled` and `hardcoded_path_check_enabled` turn off their half. |
 | **block-body-format-violation** | PreToolUse · Bash **and** the GitHub MCP pull request and issue write tools (`create_pull_request`, `update_pull_request`, `create_issue`, `issue_write` with `method: create`) | **Blocks** (exit 2) | A `gh pr create`, a `gh pr edit` with a body, a `gh issue create`, or an MCP pull request create or update or issue create whose body breaks the format the target repository declares, naming what is missing or empty and the line to add. The format comes only from that repository, never from this plugin. Pull requests: the sections from `pr_body_required_sections` (a list, or the `briefing` or `summary-test-plan` preset; `none` requires no section), and the opener rule (the first non-blank line is a closing keyword such as `Closes #<issue>`, `Refs: #<issue>` or `Relates to: #<issue>`, or `No related issue: <reason>`) only where its `linkage_gate_uses_pattern` matches one of its `.github/workflows/*.yml` or `*.yaml` files. Issues: `issue_body_required_sections` maps each issue kind to its required headings, and the body must complete one kind: each required `##` or `###` heading present with an answer other than `_No response_`, where the answer runs to the next heading at its level or shallower, or the next heading the kind requires, and a deeper heading's own line is not an answer (its content is). An empty body completes no kind. A kind id must be a lowercase id (`^[a-z0-9][a-z0-9-]*$`); any other is skipped. The refusal names the closest kind. These keys and the switches `pr_body_format_gate` and `issue_body_format_gate` are read from the session checkout's tracked `docs/conventions/source-control.yaml` and its git-ignored `source-control.local.yaml`, which wins per key ([config-resolution](../source-control/reference/config-resolution.md)). A repository that declares no format for the post's kind is not judged. The checkout must be the target: a `-R`/`--repo`, a PR URL argument or an MCP `owner`/`repo` naming another repository, a command holding a `cd`, `pushd` or `popd`, a directory outside a git repository, the home directory, and a checkout with no `origin` remote are not judged. The body is read through `lib/github-post/github-post-body.sh`: `--body`/`-b`, `--body-file`/`-F`, a quoted `$(cat <<EOF ...)` or `$(cat file)`, and `--body-file -` fed by one here-doc. These pass unjudged: an inline body holding any other `$` or a backtick, a body-file path holding one, a body file that is missing or unreadable or named in a command that also writes a file (a redirect, `cp`, `mv`, `ln`, `install`, `rsync` or `tee`), a command over 16384 characters, PowerShell, `gh issue edit`, and an MCP issue update. Escape: `block_body_format_violation_enabled`; per repository, or per person in the git-ignored file, `pr_body_format_gate: false` or `issue_body_format_gate: false`. |
-| **settings-write-ask** | PreToolUse · Write \| Edit \| NotebookEdit | **Denies** (a `deny` decision on stdout, exit 0), in every session (see [Owner-run commands](#owner-run-commands)) | A file-editing tool call aimed at a settings file Claude Code reads, in every permission mode; the reason tells the agent to hand the owner the change. Shell writes and files rendered into place are not seen. [Settings-write ask](#settings-write-ask) lists the files and the limits. Kill switch: `settings_write_ask_enabled`. |
+| **settings-write-ask** | PreToolUse · Write \| Edit \| MultiEdit \| NotebookEdit | **Denies** (a `deny` decision on stdout, exit 0), in every session (see [Owner-run commands](#owner-run-commands)) | A file-editing tool call aimed at a settings file Claude Code reads, a deployed hook, the installed plugin cache, a git hook or a git config file, in every permission mode; the reason tells the agent to hand the owner the change. `block-claude-config-write` denies shell writes to the Claude Code files; files rendered into place are not seen. [Settings-write ask](#settings-write-ask) lists the files and the limits. Kill switch: `settings_write_ask_enabled`. |
 | **connected-page-gate** | PreToolUse · Artifact | **Blocks** (a `deny` decision on stdout, exit 0) | An Artifact publish of an HTML page whose content security policy names a loopback `connect-src`: a connected page (built with `--connect`) works only on this machine and stays a local file. It reads the file content, so a connected page from any builder is caught, in `file_path` or in `files`. Every other Artifact call passes, as does a file it cannot read. It is not the approval-marker publish gate (#7956), and it does not cover `/visualization:present`'s `--argument artifact` flag. Kill switch: `connected_page_guard_enabled`. |
 | **cli-flag-verify** | pre-PR check, `reference-verify` script, on `.md`, `.sh`, `.bash`, `.ps1`, `.psm1` | **Fails the check** (exit 1) | Hallucinated CLI flags: a `--flag` written as a command, on a line the branch adds, that does not exist in the binary's actual `--help` output. |
 | **workflow-resilience-check** | PreToolUse · Workflow | **Advisory** (exit 0) | Workflow fan-out with no wave cap of its own: a script calling `parallel()` / `pipeline()` with no wave-cap throttle (`inWaves` / `inWavesPipeline`) and no retry wrapper (`agentRetry`), which risks a burst 529 under wide Opus fan-out. The runtime's own concurrency limit still applies ([workflows: Behavior and limits](https://code.claude.com/docs/en/workflows#behavior-and-limits)). Surfaces a one-line advisory via `additionalContext` that points at the workflow-authoring skill and names the overloaded-retry backoff ceiling variable with a link to its docs section, never blocks. **Opt-in. Default off since 0.20.0** (behavioral-class injector config-disabled per #2021; set `workflow_resilience_check_enabled=true` to enable). |
@@ -207,15 +207,39 @@ job on its next fetch.
 ### Settings-write ask
 
 The `settings-write-ask` checkpoint returns `permissionDecision: "deny"` when a **file-editing
-tool call** (`Write`, `Edit`, `NotebookEdit`) targets a Claude Code settings file, in every
-session and permission mode, so no settings edit waits on a prompt nobody may answer. The reason
-tells the agent to show the owner the file and the exact change to make themselves. It matches
-only the settings files Claude Code reads: `settings.json` in the user settings directory
-(`CLAUDE_CONFIG_DIR`, else `~/.claude`), `settings.json` and `settings.local.json` in `.claude/`
-under the project directory or the session's working directory, `settings.local.json` at the main
-checkout's root, plus `managed-settings.json` and `managed-settings.d/` drop-ins in the managed
-system directory. A fixture or example named `.claude/settings.json` elsewhere is not matched.
-Kill switch: the `settings_write_ask_enabled` plugin option.
+tool call** (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) targets a file that configures or runs
+code in later sessions, in every session and permission mode, so no such edit waits on a prompt
+nobody may answer. The reason tells the agent to show the owner the file and the exact change to
+make themselves. It matches:
+
+- the settings files Claude Code reads: `settings.json` and `settings.local.json` in the user
+  settings directory (`CLAUDE_CONFIG_DIR`, else `~/.claude`), `settings.json` and
+  `settings.local.json` in `.claude/` under the project directory or the session's working
+  directory, `settings.local.json` at the main checkout's root, plus `managed-settings.json` and
+  `managed-settings.d/` drop-ins in the managed system directory;
+- deployed hooks and plugin code: `hooks/` in the user settings directory, `~/.config/agent-hooks/`
+  (`XDG_CONFIG_HOME` when set), the installed plugin cache `plugins/cache/`, and any `hooks` folder
+  under `plugins/data/`;
+- git hooks and git config: `.git/hooks/`, the `hooks/` and `config` of any git directory (a bare
+  repository, a separate git dir, a linked worktree's common dir), `.githooks/`, `.husky/`, the
+  repository's or the global `core.hooksPath`, `.git/config`, any `config.worktree`,
+  `~/.gitconfig` and `~/.config/git/config`.
+
+A fixture or example named `.claude/settings.json` elsewhere is not matched, nor is a project's own
+`hooks/` source folder such as `plugins/<name>/hooks/` or `src/hooks/`.
+
+The `block-claude-config-write` guard on the `Bash|PowerShell` row denies a shell write into the
+same Claude Code files: the settings files, `hooks/`, `~/.config/agent-hooks/`, the plugin cache and
+plugin data `hooks` folders. It reads redirects, `tee`, `cp`, `mv`, `install`, `ln`, `rsync`,
+`dd of=`, `sed -i`, `chmod`, `rm`, `curl -o`, `find -delete`, and PowerShell `Set-Content`,
+`Add-Content`, `Out-File`, `Copy-Item`, `Move-Item`, `New-Item` and `Remove-Item`. It expands `~`,
+`$HOME`, `$env:USERPROFILE` and variables the command assigns, and follows `cd` and
+`Set-Location`. Deleting or moving a folder that holds one of these files is denied too. An
+interpreter (`python`, `node`, `perl` and others) whose inline code names one of these paths is
+denied whether it reads or writes. Reads (`cat`, `jq`, `grep`, `Get-Content`, copying a file out)
+pass. Git hooks and git config files on the shell route belong to `block-no-verify`.
+
+Kill switch for both: the `settings_write_ask_enabled` plugin option.
 
 - **Pointer:** where Claude Code keeps each settings file:
   [settings § Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
@@ -230,14 +254,21 @@ It is a checkpoint, not a guarantee: `disableAllHooks` turns it off with every o
 
 - **Pointer:** [settings reference § `disableAllHooks`](https://code.claude.com/docs/en/settings-reference#disableallhooks).
 
-**What it does not see.** The checkpoint matches tool names and file paths, not the file on
-disk. These routes change a settings file without a deny:
+**What it does not see.** Both hooks read tool names, file paths and command text, not the file
+on disk. These routes change a protected file without a deny:
 
-- A write through the shell: a redirect, a heredoc, `sed -i`, `cp`, `tee`, or a script run by
-  `Bash` or `PowerShell`. None of them passes through a file-editing tool.
-- A tool that renders configuration into place from a source elsewhere, such as a dotfile manager
-  applying a template or symlink. That write is a legitimate action by another program, inside the
-  session or outside it.
+- A program that writes the file from code the command does not show: a script file the agent ran,
+  or a path the program builds at run time. A PreToolUse hook reads only the call's own text.
+- A tool that renders configuration into place from a source elsewhere, such as `chezmoi apply`.
+  Its own process writes each target, not the agent's file or shell tool, so no PreToolUse hook
+  sees those writes. That write is a legitimate action by another program, inside the session or
+  outside it.
+- A command the owner runs with the `!` prefix. It runs without going through Claude, so it is not
+  a tool call.
+
+- **Pointer:** [interactive mode § Shell mode with `!` prefix](https://code.claude.com/docs/en/interactive-mode#shell-mode-with-prefix)
+  ("Run shell commands directly without going through Claude"); [hooks](https://code.claude.com/docs/en/hooks)
+  ("PreToolUse runs when Claude calls a tool").
 
 Claude Code's `ConfigChange` hook event fires on a settings change whatever wrote the file, but it
 reacts after the write rather than asking before it. That is a different control from this one,
@@ -248,14 +279,13 @@ and this plugin does not register it.
   for what a PreToolUse matcher filters on,
   [hooks § Matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns).
 
-**Decision (#3864): the claim is narrowed, and the hook is not widened.** Adding the shell lane
-would put an always-on `Bash|PowerShell` hook under the
-[hook-budget](../../docs/contracts/hook-budget/README.md) ceiling on every shell call in every
-consumer. It would recognize a settings write only by guessing from the command string, and it
-would still miss the render-into-place route. So even after paying that cost, the checkpoint could
-not honestly claim every settings write. `/context-budget:audit fix` edits project settings
-through a file-editing tool, so the checkpoint covers that write path.
-Treat a future audit that finds this gap as re-filing it, not as a new defect.
+**Decision: the shell lane is added, superseding #3864.** #3864 left shell writes out because a
+separate `Bash|PowerShell` hook would spawn on every shell call under the
+[hook-budget](../../docs/contracts/hook-budget/README.md) ceiling. An agent able to `cp` over a
+deployed guard hook, or over the settings that register it, can switch its own guards off, so the
+lane is now required. `block-claude-config-write` runs inside the existing `run-guards.sh` row and
+reads the command parse that row already makes, so it starts no process of its own. It reads
+command text, so it still cannot claim every write (see the routes above).
 
 The registration carries no `if` filter, so the hook process spawns on every matched write and the
 script decides. An `if` gate was evaluated for this row and rejected. A probe on Claude Code 2.1.285
@@ -266,7 +296,7 @@ home-relative `~/`, the root-anchored `//`, the drive-letter spelling, the root-
 glob, and an unanchored `*.json`. An earlier probe on 2.1.258 (2026-09-02) attributed the skipped
 rules to the path; on 2.1.285 the path is not the cause, and 2.1.258 was not re-probed. Permission
 rules differ: there, an `Edit` rule covers every built-in file-editing tool. One `Edit(...)` gate on
-this `Write|Edit|NotebookEdit` row would therefore drop every Write silently, which is the opposite
+this `Write|Edit|MultiEdit|NotebookEdit` row would therefore drop every Write silently, which is the opposite
 of what the checkpoint exists to do. The row stays unconditioned; splitting it into a gated row per
 tool needs its own probe, and NotebookEdit was not probed.
 
@@ -2016,7 +2046,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `workflow_resilience_check_enabled` | boolean | `false` | Advises on Workflow fan-out with no wave cap of its own; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on. |
 | `flag_commit_pr_skill_bypass_enabled` | boolean | `false` | Advises when a direct gh pr create bypasses the source-control pull-request skill; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on. |
 | `warn_plugin_cache_walk_enabled` | boolean | `true` | Warns, never blocks, when a Bash or PowerShell grep -r, rg, find or du walks the whole plugin cache (the plugins directory, its cache, or a marketplace or plugin directory in it) instead of one installed version, pointing at Grep or Glob rooted there. On by default. |
-| `settings_write_ask_enabled` | boolean | `true` | Runs the PreToolUse hook that denies Write, Edit, and NotebookEdit calls aimed at a Claude Code settings file, so the owner makes the change. On by default. Shell writes and files rendered into place are outside its matcher. |
+| `settings_write_ask_enabled` | boolean | `true` | Runs the PreToolUse hooks that deny a Write, Edit, MultiEdit or NotebookEdit call aimed at a Claude Code settings file, a deployed hook, the installed plugin cache, a git hook or a git config file, and a Bash or PowerShell write into the Claude Code files, so the owner makes the change. On by default. Files rendered into place are not seen. |
 | `connected_page_guard_enabled` | boolean | `true` | Runs the PreToolUse hook that denies an Artifact publish of an HTML page whose content security policy names a loopback connect-src. On by default. Turn off to allow publishing such a page. |
 | `stdin_read_timeout` | number, *min 1* | `2` | Idle bound on reading the hook payload from stdin: how long a silent pipe is tolerated before a blocking guard fails closed. Default 2. Only a JSON payload the pipe closed on mid-document is allowed with a notice; a stalled pipe stays a block. |
 | `shfmt_parse_timeout_seconds` | number, *min 1, max 15* | `5` | Seconds the Bash guards wait for shfmt to read one command before they refuse the call. Default 5; left unset on Windows, 15. A value over 15 counts as 15, and a hook row with a shorter timeout of its own lowers it further. |
