@@ -53,8 +53,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: read
+    env:
+      API_BUDGET_TOKEN: github-token
     steps:
+      - name: Check out the API budget logger
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/log-api-budget/
+          sparse-checkout-cone-mode: false
       - name: Check head-sha is the open pull request's current same-repository head
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,12 +76,22 @@ jobs:
           HEAD_SHA: ${{ inputs['head-sha'] }}
         run: |
           set -euo pipefail
+          # shellcheck source=/dev/null
+          . .base/.github/actions/log-api-budget/api-budget.bash
+          api_budget_wrap_gh github-token
           if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then echo "::error::pr-number must be a positive integer."; exit 1; fi
           if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::head-sha must be a 40-hex commit SHA."; exit 1; fi
-          IFS=$'\t' read -r current head_repo head_repo_id state < <(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '[.head.sha, (.head.repo.full_name // "-"), (.head.repo.id // 0 | tostring), .state] | @tsv')
+          IFS=$'\t' read -r current head_repo head_repo_id state < <(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '[.head.sha, (.head.repo.full_name // "-"), (.head.repo.id // 0 | tostring), .state] | @tsv') || { echo "::error::Could not read #$PR_NUMBER."; exit 1; }
           if [[ "$state" != "open" ]]; then echo "::error::#$PR_NUMBER is $state, not open."; exit 1; fi
           if [[ "$head_repo" != "$REPO" || "$head_repo_id" != "$REPO_ID" ]]; then echo "::error::#$PR_NUMBER's head is not in $REPO."; exit 1; fi
           if [[ "$current" != "$HEAD_SHA" ]]; then echo "::error::head-sha is not the current head of #$PR_NUMBER ($current)."; exit 1; fi
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
 
   review-pull-request:
     name: Review Pull Request
