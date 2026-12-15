@@ -78,9 +78,9 @@ generator.
    each listed file, whatever its extension). `rubric-fanout.sh plan` applies this order to the rubric batches; the
    detector keeps its own path order, and ordering never changes inclusion. Inside a
    repository, a directory target expands to its tracked files of those extensions only, so pass untracked
-   in-repo files as file paths. A symlink inside a repository is read only when it resolves to
-   a file that repository tracks, and the detector names each link it skips on stderr. Report
-   each skipped link; to audit the file it points to, pass that file's own path. Check the target first: a target outside any repository
+   in-repo files as file paths. A path that is or passes through a symlink inside a repository
+   is read only when it resolves to a file that repository tracks, and the detector names each path
+   it skips on stderr. Report each skipped path; to audit the file it leads to, pass that file's own path. Check the target first: a target outside any repository
    follows [Non-repository targets](#non-repository-targets), the literal target
    `user-scope` follows [User-scope target](#user-scope-target), and `commit`, `pr-body`, `copy`
    and pasted prose follow [Commit messages, PR bodies, interface copy and pasted prose](#commit-messages-pr-bodies-interface-copy-and-pasted-prose).

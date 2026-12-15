@@ -97,10 +97,11 @@ directory outside a repository is read for `md` only. Every file is read as mark
 adding `mdx` can report imports, JSX and expressions as prose. A file named as a target is scanned
 whatever its extension.
 
-A symlink inside a repository is read only when it resolves to a file that repository tracks,
-however it reached the scan. A tracked link to a file outside the repository, to an ignored file
-or into the git directory is skipped and named on stderr; to audit the file it points to, pass that
-file's own path. A filesystem walk outside a repository lists no symlinks.
+A path that is or passes through a symlink inside a repository is read only when it resolves to a
+file that repository tracks, however it reached the scan. A link to a file or directory outside the
+repository, to an ignored file or into the git directory is skipped, and each skipped path is named
+on stderr; to audit the file it leads to, pass that file's own path. A filesystem walk outside a
+repository lists no symlinks.
 
 `rule-title-case` flags title-case headings and is on by default. A repository whose style guide asks
 for title case, or whose prose linter already checks heading capitalization, lists it in

@@ -1576,7 +1576,7 @@ if ln -s /dev/null "$TEST_TMPDIR/symlink-probe" 2>/dev/null && [[ -L "$TEST_TMPD
   SLREPO_P="$(cd "$SLREPO" && pwd -P)"
   out="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" 2>&1)"
   assert_contains "${SYMLINK_CASES[0]}" "$out" \
-    "detect.sh: skipped a symlink that does not resolve to a file its repository tracks: $SLREPO_P/linked.md -> $(realpath -- "$SLOUT/notes.md")"
+    "detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $SLREPO_P/linked.md -> $(realpath -- "$SLOUT/notes.md")"
   assert_contains "${SYMLINK_CASES[1]}" "$out" "Summary total: 0 findings across 1 files scanned"
   listed="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" --list-targets 2>/dev/null)"
   assert_eq "${SYMLINK_CASES[2]}" "$listed" "clean.md"$'\t'"$SLREPO_P/clean.md"

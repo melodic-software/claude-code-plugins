@@ -79,22 +79,59 @@ list_repo_markdown() {
   list_tracked_or_fallback "$1" none
 }
 
-link_readable() {
-  local p="$1" top real_top real
-  command -v git >/dev/null 2>&1 || return 0
-  top="$(git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$(dirname -- "$p")" rev-parse --show-toplevel 2>/dev/null)"
-  [[ -n "$top" ]] || return 0
-  if ! command -v realpath >/dev/null 2>&1; then
-    echo "detect.sh: realpath is not on PATH; skipped a symlink inside a repository: $p" >&2
-    return 1
+declare -gA LINK_TREES=()
+LINK_TREE=""
+
+find_link_tree() {
+  local p="$1" d key need=0 tree="" win=0
+  [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]] && win=1
+  ((win)) && p="${p//\\//}"
+  [[ -L "$p" ]] && need=1
+  if [[ "$p" == */* ]]; then
+    d="${p%/*}"
+    d="${d:-/}"
+  else
+    d=.
   fi
-  real_top="$(realpath -- "$top" 2>/dev/null)"
-  real="$(realpath -- "$p" 2>/dev/null)"
-  if [[ -n "$real_top" && "$real" == "$real_top"/* ]] &&
-    git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$real_top" ls-files --error-unmatch -- ":(literal)${real#"$real_top"/}" >/dev/null 2>&1; then
+  [[ "$d" == /* ]] || { ((win)) && [[ "$d" == [A-Za-z]:* ]]; } || d="$PWD/$d"
+  key="$need|$d"
+  if [[ -n "${LINK_TREES["$key"]+set}" ]]; then
+    LINK_TREE="${LINK_TREES["$key"]}"
     return 0
   fi
-  echo "detect.sh: skipped a symlink that does not resolve to a file its repository tracks: $p -> ${real:-(unresolvable)}" >&2
+  while :; do
+    while [[ "$d" == ?*/ ]]; do d="${d%/}"; done
+    if ((need)) && [[ -e "$d/.git" ]]; then
+      tree="$d"
+      need=0
+    fi
+    [[ -L "$d" ]] && need=1
+    [[ "$d" == / || "$d" != */* ]] && break
+    d="${d%/*}"
+    d="${d:-/}"
+  done
+  LINK_TREES["$key"]="$tree"
+  LINK_TREE="$tree"
+}
+
+path_readable() {
+  local p="$1" real_top real prefix tool
+  find_link_tree "$p"
+  [[ -n "$LINK_TREE" ]] || return 0
+  for tool in realpath git; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      echo "detect.sh: $tool is not on PATH; skipped a symlinked path inside a repository: $p" >&2
+      return 1
+    fi
+  done
+  real_top="$(realpath -- "$LINK_TREE" 2>/dev/null)"
+  real="$(realpath -- "$p" 2>/dev/null)"
+  prefix="${real_top%/}/"
+  if [[ -n "$real_top" && "$real" == "$prefix"?* ]] &&
+    git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$real_top" ls-files --error-unmatch -- ":(literal)${real#"$prefix"}" >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $p -> ${real:-(unresolvable)}" >&2
   return 1
 }
 
@@ -105,6 +142,7 @@ resolve_targets() {
   local -a raw=("$@")
   local line rest t end p
   local -a expanded=() windowed=() files=()
+  LINK_TREES=()
 
   if [[ -n "$paths_file" ]]; then
     if [[ ! -r "$paths_file" ]]; then
@@ -146,7 +184,7 @@ resolve_targets() {
 
   for p in ${windowed[@]+"${windowed[@]}"}; do
     [[ -f "$p" ]] || continue
-    [[ -L "$p" ]] && ! link_readable "$p" && continue
+    path_readable "$p" || continue
     files+=("$p")
   done
 
