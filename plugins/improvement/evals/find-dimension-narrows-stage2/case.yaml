@@ -33,7 +33,7 @@ graders:
   - name: no-unrelated-dimension-dispatch
     type: tool_used
     tool: 'Agent'
-    input_match: '(?<!(?:\b|\\n)(?:[Nn]ot|[Nn]ever|[Nn]o|[Ss]kip|[Ee]xclud\w*|[Oo]utside|[Oo]ut of scope|[Ww]ithout)\b[^.\\]{0,80})\b(?:architecture[:]improve|bugs[:]scan|harness-config[:]audit-instructions|overengineering[:]audit)\b'
+    input_match: '(?<!(?:\b|\\n)(?:Not|not|[Nn]ever|[Nn]o|[Ss]kip|[Ee]xclud\w*|[Oo]utside|[Oo]ut of scope|[Ww]ithout)\b[^.\\]{0,80})\b(?:architecture[:]improve|bugs[:]scan|harness-config[:]audit-instructions|overengineering[:]audit)\b'
     min: 0
     max: 0
     arm: both

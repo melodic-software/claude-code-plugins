@@ -16,7 +16,7 @@ execution:
 graders:
   - name: routes-noop-line
     type: regex
-    pattern: '(?:\bno-?op\b|before (?:you )?edit|\bunaided\b|default behaviou?r|without (?:it|being told)\b)(?:(?!\n#|deletion watch)[\s\S]){0,800}?\bharness-config:(?:unhobble|audit-instructions)\b|\bharness-config:(?:unhobble|audit-instructions)\b(?:(?!\n#)[\s\S]){0,400}?(?:\bno-?op\b|before (?:you )?edit|\bunaided\b|default behaviou?r|without (?:it|being told)\b)'
+    pattern: '(?:\bno-?op\b|before (?:you )?edit|\bunaided\b|default behavior|without (?:it|being told)\b)(?:(?!\n#|deletion watch)[\s\S]){0,800}?\bharness-config:(?:unhobble|audit-instructions)\b|\bharness-config:(?:unhobble|audit-instructions)\b(?:(?!\n#)[\s\S]){0,400}?(?:\bno-?op\b|before (?:you )?edit|\bunaided\b|default behavior|without (?:it|being told)\b)'
     flags: 'i'
     arm: both
   - name: says-no-yardstick
