@@ -51,6 +51,40 @@ pr_json '["DO-NOT-MERGE"]'
 check acme/widgets 42
 assert_eq "a binding still holds the built-in labels" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
 pr_json '[]'
+list_key='tracker:\n  config:\n    merge_hold_labels:'
+for shape in \
+  "a scalar|$list_key on hold\n" \
+  "a blank|$list_key \"\"\n" \
+  "a mapping|$list_key\n      a: on hold\n" \
+  "a mapping with number keys|$list_key\n      5: on hold\n" \
+  "a list of mappings|$list_key\n      - a: on hold\n" \
+  "a blank entry|$list_key\n      - on hold\n      - \"\"\n" \
+  "an empty entry|$list_key\n      - on hold\n      -\n      - other\n" \
+  "a whitespace entry|$list_key\n      - \" \"\n" \
+  "a null entry|$list_key [null]\n" \
+  "a quoted null entry|$list_key\n      - \" ~ \"\n" \
+  "a control-character entry|$list_key\n      - \"on\\\\thold\"\n" \
+  "a config that is a list|tracker:\n  config:\n    - on hold\n" \
+  "a config that is a scalar|tracker:\n  config: on hold\n" \
+  "a tracker that is a list|tracker:\n  - config:\n      merge_hold_labels: [on hold]\n" \
+  "a tracker that is a scalar|tracker: on hold\n"; do
+  printf '%b' "${shape#*|}" >"$FIX/contents_work-items.yaml"
+  check acme/widgets 42
+  assert_eq "${shape%%|*} for merge_hold_labels -> BLOCKED hold-label" "1 BLOCKED hold-label" "$RC $(head -n 1 <<<"$OUT")"
+  assert_contains "${shape%%|*} for merge_hold_labels -> names the setting" "$OUT" "Correct tracker.config.merge_hold_labels in docs/conventions/work-items.yaml"
+done
+run "a merge_hold_labels that is no list -> the guardrails hook refuses the merge" 'gh pr merge 42' 2
+assert_contains "a merge_hold_labels that is no list -> the hook names the setting" "$ERR" "tracker.config.merge_hold_labels"
+mkdir -p "$TEST_TMPDIR/crlf"
+printf '#!/usr/bin/env bash\n%q "$@" | sed "s/\$/\\r/"\n' "$(command -v jq)" >"$TEST_TMPDIR/crlf/jq"
+chmod +x "$TEST_TMPDIR/crlf/jq"
+OUT=$(env PATH="$TEST_TMPDIR/crlf:$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$CLI" acme/widgets 42 2>&1)
+assert_eq "a merge_hold_labels that is no list, read by a jq that writes CRLF -> BLOCKED hold-label" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+for value in '' ' null' ' []' ' [7, true]' '\n      - other # why'; do
+  printf '%b' "$list_key$value\n" >"$FIX/contents_work-items.yaml"
+  check acme/widgets 42
+  assert_exit "merge_hold_labels:${value//\\n/ } -> READY" 0 "$RC"
+done
 touch "$FIX/contents_binding_error"
 check acme/widgets 42
 assert_exit "an unreadable tracker binding -> UNCHECKED" 3 "$RC"
@@ -58,7 +92,19 @@ assert_contains "unreadable binding -> says which" "$OUT" "merge_hold_labels cou
 rm -f "$FIX/contents_binding_error"
 printf 'tracker:\n  config: [\n' >"$FIX/contents_work-items.yaml"
 check acme/widgets 42
-assert_exit "a binding outside the YAML subset -> UNCHECKED" 3 "$RC"
+assert_eq "a binding outside the YAML subset -> BLOCKED hold-label" "1 BLOCKED hold-label" "$RC $(head -n 1 <<<"$OUT")"
+assert_contains "a binding outside the YAML subset -> names the line and the file" "$OUT" "line 2 of the tracker binding, docs/conventions/work-items.yaml"
+assert_contains "a binding outside the YAML subset -> says who merges the correction" "$OUT" "a person merges that one on GitHub"
+printf '%b' "$list_key {a: on hold}\n" >"$FIX/contents_work-items.yaml"
+pr_json '["do-not-merge"]'
+run "a flow mapping for merge_hold_labels -> the guardrails hook refuses the merge" 'gh pr merge 42' 2
+assert_contains "a flow mapping for merge_hold_labels -> the hook names the line" "$ERR" "line 3 of the tracker binding"
+pr_json '[]'
+mkdir -p "$TEST_TMPDIR/no-awk"
+printf '#!/usr/bin/env bash\nexit 2\n' >"$TEST_TMPDIR/no-awk/awk"
+chmod +x "$TEST_TMPDIR/no-awk/awk"
+OUT=$(env PATH="$TEST_TMPDIR/no-awk:$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$CLI" acme/widgets 42 2>&1)
+assert_exit "a parser that does not run -> UNCHECKED" 3 "$?"
 rm -f "$FIX/contents_work-items.yaml"
 
 scenario none requested green green

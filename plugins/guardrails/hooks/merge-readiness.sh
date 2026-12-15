@@ -755,15 +755,33 @@ _mg_binding_holds() {
     return 1
   }
   records="$(LC_ALL=C awk -f "$_MG_DIR/yaml-subset.awk" <<<"${MG_OUT#*$'\n\n'}" 2>/dev/null)" || {
+    [[ "${records##*$'\n'}" =~ ^error$'\t'([0-9]+)$'\t' ]] &&
+      _mg_refuse_merge hold-label \
+        "BLOCKED: line ${BASH_REMATCH[1]} of the tracker binding, docs/conventions/work-items.yaml, could not be parsed, so this merge is refused (--admin and --auto included)." \
+        "Correct that line on the default branch. This refuses the pull request that corrects it too, so a person merges that one on GitHub."
     MG_ERR="work-items.yaml did not parse"
     return 1
   }
-  MG_OUT="$(jq -Rsc '[split("\n")[] | select(test("^tracker\\.config\\.merge_hold_labels\\.[0-9]+\t"))
-    | sub("^[^\t]*\t"; "") | gsub("^[[:space:]]+|[[:space:]]+$"; "") | select(. != "")]' <<<"$records")" ||
+  # shellcheck disable=SC2016
+  MG_OUT="$(jq -Rsc '"tracker.config.merge_hold_labels" as $list
+    | def unset: IN("null", "Null", "NULL", "~");
+      def trim: gsub("^[[:space:]]+|[[:space:]]+$"; "");
+      [split("\n")[] | {k: sub("\t.*"; ""), v: sub("^[^\t]*\t"; "")}]
+    | map(select(.k | startswith($list + "."))) as $entries
+    | if any(.[]; ((.k | IN("tracker", "tracker.config", $list)) and (.v | unset | not))
+        or (.k | test("^tracker\\.(config\\.)?[0-9]+(\\.|$)")))
+        or ($entries | map(.k)) != [range($entries | length) | "\($list).\(.)"]
+        or any($entries[]; .v | test("\\p{Cc}") or (trim | . == "" or unset))
+      then false
+      else $entries | map(.v | trim) end' <<<"$records")" ||
     {
       MG_ERR="its merge_hold_labels did not read"
       return 1
     }
+  [[ "$MG_OUT" == \[* ]] ||
+    _mg_refuse_merge hold-label \
+      "BLOCKED: the tracker binding does not give merge_hold_labels as a list of labels, so this merge is refused (--admin and --auto included)." \
+      "Correct tracker.config.merge_hold_labels in docs/conventions/work-items.yaml on the default branch. This refuses the pull request that corrects it too, so a person merges that one on GitHub."
 }
 
 _mg_live_runs() {
