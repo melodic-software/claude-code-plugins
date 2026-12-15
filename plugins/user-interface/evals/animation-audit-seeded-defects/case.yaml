@@ -1,5 +1,5 @@
 schema_version: "1.1"
-name: animation-audit-trigger
+name: animation-audit-seeded-defects
 description: "Routine: a review of a component's animations finds the seeded defects. The prompt names the skill, because the case measures what the skill does; the probes measure routing."
 tags: [audit, routine]
 runs: 3
