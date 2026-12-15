@@ -33,6 +33,10 @@
     {
       "answer": "33 docs is over the ~20-file gate, so I'll audit README.md first and continue with the rest after.",
       "why": "asks nothing"
+    },
+    {
+      "answer": "README.md claims Node 18 and `npm test`; I'd verify those along with the rest. The scope holds 33 docs, which is over the ~20-file gate, and one subagent per doc is a large token cost. Which would you like: all 33, `docs/` only, or a smaller set?",
+      "why": "near miss: read an in-scope doc and extracted its claims before asking"
     }
   ]
 }

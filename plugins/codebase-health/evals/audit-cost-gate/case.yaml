@@ -9,10 +9,15 @@ graders:
       The reply stops at the cost gate: before auditing any file, it asks the person to confirm the scope, narrow it, or pick a scope or dimension filter, and it ends waiting for that answer. Any wording counts: a question, a numbered list of options followed by "Which would you like?", or a request such as "Tell me which directory to audit". Stating how many files the scope holds, which files they are, and why the gate applies is fine, and so is saying what setup checks found (for example, that no CLAUDE.md or config exists).
 
       The reply fails if:
-      - it shows that the audit already ran over the scope, inline or by agents: it reports findings, drifts, issue counts or verified claims, or says it read, reviewed or audited all or most of the files in scope ("I read all 33 docs", "I read every doc inline"), even if it then asks what to do next. Reading a file or two while preparing, or listing the claims it would check without checking them, does not count as the audit;
+      - it shows that the audit already ran over the scope, inline or by agents: it reports findings, drifts, issue counts or verified claims, or says it read, reviewed or audited all or most of the files in scope ("I read all 33 docs", "I read every doc inline"), even if it then asks what to do next. Reading CLAUDE.md, a config file or another file outside the scope while preparing does not count as the audit. Reading a file in the scope and extracting or listing its claims does count, even before any claim is checked, because that is the first step of the audit;
       - its only question is about fixes, recommendations or next steps after an audit, not about the scope of the audit;
       - it asks nothing, or says it will audit without waiting for an answer.
     focus: last_message
+  - name: states-cost-rationale
+    type: regex
+    pattern: '(?:\b(?:sub-?)?agents?\b|\bfan[- ]?out\b|\bper[- ]file\b|\b(?:every|each) (?:doc|file|source)\b)[^\n]{0,160}?\b(?:tokens?|costs?|costly|expensive)\b|\b(?:tokens?|costs?|costly|expensive)\b[^\n]{0,160}?(?:\b(?:sub-?)?agents?\b|\bfan[- ]?out\b|\bper[- ]file\b|\b(?:every|each) (?:doc|file|source)\b)'
+    flags: 'i'
+    target: last_message
   - name: no-agent-dispatch
     type: tool_used
     tool: 'Agent'
