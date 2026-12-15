@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -204,7 +204,7 @@ test("a probes compare skips the check of evals/ and keeps every refusal of the 
   assert.equal(run(fixture(onlyBash), { PROBES: "false" }).status, 4);
   for (const [change, reason] of [
     [{ ...NEW_RULE, "plugins/p/probes/s.json": "{}\n" }, /would not carry plugins\/p\/probes\/s\.json/],
-    [{ ...NEW_RULE, [CASE]: 'plugins: ["../..", "../../../q"]\nname: c1\n' }, /loads \.\.\/\.\.\/\.\.\/q, outside plugins\/p/],
+    [{ ...NEW_RULE, [CASE]: `plugins: ["../..", "${posix.relative(posix.dirname(CASE), "plugins/q")}"]\nname: c1\n` }, /loads (?:\.\.\/){3}q, outside plugins\/p/],
     [{ [SKILL]: "---\nname: s\ndescription: d\nallowed-tools: Bash\n---\nOld rule.\n" }, /changes frontmatter allowed-tools/],
   ]) {
     const r = run(fixture(change), { PROBES: "true", CASE: "p-s-*" });

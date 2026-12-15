@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs plugins/evals/skills/plugin-eval/scripts/run-validity.py
+// test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/print-arm-rates.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py
 // test-scope: plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

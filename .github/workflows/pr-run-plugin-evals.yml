@@ -348,10 +348,7 @@ jobs:
             echo "::error::compare mode runs the registered cases: set case, cases or tag, so the whole suite never runs twice"
             exit 1
           fi
-          if [ "$PROBES" = true ] && [ -z "${CASE//[*?[:space:]]/}" ] && [ "${#cases[@]}" -eq 0 ] && [ "${#tags[@]}" -eq 0 ]; then
-            echo "::error::a probes compare needs cases, tag, or a case that is more than wildcards; nothing ran"
-            exit 1
-          fi
+          [[ $PROBES != true || -n ${CASE//[*?[:space:]]/} || ${#cases[@]} -gt 0 || ${#tags[@]} -gt 0 ]] || { echo "::error::a probes compare needs cases, tag, or a case that is more than wildcards; nothing ran"; exit 1; }
           if [ -n "$CASE" ] && [ "${#cases[@]}" -gt 0 ]; then
             echo "::error::case and cases cannot both be set"
             exit 1
@@ -667,12 +664,7 @@ jobs:
           verdict=$(sed -nE 's/^compare-verdict: ([A-Z]+) .*/\1/p' <<<"$out" | tail -n 1)
           echo "verdict=${verdict:-UNKNOWN}" >>"$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/record.md" >>"$GITHUB_STEP_SUMMARY" || true
-          if [ "$PROBES" = true ]; then
-            for side in BEFORE AFTER; do
-              printf '\n#### The %s arm\n\n' "${side,,}"
-              awk '/^Result: /{on=0} /^Invocation probe fire rates/{on=1} on' "${!side}/summary.md"
-            done >>"$GITHUB_STEP_SUMMARY"
-          fi
+          [ "$PROBES" != true ] || bash .base/.github/scripts/plugin-eval/print-arm-rates.sh >>"$GITHUB_STEP_SUMMARY"
           delimiter=$(openssl rand -hex 16)
           { echo "body<<$delimiter"; cat "$RUNNER_TEMP/record.md"; echo "$delimiter"; } >>"$GITHUB_OUTPUT"
           exit "$status"

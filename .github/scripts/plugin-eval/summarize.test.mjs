@@ -309,7 +309,11 @@ test("an annotation's line breaks and percent signs are escaped", () => {
   assert.match(annotation, /a%0Ab \(with-arm run 1 errored: 50%25%0D%0A::warning::x\)$/);
 });
 
-const MEASURE = join(HERE, "../../../plugins/skill-quality/scripts/measure-invocation.sh");
+const measureAbove = (dir) => {
+  const script = join(dir, "plugins/skill-quality/scripts/measure-invocation.sh");
+  return existsSync(script) || dir === dirname(dir) ? script : measureAbove(dirname(dir));
+};
+const MEASURE = measureAbove(HERE);
 
 test("a run of emitted invocation probes prints its fire rate per skill and split, counting only runs that say whether the skill fired", () => {
   const root = mkdtempSync(join(tmpdir(), "probe-rates-"));
