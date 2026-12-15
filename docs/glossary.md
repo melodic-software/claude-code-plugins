@@ -306,7 +306,7 @@ Avoid: task, factory workflow
 ### stage
 
 The lifecycle step a lane serves, declared per CI lane in
-[`.factory.json`](../.factory.json), one of `intake`, `admit`,
+[`automation.json`](../automation.json), one of `intake`, `admit`,
 `build`, `refine`, `review`, `fix`, `verify`, `hold`, `merge` and `post-merge`, plus `upstream` and
 `maintenance` ([pr-pipeline convention, Stages](conventions/pr-pipeline/README.md#stages)). A step
 of the session workflow, interview through retro, is a workflow stage, the sense **phase boundary**

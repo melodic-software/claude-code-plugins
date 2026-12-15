@@ -9,16 +9,8 @@
       "maxLines": 1030,
       "reason": "Legacy >500L workflow pending #20855."
     },
-    ".github/workflows/maintenance-tidy-code-upkeep.yml": {
-      "maxLines": 1234,
-      "reason": "Legacy >500L workflow pending #20855."
-    },
     ".github/workflows/post-merge-file-demotion-issues.yml": {
       "maxLines": 661,
-      "reason": "Legacy >500L workflow pending #20855."
-    },
-    ".github/workflows/post-merge-test-mutation.yml": {
-      "maxLines": 805,
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-require-checks.yml": {
