@@ -105,14 +105,15 @@ speak for the plugin.
    `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-instructions`), not
    just `audit-instructions`. Report `awk` and `sort` by name rather than as one row, since a
    minimal shell can carry one and not the other.
-4. **`python3`**, from the pre-computed `python3` row and then a probe, because a path there does not
-   show that it runs as Python 3. If the row reads `absent`, FAIL without running the probe. If it
-   shows a path, run `bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"` via Bash and
-   grade on what it prints: a path alone is a PASS; `absent` or `not-python3: <path>` is a FAIL. If
-   that call is refused, disabled or prints none of these, report the row as not verified, never as a
-   PASS. `not-python3` means a `python3` resolves but does not run as Python 3, as the Microsoft Store
-   stub and an install manager with no runtime do on Windows, or that only a relative `PATH` entry
-   holds it; name its path. A FAIL is scoped to two skills:
+4. **`python3`**, from the pre-computed `python3` row, or the `command -v` call that replaces a disabled
+   one, and then a probe, because a path does not show that it runs as Python 3. If the lookup reads
+   `absent`, FAIL without running the probe. If it shows a path, run
+   `bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"` via Bash and grade only on what
+   that prints: a path alone is a PASS; `absent` or `not-python3: <path>` is a FAIL. If either call is
+   refused, disabled or gives none of these results, report the row as not verified, never as a PASS,
+   and give the probe command for the user to run. `not-python3` means a `python3` resolves but does
+   not run as Python 3, as the Microsoft Store stub and an install manager with no runtime do on
+   Windows, or that only a relative `PATH` entry holds it; name its path. A FAIL is scoped to two skills:
    `audit-pass`, whose `finding-identity.sh guarded-append` refuses every record without it, so no lane
    persists a finding and `assemble.sh` exits naming it; and `audit-instructions`, whose
    `restatement-scan.py` does not run, so the `I29` pre-scan rows are missing while the two bash scans
