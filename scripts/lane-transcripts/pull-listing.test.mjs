@@ -168,8 +168,10 @@ test("a workflow with no re-runs in its newest runs lists no later-attempt artif
   const deps = fakeDeps([], { workflowRuns });
   assert.equal(run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps }).code, 0);
   const names = new Set(listedNames(deps));
+  const later = (key, attempts) => TRANSCRIPT_JOB_IDS[key].flatMap((id) => attempts.map((n) => `lane-transcript-${id}-${n}`));
   assert.ok(names.has("lane-transcript-apply-changelog-2"));
   assert.ok(!names.has("lane-transcript-generate-edit-2"), "a workflow with no re-run lists no later attempt");
+  assert.equal(names.size, FIRST_ATTEMPTS.length + later("upstream-apply-changelog.yml", [2]).length);
 });
 
 test("a workflow whose run listing fails lists every attempt of its names, and the pull still succeeds", () => {

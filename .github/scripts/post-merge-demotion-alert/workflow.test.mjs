@@ -387,18 +387,20 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
 
 test("read-failed-run.sh verifies workflow_run metadata when automation lanes are disabled", () => {
   const scriptPath = new URL("./read-failed-run.sh", import.meta.url).pathname;
-  const sha = "a".repeat(40);
+  const capturedRun = JSON.parse(readFileSync(new URL("../factory-pr-pipeline/fixtures/workflow-run-47405314875.json", import.meta.url), "utf8"));
+  const sha = capturedRun.head_sha;
   const tipSha = "b".repeat(40);
+  const repo = capturedRun.repository.full_name;
   const dir = mkdtempSync(path.join(tmpdir(), "read-failed-run-"));
   const ghStub = [
     "#!/usr/bin/env bash",
     'endpoint="$2"',
     'case "$endpoint" in',
-    '  repos/o/r/actions/runs/501) printf "%s\\n" "$STUB_UPSTREAM" ;;',
-    '  repos/o/r/actions/runs/901) printf "%s\\n" "$STUB_OWN" ;;',
-    '  repos/o/r/git/ref/tags/main) echo "HTTP 404: Not Found" >&2; exit 1 ;;',
-    `  repos/o/r/git/ref/heads/main) echo "${tipSha}" ;;`,
-    `  repos/o/r/compare/${sha}...${tipSha}) echo '{"status":"ahead"}' ;;`,
+    `  repos/${repo}/actions/runs/501) printf "%s\\n" "$STUB_UPSTREAM" ;;`,
+    `  repos/${repo}/actions/runs/901) printf "%s\\n" "$STUB_OWN" ;;`,
+    `  repos/${repo}/git/ref/tags/main) echo "HTTP 404: Not Found" >&2; exit 1 ;;`,
+    `  repos/${repo}/git/ref/heads/main) echo "${tipSha}" ;;`,
+    `  repos/${repo}/compare/${sha}...${tipSha}) echo '{"status":"ahead"}' ;;`,
     '  *) echo "unexpected gh call: $*" >&2; exit 2 ;;',
     "esac",
   ].join("\n");
@@ -406,7 +408,10 @@ test("read-failed-run.sh verifies workflow_run metadata when automation lanes ar
     writeFileSync(path.join(dir, "gh"), ghStub);
     chmodSync(path.join(dir, "gh"), 0o755);
     const trustedPath = path.join(dir, "trusted.json");
-    writeFileSync(trustedPath, JSON.stringify({ version: 1, actors: [{ id: 1001, login: "owner", kind: "human" }] }));
+    writeFileSync(
+      trustedPath,
+      JSON.stringify({ version: 1, actors: [{ id: capturedRun.triggering_actor.id, login: capturedRun.triggering_actor.login, kind: "human" }] }),
+    );
     const runCase = (overrides = {}) => {
       const outFile = path.join(dir, `out-${Math.random().toString(16).slice(2)}.txt`);
       writeFileSync(outFile, "");
@@ -417,24 +422,27 @@ test("read-failed-run.sh verifies workflow_run metadata when automation lanes ar
       const curAttempt = overrides.CURRENT_RUN_ATTEMPT ?? "1";
       const rerunnerId = overrides.RERUNNER_ID ?? 41898282;
       const upstream = JSON.stringify({
+        ...capturedRun,
         id: 501,
         run_attempt: Number(runAttempt),
         path: runPath,
         event: runEvent,
         conclusion: runConclusion,
         head_branch: "main",
-        head_sha: sha,
-        repository: { full_name: "o/r" },
-        head_repository: { full_name: "o/r" },
       });
-      const own = JSON.stringify({ id: 901, run_attempt: Number(curAttempt), triggering_actor: { id: rerunnerId } });
+      const own = JSON.stringify({
+        ...capturedRun,
+        id: 901,
+        run_attempt: Number(curAttempt),
+        triggering_actor: { ...capturedRun.triggering_actor, id: rerunnerId },
+      });
       const res = spawnSync("bash", [scriptPath], {
         encoding: "utf8",
         env: {
           PATH: `${dir}${path.delimiter}${process.env.PATH}`,
           EVENT_NAME: "workflow_run",
           TRUST_LANES_DISABLED: "true",
-          GITHUB_REPOSITORY: "o/r",
+          GITHUB_REPOSITORY: repo,
           GITHUB_OUTPUT: outFile,
           APP_SENDER_ID: "99999",
           TRUSTED_ACTORS_PATH: trustedPath,
@@ -445,15 +453,15 @@ test("read-failed-run.sh verifies workflow_run metadata when automation lanes ar
           RUN_EVENT: runEvent,
           RUN_CONCLUSION: runConclusion,
           RUN_BRANCH: "main",
-          RUN_REPO: "o/r",
+          RUN_REPO: repo,
           RUN_SHA: sha,
-          RUN_URL: "https://github.com/o/r/actions/runs/501",
+          RUN_URL: capturedRun.html_url,
           RUN_ID: "501",
-          RUN_WORKFLOW_ID: "77",
-          RUN_CREATED: "2026-12-15T00:00:00Z",
+          RUN_WORKFLOW_ID: String(capturedRun.workflow_id),
+          RUN_CREATED: capturedRun.created_at,
           RUN_ATTEMPT: runAttempt,
-          RUN_TRIGGERING_ACTOR: "owner",
-          RUN_COMMIT_MESSAGE: "test",
+          RUN_TRIGGERING_ACTOR: capturedRun.triggering_actor.login,
+          RUN_COMMIT_MESSAGE: capturedRun.head_commit.message,
           STUB_UPSTREAM: upstream,
           STUB_OWN: own,
           ...overrides,
