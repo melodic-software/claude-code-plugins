@@ -60,7 +60,7 @@ agent under test reads and writes only its workspace and the temp directory
 Grading runs the code the agent wrote, so `check.py` (and the tests and scripts it runs) runs under
 [bubblewrap](https://github.com/containers/bubblewrap), the tool Claude Code's own Linux sandbox
 uses: no network, an empty environment apart from `PATH`, `HOME` (the workspace), `TMPDIR` and
-`LANG`, a private `/tmp`, read-only system files and Python install, read-only `checklib.py` and the
+`LANG`, a private scratch directory as `TMPDIR`, read-only system files and Python install, read-only `checklib.py` and the
 task's `check.py`, `task.json`, `fixture/` and `hidden/`, and the workspace read-write. Nothing else
 on the host is visible, so the home folder (`~/.claude`, `~/.config/gh`, `~/.ssh`) and the invoking
 shell's tokens are out of reach. The runner needs Linux or WSL with `bwrap` and `socat`, and refuses

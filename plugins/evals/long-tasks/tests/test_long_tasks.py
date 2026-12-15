@@ -498,7 +498,7 @@ class CompareTest(unittest.TestCase):
     def test_load_mismatch_fails_unless_allowed(self) -> None:
         def loaded(task: str, rep: int, workspace: str, plugins: list[str]) -> Json:
             agents_md = {
-                "file": "/tmp/%s/%s/AGENTS.md" % (workspace, task),
+                "file": "/work/%s/%s/AGENTS.md" % (workspace, task),
                 "memory_type": "Project",
             }
             return row(task, rep) | {
@@ -564,8 +564,8 @@ for path in [secret, home / ".claude", home / ".config" / "gh", home / ".ssh"]:
         reached.append(str(path))
     except OSError:
         pass
-if os.environ.get("LT_PROBE_TOKEN"):
-    reached.append("LT_PROBE_TOKEN")
+if os.environ.get("LT_PROBE_ENV_VALUE"):
+    reached.append("LT_PROBE_ENV_VALUE")
 try:
     socket.create_connection(("1.1.1.1", 53), timeout=3).close()
     reached.append("network")
@@ -596,8 +596,8 @@ class RunArmTest(unittest.TestCase):
         (self.out / "secret.txt").write_text("token", encoding="utf-8")
         workspace = self.out / "runs" / "ws"
         workspace.mkdir(parents=True)
-        os.environ["LT_PROBE_TOKEN"] = "x"
-        self.addCleanup(os.environ.pop, "LT_PROBE_TOKEN", None)
+        os.environ["LT_PROBE_ENV_VALUE"] = "x"
+        self.addCleanup(os.environ.pop, "LT_PROBE_ENV_VALUE", None)
         unsandboxed = run_arm.subprocess.run(  # noqa: S603
             [sys.executable, str(task_dir / "check.py"), str(workspace)],
             capture_output=True,
@@ -606,14 +606,16 @@ class RunArmTest(unittest.TestCase):
         )
         control = json.loads(unsandboxed.stdout)
         self.assertIn(str(self.out / "secret.txt"), control["reached"])
-        self.assertIn("LT_PROBE_TOKEN", control["reached"])
+        self.assertIn("LT_PROBE_ENV_VALUE", control["reached"])
         grade = run_arm.run_check({"_dir": task_dir}, workspace)
         self.assertEqual(grade, {"pass": 1, "reached": []})
 
     def test_grading_refuses_without_bubblewrap(self) -> None:
-        with mock.patch.object(run_arm.shutil, "which", return_value=None):
-            with self.assertRaises(RuntimeError):
-                run_arm.grading_command({"_dir": self.out}, self.out)
+        with (
+            mock.patch.object(run_arm.shutil, "which", return_value=None),
+            self.assertRaises(RuntimeError),
+        ):
+            run_arm.grading_command({"_dir": self.out}, self.out)
 
     def test_dry_run_plans_interleaved_isolated_commands(self) -> None:
         buf = io.StringIO()

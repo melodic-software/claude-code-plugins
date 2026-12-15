@@ -269,6 +269,7 @@ def prepare_workspace(
 
 
 GRADING_INPUTS = ("check.py", "task.json", "fixture", "hidden")
+SCRATCH = "/scratch"
 
 
 def _system_binds() -> list[str]:
@@ -298,7 +299,7 @@ def grading_command(task: Json, workspace: Path) -> list[str]:
     work = str(workspace.resolve())
     cmd = [bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv"]
     cmd += _system_binds()
-    cmd += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    cmd += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", SCRATCH]
     cmd += ["--ro-bind", str(python_home), str(python_home)]
     if not python.is_relative_to(python_home):
         cmd += ["--ro-bind", str(python), str(python)]
@@ -310,7 +311,7 @@ def grading_command(task: Json, workspace: Path) -> list[str]:
     for key, value in (
         ("PATH", path),
         ("HOME", work),
-        ("TMPDIR", "/tmp"),
+        ("TMPDIR", SCRATCH),
         ("LANG", "C.UTF-8"),
     ):
         cmd += ["--setenv", key, value]
