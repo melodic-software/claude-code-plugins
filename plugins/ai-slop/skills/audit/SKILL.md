@@ -74,11 +74,13 @@ generator.
 1. **Scope.** A path argument narrows to that file or directory. Empty target = the repo's
    tracked files with a `prose_extensions` extension (default `md`) minus config `excluded_paths`. Order repo-wide work by impact class first
    (instruction surfaces: `CLAUDE.md`, `AGENTS.md`, `.claude/rules/**`, `**/SKILL.md`,
-   `README.md`), then by change frequency (`git log --since=90.days --name-only` counts over
-   tracked `.md`). `rubric-fanout.sh plan` applies this order to the rubric batches; the
+   `README.md`), then by change frequency (`git log --since=90.days --name-only` counts for
+   each listed file, whatever its extension). `rubric-fanout.sh plan` applies this order to the rubric batches; the
    detector keeps its own path order, and ordering never changes inclusion. Inside a
    repository, a directory target expands to its tracked files of those extensions only, so pass untracked
-   in-repo files as file paths. Check the target first: a target outside any repository
+   in-repo files as file paths. A symlink inside a repository is read only when it resolves to
+   a file that repository tracks, and the detector names each link it skips on stderr. Report
+   each skipped link; to audit the file it points to, pass that file's own path. Check the target first: a target outside any repository
    follows [Non-repository targets](#non-repository-targets), the literal target
    `user-scope` follows [User-scope target](#user-scope-target), and `commit`, `pr-body`, `copy`
    and pasted prose follow [Commit messages, PR bodies, interface copy and pasted prose](#commit-messages-pr-bodies-interface-copy-and-pasted-prose).

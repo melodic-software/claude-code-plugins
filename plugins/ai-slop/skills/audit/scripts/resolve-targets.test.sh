@@ -182,6 +182,63 @@ else
   done
 fi
 
+LINK_CASES=(
+  "a repository-wide listing reads a link only when it reaches a tracked file"
+  "a repository-wide listing names each skipped link and where it leads"
+  "a directory target skips the same links"
+  "a link named as a target is skipped the same way"
+  "a link outside any repository is still read"
+  "without realpath a link inside a repository is skipped and named"
+)
+if ln -s /dev/null "$TEST_TMPDIR/link-probe2" 2>/dev/null && [[ -L "$TEST_TMPDIR/link-probe2" ]] &&
+  command -v realpath >/dev/null 2>&1; then
+  LREPO="$TEST_TMPDIR/link-repo"
+  LOUT="$TEST_TMPDIR/link-outside"
+  mkdir -p "$LREPO/docs" "$LOUT"
+  printf 'outside\n' >"$LOUT/secret.md"
+  printf 'a\n' >"$LREPO/docs/a.md"
+  printf 'local\n' >"$LREPO/notes.local.md"
+  printf 'notes.local.md\n' >"$LREPO/.gitignore"
+  ln -s "$LOUT/secret.md" "$LREPO/docs/abs-out.md"
+  ln -s ../../link-outside/secret.md "$LREPO/docs/rel-out.md"
+  ln -s ../notes.local.md "$LREPO/docs/ignored.md"
+  ln -s ../.git/config "$LREPO/docs/git-config.md"
+  ln -s a.md "$LREPO/docs/in.md"
+  git -C "$LREPO" init -q
+  git -C "$LREPO" add .gitignore docs
+  real_out="$(realpath -- "$LOUT/secret.md")"
+  real_ignored="$(realpath -- "$LREPO/notes.local.md")"
+  real_config="$(realpath -- "$LREPO/.git/config")"
+  declare -a link_bare=() link_dir=() link_named=() link_plain=() link_nort=()
+  resolve_targets link_bare "$LREPO" "" 0 0 0 2>"$TEST_TMPDIR/link-bare.err"
+  assert_eq "${LINK_CASES[0]}" "$(join_lines link_bare)" "$LREPO/docs/a.md
+$LREPO/docs/in.md"
+  assert_eq "${LINK_CASES[1]}" "$(cat "$TEST_TMPDIR/link-bare.err")" \
+    "detect.sh: skipped a symlink that does not resolve to a file its repository tracks: $LREPO/docs/abs-out.md -> $real_out
+detect.sh: skipped a symlink that does not resolve to a file its repository tracks: $LREPO/docs/git-config.md -> $real_config
+detect.sh: skipped a symlink that does not resolve to a file its repository tracks: $LREPO/docs/ignored.md -> $real_ignored
+detect.sh: skipped a symlink that does not resolve to a file its repository tracks: $LREPO/docs/rel-out.md -> $real_out"
+  resolve_targets link_dir "$LREPO" "" 0 0 0 "$LREPO/docs" 2>/dev/null
+  assert_eq "${LINK_CASES[2]}" "$(join_lines link_dir)" "$(join_lines link_bare)"
+  resolve_targets link_named "$LREPO" "" 0 0 0 "$LREPO/docs/abs-out.md" "$LREPO/docs/in.md" 2>/dev/null
+  assert_eq "${LINK_CASES[3]}" "$(join_lines link_named)" "$LREPO/docs/in.md"
+  ln -s "$LOUT/secret.md" "$LOUT/plain-link.md"
+  resolve_targets link_plain "$LREPO" "" 0 0 0 "$LOUT/plain-link.md" 2>/dev/null
+  assert_eq "${LINK_CASES[4]}" "$(join_lines link_plain)" "$LOUT/plain-link.md"
+  NORT="$TEST_TMPDIR/no-realpath"
+  mkdir -p "$NORT"
+  for cmd in git sort awk dirname; do
+    ln -s "$(command -v "$cmd")" "$NORT/$cmd"
+  done
+  PATH="$NORT" resolve_targets link_nort "$LREPO" "" 0 0 0 "$LREPO/docs/a.md" "$LREPO/docs/in.md" 2>"$TEST_TMPDIR/link-nort.err"
+  assert_eq "${LINK_CASES[5]}" "$(join_lines link_nort)|$(cat "$TEST_TMPDIR/link-nort.err")" \
+    "$LREPO/docs/a.md|detect.sh: realpath is not on PATH; skipped a symlink inside a repository: $LREPO/docs/in.md"
+else
+  for name in "${LINK_CASES[@]}"; do
+    skip "$name" 'no symlinks or no realpath here'
+  done
+fi
+
 FSM="$TEST_TMPDIR/fsmonitor-repo"
 git init -q "$FSM"
 printf '# A\n' >"$FSM/a.md"

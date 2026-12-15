@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=336
+EXPECTED_CASES=344
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -209,6 +209,19 @@ for slug in rule-negative-parallelism rule-chatbot-artifacts rule-model-era-phra
 done
 assert_contains "curly apostrophe: a wording rule fires unquoted and declines quoted" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=1 declined=1 declined_marker=0 declined_quote=1"
 assert_contains "curly apostrophe: the typography rule still reads the original bytes" "$out" "rule=ai-slop/audit/rule-curly-artifacts findings=5"
+assert_contains "curly apostrophe: a wording excerpt keeps the file's apostrophes" "$out" \
+  "rule-negative-parallelism file=$CURLYAPOS line=3 fired=construction match excerpt=The parser isn${APOS}t a rewrite, it${APOS}s a patch."
+assert_contains "curly apostrophe: a filler-phrase excerpt keeps the file's apostrophe" "$out" \
+  "rule-filler-phrases file=$CURLYAPOS line=5 fired=filler phrase excerpt=It${APOS}s worth noting that the job retries twice."
+assert_not_contains "curly apostrophe: no excerpt swaps in a straight apostrophe" "$out" "excerpt=It's worth noting"
+
+CURLYHEAD="$TEST_TMPDIR/curly-heading.md"
+printf '# What%ss New in the Release\n\nIt%ss worth noting that "we don%st ship" on Fridays.\n' "$APOS" "$APOS" "$APOS" >"$CURLYHEAD"
+out="$(bash "$DETECT" "$CURLYHEAD" 2>&1)"
+assert_contains "curly apostrophe: a heading excerpt keeps the file's apostrophe" "$out" \
+  "line=1 fired=title-case heading excerpt=# What${APOS}s New in the Release"
+assert_contains "curly apostrophe: an excerpt still leaves out the quoted span, apostrophes kept" "$out" \
+  "line=3 fired=filler phrase excerpt=It${APOS}s worth noting that  on Fridays."
 
 APOSREPO="$TEST_TMPDIR/apos-repo"
 mkdir -p "$APOSREPO/docs/conventions"
@@ -1544,6 +1557,34 @@ ro_out="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" --json --unattended 2>/
 assert_handoff_valid "--unattended: the envelope validates" "$ro_out"
 assert_eq "--unattended: no file in the target repo is created or modified" "$before" "$(tree_snapshot "$HREPO")"
 assert_eq "--unattended: the work tree stays clean" "" "$(git -C "$HREPO" status --porcelain)"
+
+SYMLINK_CASES=(
+  "symlink: a tracked link out of the repository is named on stderr"
+  "symlink: the file it leads to is not scanned"
+  "symlink: --list-targets leaves the link out"
+)
+if ln -s /dev/null "$TEST_TMPDIR/symlink-probe" 2>/dev/null && [[ -L "$TEST_TMPDIR/symlink-probe" ]] &&
+  command -v realpath >/dev/null 2>&1; then
+  SLREPO="$TEST_TMPDIR/symlink-repo"
+  SLOUT="$TEST_TMPDIR/symlink-outside"
+  mkdir -p "$SLREPO" "$SLOUT"
+  printf '# Outside\n\nIt is worth noting that this file is not in the repository.\n' >"$SLOUT/notes.md"
+  cp "$CLEAN" "$SLREPO/clean.md"
+  ln -s "$SLOUT/notes.md" "$SLREPO/linked.md"
+  make_repo "$SLREPO"
+  git -C "$SLREPO" add clean.md linked.md
+  SLREPO_P="$(cd "$SLREPO" && pwd -P)"
+  out="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" 2>&1)"
+  assert_contains "${SYMLINK_CASES[0]}" "$out" \
+    "detect.sh: skipped a symlink that does not resolve to a file its repository tracks: $SLREPO_P/linked.md -> $(realpath -- "$SLOUT/notes.md")"
+  assert_contains "${SYMLINK_CASES[1]}" "$out" "Summary total: 0 findings across 1 files scanned"
+  listed="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" --list-targets 2>/dev/null)"
+  assert_eq "${SYMLINK_CASES[2]}" "$listed" "clean.md"$'\t'"$SLREPO_P/clean.md"
+else
+  for name in "${SYMLINK_CASES[@]}"; do
+    skip "$name" 'no symlinks or no realpath here'
+  done
+fi
 
 echo
 TOTAL=$((CASE_NUM + SKIPPED))
