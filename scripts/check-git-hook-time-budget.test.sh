@@ -242,15 +242,20 @@ else
 fi
 
 r="$TMP/overline"
-make_root "$r" ':' "echo \"pre-push-branch-checks.sh: this push's checks took 1800 ms, over the 1500 ms deadline (owner-decisions L413); report it so the slow check is made faster or moved to CI.\" >&2
+printf '%s\n' 'self=pre-push-branch-checks.sh checks_ran=1 started=1 budget_ms=1500 budget_text="the 1500 ms deadline" parallel_started=""' \
+  "$(sed -n '/^since_ms() /p; /^report_time() {$/,/^}$/p' "$SELF_DIR/pre-push-branch-checks.sh")" report_time >"$TMP/overline.sh"
+overline="$(bash "$TMP/overline.sh" 2>&1)"
+for code in 1 127; do
+  make_root "$r-$code" ':' "echo \"$overline\" >&2
 echo 'push-entry: the real failure' >&2
-exit 1"
-out="$(gate --root "$r" --force --runs 1 2>&1)"
-if [[ "$out" == *"push-entry: the real failure"* && "$out" != *"report it so the slow check"* ]]; then
-  ok "an entry's log excerpt leaves out the branch checks' own over-time line, which the gate's lower deadline sets off"
-else
-  fail "the excerpt should show the entry's failure without the branch checks' over-time line: $out"
-fi
+exit $code"
+  out="$(gate --root "$r-$code" --force --runs 1 2>&1)"
+  if [[ "$overline" == "pre-push-branch-checks.sh: "*" ms, over the 1500 ms deadline"* && "$out" == *"push-entry: the real failure"* && "$out" != *"pre-push-branch-checks.sh: "* ]]; then
+    ok "the log excerpt of an entry that exits $code leaves out the branch checks' own over-time line, which the gate's lower deadline sets off"
+  else
+    fail "the excerpt of an entry that exits $code should show its failure without the branch checks' over-time line ($overline): $out"
+  fi
+done
 
 r="$TMP/ownroot"
 make_root "$r" ':' ':'

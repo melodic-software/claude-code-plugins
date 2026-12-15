@@ -494,7 +494,7 @@ judge_entry() {
   printf '  %-48s %9s  %7s  exit %s\n' "$name" "$(secs "$us")" "$(in_s "$us")" "$rc"
   if ((rc == 126 || rc == 127)); then
     echo "FAIL: $name could not start (exit $rc), so its time was not measured:" >&2
-    sed -n '1,5s/^/    | /p' "$log" >&2
+    log_head "$log" | sed 's/^/    | /' >&2
     over=1
     return
   elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows the pre-push checks are left to CI /) { f = 1 } END { exit !f }' "$log"; }; then

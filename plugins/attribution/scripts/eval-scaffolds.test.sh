@@ -56,11 +56,13 @@ for scaffold in "$evals"/*/scaffold.sh; do
   inherited="$scratch/inherited-$name"
   mkdir -p "$inherited"
   (cd "$inherited" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" GIT_CEILING_DIRECTORIES="$scratch" GIT_DIR="$scratch/repo/.git" bash "$scaffold") >/dev/null 2>&1 || true
-  if [[ "$(git -C "$scratch/repo" rev-parse HEAD)" == "$base_head" && -z "$(git -C "$scratch/repo" ls-files)" ]]; then
-    ok "$name: an inherited GIT_DIR does not reach the caller's repository"
-  else
+  if [[ "$(git -C "$scratch/repo" rev-parse HEAD)" != "$base_head" || -n "$(git -C "$scratch/repo" ls-files)" ]]; then
     fail "$name: an inherited GIT_DIR let the scaffold write into the caller's repository"
     git -C "$scratch/repo" reset -q --soft "$base_head" && git -C "$scratch/repo" rm -rq --cached . 2>/dev/null || true
+  elif ! git --git-dir="$inherited/.git" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    fail "$name: an inherited GIT_DIR stops the scaffold from committing to its own repository"
+  else
+    ok "$name: an inherited GIT_DIR does not reach the caller's repository"
   fi
 
   indexed="$scratch/indexed-$name"
@@ -69,16 +71,20 @@ for scaffold in "$evals"/*/scaffold.sh; do
   if [[ -e "$scratch/caller-index" ]]; then
     fail "$name: an inherited GIT_INDEX_FILE let the scaffold write the caller's index"
     rm -f "$scratch/caller-index"
+  elif ! git --git-dir="$indexed/.git" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    fail "$name: an inherited GIT_INDEX_FILE stops the scaffold from committing to its own repository"
   else
     ok "$name: an inherited GIT_INDEX_FILE does not reach the caller's index"
   fi
-  occupied="$scratch/occupied-$name"
-  mkdir -p "$occupied/docs"
-  if (cd "$occupied" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" GIT_CEILING_DIRECTORIES="$scratch" bash "$scaffold") >/dev/null 2>&1; then
-    fail "$name: builds over an existing docs/ folder"
-  else
-    ok "$name: refuses a directory that already holds docs/"
-  fi
+
+  GIT_COMMON_DIR="$scratch/none" refuses "$scaffold" "$name" "$scratch/repo" "a repository root under an inherited GIT_COMMON_DIR"
+
+  while IFS= read -r path; do
+    taken="$scratch/taken-$name/$path"
+    mkdir -p "$taken"
+    : >"$taken/$path"
+    GIT_CEILING_DIRECTORIES="$scratch/taken-$name" refuses "$scaffold" "$name" "$taken" "a directory that already holds $path"
+  done < <(cd "$work" && find . -mindepth 1 -maxdepth 1 -not -name .git | sed 's|^\./||' | LC_ALL=C sort)
 done
 
 if ((count < 16)); then

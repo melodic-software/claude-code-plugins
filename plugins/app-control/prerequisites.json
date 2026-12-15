@@ -23,7 +23,7 @@
       "detect": {
         "any": ["python3"]
       },
-      "degrade": "Without python3, drive cannot run verify_pin.py, so every feature that includes an integrated app stops at its pin check; features with no include drive normally. On Windows, run `py install default` after the winget install.",
+      "degrade": "Without python3, drive cannot run verify_pin.py, so every feature that includes an integrated app stops at its pin check; features with no include drive normally.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

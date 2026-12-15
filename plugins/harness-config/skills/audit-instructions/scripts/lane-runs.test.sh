@@ -223,9 +223,10 @@ assert_exit "digest with no sha256sum or shasum is refused" 2 "$rc"
 assert_eq "digest with no hasher prints no digest" "" "$OUT"
 assert_contains "digest with no hasher names the missing tools" "$(cat "$TEST_TMPDIR/nohash.err")" "neither sha256sum nor shasum is on PATH"
 rc=0
-OUT=$(printf '%s\n' "$INPUT" | PATH="$NOHASH" "$BASH_BIN" "$LR" partition --window-tokens 1000 --fraction 1 --bytes-per-token 4 2>/dev/null) || rc=$?
+OUT=$(printf '%s\n' "$INPUT" | PATH="$NOHASH" "$BASH_BIN" "$LR" partition --window-tokens 1000 --fraction 1 --bytes-per-token 4 2>"$TEST_TMPDIR/nohash.err") || rc=$?
 assert_exit "partition with no sha256sum or shasum is refused" 2 "$rc"
 assert_eq "partition with no hasher prints no lanes" "" "$OUT"
+assert_contains "partition with no hasher names the missing tools" "$(cat "$TEST_TMPDIR/nohash.err")" "neither sha256sum nor shasum is on PATH"
 
 printf '\n'
 if [[ "$FAILED" -gt 0 ]]; then

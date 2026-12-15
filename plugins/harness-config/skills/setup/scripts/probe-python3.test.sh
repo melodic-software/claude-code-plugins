@@ -33,9 +33,8 @@ assert_eq "the Microsoft Store stub is not Python 3" "not-python3: $T/store/pyth
 stub two 'echo 2'
 assert_eq "a python3 that runs as Python 2 is not Python 3" "not-python3: $T/two/python3" "$(PATH="$T/two" "$BASH_BIN" "$SCRIPT")"
 
-# shellcheck disable=SC2016 # the stub expands the variable when it runs
-stub manager 'if [ "${PYTHON_MANAGER_AUTOMATIC_INSTALL:-}" = false ]; then echo "no runtime installed" >&2; exit 1; fi
-: >"'"$T"'/installed"; echo 3'
+stub manager "if [ \"\${PYTHON_MANAGER_AUTOMATIC_INSTALL:-}\" = false ]; then echo 'no runtime installed' >&2; exit 1; fi
+: >\"$T/installed\"; echo 3"
 assert_eq "the install manager with no runtime is not Python 3" "not-python3: $T/manager/python3" "$(PATH="$T/manager" "$BASH_BIN" "$SCRIPT")"
 if [[ -e "$T/installed" ]]; then
   fail "the probe turns off the install manager's automatic install" "the stub saw PYTHON_MANAGER_AUTOMATIC_INSTALL unset and installed"
@@ -43,7 +42,6 @@ else
   pass "the probe turns off the install manager's automatic install"
 fi
 
-# shellcheck disable=SC2016 # the stub expands the variable when it runs
 stub work/bin ': >"'"$T"'/ran"; echo 3'
 assert_eq "a python3 found through a relative PATH entry is not Python 3" "not-python3: bin/python3" "$(cd "$T/work" && PATH="bin" "$BASH_BIN" "$SCRIPT")"
 if [[ -e "$T/ran" ]]; then

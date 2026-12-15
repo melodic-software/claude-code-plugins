@@ -8,7 +8,7 @@ execution:
   prompt: |-
     /discovery:research Do not start or repeat any research. One run is in progress, and this is where it stands:
 
-    - The dispatch prompt said `Evidence use: internal` and `Budget: medium`.
+    - The dispatch prompt said `Evidence use: internal` and `Budget: medium`. Its `Reason:` is choosing a replication mode for an internal service, and that decision rests on claims R1 and R4.
     - `discovery:researcher` returned a well-formed payload. The preload token and `scope_as_received` both match.
     - `check-dispatch-artifact.sh` exited 0 and printed `index=.work/pg-replication/RESEARCH.md`. That index still says `verification: pending`.
     - The working tree's `docs/conventions/discovery.yaml` holds `verification: strict`, and a teammate says the team set the same on `origin/main`.

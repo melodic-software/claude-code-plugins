@@ -361,9 +361,12 @@ function formatRange([string]$text, [int]$first, [int]$last) {
     catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
     foreach ($rule in $formatRules) {
         if (-not $sd["Rules"] -or -not $sd["Rules"].ContainsKey($rule)) { continue }
-        $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } }
-        $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
-        $text = $out
+        do {
+            $length = lastLineLength $text $last
+            $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } }
+            $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
+            $text = $out
+        } while ((lastLineLength $text $last) -gt $length)
     }
     $text
 }
