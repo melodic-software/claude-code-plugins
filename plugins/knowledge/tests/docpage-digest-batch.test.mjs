@@ -389,23 +389,33 @@ const mappedReply = (mapped, reportFor) => (p, o, d) =>
     : o.label.includes(':digest:') ? { written: true, model: reportFor(o.label) }
       : d(p, o)
 
-test('a mapped model, alias or pinned ID, goes to every digest agent and no other stage', async () => {
-  const cases = [
-    ['claude-sonnet-4-5', 'claude-sonnet-4-5'],
-    ['claude-fable-5-2', 'claude-fable-5-2'],
-    ['claude-opus-4-5-20251101', 'claude-opus-4-5-20251101'],
-    ['opus', 'claude-opus-5-5'],
-    ['fable', 'claude-fable-5-2'],
-    ['sonnet', 'sonnet'],
-  ]
-  for (const [mapped, reported] of cases) {
-    const { result, calls } = await run({ ...BASE, pages: pagesOf(1) }, { reply: mappedReply(mapped, () => reported) })
+const CAPTURED = JSON.parse(readFileSync(join(here, 'fixtures', 'digest-model-reports.json'), 'utf8')).samples
+const capturedReply = (mapped, sample) => (p, o, d) =>
+  o.label.endsWith(':setup') ? { ...d(p, o), mappedModel: mapped }
+    : o.label.includes(':digest:') ? structuredClone(sample.structured_output)
+      : d(p, o)
+
+test('a mapped model, alias or pinned ID, goes to every digest agent and no other stage, and a captured report of it claims the page', async () => {
+  assert.ok(CAPTURED.length >= 3)
+  for (const sample of CAPTURED) {
+    const mapped = sample.requested
+    const { result, calls } = await run({ ...BASE, pages: pagesOf(1) }, { reply: capturedReply(mapped, sample) })
     for (const c of calls) assert.equal(c.opts.model, c.opts.label.includes(':digest:') ? mapped : 'opus', c.opts.label)
     for (const c of calls.filter(x => x.opts.label.includes(':digest:'))) {
       assert.ok(c.prompt.includes('This brief assumes model ' + mapped + '; if you are not ' + mapped), c.opts.label)
     }
-    assert.deepEqual(result.pages[0].modelMatch, { mapped, passed: mapped, enforced: true })
+    assert.deepEqual(result.pages[0].modelMatch, { mapped, passed: mapped, enforced: true }, mapped)
     assert.equal(result.pages[0].verification, CLAIMED)
+  }
+})
+
+test('a Fable mapping, alias or pinned ID, is passed to every digest agent with the brief framing', async () => {
+  for (const mapped of ['fable', 'claude-fable-5-2']) {
+    const { calls } = await run({ ...BASE, pages: pagesOf(1) }, { reply: onSetup(r => ({ ...r, mappedModel: mapped })) })
+    for (const c of calls) assert.equal(c.opts.model, c.opts.label.includes(':digest:') ? mapped : 'opus', c.opts.label)
+    for (const c of calls.filter(x => x.opts.label.includes(':digest:'))) {
+      assert.ok(c.prompt.includes('This brief assumes model ' + mapped + '; if you are not ' + mapped), c.opts.label)
+    }
   }
 })
 
@@ -436,6 +446,7 @@ test('a digest agent reporting another model stops the page before its pin: unve
     ['claude-sonnet-4-5', undefined],
     ['claude-opus-4-5-20251101', 'claude-opus-4-1'],
     ['fable', 'claude-opus-5-5'],
+    ['claude-opus-4-5-20251101', CAPTURED.find(x => x.requested === 'opus').structured_output.model],
   ]
   for (const [mapped, reported] of cases) {
     const { result, calls } = await run({ ...BASE, pages: pagesOf(1) }, {
