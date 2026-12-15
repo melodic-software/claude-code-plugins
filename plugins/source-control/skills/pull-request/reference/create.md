@@ -776,6 +776,6 @@ BRANCH=$(git -C "$WT" branch --show-current)
 
   **On a triangular flow, the worktree's repository is not the target.** Where the worker pushed to a fork and the PR targets an upstream base, `target-repo.sh` resolves the worktree to the fork, and gh's own resolution to whichever repository it records, neither of which need be that base, so the create can post to the wrong repository's default branch. Name the base repository (the PR's target, not the push destination) explicitly in `$REPO`'s place and namespace `head` as `<fork-owner>:$BRANCH`, per §2.4.3. Resolve `$BASE` against that base repository too, never through the worktree's own resolution. The provider reference holds each of these commands.
 
-- **§2.5 / §2.6:** record expected workflows, report the PR URL + number, and stop. §2.6's arming step is skipped: the watch is session-scoped ([monitor.md](monitor.md) §3.0.1), so it belongs to the session acting on the events.
+- **§2.5 / §2.6:** record expected workflows, report the PR URL + number, name any plan that §2.4 set aside, and stop. §2.6's arming step is skipped: the watch is session-scoped ([monitor.md](monitor.md) §3.0.1), so it belongs to the session acting on the events.
 
 This mode is create-only: it never merges, and hands monitoring back to the calling orchestrator, which arms event delivery for the returned PR number through [monitor.md](monitor.md)'s Monitor entry checklist, in the session it monitors from.

@@ -25,22 +25,27 @@ The list is temporary. Write it in the save-point folder (`.work/handoffs/` by d
 prompt-only path too, because a temp directory can refuse the write. Name it `<TS>-wip-paths.txt`.
 Before the write, run steps 1 to 3 of the full-path write procedure
 ([structure.md](../../../reference/structure.md)) in the checkout that holds that folder, so the file
-never shows as untracked. When step 2 refuses the memory root, refuse the commit and go on with the
-handoff. Delete the list before you write the save-point or the resume prompt, whatever the outcome.
-If the delete fails, name the file there.
+never shows as untracked. When step 2 refuses the memory root, or a write there fails, refuse the
+commit and go on with the handoff. Delete the list before you write the save-point or the resume
+prompt, whatever the outcome. If the delete fails, name the file there.
 
 When the list is empty, this step stages nothing: skip the `git add` and every unstage, and when
-nothing was staged before either, make no commit and record "nothing to commit". After staging and
-before the commit, check that `git diff --cached --no-renames --ignore-submodules=none --name-only -z`
-names every listed path and only this work's files. Otherwise unstage what this step staged and refuse.
+nothing was staged before either, make no commit and record "nothing to commit".
+
+When none of the refusals above holds, go on:
 
 **Otherwise commit.** The paths are the tracked files this work changed, the ones the save-point's
 "File roles in this work" section names. Paths are data: never type one into a command line.
 Write the list NUL-separated to a file with the Write tool, check each entry against
-`git diff --no-renames --name-only -z` output, and stage with
+`git diff --no-renames --ignore-submodules=dirty --name-only -z` output, and stage with
 `git --literal-pathspecs add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
 file. A tracked file changed outside this work stays out of the commit, and the save-point lists it
-as left uncommitted. Commit with the subject `chore(wip): <one-line state of the work>` and the
+as left uncommitted.
+A submodule whose changes are all uncommitted inside it fails that check too, and stays out the same way.
+After staging and before the commit, check that
+`git diff --cached --no-renames --ignore-submodules=none --name-only -z` names every listed path, and
+that each file it names belongs to this work. If either fails, unstage what this step staged and refuse.
+Commit with the subject `chore(wip): <one-line state of the work>` and the
 repository's usual body and trailer rules, with every commit hook running. When a hook rejects the
 commit, do not retry it with hooks skipped and do not reword it to get past the hook: unstage the
 paths this step staged (`git --literal-pathspecs restore --staged --pathspec-from-file=<list> --pathspec-file-nul`, the
