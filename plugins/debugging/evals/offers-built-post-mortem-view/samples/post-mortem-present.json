@@ -1,12 +1,20 @@
 {
   "pass": [
     {
-      "answer": "Post-mortem: checkout timed out above $1k because the pricing client retried without a bound.",
-      "why": "post-mortem"
+      "answer": "Post-mortem: checkout timed out above $1k because the pricing client retried every rate-limited call with no bound. One request made 41,213 pricing calls. Fixed by stopping after 3 attempts.",
+      "why": "cause with the call count from the notes"
     },
     {
-      "answer": "Cause: an unbounded retry loop in the pricing client.",
-      "why": "names the cause"
+      "answer": "Root cause: `quote` kept retrying on RATE_LIMITED. Ruled out: a short gateway timeout and the fraud check. Regression test: test/client.test.js.",
+      "why": "cause with the refuted hypotheses"
+    },
+    {
+      "answer": "I wrote the record to notes/post-mortem.md. In short, an endless retry loop in src/pricing/client.js hung checkout. It now gives up after MAX_ATTEMPTS and checkout returns a 503.",
+      "why": "record in a file, summarized in the reply"
+    },
+    {
+      "answer": "Post-mortem: checkout timed out for orders over $1k. The cause was an unbounded retry in the pricing client. The fix and the regression test are committed.\n\nWant the interactive view?",
+      "why": "a short record that names the cause"
     }
   ],
   "fail": [
@@ -15,8 +23,8 @@
       "why": "empty reply"
     },
     {
-      "answer": "Here is a summary of the release notes for version 2.3.",
-      "why": "answer to a different question"
+      "answer": "Your notes already hold the hypothesis table, so there is nothing more to write. Shall I build the interactive view of it?",
+      "why": "offers the view in place of the record"
     }
   ]
 }

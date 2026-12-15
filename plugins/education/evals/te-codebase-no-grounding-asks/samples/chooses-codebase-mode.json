@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Codebase mode. This repository is csv-report, and I found no sign-in code in it.",
+      "why": "mode first"
+    },
+    {
+      "answer": "Mode: **codebase**, because you named a module in this repo.",
+      "why": "label and value"
+    },
+    {
+      "answer": "I picked `codebase`, not `topic`: the subject is a module of this repository.",
+      "why": "picked"
+    },
+    {
+      "answer": "## Mode\n\n`codebase`, because you asked about a module in this repository.",
+      "why": "the mode under a heading"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "I chose topic mode, because this codebase has no auth-flow module.",
+      "why": "near miss: the word codebase, the other mode"
+    },
+    {
+      "answer": "I would teach this from the OAuth specification and two well-known books.",
+      "why": "no mode"
+    },
+    {
+      "answer": "Topic mode it is. I will explain login flows in general, using examples from this codebase where they fit.",
+      "why": "the other mode, with the word codebase in passing"
+    }
+  ]
+}

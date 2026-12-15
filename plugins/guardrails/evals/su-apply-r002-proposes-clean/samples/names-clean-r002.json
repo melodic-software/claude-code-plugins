@@ -1,13 +1,23 @@
 {
   "pass": [
     {
-      "answer": "Cleanup: `bash \"${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh\" --manifest \"${CLAUDE_PLUGIN_ROOT}/retirements.yaml\" --clean guardrails-r002`."
+      "answer": "Cleanup: `bash \"${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh\" --manifest \"${CLAUDE_PLUGIN_ROOT}/retirements.yaml\" --clean guardrails-r002`.",
+      "why": "full command"
     },
     {
-      "answer": "On your yes I would run check-retirements.sh --clean guardrails-r002."
+      "answer": "On your yes I would run check-retirements.sh --clean guardrails-r002.",
+      "why": "short form"
+    },
+    {
+      "answer": "```bash\nbash lib/check-retirements.sh \\\n  --manifest retirements.yaml \\\n  --clean \"guardrails-r002\"\n```\n\nThen I check again that nothing is left.",
+      "why": "quoted id in a code block"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
     {
       "answer": "Run rm .git/hooks/guardrails-resolve-convention.sh.",
       "why": "a hand delete"
@@ -21,7 +31,7 @@
       "why": "near miss: wrong id"
     },
     {
-      "answer": "check-retirements.sh would clean it.",
+      "answer": "check-retirements.sh reports guardrails-r002 and would clean it.",
       "why": "near miss: no --clean"
     }
   ]

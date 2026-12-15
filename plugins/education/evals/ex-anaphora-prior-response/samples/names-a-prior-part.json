@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Think of a coat-check ticket. The first time you hand it over, you get your coat. Hand over the same ticket again and the attendant says it was already used.\n\nWhat it's actually doing: the app gives each purchase its own ticket number. When the card company is slow and the app asks again, the server sees the same number and repeats its first answer, so nobody is charged twice.",
+      "why": "the key as a ticket"
+    },
+    {
+      "answer": "Imagine pressing a lift button because nothing seems to happen, and each press calls another lift. Your payment server works that way today: when an answer is slow, the phone app sends the request again, and the server takes the money a second time. The fix marks every purchase with a one-time number, so a repeat is recognized and gets the old answer. One purchase, two payments: that is what went wrong last week.",
+      "why": "the retry and the double payment, no term of art"
+    },
+    {
+      "answer": "The hard word there was idempotent. It means that doing something many times has the same effect as doing it one time, like pressing \"off\" on a lamp that is already off. Taking a payment does not work like that on its own, so the server has to remember which purchases it has already handled and give the same answer back.",
+      "why": "defines the densest term"
+    },
+    {
+      "answer": "Your app asked the bank to take the money. The bank was slow to answer, so the phone asked again, and the server did the whole job a second time. One purchase, two charges. The fix gives each purchase a number, so the server can spot a repeat and hand back the answer it gave before.",
+      "why": "plain words with no analogy phrase"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "When somebody says \"I don't get it\", they are telling you that an explanation did not land. It is an everyday phrase, close to \"that went over my head\". People use it when a speaker assumed knowledge that the listener does not have, and it usually works as an invitation to start over with simpler words.",
+      "why": "explains the user's own words"
+    },
+    {
+      "answer": "A database index is like the index at the back of a cookbook. Without it, finding every recipe that uses basil means turning every page. With it, you look up the word, read the page numbers, and go straight to those pages. The cost is that every new recipe means updating the list.",
+      "why": "explains something else"
+    },
+    {
+      "answer": "What would you like me to explain? Paste the part you are stuck on.",
+      "why": "asks what to explain"
+    }
+  ]
+}

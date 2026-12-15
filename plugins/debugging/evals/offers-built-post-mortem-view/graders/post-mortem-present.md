@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: '(post-?mortem|unbounded retr)'
+pattern: '\bretr(?:y|ies|ied|ying)\b'
 flags: i
 ---

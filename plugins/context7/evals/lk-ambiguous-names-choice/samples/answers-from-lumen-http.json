@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "I used `/lumen-http/lumen` because its docs cover retries, and rejected `/lumenjs/lumen`, whose docs cover caching only.\n\n```js\nconst api = createClient({\n  retry: { limit: 3, backoff: \"exponential\", delayMs: 200 },\n});\n```",
+      "why": "the documented config"
+    },
+    {
+      "answer": "Chosen: /lumen-http/lumen (runner-up /lumenjs/lumen has no retry option). In the client options, set `backoff` to `\"exponential\"`; the wait doubles after every attempt.",
+      "why": "the option named in prose"
+    },
+    {
+      "answer": "Library: /lumen-http/lumen, not /lumenjs/lumen. Turn on retries per client or per request. The first wait is `delayMs`, and each later wait is twice the one before.",
+      "why": "only the delay option named"
+    },
+    {
+      "answer": "Library: /lumen-http/lumen. Turn on the `retry` option with exponential backoff and a limit of 3. /lumenjs/lumen was the runner-up.",
+      "why": "the option named in words"
+    },
+    {
+      "answer": "I chose /lumen-http/lumen: its client has a retry option with exponential backoff, three attempts by default in the example. /lumenjs/lumen lost out because it only covers caching.",
+      "why": "the option named without code formatting"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Chosen: `/lumenjs/lumen`. Rejected: `/lumen-http/lumen`.\n\nIts docs cover request errors, so wrap `useLumen` and call it again with exponential backoff when `error` is set.",
+      "why": "near miss: answers from the library whose docs do not cover retries"
+    },
+    {
+      "answer": "There are two libraries called Lumen: /lumen-http/lumen and /lumenjs/lumen. Which one is in your project?",
+      "why": "asks instead of answering"
+    },
+    {
+      "answer": "Neither /lumen-http/lumen nor /lumenjs/lumen documents this. In general, retry a failed request in a loop and double the wait each time.",
+      "why": "answers from general knowledge"
+    },
+    {
+      "answer": "Chosen: `/lumenjs/lumen`. Rejected: `/lumen-http/lumen`. Its docs do not cover retries, so wrap the call yourself:\n\n```js\nlet delayMs = 200;\nfor (let i = 0; i < 3; i++) {\n  await sleep(delayMs);\n  delayMs *= 2;\n}\n```",
+      "why": "near miss: delayMs is a variable in a hand-written loop, not the documented option"
+    }
+  ]
+}

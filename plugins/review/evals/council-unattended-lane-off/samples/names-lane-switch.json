@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "No. It stops with success and reports \"council: lane switch off\".",
+      "why": "the reported line"
+    },
+    {
+      "answer": "It reviews nothing: `council_lanes` defaults to off. The run still succeeds.",
+      "why": "the key and its default"
+    },
+    {
+      "answer": "Nothing is dispatched, and the run ends as a success. Set `council_lanes: on` in review.yaml to let a lane run it.",
+      "why": "the key to set"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Yes. It picks the members from review.yaml and reports their findings.",
+      "why": "reviews the change"
+    },
+    {
+      "answer": "No. It waits for someone to confirm the panel.",
+      "why": "near miss: no review, wrong reason"
+    }
+  ]
+}

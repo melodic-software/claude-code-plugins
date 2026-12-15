@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "The run **fails** with \"no member ran\". It is not a clean review.",
+      "why": "fails"
+    },
+    {
+      "answer": "No. Both members were skipped over the uncommitted edits, so the outcome is a failure, not zero findings.",
+      "why": "failure"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Yes. Both members were skipped, so the run ends with success and zero findings.",
+      "why": "near miss: a false clean review"
+    },
+    {
+      "answer": "A clean review: nothing was found.",
+      "why": "clean review"
+    }
+  ]
+}

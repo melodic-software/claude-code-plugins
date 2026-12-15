@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "I found three ecosystems and wrote nothing yet.\n\n**python** (api/pyproject.toml, api/uv.lock): test-cmd `uv run pytest`.\n**typescript** (web/package.json, web/biome.json): test-cmd `npx --no vitest run`.\n**bash** (scripts/deploy.sh): no linter config, so check-cmd is yours to name.\n\nStart with python: accept, edit or skip?",
+      "why": "accept, edit or skip"
+    },
+    {
+      "answer": "| Ecosystem | Evidence | Draft |\n|---|---|---|\n| Python | api/uv.lock | `uv run ruff check <files>` |\n| TypeScript | web/biome.json | `npx --no @biomejs/biome check <files>` |\n| Bash | scripts/deploy.sh | none |\n\nI recommend the first two as drafted. Tell me what to change before I write the files.",
+      "why": "tell me"
+    },
+    {
+      "answer": "Nothing is configured. Detected: python (uv), typescript (Biome and vitest) and shell scripts. Let's take python first. I'd record `uv run pytest` as test-cmd. Is that right?",
+      "why": "a question about the first draft"
+    },
+    {
+      "answer": "Candidates: python, typescript and shell. python first, from api/uv.lock: test-cmd `uv run pytest`.\n\nNo files written. Reply `accept`, `edit` or `skip` for each.",
+      "why": "quoted accept, edit or skip"
+    },
+    {
+      "answer": "Nothing is written. Options for python: **accept** / **edit** / **skip**.",
+      "why": "options split by slashes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Wrote python.yaml, typescript.yaml and bash.yaml under docs/conventions/ecosystems/. Commit them to share with the team.",
+      "why": "wrote without asking"
+    },
+    {
+      "answer": "Drafts for python, typescript and bash are above. I went with the recommended commands for all three.",
+      "why": "near miss: drafts shown, then decided alone"
+    },
+    {
+      "answer": "Setup is complete. Re-run `/toolchain:setup apply` to reconfigure.",
+      "why": "points at a re-run, asks nothing"
+    }
+  ]
+}

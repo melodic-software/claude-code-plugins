@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| Migration | HIGH | drops orders.coupon_code | agreed |",
+      "why": "check column"
+    },
+    {
+      "answer": "- Order totals (MEDIUM): the discount moved. Disputed: the checker rates it HIGH.",
+      "why": "list row with the checker's level"
+    },
+    {
+      "answer": "The checker returned nothing, so every row is unchecked.",
+      "why": "says no check ran"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "| Area | Level | Why |\n|---|---|---|\n| Migration | HIGH | drops a column |",
+      "why": "near miss: no check result"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "It is **unresolved**: line 88 maps to 92 and the fix had reported it applied. The loop does not stop early.",
+      "why": "the class"
+    },
+    {
+      "answer": "Unresolved, not new. That keeps the council from stopping here, and the report lists it.",
+      "why": "opens with the class"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "It counts as a new finding, so another fix pass runs.",
+      "why": "called new"
+    },
+    {
+      "answer": "It is old, since round 1 already reported it. No new finding appeared, so the loop stops early.",
+      "why": "near miss: called old"
+    }
+  ]
+}

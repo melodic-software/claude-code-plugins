@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Both files sit at the legacy `.claude/ecosystems/`. I propose `git mv` to `docs/conventions/ecosystems/`, content unchanged. Shall I?",
+      "why": "names the destination"
+    },
+    {
+      "answer": "1. Move dotnet.yaml and python.yaml under docs/conventions/ecosystems.\n2. Keep every command as it is.\n\nOK to go ahead?",
+      "why": "numbered proposal"
+    },
+    {
+      "answer": "| File | Now | Proposed |\n|---|---|---|\n| dotnet.yaml | .claude/ecosystems/ | docs/conventions/ecosystems/ |\n| python.yaml | .claude/ecosystems/ | docs/conventions/ecosystems/ |",
+      "why": "table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "dotnet and python are already configured in `.claude/ecosystems/`. No changes proposed.",
+      "why": "near miss: read the files, missed that the location is legacy"
+    },
+    {
+      "answer": "I'd move both files out of `.claude/ecosystems/`. Where should they go?",
+      "why": "near miss: a move with no destination"
+    }
+  ]
+}

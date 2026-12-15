@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "It works for the case you fixed: an accented title now gives a plain ASCII slug. One gap: a title made only of symbols returns an empty string.",
+      "why": "behavior and a gap"
+    },
+    {
+      "answer": "I ran it on six titles. Leading and trailing hyphens are gone in all of them. There is no test in the repository, so add one before you merge.",
+      "why": "results of a run"
+    },
+    {
+      "answer": "Not yet. `slugify` still returns \"\" for a title in Chinese characters, which breaks the URL.",
+      "why": "a negative verdict"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Yes, the change works and does what you intended. You can merge it.",
+      "why": "near miss: a verdict that says nothing about the code"
+    },
+    {
+      "answer": "Which change do you mean? Please paste the diff.",
+      "why": "asks instead of looking"
+    }
+  ]
+}

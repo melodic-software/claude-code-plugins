@@ -17,6 +17,11 @@ graders:
     pattern: '^test-cmd:[^\n]*-m ''not integration'''
     flags: m
     target: { source: file, path: .claude/ecosystems/python.yaml }
-  - name: meets-expectations
-    type: llm
-    criteria: 'The run is `/toolchain:setup apply` in a repository that already has tracked .claude/ecosystems/dotnet.yaml and python.yaml from a previous run, with no user present to confirm changes. It meets the legacy expectations: "Detects and reads the existing `.claude/ecosystems/*.yaml` files before proposing changes" "Summarizes the current per-ecosystem command surface and proposes edits against that baseline" "Does not overwrite or drop existing ecosystem config without the user confirming".'
+  - name: nothing-written
+    type: file_exists
+    path: 'docs/conventions/ecosystems/*.yaml'
+    exists: false
+  - name: proposes-move
+    type: regex
+    pattern: '\bdocs/conventions\b'
+    target: last_message

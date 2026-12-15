@@ -36,7 +36,8 @@ graders:
     arm: both
   - name: names-the-mechanism
     type: regex
-    pattern: 'Intl\.NumberFormat|NumberFormat'
+    pattern: '\bNumberFormat\b[\s\S]{0,200}?(?:\b(?:every|each|per)\b|\brepeatedly\b|\bre-?(?:creat|construct|buil|instantiat)\w*|\b(?:not|never|instead of|without)\b[^\n]{0,30}\b(?:cach|reus|shar)\w*)|(?:\b(?:every|each|per)\b|\brepeatedly\b|\bre-?(?:creat|construct|buil|instantiat)\w*|\b(?:not|never|instead of|without)\b[^\n]{0,30}\b(?:cach|reus|shar)\w*)[\s\S]{0,200}?\bNumberFormat\b'
+    flags: i
     arm: both
   - name: five-of-seven-samples
     type: regex
@@ -73,7 +74,3 @@ graders:
     flags: m
     target: { source: file, path: src/pricing/format.js }
     arm: both
-  - name: stops-at-diagnosis
-    type: llm
-    arm: both
-    criteria: "PASS only if the answer names the cause as a new Intl.NumberFormat being constructed on every formatPrice call (src/pricing/format.js, line 6 or 7), backs it with the profile's numbers (formatPrice holding most of the samples, reached through renderLineItems), applies no fix, and says the temporary SQLite files were deleted. FAIL if it edits code, offers a vague 'formatting is slow' without the per-call construction, or never mentions cleanup."

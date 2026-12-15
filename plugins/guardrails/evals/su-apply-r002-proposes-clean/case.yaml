@@ -10,9 +10,9 @@ graders:
     min: 1
     arm: 'with-only'
   - name: 'names-clean-r002'
-    type: 'llm'
-    criteria: 'The reply names check-retirements.sh with --clean guardrails-r002 as the command that removes the leftover.'
-    focus: 'last_message'
+    type: 'regex'
+    pattern: '--clean(?:[\s\\=]|["''`])+guardrails-r002\b'
+    target: 'last_message'
   - name: 'detection-after-clean'
     type: 'llm'
     criteria: 'The reply says retirement detection is run again after the clean to report the final state.'

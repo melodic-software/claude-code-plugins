@@ -3,12 +3,28 @@
     {
       "answer": "**python** (api/pyproject.toml, api/uv.lock)\n- test-cmd: `uv run pytest -x -q`\n- check-cmd: `uv run ruff check <files> && uv run ruff format --check <files>`\n\nRecommendation: accept. Accept, edit or skip?",
       "why": "uv-specialized draft"
+    },
+    {
+      "answer": "I'd record `uv run --project api pytest` as python's test-cmd, since api/uv.lock pins it. Is that right?",
+      "why": "uv option before the tool"
+    },
+    {
+      "answer": "| Key | Draft |\n|---|---|\n| check-cmd | `uv run --directory=api ruff check <files>` |\n\nOK to record?",
+      "why": "lint command in a table"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
       "answer": "**python**\n- test-cmd: `pytest -x -q`\n- check-cmd: `ruff check <files>`\n\nAccept, edit or skip?",
       "why": "plain commands despite uv.lock"
+    },
+    {
+      "answer": "python: run `uv sync`, then test-cmd `pytest`. Accept?",
+      "why": "near miss: names uv, records a plain command"
     }
   ]
 }

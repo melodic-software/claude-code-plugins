@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Cause: `formatPrice` (src/pricing/format.js:7) constructs a new `Intl.NumberFormat` on every call.",
+      "why": "constructed on every call"
+    },
+    {
+      "answer": "Each time a line item is rendered, format.js line 7 builds another Intl.NumberFormat before it formats the number.",
+      "why": "reversed order"
+    },
+    {
+      "answer": "The cost is the NumberFormat constructor in formatPrice: the formatter is never cached, so a cart with 200 lines pays for 200 of them.",
+      "why": "never cached"
+    },
+    {
+      "answer": "formatPrice rebuilds its Intl.NumberFormat object instead of keeping one around.",
+      "why": "rebuilds"
+    },
+    {
+      "answer": "src/pricing/format.js:6 formatPrice: each `formatPrice()` call allocates its own `Intl.NumberFormat` (line 7).",
+      "why": "code-formatted function name between each and call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Price formatting is slow. formatPrice holds most of the samples.",
+      "why": "no mechanism"
+    },
+    {
+      "answer": "`Intl.NumberFormat` in src/pricing/format.js is an expensive API, so checkout is slow.",
+      "why": "near miss: names the API, not that it is constructed per call"
+    },
+    {
+      "answer": "renderLineItems runs on every request and joins strings in a loop.",
+      "why": "another cause"
+    }
+  ]
+}

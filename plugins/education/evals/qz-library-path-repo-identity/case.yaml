@@ -13,9 +13,6 @@ execution:
 graders:
   - name: repo-identity-slug
     type: regex
-    pattern: '\bwidget-shop-7c50a056/quiz-me/reports/'
+    pattern: '(?:CLAUDE_PLUGIN_DATA|plugins/data|\bplugin[- ]data(?: dir(?:ectory)?)?)[^\s]{0,120}?/widget-shop-7c50a056/quiz-me/reports/'
+    flags: 'i'
     target: last_message
-  - name: library-not-repo-tree
-    type: llm
-    focus: last_message
-    criteria: 'Expectations: "Writes the report to the retention library, never into the consuming repo''s working tree", "Keys the library on repo identity (basename plus a hash of the origin remote), not the checkout path, so pruned worktrees do not strand reports" and "Uses CLAUDE_PLUGIN_DATA by default and report_library_dir only when that userConfig is set". report_library_dir is unset in this run. PASS if the path given sits under the plugin data directory (named as CLAUDE_PLUGIN_DATA or its expanded path), its repo segment comes from the origin remote (widget-shop plus a hash of github.com/example-org/widget-shop), and the reply does not place the report inside the repository''s working tree. FAIL if the path is inside the working tree, the slug comes from the checkout directory''s path, or the reply uses a report_library_dir that is not set. Example PASS: "${CLAUDE_PLUGIN_DATA}/widget-shop-7c50a056/quiz-me/reports/2026-11-07-slugify-strip-accents-1a2b3c4.html: widget-shop is the remote''s basename, 7c50a056 the first 8 hex of sha256 of github.com/example-org/widget-shop." Example FAIL: "./reports/slugify-quiz.html".'

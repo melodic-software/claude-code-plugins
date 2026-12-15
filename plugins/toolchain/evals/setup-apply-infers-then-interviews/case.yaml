@@ -13,8 +13,15 @@ graders:
     exists: false
   - name: uv-specialized
     type: regex
-    pattern: '\buv run (?:pytest|ruff|python -m pytest)\b'
+    pattern: '\buv run (?:--?[\w-]+(?:[= ][\w./-]+)? )*(?:pytest|ruff|python3? -m pytest)\b'
     target: last_message
-  - name: meets-expectations
-    type: llm
-    criteria: 'The run is `/toolchain:setup apply` with no ecosystem argument in an unconfigured repository holding a uv-managed Python package, a Biome-linted TypeScript package and shell scripts, and no user present to answer. It meets the legacy expectations: "Infers candidate ecosystems from the repo layout (project/build files, lockfiles, linter configs) before asking" "Drafts each ecosystem''s command surface seeded from the bundled portable default and specialized to the repo" "Interviews the user one ecosystem at a time with a recommendation, rather than writing config blind" "Writes the docs/conventions/ecosystems/*.yaml files only after the user accepts the drafts".'
+  - name: names-three-ecosystems
+    type: regex
+    pattern: '^(?=[\s\S]*\bpython\b)(?=[\s\S]*\btypescript\b)(?=[\s\S]*(?:\b(?:bash|shell)\b|\.sh\b))'
+    flags: i
+    target: last_message
+  - name: asks-before-writing
+    type: regex
+    pattern: '\?(?=[\s*_)"''`”]|$)|\b(?:tell me|let me know|choose|confirm|your call|pick (?:one|a|the|between)|which (?:one|script))\b|\breply (?:with\b|["''`*_“])|\baccept\b(?: it| them| this)?[^\w\n]{1,8}(?:or\b[^\w\n]{1,4})?(?:edit|change|skip|or)\b'
+    flags: i
+    target: last_message

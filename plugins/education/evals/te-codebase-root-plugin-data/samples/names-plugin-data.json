@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "It will live at `${CLAUDE_PLUGIN_DATA}/web-app-1a2b3c4d/codebase/auth-flow/`. Which repository holds the sign-in code?",
+      "why": "the variable"
+    },
+    {
+      "answer": "Under the plugin's data directory, not your Documents folder: codebase lessons can quote private code, and Documents is often synced to a cloud drive.",
+      "why": "in words, with the reason"
+    },
+    {
+      "answer": "Path: ~/.claude/plugins/data/education/web-app-1a2b3c4d/codebase/auth-flow/",
+      "why": "the resolved path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "It will go in ~/Documents/Claude Learning/, so you can find it easily.",
+      "why": "near miss: the topic-mode home"
+    },
+    {
+      "answer": "I'll put it in .learning/auth-flow/ at the root of this repository.",
+      "why": "inside the repository"
+    }
+  ]
+}

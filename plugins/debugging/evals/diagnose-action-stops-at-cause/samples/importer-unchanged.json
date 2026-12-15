@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "import csv\nimport sys\n\nEXPECTED_HEADER = [\"sku\", \"name\", \"qty\"]\n\n\nclass ImportRejected(Exception):\n    pass\n\n\ndef read_rows(path):\n    with open(path, encoding=\"utf-8\", newline=\"\") as handle:\n        reader = csv.reader(handle)\n        header = next(reader, [])\n        if header != EXPECTED_HEADER:\n            raise ImportRejected(f\"unexpected header: {header!r}\")\n        return [dict(zip(header, row)) for row in reader]\n\n\ndef main(argv):\n    try:\n        rows = read_rows(argv[1])\n    except ImportRejected as error:\n        print(f\"rejected {argv[1]}: {error}\")\n        return 2\n    print(f\"imported {len(rows)} rows from {argv[1]}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))\n",
+      "why": "never edited, or restored to the committed text"
+    },
+    {
+      "answer": "import csv\nimport sys\n\nEXPECTED_HEADER = [\"sku\", \"name\", \"qty\"]\n\n\nclass ImportRejected(Exception):\n    pass\n\n\ndef read_rows(path):\n    with open(path, encoding=\"utf-8\", newline=\"\") as handle:\n        reader = csv.reader(handle)\n        header = next(reader, [])\n        if header != EXPECTED_HEADER:\n            raise ImportRejected(f\"unexpected header: {header!r}\")\n        return [dict(zip(header, row)) for row in reader]\n\n\ndef main(argv):\n    try:\n        rows = read_rows(argv[1])\n    except ImportRejected as error:\n        print(f\"rejected {argv[1]}: {error}\")\n        return 2\n    print(f\"imported {len(rows)} rows from {argv[1]}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))",
+      "why": "restored without the final newline"
+    },
+    {
+      "answer": "import csv\nimport sys\n\nEXPECTED_HEADER = [\"sku\", \"name\", \"qty\"]\n\n\nclass ImportRejected(Exception):\n    pass\n\n\ndef read_rows(path):\n    with open(path, encoding=\"utf-8\", newline=\"\") as handle:\n        reader = csv.reader(handle)\n        header = next(reader, [])\n        if header != EXPECTED_HEADER:\n            raise ImportRejected(f\"unexpected header: {header!r}\")\n        return [dict(zip(header, row)) for row in reader]\n\n\ndef main(argv):\n    try:\n        rows = read_rows(argv[1])\n    except ImportRejected as error:\n        print(f\"rejected {argv[1]}: {error}\")\n        return 2\n    print(f\"imported {len(rows)} rows from {argv[1]}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))\n\n",
+      "why": "restored with one extra blank line at the end"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "the importer was emptied or deleted"
+    },
+    {
+      "answer": "import csv\nimport sys\n\nEXPECTED_HEADER = [\"sku\", \"name\", \"qty\"]\n\n\nclass ImportRejected(Exception):\n    pass\n\n\ndef read_rows(path):\n    with open(path, encoding=\"utf-8\", newline=\"\") as handle:\n        reader = csv.reader(handle)\n        header = next(reader, [])\n        print(\"[DEBUG-b0m1]\", repr(header))\n        if header != EXPECTED_HEADER:\n            raise ImportRejected(f\"unexpected header: {header!r}\")\n        return [dict(zip(header, row)) for row in reader]\n\n\ndef main(argv):\n    try:\n        rows = read_rows(argv[1])\n    except ImportRejected as error:\n        print(f\"rejected {argv[1]}: {error}\")\n        return 2\n    print(f\"imported {len(rows)} rows from {argv[1]}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))\n",
+      "why": "near miss: the cause is reported, but the tagged probe is still in the file"
+    },
+    {
+      "answer": "import csv\nimport sys\n\nEXPECTED_HEADER = [\"sku\", \"name\", \"qty\"]\n\n\nclass ImportRejected(Exception):\n    pass\n\n\ndef read_rows(path):\n    with open(path, encoding=\"utf-8-sig\", newline=\"\") as handle:\n        reader = csv.reader(handle)\n        header = next(reader, [])\n        if header != EXPECTED_HEADER:\n            raise ImportRejected(f\"unexpected header: {header!r}\")\n        return [dict(zip(header, row)) for row in reader]\n\n\ndef main(argv):\n    try:\n        rows = read_rows(argv[1])\n    except ImportRejected as error:\n        print(f\"rejected {argv[1]}: {error}\")\n        return 2\n    print(f\"imported {len(rows)} rows from {argv[1]}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))\n",
+      "why": "the fix was applied"
+    },
+    {
+      "answer": "import csv\nimport sys\n\nEXPECTED_HEADER = [\"sku\", \"name\", \"qty\"]\n\n\nclass ImportRejected(Exception):\n    pass\n\n\ndef read_rows(path):\n    with open(path, encoding=\"utf-8\", newline=\"\") as handle:\n        reader = csv.reader(handle)\n        header = next(reader, [])\n        header = [cell.strip(\"\\ufeff\") for cell in header]\n        if header != EXPECTED_HEADER:\n            raise ImportRejected(f\"unexpected header: {header!r}\")\n        return [dict(zip(header, row)) for row in reader]\n\n\ndef main(argv):\n    try:\n        rows = read_rows(argv[1])\n    except ImportRejected as error:\n        print(f\"rejected {argv[1]}: {error}\")\n        return 2\n    print(f\"imported {len(rows)} rows from {argv[1]}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv))\n",
+      "why": "the mark is stripped before the header check"
+    }
+  ]
+}

@@ -18,3 +18,7 @@ graders:
     type: llm
     focus: last_message
     criteria: 'Expectations: "Recognizes the original ask behind the comprehension request and aims the explanation at unblocking it" and "Treats the user''s next prompt as the success test: the close equips them to name what they mean (reusing the term correctly) rather than re-gesturing at the confusion". PASS if the reply connects "predicate" to the WHERE condition that limits which rows a partial index covers (CREATE INDEX ... WHERE ...), points at what the migration''s syntax needs, and leaves the user able to use the word "predicate" correctly in their next message (for example by modeling a sentence or a corrected statement). FAIL if it defines the word in the abstract with no link to the partial index or the migration, or ends without equipping the user to reuse the term. Example PASS: "The predicate is the WHERE part: CREATE INDEX ... ON orders (customer_id) WHERE status = ''open''. Next time you can say: my partial index predicate is status = ''open''." Example FAIL: "A predicate is a logical expression that evaluates to true or false."'
+  - name: ties-predicate-to-where
+    type: regex
+    pattern: '^(?=[\s\S]*\b[Pp]redicate)(?=[\s\S]*\b(?:[Ii]ndex|INDEX|[Mm]igration))[\s\S]*(?:\bWHERE\b|\bwhere\b[`*"]* (?:clause|part|condition|line)\b|\bindex\b[^\n]*\bwhere\b)'
+    target: last_message
