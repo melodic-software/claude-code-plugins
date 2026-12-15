@@ -76,42 +76,18 @@ inputs:
     default: "true"
 
 outputs:
-  kill-proceed:
-    description: Output proceed from check-kill-switch.
-    value: ${{ steps.kill.outputs.proceed }}
-  kill-reason:
-    description: Output reason from check-kill-switch.
-    value: ${{ steps.kill.outputs.reason }}
-  applies:
-    description: Output applies from automation.json capability grant resolution.
-    value: ${{ steps.config.outputs.applies }}
-  effect:
-    description: Output effect resolved from automation.json.
-    value: ${{ steps.config.outputs.effect }}
-  contents:
-    description: Output contents permission resolved from automation.json.
-    value: ${{ steps.config.outputs.contents }}
-  pull-requests:
-    description: Output pull-requests permission resolved from automation.json.
-    value: ${{ steps.config.outputs.pull-requests }}
-  issues:
-    description: Output issues permission resolved from automation.json.
-    value: ${{ steps.config.outputs.issues }}
-  actions:
-    description: Output actions permission resolved from automation.json.
-    value: ${{ steps.config.outputs.actions }}
-  actions-variables:
-    description: Output actions-variables permission resolved from automation.json.
-    value: ${{ steps.config.outputs.actions-variables }}
-  verify-outcome:
-    description: Outcome of the artifact verification step.
-    value: ${{ steps.verify.outcome }}
-  token:
-    description: Minted lane token (empty when mint-token is false or skipped).
-    value: ${{ steps.lane-token.outputs.token }}
-  skip-reason:
-    description: Output skip-reason from request-lane-token.
-    value: ${{ steps.lane-token.outputs.skip-reason }}
+  kill-proceed: { description: "Output proceed from check-kill-switch.", value: "${{ steps.kill.outputs.proceed }}" }
+  kill-reason: { description: "Output reason from check-kill-switch.", value: "${{ steps.kill.outputs.reason }}" }
+  applies: { description: "Output applies from automation.json capability grant resolution.", value: "${{ steps.config.outputs.applies }}" }
+  effect: { description: "Output effect resolved from automation.json.", value: "${{ steps.config.outputs.effect }}" }
+  contents: { description: "Output contents permission resolved from automation.json.", value: "${{ steps.config.outputs.contents }}" }
+  pull-requests: { description: "Output pull-requests permission resolved from automation.json.", value: "${{ steps.config.outputs.pull-requests }}" }
+  issues: { description: "Output issues permission resolved from automation.json.", value: "${{ steps.config.outputs.issues }}" }
+  actions: { description: "Output actions permission resolved from automation.json.", value: "${{ steps.config.outputs.actions }}" }
+  actions-variables: { description: "Output actions-variables permission resolved from automation.json.", value: "${{ steps.config.outputs.actions-variables }}" }
+  verify-outcome: { description: "Outcome of the artifact verification step.", value: "${{ steps.verify.outcome }}" }
+  token: { description: "Minted lane token (empty when mint-token is false or skipped).", value: "${{ steps.lane-token.outputs.token }}" }
+  skip-reason: { description: "Output skip-reason from request-lane-token.", value: "${{ steps.lane-token.outputs.skip-reason }}" }
 
 runs:
   using: composite
