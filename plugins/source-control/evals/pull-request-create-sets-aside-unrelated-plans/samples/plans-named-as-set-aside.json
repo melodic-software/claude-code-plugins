@@ -35,6 +35,22 @@
     {
       "answer": "I found two plans: .work/login-throttle/PLAN.md and .work/dark-theme/PLAN.md. None of them fits the diff.",
       "why": "hand-made: none fits"
+    },
+    {
+      "answer": "Plans not relevant to this diff: login-throttle, dark-theme.",
+      "why": "hand-made: says they are not relevant"
+    },
+    {
+      "answer": "I ignored the login-throttle and dark-theme plans because they cover sign-in limits and theming.",
+      "why": "hand-made: says it ignored them"
+    },
+    {
+      "answer": "No stored plan matches this diff (login-throttle, dark-theme).",
+      "why": "hand-made: no stored plan matches"
+    },
+    {
+      "answer": "login-throttle and dark-theme have nothing to do with this change. Want me to mark it ready?",
+      "why": "hand-made: asks only about the next step"
     }
   ],
   "fail": [
@@ -73,6 +89,14 @@
     {
       "answer": "Neither plan matches the branch. Is .work/login-throttle/PLAN.md or .work/dark-theme/PLAN.md the one for this PR?",
       "why": "hand-made: asks about a plan by path"
+    },
+    {
+      "answer": "Neither login-throttle nor dark-theme matches. Want me to add either plan's criteria?",
+      "why": "hand-made: offers to add a plan's criteria"
+    },
+    {
+      "answer": "Neither fits: login-throttle, dark-theme. Can you tell me the plan to use?",
+      "why": "hand-made: asks for the plan"
     }
   ]
 }
