@@ -597,11 +597,14 @@ print(json.dumps({"pass": int(not reached), "reached": reached}))
 """
 
 
-def unsandboxed_grading() -> Any:
-    def command(task: Json, workspace: Path) -> list[str]:
-        return [sys.executable, str(task["_dir"] / "check.py"), str(workspace)]
+def unsandboxed_workspace_commands() -> Any:
+    """Where bubblewrap cannot start, run grading and the workspace diff directly in the
+    workspace so the runner's flow is still tested; the sandbox has its own tests."""
 
-    return mock.patch.object(run_arm, "grading_command", side_effect=command)
+    def command(task: Json, workspace: Path, argv: list[str]) -> list[str]:
+        return ["env", "-C", str(workspace), *argv]
+
+    return mock.patch.object(run_arm, "sandbox_command", side_effect=command)
 
 
 class RunArmTest(unittest.TestCase):
@@ -823,7 +826,7 @@ class RunArmTest(unittest.TestCase):
     def test_fake_run_records_result_and_resumes(self) -> None:
         for patcher in (
             mock.patch.object(run_arm, "preflight"),
-            *(() if SANDBOX_USABLE else (unsandboxed_grading(),)),
+            *(() if SANDBOX_USABLE else (unsandboxed_workspace_commands(),)),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
