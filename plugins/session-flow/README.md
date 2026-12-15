@@ -642,11 +642,10 @@ On (`true`), the handoff makes one local `chore(wip): <one-line state>` commit o
 the work changed, records its SHA in the save-point and lists untracked paths there. It never
 pushes, never skips commit hooks (a rejecting hook leaves the work uncommitted and the save-point
 says so), and refuses on the default branch, a detached HEAD, during a merge, rebase, cherry-pick
-or revert, and over a partially staged path. A handoff another skill, a hook or a phase boundary
+or revert, with a file outside the work staged, and over a partially staged path. A handoff another skill, a hook or a phase boundary
 starts never commits. Default `false`. It resolves like `worker_continuation`, from the same
 `docs/conventions/session-flow.yaml`, where only an unquoted `true` or `false` is valid, and
 `/session-flow:setup apply wip_commit=true` writes it.
-The commit is refused too when a file outside the work is staged.
 
 **`retro_lenses`.** Read by `/session-flow:retro` session mode before its Phase 2 analysis. `1`
 (default) runs one pass, in a fresh-context subagent that also proposes the scores unless the

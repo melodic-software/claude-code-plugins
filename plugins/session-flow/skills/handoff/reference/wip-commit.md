@@ -17,6 +17,23 @@ from git, one command per call:
 - A path outside this work holds staged changes. A commit takes the whole index, so it would
   carry that path along.
 
+**Before you stage.** Run every git command here from the root of the checkout you commit in, and pass
+`<list>`, the file of paths below, as a quoted absolute path, since the save-point folder can be in
+another checkout. The paths inside the list are relative to that root.
+
+The list is temporary. Write it in the save-point folder (`.work/handoffs/` by default), on the
+prompt-only path too, because a temp directory can refuse the write. Name it `<TS>-wip-paths.txt`.
+Before the write, run steps 1 to 3 of the full-path write procedure
+([structure.md](../../../reference/structure.md)) in the checkout that holds that folder, so the file
+never shows as untracked. When step 2 refuses the memory root, refuse the commit and go on with the
+handoff. Delete the list before you write the save-point or the resume prompt, whatever the outcome.
+If the delete fails, name the file there.
+
+When the list is empty, this step stages nothing: skip the `git add` and every unstage, and when
+nothing was staged before either, make no commit and record "nothing to commit". After staging and
+before the commit, check that `git diff --cached --no-renames --ignore-submodules=none --name-only -z`
+names every listed path and only this work's files. Otherwise unstage what this step staged and refuse.
+
 **Otherwise commit.** The paths are the tracked files this work changed, the ones the save-point's
 "File roles in this work" section names. Paths are data: never type one into a command line.
 Write the list NUL-separated to a file with the Write tool, check each entry against
@@ -29,24 +46,6 @@ commit, do not retry it with hooks skipped and do not reword it to get past the 
 paths this step staged (`git --literal-pathspecs restore --staged --pathspec-from-file=<list> --pathspec-file-nul`, the
 list holding only the paths that had no staged change before), leave the work in the working tree,
 and state the hook's message in the save-point. Never push.
-
-Run every git command here from the root of the checkout you commit in, and pass `<list>` as an
-absolute path, since the save-point folder can be in another checkout. The paths inside the list are
-relative to that root.
-
-The list file is temporary. Write it in the save-point folder (`.work/handoffs/` by default), on the
-prompt-only path too, because a temp directory can refuse the write. Name it
-`<TS>-wip-paths.txt`. Before the write, run steps 1 to 3 of the full-path write procedure
-([structure.md](../../../reference/structure.md)) in the checkout that holds that folder, so the file
-never shows as untracked. When step 2 refuses the memory root, refuse the commit and go on with the
-handoff. Delete the list before you
-write the save-point or the resume prompt, whatever the outcome. If the delete fails, name the file
-there.
-
-When the list is empty, this step stages nothing: skip the `git add` and every unstage, and when
-nothing was staged before either, make no commit and record "nothing to commit". Before the commit,
-check that `git diff --cached --no-renames --ignore-submodules=none --name-only -z` names every listed path and only this
-work's files. Otherwise unstage what this step staged and refuse.
 
 **Record it.** Put the commit SHA and subject under "Side effects already applied", or the refusal
 and its reason there instead, and list every untracked path under "File roles in this work",
