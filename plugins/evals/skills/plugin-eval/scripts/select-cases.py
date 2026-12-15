@@ -346,22 +346,23 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
     prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
     refs = case_skills.references(prompt, prompt_file, tag_sources, graders)
 
-    def resolved(kind: str, prefix_only: bool = False) -> Set[Tuple[str, str]]:
-        found: Set[Tuple[str, str]] = set()
-        for ref in cast(List[Any], refs):
-            if ref.kind == kind and (ref.prefix or not prefix_only):
-                owners: Tuple[str, ...] = (
-                    (cast(str, plugin), *siblings)
-                    if ref.plugin is None
-                    else (ref.plugin,)
-                )
-                found.update((owner, ref.name) for owner in owners)
-        return found
-
-    skills = resolved("skill")
-    skill_prefixes = resolved("skill", prefix_only=True)
-    agents = resolved("agent")
-    agent_prefixes = resolved("agent", prefix_only=True)
+    skills = case_skills.skills_under_test(
+        prompt, prompt_file, tag_sources, graders, plugin
+    )
+    for ref in refs:
+        if ref.kind == "skill" and ref.plugin is None:
+            skills.update(case_skills.resolve(ref, sibling) for sibling in siblings)
+    skill_prefixes = {
+        case_skills.resolve(ref, plugin)
+        for ref in refs
+        if ref.kind == "skill" and ref.prefix
+    }
+    agents = {case_skills.resolve(ref, plugin) for ref in refs if ref.kind == "agent"}
+    agent_prefixes = {
+        case_skills.resolve(ref, plugin)
+        for ref in refs
+        if ref.kind == "agent" and ref.prefix
+    }
 
     has_skill_grader = False
     unread_graders = []

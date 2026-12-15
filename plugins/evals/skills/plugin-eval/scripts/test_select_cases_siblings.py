@@ -100,6 +100,9 @@ class SiblingSelection(unittest.TestCase):
             "loads-host-no-fire": case(
                 SIBLING, "no-fire", "What time is it?", NO_SKILL
             ),
+            "loads-host-guest-tag": case(
+                SIBLING, "guest:lyric", "Draft a verse about hail.", REGEX
+            ),
             "alone-tag": case("", "lyric", "Draft a verse about snow.", REGEX),
             "alone-no-fire": case("", "no-fire", "What day is it?", NO_SKILL),
         }
@@ -127,6 +130,7 @@ class SiblingSelection(unittest.TestCase):
         return result.get("plugins/guest", {}).get("cases", [])
 
     def test_body_cut_runs_a_sibling_case_whose_bare_tag_names_the_skill(self) -> None:
+        # loads-host-guest-tag names guest:lyric, which stays guest's skill.
         self.assertEqual(
             ["loads-host-tag"], self.guest_cases("Keep the chorus to four lines.\n", "")
         )
