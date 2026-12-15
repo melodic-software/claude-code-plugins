@@ -5078,6 +5078,24 @@ class RunValidityTest(unittest.TestCase):
         self.assertNotIn("unfired:", proc.stdout)
         self.assertVerdict(proc, "VALID", 0)
 
+    def test_a_dispatch_matching_one_form_of_the_other_skills_call_is_not_unfired(self):
+        for form, match in (
+            ("full name", '"skill":"suite:other"'),
+            ("short name", '"skill":"other"'),
+            ("slash form", '"skill":"/suite:other"'),
+            ("no args", '"skill":"suite:other"}'),
+            ("empty args", '"skill":"suite:other","args":""}'),
+            ("slash args", '"skill":"suite:other","args":"check this"}'),
+            ("spaced JSON", '"skill": "suite:other"'),
+        ):
+            with self.subTest(form):
+                self.setUp()
+                proc = self.run_script(
+                    self.write(self.slash_dispatch(None, match)), "--runs", "1"
+                )
+                self.assertNotIn("unfired:", proc.stdout)
+                self.assertVerdict(proc, "VALID", 0)
+
     def test_a_slash_fired_run_with_no_grader_results_is_unchecked(self):
         result = self.slash_dispatch(None)
         result["cases"][2]["arms"]["with"][0]["graders"] = []
@@ -5220,23 +5238,34 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
-    def measured(self, skills: list[str] | None) -> str:
+    def measured(
+        self, skills: list[str] | None, passed: bool | None = False
+    ) -> subprocess.CompletedProcess[str]:
         result = self.slash_dispatch(skills)
+        result["cases"][2]["arms"]["with"][0]["graders"][0]["passed"] = passed
         return self.run_script(
             self.write(result), "--runs", "1", "--measured-fire", "noise-before-gain"
-        ).stdout
+        )
 
     def test_a_measured_fire_run_counts_an_exempt_dispatch_as_fired(self):
-        out = self.measured(None)
-        self.assertIn("measured cases fired in 1 of 1 with-arm run", out)
-        self.assertNotIn("unfired:", out)
+        proc = self.measured(None)
+        self.assertIn("measured cases fired in 1 of 1 with-arm run", proc.stdout)
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
 
     def test_a_measured_fire_run_without_the_slash_skill_counts_the_miss(self):
-        out = self.measured(["suite:other"])
+        self.expect_measured_miss(self.measured(["suite:other"]))
+
+    def test_a_measured_fire_run_with_a_null_dispatch_result_counts_the_miss(self):
+        self.expect_measured_miss(self.measured(None, passed=None))
+
+    def expect_measured_miss(self, proc: subprocess.CompletedProcess[str]) -> None:
         self.assertIn(
-            "  measured: case noise-before-gain fired in 0 of 1 with-arm run\n", out
+            "  measured: case noise-before-gain fired in 0 of 1 with-arm run\n",
+            proc.stdout,
         )
-        self.assertNotIn("unfired:", out)
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
 
     def test_an_args_less_slash_prompt_exempts_a_same_plugin_dispatch(self):
         result = self.slash_dispatch(None, prompt="/suite:methodology")
