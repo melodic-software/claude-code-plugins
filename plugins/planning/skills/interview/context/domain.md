@@ -15,9 +15,9 @@ and a rename lands as its own reviewed change. The glossary read leaves one line
 `## Glossary lookup` (the glossary and the terms it held or lacked, `none found` with the paths
 searched, or `off (domain_docs)`), which the Step 4 cross-check requires.
 
-**Whether the interview writes them (`domain_docs`).** Resolve it once, before the first write, per
-[`config.md`](../../../reference/config.md) "Convention-home keys" (no `userConfig` layer; default
-`auto`), and report the value and its layer in one line. `auto` writes the glossary entry and hands
+**Whether the interview writes them (`domain_docs`).** Take it from SKILL.md's `## Pre-computed context` line, which
+`setting.mjs` resolves per [`config.md`](../../../reference/config.md) "Convention-home keys" (no
+`userConfig` layer; default `auto`), and report the value and its layer in one line. `auto` writes the glossary entry and hands
 decisions to the ADR skill; `ask` asks once per term or ADR-worthy decision, as a registered
 question, before invoking the writer; `off` writes neither and records the term or decision in the
 resolving row's resolution. A session request ("don't touch the glossary") overrides it.
