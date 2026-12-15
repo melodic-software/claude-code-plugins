@@ -155,16 +155,24 @@ if [[ "$HAS_DUCKDB" == true ]]; then
     [[ "$3" == - ]] || a+="$(attr category stringValue "\"$3\"")"
     log_record api_refusal "$a"
   }
-  printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[%s,%s,%s,%s,%s,%s,%s]}]}]}\n' \
+  printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[%s,%s,%s,%s,%s,%s,%s,%s,%s]}]}]}\n' \
     "$(refusal false true cyber)" "$(refusal false true cyber)" "$(refusal false false -)" \
-    "$(refusal false false -)" "$(refusal false true -)" "$(refusal true - -)" \
+    "$(refusal false false -)" "$(refusal false true -)" "$(refusal false true quantum_misuse)" \
+    "$(refusal true - -)" "$(refusal true - -)" \
     "$(log_record safety_event "$(attr category stringValue '"managed_policy"')")" >"$RSTORE/cc-logs.json"
-  refusal_sql="$(awk '/^-- refusals by category from OTEL/ { on = 1 } on && !/^--/ { print } on && /;$/ { exit }' \
-    "$SCRIPT_DIR/../context/otel-queries.md" | sed "s/<SINCE_ISO>/1970-01-01/")"
+  otel_query() {
+    awk -v h="^-- $1" '$0 ~ h { on = 1 } on && !/^--/ { print } on && /;$/ { exit }' \
+      "$SCRIPT_DIR/../context/otel-queries.md" | sed "s/<SINCE_ISO>/1970-01-01/"
+  }
+  run_otel() {
+    CC_OTEL_STORE="$(sql_path "$RSTORE")" duckdb -csv -noheader -init "$INIT" -c "$1" 2>/dev/null | tr -d '\r' | paste -sd'|'
+  }
   nf='not forwarded by Claude Code; counted under null'
-  assert_eq "OTEL refusals by category: unsent categories read null, withheld apart, hops and safety_event excluded" \
-    "cyber,2,|cryptanalysis,0,$nf|bio,0,|frontier_llm,0,|reasoning_extraction,0,|general_harms,0,$nf|null,2,|uncategorized,0,|withheld,1," \
-    "$(CC_OTEL_STORE="$(sql_path "$RSTORE")" duckdb -csv -noheader -init "$INIT" -c "$refusal_sql" 2>/dev/null | tr -d '\r' | paste -sd'|')"
+  assert_eq "OTEL refusals by category: unsent categories read null, a sent one outside the union reads uncategorized, withheld apart, hops and safety_event excluded" \
+    "cyber,2,|cryptanalysis,0,$nf|bio,0,|frontier_llm,0,|reasoning_extraction,0,|general_harms,0,$nf|null,2,|uncategorized,1,|withheld,1," \
+    "$(run_otel "$(otel_query 'refusals by category from OTEL')")"
+  assert_eq "OTEL fallback hops count only server_fallback_hop refusals" "2" \
+    "$(run_otel "$(otel_query 'fallback hops in window')")"
 else
   skip_case "duckdb not found — skipping the OTEL refusals-by-category query"
 fi
