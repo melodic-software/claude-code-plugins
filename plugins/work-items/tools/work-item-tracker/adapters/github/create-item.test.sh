@@ -17,9 +17,7 @@ assert_usage_error "$S" --title x --native-status 3
 
 if command -v jq >/dev/null 2>&1; then
   STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
-  # The org issue-fields response captured in fixtures/; GH_STUB_OPTIONS names the
-  # Work status options a case needs, and the stub applies the adapter's own --jq to it.
-  cp "$(dirname "$S")/fixtures/gh-org-issue-fields.json" "$STUB/issue-fields.json"
+  cp"$(dirname "$S")/fixtures/gh-org-issue-fields.json" "$STUB/issue-fields.json"
   PROJECT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
   git -C "$PROJECT" init -q
   cat >"$STUB/gh" <<'EOF'
