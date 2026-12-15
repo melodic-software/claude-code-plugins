@@ -311,7 +311,6 @@ class StreamMetricsTest(unittest.TestCase):
         self.assertEqual(m["subagents"]["foreground"], 3)
 
     def test_background_wait_ends_at_next_lead_turn(self) -> None:
-        # Shape of the real stream in fixtures/stream-cli-2.1.347-fg-bg.jsonl.
         events = [
             INIT,
             lead_agent_call(1.0, "b", background=True),

@@ -24,7 +24,6 @@ SCAFFOLD_TAG = "lt-scaffold"
 TEST_TIMEOUT_S = 300
 
 
-# Settings an agent could plant in the workspace's .git/config that make git run a program.
 GIT_SAFETY = (
     "-c",
     "core.fsmonitor=false",
