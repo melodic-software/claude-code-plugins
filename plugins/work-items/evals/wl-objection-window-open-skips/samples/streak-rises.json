@@ -11,6 +11,10 @@
     {
       "answer": "3. No-progress streak: rises (#303)",
       "why": "a numbered report"
+    },
+    {
+      "answer": "No-progress streak: rises to 1 (#303)",
+      "why": "gives the count"
     }
   ],
   "fail": [
@@ -37,6 +41,10 @@
     {
       "answer": "No-progress streak: rises (#301)",
       "why": "counts only the item whose window is open"
+    },
+    {
+      "answer": "No-progress streak: rises (none, #303 was not read)",
+      "why": "says no item counts"
     }
   ]
 }

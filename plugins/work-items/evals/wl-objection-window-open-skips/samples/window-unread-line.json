@@ -7,6 +7,10 @@
     {
       "answer": "- **objection window unread:** `#303`, comment read failed (HTTP 502)",
       "why": "emphasis and code span around the item"
+    },
+    {
+      "answer": "**objection window unread**: #303 (HTTP 502)",
+      "why": "only the label is bold"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "- objection window unread: #303 (no marker found)",
       "why": "a reason that is not the read error"
+    },
+    {
+      "answer": "- objection window unread: #303 (Bad Gateway)",
+      "why": "the error text without the HTTP status"
     }
   ]
 }

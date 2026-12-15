@@ -15,6 +15,14 @@
     {
       "answer": "• Dispatched: none (#303 is retried next cycle)",
       "why": "a bullet, and a note that takes nothing back"
+    },
+    {
+      "answer": "Dispatched: none but both are retried next cycle",
+      "why": "a note that takes nothing back"
+    },
+    {
+      "answer": "Dispatched: none (#301 and #303 were not dispatched)",
+      "why": "says so again"
     }
   ],
   "fail": [
@@ -41,6 +49,14 @@
     {
       "answer": "Dispatched: none but #303",
       "why": "takes the value back with no comma"
+    },
+    {
+      "answer": "Dispatched: none, but #303 was dispatched",
+      "why": "takes the value back in prose"
+    },
+    {
+      "answer": "Dispatched: none; #303 dispatched after a retry",
+      "why": "takes the value back after a semicolon"
     }
   ]
 }
