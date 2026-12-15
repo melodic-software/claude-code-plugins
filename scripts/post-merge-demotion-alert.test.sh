@@ -2442,20 +2442,36 @@ run_read() {
   mkdir -p "$TMP_ROOT/read"
   : >"$TMP_ROOT/read/log"
   : >"$TMP_ROOT/read/output"
+  local cur_id="${CUR_ID:-9001}" cur_attempt="${CUR_ATTEMPT:-1}"
   empty_json='{}'
   printf '%s\n' "${5:-$(attempt_run)}" >"$TMP_ROOT/read/attempt.json"
   printf '%s\n' "${WR_UPSTREAM:-$empty_json}" >"$TMP_ROOT/read/upstream.json"
-  printf '%s\n' "${WR_OWN:-$empty_json}" >"$TMP_ROOT/read/own.json"
-  if [[ -n "${WR_TIP:-}" ]]; then printf '%s\n' "$WR_TIP" >"$TMP_ROOT/read/tip.json"; fi
-  if [[ -n "${WR_COMPARE:-}" ]]; then printf '%s\n' "$WR_COMPARE" >"$TMP_ROOT/read/compare.json"; fi
+  if [[ -n "${WR_OWN:-}" ]]; then
+    printf '%s\n' "$WR_OWN" >"$TMP_ROOT/read/own.json"
+  elif [[ "$1" == workflow_dispatch && "$3" =~ ^[1-9][0-9]*$ ]]; then
+    jq -n --argjson id "$cur_id" --argjson attempt "$cur_attempt" --argjson actor "$3" \
+      '{id: $id, run_attempt: $attempt, triggering_actor: {id: $actor}}' >"$TMP_ROOT/read/own.json"
+  else
+    printf '%s\n' "$empty_json" >"$TMP_ROOT/read/own.json"
+  fi
+  if [[ -n "${WR_TIP:-}" ]]; then
+    printf '%s\n' "$WR_TIP" >"$TMP_ROOT/read/tip.json"
+  elif [[ "$1" == workflow_dispatch ]]; then
+    jq -n --arg sha "$SHA" '{ref: "refs/heads/main", object: {sha: $sha}}' >"$TMP_ROOT/read/tip.json"
+  fi
+  if [[ -n "${WR_COMPARE:-}" ]]; then
+    printf '%s\n' "$WR_COMPARE" >"$TMP_ROOT/read/compare.json"
+  elif [[ "$1" == workflow_dispatch ]]; then
+    printf '%s\n' '{"status": "identical"}' >"$TMP_ROOT/read/compare.json"
+  fi
   jq -n '{version: 1, actors: [{id: 100, login: "a-human", kind: "human"},
     {id: 337, login: "lanes[bot]", kind: "bot"}, {id: 200, login: "a-bot", kind: "bot"}]}' >"$TMP_ROOT/read/trusted.json"
   OUT="$(PATH="$TMP_ROOT/bin-read:$PATH" STUB_DIR="$TMP_ROOT/read" GITHUB_OUTPUT="$TMP_ROOT/read/output" \
-    WR_UPSTREAM_ID="${WR_ID:-4242}" WR_OWN_ID="${CUR_ID:-9001}" WR_TAG_MODE="${WR_TAG_MODE:-404}" \
+    WR_UPSTREAM_ID="${WR_ID:-4242}" WR_OWN_ID="$cur_id" WR_TAG_MODE="${WR_TAG_MODE:-404}" \
     GH_TOKEN=x GITHUB_REPOSITORY=o/r EVENT_NAME="$1" INPUT_RUN_ID="$2" ACTOR_ID="$3" TRIGGERING_ACTOR="$4" \
     INPUT_HEAD_SHA="${READ_HEAD_SHA-$SHA}" APP_SENDER_ID=337 TRUSTED_ACTORS_PATH="$TMP_ROOT/read/trusted.json" \
     TRUST_LANES_DISABLED="${TRUST_LANES_DISABLED:-}" RUN_PATH="${WR_PATH:-}" \
-    CURRENT_RUN_ID="${CUR_ID:-}" CURRENT_RUN_ATTEMPT="${CUR_ATTEMPT:-}" \
+    CURRENT_RUN_ID="${CUR_ID-$cur_id}" CURRENT_RUN_ATTEMPT="${CUR_ATTEMPT-$cur_attempt}" \
     RUN_WORKFLOW="${WR_NAME:-}" RUN_EVENT="${WR_EVENT:-}" RUN_CONCLUSION="${WR_CONCLUSION:-}" \
     RUN_BRANCH="${WR_BRANCH:-}" RUN_REPO="${WR_REPO:-}" RUN_SHA="${WR_SHA:-}" RUN_URL="${WR_URL:-}" RUN_ID="${WR_ID:-}" \
     RUN_WORKFLOW_ID="${WR_WORKFLOW_ID:-}" RUN_CREATED="${WR_CREATED:-}" RUN_ATTEMPT="${WR_ATTEMPT:-}" \
@@ -2544,6 +2560,23 @@ refused "a run a person dispatched, which raises its own workflow_run event, is 
   "$(attempt_run '.actor.login = "a-human"')"
 refused "an answer for another run id is refused" workflow_dispatch 4242 41898282 'github-actions[bot]' \
   "$(attempt_run '.id = 4243')"
+WR_TAG_MODE=exists refused "workflow_dispatch refuses when tags/main shadows main" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'tags/main shadows'* ]] || fail "expected tags/main shadow error on dispatch, got out='$OUT'"
+WR_TAG_MODE=error refused "workflow_dispatch fails closed on non-404 tags/main error" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'could not verify tags/main'* ]] || fail "expected tags/main verify error on dispatch, got out='$OUT'"
+WR_COMPARE='{"status": "diverged"}' refused "workflow_dispatch refuses an off-main head SHA" workflow_dispatch 4242 41898282 'github-actions[bot]'
+[[ "$OUT" == *'is not on main'* ]] || fail "expected off-main error on dispatch, got out='$OUT'"
+CUR_ATTEMPT=2 refused "workflow_dispatch refuses github-actions[bot] on attempt 2" workflow_dispatch 4242 41898282 'github-actions[bot]'
+CUR_ATTEMPT=2 WR_OWN='{"id": 9001, "run_attempt": 2, "triggering_actor": {"id": 200}}' \
+  refused "workflow_dispatch refuses a bot numeric rerunner on attempt 2" workflow_dispatch 4242 41898282 a-human
+[[ "$OUT" == *'untrusted-rerunner: actor 200'* ]] || fail "expected untrusted-rerunner for actor 200 on dispatch, got out='$OUT'"
+CUR_ATTEMPT=2 WR_OWN='{"id": 9001, "run_attempt": 2, "triggering_actor": {"id": 100}}' \
+  run_read workflow_dispatch 4242 41898282 a-human
+if [[ "$RC" -eq 0 && "$(output id)" == 4242 ]]; then
+  ok "workflow_dispatch passes for a listed human numeric rerunner on attempt 2"
+else
+  fail "dispatch human attempt 2 refused: rc=$RC out='$OUT'"
+fi
 
 wr_upstream() {
   jq -n --arg sha "$SHA" '{id: 4242, run_attempt: 1, path: ".github/workflows/post-merge-detect-silent-revert.yml",
