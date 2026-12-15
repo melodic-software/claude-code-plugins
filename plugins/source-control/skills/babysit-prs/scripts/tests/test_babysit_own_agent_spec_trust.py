@@ -670,10 +670,10 @@ def record_comment(
     return {"createdAt": at, "lastEditedAt": edited, "body": text, "author": author}
 
 
-def brief(binding: str | None = None, **kwargs: Any) -> bool:
+def brief(**kwargs: Any) -> bool:
     kwargs.setdefault("labels", [])
     kwargs.setdefault("briefed", [record_comment()])
-    with mock.patch.object(FakeGitHub, "binding", binding):
+    with mock.patch.object(FakeGitHub, "binding", kwargs.pop("binding", None)):
         return judge(**kwargs)[0]
 
 
