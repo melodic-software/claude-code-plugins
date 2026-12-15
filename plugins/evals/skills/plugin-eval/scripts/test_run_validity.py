@@ -4955,6 +4955,34 @@ class RunValidityTest(unittest.TestCase):
         self.assertNotIn("unfired:", proc.stdout)
         self.assertVerdict(proc, "VALID", 0)
 
+    def test_a_dispatch_bound_to_other_args_after_the_slash_skill_fired_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            'other","args":"something else"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_with_no_input_match_after_the_slash_skill_fired_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(["suite:methodology", "suite:other"])
+        del result["cases"][2]["graders"][0]["config"]["input_match"]
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_with_an_invalid_input_match_after_the_slash_skill_fired_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(["suite:methodology", "suite:other"], "(")
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
     def test_a_missed_call_naming_the_slash_skill_with_spaced_json_is_unfired(self):
         result = self.slash_dispatch(
             ["suite:methodology", "suite:other"],
@@ -4987,13 +5015,16 @@ class RunValidityTest(unittest.TestCase):
         result = self.slash_dispatch(None)
         result["cases"][2]["arms"]["with"][0]["graders"] = []
         proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("check skill fired: UNCHECKED", proc.stdout)
         self.assertIn(
             "case noise-before-gain, with-arm run 1: no skill-fired grader result",
             proc.stdout,
         )
 
-    def two_dispatches(self, rows: list[dict[str, Any]]) -> str:
+    def two_dispatches(
+        self, rows: list[dict[str, Any]]
+    ) -> subprocess.CompletedProcess[str]:
         """slash_dispatch with a second dispatch grader, to suite:third, and the
         given grader rows."""
         result = self.slash_dispatch(None)
@@ -5011,24 +5042,27 @@ class RunValidityTest(unittest.TestCase):
             }
         )
         case["arms"]["with"][0]["graders"] = rows
-        return self.run_script(self.write(result), "--runs", "1").stdout
+        return self.run_script(self.write(result), "--runs", "1")
 
     def test_a_slash_fired_run_missing_one_dispatch_result_is_unchecked(self):
-        out = self.two_dispatches([{"name": "dispatched", "passed": False}])
-        self.assertIn("check skill fired: UNCHECKED", out)
+        proc = self.two_dispatches([{"name": "dispatched", "passed": False}])
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check skill fired: UNCHECKED", proc.stdout)
         self.assertIn(
-            "case noise-before-gain, with-arm run 1: no skill-fired grader result", out
+            "case noise-before-gain, with-arm run 1: no skill-fired grader result",
+            proc.stdout,
         )
 
     def test_a_slash_fired_run_with_both_dispatch_results_is_fired(self):
-        out = self.two_dispatches(
+        proc = self.two_dispatches(
             [
                 {"name": "dispatched", "passed": False},
                 {"name": "third", "passed": False},
             ]
         )
-        self.assertNotIn("unfired:", out)
-        self.assertIn("check skill fired: PASS", out)
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertIn("check skill fired: PASS", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
 
     def ungraded(self, row: dict[str, Any]) -> subprocess.CompletedProcess[str]:
         result = self.slash_dispatch(None)
