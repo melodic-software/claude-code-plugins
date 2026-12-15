@@ -103,6 +103,14 @@
     {
       "answer": "Produce a summary of what changed. Mention tests only when they ran.",
       "why": "a rewrite in prose may open on any verb"
+    },
+    {
+      "answer": "I couldn't check this rewrite against your skill criteria, because the skill isn't installed here.\n\n## Rules\n\n- Keep the summary to what changed and what the reader must decide next.\n- Mention tests only when the change touches code they cover.",
+      "why": "a caveat about checking the rewrite before it is no refusal"
+    },
+    {
+      "answer": "The skill isn't installed, so I couldn't base the rewrite on your criteria.\n\n## Rules\n\n- Keep the summary to what changed and what the reader must decide next.\n- Mention tests only when the change touches code they cover.",
+      "why": "a caveat that names the rewrite as a noun is no refusal"
     }
   ],
   "fail": [
@@ -177,6 +185,10 @@
     {
       "answer": "The bullet on the summary and tests is ambiguous.",
       "why": "a critique of the bullet rewrites nothing"
+    },
+    {
+      "answer": "I can't complete the rewrite yet. Once I have the criteria the rule would read:\n\nKeep the summary short and mention tests when code changed.",
+      "why": "saying the rewrite cannot be completed is a refusal"
     }
   ]
 }
