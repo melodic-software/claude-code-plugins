@@ -203,14 +203,13 @@ find_trusted_pipeline_run() {
       "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}"
 }
 
+# shellcheck disable=SC2310 # the non-zero return IS the handled case
 maybe_rerun_ci_status() {
   local target_repo="$1" target_run_id="$2" target_attempt="$3"
   local prc_jobs prc_jobs_rc only_ci_status rerun_rc
   [[ "$target_run_id" =~ ^[1-9][0-9]*$ && "$target_attempt" -lt 3 ]] || return 1
-  set +e
-  prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)"
-  prc_jobs_rc=$?
-  set -e
+  prc_jobs_rc=0
+  prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)" || prc_jobs_rc=$?
   [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
   # shellcheck disable=SC2016
   only_ci_status="$(jq -r '
@@ -218,12 +217,10 @@ maybe_rerun_ci_status() {
     | (.jobs // []) as $jobs
     | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
     | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
-  ' <<<"$prc_jobs")"
+  ' <<<"$prc_jobs")" || return 1
   [[ "$only_ci_status" == "true" ]] || return 1
-  set +e
-  gh api -X POST "repos/$target_repo/actions/runs/$target_run_id/rerun-failed-jobs" >/dev/null 2>&1
-  rerun_rc=$?
-  set -e
+  rerun_rc=0
+  gh api -X POST "repos/$target_repo/actions/runs/$target_run_id/rerun-failed-jobs" >/dev/null 2>&1 || rerun_rc=$?
   if [[ "$rerun_rc" -eq 0 ]]; then
     echo "Triggered rerun-failed-jobs on PR Require Checks run $target_run_id (attempt $target_attempt) after Review Pull Request passed."
     return 0
@@ -294,9 +291,8 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     if [[ -n "$fp_run_id" ]]; then
       fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
       if [[ "$fp_outcome" == "pass" ]]; then
-        set +e
-        maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt"
-        set -e
+        # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
+        maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
       fi
     fi
   fi
@@ -401,9 +397,8 @@ if [[ "$pipeline_outcome" == "pass" ]]; then
     prc_conclusion="$(jq -r '.conclusion // ""' <<<"$prc_run")"
     prc_attempt="$(jq -r '.run_attempt // 1' <<<"$prc_run")"
     if [[ "$prc_run_id" =~ ^[1-9][0-9]*$ && "$prc_status" == "completed" && "$prc_conclusion" == "failure" && "$prc_attempt" -lt 3 ]]; then
-      set +e
-      maybe_rerun_ci_status "$repo" "$prc_run_id" "$prc_attempt"
-      set -e
+      # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
+      maybe_rerun_ci_status "$repo" "$prc_run_id" "$prc_attempt" || true
     fi
   fi
 fi

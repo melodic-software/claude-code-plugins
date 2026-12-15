@@ -89,7 +89,6 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main'
       && needs.check-latest-release.outputs.proceed == 'true'
-      && (github.event_name == 'workflow_dispatch' || github.run_attempt != '1')
     permissions:
       actions: read
       contents: read
@@ -97,6 +96,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
+      allow-schedule: ${{ github.run_attempt == '1' }}
 
   select-release:
     name: Select Release
@@ -106,7 +106,7 @@ jobs:
       && needs.check-latest-release.result == 'success'
       && github.ref == 'refs/heads/main'
       && needs.check-latest-release.outputs.proceed == 'true'
-      && ((github.event_name == 'schedule' && github.run_attempt == '1') || needs.verify-trigger.outputs.proceed == 'true') }}
+      && needs.verify-trigger.outputs.proceed == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

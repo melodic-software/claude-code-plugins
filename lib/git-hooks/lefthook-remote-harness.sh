@@ -167,6 +167,7 @@ lr_e2e_start() {
     echo "SKIP: lefthook not on PATH -- remote end-to-end cases skipped"
     return 1
   fi
+  lr_job_indent
   WORK="$(mktemp -d)"
   trap 'rm -rf "$WORK"' EXIT
   export GIT_CONFIG_GLOBAL="$WORK/gitconfig" GIT_CONFIG_NOSYSTEM=1
@@ -254,15 +255,29 @@ lr_require_tools() {
   done
 }
 
+# lefthook 2.3 and later indent a job's output: https://github.com/evilmartians/lefthook/pull/1689
+lr_job_indent() {
+  LR_INDENT=""
+  [[ "$(lefthook version)" =~ ([0-9]+)\.([0-9]+)\. ]] || return 0
+  ((BASH_REMATCH[1] * 1000 + BASH_REMATCH[2] < 2003)) || LR_INDENT="  "
+}
+
+lr_unindent() {
+  LR_ERR="${LR_ERR#"$LR_INDENT"}"
+  LR_ERR="${LR_ERR//$'\n'"$LR_INDENT"/$'\n'}"
+}
+
 lr_commit() {
   LR_ERR="$(git -C "$REPO" commit -q -m "${1:-change}" 2>&1 >/dev/null)"
   LR_RC=$?
+  lr_unindent
 }
 
 lr_push() {
   git -C "$REPO" switch -q -C lr-side
   LR_ERR="$(git -C "$REPO" push -q origin main 2>&1)"
   LR_RC=$?
+  lr_unindent
   git -C "$REPO" switch -q main
 }
 
