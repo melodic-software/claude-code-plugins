@@ -49,6 +49,7 @@ case "$endpoint" in
   repos/*/pulls/*) cat "$MOCK_PR_FILE" ;;
   repos/*/actions/runs/*/rerun-failed-jobs)
     printf '%s %s\n' "$method" "$endpoint" >>"${MOCK_RERUN_LOG:-/dev/null}"
+    [[ -z "${MOCK_RERUN_FAIL:-}" ]] || exit 1
     echo '{}'
     ;;
   repos/*/actions/runs/*/attempts/*/jobs*)
@@ -183,6 +184,15 @@ assert_has() {
     ok "$msg"
   else
     fail "$msg (expected '$needle', got: $hay)"
+  fi
+}
+
+assert_only() {
+  local got="$1" want="$2" msg="$3"
+  if [[ "$got" == "$want" ]]; then
+    ok "$msg"
+  else
+    fail "$msg (expected only '$want', got: $got)"
   fi
 }
 
@@ -410,6 +420,7 @@ PRC_RUN_FAILED_ATT1="$(jq '.workflow_runs[0]' "$PRC_RUNS_FAILED_ATT1" | write_js
 PRC_JOBS_ONLY_CI="$(jq '.jobs[0].name = "Test Node" | .jobs[0].conclusion = "success" | .jobs[1].name = "CI Status" | .jobs[1].conclusion = "failure"' \
   "$FIX_DIR/jobs-47405314875.json" | write_json prc-jobs-only-ci.json)"
 PRC_JOBS_OTHER_FAIL="$(jq '.jobs[0].conclusion = "failure"' "$PRC_JOBS_ONLY_CI" | write_json prc-jobs-other-fail.json)"
+PRC_JOBS_UNPARSEABLE="$(write_json prc-jobs-unparseable.json <<<'<html>')"
 RUNS_IN_PROGRESS="$(jq '.workflow_runs[0].status = "in_progress" | .workflow_runs[0].conclusion = null' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-in-progress.json)"
 
 RERUN_LOG="$TMP_ROOT/reruns.log"
@@ -418,6 +429,7 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="
   MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT1" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "proceed=true" "merge still proceeds after triggering CI Status rerun"
+assert_has "$res" "pipeline-outcome=pass" "merge keeps the passing verdict after triggering CI Status rerun"
 if grep -qF "POST repos/$REPO/actions/runs/$PRC_RUN_ID/rerun-failed-jobs" "$RERUN_LOG"; then
   ok "merge triggers rerun-failed-jobs when PR Require Checks failed only on CI Status"
 else
@@ -425,13 +437,35 @@ else
 fi
 
 : >"$RERUN_LOG"
-run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT1" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_OTHER_FAIL" MOCK_RERUN_LOG="$RERUN_LOG" \
-  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success >/dev/null
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=true" "merge proceeds when a non-CI-Status job makes the CI Status rerun ineligible"
+assert_has "$res" "pipeline-outcome=pass" "merge keeps the passing verdict when the CI Status rerun is ineligible"
 if [[ ! -s "$RERUN_LOG" ]]; then
   ok "merge does not trigger rerun-failed-jobs when a non-CI-Status job also failed"
 else
   fail "unexpected rerun-failed-jobs when another job failed: $(cat "$RERUN_LOG")"
+fi
+
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT1" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" MOCK_RERUN_FAIL=1 \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=true" "merge proceeds when the CI Status rerun request fails"
+assert_has "$res" "pipeline-outcome=pass" "merge keeps the passing verdict when the CI Status rerun request fails"
+assert_has "$(cat "$RERUN_LOG")" "POST repos/$REPO/actions/runs/$PRC_RUN_ID/rerun-failed-jobs" "merge attempted the CI Status rerun that failed"
+
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT1" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_UNPARSEABLE" MOCK_RERUN_LOG="$RERUN_LOG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success 2>/dev/null)"
+assert_has "$res" "proceed=true" "merge proceeds when the PR Require Checks job list is unparseable"
+assert_has "$res" "pipeline-outcome=pass" "merge keeps the passing verdict when the PR Require Checks job list is unparseable"
+if [[ ! -s "$RERUN_LOG" ]]; then
+  ok "merge does not trigger rerun-failed-jobs when the PR Require Checks job list is unparseable"
+else
+  fail "unexpected rerun-failed-jobs on an unparseable job list: $(cat "$RERUN_LOG")"
 fi
 
 : >"$RERUN_LOG"
@@ -448,12 +482,30 @@ fi
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$PRC_RUN_FAILED_ATT1" MOCK_RUNS_FILE="$RUNS_DISPATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
-assert_has "$res" "proceed=false" "failed PR Require Checks reconciliation never invokes merge directly"
+assert_only "$res" "proceed=false" "failed PR Require Checks reconciliation never invokes merge directly"
 if grep -qF "POST repos/$REPO/actions/runs/$PRC_RUN_ID/rerun-failed-jobs" "$RERUN_LOG"; then
   ok "failed PR Require Checks after Review Pull Request pass triggers rerun-failed-jobs (closes completion-order race)"
 else
   fail "expected rerun-failed-jobs when PR Require Checks completes after Review Pull Request pass, got: $(cat "$RERUN_LOG")"
 fi
+
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$PRC_RUN_FAILED_ATT1" MOCK_RUNS_FILE="$RUNS_DISPATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_OTHER_FAIL" MOCK_RERUN_LOG="$RERUN_LOG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
+assert_only "$res" "proceed=false" "failed PR Require Checks skips merge when a non-CI-Status job makes the rerun ineligible"
+if [[ ! -s "$RERUN_LOG" ]]; then
+  ok "failed PR Require Checks does not rerun when a non-CI-Status job also failed"
+else
+  fail "unexpected rerun-failed-jobs when another job failed: $(cat "$RERUN_LOG")"
+fi
+
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$PRC_RUN_FAILED_ATT1" MOCK_RUNS_FILE="$RUNS_DISPATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" MOCK_RERUN_FAIL=1 \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
+assert_only "$res" "proceed=false" "failed PR Require Checks skips merge when the CI Status rerun request fails"
+assert_has "$(cat "$RERUN_LOG")" "POST repos/$REPO/actions/runs/$PRC_RUN_ID/rerun-failed-jobs" "failed PR Require Checks attempted the CI Status rerun that failed"
 
 : >"$RERUN_LOG"
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$PRC_RUN_FAILED_ATT1" MOCK_RUNS_FILE="$RUNS_EMPTY" \
