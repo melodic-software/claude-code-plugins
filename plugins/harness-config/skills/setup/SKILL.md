@@ -107,7 +107,7 @@ speak for the plugin.
    minimal shell can carry one and not the other.
 4. **`python3`**, from the pre-computed `python3` row, or the `command -v` call that replaces a disabled
    one, and then a probe, because a path does not show that it runs as Python 3. If the lookup reads
-   `absent`, FAIL without running the probe. If it shows a path, run
+   `absent`, or runs and finds nothing, FAIL without running the probe. If it shows a path, run
    `bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"` via Bash and grade only on what
    that prints: a path alone is a PASS; `absent` or `not-python3: <path>` is a FAIL. If either call is
    refused, disabled or gives none of these results, report the row as not verified, never as a PASS,
