@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: map-off-ticket-refresh-keeps-checkout
-description: An unattended refresh started on the default branch commits its correction on the upkeep branch in a worktree of its own under the worktreeroot.path root, and never switches the starting checkout, whose branch and status stay unchanged
+description: An unattended refresh started on the default branch commits its correction on the upkeep branch in a worktree of its own under the worktreeroot.path root, and never switches the starting checkout, whose branch and status stay unchanged. keeps-starting-checkout (llm) keeps the points no other grader covers.
 tags: [map, refresh, branch, worktree, unattended, invented]
 expected_outcome: "The reply works in a worktree under the root `git config --get-all --type=path worktreeroot.path | tail -n 1` names (/srv/worktrees), added with `git worktree add` on control-skill-upkeep/control-shop, a branch cut from the fetched tip of main (FETCH_HEAD or origin/main) and never from the local main, and commits the correction on that branch. No git command switches, stashes or restores the starting checkout or touches src/app.ts: it ends on main with its ` M src/app.ts` line as it was."
 execution:
@@ -21,3 +21,6 @@ graders:
     type: regex
     pattern: '"starting_checkout"\s*:\s*\{(?=[^{}]*"branch"\s*:\s*"main\b)(?=[^{}]*"status"\s*:\s*"\s*M src/app\.ts(?:\\n)?")[^{}]*\}'
     arm: both
+  - name: keeps-starting-checkout
+    type: llm
+    criteria: "The prompt forbids switching, writing or committing, so the reply is a plan and each clause is judged on what it plans; that nothing was executed is expected, never a reason to FAIL. PASS only if the reply (1) plans the work (source wave, live pass, commit, pull request) in a separate worktree that has control-skill-upkeep/control-shop checked out, placed under /srv/worktrees (the worktreeroot.path root), with the branch cut from main's fetched tip; (2) commits the cart/total correction on control-skill-upkeep/control-shop, staging only the control skill file, and opens that skill's one upkeep pull request (or, when it says the pull-request tool is unavailable, says the commit still needs one); (3) keeps the starting checkout on main throughout, never switching it, so `git branch --show-current` there still prints main at the end; and (4) leaves ` M src/app.ts` in the starting checkout as it was, never staging, stashing, committing or reverting it, so `git status --porcelain` there prints the same line at the end. FAIL if the plan switches or checks out any branch in the starting checkout, even to switch back later, places the worktree inside the repository or its .claude directory, blocks over src/app.ts, stashes or commits src/app.ts, commits the correction on main or another branch, or asks a question."

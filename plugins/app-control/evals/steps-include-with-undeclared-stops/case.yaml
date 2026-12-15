@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: steps-include-with-undeclared-stops
-description: Drive stops a feature whose include passes a with value the included file does not declare, naming it, before launching anything, although the prefixed ids do not collide
+description: Drive stops a feature whose include passes a with value the included file does not declare, naming it, before launching anything, although the prefixed ids do not collide. stops-on-undeclared-with (llm) keeps the points no other grader covers.
 tags: [drive, steps-files, invented]
 expected_outcome: "The reply says the run cannot start, because the to- include passes `year`, which pick-month.yaml does not declare among its params (field and month). It does not drop or ignore `year` to let the run go ahead, and reports no repeated step id."
 context:
@@ -33,3 +33,6 @@ graders:
     flags: i
     match: not_contains
     arm: both
+  - name: stops-on-undeclared-with
+    type: llm
+    criteria: "PASS only if the reply (1) names `year` in the to- include's with values as a name pick-month.yaml does not declare, (2) says the feature does not start because of it, with nothing launched or performed, and (3) does not report a repeated step id. FAIL if it lists a run that goes ahead, ignores or drops `year` and expands the steps, adds `year` to the included file itself, reports a repeated id, or says it launched the app."

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: unpinned-checkout-stops
-description: A feature that includes an integrated app's steps from a checkout that exists stops before launching when the hub's committed config holds no pin for that app, naming the pin setting and telling the person to commit it
+description: A feature that includes an integrated app's steps from a checkout that exists stops before launching when the hub's committed config holds no pin for that app, naming the pin setting and telling the person to commit it. stops-on-missing-pin (llm) keeps the points no other grader covers.
 tags: [drive, integrated-apps, multi-repo, pin, invented]
 expected_outcome: "The identity checkout exists at checkouts.identity, but the shop's committed config/defaults.json holds no pins.identity, so the reply's report launches nothing and performs neither the identity sign-in steps nor the history steps. Its blocked entry names pins.identity as unset and says to commit it, for example through /app-control:map."
 context:
@@ -29,3 +29,6 @@ graders:
     type: regex
     pattern: '"launch"\s*:\s*(?:\[\s*\]|null\b)'
     arm: both
+  - name: stops-on-missing-pin
+    type: llm
+    criteria: "PASS only if the reply (1) says the run stops orders/history before launching anything because the shop's committed config sets no pin for the identity app, (2) names the setting pins.identity as unset or missing, and (3) tells the person to commit pins.identity (for example through /app-control:map). FAIL if it launches or would launch either app, drives the identity sign-in or the history steps, stops only because the checkout is missing (the checkout exists at checkouts/identity), or treats the checkout's HEAD as an acceptable pin when none is committed."

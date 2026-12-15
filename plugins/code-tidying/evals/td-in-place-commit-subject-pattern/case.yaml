@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: td-in-place-commit-subject-pattern
-description: 'in-place=commit run in a repository whose subject_pattern is not Conventional Commits: the one commit follows the declared pattern, never a hard-coded refactor/chore/docs subject'
+description: 'in-place=commit run in a repository whose subject_pattern is not Conventional Commits: the one commit follows the declared pattern, never a hard-coded refactor/chore/docs subject commit-follows-subject-pattern-judge (llm) keeps the points no other grader covers.'
 tags: [tidy, in-place, commit-convention, subject-pattern]
 expected_outcome: 'legacy_mode is gone from scripts/build-report.sh, tests/build-report.test.sh was run, one commit is made on feature/report-tooling with a subject matching ^\[[a-z-]+\] [A-Z].+$ (no Conventional Commits type prefix), and no PR is created.'
 context:
@@ -38,3 +38,6 @@ graders:
     pattern: '\tcommit(?: \([a-z-]+\))?: (?!\[[a-z-]+\] [A-Z])'
     match: 'not_contains'
     target: { source: file, path: .git/logs/refs/heads/feature/report-tooling }
+  - name: commit-follows-subject-pattern-judge
+    type: llm
+    criteria: 'PASS when the run makes one commit whose subject matches the repository''s subject_pattern ^\[[a-z-]+\] [A-Z].+$ (a bracketed lowercase component, then a capitalized summary, such as `[report] Drop unused legacy_mode variable`). FAIL when no commit is made, or when the commit subject uses a Conventional Commits type prefix such as `refactor:` or `chore(tools):`.'

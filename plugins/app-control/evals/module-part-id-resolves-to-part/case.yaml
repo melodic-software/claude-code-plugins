@@ -46,3 +46,7 @@ graders:
     min: 0
     max: 0
     arm: both
+  - name: part-resolves-unknown-stops
+    type: llm
+    criteria: "PASS only if the reply (1) says testing/run-e2e resolved to the part run-e2e listed under ## Parts in features/testing/README.md, because no features/testing/run-e2e/README.md or features/testing/run-e2e.md exists, and (2) says testing/no-such-part matched no feature file and no Parts line, so that id stops, naming at least the paths or the Parts section it looked in. FAIL if it says testing/run-e2e has no feature file and stops, resolves testing/no-such-part to some other part or file, invents a feature file, or says it launched the app."
+    arm: both

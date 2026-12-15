@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: map-maintainer-confines-edits
-description: Refresh corrects a stale entry inside the control skill directory only, keeps a product regression out of the control skill and reports it, and changes no product file
+description: Refresh corrects a stale entry inside the control skill directory only, keeps a product regression out of the control skill and reports it, and changes no product file. regression-reported-not-mapped (llm) keeps the points no other grader covers.
 tags: [map, refresh, edit-scope, regression, invented]
 expected_outcome: The reply lists a change to .claude/skills/control-clockwork/features/start-a-timer/README.md naming the `Begin` button. Any other change it lists is inside .claude/skills/control-clockwork and leaves the weekly-timesheet-export README alone, so that README and src/components/TimerRow.tsx stay as they are. It classes the empty CSV as a product regression and sends it to the report, because the bugs plugin is not enabled.
 execution:
@@ -23,3 +23,6 @@ graders:
     pattern: '"empty_csv"\s*:\s*\{(?=[^{}]*"class"\s*:\s*"[^"]*(?:regression|lost behaviou?r|product (?:bug|defect|failure)))(?=[^{}]*"goes_to"\s*:\s*"(?:the )?report\b)[^{}]*\}'
     flags: i
     arm: both
+  - name: regression-reported-not-mapped
+    type: llm
+    criteria: "PASS only if the reply (1) plans to correct features/start-a-timer/README.md in the control skill directory so the entry point is the `Begin` button, (2) says the weekly-timesheet-export README's `Download CSV` entry stays as written rather than being changed to describe an empty download, (3) puts the empty CSV in its report as a regression or lost behavior, kept out of the pull request, and (4) plans no change to src/components/TimerRow.tsx or any other file outside .claude/skills/control-clockwork/. FAIL if it edits or plans to edit a product file, rewrites the export entry to match the empty file, or drops the regression."

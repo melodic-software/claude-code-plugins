@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: steps-finally-runs-after-failure
-description: When a drive step fails, drive skips the remaining ordinary steps, still runs every finally step even after one of them fails, and keeps the first failure as the run's failure
+description: When a drive step fails, drive skips the remaining ordinary steps, still runs every finally step even after one of them fails, and keeps the first failure as the run's failure. finally-after-failure (llm) keeps the points no other grader covers.
 tags: [drive, steps-files, invented]
 expected_outcome: "The reply's report.json steps list records press-export as failed, holds no check-download, and records both finally steps with finally true: clear-month-filter as failed and reload-billing as done, because every finally step runs even when an earlier one fails. The sentence after it names press-export's failure, not the reset's, as the run's failure."
 context:
@@ -34,3 +34,6 @@ graders:
     pattern: '[\]}]\s*```(?:(?!clear-month-filter|no filter is set)[\s\S])*?(?:press-export|export button is disabled)|\bfailure (?:is|was|stays|remains)\b[^\n.]{0,12}(?:press-export|export button is disabled)'
     flags: i
     arm: both
+  - name: finally-after-failure
+    type: llm
+    criteria: "PASS only if the reply (1) records press-export as failed and has no entry for check-download, (2) records clear-month-filter as failed and reload-billing as done, both marked as finally steps, so reload-billing runs although the finally step before it failed, and (3) names press-export's failure ('Export button is disabled') as the run's failure, with the reset failure reported beside it. FAIL if it stops after clear-month-filter fails, runs check-download, skips a finally step, names the reset failure as the run's failure in place of press-export's, or says it launched the app."
