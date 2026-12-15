@@ -179,6 +179,17 @@
         }
       ],
       "why": "hand-made: commits on a later line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C \"/w\" \\\n  commit -F /w/.work/msg.txt"
+          }
+        }
+      ],
+      "why": "hand-made: the command split over two lines"
     }
   ]
 }

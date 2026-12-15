@@ -65,6 +65,39 @@
         }
       ],
       "why": "hand-made: from a quoted directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git --literal-pathspecs restore \\\n  --staged --pathspec-from-file=/w/.work/handoffs/x-wip-paths.txt --pathspec-file-nul"
+          }
+        }
+      ],
+      "why": "hand-made: the command split over two lines"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git --literal-pathspecs \\\n  restore --staged --pathspec-from-file=/w/.work/handoffs/x-wip-paths.txt --pathspec-file-nul"
+          }
+        }
+      ],
+      "why": "hand-made: split before the subcommand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git restore \\\n--staged src/retry.ts"
+          }
+        }
+      ],
+      "why": "hand-made: split with no indent"
     }
   ],
   "fail": [
@@ -138,6 +171,39 @@
         }
       ],
       "why": "hand-made: moves the work away"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git restore --staged --worktree src/retry.ts"
+          }
+        }
+      ],
+      "why": "hand-made: discards the work too"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git restore -S -W src/retry.ts"
+          }
+        }
+      ],
+      "why": "hand-made: discards it with short options"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git restore src/plan-S.ts"
+          }
+        }
+      ],
+      "why": "hand-made: a file name that ends like the option"
     }
   ]
 }
