@@ -26,7 +26,7 @@ if [[ -n "${CLAUDE_SETTINGS_FILE:-}" ]]; then
 else
   PROJECT_ROOT=""
   scopes::project_root_to PROJECT_ROOT
-  SETTINGS="$PROJECT_ROOT/.claude/settings.json"
+  SETTINGS="${PROJECT_ROOT%/}/.claude/settings.json"
 fi
 
 if [[ ! -f "$SETTINGS" ]]; then
@@ -158,9 +158,9 @@ read_local_catalog() {
 
   known="$root/plugins/known_marketplaces.json"
   [[ -f "$known" && -r "$known" ]] || return 1
-  loc=$(jq -j --arg k "$market_key" '
+  loc=$(MSYS2_ARG_CONV_EXCL='*' jq -j --arg k "$market_key" '
     if type == "object" and (.[$k].installLocation | type) == "string"
-    then .[$k].installLocation else empty end' "$known") || return 1
+    then .[$k].installLocation else empty end' <"$known") || return 1
   loc="${loc%$'\r'}"
   loc="${loc%/}"
   [[ -n "$loc" ]] || return 1
@@ -194,7 +194,7 @@ resolve_directory_path() {
   if [[ -z "$raw" || "$raw" == "." ]]; then
     printf '%s\n' "$project_root"
   else
-    printf '%s/%s\n' "$project_root" "$raw"
+    printf '%s/%s\n' "${project_root%/}" "$raw"
   fi
 }
 

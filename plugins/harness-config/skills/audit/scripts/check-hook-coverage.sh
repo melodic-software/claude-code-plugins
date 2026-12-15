@@ -49,9 +49,10 @@ Usage:
   --json   emit the inventory as JSON on stdout instead of a table
            (project_root, hooks, plugins, divergence, levers, unreadable)
 
-A marketplace folder in the settings, or a plugin folder in a marketplace
-catalog, whose path starts with two slashes or backslashes is not looked up; its
-plugins are listed as NOT-CHECKED.
+A marketplace folder in the settings, a plugin folder in a marketplace catalog, or
+a hook file in a plugin's manifest is not looked up when it is a network path. The
+plugins of such a folder are listed as NOT-CHECKED; such a hook file is listed
+among the sources not read.
 
 Exit: 0 inventory complete; 1 inventory partial (some plugin unresolved or not checked);
       2 fatal (jq missing, or no settings scope readable).
@@ -119,8 +120,8 @@ UNREADABLE=()
 LEVER_STATE=complete
 declare -A BAD_CATALOG=()
 
-add_scope "$PROJECT_ROOT/.claude/settings.json" "project"
-add_scope "$PROJECT_ROOT/.claude/settings.local.json" "local"
+add_scope "${PROJECT_ROOT%/}/.claude/settings.json" "project"
+add_scope "${PROJECT_ROOT%/}/.claude/settings.local.json" "local"
 [[ -n "$USER_DIR" ]] && add_scope "$USER_DIR/settings.json" "user"
 
 MANAGED_SCOPE_LIB="$PLUGIN_ROOT/lib/managed-scope.sh"
@@ -274,7 +275,7 @@ if [[ -f "$INSTALLED_JSON" && ${#ENABLED[@]} -gt 0 ]]; then
   project_norm="${PROJECT_ROOT//\\//}"
   project_norm="${project_norm%/}"
   # shellcheck disable=SC2016  # $project is a jq --arg binding, not a shell variable
-  if nul_fields "$(jqs -r --arg project "$project_norm" '
+  if nul_fields "$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg project "$project_norm" '
     def rank($s): if $s == "local" then 3 elif $s == "project" then 2 elif $s == "user" then 1 else 0 end;
     . as $reg
     | [$ARGS.positional[] as $k
@@ -290,7 +291,7 @@ if [[ -f "$INSTALLED_JSON" && ${#ENABLED[@]} -gt 0 ]]; then
       | (.[0].installPath // empty | tostring | gsub("\r"; "")) as $p
       | $k, $p]
     | map(gsub("\u0000"; "") + "\u0000") | add // "" | @base64
-  ' "$INSTALLED_JSON" --args "${ENABLED[@]}")"; then
+  ' --args "${ENABLED[@]}" <"$INSTALLED_JSON")"; then
     for ((n = 0; n + 1 < ${#NUL_FIELDS[@]}; n += 2)); do
       INSTALL_PATH["${NUL_FIELDS[n]}"]="${NUL_FIELDS[n + 1]}"
     done
@@ -307,9 +308,10 @@ norm_path_to() {
 join_path_to() {
   local _base _p
   norm_path_to _base "$2"
-  norm_path_to _p "$3"
+  _p="${3//\\//}"
   while [[ "$_p" == ./* ]]; do _p="${_p#./}"; done
   ! scopes::network_path "$_p" "$_base" || return 1
+  norm_path_to _p "$_p"
   if [[ "$_p" == /* || "$_p" =~ ^[A-Za-z]:(/|$) ]]; then
     printf -v "$1" '%s' "$_p"
   elif [[ -z "$_p" || "$_p" == "." ]]; then
@@ -335,12 +337,12 @@ resolve_marketplace_dir_to() {
     for i in "${!SCOPE_LABELS[@]}"; do
       [[ "${SCOPE_LABELS[$i]}" == "$label" ]] || continue
       # shellcheck disable=SC2016  # $n is a jq --arg binding, not a shell variable
-      rel="$(jqs -r --arg n "$_name" '
+      rel="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg n "$_name" '
         ((.extraKnownMarketplaces // {})[$n] // {})
         | (.source // {})
         | select(type == "object" and .source == "directory")
         | .path // empty | tostring
-      ' "${SCOPES[$i]}")"
+      ' <"${SCOPES[$i]}")"
       [[ -n "$rel" ]] || continue
       if [[ "$label" == "user" ]]; then base="$(dirname "$USER_DIR")"; else base="$PROJECT_ROOT"; fi
       join_path_to "$1" "$base" "$rel" || return 3
@@ -351,11 +353,11 @@ resolve_marketplace_dir_to() {
   known="$USER_DIR/plugins/known_marketplaces.json"
   [[ -f "$known" ]] || return 1
   # shellcheck disable=SC2016  # $n is a jq --arg binding, not a shell variable
-  rel="$(jqs -r --arg n "$_name" '
+  rel="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg n "$_name" '
     (.[$n] // {})
     | select(type == "object" and ((.source // {}) | type) == "object" and (.source // {}).source == "directory")
     | .installLocation // empty | tostring
-  ' "$known")"
+  ' <"$known")"
   [[ -n "$rel" ]] || return 1
   norm_path_to "$1" "$rel"
 }
@@ -475,8 +477,8 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
           if scopes::network_path "./$rel" "$root"; then
             UNREADABLE+=("plugin:$key declares hooks at a network path, so they were not checked")
             PARTIAL=1
-          elif [[ -f "$root/$rel" ]]; then
-            emit_rows "plugin:$key" "$root/$rel"
+          elif [[ -f "$root/./$rel" ]]; then
+            emit_rows "plugin:$key" "$root/./$rel"
             found=1
           else
             UNREADABLE+=("plugin:$key declares hooks at $rel, which does not exist")

@@ -22,38 +22,42 @@ scopes::installed_registry_to() {
 }
 
 scopes::network_path() {
-  local rest="${1//\\//}" base="${2:-}" at="" part depth=0 on_share=0
-  base="${base//\\//}"
-  [[ "$rest" != //* ]] || return 0
+  local path="${1//\\//}" base="${2//\\//}" at="" climbed="" named part rest
+  [[ "$path" != //* ]] || return 0
   case "${OSTYPE:-}" in
     msys* | cygwin*) ;;
     *) return 1 ;;
   esac
-  if [[ "$rest" != /* && "$rest" != [A-Za-z]:/* ]]; then
-    [[ "$base" != //* ]] || on_share=1
-    rest="$base/$rest"
+  if [[ "$path" == /* || "$path" == [A-Za-z]:/* ]]; then
+    base=""
+  elif [[ "$base" == //* ]]; then
+    at=/
+  else
+    base="$(cd -P -- "${base:-/}" >/dev/null 2>&1 && pwd || printf '%s' "$base")"
   fi
-  rest="$rest/"
-  while [[ -n "$rest" ]]; do
-    part="${rest%%/*}"
-    rest="${rest#*/}"
-    case "$part" in
-      '' | .) continue ;;
-      ..)
-        [[ $on_share -eq 0 || $depth -gt 2 ]] || return 0
-        at="${at%/*}"
-        [[ $depth -eq 0 ]] || depth=$((depth - 1))
-        ;;
-      *)
-        at="$at/$part"
-        depth=$((depth + 1))
-        ;;
-    esac
-    [[ $on_share -eq 0 ]] || continue
-    case "$at" in
-      /[Pp][Rr][Oo][Cc] | /'??' | /[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
-      *) ;;
-    esac
+  for rest in "$base/" "$path/"; do
+    named=""
+    while [[ -n "$rest" ]]; do
+      part="${rest%%/*}"
+      rest="${rest#*/}"
+      case "$part" in
+        '' | .) ;;
+        ..)
+          [[ "$at" != //* || "$at" == //*/*/* ]] || return 0
+          climbed="$climbed$named"
+          at="${at%/*}"
+          ;;
+        *)
+          named=1
+          at="$at/$part"
+          ;;
+      esac
+      case "${climbed:+1}$at" in
+        /[Pp][Rr][Oo][Cc] | /'??' | /[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
+        1*/[Pp][Rr][Oo][Cc] | 1*/'??' | 1*/[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
+        *) ;;
+      esac
+    done
   done
   return 1
 }

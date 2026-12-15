@@ -694,7 +694,52 @@ if [[ -x /proc/self/root/bin/sh ]]; then
   far_status() { jq -r '[.rows[] | select(.check | endswith("/server-command") or endswith("/hook-path")) | .status] | join(" ")' <<<"$1"; }
   assert_eq "case 7d: a Windows network path in a command is not looked up" "skip skip" "$(far_status "$(OSTYPE=msys run "$m" --json 2>&1)")"
   assert_eq "case 7d: the same path is checked elsewhere" "ok ok" "$(far_status "$(OSTYPE=linux-gnu run "$m" --json 2>&1)")"
+
+  mkdir -p "$m/project/a/b" "$m/project/proc"
+  printf '#!/bin/sh\n' >"$m/project/proc/tool"
+  chmod +x "$m/project/proc/tool"
+  here="$(cd "$m/project" && pwd -P)"
+  up="${here//[!\/]/}"
+  up="${up//\//../}"
+  far_from() {
+    local want="$1" from="$2" cmd="$3"
+    printf '%s\n' "$CLEAN_SETTINGS" | jq --arg c "$cmd" '. + {enabledMcpjsonServers: ["far"], hooks: {PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: $c, args: ["x"], timeout: 10}]}]}}' >"$m/project/.claude/settings.json"
+    jq -n --arg c "$cmd" '{mcpServers: {far: {command: $c}}}' >"$m/project/.mcp.json"
+    assert_eq "case 7f: $want from $from" "$want" "$(cd "$m/$from" && far_status "$(OSTYPE=msys run "$m" --json 2>&1)")"
+  }
+  far_from "skip finding" project/a/b "${up}proc/self/root/bin/sh"
+  far_from "skip skip" . "${up#../}proc/self/root/bin/sh"
+  far_from "ok ok" project ./proc/tool
+  far_from "skip" project '..\..\proc\here'
+  if [[ "$(uname -s)" == Linux ]]; then
+    jq -n --arg c "/${up}bin/sh" '{mcpServers: {far: {command: $c}}}' >"$m/project/.mcp.json"
+    assert_eq "case 7f: an absolute command that leaves the project's share is not looked up" "skip" "$(far_status "$(OSTYPE=msys run "/$m" --json 2>&1)")"
+  fi
 fi
+
+NAME_LOG="$TEST_TMPDIR/converted-names"
+mkdir -p "$TEST_TMPDIR/name-shim"
+cat >"$TEST_TMPDIR/name-shim/jq" <<EOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+  [[ "\$a" != *"/PROBE-"* || "\${MSYS2_ARG_CONV_EXCL:-}" == "*" ]] || printf '%s\n' "\$a" >>"$NAME_LOG"
+done
+exec "$(command -v jq)" "\$@"
+EOF
+chmod +x "$TEST_TMPDIR/name-shim/jq"
+m="$(make_machine name-arguments)"
+mkdir -p "$m/mkt/.claude-plugin" "$m/mkt/g/hooks" "$m/user/plugins"
+printf '{}\n' >"$m/user/plugins/known_marketplaces.json"
+jq -n '{name: "mkt", plugins: [{name: "/PROBE-plugin", source: "./g"}]}' >"$m/mkt/.claude-plugin/marketplace.json"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"x.sh"}]}]}}\n' >"$m/mkt/g/hooks/hooks.json"
+printf '{"coverage":[{"event":"PreToolUse","hook":"h/PROBE-hook","matcher":"/PROBE-matcher","patterns":["Bash(x)"]}]}\n' >"$m/mkt/g/hooks/coverage.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledPlugins: {"/PROBE-plugin@/PROBE-mkt": true, "a@/PROBE-known": true}, extraKnownMarketplaces: {"/PROBE-mkt": {source: {source: "directory", path: "../mkt"}}}}' >"$m/project/.claude/settings.json"
+printf '{"mcpServers": {"/PROBE-server": {"command": "jq"}, "/PROBE-url": {"type": "http", "url": "https://example.com"}}}\n' >"$m/project/.mcp.json"
+printf '{"plugins":{}}\n' >"$m/registry.json"
+out="$(PATH="$TEST_TMPDIR/name-shim:$PATH" run "$m" --json 2>&1)"
+assert_contains "case 7g: a server name with a slash is read" "$out" "command-resolves:/PROBE-server"
+assert_contains "case 7g: so is a plugin's coverage manifest" "$out" "manifest-hook-not-inventoried:h/PROBE-hook"
+assert_eq "case 7g: no name is passed to jq as a path" "" "$(sort -u "$NAME_LOG" 2>/dev/null)"
 
 m="$(make_machine root-folder)"
 mkdir -p "$m/mkt/.claude-plugin"

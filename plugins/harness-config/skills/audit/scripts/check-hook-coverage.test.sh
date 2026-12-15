@@ -293,7 +293,7 @@ assert_contains "case 15: inventory complete" "$out" "INVENTORY: complete"
 assert_not_contains "case 15: missing registry not reported" "$out" "installed_plugins.json not found"
 assert_not_contains "case 15: no divergence without a cache path" "$out" "Cache-versus-loaded divergence"
 
-for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "dotted plugin folder"; do
+for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "dotted plugin folder" "slash-only marketplace folder" "slash-only plugin folder"; do
   m="$(make_machine "mkt-network-${NET// /-}")"
   printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
   source_dir="./plugins/guard"
@@ -304,9 +304,14 @@ for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "
       [[ "$NET" == plugin* ]] || source_dir="././$source_dir"
       ;;
     back*) settings_mkt "$m" "mkt" "\\\\host\\files\\mkt" ;;
+    *-only\ market*) MSYS2_ARG_CONV_EXCL='*' settings_mkt "$m" "mkt" "//" ;;
+    *-only*)
+      settings_mkt "$m" "mkt" "$m/mkt"
+      source_dir="//"
+      ;;
     *) settings_mkt "$m" "mkt" "//$m/mkt" ;;
   esac
-  mkt_catalog "$m/mkt" "mkt" "guard" "$source_dir"
+  MSYS2_ARG_CONV_EXCL='*' mkt_catalog "$m/mkt" "mkt" "guard" "$source_dir"
   hook_file "$m/mkt/plugins/guard/hooks/hooks.json" PreToolUse Bash "network-hook.sh"
   hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "cached-hook.sh"
   reg "$m" "guard@mkt" "$m/cache/guard"
@@ -361,6 +366,10 @@ trace="$(HOOK_COVERAGE_FIXTURE_DIR="$m/project" HOOK_COVERAGE_USER_DIR="$m/user"
 assert_contains "case 15d: a plugin folder of / is looked up" "$trace" "-f /.claude-plugin/plugin.json"
 assert_contains "case 15d: so is a marketplace folder of /" "$trace" "-f /.claude-plugin/marketplace.json"
 assert_not_contains "case 15d: with one slash" "$trace" "-f //"
+trace="$(HOOK_COVERAGE_FIXTURE_DIR=/ HOOK_COVERAGE_USER_DIR="$m/user" HOOK_COVERAGE_INSTALLED_JSON="$m/none.json" \
+  bash -x "$SCRIPT" --json 2>&1)" || true
+assert_contains "case 15d: the settings of a project at / are looked up" "$trace" "-f /.claude/settings.json"
+assert_not_contains "case 15d: with one slash too" "$trace" "-f //"
 
 m="$(make_machine mkt-known)"
 printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"

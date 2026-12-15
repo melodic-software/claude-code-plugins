@@ -40,6 +40,16 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
     judge "$windows" "$path" "$BASE"
   done
   judge "$windows" ../../../proc/x C:/work/project
+  for path in /c/a/../../x/proc/y a/../proc/x "a\\..\\PROC" /c/a/../??/x /c/a/../dev/fd/x; do
+    judge "$windows" "$path" "$BASE"
+  done
+  for path in a/../x proc/../x ../proc/x ../../proc/x a/../dev/x a/../process; do
+    judge local "$path" "$BASE"
+  done
+  judge "$windows" proc/x /
+  judge "$windows" proc/x ""
+  judge local ./proc/x .
+  [[ ! -d /proc/self/root ]] || judge local ./x /proc/self/root
   for path in ./mkt ../mkt ""; do
     judge local "$path" "$SHARE"
   done

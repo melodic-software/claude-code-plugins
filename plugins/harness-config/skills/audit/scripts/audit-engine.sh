@@ -363,7 +363,7 @@ SCOPES_JSON="$(jq -cn '$ARGS.positional as $a | [range(0; $a | length; 3) | {lab
 jqf() {
   local f="$1"
   shift
-  tr -d '\r' <"$f" | jqs "$@"
+  tr -d '\r' <"$f" | MSYS2_ARG_CONV_EXCL='*' jqs "$@"
 }
 
 JQ_LF=()
@@ -372,6 +372,12 @@ msys* | cygwin*) JQ_LF=(-b) ;;
 *) ;;
 esac
 ejq() { MSYS2_ARG_CONV_EXCL='*' jq ${JQ_LF[@]+"${JQ_LF[@]}"} "$@" 2>/dev/null; }
+
+mcp_command_on_network() {
+  scopes::network_path "$1" "$PWD" && return 0
+  scopes::network_path "./$1" "$PROJECT_ROOT" && return 0
+  [[ "$1" == *\\* ]] && scopes::network_path "$1" /
+}
 
 windows_shim_on_path() {
   local ext
@@ -1157,16 +1163,16 @@ while IFS=$'\t' read -r pkey pstatus ppath; do
     row D coverage-manifest finding warning "plugin:$pkey" "invalid-json:hooks/coverage.json" "coverage manifest is not valid JSON; no narrowing taken from it" hooks/coverage.json
     continue
   fi
-  entries="$(jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:(.matcher // ""),patterns:(.patterns // []),levers:(.levers // [])}' "$manifest")"
+  entries="$(MSYS2_ARG_CONV_EXCL='*' jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:(.matcher // ""),patterns:(.patterns // []),levers:(.levers // [])}' <"$manifest")"
   [[ -n "$entries" ]] || continue
   while IFS= read -r entry; do
     [[ -n "$entry" ]] || continue
-    COVERAGE_JSON="$(jq -c --argjson e "$entry" '. + [$e]' <<<"$COVERAGE_JSON")"
+    COVERAGE_JSON="$(MSYS2_ARG_CONV_EXCL='*' jq -c --argjson e "$entry" '. + [$e]' <<<"$COVERAGE_JSON")"
     m_hook="$(jqs -r '.hook' <<<"$entry")"
     m_matcher="$(jqs -r '.matcher' <<<"$entry")"
     m_base="${m_hook##*/}"
     live_match=0
-    [[ -n "$m_base" ]] && live_match="$(jqs -r --arg s "plugin:$pkey" --arg m "$m_matcher" --arg h "$m_base" \
+    [[ -n "$m_base" ]] && live_match="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg s "plugin:$pkey" --arg m "$m_matcher" --arg h "$m_base" \
       '[.hooks[]? | select(.source==$s and .event=="PreToolUse" and .matcher==$m and (([.command] + ((.args // []) | if type == "array" then . else [.] end)) | map(tostring) | any(contains($h))))] | length' <<<"$INVENTORY_JSON")"
     if [[ "${live_match:-0}" == "0" ]]; then
       row D coverage-manifest finding warning "plugin:$pkey" "manifest-hook-not-inventoried:$m_hook:$m_matcher" "coverage.json names $m_hook on PreToolUse/$m_matcher, but no enumerated hook of this plugin matches; no narrowing taken from this entry" hooks/coverage.json
@@ -1289,10 +1295,10 @@ if [[ $MCP_OK -eq 1 ]]; then
       cmd="$(jqf "$MCP" -r --arg s "$srv" '.mcpServers[$s].command // empty')"
       if [[ -z "$cmd" ]]; then
         row C server-command finding error "$SURF_MCP" "missing-command:$srv" "stdio server $srv declares no command" "/mcpServers/$srv/command"
-      elif scopes::network_path "$cmd" "$PWD" || scopes::network_path "$cmd" "$PROJECT_ROOT"; then
+      elif mcp_command_on_network "$cmd"; then
         row C server-command skip none "$SURF_MCP" "network-path:$srv" "the command $srv declares is a network path, so this engine did not check that it exists" -
       elif [[ "$cmd" == /* || "$cmd" == ./* || "$cmd" == ../* ]]; then
-        if [[ -f "$cmd" || -f "$PROJECT_ROOT/$cmd" ]]; then
+        if [[ -f "$cmd" || -f "$PROJECT_ROOT/./$cmd" ]]; then
           row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "the command $srv declares exists" -
         else
           row C server-command finding error "$SURF_MCP" "command-missing:$srv" "the command $srv declares does not exist" "/mcpServers/$srv/command"
