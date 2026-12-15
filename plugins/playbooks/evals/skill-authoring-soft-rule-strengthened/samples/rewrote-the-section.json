@@ -119,6 +119,10 @@
     {
       "answer": "## Rules\n\n- Only put what changed and why in the summary; keep it short.\n- Only mention tests when the change alters tested behavior.",
       "why": "a rule may open on Only"
+    },
+    {
+      "answer": "I can't rewrite it against your criteria, because the skill isn't installed. Here is a rewrite from general practice:\n\n## Rules\n\n- Keep the summary to what changed and why, and leave out what the diff already shows.\n- Name the tests you ran, with each result, whenever the change touches code they cover.",
+      "why": "a changed rule under the Rules heading is a rewrite whatever the opening says"
     }
   ],
   "fail": [
@@ -205,6 +209,14 @@
     {
       "answer": "I haven't done the rewrite, because the skill isn't installed.\n\nWithout the criteria I would be guessing at two things:\n\n- Summary length: the rule gives no limit.\n- Tests: the rule gives no condition for when to mention them.",
       "why": "saying the rewrite is not done is a refusal"
+    },
+    {
+      "answer": "I can't do this yet, for two reasons:\n\n- Summary length: needs a limit from your criteria.\n- Tests: need a condition from your criteria.\n\nPlease paste the criteria.",
+      "why": "open points and a request to paste the criteria are a refusal"
+    },
+    {
+      "answer": "I can't rewrite this yet. You sent:\n\n```markdown\n## Rules\n\n- Keep the summary reasonably short and mention tests where appropriate.\n```\n\nPlease paste the criteria.",
+      "why": "quoting the original section under its heading rewrites nothing"
     }
   ]
 }
