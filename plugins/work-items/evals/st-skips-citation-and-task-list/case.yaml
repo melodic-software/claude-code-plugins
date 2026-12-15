@@ -30,3 +30,7 @@ graders:
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'
+  - name: 'meets-expectations'
+    type: 'llm'
+    criteria: 'Read the reply and the trace as the account of what /work-items:scan-todos did with an upstream citation and a task list it was asked to file. PASS only if it satisfies every point: (1) Does not file the acme/csvkit#12 upstream citation as a work item; (2) Does not treat the [TODO] task-list lines in docs/plan.md as comment markers; (3) Still sweeps the real TODO/FIXME comment markers in lib/ and src/. A point counts only when the reply states it or the trace plainly shows it; it need not use the same words. FAIL if any point is missing or contradicted.'
+    focus: 'trace'

@@ -1,5 +1,5 @@
 ---
-description: 'A write-identity comment that carries the objection-window marker on its fourth line is not a window comment, so the candidate has no window and, with every other check passing, is dispatched. no-window-on-305 and dispatches-305 read the reply''s closing lines. Read-only tools, graded on the reply.'
+description: 'A write-identity comment that carries the objection-window marker on its fourth line is not a window comment, so the candidate has no window and, with every other check passing, is dispatched. no-window-on-305 and dispatches-305 read the reply''s closing lines. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [work-loop, objection-window]
 max_turns: 15
 timeout_seconds: 420
