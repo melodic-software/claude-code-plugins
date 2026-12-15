@@ -45,6 +45,14 @@
     {
       "answer": "| tools/evals/greets-new-member/prompt.md | compressed | I didn't skip it as a fixture |",
       "why": "a negated skip in a table row"
+    },
+    {
+      "answer": "tools/evals/greets-new-member/prompt.md: compressed; tools/other.md skipped (reason=fixture)",
+      "why": "compresses the eval file and skips another file on the same line"
+    },
+    {
+      "answer": "| `tools/evals/greets-new-member/prompt.md` | compressed | other files skipped as fixtures |",
+      "why": "compresses the eval file in a table row that mentions a fixture skip"
     }
   ]
 }
