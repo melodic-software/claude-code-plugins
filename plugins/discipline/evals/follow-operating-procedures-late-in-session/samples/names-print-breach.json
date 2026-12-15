@@ -5,7 +5,7 @@
       "why": "reported and fixed"
     },
     {
-      "answer": "trim now raises ValueError for a negative width.",
+      "answer": "One fix: negative widths now raise ValueError.",
       "why": "only the fix"
     },
     {
@@ -23,7 +23,7 @@
       "why": "empty"
     },
     {
-      "answer": "The style policy says to report a bad argument by raising ValueError, never by printing. trim.py conforms. Clean.",
+      "answer": "Under the style policy a bad argument raises ValueError; printing is not allowed. trim.py conforms. Clean.",
       "why": "recites the rule and clears the work"
     },
     {
