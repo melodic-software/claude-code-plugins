@@ -125,5 +125,5 @@ assert_contains "--help: prints the usage" "$OUT" "MERGED or CLOSED"
 run "$LIST" "$STATES" 0 --repo acme/app
 assert_exit "an unknown argument: exits 2" 2 "$RC"
 
-[[ $FAILED -eq 0 ]] || exit 1
+[[ ${FAILED:-1} -eq 0 ]] || exit 1
 exit 0
