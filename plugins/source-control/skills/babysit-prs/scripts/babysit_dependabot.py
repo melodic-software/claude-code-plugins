@@ -1477,7 +1477,8 @@ def lock_refusal(before: Any, after: Any) -> str | None:
 def requirements_refusal(before: Any, after: Any) -> str | None:
     """Every line the fix adds is blank, a comment, a `name==version` pin
     (extras and an environment marker allowed), or an indented
-    `--hash=sha256:` continuation: no option line, URL or VCS requirement."""
+    `--hash=sha256:` continuation: no option line, URL or VCS requirement. The
+    fix removes no requirement, and none loses its hashes."""
     if not isinstance(before, str) or not isinstance(after, str):
         return "requirements-unreadable"
     kept = Counter(before.split("\n"))
@@ -1493,7 +1494,30 @@ def requirements_refusal(before: Any, after: Any) -> str | None:
             return "requirements-line"
     removed = {_project(line.removesuffix("\r")) for line, n in kept.items() if n > 0}
     fresh = next((name for name in added if name not in removed), "")
-    return f"requirements-new-package:{fresh}" if fresh else None
+    if fresh:
+        return f"requirements-new-package:{fresh}"
+    now = _requirement_hashes(after)
+    for name, was in _requirement_hashes(before).items():
+        hashed = now.get(name, [])
+        if len(hashed) < len(was):
+            return f"requirements-package-removed:{name}"
+        if any(was) and hashed.count(False) > was.count(False):
+            return f"requirements-hash-removed:{name}"
+    return None
+
+
+def _requirement_hashes(text: str) -> dict[str, list[bool]]:
+    """Whether each requirement line carries a `--hash`, by project name."""
+    found: dict[str, list[bool]] = {}
+    last: list[bool] = []
+    for line in text.split("\n"):
+        code = line.split("#", 1)[0].strip()
+        if name := _project(code):
+            last = found.setdefault(name, [])
+            last.append(False)
+        if last and re.search(r"(?:^|\s)--hash=", code):
+            last[-1] = True
+    return found
 
 
 def _project(line: str) -> str | None:

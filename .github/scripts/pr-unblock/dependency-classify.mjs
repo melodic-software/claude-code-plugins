@@ -504,6 +504,22 @@ const projectOf = (line) => {
   return name ? name.toLowerCase().replace(/[-_.]+/g, "-") : null;
 };
 
+function requirementHashes(text) {
+  const found = new Map();
+  let last = [];
+  for (const line of text.split("\n")) {
+    const code = line.split("#", 1)[0].trim();
+    const name = projectOf(code);
+    if (name) {
+      if (!found.has(name)) found.set(name, []);
+      last = found.get(name);
+      last.push(false);
+    }
+    if (last.length && /(^|\s)--hash=/.test(code)) last[last.length - 1] = true;
+  }
+  return found;
+}
+
 export function requirementsRefusal(before, after) {
   if (typeof before !== "string" || typeof after !== "string") return "requirements-unreadable";
   const kept = new Map();
@@ -520,7 +536,15 @@ export function requirementsRefusal(before, after) {
   }
   const removed = new Set([...kept].filter(([, count]) => count > 0).map(([line]) => projectOf(line.replace(/\r$/, ""))));
   const fresh = added.find((name) => !removed.has(name));
-  return fresh === undefined ? null : `requirements-new-package:${fresh}`;
+  if (fresh !== undefined) return `requirements-new-package:${fresh}`;
+  const now = requirementHashes(after);
+  const bare = (hashed) => hashed.filter((has) => !has).length;
+  for (const [name, was] of requirementHashes(before)) {
+    const hashed = now.get(name) ?? [];
+    if (hashed.length < was.length) return `requirements-package-removed:${name}`;
+    if (was.includes(true) && bare(hashed) > bare(was)) return `requirements-hash-removed:${name}`;
+  }
+  return null;
 }
 
 export function fixContentRefusal(path, before, after) {
