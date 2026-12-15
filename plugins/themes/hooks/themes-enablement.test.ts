@@ -1,7 +1,7 @@
 import type { On, ProcessSpawnChunk, ProcessSpawnResult } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { EVENING, QUIET } from './bedroom/core/testing'
+import { EVENING, fixturePath, QUIET } from './bedroom/core/testing'
 
 const REPO_FILE = '/work/docs/conventions/themes.yaml'
 
@@ -38,13 +38,13 @@ const setupThemesWorld = (
     value: e.source === 'user' && userConfig ? { pluginConfigs: { 'themes@melodic-software': { options: userConfig } } } : {},
   }))
   on('fs.stat', (_, e) => {
-    if (e.path === REPO_FILE && repoYaml !== undefined) {
+    if (fixturePath(e.path) === REPO_FILE && repoYaml !== undefined) {
       return { value: { kind: 'file', size: repoYaml.length, mtimeMs: 0, isLink: false } }
     }
     return { deny: `ENOENT: ${e.path}` }
   })
   on('fs.read', (_, e) => {
-    if (e.path === REPO_FILE && repoYaml !== undefined) return { value: repoYaml }
+    if (fixturePath(e.path) === REPO_FILE && repoYaml !== undefined) return { value: repoYaml }
     return { deny: `ENOENT: ${e.path}` }
   })
   return { registered, themes }
@@ -139,13 +139,13 @@ test('enablement: repo false with sound true keeps piece hooks silent on detach/
   on('session.measure', (_, e) => ({ changed: e.changed }))
   on('settings.read', () => ({ value: {} }))
   on('fs.stat', (_, e) => {
-    if (e.path === REPO_FILE) {
+    if (fixturePath(e.path) === REPO_FILE) {
       return { value: { kind: 'file', size: 22, mtimeMs: 0, isLink: false } }
     }
     return { deny: `ENOENT: ${e.path}` }
   })
   on('fs.read', (_, e) => {
-    if (e.path === REPO_FILE) return { value: 'themes_enabled: false\n' }
+    if (fixturePath(e.path) === REPO_FILE) return { value: 'themes_enabled: false\n' }
     return { deny: `ENOENT: ${e.path}` }
   })
 
