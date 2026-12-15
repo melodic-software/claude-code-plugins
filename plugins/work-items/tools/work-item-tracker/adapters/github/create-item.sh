@@ -251,17 +251,29 @@ if [[ -n "$status_value" ]]; then
   if ! wit_gh_capture write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
     "repos/$target_repo/issues/$number/issue-field-values" --input - <<<"$field_body"; then
     applied="$dropped"
-    [[ -z "$unsecured_hold" ]] || applied="${applied:+$applied,}$unsecured_hold"
+    if [[ -n "$unsecured_hold" ]] && ! grep -qixF -- "$unsecured_hold" <<<"${dropped//,/$'\n'}"; then
+      applied="${applied:+$applied,}$unsecured_hold"
+    fi
     printf 'create-item: created %s#%s but could not set its Work status to %s (%s); applying %s as labels\n' \
       "$target_repo" "$number" "$status_value" "${WIT_GH_ERR:0:300}" "$applied" >&2
     label_args=()
-    IFS=',' read -ra dropped_list <<<"$applied"
+    IFS=',' read -ra dropped_list <<<"$dropped"
     for label in "${dropped_list[@]}"; do
       label_args+=(-f "labels[]=$label")
     done
+    unlabeled=0
     if ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" "${label_args[@]}"; then
       printf 'create-item: could not apply %s as labels either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
-        "$applied" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+        "$dropped" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+      unlabeled=1
+    fi
+    if [[ -n "$unsecured_hold" ]] &&
+      ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" -f "labels[]=$unsecured_hold"; then
+      printf 'create-item: could not apply %s as a label either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
+        "$unsecured_hold" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+      unlabeled=1
+    fi
+    if ((unlabeled)); then
       wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
       exit "$EX_INTERNAL"
     fi

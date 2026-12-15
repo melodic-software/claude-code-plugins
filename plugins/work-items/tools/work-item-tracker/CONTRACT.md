@@ -342,7 +342,8 @@ token without push access the item is held only once its Work status is written.
 a label the repository lacks, it reads that label and makes it when missing; when it can do neither,
 it warns, naming the failed read or make, and creates the item without it, held by its Work status
 alone (under `status_trust`, only when the token is a trusted actor); if the Work status write then
-fails, it applies that label with the other entries. After a failed hold-state
+fails, it applies the other entries, then that label in a request of its own, so one failed request
+leaves the other applied. After a failed hold-state
 write the label stays, holding the item while its Work status is unset, and it exits before any
 native-status write: the person who sets the Work status by hand sets that too, and removes the
 human-gated label unless the item was asked to carry it. A caller that gets exit `1` with a printed

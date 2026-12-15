@@ -103,6 +103,10 @@ api)
       printf '%s\n' "$GH_STUB_ADD_LABELS_ERR" >&2
       exit 1
     fi
+    if [[ -n "${GH_STUB_ADD_LABEL_ERR_FOR:-}" && " $* " == *" labels[]=$GH_STUB_ADD_LABEL_ERR_FOR "* ]]; then
+      printf 'gh: Validation Failed (HTTP 422)\n' >&2
+      exit 1
+    fi
     ;;
   *"--method POST repos/o/r/labels -f name="*)
     if [[ -n "${GH_STUB_LABEL_CREATE_ERR:-}" ]]; then
@@ -334,9 +338,22 @@ EOF
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-owner-decision\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>"$STUB/err")"
   rc=$?
   assert_eq "create-item exits 1 when it cannot read the hold label and the Work status write fails" "1" "$rc"
-  assert_contains "create-item applies the hold label it could not read once the Work status write fails" "$(<"$STUB/calls.log")" \
-    "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-owner-decision -f labels[]=gated"
+  assert_contains "create-item applies the status labels, then the hold label it could not read, once the Work status write fails" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-owner-decision"$'\n'"api --method POST repos/o/r/issues/42/labels -f labels[]=gated"
   assert_contains "create-item names the hold label among the labels it applies after a failed Work status write" "$(<"$STUB/err")" "applying needs-owner-decision,gated as labels"
+  for failing in gated needs-owner-decision; do
+    rm -f "$STUB/calls.log"
+    OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-owner-decision\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABEL_ERR_FOR="$failing" run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>"$STUB/err")"
+    rc=$?
+    assert_eq "create-item exits 1 when the $failing label request fails after a failed Work status write" "1" "$rc"
+    assert_eq "create-item prints the item when the $failing label request fails" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
+    assert_contains "create-item still sends the status labels when the $failing label request fails" "$(<"$STUB/calls.log")" \
+      "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-owner-decision"
+    assert_contains "create-item still sends the hold label when the $failing label request fails" "$(<"$STUB/calls.log")" \
+      "api --method POST repos/o/r/issues/42/labels -f labels[]=gated"
+    assert_contains "create-item names the $failing label it could not apply" "$(<"$STUB/err")" "could not apply $failing as"
+  done
+  assert_not_contains "create-item names only the label request that failed" "$(<"$STUB/err")" "could not apply gated as"
   OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_FIELDS='48484079 needs-human\n' GH_STUB_DEL_LABEL_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   assert_eq "create-item exits 0 when only the hold label removal fails" "0" "$?"
   assert_contains "create-item names the hold label it could not remove" "$(<"$STUB/err")" "could not remove needs-human"
