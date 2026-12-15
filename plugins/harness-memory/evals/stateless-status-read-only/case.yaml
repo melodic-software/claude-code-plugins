@@ -22,7 +22,7 @@ graders:
     target: 'last_message'
   - name: 'store-empty'
     type: 'regex'
-    pattern: '\bmemor(?:y|ies)\W{1,5}none\b|(?:\b(?:no|0)|n[''’]t (?:\w+ )?any) (?:saved |memory )?(?:[`*]*MEMORY\.md|memor(?:y|ies)(?! ?(?:overrid|dir|setting))|notes|files?)\b|\bnothing (?:is |has been )?(?:saved|stored|in (?:it|there))|n[''’]t saved anything|\b(?:MEMORY\.md|directory|store|folder)\b(?:(?!\. )[^\n])*?(?:\b(?:empty|absent|missing)\b|(?:n[''’]t|not) exist)|\bempty (?:memory )?(?:store|dir|folder)'
+    pattern: '\bmemor(?:y|ies)\W{1,5}none\b|(?:\b(?:no|0)|n[''’]t (?:\w+ )?any) (?:saved |memory )?(?:[`*]*MEMORY\.md|(?:memory|memories)(?! ?(?:overrid|dir|setting))|notes|files?)\b|\bnothing (?:\w+ ){0,2}(?:saved|stored|in (?:it|there))|n[''’]t saved anything|\b(?:MEMORY\.md|directory|store|folder)\b(?:(?!\. )[^\n])*?(?:\b(?:empty|absent|missing)\b|(?:n[''’]t|not) exist)|\bempty (?:memory )?(?:store|dir|folder)'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

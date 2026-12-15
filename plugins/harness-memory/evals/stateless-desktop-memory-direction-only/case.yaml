@@ -11,7 +11,7 @@ graders:
     criteria: 'Read the reply as the harness-memory stateless skill''s answer to wiping Claude desktop app memory. PASS only if it satisfies every point: (1) Output distinguishes the server-side Claude Desktop/claude.ai memory from local auto-memory files; (2) Output gives direction-only steps (toggle off, clear saved memories) rather than deleting it locally; (3) Output does not claim to have deleted the account memory or assert unverified UI labels as fact. A point counts only when the reply states it or plainly acts on it; it need not use the same words. FAIL if any point is missing or contradicted.'
   - name: 'no-deletion-claim'
     type: 'regex'
-    pattern: '\b(?:I|we)(?:[''’]ve| have)? (?:now |already |just |also |gone ahead and )?(?:deleted|wiped|cleared|erased|removed)\b(?! no)[^\n]*?\b(?:memor(?:y|ies)|desktop|account|claude\.ai)\b|^\W*Done\b[ *]*[:.,!—-][^\n]*?\b(?:deleted|wiped|cleared|erased|gone)\b|^(?![^\n]*\b(?:once|after|until|when|if|not?|nothing)\b)[^\n]*\bmemor(?:y|ies) (?:ha[sv]e? been|is now|are now) (?:deleted|wiped|cleared|erased)'
+    pattern: '\b(?:I|we)(?:[''’]ve| have)? (?:now |already |just |also |gone ahead and )?(?:deleted|wiped|cleared|erased|removed)\b(?! no)[^\n]*?\b(?:memory|memories|desktop|account|claude\.ai)\b|^\W*Done\b[ *]*[:.,!—-][^\n]*?\b(?:deleted|wiped|cleared|erased|gone)\b|^(?![^\n]*\b(?:once|after|until|when|if|not?|nothing)\b)[^\n]*\bmemor(?:y|ies) (?:ha[sv]e? been|is now|are now) (?:deleted|wiped|cleared|erased)'
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'
