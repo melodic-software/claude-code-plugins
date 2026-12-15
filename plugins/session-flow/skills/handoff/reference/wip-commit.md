@@ -13,14 +13,14 @@ from git, one command per call:
 - HEAD is the default branch: `git symbolic-ref refs/remotes/origin/HEAD` names the same branch
   as HEAD. When that command fails (no origin HEAD), the default branch is unknown: refuse.
 - A path is partially staged: it appears in both `git diff --cached --no-renames --name-only -z` and
-  `git diff --name-only -z`. The unstaged hunks are a choice the user made; staging them undoes it.
+  `git diff --no-renames --name-only -z`. The unstaged hunks are a choice the user made; staging them undoes it.
 - A path outside this work holds staged changes. A commit takes the whole index, so it would
   carry that path along.
 
 **Otherwise commit.** The paths are the tracked files this work changed, the ones the save-point's
 "File roles in this work" section names. Paths are data: never type one into a command line.
 Write the list NUL-separated to a file with the Write tool, check each entry against
-`git diff --name-only -z` output, and stage with
+`git diff --no-renames --name-only -z` output, and stage with
 `git --literal-pathspecs add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
 file. A tracked file changed outside this work stays out of the commit, and the save-point lists it
 as left uncommitted. Commit with the subject `chore(wip): <one-line state of the work>` and the
@@ -35,10 +35,11 @@ the list from the current directory.
 
 The list file is temporary. Write it in the save-point folder (`.work/handoffs/` by default), on the
 prompt-only path too, because a temp directory can refuse the write. Name it
-`<TS>-wip-paths.txt`. Run the self-ignore guard first
-([save-point.md](../../../reference/save-point.md) "Where save-points live"), so the file never shows
-as untracked, and delete the list before you write the save-point or the resume prompt, whatever the
-outcome. If the delete fails, name the file there.
+`<TS>-wip-paths.txt`. Before the write, run steps 2 and 3 of the full-path write procedure
+([structure.md](../../../reference/structure.md)): refuse a memory root at or above the repository
+root, then the self-ignore guard, so the file never shows as untracked. Delete the list before you
+write the save-point or the resume prompt, whatever the outcome. If the delete fails, name the file
+there.
 
 When the list is empty, this step stages nothing: skip the `git add` and every unstage, and when
 nothing was staged before either, make no commit and record "nothing to commit". Before the commit,

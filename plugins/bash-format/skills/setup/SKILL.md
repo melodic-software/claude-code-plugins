@@ -140,7 +140,7 @@ Code and read no toggle.
    counts as outside even when it sits under `CLAUDE_PROJECT_DIR`, unless the
    project root itself lives under temp. When
    `CLAUDE_PROJECT_DIR` is **unset** (e.g. some headless `-p` sessions) the guard
-   falls back to git: a file inside a git working tree is processed, and a file outside
+   falls back to git: a file (symlink-resolved) inside a git working tree is processed, and a file outside
    one, or any file when `git` is not on `PATH` or cannot read the repository, is silently
    skipped. Report this so a green
    `check` is not read as "every shell edit anywhere is covered".

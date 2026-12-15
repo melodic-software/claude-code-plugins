@@ -358,14 +358,15 @@ skill's own path when all of these hold:
 Launch `Workflow({ name: "deep-research", args: "<the question>" })`, refining an underspecified
 question with the person first, and stop: write no slice and run no verifier. Otherwise name
 `/deep-research <question>` as the person's own line to run, at the start before dispatching and
-in any question asked first, and
+in any question asked first, in a reply that halts before the dispatch, and
 again in the report, then run this skill's deep tier without waiting for an answer. A multi-topic
 ask always takes this skill's split.
 
-Once the bundled workflow launches, neither "Routing. Dispatch by default" nor the probe in "Running
-inline" applies, so a gate that could not run halts nothing. If it fails after launch and you run
-this skill's own path instead, both apply again. When it does not launch, a question you did ask
-still waits for its answer, but never ask one only to offer `/deep-research`.
+Once the bundled workflow launches for an ask, neither "Routing. Dispatch by default" nor the probe in
+"Running inline" applies to that ask, so a gate that could not run does not halt it. Every other ask
+keeps both, and so does this one if the workflow fails and you run this skill's own path instead. When
+it does not launch, a question you did ask still waits for its answer, but never ask one only to offer
+`/deep-research`.
 
 **Mutation gate.** This skill writes only its own research slice. A workflow report is not a
 graded `RESEARCH.md`, and this skill never writes one from it.
