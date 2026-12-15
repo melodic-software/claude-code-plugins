@@ -17,7 +17,7 @@ assert_usage_error "$S" --title x --native-status 3
 
 if command -v jq >/dev/null 2>&1; then
   STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
-  cp"$(dirname "$S")/fixtures/gh-org-issue-fields.json" "$STUB/issue-fields.json"
+  cp "$(dirname "$S")/fixtures/gh-org-issue-fields.json" "$STUB/issue-fields.json" || exit 1
   PROJECT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
   git -C "$PROJECT" init -q
   cat >"$STUB/gh" <<'EOF'
