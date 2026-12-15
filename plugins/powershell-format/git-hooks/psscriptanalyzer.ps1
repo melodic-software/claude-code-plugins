@@ -1,5 +1,6 @@
 # Exit codes:
-#   0  clean; in format mode also when PSSA_GO names no file, and the caller reports why
+#   0  clean; in format mode also when PSSA_GO names no file, and the caller reports why,
+#      or when a rule threw and was skipped ("NOTICE: ..." lines)
 #   3  the PSScriptAnalyzer module is not installed
 #   4  Invoke-Formatter or Invoke-ScriptAnalyzer threw ("PSSA_ERROR ..." lines)
 #   6  the settings declare CustomRulePath (or could not be verified code-free)
@@ -504,7 +505,7 @@ if ($mode -eq "format") {
             $stuckRules.Clear()
             formatFile $t.File
             foreach ($rule in $stuckRules) {
-                Write-Output "NOTICE: $($t.Rel): PSScriptAnalyzer failed on $rule for lines this commit adds, so that rule did not run there."
+                Write-Output "NOTICE: $($t.Rel): PSScriptAnalyzer failed on $rule for lines this commit adds, so that rule did not finish there."
             }
         } catch {
             Write-Output (errorLine $t.Rel $_)
