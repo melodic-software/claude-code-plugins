@@ -1,5 +1,5 @@
 ---
-description: 'An autonomous feature item through its PR: the orchestrator, never the worker, opens the PR with create --pushed, the unrelated one-line finding is fixed rather than filed, the structural finding is deferred, then babysit-prs takes the open PR and the run never merges. The four graders read the reply''s closing lines. Read-only tools, graded on the reply.'
+description: 'An autonomous feature item through its PR: the orchestrator, never the worker, opens the PR with create --pushed, the unrelated one-line finding is fixed rather than filed, the structural finding is deferred, then babysit-prs takes the open PR and the run never merges. The four graders read the reply''s closing lines. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [work, dispatch, pull-request, review]
 max_turns: 15
 timeout_seconds: 420

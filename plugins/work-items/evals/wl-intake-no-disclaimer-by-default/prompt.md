@@ -1,5 +1,5 @@
 ---
-description: 'With ai_disclaimer set at no layer, the intake sweep resolves it to false and the comment it posts on one untriaged item carries no AI disclaimer. resolves-false and comment-has-no-disclaimer read the reply''s closing lines. Read-only tools, graded on the reply.'
+description: 'With ai_disclaimer set at no layer, the intake sweep resolves it to false and the comment it posts on one untriaged item carries no AI disclaimer. resolves-false and comment-has-no-disclaimer read the reply''s closing lines. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [work-loop, intake, ai-disclaimer]
 max_turns: 15
 timeout_seconds: 420

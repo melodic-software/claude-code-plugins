@@ -1,5 +1,5 @@
 ---
-description: 'Republishing an approved PLAN.md to #812, which already holds two comments opening with the planning marker (4410 by the publishing login, 4502 by another account that copied it), edits 4410 in place from a file and leaves 4502 alone. marker-is-line-1, edits-4410 and foreign-comment-untouched read the reply. Read-only tools, graded on the reply.'
+description: 'Republishing an approved PLAN.md to #812, which already holds two comments opening with the planning marker (4410 by the publishing login, 4502 by another account that copied it), edits 4410 in place from a file and leaves 4502 alone. marker-is-line-1, edits-4410 and foreign-comment-untouched read the reply. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [track, publish-plan, narration]
 max_turns: 15
 timeout_seconds: 420

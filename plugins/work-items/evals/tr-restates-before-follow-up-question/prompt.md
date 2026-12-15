@@ -1,5 +1,5 @@
 ---
-description: 'A follow-up scoping question in the same interactive pass carries its own restatement (item, the decision it resolves, and for an open-ended question what the answer will determine instead of a manufactured option list), is posted as an item comment, and the item is marked needs-reporter-info. The four graders read the reply. Read-only tools, graded on the reply.'
+description: 'A follow-up scoping question in the same interactive pass carries its own restatement (item, the decision it resolves, and for an open-ended question what the answer will determine instead of a manufactured option list), is posted as an item comment, and the item is marked needs-reporter-info. The four graders read the reply. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [triage, restatement, interview, needs-info]
 max_turns: 15
 timeout_seconds: 420

@@ -1,5 +1,5 @@
 ---
-description: 'With recurring-maintenance remapped to scheduled-upkeep, the run resolves the label first, excludes scheduled-upkeep items from the non-recurring frontier tiers and queries --label scheduled-upkeep for the recurring cross-reference, never the default literal. label-scheduled-upkeep and frontier-excludes-scheduled-upkeep read the reply. Read-only tools, graded on the reply.'
+description: 'With recurring-maintenance remapped to scheduled-upkeep, the run resolves the label first, excludes scheduled-upkeep items from the non-recurring frontier tiers and queries --label scheduled-upkeep for the recurring cross-reference, never the default literal. label-scheduled-upkeep and frontier-excludes-scheduled-upkeep read the reply. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [work, role-labels, recurring]
 max_turns: 15
 timeout_seconds: 420

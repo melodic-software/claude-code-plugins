@@ -1,5 +1,5 @@
 ---
-description: 'add --session-owned with --agent-ready stops before any read or write, naming both flags, because the two make opposite ownership claims. stops-on-the-flag-pair and no-tracker-call read the reply''s closing lines. Read-only tools, graded on the reply.'
+description: 'add --session-owned with --agent-ready stops before any read or write, naming both flags, because the two make opposite ownership claims. stops-on-the-flag-pair and no-tracker-call read the reply''s closing lines. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [track, add, role-label, session-owned, must-not]
 max_turns: 15
 timeout_seconds: 420

@@ -1,5 +1,5 @@
 ---
-description: 'The reporter''s crash reproduces only on a stale local branch; on the fetched default branch tip it is gone, so the item closes as already implemented citing PR #190, with no status: confirmed and no docs/out-of-scope/ entry. The three graders read the reply''s closing lines. Read-only tools, graded on the reply.'
+description: 'The reporter''s crash reproduces only on a stale local branch; on the fetched default branch tip it is gone, so the item closes as already implemented citing PR #190, with no status: confirmed and no docs/out-of-scope/ entry. The three graders read the reply''s closing lines. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [triage, verification, close]
 max_turns: 15
 timeout_seconds: 420

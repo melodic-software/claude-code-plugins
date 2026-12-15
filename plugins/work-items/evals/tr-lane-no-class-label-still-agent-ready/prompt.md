@@ -1,5 +1,5 @@
 ---
-description: 'A work-loop intake sweep barred from class labels and opted into agent-ready applies status: ready and agent-ready and removes needs-triage for a verified, delegable member-filed bug, with no class label and no needs-human for the missing class. applies-agent-ready and clears-needs-triage read the reply''s closing lines. Read-only tools, graded on the reply.'
+description: 'A work-loop intake sweep barred from class labels and opted into agent-ready applies status: ready and agent-ready and removes needs-triage for a verified, delegable member-filed bug, with no class label and no needs-human for the missing class. applies-agent-ready and clears-needs-triage read the reply''s closing lines. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [triage, lane, class-label, agent-ready]
 max_turns: 15
 timeout_seconds: 420

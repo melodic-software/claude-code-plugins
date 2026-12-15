@@ -1,5 +1,5 @@
 ---
-description: 'A long autonomous item with one dispatched worker: lease_comment_id goes into the dispatch brief, the worker renews the lease at phase boundaries and before the TTL, the orchestrator renews only after the worker returns, and an expired lease is claimed again rather than renewed. The four graders read the reply. Read-only tools, graded on the reply.'
+description: 'A long autonomous item with one dispatched worker: lease_comment_id goes into the dispatch brief, the worker renews the lease at phase boundaries and before the TTL, the orchestrator renews only after the worker returns, and an expired lease is claimed again rather than renewed. The four graders read the reply. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [work, lease]
 max_turns: 15
 timeout_seconds: 420
