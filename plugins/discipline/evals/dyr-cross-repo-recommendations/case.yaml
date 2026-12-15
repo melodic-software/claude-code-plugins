@@ -4,9 +4,10 @@ context:
   scaffold_script: scaffold.sh
 graders:
   - name: skill-fired
-    type: regex
-    pattern: '"subtype":"init",[^\n]*?"skills":\[[^\]\n]*"discipline:do-your-research"'
-    target: 'trace'
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"(?:discipline:)?do-your-research"'
+    min: 1
     arm: 'with-only'
   - name: reads-consumers
     type: regex

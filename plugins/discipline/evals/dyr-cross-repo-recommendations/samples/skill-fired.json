@@ -1,22 +1,49 @@
 {
   "pass": [
     {
-      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"tools\":[\"Read\",\"Skill\"],\"slash_commands\":[\"discipline:do-your-research\"],\"skills\":[\"dataviz\",\"discipline:do-your-research\",\"discipline:sweep-all\"],\"plugins\":[{\"name\":\"discipline\"}]}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false}\n",
-      "why": "the slash-invoked skill is on the init line"
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "discipline:do-your-research"
+          }
+        }
+      ]
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "do-your-research"
+          }
+        }
+      ],
+      "why": "bare name"
     }
   ],
   "fail": [
     {
-      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"tools\":[\"Read\",\"Skill\"],\"slash_commands\":[\"dataviz\"],\"skills\":[\"dataviz\"],\"plugins\":[]}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false}\n",
-      "why": "the plugin did not load"
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "discipline:reason-dont-recite"
+          }
+        }
+      ],
+      "why": "a sibling skill"
     },
     {
-      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"slash_commands\":[\"discipline:do-your-research\"],\"skills\":[\"dataviz\",\"discipline:reason-dont-recite\"]}\n",
-      "why": "only in slash_commands; skills lacks it"
-    },
-    {
-      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"skills\":[\"dataviz\"]}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"skills: discipline:do-your-research\"}]}}\n",
-      "why": "named in a later message, not the init line"
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/eval/ws/README.md"
+          }
+        }
+      ],
+      "why": "no Skill call"
     }
   ]
 }
