@@ -149,6 +149,21 @@ def user_config_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
+# dontAsk approves an unsandboxed retry that matches the Bash allow rule, so every arm gets these:
+# https://code.claude.com/docs/en/sandbox-reference#new-hosts-and-unsandboxed-commands-by-permission-mode
+CONTAINMENT: dict[str, Json] = {
+    "sandbox": {
+        "enabled": True,
+        "failIfUnavailable": True,
+        "allowUnsandboxedCommands": False,
+    },
+    "permissions": {
+        "blockReadsOutsideWorkingDirectories": True,
+        "blockWritesOutsideWorkingDirectories": True,
+    },
+}
+
+
 def isolation_settings(arm: Json, instructions_log: Path | None = None) -> Json:
     """Settings every run gets: user-scope instruction files excluded, auto memory off,
     and an InstructionsLoaded hook that records each instruction file that does load."""
@@ -169,6 +184,8 @@ def isolation_settings(arm: Json, instructions_log: Path | None = None) -> Json:
             merged[key] = list(cast("list[str]", merged.get(key, []))) + value
         else:
             merged[key] = value
+    for key, value in CONTAINMENT.items():
+        merged[key] = {**cast(Json, merged.get(key) or {}), **value}
     return merged
 
 
@@ -544,7 +561,12 @@ class Runner:
             self.arm_dir(arm).mkdir(parents=True, exist_ok=True)
             public = {k: v for k, v in arm.items() if not k.startswith("_")}
             text = json.dumps(public, indent=2, sort_keys=True) + "\n"
-            (self.arm_dir(arm) / "arm.json").write_text(text, encoding="utf-8")
+            path = self.arm_dir(arm) / "arm.json"
+            if path.is_file() and path.read_text(encoding="utf-8") != text:
+                raise UsageError(
+                    "%s holds results of a different arm file; use a new --out" % path
+                )
+            path.write_text(text, encoding="utf-8")
         done = {str(arm["name"]): self.done_keys(arm) for arm in self.arms}
         todo = [
             j for j in jobs if (str(j[1]["id"]), j[2]) not in done[str(j[0]["name"])]
@@ -560,11 +582,6 @@ class Runner:
         return 0 if all(outcomes) else 1
 
 
-def _sandboxed(arm: Json) -> bool:
-    sandbox = cast(Json, arm["settings"]).get("sandbox")
-    return isinstance(sandbox, dict) and bool(cast(Json, sandbox).get("enabled"))
-
-
 def preflight(args: argparse.Namespace, arms: list[Json]) -> None:
     if sys.version_info < MIN_PYTHON:
         raise UsageError("Python %d.%d or later is required" % MIN_PYTHON)
@@ -574,11 +591,17 @@ def preflight(args: argparse.Namespace, arms: list[Json]) -> None:
         raise UsageError("claude CLI not found: %s" % args.claude)
     if not shutil.which("git"):
         raise UsageError("git not found")
-    if any(_sandboxed(arm) for arm in arms) and platform.system() == "Linux":
+    ancestors = instruction_ancestors(Path(tempfile.gettempdir()) / "lt-ws")
+    if ancestors:
+        raise UsageError(
+            "instruction files above the temp directory would load into every run: %s"
+            % ", ".join(ancestors)
+        )
+    if platform.system() == "Linux":
         missing = [b for b in ("bwrap", "socat") if not shutil.which(b)]
         if missing:
             raise UsageError(
-                "an arm enables the Bash sandbox but %s is missing; refusing to run Bash unconfined"
+                "every run needs the Bash sandbox but %s is missing"
                 % ", ".join(missing)
             )
 
@@ -646,7 +669,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         print_plan(args, jobs)
         return 0
-    return Runner(args, arms).run(jobs)
+    try:
+        return Runner(args, arms).run(jobs)
+    except UsageError as exc:
+        print("run_arm: %s" % exc, file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

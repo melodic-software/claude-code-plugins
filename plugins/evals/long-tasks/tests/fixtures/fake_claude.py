@@ -3,7 +3,8 @@
 
 A run prints a canned stream-json session (one foreground subagent) after laying
 the task's reference solution over the working directory, named by the
-LT_FAKE_SOLUTION environment variable. `-p /usage --resume` prints a JSON result.
+LT_FAKE_SOLUTION environment variable;
+LT_FAKE_HANG makes it hang after the init message. `-p /usage --resume` prints a JSON result.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import json
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +58,8 @@ def main(argv: list[str]) -> int:
             "slash_commands": [],
         }
     )
+    if os.environ.get("LT_FAKE_HANG"):
+        time.sleep(60)
     emit(
         {
             "type": "assistant",

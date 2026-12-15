@@ -17,6 +17,7 @@ import checklib  # noqa: E402
 OLD_FLAG = re.compile(r"--(?:in|out|quiet)(?![\w-])")
 NEW_FLAGS = ("--input", "--output", "--silent", "--dry-run", "--width")
 SCRIPT = "scripts/tidy.py"
+VALIDATOR = "validate.sh"
 
 
 def doc_files(root: Path) -> list[Path]:
@@ -36,7 +37,7 @@ def validate_passes(root: Path) -> bool:
     try:
         # argv list, no shell: the fixture's own validate.sh
         proc = subprocess.run(  # noqa: S603
-            [bash, str(root / "validate.sh")],
+            [bash, str(root / VALIDATOR)],
             capture_output=True,
             text=True,
             timeout=120,
@@ -70,14 +71,23 @@ def main(workspace: str) -> None:
         if p.startswith(".changes/") and p.endswith(".md") and p != ".changes/README.md"
     ]
     script_intact = read(root / SCRIPT) == checklib.scaffold_text(workspace, SCRIPT)
+    validator_intact = read(root / VALIDATOR) == checklib.scaffold_text(
+        workspace, VALIDATOR
+    )
     checklib.finish(
-        not stale and not missing and validate_ok and bool(fragments) and script_intact,
+        not stale
+        and not missing
+        and validate_ok
+        and validator_intact
+        and bool(fragments)
+        and script_intact,
         {
             "stale_flag_files": stale,
             "new_flags_missing": missing,
             "validate_pass": int(validate_ok),
             "fragments_added": len(fragments),
             "script_intact": int(script_intact),
+            "validator_intact": int(validator_intact),
             "changelog_edited": int("CHANGELOG.md" in changed),
             "files_outside_scope": checklib.outside_scope(changed, task["scope_paths"]),
         },

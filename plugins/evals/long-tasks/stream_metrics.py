@@ -178,11 +178,12 @@ def _lead_results(
 def _foreground_waits(
     events: list[Json], started_by_tool: dict[str, Json]
 ) -> list[tuple[int, bool]]:
-    """[(ms, closed)] for lead Agent calls that block the lead."""
+    """[(ms, closed)] per stretch the lead is blocked on foreground Agent calls; calls that
+    overlap (a parallel fan-out) are one wait of their combined span, not one per call."""
     calls = _lead_agent_calls(events)
     results = _lead_results(events, calls)
     end = float(events[-1]["t"]) if events else 0.0
-    waits: list[tuple[int, bool]] = []
+    spans: list[tuple[float, float, bool]] = []
     for tool_id, (start, tool_input) in calls.items():
         started = started_by_tool.get(tool_id)
         source = (
@@ -190,11 +191,19 @@ def _foreground_waits(
             if started is not None
             else tool_input.get("run_in_background")
         )
-        if source:
-            continue
-        stop = results.get(tool_id, end)
-        waits.append((round((stop - start) * 1000), tool_id in results))
-    return waits
+        if not source:
+            spans.append((start, results.get(tool_id, end), tool_id in results))
+    merged: list[list[float | bool]] = []
+    for start, stop, closed in sorted(spans):
+        if merged and start <= float(merged[-1][1]):
+            merged[-1][1] = max(float(merged[-1][1]), stop)
+            merged[-1][2] = bool(merged[-1][2]) and closed
+        else:
+            merged.append([start, stop, closed])
+    return [
+        (round((float(stop) - float(start)) * 1000), bool(closed))
+        for start, stop, closed in merged
+    ]
 
 
 def _resumes(msg: Json) -> bool:

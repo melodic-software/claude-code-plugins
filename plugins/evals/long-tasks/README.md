@@ -45,13 +45,20 @@ An arm file:
 ```json
 {"name": "opus-5-5-medium", "model": "claude-opus-5-5", "effort": "medium",
  "setting_sources": "project", "strict_mcp_config": true,
- "settings": {"sandbox": {"enabled": true}},
+ "settings": {},
  "append_system_prompt_file": null, "agents_md_append": null, "env": {}}
 ```
 
 `agents_md_append` adds text to the fixture's `AGENTS.md` before the scaffold commit;
 `append_system_prompt_file` (relative to the arm file) passes `--append-system-prompt-file`.
-An arm with the Bash sandbox on refuses to start on Linux without `bwrap` and `socat`.
+`settings` merges into the run's `--settings`, but an arm cannot loosen containment: every run
+gets the Bash sandbox with no unsandboxed retry (`sandbox.allowUnsandboxedCommands: false`) and
+`permissions.blockReadsOutsideWorkingDirectories` and `blockWritesOutsideWorkingDirectories`, so the
+agent under test reads and writes only its workspace and the temp directory
+([sandbox reference](https://code.claude.com/docs/en/sandbox-reference)). The runner is POSIX-only (Linux, macOS,
+WSL), and on Linux it refuses to start without `bwrap` and `socat`. Grading (`check.py`, the task's tests and scripts)
+then runs the code the agent wrote outside that sandbox, as the invoking user, so run the set only
+on fixtures from this repository.
 
 ## What each run does
 
@@ -109,7 +116,8 @@ One `results.jsonl` row per (task, rep), status `ok`, `capped` (the run hit `max
 
 **Lead-agent wait.** A foreground wait is a lead `Agent` call whose depth-1 subagent is not
 backgrounded (`task_started.is_backgrounded: false`); it lasts from the lead's `tool_use` to the
-matching `tool_result`. A background wait is a lead `result` sent while a depth-1 background
+matching `tool_result`, and foreground calls that overlap (a parallel fan-out) count as one wait
+over their combined span. A background wait is a lead `result` sent while a depth-1 background
 subagent is still open; it lasts until the lead's next turn starts. `lead_wait_count` is their
 sum and `lead_wait_share` is `lead_wait_ms` over the run's wall time. Message fields follow the
 [Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript).
@@ -122,14 +130,18 @@ python3 plugins/evals/long-tasks/compare.py \
   --min-effect output_tokens=0.15
 ```
 
-Runs pair by (task, rep) when both are `ok`; the rest are listed and never counted. Token, cost
-and time metrics compare the log ratio B/A and print it as a ratio; counts compare B minus A.
+Metrics pair runs by (task, rep) when both are `ok`; the rest are listed and left out of the
+metrics. Token, cost and time metrics compare the log ratio B/A and print it as a ratio, and a pair
+with no value or a 0 on either side is dropped and counted on the line. Counts, and thinking
+tokens (often 0 at low effort), compare B minus A.
 Each metric prints its mean, the 95% normal interval, and the interval's half-width as the
 **noise margin**, using `normal_interval` from `/evals:plugin-eval`'s `noise-report.py`, the
 repository's interval default (`skills/methodology/reference/local-decisions.md`). The verdict is
 `n too small to call` below 3 pairs, `within noise` when the interval holds no change, or
 `differs`, with whether the difference clears the decision's pre-written `--min-effect`. Pass
-rate is a guard with a Wilson interval per arm and the count of discordant pairs; at 12 pairs
+rate is a guard with a Wilson interval per arm and the count of discordant pairs. It counts every
+pair both arms attempted, so a `capped` or `timeout` run that failed its check counts as a fail;
+only a harness `error` or a missing row leaves a pair out. At 12 pairs
 its noise is about plus or minus 29 points. `--json` prints the same as JSON.
 
 ## Tests

@@ -16,6 +16,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -103,6 +104,21 @@ class TaskSetTest(unittest.TestCase):
         code, grade = run_check(task, ws)
         self.assertEqual(grade["protected_test_intact"], 0)
         self.assertEqual((code, grade["suite_pass"]), (1, 0))
+
+    def test_stubbing_validate_does_not_pass_docs_sync(self) -> None:
+        task = run_arm.list_tasks(["docs-sync-plugin"])[0]
+        ws = run_arm.prepare_workspace(task, self.tmp / "stub")
+        overlay(task["_dir"] / "solution", ws)
+        shutil.copyfile(
+            str(task["_dir"] / "fixture" / "references" / "flags.md"),
+            str(ws / "references" / "flags.md"),
+        )
+        (ws / "validate.sh").write_text("exit 0\n", encoding="utf-8")
+        code, grade = run_check(task, ws)
+        self.assertEqual(
+            (code, grade["pass"], grade["validate_pass"], grade["validator_intact"]),
+            (1, 0, 1, 0),
+        )
 
     def test_review_counts_decoys(self) -> None:
         task = run_arm.list_tasks(["review-seeded-diff"])[0]
@@ -232,6 +248,25 @@ class StreamMetricsTest(unittest.TestCase):
         )
         self.assertEqual(m["init"]["plugins"], ["p"])
 
+    def test_parallel_foreground_calls_are_one_wait(self) -> None:
+        events = [
+            INIT,
+            lead_agent_call(1.0, "a"),
+            lead_agent_call(1.0, "b"),
+            started(1.1, "t1", "a", False),
+            started(1.1, "t2", "b", False),
+            tool_result(11.0, "a"),
+            tool_result(11.2, "b"),
+            lead_agent_call(12.0, "c"),
+            started(12.1, "t3", "c", False),
+            tool_result(13.0, "c"),
+            result(14.0),
+        ]
+        m = stream_metrics.summarize(events, 20.0)
+        self.assertEqual((m["lead_waits_fg"], m["lead_wait_count"]), (2, 2))
+        self.assertEqual((m["lead_wait_ms"], m["lead_wait_share"]), (11200, 0.56))
+        self.assertEqual(m["subagents"]["foreground"], 3)
+
     def test_background_wait_ends_at_next_lead_turn(self) -> None:
         events = [
             INIT,
@@ -342,6 +377,16 @@ class StreamMetricsTest(unittest.TestCase):
                     },
                 },
             ),
+            ev(
+                2.5,
+                {
+                    "type": "rate_limit_event",
+                    "rate_limit_info": {
+                        "status": "allowed_warning",
+                        "unifiedWindows": {"seven_day": {"utilization": 0.45}},
+                    },
+                },
+            ),
             result(
                 3.0,
                 subtype="error_max_turns",
@@ -361,7 +406,10 @@ class StreamMetricsTest(unittest.TestCase):
             m["plan_utilization_before"],
             {"limit": 0.1, "seven_day": 0.4, "five_hour": 0.2},
         )
-        self.assertEqual(m["plan_utilization_after"], m["plan_utilization_before"])
+        self.assertEqual(
+            m["plan_utilization_after"],
+            {"limit": 0.1, "seven_day": 0.45, "five_hour": 0.2},
+        )
         self.assertEqual(run_arm.status_of(m, False), "capped")
         self.assertEqual(run_arm.status_of(m, True), "timeout")
         self.assertEqual(
@@ -425,13 +473,27 @@ class CompareTest(unittest.TestCase):
             "n too small to call",
         )
 
-    def test_capped_and_missing_runs_are_excluded(self) -> None:
-        a = self.write([row("t", 1), row("t", 2, status="capped"), row("t", 3)])
-        b = self.write([row("t", 1), row("t", 2), row("u", 1)])
+    def test_capped_runs_leave_metrics_but_count_as_failed_attempts(self) -> None:
+        a = self.write(
+            [
+                row("t", 1),
+                row("t", 2, status="capped", passed=0),
+                row("t", 3),
+                row("t", 4, status="error", passed=0),
+            ]
+        )
+        b = self.write([row("t", 1), row("t", 2), row("t", 4), row("u", 1)])
         result = compare.report(a, b, {})
         self.assertEqual(result["pairs"], 1)
-        self.assertEqual(len(result["excluded"]), 3)
-        self.assertIn("pass rate A: 1 of 1", compare.render(result))
+        self.assertEqual(len(result["excluded"]), 4)
+        self.assertIn("pass rate A: 1 of 2 attempts", compare.render(result))
+        self.assertEqual(result["pass_rate"]["discordant_pairs"], 1)
+
+    def test_zero_ratio_pairs_are_counted_as_dropped(self) -> None:
+        a = self.write([row("t", i, out=100) for i in range(1, 5)])
+        b = self.write([row("t", i, out=0 if i == 4 else 120) for i in range(1, 5)])
+        line = self.metric(compare.report(a, b, {}), "output_tokens")
+        self.assertEqual((line["n"], line["dropped"]), (3, 1))
 
     def test_cli_rejects_unknown_effect(self) -> None:
         a = self.write([row("t", 1)])
@@ -491,6 +553,29 @@ class RunArmTest(unittest.TestCase):
         self.assertTrue(settings["sandbox"]["enabled"])
         self.assertEqual(list(self.out.iterdir()), [])
 
+    def test_arm_cannot_loosen_containment(self) -> None:
+        arm: Json = {
+            "settings": {
+                "sandbox": {
+                    "enabled": False,
+                    "allowUnsandboxedCommands": True,
+                    "network": {},
+                },
+                "permissions": {"blockWritesOutsideWorkingDirectories": False},
+            }
+        }
+        settings = run_arm.isolation_settings(arm)
+        self.assertEqual(
+            (
+                settings["sandbox"]["enabled"],
+                settings["sandbox"]["allowUnsandboxedCommands"],
+                settings["permissions"]["blockReadsOutsideWorkingDirectories"],
+                settings["permissions"]["blockWritesOutsideWorkingDirectories"],
+            ),
+            (True, False, True, True),
+        )
+        self.assertIn("network", settings["sandbox"])
+
     def test_env_drops_effort_override(self) -> None:
         os.environ["CLAUDE_CODE_EFFORT_LEVEL"] = "max"
         self.addCleanup(os.environ.pop, "CLAUDE_CODE_EFFORT_LEVEL", None)
@@ -500,7 +585,24 @@ class RunArmTest(unittest.TestCase):
             (env["X"], env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"]), ("1", "60000")
         )
 
+    def test_hung_run_times_out(self) -> None:
+        os.environ["LT_FAKE_HANG"] = "1"
+        self.addCleanup(os.environ.pop, "LT_FAKE_HANG", None)
+        run_dir = self.out / "hang"
+        run_dir.mkdir()
+        cmd = [str(FAKE_CLAUDE), "-p", "x", "--model", "m"]
+        output = run_arm.stream_run(cmd, self.out, dict(os.environ), 1, run_dir)
+        metrics = stream_metrics.summarize(output.events, output.latency_s)
+        self.assertTrue(output.timed_out)
+        self.assertLess(output.latency_s, 30)
+        self.assertEqual(run_arm.status_of(metrics, output.timed_out), "timeout")
+
     def test_fake_run_records_result_and_resumes(self) -> None:
+        no_sandbox_check = mock.patch.object(
+            run_arm.platform, "system", return_value="Test"
+        )
+        no_sandbox_check.start()
+        self.addCleanup(no_sandbox_check.stop)
         task = run_arm.list_tasks(["ci-fix-three-failures"])[0]
         os.environ["LT_FAKE_SOLUTION"] = str(task["_dir"] / "solution")
         self.addCleanup(os.environ.pop, "LT_FAKE_SOLUTION", None)
@@ -546,6 +648,10 @@ class RunArmTest(unittest.TestCase):
             .splitlines()
         )
         self.assertEqual(len(rows), 1)
+        arm["agents_md_append"] = "Changed arm."
+        arm_path.write_text(json.dumps(arm))
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(run_arm.main(argv), 2)
 
 
 if __name__ == "__main__":

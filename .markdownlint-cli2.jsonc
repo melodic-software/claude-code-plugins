@@ -20,9 +20,12 @@
       "combine": "merge"
     },
     {
-      // reader: each long-task prompt.md is the message a live `claude -p` run reads, so a title line changes the task:
+      // reader: prompt.md is a live run's message and the docs-sync fragment uses the fixture's heading-free format:
       // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/evals/long-tasks/README.md
-      "filter": ["plugins/evals/long-tasks/tasks/**"],
+      "filter": [
+        "plugins/evals/long-tasks/tasks/*/prompt.md",
+        "plugins/evals/long-tasks/tasks/docs-sync-plugin/solution/.changes/*.md"
+      ],
       "config": { "MD041": false },
       "combine": "merge"
     },

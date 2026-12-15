@@ -46,12 +46,17 @@ NOISE_REPORT = (
 )
 RATIO_METRICS = (
     "output_tokens",
-    "thinking_tokens",
     "input_tokens",
     "cost_usd_list",
     "latency_s",
 )
-COUNT_METRICS = ("lead_wait_count", "lead_wait_ms", "tool_calls", "subagents_started")
+COUNT_METRICS = (
+    "thinking_tokens",
+    "lead_wait_count",
+    "lead_wait_ms",
+    "tool_calls",
+    "subagents_started",
+)
 
 
 def _noise_report() -> ModuleType:
@@ -102,6 +107,16 @@ def passed(row: Json) -> bool:
     return cast(Json, row.get("grade") or {}).get("pass") == 1
 
 
+def attempts(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> list[Pair]:
+    """Pairs both arms ran to an agent outcome. A capped or timed-out run is an attempt that
+    the pass rate counts; only a harness error or a missing row leaves the pair out."""
+    return [
+        (key, a_rows[key], b_rows[key])
+        for key in sorted(set(a_rows) & set(b_rows))
+        if "error" not in (a_rows[key].get("status"), b_rows[key].get("status"))
+    ]
+
+
 def pairs(
     a_rows: dict[Key, Json], b_rows: dict[Key, Json]
 ) -> tuple[list[Pair], list[tuple[Key, str]]]:
@@ -120,28 +135,31 @@ def pairs(
     return paired, excluded
 
 
-def _values(paired: list[Pair], metric: str, ratio: bool) -> list[float]:
+def _values(paired: list[Pair], metric: str, ratio: bool) -> tuple[list[float], int]:
+    """Per-pair effects, and how many pairs had no usable value (absent, or 0 on a ratio)."""
     values: list[float] = []
+    dropped = 0
     for _, a, b in paired:
         va, vb = metric_value(a, metric), metric_value(b, metric)
-        if va is None or vb is None:
-            continue
-        if not ratio:
-            values.append(vb - va)
-        elif va > 0 and vb > 0:
+        if va is None or vb is None or (ratio and (va <= 0 or vb <= 0)):
+            dropped += 1
+        elif ratio:
             values.append(math.log(vb / va))
-    return values
+        else:
+            values.append(vb - va)
+    return values, dropped
 
 
 def compare_metric(
     paired: list[Pair], metric: str, min_effect: float | None = None
 ) -> Json:
     ratio = metric in RATIO_METRICS
-    values = _values(paired, metric, ratio)
+    values, dropped = _values(paired, metric, ratio)
     out: Json = {
         "metric": metric,
         "scale": "ratio B/A" if ratio else "difference B-A",
         "n": len(values),
+        "dropped": dropped,
     }
     if len(values) < 2:
         out["verdict"] = "n too small to call"
@@ -195,6 +213,7 @@ def pass_rates(paired: list[Pair]) -> Json:
 def report(a_dir: str | Path, b_dir: str | Path, min_effects: dict[str, float]) -> Json:
     a_rows, b_rows = load_rows(a_dir), load_rows(b_dir)
     paired, excluded = pairs(a_rows, b_rows)
+    tried = attempts(a_rows, b_rows)
     empty: Json = {}
     arm_a = next(iter(a_rows.values()), empty).get("arm", str(a_dir))
     arm_b = next(iter(b_rows.values()), empty).get("arm", str(b_dir))
@@ -209,7 +228,7 @@ def report(a_dir: str | Path, b_dir: str | Path, min_effects: dict[str, float]) 
             compare_metric(paired, m, min_effects.get(m))
             for m in RATIO_METRICS + COUNT_METRICS
         ],
-        "pass_rate": pass_rates(paired),
+        "pass_rate": pass_rates(tried),
     }
 
 
@@ -233,6 +252,8 @@ def _metric_line(row: Json) -> str:
             row.get("mean", "-"),
             row["verdict"],
         )
+    if row.get("dropped"):
+        text += " (%d pairs dropped: no value or 0)" % row["dropped"]
     if "clears_min_effect" in row:
         text += " (%s min effect %s)" % (
             "clears" if row["clears_min_effect"] else "below",
@@ -256,7 +277,7 @@ def render(result: Json) -> str:
         if side in rates:
             r = rates[side]
             lines.append(
-                "pass rate %s: %d of %d, 95%% interval %.2f to %.2f (wilson)"
+                "pass rate %s: %d of %d attempts, 95%% interval %.2f to %.2f (wilson)"
                 % (side, r["passed"], r["n"], r["low"], r["high"])
             )
     lines.append(
