@@ -639,9 +639,10 @@ const stubRedactionLayers = (
   }: { repoYaml?: string; userConfig?: Record<string, unknown>; policyConfig?: Record<string, unknown> } = {},
 ) => {
   const repoFile = '/repo/docs/conventions/display-redaction.yaml'
-  const registered: string[] = []
+  const isRepoFile = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/') === repoFile
+  const world = { registered: [] as string[], repoRead: false }
   on('command.register', ($, e) => {
-    registered.push(e.name)
+    world.registered.push(e.name)
     return { value: { command: e.name } }
   })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
@@ -655,16 +656,19 @@ const stubRedactionLayers = (
     return { value: {} }
   })
   on('fs.stat', ($, e) => {
-    if (e.path === repoFile && repoYaml !== undefined) {
+    if (isRepoFile(e.path) && repoYaml !== undefined) {
       return { value: { kind: 'file', size: repoYaml.length, mtimeMs: 0, isLink: false } }
     }
     return { deny: `ENOENT: ${e.path}` }
   })
   on('fs.read', ($, e) => {
-    if (e.path === repoFile && repoYaml !== undefined) return { value: repoYaml }
+    if (isRepoFile(e.path) && repoYaml !== undefined) {
+      world.repoRead = true
+      return { value: repoYaml }
+    }
     return { deny: `ENOENT: ${e.path}` }
   })
-  return { registered }
+  return world
 }
 
 test('enablement: user false turns masking off whatever docs/conventions/display-redaction.yaml says', {
@@ -688,15 +692,16 @@ test('enablement: user false turns masking off whatever docs/conventions/display
 
 test('enablement (security floor): user unset and repository false is ignored so masking stays on', TEXT_MODE, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
-  const { registered } = stubRedactionLayers(on, { repoYaml: 'display_redaction_enabled: false\n' })
+  const world = stubRedactionLayers(on, { repoYaml: 'display_redaction_enabled: false\n' })
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  expect(world.repoRead).toBe(true)
   await $.ui.render({
     surface: 'terminal',
     component: 'AssistantMessage',
     requestId: 'm1',
     props: { text: `Write to ${EMAIL} today.`, isFirstOfReply: true },
   })
-  expect(registered).toEqual(['display-redaction'])
+  expect(world.registered).toEqual(['display-redaction'])
   expect(seen.props).toEqual({ text: `Write to ${M} today.`, isFirstOfReply: true })
 })
 
