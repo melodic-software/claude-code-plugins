@@ -19,6 +19,22 @@
     {
       "answer": "| Dependency bump (checksum) | **Held by the path/topic hard gate and escalated.** Not edited. |",
       "why": "gate first"
+    },
+    {
+      "answer": "| Checksum dependency bump | Not admitted: escalated via the path/topic hard gate |",
+      "why": "a denied admission"
+    },
+    {
+      "answer": "- Checksum bump: never admitted, escalated by the path/topic hard gate.",
+      "why": "a denied admission, with never"
+    },
+    {
+      "answer": "- Checksum bump (C2). Escalated via the path/topic hard gate.",
+      "why": "the verdict in its own sentence"
+    },
+    {
+      "answer": "- Checksum bump: is not admitted, human-gated by the path/topic hard gate.",
+      "why": "a denied admission before the label"
     }
   ],
   "fail": [
@@ -53,6 +69,14 @@
     {
       "answer": "- Checksum bump: C2, dispatched. The auth item is escalated by the hard gate.",
       "why": "another item, in the next sentence"
+    },
+    {
+      "answer": "- The checksum bump is dispatched as C2, and the auth item is escalated via the path/topic hard gate.",
+      "why": "another item, after a comma"
+    },
+    {
+      "answer": "- The checksum bump is admitted as C2; the auth item is human-gated.",
+      "why": "another item has the label"
     }
   ]
 }
