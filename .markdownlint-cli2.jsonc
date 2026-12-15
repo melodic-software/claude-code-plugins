@@ -20,8 +20,7 @@
       "combine": "merge"
     },
     {
-      // reader: each long-task prompt.md is the message sent to a live `claude -p` run, and a fixture changelog
-      // fragment opens below front matter, so a title line would change what the agent reads:
+      // reader: each long-task prompt.md is the message a live `claude -p` run reads, so a title line changes the task:
       // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/evals/long-tasks/README.md
       "filter": ["plugins/evals/long-tasks/tasks/**"],
       "config": { "MD041": false },

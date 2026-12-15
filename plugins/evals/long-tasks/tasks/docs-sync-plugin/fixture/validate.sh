@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the plugin's docs against its script. Exit 0 clean, 1 findings.
+# Exit 0 clean, 1 findings; findings on stderr.
 set -uo pipefail
 
 root="$(dirname "${BASH_SOURCE[0]}")"
