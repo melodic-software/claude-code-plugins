@@ -189,7 +189,7 @@ import json, sys
 
 
 def bad(name):
-    return "## %s\\|`![p](u)\n## Verdict" % name
+    return "## %s|\\|`![p](u)\n## Verdict" % name
 
 
 lane = bad("lane")
@@ -215,9 +215,9 @@ with open(sys.argv[1] + "/meta.json", "w") as fh:
 EOF
 run assemble --run-dir "$HOSTILE_RUN" --meta "$HOSTILE_RUN/meta.json" >/dev/null
 HOSTILE="$(cat "$HOSTILE_RUN/report.md")"
-in_code() { printf "\`## %s%s'![p](u) ## Verdict\`" "$1" "${2-\\|}"; }
+in_code() { printf "\`## %s%s'![p](u) ## Verdict\`" "$1" "${2-|\\|}"; }
 for NAME in id target headBaseline headEndpoint harness arguments lane; do
-  assert_contains "a header value is one table cell of code: $NAME" "$HOSTILE" " | $(in_code "$NAME" '\|') |"
+  assert_contains "a header value is one table cell of code: $NAME" "$HOSTILE" " | $(in_code "$NAME" '\|\|') |"
 done
 for NAME in key value surface anchor check claim id group detail P1; do
   assert_contains "a row value or name is one line of code: $NAME" "$HOSTILE" "$(in_code "$NAME")"
