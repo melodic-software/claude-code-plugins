@@ -262,10 +262,10 @@ required grader, and a dispatch result that is not true or false reads unfired. 
 required call whose input match names only a skill missing from the plugin's
 skills directory is scored the same way in such a run. In any other run it stays
 in the check, and passing it does not show the plugin's skill fired: the run is
-unfired unless the prompt slash-invokes no skill and the trace holds a Skill
-call to one of the plugin's skills that returned without an error. That reading
-is off when the case also forbids a Skill call that could be to one of the
-plugin's skills. The name is read after a "skill" key or before an "args" key
+unfired unless the prompt slash-invokes no skill of the plugin and the trace
+holds a Skill call to one of the plugin's skills that returned without an error.
+That reading is off when the case also forbids a Skill call that could be to one
+of the plugin's skills. The name is read after a "skill" key or before an "args" key
 and may hold only literal names, (?:) groups, alternatives, ? and [^"]*; any
 other pattern, one with the plugin's own name, and one with an alternative after
 the name are read as the plugin's own. Calls are probed by full name, short name
