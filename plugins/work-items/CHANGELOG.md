@@ -3,6 +3,25 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [20.1.0] - 2026-12-14
+
+### Changed
+
+- `create-item` on GitHub exits `1` when the hold-state field write fails, after applying the status names as labels and printing the created item.
+- On Work status field storage, `list-frontier --autonomous` reads an unset Work status as no status, so the item's labels decide its hold.
+
+## [20.0.0] - 2026-12-14
+
+### Changed
+
+- The `human-gated` and `owner-decision` hold labels resolve through `config.role_labels` in the default `hold_labels` and `hold_states` lists, on label and field storage. The role's default name stays in those lists, so an item whose label (on label storage) or Work status (on field storage) is either name is off the autonomous frontier. Set `hold_labels` or `hold_states` to use a different list. `needs-human` as a label always holds on label storage.
+- `create-item` on GitHub writes a `human-gated` or `owner-decision` role label, or that role's default name, to the `Work status` option that names the role when that option is a hold state, and keeps it as a label otherwise.
+- **Breaking:** a role label in `config.role_labels` that contains a control character is a configuration error that stops every tracker command. To migrate, remove the control character from the label.
+
+### Fixed
+
+- The binding schema accepts `null` for a role label and for `hold_labels` and `hold_states`, which the seam already reads as the default.
+
 ## [19.0.0] - 2026-12-14
 
 ### Changed

@@ -17,7 +17,8 @@ For each measurement, take the first that applies:
    kind" means tokens for the same quantity as the key: spacing tokens for a spacing key, duration
    tokens for a duration key, easing tokens for a curve. `ask` asks before writing a value and may
    propose the key's value in the question; `propose-token` adds a token holding the key's value,
-   marked as a proposal; `literal` writes the key's value and names the key.
+   marked as a proposal (only for a new role: [`design-system-doc.md`](design-system-doc.md),
+   "Tokens"); `literal` writes the key's value and names the key.
 4. **The key's value**, only when the project has no tokens of that kind. Name each value used this
    way as a default the user can replace, with its key.
 

@@ -193,8 +193,9 @@ assert_eq "session-owned label defaults when unset" "session-owned" "$WIT_SESSIO
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"-s","owner-decision":"--slurp"}}}'
 wit_read_binding "$BINDING"
-assert_eq "a role remap that starts with a dash is a hold label name" '["needs-owner-decision","needs-reporter-info","needs-spec","--slurp"]' "$WIT_HOLD_LABELS_JSON"
-assert_eq "a role remap that starts with a dash is a hold state name" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","-s","--slurp"]' "$WIT_HOLD_STATES_JSON"
+assert_eq "a role remap that starts with a dash joins the default hold labels" '["needs-owner-decision","needs-reporter-info","needs-spec","--slurp"]' "$WIT_HOLD_LABELS_JSON"
+assert_eq "a role remap that starts with a dash joins the default hold states" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","-s","--slurp"]' "$WIT_HOLD_STATES_JSON"
+assert_eq "a role name that reads as a jq option is still a list entry" '["a","-s"]' "$(printf '["a"]' | wit_with_role_names -s)"
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"session-owned":"mine"}}}'
 wit_read_binding "$BINDING"

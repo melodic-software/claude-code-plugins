@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.6.4] - 2026-12-14
+
+### Changed
+
+- The stage map lets an interface audit go straight to `/corrections:codify`, because a correction that becomes a check has no change of its own to verify.
+
 ## [11.6.3] - 2026-12-14
 
 ### Changed

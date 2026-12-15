@@ -55,6 +55,7 @@ configures that.
 When the human-gated role is remapped, the label `needs-human` still counts on label storage. When
 `config.hold_states` is absent or empty, a status equal to either name of the human-gated or
 owner-decision role counts.
+A `null` `config.hold_states` counts as absent.
 
 ## Cordoned items
 

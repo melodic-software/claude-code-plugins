@@ -896,10 +896,8 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/scripts/lib 8
 .github/scripts/maintenance-measure-skill-edit 3
 .github/scripts/maintenance-reconcile-lost-runs 1
-.github/scripts/maintenance-tidy-code-upkeep 2
 .github/scripts/plugin-eval 3
 .github/scripts/post-merge-demotion-alert 1
-.github/scripts/post-merge-test-mutation 4
 .github/scripts/pr-merge 42
 .github/scripts/pr-unblock 51
 .github/scripts/recurring-schedule 1

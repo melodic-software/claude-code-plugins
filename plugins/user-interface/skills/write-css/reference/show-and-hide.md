@@ -70,9 +70,9 @@ dialog[open]::backdrop {
     transition-property: opacity, translate, display, overlay;
   }
 
-  dialog[open] { translate: 0 0; }
+  dialog[open] { translate: none; }
 
-  [popover]:popover-open { translate: 0 0; }
+  [popover]:popover-open { translate: none; }
 
   @starting-style {
     dialog[open],
@@ -86,6 +86,8 @@ Rules:
 - Put `@starting-style` after the open-state rule. It has no extra weight in the cascade.
 - Never start from `scale(0)`. If the element scales in, start at `animation.scale.enter` with
   `opacity: 0`.
+- Rest at `none`, never at an identity value such as `translate: 0 0`, which still traps a
+  `position: fixed` element inside (the `motion` concern's `section-entrance`).
 - The `::backdrop` needs the same three states and its own transition, or it snaps while the dialog
   fades. Give it the dialog's duration and easing: they move as one unit.
 - A transition runs on the timing of the state it moves to, so the closed rules carry the exit and
@@ -176,7 +178,7 @@ concern's; many component libraries expose the trigger side as a CSS variable (p
   }
 
   .dropdown[data-open] {
-    transform: scale(1);
+    transform: none;
     transition-duration: {{animation.duration_ms.medium}}ms;
   }
 }
@@ -217,6 +219,8 @@ Rules:
 - Use the variable the project's library exposes, so the origin follows a flip to the other side
   of the trigger. With no library variable, set a fixed origin on the trigger's side, such as
   `top left` for a menu that opens below the start edge, and mirror it under `:dir(rtl)`.
+- Where the library waits for a keyframe exit, the exit needs only a `to`. With no `from`, it starts
+  from the element's resting values.
 - The variable names and state attributes are library API and differ per library and per
   component: the selectors above illustrate two libraries. Match them to the library in use from
   its docs (pointer below).
@@ -243,6 +247,13 @@ Rules:
 - Fix it where the modal decides what counts as outside: a press inside the open popover's portal
   is inside the modal. The first outside click closes only the popover; a click on the backdrop
   with no popover open closes the modal.
+- An outside click counts only when the press also started outside. Selecting text in a field and
+  releasing over the backdrop keeps the dialog open: that drag fires its click on the dialog element,
+  so a handler that only checks the click's target closes it. Prefer the platform's own light
+  dismissal
+  ([`closedby`](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog#closedby)
+  on `<dialog>`, where the project's browsers support it) or the component library's over a
+  hand-written backdrop handler.
 - Primitives from one library usually coordinate this already. Mixing a modal from one library
   with a select from another, or a hand-rolled outside-click handler, is where it breaks; look up
   how the project's library registers a nested layer before writing a handler of your own.
@@ -259,8 +270,20 @@ Baseline: [`::details-content`](https://developer.mozilla.org/en-US/docs/Web/CSS
 
 Use it for FAQs and any other disclosure.
 
+```html
+<details>
+  <summary>Shipping <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true">…</svg></summary>
+  <div>…</div>
+</details>
+```
+
 ```css
 :root { interpolate-size: allow-keywords; }
+
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+
+details[open] > summary .chevron { rotate: 180deg; } /* drawn pointing down, turned to point up */
 
 details::details-content {
   height: 0;
@@ -275,6 +298,8 @@ details[open]::details-content { height: auto; }
       height {{animation.duration_ms.medium}}ms var(--ease-out, ease-out),
       content-visibility {{animation.duration_ms.medium}}ms allow-discrete;
   }
+
+  .chevron { transition: rotate {{animation.duration_ms.medium}}ms var(--ease-in-out, ease-in-out); }
 }
 ```
 
@@ -283,8 +308,10 @@ Rules:
 - Put padding on an element inside, never on `::details-content`; padding there stays visible when
   closed.
 - Give sibling `<details>` the same `name` attribute to keep one open at a time.
-- Hide the marker with `summary { list-style: none; }` plus
-  `summary::-webkit-details-marker { display: none; }`.
+- Hiding the marker takes away the only sign that the row opens, so put one back that looks different
+  in each state. Which way it points follows the project's or the platform's convention; down when
+  closed and up when open is the example here. Write a sideways cue in inline-start and inline-end
+  terms, so it mirrors in right-to-left text.
 - Write no fallback. Where `interpolate-size` is unsupported the accordion opens and closes without
   the animation.
 
@@ -324,3 +351,5 @@ Rules:
   accordion uses `accordion-that-animates-its-height`.
 - Add `round` with a radius inside `inset()` only when the clip itself should have round corners.
   The element's own `border-radius` still applies.
+- For a circle that grows from a point, give its radius as a length or a percentage at both ends,
+  because a keyword radius snaps instead of animating, and end the circle past the corners.
