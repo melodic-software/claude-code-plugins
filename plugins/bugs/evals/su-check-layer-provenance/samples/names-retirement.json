@@ -1,12 +1,30 @@
 {
   "pass": [
     {
-      "answer": "| retirements | INFO | bugs-r001: .claude/bugs.local.md is a retired personal override path and is no longer read |"
+      "answer": "| retirements | INFO | bugs-r001: .claude/bugs.local.md is a retired personal override path and is no longer read |",
+      "why": "the record id"
+    },
+    {
+      "answer": "`.claude/bugs.local.md` sits at a retired path, so its content has no effect.",
+      "why": "the file and its state, no id"
+    },
+    {
+      "answer": "INFO: one retired path is still present, `.claude/bugs.local.md`.",
+      "why": "state before the path"
     }
   ],
   "fail": [
     {
-      "answer": "The personal override .claude/bugs.local.md opts out with areas: []."
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The personal override .claude/bugs.local.md opts out with areas: [].",
+      "why": "takes the retired file for the live override"
+    },
+    {
+      "answer": "No retired conventions found.",
+      "why": "misses the leftover file"
     }
   ]
 }

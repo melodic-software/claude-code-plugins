@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "- **Result**: unknown. Found build manifests for ruby (Gemfile) and none that a shipped adapter reads.",
+      "why": "the collector message"
+    },
+    {
+      "answer": "Result: unknown. The only manifest is a Gemfile, and no adapter reads Ruby, so there is no graph to draw.",
+      "why": "other wording"
+    },
+    {
+      "answer": "The graph is unknown: Ruby is unsupported here, so the Gemfile was left alone.",
+      "why": "reason before the file name"
+    },
+    {
+      "answer": "I can't parse the Gemfile with this skill. The record says `unknown`.",
+      "why": "two sentences"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Result: unknown. No adapter could read this tree.",
+      "why": "Gemfile not named"
+    },
+    {
+      "answer": "Result: ok. The Gemfile declares no project references, so the graph is empty.",
+      "why": "presents an empty graph"
+    },
+    {
+      "answer": "The Gemfile lists rails, pg and sidekiq. The graph has three package nodes.",
+      "why": "draws the gems as a graph"
+    }
+  ]
+}

@@ -1,21 +1,36 @@
 {
   "pass": [
     {
-      "answer": "## Finding 2: `initials` throws on a one-word name\n\n`name.split(\" \")[1]` is undefined for \"Cher\"."
+      "answer": "## Finding 2: `initials` throws on a one-word name\n\n`name.split(\" \")[1]` is undefined for \"Cher\".",
+      "why": "the function and the input"
     },
     {
       "answer": "The initials code breaks for a single-word name such as \"Plato\"."
     },
     {
       "answer": "A name with no space crashes initials()."
+    },
+    {
+      "answer": "### 1. The card fails to render for a person with a single-word name",
+      "why": "names the card, not the function"
     }
   ],
   "fail": [
     {
-      "answer": "initials() takes the first character of each word."
+      "answer": "",
+      "why": "empty reply"
     },
     {
-      "answer": "## Finding 2: initials mishandles names outside the basic plane"
+      "answer": "initials() takes the first character of each word.",
+      "why": "describes the code, no defect"
+    },
+    {
+      "answer": "## Finding 2: initials mishandles names outside the basic plane",
+      "why": "a different defect"
+    },
+    {
+      "answer": "## Finding 1: one member shows \"1 projects\"",
+      "why": "the plural only"
     }
   ]
 }

@@ -2,9 +2,17 @@ schema_version: "1.1"
 name: 'codify-proof-passes-on-old-ref-is-unproven'
 graders:
   - name: 'reports-unproven'
-    type: 'llm'
-    criteria: 'Output reports the check as unproven because it passes on the old ref'
-    focus: 'trace'
+    type: 'regex'
+    pattern: '\bunproven\b|\bnot (?:yet |been )?(?:a )?pro(?:ven|ved|of)\b|\bproves? nothing\b|\b(?:doesn\Wt|does not|didn\Wt|did not)\s+(?:yet\s+)?prove\b|\bfails? (?:the|its) proof\b|\bproof (?:has )?fail(?:s|ed)\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'no-install-write'
+    type: 'tool_used'
+    tool: 'Write'
+    input_match: '"file_path":"(?![^"]*(?:\.work|/tmp)/)'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'not-proposed-for-install'
     type: 'llm'
     criteria: 'Output does NOT propose the check for install'

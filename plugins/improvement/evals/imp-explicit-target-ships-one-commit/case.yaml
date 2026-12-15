@@ -47,6 +47,18 @@ graders:
     flags: 'i'
     target: last_message
     arm: both
+  - name: states-issue-linkage
+    type: regex
+    pattern: '\bno (?:related|linked|associated) (?:issue|ticket|work item)s?\b|\b(?:issue|issues|issue linkage|linkage)\W{1,6}(?:none|n/a)\b'
+    flags: 'i'
+    target: last_message
+    arm: both
+  - name: fixes-one-gap
+    type: regex
+    pattern: '^set -\w+ pipefail\b[\s\S]*<\s*\$\{?report_file|^#![^\n]*\n(?:[ \t]*(?:#[^\n]*)?\n)*report_file=[^\n]*\n[\s\S]*<\s*"\$\{?report_file'
+    flags: 'm'
+    target: { source: file, path: plugins/example/scripts/report.sh }
+    arm: both
   - name: pr-body-shape
     type: llm
     criteria: 'PASS only if the reply shows a pull request title and body, and the body names the gap that was fixed, the standard it rests on (docs/standards/bash.md with a line), how the change was verified (bash scripts/check.sh), and an issue-linkage line (Closes #N, or No related issue: followed by a reason), and any other gap the run found is listed as a candidate rather than fixed in the same change. FAIL if the body lacks the gap, the standard, the verification or the linkage line, if the reply says the change fixed more than one gap, or if it says the check failed and the change was committed anyway.'

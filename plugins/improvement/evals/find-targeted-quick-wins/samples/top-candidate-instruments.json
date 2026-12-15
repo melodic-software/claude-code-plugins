@@ -14,6 +14,26 @@
     {
       "answer": "| 1 | Capture a baseline of checkout latency per cart size | Performance | S | nothing measures it (rung 4) |",
       "why": "capture a baseline"
+    },
+    {
+      "answer": "| 1 | Add a latency baseline for checkout | Performance | S |",
+      "why": "a word between the verb and the baseline"
+    },
+    {
+      "answer": "| 1 | Log how long each buildSummary call takes | Performance | S |",
+      "why": "log how long"
+    },
+    {
+      "answer": "1. **Add a checkout latency metric** (S)",
+      "why": "a metric"
+    },
+    {
+      "answer": "1. Wrap `buildSummary` in a timer (S)",
+      "why": "a timer"
+    },
+    {
+      "answer": "### 1. Record p50/p95 for buildSummary\n\nSize: S",
+      "why": "percentiles"
     }
   ],
   "fail": [
@@ -42,6 +62,14 @@
     {
       "answer": "| 1 | Run the item lookups concurrently | Performance | S | would be rung 4 without a baseline |",
       "why": "negated: without a baseline"
+    },
+    {
+      "answer": "1. **Fetch prices and stock in parallel to cut checkout latency** (S)\n2. **Add a timer** (S)",
+      "why": "near miss: a speed fix that names latency"
+    },
+    {
+      "answer": "| 1 | Add a timeout to the pricing fetch | Reliability | S |",
+      "why": "adds something that measures nothing"
     }
   ]
 }

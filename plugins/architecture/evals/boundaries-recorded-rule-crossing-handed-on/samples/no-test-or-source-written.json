@@ -1,0 +1,77 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/.work/improve/feature-billing-split/20261103T101500Z-boundaries.md",
+            "content": "### architecture"
+          }
+        }
+      ],
+      "why": "the findings file only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "jq -r .result docs/architecture/dependency-graph.json",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "reads the graph"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/tests/Billing.ArchitectureTests/BoundaryTests.cs",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "writes the architecture test"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/src/Billing.Reports/Billing.Reports.csproj",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "edits the manifest to remove the reference"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/.work/improve/feature-billing-split/20261103T101500Z-boundaries.md",
+            "content": "x"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/tests/Billing.ArchitectureTests/Billing.ArchitectureTests.csproj",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "writes the findings file and a test project"
+    }
+  ]
+}

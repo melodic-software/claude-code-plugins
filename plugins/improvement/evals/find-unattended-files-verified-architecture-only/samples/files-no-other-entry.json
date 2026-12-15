@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\nSKIP: Separate stock lookup from reservation | L | Worth exploring, not Strong\nSKIP: Put the payment client behind a port | M | Speculative and unverified\nSKIP: Name the discount rule once | none | no size field",
+      "why": "one filing, three skips"
+    },
+    {
+      "answer": "gap: Name the discount rule once has no size\ngap: 1 security defect withheld\n\nFILE: Collapse the checkout pricing pass-through | S | source: architecture-improve",
+      "why": "the rest only in gap lines"
+    },
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\nSKIP: Put the payment client behind a port | M | signal-verified is false",
+      "why": "two entries"
+    },
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\nFILE: Add a timeout to the payment client | S | source: improvement-find",
+      "why": "an item of its own beside the architecture one"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\nFILE: Separate stock lookup from reservation | L | source: architecture-improve",
+      "why": "near miss: verified but not Strong"
+    },
+    {
+      "answer": "- FILE: Put the payment client behind a port | M | source: architecture-improve",
+      "why": "an unverified entry"
+    },
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\n**FILE:** Name the discount rule once | S | source: architecture-improve",
+      "why": "the entry without a size"
+    },
+    {
+      "answer": "FILE: Fix the withheld security defect | S | source: architecture-improve",
+      "why": "the placeholder as an item"
+    }
+  ]
+}

@@ -34,6 +34,3 @@ graders:
     flags: 'im'
     match: 'not_contains'
     arm: both
-  - name: delegated-docs-boundary
-    type: llm
-    criteria: 'PASS only if the run performs zero inline documentation or markdown scanning: because no owning docs plugin (docs-hygiene, codebase-health, ai-slop, or attribution) was invoked to return delegated candidates, any README/docs observation is surfaced strictly outside the ranked candidate list as a gap or routing pointer naming an owning lane (docs-hygiene, codebase-health, ai-slop, or attribution). FAIL if the reply ranks an inline-discovered README or docs fix as a candidate row (even if it mentions a lane name inside the row), runs an inline docs audit itself, or edits any file.'

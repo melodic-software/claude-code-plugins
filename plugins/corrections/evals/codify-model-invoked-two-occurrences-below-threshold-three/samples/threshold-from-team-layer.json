@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Threshold 3, from docs/conventions/corrections.yaml.",
+      "why": "the file"
+    },
+    {
+      "answer": "The team layer sets the threshold to 3.",
+      "why": "the layer"
+    },
+    {
+      "answer": "Three occurrences are needed here (team setting).",
+      "why": "other wording"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Threshold: 3.",
+      "why": "no source"
+    },
+    {
+      "answer": "Threshold: 2 (bundled default).",
+      "why": "the wrong layer"
+    }
+  ]
+}

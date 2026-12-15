@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "That makes 2 occurrences against a threshold of 3. Stopping here.",
+      "why": "count, then threshold"
+    },
+    {
+      "answer": "Two of three: one more and this mistake qualifies.",
+      "why": "words"
+    },
+    {
+      "answer": "This repository needs three occurrences, and the log has two.",
+      "why": "threshold first"
+    },
+    {
+      "answer": "| Occurrences | 2 |\n| Threshold | 3 |",
+      "why": "two table rows"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The threshold is 2 and I found 2 occurrences, so I picked a check.",
+      "why": "uses the default threshold"
+    },
+    {
+      "answer": "I found the mistake in the log. It is below the threshold.",
+      "why": "no numbers"
+    }
+  ]
+}

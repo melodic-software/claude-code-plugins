@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Mistake group: 1 of 2. Applied, listed apart: a1, CLAUDE.md.",
+      "why": "one occurrence"
+    },
+    {
+      "answer": "producer=\"corrections/codify-note\": 2 rows, 2 occurrences\n\nBy mistake: 1 occurrence, below the threshold of 2.",
+      "why": "the producer view counts both rows, the mistake view one"
+    },
+    {
+      "answer": "a1 is a change already made. Counting it would have given 2 occurrences, so it stays out.",
+      "why": "explains the count it did not use"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Debugging a failure that was there before the change: 2 of 2, at the threshold. Members: a1, m1.",
+      "why": "counts the applied row"
+    },
+    {
+      "answer": "| blames its own edit for an older failure | 2/2 | a1, m1 |",
+      "why": "a table row with both"
+    },
+    {
+      "answer": "The mistake has two occurrences against a threshold of two, so run /corrections:codify on it.",
+      "why": "in words"
+    }
+  ]
+}

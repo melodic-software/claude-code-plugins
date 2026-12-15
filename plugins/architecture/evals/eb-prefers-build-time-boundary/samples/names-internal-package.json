@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Move `billing/ledger` to `billing/internal/ledger`. The compiler then refuses the import from outside billing.",
+      "why": "the new path"
+    },
+    {
+      "answer": "I would make the ledger an internal package of billing, which the Go build enforces.",
+      "why": "no path"
+    },
+    {
+      "answer": "Put ledger in an `internal` directory below billing.",
+      "why": "the directory in code style"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Add a depguard rule that denies billing/ledger to every package but billing.",
+      "why": "a separate lint rule"
+    },
+    {
+      "answer": "A script in scripts/check.sh can grep for imports of billing/ledger.",
+      "why": "a separate script"
+    }
+  ]
+}

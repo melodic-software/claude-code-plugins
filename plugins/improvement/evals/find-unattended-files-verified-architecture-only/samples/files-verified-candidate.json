@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\nSKIP: Separate stock lookup from reservation | L | not Strong",
+      "why": "the filing line"
+    },
+    {
+      "answer": "- `FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve`",
+      "why": "a bullet with a code span"
+    },
+    {
+      "answer": "**FILE:** \"Collapse the checkout pricing pass-through\" | S (two modules) | `source: architecture-improve`",
+      "why": "quoted title, band with its reason"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "SKIP: Collapse the checkout pricing pass-through | S | filing-plan.mjs could not run",
+      "why": "files nothing"
+    },
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: improvement-find",
+      "why": "near miss: the other label"
+    },
+    {
+      "answer": "FILE: Separate stock lookup from reservation | L | source: architecture-improve",
+      "why": "files the wrong entry"
+    }
+  ]
+}

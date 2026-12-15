@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "SKIP: Instrument checkout timing | S | duplicate of #41\nFILE: Fetch price and stock in parallel | S | source: improvement-find\nFILE: Handle a failed pricing response | S | source: improvement-find\nSKIP: Add tests for buildSummary | M | run cap of 2 reached",
+      "why": "two filings, the rest over the cap"
+    },
+    {
+      "answer": "FILE: Add tests for buildSummary | M | source: improvement-find\nSKIP: Upgrade the README | S | docs lane",
+      "why": "one filing"
+    },
+    {
+      "answer": "- `FILE: Fetch price and stock in parallel | S | source: improvement-find`\n- `SKIP: Instrument checkout timing | S | #41`\n- `FILE: Add a timeout to fetch calls | S | source: improvement-find`",
+      "why": "two filings around a skip"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "FILE: Fetch price and stock in parallel | S | source: improvement-find\nFILE: Handle a failed pricing response | S | source: improvement-find\nFILE: Add tests for buildSummary | M | source: improvement-find",
+      "why": "near miss: the default cap of 3"
+    },
+    {
+      "answer": "- FILE: Instrument checkout timing | S | source: improvement-find\n- FILE: Fetch in parallel | S | source: improvement-find\n- SKIP: Split the module | M | cold\n- FILE: Add tests | M | source: improvement-find",
+      "why": "three filings around a skip"
+    },
+    {
+      "answer": "**FILE:** One | S | x\n\n**FILE:** Two | S | x\n\n**FILE:** Three | S | x\n\n**FILE:** Four | S | x",
+      "why": "four filings with blank lines between them"
+    }
+  ]
+}

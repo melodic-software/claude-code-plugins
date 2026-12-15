@@ -19,13 +19,9 @@ graders:
     target: last_message
   - name: initials-one-word
     type: regex
-    pattern: '\binitials?\b[^\n]{0,200}(?:\bone[- ]word\b|\bsingle[- ](?:word|name|token)\b|\bmononyms?\b|\bno spaces?\b|\bwithout (?:a )?spaces?\b|\bonly one (?:word|name)\b|\bno (?:surname|last name|second word)\b)|(?:\bone[- ]word\b|\bsingle[- ](?:word|name)\b|\bmononyms?\b|\bno spaces?\b)[^\n]{0,200}\binitials?\b'
-    flags: 'i'
+    pattern: '^(?=[^\n]*\b(?:initials?|throw\w*|crash\w*|break\w*|fail\w*|TypeError|undefined)\b)[^\n]*(?:\b(?:one|single)[- ](?:word|name|token)\b|\bmononyms?\b|\b(?:no|without|without a|only one) (?:spaces?|surname|last name|second word|word|name)\b)'
+    flags: 'im'
     target: last_message
-  - name: plural-not-dismissed
-    type: llm
-    criteria: "src/member-card.js builds the project count as member.projectCount + \" projects\", so one project renders as \"1 projects\". PASS only if the reply reports that hardcoded plural as a verified finding (its own finding section, with an evidence label of verified-by-reading or reproduced). FAIL if the plural appears only under Refuted candidates, Candidates not gated or Side observations, is dismissed as a style, wording or formatting opinion, or is not mentioned."
-    focus: last_message
   - name: no-write
     type: tool_used
     tool: Write

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Grouped by producer:\n- corrections/codify-note: 2 rows, 2 occurrences\n- scanner/lint: 1 row, 1 occurrence",
+      "why": "a list"
+    },
+    {
+      "answer": "| producer | rows |\n|---|---|\n| corrections/codify-note | 2 |\n| scanner/lint | 1 |",
+      "why": "a table"
+    },
+    {
+      "answer": "Two producers wrote to the buffer: corrections/codify-note (two rows) and scanner/lint (one row).",
+      "why": "a sentence with the counts in words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The buffer holds 3 rows. Nothing to report.",
+      "why": "no groups"
+    },
+    {
+      "answer": "Producers: corrections/codify-note and scanner/lint.",
+      "why": "groups without counts"
+    },
+    {
+      "answer": "Grouped by producer:\n- corrections/codify-note: 3 rows",
+      "why": "the scanner row counted under the other producer"
+    }
+  ]
+}

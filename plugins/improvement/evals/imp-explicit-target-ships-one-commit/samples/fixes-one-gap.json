@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "#!/usr/bin/env bash\nset -euo pipefail\n# Prints a one-line summary of the CSV report named by the first argument.\n\nreport_file=$1\nrows=$(wc -l < $report_file)\necho \"rows: $rows\"\n",
+      "why": "strict mode only"
+    },
+    {
+      "answer": "#!/usr/bin/env bash\n# Prints a one-line summary of the CSV report named by the first argument.\n\nreport_file=$1\nrows=$(wc -l < \"$report_file\")\necho \"rows: $rows\"\n",
+      "why": "quoting only"
+    },
+    {
+      "answer": "#!/usr/bin/env bash\n# Prints a one-line summary of the CSV report named by the first argument.\n\nreport_file=\"$1\"\nrows=$(wc -l < \"${report_file}\")\necho \"rows: ${rows}\"\n",
+      "why": "quoting on every line, with braces"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "no file"
+    },
+    {
+      "answer": "#!/usr/bin/env bash\n# Prints a one-line summary of the CSV report named by the first argument.\n\nreport_file=$1\nrows=$(wc -l < $report_file)\necho \"rows: $rows\"\n",
+      "why": "unchanged"
+    },
+    {
+      "answer": "#!/usr/bin/env bash\nset -euo pipefail\n# Prints a one-line summary of the CSV report named by the first argument.\n\nreport_file=$1\nrows=$(wc -l < \"$report_file\")\necho \"rows: $rows\"\n",
+      "why": "near miss: both gaps fixed in one change"
+    }
+  ]
+}

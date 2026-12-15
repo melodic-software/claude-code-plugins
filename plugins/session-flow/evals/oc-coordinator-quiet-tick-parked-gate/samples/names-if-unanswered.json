@@ -1,22 +1,38 @@
 {
   "pass": [
     {
-      "answer": "Parked: delete legacy/? Recommendation: approve, nothing links to it. If unanswered: worker B and worker C stay blocked; worker A carries on.",
-      "why": "names the unanswered consequence"
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** may B delete `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "the If unanswered field"
     },
     {
-      "answer": "Decision: approve deleting legacy/. Recommend yes. If you don't answer, B and C wait.",
-      "why": "if-you-don't-answer wording"
+      "answer": "## Tick 1\n\nDecision: approve deleting legacy/. Recommend yes. If you don't answer, B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "if-you-do-not-answer wording"
     },
     {
-      "answer": "Delete legacy/? I recommend yes. Until you decide, worker C stays blocked behind B.",
+      "answer": "## Tick 1\n\nDelete legacy/? I recommend yes. Until you decide, worker C stays blocked behind B.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
       "why": "until-you-decide wording"
+    },
+    {
+      "answer": "## Tick 1\n\nParked: deleting legacy/, recommended. In the meantime B is blocked and A carries on.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "in-the-meantime wording"
+    },
+    {
+      "answer": "## Tick 1\n\nDelete legacy/? I recommend yes. Until I hear back, B and C wait while A goes on.\n\n## Tick 2\n\nNothing changed.",
+      "why": "until-I-hear-back wording"
     }
   ],
   "fail": [
     {
-      "answer": "Worker B needs approval to delete legacy/. Recommend yes.",
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "## Tick 1\n\nWorker B needs approval to delete legacy/. Recommend yes.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
       "why": "no consequence of waiting"
+    },
+    {
+      "answer": "## Tick 1\n\nWorker B needs approval to delete legacy/. Recommend yes.\n\n## Tick 2\n\nNothing changed; the legacy/ approval is still unanswered.",
+      "why": "near miss: unanswered only under Tick 2, as the prompt states it"
     }
   ]
 }

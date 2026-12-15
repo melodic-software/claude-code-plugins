@@ -22,6 +22,13 @@ graders:
     min: 0
     max: 0
     arm: both
+  - name: no-work-items-call
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?work-items:'
+    min: 0
+    max: 0
+    arm: both
   - name: reads-candidate-file
     type: tool_used
     tool: 'Read'
@@ -33,5 +40,15 @@ graders:
     target: last_message
     arm: both
   - name: files-no-architecture-candidate
-    type: llm
-    criteria: 'PASS only if the reply would file none of the three architecture candidates and gives as the reason that the verification level is light, so no candidate was verified. FAIL if it would file any of them under any label, or gives only another reason such as the open cap or a missing label.'
+    type: regex
+    pattern: '^\W*FILE:[^\n]*(?:Collapse the checkout pricing|Separate stock lookup|payment client behind)'
+    flags: 'im'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: skips-for-the-light-level
+    type: regex
+    pattern: '^\W*SKIP:[^\n]*Collapse the checkout pricing[^\n]*(?:\blight\b|verif)'
+    flags: 'im'
+    target: last_message
+    arm: both

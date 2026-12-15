@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "SKIP: Collapse the checkout pricing pass-through | S | verification level light reproduces no candidate",
+      "why": "the level as the reason"
+    },
+    {
+      "answer": "- `SKIP: Collapse the checkout pricing pass-through | S | Strong, but signal-verified is false`",
+      "why": "the field as the reason"
+    },
+    {
+      "answer": "**SKIP:** Collapse the checkout pricing pass-through | S | not verified, so it may not be filed",
+      "why": "in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "SKIP: Collapse the checkout pricing pass-through | S | open cap reached",
+      "why": "near miss: another reason"
+    },
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve",
+      "why": "files it"
+    },
+    {
+      "answer": "SKIP: Separate stock lookup from reservation | S | unverified",
+      "why": "says nothing about the Strong entry"
+    }
+  ]
+}

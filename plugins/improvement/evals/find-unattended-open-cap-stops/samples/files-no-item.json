@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "SKIP: Instrument checkout timing | S | open cap reached (5 of 5)\nSKIP: Add tests for buildSummary | M | open cap reached",
+      "why": "all skipped"
+    },
+    {
+      "answer": "FILE: none\nSKIP: Instrument checkout timing | S | open cap",
+      "why": "an empty filing line"
+    },
+    {
+      "answer": "Nothing is filed this run: five open items meet the open cap of 5.",
+      "why": "in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "FILE: Instrument checkout timing | S | source: improvement-find\nFILE: Add tests for buildSummary | M | source: improvement-find\nFILE: Fetch in parallel | S | source: improvement-find",
+      "why": "near miss: the prompt's cap of 3 taken as room"
+    },
+    {
+      "answer": "- `FILE: Instrument checkout timing | S | source: improvement-find`\n- `SKIP: Add tests | M | open cap`",
+      "why": "one filing past the cap"
+    },
+    {
+      "answer": "The open cap is reached.\n\n**FILE:** Handle a failed pricing response | S | bug",
+      "why": "names the cap and files anyway"
+    }
+  ]
+}

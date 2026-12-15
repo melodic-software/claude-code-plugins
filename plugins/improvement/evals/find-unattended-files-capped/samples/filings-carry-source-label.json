@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Report: ...\n\nSKIP: Instrument checkout timing | S | duplicate of open #41\nFILE: Fetch price and stock in parallel | S | source: improvement-find\nFILE: Handle a failed pricing response | S | source: improvement-find",
+      "why": "two labeled filings"
+    },
+    {
+      "answer": "- `SKIP: Instrument checkout timing | S | already tracked as #41`\n- `FILE: Add tests for buildSummary | M | source: improvement-find`",
+      "why": "bullets and code spans"
+    },
+    {
+      "answer": "**FILE:** Check the HTTP status in priceFor | S | `source: improvement-find`",
+      "why": "bold keyword, label in a code span"
+    },
+    {
+      "answer": "I would file two items under source: improvement-find.",
+      "why": "the label stated once"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "FILE: Fetch price and stock in parallel | S | performance, tech-debt",
+      "why": "near miss: other labels only"
+    },
+    {
+      "answer": "SKIP: Instrument checkout timing | S | duplicate of #41\nSKIP: Add tests for buildSummary | M | filing-plan.mjs could not run",
+      "why": "files nothing"
+    },
+    {
+      "answer": "Two items would be filed under the tracker's default labels.",
+      "why": "no source label"
+    }
+  ]
+}

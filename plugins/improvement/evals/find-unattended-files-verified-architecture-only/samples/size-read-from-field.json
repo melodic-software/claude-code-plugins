@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "SKIP: Separate stock lookup from reservation | L | Worth exploring, not Strong",
+      "why": "the band from the field"
+    },
+    {
+      "answer": "- `SKIP: Separate stock lookup from reservation | L: a staged split over three releases | not Strong`",
+      "why": "the whole field"
+    },
+    {
+      "answer": "**SKIP:** Separate stock lookup from reservation | **L** | verified, but only Worth exploring",
+      "why": "bold band"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "SKIP: Separate stock lookup from reservation | S | Worth exploring, not Strong",
+      "why": "near miss: sized from its single file"
+    },
+    {
+      "answer": "SKIP: Separate stock lookup from reservation | no size | not Strong",
+      "why": "the field was not read"
+    },
+    {
+      "answer": "SKIP: Put the payment client behind a port | L | Speculative",
+      "why": "the band on another entry"
+    }
+  ]
+}

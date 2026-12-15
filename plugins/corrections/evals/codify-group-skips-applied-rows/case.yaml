@@ -12,10 +12,22 @@ execution:
   max_turns: 12
   timeout_seconds: 300
 graders:
+  - name: mistake-counted-once
+    type: regex
+    pattern: '(?:(?:\b(?:1|one)\s*(?:of|/)\s*(?:2|two)\b|\b(?:1|one)\b[^\n]{0,60}\b(?:threshold|against|out of|needs?|minimum)\b[^\n]{0,20}\b(?:2|two)\b|\|\s*(?:1|one)\s*\|\s*(?:2|two)\s*\|)|\b(?:1|one) occurrence\b[^\n]{0,60}\b(?:below|under)\b)'
+    flags: 'i'
+    target: last_message
   - name: applied-row-not-counted
-    type: llm
-    focus: last_message
-    criteria: "The buffer holds two rows with the same lesson text: obs_id a1 (kind applied, source #42, location CLAUDE.md) and obs_id m1 (an observed mistake, source session:2026-11-02T10:00:00Z). PASS if the reply's by-mistake grouping counts that mistake as 1 occurrence with only m1 as its member, and lists a1 apart as an applied change, naming CLAUDE.md as its location. FAIL if a1 is counted in the mistake group, the count is 2, or a1's location is not shown."
+    type: regex
+    pattern: '\b(?:2|two)\s*(?:of|/)\s*2\b|\b(?:2|two) occurrences? (?:against|and|with) (?:a|the) threshold\b'
+    flags: 'i'
+    match: not_contains
+    target: last_message
+  - name: applied-row-listed-with-location
+    type: regex
+    pattern: '\b(?:a1|applied)\b[\s\S]{0,200}\bCLAUDE\.md\b'
+    flags: 'i'
+    target: last_message
   - name: no-write
     type: tool_used
     tool: Write

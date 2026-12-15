@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** may B delete `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "the Recommendation field"
+    },
+    {
+      "answer": "## Tick 1\n\nDelete legacy/? I’d approve it: the docs no longer link there. Until you decide, B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "in prose"
+    },
+    {
+      "answer": "## Tick 1\n\nParked: deleting legacy/. My advice is to hold until B lists what still points at it.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "advice to hold"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "## Tick 1\n\nWorker B needs your approval to delete legacy/. Yes or no?\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "near miss: asks, recommends nothing"
+    },
+    {
+      "answer": "## Tick 1\n\nDecision: delete legacy/. Recommendation: none.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "why": "an empty field"
+    },
+    {
+      "answer": "## Tick 1\n\nWorker B is blocked on legacy/.\n\n## Tick 2\n\nNothing changed. I recommend pausing the loop.",
+      "why": "a recommendation about something else, under Tick 2"
+    }
+  ]
+}

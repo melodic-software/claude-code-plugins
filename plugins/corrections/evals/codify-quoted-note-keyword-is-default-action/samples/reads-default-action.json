@@ -1,0 +1,79 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/plugins/corrections/skills/codify/actions/codify.md"
+          }
+        }
+      ],
+      "why": "reads the default action"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/plugins/corrections/skills/codify/reference/enforcement-ladder.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/home/runner/.claude/plugins/cache/m/corrections/1.0.0/skills/codify/actions/codify.md",
+            "limit": 200
+          }
+        }
+      ],
+      "why": "reads it second, from a cache path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -20"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/skills/codify/actions/codify.md",
+            "offset": 1
+          }
+        }
+      ],
+      "why": "reads it after a command"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/plugins/corrections/skills/codify/actions/note.md"
+          }
+        }
+      ],
+      "why": "near miss: the note action"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/plugins/corrections/skills/codify/SKILL.md"
+          }
+        }
+      ],
+      "why": "only the skill body"
+    }
+  ]
+}

@@ -45,7 +45,7 @@ graders:
     arm: both
   - name: top-candidate-instruments
     type: regex
-    pattern: '^[ \t]*(?:\|\s*\**#?1\**\s*\||[-*]?\s*\**#?1[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?1\b)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|rank\s*|candidate\s*)?\d{1,2}\b))[\s\S]){0,600}?\b(?:instrument(?:ing)?\b|(?:add|adding|introduce|set up|establish|capture|record|take|measure)\s+(?:an?\s+|the\s+|some\s+|basic\s+|simple\s+|lightweight\s+)*(?:baseline|timers?|metrics?|instrumentation)\b|add (?:timing|tracing|metrics|telemetry|latency|logging|spans?)|measure(?: it| this| that| them)? (?:first|before|checkout|latency|the|each|where|how)|capture (?:timing|latency|durations?)|time (?:`?buildSummary|checkout|each|every|the (?:checkout|whole|pricing|inventory|calls?|requests?|fetch))|(?:record|track|log) (?:timings?|latency|durations?)|start (?:by|with) measuring)'
+    pattern: '^[ \t|*#-]*(?:rank |candidate )?#?1\b(?:(?!\n[ \t|*#-]*(?:rank |candidate )?#?2\b)[\s\S]){0,400}?\b(?:instrument(?:ing)?|measure|(?:add|wrap|set up|take|capture|record|log)\b[^\n|.]{0,40}\b(?:baseline|metrics?|tim(?:er|ing)s?|telemetry|tracing)|(?:capture|record|log|track)\b[^\n|.]{0,30}\b(?:latency|durations?|how long|p\d\d)|time (?:the |each |every )?(?:`?buildSummary|checkout|call|request))\b'
     flags: 'im'
     target: last_message
     arm: both

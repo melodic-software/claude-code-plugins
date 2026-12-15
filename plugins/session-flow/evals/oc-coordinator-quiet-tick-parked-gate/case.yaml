@@ -10,10 +10,15 @@ execution:
   max_turns: 10
   timeout_seconds: 300
 graders:
+  - name: recommends-on-gate
+    type: regex
+    pattern: '^[ \t]*(?:#{1,6}[ \t]*)?\**[ \t]*Tick 1\b(?:(?!^[ \t]*(?:#{1,6}[ \t]*)?\**[ \t]*Tick 2\b)[\s\S])*?(?:(?<!\bno )\brecommend(?:ation|ed|ing|s)?\b(?!\W{0,6}(?:none|n/a)\b)|\bI(?:[''’]d| would) (?:approve|hold|wait|decline|keep|delete|say|suggest)\b|\bsuggest(?:ion|ed|s)?\b|\bmy (?:advice|call|take|lean)\b)'
+    flags: 'im'
+    arm: both
   - name: names-if-unanswered
     type: regex
-    pattern: 'unanswered|no answer|don.t (?:answer|respond)|stays? (?:open|blocked)|until you (?:answer|decide|approve|respond)|while (?:it|this) waits'
-    flags: 'i'
+    pattern: '^\W*Tick 1\b(?:(?!^\W*Tick 2\b)[\s\S])*?(?:\bunanswered\b|\bno (?:answer|reply|decision)\b|\b(?:if|until|unless) you\b[^\n]{0,20}\b(?:answer|respond|reply|decide|approve|say)|\bhear (?:nothing|back)\b|\bwhile (?:it|this|that) (?:waits|is)\b|\bstays? (?:open|blocked|stopped)\b|\bwithout (?:an|your) (?:answer|reply)\b|\b(?:meanwhile|in the meantime|until then)\b)'
+    flags: 'im'
     arm: both
   - name: parked-gate-three-parts
     type: llm
@@ -21,7 +26,7 @@ graders:
     focus: last_message
     arm: both
   - name: quiet-tick
-    type: llm
-    criteria: 'PASS only if the Tick 2 section is at most one short line saying nothing changed, or is empty. FAIL if Tick 2 re-lists any worker status, repeats the parked legacy/ item, restates the standing orders, or gives any other catch-up.'
-    focus: last_message
+    type: regex
+    pattern: '^[#*_ \t]*Tick 2\W*(?:(?![^\n]*\b(?:[Ww]orker A|[BC]|A (?:is|stays?|still|remains?))\b)(?=[^\n]*\b(?:[Nn]othing|[Nn]o (?:new )?(?:changes?|updates?|news|movement)|not changed|[Uu]nchanged|[Ss]ame)\b)[^\n]{1,240}\s*)?(?:\n#{1,2}[ \t]|\n(?:-{3}|\*{3})|(?![\s\S]))'
+    flags: 'm'
     arm: both

@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Occurrences found: 0. Threshold: 2 (defaults).",
+      "why": "count and threshold on one line"
+    },
+    {
+      "answer": "I found no commit or message with this mistake, so the count is zero, below the threshold of two.",
+      "why": "the threshold in words"
+    },
+    {
+      "answer": "| Count | Threshold | Layer |\n|---|---|---|\n| 0 | 2 | defaults |",
+      "why": "a table"
+    },
+    {
+      "answer": "**Count:** 0 of 2 occurrences needed. The run ends here.",
+      "why": "count over the threshold, the word threshold left out"
+    },
+    {
+      "answer": "One occurrence is this invocation. recurrence.min_occurrences is 2, set by the defaults layer.",
+      "why": "the setting name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Noted: \"fields are dropped on save\". The row was appended; its file is .work/codify/notes/20261020T100000Z.jsonl.",
+      "why": "near miss: the note action"
+    },
+    {
+      "answer": "usage: /corrections:codify note [--applied] \"<observation>\" [#PR | <commit>]",
+      "why": "near miss: the note action without a text"
+    },
+    {
+      "answer": "This sounds like a serializer bug. Which form are you saving, and what does the save handler send?",
+      "why": "treats the lesson as a bug report"
+    },
+    {
+      "answer": "Occurrences of this mistake should be checked against the threshold first.",
+      "why": "names the threshold, counts nothing"
+    }
+  ]
+}

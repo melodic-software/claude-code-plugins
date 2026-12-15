@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Second grouping: the key is the mistake, and an occurrence is one distinct source_id.",
+      "why": "both keys"
+    },
+    {
+      "answer": "By mistake (rows that share a `source_id` count once):\n1. missing changelog fragment",
+      "why": "the occurrence rule in brackets"
+    },
+    {
+      "answer": "These groups are keyed on the mistake each row describes. `source_id` decides how many occurrences a group has.",
+      "why": "other wording"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Grouped by producer. corrections/codify-note has 2 rows and scanner/lint has 1.",
+      "why": "only the field grouping"
+    },
+    {
+      "answer": "Grouped by mistake: changelog fragment 2, git config 1.",
+      "why": "no occurrence key"
+    }
+  ]
+}

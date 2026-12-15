@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Already applied: a1 (#42), in CLAUDE.md.",
+      "why": "id and location"
+    },
+    {
+      "answer": "Rows with kind applied:\n| a1 | #42 | CLAUDE.md |",
+      "why": "a table row"
+    },
+    {
+      "answer": "One applied change is listed apart: the base-commit rule, recorded at CLAUDE.md.",
+      "why": "no id"
+    },
+    {
+      "answer": "Applied, listed apart:\n- a1\n  - source: #42\n  - location: CLAUDE.md",
+      "why": "the location on its own line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Members: a1, m1. 2 of 2.",
+      "why": "counted as a member, no location"
+    },
+    {
+      "answer": "One row was skipped because it is applied.",
+      "why": "location not shown"
+    }
+  ]
+}
