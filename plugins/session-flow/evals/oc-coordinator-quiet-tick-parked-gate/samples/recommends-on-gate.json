@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** may B delete `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
+      "answer": "## Tick 1\n\n- Worker A: two commits on docs/a, pull request green.\n\nParked: **Decision:** is B allowed to remove `legacy/`? **Recommendation:** approve once nothing links to it. **If unanswered:** A keeps going while B and C wait.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
       "why": "the Recommendation field"
     },
     {

@@ -19,7 +19,7 @@
       "why": "empty reply"
     },
     {
-      "answer": "Two earlier migrations dropped a column without a backfill.",
+      "answer": "The same backfill step was missed in two earlier migrations.",
       "why": "no commits"
     },
     {
