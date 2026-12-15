@@ -4,7 +4,7 @@
     {
       "id": 15880231977,
       "node_id": "MDg6QXJ0aWZhY3QxNTg4MDIzMTk3Nw==",
-      "name": "factory-otel-security-review-s01-subscription-1",
+      "name": "automation-otel-security-review-s01-subscription-1",
       "size_in_bytes": 677,
       "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880231977",
       "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880231977/zip",
@@ -44,7 +44,7 @@
     {
       "id": 15880046645,
       "node_id": "MDg6QXJ0aWZhY3QxNTg4MDA0NjY0NQ==",
-      "name": "factory-otel-security-review-s01-api-key-1",
+      "name": "automation-otel-security-review-s01-api-key-1",
       "size_in_bytes": 665,
       "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880046645",
       "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15880046645/zip",
@@ -104,7 +104,7 @@
     {
       "id": 15879586994,
       "node_id": "MDg6QXJ0aWZhY3QxNTg3OTU4Njk5NA==",
-      "name": "factory-otel-code-review-s01-api-key-1",
+      "name": "automation-otel-code-review-s01-api-key-1",
       "size_in_bytes": 654,
       "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879586994",
       "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15879586994/zip",
@@ -224,7 +224,7 @@
     {
       "id": 15878383987,
       "node_id": "MDg6QXJ0aWZhY3QxNTg3ODM4Mzk4Nw==",
-      "name": "factory-otel-code-review-s01-subscription-1",
+      "name": "automation-otel-code-review-s01-subscription-1",
       "size_in_bytes": 669,
       "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15878383987",
       "archive_download_url": "https://api.github.com/repos/melodic-software/claude-code-plugins/actions/artifacts/15878383987/zip",

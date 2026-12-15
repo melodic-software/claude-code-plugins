@@ -183,7 +183,7 @@ inputs:
     default: ""
   app-field-config:
     description: >
-      Path to the trusted config (.github/lane-config.json issueStatus or
+      Path to the trusted config (.github/automation-lanes.json issueStatus or
       pr-pipeline.yaml models.issue-status) used to resolve app-field-name and
       app-field-option-name without requiring organization-level API permissions
       on GITHUB_TOKEN.
@@ -202,7 +202,7 @@ inputs:
   trusted-workflow-run-path:
     description: >
       With require-pr false on a workflow_run event, the exact workflow path
-      (for example .github/workflows/factory-pr-pipeline-merge.yml) whose
+      (for example .github/workflows/on-pull-request-merge.yml) whose
       successful default-branch run in this repository may start the lane.
       Empty keeps every require-pr false workflow_run stopped.
     required: false

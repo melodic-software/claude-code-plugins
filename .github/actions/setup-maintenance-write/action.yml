@@ -13,10 +13,10 @@ inputs:
     description: Activity id passed to capability grant resolution and request-lane-token.
     required: true
   kill-switch-value:
-    description: Value of vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED.
+    description: Value of vars.AUTOMATION_LANES_ENABLED.
     required: true
   kill-switch-repo-value:
-    description: Value of vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED.
+    description: Value of vars.AUTOMATION_LANES_REPO_ENABLED.
     required: true
   config-path:
     description: Repository-relative configuration file path (`automation.json`).
@@ -113,7 +113,7 @@ runs:
         ACTIVITY: ${{ inputs.activity }}
         BASE_PATH: .base
         CONFIG_PATH: ${{ inputs.config-path }}
-      run: node .base/.github/actions/setup-maintenance-write/resolve-factory-grant.mjs
+      run: node .base/.github/actions/setup-maintenance-write/resolve-automation-grant.mjs
 
     - name: Download the artifact
       if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && inputs.artifact-id != ''

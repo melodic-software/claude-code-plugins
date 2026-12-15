@@ -1,18 +1,32 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
 import {
   DEFAULT_CONFIG_PATH,
   DEFAULT_GRANTS_BY_EFFECT,
   main,
-  resolveFactoryGrant,
-} from "./resolve-factory-grant.mjs";
+  resolveAutomationGrant,
+} from "./resolve-automation-grant.mjs";
 
-const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+function findRepoRoot(startDir) {
+  let dir = startDir;
+  while (!existsSync(join(dir, "automation.json"))) {
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error("repo root not found");
+    }
+    dir = parent;
+  }
+  return dir;
+}
+
+const REPO_ROOT = findRepoRoot(dirname(fileURLToPath(import.meta.url)));
+const { tempDir } = await import(
+  pathToFileURL(join(REPO_ROOT, "lib/test-tmp.mjs")).href
+);
 
 const BESPOKE_CAPABILITIES = {
   "upstream-apply-changelog": {
@@ -131,7 +145,7 @@ test("automation.json capabilities resolve all 8 bespoke write activities with c
   const outDir = tempDir("automation-grant-out-");
   for (const [lane, activity, effect, grant] of BESPOKE_CASES) {
     assert.deepEqual(
-      resolveFactoryGrant({ basePath: dir, lane, activity }),
+      resolveAutomationGrant({ basePath: dir, lane, activity }),
       { applies: true, effect, grant },
       `${lane}/${activity}`,
     );
@@ -243,15 +257,15 @@ test("disabled capability, activity, or stage yields applies=false without throw
     }),
   );
   assert.deepEqual(
-    resolveFactoryGrant({ basePath: dir, lane: "off-cap", activity: "act" }),
+    resolveAutomationGrant({ basePath: dir, lane: "off-cap", activity: "act" }),
     { applies: false, effect: "", grant: null },
   );
   assert.deepEqual(
-    resolveFactoryGrant({ basePath: dir, lane: "on-cap", activity: "act" }),
+    resolveAutomationGrant({ basePath: dir, lane: "on-cap", activity: "act" }),
     { applies: false, effect: "", grant: null },
   );
   assert.deepEqual(
-    resolveFactoryGrant({
+    resolveAutomationGrant({
       basePath: dir,
       lane: "on-cap",
       activity: "stage-off",
@@ -259,7 +273,7 @@ test("disabled capability, activity, or stage yields applies=false without throw
     { applies: false, effect: "", grant: null },
   );
   assert.deepEqual(
-    resolveFactoryGrant({
+    resolveAutomationGrant({
       basePath: dir,
       lane: "on-cap",
       activity: "mode-off",
@@ -317,7 +331,7 @@ test("undefined capability, undefined activity, forbidden effect, and ceiling es
   );
   assert.throws(
     () =>
-      resolveFactoryGrant({
+      resolveAutomationGrant({
         basePath: dir,
         lane: "missing-cap",
         activity: "act",
@@ -326,7 +340,7 @@ test("undefined capability, undefined activity, forbidden effect, and ceiling es
   );
   assert.throws(
     () =>
-      resolveFactoryGrant({
+      resolveAutomationGrant({
         basePath: dir,
         lane: "strict-cap",
         activity: "missing-activity",
@@ -335,7 +349,7 @@ test("undefined capability, undefined activity, forbidden effect, and ceiling es
   );
   assert.throws(
     () =>
-      resolveFactoryGrant({
+      resolveAutomationGrant({
         basePath: dir,
         lane: "strict-cap",
         activity: "forbidden",
@@ -344,7 +358,7 @@ test("undefined capability, undefined activity, forbidden effect, and ceiling es
   );
   assert.throws(
     () =>
-      resolveFactoryGrant({
+      resolveAutomationGrant({
         basePath: dir,
         lane: "strict-cap",
         activity: "escalated",
@@ -352,7 +366,7 @@ test("undefined capability, undefined activity, forbidden effect, and ceiling es
     /exceeds effect/,
   );
   assert.deepEqual(
-    resolveFactoryGrant({
+    resolveAutomationGrant({
       basePath: dir,
       lane: "strict-cap",
       activity: "narrowed",
@@ -385,7 +399,7 @@ test("symlink escape outside base-path is refused", () => {
   );
   symlinkSync(outside, join(base, "automation.json"));
   assert.throws(
-    () => resolveFactoryGrant({ basePath: base, lane: "x", activity: "y" }),
+    () => resolveAutomationGrant({ basePath: base, lane: "x", activity: "y" }),
     /resolves outside base-path/,
   );
 });
@@ -393,7 +407,7 @@ test("symlink escape outside base-path is refused", () => {
 test("shipped repository automation.json resolves all 8 bespoke write activities", () => {
   for (const [lane, activity, effect, grant] of BESPOKE_CASES) {
     assert.deepEqual(
-      resolveFactoryGrant({ basePath: REPO_ROOT, lane, activity }),
+      resolveAutomationGrant({ basePath: REPO_ROOT, lane, activity }),
       { applies: true, effect, grant },
       `repo automation.json ${lane}/${activity}`,
     );
@@ -461,7 +475,7 @@ test("canonical stage names disable mapped capability activities", () => {
     ["run-mutation-tests", "run-mutation-tests"],
   ]) {
     assert.deepEqual(
-      resolveFactoryGrant({ basePath: dir, lane, activity }),
+      resolveAutomationGrant({ basePath: dir, lane, activity }),
       { applies: false, effect: "", grant: null },
       `${lane}/${activity}`,
     );

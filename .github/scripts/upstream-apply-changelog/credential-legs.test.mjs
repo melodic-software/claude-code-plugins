@@ -92,7 +92,6 @@ function newChain(chain, s) {
     [`secrets.${TOKEN}`]: s.sub ? "set" : "",
     [`secrets.${FALLBACK}`]: s.fallback ? "set" : "",
     "vars.METERED_API_KEYS_ENABLED": s.meteredEnabled ?? "true",
-    "vars.CLAUDE_API_KEYS_DISABLED": "",
   };
   const out = { started: [], legs: {} };
   const [key, sub, fb] = chain.legs;
