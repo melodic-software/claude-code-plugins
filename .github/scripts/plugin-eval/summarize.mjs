@@ -158,11 +158,11 @@ const promptReader = caseFileReader("prompt.md");
 
 /** The description line `measure-invocation.sh emit-plugin-eval` writes into each probe case. */
 const PROBE = /^description: invocation probe ([A-Za-z0-9:_-]+) \S+ \((train|validation), expect_trigger=(true|false)\)$/m;
-const MAX_TURNS = /^(?:exit \d+: )?Reached maximum number of turns \(\d+\)\.?$/;
+const RUN_CAP = /^(?:exit \d+: )?(?:Reached maximum number of turns \(\d+\)|timed out after \d+s)\.?$/;
 
-/** Whether the run fired the probed skill, or null when an error before its turn cap or a missing grader result leaves that unknown. */
+/** Whether the run fired the probed skill, or null when an error other than its turn or time cap, or a missing grader result, leaves that unknown. */
 function probeFired(run, expected) {
-  const cut = run?.error !== null && run?.error !== undefined && !MAX_TURNS.test(String(run.error).trim());
+  const cut = run?.error !== null && run?.error !== undefined && !RUN_CAP.test(String(run.error).trim());
   const passed = list(run?.graders).find((g) => g?.name === (expected ? "skill-fired" : "skill-quiet"))?.passed;
   return cut || typeof passed !== "boolean" ? null : passed === expected;
 }

@@ -315,7 +315,7 @@ test("a run of emitted invocation probes prints its fire rate per skill and spli
   const root = mkdtempSync(join(tmpdir(), "probe-rates-"));
   try {
     const query = (id, split, expect_trigger) => ({ id, split, expect_trigger, request: "do it" });
-    const queries = [query("a", "train", true), query("b", "train", true), query("c", "validation", true), query("d", "validation", false)];
+    const queries = [query("a", "train", true), query("b", "train", true), query("e", "train", true), query("c", "validation", true), query("d", "validation", false)];
     mkdirSync(join(root, "probes"));
     writeFileSync(join(root, "probes/s.json"), JSON.stringify({ skill: "p:s", plugin: "p", skill_dir: "plugins/p/skills/s", queries }));
     const emitted = spawnSync("bash", [MEASURE, "emit-plugin-eval", "--runs", "3", join(root, "probes"), join(root, "p/probe-evals")], {
@@ -331,14 +331,15 @@ test("a run of emitted invocation probes prints its fire rate per skill and spli
       suite: { root, ablation: "none", threshold: 1 },
       cases: [
         entry("a", [fired(true), fired(false), { ...fired(false), error: "Reached maximum number of turns (8)" }]),
-        entry("b", [fired(true), { ...fired(false), error: "timeout" }, fired(null)]),
+        entry("b", [fired(true), { ...fired(false), error: "API error" }, { ...fired(null), error: "timed out after 300s" }]),
+        entry("e", [{ ...fired(true), error: "timed out after 300s" }, { ...fired(false), error: "timed out after 300s" }]),
         entry("c", [fired(false), fired(false), fired(false)]),
         entry("d", [quiet(true), quiet(false), quiet(true)]),
       ],
     };
     const { text } = summarize(doc, { plugin: "p" });
     assert.ok(text.includes("\n\nInvocation probe fire rates, with-arm runs:\n\n| Skill | Split |"), text);
-    assert.ok(text.includes("\n| p:s | train | 2/4 (50%) | – | 2 |\n| p:s | validation | 0/3 (0%) | 1/3 (33%) | 0 |\n"), text);
+    assert.ok(text.includes("\n| p:s | train | 3/6 (50%) | – | 2 |\n| p:s | validation | 0/3 (0%) | 1/3 (33%) | 0 |\n"), text);
     assert.doesNotMatch(text, /The suite did not finish/);
     const partial = summarize({ ...doc, partial: true, partialReason: "cost_ceiling" }, { plugin: "p" }).text;
     assert.match(partial, /The suite did not finish, so these rates leave out the cases that did not run\./);

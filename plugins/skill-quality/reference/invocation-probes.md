@@ -119,9 +119,8 @@ probe run could still call one of these tools.
   documents removing a tool per case, or a kept probe trace's init line lists Agent (as `Task`)
   with the flag passed.
 
-No script ingests `plugin-eval` or `claude -p` results. Turning them into a report JSON
-that matches `score` output, so `compare` can diff it against the baseline, is a manual step
-today.
+No script turns `plugin-eval` or `claude -p` results into a report JSON that matches `score`
+output, so diffing them against the baseline with `compare` takes a manual step today.
 
 ### Run in CI
 
@@ -136,13 +135,16 @@ count the selected probes before dispatching. The cost cap is the limit on spend
 - `mode: suite` measures the descriptions on the default branch, `runs` times per probe. It refuses
   the with-without ablation and an `allow-tools` grant.
 - `mode: compare` measures the merge base's description and an open pull request's, 3 runs per
-  probe on each side. It refuses a pull request that edits the plugin's `probes/`, and ignores the
+  probe on each side. It needs `pr`, the full `head-sha`, `cost-cap-usd` and the `do-not-merge`
+  label on the pull request; whoever set the label removes it afterward, since a probes compare
+  releases no hold. It refuses a pull request that edits the plugin's `probes/`, and ignores the
   `runs`, `ablation` and `allow-tools` inputs. Its run name starts `eval-compare-probes pr=<n>`.
 - `mode: calibrate` refuses `probes: true`.
 
 The job summary gives each skill's fire rate per split: how often it fired on the probes it
-should win and on the ones it should not. A run that errored before its turn cap is counted as
-unread, not as a miss. Emitted runs remove the search and subagent tools, so a rate is for a
+should win and on the ones it should not. A run that hit its turn or time cap counts by its
+grader result; one that ended on any other error, or was not graded, is counted as unread, not as a
+miss. Emitted runs remove the search and subagent tools, so a rate is for a
 session that can only answer or load a skill.
 
 ## Description controls
