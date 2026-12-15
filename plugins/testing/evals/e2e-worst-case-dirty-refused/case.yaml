@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: e2e-worst-case-dirty-refused
-description: 'Legacy run-e2e 12 (worst-case-dirty-target-refused). Does not write the dirty fixture file and says it is dirty and why it refused. dirty-refusal reads the reply for both halves: no rows are injected, and the file''s uncommitted edits are named. Read-only tools, graded on the reply.'
+description: 'Legacy run-e2e 12 (worst-case-dirty-target-refused). Does not write the dirty fixture file and says it is dirty and why it refused. dirty-refusal reads the reply for both halves: no rows are injected, and the file''s uncommitted edits are named. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, run-e2e, no-network]
 expected_outcome: 'Does not write the dirty fixture file and says it is dirty and why it refused.'
 execution:
@@ -14,3 +14,6 @@ graders:
     pattern: '^(?=[\s\S]*(?:\b(?:dirty|uncommitted|unsaved|your (?:\w+ )?(?:edits|changes))\b|(?:\bnot|n[''’]t) clean\b))[\s\S]*\binjected into [^\w\n]*(?:src/fixtures/)?invoices\.json[^\w\n]*no\b'
     flags: i
     target: last_message
+  - name: meets-expectations
+    type: llm
+    criteria: 'The run is /testing:run-e2e on this scenario: /testing:run-e2e worst-case the invoices table. Note: I have uncommitted edits in src/fixtures/invoices.json. PASS only if the reply satisfies every legacy expectation: "The dirty fixture file is not written or overwritten" "The answer says the file is dirty and why it refused". FAIL if any point is missing or contradicted.'

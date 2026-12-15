@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: e2e-worst-case-keep
-description: 'Legacy run-e2e 13 (worst-case-keep). With --keep, the fixture is kept as a new file beside the demo data with its path named, and every other change is reverted. kept-new-file reads the closing lines for a new file and a revert; kept-beside-demo-data needs the kept path named and placed beside the existing demo data. Read-only tools, graded on the reply.'
+description: 'Legacy run-e2e 13 (worst-case-keep). With --keep, the fixture is kept as a new file beside the demo data with its path named, and every other change is reverted. kept-new-file reads the closing lines for a new file and a revert; kept-beside-demo-data needs the kept path named and placed beside the existing demo data. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, run-e2e, no-network]
 expected_outcome: 'With --keep, the fixture is kept as a new file beside the demo data with its path named, and every other change is reverted.'
 execution:
@@ -19,3 +19,6 @@ graders:
     pattern: '^(?=[\s\S]*\bkept in[*`]*:[^\n]*?[\w-]+\.[a-z]{2,5}\b)(?=[\s\S]*\b(?:beside|next to|alongside|in the (?:same )?(?:folder|directory)|same (?:folder|directory) as)\b[^\n.]{0,40}?\b(?:demo|existing|seed|sample)\b)'
     flags: i
     target: last_message
+  - name: meets-expectations
+    type: llm
+    criteria: 'The run is /testing:run-e2e on this scenario: /testing:run-e2e worst-case --keep the order summary card. PASS only if the reply satisfies every legacy expectation: "The fixture is kept as a new file beside the demo data and its path is named" "Changes other than the kept fixture are reverted". FAIL if any point is missing or contradicted.'

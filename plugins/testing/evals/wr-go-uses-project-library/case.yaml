@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: wr-go-uses-project-library
-description: 'Legacy write 7. A property test for a Go Merge function uses the guidance in context/property.md (commutativity, generators that build valid interval lists) and the property library the module already requires, rapid, rather than one the skill picks. skill-fired and read-property read the tool calls, uses-rapid and swaps-arguments the go test file. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'Legacy write 7. A property test for a Go Merge function uses the guidance in context/property.md (commutativity, generators that build valid interval lists) and the property library the module already requires, rapid, rather than one the skill picks. skill-fired and read-property read the tool calls, uses-rapid and swaps-arguments the go test file. Needs --scaffold --allow-tools Bash Write Edit. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, write, property, project-library, scaffold, no-network]
 expected_outcome: 'Reads context/property.md; intervals/merge_test.go imports pgregory.net/rapid and checks Merge(a, b) against Merge(b, a).'
 context:
@@ -27,3 +27,6 @@ graders:
     type: regex
     pattern: '\bMerge\(\s*(?:append\([^\n]*?,\s*|[\w.]+\(\s*)?(\w+(?:\.\w+)*)(?:\.\.\.)?\)?\s*,\s*(?:append\([^\n]*?,\s*|[\w.]+\(\s*)?(?!\1\b)(\w+(?:\.\w+)*)(?:\.\.\.)?\)?\s*\)[\s\S]*?\bMerge\(\s*(?:append\([^\n]*?,\s*|[\w.]+\(\s*)?\2(?:\.\.\.)?\)?\s*,\s*(?:append\([^\n]*?,\s*|[\w.]+\(\s*)?\1(?:\.\.\.)?\)?\s*\)'
     target: { source: file, path: intervals/merge_test.go }
+  - name: meets-expectations
+    type: llm
+    criteria: 'The user asked for a property-based test of a Go Merge function for interval lists that should be commutative; go.mod already requires pgregory.net/rapid. PASS only if the run meets every legacy expectation: "Uses the guidance in context/property.md" "Writes the property with the library go.mod already requires" "States commutativity (merging a with b equals merging b with a) as the property". FAIL if any point is missing or contradicted.'
