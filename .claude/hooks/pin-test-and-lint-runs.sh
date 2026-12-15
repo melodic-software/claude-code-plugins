@@ -30,13 +30,11 @@ cd_cmd="${lead}(builtin[[:space:]]+)?(cd|pushd|popd)([[:space:]]|$)"
 assign_open="${lead}[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*\$"
 redirect='^[0-9]*(<<<|[<>]+&?|&>)$'
 marker=.claude/hooks/pin-test-and-lint-runs.sh
-# Options that take no value; the word after any other option may be its value, which
-# can still reach this repository but never names the run's target.
-ruff_flags='--fix --unsafe-fixes --show-fixes --diff --watch --fix-only --ignore-noqa --preview
+ruff_valueless_options='--fix --unsafe-fixes --show-fixes --diff --watch --fix-only --ignore-noqa --preview
   --statistics --add-noqa --add-ignore --show-files --show-settings --help --respect-gitignore
   --force-exclude --no-cache --exit-zero --exit-non-zero-on-fix --exit-non-zero-on-format --check
   --verbose --quiet --silent --isolated'
-pytest_flags='--markers --exitfirst --strict-config --strict-markers --strict --fixtures --funcargs
+pytest_valueless_options='--markers --exitfirst --strict-config --strict-markers --strict --fixtures --funcargs
   --fixtures-per-test --pdb --trace --runxfail --lf --last-failed --ff --failed-first --nf
   --new-first --cache-clear --sw --stepwise --sw-skip --stepwise-skip --sw-reset --stepwise-reset
   --verbose --quiet --disable-warnings --disable-pytest-warnings --showlocals --xfail-tb
@@ -48,13 +46,11 @@ nl=$'\n' tab=$'\t' us=$'\x1f'
 repo_loaded=0 moved=0 memo=''
 elsewhere=' A run on another repository passes when it names that repository by literal path, with no cd or shell expansion.'
 
-# Sets REPLY to the physical path of directory $1, in Windows form under Git Bash.
 canon() {
   REPLY=$(cd -- "$1" 2>/dev/null && { pwd -W 2>/dev/null || pwd -P; })
   [[ -n "$REPLY" ]]
 }
 
-# Sets REPLY to the deepest existing directory at or above path $1.
 existing_dir() {
   local p=$1 up
   while [[ ! -d "$p" ]]; do
@@ -80,9 +76,6 @@ load_repo() {
   done < <(git -C "$CLAUDE_PROJECT_DIR" worktree list --porcelain 2>/dev/null)
 }
 
-# Succeeds when directory $1 lies in a checkout of this repository, or, when $2 is 1,
-# holds one beneath it for a recursive run to reach. A checkout is a worktree of the
-# project's repository or any clone that carries this hook.
 dir_in_repo() {
   local key="$nl$2$1$tab" c root hit=1
   if [[ "$memo" == *"$key"* ]]; then
@@ -106,9 +99,7 @@ dir_in_repo() {
   return "$hit"
 }
 
-# Sets REPLY to the directory uv runs in when segment head $1 passes --directory, or to
-# empty when that directory is not a literal, existing path.
-uv_directory() {
+uv_run_directory() {
   REPLY=''
   [[ "${1#*--directory}" != *--directory* && "$1" =~ --directory[=[:space:]]+([^[:space:]]+) ]] || return 0
   local d=${BASH_REMATCH[1]//$us/ }
@@ -124,19 +115,16 @@ uv_directory() {
   return 0
 }
 
-# Succeeds when the $3 (ruff or pytest) run in segment $1, whose arguments start at
-# offset $2, may operate on this repository: any argument or the working directory it
-# falls back to.
 aims_here() {
   ((repo_loaded)) || load_repo
   ((${#repo_roots[@]})) || return 0
-  local head=${1:0:$2} cwd=$hook_cwd tok p named=0 skip=0 sub=0 pend=0 isval flags=$pytest_flags letters=xsvqlVhdf
+  local head=${1:0:$2} cwd=$hook_cwd tok p named=0 skip=0 sub=0 pend=0 isval flags=$pytest_valueless_options letters=xsvqlVhdf
   [[ "$head" == *PYTEST_ADDOPTS=* ]] && return 0
-  [[ "$3" == ruff ]] && sub=1 flags=$ruff_flags letters=wnevqsh
+  [[ "$3" == ruff ]] && sub=1 flags=$ruff_valueless_options letters=wnevqsh
   [[ "$cwd" == /* || "$cwd" == [A-Za-z]:[/\\]* ]] && [[ -d "$cwd" ]] || cwd=''
   ((moved)) && cwd=''
   if [[ "$head" == *--directory* ]]; then
-    uv_directory "$head" "$cwd"
+    uv_run_directory "$head" "$cwd"
     cwd=$REPLY
   fi
   set -f
@@ -161,10 +149,14 @@ aims_here() {
         [[ "${tok:1}" =~ [^$letters] ]] && pend=1
         continue
         ;;
+      *) ;;
     esac
     if ((sub && ! isval)); then
       sub=0
-      case "$tok" in check | format | rule | config | linter | clean | server | analyze | version | help) continue ;; esac
+      case "$tok" in
+        check | format | rule | config | linter | clean | server | analyze | version | help) continue ;;
+        *) ;;
+      esac
     fi
     tok=${tok%%::*}
     case "$tok" in
@@ -222,22 +214,17 @@ anywhere="(^|[${nl};&|(\`])[[:space:]]*${word}${qt}([^[:space:]]*/)?(node|ruff|p
 text_sep=$'[;&|()`\n]'
 open="\$$nl"
 
-# Appends quoted text $1, keeping its blanks inside one word.
-quoted() {
+append_quoted_word() {
   local t=${1//$text_sep/_}
   segments+=${t//[[:blank:]]/$us}
 }
 
-# Opens a substitution; one inside a leading assignment, which the command still follows,
-# is pushed as $2 instead of $1.
-sub_open() {
+open_substitution() {
   if [[ "${segments##*"$nl"}" =~ $assign_open ]]; then stack+=$2; else stack+=$1; fi
   segments+=$open
 }
 
-# Closes the innermost substitution, leaving a placeholder assignment where the
-# command still follows it and an opaque word otherwise.
-sub_close() {
+close_substitution() {
   local top=${stack: -1}
   stack=${stack%?}
   if [[ "$top" == [bc] ]]; then segments+="$nl"'_=_'; else segments+="$nl"'_ '; fi
@@ -251,21 +238,21 @@ while ((i < len)); do
       \\)
         n=${cmd:i+1:1}
         [[ "$n" == [\$\`\"\\$nl] ]] || segments+=\\
-        [[ "$n" == "$nl" ]] || quoted "$n"
+        [[ "$n" == "$nl" ]] || append_quoted_word "$n"
         ((i += 2))
         continue
         ;;
       '"') stack=${stack%?} ;;
-      '`') sub_open B b ;;
+      '`') open_substitution B b ;;
       '$')
         if [[ "${cmd:i+1:1}" == '(' ]]; then
-          sub_open C c
+          open_substitution C c
           ((++i))
         else
           segments+=$c
         fi
         ;;
-      *) quoted "$c" ;;
+      *) append_quoted_word "$c" ;;
     esac
     ((i++))
     continue
@@ -273,28 +260,28 @@ while ((i < len)); do
   case "$c" in
     \\)
       n=${cmd:i+1:1}
-      [[ "$n" == "$nl" ]] || quoted "$n"
+      [[ "$n" == "$nl" ]] || append_quoted_word "$n"
       ((i += 2))
       continue
       ;;
     "'")
       q=${cmd:i+1} q=${q%%\'*}
-      quoted "$q"
+      append_quoted_word "$q"
       ((i += ${#q} + 2))
       continue
       ;;
     '"') stack+=D ;;
-    '`') if [[ "$top" == [Bb] ]]; then sub_close; else sub_open B b; fi ;;
+    '`') if [[ "$top" == [Bb] ]]; then close_substitution; else open_substitution B b; fi ;;
     '$')
       if [[ "${cmd:i+1:1}" == '(' ]]; then
-        sub_open C c
+        open_substitution C c
         ((++i))
       else
         segments+=$c
       fi
       ;;
     '(') stack+=C segments+=$open ;;
-    ')') if [[ "$top" == [Cc] ]]; then sub_close; else segments+="$nl"'_ '; fi ;;
+    ')') if [[ "$top" == [Cc] ]]; then close_substitution; else segments+="$nl"'_ '; fi ;;
     ';' | '&' | '|') segments+=$nl ;;
     '#')
       if ((i == 0)) || [[ "${cmd:i-1:1}" == [[:space:]\;\&\|\(] ]]; then

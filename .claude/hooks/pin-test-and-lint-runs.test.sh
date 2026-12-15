@@ -2,6 +2,8 @@
 # test-scope: .claude/hooks/pin-test-and-lint-runs.sh .claude/settings.json
 # shellcheck disable=SC2016 # fixtures are literal command text the hook must parse
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="$here/pin-test-and-lint-runs.sh"
@@ -20,8 +22,6 @@ touch "$proj/scripts/a.py" "$other/a.py" "$other/sub/b.py" "$spaced/x.py" "$clon
   "$clone/.claude/hooks/pin-test-and-lint-runs.sh"
 chmod 000 "$tmp/locked"
 
-# check WANT COMMAND [CWD [ENV...]]: the fixture repo $proj stands in for this repository;
-# ENV arguments to env replace the default HOME and CLAUDE_PROJECT_DIR.
 check() {
   local want="$1" cmd="$2" cwd="${3-}" rc envs=(HOME="$tmp" CLAUDE_PROJECT_DIR="$proj")
   (($# > 3)) && envs=("${@:4}")
@@ -152,7 +152,7 @@ check 2 "pytest -k name" "$proj"
 check 2 "node --test sub/" "$other"
 check 2 "ruff check $other/a.py" "$proj" -u CLAUDE_PROJECT_DIR HOME="$tmp"
 
-check 2 'ruff check "C:\x\proj\scripts"' "$other"
+check 2 'ruff check "C:\x\proj\py"' "$other"
 check 2 "ruff check /" "$other"
 check 2 "ruff check ." /
 check 2 "pytest a.py::test_a $other/sub" "$proj/scripts"
