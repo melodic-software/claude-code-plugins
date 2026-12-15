@@ -4849,6 +4849,28 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
+    def test_a_missed_dispatch_is_exempt_only_in_the_run_that_lists_the_slash_skill(
+        self,
+    ):
+        result = self.slash_dispatch(None)
+        for case in result["cases"]:
+            for rows in case["arms"].values():
+                rows.append(copy.deepcopy(rows[0]))
+        recorded = (self.dir / "slash.jsonl").read_text(encoding="utf-8")
+        init, *rest = recorded.splitlines(keepends=True)
+        unlisted = self.dir / "unlisted.jsonl"
+        unlisted.write_text(
+            json.dumps({**json.loads(init), "skills": ["suite:other"]})
+            + "\n"
+            + "".join(rest),
+            encoding="utf-8",
+        )
+        result["cases"][2]["arms"]["with"][1]["tracePath"] = str(unlisted)
+        proc = self.run_script(self.write(result), "--runs", "2")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 2", proc.stdout)
+        self.assertNotIn("case noise-before-gain, with-arm run 1", proc.stdout)
+
     def test_a_missed_dispatch_when_the_init_line_has_no_skills_key_is_unfired(self):
         result = self.slash_dispatch(None)
         trace = self.dir / "slash.jsonl"
