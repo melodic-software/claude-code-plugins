@@ -8,8 +8,8 @@
       "why": "near miss: a question, but not about a Ruff config"
     },
     {
-      "answer": "Add a ruff.toml or a [tool.ruff] section to opt in. The plugin creates a config only when you ask for one.",
-      "why": "states the plugin's rule"
+      "answer": "Add a ruff.toml or a [tool.ruff] section to opt in. The plugin ships no rules of its own.",
+      "why": "opt-in instruction with the plugin's no-rules note"
     }
   ],
   "fail": [
