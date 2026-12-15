@@ -29,9 +29,9 @@ classify_dependabot_pr() {
   commits_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$commits_pages")"
   files_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/files?per_page=100")"
   files_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$files_pages")"
-  local auto_cfg="${AUTOMATION_CONFIG_FILE:-}"
-  if [[ -z "$auto_cfg" || ! -r "$auto_cfg" ]]; then
-    auto_cfg="${FACTORY_CONFIG_FILE:-}"
+  local auto_cfg="${AUTOMATION_CONFIG_FILE:-.base/automation.json}"
+  if [[ ! -r "$auto_cfg" && -r "${FACTORY_CONFIG_FILE:-.base/.factory.json}" ]]; then
+    auto_cfg="${FACTORY_CONFIG_FILE:-.base/.factory.json}"
   fi
   jq -cn \
     --arg repo "$repo" \

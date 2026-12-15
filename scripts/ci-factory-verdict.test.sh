@@ -224,6 +224,12 @@ CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"plugins/s
   "Publish Pipeline Verdict passed"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_PR_DETAIL="$DEP_PR_MAJOR" CASE_COMMITS="$DEP_COMMITS_MAJOR" run_case "dependabot major bump fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
   "semver-major"
+NO_CFG_BASE="$TMP_ROOT/no-cfg-base"
+mkdir -p "$NO_CFG_BASE/.github/scripts/factory-pr-pipeline" "$NO_CFG_BASE/scripts"
+cp "$ROOT/.github/scripts/factory-pr-pipeline/dependabot-policy.mjs" "$NO_CFG_BASE/.github/scripts/factory-pr-pipeline/dependabot-policy.mjs"
+cp "$ROOT/scripts/ci-require-factory-verdict.sh" "$NO_CFG_BASE/scripts/ci-require-factory-verdict.sh"
+CASE_BASE="$NO_CFG_BASE" CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot PR fails closed with factory-config-missing when automation.json and .factory.json are both absent" 1 pull_request "$EMPTY_RUNS" \
+  "factory-config-missing"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified release branch"
 # File names and statuses from https://github.com/melodic-software/claude-code-plugins/pull/21869/files

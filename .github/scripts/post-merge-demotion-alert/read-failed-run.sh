@@ -97,7 +97,7 @@ elif [[ "$EVENT_NAME" == workflow_run && "$TRUST_LANES_DISABLED" == true ]]; the
     exit 1
   fi
   if [[ "$RUN_PATH" == ".github/workflows/post-merge-detect-silent-revert.yml" ]]; then
-    if [[ "$RUN_EVENT" != "push" || "$RUN_CONCLUSION" != "success" ]]; then
+    if [[ "$RUN_EVENT" != "push" ]]; then
       echo "::error::untrusted-actor: workflow_run metadata does not match a trusted Post Merge Detect Silent Revert push run"
       exit 1
     fi

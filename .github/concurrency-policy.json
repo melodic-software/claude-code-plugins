@@ -5,6 +5,10 @@
       "reason": "delegated-job-level",
       "justification": "Job label-outside-actor enforces per-item queue: max concurrency so outside-actor security flagging runs are serialized rather than cancelled."
     },
+    ".github/workflows/on-pull-request-merge.yml": {
+      "reason": "delegated-job-level",
+      "justification": "Triggers on workflow_run, pull_request_target, and workflow_dispatch; job-level concurrency on merge-pull-request keys by resolved pr-number after resolve-merge eligibility checks so skipped cross-event runs cannot cancel an active merge."
+    },
     ".github/workflows/on-pull-request-review.yml": {
       "reason": "delegated-job-level",
       "justification": "Triggers on both pull_request and pull_request_target; job-level concurrency scopes by github.event_name after the job eligibility filter so skipped cross-event triggers cannot cancel active runs, and the called reusable enforces write/automerge job concurrency."
