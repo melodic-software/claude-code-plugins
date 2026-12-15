@@ -416,7 +416,7 @@
         "publish-native-baseline-pr": { "enabled": true, "effect": "pull-request-write" }
       }
     },
-    "maintenance-measure-skill-edit": {
+    "measure-skill-edit": {
       "enabled": true,
       "allowedEffects": ["branch-push", "pull-request-write"],
       "activities": {
@@ -424,7 +424,7 @@
         "publish-skill-edit-pr": { "enabled": true, "effect": "pull-request-write" }
       }
     },
-    "post-merge-file-demotion-issues": {
+    "file-demotion-issues": {
       "enabled": true,
       "allowedEffects": ["branch-push", "pull-request-write"],
       "activities": {
