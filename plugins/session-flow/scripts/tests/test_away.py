@@ -1072,7 +1072,8 @@ def test_check_needs_you_items(ctx):
     ("section", "status"),
     [
         ("None.\n", "pass"),
-        ("None\n", "pass"),
+        ("none\n", "pass"),
+        ("**None.**\n", "pass"),
         ("", "pass"),
         ("1. Choose the database.\n", "fail"),
         ("1. Choose the database.\n   - Options: Postgres; SQLite.\n   - Recommendation: Postgres.\n", "fail"),
@@ -1083,6 +1084,8 @@ def test_check_needs_you_text_without_a_bullet(ctx, section, status):
     ctx.start()
     fill_report(ctx.report(), section)
     assert check_lines(ctx.cli("check"))["needs_you"] == status
+    stopped = ctx.hook("Stop", "stop")
+    assert ("write `None.`" in stopped) is (status == "fail"), "the Stop note says how to fix the section"
 
 
 

@@ -17,6 +17,7 @@ import away
 import dialect
 
 FILES_LIMIT = 200
+MTIME_SLACK_SECONDS = 2
 
 NEEDS_YOU, FOUND, NOTES = "Needs you", "Found", "Additional notes"
 HEADINGS = (
@@ -41,31 +42,38 @@ EVENT_LABELS = {
     "AutoModeDenial": "auto mode denial",
 }
 
-_FLAGS_AND_VALUES = r"(?:\s+-\S+(?:\s+[^\s-]\S*)?)*"
+_FLAGS_AND_VALUES = r"(?:\s+-\S+(?:\s+[^\s-]\S*)?){0,5}"
+_SAME_COMMAND = r"[^\n;&|]{0,500}?"
 GH_WRITE_RE = re.compile(
     rf"\bgh{_FLAGS_AND_VALUES}\s+(?:pr|issue|release|repo|label|workflow|run|secret|variable|gist|project|ruleset|cache)"
     rf"{_FLAGS_AND_VALUES}\s+"
     r"(?:create|edit|merge|close|reopen|comment|delete|review|ready|lock|unlock|transfer|pin|unpin|rename|"
-    r"archive|unarchive|fork|set|enable|disable|cancel|rerun|upload|develop|add|remove|sync|item-\w+)\b"
+    r"archive|unarchive|fork|set|enable|disable|cancel|rerun|run|upload|develop|add|remove|sync|item-\w+)\b"
 )
 GH_API_WRITE_RE = re.compile(
     r"\bgh\s+api\b(?=.*?\s(?:(?:-X|--method)[\s=]*['\"]?(?:POST|PUT|PATCH|DELETE)\b|-f\b|-F\b|--field\b|"
     r"--raw-field\b|--input\b))",
     re.I | re.S,
 )
-GIT_PUSH_RE = re.compile(r"\bgit(?:\s+-[Cc]\s+\S+|\s+-{1,2}[\w.-]+(?:=\S+)?)*\s+push\b")
+GIT_PUSH_RE = re.compile(
+    r"\bgit(?:\s+-[Cc]\s+[^\s-]\S*|\s+--?\w[\w.-]*(?:=\S+)?)*\s+push\b"
+)
 CLOUD_CLI_RE = re.compile(
     r"(?:^|[\s;&|(`])(?:az|aws|gcloud|gsutil|bq|pulumi|terraform|tofu|kubectl|helm|doctl|flyctl|wrangler|"
     r"vercel|netlify|heroku|firebase|oci|ibmcloud)\s"
 )
 PUBLISH_RE = re.compile(
-    r"\b(?:npm|pnpm|yarn|bun|cargo)\b[^\n;&|]*?\spublish\b"
-    r"|\b(?:docker|podman)\b[^\n;&|]*?\s(?:--)?push\b"
+    rf"\b(?:npm|pnpm|yarn|bun|cargo)\b{_SAME_COMMAND}\spublish\b"
+    rf"|\b(?:docker|podman)\b{_SAME_COMMAND}\s(?:--)?push\b"
 )
-REMOTE_SHELL_RE = re.compile(r"(?:^|[\s;&|(`])(?:ssh|scp|sftp)\s")
+REMOTE_SHELL_RE = re.compile(
+    r"""(?:^|[\s;&|(`"'/])(?:ssh|scp|sftp)\s"""
+    rf"|\brsync\b{_SAME_COMMAND}\s['\"]?[\w.@-]{{1,200}}:"
+)
 HTTP_WRITE_RE = re.compile(
     r"\bcurl\b(?=.*?\s(?:(?:-[a-z0-9#]*X|--request)[\s=]*['\"]?(?:POST|PUT|PATCH|DELETE)\b|-d\b|--data\S*|"
-    r"-F\b|--form\b|-T\b|--upload-file\b|--json\b|(?-i:-[a-zA-Z0-9#]+[dFT])\b))"
+    r"-F\b|--form\b|-T\b|--upload-file\b|--json\b|(?-i:-[a-zA-Z0-9#]+[dFT])\b|"
+    r"(?-i:-[a-zA-Z0-9#]{0,10}[dF][^\s=]{0,100}=)))"
     r"|\bwget\b(?=.*?\s--(?:post-data|post-file|method)\b)"
     r"|\b(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b(?=.*?-Method\s+['\"]?(?:Post|Put|Patch|Delete)\b)"
     r"|\bhttps?\s+(?:POST|PUT|PATCH|DELETE)\b",
@@ -190,7 +198,7 @@ def _needs_you_ok(lines: list[str]) -> bool:
     if section is None:
         return False
     if not any(ITEM_RE.match(line) for line in section):
-        return "".join(section).strip() in ("", "None.", "None")
+        return "".join(section).strip(" *_.").casefold() in ("", "none")
     items: list[list[str]] = []
     for line in section:
         if ITEM_RE.match(line):
@@ -282,7 +290,9 @@ class Scan(NamedTuple):
     cwds: set[str]
 
 
-def _transcripts(transcript: Path) -> Iterator[tuple[str, Path]]:
+def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]]:
+    """Each agent's label and transcript. A Workflow agent's file last written before `since`
+    holds nothing from the absence, and a session can keep gigabytes of them, so it is left out."""
     import transcript_reader
 
     yield "main", transcript
@@ -292,8 +302,10 @@ def _transcripts(transcript: Path) -> Iterator[tuple[str, Path]]:
             f" ({kind})" if isinstance(kind, str) and kind else ""
         )
         yield label, sub.path
+    oldest = since.timestamp() - MTIME_SLACK_SECONDS
     for agent in transcript_reader.iter_workflow_agents(transcript):
-        yield f"workflow {agent.workflow} {agent.path.stem}", agent.path
+        if agent.path.stat().st_mtime >= oldest:
+            yield f"workflow {agent.workflow} {agent.path.stem}", agent.path
 
 
 def scan_transcripts(transcript: Path, since: datetime) -> Scan:
@@ -303,7 +315,7 @@ def scan_transcripts(transcript: Path, since: datetime) -> Scan:
     uses: list[ToolUse] = []
     denials: list[dict] = []
     cwds: set[str] = set()
-    for agent, path in _transcripts(transcript):
+    for agent, path in _transcripts(transcript, since):
         by_id: dict[str, ToolUse] = {}
         for record in transcript_reader.iter_records(path):
             if isinstance(record.get("cwd"), str):
@@ -358,9 +370,10 @@ def is_external(use: ToolUse) -> bool:
     if use.name.startswith("mcp__"):
         return True
     command = use.input.get("command") if isinstance(use.input, dict) else None
-    return isinstance(command, str) and any(
-        pattern.search(command) for pattern in EXTERNAL_PATTERNS
-    )
+    if not isinstance(command, str):
+        return False
+    joined = command.replace("\\\n", " ")
+    return any(pattern.search(joined) for pattern in EXTERNAL_PATTERNS)
 
 
 def _repo_of(path: str) -> str | None:
@@ -412,7 +425,7 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         listed = [
             f"- {away.one_line(use.ts)} {away.one_line(use.agent)}: "
             f"{away.one_line(use.name) if use.name.startswith('mcp__') else away.describe_tool(use.name, use.input)}"
-            for use in scan.uses
+            for use in sorted(scan.uses, key=lambda use: use.ts)
             if is_external(use)
         ]
         externals = [
@@ -430,7 +443,9 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
     refused = []
     for entry in _since(state, away.read_refused(paths)):
         where = (
-            f" in {entry['agent']}" if entry.get("agent") not in (None, "main") else ""
+            f" in {away.one_line(entry['agent'])}"
+            if entry.get("agent") not in (None, "main")
+            else ""
         )
         where += f" in agent {entry['agent_id']}" if entry.get("agent_id") else ""
         reason = f" [{entry['reason']}]" if entry.get("reason") else ""

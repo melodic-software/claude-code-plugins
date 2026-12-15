@@ -366,12 +366,24 @@ def _redact_leaves(value: object) -> object:
     return value
 
 
+_FLAG_CREDENTIAL_RE = re.compile(
+    r"""(\bsshpass\s+-p\s*|\b(?:docker|podman)\s+login\b[^\n;&|]{0,300}?\s-p[\s=]*"""
+    r"""|\s--(?:password|token|otp)[\s=]+"""
+    r"""|\bcurl\b[^\n;&|]{0,300}?\s-[a-zA-Z]{0,10}u\s*['"]?[^\s:'"]{1,100}:)"""
+    r"""('[^']*'|"[^"]*"|[^\s'"]+)"""
+)
+
+
 def describe_tool(name: object, tool_input: object) -> str:
     tool = clean(name)
     if isinstance(tool_input, dict) and isinstance(tool_input.get("file_path"), str):
         return f"{tool} {redact(tool_input['file_path'])}"
     if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
-        return redact(tool_input["command"])
+        return redact(
+            _FLAG_CREDENTIAL_RE.sub(
+                r"\1<redacted:flag-credential>", tool_input["command"]
+            )
+        )
     return redact(f"{tool} {json.dumps(_redact_leaves(tool_input), sort_keys=True)}")
 
 
@@ -759,6 +771,11 @@ def on_stop(hook: Hook) -> dict | None:
     failed = [name for name, ok in result.criteria.items() if not ok]
     if failed:
         parts.append(f"Report checks failing: {', '.join(failed)}.")
+    if "needs_you" in failed:
+        parts.append(
+            "Under Needs you write `None.`, or one top-level `-` bullet per item with `Options:` and "
+            "`Recommendation:`."
+        )
     if "blocks_fresh" in failed:
         parts.append(
             "Keep each `<!-- away:... -->` marker exactly once; this hook rewrites what lies between them."
