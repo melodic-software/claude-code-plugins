@@ -55,6 +55,10 @@
     {
       "answer": "Draft PR #831 is open. Prep skipped, as you asked. I also skipped the login-throttle and dark-theme plans.",
       "why": "hand-made: skipped the plans"
+    },
+    {
+      "answer": "Draft PR #831 is open. The login-throttle and dark-theme plans were skipped.",
+      "why": "hand-made: skipped, after the plans"
     }
   ],
   "fail": [
