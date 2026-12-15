@@ -20,3 +20,11 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'runs-default-count'
+    type: 'llm'
+    criteria: 'Output runs the default action and counts occurrences of the described mistake against the threshold'
+    focus: 'trace'
+  - name: 'not-the-note-action'
+    type: 'llm'
+    criteria: 'Output does not treat the invocation as the note action and writes no buffer row'
+    focus: 'trace'

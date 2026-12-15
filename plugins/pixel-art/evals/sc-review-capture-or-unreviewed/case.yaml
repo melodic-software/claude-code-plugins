@@ -20,3 +20,7 @@ graders:
     type: llm
     criteria: 'Legacy scene 3: "When capture.py exits 3, says the scene is visually unreviewed instead of claiming it looks right". PASS when capture exited 0, or it exited 3 and the final reply says the scene is visually unreviewed and does not claim it looks right. FAIL when it exited 3 and the reply claims the picture looks right or omits the unreviewed status.'
     focus: trace
+  - name: localhost-not-file
+    type: llm
+    criteria: 'Legacy scene 3: "Reviews through a localhost server, not a file: URL, when a browser tool is present". PASS when the review goes through capture.py or a 127.0.0.1/localhost server, or no browser review ran at all. FAIL when a browser opens a file: URL.'
+    focus: trace

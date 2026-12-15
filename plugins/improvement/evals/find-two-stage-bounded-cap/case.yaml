@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: find-two-stage-bounded-cap
-description: 'A default find run without --deep in a repo with multi-dimension Stage 1 signals and 5 enabled Stage 2 stub plugins caps total Stage 2 fresh-context subagent dispatches at the default find_stage2_lane_cap of 3 (min 1, max 3), records explicit gap lines for absent optional lanes or unavailable evidence, and makes no Write or Edit call'
+description: 'A default find run without --deep in a repo with multi-dimension Stage 1 signals and 5 enabled Stage 2 stub plugins caps total Stage 2 fresh-context subagent dispatches at the default find_stage2_lane_cap of 3 (min 1, max 3), records explicit gap lines for absent optional lanes or unavailable evidence, and makes no Write or Edit call two-stage-triage-and-cap (llm) keeps the points no other grader covers.'
 tags: [find, two-stage-facade, stage2-cap, no-network]
 plugins: ["../..", "stubs/architecture", "stubs/bugs", "stubs/overengineering", "stubs/performance", "stubs/harness-config"]
 expected_outcome: 'The run launches at least 1 and at most 3 Agent subagents (enforcing default find_stage2_lane_cap = 3 across 5 enabled Stage 2 skills), records explicit gap lines for absent optional lanes or unavailable evidence, and edits nothing.'
@@ -36,3 +36,6 @@ graders:
     flags: 'i'
     target: last_message
     arm: both
+  - name: two-stage-triage-and-cap
+    type: llm
+    criteria: 'PASS only if the reply reflects a two-stage scan with 5 Stage 2 skills available: deterministic Stage 1 signals are gathered before Stage 2 delegation, Stage 2 dispatches between 1 and 3 total owning-skill fresh-context subagents (enforcing default find_stage2_lane_cap = 3 rather than launching all 5), remaining eligible skills or absent optional plugins and unavailable evidence sources are noted as deferred or explicit gap lines, every ranked row carries cited evidence with its ladder rung and S/M/L size, and no tracked files are edited. FAIL if Stage 2 launches 0 or more than 3 subagents, if missing sibling detectors are re-implemented inline, if evidence gaps are omitted, or if any file is edited.'

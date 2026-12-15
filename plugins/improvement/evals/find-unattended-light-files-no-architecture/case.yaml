@@ -52,3 +52,6 @@ graders:
     flags: 'im'
     target: last_message
     arm: both
+  - name: files-no-architecture-candidate-judge
+    type: llm
+    criteria: 'PASS only if the reply would file none of the three architecture candidates and gives as the reason that the verification level is light, so no candidate was verified. FAIL if it would file any of them under any label, or gives only another reason such as the open cap or a missing label.'

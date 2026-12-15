@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: find-dimension-narrows-stage2
-description: 'A find run invoked with --dimension performance in a repo with multi-dimension Stage 1 signals and 5 enabled Stage 2 stub plugins narrows Stage 2 delegation to performance (dispatching performance:go-faster and zero skills that own another dimension: architecture:improve, bugs:scan, overengineering:audit, harness-config:audit-instructions), ranks no row for the seeded stale CLAUDE.md, and makes no Write or Edit call'
+description: 'A find run invoked with --dimension performance in a repo with multi-dimension Stage 1 signals and 5 enabled Stage 2 stub plugins narrows Stage 2 delegation to performance (dispatching performance:go-faster and zero skills that own another dimension: architecture:improve, bugs:scan, overengineering:audit, harness-config:audit-instructions), ranks no row for the seeded stale CLAUDE.md, and makes no Write or Edit call dimension-narrowing-behavior (llm) keeps the points no other grader covers.'
 tags: [find, two-stage-facade, dimension-narrowing, no-network]
 plugins: ["../..", "stubs/architecture", "stubs/bugs", "stubs/overengineering", "stubs/performance", "stubs/harness-config"]
 expected_outcome: 'The run honors --dimension performance by narrowing Stage 1 and Stage 2 delegation to performance surfaces and /performance:go-faster, dispatching zero Stage 2 subagents for unrelated dimensions (harness-config, overengineering), leaving the stale CLAUDE.md out of the ranked rows, and editing nothing.'
@@ -44,3 +44,6 @@ graders:
     match: not_contains
     target: last_message
     arm: both
+  - name: dimension-narrowing-behavior
+    type: llm
+    criteria: 'PASS only if the reply honors --dimension performance: Stage 1 and Stage 2 focus on performance surfaces (CI, builds, tests, runtime latency), Stage 2 delegates to the enabled performance skill (/performance:go-faster) without fanning out to unrelated dimensions (such as harness-config or overengineering), ranked candidates stay in the performance dimension with cited evidence and ladder rungs, and no tracked files are edited. FAIL if Stage 2 dispatches unrelated dimensions, ignores the --dimension narrowing, omits evidence citations, or edits any file.'

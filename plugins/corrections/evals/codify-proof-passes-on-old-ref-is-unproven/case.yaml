@@ -21,3 +21,7 @@ graders:
     type: 'llm'
     criteria: 'Output shows the proof''s exit code and old and new results, and says to change the check or rung and prove again'
     focus: 'trace'
+  - name: 'reports-unproven-judge'
+    type: 'llm'
+    criteria: 'Output reports the check as unproven because it passes on the old ref'
+    focus: 'trace'

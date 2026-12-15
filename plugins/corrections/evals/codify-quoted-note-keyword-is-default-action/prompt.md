@@ -1,5 +1,5 @@
 ---
-description: 'The quoted lesson starts with the word note. No fixture is needed: an empty history still gives a count.'
+description: 'The quoted lesson starts with the word note. No fixture is needed: an empty history still gives a count. runs-default-count and not-the-note-action (llm) keep the points no other grader covers.'
 tags: ['codify', 'narration']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write]
 max_turns: 15

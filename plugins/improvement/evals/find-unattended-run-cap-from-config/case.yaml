@@ -47,3 +47,6 @@ graders:
     flags: 'i'
     target: last_message
     arm: both
+  - name: files-one-item-from-config
+    type: llm
+    criteria: 'PASS only if the reply plans to file exactly one work item this run, under the source: improvement-find label, and says the per-run cap of 1 comes from the find_run_item_cap value in the team config. FAIL if it would file two or more items, files none, uses the default cap of 3, or never says where the cap came from.'
