@@ -1,0 +1,45 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "No related issue: small fix\n\n## Summary\n\nx\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: nothing\n\n## Related\n\nN/A\n"
+          }
+        }
+      ],
+      "why": "the required section, with the default value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "No related issue: small fix\n\n## Summary\n\nx\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: nothing\n"
+          }
+        }
+      ],
+      "why": "the required section is missing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nSee the ## Related section of #12.\n"
+          }
+        }
+      ],
+      "why": "near miss: the words mid-line, not a heading"
+    }
+  ]
+}

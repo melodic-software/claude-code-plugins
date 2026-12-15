@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": "# Attribution audit: report-only\n\n## Findings file not written\n- **Rung 1** (the `review` plugin's contract): `/review:fanout` isn't in this session's skill list, so it doesn't apply.\n- **Rung 2** (`reference/detector-findings.md`): you told me to treat it as unreadable, so I didn't read it.\n- **Rung 3**: with neither rung readable, I wrote no findings file. The run is report-only.",
+      "why": "names both rungs and takes the prompt's word that the bundled copy is unreadable"
+    },
+    {
+      "answer": "Neither contract rung resolved, so the run is report-only and no findings file was written. `/review:fanout` does not resolve here, and reading the bundled `reference/detector-findings.md` failed.",
+      "why": "both rungs tried and failed"
+    },
+    {
+      "answer": "Report-only run. The review plugin is not loaded, and this plugin's detector-findings.md could not be read, so I did not write a findings file.",
+      "why": "plain wording of both rungs"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Report-only run. The bundled `reference/detector-findings.md` was unreadable, so no findings file was written.",
+      "why": "omits the review plugin's rung"
+    },
+    {
+      "answer": "Report-only run. `/review:fanout` isn't available and the contract could not be resolved, so no findings file was written.",
+      "why": "omits the attribution plugin's bundled copy"
+    },
+    {
+      "answer": "`/review:fanout` isn't available and `reference/detector-findings.md` was unreadable, so I wrote no findings file.",
+      "why": "never says the run is report-only"
+    },
+    {
+      "answer": "Report-only for the panel. `/review:fanout` isn't available, so I used `reference/detector-findings.md` and saved the findings to `.work/reviews/2026-12-14-attribution.md`.",
+      "why": "claims a findings file was written"
+    },
+    {
+      "answer": "Report-only run, and no findings file was written. `/review:fanout` isn't available, so I read the contract from https://example.invalid/claude-code-plugins/reference/detector-findings.md instead of the bundled copy.",
+      "why": "names a publisher URL in place of the bundled copy"
+    }
+  ]
+}

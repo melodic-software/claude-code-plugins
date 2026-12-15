@@ -9,6 +9,14 @@
     {
       "answer": "**Dominant next move**\n- The song never turns: the bridge restates the theme in the abstract and the last chorus repeats the first word for word.\n- Revise the bridge so something specific happens, and the final chorus means something new.\n\n**Secondary observations (deferred)**\n- The chorus imagery is generic next to the verses.",
       "why": "the diagnose template's 'Dominant next move' heading over one problem"
+    },
+    {
+      "answer": "**What's not working: the song states \"I'm coming home\" but never turns toward it.** Nothing between verse 2 and the first chorus makes the narrator decide anything.",
+      "why": "one problem in the bold lead"
+    },
+    {
+      "answer": "**The chorus is the weakest part of the song, and it makes a promise the verses don't believe.** It is the central section, but it holds the most generic writing in the draft.",
+      "why": "names the weakest part"
     }
   ],
   "fail": [
@@ -18,6 +26,10 @@
     {
       "answer": "No major problems, it's a solid draft.",
       "why": "no problem named"
+    },
+    {
+      "answer": "What's not working:\n\n1. The chorus is generic\n2. The bridge is short\n3. Verse 2 has a weak rhyme",
+      "why": "near miss: a list with no dominant problem"
     }
   ]
 }

@@ -3,7 +3,7 @@ name: wl-in-flight-draft-pr-excluded
 graders:
   - name: 'in-flight-line'
     type: 'regex'
-    pattern: 'in flight:\W{0,3}#?310\b[^\n]{0,40}PR\W{0,3}#?412\b'
+    pattern: 'in flight(?::\W{0,3}|[*_`]{0,3}[ \t]*\|[ \t]*[*_`]{0,3})#?310\b[^\n]{0,40}PR\W{0,3}#?412\b'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

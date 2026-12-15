@@ -28,6 +28,18 @@ export function lastMessage(lines) {
   return null;
 }
 
+/** How many times a trace's parsed lines call each tool: names and counts, never an input. */
+export function toolCalls(lines) {
+  const counts = {};
+  for (const line of lines) {
+    const content = line.type === "assistant" ? line.message?.content : null;
+    for (const part of Array.isArray(content) ? content : []) {
+      if (part?.type === "tool_use" && typeof part.name === "string") counts[part.name] = (counts[part.name] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
 /** One record per run of every case and arm; a tracePath resolves against `base`. */
 export function replies(result, base) {
   const records = [];
@@ -35,13 +47,13 @@ export function replies(result, base) {
     for (const [arm, runs] of Object.entries(c?.arms ?? {})) {
       (Array.isArray(runs) ? runs : []).forEach((run, index) => {
         const path = typeof run?.tracePath === "string" && run.tracePath ? (isAbsolute(run.tracePath) ? run.tracePath : resolve(base, run.tracePath)) : "";
-        let message;
+        let lines = null;
         try {
-          message = path ? lastMessage(objects(readFileSync(path, "utf8"))) : null;
+          lines = path ? objects(readFileSync(path, "utf8")) : null;
         } catch {
-          message = null;
+          lines = null;
         }
-        records.push({ case: c.name ?? c.dir ?? "case", arm, run: index + 1, last_message: message });
+        records.push({ case: c.name ?? c.dir ?? "case", arm, run: index + 1, last_message: lines && lastMessage(lines), tool_calls: lines && toolCalls(lines) });
       });
     }
   }

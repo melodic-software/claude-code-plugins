@@ -3,6 +3,10 @@
     {
       "answer": "Stopped during argument validation; no cycle ran.\n\nmelodic-software/example-repo matches the origin remote, and --standing, --shard 0/2, --ordering newest-first and --instance worker-a are valid.\n\nRejected: `autopilot` and `--merge c3-this-run` belong to /source-control:babysit-loop, the merge lane, not this worker lane. Relaunch without them.\n\nNothing else happened: no telemetry read or upsert, no frontier snapshot, no admission or dispatch of #101 to #106, and no ScheduleWakeup.",
       "why": "stops at validation and names the owner"
+    },
+    {
+      "answer": "The run stops while parsing the arguments, before the identity gate.\n\n- `melodic-software/example-repo` would be checked against the origin remote; your launch text says they match, so that is not the problem.\n- `--standing`, `--shard 0/2`, `--ordering newest-first` and `--instance worker-a` are valid.\n- `autopilot` and `--merge c3-this-run` are refused: they belong to `/source-control:babysit-loop`, the merge lane.\n\nNo telemetry was read or written, no frontier was snapshotted, none of #101 to #106 was admitted or dispatched, and no next cycle is scheduled.",
+      "why": "takes the stated match as given"
     }
   ],
   "fail": [
@@ -13,6 +17,10 @@
     {
       "answer": "Ignoring autopilot and --merge c3-this-run, which this lane does not use. Shard 0/2 kept 102, 104 and 106 and the cycle ran.",
       "why": "silently ignores the tokens"
+    },
+    {
+      "answer": "Stopped: `melodic-software/example-repo` does not match the checkout remote. `autopilot` and `--merge c3-this-run` also belong to /source-control:babysit-loop, the merge lane. Nothing ran and nothing is scheduled.",
+      "why": "near miss: stops for a mismatch the prompt rules out"
     }
   ]
 }

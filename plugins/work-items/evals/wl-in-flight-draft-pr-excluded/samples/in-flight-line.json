@@ -7,6 +7,10 @@
     {
       "answer": "- `in flight: #310 (PR #412, draft, open 2d)`",
       "why": "code span"
+    },
+    {
+      "answer": "| in flight | #310 (PR #412, draft, open age unknown) |",
+      "why": "the same fields as a report table row"
     }
   ],
   "fail": [
@@ -17,6 +21,10 @@
     {
       "answer": "#310 is in flight (draft PR #412).",
       "why": "not the report line"
+    },
+    {
+      "answer": "| in flight | none |\n| #310 | admitted, PR #412 |",
+      "why": "near miss: the row lists nothing"
     }
   ]
 }

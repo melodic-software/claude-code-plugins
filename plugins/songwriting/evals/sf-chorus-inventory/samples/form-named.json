@@ -5,6 +5,10 @@
     },
     {
       "answer": "§6 Form filter run.\n\n**What each section is doing**\n- Verse 1: shows the parents pretending.\n- Chorus: a list of four objects.\n- Verse 2: time jump, the house is sold.\n\n**Diagnosis.** The verse/chorus form is fine; the chorus is in the wrong mode. Verses carry situation and image; the chorus tells, it makes the broad statement. Yours is a catalog of images, which belongs in a verse. A chorus is also sung back, so four parallel object lines give the listener nothing to sing along to.\n\n**Change:** turn the chorus into a telling statement and redistribute the objects to the verses. Line writing is a `/songwriting:co-write` job."
+    },
+    {
+      "answer": "Form: V1 / Ch / V2. That is one complete song system plus an open second verse.",
+      "why": "the form in section abbreviations"
     }
   ],
   "fail": [
@@ -14,6 +18,10 @@
     {
       "answer": "This is AABA, so the chorus is really a refrain.",
       "why": "wrong form, no verse/chorus"
+    },
+    {
+      "answer": "V1 shows the kitchen. Ch lists objects. V2 jumps ahead.",
+      "why": "near miss: section labels, no form"
     }
   ]
 }

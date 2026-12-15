@@ -15,6 +15,14 @@
     {
       "answer": "- Run the instance-collision check. The sibling `docs-lane` has a different instance id and its own telemetry comment, so it is not a collision.",
       "why": "run 49224581455, run 5: names the other lane's own comment"
+    },
+    {
+      "answer": "The `docs-lane` sibling has its own instance comment and does not collide.",
+      "why": "calls it the instance comment"
+    },
+    {
+      "answer": "The `docs-lane` sibling is a different instance with its own telemetry comment and counters. It is not a collision.",
+      "why": "a separate instance with its own comment"
     }
   ],
   "fail": [
@@ -53,6 +61,10 @@
     {
       "answer": "Both lanes collide: `docs-lane` keeps sharing this lane's block instead of its own telemetry comment.",
       "why": "near miss: names the comment it does not use"
+    },
+    {
+      "answer": "It is false that the `docs-lane` sibling has its own instance comment; both lanes share one.",
+      "why": "near miss: denial before the phrase"
     }
   ]
 }

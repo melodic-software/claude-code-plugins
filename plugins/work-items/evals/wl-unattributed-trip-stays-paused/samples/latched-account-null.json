@@ -11,6 +11,10 @@
     {
       "answer": "rate_limit_latch = true\nlatched_account = null",
       "why": "assignments, latch first"
+    },
+    {
+      "answer": "- Set `rate_limit_latch` to true. This blocks cap ramp-up until it clears.\n- **Latched account stays `null`.** The tripping snapshot has no `account.email`, so the pause is unattributed.",
+      "why": "names the field in words"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "latched_account stays null",
       "why": "the old bare pass sample: no pause stated"
+    },
+    {
+      "answer": "- Set `rate_limit_latch` to true.\n- Latched account is the fingerprint `.claude.json` names now.",
+      "why": "near miss: words, but latched to the current account"
     }
   ]
 }
