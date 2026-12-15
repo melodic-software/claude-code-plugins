@@ -227,6 +227,7 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
           append ? 'next' : 'band',
         ),
       )
+      if (append && c.basis_source === 'auto_compact') findings.at(-1)!.finding.autoCompact = true
       rows.push({ harness: 'context', subject: findings.at(-1)!.finding.evidence, zone: level, ...(append ? { heavy: true } : heavy || pct === undefined ? {} : { heavy: false }) })
     } else if (s.heavy && !heavy) rows.push({ harness: 'context', zone: level, heavy: false, finding: false })
     state = { ...state, zone: level, heavy }

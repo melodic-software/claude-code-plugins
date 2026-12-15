@@ -201,6 +201,7 @@ const write = ($: any, file_path = '/work/a.ts', agentId?: string) =>
 const prompt = ($: any, kind = 'sdk', extra: object = {}) => $.prompt.submit({ text: 'go', wait: false, origin: { kind }, ...extra })
 const OPTIONS =
   'context-usage: options: record decisions and pending items in a durable file, then continue, /compact, or hand off with /session-flow:handoff, as you and the user choose; /context shows what fills the window. A zone never calls for terser output, fewer agents, or lower quality.'
+const REASSURANCE = 'context-usage: auto-compaction is on, so context use is no reason to stop or to trim the task itself: continue the work in full.'
 const own = (context: readonly string[] | undefined) => (context ?? []).filter(c => c.startsWith('context-usage') && c !== OPTIONS)
 const options = (context: readonly string[] | undefined) => (context ?? []).filter(c => c === OPTIONS)
 const walk = async ($: any, w: World, steps: (number | undefined)[]) => {
@@ -788,12 +789,31 @@ test('line data: percent, tokens and window are carried when configured', { opti
   const { w } = world(on)
   expect((await walk($, w, [30, 60])).flat()).toEqual([
     `context-usage: moderate zone (2 of 3), 60% of the window used, 120000 tokens in context, a 200000-token window.`,
+    REASSURANCE,
   ])
 })
 
 test('line data: a percentage of a lowered window says it is of the auto-compact window', { options: { zone_line_data: 'percent, tokens' } }, async ($, on) => {
   const { w } = world(on, { compactWindow: 100_000 })
-  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the auto-compact window used, 60000 tokens in context.`])
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the auto-compact window used, 60000 tokens in context.`, REASSURANCE])
+})
+
+test('line data: the reassurance line follows the options line, once per carrier', { options: { zone_line_data: 'percent' } }, async ($, on) => {
+  const { w } = world(on)
+  w.percent = 30
+  await bash($)
+  w.percent = 60
+  expect((await bash($)).context).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used.`, OPTIONS, REASSURANCE])
+})
+
+test('line data: with auto-compaction off, a line with figures gets no reassurance line', { options: { zone_line_data: 'percent, tokens' } }, async ($, on) => {
+  const { w } = world(on, { autoCompactOff: true })
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used, 120000 tokens in context.`])
+})
+
+test('line data: a window size alone is no count, so it gets no reassurance line', { options: { zone_line_data: 'window' } }, async ($, on) => {
+  const { w } = world(on)
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), a 200000-token window.`])
 })
 
 for (const data of ['', 'bogus', 'zone']) {

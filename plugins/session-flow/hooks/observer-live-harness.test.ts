@@ -4,7 +4,7 @@ import { type Engine, expect } from 'claude-code/testing'
 import { snapshotPath } from './context-zone-reader.js'
 import { ruleKey } from './observer-live.js'
 import SAMPLE from './observer-harness.transcript.js'
-import { CONTEXT_NOTE } from './observer-live.js'
+import { CONTEXT_NOTE, CONTEXT_REASSURANCE } from './observer-live.js'
 import { addItems, peerInitial, peerKey } from './observer-peers.js'
 import { BAND, DATA, FINDING, PROJECT, SID, USAGE, type World, answer, complete, ledgerFiles, ledgerOf, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.js'
 
@@ -16,8 +16,8 @@ const measure = ($: Engine, tokens: number, percent = 10, rateLimits: SessionRat
 const HOME = '/srv/u'
 const PEER = 'sess-2'
 const SHARED = `${PROJECT}/src/x.ts`
-const publish = (w: World, zone: string, used_percentage: number, bands?: object) => {
-  w.files[snapshotPath(HOME, SID)] = JSON.stringify({ session_id: SID, valid_until: '2100-01-01T00:00:00Z', zone, context_window: { used_percentage, basis_source: 'auto_compact' }, ...(bands ? { bands } : {}) })
+const publish = (w: World, zone: string, used_percentage: number, bands?: object, basis_source = 'auto_compact') => {
+  w.files[snapshotPath(HOME, SID)] = JSON.stringify({ session_id: SID, valid_until: '2100-01-01T00:00:00Z', zone, context_window: { used_percentage, basis_source }, ...(bands ? { bands } : {}) })
 }
 
 test('harness checks read hook timing from the transcript at turn end and context from session.measure, call no model, and reach the ledger and band with a command in the repository root', HARNESS, async ($, on) => {
@@ -116,7 +116,7 @@ test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a cu
   publish(w, 'heavy', 80)
   await measure($, 800_000, 80)
   expect(w.appends).toHaveLength(1)
-  expect(w.appends[0]!.split('\n')[0]).toBe(CONTEXT_NOTE)
+  expect(w.appends[0]!.split('\n').slice(0, 3)).toEqual([CONTEXT_NOTE, CONTEXT_REASSURANCE, '> harness: Context reached the heavy zone: 80% of the auto-compact window.'])
   expect(w.appends[0]).not.toContain('Stop now')
   expect(w.submits).toEqual([])
   expect(live(w).find(r => r.harness === 'context')).toMatchObject({ heavy: true })
@@ -124,6 +124,18 @@ test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a cu
   publish(w, 'heavy', 85)
   await measure($, 850_000, 85)
   expect(w.appends).toHaveLength(1)
+})
+
+test('with auto-compaction off, the heavy-zone context note carries no reassurance line', SENDS, async ($, on) => {
+  const w = world(on, { HOME })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  await start($)
+  await turn($, 't1')
+  publish(w, 'heavy', 80, undefined, 'full_window')
+  await measure($, 800_000, 80)
+  expect(w.appends).toHaveLength(1)
+  expect(w.appends[0]!.split('\n').slice(0, 2)).toEqual([CONTEXT_NOTE, '> harness: Context reached the heavy zone: 80% of the full window.'])
+  expect(w.appends[0]).not.toContain(CONTEXT_REASSURANCE)
 })
 
 test('the heavy edge comes from the bands in the published snapshot', SENDS, async ($, on) => {

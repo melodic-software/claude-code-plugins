@@ -421,6 +421,16 @@ not change, so no stop order reaches the agent through config:
 The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: keep working, and act on its fix line at your next natural break.
 ```
 
+The note carries the context figure, which can lead a model to stop or trim its work early
+([Prompting Claude Fable 5: rare cases of context-budget concern](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#rare-cases-of-context-budget-concern)).
+When the snapshot's `basis_source` is `auto_compact`, the note's second line is the reassurance
+below; with auto-compaction off, or its state unknown, the line is left out. It leaves the fix
+line's compact, clear or handoff choice in place and rules out only stopping or trimming the task:
+
+```text
+Auto-compaction is on, so context use is no reason to stop or to trim the task itself: continue the work in full, and leave any compact, clear or handoff choice to the fix line's natural break.
+```
+
 The audit behind #20318 judged none of 120 harness findings high value and 47 of them ceremony,
 while heavy-zone notices at 76% to 92% sometimes changed what the agent did. A collision finding
 (below) keeps route `now` and the configured lead. On the band, the findings read in plain words,

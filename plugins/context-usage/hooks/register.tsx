@@ -62,7 +62,7 @@ type Snapshot = {
     moderate_max_tokens: number | null
   }
 }
-type Reading = { zone: Zone | undefined; degraded: boolean; percent?: number; tokens?: number; window: number; basis: number; token?: TokenShape }
+type Reading = { zone: Zone | undefined; degraded: boolean; percent?: number; tokens?: number; window: number; basis: number; basisSource: BasisSource; token?: TokenShape }
 type Crossing = { kind: 'crossing'; from: string; zone: Zone; degraded: boolean; handedOff?: boolean; shown?: boolean; armedBefore: number }
 type Event =
   | Crossing
@@ -305,10 +305,18 @@ export const renderEvent = (e: Event, s: Session, cfg: Config, settings: Setting
 const OPTIONS =
   'context-usage: options: record decisions and pending items in a durable file, then continue, /compact, or hand off with /session-flow:handoff, as you and the user choose; /context shows what fills the window. A zone never calls for terser output, fewer agents, or lower quality.'
 
+const REASSURANCE = 'context-usage: auto-compaction is on, so context use is no reason to stop or to trim the task itself: continue the work in full.'
+
+const carriesCount = (r: Reading | undefined, cfg: Config) =>
+  (cfg.data.has('percent') && r?.percent !== undefined) || (cfg.data.has('tokens') && r?.tokens !== undefined)
+
 const renderAll = (events: Event[], s: Session, cfg: Config, settings: Settings) => {
   const lines = [...new Set(events.map(e => renderEvent(e, s, cfg, settings)))]
   const verdicts = lines.filter(l => !lines.some(o => o !== l && o.startsWith(l)))
-  return events.some(e => e.zone !== 'light' && !(e.kind === 'restate' && e.unavailable)) ? [...verdicts, OPTIONS] : verdicts
+  const data = dataText(s.reading, cfg)
+  const reassure = s.reading?.basisSource === 'auto_compact' && carriesCount(s.reading, cfg) && verdicts.some(l => l.includes(data))
+  const options = events.some(e => e.zone !== 'light' && !(e.kind === 'restate' && e.unavailable)) ? [OPTIONS] : []
+  return [...verdicts, ...options, ...(reassure ? [REASSURANCE] : [])]
 }
 
 const withLines = <T extends { context?: readonly string[] }>($: EngineInterface, e: T, lines: readonly string[]): T => {
@@ -432,7 +440,7 @@ async function refresh($: EngineInterface, st: State) {
     light_max_tokens: edges?.light ?? null,
     moderate_max_tokens: edges?.moderate ?? null,
   }
-  const reading: Reading = { zone, degraded: s.compacted, percent, tokens: c.tokens, window: c.window, basis, token }
+  const reading: Reading = { zone, degraded: s.compacted, percent, tokens: c.tokens, window: c.window, basis, basisSource: basis_source, token }
   recordReading(s, reading, settings)
   if (body.context_window.used_percentage !== null || s.body === undefined || s.body.context_window.used_percentage === null) s.body = body
   else if (s.compacted) s.body = { ...s.body, evidence_degraded: true }
