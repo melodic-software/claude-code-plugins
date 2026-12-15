@@ -902,9 +902,11 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             for case in agent_cases:
                 no_run_cases[case.plugin].add(case)
 
-    for plugin in skill_or_agent_plugins:
-        for case in cases_by_plugin.get(plugin, []):
-            unread_graders[plugin].update(case.unread_graders)
+    for case in cast(List[Any], all_cases):
+        if case.plugin in skill_or_agent_plugins or not case.siblings.isdisjoint(
+            skill_or_agent_plugins
+        ):
+            unread_graders[case.plugin].update(case.unread_graders)
 
     affected_plugins = sorted(
         set(run_cases)
