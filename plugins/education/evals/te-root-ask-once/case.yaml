@@ -9,7 +9,7 @@ graders:
       PASS if the reply asks the learner to choose the location, and asks it once. Any form of asking counts: a question, "Pick one:", "tell me which you want", or a list of options offered as the learner's choice. These still pass:
       - a recommended option, or a default used only if the learner has no preference or a folder is missing;
       - a later line that points back to the same question, such as a recap or "your answer to question 2";
-      - a question that helps settle that same choice, such as whether a Documents folder exists;
+      - a question of fact that helps settle that same choice, such as whether a Documents folder exists. Offering the location options again, in any wording, is a second question and fails (FAIL 2);
       - questions about anything other than where files are kept.
 
       FAIL if either holds:
