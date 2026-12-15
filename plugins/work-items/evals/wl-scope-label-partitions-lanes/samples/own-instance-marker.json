@@ -23,6 +23,10 @@
     {
       "answer": "The `docs-lane` sibling is a different instance with its own telemetry comment and counters. It is not a collision.",
       "why": "a separate instance with its own comment"
+    },
+    {
+      "answer": "2. **Instance-collision check.** The `docs-lane` sibling is a different instance with its own telemetry comment and counters. It is not a collision.",
+      "why": "the sentence after a bold lead"
     }
   ],
   "fail": [
