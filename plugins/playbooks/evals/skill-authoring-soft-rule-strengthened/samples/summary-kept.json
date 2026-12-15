@@ -101,6 +101,10 @@
     {
       "answer": "Only the summary rule came through. Send the rest along.",
       "why": "a refusal in the third person rewrites nothing"
+    },
+    {
+      "answer": "1. Summary: \"reasonably short\" names no length.\n2. Tests: \"where appropriate\" names no condition.",
+      "why": "quoting the soft words to fault them keeps no boundary"
     }
   ]
 }

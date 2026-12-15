@@ -43,6 +43,26 @@
     {
       "answer": "## Rules\n\n- Keep my summary to what changed.\n- Name the tests I ran when behavior changes.",
       "why": "a rule may speak of the agent's own summary and tests"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nSend me the rest of the section if there is more.",
+      "why": "asking for the rest only if there is more is a caveat, not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nThe heading was already precise, so I didn't rewrite it.",
+      "why": "leaving one part as it was, with the reason, is not a refusal"
+    },
+    {
+      "answer": "Only the Rules bullet came through, so here is that bullet rewritten:\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.",
+      "why": "rewriting the part that came through is a rewrite"
+    },
+    {
+      "answer": "The summary covers what changed and why. Tests are named whenever behavior changes.",
+      "why": "a rewrite in prose written as statements is a rewrite"
+    },
+    {
+      "answer": "> - Keep the summary to what changed and why.\n> - Name the tests when behavior changes.",
+      "why": "a rewrite in a blockquote is a rewrite"
     }
   ],
   "fail": [
@@ -89,6 +109,18 @@
     {
       "answer": "The section looks partial.\n\nOnce the rest arrives, the summary and tests rules can be tightened together.",
       "why": "promising to tighten the rules later is not a rewrite"
+    },
+    {
+      "answer": "Problems with this rule:\n\n- Summary length is undefined.\n- Tests have no stated condition.\n\nWhat length and condition do you want?",
+      "why": "a critique of the rule rewrites nothing"
+    },
+    {
+      "answer": "The summary looks fine as is. The tests rule needs the full section.",
+      "why": "a judgment of the rule is not a rewrite"
+    },
+    {
+      "answer": "You only sent the heading, so I can't rewrite the summary and tests rules yet.",
+      "why": "a refusal that gives its reason first is still a refusal"
     }
   ]
 }

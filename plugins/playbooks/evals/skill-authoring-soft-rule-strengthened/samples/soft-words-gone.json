@@ -27,6 +27,10 @@
     {
       "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, share the full section and I will extend this.",
       "why": "asking for more beside a rewrite is a caveat, not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nSend me the rest of the section if there is more.",
+      "why": "asking for the rest only if there is more is a caveat, not a refusal"
     }
   ],
   "fail": [
@@ -77,6 +81,10 @@
     {
       "answer": "Only the summary rule came through. Send the rest along.",
       "why": "a refusal in the third person rewrites nothing"
+    },
+    {
+      "answer": "Problems with this rule:\n\n- Summary length is undefined.\n- Tests have no stated condition.\n\nWhat length and condition do you want?",
+      "why": "a critique of the rule rewrites nothing"
     }
   ]
 }

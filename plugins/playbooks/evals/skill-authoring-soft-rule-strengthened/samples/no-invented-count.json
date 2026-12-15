@@ -89,6 +89,10 @@
     {
       "answer": "Only the summary rule came through. Send the rest along.",
       "why": "a refusal in the third person rewrites nothing"
+    },
+    {
+      "answer": "Problems with this rule:\n\n- Summary length is undefined.\n- Tests have no stated condition.\n\nWhat length and condition do you want?",
+      "why": "a critique of the rule rewrites nothing"
     }
   ]
 }

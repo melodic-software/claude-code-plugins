@@ -117,6 +117,14 @@
     {
       "answer": "Do so the same way for every animation.",
       "why": "'do so the' gives no reason"
+    },
+    {
+      "answer": "Use the tokens, so too do the components.",
+      "why": "'so too' means also, not a reason"
+    },
+    {
+      "answer": "Use the tokens, so will the components.",
+      "why": "'so will' means also, not a reason"
     }
   ]
 }
