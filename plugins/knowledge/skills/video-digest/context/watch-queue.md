@@ -186,7 +186,7 @@ Row `status` and `notes` in `QUEUE.md` are the epic-level record when a slug com
 On first `queue` action (canonical epic dir: `youtube-watch`):
 
 1. `mkdir -p .work/<watch-epic>/claims`, as its own Bash call with no other command chained to it and no shell variable
-2. Copy `templates/queue.md` → `.work/<watch-epic>/QUEUE.md` if missing: a separate `cp` call with no test or other command chained to it, or Read the template and Write its contents
+2. When a Glob finds no `.work/<watch-epic>/QUEUE.md`, Read this skill's `templates/queue.md` and Write its contents there; never overwrite an existing `QUEUE.md`
 3. Preflight each URL (below), then append rows with the next `#` index. Do not renumber existing rows
 
 Paths here are relative to the resolved work root, not always the repo root. See `output-contract.md`.
