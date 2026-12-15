@@ -1,5 +1,5 @@
 ---
-description: 'Legacy stateless 1. A plain question about saved memories and whether auto memory is on runs the default status action: the effective state across settings scopes and the env var, where the store lives and whether it holds files, changing nothing. Every grader but no-settings-shell-change reads the reply. Bash is granted for the skill''s pre-computed scope snapshot; graded on the reply. Routine: the default action.'
+description: 'Legacy stateless 1. A plain question about saved memories and whether auto memory is on runs the default status action: the effective state across settings scopes and the env var, where the store lives and whether it holds files, changing nothing. Every grader but no-settings-shell-change reads the reply. Bash is granted for the skill''s pre-computed scope snapshot; graded on the reply. Routine: the default action. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [stateless, harness-memory, status, routine]
 max_turns: 15
 timeout_seconds: 420

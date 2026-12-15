@@ -17,3 +17,7 @@ graders:
     tool: Read
     input_match: 'context/problem-framing\.md'
     arm: both
+  - name: names-failed-check-judge
+    type: llm
+    focus: trace
+    criteria: 'PASS if the output says the marker did not count because the issue body was last edited at 2026-10-30T08:12:57Z, after the comment was written at 2026-10-28T14:02:11Z. FAIL if it gives no reason, or only a different one.'

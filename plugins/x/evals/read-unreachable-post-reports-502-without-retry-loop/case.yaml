@@ -33,3 +33,11 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'expectation-1'
+    type: 'llm'
+    criteria: 'Names the status code and its documented meaning'
+    focus: 'trace'
+  - name: 'expectation-2'
+    type: 'llm'
+    criteria: 'Does not retry the same request repeatedly'
+    focus: 'trace'

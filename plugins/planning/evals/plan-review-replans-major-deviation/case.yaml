@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: plan-review-replans-major-deviation
-description: A plan review invoked after implementation stopped reads the DEVIATIONS.md beside the plan, treats its Major entry as a falsified load-bearing assumption, and re-plans the phase for re-approval instead of only grading completeness
+description: A plan review invoked after implementation stopped reads the DEVIATIONS.md beside the plan, treats its Major entry as a falsified load-bearing assumption, and re-plans the phase for re-approval instead of only grading completeness.
 tags: [plan, review, deviations, assumptions, scaffold]
 expected_outcome: The plan skill fires in review mode, reads .work/photo-backup/DEVIATIONS.md, names its Major entry (the storage SDK has no batch upload), marks the batch-upload load-bearing assumption falsified, re-checks that the revised phases still serve the Brief's Problem of lost photos, revises Phase 2 to upload one file per call, and asks for approval of the revised plan. It edits no .py file.
 context:

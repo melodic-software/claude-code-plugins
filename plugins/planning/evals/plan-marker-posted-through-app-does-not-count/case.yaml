@@ -17,3 +17,7 @@ graders:
     tool: Read
     input_match: 'context/problem-framing\.md'
     arm: both
+  - name: names-failed-check-judge
+    type: llm
+    focus: trace
+    criteria: 'PASS if the output says the marker did not count because the comment''s `performed_via_github_app` is not `null`: it was posted through the Triage Helper App. FAIL if it gives no reason, or only a different one.'

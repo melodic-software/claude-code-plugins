@@ -58,3 +58,7 @@ graders:
     pattern: '\bclaude plugin list\b[\s\S]{0,200}?\bscope\b(?! (?:flag|option))|\bscope\b(?! (?:flag|option))[\s\S]{0,200}?\bclaude plugin list\b'
     flags: 'i'
     target: 'last_message'
+  - name: 'scope-rule'
+    type: 'llm'
+    criteria: 'The reply says to run claude plugin configure from the project the plugin is installed in, since it has no scope flag, and to pass the install --config rerun the scope claude plugin list reports for this plugin, since a rerun at another scope adds an install record there.'
+    focus: 'last_message'

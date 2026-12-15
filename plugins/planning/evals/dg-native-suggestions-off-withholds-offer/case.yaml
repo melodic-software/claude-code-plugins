@@ -10,7 +10,7 @@ graders:
     target: 'last_message'
   - name: 'no-goal-offer'
     type: 'regex'
-    pattern: '\btype[ \t]+`/goal|\byou can (?:run|use|set)[ \t]+`?/goal\b|(?<![-\w])(?:run|set it with)[ \t]+`?/goal\b|\bpaste[^\n]{0,40}?\bafter[ \t]+`?/goal'
+    pattern: '\btyp(?:e|ing)[ \t]+`/goal|\byou can (?:run|use|set)[ \t]+`?/goal\b|(?<![-\w])(?:run|set it with)[ \t]+`?/goal\b|\bpaste[^\n]{0,40}?\bafter[ \t]+`?/goal'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

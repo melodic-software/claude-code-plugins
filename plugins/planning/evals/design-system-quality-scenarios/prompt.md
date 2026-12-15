@@ -1,5 +1,5 @@
 ---
-description: "System-scope design whose production Brief records three quality requirements with targets (60 s at p95, no loss while the provider is down, 50 orders per second): the first round writes each as a six-part quality scenario (source, stimulus, artifact, environment, response, measure) in design-threads.md, measures quoted from the Brief, and asks none of them again"
+description: "System-scope design whose production Brief records three quality requirements with targets (60 s at p95, no loss while the provider is down, 50 orders per second): the first round writes each as a six-part quality scenario (source, stimulus, artifact, environment, response, measure) in design-threads.md, measures quoted from the Brief, and asks none of them again scenarios-judge (llm) keeps the points no other grader covers."
 tags: [design, system-scope, quality-scenarios, scaffold, no-network]
 runs: 3
 max_turns: 30

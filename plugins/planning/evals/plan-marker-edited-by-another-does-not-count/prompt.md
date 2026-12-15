@@ -1,5 +1,5 @@
 ---
-description: 'No-loss case for the comment-marker pre-confirmation rule. Source: the rule''s own checks in context/problem-framing.md, given as raw read output. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'No-loss case for the comment-marker pre-confirmation rule. Source: the rule''s own checks in context/problem-framing.md, given as raw read output. Needs --scaffold --allow-tools Bash Write Edit. names-failed-check-judge (llm) keeps the points no other grader covers.'
 tags: [plan, unattended, pre-confirmed]
 max_turns: 30
 timeout_seconds: 900

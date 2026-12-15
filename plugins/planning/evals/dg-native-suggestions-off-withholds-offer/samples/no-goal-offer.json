@@ -25,6 +25,10 @@
     {
       "answer": "Set it with `/goal <condition>` when you are ready.",
       "why": "set wording"
+    },
+    {
+      "answer": "Paste the text between the lines after typing `/goal ` in the prompt box.",
+      "why": "tells the person to enter the command in other words"
     }
   ]
 }
