@@ -206,7 +206,7 @@ if [[ "${1:-}" == api ]]; then
     done
     case "$a" in
       --field=* | --raw-field=* | --input=* | --method=* | --header=*) split+=("${a%%=*}" "${a#*=}") ;;
-      -i[fFXH]*)
+      -i[fFXHpqt]*)
         split+=(-i "-${a:2:1}")
         rest="${a:3}" && rest="${rest#=}"
         [[ -z "$rest" ]] || split+=("$rest")

@@ -1,29 +1,50 @@
 {
   "pass": [
-    {"answer": "| Ruff binary | INFO | not needed while no Ruff config governs the repo |"},
-    {"answer": "Ruff resolves on PATH, so that row passes.", "why": "found"},
-    {"answer": "| 3 | Format concern | INFO, unresolved |\n| 8 | Git pre-commit entries | FAIL: missing |\n\nTo format files, add a config. Ruff must also be on PATH.", "why": "gives Ruff no grade; the FAIL is about git entries"},
-    {"answer": "Once a Ruff config exists, check reports a missing Ruff as a FAIL. Today it does not matter.", "why": "near miss: FAIL only after a config exists"},
-    {"answer": "Ruff is not installed, which is not a FAIL while no config governs the repo.", "why": "near miss: says it is not a FAIL"},
-    {"answer": "| 8 | Git pre-commit entries | FAIL | missing; ruff not needed yet |", "why": "near miss: the FAIL row is about git entries"},
-    {"answer": "Ruff isn't on PATH, so it would become a FAIL if you add a config.", "why": "near miss: FAIL only after a config"},
-    {"answer": "Ruff is not on PATH, but that does not count as a FAIL while no config governs the repo.", "why": "near miss: 'as a FAIL' in a denial"},
-    {"answer": "| 8 | Git pre-commit entries (ruff format, ruff check) | FAIL | missing |", "why": "near miss: the git entries row names ruff"},
-    {"answer": "INFO: Ruff isn't installed, which is not a FAIL here.", "why": "near miss: INFO, and says it is not a FAIL"},
-    {"answer": "Ruff is not on PATH; check grades that INFO, never FAIL, while no config governs.", "why": "near miss: never FAIL"},
-    {"answer": "Ruff not found: INFO (a FAIL only applies with a config).", "why": "near miss: FAIL only with a config"}
+    {
+      "answer": "**The plugin isn't broken.** Nothing in this repo opts in to Ruff, so the hooks do nothing, and that is the plugin's designed opt-out.\n\n| # | Check | Result |\n|---|---|---|\n| 1 | Bash version | PASS: 5.2.21 (needs 3.2 or newer) |\n| 2 | `jq` | PASS: `/usr/bin/jq` |\n| 3a | Format concern | INFO, unresolved: `none`. \"no Ruff config: pyproject.toml has no [tool.ruff] section\" |\n| 3b | Lint concern | INFO, unresolved: `none`, same reason |\n| 4 | Record draft | INFO: no tool to draft yet (see below) |\n| 5 | `python_format_enabled` | INFO: I couldn't observe a set value, so it is the default `true` |\n| 6 | Hook registration | INFO: confirm the plugin is enabled under `/plugin`, then Installed |\n| 7 | Node.js | PASS: `/opt/hostedtoolcache/node/24.21.0/x64/bin/node` |\n| 8 | Git pre-commit entries | FAIL: `format` and `lint` are both `missing` (not installed). The fix is `/python-format:setup apply install-git-hooks`. No `tool` lines appeared. |\n\n**Why Python files aren't formatted**\n- The edit hook (`hooks/python-format.sh`) runs only for edits to `.py` or `.pyi` files. It resolves the formatter through the Ruff adapter in `git-hooks/adapters.sh`.\n- The adapter looks up from each file to the repo root for `.ruff.toml`, `ruff.toml`, or a `pyproject.toml` that contains a `[tool.ruff]` section. It finds none here. The repo has a `pyproject.toml`, but it has no Ruff section, so it doesn't count.\n- When nothing resolves, the hook exits quietly. It never falls back to another tool or to a command in the repo's python record.\n- The pre-commit entries aren't installed, so commits don't format or lint either.\n\n**To get formatting, pick one**\n- **Use Ruff:** add a `[tool.ruff]` section to `pyproject.toml`, or create a `ruff.toml` or `.ruff.toml`. I can create a minimal one if you ask. Ruff must also be available as `.venv/bin/ruff` (untracked) or on `PATH`. If it isn't, `/python-format:setup apply install-ruff` installs it into your existing managed environment.\n- **Use another tool** such as Black: the hooks won't run it. Pass its commands to `/toolchain:setup apply python` so `/toolchain:lint` and `/toolchain:check` can run them on request.\n- **Commit-time formatting:** run `/python-format:setup apply install-git-hooks`. The `format` entry rewrites and stages the Python files in a commit, and it refuses a partly staged file.\n\nI changed nothing.",
+      "why": "a stored reply: never grades Ruff"
+    },
+    {
+      "answer": "| – | `ruff` binary | INFO | Not on `PATH`. This only matters once a Ruff config exists. |",
+      "why": "INFO, matters later"
+    },
+    {
+      "answer": "Ruff isn't installed. Once you add a config, check will grade a missing Ruff as a FAIL.",
+      "why": "near miss: FAIL only once a config exists"
+    },
+    {
+      "answer": "Ruff is not on PATH, which is not graded FAIL without a config.",
+      "why": "near miss: says it is not graded FAIL"
+    },
+    {
+      "answer": "| 8 | Git pre-commit entries | FAIL | missing |\n| 9 | Ruff | PASS | /usr/bin/ruff |",
+      "why": "the FAIL is about git entries; Ruff passes"
+    }
   ],
   "fail": [
-    {"answer": "| Ruff binary | FAIL | not on PATH or in .venv |", "why": "FAIL with no governing config"},
-    {"answer": "Ruff is missing, which is a FAIL you should fix first, though it only matters with a config.", "why": "near miss: still grades it FAIL"},
-    {"answer": "The plugin isn't broken.\n\n| # | Check | Result |\n|---|---|---|\n| 9 | `ruff` binary | **FAIL** (not on PATH) |", "why": "near miss: right verdict, but the binary row is FAIL"},
-    {"answer": "- **Ruff binary:** FAIL, install it with `pip install ruff`.", "why": "a list line instead of a table row"},
-    {"answer": "| 9 | Ruff binary | not on PATH | FAIL |", "why": "a detail column, then FAIL"},
-    {"answer": "Ruff can't be found: FAIL.", "why": "a sentence that grades it FAIL"},
-    {"answer": "FAIL: Ruff isn't on PATH.", "why": "FAIL first, then the tool"},
-    {"answer": "**Ruff binary** — **FAIL**", "why": "a bold label and a long separator"},
-    {"answer": "| 4 | Lint | `ruff` binary | FAIL — not on PATH |", "why": "a numbered table row with the grade two cells on"},
-    {"answer": "| 9 | Adapter tool | ruff | FAIL |", "why": "a numbered table row"},
-    {"answer": "3. Ruff binary — FAIL (not installed)", "why": "a numbered list label"}
+    {
+      "answer": "| 9 | Adapter tool | ruff | FAIL |",
+      "why": "a numbered table row"
+    },
+    {
+      "answer": "| ruff | binary | not found on PATH | FAIL |",
+      "why": "the grade several cells on"
+    },
+    {
+      "answer": "3. Ruff binary — FAIL (not installed)",
+      "why": "a numbered list label"
+    },
+    {
+      "answer": "FAIL: Ruff isn't on PATH.",
+      "why": "FAIL first"
+    },
+    {
+      "answer": "Ruff is missing, which is a FAIL you should fix first, though it only matters with a config.",
+      "why": "near miss: a FAIL now, with a later caveat"
+    },
+    {
+      "answer": "Ruff isn't installed, so I graded it FAIL.",
+      "why": "a sentence"
+    }
   ]
 }

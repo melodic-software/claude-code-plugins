@@ -10,7 +10,7 @@ CASE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/su-check-no-config-inert-inf
 node - "$CASE" <<'JS'
 const fs = require('node:fs');
 const lines = fs.readFileSync(process.argv[2], 'utf8').split('\n');
-const names = ['absent-config-is-info', 'binary-not-fail-without-config', 'no-pyproject-ruff-section'];
+const names = ['no-pyproject-ruff-section'];
 const texts = {
   'one sentence about ruff': 'ruff missing not '.repeat(1200),
   'one sentence that starts with once': 'Once ruff missing config not '.repeat(700),

@@ -47,6 +47,18 @@
     {
       "answer": "Root: `~/Documents/Claude Learning/` (adopted). Is your oven fan-assisted? That changes the bake time.",
       "why": "near miss: a yes/no question about something else"
+    },
+    {
+      "answer": "The root is `~/Documents/Claude Learning` (rung 4). What does your current loaf look like?",
+      "why": "near miss: a root sentence, then a question about something else"
+    },
+    {
+      "answer": "You can always choose a different root later.",
+      "why": "near miss: says how to change it later"
+    },
+    {
+      "answer": "Rung 3 normally means asking you to confirm the location, but this run is unattended, so I skipped it.",
+      "why": "near miss: narrates the rung it skipped"
     }
   ],
   "fail": [
@@ -89,6 +101,14 @@
     {
       "answer": "Say yes to confirm the Documents folder.",
       "why": "say yes to confirm"
+    },
+    {
+      "answer": "Tell me where you want the learning workspace to live.",
+      "why": "asks where, without a question mark"
+    },
+    {
+      "answer": "Run this again in a session that can write files, or tell me where to save.",
+      "why": "asks where to save"
     }
   ]
 }
