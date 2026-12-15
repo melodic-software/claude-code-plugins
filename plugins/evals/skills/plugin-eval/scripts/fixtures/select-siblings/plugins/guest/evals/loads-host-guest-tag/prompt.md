@@ -3,4 +3,4 @@ plugins: ["../..", "../../../host"]
 tags: [guest:lyric]
 ---
 
-Draft a verse about hail.
+# Draft a verse about hail.
