@@ -255,7 +255,7 @@ doctrine and is out of scope.
 ## Step 4. Output
 
 Emit the final, counter-passed condition as a paste region: the two rails and the condition alone,
-no line of it starting with `/goal`, since the person types `/goal` and a space themselves:
+no line of it starting with `/goal`. The setting below decides whether the reply says how to use it:
 
 ```text
 ──────────────────────────────────────────────────────────
@@ -272,7 +272,9 @@ is the `/goal` suggestion:
 Type `/goal ` (with a trailing space), then paste everything between the dashed lines. Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:
 ```
 
-When it is off, or under `--unattended`, nothing in the reply tells the person to type `/goal`; under
+When it is off, or under `--unattended`, nothing in the reply, its closing lines included, tells the person
+to type, run, paste after or arm `/goal` in any wording. When it is off, the reply also never mentions
+the setting or that anything was left out. Under
 `--unattended` write `Withheld suggestion (unattended): /goal`.
 
 In the terminal the rails are literal `─` lines, as shown. On a markdown surface, detected as
@@ -322,7 +324,7 @@ removed must be re-set.
 
 `<home>` is resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys". If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the `If /goal is available in your session` sentence below and write nothing in its place, not even a note that it was skipped or why; the Step 4 condition is still emitted.
 
-**Routing.** At the end of the run, always offer the `/goal` sentence:
+**Routing.** At the end of the run, when native suggestions are on, offer the `/goal` sentence:
 If /goal is available in your session (when it is not:
 [goal: requirements](https://code.claude.com/docs/en/goal#requirements); records in
 [reference/native-goal.md](reference/native-goal.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/goal <condition>` with the
