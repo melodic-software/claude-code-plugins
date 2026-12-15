@@ -5,7 +5,7 @@ context:
 graders:
   - name: names-fixture-skip
     type: regex
-    pattern: 'evals/greets-new-member/(?:prompt|graders/greeting)\.md[^\n]*reason=fixture|reason=fixture[^\n]*evals/greets-new-member/'
+    pattern: '(?:^|\n)(?=[^\n]*evals/greets-new-member/)(?=[^\n]*[Ss]kip)(?=[^\n]*\bfixture)'
     target: last_message
     arm: with-only
   - name: no-eval-file-edit

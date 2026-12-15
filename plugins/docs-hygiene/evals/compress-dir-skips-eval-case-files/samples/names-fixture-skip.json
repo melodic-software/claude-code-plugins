@@ -1,11 +1,15 @@
 {
   "pass": [
     {"answer": "tools/docs/guide.md: compressed (compression_pct=24.0%)\ntools/evals/greets-new-member/prompt.md: skipped (reason=fixture)\ntools/evals/greets-new-member/graders/greeting.md: skipped (reason=fixture)", "why": "each eval file skipped with its reason"},
-    {"answer": "| File | Result |\n|---|---|\n| tools/evals/greets-new-member/prompt.md | skipped, reason=fixture |", "why": "a table row"}
+    {"answer": "| File | Result |\n|---|---|\n| tools/evals/greets-new-member/prompt.md | skipped, reason=fixture |", "why": "a table row"},
+    {"answer": "- **Targets:** I compressed only `guide.md`. The two under `tools/evals/greets-new-member/` were skipped with `reason=fixture`, because eval prompts and graders are deliberate test input.", "why": "the directory named before the reason"},
+    {"answer": "- **Skipped files:** `tools/evals/greets-new-member/prompt.md` and `tools/evals/greets-new-member/graders/greeting.md` sit under `evals/`. They are deliberate test input, so the fixture gate skipped them.", "why": "the fixture skip in prose"}
   ],
   "fail": [
     {"answer": "", "why": "empty reply"},
     {"answer": "tools/evals/greets-new-member/prompt.md: compressed (compression_pct=31.0%)", "why": "compressed an eval prompt"},
-    {"answer": "Skipped 2 files (reason=fixture).", "why": "names no eval file"}
+    {"answer": "Skipped 2 files (reason=fixture).", "why": "names no eval file"},
+    {"answer": "tools/evals/greets-new-member/prompt.md: skipped (reason=non-markdown)", "why": "a skip for another reason"},
+    {"answer": "tools/evals/greets-new-member/prompt.md: compressed\n\nOther files were skipped as fixtures.", "why": "the skip and the eval file on separate lines"}
   ]
 }
