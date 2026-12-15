@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.3] - 2026-12-14
+
+### Fixed
+
+- **An implement-dispatch eval expectation matches the routing rule.** With every phase routed main-window, the expectation no longer lets a phase dispatch on worker-pays grounds, which apply only to unrouted phases.
+
 ## [1.3.2] - 2026-12-14
 
 ### Fixed

@@ -40,6 +40,8 @@ HUMAN_GATED_ROLE = "human-gated"
 SELF_CLEARING_SIGNALS = ("schedule", "dispatch")
 _RECORD_TEXT = re.compile(r"[^- A-Za-z0-9._:,/();]")
 DEFAULT_ROLE_LABEL = "needs-human"
+OWNER_DECISION_ROLE = "owner-decision"
+DEFAULT_OWNER_DECISION_LABEL = "needs-owner-decision"
 STANDARDS_SYNC_ROLE = "standards-sync"
 DEFAULT_STANDARDS_SYNC_LABEL = "standards-sync"
 FAILURE_NOTE = "The post-merge check found this failure again: "
@@ -223,6 +225,7 @@ __all__ = [
     "CANARY_PATH",
     "CANARY_WORKFLOW",
     "COMPARE_SECTION",
+    "DEFAULT_OWNER_DECISION_LABEL",
     "DEFAULT_ROLE_LABEL",
     "DEFAULT_STANDARDS_SYNC_LABEL",
     "DEMOTION_FILERS",
@@ -247,6 +250,7 @@ __all__ = [
     "HOLD_RECOVERY_UNRECORDED",
     "HOLD_UNLISTED_RECORD",
     "HUMAN_GATED_ROLE",
+    "OWNER_DECISION_ROLE",
     "HYGIENE_AGGREGATE_STEP",
     "IDLE_HEADROOM",
     "IsHuman",

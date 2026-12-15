@@ -3,6 +3,37 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.3.5] - 2026-12-15
+
+### Fixed
+
+- observability: the skill reads its context files by path instead of searching the plugin directory, and its context table names the section on guardrails `cli-flag-verify` catches and when that check runs.
+
+## [13.3.4] - 2026-12-14
+
+### Removed
+
+- **`observability`:** the rate-limit velocity section and severity rules in the report format. No action computes them.
+
+## [13.3.3] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+- The docs check of `/harness-ops:inventory` waits at most 60 seconds for a rate limit in each page read, inside its 300-second limit.
+
+## [13.3.2] - 2026-12-14
+
+### Fixed
+
+- **`behavior-probes`: the `rule-matching` summary names where the absolute operand sits.** It now says the `git diff --no-index` pair covers an absolute operand outside the cwd, in an added working directory, matching the cases. It said "outside the session's directory", which read as if a path outside every working directory was covered.
+
+## [13.3.1] - 2026-12-14
+
+### Fixed
+
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
 ## [13.3.0] - 2026-12-14
 
 ### Added

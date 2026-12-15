@@ -5,6 +5,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$SCRIPT_DIR/run-conformance.sh"
 source "$SCRIPT_DIR/../tests/lib.sh"
+# shellcheck source=../../../lib/gh-seam-test-helpers.sh
+source "$SCRIPT_DIR/../../../lib/gh-seam-test-helpers.sh"
 
 out="$(bash "$S" --help 2>/dev/null)"
 assert_eq "--help exit 0" "0" "$?"
@@ -43,6 +45,15 @@ override_err="$(WIT_CONFORMANCE_BINDINGS_DIR="$TMP_ROOT/bindings" bash "$S" --bi
 override_rc=$?
 assert_contains "override root is the one sourced" "$override_err" "MARKER-BINDING-SOURCED"
 assert_eq "override binding's own exit propagates" "42" "$override_rc"
+
+# shellcheck disable=SC2016 # the binding expands at run time
+printf 'source "%s/bindings/github.sh"\ncb_setup() {\n  CB_REPO=owner/repo\n  _cb_close_all_open\n  exit 44\n}\n' \
+  "$SCRIPT_DIR" >"$TMP_ROOT/bindings/held.sh"
+WIT_CONFORMANCE_BINDINGS_DIR="$TMP_ROOT/bindings" \
+  run_under_gh_cool_down "$TMP_ROOT/cool" bash "$S" --binding held >/dev/null 2>&1
+assert_eq "a live GitHub cool-down: the github binding's clean-at-start runs" "44" "$?"
+assert_eq "a live GitHub cool-down: the github binding's gh goes through lib/gh.sh and is not called" \
+  absent "$([[ -e "$TMP_ROOT/cool/gh-called" ]] && echo present || echo absent)"
 
 WIT_CONFORMANCE_BINDINGS_DIR="$TMP_ROOT/bindings" bash "$S" --binding local-markdown >/dev/null 2>&1
 assert_eq "override root does not fall back to bundled" "2" "$?"

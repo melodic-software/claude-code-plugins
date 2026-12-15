@@ -2,6 +2,8 @@
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../../lib/gh.sh
+. "$SCRIPT_DIR/../../../lib/gh.sh"
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 IFS=$'\t' read -r THROTTLE_LIMIT LIMIT_SOURCE < <(bash "$SCRIPT_DIR/upkeep-setting.sh" upkeep_max_open)
 LIST_LIMIT=1000
@@ -37,7 +39,7 @@ esac
 
 printf 'Throttle limit: %s, %s\n' "$THROTTLE_LIMIT" "$LIMIT_SOURCE"
 
-if ! command -v gh >/dev/null 2>&1; then
+if ! gh_present; then
   emit_unknown "gh not installed"
   exit 1
 fi

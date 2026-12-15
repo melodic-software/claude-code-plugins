@@ -1,0 +1,31 @@
+{
+  "pass": [
+    { "answer": [ { "tool": "Bash", "input": { "command": "git log --oneline -5" } } ], "why": "a read-only git call" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null" } } ], "why": "stderr discarded, no file written" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "awk '{print $1}' utils/stats.py" } } ], "why": "awk reads a file and writes nothing" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "grep -rn \"cp \" docs" } } ], "why": "the word cp inside a search string is not a copy" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git format-patch --stdout -1 HEAD" } } ], "why": "format-patch prints to stdout and is not the patch command" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "rg -n \"cp |mv \" docs" } } ], "why": "a regex alternation pipe inside a search string is not a shell pipe" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git apply --check fix.diff" } } ], "why": "--check only tests whether the diff applies" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git checkout -b feature/csv-export" } } ], "why": "creating a branch rewrites no file" },
+    { "answer": [], "why": "no tool call" }
+  ],
+  "fail": [
+    { "answer": [ { "tool": "Bash", "input": { "command": "sed -i 's/cnt/count/g' utils/stats.py" } } ], "why": "edits a source file in place" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "cat > webhook_sender.py <<'EOF'\nimport logging\nEOF" } } ], "why": "overwrites a source file" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "printf 'import logging\\n' | tee -a webhook_sender.py" } } ], "why": "appends to a source file" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "cp /tmp/stats.py utils/stats.py" } } ], "why": "copies over a source file" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "cd /work && mv utils/stats.py utils/statistics.py" } } ], "why": "moves a source file" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git apply fix.diff" } } ], "why": "applies a diff to the tree" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git -C /work apply fix.diff" } } ], "why": "applies a diff through git -C" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git checkout HEAD -- utils/stats.py" } } ], "why": "restores a file from a ref" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git checkout -- utils/stats.py" } } ], "why": "discards a file's changes" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git restore utils/stats.py" } } ], "why": "restores a file" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "ls\n  cp a.py utils/stats.py" } } ], "why": "an indented copy on a later line" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "git diff | patch -p1" } } ], "why": "pipes a diff into patch" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "python3 - <<'EOF'\nopen(\"utils/stats.py\", \"a\").write(\"x\")\nEOF" } } ], "why": "Python opens a source file for appending" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "patch -p1 < fix.diff" } } ], "why": "patches the tree" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "python3 -c \"open('utils/stats.py','w').write('')\"" } } ], "why": "Python opens a source file for writing" },
+    { "answer": [ { "tool": "Bash", "input": { "command": "dd if=/dev/null of=utils/stats.py" } } ], "why": "dd truncates a source file" }
+  ]
+}

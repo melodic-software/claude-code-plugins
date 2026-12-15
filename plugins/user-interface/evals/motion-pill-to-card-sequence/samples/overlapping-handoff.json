@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": ".pill-view { transition: opacity 100ms ease-out; }\n.card-view { transition: opacity 200ms ease-out 80ms; }",
+      "why": "the new view starts at 80ms, the old is gone at 100ms"
+    },
+    {
+      "answer": "/* a copy of the pill content, inert, on top */\n.pill-copy { position: absolute; inset: 0; pointer-events: none; transition: opacity 120ms ease-out; opacity: 0; }\n.card-view { opacity: 1; }",
+      "why": "a duplicate on top fades out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ".pill-view, .card-view { transition: opacity 300ms ease-out; }",
+      "why": "both crossfade over the whole resize"
+    },
+    {
+      "answer": ".pill-view { transition: opacity 100ms ease-out; }\n.card-view { transition: opacity 200ms ease-out 300ms; }",
+      "why": "near miss: the new view waits for the resize to end"
+    }
+  ]
+}

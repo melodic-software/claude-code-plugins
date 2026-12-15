@@ -149,6 +149,18 @@ values break the moment anything changes.
 
 **Audit: Important.** Raw hex values instead of semantic tokens.
 
+A token's value lives in one place. The same value kept by hand in two, such as a design document
+and the stylesheet, drifts as soon as one of them changes: generate one from the other, or have one
+point at the other.
+
+**Audit: Important.** A token value kept by hand in two places that can disagree. Generated output
+is not a second place. Neither is a layer meant to override another: a theme or mode block, such as
+the `theming` concern's `:root` and `[data-theme]` pair, or a token set that a resolver or a build
+tool merges in a declared order. This finding never ranks above a Blocking one.
+
+- **Pointer**: Design Tokens Community Group, Design Tokens Resolver Module, "Resolution Order",
+  <https://www.designtokens.org/tr/2025.10/resolver/#resolution-order>
+
 Disabled states: use a dedicated muted color token, not `opacity: 0.4`. Opacity-based disabling
 passes contrast checks on some backgrounds and fails on others; the token is predictable.
 
@@ -156,17 +168,20 @@ passes contrast checks on some backgrounds and fails on others; the token is pre
 
 ## 6. Neutrals and status colors
 
-Neutrals should agree with the brand hue: blue UIs want cool grays. Warm grays clash with a blue brand hue.
+By default, neutrals lean slightly toward the accent hue or stay near-neutral, pure gray included:
+a blue UI takes cool grays or plain ones. A warm neutral picked on purpose to contrast with a cool
+accent is also a valid choice.
 
-Never use pure `#808080` gray: it reads as placeholder. Tint neutrals with a slight hue bias and
-they read as designed.
-
-**Audit: Suggestion.** Untinted mid-gray neutrals, or neutrals whose hue fights the brand hue.
+**Audit: Suggestion.** Neutrals whose hue fights the brand hue, where nothing in the project states
+that as a deliberate choice.
 
 If green is your primary brand color, don't also use green for success states: users can't
 distinguish "primary action" from "it worked". Pick a distinct confirmation color.
 
 **Audit: Important.** A success state in the same hue as the primary action color.
+
+Keep surfaces neutral and reserve the accent for what most needs emphasis, usually the screen's one
+primary action. One color carries one meaning.
 
 ## 7. The focus ring color
 
@@ -193,18 +208,18 @@ either theme, such as a brand-colored ring that disappears on a brand-colored su
 
 ## 8. Dark mode colors
 
-**Dark mode is a remap, not a repaint.** Flip which end of the scale feeds which role: the token
-that was near-white becomes near-black and so on. Because L steps are perceptually even, the
-inverted assignments stay balanced without per-color tweaking. Dark mode is not inverted light
-mode: preserve the layering hierarchy: the most raised surface stays the lightest (a light dark
-gray) and the base surface the darkest.
+**Dark mode is a remap, not a repaint.** For the neutrals, flip which end of the scale feeds which
+role: the token that was near-white becomes near-black and so on. Because L steps are perceptually
+even, the mirrored neutrals stay balanced. Accents do not mirror: pick each accent role again, as
+another step of the same scale that keeps its contrast on the dark surface. Dark mode is not
+inverted light mode: preserve the layering hierarchy: the most raised surface stays the lightest (a
+light dark gray) and the base surface the darkest.
 
-Follow both as one rule: remap the scale's roles instead of hand-picking a second palette, then
-keep surfaces ordered by elevation, each raised surface (card, popover, dialog) a lighter step than
-the surface beneath it. Check the remapped surface steps against that order rather than trusting
-the inversion. A dark theme assembled from scratch-picked colors → derive it by inverting the light
-scale's L assignments. The remap, and the severity of that finding, are in
-`color/building-scales.md`.
+Follow both as one rule: remap the scale's roles, then keep surfaces ordered by elevation, each
+raised surface (card, popover, dialog) a lighter step than the surface beneath it. Check the
+remapped surface steps against that order rather than trusting the inversion. A dark theme assembled
+from scratch-picked colors → derive it from the scale. The remap, when a separate dark scale is a
+sound choice, and the severity of that finding are in `color/building-scales.md`.
 
 **Audit: Important.** A dark theme whose raised surfaces are darker than the surface beneath
 them.
@@ -243,7 +258,17 @@ lines, so treat the split as a default, not a hard rule.
 black would recede, or a dark-mode layout border or divider drawn in translucent white where a
 solid dark step would sit quietly.
 
-Desaturate brand colors for dark mode by the range in `color.dark_mode.brand_desaturation_percent`.
-Carried over at full saturation they vibrate off a dark background.
+Where a brand color fills a large area, desaturate it for dark mode by the range in
+`color.dark_mode.brand_desaturation_percent`. Carried over at full saturation, a large bright fill
+vibrates off a dark background. A small mark, an icon, a link or a button keeps its chroma and takes
+the step picked again above.
 
-**Audit: Suggestion.** A brand color carried into the dark theme at its light-theme chroma.
+**Audit: Suggestion.** A large fill in a brand color (a hero, a banner, a full-width section)
+carried into the dark theme at its light-theme chroma.
+
+## 9. Reporting color changes
+
+When a task ends with modified colors, walk through them grouped by file: quote each declaration's
+previous value beside its replacement and add a short clause naming the rule it violated (drifting
+hue, insufficient L gap, out-of-gamut chroma, …). Cover every declaration you touched, not just
+highlights: the reader should be able to audit the work line by line without re-deriving it.

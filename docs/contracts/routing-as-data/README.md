@@ -53,8 +53,8 @@ this folder: row schemas differ per plugin, and no CI reader spans them.
 - **Recheck.** Rows carry no recheck trigger yet, which leaves them short of the
   [upstream-drift](../upstream-drift/README.md) record shape. The field, when added, is named
   `recheck`; an adopter adding one early uses that name.
-- **Plugin-own fields.** A plugin may add row fields (`user-interface` adds `platforms` and
-  `style`); it declares them in its own schema, and this doc sets none of their values.
+- **Plugin-own fields.** A plugin may add row fields (`user-interface` adds `platforms`,
+  `style` and `stack`); it declares them in its own schema, and this doc sets none of their values.
 
 Rules a schema cannot express (contiguous ranks, unique ids, account-bound never unconfirmed,
 `detect` naming the id's plugin) live in the adopter's tests. The `version` const changes only when
@@ -65,7 +65,10 @@ the row contract changes; a version change tells every reader to re-validate.
 The detector reports which routes are present. It detects by plugin or skill name, never by our own
 marketplace id.
 
-- A `detect` containing `@` matches exactly.
+- A `detect` containing `@` matches exactly, or through the detector's `vendorCopies` map, which names
+  the other ids the plugin's own vendor publishes it under. The same plugin name enabled from any
+  other marketplace, the detecting plugin's own aside, stays out of `installed` and is reported in the
+  per-row `uncertain` map: `{<row id>: "<name> is installed as <id>, not <name>@<marketplace>"}`.
 - A bare `detect` names a plugin when `kind` is `plugin`, or `kind` is `skill` and `id` is
   `/<plugin>:<skill>`. It resolves to `<detect>@<own>`, where `<own>` is the marketplace part of the
   `claude plugin list --json` record whose `installPath` realpath equals the detecting plugin's root.
@@ -77,8 +80,8 @@ marketplace id.
 - With no such record, or an origin of `inline`, `skills-dir` or `synced`, a bare plugin name
   matches in any marketplace and the output carries a `reason` beside the non-null `installed`
   list: `own marketplace unresolved (<origin>); matched by name`. On that fallback, a bare detect whose name
-  the rows also list as a qualified third-party detect is left out of `installed` and reported in a
-  per-row `uncertain` map: `{<row id>: "<name> also used by <name>@<marketplace>"}`.
+  the rows also list as a qualified third-party detect is left out of `installed` and reported in the
+  `uncertain` map: `{<row id>: "<name> also used by <name>@<marketplace>"}`.
 - For an own row, the marketplace entry name must equal the plugin's manifest name, so the listed
   plugin id and the skill namespace name the same plugin. When checking which name each one
   uses, fetch

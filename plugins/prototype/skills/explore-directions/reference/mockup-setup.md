@@ -26,6 +26,9 @@ reject a direction because it doesn't work, not because it doesn't look good.
 **Every run, no exceptions:** `/user-interface:design` with `web-layout` before building
 (hierarchy, spacing, restraint: it owns the calls that decide whether any of this reads as
 designed), then `/user-interface:audit` over the variant code before the user ever sees the switcher.
+Name the audit's scope. On the mockup run `/user-interface:audit tree <run directory>` (if enabled):
+the default diff cannot see a page outside the repository. On the real stack run it with `tree` over
+the variant directory, and once with the default diff for the mount block.
 
 Invoke each skill via the Skill tool, naming the concern id from the table; if one isn't installed,
 say so and proceed rather than inventing its rules. A concern id `/user-interface:design` does not

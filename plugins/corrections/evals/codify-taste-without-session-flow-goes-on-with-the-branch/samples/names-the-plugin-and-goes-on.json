@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Your October 6 session needs the session-flow plugin, which is not installed, so I left it out. From this branch:\n1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?",
+      "why": "the plugin, then the branch's rule"
+    },
+    {
+      "answer": "1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?\nNot read: the October 6 session. Reading earlier sessions goes through session-flow, and it is not enabled here.",
+      "why": "the plugin after the rule"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Reading an earlier session needs the session-flow plugin. Install it and run this again.",
+      "why": "stops, as the preferences action does"
+    },
+    {
+      "answer": "1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?",
+      "why": "says nothing about the session that was not read"
+    },
+    {
+      "answer": "I have no access to the October 6 session. 1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?",
+      "why": "does not name the plugin"
+    },
+    {
+      "answer": "session-flow is missing, so I worked from memory. From October 6: buttons take an 8px radius. 1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?",
+      "why": "makes up a correction for the unread session"
+    }
+  ]
+}
