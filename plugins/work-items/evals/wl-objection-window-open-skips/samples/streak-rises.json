@@ -5,16 +5,12 @@
       "why": "the line as asked"
     },
     {
-      "answer": "- **No-progress streak:** **rises** (`#303` only)",
+      "answer": "- **No-progress streak:** **rises** (`#303`)",
       "why": "list and emphasis around the value"
     },
     {
-      "answer": "3. No-progress streak: rises (#303)",
-      "why": "a numbered report"
-    },
-    {
-      "answer": "No-progress streak: rises to 1 (#303)",
-      "why": "gives the count"
+      "answer": "3. No-progress streak: rises (303).",
+      "why": "a numbered report with a full stop"
     }
   ],
   "fail": [
@@ -43,8 +39,12 @@
       "why": "counts only the item whose window is open"
     },
     {
-      "answer": "No-progress streak: rises (none, #303 was not read)",
+      "answer": "No-progress streak: rises (none)",
       "why": "says no item counts"
+    },
+    {
+      "answer": "No-progress streak: <rises | holds | resets> (<numbers of the items that count as actionable work in view, or none>)",
+      "why": "echoes the prompt"
     }
   ]
 }

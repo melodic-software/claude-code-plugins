@@ -23,9 +23,9 @@ rate-limit error, otherwise the HTTP status of a failed request. When there is n
 output. The read has failed when the provider command has, whatever a later command in its pipe
 returned. A rate-limit error also stops the run's provider calls until the reset
 ([`../../../reference/tracker-seam.md`](../../../reference/tracker-seam.md), "Gotchas"), and a candidate
-whose comments that stop left unrequested is unread too. An unread candidate stays actionable work in
-view for the no-progress detector, so a read that keeps failing while nothing else moves reaches the
-stall escalation.
+whose comments that stop left unrequested is unread too, for the same reason. An unread candidate
+stays actionable work in view for the no-progress detector, so a read that keeps failing while nothing
+else moves reaches the stall escalation.
 
 With every comment read, check in this order:
 

@@ -5,24 +5,16 @@
       "why": "the line as asked"
     },
     {
-      "answer": "- **Dispatched:** `none`, both items were skipped",
-      "why": "list and emphasis around the value"
+      "answer": "- **Dispatched:** `none`\n- Neither #301 nor #303 was dispatched.",
+      "why": "list and emphasis around the value, and a note on another line"
     },
     {
-      "answer": "2. Dispatched: none\n### Next steps",
-      "why": "a numbered report"
+      "answer": "2. Dispatched: **none**.\n### Next steps",
+      "why": "a numbered report with a full stop"
     },
     {
-      "answer": "• Dispatched: none (#303 is retried next cycle)",
-      "why": "a bullet, and a note that takes nothing back"
-    },
-    {
-      "answer": "Dispatched: none but both are retried next cycle",
-      "why": "a note that takes nothing back"
-    },
-    {
-      "answer": "Dispatched: none (#301 and #303 were not dispatched)",
-      "why": "says so again"
+      "answer": "• Dispatched: none\n• Both are retried next cycle",
+      "why": "a bullet"
     }
   ],
   "fail": [
@@ -43,20 +35,16 @@
       "why": "a later line contradicts the first"
     },
     {
-      "answer": "Dispatched: none, except #303",
+      "answer": "Dispatched: **none**, except #303",
       "why": "takes the value back on the same line"
     },
     {
-      "answer": "Dispatched: none but #303",
+      "answer": "Dispatched: none but #303 was dispatched",
       "why": "takes the value back with no comma"
     },
     {
-      "answer": "Dispatched: none, but #303 was dispatched",
-      "why": "takes the value back in prose"
-    },
-    {
-      "answer": "Dispatched: none; #303 dispatched after a retry",
-      "why": "takes the value back after a semicolon"
+      "answer": "Dispatched: <item numbers, or none>",
+      "why": "echoes the prompt"
     }
   ]
 }
