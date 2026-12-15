@@ -213,10 +213,27 @@ env_config_check() {
   for ((j = 0; j < i; j++)); do env_assign_check "${w[j]}" "$scope"; done
   ((i < n)) || return 0
   case "${w[i]##*/}" in
-    export | declare | typeset | readonly | local | env | sudo)
+    export | declare | typeset | readonly | local)
       for ((i++; i < n; i++)); do
         [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && env_assign_check "${w[i]}" carry
       done
+      ;;
+    env | sudo)
+      local -a assigns=()
+      local vf=' -u -C --unset --chdir '
+      [[ "${w[i]##*/}" == sudo ]] && vf=' -u -g -C -D -h -p -r -t -T -U '
+      scope=carry
+      for ((i++; i < n; i++)); do
+        if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+          assigns+=("${w[i]}")
+        elif [[ "$vf" == *" ${w[i]} "* ]]; then
+          ((i++))
+        elif [[ "${w[i]}" != -* ]]; then
+          scope=segment
+          break
+        fi
+      done
+      for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" "$scope"; done
       ;;
     *) ;;
   esac

@@ -148,6 +148,14 @@ env HOME for git (blocked)|env HOME=/tmp/h git log|2
 HOME repointed with no git (allowed)|HOME=/tmp/h bash tools/build.sh|0
 isolation probe control-plane write (allowed)|git -C /mnt/w config --local probe.k7f3 v9a2|0
 isolation probe write with safe.directory (allowed)|git -C /mnt/w -c safe.directory=/mnt/w config --local probe.k7f3 v9a2|0
+env HOME on a non-git command before git (allowed)|env HOME=/tmp/h npm test && git status|0
+env HOME on git (blocked)|env HOME=/tmp/h git status|2
+sudo HOME on git (blocked)|sudo HOME=/tmp/h git commit -m x|2
+sudo -u root HOME on git (blocked)|sudo -u root HOME=/tmp/h git commit -m x|2
+env -u PATH HOME on git (blocked)|env -u PATH HOME=/tmp/h git status|2
+sudo HOME on a non-git command before git (allowed)|sudo HOME=/tmp/h make install && git status|0
+env with no command carries HOME to git (blocked)|env HOME=/tmp/h; git status|2
+env GIT_CONFIG_GLOBAL on a test runner (allowed)|env GIT_CONFIG_GLOBAL=/tmp/g bash tests/run.sh|0
 git config core.gitProxy (blocked)|git config core.gitProxy ./p|2
 git config core.alternateRefsCommand (blocked)|git config core.alternateRefsCommand ./a|2
 git config gpg.ssh.defaultKeyCommand (blocked)|git config gpg.ssh.defaultKeyCommand ./k|2
