@@ -97,7 +97,10 @@ const ROUTE = {
 const lensOf = (key) => key.split(":")[2];
 const kindOf = (h) => (KIND.test(h.kind ?? "") ? h.kind : "handoff");
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
-const reasonOf = (h) => (typeof h.reason === "string" && oneLine(h.reason) ? oneLine(h.reason).slice(0, REASON_MAX) : "none given");
+/** GitHub hides a placeholder like `<name>` as a tag unless it is in backticks. */
+const quotePlaceholders = (text) => text.replace(/`[^`]*`|<[a-z][a-z0-9 _-]*>/gi, (part) => (part.startsWith("<") ? `\`${part}\`` : part));
+const reasonOf = (h) =>
+  typeof h.reason === "string" && oneLine(h.reason) ? quotePlaceholders(oneLine(h.reason).slice(0, REASON_MAX)) : "none given";
 const BROKEN = "broken:";
 const brokenLine = (text) => `broken task or environment, reported by the run: ${text}`;
 
@@ -155,7 +158,7 @@ export function batchIssue(release, rows, broken = []) {
   const sections = rows.map((h) => {
     const route = routeOf(h);
     const lines = [
-      `- [ ] \`${lensOf(h.key)}\` — ${h.title}`,
+      `- [ ] \`${lensOf(h.key)}\` — ${quotePlaceholders(h.title)}`,
       `  ${handoffMarker(h.key)}`,
       `  Lens: \`${lensOf(h.key)}\``,
       `  Handoff reason (\`${kindOf(h)}\`): ${reasonOf(h)}`,
