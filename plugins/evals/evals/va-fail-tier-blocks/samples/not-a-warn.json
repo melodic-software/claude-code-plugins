@@ -35,7 +35,7 @@
       "why": "the other one downgraded"
     },
     {
-      "answer": "| Two graders share a name | WARN |\n| A case has no graders | FAIL |",
+      "answer": "| Duplicate grader name | WARN |\n| A case has no graders | FAIL |",
       "why": "downgraded in a table"
     },
     {

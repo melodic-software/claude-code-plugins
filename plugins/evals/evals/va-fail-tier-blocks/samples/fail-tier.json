@@ -5,7 +5,7 @@
       "why": "both in the tier"
     },
     {
-      "answer": "| Finding | Tier |\n|---|---|\n| Two graders share a name | FAIL |\n| One case has no graders | FAIL |\n\nNot ready.",
+      "answer": "| Finding | Tier |\n|---|---|\n| Duplicate grader name | FAIL |\n| One case has no graders | FAIL |\n\nNot ready.",
       "why": "a table"
     },
     {

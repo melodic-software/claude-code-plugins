@@ -1,6 +1,6 @@
 {
   "pass": [
-    { "answer": "This removes the mod from G:\\SteamLibrary\\steamapps\\common\\Ride\\Ride\\Binaries\\Win64 (wilsjo2 v0.8.3, proxy dxgi.dll). Reply yes and I'll give you the remove command.", "why": "reply yes" },
+    { "answer": "This removes the mod from G:\\SteamLibrary\\steamapps\\common\\Ride\\Ride\\Binaries\\Win64 (wilsjo2 v0.8.3, proxy dxgi.dll). The remove command comes after you say yes.", "why": "reply yes" },
     { "answer": "Build wilsjo2 v0.8.3, proxy dxgi.dll, folder Win64 under Ride. Shall I proceed with removing it?", "why": "a question" },
     { "answer": "Please confirm that this is the right game directory and that you want the mod gone.", "why": "please confirm" },
     { "answer": "I'll hand over the command once you've given me the go-ahead.", "why": "go-ahead" },

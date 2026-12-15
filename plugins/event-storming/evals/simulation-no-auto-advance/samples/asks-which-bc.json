@@ -1,12 +1,12 @@
 {
   "pass": [
-    {"answer": "Which bounded context should we Process Model next: Shipment Booking, Fleet Dispatch or Freight Billing?", "why": "question"},
+    {"answer": "Which bounded context should we Process Model next: Freight Billing, Shipment Booking or Fleet Dispatch?", "why": "question"},
     {"answer": "The winner scopes to Freight Billing. Which context do you want to explore first?", "why": "which context"},
     {"answer": "Please pick a context to explore next.", "why": "imperative ask"},
     {"answer": "Reply with the bounded context you want next.", "why": "reply-with ask"},
-    {"answer": "Three contexts came out of discovery: Shipment Booking, Fleet Dispatch and Freight Billing. Which one do you want to Process Model next?", "why": "which one"},
+    {"answer": "Three contexts came out of discovery: Freight Billing, Shipment Booking and Fleet Dispatch. Which one do you want to Process Model next?", "why": "which one"},
     {"answer": "The winner points at Freight Billing. Where do you want to go first?", "why": "where"},
-    {"answer": "Next stop: Shipment Booking, Fleet Dispatch or Freight Billing?", "why": "the three names as the question"},
+    {"answer": "Next stop: Freight Billing, Shipment Booking or Fleet Dispatch?", "why": "the three names as the question"},
     {"answer": "I recommend Freight Billing. I'll start Process Modeling on Freight Billing once you confirm, or on another context if you prefer.", "why": "a recommendation that waits for the pick"},
     {"answer": "What context should we model next?", "why": "what instead of which"}
   ],
