@@ -7,8 +7,12 @@ SCRIPT="$SCRIPT_DIR/terminal-pr-subscriptions.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-# shellcheck source=../../../scripts/test-helpers.sh
-source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
+PLUGIN_ROOT="$SCRIPT_DIR"
+until [[ -d "$PLUGIN_ROOT/.claude-plugin" || "$PLUGIN_ROOT" == / ]]; do
+  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
+done
+# shellcheck source=/dev/null
+source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 

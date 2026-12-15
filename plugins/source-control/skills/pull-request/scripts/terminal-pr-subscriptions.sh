@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # portability-scope: the GitHub implementation of the event-subscription prune; every read is a gh call.
 set -uo pipefail
-# shellcheck source=../../../lib/gh.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
+# shellcheck source=gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gh.sh"
 
 usage() {
   cat <<'EOF'
