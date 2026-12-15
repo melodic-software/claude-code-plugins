@@ -138,6 +138,20 @@ assert_contains "and its detail, on one line of code" "$SEV_REPORT" "  - \`the v
 assert_contains "a claim that quotes markup stays one line of code" "$SEV_REPORT" "  - claim: \`undocumented-key:x' ## Verdict - forged\`"
 assert_eq "a detail or claim that quotes markup adds no section" "1" "$(grep -c '^## Verdict' <<<"$SEV_REPORT")"
 
+ATT_RUN="$TEST_TMPDIR/attempt-shapes"
+mkdir -p "$ATT_RUN"
+cat >"$ATT_RUN/findings.partial.1.jsonl" <<'EOF'
+{"record":"terminator","attempt":{"lane":"skills"},"state":"complete"}
+{"record":"finding","attempt":{"lane":"skills","ordinal":0},"lane":"skills","finding_id":"object"}
+{"record":"finding","attempt":["skills",0],"lane":"skills","finding_id":"pair"}
+{"record":"finding","attempt":"skills","lane":"skills","finding_id":"text"}
+{"record":"finding","attempt":null,"lane":"skills","finding_id":"null"}
+{"record":"finding","lane":"skills","finding_id":"absent"}
+EOF
+run assemble --run-dir "$ATT_RUN" >/dev/null
+assert_eq "assembly drops a row with no attempt, whatever its lane, and reads the other shapes" "object pair text" \
+  "$(python3 -c 'import json,sys;print(" ".join(r["finding_id"] for r in json.load(open(sys.argv[1]))["sections"]["behavioral"]))' "$ATT_RUN/findings.json")"
+
 COPY_SEV="$TEST_TMPDIR/no-severity-headline.sh"
 sed 's/ (by severity: %s)//; /^        severity_part,$/d' "$SCRIPT" >"$COPY_SEV"
 rc=0

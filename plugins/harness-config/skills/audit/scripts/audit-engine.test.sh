@@ -240,6 +240,33 @@ while IFS= read -r engine_row; do
   bash "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" validate-record --record "$engine_row" >/dev/null || guard_rc=$?
 done < <(jq -c '.findings[]' <<<"$out")
 assert_eq "case 2: the audit-pass guard accepts every row as written" "0" "$guard_rc"
+bound_claims="$(awk '
+  / finding |"finding"/ { left = 4 }
+  left > 0 {
+    line = $0
+    gsub(/"(marketplace|plugin):[^"]*"/, "", line)
+    if (match(line, /"[$A-Za-z][A-Za-z0-9-]*:("[ ]*\+|\\\(|[$][A-Za-z{])/)) {
+      id = substr(line, RSTART + 1)
+      sub(/:.*/, "", id)
+      print id
+      left = 0
+    } else left--
+  }
+  $1 == "documented_value" && $4 !~ /[$]/ { print $4 }
+' "$SCRIPT" | sort -u)"
+assert_eq "case 2: one finding takes its claim id from a variable, the setting-value one" '$key' "$(grep -F '$' <<<"$bound_claims")"
+assert_contains "case 2: the source scan reads the shell rows" "$bound_claims" "undocumented-key"
+assert_contains "case 2: the source scan reads the jq rows" "$bound_claims" "possible-rename"
+engine_worded="broad-allow deprecated-key fallbackModel-dedup-length missing-allow missing-pattern mod-key-unread-scope"
+refused=""
+while IFS= read -r claim_id; do
+  claim="$claim_id: value"
+  row_id="$(bash "$SCRIPT" finding-id --check p/s/c --claim "$claim" --site a.json s:)"
+  bash "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" validate-record --record \
+    "{\"record\":\"finding\",\"finding_id\":\"$row_id\",\"identity\":{\"check\":\"p/s/c\",\"claim\":\"$claim\",\"sites\":[{\"surface\":\"a.json\",\"anchor/v1\":\"s:\"}]}}" \
+    >/dev/null 2>&1 || refused+="$claim_id "
+done < <(grep -vF '$' <<<"$bound_claims")
+assert_eq "case 2: the audit-pass guard takes a leading space after each claim id that copies an audited value, and no other" "$engine_worded " "$refused"
 assert_eq "case 2: every row says it is a finding" "true" "$(jq '(.findings | length) > 0 and all(.findings[]; .record == "finding")' <<<"$out")"
 assert_eq "case 2: rows carry the audit-pass lane and tier" "harness-config/audit derived" "$(jq -r '.findings[0] | "\(.lane) \(.tier)"' <<<"$out")"
 anchor="$(bash "$SCRIPT" anchor --excerpt "/permissions/deny")"

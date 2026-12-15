@@ -12,6 +12,7 @@
 set -uo pipefail
 
 PROG="finding-identity.sh"
+EXIT_FENCED=3
 EXIT_INVALID_RECORD=4
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPENDER="${AUDIT_PASS_APPENDER:-$SCRIPT_DIR/run-state.sh}"
@@ -270,8 +271,26 @@ US = "\x1f"
 ANCHOR_RE = re.compile(r"^(?:s:|e:[0-9a-f]{12}:[0-9a-f]{8})$")
 # The claim-id grammar a claim holding whitespace must open with, as the audit
 # engine's ids do: missing-pattern, deprecated-key, url-malformed.
-ENGINE_LANE = "harness-config/audit"
 CLAIM_ID_RE = re.compile(r"^[a-z0-9][A-Za-z0-9._/-]*$")
+# The audit engine's claim ids that bind a value copied from an audited file. The
+# engine copies the value as it is, so after one of these it may start with a
+# space; audit-engine.test.sh fails when the engine gains an id it does not know.
+VALUE_CLAIM_IDS = frozenset(
+    """
+    availableModels-wildcard-mix bare-env-reference cache-vs-loaded
+    command-missing dependency-disabled disableDeepLinkRegistration
+    duplicate-hook effortLevel hook-path-missing hook-path-unreadable
+    manifest-hook-not-inventoried millisecond-timeout missing-command
+    not-on-env-vars-page orphan-disabled orphan-enabled orphan-nonboolean
+    possible-rename removed skill-override-plugin suppression-age
+    unanchored-regex-matcher undocumented-hook-event undocumented-key
+    unknown-marketplace unknown-server unlisted-server unquoted-placeholder
+    url-malformed
+    """.split()
+)
+# The one engine check whose claim id is not fixed: it is the setting's own key,
+# and the keys come from the live settings page.
+SETTING_VALUE_CHECK = "harness-config/audit/H/enum-value"
 raw = os.environ["FI_RECORD"]
 
 
@@ -304,8 +323,9 @@ if kind not in ("start", "finding", "note", "supersession", "terminator"):
     # would be appended here and then missing from the report.
     reject("record must be start, finding, note, supersession or terminator: %r" % kind)
 if os.environ["FI_APPEND"] == "1" and kind != "supersession":
-    # Assembly keeps the rows of one attempt per lane, so a row without its
-    # attempt would be appended here and then missing from the report.
+    # Assembly keeps the rows of one attempt per lane and drops a row with no
+    # attempt. It reads other shapes too, but every writer uses this one, so the
+    # guard takes no other.
     att = rec.get("attempt")
     lane, ordinal = (att.get("lane"), att.get("ordinal")) if isinstance(att, dict) else (None, None)
     if not isinstance(lane, str) or not lane or type(ordinal) is not int:
@@ -341,8 +361,8 @@ if not isinstance(claim, str) or not claim.strip():
 # claim id opening in lowercase, a ":", and a bound parameter starting right after it, as in
 # a permission pattern like "missing-pattern:Bash(git push --force *)". Prose
 # with a one-word lead ("Note: some prose", "note: some prose") fails that: its
-# id is capitalized or its text after the ":" starts with a space. The engine
-# copies a value that starts with a space as it is, so its rows may hold one.
+# id is capitalized or its text after the ":" starts with a space, which only a
+# claim id in VALUE_CLAIM_IDS or a claim of SETTING_VALUE_CHECK allows.
 claim_id, sep, param = claim.strip().partition(":")
 # A bound parameter is the audited value itself, so only the id is held short.
 bound = bool(sep and param and CLAIM_ID_RE.match(claim_id))
@@ -353,7 +373,11 @@ if any(c.isspace() for c in claim.strip()):
         or not sep
         or not CLAIM_ID_RE.match(claim_id)
         or not param
-        or (param[0].isspace() and rec.get("lane") != ENGINE_LANE)
+        or (
+            param[0].isspace()
+            and claim_id not in VALUE_CLAIM_IDS
+            and check != SETTING_VALUE_CHECK
+        )
     )
 if prose:
     reject("identity.claim looks like free prose rather than a claim id: %r" % claim)
@@ -450,7 +474,6 @@ cmd_guarded_append() {
     [[ "$have" -eq 0 ]] || die "give --record or --record-file, not both"
     [[ -r "$record_file" ]] || die "--record-file is not readable: $record_file"
     while read -r record || [[ -n "$record" ]]; do
-      # A native Windows jq ends each line with a carriage return.
       record="${record%$'\r'}"
       [[ -z "$record" ]] || records+=("$record")
     done <"$record_file"
@@ -470,8 +493,7 @@ cmd_guarded_append() {
 
   for record in "${records[@]}"; do
     bash "$APPENDER" partial append ${forward[@]+"${forward[@]}"} --record "$record" || rc=$?
-    # A fenced row is safe in the writer's own file, so the rest still go there.
-    if [[ "$rc" -ne 0 && "$rc" -ne 3 ]]; then
+    if [[ "$rc" -ne 0 && "$rc" -ne "$EXIT_FENCED" ]]; then
       printf '%s: appended %s of %s records; rerun the lane under the next attempt ordinal\n' \
         "$PROG" "$done_rows" "${#records[@]}" >&2
       return "$rc"

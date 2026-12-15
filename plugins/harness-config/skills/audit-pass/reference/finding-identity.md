@@ -248,8 +248,11 @@ exits 4, and nothing is written:
   free prose, which is 1.3 made mechanical: the id before the first `:` is non-empty, and a claim
   holding whitespace must open with an id (a lowercase letter or digit, then letters, digits, `.`,
   `_`, `/`, `-`), then `:`, then a bound parameter that starts right after the `:` and may hold
-  spaces. In an engine row the parameter may start with a space, since it is the audited value as
-  written. The id is at most 200 characters, and so is a claim with no bound parameter. So
+  spaces. The parameter itself may start with a space in two cases, because the audit engine copies
+  an audited value as written: after a claim id listed in the script's `VALUE_CLAIM_IDS`, and when
+  `check` is `harness-config/audit/H/enum-value`, whose claim id is the setting's own key. The guard
+  reads `claim` and `check` for this, not `lane`, and does not verify which lane wrote the row. The
+  id is at most 200 characters, and so is a claim with no bound parameter. So
   `missing-pattern:Bash(git push --force *)` passes, and one-word-lead prose such as
   `Note: some prose` or `note: some prose` is refused.
 - `sites` is a non-empty array of `(surface, anchor)` objects. **Three or more sites is a hard
@@ -264,8 +267,10 @@ exits 4, and nothing is written:
   append-only artifact.
 - `record` is `start`, `finding`, `note`, `supersession` or `terminator`. Assembly skips any other
   row, so one is refused instead of going missing from the report.
-- A row to append carries `attempt` as `{lane, ordinal}`, except a `supersession`, which names its own
-  lane. Assembly keeps one attempt per lane and drops a row that names none.
+- A row to append carries `attempt` as an object, `{"lane": <lane id>, "ordinal": <integer>}`, except
+  a `supersession`, which names its own lane. Assembly keeps one attempt per lane and drops a row
+  with no `attempt`. It also reads a `[lane, ordinal]` pair, and gives any other non-empty value the
+  row's `lane` and ordinal 0, but no writer emits those shapes and the guard refuses them.
 - The anchor may be spelled `anchor/v1` or `anchor`, and the id `finding_id/v1` or `finding_id`, as
   the audit engine's rows spell it. A record holding both spellings with different values is refused.
 - `finding_id/v1` is present and equals the value derived from `check`, `claim`, and the sorted

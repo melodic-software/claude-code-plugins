@@ -273,10 +273,18 @@ else
     run validate-record --record "$NO_KIND" >/dev/null 2>&1 || rc=$?
     assert_exit "a row whose record kind assembly would skip is refused" 4 "$rc"
   done
-  SPACED=$(mk_record p/s/c 'effortLevel: high' 'a.md=s:')
   rc=0
-  run validate-record --record "{\"lane\":\"harness-config/audit\",${SPACED#\{}" >/dev/null 2>&1 || rc=$?
-  assert_exit "an engine claim bound to a value that starts with a space passes" 0 "$rc"
+  run validate-record --record "$(mk_record p/s/c 'undocumented-key: oddKey' 'a.md=s:')" >/dev/null 2>&1 || rc=$?
+  assert_exit "an engine claim id bound to a value that starts with a space passes" 0 "$rc"
+  rc=0
+  run validate-record --record "$(mk_record harness-config/audit/H/enum-value 'editorMode: vim' 'a.md=s:')" >/dev/null 2>&1 || rc=$?
+  assert_exit "a setting-value claim bound to a value that starts with a space passes" 0 "$rc"
+  for PROSE_CHECK in p/s/c harness-config/audit/A/key-documented; do
+    PROSE_LEAD=$(mk_record "$PROSE_CHECK" 'note: some prose' 'a.md=s:')
+    rc=0
+    run validate-record --record "{\"lane\":\"harness-config/audit\",\"tier\":\"derived\",${PROSE_LEAD#\{}" >/dev/null 2>&1 || rc=$?
+    assert_exit "one-word-lead prose is refused in a row that names the engine's lane: $PROSE_CHECK" 4 "$rc"
+  done
   for LONG in "undocumented-key:$(printf 'k%.0s' {1..400})" 'fallbackModel-order:opus then sonnet'; do
     rc=0
     run validate-record --record "$(mk_record p/s/c "$LONG" 'a.md=s:')" >/dev/null 2>&1 || rc=$?

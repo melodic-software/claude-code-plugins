@@ -166,7 +166,7 @@ several attempts of one lane, interleaved with rows appended after them. Without
 assembly cannot tell an abandoned partial attempt from the successful one, and would duplicate
 findings or retain stale ones. So:
 
-- `attempt` = `(lane id, ordinal)`, the ordinal starting at 1 and incremented on every re-attempt of
+- `attempt` = `{"lane": <lane id>, "ordinal": <integer>}`, the ordinal starting at 1 and incremented on every re-attempt of
   that lane. Every record of that attempt carries it, findings included.
 - An attempt opens with a **start record** and closes with its **terminating record**. Neither is a
   finding.
