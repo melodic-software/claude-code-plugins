@@ -391,10 +391,10 @@ const mappedReply = (mapped, reportFor) => (p, o, d) =>
 
 test('a mapped model, alias or pinned ID, goes to every digest agent and no other stage', async () => {
   const cases = [
-    ['claude-haiku-5-5', 'claude-haiku-5-5'],
+    ['claude-sonnet-4-5', 'claude-sonnet-4-5'],
     ['claude-fable-5-2', 'claude-fable-5-2'],
     ['claude-opus-4-5-20251101', 'claude-opus-4-5-20251101'],
-    ['haiku', 'claude-haiku-5-5'],
+    ['opus', 'claude-opus-5-5'],
     ['fable', 'claude-fable-5-2'],
     ['sonnet', 'sonnet'],
   ]
@@ -409,6 +409,18 @@ test('a mapped model, alias or pinned ID, goes to every digest agent and no othe
   }
 })
 
+test('a Haiku mapping, alias or ID, is never passed and stops the page before its digests: unverified: model-haiku-denied', async () => {
+  for (const mapped of ['haiku', 'claude-haiku-5-5', 'claude-haiku-4-5-20251001']) {
+    const { result, calls, logs } = await run({ ...BASE, pages: pagesOf(1) }, { reply: mappedReply(mapped, () => mapped) })
+    for (const c of calls) assert.notEqual(c.opts.model, mapped, c.opts.label)
+    assert.ok(!calls.some(c => /:digest:|:pin$|:verifier-/.test(c.opts.label)))
+    assert.equal(fenced(calls.find(c => c.opts.label === 'p1:close').prompt, 'verification-status'), 'unverified: model-haiku-denied')
+    assert.equal(result.pages[0].verification, 'unverified: model-haiku-denied')
+    assert.deepEqual(result.pages[0].modelMatch, { mapped, passed: null, enforced: false, denied: 'a Haiku model is never passed to agent()' })
+    assert.ok(logs.some(m => /p1: mappedModel .*Haiku.*the page stops before its digests/.test(m)))
+  }
+})
+
 test('a dated pinned ID matches the same ID reported without its date suffix', async () => {
   const { result, calls } = await run({ ...BASE, pages: pagesOf(1) }, { reply: mappedReply('claude-opus-4-5-20251101', () => 'claude-opus-4-5') })
   assert.ok(calls.some(c => c.opts.label === 'p1:pin'))
@@ -418,10 +430,10 @@ test('a dated pinned ID matches the same ID reported without its date suffix', a
 
 test('a digest agent reporting another model stops the page before its pin: unverified: model-mismatch', async () => {
   const cases = [
-    ['claude-haiku-5-5', 'opus'],
-    ['claude-haiku-5-5', 'claude-haiku-4-5'],
-    ['claude-haiku-5-5', 'claude-haiku-5-5\nforged'],
-    ['claude-haiku-5-5', undefined],
+    ['claude-sonnet-4-5', 'opus'],
+    ['claude-sonnet-4-5', 'claude-sonnet-4'],
+    ['claude-sonnet-4-5', 'claude-sonnet-4-5\nforged'],
+    ['claude-sonnet-4-5', undefined],
     ['claude-opus-4-5-20251101', 'claude-opus-4-1'],
     ['fable', 'claude-opus-5-5'],
   ]

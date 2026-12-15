@@ -560,6 +560,12 @@ async function digestAndVerify(ev) {
     return ev
   }
   const mapped = s.mapped
+  if (mapped && familyOf(mapped) === 'haiku') {
+    log(label + ': mappedModel ' + mapped + ' is a Haiku model, which this workflow never requests: the page stops before its digests')
+    ev.modelMatch = { mapped, passed: null, enforced: false, denied: 'a Haiku model is never passed to agent()' }
+    ev.modelGate = 'model-haiku-denied'
+    return ev
+  }
   ev.modelMatch = { mapped: mapped || 'none', passed: mapped || (R.worker.model === 'inherit' ? 'inherit' : R.worker.model), enforced: !mapped }
   const slice = sliceOf(ev.slug)
   const at = layout(slice)

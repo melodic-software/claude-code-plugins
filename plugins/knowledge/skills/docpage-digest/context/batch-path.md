@@ -12,7 +12,9 @@ The launch steps for the `knowledge:docpage-digest-batch` workflow that [`../SKI
 3. **Digest model.** When the profile maps a page to a digest model, the workflow passes that
    alias or full model ID as the per-call `model` of each digest agent's `agent()` call, which
    [workflows: cost](https://code.claude.com/docs/en/workflows#cost) counts as the subagent's
-   per-invocation model; every other stage keeps the role map. The workflow cannot read which model
+   per-invocation model; every other stage keeps the role map. A Haiku mapping, the `haiku` alias
+   or a `claude-haiku-*` ID, is never passed: the owner's permission settings deny Haiku agents, so
+   the page ends `unverified: model-haiku-denied` before its digests. The workflow cannot read which model
    an agent ran on, so the match is checked against each digest agent's own report of its model,
    not enforced: a page reaches its pin only when every digest agent reports the mapped model, a
    dated pinned ID matching the same ID reported without its `-YYYYMMDD` suffix. A model the
@@ -69,7 +71,8 @@ The launch steps for the `knowledge:docpage-digest-batch` workflow that [`../SKI
    (the result's `modelMatch.mismatched` lists the units), and `unverified: model-mapping-dropped`
    a page whose setup returned a mapping that is neither a model alias nor a model ID; neither ran
    its pin or verifiers. Re-run either once the mapped model is available to the session or the
-   profile row resolves to a pinned ID. Take a redirect-refused or
+   profile row resolves to a pinned ID. `unverified: model-haiku-denied` is a page the profile maps
+   to a Haiku model, which ran no digests; digest it in a session the owner runs on Haiku. Take a redirect-refused or
    slug-mismatch page through the single-page path, which derives its own slug, and a page rejected
    as `not-https` or `url-charset` too, since that path needs only what single-quoting needs. The batch path runs
    no correction rounds: take a `failed: verifier-fail` or `failed: gate-fail` page, or a page the

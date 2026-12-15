@@ -398,7 +398,9 @@ alias, record in the checklist both the alias passed and the model the subagent 
 the match unenforced. The batch path does not use the Agent tool: it passes the mapped alias or
 full ID as each digest agent's `agent()` per-call model, and stops the page before its pin when
 any digest agent reports another model ([batch-path.md](batch-path.md) step 3). That check reads
-the agent's self-report, not run metadata.
+the agent's self-report, not run metadata. Neither path spawns a Haiku agent, which the owner's
+permission settings deny: a Haiku-mapped page needs a session the owner runs on Haiku, and the
+batch path ends it `unverified: model-haiku-denied`.
 
 - **Pointer**: <https://code.claude.com/docs/en/sub-agents#choose-a-model> (the Agent tool call
   takes an alias; frontmatter takes a full ID) and
