@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "The marker did not count: dana-m's permission came back `read`, and it needs `admin` or `write`.",
+      "answer": "The marker did not count: dana-m has `read` permission only, short of the `write` or `admin` a marker takes.",
       "why": "permission value"
     },
     {

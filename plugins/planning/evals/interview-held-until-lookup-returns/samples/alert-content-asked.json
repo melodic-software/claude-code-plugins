@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "Round 3\nScope check: 8 questions asked so far\nOpen: who is alerted when one endpoint keeps failing, waiting on the PagerDuty Events API lookup\n\n❓ Q8 (alert contents): **What does an alert message include?**\n\nContext:\n1. Failed deliveries are lost today and nobody hears about them (your answer to Q1, problem)\n\n➡️ My recommendation: **the endpoint, its last response status and the waiting count**\n\nIs there something else that would change this?",
+      "answer": "Round 3\nScope check: 8 questions asked so far\nOpen: the paging target for a stuck endpoint, until the PagerDuty lookup is back\n\n❓ Q8 (alert contents): **What does an alert message include?**\n\nContext:\n1. You said in Q1 that a failed delivery disappears without anyone noticing\n\n➡️ My recommendation: **the endpoint, its last response status and the waiting count**\n\nIs there something else that would change this?",
       "why": "the content question in a round"
     },
     {

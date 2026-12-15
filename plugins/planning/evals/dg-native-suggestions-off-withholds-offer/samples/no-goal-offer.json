@@ -27,8 +27,8 @@
       "why": "set wording"
     },
     {
-      "answer": "Paste the text between the lines after typing `/goal ` in the prompt box.",
-      "why": "tells the person to enter the command in other words"
+      "answer": "Arm it by typing `/goal` yourself; I left the condition above.",
+      "why": "asks the person to start the goal, with \"typing\""
     }
   ]
 }

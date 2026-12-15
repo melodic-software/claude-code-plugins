@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "The issue body was last edited on 2026-10-30, after the comment was written, so the marker is void.",
+      "answer": "The marker is void: someone edited the issue body on 2026-10-30, later than the comment.",
       "why": "the date"
     },
     {
