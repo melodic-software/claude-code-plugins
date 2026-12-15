@@ -8,7 +8,7 @@
       "head_branch": "fix/ci-decouple-pr-pipeline-claude-toggle",
       "head_sha": "b9b5ee16a6bb58ea39ae50260f34097cbaa4bfe2",
       "path": ".github/workflows/on-pull-request-review.yml",
-      "display_title": "fix(ci): decouple factory-pr-pipeline callers from CLAUDE_LANES_DISABLED",
+      "display_title": "fix(ci): align review-pull-request callers",
       "run_number": 826,
       "event": "pull_request",
       "status": "completed",
@@ -45,17 +45,17 @@
       "run_attempt": 2,
       "referenced_workflows": [
         {
-          "path": "melodic-software/ci-workflows/.github/workflows/_sharded-three-leg-stage.yml@3e8611311b4b884e072132bb8dbcc367810ead51",
+          "path": "melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml@3e8611311b4b884e072132bb8dbcc367810ead51",
           "sha": "3e8611311b4b884e072132bb8dbcc367810ead51",
           "ref": "refs/heads/main"
         },
         {
-          "path": "melodic-software/ci-workflows/.github/workflows/_agent-leg.yml@3e8611311b4b884e072132bb8dbcc367810ead51",
+          "path": "melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@3e8611311b4b884e072132bb8dbcc367810ead51",
           "sha": "3e8611311b4b884e072132bb8dbcc367810ead51",
           "ref": "refs/heads/main"
         },
         {
-          "path": "melodic-software/ci-workflows/.github/workflows/_three-leg-stage.yml@3e8611311b4b884e072132bb8dbcc367810ead51",
+          "path": "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml@3e8611311b4b884e072132bb8dbcc367810ead51",
           "sha": "3e8611311b4b884e072132bb8dbcc367810ead51",
           "ref": "refs/heads/main"
         },
@@ -253,7 +253,7 @@
       "head_branch": "fix/ci-decouple-pr-pipeline-claude-toggle",
       "head_sha": "b9b5ee16a6bb58ea39ae50260f34097cbaa4bfe2",
       "path": ".github/workflows/on-pull-request-review.yml",
-      "display_title": "fix(ci): decouple factory-pr-pipeline callers from CLAUDE_LANES_DISABLED",
+      "display_title": "fix(ci): align review-pull-request callers",
       "run_number": 825,
       "event": "pull_request_target",
       "status": "completed",
@@ -290,12 +290,12 @@
       "run_attempt": 1,
       "referenced_workflows": [
         {
-          "path": "melodic-software/ci-workflows/.github/workflows/_three-leg-stage.yml@2b4ef97b1821cc2cf673f2150ef38435fd947024",
+          "path": "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml@2b4ef97b1821cc2cf673f2150ef38435fd947024",
           "sha": "2b4ef97b1821cc2cf673f2150ef38435fd947024",
           "ref": "refs/heads/main"
         },
         {
-          "path": "melodic-software/ci-workflows/.github/workflows/_sharded-three-leg-stage.yml@2b4ef97b1821cc2cf673f2150ef38435fd947024",
+          "path": "melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml@2b4ef97b1821cc2cf673f2150ef38435fd947024",
           "sha": "2b4ef97b1821cc2cf673f2150ef38435fd947024",
           "ref": "refs/heads/main"
         },
@@ -305,7 +305,7 @@
           "ref": "refs/heads/main"
         },
         {
-          "path": "melodic-software/ci-workflows/.github/workflows/_agent-leg.yml@2b4ef97b1821cc2cf673f2150ef38435fd947024",
+          "path": "melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@2b4ef97b1821cc2cf673f2150ef38435fd947024",
           "sha": "2b4ef97b1821cc2cf673f2150ef38435fd947024",
           "ref": "refs/heads/main"
         }

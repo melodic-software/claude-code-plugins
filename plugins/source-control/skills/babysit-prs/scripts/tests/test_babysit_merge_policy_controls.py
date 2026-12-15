@@ -153,22 +153,22 @@ class KillSwitch(unittest.TestCase):
     ) -> GhFake:
         gh = GhFake().install(self)
         gh.rest[f"{self.VARS}?per_page=1"] = {"total_count": 0, "variables": []}
-        org_vars = [{"name": "FACTORY_REVIEW_DISABLED", "value": "false"}]
+        org_vars = [{"name": "PR_REVIEW_DISABLED", "value": "false"}]
         if org is not None:
-            org_vars.append({"name": "FACTORY_LANES_ENABLED", "value": org})
+            org_vars.append({"name": "AUTOMATION_LANES_ENABLED", "value": org})
         gh.rest[f"repos/{REPO}/actions/organization-variables?per_page=100"] = {
             "total_count": len(org_vars),
             "variables": org_vars,
         }
-        gh.rest[f"{self.VARS}/FACTORY_LANES_REPO_ENABLED"] = (
+        gh.rest[f"{self.VARS}/AUTOMATION_LANES_REPO_ENABLED"] = (
             repo
             if isinstance(repo, int)
-            else {"name": "FACTORY_LANES_REPO_ENABLED", "value": repo}
+            else {"name": "AUTOMATION_LANES_REPO_ENABLED", "value": repo}
         )
-        gh.rest[f"{self.VARS}/FACTORY_LANES_ENABLED"] = (
+        gh.rest[f"{self.VARS}/AUTOMATION_LANES_ENABLED"] = (
             shadow
             if isinstance(shadow, int)
-            else {"name": "FACTORY_LANES_ENABLED", "value": shadow}
+            else {"name": "AUTOMATION_LANES_ENABLED", "value": shadow}
         )
         return gh
 

@@ -149,7 +149,7 @@ jobs:
           name: branch-cleanup-ledger-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/branch-cleanup-ledger.jsonl
           if-no-files-found: ignore
-          retention-days: 90
+          retention-days: 30
 
       - name: Log the API budget at the end
         if: always()
