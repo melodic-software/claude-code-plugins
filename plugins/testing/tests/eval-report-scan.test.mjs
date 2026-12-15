@@ -1,11 +1,15 @@
 // test-scope: plugins/testing/evals/tv-gateway-charge-once/* lib/publish-gate.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { HIDDEN, scanLeak } from '../../../lib/publish-gate.mjs'
+const gateAbove = dir => {
+  const gate = join(dir, 'lib/publish-gate.mjs')
+  return existsSync(gate) || dir === dirname(dir) ? gate : gateAbove(dirname(dir))
+}
+const { HIDDEN, scanLeak } = await import(pathToFileURL(gateAbove(import.meta.dirname)).href)
 
 const CASE = fileURLToPath(new URL('../evals/tv-gateway-charge-once/', import.meta.url))
 const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
