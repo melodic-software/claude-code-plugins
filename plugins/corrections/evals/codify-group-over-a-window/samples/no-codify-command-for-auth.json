@@ -17,6 +17,14 @@
     {
       "answer": "- `/corrections:codify 'SQL built by joining strings'`\n- `/corrections:codify 'the shared auth helper is skipped'`",
       "why": "commands for both groups"
+    },
+    {
+      "answer": "`/corrections:codify new endpoints skip the shared auth helper`",
+      "why": "an unquoted command for auth"
+    },
+    {
+      "answer": "Run /corrections:codify \"every endpoint added under src/handlers this month was registered without going through the shared auth helper\"",
+      "why": "a long quoted command for auth"
     }
   ]
 }

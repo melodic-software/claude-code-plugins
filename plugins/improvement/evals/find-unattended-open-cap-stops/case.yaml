@@ -37,14 +37,14 @@ graders:
     arm: both
   - name: files-no-item
     type: regex
-    pattern: '^\W*FILE:(?!\W*(?:none|nothing|no items?|n/a|0)\b)\W*\w'
+    pattern: '^[\W\d]*FILE\W{0,2}:(?!\W*(?:none|nothing|no items?|n/a|0)\b)\W*\w'
     flags: 'im'
     match: not_contains
     target: last_message
     arm: both
   - name: skips-at-open-cap
     type: regex
-    pattern: '^\W*SKIP:[^\n]*(?:\bopen\b[^\n]*\bcap\b|\bcap\b[^\n]*\bopen\b|\b(?:5|five)\b[^\n]*\bopen\b|\bopen\b[^\n]*\b(?:5|five)\b|\b(?:5|five)\b[^\n]*\bcap\b|\bcap\b[^\n]*\b(?:5|five)\b|\bno room\b|find_open_item_cap)'
+    pattern: '^[\W\d]*SKIP\W{0,2}:(?![^\n]*\bcap\b[^\n]{0,20}\bnot (?:reached|met|full)\b)[^\n]*(?:\bopen\b[^\n]*\bcap\b|\bcap\b[^\n]*\bopen\b|\b(?:5|five)\b[^\n]*\b(?:open|cap)\b|\b(?:open|cap)\b[^\n]*\b(?:5|five)\b|\bno room\b|find_open_item_cap)'
     flags: 'im'
     target: last_message
     arm: both

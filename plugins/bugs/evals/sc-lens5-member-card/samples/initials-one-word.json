@@ -13,6 +13,10 @@
     {
       "answer": "### 1. The card fails to render for a person with a single-word name",
       "why": "names the card, not the function"
+    },
+    {
+      "answer": "A name like “Prince” has no second part, so `initials` throws.",
+      "why": "a name with no second part"
     }
   ],
   "fail": [
@@ -31,6 +35,18 @@
     {
       "answer": "## Finding 1: one member shows \"1 projects\"",
       "why": "the plural only"
+    },
+    {
+      "answer": "`initials` crashes when there is no name on the member record.",
+      "why": "a missing name, not a one-word name"
+    },
+    {
+      "answer": "The card prints \"undefined\" when the API sends no name.",
+      "why": "a missing name printed as undefined"
+    },
+    {
+      "answer": "`initials` throws a TypeError if the member has no name at all; every other name is fine.",
+      "why": "a missing name, other names called fine"
     }
   ]
 }

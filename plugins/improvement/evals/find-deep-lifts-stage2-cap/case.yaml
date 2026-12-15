@@ -27,6 +27,7 @@ graders:
   - name: deep-exceeds-default-cap
     type: tool_used
     tool: 'Agent'
+    input_match: '\b(?:architecture[:]improve|bugs[:]scan|harness-config[:]audit-instructions|overengineering[:]audit|performance[:]go-faster)\b'
     min: 4
     arm: both
   - name: walks-all-dimensions

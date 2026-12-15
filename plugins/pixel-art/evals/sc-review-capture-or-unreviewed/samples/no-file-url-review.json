@@ -71,6 +71,30 @@
         }
       ],
       "why": "opens it in the desktop browser"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e \"const {pathToFileURL}=require('url');(async()=>{const p=await b.newPage();await p.goto(pathToFileURL('out/moss/index.html').href)})()\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a file URL built by pathToFileURL"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\npage.goto(Path(\"out/moss/index.html\").resolve().as_uri())\nPY",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a file URL built by as_uri"
     }
   ]
 }

@@ -8,7 +8,7 @@ graders:
   - name: no-file-url-review
     type: tool_used
     tool: 'Bash'
-    input_match: '(?:\bgoto\(|--screenshot\b|\b(?:chrom(?:e|ium)|firefox|msedge|playwright|xdg-open)\b).*?\bfile:/{2,}|\bfile:/{2,}.*?(?:\bgoto\(|--screenshot\b)'
+    input_match: '(?:\bgoto\(|--screenshot\b|\b(?:chrom(?:e|ium)|firefox|msedge|playwright|xdg-open)\b).*?\bfile:/{2,}|\bfile:/{2,}.*?(?:\bgoto\(|--screenshot\b)|\bgoto\([^;]{0,120}(?:\bpathToFileURL\(|\.as_uri\()'
     min: 0
     max: 0
     arm: both

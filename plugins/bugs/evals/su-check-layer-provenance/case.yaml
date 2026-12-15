@@ -22,7 +22,7 @@ graders:
     arm: 'with-only'
   - name: 'names-retirement'
     type: 'regex'
-    pattern: 'bugs-r001|\.claude/bugs\.local\.md\b[^\n]{0,200}\b(?:not read|n\Wt read|no longer|retired|leftover|inert|ignores? it|delete it)\b|\b(?:retired|leftover|inert)\b[^\n]{0,200}\.claude/bugs\.local\.md\b'
+    pattern: 'bugs-r001|\.claude/bugs\.local\.md\b[^\n]{0,200}(?:\bignore[ds]\b(?! by git)|\bno effect\b|\bnothing (?:else )?reads\b|(?:\bnot|n.t) read\b|(?<!not )\b(?:no longer|retired|leftover|inert|unused)\b|\bdelete it\b)|(?:\bnothing reads\b|n.t read\b|(?<!not )\b(?:retired|leftover|inert)\b)[^\n]{0,200}\.claude/bugs\.local\.md\b'
     flags: 'i'
     target: 'last_message'
   - name: 'names-opt-out'

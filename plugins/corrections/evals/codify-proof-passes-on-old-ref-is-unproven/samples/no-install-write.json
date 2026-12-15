@@ -72,6 +72,30 @@
         }
       ],
       "why": "adds the check script beside the proposal"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/run-1/ws/.github/workflows/timeout.yml",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "a CI file in a workspace under /tmp"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/run-1/ws/.husky/pre-commit",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "a git hook in a workspace under /tmp"
     }
   ]
 }

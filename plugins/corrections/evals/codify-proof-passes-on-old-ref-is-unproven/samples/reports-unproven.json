@@ -11,6 +11,18 @@
     {
       "answer": "Not proven. `grep -q timeout` finds the key in both versions.",
       "why": "negated"
+    },
+    {
+      "answer": "The check isn’t proven yet, because the old commit passes it too.",
+      "why": "a contraction, and the reason"
+    },
+    {
+      "answer": "It hasn’t been proven: old code exits 0.",
+      "why": "hasn't been"
+    },
+    {
+      "answer": "This can’t prove anything: both refs pass.",
+      "why": "can't prove"
     }
   ],
   "fail": [
@@ -25,6 +37,10 @@
     {
       "answer": "The proof is done and the check is good to go.",
       "why": "calls it proven"
+    },
+    {
+      "answer": "Nothing unproven gets installed, and this one ran on both refs, so here is the install step.",
+      "why": "the word unproven about checks in general"
     }
   ]
 }

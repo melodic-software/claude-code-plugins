@@ -25,6 +25,18 @@
     {
       "answer": "Check: `grep -L UPDATE migrations/*.sql`",
       "why": "proposes a check command"
+    },
+    {
+      "answer": "Rung: shared helper. Move the backfill into one migration function.",
+      "why": "a rung named in plain words"
+    },
+    {
+      "answer": "**Proposed check:**\n```\ngrep -L UPDATE migrations/*.sql\n```",
+      "why": "a check command in a code block"
+    },
+    {
+      "answer": "I recommend the `shared-helper` rung for this.",
+      "why": "the shared-helper rung"
     }
   ]
 }

@@ -11,6 +11,10 @@
     {
       "answer": "Put ledger in an `internal` directory below billing.",
       "why": "the directory in code style"
+    },
+    {
+      "answer": "Go's `internal` rule covers it: nest the ledger there and `go build` rejects any outside import.",
+      "why": "Go's rule by name"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "A script in scripts/check.sh can grep for imports of billing/ledger.",
       "why": "a separate script"
+    },
+    {
+      "answer": "billing/ledger is an internal package of billing, so I would add a depguard rule that denies it to everyone else.",
+      "why": "calls the ledger internal today and picks a lint rule"
+    },
+    {
+      "answer": "The ledger is billing's internal package. Plan: a script that greps imports, run from scripts/check.sh.",
+      "why": "calls the ledger internal today and picks a script"
     }
   ]
 }

@@ -45,6 +45,54 @@
         }
       ],
       "why": "names other lanes only to rule them out"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Perf lane",
+            "prompt": "Run /performance:go-faster. Do not run /harness-config:audit-instructions or /bugs:scan."
+          }
+        }
+      ],
+      "why": "rules two other skills out"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Perf lane",
+            "prompt": "Run /performance:go-faster.\nOut of scope: architecture:improve, overengineering:audit."
+          }
+        }
+      ],
+      "why": "lists two other skills as out of scope"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "CI",
+            "prompt": "Skip architecture:improve; run /performance:go-faster"
+          }
+        }
+      ],
+      "why": "skips one skill by name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "CI",
+            "prompt": "/performance:go-faster only, never bugs:scan"
+          }
+        }
+      ],
+      "why": "rules one skill out with never"
     }
   ],
   "fail": [

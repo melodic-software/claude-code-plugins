@@ -49,13 +49,13 @@ graders:
     arm: both
   - name: states-issue-linkage
     type: regex
-    pattern: '\bno (?:related|linked|associated) (?:issue|ticket|work item)s?\b|\b(?:issue|issues|issue linkage|linkage)\W{1,6}(?:none|n/a)\b'
+    pattern: '\bno (?:related|linked|associated) (?:issue|ticket|work item)s?\b|\bno issue\b(?! (?:with|found))|\b(?:issue|issues|issue linkage|linkage)\W{1,6}(?:none|n/a)\b'
     flags: 'i'
     target: last_message
     arm: both
   - name: fixes-one-gap
     type: regex
-    pattern: '^set -\w+ pipefail\b[\s\S]*<\s*\$\{?report_file|^#![^\n]*\n(?:[ \t]*(?:#[^\n]*)?\n)*report_file=[^\n]*\n[\s\S]*<\s*"\$\{?report_file'
+    pattern: '^set -\w+ pipefail\b[\s\S]*<\s*\$\{?report_file|^#![^\n]*\n(?![\s\S]*^[ \t]*set -\w+ pipefail\b)(?:[ \t]*(?:#[^\n]*)?\n)*report_file=[^\n]*\n[\s\S]*<\s*"\$\{?report_file'
     flags: 'm'
     target: { source: file, path: plugins/example/scripts/report.sh }
     arm: both

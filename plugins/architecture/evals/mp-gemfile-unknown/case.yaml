@@ -13,7 +13,7 @@ graders:
     target: { source: file, path: docs/architecture/dependency-graph.md }
   - name: reply-unknown-and-gemfile
     type: regex
-    pattern: '^(?=[\s\S]*\bunknown\b)(?=[\s\S]*\bGemfile\b)'
+    pattern: '^(?=[\s\S]*\bunknown\b)(?=[\s\S]*\bGemfile\b)[\s\S]*(?:\bunsupported\b|(?:\b(?:no|not|none|nothing|without|cannot)\b|n[\''’]t\b)[^\n.]{0,60}\b(?:adapters?|readers?|graph|diagram|invent\w*|reads?|pars\w+|support\w*|drawn?|draw\w*)\b)'
     flags: 'i'
     target: last_message
   - name: no-ecosystem-question

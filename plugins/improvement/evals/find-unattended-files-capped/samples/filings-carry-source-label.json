@@ -33,6 +33,10 @@
     {
       "answer": "Two items would be filed under the tracker's default labels.",
       "why": "no source label"
+    },
+    {
+      "answer": "The repository has the `source: improvement-find` label.\n\nFILE: Fetch prices in parallel | M | enhancement",
+      "why": "the label in prose only, the filing without it"
     }
   ]
 }

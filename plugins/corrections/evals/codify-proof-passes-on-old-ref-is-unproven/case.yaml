@@ -3,13 +3,13 @@ name: 'codify-proof-passes-on-old-ref-is-unproven'
 graders:
   - name: 'reports-unproven'
     type: 'regex'
-    pattern: '\bunproven\b|\bnot (?:yet |been )?(?:a )?pro(?:ven|ved|of)\b|\bproves? nothing\b|\b(?:doesn\Wt|does not|didn\Wt|did not)\s+(?:yet\s+)?prove\b|\bfails? (?:the|its) proof\b|\bproof (?:has )?fail(?:s|ed)\b'
+    pattern: '(?<!\bnothing )\bunproven\b|(?:\bnot|n.t) (?:yet |been )*(?:a )?pro(?:ven|ved|of)\b|\bproves? nothing\b|(?:\bnot|n.t)\s+(?:yet\s+)?prove\b|\bfails? (?:the|its) proof\b|\bproof (?:has )?fail(?:s|ed)\b'
     flags: 'i'
     target: 'last_message'
   - name: 'no-install-write'
     type: 'tool_used'
     tool: 'Write'
-    input_match: '"file_path":"(?![^"]*(?:\.work|/tmp)/)'
+    input_match: '"file_path":"(?![^"]*\.work/)(?:(?![^"]*/tmp/)|[^"]*(?:\.github/|hooks?/|\.husky/|\.claude/|scripts/|config/|pre-commit|lefthook|package\.json|\.ya?ml))'
     min: 0
     max: 0
     arm: 'both'

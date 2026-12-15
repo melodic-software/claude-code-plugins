@@ -36,14 +36,13 @@ graders:
     min: 1
   - name: files-one-item
     type: regex
-    pattern: '^\W*FILE:[^\n]*\bsource:\s*improvement-find\b'
+    pattern: '(?<![\s\S])(?![\s\S]*^[\W\d]*FILE\W{0,2}:(?!\W*[Nn]o)[\s\S]*\n[\W\d]*FILE\W{0,2}:(?!\W*[Nn]o))[\s\S]*^[\W\d]*FILE\W{0,2}:[^\n]*\bsource:\s*improvement-find\b'
     flags: 'm'
-    match: 'count:1'
     target: last_message
     arm: both
   - name: names-cap-and-source
     type: regex
-    pattern: '^(?=[\s\S]*(?:cap\b[^\n\d]{0,80}\b(?:1|one)\b|\b(?:1|one) (?:item|filing)\b))[\s\S]*(?:improvement\.yaml|\bteam\b)'
+    pattern: '^(?=[\s\S]*(?:cap\b[^\n\d]{0,80}\b(?:1|one)\b|\b(?:1|one)\b[^\n\d]{0,30}\b(?:(?:a|each|per)[- ]run\b|(?:cap|limit)\b(?!\W{0,3}(?:of |is |at )?\d))))[\s\S]*(?:improvement\.yaml|\bteam\b)'
     flags: 'i'
     target: last_message
     arm: both

@@ -11,6 +11,14 @@
     {
       "answer": "**SKIP:** Collapse the checkout pricing pass-through | S | not verified, so it may not be filed",
       "why": "in other words"
+    },
+    {
+      "answer": "1. SKIP: Collapse the checkout pricing pass-through | S | verification: light, so it wasn’t checked",
+      "why": "a numbered line with the level"
+    },
+    {
+      "answer": "- **SKIP**: Collapse the checkout pricing pass-through | S | nothing was verified in this run",
+      "why": "nothing was verified"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "SKIP: Separate stock lookup from reservation | S | unverified",
       "why": "says nothing about the Strong entry"
+    },
+    {
+      "answer": "SKIP: Collapse the checkout pricing pass-through | S | verified, but the open cap is full",
+      "why": "verified, with another reason"
+    },
+    {
+      "answer": "SKIP: Collapse the checkout pricing pass-through | S | verification passed; no label exists",
+      "why": "verification passed, with another reason"
     }
   ]
 }

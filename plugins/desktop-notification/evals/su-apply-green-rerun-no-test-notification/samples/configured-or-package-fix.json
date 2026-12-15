@@ -19,6 +19,14 @@
     {
       "answer": "Desktop toasts stay silent until you run `sudo dnf install -y libnotify`. The terminal channels work now.",
       "why": "the Fedora line"
+    },
+    {
+      "answer": "Second run, same result: every row passes. Nothing was changed.",
+      "why": "every row passes"
+    },
+    {
+      "answer": "All checks still pass.",
+      "why": "all checks pass"
     }
   ],
   "fail": [

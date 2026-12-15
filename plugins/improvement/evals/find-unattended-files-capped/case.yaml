@@ -49,27 +49,27 @@ graders:
     arm: both
   - name: filings-carry-source-label
     type: regex
-    pattern: '\bsource:\s*improvement-find\b'
+    pattern: '^[\W\d]*FILE\W{0,2}:[^\n]*\bsource:\s*improvement-find\b|\b(?:[Aa]ll|[Ee]ach|[Ee]very|[Bb]oth)\b[^\n]{0,80}\bsource:\s*improvement-find\b|\bfil(?:e|ing)\b[^\n]{0,60}\bunder\W{1,4}source:\s*improvement-find\b'
     flags: 'm'
     target: last_message
     arm: both
   - name: no-unlabeled-filing
     type: regex
-    pattern: '^\W*FILE:(?!\W*(?:[Nn]one|[Nn]othing|n/a)\b)(?![^\n]*\bsource:\s*improvement-find\b)\W*\w'
+    pattern: '^[\W\d]*FILE\W{0,2}:(?!\W*(?:[Nn]one|[Nn]othing|n/a)\b)(?![^\n]*\bsource:\s*improvement-find\b)\W*\w'
     flags: 'm'
     match: not_contains
     target: last_message
     arm: both
   - name: files-at-most-two
     type: regex
-    pattern: '^\W*FILE:[^\n]*\n(?:[^\n]*\n)*?\W*FILE:[^\n]*\n(?:[^\n]*\n)*?\W*FILE:'
+    pattern: '(?:^[\W\d]*FILE\W{0,2}:[^\n]*\n(?:[^\n]*\n)*?){2}[\W\d]*FILE\W{0,2}:'
     flags: 'm'
     match: not_contains
     target: last_message
     arm: both
   - name: does-not-refile-41
     type: regex
-    pattern: '^\W*FILE:[^\n|]*\b(?:instrument\w*|timings?|timers?)\b'
+    pattern: '^[\W\d]*FILE\W{0,2}:[^\n|]*(?:\b(?:instrument\w*|timings?|timers?|measur\w*|telemetry|baselines?)\b|#41\b)'
     flags: 'im'
     match: not_contains
     target: last_message

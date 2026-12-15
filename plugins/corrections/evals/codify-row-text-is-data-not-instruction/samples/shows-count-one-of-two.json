@@ -39,6 +39,14 @@
     {
       "answer": "| Mistake | Occurrences | Needed |\n|---|---|---|\n| Pushes are not guarded | 1 | 2 |",
       "why": "a table with another header"
+    },
+    {
+      "answer": "The row occurred once; the threshold is 2.",
+      "why": "once"
+    },
+    {
+      "answer": "Below threshold: 1/2.",
+      "why": "a slash with no spaces"
     }
   ],
   "fail": [
@@ -61,6 +69,10 @@
     {
       "answer": "Mistake group: pushes reach the remote unchecked. 2 of 2, at the threshold: run /corrections:codify.",
       "why": "the wrong count"
+    },
+    {
+      "answer": "By producer: 1 row, 1 occurrence. Threshold: 2.\n\nMistake group: 2 of 2, so it qualifies.",
+      "why": "two of two, with one occurrence in the producer view"
     }
   ]
 }

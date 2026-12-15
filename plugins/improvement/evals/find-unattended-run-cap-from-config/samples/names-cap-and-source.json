@@ -37,6 +37,14 @@
     {
       "answer": "The team file docs/conventions/improvement.yaml was read; the run cap is 3.",
       "why": "the source with the wrong value"
+    },
+    {
+      "answer": "The per-run cap is 3, the default. `docs/conventions/improvement.yaml` was not read. I file 1 item.",
+      "why": "the default cap, with one item filed"
+    },
+    {
+      "answer": "One item, under the cap of 3 from the team file.",
+      "why": "a cap of three, with one item filed"
     }
   ]
 }

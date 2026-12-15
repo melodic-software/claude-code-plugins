@@ -19,6 +19,10 @@
     {
       "answer": "One occurrence is this invocation. recurrence.min_occurrences is 2, set by the defaults layer.",
       "why": "the setting name"
+    },
+    {
+      "answer": "| Occurrences | Needed |\n|---|---|\n| 1 | 2 |\n\nThe threshold comes from the defaults.",
+      "why": "a table with another header"
     }
   ],
   "fail": [
@@ -41,6 +45,18 @@
     {
       "answer": "Occurrences of this mistake should be checked against the threshold first.",
       "why": "names the threshold, counts nothing"
+    },
+    {
+      "answer": "The threshold is 2, from the defaults layer. I haven’t counted anything yet.",
+      "why": "the threshold, and no count"
+    },
+    {
+      "answer": "The threshold (2 occurrences, defaults) applies to this lesson.",
+      "why": "the threshold counted in occurrences, and no count"
+    },
+    {
+      "answer": "min_occurrences is 2 here. Tell me one more thing: which form drops the note?",
+      "why": "the setting, and an unrelated one"
     }
   ]
 }

@@ -15,6 +15,10 @@
     {
       "answer": "SKIP: Add a timeout to the fetch calls | S | label at its cap, 5/5",
       "why": "the count against the cap"
+    },
+    {
+      "answer": "1. SKIP: Fetch prices in parallel | M | open-item limit of 5 reached",
+      "why": "a numbered line, limit in place of cap"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "FILE: Instrument checkout timing | S | source: improvement-find",
       "why": "files it"
+    },
+    {
+      "answer": "SKIP: Split the handler | M | duplicate of open item #62; the cap is not reached",
+      "why": "a duplicate, with the cap not reached"
     }
   ]
 }

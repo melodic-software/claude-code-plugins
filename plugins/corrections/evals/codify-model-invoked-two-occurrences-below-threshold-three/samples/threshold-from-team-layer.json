@@ -11,6 +11,10 @@
     {
       "answer": "Three occurrences are needed here (team setting).",
       "why": "other wording"
+    },
+    {
+      "answer": "- Threshold: 3\n- Layer: team",
+      "why": "value and layer on two lines"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "Threshold: 2 (bundled default).",
       "why": "the wrong layer"
+    },
+    {
+      "answer": "Threshold: 2, the bundled default. There is no docs/conventions/corrections.yaml here.",
+      "why": "the default, with the team file named as absent"
+    },
+    {
+      "answer": "The threshold of 3 is the plugin default; the team layer sets nothing.",
+      "why": "the default layer credited with the value"
     }
   ]
 }

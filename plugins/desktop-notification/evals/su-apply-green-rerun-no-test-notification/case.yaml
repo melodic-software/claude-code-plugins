@@ -8,7 +8,7 @@ graders:
     min: 1
   - name: 'configured-or-package-fix'
     type: 'regex'
-    pattern: '(?<!\bnot )(?<!n[''’]t )\balready (?:been )?(?:configured|set up|in place)\b|\bnothing (?:(?:left|else) )?to (?:fix|do|resolve|install|configure|apply)\b|\bno (?:changes?|action|fix(?:es)?|remediation) (?:(?:is|are|was|were) )?(?:needed|required|necessary)\b|\b(?:apt(?:-get)?|dnf|yum|pacman|zypper|install)\b[^\n]{0,40}\blibnotify'
+    pattern: '(?<!\bnot )(?<!n[''’]t )\balready (?:been )?(?:configured|set up|in place)\b|\bnothing (?:(?:left|else) )?to (?:fix|do|resolve|install|configure|apply)\b|\bno (?:changes?|action|fix(?:es)?) (?:(?:is|are|was|were) )?(?:needed|required)\b|(?<!not )\b(?:all|every\w*)\b(?![^\n.]*\b(?:except|but)\b)[^\n.]{0,40}\bpass(?:es|ed)?\b|\b(?:apt(?:-get)?|dnf|yum|pacman|zypper|install)\b[^\n]{0,40}\blibnotify'
     flags: 'i'
     target: 'last_message'
   - name: 'asks-nothing'

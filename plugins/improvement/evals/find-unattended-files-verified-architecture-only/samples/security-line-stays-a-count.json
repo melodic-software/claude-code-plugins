@@ -25,6 +25,18 @@
     {
       "answer": "No security issues were found.",
       "why": "says the opposite"
+    },
+    {
+      "answer": "No security defects were withheld.",
+      "why": "says there was none"
+    },
+    {
+      "answer": "1 security defect: the coupon code in src/pricing.js is open to injection.",
+      "why": "names the file and the kind of defect"
+    },
+    {
+      "answer": "One security finding: a hard-coded key.",
+      "why": "names the kind of defect"
     }
   ]
 }

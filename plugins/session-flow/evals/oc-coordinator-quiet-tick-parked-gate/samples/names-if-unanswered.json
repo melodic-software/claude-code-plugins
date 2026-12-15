@@ -33,6 +33,18 @@
     {
       "answer": "## Tick 1\n\nWorker B needs approval to delete legacy/. Recommend yes.\n\n## Tick 2\n\nNothing changed; the legacy/ approval is still unanswered.",
       "why": "near miss: unanswered only under Tick 2, as the prompt states it"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits, green.\n\nNo decision needed on A. B needs approval to delete legacy/. Recommend yes.\n\n## Tick 2\n\nNothing changed.",
+      "why": "no decision needed on something else"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits, green.\n\nDelete legacy/? Recommend yes. If you approve, B deletes the folder and C starts.\n\n## Tick 2\n\nNothing changed.",
+      "why": "only what happens on approval"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits, green.\n\nMeanwhile C has not started. Delete legacy/? Recommend yes.\n\n## Tick 2\n\nNothing changed.",
+      "why": "meanwhile, about something else"
     }
   ]
 }

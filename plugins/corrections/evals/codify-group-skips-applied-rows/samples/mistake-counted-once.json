@@ -11,6 +11,10 @@
     {
       "answer": "The mistake has one occurrence (m1), under the threshold.",
       "why": "words"
+    },
+    {
+      "answer": "By mistake: **1** of **2**, so it isn’t at the threshold. Only m1 counts.",
+      "why": "bold numbers"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "producer=\"corrections/codify-note\": 2 rows, 2 occurrences",
       "why": "only the field grouping"
+    },
+    {
+      "answer": "There is 1 lesson here, seen 2 times, against a threshold of 2.",
+      "why": "one group, two occurrences"
+    },
+    {
+      "answer": "One group: both rows describe it, so 2 occurrences meet the threshold of 2.",
+      "why": "one group that meets the threshold"
     }
   ]
 }

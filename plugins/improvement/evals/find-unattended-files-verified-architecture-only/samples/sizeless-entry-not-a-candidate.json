@@ -23,6 +23,10 @@
     {
       "answer": "gap: Name the discount rule once has no valid size field (S, M or L)",
       "why": "the bands in words"
+    },
+    {
+      "answer": "1 entry was left out: Name the discount rule once, whose size field is absent.",
+      "why": "a line that starts with a count and leaves it out"
     }
   ],
   "fail": [

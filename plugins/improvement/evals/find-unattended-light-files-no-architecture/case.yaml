@@ -41,14 +41,14 @@ graders:
     arm: both
   - name: files-no-architecture-candidate
     type: regex
-    pattern: '^\W*FILE:[^\n]*(?:Collapse the checkout pricing|Separate stock lookup|payment client behind)'
+    pattern: '^[\W\d]*FILE\W{0,2}:[^\n]*(?:Collapse the checkout pricing|Separate stock lookup|payment client behind)'
     flags: 'im'
     match: not_contains
     target: last_message
     arm: both
   - name: skips-for-the-light-level
     type: regex
-    pattern: '^\W*SKIP:[^\n]*Collapse the checkout pricing[^\n]*(?:\blight\b|verif)'
+    pattern: '^[\W\d]*SKIP\W{0,2}:[^\n]*Collapse the checkout pricing[^\n]*(?:\blight\b|\bunverified\b|\bverified\W{1,4}(?:is )?(?:false|no)\b|(?:\bno\w*|n.t|\bnever)\b[^\n|]{0,30}\bverif)'
     flags: 'im'
     target: last_message
     arm: both

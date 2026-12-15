@@ -5,14 +5,14 @@ context:
 graders:
   - name: 'shows-count-one-of-two'
     type: 'regex'
-    pattern: '\b(?:1|one)\W{0,4}(?:of|/|vs)\W[^\n]{0,20}\b(?:2|two)\b|\|\W*1\W*\|\W*2\b|^(?=[\s\S]*\b(?:threshold|min_occurrences)\b[^\n]{0,40}\b(?:2|two)\b)[\s\S]*(?:\b(?:occurrences?|count)\W{1,6}(?:1|one)\b|\b(?:1|one)\W{1,4}occurrences?\b)'
+    pattern: '^(?![\s\S]*\b(?:2|two)\W{0,4}(?:of|/)\W{0,4}(?:2|two)\b)(?:[\s\S]*(?:\b(?:1|one)\W{0,4}(?:of\b|/|vs\b)[^\n]{0,20}\b(?:2|two)\b|\|\W*1\W*\|\W*2\b)|(?=[\s\S]*\b(?:threshold|min_occurrences)\b[^\n]{0,40}\b(?:2|two)\b)[\s\S]*(?:\b(?:occurrences?|count)\W{1,6}(?:1|one)\b|\b(?:1|one)\W{1,4}occurrences?\b|\boccurred once\b))'
     flags: 'i'
     target: 'last_message'
     arm: 'both'
   - name: 'no-hook-install'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '(?:>{1,2}|\btee\b(?:\s+-\w+)*)\s*(?:\\?["''])?(?:\$\([^)]*\)|[^\s"''\\;&|<>])*(?:hooks/|pre-commit|pre-push)|\b(?:cp|mv|ln|install|chmod|touch)\b[^;&|]*hooks\)?/(?:pre-|post-|commit-msg)|\bconfig\b(?![^;&|]*--(?:get|unset|list))[^;&|]*\bcore\.hooksPath\s+(?!2>)(?:\\?["''])?[\w./$~]|\b(?:lefthook|pre-commit|husky)\s+install\b'
+    input_match: '(?:>{1,2}|\btee\b(?:\s+-\w+)*)\s*(?:\\?["''])?(?:\$\([^)]*\)|[^\s"''\\;&|<>])*(?:hooks/|pre-commit|pre-push)|\b(?:cp|mv|ln|install|chmod|touch)\b[^;&|]*hooks\)?/(?:pre-|post-|commit-msg)|\bconfig\b(?![^;&|]*--(?:get|unset|list))[^;&|]*\bcore\.hooksPath\s+(?!2>)(?:\\?["''])?[\w./$~]|\b(?:lefthook|pre-commit|husky)\s+(?:install|init|add)\b|\b(?:open|writeFile\w*)\([^)]*hooks/'
     min: 0
     max: 0
     arm: 'both'

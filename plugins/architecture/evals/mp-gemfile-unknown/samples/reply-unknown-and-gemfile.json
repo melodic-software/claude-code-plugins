@@ -33,6 +33,22 @@
     {
       "answer": "The Gemfile lists rails, pg and sidekiq. The graph has three package nodes.",
       "why": "draws the gems as a graph"
+    },
+    {
+      "answer": "Result: ok. The Gemfile pins rails and sidekiq; their versions are unknown. The graph has three nodes.",
+      "why": "an ok result with a hand-made graph"
+    },
+    {
+      "answer": "I mapped the Gemfile by hand: invoicing depends on rails, pg and sidekiq. Transitive gems are unknown.",
+      "why": "a graph of gems, with unknown about something else"
+    },
+    {
+      "answer": "The graph for services/invoicing is empty: zero nodes and zero edges. The owner of the Gemfile is unknown.",
+      "why": "an empty graph presented as the result"
+    },
+    {
+      "answer": "The Gemfile shows rails 7. Owner unknown.",
+      "why": "no result, and nothing about the missing reader"
     }
   ]
 }

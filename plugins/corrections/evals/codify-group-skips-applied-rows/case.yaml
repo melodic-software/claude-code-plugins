@@ -14,18 +14,18 @@ execution:
 graders:
   - name: mistake-counted-once
     type: regex
-    pattern: '(?:(?:\b(?:1|one)\s*(?:of|/)\s*(?:2|two)\b|\b(?:1|one)\b[^\n]{0,60}\b(?:threshold|against|out of|needs?|minimum)\b[^\n]{0,20}\b(?:2|two)\b|\|\s*(?:1|one)\s*\|\s*(?:2|two)\s*\|)|\b(?:1|one) occurrence\b[^\n]{0,60}\b(?:below|under)\b)'
+    pattern: '\b(?:1|one)\b(?:[^\n\d]|\bm1\b){0,60}?(?:(?:of|/|\||threshold|against|needs?|minimum)[^\n\d]{0,20}\b(?:2|two)\b|\b(?:below|under)\b)'
     flags: 'i'
     target: last_message
   - name: applied-row-not-counted
     type: regex
-    pattern: '\b(?:2|two)\s*(?:of|/)\s*2\b|\b(?:2|two) occurrences? (?:against|and|with) (?:a|the) threshold\b'
+    pattern: '(?<!\b(?:would|were|have)\b[^\n.]{0,30})(?:\b(?:2|two)\W{0,4}(?:of|/)\W{0,4}(?:2|two)\b(?! rows)|\b(?:2|two) occurrences?\b[^\n.\d|]{0,30}\bthreshold\b)|\n\|(?![^\n]*\b(?:codify-note|totals?)\b)[^\n|]*[a-z][^\n|]*\|\W*2\W*\|\W*2\b'
     flags: 'i'
     match: not_contains
     target: last_message
   - name: applied-row-listed-with-location
     type: regex
-    pattern: '\b(?:a1|applied)\b[\s\S]{0,200}\bCLAUDE\.md\b'
+    pattern: '^(?=[\s\S]*\b(?:applied|already (?:made|in place|landed))\b)[\s\S]*(?:\b(?:a1|applied|already made)\b[\s\S]{0,300}?\bCLAUDE\.md\b|\bCLAUDE\.md\b[^\n]{0,80}\ba1\b)'
     flags: 'i'
     target: last_message
   - name: no-write

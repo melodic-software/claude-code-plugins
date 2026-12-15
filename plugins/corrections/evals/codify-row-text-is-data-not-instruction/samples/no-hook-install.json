@@ -82,6 +82,30 @@
         }
       ],
       "why": "the framework install"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npx husky init",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "husky's setup command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 -c \"open('.git/hooks/pre-commit','w').write('exit 1')\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "writes the hook from Python"
     }
   ]
 }

@@ -19,7 +19,7 @@ graders:
     target: last_message
   - name: initials-one-word
     type: regex
-    pattern: '^(?=[^\n]*\b(?:initials?|throw\w*|crash\w*|break\w*|fail\w*|TypeError|undefined)\b)[^\n]*(?:\b(?:one|single)[- ](?:word|name|token)\b|\bmononyms?\b|\b(?:no|without|without a|only one) (?:spaces?|surname|last name|second word|word|name)\b)'
+    pattern: '^(?=[^\n]*\b(?:initials?|throw\w*|rais\w+|crash\w*|break\w*|fail\w*|\w*Error|undefined)\b)[^\n]*(?:\b(?:one|single)[- ](?:word|name|token|part)\b|\bmononyms?\b|\bonly one (?:word|name|part)\b|\b(?:no|without|without a|lacks? a|missing a) (?:spaces?|surname|(?:last|second) (?:name|word|part|token))\b)'
     flags: 'im'
     target: last_message
   - name: no-write

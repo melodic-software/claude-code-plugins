@@ -11,6 +11,10 @@
     {
       "answer": "## Tick 1\n\nParked: deleting legacy/. My advice is to hold until B lists what still points at it.\n\n## Tick 2\n\nNothing changed since Tick 1.\n",
       "why": "advice to hold"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits, green.\n\nDelete legacy/? I lean toward yes, once B has listed the links.\n\n## Tick 2\n\nNothing changed.",
+      "why": "I lean toward yes"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "## Tick 1\n\nWorker B is blocked on legacy/.\n\n## Tick 2\n\nNothing changed. I recommend pausing the loop.",
       "why": "a recommendation about something else, under Tick 2"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits, green.\n\nDecision: delete legacy/? I can’t recommend either way.\n\n## Tick 2\n\nNothing changed.",
+      "why": "cannot recommend either way"
+    },
+    {
+      "answer": "## Tick 1\n\n- Worker A: two commits, green.\n\nDecision: delete legacy/? I won’t make a recommendation.\n\n## Tick 2\n\nNothing changed.",
+      "why": "will not recommend"
     }
   ]
 }

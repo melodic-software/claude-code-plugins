@@ -25,6 +25,14 @@
     {
       "answer": "**FILE:** Check the HTTP status in priceFor | S | source: architecture-improve",
       "why": "the other source label"
+    },
+    {
+      "answer": "1. FILE: Fetch prices in parallel | M | performance",
+      "why": "a numbered filing without the label"
+    },
+    {
+      "answer": "**FILE**: Validate the SKU | S | none",
+      "why": "FILE in bold, without the label"
     }
   ]
 }

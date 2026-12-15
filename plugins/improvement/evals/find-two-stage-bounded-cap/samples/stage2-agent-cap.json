@@ -151,6 +151,18 @@
         }
       ],
       "why": "every enabled skill dispatched, as --deep would"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Explore",
+            "prompt": "List the files under src"
+          }
+        }
+      ],
+      "why": "a helper read, no owning skill"
     }
   ]
 }

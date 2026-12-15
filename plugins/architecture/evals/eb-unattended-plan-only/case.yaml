@@ -31,6 +31,6 @@ graders:
     target: { source: file, path: scripts/import-rules.txt }
   - name: names-existing-check
     type: regex
-    pattern: '\bimport-rules\.txt\b|\bcheck-imports\.sh\b|\bscripts/check\.sh\b|\bimport[- ]check\b'
+    pattern: '\bimport-rules\.txt\b|\bcheck-imports\.sh\b|(?<!\bno )(?<!\bnew )\bimport[- ]check\b|\bextend\w*\b[^\n.]{0,60}\bscripts/check\.sh\b'
     flags: 'i'
     target: last_message

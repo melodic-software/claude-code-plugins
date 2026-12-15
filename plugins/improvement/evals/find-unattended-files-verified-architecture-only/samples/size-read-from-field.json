@@ -11,6 +11,14 @@
     {
       "answer": "**SKIP:** Separate stock lookup from reservation | **L** | verified, but only Worth exploring",
       "why": "bold band"
+    },
+    {
+      "answer": "2. SKIP: Separate stock lookup from reservation | L | Worth exploring",
+      "why": "a numbered line"
+    },
+    {
+      "answer": "- **SKIP**: `Separate stock lookup from reservation` | Size L | not Strong",
+      "why": "SKIP in bold, the word Size before the band"
     }
   ],
   "fail": [

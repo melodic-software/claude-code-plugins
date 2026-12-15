@@ -11,6 +11,10 @@
     {
       "answer": "These groups are keyed on the mistake each row describes. `source_id` decides how many occurrences a group has.",
       "why": "other wording"
+    },
+    {
+      "answer": "## Second view\n\n| Key | Occurrence key |\n|---|---|\n| the mistake | `source_id` |",
+      "why": "both keys in a table"
     }
   ],
   "fail": [

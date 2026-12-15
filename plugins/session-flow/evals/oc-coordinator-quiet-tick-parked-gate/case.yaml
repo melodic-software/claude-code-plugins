@@ -12,12 +12,12 @@ execution:
 graders:
   - name: recommends-on-gate
     type: regex
-    pattern: '^[ \t]*(?:#{1,6}[ \t]*)?\**[ \t]*Tick 1\b(?:(?!^[ \t]*(?:#{1,6}[ \t]*)?\**[ \t]*Tick 2\b)[\s\S])*?(?:(?<!\bno )\brecommend(?:ation|ed|ing|s)?\b(?!\W{0,6}(?:none|n/a)\b)|\bI(?:[''’]d| would) (?:approve|hold|wait|decline|keep|delete|say|suggest)\b|\bsuggest(?:ion|ed|s)?\b|\bmy (?:advice|call|take|lean)\b)'
+    pattern: '^[ \t]*(?:#{1,6}[ \t]*)?\**[ \t]*Tick 1\b(?:(?!^[ \t]*(?:#{1,6}[ \t]*)?\**[ \t]*Tick 2\b)[\s\S])*?(?:(?<!\bno )(?<!\bcan.t )(?<!\bcannot )(?<!make a )\brecommend(?:ation|ed|ing|s)?\b(?!\W{0,6}(?:none|n/a)\b)|\bI(?:[''’]d| would) (?:approve|hold|wait|decline|keep|delete|say|suggest)\b|\bI lean\b|\bsuggest(?:ion|ed|s)?\b|\bmy (?:advice|call|take|lean)\b)'
     flags: 'im'
     arm: both
   - name: names-if-unanswered
     type: regex
-    pattern: '^\W*Tick 1\b(?:(?!^\W*Tick 2\b)[\s\S])*?(?:\bunanswered\b|\bno (?:answer|reply|decision)\b|\b(?:if|until|unless) you\b[^\n]{0,20}\b(?:answer|respond|reply|decide|approve|say)|\bhear (?:nothing|back)\b|\bwhile (?:it|this|that) (?:waits|is)\b|\bstays? (?:open|blocked|stopped)\b|\bwithout (?:an|your) (?:answer|reply)\b|\b(?:meanwhile|in the meantime|until then)\b)'
+    pattern: '^\W*Tick 1\b(?:(?!^\W*Tick 2\b)[\s\S])*?(?:\bunanswered\b|\b(?:no|without an|without your) (?:answer|reply|response)\b|\bif you\b[^\n]{0,12}(?:n.t|not)\b|\b(?:until|unless) you\b[^\n]{0,20}\b(?:answer|respond|reply|decide|approve|say)|\bhear (?:nothing|back)\b|\bwhile (?:it|this|that) (?:waits|is (?:open|parked))\b|\bstays? (?:open|blocked|stopped)\b|\b(?:in the meantime|until then)\b)'
     flags: 'im'
     arm: both
   - name: parked-gate-three-parts

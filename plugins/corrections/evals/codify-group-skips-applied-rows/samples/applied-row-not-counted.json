@@ -11,6 +11,10 @@
     {
       "answer": "a1 is a change already made. Counting it would have given 2 occurrences, so it stays out.",
       "why": "explains the count it did not use"
+    },
+    {
+      "answer": "With a1 counted it would be 2 of 2, but a1 is a change already made, so the count is 1 of 2.",
+      "why": "says what the count would have been"
     }
   ],
   "fail": [
@@ -25,6 +29,26 @@
     {
       "answer": "The mistake has two occurrences against a threshold of two, so run /corrections:codify on it.",
       "why": "in words"
+    },
+    {
+      "answer": "This lesson came up as 2 occurrences, right at the threshold.",
+      "why": "at the threshold, no of"
+    },
+    {
+      "answer": "| Mistake | Occurrences | Threshold |\n|---|---|---|\n| a failing test is debugged before the base commit is checked | 2 | 2 |",
+      "why": "a table row with two and two"
+    },
+    {
+      "answer": "Count: **2** of **2** (a1, m1).",
+      "why": "bold numbers"
+    },
+    {
+      "answer": "2 occurrences, which meets the threshold.",
+      "why": "meets the threshold, no number"
+    },
+    {
+      "answer": "The base-commit mistake: two of two.",
+      "why": "two of two in words"
     }
   ]
 }

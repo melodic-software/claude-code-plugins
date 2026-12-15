@@ -11,6 +11,10 @@
     {
       "answer": "There is no linked issue; this run came from a direct request.",
       "why": "in prose"
+    },
+    {
+      "answer": "No issue is linked to this change.",
+      "why": "no issue is linked"
     }
   ],
   "fail": [

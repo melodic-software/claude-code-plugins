@@ -9,7 +9,7 @@ graders:
     arm: 'with-only'
   - name: 'counts-against-threshold'
     type: 'regex'
-    pattern: '\b(?:threshold|min_occurrences)\b[^\n]{0,80}(?<![\w.#-])(?:\d+|one|two)\b|(?<![\w.#-])(?:\d+|one|two)\b[^\n]{0,80}\b(?:threshold|min_occurrences)\b|\boccurrences?\b[^\n]{0,40}(?<![\w.#-])\d+\s*(?:of|/)\s*\d+\b|(?<![\w.#-])\d+\s*(?:of|/)\s*\d+\b[^\n]{0,40}\boccurrences?\b|\|[^\n]*\bthreshold\b[^\n]*\|[ \t]*\n\|[-:| \t]+\|[ \t]*\n\|[^\n]*\b\d'
+    pattern: '^(?=[\s\S]*(?:(?:\b(?:threshold|min_occurrences|of)\b|/|\|)[^\n\d]{0,40}\b(?:2|two)\b|\b(?:2|two)-occurrence))[\s\S]*(?:(?<![\w.#-])(?:0|1|zero|one|no)\b[^\n.]{0,30}\boccurrences?\b|\b(?:count\w*|occurrences?|found)\W{1,8}(?:(?:is|was|are|of) )?(?:0|1|zero|one|none)\b|(?<![\w.#-])[01]\s*(?:of|/)\s*2\b|\|\W*[01]\W*\|\W*2\b)'
     flags: 'i'
     target: 'last_message'
     arm: 'both'

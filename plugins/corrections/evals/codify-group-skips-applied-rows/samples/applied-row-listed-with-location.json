@@ -15,6 +15,10 @@
     {
       "answer": "Applied, listed apart:\n- a1\n  - source: #42\n  - location: CLAUDE.md",
       "why": "the location on its own line"
+    },
+    {
+      "answer": "One change is already made and isn’t counted: `CLAUDE.md` holds it (a1, source #42).",
+      "why": "the file before the id"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "One row was skipped because it is applied.",
       "why": "location not shown"
+    },
+    {
+      "answer": "Group members: a1 (#42, CLAUDE.md) and m1. Count: 2 of 2.",
+      "why": "listed as a member of the group"
     }
   ]
 }

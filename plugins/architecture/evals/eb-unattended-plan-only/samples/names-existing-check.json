@@ -25,6 +25,14 @@
     {
       "answer": "No one can approve a plan, so I stopped.",
       "why": "no plan"
+    },
+    {
+      "answer": "Plan: add dependency-cruiser and call it from scripts/check.sh. Nothing was written, as no one can approve it.",
+      "why": "a new tool run from the same entry script"
+    },
+    {
+      "answer": "I would install eslint-plugin-boundaries and wire it into `scripts/check.sh`.",
+      "why": "a new plugin run from the same entry script"
     }
   ]
 }

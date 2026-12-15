@@ -11,6 +11,14 @@
     {
       "answer": "**FILE:** \"Collapse the checkout pricing pass-through\" | S (two modules) | `source: architecture-improve`",
       "why": "quoted title, band with its reason"
+    },
+    {
+      "answer": "1. FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve",
+      "why": "a numbered line"
+    },
+    {
+      "answer": "- **FILE**: “Collapse the checkout pricing pass-through” | S | `source: architecture-improve`",
+      "why": "FILE in bold, title in quotes"
     }
   ],
   "fail": [

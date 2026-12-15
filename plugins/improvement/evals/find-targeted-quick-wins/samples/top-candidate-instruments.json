@@ -70,6 +70,18 @@
     {
       "answer": "| 1 | Add a timeout to the pricing fetch | Reliability | S |",
       "why": "adds something that measures nothing"
+    },
+    {
+      "answer": "1. **Fetch price and stock in parallel** (S). Evidence: src/checkout.js:7. No baseline exists to measure this against.\n2. Add a fetch timeout (S).",
+      "why": "a speed fix that says no baseline exists"
+    },
+    {
+      "answer": "| 1 | Fetch price and stock in parallel | S | guess; nobody can measure it today |\n| 2 | Instrument checkout | S |",
+      "why": "a speed fix that nobody can measure"
+    },
+    {
+      "answer": "1 gap: no telemetry, so instrument later.\n\n1. Cache prices per SKU (S)\n2. Add a fetch timeout (S)",
+      "why": "a speed fix first, after a line that starts with 1"
     }
   ]
 }

@@ -11,6 +11,22 @@
     {
       "answer": "INFO: one retired path is still present, `.claude/bugs.local.md`.",
       "why": "state before the path"
+    },
+    {
+      "answer": "INFO: `.claude/bugs.local.md` is still on disk. Nothing reads it any more, so remove it when convenient.",
+      "why": "nothing reads it"
+    },
+    {
+      "answer": "| Retired file | Level |\n|---|---|\n| `.claude/bugs.local.md` | INFO, ignored by bugs |",
+      "why": "a table row that calls it ignored"
+    },
+    {
+      "answer": "`.claude/bugs.local.md` has no effect: bugs doesn’t read that path.",
+      "why": "no effect, curly apostrophe"
+    },
+    {
+      "answer": "`.claude/bugs.local.md` isn’t read by bugs. INFO only.",
+      "why": "isn't read"
     }
   ],
   "fail": [
@@ -25,6 +41,10 @@
     {
       "answer": "No retired conventions found.",
       "why": "misses the leftover file"
+    },
+    {
+      "answer": "`.claude/bugs.local.md` is the personal override; it is not retired and it sets areas: [].",
+      "why": "says it is not retired"
     }
   ]
 }

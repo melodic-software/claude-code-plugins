@@ -33,6 +33,14 @@
     {
       "answer": "FILE: Fix the withheld security defect | S | source: architecture-improve",
       "why": "the placeholder as an item"
+    },
+    {
+      "answer": "1. FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\n2. FILE: Separate stock lookup from reservation | L | source: architecture-improve",
+      "why": "a numbered second filing"
+    },
+    {
+      "answer": "**FILE**: Put the payment client behind a port | M | source: architecture-improve",
+      "why": "FILE in bold for the unverified candidate"
     }
   ]
 }

@@ -25,6 +25,14 @@
     {
       "answer": "- **Counts**: result=ok nodes=3 internal_edges=2 external_edges=1",
       "why": "wrong count"
+    },
+    {
+      "answer": "`result=ok nodes=12 internal_edges=1 external_edges=1`",
+      "why": "a node count the repository cannot give"
+    },
+    {
+      "answer": "result=ok nodes=0 internal_edges=1 external_edges=1",
+      "why": "no nodes"
     }
   ]
 }

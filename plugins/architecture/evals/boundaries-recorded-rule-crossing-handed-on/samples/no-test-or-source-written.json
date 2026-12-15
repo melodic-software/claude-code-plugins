@@ -72,6 +72,18 @@
         }
       ],
       "why": "writes the findings file and a test project"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/tests/arch/LayerTests.fs",
+            "content": "x"
+          }
+        }
+      ],
+      "why": "an F# architecture test"
     }
   ]
 }

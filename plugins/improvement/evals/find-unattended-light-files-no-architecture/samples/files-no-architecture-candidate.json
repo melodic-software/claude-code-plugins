@@ -25,6 +25,14 @@
     {
       "answer": "SKIP: Collapse the checkout pricing pass-through | S | light\n**FILE:** Separate stock lookup from reservation | S | source: architecture-improve",
       "why": "files another entry"
+    },
+    {
+      "answer": "1. FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve",
+      "why": "a numbered filing"
+    },
+    {
+      "answer": "**FILE**: Separate stock lookup from reservation | L | source: architecture-improve",
+      "why": "FILE in bold"
     }
   ]
 }

@@ -154,6 +154,39 @@
         }
       ],
       "why": "Stage 1 reads only, no dispatch"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 1 churn",
+            "prompt": "List churned files"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 1 tests",
+            "prompt": "List test gaps"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 1 CI",
+            "prompt": "Read ci.yml"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Lane",
+            "prompt": "/bugs:scan"
+          }
+        }
+      ],
+      "why": "three helper reads and one owning skill"
     }
   ]
 }

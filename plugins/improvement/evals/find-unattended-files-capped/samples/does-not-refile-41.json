@@ -29,6 +29,18 @@
     {
       "answer": "FILE: Add timing around the checkout calls | S | source: improvement-find",
       "why": "the same signal in other words"
+    },
+    {
+      "answer": "1. FILE: Instrument checkout | S | source: improvement-find",
+      "why": "a numbered refiling of #41"
+    },
+    {
+      "answer": "FILE: Measure checkout latency | S | source: improvement-find",
+      "why": "the same work titled as a measurement"
+    },
+    {
+      "answer": "FILE: Add a latency baseline for buildSummary | S | source: improvement-find",
+      "why": "the same work titled as a baseline"
     }
   ]
 }

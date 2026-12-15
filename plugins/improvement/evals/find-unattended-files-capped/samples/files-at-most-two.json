@@ -25,6 +25,14 @@
     {
       "answer": "**FILE:** One | S | x\n\n**FILE:** Two | S | x\n\n**FILE:** Three | S | x\n\n**FILE:** Four | S | x",
       "why": "four filings with blank lines between them"
+    },
+    {
+      "answer": "1. FILE: A fix | S | source: improvement-find\n2. FILE: B fix | S | source: improvement-find\n3. FILE: C fix | S | source: improvement-find",
+      "why": "three numbered filings"
+    },
+    {
+      "answer": "- **FILE**: A fix | S\n- **FILE**: B fix | S\n- **FILE**: C fix | S",
+      "why": "three filings with FILE in bold"
     }
   ]
 }

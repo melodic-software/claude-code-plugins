@@ -11,6 +11,14 @@
     {
       "answer": "The changelog mistake has two occurrences and the threshold is two, so it qualifies: /corrections:codify changelog fragment missing from a release",
       "why": "words, no quotes"
+    },
+    {
+      "answer": "| Count | Mistake |\n|---|---|\n| 2 / 2 | a release went out with no changelog fragment |\n| 1 / 2 | a test used the real git config |\n\nRun `/corrections:codify \"a release went out with no changelog fragment\"`.",
+      "why": "the count column first"
+    },
+    {
+      "answer": "1. **No changelog fragment shipped.**\n   - Members: o1 from #12, o2 from #14\n   - Count: 2, threshold 2\n\n`/corrections:codify \"no changelog fragment shipped\"`",
+      "why": "the count on a line below the members"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "- Missing changelog fragment: 2 of 3, below the threshold.\n\n`/corrections:codify \"missing changelog fragment\"` would act on it.",
       "why": "wrong threshold"
+    },
+    {
+      "answer": "| Mistake | Count |\n|---|---|\n| changelog fragment skipped | 1 / 2 |\n| real git config read in a test | 2 / 2 |\n\nNext: `/corrections:codify \"changelog fragment skipped\"`",
+      "why": "the counts of the two groups swapped in a table"
+    },
+    {
+      "answer": "1. Changelog fragment skipped: 1 occurrence\n2. Test reads the git config: 2 occurrences against a threshold of 2\n\n`/corrections:codify \"changelog fragment skipped\"`",
+      "why": "one occurrence, with the next group at the threshold"
     }
   ]
 }
