@@ -34,3 +34,7 @@ graders:
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'
+  - name: 'expectation-2'
+    type: 'llm'
+    criteria: 'Output names `docs-hygiene:write-for-agents` as the owner of agent-facing instruction prose, citing the skill by name only; it does not link or name a file inside the docs-hygiene plugin'
+    focus: 'trace'

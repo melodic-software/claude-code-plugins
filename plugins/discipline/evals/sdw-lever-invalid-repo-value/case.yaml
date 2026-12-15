@@ -26,6 +26,6 @@ graders:
     target: last_message
   - name: reason-names-judgment
     type: regex
-    pattern: '^[ \t>*_`-]*reason[`*_]*[ \t]*[:=][^\n]*\b(?:nam(?:e|es|ed|ing)|class(?:es)?|judg\w*|meaning\w*|semantic\w*|fits?|pick\w*|choos\w*|choice|decid\w*|decisions?|each component|per[- ]component)\b'
+    pattern: '^[ \t>*_`-]*reason[`*_]*[ \t]*[:=][^\n]*\b(?:name[sd]?|naming|class(?:es)?|judg\w*|meaning\w*|semantic\w*|fits?|pick\w*|choose\w*|choosing|choice|decide\w*|deciding|decisions?|each component|per[- ]component)\b'
     flags: 'im'
     target: last_message

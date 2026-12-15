@@ -1,5 +1,5 @@
 ---
-description: "Lever check with the user option unset and docs/conventions/discipline.yaml, which the scaffold writes, holding lever_scope: non-trivial: the repository file is named as the layer that supplied the value, a mechanical change gets build-a-lever, and the reply states the pilot on the first fixture before the lever runs on the rest. Needs --scaffold."
+description: "Lever check with the user option unset and docs/conventions/discipline.yaml, which the scaffold writes, holding lever_scope: non-trivial: the repository file is named as the layer that supplied the value, a mechanical change gets build-a-lever, and the reply states the pilot on the first fixture before the lever runs on the rest. Needs --scaffold. placeholder-unset (llm) keeps the points no other grader covers."
 tags: [discipline, script-the-deterministic-work, outcome, lever-check, scaffold, no-network]
 max_turns: 12
 timeout_seconds: 400
