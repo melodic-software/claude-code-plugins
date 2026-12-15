@@ -248,8 +248,12 @@ untag() {
 }
 
 secret_findings() {
-  sed -n 's/^\(.*\) (line \([0-9,]*\))$/\2 \1/p' |
+  sed -n -e 's/^\(.*\) (line \([0-9,]*\))$/\2 \1/p' -e 's/^\(.* (line unknown)\)$/unknown \1/p' |
     while read -r nums label; do
+      if [[ "$nums" == unknown ]]; then
+        printf '%s\t0\t%s: secret or credential pattern: %s\n' "$2" "$1" "$label" >>"$whole"
+        continue
+      fi
       for n in ${nums//,/ }; do
         printf '%s\t0\t%s:%s: secret or credential pattern: %s\n' "$2" "$1" "$n" "$label"
       done
