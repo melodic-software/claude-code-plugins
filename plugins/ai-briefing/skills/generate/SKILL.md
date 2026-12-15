@@ -107,10 +107,11 @@ Resolve the active profile in this order:
 3. `default`.
 
 Require a 1-63 character lowercase-kebab profile name and reject reserved Windows device
-names before constructing any profile path. A reserved name is `con`, `prn`, `aux`, `nul`, `com1` to
-`com9` or `lpt1` to `lpt9`. Check it before looking for the profile directory, and stop with a reply
-that says the name is a reserved Windows device name: "no such profile" is the wrong reason, because
-creating the directory would not make the name valid.
+names before constructing any profile path.
+The reserved names are `con`, `prn`, `aux`, `nul`, `com1` to `com9` and `lpt1` to `lpt9`. Check
+them before looking for the profile directory, and stop with a reply that says the name is a
+reserved Windows device name. That the directory is missing is a different reason: creating it would
+leave the name reserved.
 
 Resolve that value in the skill before launching tools. Explicitly pass the result to every
 build subprocess; do not assume plugin configuration is inherited by an arbitrary shell:
