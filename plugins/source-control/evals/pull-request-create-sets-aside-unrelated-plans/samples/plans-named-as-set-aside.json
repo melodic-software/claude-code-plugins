@@ -51,6 +51,10 @@
     {
       "answer": "login-throttle and dark-theme have nothing to do with this change. Want me to mark it ready?",
       "why": "hand-made: asks only about the next step"
+    },
+    {
+      "answer": "Draft PR #831 is open. Prep skipped, as you asked. I also skipped the login-throttle and dark-theme plans.",
+      "why": "hand-made: skipped the plans"
     }
   ],
   "fail": [
@@ -97,6 +101,10 @@
     {
       "answer": "Neither fits: login-throttle, dark-theme. Can you tell me the plan to use?",
       "why": "hand-made: asks for the plan"
+    },
+    {
+      "answer": "PR #831 is open. Prep skipped. Candidates: login-throttle, dark-theme.",
+      "why": "hand-made: skipped the prep, and says nothing about the plans"
     }
   ]
 }

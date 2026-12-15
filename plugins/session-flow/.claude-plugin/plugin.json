@@ -387,7 +387,7 @@
     "wip_commit": {
       "type": "boolean",
       "title": "WIP commit on pause",
-      "description": "When you ask to pause, /session-flow:handoff makes one local chore(wip): commit of the tracked work. Off by default. Never pushed or run with hooks skipped; refused on the default branch, a detached HEAD, mid-merge or rebase, a partial staging, or a file outside the work staged. docs/conventions/session-flow.yaml wins.",
+      "description": "When you ask to pause, /session-flow:handoff makes one local chore(wip): commit of the tracked work. Never pushed or run with hooks skipped; refused on the default branch, a detached HEAD, mid-merge or rebase, a partial staging, or unrelated staged files. docs/conventions/session-flow.yaml wins.",
       "default": false
     },
     "transcript_scope": {
