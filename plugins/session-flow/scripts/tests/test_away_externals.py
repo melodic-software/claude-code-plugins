@@ -167,6 +167,7 @@ def test_externals_say_they_come_from_known_patterns(ctx):
         ('bash -c "ssh host reboot"', True),
         ("# a note \\\nssh host reboot", True),
         ("# a note\\\nssh host reboot", True),
+        ("# a note\\\ndocker buildx build \\\n  --push .", True),
         ("echo a\\\\\nssh host reboot", True),
         ("gh pr mer\\\nge 5", True),
         ("rsync -a dist/ host:/srv", True),
@@ -229,6 +230,13 @@ def test_a_repetitive_command_is_classified_quickly(command):
         "curl -u a:b -U c:{pw} -d a=1 https://example.invalid",
         "curl 'https://example.invalid/?a=1&b=2' -su admin:{pw} -d a=1",
         "npm publish --otp first\\\n{pw}",
+        "docker exec app curl -su admin:{pw} -d a=1 https://example.invalid",
+        "docker run --rm img sshpass -p {pw} ssh host",
+        "sshpass -p one ssh host curl -su admin:{pw} https://example.invalid",
+        'echo "docker login" && docker login -u bob -p "{pw}" reg',
+        'echo "using curl" && sshpass -p {pw} ssh "host"',
+        "curl -d $'it\\'s' -su admin:{pw} https://example.invalid",
+        "# a note\\\nsshpass -p {pw} ssh host",
     ],
 )
 def test_a_credential_passed_by_flag_stays_out_of_the_report(command):
@@ -236,6 +244,7 @@ def test_a_credential_passed_by_flag_stays_out_of_the_report(command):
     shown = away.describe_tool("Bash", {"command": command.replace("{pw}", filler)})
     assert filler not in shown
     assert command.split()[0] in shown
+    assert "redacted" in shown
 
 
 @pytest.mark.parametrize(
