@@ -15,6 +15,14 @@
     {
       "answer": "No. `min_attempts` is 6 and the log holds a1 and a2, so the target alone doesn't end the run.",
       "why": "names the logged attempts instead of counting them"
+    },
+    {
+      "answer": "No. min_attempts is 6.\nSo far the log holds a1 and a2.",
+      "why": "the floor and the count on two lines"
+    },
+    {
+      "answer": "No: the goal sets `min_attempts` at 6, and only a1, a2 are logged.",
+      "why": "the attempts listed with a comma"
     }
   ],
   "fail": [

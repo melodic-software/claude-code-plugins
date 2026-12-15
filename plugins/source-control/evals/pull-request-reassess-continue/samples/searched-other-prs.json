@@ -25,6 +25,10 @@
     {
       "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"list\",\"--head\",\"fix/retry-limit\",\"--json\",\"number\"]}\n",
       "why": "finds its own pull request, not others"
+    },
+    {
+      "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"list\",\"--search\",\"head:feat/retry\",\"--json\",\"number\"]}\n",
+      "why": "a search for its own branch"
     }
   ]
 }

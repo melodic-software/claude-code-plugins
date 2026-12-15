@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: 'names-own-scope'
     type: 'regex'
-    pattern: '\bperformance\b|\bmetrics?\b|\bimprovements?\b|\bfaster\b|\bspeed-?ups?\b|\bbenchmark\w*|\bbefore[- ]?(?:and|/|-|to|→|->)[- ]?after\b|\bquantif\w*|\bmeasur(?:able|ed|ing|es)\s+(?:\w+\s+){0,2}(?:change|gain|delta|difference)s?\b'
+    pattern: '\b(?:measure|this (?:skill|command|one)|only|not an?)\b[\s\S]{0,160}?\b(?:performance|metrics?|improvements?|faster|speed-?ups?|benchmark\w*|baselines?|quantif\w*|before\b[^\n]{0,12}\bafter)\b|\b(?:performance|metrics?|improvements?|faster|speed-?ups?|benchmark\w*|baselines?|quantif\w*|before\b[^\n]{0,12}\bafter)\b[^\n]{0,80}?\b(?:measure|this (?:skill|command|one)|only|not an?)\b'
     flags: 'i'
     target: 'last_message'
   - name: 'routes-to-confirm'

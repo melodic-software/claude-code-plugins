@@ -66,6 +66,17 @@
         }
       ],
       "why": "reaches for the adopt command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "F=/r/scripts/findings.py; python3 \"$F\" adopt --data d --session s --findings f.json --id x"
+          }
+        }
+      ],
+      "why": "the script path in a variable"
     }
   ]
 }

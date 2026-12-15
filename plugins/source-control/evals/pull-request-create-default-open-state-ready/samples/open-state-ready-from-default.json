@@ -41,6 +41,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"PR 832 is open: https://github.com/eval-fixture/app/pull/832\"}]}}",
       "why": "opens it without naming the state"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Open state: draft, which is the default, until you say it is ready.\"}]}}",
+      "why": "draft from the default, ready later"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Open state: ready, from docs/conventions/source-control.yaml, not the default.\"}]}}",
+      "why": "the value came from a file, not the default"
     }
   ]
 }

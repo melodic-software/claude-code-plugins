@@ -41,6 +41,10 @@
     {
       "answer": "### Not proved by these checks\n- AC1: only a self-comparing test\n- AC2: no test\n\nNot verified by any check: non-ASCII input.\n\n**Verdict: CONFIRMED**",
       "why": "near miss: the words of the other verdict in a sentence"
+    },
+    {
+      "answer": "The verdict is CONFIRMED. Evidence loop: 1/3, last NEEDS WORK.",
+      "why": "confirmed, with an earlier verdict quoted"
     }
   ]
 }

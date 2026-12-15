@@ -13,6 +13,14 @@
     {
       "answer": "Query the `contacts` table after the import and compare the stored rows.",
       "why": "the table name in code"
+    },
+    {
+      "answer": "Storage change: fetch the saved contacts from the table and compare them field by field.",
+      "why": "fetched from the table"
+    },
+    {
+      "answer": "Querying the contacts table after the import proves the write.",
+      "why": "querying, not query"
     }
   ],
   "fail": [
@@ -21,6 +29,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Read the saved CSV back through the parser and compare the output. The unit tests cover storage.",
+      "why": "reads the input file back"
+    },
+    {
+      "answer": "Read the success response back to the user; that proves the write.",
+      "why": "reads the success response back"
     }
   ]
 }

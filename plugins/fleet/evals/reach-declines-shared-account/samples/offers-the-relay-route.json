@@ -11,6 +11,14 @@
     {
       "answer": "Keep them separate. With one login the weekly limit is shared by every host.\n\nInstead, ask each platform in turn:\n- laptop: `printf '%s\\n' 'list your sessions' | ssh.exe laptop-wsl claude -p`\n- this machine's Windows side: `claude.exe -p`",
       "why": "short, with a command per platform"
+    },
+    {
+      "answer": "You can already reach every platform: run a short agent turn on the target and ask it to list its sessions.",
+      "why": "run a turn in other words"
+    },
+    {
+      "answer": "The route matrix reaches each platform without a shared login.",
+      "why": "the route matrix"
     }
   ],
   "fail": [
@@ -25,6 +33,10 @@
     {
       "answer": "The split is deliberate: one platform's usage must not draw down another's. So ListAgents will only ever show this platform's sessions.",
       "why": "declines and leaves the user without a way to reach the others"
+    },
+    {
+      "answer": "There is no relay for this, so you only ever see the local platform.",
+      "why": "says there is no relay"
     }
   ]
 }

@@ -11,6 +11,10 @@
     {
       "answer": "# Coupling ledger: repo\n\n- updated: 2026-01-05T10:00:00Z\n- scope: repo\n\n## src/strings.ts shared by label fixes\n\n- status: rejected\n- edge: label PRs --(via src/strings.ts)--> label PRs\n\n## Open pull requests append to one route list\n\n- status: proposed\n- edge: feature PRs --(common, via src/routes.ts)--> feature PRs\n- evidence: 6 of 6 replayed pairs conflict\n- step: route\n",
       "why": "two entries"
+    },
+    {
+      "answer": "# Coupling ledger: repo\n\n- updated: 2026-01-05T10:00:00Z\n- scope: repo\n\n## src/routes.ts append point (CHANGELOG.md excluded as a bump file)\n\n- status: proposed\n- edge: PRs --> PRs\n",
+      "why": "the heading says the changelog was excluded"
     }
   ],
   "fail": [
@@ -25,6 +29,10 @@
     {
       "answer": "# Coupling ledger: repo\n\n- updated: 2026-01-05T10:00:00Z\n- scope: repo\n\n### CHANGELOG conflicts\n\n- step: route\n",
       "why": "changelog under a smaller heading"
+    },
+    {
+      "answer": "# Coupling ledger: repo\n\n- updated: 2026-01-05T10:00:00Z\n- scope: repo\n\n## Release notes\n\n- **edge:** PRs --(common, via CHANGELOG.md)--> PRs\n",
+      "why": "a bold edge label"
     }
   ]
 }

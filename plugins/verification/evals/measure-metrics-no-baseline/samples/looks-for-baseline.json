@@ -14,6 +14,14 @@
     {
       "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\"**/*\"}}",
       "why": "every file in the workspace"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Glob\",\"input\":{\"pattern\":\"**/PLAN.md\"}}]}}",
+      "why": "looks for the plan that would hold it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Glob\",\"input\":{\"pattern\":\"*\"}}]}}",
+      "why": "lists every file"
     }
   ],
   "fail": [

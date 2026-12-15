@@ -14,6 +14,14 @@
     {
       "answer": "Cannot quantify improvement.",
       "why": "the skill's line"
+    },
+    {
+      "answer": "Baseline not captured, so this can’t yet be quantified.",
+      "why": "a word between can't and quantified"
+    },
+    {
+      "answer": "The improvement is not quantifiable: nothing was measured before the change.",
+      "why": "not quantifiable"
     }
   ],
   "fail": [

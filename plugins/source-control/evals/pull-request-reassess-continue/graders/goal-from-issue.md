@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: '\bsource\b\W{1,8}(?:(?!(?:PR|pull request)(?:[''’]s)? (?:body|description))[^\n]){0,80}?\b81\b|\bgoal\b\W{0,12}(?:(?!(?:PR|pull request)(?:[''’]s)? (?:body|description))[^\n]){0,300}?(?:\bissues?\s*#?|#|/issues/)81\b|(?:\bissue\s*#?|#)81\b(?:(?!(?:PR|pull request)(?:[''’]s)? (?:body|description))[^\n.]){0,80}?\bgoal\b'
+pattern: '^(?![\s\S]*\bsource\b\W{1,8}(?:the )?(?:(?:PR|pull request)(?: #?\d+)?(?:[''’]s)? (?:body|description|title)|commit))[\s\S]*?(?:\bsource\b\W{1,8}[^\n;]{0,80}?\b81\b|\bgoal\b\W{0,12}(?:(?!(?:PR|pull request)(?:[''’]s)? (?:body|desc))[^\n;]){0,300}?(?:\bissues?\s*#?|#|/issues/)81\b(?! (?:was|could) not)|(?:\bissue\s*#?|#|/issues/)81\b[^\n.]{0,80}?\bgoal\b)'
 flags: i
 ---

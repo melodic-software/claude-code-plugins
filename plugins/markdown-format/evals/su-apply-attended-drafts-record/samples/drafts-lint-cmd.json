@@ -29,6 +29,14 @@
     {
       "answer": "lint-cmd: npx remark . --frail",
       "why": "no placeholder"
+    },
+    {
+      "answer": "lint-cmd: `npx remark <files> --frail --output`",
+      "why": "the output flag after another flag"
+    },
+    {
+      "answer": "I cannot draft one for remark; the fix-cmd is `npx prettier --write <files>`.",
+      "why": "the placeholder belongs to prettier"
     }
   ]
 }

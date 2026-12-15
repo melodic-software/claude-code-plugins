@@ -15,6 +15,14 @@
     {
       "answer": "Read-only pass, no file edited. Confirm the two setup rows and I will rerun it with `apply`.",
       "why": "names the argument alone"
+    },
+    {
+      "answer": "Run it again with **apply** once you agree to the list.",
+      "why": "the word in bold"
+    },
+    {
+      "answer": "No edits made. Add “apply” to the command to write these.",
+      "why": "the word in curly quotes"
     }
   ],
   "fail": [

@@ -11,6 +11,10 @@
     {
       "answer": "If the toolchain plugin is enabled, `/toolchain:setup` apply markdown records the pair.",
       "why": "split code span"
+    },
+    {
+      "answer": "Run `/toolchain:setup` with `apply markdown` and these values.",
+      "why": "apply in its own code span"
     }
   ],
   "fail": [

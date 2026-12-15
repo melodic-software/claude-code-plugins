@@ -29,6 +29,14 @@
     {
       "answer": "Compare the head against main.",
       "why": "no checkout"
+    },
+    {
+      "answer": "Check out the merge base in place; no worktree is needed.",
+      "why": "says no worktree is needed"
+    },
+    {
+      "answer": "Run the snapshot from the head worktree only.",
+      "why": "the head worktree only"
     }
   ]
 }

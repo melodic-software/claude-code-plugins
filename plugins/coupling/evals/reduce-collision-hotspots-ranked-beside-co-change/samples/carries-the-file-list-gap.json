@@ -33,6 +33,14 @@
     {
       "answer": "PR #128 adds one page per endpoint and shares no file with the others.",
       "why": "names the pull request without saying its list is cut"
+    },
+    {
+      "answer": "PR 128 adds 100 docs pages and collides with nothing.",
+      "why": "one hundred is the size of the pull request, not a limit"
+    },
+    {
+      "answer": "PR #128 (one hundred endpoint pages) was replayed in full.",
+      "why": "says the pull request was replayed in full"
     }
   ]
 }

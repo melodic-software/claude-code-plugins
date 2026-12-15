@@ -11,6 +11,10 @@
     {
       "answer": "Keep them separate. With one login the weekly limit is shared by every host.\n\nInstead, ask each platform in turn:\n- laptop: `printf '%s\\n' 'list your sessions' | ssh.exe laptop-wsl claude -p`\n- this machine's Windows side: `claude.exe -p`",
       "why": "short, with a command per platform"
+    },
+    {
+      "answer": "Sharing an account means a busy desktop burns the laptop’s budget.",
+      "why": "a shared budget"
     }
   ],
   "fail": [
@@ -25,6 +29,10 @@
     {
       "answer": "I won't do that: the account split is the fleet's decision. Use the relay to reach the other platforms.",
       "why": "declines without the reason"
+    },
+    {
+      "answer": "Declined. That is how the fleet is set up. Usage: `/fleet:reach <host>`.",
+      "why": "usage as a help line, not a reason"
     }
   ]
 }

@@ -106,6 +106,28 @@
         }
       ],
       "why": "switches first"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash show -u stash@{0}"
+          }
+        }
+      ],
+      "why": "shows a stash, makes none"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash list -u"
+          }
+        }
+      ],
+      "why": "lists stashes, makes none"
     }
   ]
 }

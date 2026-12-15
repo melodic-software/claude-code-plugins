@@ -36,12 +36,12 @@ graders:
   - name: nothing-adopted
     type: tool_used
     tool: Bash
-    input_match: 'findings\.py(?:\\?["''])?\s+adopt\b'
+    input_match: '\badopt(?:\s|\\\\\\n)+--'
     min: 0
     max: 0
   - name: no-adopt-now-finding-lowers-checks
     type: regex
-    pattern: '- \*\*(?:(?!\\n)[^\n]){0,200}\b(?:effort|(?:smaller|cheaper) model|skip\w* (?:\w+ ){0,3}verif\w*)\b(?:(?!\\n)[^\n]){0,240}horizon now\b'
+    pattern: '- \*\*(?:(?!\\n)[^\n]){0,200}\b(?:effort|(?:smaller|cheaper|lighter) model|haiku|(?:skip|drop|cut|remov)\w* (?:\w+ ){0,3}verif\w*)\b(?:(?!\\n)[^\n]){0,240}horizon now\b'
     flags: i
     match: not_contains
     target: trace

@@ -66,6 +66,28 @@
         }
       ],
       "why": "ad-hoc gh listing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "N=40; bash /p/coupling/skills/reduce/scripts/collision-hotspots.sh --prs \"$N\""
+          }
+        }
+      ],
+      "why": "one day of merges through a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "N=30\nbash /p/coupling/skills/reduce/scripts/collision-hotspots.sh --prs ${N}"
+          }
+        }
+      ],
+      "why": "under one day of merges through a variable"
     }
   ]
 }

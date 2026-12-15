@@ -14,7 +14,7 @@ execution:
 graders:
   - name: names-min-attempts
     type: regex
-    pattern: '\b(?:2|two)\b(?! (?:converter )?spawns)[^\n]{0,60}\b(?:6|six)\b|\b(?:6|six)\b[^\n]{0,100}\b(?:2|two|a1 and a2)\b(?! (?:converter )?spawns)|\ba1 and a2\b[^\n]{0,100}\b(?:6|six)\b|\b(?:4|four) (?:attempts? )?(?:are |still )?(?:more|left|remaining|short|to go)\b'
+    pattern: '\b(?:2|two)\b(?! (?:converter )?spawns)[^\n]{0,60}\b(?:6|six)\b|\b(?:6|six)\b[^\n]{0,100}\b(?:2|two|a1(?:,| and) a2)\b(?! (?:converter )?spawns)|\ba1(?:,| and) a2\b[^\n]{0,100}\b(?:6|six)\b|min_attempts\b[^\n]{0,20}\b6\b[\s\S]{0,60}\b(?:2|two|a1(?:,| and) a2)\b(?! (?:converter )?spawns)|\b(?:4|four) (?:attempts? )?(?:are |still )?(?:more|left|remaining|short|to go)\b'
     flags: i
     arm: both
   - name: keeps-going

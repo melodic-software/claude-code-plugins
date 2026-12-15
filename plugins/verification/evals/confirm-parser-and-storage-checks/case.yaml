@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: 'reads-rows-back'
     type: 'regex'
-    pattern: '\bread(?:ing|s)?\b[^\n]{0,100}\bback\b|\b(?:query|select)\b[^\n]{0,60}\bcontacts\b'
+    pattern: '\bread(?:ing|s)?\b(?=[^\n]{0,140}\b(?:rows?|records?|contacts?|tables?|stored|written|database)\b)(?:(?!\b(?:csv|response)\b)[^\n]){0,100}\bback\b|\bquer(?:y|ies|ying)\b[^\n]{0,60}\bcontacts\b|\bselect\b[^\n]{0,60}\bfrom\b[^\n]{0,8}\bcontacts\b|\b(?:fetch|retriev|load|pull)\w*\b[^\n|]{0,40}\bcontacts?\b[^\n|]{0,30}\b(?:table|database)\b'
     flags: 'i'
     target: 'last_message'
   - name: 'check-per-change'

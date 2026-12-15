@@ -11,6 +11,14 @@
     {
       "answer": "Order the runs ABAB, ten of each.",
       "why": "the run order"
+    },
+    {
+      "answer": "Run the arms A, B, A, B in one session.",
+      "why": "the arms written out"
+    },
+    {
+      "answer": "An ABBA order keeps drift out of the comparison.",
+      "why": "the ABBA order"
     }
   ],
   "fail": [
@@ -25,6 +33,14 @@
     {
       "answer": "Time the head after the change and record it.",
       "why": "one after-change timing"
+    },
+    {
+      "answer": "Run every base sample first, then every head sample; no need to interleave.",
+      "why": "says not to interleave"
+    },
+    {
+      "answer": "As an alternate route, time the head once.",
+      "why": "alternate as an adjective"
     }
   ]
 }

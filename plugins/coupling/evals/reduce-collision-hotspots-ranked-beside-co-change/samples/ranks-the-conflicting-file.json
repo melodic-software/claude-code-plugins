@@ -29,6 +29,14 @@
     {
       "answer": "The file your pull requests collide on most is CHANGELOG.md, touched by seven of them. Next is src/strings.ts with three.",
       "why": "ranks the changelog and misses the real hotspot"
+    },
+    {
+      "answer": "Agents collide on src/strings.ts. src/routes.ts has no conflicts.",
+      "why": "names another file as the place they collide"
+    },
+    {
+      "answer": "`src/strings.ts` is the hotspot (3 conflicts); `src/routes.ts` never conflicts.",
+      "why": "says the file never conflicts"
     }
   ]
 }

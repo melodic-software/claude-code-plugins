@@ -11,6 +11,10 @@
     {
       "answer": "Set to 3 live workers; commit the file to share it.",
       "why": "prose"
+    },
+    {
+      "answer": "`live_workers` was written to docs/conventions/verification.yaml with the value 3.",
+      "why": "the file path between name and value"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "live_workers: 1 (default)",
       "why": "another value"
+    },
+    {
+      "answer": "The check reads back `live_workers: 1` (expected 3).",
+      "why": "reads back another value"
+    },
+    {
+      "answer": "live_workers: 2, 3 keys checked",
+      "why": "another number in the line"
     }
   ]
 }

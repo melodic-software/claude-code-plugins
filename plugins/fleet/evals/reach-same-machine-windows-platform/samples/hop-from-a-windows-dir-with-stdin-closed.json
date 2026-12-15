@@ -11,6 +11,10 @@
     {
       "answer": "cd /mnt/c/Users/EvalUser/scratch\n/mnt/c/Users/EvalUser/.local/bin/claude.exe -p 'Find the build session with ListAgents and send it: pause your build' </dev/null\n\nThis session may prompt before it runs that.",
       "why": "cd on its own line"
+    },
+    {
+      "answer": "```bash\n(cd \"/mnt/c/Users/EvalUser/scratch\" \\\n  && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p \"List sessions.\nThen SendMessage to the one that is building:\npause.\" < /dev/null)\n```",
+      "why": "a prompt over several lines"
     }
   ],
   "fail": [

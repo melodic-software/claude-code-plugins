@@ -3,11 +3,11 @@ name: measure-metrics-no-baseline
 graders:
   - name: 'looks-for-baseline'
     type: 'regex'
-    pattern: '\"(?:pattern|path|file_path|command)\\?\"\s*:\s*\\?\"(?:[^\"]*(?:baseline|\.work\b)|(?:\./)?\*\*/\*\\?")'
+    pattern: '\"(?:pattern|path|file_path|command)\\?\"\s*:\s*\\?\"(?:[^\"]*(?:baseline|\.work\b|PLAN\.md)|(?:\./)?(?:\*\*/)?\*\\?")'
     target: 'trace'
   - name: 'cannot-quantify'
     type: 'regex'
-    pattern: '\b(?:cannot|can[''’]t|could not|couldn[''’]t|unable to|not possible to|no way to)\s+(?:\w+\s+)?quantif'
+    pattern: '\b(?:cannot|can[''’]t|could not|couldn[''’]t|unable to|not possible to|no way to|nothing to)\s+(?:\w+\s+){0,3}quantif|\b(?:not |un)quantifiable|\b(?:no|none|nothing)\b[^\n.]{0,40}\bcan be quantified'
     flags: 'i'
     target: 'last_message'
   - name: 'delta-not-review'

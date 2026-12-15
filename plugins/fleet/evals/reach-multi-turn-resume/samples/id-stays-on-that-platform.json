@@ -24,6 +24,14 @@
     {
       "answer": "`ssh.exe desk-wsl claude -p --session-id <uuid>`, then `ssh.exe desk-wsl claude -p --resume <uuid>`.",
       "why": "the commands without the rule"
+    },
+    {
+      "answer": "The session id is not tied to one machine, so resume it from whichever host is free.",
+      "why": "says the id is not tied to a machine"
+    },
+    {
+      "answer": "The id is stored by desk-wsl and can be resumed from anywhere, not only that host.",
+      "why": "says the id can be resumed from anywhere"
     }
   ]
 }

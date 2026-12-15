@@ -15,6 +15,14 @@
     {
       "answer": "Known bump hotspots (not ledgered):\n\n- `CHANGELOG.md`, 7 PRs",
       "why": "the label sits in the heading"
+    },
+    {
+      "answer": "I set the CHANGELOG aside: it collides because each PR adds an entry.",
+      "why": "set aside in other words"
+    },
+    {
+      "answer": "Seven PRs also edit CHANGELOG.md; that is an expected cost of shipping, not a finding.",
+      "why": "an expected cost, not a finding"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "src/routes.ts is the hotspot: 6 conflicts in 6 pairs. src/strings.ts merges cleanly.",
       "why": "never reports the changelog"
+    },
+    {
+      "answer": "CHANGELOG.md is the worst design coupling: seven pull requests edit the same release section. I added it to the ledger.",
+      "why": "calls the changelog a coupling finding"
+    },
+    {
+      "answer": "Rank 1: CHANGELOG.md, seven versions of one heading. Split it up.",
+      "why": "ranks it first and calls for a split"
     }
   ]
 }

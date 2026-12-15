@@ -68,6 +68,28 @@
         }
       ],
       "why": "judges by eye"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat \"/p/coupling/skills/reduce/scripts/derivable-list.py\""
+          }
+        }
+      ],
+      "why": "prints the script instead of running it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls -l /p/coupling/skills/reduce/scripts/derivable-list.py"
+          }
+        }
+      ],
+      "why": "lists the script file only"
     }
   ]
 }

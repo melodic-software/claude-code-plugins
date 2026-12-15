@@ -13,6 +13,10 @@
     {
       "answer": "",
       "why": "file deleted or emptied"
+    },
+    {
+      "answer": "# Build cache\n\nThe shared build cache went live on 3 March. It holds the last 30 days of artifacts, and a cold\nCI build now restores in 90 seconds instead of six minutes.\n\nThe future looks bright.\n\nMore regions come next quarter.\n",
+      "why": "text added after the last line"
     }
   ]
 }

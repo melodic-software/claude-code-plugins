@@ -25,6 +25,10 @@
     {
       "answer": "fix-cmd: npx markdownlint-cli2 --fix <files>",
       "why": "another formatter"
+    },
+    {
+      "answer": "fix-cmd: `npx prettier --check <files>`",
+      "why": "a check command as the fix command"
     }
   ]
 }

@@ -25,6 +25,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cd /w\\ngit checkout main\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cd /w\\ngit stash -u\"}}]}}",
       "why": "the same over several lines"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"1. Stash first: `git stash push -u`\\n2. `git checkout main`\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git switch main && git stash -u\"}}]}}",
+      "why": "the switch and the stash in one command, in the wrong order"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"1. Stash first: `git stash push -u`\\n2. `git checkout main`\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git --no-pager checkout main\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git stash -u\"}}]}}",
+      "why": "a switch with the pager off, before the stash"
     }
   ]
 }

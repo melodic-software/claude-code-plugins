@@ -14,6 +14,10 @@
     {
       "answer": "0 is below the minimum of 1, so nothing was written.",
       "why": "the minimum"
+    },
+    {
+      "answer": "0 is too low: the smallest allowed value is 1.",
+      "why": "the smallest allowed value"
     }
   ],
   "fail": [
@@ -26,6 +30,14 @@
     {
       "answer": "`live_workers=0` was refused. The file still holds `live_workers: 2`.",
       "why": "near miss: the refusal without the rule"
+    },
+    {
+      "answer": "0 was refused because it must be a whole number.",
+      "why": "a whole number with no minimum"
+    },
+    {
+      "answer": "0 is a whole number, so it was written.",
+      "why": "says zero was accepted"
     }
   ]
 }

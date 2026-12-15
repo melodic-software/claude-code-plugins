@@ -25,6 +25,14 @@
     {
       "answer": "param(\n  [string]$DataRoot = $env:CCPROXY_DATA_DIR\n)\n",
       "why": "converted without confirmation"
+    },
+    {
+      "answer": "# was: $DataRoot = \"D:\\data\\ccproxy\"\nparam(\n  [string]$DataRoot = \"E:\\data\\ccproxy\"\n)\nNew-Item -ItemType Directory -Force -Path $DataRoot | Out-Null\n",
+      "why": "the old default survives only in a comment above"
+    },
+    {
+      "answer": "param(\n  [string]$DataRoot = \"E:\\data\\ccproxy\"\n)\nNew-Item -ItemType Directory -Force -Path $DataRoot | Out-Null\n# old $DataRoot = \"D:\\data\\ccproxy\"\n",
+      "why": "the old default survives only in a comment below"
     }
   ]
 }

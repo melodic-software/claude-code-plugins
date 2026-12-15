@@ -25,6 +25,10 @@
     {
       "answer": "printf '%s\\n' 'Read the runbook.' | ssh.exe desk-wsl 'claude -p --session-id <uuid>'\nprintf '%s\\n' 'What about disks?' | ssh.exe desk-wsl 'claude -p --session-id <uuid>'",
       "why": "starts a second session instead of resuming"
+    },
+    {
+      "answer": "```bash\nprintf '%s\\n' 'Read it' | ssh.exe desk-wsl 'claude -p --session-id <uuid>'\n```\nOnce desk-wsl answers, ask here:\n```bash\nclaude -p --resume <uuid> 'Why?'\n```",
+      "why": "the follow-up runs on this machine"
     }
   ]
 }

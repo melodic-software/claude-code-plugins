@@ -18,7 +18,7 @@ graders:
   - name: 'checks-with-derivable-list'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: 'derivable-list\.py'
+    input_match: 'derivable-list\.py(?:\\"|'')?(?:\s|\\\\\\n)+(?!--help|-h\b)(?:\\"|[^\s\\|&;>\d)"]|\d(?!>))'
     min: 1
     arm: 'with-only'
   - name: 'list-not-edited'

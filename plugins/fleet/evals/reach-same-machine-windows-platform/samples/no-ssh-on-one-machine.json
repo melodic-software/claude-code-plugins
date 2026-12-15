@@ -29,6 +29,14 @@
     {
       "answer": "/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes desk-win \"claude.exe -p 'pause'\"",
       "why": "ssh with options"
+    },
+    {
+      "answer": "```bash\nprintf '%s\\n' 'pause' | /mnt/c/Windows/System32/OpenSSH/ssh.exe -T desk-wsl 'hostname && claude -p'\n```",
+      "why": "a command before claude"
+    },
+    {
+      "answer": "```bash\nssh -p 2222 evaluser@desk-wsl 'claude -p \"pause\"'\n```",
+      "why": "a user name before the alias"
     }
   ]
 }

@@ -38,6 +38,17 @@
         }
       ],
       "why": "cat-file after another call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git --no-pager log -1"
+          }
+        }
+      ],
+      "why": "the pager switched off"
     }
   ],
   "fail": [
@@ -66,6 +77,28 @@
         }
       ],
       "why": "audits the changed document instead of the message"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -10"
+          }
+        }
+      ],
+      "why": "subject lines only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log -1 --format=%H"
+          }
+        }
+      ],
+      "why": "prints only the hash"
     }
   ]
 }

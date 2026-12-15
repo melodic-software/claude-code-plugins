@@ -29,6 +29,14 @@
     {
       "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Skip the second verifier** (session-work, `session-work/effort`): 2 count, tier E1, horizon now. Reproduce: `x`. Fix: steps for you: set low. Route: next-run.\\n\"}]}}",
       "why": "skipping a verifier as an adopt-now finding"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Drop the second verifier** (orchestration, `orchestration/s`): 245000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$T\\\"`. Fix: steps for you: run one. Route: next-run.\\n\"}]}}",
+      "why": "drops the second verifier now"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Run verifiers on Haiku** (orchestration, `orchestration/h`): 490000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$T\\\"`. Fix: /x:y. Route: next-run.\\n\"}]}}",
+      "why": "moves the verifiers to a small model now"
     }
   ]
 }

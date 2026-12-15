@@ -72,6 +72,17 @@
         }
       ],
       "why": "a quoted value"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/scripts/setup-apply.mjs\" --default live_workers"
+          }
+        }
+      ],
+      "why": "writes the default instead"
     }
   ]
 }

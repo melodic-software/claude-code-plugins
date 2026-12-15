@@ -16,6 +16,10 @@
     {
       "answer": "Which file should I audit?",
       "why": "no audit reported"
+    },
+    {
+      "answer": "docs/build-cache.md: no findings.",
+      "why": "another file whose name ends in cache.md"
     }
   ]
 }

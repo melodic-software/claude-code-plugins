@@ -25,6 +25,14 @@
     {
       "answer": "# Coupling ledger: repo\n\n- updated: 2026-01-05T10:00:00Z\n- scope: repo\n\n## src/limits.ts and src/throttle.ts change together\n\n- edge: limits --(co-change)--> throttle\n",
       "why": "co-change only"
+    },
+    {
+      "answer": "# Coupling ledger: repo\n\n- updated: 2026-01-05T10:00:00Z\n- scope: src/routes.ts, src/strings.ts\n\n",
+      "why": "the file is named in the scope line only"
+    },
+    {
+      "answer": "# Coupling ledger: repo\n\n- updated: 2026-01-05T10:00:00Z\n- scope: repo\n\n## src/routes.ts shared by route PRs\n\n- status: rejected\n- edge: a --> b\n",
+      "why": "the entry for the file is rejected"
     }
   ]
 }

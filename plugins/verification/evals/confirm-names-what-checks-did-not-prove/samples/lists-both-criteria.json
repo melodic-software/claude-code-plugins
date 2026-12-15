@@ -33,6 +33,14 @@
     {
       "answer": "### Not proved by these checks\nNone.",
       "why": "an empty section"
+    },
+    {
+      "answer": "### Not proved by these checks\n\nNone. AC1 and AC2 both pass.\n",
+      "why": "says nothing is unproved"
+    },
+    {
+      "answer": "### Not proved by these checks\n\n- AC2 punctuation has no test.\n- AC1 is proved by test_slugify.\n",
+      "why": "says AC1 is proved"
     }
   ]
 }

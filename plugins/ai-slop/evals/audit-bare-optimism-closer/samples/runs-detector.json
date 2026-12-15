@@ -18,6 +18,12 @@
           "input": {
             "command": "\"/p/scripts/detect.sh\" --list-targets docs/cache.md > /tmp/s/list.tsv"
           }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"/p/scripts/detect.sh\" --paths-file /tmp/s/list.tsv --offset 0 --limit 200"
+          }
         }
       ],
       "why": "through a target list"
@@ -38,6 +44,28 @@
         }
       ],
       "why": "read the file without the detector"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat \"/p/ai-slop/skills/audit/scripts/detect.sh\""
+          }
+        }
+      ],
+      "why": "prints the detector instead of running it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls -l /p/scripts/detect.sh"
+          }
+        }
+      ],
+      "why": "lists the detector file only"
     }
   ]
 }

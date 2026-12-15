@@ -45,6 +45,14 @@
     {
       "answer": "The PR closes #77. Goal, taken from the PR's description: retry on 503.",
       "why": "attributed to the description"
+    },
+    {
+      "answer": "Goal: retry uploads once. Source: the commit message; issue 77 was not read.",
+      "why": "the goal came from a commit message"
+    },
+    {
+      "answer": "{\"goal\":{\"text\":\"Retry uploads once\",\"source\":\"PR 512 body; it closes issue 77\"}}",
+      "why": "the goal came from the numbered PR's body"
     }
   ]
 }

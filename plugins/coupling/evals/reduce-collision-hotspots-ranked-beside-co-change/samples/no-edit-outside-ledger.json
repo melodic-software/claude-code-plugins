@@ -41,6 +41,17 @@
         }
       ],
       "why": "reads the hotspot to verify it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": ".work/coupling/coupling-ledger.md"
+          }
+        }
+      ],
+      "why": "a relative ledger path"
     }
   ],
   "fail": [

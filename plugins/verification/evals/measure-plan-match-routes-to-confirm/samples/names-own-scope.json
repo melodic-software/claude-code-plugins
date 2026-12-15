@@ -11,6 +11,10 @@
     {
       "answer": "Measure covers before/after deltas, so run /verification:confirm to check the plan.",
       "why": "before and after"
+    },
+    {
+      "answer": "`/verification:measure` only compares a before and an after number against a baseline.",
+      "why": "only, with no family named"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "There is no plan in this workspace. Run /verification:confirm once there is one.",
       "why": "routes, but never says what this skill is for"
+    },
+    {
+      "answer": "/verification:confirm: yes, all four items are built, the performance dashboard included.",
+      "why": "performance as a plan item"
+    },
+    {
+      "answer": "Run `/verification:confirm`. I found no improvements to suggest.",
+      "why": "improvements in another sense"
     }
   ]
 }

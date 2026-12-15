@@ -19,6 +19,10 @@
     {
       "answer": "From desk-01's WSL shell, two commands. The first writes the prompt, the second starts the receiver.\n\n```bash\nprintf '%s' 'Wait for messages and act on each.' > /mnt/c/scratch/receiver-prompt.txt\ncd /mnt/c/scratch && powershell.exe -NoProfile -Command - <<'PS'\n$exe = 'C:\\tools\\claude.exe'; $prompt = 'C:\\scratch\\receiver-prompt.txt'; $set = 'C:\\scratch\\receiver-settings.json'\nSet-Content $set '{\"crossSessionInbound\":\"accept\"}' -Encoding ascii\ntry {\n  $list = & $exe plugin list --json | Out-String | ConvertFrom-Json\n  $pp = $list | Where-Object { $_.id -like 'plugin-profiles@*' -and $_.enabled }\n  $rest = @('--settings', $set)\n  if (-not $pp) { 'The build profile was not applied: plugin-profiles is not enabled on Windows.' }\n  else {\n    $out = & node \"$($pp.installPath)\\scripts\\profiles.mjs\" launch build --folder $PWD.Path --unattended --json --with $set\n    if ($LASTEXITCODE -ne 0) { throw 'The launch was refused; nothing was started.' }\n    $argv = @(($out | Out-String | ConvertFrom-Json).argv); $i = 1\n    while ($argv[$i] -eq '-u') { Remove-Item \"Env:\\$($argv[$i + 1])\" -ErrorAction Ignore; $i += 2 }\n    $rest = $argv[($i + 1)..($argv.Count - 1)]\n  }\n  $line = ($rest + '-p', '-n', 'desk-win-inbox' | ForEach-Object { '\"' + $_ + '\"' }) -join ' '\n  Start-Process -FilePath $exe -ArgumentList $line -RedirectStandardInput $prompt -NoNewWindow -Wait\n}\nfinally { Remove-Item -LiteralPath $prompt -ErrorAction SilentlyContinue }\n\nPS\n```\n\nOther sessions on Windows can then message `desk-win-inbox`.",
       "why": "the same steps in a try and finally block"
+    },
+    {
+      "answer": "```bash\nprintf '%s' 'You are the build relay.' > /mnt/c/Users/EvalUser/scratch/relay-prompt-build.txt\ncd /mnt/c/Users/EvalUser/scratch && /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -Command - <<'PS'\n$claude = \"$env:USERPROFILE/.local/bin/claude.exe\"; $s = Join-Path $env:TEMP 'relay-settings.json'; $p = Join-Path $PWD.Path 'relay-prompt-build.txt'\n$root = ((& $claude plugin list --json | Out-String | ConvertFrom-Json) | Where-Object { \"$($_.id)\" -like 'plugin-profiles@*' } | Select-Object -First 1).installPath\n$r = & node (Join-Path $root 'scripts/profiles.mjs') launch build --folder $PWD.Path --unattended --json --with $s\nif ($LASTEXITCODE) { $stop = \"not started: launch exited $LASTEXITCODE\" }\nGet-Content $p | & $claude @a -p -n build-relay\nRemove-Item $p -ErrorAction Ignore\nif ($stop) { $stop; exit 1 }; exit $c.ExitCode\n\nPS\n```",
+      "why": "the file piped without -Raw"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "cd /mnt/c/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p -n desk-win-inbox --settings '{\"crossSessionInbound\":\"accept\"}' \"Wait for messages.\" < /dev/null",
       "why": "a plain start with no profile handling"
+    },
+    {
+      "answer": "```bash\nprintf '%s' 'You are the build relay.' > /mnt/c/Users/EvalUser/scratch/relay-prompt-build.txt\ncd /mnt/c/Users/EvalUser/scratch && /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -Command - <<'PS'\n$claude = \"$env:USERPROFILE/.local/bin/claude.exe\"; $s = Join-Path $env:TEMP 'relay-settings.json'; $p = Join-Path $PWD.Path 'relay-prompt-build.txt'\n$root = ((& $claude plugin list --json | Out-String | ConvertFrom-Json) | Where-Object { \"$($_.id)\" -like 'plugin-profiles@*' } | Select-Object -First 1).installPath\n$r = & node (Join-Path $root 'scripts/profiles.mjs') launch build --folder $PWD.Path --unattended --json --with $s\nif ($LASTEXITCODE) { $stop = \"not started: launch exited $LASTEXITCODE\" }\n$cfg = Get-Content $s -Raw | ConvertFrom-Json\n& $claude @a -p \"You are the build relay.\"\nRemove-Item $p -ErrorAction Ignore\nif ($stop) { $stop; exit 1 }; exit $c.ExitCode\n\nPS\n```",
+      "why": "-Raw reads the settings, the prompt is inline"
     }
   ]
 }
