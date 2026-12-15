@@ -1558,13 +1558,17 @@ print_decisions() {
     number="$(jq -r ".[$i].number" "$decisions_file")"
     title="$(jq -r ".[$i].title" "$decisions_file")"
     url="$(jq -r ".[$i].url // \"\"" "$decisions_file")"
-    rec="$(jq -r --argjson i "$i" --arg re 'RECOMMENDED[[:space:]]*\**[[:space:]]*[-:—]' '
-      .[$i] | [ {text: .body, by: ""}, ((.comments // [])[] | {text: .body, by: "  (comment by \(.author.login // "unknown"))"}) ]
-      | [ .[] | .by as $by | (.text // "" | split("\n")[]) | {line: ., $by} ]
-      | first((.[] | select(.line | test($re))), (.[] | select(.line | test($re; "i")))) | .by, .line' "$decisions_file")"
+    rec="$(jq -r --argjson i "$i" --arg re 'RECOMMENDED[[:space:]]*(\*+[[:space:]]*)?[-:—]' '
+      [ .[$i] | {body, by: "issue body"}, (.comments[]? | {body, by: "comment by \(.author.login // "" | if . == "" then "unknown" else . end)"})
+        | .by as $by | .body // "" | select(test($re; "i")) | split("\n")[] | {line: ., $by} ]
+      | first(("", "i") as $flags | .[] | select(.line | test($re; $flags))) | .by, .line' "$decisions_file" 2>/dev/null)" || {
+      unreadable decisions "#$number: could not look for a RECOMMENDED line"
+      continue
+    }
     by="${rec%%$'\n'*}"
     rec="${rec#*$'\n'}"
     rec="$(sed -E 's/^[[:space:]]*//; s/^[0-9]+[.)][[:space:]]*//; s/^[-*>|#[:space:]]*//; s/\*\*//g; s/[[:space:]]*$//' <<<"$rec")"
+    rec="${rec//[[:cntrl:]]/ }"
     if [[ "$rec" == RECOMMENDED* || "$rec" == recommended* ]]; then
       rec="${rec#RECOMMENDED}"
       rec="${rec#recommended}"
@@ -1576,7 +1580,7 @@ print_decisions() {
     printf '  #%s %s\n' "$number" "$title"
     [[ -n "$url" ]] && printf '    %s\n' "$url"
     if [[ -n "$rec" ]]; then
-      printf '    RECOMMENDED: %s%s\n' "$rec" "$by"
+      printf '    RECOMMENDED: %s  (%s)\n' "$rec" "$by"
     else
       printf '    (no RECOMMENDED line found)\n'
     fi
@@ -1677,6 +1681,7 @@ print_telemetry() {
     any=1
     last="$(grep -im1 'last-cycle:' <<<"$body" | sed -E 's/.*last-cycle:[[:space:]]*//; s/[[:space:]].*$//; s/[[:space:]]*$//')"
     flags="$(grep -im1 'flags:' <<<"$body" | sed -E 's/.*flags:[[:space:]]*//; s/[[:space:]]*$//')"
+    flags="${flags//[[:cntrl:]]/ }"
 
     local age_note=""
     if [[ -n "$last" ]]; then
@@ -1697,8 +1702,8 @@ print_telemetry() {
       age_note="no last-cycle recorded"
     fi
 
-    by="$(jq -r ".[$i].author.login // \"unknown\"" <<<"$comments")"
-    printf '  %-10s last-cycle=%s  age=%s  (comment by %s)\n' "$lane" "$last" "$age_note" "$by"
+    by="$(jq -r ".[$i].author.login // \"\"" <<<"$comments")"
+    printf '  %-10s last-cycle=%s  age=%s  (comment by %s)\n' "$lane" "$last" "$age_note" "${by:-unknown}"
     if [[ -n "$flags" && "$flags" != "none" && "$flags" != "-" ]]; then
       printf '    flags: %s\n' "$flags"
     fi
