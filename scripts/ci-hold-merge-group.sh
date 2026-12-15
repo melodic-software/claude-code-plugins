@@ -54,7 +54,7 @@ human_gated=$(label_holds label "$module")
 rc=$?
 set -e
 if [[ "$rc" -ne 0 || -z "$human_gated" ]]; then
-  echo "::error::cannot read the human-gated role label from docs/conventions/work-items.yaml at $BASE_SHA with its merge-holds.mjs"
+  echo "::error::cannot read the human-gated role label from docs/conventions/work-items.yaml at $BASE_SHA with its merge-holds.mjs; the error above names the setting or the module fault."
   exit 1
 fi
 # shellcheck disable=SC2016 # GraphQL variables, not shell

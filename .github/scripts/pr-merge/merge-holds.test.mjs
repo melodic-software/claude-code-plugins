@@ -1871,7 +1871,7 @@ test("queueHolds: a human-gated setting that is no label holds every pull reques
     ...[[], "x"].map((value) => [{ config: value }, "tracker.config is not a mapping"]),
     ...[[], "x"].map((value) => [value, "tracker is not a mapping"]),
   ]) {
-    const held = `#7 is held: docs/conventions/work-items.yaml: ${why}. Correct it on the base branch, then re-queue to merge.`;
+    const held = `#7 is held: docs/conventions/work-items.yaml: ${why}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
     assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [] }), tracker }), [held], JSON.stringify(tracker));
     const both = holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "do-not-merge" }] }), tracker });
     assert.deepEqual([both.length, both[0]], [2, held], JSON.stringify(tracker));

@@ -1436,7 +1436,7 @@ export function labelHolds(labels, tracker, number) {
   try {
     gated = humanGatedLabel(tracker);
   } catch (error) {
-    unread = `#${number} is held: ${error.message}. Correct it on the base branch, then re-queue to merge.`;
+    unread = `#${number} is held: ${error.message}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
   }
   const listed = mergeHoldLabels(tracker);
   const held = new Set(heldLabels(labels, [...listed, gated].filter(Boolean)));

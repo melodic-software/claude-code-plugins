@@ -38,7 +38,7 @@ def _shared(
     """`repo`'s binding value in `section`: what `usable` makes of the entry
     another gate process of the run saved, unless that is None, else what
     `read(owner, name)` returns, saved. Each answer notes when it was read
-    (`run_cache.note`)."""
+    (`run_cache.note`): when its oldest shared input was, if it used one."""
     cache = _bm().run_cache
     dated = cache.get_dated(section, repo, cache.MAX_AGE)
     value = None if dated is None else usable(dated[0])
@@ -47,7 +47,9 @@ def _shared(
         return value
     at = cache.now()
     owner, name = repo.split("/", 1)
-    value = read(owner, name)
+    with cache.track() as taken:
+        value = read(owner, name)
+    at = min(at, *taken) if taken else at
     cache.put(section, repo, value, at)
     cache.note(at)
     return value

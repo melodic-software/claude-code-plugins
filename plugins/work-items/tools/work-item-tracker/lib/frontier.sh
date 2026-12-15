@@ -32,6 +32,7 @@ wit_filter_frontier() {
     items: [
       .items[]
       | (.labels // []) as $labels
+      | (if ($labels | type) == "array" then . else error("\(.id): labels is not a list") end)
       | [$labels[] | select(type == "string") | ascii_downcase] as $folded
       | ((.status | type) == "string") as $field
       | select(

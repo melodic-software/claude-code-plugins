@@ -333,6 +333,20 @@ class HoldRoleLabels(unittest.TestCase):
             hold_role_labels("owner/repo")
         self.assertIsNone(run_cache.get(HOLD_ROLES_SECTION, "owner/repo", None))
 
+    def test_the_names_are_as_old_as_the_shared_label_they_use(self) -> None:
+        at = run_cache.now() - timedelta(seconds=90)
+        run_cache.put(HUMAN_GATED_SECTION, "owner/repo", "held", at)
+        with (
+            mock.patch.object(postmerge, "_hold_roles", return_value=("held", "wait")),
+            run_cache.track() as taken,
+        ):
+            hold_role_labels("owner/repo")
+            hold_role_labels("owner/repo")
+        self.assertEqual(set(taken), {at})
+        dated = run_cache.get_dated(HOLD_ROLES_SECTION, "owner/repo", None)
+        assert dated is not None
+        self.assertEqual(dated[1], at)
+
 
 class SharedHoldStates(unittest.TestCase):
     """`hold_states`: the binding's `config.hold_states`, read once per run
