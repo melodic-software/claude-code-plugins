@@ -169,16 +169,23 @@ else
   skip_case "duckdb not found — skipping the OTEL refusals-by-category query"
 fi
 
+# Sanitized transcript line; stop_reason and stop_details follow this until a real refusal replaces it:
+# https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#refusal-response
+REFUSAL_CAPTURE="$SCRIPT_DIR/fixtures/transcript-refusal.capture.jsonl"
 assistant() {
-  local details=null
-  [[ "$4" == - ]] || details="{\"type\":\"refusal\",\"category\":$4,\"explanation\":null}"
-  printf '{"type":"assistant","timestamp":"%s","message":{"id":"%s","role":"assistant","stop_reason":"%s","stop_details":%s}}\n' \
-    "$1" "$2" "$3" "$details"
+  local line sd='"stop_details":{"type":"refusal","category":"cyber","explanation":"EXPLANATION"}'
+  line="$(sed -e "s/2026-06-01T00:00:01.000Z/$1/" -e "s/msg_fixture/$2/" "$REFUSAL_CAPTURE")"
+  if [[ "$3" == refusal ]]; then
+    line="${line/'"category":"cyber"'/"\"category\":$4"}"
+  else
+    line="${line/'"stop_reason":"refusal"'/"\"stop_reason\":\"$3\""}"
+    line="${line/"$sd"/'"stop_details":null'}"
+  fi
+  printf '%s\n' "$line"
 }
 
 if [[ "$HAS_DUCKDB" == true ]]; then
   {
-    printf '{"type":"user","timestamp":"2026-06-01T00:00:00.000Z","message":{"role":"user","content":"hi"}}\n'
     assistant 2026-06-01T00:00:01.000Z msg_1 refusal '"cyber"'
     assistant 2026-06-01T00:00:02.000Z msg_1 refusal '"cyber"'
     assistant 2026-06-01T00:00:03.000Z msg_2 refusal '"cryptanalysis"'

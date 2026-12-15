@@ -181,30 +181,31 @@ GROUP BY c.category, c.ord
 ORDER BY c.ord;
 ```
 
-**OTEL coverage.** Event `event_name='api_refusal'` in `cc_logs` / `cc_logs_cold()` promotes
-`server_fallback_hop`, `has_category`, `has_explanation`, `category`, `model`, `effort`,
-`query_source` and `request_id`. Claude Code sets `has_category` true only for `cyber`, `bio`,
-`frontier_llm` and `reasoning_extraction`; for any other value it sets `has_category` false and
-never sends the text. In OTEL data, `cryptanalysis`, `general_harms` and a category the API adds
-later all count under `null`, so the OTEL `uncategorized` row stays 0 unless Claude Code starts
-forwarding a value outside the union. `category` is sent only with `OTEL_LOG_TOOL_DETAILS=1`:
-`withheld` counts a categorized refusal whose category was not sent. Keep the `event_name`
-filter: `safety_event` rows also fill `category`, though Claude Code sends that event only on
-v2.1.307 through v2.1.311. Use OTEL for server-side fallback hops (refusals the API already
-retried on another model, which the user never saw) and when no transcripts are at hand.
+**OTEL coverage.** Event `event_name='api_refusal'` in `cc_logs` / `cc_logs_cold()`, with its
+attributes promoted like every event's. Which categories Claude Code sends, when it sets
+`has_category`, what it does with a value outside its set, and which setting gates `category`
+are Claude Code's behavior: at report time, read them from
+[monitoring: API refusal event](https://code.claude.com/docs/en/monitoring-usage#api-refusal-event)
+and state the coverage that section gives. The `forwarded` column of `cc_refusal_categories()`
+is this repository's stored copy, used only for the query's note column; where the section
+disagrees, the section wins, so say so in the report and treat it as the recheck trigger.
+Bucketing is this repository's: a category in the union reads as itself, any other sent category
+reads `uncategorized`, `has_category` true with no `category` reads `withheld`, and the rest read
+`null`. Keep the `event_name` filter: other events also fill `category`
+([monitoring: events](https://code.claude.com/docs/en/monitoring-usage#events)). Use OTEL for
+server-side fallback hops (`server_fallback_hop`) and when no transcripts are at hand.
 
 - **Pointer**: when stating the refusal categories or what one means, fetch
   [refusals and fallback: what a refusal looks like](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#refusal-response),
   [Fable 5.2: safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#safeguard-refusals)
   and [Sonnet 5.5: safeguard refusals](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#safeguard-refusals)
-  live; for which values Claude Code sends, fetch
+  live; for what Claude Code sends, fetch
   [monitoring: API refusal event](https://code.claude.com/docs/en/monitoring-usage#api-refusal-event).
-- **As of**: 2026-12-15 (six named categories plus `null`; Claude Code sends four)
-- **Recheck trigger**: any of those pages adds, renames or drops a category (the
+- **As of**: 2026-12-15
+- **Recheck trigger**: any of those pages adds, renames or drops a category, or the
   [Messages API](https://platform.claude.com/docs/en/api/messages/create) `stop_details.category`
-  enum held 6 named values plus `null`); the API refusal event's `category` list changes from
-  its four values; a transcript report shows `uncategorized` above 0 (the API sent a new
-  category); or an OTEL report shows `uncategorized` above 0 (Claude Code widened what it sends).
+  enum changes; the API refusal event section disagrees with the `forwarded` column of
+  `cc_refusal_categories()`; or a report shows `uncategorized` above 0.
 
 ```sql
 -- refusals by category from OTEL, plus withheld (categorized, OTEL_LOG_TOOL_DETAILS off).

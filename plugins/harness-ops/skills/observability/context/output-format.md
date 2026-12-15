@@ -79,8 +79,9 @@ Query: otel-queries.md § "Refusals by category".
 
 Render every row, zeros included, so the whole union stays visible; render `_no refusals_` only
 when every row and the hop count are 0. From transcripts, omit `withheld`. From OTEL, carry the
-query's note column and add: "OTEL counts `cryptanalysis`, `general_harms` and any newer category
-under `null`." Severity INFO; `uncategorized` above 0 is a MEDIUM drift candidate (the recheck
+query's note column and add one line stating which categories Claude Code sends, read at report
+time from [monitoring: API refusal event](https://code.claude.com/docs/en/monitoring-usage#api-refusal-event)
+(otel-queries.md § "Refusals by category"). Severity INFO; `uncategorized` above 0 is a MEDIUM drift candidate (the recheck
 trigger in otel-queries.md).
 
 ## Hallucination-guard catches
