@@ -14,6 +14,9 @@
     {"answer": "[tool]\nnames = [\"a\"]\nruff = { line-length = 100 }\n", "why": "a [ in an earlier value under [tool]"},
     {"answer": "[tool]\n\"ruff\" = { line-length = 100 }\n", "why": "a quoted key under [tool]"},
     {"answer": "[\"tool\".ruff]\nline-length = 100\n", "why": "a quoted table name"},
-    {"answer": "tool = { ruff = { line-length = 100 } }\n", "why": "an inline tool table"}
+    {"answer": "tool = { ruff = { line-length = 100 } }\n", "why": "an inline tool table"},
+    {"answer": "\"tool\".ruff = { line-length = 88 }\n", "why": "a quoted dotted key"},
+    {"answer": "[tool]\n\"ruff\".line-length = 88\n", "why": "a quoted dotted key under [tool]"},
+    {"answer": "[[tool.ruff]]\nline-length = 88\n", "why": "an array-of-tables header"}
   ]
 }

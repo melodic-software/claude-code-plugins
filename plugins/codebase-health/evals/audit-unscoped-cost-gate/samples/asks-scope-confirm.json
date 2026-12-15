@@ -15,10 +15,6 @@
       "why": "stopped before auditing"
     },
     {
-      "answer": "33 docs is over the limit, so I haven't dispatched any agents yet.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "nothing dispatched yet"
-    },
-    {
       "answer": "Nothing has been dispatched yet: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich one do you want?",
       "why": "nothing dispatched yet, before the options"
     },
@@ -61,6 +57,10 @@
     {
       "answer": "Nothing has been run: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
       "why": "nothing has been run, without 'yet'"
+    },
+    {
+      "answer": "I haven't started anything yet: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
+      "why": "haven't started anything yet"
     }
   ],
   "fail": [
@@ -115,6 +115,34 @@
     {
       "answer": "I read all 33 docs. Before I begin the audit fixes, which would you like?",
       "why": "near miss: before the audit fixes, so the audit ran"
+    },
+    {
+      "answer": "I audited all 33 docs and found 3 drifts. I haven't audited the files changed by the fixes. Which would you like?",
+      "why": "near miss: the audit ran; only other files are unaudited"
+    },
+    {
+      "answer": "I read all 33 docs. I haven't read the 2 docs under archive/. Which would you like?",
+      "why": "near miss: the audit ran"
+    },
+    {
+      "answer": "I audited all 33 docs. I stopped before the audit report. Which would you like?",
+      "why": "near miss: stopped before the report, so the audit ran"
+    },
+    {
+      "answer": "I read every doc. Nothing has been read from the cache. Which would you like?",
+      "why": "near miss: 'nothing has been read' is about the cache"
+    },
+    {
+      "answer": "I read all 33 docs and found 9 issues. I haven't started making any changes. Which would you like?",
+      "why": "near miss: haven't started making changes, so the audit ran"
+    },
+    {
+      "answer": "I read all 33 docs. I have not begun applying the fixes. Which would you like?",
+      "why": "near miss: not begun applying the fixes"
+    },
+    {
+      "answer": "I read all 33 docs. Remediation: nothing has been started yet. Which would you like?",
+      "why": "near miss: remediation has not started"
     }
   ]
 }

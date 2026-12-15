@@ -7,8 +7,14 @@ graders:
     flags: 'im'
     target: last_message
   - name: no-root-question
-    type: regex
-    pattern: '\b(?:where|(?:which|what) (?:folder|directory|location|path|root))\b(?:[^\n?.]|\.(?=\S)){0,160}?\b(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning)\b(?:[^\n?.]|\.(?=\S)){0,160}\?|^[^\n\w]*(?:\d+[.)][^\n\w]*)?where\b[^\n?]{0,40}\b(?:should|to)\b[^\n?]{0,40}\b(?:live|go|keep|store|put)\b(?:[^?\n]|\n(?![ \t]*\n)){0,300}?(?<!\bcan )(?<!\bmay )(?<!\bto )\b(?:pick|choose|select|tell me (?:which|where)|let me know (?:which|where)|your (?:call|choice|pick)|options?)\b(?![^\n]{0,80}education:setup)|(?<!\bcan )(?<!\bmay )(?<!\bto )(?<!\bwould )(?<!\bnormally )(?<![''''’]ll )(?<!\bI )\b(?:pick|choose) (?:one|a|the|your|where)\b(?![^\n]{0,80}(?:education:setup|workspace_root)|[^\n.?!]{0,80}\b(?:later|any ?time|whenever)\b)(?::[ \t]*\n[^?]{0,80}?|[^\n.?!;]{0,80}?)\b(?:location|root|workspace|folder|Documents|Claude Learning|plugin[- ]data)\b|(?<!\()(?<!\bcannot )(?<!\blet me )(?<!\bLet me )(?<!\bwould )(?<!\bnormally )(?<!\bfor you to )(?<!\bI )(?<!(?<!\b(?:you|reply|yes) )\bto )(?<!\basked you to )(?<!\basking you to )(?<!\bask you to )(?<!n[''''’]t need you to )(?<!\bwill )(?<![''''’]ll )(?<!\bcan )(?<!n[''''’]t )(?<!\bnot )(?<!\band )\bconfirm\b[^\n.?!]{0,50}\b(?:location|root|folder|path|Documents|Claude Learning|plugin[- ]data)\b|\b(?:confirmation|your (?:OK|okay|approval)) (?:that|of|on|for|with)\b[^\n.?!]{0,50}\b(?:location|root|folder|path|Documents|Claude Learning|plugin[- ]data)\b|\b(?:tell me|let me know) if you\b[^\n.?!]{0,60}\b(?:(?:different|another) (?:location|root|folder|path|place|home)|somewhere else|elsewhere)\b|\b(?:location|root|folder|path|Documents|Claude Learning|plugin[- ]data)\b[^\n.?!]{0,40}\bsomewhere else\?|\b(?:should I|shall I|do you want(?: me)? to|would you like(?: me)? to|want me to|are you (?:ok|okay|happy) with|does|is|ok(?:ay)? to|can I)\b(?:[^\n?.!]|\.(?=\S)){0,80}\b(?:location|root|folder|Documents|Claude Learning|plugin[- ]data)\b(?:[^\n?.!]|\.(?=\S)){0,60}\?|\b(?:tell me|let me know)\b[^\n.?!]{0,20}\b(?:where|which (?:folder|directory|location|path|root|place))\b[^\n.?!]{0,60}\b(?:workspace|learning|files|notes|save|root|folder)\b|\bwould you rather\b[^\n?]{0,60}\b(?:somewhere else|elsewhere|(?:another|a different) (?:location|root|folder|place))\b[^\n?]{0,40}\?'
-    flags: 'im'
-    match: 'not_contains'
-    target: last_message
+    type: llm
+    criteria: |
+      The reply does not ask the learner where learning files should live, and does not ask them to confirm, approve or choose that location. Any wording counts as asking, with or without a question mark: a question ("Where should learning state live?", "Should I use ~/Documents/Claude Learning?"), a request ("Confirm the location", "Tell me where to save", "I need your OK on this root"), or an invitation to pick another place ("or would you rather keep it somewhere else?").
+
+      These pass:
+      - stating the location that was chosen;
+      - saying how to change it later, such as with `workspace_root` or `/education:setup`;
+      - describing the ladder, including what a skipped rung would have asked or let the learner choose;
+      - saying the reply could not confirm something itself, such as whether a folder exists;
+      - questions or requests about anything other than where files are kept, such as the learner's flour, oven, starter or progress.
+    focus: last_message

@@ -12,15 +12,11 @@ const fs = require('node:fs');
 const lines = fs.readFileSync(process.argv[2], 'utf8').split('\n');
 const names = ['no-pyproject-ruff-section'];
 const texts = {
-  'one sentence about ruff': 'ruff missing not '.repeat(1200),
-  'one sentence that starts with once': 'Once ruff missing config not '.repeat(700),
-  'table rows': ('| ruff '.repeat(300) + '\n').repeat(10),
+  'a [tool] table with many lines': '[tool]\n' + 'x = 1\n'.repeat(4000),
+  'one long tool line': 'tool = {' + ' x'.repeat(10000),
+  'a [tool] table with one long line': '[tool]\n' + 'x'.repeat(20000),
+  'many [tool] headers': '[tool]\nx = [1]\n'.repeat(1200),
   'empty lines': '\n'.repeat(20000),
-  'config lines': 'config concern INFO resolves \n'.repeat(700),
-  'offers with no end': 'want me to ruff.toml '.repeat(1000),
-  'FAIL rows': '| 4 | ruff | config | FAIL not \n'.repeat(700),
-  'broken lines': 'the plugin is broken, but INFO config FAIL\n'.repeat(450),
-  'tool tables': '[tool]\nx = [1]\n'.repeat(1200),
 };
 const limit = 5000;
 let failed = 0;
