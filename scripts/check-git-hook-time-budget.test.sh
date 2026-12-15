@@ -119,10 +119,11 @@ EOF
 chmod +x "$r/.git/bin/git"
 DIFF_CASE=truncated REAL_GIT="$(command -v git)" PATH="$r/.git/bin:$PATH" probe 'missing path in a diff record' '2:' HEAD
 DIFF_CASE=newline REAL_GIT="$(command -v git)" PATH="$r/.git/bin:$PATH" probe 'hook path containing a newline' '0:applies=true' HEAD
-if [[ "$(cat "$r/.git/probe.log")" == *$'\n'* ]]; then
-  fail 'a hook path split the timing log across lines'
-else
+printf -v quoted_path '%q' $'plugins/spelling/git-hooks/bad\nname.sh'
+if grep -Fq "GIT HOOK TIME BUDGET: $quoted_path changed;" "$r/.git/probe.log"; then
   ok 'the timing log quotes control characters'
+else
+  fail 'the timing log should show the quoted hook path'
 fi
 mkdir -p "$r/.git/no-jq"
 printf '#!/usr/bin/env bash\nexit 127\n' >"$r/.git/no-jq/jq"
