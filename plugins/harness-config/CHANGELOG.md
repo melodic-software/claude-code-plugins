@@ -5,6 +5,18 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.5.8] - 2026-12-14
+
+### Removed
+
+- **`audit` and `audit-automation-gaps`:** the "Track progress" sections and their checklist templates, which restated the phases the skill already describes. The offline rule for the Phase 3 fetch moved from the `audit` checklist into that phase.
+
+## [7.5.7] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
 ## [7.5.6] - 2026-12-14
 
 ### Changed

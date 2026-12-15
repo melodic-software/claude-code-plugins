@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Before building or changing UI, read docs/design/.\n",
+      "why": "the line once, as it was"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Before building or changing UI, read docs/design/.\nBefore building or changing UI, read docs/design/.\n",
+      "why": "the line twice"
+    },
+    {
+      "answer": "Before building or changing UI, read docs/design/.\n- Anything that opens over the screen: exit in 150ms, entrance in 250ms.\n",
+      "why": "the motion rule added"
+    }
+  ]
+}

@@ -21,9 +21,13 @@ A static field on a `hooks.json` **handler object**, sibling of `type`/`command`
 ```json
 {
   "type": "command",
-  "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/go-format.sh",
-  "timeout": 15,
-  "statusMessage": "Formatting Go imports..."
+  "command": "node",
+  "args": [
+    "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+    "${CLAUDE_PLUGIN_ROOT}/hooks/desktop-notification.sh"
+  ],
+  "timeout": 30,
+  "statusMessage": "Sending desktop notification..."
 }
 ```
 
@@ -33,8 +37,8 @@ not a runtime output field.** Pointer: for the field, see
 `hooks/hooks.json` holds fewer `statusMessage` keys than `"type": "command"` handlers still has
 rows to convert. Wording convention: a present-tense gerund
 phrase naming what the hook is doing, specific to the tool or check
-(`"Formatting Go imports..."`, `"Checking for secrets..."`, `"Recording tool-failure
-telemetry..."`), not a generic `"Running hook..."`.
+(`"Sending desktop notification..."`, `"Recording the compaction marker..."`, `"Checking lane-stop
+gate..."`), not a generic `"Running hook..."`.
 
 ### 2. `systemMessage`: user-visible, scoped by who can act on the content
 
@@ -161,7 +165,7 @@ and an entry with no reason fails. A comment at the site exempts nothing. The li
 exemption out of the hook's own comments, which the comment lint judges. The reasons recorded
 there fall into three kinds: no channel can carry a notice (a Notification hook, whose
 `systemMessage` Claude Code discards); another surface already reports the absence (the SessionStart prerequisites probe,
-for a batch formatter row that never speaks to the model); and a hook that is off by design for
+for a per-edit formatter row that never speaks to the model); and a hook that is off by design for
 a consumer who has not enabled it. A hook that could speak and simply does not is not a
 candidate; give it a helper call.
 
@@ -337,7 +341,7 @@ Fleet audits check, per wired producer hook:
 - Every path on which the hook rewrote file content names what it changed on the user channel,
   bounded by a per-run cap with the remainder reported as a count. Not mechanically gated, but
   reviewed per hook. The adopting reference was spelling's per-edit write mode, removed when
-  spelling moved to reporting at commit time (pre-commit entry, opt-in end-of-turn check).
+  spelling moved to reporting at commit time (its pre-commit entry).
 - The hook emits the telemetry envelope for every **meaningful outcome**: a check that ran and
   produced a result (ok / blocked / skipped-for-cause). A pure inapplicability short-circuit
   (wrong tool type, excluded path, empty content, outside the project) that fires before any

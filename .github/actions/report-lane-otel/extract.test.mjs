@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/post-merge-test-mutation-leg.yml .github/workflows/maintenance-tidy-code-upkeep.yml .github/workflows/maintenance-scan-architecture-find-leg.yml .github/workflows/maintenance-measure-skill-edit.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/maintenance-measure-skill-edit.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -126,12 +126,9 @@ test("composite action runs publish-stage-telemetry under always() && !cancelled
   assert.match(ACTION, /fallback-reason: "\$\{\{ steps\.meta\.outputs\.fallback-reason \}\}"/);
 });
 
-test("all five Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
+test("both surviving Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
   const expected = [
     ["upstream-apply-changelog.yml", 6],
-    ["post-merge-test-mutation-leg.yml", 1],
-    ["maintenance-tidy-code-upkeep.yml", 3],
-    ["maintenance-scan-architecture-find-leg.yml", 1],
     ["maintenance-measure-skill-edit.yml", 1],
   ];
   for (const [file, count] of expected) {

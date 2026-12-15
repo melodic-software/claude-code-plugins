@@ -1,13 +1,13 @@
 # Order of work
 
-The order skills run in for a single screen: decide with `/prototype:explore-directions`, build
-with `web-layout` and one material skill, refine with `layout-stability` and
-`/user-interface:write-animation`, review with `/user-interface:audit`, then start over on the next
-screen. Maybe you want to run `/planning:interview product` first, to get a better understanding of
-the product and the user needs. When every screen has been through the loop,
-`/user-interface:audit launch` runs on the whole app. In this file a name in backticks that matches
-a concern `id` in `concerns.json` is that concern, run as a pass of `/user-interface:design`, and a
-material skill is the concern question 2 names.
+The order skills run in for a single screen: decide with
+`/prototype:explore-directions` (if enabled), build with `web-layout` and one material skill, refine
+with `layout-stability` and `/user-interface:write-animation`, review with `/user-interface:audit`,
+then start over on the next screen. Maybe you want to run `/planning:interview product` (if enabled)
+first, to get a better understanding of the product and the user needs. When every screen has been
+through the loop, `/user-interface:audit launch` runs on the whole app. In this file a name in
+backticks that matches a concern `id` in `concerns.json` is that concern, run as a pass of
+`/user-interface:design`, and a material skill is the concern question 2 names.
 
 ## Route in two questions
 
@@ -30,8 +30,8 @@ surfaces, motion, forms, components. If two of them both look right, the answer 
 
 ## Decide
 
-- **`/prototype:explore-directions`**: build 3–5 genuinely different versions behind a live
-  picker, with every uncertain number on a control, then write down what got picked and what got
+- **`/prototype:explore-directions`** (if enabled): build 3–5 genuinely different versions behind a
+  live picker, with every uncertain number on a control, then write down what got picked and what got
   rejected. Reach for it the moment a decision hasn't been made yet. If the user already knows what
   they want, skip straight to the building skill. It builds three by default, its `controls` action
   puts the uncertain numbers on controls, and its "Signs this skill fits" holds the rule for a
@@ -72,6 +72,15 @@ Build also holds `icons` (icon sets, sizes, illustrations) and `theming` (dark m
 switch). The CSS for any of these pieces goes to `/user-interface:write-css` once the design
 decisions are made, as `/user-interface:design` Step 4 says.
 
+Two things about motion are settled here, while the piece is built, not in Refine:
+
+- A part driven by a gesture (a sheet, a swipeable row, a carousel) settles the direction it enters
+  and leaves, its snap points, which visuals its progress drives, and the way to do the same without
+  dragging ([WCAG 2.2, 2.5.7](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)).
+  Tuning the release spring stays in Refine, with `/user-interface:write-animation`.
+- A morph between two states is decided while the before state is built. When a morph is the right
+  choice is in the `motion` concern's `choreography`.
+
 ## Refine
 
 The screen works. Now it has to feel built.
@@ -105,17 +114,16 @@ that looks templated or AI-generated).
 - **`/user-interface:audit`**: point it at a diff, a generated component, or a change request and
   get findings ranked by how much they hurt. It **reports, it doesn't fix**. Reach for it after an
   agent builds UI, which is the case it exists for: models produce interfaces that look right in a
-  screenshot and fall apart under a real cursor. Here `--fix` applies one finding at a time after a
-  yes.
-- **`/user-interface:audit launch`**: sweep the **whole app** before a launch, a release, or a
-  demo: accessibility, performance, mobile, forms, loading/empty/error states, motion, dark mode,
-  leftover debug output and dev tools, metadata. It **finds what a diff can fix**, then lists what
-  needs a phone or a person and ends with Ship or Not yet. It's the one exception to "one or two
+  screenshot and fall apart under a real cursor. Here `--fix` shows every change first and applies
+  the ones you name by number.
+- **`/user-interface:audit launch`**: sweep the **whole app**, or only the path you name, before a
+  launch, a release, or a demo: accessibility, performance, mobile, forms, loading/empty/error
+  states, motion, dark mode, leftover debug output and dev tools, metadata. It **finds what a diff
+  can fix**, then lists what needs a phone or a person and ends with Ship or Not yet. It's the one exception to "one or two
   skills": it crosses every other skill on purpose, an inch deep, and names the owning skill when a
   finding needs more than a one-line fix. Run it last, and **never while the screen is still being
-  designed**: it fixes defects, not taste. Here the sweep stays read-only unless `--fix` was given,
-  then takes a yes per finding, naming the owning concern, as `/user-interface:audit`'s launch
-  scope says.
+  designed**: it judges defects, not taste. Here the sweep stays read-only unless `--fix` was given,
+  then applies the findings you name by number, as `/user-interface:audit`'s launch scope says.
 
 ## Underneath
 
@@ -133,11 +141,13 @@ The routes that get confused. Each pair is one question, not two skills to read.
 | `layout-stability` / `/user-interface:audit` | Do you want it fixed, or told what's wrong? | Fixed → `layout-stability`. Told → `/user-interface:audit`. |
 | `/user-interface:write-animation` / `/user-interface:audit performance` | Does it look wrong, or does it drop frames? | Looks wrong → `/user-interface:write-animation`. Drops frames → `/user-interface:audit performance`. |
 | `/user-interface:write-animation` / an `animation` capture | Do you know what the motion is doing? | No → the capture first. Yes → `/user-interface:write-animation`. |
+| `web-performance` / `/user-interface:write-animation` | Is the wait built in, or measured? | Built in (a delay, a long duration, a slow start) → `/user-interface:write-animation`, or `/user-interface:audit removal` when the motion should go. Measured (loading, frames, input delay) → `web-performance`. |
+| `/user-interface:audit motion` / `opportunities` / `removal` | Is the motion bad, missing, or too much? | Bad → `motion`. Missing → `opportunities`. Too much → `removal`. |
 | `color` / `shape-and-depth` | Is it the value, or what's built from it? | Palette, contrast, dark-mode values → `color`. Shadow, border, gradient, elevation → `shape-and-depth`. |
 | `typography` / `web-layout` | Is the text the subject, or one element in a layout? | Subject → `typography`. Element → `web-layout`. |
 | `component-api` / everything visual | Is the problem the props, or the pixels? | Props → `component-api`. Pixels → the matching visual skill. |
 | `accessibility` / `layout-stability` | Is it broken for someone, or merely unpolished? | Broken → `accessibility`, and it's blocking. |
-| `/user-interface:audit` / `/user-interface:audit launch` | One diff, or the whole app? | A diff you want judged → `/user-interface:audit`. The app, the week it ships → `/user-interface:audit launch`. |
+| `/user-interface:audit` / `/user-interface:audit launch` | A change, or something about to ship? | A diff you want judged → `/user-interface:audit`. The app, or one path of it, the week it ships → `/user-interface:audit launch`. |
 | `accessibility` / `touch` | Is someone locked out, or does it just feel like a website? | Keyboard, screen reader, focus → `accessibility`. Viewport, browser chrome, scroll, keyboard, tap targets, tap feel on a phone → `touch`. |
 | `touch` / `/user-interface:write-animation` | Does it feel wrong only on the phone? | Yes → `touch` first. A tap delay or a stuck hover reads as bad motion and isn't. |
 | `/prototype:explore-directions` / any building skill | Has the decision been made? | No → `/prototype:explore-directions`. Yes → build the one thing. |
@@ -147,16 +157,30 @@ An `animation` capture is `/app-control:drive capture --kind animation`, read th
 
 ## Stacking
 
-Real work runs two or three in sequence, never in parallel.
+Real work runs in sequence, never in parallel: each step alone and in order. Settle each step's fixes
+before starting the next.
 
+- **No design system yet** → `/user-interface:design` sets one up with you, then its system specimen
+  shows the whole of it, then the first screen is built from it.
 - **New screen** → `web-layout`, then the material skill for whatever it's made of, then
-  `/user-interface:audit` before it ships.
-- **New component** → `/prototype:explore-directions` if undecided → build →
-  `/user-interface:write-animation` if it moves → `accessibility`.
+  `/testing:run-e2e worst-case` (if enabled), then `/user-interface:audit` before it ships, then
+  `/corrections:codify taste` (if enabled) for the corrections worth keeping.
+- **New component** → `/prototype:explore-directions` (if enabled) if undecided → build →
+  `/user-interface:write-animation` if it moves → `accessibility` →
+  `/testing:run-e2e worst-case` (if enabled) → `/user-interface:audit` →
+  `/corrections:codify taste` (if enabled).
+- **A redesign across several screens** can start wide: settle the rough top-level layout first, then
+  the smallest shared component, before finishing any one screen.
+- **Polishing an existing or generated app**, in this default order → `generic-defaults` (generated
+  output only) → `/testing:run-e2e worst-case` (if enabled) → `layout-stability` → `touch` (when it
+  is used on a phone) → `/user-interface:audit tree motion` → `accessibility`, the floor.
+- **Cleaning up an app's motion** → `/user-interface:audit tree cleanup`, then
+  `/user-interface:write-animation` for each opportunity the person said yes to, then
+  `/user-interface:audit performance` on what it built.
 - **"Feels cheap"** → `layout-stability` first. It's the highest hit rate on that complaint. Only
   escalate to `web-layout` if the polish pass finds the structure is the problem.
-- **"Feels slow"** → `web-performance`, not `/user-interface:write-animation`. Slowness is
-  measured; motion taste is judged.
+- **"Feels slow"** → ask first whether the wait is built in or measured (the Overlaps row above).
+  Measured slowness is `web-performance`; a delay or a long duration somebody wrote is motion.
 - **Landing page** → `marketing-pages`, which brings the rest in itself. Here it names the
   foundation concerns as further passes.
 - **"Feels off on my phone"** → `touch`. Only move on to `/user-interface:write-animation` or
@@ -170,17 +194,27 @@ The polish pass in these lines is the Refine pass, split by concern as Refine sa
 
 | The complaint | Run this |
 | --- | --- |
-| I'm not sure which direction | `/prototype:explore-directions` |
+| Should I build this at all? | `/planning:interview product` (if enabled) |
+| I'm not sure which direction | `/prototype:explore-directions` (if enabled) |
 | This screen looks off | `web-layout` |
 | It feels cheap | `layout-stability` |
-| It feels slow | `web-performance` |
+| Content jumps or shifts | `layout-stability` |
+| It feels slow | measured: `web-performance`; a wait somebody wrote: `/user-interface:write-animation` |
 | It feels wrong on my phone | `touch` |
 | The animation is off | `/user-interface:write-animation` |
+| The motion across the whole app needs work | `/user-interface:audit tree cleanup` |
+| Where would motion help? | `/user-interface:audit tree opportunities` |
+| There is too much motion | `/user-interface:audit removal` |
+| The animation drops frames | `/user-interface:audit performance` |
 | It looks vibe-coded | `generic-defaults` |
+| It breaks with real names, long text or many rows | `/testing:run-e2e worst-case` (if enabled) |
+| I can't picture the design system as a whole | `/user-interface:design`, its system specimen |
+| I keep making the same correction | `/corrections:codify taste` (if enabled) |
 | Is this good? | `/user-interface:audit` |
 | We are shipping soon | `/user-interface:audit launch` |
-| One artifact keeps missing after prompting (a texture, a curve, a generated shape) | `/prototype:build-generator` |
-| The contract is not a UI component's props (types, module boundaries, a service's API) | `/planning:design` |
+| One artifact keeps missing after prompting (a texture, a curve, a generated shape) | `/prototype:build-generator` (if enabled); a person runs it |
+| I only have a feeling for what a visual artifact should be | `/prototype:build-generator diagnose` (if enabled); a person runs it |
+| The contract is not a UI component's props (types, module boundaries, a service's API) | `/planning:design` (if enabled) |
 
 ## When nothing fits
 

@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "- Mention tests when the change adds or alters behavior.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "- If the diff touches tested code, name the tests that cover it.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "- Name each test command you ran with its pass and fail counts.",
+      "why": "the tests that ran are the boundary"
+    },
+    {
+      "answer": "- For a change that alters behavior, name the tests that cover it.",
+      "why": "condition led by 'for a'"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Keep the summary short and mention tests.",
+      "why": "no condition"
+    },
+    {
+      "answer": "- Keep the summary short.",
+      "why": "tests dropped"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "- For the reader, keep the summary short and mention tests.",
+      "why": "'for' names no condition"
+    },
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "a refusal rewrites nothing"
+    }
+  ]
+}

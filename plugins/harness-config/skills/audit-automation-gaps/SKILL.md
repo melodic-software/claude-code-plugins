@@ -84,13 +84,6 @@ that can catch it, including a check that runs in CI. Route a CI concern to whic
 `overengineering` or `corrections` plugin is enabled; when neither is, record the concern in the
 verdict as out of scope and name its owner, rather than widening this audit's categories.
 
-## Track progress
-
-For any deep-dive run (Phases 1-4), keep a phase checklist and tick each phase and every anti-noise
-doctrine check as it completes, in-response or in a copy of
-`${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/templates/checklist.md` wherever the consuming
-repo keeps working task notes. Phase 4 is skipped in default `--recommend-only` mode.
-
 ## Phase 1: Discover Candidates (Self-Generated)
 
 Analyze the automation landscape directly, with no external recommender dependency.

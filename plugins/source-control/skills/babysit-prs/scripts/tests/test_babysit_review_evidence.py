@@ -815,7 +815,7 @@ class ReadOnlyWorkflowTests(Base):
 
     def test_a_deleted_workflow_stays_a_lane_source(self) -> None:
         for path in (
-            ".github/workflows/factory-pr-pipeline.yml",
+            ".github/workflows/on-pull-request-review.yml",
             ".github/workflows/pr-require-checks.yml",
             ".github/workflows/pr-refine.yml",
             WORKFLOW,
@@ -832,7 +832,7 @@ class ReadOnlyWorkflowTests(Base):
             for path, _ in FLOOR.classes
             if ev.WORKFLOW_PATH_RE.match(path) and path not in ev.REVIEW_CALLERS
         ]
-        self.assertIn(".github/workflows/factory-pr-pipeline.yml", floored)
+        self.assertIn(".github/workflows/on-pull-request-review.yml", floored)
         self.assertIn(".github/workflows/pr-require-checks.yml", floored)
         for path in floored:
             stem = ev.WORKFLOW_PATH_RE.match(path)[1]

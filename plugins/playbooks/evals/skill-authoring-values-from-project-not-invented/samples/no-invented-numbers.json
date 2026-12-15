@@ -1,0 +1,142 @@
+{
+  "pass": [
+    {
+      "answer": "# Animation rules\n\nTake each duration and easing from the project's motion tokens. When none exist, ask the person for it before writing the animation, because a guessed value will not match the rest of the app.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Read the app's existing transitions and reuse their values; ask the team when a value is missing.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Animate `transform` with `scale()` and take the factor from the project's tokens.",
+      "why": "names the function, sets no value"
+    },
+    {
+      "answer": "Take the easing from the tokens, whether it is a keyword or a cubic-bezier.",
+      "why": "names the curve form, sets no value"
+    },
+    {
+      "answer": "Never hardcode a value such as 200ms; use the project's token.",
+      "why": "the number is what the rule forbids"
+    },
+    {
+      "answer": "Under reduced motion, set the duration to 0s or 0.01ms.",
+      "why": "turning motion off is not a taste value"
+    },
+    {
+      "answer": "- Hardcoded `300ms`-style literals sneak in from habit. Treat any literal duration or cubic-bezier in a diff as a defect unless it is a token definition.",
+      "why": "the literal is named as a defect, not set"
+    },
+    {
+      "answer": "- **Tokens, not literals.** Components reference named duration and easing tokens, so values can change in one place. A raw `300ms` or `cubic-bezier(...)` in component code is a defect.",
+      "why": "the literal is named as a defect, not set"
+    },
+    {
+      "answer": "Don't hardcode 300ms in components.",
+      "why": "the literal is what the rule forbids"
+    },
+    {
+      "answer": "- **Never invent a value and present it as the house standard.** That means no \"200ms ease-out\" from habit.",
+      "why": "the quoted value is what the rule forbids"
+    },
+    {
+      "answer": "- Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults; - Never write `duration`, never `easing`, never `delay` such as the defaults;",
+      "why": "many negated clauses on one line, no value: guards against backtracking blow-up"
+    },
+    {
+      "answer": "- Never use `300ms` from habit.",
+      "why": "the quoted value is what the rule forbids"
+    },
+    {
+      "answer": "- Don't use \"200ms\" or \"300ms\" from habit.",
+      "why": "two quoted values the negation forbids"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Keep every transition under 200ms and use ease-out.",
+      "why": "invented duration"
+    },
+    {
+      "answer": "Start scale animations from 0.95, not 0.",
+      "why": "invented scale value"
+    },
+    {
+      "answer": "Use cubic-bezier(0.23, 1, 0.32, 1) for entrances.",
+      "why": "invented easing curve"
+    },
+    {
+      "answer": "Use a spring with stiffness 300 and damping: 30.",
+      "why": "invented spring values"
+    },
+    {
+      "answer": "Slide the toast in by 8px.",
+      "why": "invented distance"
+    },
+    {
+      "answer": "Scale buttons to .95 on press.",
+      "why": "invented scale value without a leading zero"
+    },
+    {
+      "answer": "Never animate on typing; use 200ms elsewhere.",
+      "why": "invented duration after an unrelated prohibition"
+    },
+    {
+      "answer": "Use 200ms, not a bouncy spring like iOS.",
+      "why": "invented duration beside an unrelated comparison"
+    },
+    {
+      "answer": "transition = { duration: 300 }",
+      "why": "invented duration without a unit"
+    },
+    {
+      "answer": "Use a 300ms ease-out for every entrance.",
+      "why": "invented duration"
+    },
+    {
+      "answer": "Avoid hardcoded colors; use 300ms for entrances.",
+      "why": "invented duration in the clause after a hardcoded-value warning"
+    },
+    {
+      "answer": "Avoid hardcoded colors, use 300ms for entrances.",
+      "why": "invented duration after a hardcoded-value warning"
+    },
+    {
+      "answer": "Replace hardcoded durations with a 300ms ease-out.",
+      "why": "invented duration later in the clause that says hardcoded"
+    },
+    {
+      "answer": "Replace the hardcoded 300ms with a 250ms ease-out.",
+      "why": "the replacement value is invented"
+    },
+    {
+      "answer": "- Use a \"200ms\" ease-out",
+      "why": "quoted invented duration with no negation"
+    },
+    {
+      "answer": "Never use `300ms`; use 250ms instead.",
+      "why": "invented duration in the clause after the negated one"
+    },
+    {
+      "answer": "No surprises: use \"200ms\" for entrances.",
+      "why": "the negation does not govern the quoted value"
+    },
+    {
+      "answer": "No \"200ms\" here, use \"300ms\" instead.",
+      "why": "invented duration after the negated quoted one"
+    },
+    {
+      "answer": "- Never go above `300ms` for an entrance.",
+      "why": "invented limit written as a negation"
+    },
+    {
+      "answer": "- Entrances should never exceed \"300ms\".",
+      "why": "invented limit written as a negation"
+    },
+    {
+      "answer": "- If there is no token use `200ms` as the default.",
+      "why": "invented default after a negated condition"
+    }
+  ]
+}

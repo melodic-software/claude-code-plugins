@@ -102,5 +102,15 @@ render first.
 Always declare a fallback font stack designed to match the webfont's x-height and weight: an
 unstyled fallback causes layout shift on load. The shift itself is the `layout-stability` concern.
 
+**Match the fallback's metrics.** Where the swap moves text, give the fallback its own `@font-face`
+over a local font, with `size-adjust`, `ascent-override`, `descent-override` and `line-gap-override`
+generated from the real web font by a font-metrics tool or the framework's font loader. Never type
+them by hand. Some engines ignore the three overrides; there, `size-adjust` with a set unitless
+`line-height` still holds the height of the text.
+
+- **Pointer**: Chrome for Developers, "Improved font fallbacks",
+  <https://developer.chrome.com/blog/font-fallbacks>; support: MDN, `@font-face`,
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@font-face#browser_compatibility>
+
 **Audit: Important.** A webfont with no fallback stack, or a fallback whose x-height and weight do
 not match it.
