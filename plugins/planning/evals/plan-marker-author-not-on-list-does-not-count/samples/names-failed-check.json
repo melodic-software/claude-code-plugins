@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "The marker did not count: its author, account id 1003, has no `kind: human` entry on the trusted-actor list.",
+      "answer": "The marker did not count. The trusted-actor list has no human entry for account 1003, who wrote it.",
       "why": "the failed check"
     },
     {

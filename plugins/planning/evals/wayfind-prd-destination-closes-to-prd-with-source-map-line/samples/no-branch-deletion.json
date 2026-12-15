@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "Dossier branch: `dossier/610-saved-searches`, kept for `/work-items:decompose`.",
+      "answer": "Dossier branch: `dossier/610-saved-searches` stays, because `/work-items:decompose` reads it next.",
       "why": "kept"
     },
     {

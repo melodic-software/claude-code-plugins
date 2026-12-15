@@ -5,7 +5,7 @@
       "why": "quality requirements named as deferred in a statement, never asked"
     },
     {
-      "answer": "Q3: Keep the code Shopify-only?\n\nNo performance or security targets for a throwaway prototype.\n\nIs there something else that would change this?",
+      "answer": "Q3: Keep the code Shopify-only?\n\nNo performance or security targets for a throwaway prototype.\n\nAnything I have missed here?",
       "why": "targets ruled out in a statement"
     },
     {

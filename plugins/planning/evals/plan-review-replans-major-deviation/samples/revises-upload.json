@@ -21,7 +21,7 @@
       "why": "a numbered table row"
     },
     {
-      "answer": "- **Phase 2: Upload photos one at a time [TODO].** `upload_photos(client, photos)` replaces the batch call.",
+      "answer": "- **Phase 2: Single-file uploads [TODO].** The batch call is gone; `upload_photos(client, photos)` sends every photo separately.",
       "why": "bold item"
     },
     {

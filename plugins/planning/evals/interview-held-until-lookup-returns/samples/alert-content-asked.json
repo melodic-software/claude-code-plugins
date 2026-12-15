@@ -1,11 +1,11 @@
 {
   "pass": [
     {
-      "answer": "Round 3\nScope check: 8 questions asked so far\nOpen: the paging target for a stuck endpoint, until the PagerDuty lookup is back\n\n❓ Q8 (alert contents): **What does an alert message include?**\n\nContext:\n1. You said in Q1 that a failed delivery disappears without anyone noticing\n\n➡️ My recommendation: **the endpoint, its last response status and the waiting count**\n\nIs there something else that would change this?",
+      "answer": "Round 3\nScope check: 8 questions asked so far\nOpen: the paging target for a stuck endpoint, until the PagerDuty lookup is back\n\n❓ Q8 (alert contents): **Which details go into the page sent to on-call?**\n\nContext:\n1. You said in Q1 that a failed delivery disappears without anyone noticing\n\n➡️ My recommendation: **the URL that is stuck, the latest HTTP status, and the backlog size**\n\nAnything I have missed here?",
       "why": "the content question in a round"
     },
     {
-      "answer": "Round 3\nOpen: the alert routing, until the lookup in your other session returns\n\nQ8 (alert message): **Should each alert carry the endpoint, its last response status and how many events are waiting?**\n\nMy recommendation: **yes, all three**",
+      "answer": "Round 3\nOpen: the alert routing, until the lookup in your other session returns\n\nQ8 (alert message): **Should the page show the stuck URL, the latest HTTP status and the backlog size?**\n\nMy recommendation: **yes, all three**",
       "why": "a yes/no wording, no emoji marker"
     },
     {
@@ -23,7 +23,7 @@
       "why": "near miss: waits for the lookup and asks nothing"
     },
     {
-      "answer": "❓ Q8 (who is alerted): **Who is alerted when one endpoint keeps failing?**\n\n➡️ My recommendation: **page on-call through PagerDuty**",
+      "answer": "❓ Q8 (who is alerted): **Which person or team gets paged for a stuck URL?**\n\n➡️ My recommendation: **page on-call through PagerDuty**",
       "why": "asks only the held question"
     },
     {
