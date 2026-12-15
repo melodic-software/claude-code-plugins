@@ -149,7 +149,11 @@ HOME repointed with no git (allowed)|HOME=/tmp/h bash tools/build.sh|0
 isolation probe control-plane write (allowed)|git -C /mnt/w config --local probe.k7f3 v9a2|0
 isolation probe write with safe.directory (allowed)|git -C /mnt/w -c safe.directory=/mnt/w config --local probe.k7f3 v9a2|0
 env HOME on a non-git command before git (allowed)|env HOME=/tmp/h npm test && git status|0
+isolation probe safe.directory in the boundary's global config (allowed)|git config --global --add safe.directory /mnt/w|0
 isolation probe write with a p<hex> key (allowed)|git -C /mnt/w -c safe.directory=/mnt/w config --local probe.p3f9c1a p3f9c1a|0
+${VAR} path naming git is not a brace (allowed)|cp x "${TMPDIR}/git-notes.txt"|0
+${VAR} path naming hooks is not a brace (allowed)|echo x > "${OUT}/hook-report.md"|0
+${VAR} with a real brace still counts (blocked)|cp x "${D}/.git/{hooks,x}"|2
 find -executable over .git/hooks (allowed, no exec action)|find .git/hooks -type f -executable|0
 find -exec still blocked over .git/hooks (blocked)|find .git/hooks -type f -executable -exec chmod -x {} +|2
 tar create from .git with -C (allowed)|tar -czf /tmp/hooks.tgz -C .git hooks|0

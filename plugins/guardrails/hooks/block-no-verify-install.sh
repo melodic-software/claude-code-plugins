@@ -363,7 +363,9 @@ path_kind_to() {
   _pk=""
   [[ -n "$p" ]] || return 0
   lc="${p,,}"
-  if [[ "$lc" == *[\*\?\[\{]* && "$lc" =~ (git|hook) ]]; then
+  local g="$lc"
+  while [[ "$g" =~ \$\{[^\}]*\} ]]; do g="${g/"${BASH_REMATCH[0]}"/}"; done
+  if [[ "$g" == *[\*\?\[\{]* && "$g" =~ (git|hook) ]]; then
     _pk=glob
     return 0
   fi

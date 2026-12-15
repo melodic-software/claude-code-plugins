@@ -492,6 +492,7 @@ jobs:
             .github/actions/run-claude-cli/otlp-receiver.cjs
             .github/actions/select-model-credential/select.cjs
             .github/scripts/resolve-npm-tool-version.cjs
+            .github/actions/run-claude-cli/runner-root.cjs
           sparse-checkout-cone-mode: false
       - name: Probe that the policy denies those reads
         id: probe
