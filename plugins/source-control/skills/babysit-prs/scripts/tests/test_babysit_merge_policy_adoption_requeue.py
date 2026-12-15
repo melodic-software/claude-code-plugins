@@ -708,7 +708,7 @@ class ForeignPaths(unittest.TestCase):
     def test_some_paths_are_never_the_authors_own(self) -> None:
         changed = frozenset(
             {
-                ".github/workflows/factory-pr-pipeline.yml",
+                ".github/workflows/on-pull-request-review.yml",
                 ".github/workflows/release-publish-plugins.yml",
                 ".github/actions/check-trusted-trigger/action.yml",
                 ".github/standards/trusted-actors/trusted-actors.json",
@@ -730,7 +730,7 @@ class ForeignPaths(unittest.TestCase):
             }
         )
         own = changed - {
-            ".github/workflows/factory-pr-pipeline.yml",
+            ".github/workflows/on-pull-request-review.yml",
             ".github/workflows/release-publish-plugins.yml",
             ".claude/settings.json",
             "AGENTS.md",

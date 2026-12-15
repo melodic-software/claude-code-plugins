@@ -43,9 +43,11 @@ test("only push-branch and publish hold id-token, each for its one lane token; e
       const creditGate = name === "check-key-credit";
       const reads = creditGate
         ? ["actions: read"]
-        : name === "check-inputs" || /^measure-(?:baseline|baseline-again|edit)$/.test(name)
-          ? ["contents: read", "actions: read"]
-          : ["contents: read"];
+        : name === "verify-trigger"
+          ? ["actions: read", "contents: read", "issues: read"]
+          : name === "check-inputs" || /^measure-(?:baseline|baseline-again|edit)$/.test(name)
+            ? ["contents: read", "actions: read"]
+            : ["contents: read"];
       assert.deepEqual(keys, writer ? ["contents: read", "id-token: write"] : reads, `${file} ${name}`);
       const mints = stepsOf(block).flatMap((s) => {
         const cleaned = code(s.text);
@@ -317,13 +319,13 @@ test("the verdict fails and names the gate when win-test.py cannot read a pass f
 });
 
 test("the gate admits only a listed human's first attempt on the default branch", () => {
+  const trigger = jobs(main)["verify-trigger"];
+  assert.match(trigger, /if: vars\.CLAUDE_EVALS_DISABLED == 'false' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\) && github\.run_attempt == '1'\n/);
+  assert.match(trigger, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main/);
+  assert.match(trigger, /runner: ubuntu-24\.04/);
+  assert.match(trigger, /switch-name: CLAUDE_EVALS_DISABLED/);
   const gate = jobs(main)["check-inputs"];
-  assert.match(gate, /if: vars\.CLAUDE_EVALS_DISABLED == 'false' && github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\) && github\.run_attempt == '1'\n/);
-  const who = step(gate, "Check who started the run");
-  assert.match(who, /check-trusted-trigger/);
-  assert.match(who, /require-kind: human/);
-  assert.match(who, /denied-actor-ids: \$\{\{ vars\.AUTOMATION_LANES_APP_SENDER_ID \}\}/);
-  assert.match(step(gate, "Check the run may spend"), /\[ "\$WHO" = true \] \|\| stop untrusted-dispatcher/);
+  assert.match(gate, /\n {4}needs: verify-trigger\n {4}if: needs\.verify-trigger\.outputs\.proceed == 'true'\n/);
   assert.match(main, /^on:\n {2}workflow_dispatch:\n/m);
   assert.match(pass, /^on:\n {2}workflow_call:\n/m);
 });
@@ -334,7 +336,7 @@ test("every eval entry job runs only while CLAUDE_EVALS_DISABLED is exactly fals
   const gated = [
     [evals, "check-key-credit"],
     [evals, "compare-prepare"],
-    [main, "check-inputs"],
+    [main, "verify-trigger"],
     [pass, "check-key-credit"],
   ];
   for (const [text, name] of gated) {
