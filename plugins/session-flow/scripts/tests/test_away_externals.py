@@ -168,6 +168,7 @@ def test_externals_say_they_come_from_known_patterns(ctx):
         ("# a note \\\nssh host reboot", True),
         ("# a note\\\nssh host reboot", True),
         ("# a note\\\ndocker buildx build \\\n  --push .", True),
+        ("ls # a note\\\ndocker buildx build \\\n  --push .", True),
         ("echo a\\\\\nssh host reboot", True),
         ("gh pr mer\\\nge 5", True),
         ("rsync -a dist/ host:/srv", True),
@@ -195,6 +196,7 @@ def test_is_external(command, external):
         "curl -s " * 400,
         "rsync " * 2600,
         "docker login " * 1200,
+        "x # " * 4000,
         "curl -u 'a" + " curl \\" * 400,
     ],
 )
@@ -237,6 +239,8 @@ def test_a_repetitive_command_is_classified_quickly(command):
         'echo "using curl" && sshpass -p {pw} ssh "host"',
         "curl -d $'it\\'s' -su admin:{pw} https://example.invalid",
         "# a note\\\nsshpass -p {pw} ssh host",
+        "ls # a note\\\nsshpass -p {pw} ssh host",
+        'echo "docker login" && docker login -u bob -p "{pw};x" reg',
     ],
 )
 def test_a_credential_passed_by_flag_stays_out_of_the_report(command):
@@ -253,6 +257,7 @@ def test_a_credential_passed_by_flag_stays_out_of_the_report(command):
         "curl -XPUT https://example.invalid",
         "docker run -p 8080:80 o/r:1",
         "docker login --password-stdin reg",
+        "git push -u origin topic && curl -s https://example.invalid",
     ],
 )
 def test_a_flag_that_carries_no_credential_stays_readable(command):
