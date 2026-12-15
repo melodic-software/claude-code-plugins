@@ -71,8 +71,10 @@ KEYS = ("name", "command", "field", "ceiling", "goal")
 PER_FILE_KEYS = ("name", "command", "field", "ceilings", "goal")
 TIMEOUT_SECONDS = 300
 STOP_GRACE_SECONDS = 5
-STOP_SIGNALS = [
-    getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)
+HELD_SIGNALS = [
+    getattr(signal, name)
+    for name in ("SIGINT", "SIGTERM", "SIGHUP")
+    if hasattr(signal, name)
 ]
 NUMBER = r"(\d+(?:\.\d+)?)"
 MARKER = re.compile(r"ratchet-break-glass\(([^)]*)\):(.*)")
@@ -179,9 +181,9 @@ def save(path: str, data: RatchetData) -> None:
 
 
 def exit_on_signal(signum: int, _frame: FrameType | None) -> NoReturn:
-    """Turn a stop signal into SystemExit, so run() stops the counter on the way out."""
-    for stop_signal in STOP_SIGNALS:
-        signal.signal(stop_signal, signal.SIG_IGN)
+    """Exit with 128 + signum, ignoring Ctrl-C and the stop signals from here on."""
+    for held in HELD_SIGNALS:
+        signal.signal(held, signal.SIG_IGN)
     raise SystemExit(128 + signum)
 
 
@@ -195,13 +197,14 @@ def run(name: str, command: str) -> str:
         start_new_session=os.name != "nt",
     ) as process:
         try:
-            stdout, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired:
+            try:
+                stdout, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                fail(f"counter {name!r}: the command ran past {TIMEOUT_SECONDS}s.")
+            finally:
+                stop(process)
+        finally:
             stop(process)
-            fail(f"counter {name!r}: the command ran past {TIMEOUT_SECONDS}s.")
-        except BaseException:
-            stop(process)
-            raise
     if process.returncode != 0:
         fail(
             f"counter {name!r}: the command exited {process.returncode}. "
@@ -212,10 +215,9 @@ def run(name: str, command: str) -> str:
 
 @contextlib.contextmanager
 def signals_held() -> Generator[None]:
-    """Ignore Ctrl-C and the stop signals, so a second one cannot cut a stop short."""
+    """Ignore Ctrl-C and the stop signals, so none can cut a stop short."""
     previous = {
-        signum: signal.signal(signum, signal.SIG_IGN)
-        for signum in (signal.SIGINT, *STOP_SIGNALS)
+        signum: signal.signal(signum, signal.SIG_IGN) for signum in HELD_SIGNALS
     }
     try:
         yield
@@ -231,8 +233,14 @@ def stop(process: subprocess.Popen[str]) -> None:
     On POSIX they share the process group of the session the shell leads: send
     the group SIGTERM, then SIGKILL whatever is left after STOP_GRACE_SECONDS.
     On Windows, taskkill /T ends the shell's process tree. Ctrl-C and the stop
-    signals are ignored until the shell is reaped.
+    signals are ignored until the shell is reaped. A reaped shell needs no stop.
+
+    run() calls it twice. A first signal can land before the first call starts,
+    and exit_on_signal then ignores every later one, so the second call runs to
+    the end.
     """
+    if process.returncode is not None:
+        return
     with signals_held():
         if os.name == "nt":
             with contextlib.suppress(OSError):
@@ -523,9 +531,9 @@ def cmd_add(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    for stop_signal in STOP_SIGNALS:
-        if signal.getsignal(stop_signal) is signal.SIG_DFL:
-            signal.signal(stop_signal, exit_on_signal)
+    for held in HELD_SIGNALS:
+        if signal.getsignal(held) in (signal.SIG_DFL, signal.default_int_handler):
+            signal.signal(held, exit_on_signal)
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     sub = parser.add_subparsers(dest="action", required=True)
     handlers: dict[str, Callable[[argparse.Namespace], int]] = {
