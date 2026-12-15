@@ -1397,6 +1397,27 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                     held or (*self.status.hold_states, "parked"),
                 )
 
+    def test_the_gate_reads_an_unset_work_status_with_the_binding_hold_labels(
+        self,
+    ) -> None:
+        made: list[tuple[Any, ...]] = []
+
+        def reader(*a: Any) -> Any:
+            made.append(a)
+            return issue_status_reader(*a)
+
+        with (
+            mock.patch.object(
+                unttd.merge.postmerge, "_hold_labels", return_value=("on hold",)
+            ),
+            mock.patch.object(policy, "issue_status_reader", side_effect=reader),
+        ):
+            self.run_main(
+                "--authority", "pr-merge", "--lane-kill-switch", "proceed",
+                "--lane-rung-cap", "",
+            )  # fmt: skip
+        self.assertIn("on hold", made[0][1].unset_holds)
+
     def test_the_gates_capped_close_takes_the_block(self) -> None:
         with (
             mock.patch.object(policy, "entry_hold", return_value=None),

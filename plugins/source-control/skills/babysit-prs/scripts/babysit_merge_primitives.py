@@ -69,17 +69,21 @@ def hold_states(repo: str) -> tuple[str, ...]:
     """The tracker binding's `config.hold_states` for `repo`, or () when it
     lists none (`postmerge._hold_states`). Shared across a run's gate
     processes like `human_gated_label`, an empty list too; a failed read
-    other than a 404 raises `PostMergeReadError` and is never shared."""
+    other than a 404 raises `PostMergeReadError` and is never shared. Each
+    answer notes when it was read (`run_cache.note`)."""
     bm = _bm()
-    cached = bm.run_cache.get(HOLD_STATES_SECTION, repo, bm.run_cache.MAX_AGE)
-    if isinstance(cached, list):
-        entries = cast(list[object], cached)
+    dated = bm.run_cache.get_dated(HOLD_STATES_SECTION, repo, bm.run_cache.MAX_AGE)
+    if dated is not None and isinstance(dated[0], list):
+        entries = cast(list[object], dated[0])
         states = tuple(x for x in entries if isinstance(x, str) and x)
         if len(states) == len(entries):
+            bm.run_cache.note(dated[1])
             return states
+    at = bm.run_cache.now()
     owner, name = repo.split("/", 1)
     states = bm.postmerge._hold_states(owner, name)
-    bm.run_cache.put(HOLD_STATES_SECTION, repo, list(states))
+    bm.run_cache.put(HOLD_STATES_SECTION, repo, list(states), at)
+    bm.run_cache.note(at)
     return states
 
 

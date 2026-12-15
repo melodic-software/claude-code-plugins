@@ -77,8 +77,8 @@ def hold_states(
     read: Callable[[str], str | None],
     records: Callable[[str], Mapping[str, str]],
 ) -> tuple[str, ...]:
-    """The binding's `config.hold_states`, in order, or () when no binding
-    file is present or it lists none: the Work status states the tracker
+    """The binding's `config.hold_states`, trimmed, in order, or () when no
+    binding file is present or it lists none: the Work status states the tracker
     seam holds on in place of its defaults. `read` and `records` and the
     errors are `role_label`'s; a list the seam rejects (a scalar or mapping,
     a quoted null, or an entry that is blank, a null, quoted or not, or has a
@@ -99,7 +99,7 @@ def _list(
         v.strip() in _NO_ENTRY or _CONTROL.search(v) for v in items
     ):
         raise BindingError(f"{YAML_PATH}: {key} is not a list of labels")
-    return items
+    return tuple(v.strip() for v in items)
 
 
 def _records(

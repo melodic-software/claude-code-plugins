@@ -207,6 +207,11 @@ assert_eq "an owner-decision remap reaches the hold label defaults" '["needs-own
 assert_eq "an owner-decision remap reaches the hold state defaults" '["needs-human","needs-owner-decision","needs-reporter-info","needs-spec","awaiting-owner"]' "$WIT_HOLD_STATES_JSON"
 assert_eq "session-owned label defaults when unset" "session-owned" "$WIT_SESSION_OWNED_LABEL"
 
+write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":[" on hold ","parked"],"hold_states":[" parked "]}}'
+wit_read_binding "$BINDING"
+assert_eq "padded hold labels are trimmed, as babysit's hold_labels trims them" '["on hold","parked"]' "$WIT_HOLD_LABELS_JSON"
+assert_eq "padded hold states are trimmed" '["parked"]' "$WIT_HOLD_STATES_JSON"
+
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["parked","needs spec"],"hold_states":["parked"]}}'
 wit_read_binding "$BINDING"
 assert_eq "hold labels without control characters are read as written" '["parked","needs spec"]' "$WIT_HOLD_LABELS_JSON"

@@ -49,6 +49,10 @@ class HoldStates(unittest.TestCase):
     def states(self, text: str | None) -> tuple[str, ...]:
         return binding.hold_states(lambda path: text, yaml_records)
 
+    def test_a_padded_entry_is_trimmed_as_the_seam_trims_it(self) -> None:
+        text = "tracker:\n  config:\n    hold_states: [' parked ', \"on hold \"]\n"
+        self.assertEqual(self.states(text), ("parked", "on hold"))
+
     def test_the_listed_hold_states_in_order(self) -> None:
         text = (
             "tracker:\n  provider: github\n  config:\n"

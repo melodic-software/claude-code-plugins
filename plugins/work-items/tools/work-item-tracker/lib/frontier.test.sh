@@ -176,6 +176,11 @@ CASED='{"schema_version":"1.0","items":[
   {"id":"github:o/r#5","state":"open","assignees":[],"labels":["Session-Owned"],"blocked_by_count":0}]}'
 IDS="$(frontier_ids true <<<"$CASED")"
 assert_eq "autonomous frontier drops hold labels in any letter case" "github:o/r#1" "$IDS"
+IDS="$(WIT_WAYFIND_PREFIX=Map: frontier_ids false <<<'{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["a"],"blocked_by_count":0},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["map: task"],"blocked_by_count":0},
+  {"id":"github:o/r#3","state":"open","assignees":[],"labels":["MAP: task"],"blocked_by_count":0}]}')"
+assert_eq "frontier drops the wayfind prefix in any letter case" "github:o/r#1" "$IDS"
 IDS="$(WIT_SESSION_OWNED_LABEL=agent-session frontier_ids true <<<'{"schema_version":"1.0","items":[
   {"id":"github:o/r#1","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0},
   {"id":"github:o/r#2","state":"open","assignees":[],"labels":["Agent-Session"],"blocked_by_count":0}]}')"

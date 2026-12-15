@@ -24,6 +24,7 @@ wit_filter_frontier() {
   | ($default_gated | ascii_downcase) as $default_gated
   | ($container | ascii_downcase) as $container
   | ($session_owned | ascii_downcase) as $session_owned
+  | ($wayfind | ascii_downcase) as $wayfind
   | ($floor | map(ascii_downcase)) as $floor
   | ($status_labels | map(ascii_downcase)) as $status_labels
   | {
@@ -38,7 +39,7 @@ wit_filter_frontier() {
           and .blocked_by_count == 0
           and ((.assignees // []) | length == 0)
           and (($folded | index($container)) | not)
-          and (any($labels[]?; type == "string" and startswith($wayfind)) | not)
+          and (any($folded[]; startswith($wayfind)) | not)
           and (if $auto == "true"
                then ($field or (($folded | any(. == $human_gated or . == $default_gated)) | not))
                     and (($folded | index($session_owned)) | not)

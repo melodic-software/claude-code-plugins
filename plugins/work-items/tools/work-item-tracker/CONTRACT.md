@@ -332,8 +332,9 @@ when the value it could not write is a hold state, printing the created item; wh
 that label write fails too, it prints the created item and exits `1`, never the retryable `8`, so a
 retry cannot file a duplicate. When a requested status is a hold state, it creates the item with
 a hold label as well, so the item is held from creation: the owner-decision role label when the hold
-state is the owner-decision state and that label is one of the hold labels (`config.hold_labels`,
-else their defaults), otherwise the human-gated role label. It removes that label once the Work
+state is the owner-decision state, that label is one of the hold labels (`config.hold_labels`,
+else their defaults) and `--repo` names no repository other than the checkout's, otherwise the
+human-gated role label. It removes that label once the Work
 status is written, unless the binding sets `config.github.status_trust`: there a Work status
 set by an untrusted actor holds nothing, so the label stays as the hold, and the person who resolves
 the hold removes it. A failed removal is a warning. A requested label that is no Work status option
@@ -502,7 +503,8 @@ and items carrying the **human-floor class**
 label `provenance: untrusted` (C5) or the
 `provenance: signal` label, which are human-gated regardless of any other signal, and items carrying a hold label
 (`config.hold_labels`, default `needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `owner-decision` role label),
-which wait on a person. When `status-storage` reports
+which wait on a person. Every label and the wayfind prefix match in any letter case; a Work status matches
+its hold state exactly. When `status-storage` reports
 `field` and the adapter declares `get-statuses`, core reads the `Work status` of each open,
 unblocked, unassigned item and puts it on the item as `status`. An unset value counts as no `status`.
 An item with a `status` is held by

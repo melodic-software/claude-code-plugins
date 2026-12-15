@@ -2779,6 +2779,11 @@ EOF
   assert_contains "decision label: a padded role label is trimmed" \
     "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
     "== Parked decisions (awaiting-owner) with RECOMMENDED lines =="
+  printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: null\n' >"$TMP/cfg-decision/work-items.yaml"
+  assert_contains "decision label: a null role label takes the default" \
+    "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
+    "== Parked decisions (needs-owner-decision) with RECOMMENDED lines =="
+  printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: awaiting-owner\n' >"$TMP/cfg-decision/work-items.yaml"
   assert_contains "decision label: the flag beats the binding" \
     "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" --decision-label decide 2>&1)" \
     "== Parked decisions (decide) with RECOMMENDED lines =="

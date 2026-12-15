@@ -246,7 +246,7 @@ wit_config_list() {
   jq -c -e --arg k "$2" --argjson default "$3" '.config[$k]
     | if . == null or . == [] then $default
       elif type == "array" and all(.[]; type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)
-          and (test("^[[:space:]]*(null|Null|NULL|~)[[:space:]]*$") | not)) then .
+          and (test("^[[:space:]]*(null|Null|NULL|~)[[:space:]]*$") | not)) then map(gsub("^[[:space:]]+|[[:space:]]+$"; ""))
       else false end' <<<"$1" 2>/dev/null
 }
 

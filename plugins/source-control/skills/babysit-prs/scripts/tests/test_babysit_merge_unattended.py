@@ -352,6 +352,17 @@ class SharedHoldStates(unittest.TestCase):
                 self.assertEqual(hold_states(repo), states)
                 self.assertEqual(read.call_count, 1)
 
+    def test_each_answer_notes_when_the_states_were_read(self) -> None:
+        with (
+            mock.patch.object(postmerge, "_hold_states", return_value=("parked",)),
+            run_cache.track() as taken,
+        ):
+            hold_states("owner/repo")
+            hold_states("owner/repo")
+        dated = run_cache.get_dated(HOLD_STATES_SECTION, "owner/repo", None)
+        assert dated is not None
+        self.assertEqual(taken, [dated[1], dated[1]])
+
     def test_a_failed_read_raises_and_shares_nothing(self) -> None:
         with (
             mock.patch.object(
@@ -1552,6 +1563,16 @@ class LaneMode(Unattended):
         self.assert_no_merge(code)
         self.assertTrue(
             any("closing-issue-holds-unresolved" in b for b in out["blockers"]),
+            out["blockers"],
+        )
+
+    def test_a_binding_hold_label_on_the_closing_issue_refuses(self) -> None:
+        self.closing_issue_now(["On Hold"])
+        with mock.patch.object(postmerge, "_hold_labels", return_value=("on hold",)):
+            code, out = self.lane()
+        self.assert_no_merge(code)
+        self.assertTrue(
+            any("closing-issue-held:on hold" in b.lower() for b in out["blockers"]),
             out["blockers"],
         )
 

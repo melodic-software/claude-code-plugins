@@ -131,9 +131,13 @@ if ((status_named)); then
       gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
       owner="${WIT_OWNER_DECISION_LABEL:-$WIT_DEFAULT_OWNER_DECISION_LABEL}"
       if grep -qixF -- "$held" <<<"$(printf '%s\n' "$owner" "$WIT_DEFAULT_OWNER_DECISION_LABEL")"; then
-        gated="$(jq -r --arg owner "$owner" --arg gated "$gated" \
-          'if any(.[]; ascii_downcase == ($owner | ascii_downcase)) then $owner else $gated end' \
-          <<<"${WIT_HOLD_LABELS_JSON:-$(wit_default_hold_labels_with "$owner")}")" || exit "$EX_INTERNAL"
+        bound="$target_repo"
+        [[ -z "$repo_override" ]] || bound="$(wit_resolve_repo "" 2>/dev/null)" || bound=""
+        if grep -qixF -- "$target_repo" <<<"$bound"; then
+          gated="$(jq -r --arg owner "$owner" --arg gated "$gated" \
+            'if any(.[]; ascii_downcase == ($owner | ascii_downcase)) then $owner else $gated end' \
+            <<<"${WIT_HOLD_LABELS_JSON:-$(wit_default_hold_labels_with "$owner")}")" || exit "$EX_INTERNAL"
+        fi
       fi
       if ! grep -qixF -- "$gated" <<<"${kept//,/$'\n'}"; then
         hold_label="$gated"

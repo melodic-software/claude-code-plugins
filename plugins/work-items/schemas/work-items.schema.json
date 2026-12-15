@@ -183,7 +183,7 @@
             "container_label": { "type": "string", "pattern": "^(?:|[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*)$", "description": "The label that marks a spec container. Absent or empty: spec-container. Whitespace-only or a control character is a configuration error." },
             "role_labels": {
               "type": "object",
-              "additionalProperties": { "type": ["string", "null"], "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f,\"]*[^\\s\\u0000-\\u001f\\u007f-\\u009f,\"][^\\u0000-\\u001f\\u007f-\\u009f,\"]*$", "not": { "enum": [".", ".."] } },
+              "additionalProperties": { "type": ["string", "null"], "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f,\"]*[^\\s\\u0000-\\u001f\\u007f-\\u009f,\"][^\\u0000-\\u001f\\u007f-\\u009f,\"]*$", "not": { "pattern": "^\\s*\\.{1,2}\\s*$" } },
               "description": "Canonical role to label remaps (human-gated, autonomous-eligible, recurring-maintenance, owner-decision, session-owned); an absent or null value keeps the default label, leading and trailing whitespace is removed, and an empty, whitespace-only, control-character, comma, double-quote, `.` or `..` one is a configuration error."
             },
             "hold_labels": {

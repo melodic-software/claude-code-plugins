@@ -345,7 +345,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
     resolve-issue's `labels-absent`, read through the merge config reader,
     the hold role names and the tracker seam's hold labels."""
 
-    def test_the_configured_list_is_the_hold_set(self) -> None:
+    def test_the_configured_list_joins_the_hold_set(self) -> None:
         text = (
             LANE_PIPELINE
             + "activities:\n  resolve-issue:\n    applies-when:\n"
@@ -451,6 +451,10 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
         self.assertEqual(refusal("needs-spec", 42), "closing-issue-held:needs-spec")
         self.assertEqual(refusal("blocked", 41), "closing-issue-held:blocked")
         self.assertEqual(refusal("Decide", 41), "closing-issue-held:decide")
+        self.assertEqual(
+            refusal("needs-owner-decision", 41),
+            "closing-issue-held:needs-owner-decision",
+        )
 
     def test_a_remapped_owner_decision_work_status_holds(self) -> None:
         config = IssueStatusConfig(

@@ -234,6 +234,12 @@ EOF
   OUT="$(WIT_HOLD_LABELS_JSON='["on hold"]' GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo o/r)"
   assert_contains "create-item holds an owner-decision item with the human-gated label when the owner-decision one is no hold label" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
+  OUT="$(GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo o/other)"
+  assert_contains "create-item holds an owner-decision item in another repository with the human-gated label" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/other/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
+  OUT="$(GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo O/R)"
+  assert_contains "create-item knows the checkout's repository in any letter case" "$(<"$STUB/calls.log")" \
+    "-f labels[]=a -f labels[]=needs-owner-decision --jq .number"
   OUT="$(WIT_HOLD_LABELS_JSON='["Needs-Owner-Decision"]' GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo o/r)"
   assert_contains "create-item matches the owner-decision hold label in any letter case" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-owner-decision --jq .number"
@@ -429,6 +435,10 @@ EOF
   assert_eq "create-item prints the item when the unread default hold label is the status label" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
   assert_contains "create-item applies the unread default hold label once" "$(<"$STUB/err")" "applying needs-human as labels"
   assert_eq "create-item sends one label request for the unread default hold label" "1" \
+    "$(grep -c 'POST repos/o/r/issues/42/labels' "$STUB/calls.log")"
+  OUT="$(GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-human GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABELS_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>/dev/null)"
+  assert_eq "create-item exits 1 when the lone status label, the unread hold label, cannot be applied" "1" "$?"
+  assert_eq "create-item sends no second identical request for a lone unread hold label" "1" \
     "$(grep -c 'POST repos/o/r/issues/42/labels' "$STUB/calls.log")"
   OUT="$(GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-human,needs-spec GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABEL_ERR_FOR=needs-spec run_create --title t --body b --labels needs-human,needs-spec --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 1 when the label request with the unread hold label fails" "1" "$?"
