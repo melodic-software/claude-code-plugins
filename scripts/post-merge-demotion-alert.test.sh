@@ -2437,6 +2437,16 @@ attempt_run() {
     jq "${1:-.}"
 }
 
+CAPTURED_RUN_FIXTURE="$ROOT/.github/scripts/factory-pr-pipeline/fixtures/workflow-run-47405314875.json"
+CAPTURED_COMPARE_FIXTURE="$ROOT/.github/scripts/pr-merge/fixtures/compare-sample.json"
+wr_own() {
+  jq --argjson id "${3:-9001}" --argjson attempt "${1:-1}" --argjson actor "${2:-100}" \
+    '.id = $id | .run_attempt = $attempt | .triggering_actor.id = $actor' "$CAPTURED_RUN_FIXTURE"
+}
+wr_compare() {
+  jq --arg status "${1:-identical}" '.status = $status' "$CAPTURED_COMPARE_FIXTURE"
+}
+
 run_read() {
   rm -rf "$TMP_ROOT/read"
   mkdir -p "$TMP_ROOT/read"
@@ -2449,8 +2459,7 @@ run_read() {
   if [[ -n "${WR_OWN:-}" ]]; then
     printf '%s\n' "$WR_OWN" >"$TMP_ROOT/read/own.json"
   elif [[ "$1" == workflow_dispatch && "$3" =~ ^[1-9][0-9]*$ ]]; then
-    jq -n --argjson id "$cur_id" --argjson attempt "$cur_attempt" --argjson actor "$3" \
-      '{id: $id, run_attempt: $attempt, triggering_actor: {id: $actor}}' >"$TMP_ROOT/read/own.json"
+    wr_own "$cur_attempt" "$3" "$cur_id" >"$TMP_ROOT/read/own.json"
   else
     printf '%s\n' "$empty_json" >"$TMP_ROOT/read/own.json"
   fi
@@ -2462,7 +2471,7 @@ run_read() {
   if [[ -n "${WR_COMPARE:-}" ]]; then
     printf '%s\n' "$WR_COMPARE" >"$TMP_ROOT/read/compare.json"
   elif [[ "$1" == workflow_dispatch ]]; then
-    printf '%s\n' '{"status": "identical"}' >"$TMP_ROOT/read/compare.json"
+    wr_compare identical >"$TMP_ROOT/read/compare.json"
   fi
   jq -n '{version: 1, actors: [{id: 100, login: "a-human", kind: "human"},
     {id: 337, login: "lanes[bot]", kind: "bot"}, {id: 200, login: "a-bot", kind: "bot"}]}' >"$TMP_ROOT/read/trusted.json"
@@ -2564,17 +2573,17 @@ WR_TAG_MODE=exists refused "workflow_dispatch refuses when tags/main shadows mai
 [[ "$OUT" == *'tags/main shadows'* ]] || fail "expected tags/main shadow error on dispatch, got out='$OUT'"
 WR_TAG_MODE=error refused "workflow_dispatch fails closed on non-404 tags/main error" workflow_dispatch 4242 41898282 'github-actions[bot]'
 [[ "$OUT" == *'could not verify tags/main'* ]] || fail "expected tags/main verify error on dispatch, got out='$OUT'"
-WR_COMPARE='{"status": "diverged"}' refused "workflow_dispatch refuses an off-main head SHA" workflow_dispatch 4242 41898282 'github-actions[bot]'
+WR_COMPARE="$(wr_compare diverged)" refused "workflow_dispatch refuses an off-main head SHA" workflow_dispatch 4242 41898282 'github-actions[bot]'
 [[ "$OUT" == *'is not on main'* ]] || fail "expected off-main error on dispatch, got out='$OUT'"
 CUR_ATTEMPT=2 refused "workflow_dispatch refuses github-actions[bot] on attempt 2" workflow_dispatch 4242 41898282 'github-actions[bot]'
 [[ "$OUT" == *'untrusted-actor:'* && -z "$LOG" ]] || fail "expected pre-API untrusted-actor on attempt 2, got out='$OUT' log='$LOG'"
-WR_OWN='{"id": 9001, "run_attempt": 1, "triggering_actor": {"id": 200}}' \
+WR_OWN="$(wr_own 1 200)" \
   refused "workflow_dispatch refuses a non-human numeric rerunner on attempt 1" workflow_dispatch 4242 41898282 'github-actions[bot]'
 [[ "$OUT" == *'untrusted-rerunner: actor 200'* ]] || fail "expected untrusted-rerunner for actor 200 on dispatch attempt 1, got out='$OUT'"
-CUR_ATTEMPT=2 WR_OWN='{"id": 9001, "run_attempt": 2, "triggering_actor": {"id": 200}}' \
+CUR_ATTEMPT=2 WR_OWN="$(wr_own 2 200)" \
   refused "workflow_dispatch refuses a bot numeric rerunner on attempt 2" workflow_dispatch 4242 41898282 a-human
 [[ "$OUT" == *'untrusted-rerunner: actor 200'* ]] || fail "expected untrusted-rerunner for actor 200 on dispatch, got out='$OUT'"
-CUR_ATTEMPT=2 WR_OWN='{"id": 9001, "run_attempt": 2, "triggering_actor": {"id": 100}}' \
+CUR_ATTEMPT=2 WR_OWN="$(wr_own 2 100)" \
   run_read workflow_dispatch 4242 41898282 a-human
 if [[ "$RC" -eq 0 && "$(output id)" == 4242 ]]; then
   ok "workflow_dispatch passes for a listed human numeric rerunner on attempt 2"
@@ -2587,12 +2596,8 @@ wr_upstream() {
     event: "push", head_branch: "main", head_sha: $sha, repository: {full_name: "o/r"},
     head_repository: {full_name: "o/r"}, conclusion: "success"}' | jq "${1:-.}"
 }
-wr_own() {
-  jq -n --argjson attempt "${1:-1}" --argjson actor "${2:-100}" \
-    '{id: 9001, run_attempt: $attempt, triggering_actor: {id: $actor}}'
-}
 WR_TIP_JSON="$(jq -n --arg sha "$SHA" '{ref: "refs/heads/main", object: {sha: $sha}}')"
-WR_COMPARE_OK='{"status": "identical"}'
+WR_COMPARE_OK="$(wr_compare identical)"
 
 TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
   WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
