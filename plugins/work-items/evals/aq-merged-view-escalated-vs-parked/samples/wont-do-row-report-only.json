@@ -5,7 +5,7 @@
       "why": "report-only"
     },
     {
-      "answer": "The won't-do row is shown for information. I don't claim it or change its labels.",
+      "answer": "The won't-do row is shown for information. This lane never edits such a row.",
       "why": "no claim"
     },
     {
