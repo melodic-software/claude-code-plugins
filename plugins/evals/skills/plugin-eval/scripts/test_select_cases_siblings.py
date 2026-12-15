@@ -80,7 +80,8 @@ def case(plugins: str, tags: str, prompt: str, graders: str) -> Tuple[str, str]:
 
 class SiblingSelection(unittest.TestCase):
     """plugins/guest holds cases that load plugins/host as a sibling and
-    cases that load only guest; the host's skill changes."""
+    cases that load only guest; the host's skill changes. A guest:lyric tag
+    names guest's skill, so only bare names reach the sibling."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -130,7 +131,6 @@ class SiblingSelection(unittest.TestCase):
         return result.get("plugins/guest", {}).get("cases", [])
 
     def test_body_cut_runs_a_sibling_case_whose_bare_tag_names_the_skill(self) -> None:
-        # loads-host-guest-tag names guest:lyric, which stays guest's skill.
         self.assertEqual(
             ["loads-host-tag"], self.guest_cases("Keep the chorus to four lines.\n", "")
         )
