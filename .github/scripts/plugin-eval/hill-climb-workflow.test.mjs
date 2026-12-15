@@ -226,8 +226,8 @@ test("every ci-workflows action, and the classifier each pass leg checks out, tr
   const refs = [...(main + pass + leg).matchAll(/uses: melodic-software\/ci-workflows\/[^@\n]+@(\S+)/g)].map(([, ref]) => ref);
   assert.ok(refs.length >= 2);
   for (const ref of refs) assert.equal(ref, "main");
-  const classifier = [...leg.matchAll(/repository: melodic-software\/ci-workflows\n {10}ref: (\S+)/g)].map(([, ref]) => ref);
-  assert.deepEqual(classifier, ["main"]);
+  const classifier = [...leg.matchAll(/repository: melodic-software\/ci-workflows\n {10}ref: (.+)/g)].map(([, ref]) => ref);
+  assert.deepEqual(classifier, ["main", "${{ steps.manifest.outputs.commit }}"], "the manifest at main, then the classifier at that commit");
 });
 
 test("the model step is read-only, on the evals key alone, and frames what it reads as data", () => {
