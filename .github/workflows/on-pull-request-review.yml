@@ -55,17 +55,20 @@ jobs:
     permissions:
       pull-requests: read
     steps:
-      - name: Check head-sha is the pull request's current head
+      - name: Check head-sha is the open pull request's current same-repository head
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          REPO_ID: ${{ github.repository_id }}
           PR_NUMBER: ${{ inputs['pr-number'] }}
           HEAD_SHA: ${{ inputs['head-sha'] }}
         run: |
           set -euo pipefail
           if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then echo "::error::pr-number must be a positive integer."; exit 1; fi
           if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::head-sha must be a 40-hex commit SHA."; exit 1; fi
-          current="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha')"
+          IFS=$'\t' read -r current head_repo head_repo_id state < <(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '[.head.sha, (.head.repo.full_name // "-"), (.head.repo.id // 0 | tostring), .state] | @tsv')
+          if [[ "$state" != "open" ]]; then echo "::error::#$PR_NUMBER is $state, not open."; exit 1; fi
+          if [[ "$head_repo" != "$REPO" || "$head_repo_id" != "$REPO_ID" ]]; then echo "::error::#$PR_NUMBER's head is not in $REPO."; exit 1; fi
           if [[ "$current" != "$HEAD_SHA" ]]; then echo "::error::head-sha is not the current head of #$PR_NUMBER ($current)."; exit 1; fi
 
   review-pull-request:
