@@ -176,6 +176,26 @@ expect "two aliases on an added last line are both replaced" \
   "$(printf 'Get-Date\nGet-ChildItem .; Get-Item .')" "$(git -C "$REPO" show :two-aliases.ps1)"
 
 new_repo
+printf "@{ Rules = @{
+  PSUseConsistentWhitespace = @{ Enable = \$true; CheckPipe = \$true; CheckPipeForRedundantWhitespace = \$true; CheckOpenBrace = \$true; CheckInnerBrace = \$true }
+  PSAvoidUsingCmdletAliases = @{ Enable = \$true }
+  PSAvoidSemicolonsAsLineTerminators = @{ Enable = \$true }
+} }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+printf 'Get-Date\n' >"$REPO/stuck.ps1"
+printf 'Get-Date\n' >"$REPO/fine.ps1"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m settings --no-verify
+printf 'Get-Date\ngci .   |   ?{!$_.a}|%%{$_.b};\n' >"$REPO/stuck.ps1"
+printf 'Get-Date\ngci .;\n' >"$REPO/fine.ps1"
+git -C "$REPO" add -A
+expect "a rule that fails inside the analyzer does not fail the commit, and a notice names it" \
+  "0|fine.ps1 stuck.ps1|NOTICE: stuck.ps1: PSScriptAnalyzer failed on PSUseConsistentWhitespace for lines this commit adds, so that rule did not run there." \
+  "$(check "$REPO" | tr '\n' ' ' | sed 's/ |/|/; s/ $//')"
+expect "every other rule still runs on that line" "$(printf 'Get-Date\nGet-ChildItem .   |   Where-Object{!$_.a}|ForEach-Object{$_.b}')" \
+  "$(git -C "$REPO" show :stuck.ps1)"
+expect "a file beside it is formatted" "$(printf 'Get-Date\nGet-ChildItem .')" "$(git -C "$REPO" show :fine.ps1)"
+
+new_repo
 printf "@{ Rules = @{ PSAlignAssignmentStatement = @{ Enable = \$true; CheckHashtable = \$true } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m settings --no-verify

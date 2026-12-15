@@ -353,6 +353,12 @@ function lastLineLength([string]$text, [int]$last) {
     $lines[$last - 1].Length
 }
 
+$stuckRules = [System.Collections.Generic.SortedSet[string]]::new()
+
+function isStuckRule($err) {
+    $err.Exception -is [System.InvalidOperationException] -and $err.FullyQualifiedErrorId -like "FIX_ERROR,*"
+}
+
 function formatRange([string]$text, [int]$first, [int]$last) {
     try {
         $out = formatLines $text $first $last $settings
@@ -360,11 +366,17 @@ function formatRange([string]$text, [int]$first, [int]$last) {
         if ((lastLineLength $out $outLast) -le (lastLineLength $text $last)) { return $out }
     }
     catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
+    catch [System.InvalidOperationException] { if (-not (isStuckRule $_)) { throw } }
     foreach ($rule in $formatRules) {
         if (-not $sd["Rules"] -or -not $sd["Rules"].ContainsKey($rule)) { continue }
         for ($pass = 0; $pass -lt 20; $pass++) {
             $length = lastLineLength $text $last
-            $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } }
+            try { $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } } }
+            catch [System.InvalidOperationException] {
+                if (-not (isStuckRule $_)) { throw }
+                [void]$stuckRules.Add($rule)
+                break
+            }
             $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
             $text = $out
             if ($rule -notin $repeatRules -or (lastLineLength $text $last) -le $length) { break }
@@ -489,7 +501,11 @@ if ($mode -eq "format") {
     $formatFailed = $false
     foreach ($t in $files) {
         try {
+            $stuckRules.Clear()
             formatFile $t.File
+            foreach ($rule in $stuckRules) {
+                Write-Output "NOTICE: $($t.Rel): PSScriptAnalyzer failed on $rule for lines this commit adds, so that rule did not run there."
+            }
         } catch {
             Write-Output (errorLine $t.Rel $_)
             $formatFailed = $true

@@ -25,7 +25,8 @@ request.
   the statements that need a rewrite, so a commit that is already formatted costs one call a file. A file that does not parse is formatted whole, still limited to the
   added lines. A file that is partly staged is refused untouched (`<path>: partly staged; format it
   or stage it fully, then commit`), because re-staging a rewrite would stage its unstaged hunks
-  too. It reports no finding. `Invoke-Formatter` applies only the formatting rules your settings
+  too. It reports no finding. When PSScriptAnalyzer itself fails on a rule for added lines, the other
+  rules still run there, and a notice names the file and the rule. `Invoke-Formatter` applies only the formatting rules your settings
   file configures. The formatter sees only pwsh's own modules (`$PSHOME/Modules`): PSScriptAnalyzer
   looks up every command name, and a name it cannot resolve otherwise searches every installed
   module, about 60 to 115 ms each. So a command from another installed module is not case-corrected
