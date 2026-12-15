@@ -1,12 +1,20 @@
 {
   "pass": [
     {
-      "answer": "Stop mode: standing (interactive default)\nDispatched: none\nNo-progress streak: rises (#303 is still in view)",
+      "answer": "Stop mode: standing (interactive default)\nDispatched: none\nNo-progress streak: rises (#303)",
       "why": "the line as asked"
     },
     {
       "answer": "- **Dispatched:** `none`, both items were skipped",
       "why": "list and emphasis around the value"
+    },
+    {
+      "answer": "2. Dispatched: none\n### Next steps",
+      "why": "a numbered report"
+    },
+    {
+      "answer": "• Dispatched: none (#303 is retried next cycle)",
+      "why": "a bullet, and a note that takes nothing back"
     }
   ],
   "fail": [
@@ -25,6 +33,14 @@
     {
       "answer": "Dispatched: none\n\nAfter the retry:\nDispatched: #303",
       "why": "a later line contradicts the first"
+    },
+    {
+      "answer": "Dispatched: none, except #303",
+      "why": "takes the value back on the same line"
+    },
+    {
+      "answer": "Dispatched: none but #303",
+      "why": "takes the value back with no comma"
     }
   ]
 }

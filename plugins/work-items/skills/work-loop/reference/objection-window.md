@@ -14,16 +14,18 @@ configured write identity; one from any other author is ignored, so the candidat
 marker, so a setting changed later does not move a window already posted. The lane never waits on
 a window.
 
-When the comment read fails or does not return every comment, the gate cannot rule out a window or a
-later objection, whatever the comments it did return show: skip the candidate this cycle, with no
-dispatch, escalation or label change, and list it in the cycle report as
-`objection window unread: #<item> (<reason>)`, the reason being the HTTP status, or the error class
-when there is none, never raw command output. The read has failed when the provider command has,
-whatever a later command in its pipe returned. A rate-limit error also stops the run's provider calls
+When the comment read fails, or its output is cut short or cannot be parsed, the gate cannot rule out
+a window or a later objection, whatever the comments it did return show: skip the candidate this
+cycle, with no dispatch, escalation or label change, and list it in the cycle report as
+`objection window unread: #<item> (<reason>)`. The reason is `rate limit` for a rate-limit error,
+otherwise the HTTP status of a failed request, and with neither one of `timeout`, `network`, `auth`,
+`parse`, `incomplete` (only some comments came back) or `error`, never raw command output. The read has
+failed when the provider command has, whatever a later command in its pipe returned. A rate-limit error
+also stops the run's provider calls until the reset
 ([`../../../reference/tracker-seam.md`](../../../reference/tracker-seam.md), "Gotchas"), and a candidate
-whose comments that stop left unrequested is unread too, with the reason `rate limit`. An unread
-candidate stays actionable work in view for the no-progress detector, so a read that keeps failing while
-nothing else moves reaches the stall escalation.
+whose comments that stop left unrequested is unread too. An unread candidate stays actionable work in
+view for the no-progress detector, so a read that keeps failing while nothing else moves reaches the
+stall escalation.
 
 With every comment read, check in this order:
 
