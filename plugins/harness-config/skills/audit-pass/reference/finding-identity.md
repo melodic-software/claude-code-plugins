@@ -246,8 +246,10 @@ exits 4, and nothing is written:
   refused; there is no null identity a later reader could reconstruct.
 - `check` is present and non-empty; `claim` is present and matches a claim-id grammar rather than
   free prose, which is 1.3 made mechanical: the id before the first `:` is non-empty, and a claim
-  holding whitespace must open with a lowercase id (`a-z`, `0-9`, `.`, `_`, `/`, `-`), then `:`,
-  then a bound parameter that starts right after the `:` and may hold spaces. So
+  holding whitespace must open with an id (a lowercase letter or digit, then letters, digits, `.`,
+  `_`, `/`, `-`), then `:`, then a bound parameter that starts right after the `:` and may hold
+  spaces. In an engine row the parameter may start with a space, since it is the audited value as
+  written. The id is at most 200 characters, and so is a claim with no bound parameter. So
   `missing-pattern:Bash(git push --force *)` passes, and one-word-lead prose such as
   `Note: some prose` or `note: some prose` is refused.
 - `sites` is a non-empty array of `(surface, anchor)` objects. **Three or more sites is a hard

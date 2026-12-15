@@ -273,6 +273,10 @@ else
     run validate-record --record "$NO_KIND" >/dev/null 2>&1 || rc=$?
     assert_exit "a row whose record kind assembly would skip is refused" 4 "$rc"
   done
+  SPACED=$(mk_record p/s/c 'effortLevel: high' 'a.md=s:')
+  rc=0
+  run validate-record --record "{\"lane\":\"harness-config/audit\",${SPACED#\{}" >/dev/null 2>&1 || rc=$?
+  assert_exit "an engine claim bound to a value that starts with a space passes" 0 "$rc"
   for LONG in "undocumented-key:$(printf 'k%.0s' {1..400})" 'fallbackModel-order:opus then sonnet'; do
     rc=0
     run validate-record --record "$(mk_record p/s/c "$LONG" 'a.md=s:')" >/dev/null 2>&1 || rc=$?
@@ -391,12 +395,23 @@ else
   run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 >/dev/null 2>&1 || rc=$?
   assert_exit "a record file with one bad record is refused" 4 "$rc"
   assert_eq "and appends none of it" "3" "$(wc -l <"$GA_PARTIAL" | tr -d ' ')"
-  for GA_ARGS in "--record-file $TEST_TMPDIR/absent.jsonl" "--record-file /dev/null"; do
-    rc=0
-    # shellcheck disable=SC2086
-    run guarded-append --run-dir "$GA_RUN" $GA_ARGS --epoch 2 >/dev/null 2>&1 || rc=$?
-    assert_exit "an absent or empty record file is a usage error" 2 "$rc"
-  done
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$TEST_TMPDIR/absent.jsonl" --epoch 2 >/dev/null 2>&1 || rc=$?
+  assert_exit "an absent record file is a usage error" 2 "$rc"
+  rc=0
+  OUT=$(run guarded-append --run-dir "$GA_RUN" --record-file /dev/null --epoch 2 2>&1) || rc=$?
+  assert_exit "an empty record file, as a clean config gives, is no error" 0 "$rc"
+  assert_contains "and says that nothing was appended" "$OUT" "nothing was appended"
+  printf '  %s\r\n\r\n' "$GA_GOOD" >"$GA_FILE"
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 >/dev/null 2>&1 || rc=$?
+  assert_exit "a record file with CRLF line ends is appended" 0 "$rc"
+  assert_eq "without the carriage return" "$GA_GOOD" "$(tail -n 1 "$GA_PARTIAL")"
+  printf '%s\n%s\n' "$GA_GOOD" "$GA_GOOD" >"$GA_FILE"
+  rc=0
+  OUT=$(run guarded-append --run-dir "$TEST_TMPDIR/no-such-run" --record-file "$GA_FILE" --epoch 2 2>&1) || rc=$?
+  assert_exit "an append that stops partway keeps the appender's code" 2 "$rc"
+  assert_contains "and says how many rows landed" "$OUT" "appended 0 of 2 records"
 
   GA_BYTES_BEFORE=$(wc -c <"$GA_PARTIAL" | tr -d ' ')
   GA_LINES_BEFORE=$(wc -l <"$GA_PARTIAL" | tr -d ' ')

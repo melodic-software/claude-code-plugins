@@ -378,7 +378,7 @@ for key, label in TIERS:
         for row in rows:
             by_lane.setdefault(row.get("lane", "unknown"), []).append(row)
         for lane in sorted(by_lane):
-            out.append("### %s" % lane)
+            out.append("### %s" % " ".join(str(lane).split()))
             out.append("")
             for row in by_lane[lane]:
                 out.extend(render_finding(row))

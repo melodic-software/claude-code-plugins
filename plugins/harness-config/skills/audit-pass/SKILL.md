@@ -117,10 +117,10 @@ FI="${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/finding-identity.sh"
 bash "$FI" guarded-append --run-dir "<run-dir>" --record '<json-line>' --epoch "<held>"
 ```
 
-**A row that quotes audited text, every engine row included, goes through a file, never typed into the command:** a quote in a server name or a key would end the shell string. `--record-file` appends each line, or nothing when one is refused:
+**A row that quotes audited text, every engine row included, goes through a file, never typed into the command** (a quote in it would end the shell string). `--record-file` appends every line, or none when one is refused. If it stops partway, rerun the lane under the next ordinal:
 
 ```bash
-jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<the engine's findings.json>" >"<run-dir>/config-rows.jsonl"
+jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<findings.json>" >"<run-dir>/config-rows.jsonl"
 bash "$FI" guarded-append --run-dir "<run-dir>" --record-file "<run-dir>/config-rows.jsonl" --epoch "<held>"
 ```
 

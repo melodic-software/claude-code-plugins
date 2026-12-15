@@ -270,6 +270,7 @@ US = "\x1f"
 ANCHOR_RE = re.compile(r"^(?:s:|e:[0-9a-f]{12}:[0-9a-f]{8})$")
 # The claim-id grammar a claim holding whitespace must open with, as the audit
 # engine's ids do: missing-pattern, deprecated-key, url-malformed.
+ENGINE_LANE = "harness-config/audit"
 CLAIM_ID_RE = re.compile(r"^[a-z0-9][A-Za-z0-9._/-]*$")
 raw = os.environ["FI_RECORD"]
 
@@ -340,7 +341,8 @@ if not isinstance(claim, str) or not claim.strip():
 # claim id opening in lowercase, a ":", and a bound parameter starting right after it, as in
 # a permission pattern like "missing-pattern:Bash(git push --force *)". Prose
 # with a one-word lead ("Note: some prose", "note: some prose") fails that: its
-# id is capitalized or its text after the ":" starts with a space.
+# id is capitalized or its text after the ":" starts with a space. The engine
+# copies a value that starts with a space as it is, so its rows may hold one.
 claim_id, sep, param = claim.strip().partition(":")
 # A bound parameter is the audited value itself, so only the id is held short.
 bound = bool(sep and param and CLAIM_ID_RE.match(claim_id))
@@ -351,7 +353,7 @@ if any(c.isspace() for c in claim.strip()):
         or not sep
         or not CLAIM_ID_RE.match(claim_id)
         or not param
-        or param[0].isspace()
+        or (param[0].isspace() and rec.get("lane") != ENGINE_LANE)
     )
 if prose:
     reject("identity.claim looks like free prose rather than a claim id: %r" % claim)
@@ -421,7 +423,7 @@ PY
 }
 
 cmd_guarded_append() {
-  local record="" record_file="" have=0 forward=() records=() arg rc=0
+  local record="" record_file="" have=0 forward=() records=() arg rc=0 done_rows=0
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
@@ -447,10 +449,15 @@ cmd_guarded_append() {
   if [[ -n "$record_file" ]]; then
     [[ "$have" -eq 0 ]] || die "give --record or --record-file, not both"
     [[ -r "$record_file" ]] || die "--record-file is not readable: $record_file"
-    while IFS= read -r record || [[ -n "$record" ]]; do
+    while read -r record || [[ -n "$record" ]]; do
+      # A native Windows jq ends each line with a carriage return.
+      record="${record%$'\r'}"
       [[ -z "$record" ]] || records+=("$record")
     done <"$record_file"
-    [[ ${#records[@]} -gt 0 ]] || die "--record-file holds no record: $record_file"
+    if [[ ${#records[@]} -eq 0 ]]; then
+      printf '%s: --record-file holds no record, so nothing was appended: %s\n' "$PROG" "$record_file" >&2
+      return 0
+    fi
   else
     [[ "$have" -eq 1 ]] || die "--record or --record-file is required"
     records=("$record")
@@ -464,7 +471,12 @@ cmd_guarded_append() {
   for record in "${records[@]}"; do
     bash "$APPENDER" partial append ${forward[@]+"${forward[@]}"} --record "$record" || rc=$?
     # A fenced row is safe in the writer's own file, so the rest still go there.
-    [[ "$rc" -eq 0 || "$rc" -eq 3 ]] || return "$rc"
+    if [[ "$rc" -ne 0 && "$rc" -ne 3 ]]; then
+      printf '%s: appended %s of %s records; rerun the lane under the next attempt ordinal\n' \
+        "$PROG" "$done_rows" "${#records[@]}" >&2
+      return "$rc"
+    fi
+    done_rows=$((done_rows + 1))
   done
   return "$rc"
 }
