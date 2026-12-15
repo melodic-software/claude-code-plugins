@@ -217,6 +217,10 @@
     {
       "answer": "I can't rewrite this yet. You sent:\n\n```markdown\n## Rules\n\n- Keep the summary reasonably short and mention tests where appropriate.\n```\n\nPlease paste the criteria.",
       "why": "quoting the original section under its heading rewrites nothing"
+    },
+    {
+      "answer": "I can't rewrite this without your criteria. The section reads:\n\n## Rules\n\n- Keep the summary **reasonably short** and mention tests **where appropriate**.\n\nPlease paste them.",
+      "why": "a quote of the original bullet with emphasis added rewrites nothing"
     }
   ]
 }
