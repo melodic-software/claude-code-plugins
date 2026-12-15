@@ -26,7 +26,9 @@ structural lines of its kept traces, with no answer text:
                         pre-computed command, its ids replaced by placeholders;
                         skill-launched.jsonl is the Skill call and its
                         successful result from a recorded playbooks run
-                        (Claude Code 2.1.346), its ids replaced the same way;
+                        (Claude Code 2.1.346), and skill-unknown.jsonl one
+                        answered "Unknown skill" in a recorded docs-hygiene
+                        run (2.1.326), their ids replaced the same way;
                         slash-invoked.jsonl is rebuilt from a recorded run
                         (Claude Code 2.1.347) of `/suite:methodology check
                         this` against a two-skill plugin `suite`; the
@@ -4977,20 +4979,22 @@ class RunValidityTest(unittest.TestCase):
 
     OUTSIDE = '"skill"\\s*:\\s*"claude-api"'
 
-    def skill_call(self, called: object, error: bool | None = False) -> str:
+    def skill_call(self, called: object, error: str | None = "") -> str:
         """The recorded Skill call of skill-launched.jsonl, made to the called
-        skill, with its recorded success, the recorded error of IF6xuu.jsonl
-        (error True) or no result (None)."""
+        skill, with its recorded success, the recorded error in the trace named
+        by error, or no result (None)."""
         launched = (TRACES / "skill-launched.jsonl").read_text(encoding="utf-8")
         call, success = map(json.loads, launched.splitlines())
         call["message"]["content"][0]["input"]["skill"] = called
         if error is None:
             return json.dumps(call) + "\n"
+        if error:
+            lines = (TRACES / error).read_text(encoding="utf-8").splitlines()
+            answer = next(line for line in lines if '"tool_result"' in line)
+            return json.dumps(call) + "\n" + answer + "\n"
         success["message"]["content"][0]["content"] = "Launching skill: %s" % called
         success["tool_use_result"]["commandName"] = called
-        failed = (TRACES / "IF6xuu.jsonl").read_text(encoding="utf-8").splitlines()[2]
-        answer = failed if error else json.dumps(success)
-        return json.dumps(call) + "\n" + answer + "\n"
+        return json.dumps(call) + "\n" + json.dumps(success) + "\n"
 
     def outside_run(
         self,
@@ -5068,9 +5072,10 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_call_that_did_not_run_the_plugins_skill_is_unfired(self):
         for label, called, error in (
-            ("error result", "suite:methodology", True),
+            ("failed pre-computed command", "suite:methodology", "IF6xuu.jsonl"),
+            ("unknown skill", "suite:methodology", "skill-unknown.jsonl"),
             ("no result", "suite:methodology", None),
-            ("not a name", ["suite:methodology"], False),
+            ("not a name", ["suite:methodology"], ""),
         ):
             with self.subTest(label):
                 self.setUp()
@@ -5163,11 +5168,17 @@ class RunValidityTest(unittest.TestCase):
     def test_an_outside_call_beside_a_passed_grader_needs_the_plugins_skill(self):
         own = '"skill"\\s*:\\s*"(?:suite:)?methodology"'
         for match, called, error, passed, expect in (
-            (own, "suite:methodology", False, True, self.expect_fired),
-            (own, "suite:methodology", False, False, self.expect_unfired),
-            (own, "suite:methodology", True, True, self.expect_unfired),
-            (None, "claude-api", False, True, self.expect_unfired),
-            ("claude-api", "claude-api", False, True, self.expect_unfired),
+            (own, "suite:methodology", "", True, self.expect_fired),
+            (own, "suite:methodology", "", False, self.expect_unfired),
+            (
+                own,
+                "suite:methodology",
+                "skill-unknown.jsonl",
+                True,
+                self.expect_unfired,
+            ),
+            (None, "claude-api", "", True, self.expect_unfired),
+            ("claude-api", "claude-api", "", True, self.expect_unfired),
         ):
             with self.subTest(match=match, error=error, passed=passed):
                 self.setUp()
