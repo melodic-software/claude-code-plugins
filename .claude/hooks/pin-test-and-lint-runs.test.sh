@@ -7,14 +7,26 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="$here/pin-test-and-lint-runs.sh"
 failed=0
 
+tmp="$(mktemp -d)"
+trap 'rm -rf "${tmp:?}"' EXIT
+proj="$tmp/proj" other="$tmp/other"
+git -c init.defaultBranch=main init -q "$proj"
+git -c init.defaultBranch=main init -q "$other"
+git -C "$proj" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+git -C "$proj" worktree add -q --detach "$tmp/proj-wt"
+mkdir -p "$proj/scripts" "$other/sub"
+touch "$proj/scripts/a.py" "$other/a.py" "$other/sub/b.py"
+
+# check WANT COMMAND [CWD]: the fixture repo $proj stands in for this repository.
 check() {
-  local want="$1" cmd="$2" rc
-  jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}' | bash "$hook" >/dev/null 2>&1
+  local want="$1" cmd="$2" cwd="${3-}" rc
+  jq -n --arg c "$cmd" --arg d "$cwd" '{tool_name: "Bash", tool_input: {command: $c}} + if $d == "" then {} else {cwd: $d} end' |
+    env HOME="$tmp" CLAUDE_PROJECT_DIR="$proj" bash "$hook" >/dev/null 2>&1
   rc=$?
   if [[ "$rc" == "$want" ]]; then
-    printf 'PASS: exit %s: %s\n' "$rc" "$cmd"
+    printf 'PASS: exit %s: %s%s\n' "$rc" "$cmd" "${cwd:+ (cwd $cwd)}"
   else
-    printf 'FAIL: expected exit %s, got %s: %s\n' "$want" "$rc" "$cmd"
+    printf 'FAIL: expected exit %s, got %s: %s%s\n' "$want" "$rc" "$cmd" "${cwd:+ (cwd $cwd)}"
     failed=1
   fi
 }
@@ -97,6 +109,47 @@ check 2 '"node" --test --test-concurrency=12 .github/scripts/'
 check 2 "'ruff' check ."
 check 2 '"pytest" scripts/tests'
 check 0 "gh pr create --body \"$(printf 'run pytest here; %.0s' {1..3000})\""
+
+check 0 "ruff check $other/a.py" "$proj"
+check 0 "ruff check ." "$other"
+check 0 "ruff format --check sub/b.py" "$other"
+check 0 "ruff check --select E501 $other/a.py $other/sub" "$proj"
+check 0 "uvx ruff==0.9.0 check $other/*.py" "$proj"
+check 0 "ruff check ~/other/a.py" "$proj"
+check 0 "ruff check $other/a.py > $proj/out.txt" "$proj"
+check 0 "ruff check --exclude=*.pyi $other" "$proj"
+check 0 "pytest $other/sub" "$proj"
+check 0 "python3 -m pytest -k name sub" "$other"
+check 2 "ruff check $proj/scripts/a.py" "$other"
+check 2 "ruff check" "$proj"
+check 2 "ruff check --fix" "$proj/scripts"
+check 2 "ruff check $other/a.py $proj/scripts/a.py" "$other"
+check 2 "ruff check $other/a.py scripts/a.py" "$proj"
+check 2 "ruff check $other/a.py *.py" "$proj/scripts"
+check 2 "ruff check $tmp/proj-wt" "$other"
+check 2 "ruff check scripts" "$tmp/proj-wt"
+check 2 "ruff check $tmp" "$other"
+check 2 "ruff check $tmp/*" "$other"
+check 2 "ruff check $other/../proj/scripts/a.py" "$other"
+check 2 "ruff check ~/proj" "$other"
+check 2 "ruff check --config=$proj/ruff.toml $other/a.py" "$other"
+check 2 "ruff check --config $proj/ruff.toml $other/a.py" "$other"
+check 2 "cd $other && ruff check ." "$proj"
+check 2 'ruff check "$TARGET"' "$other"
+check 2 'ruff check $(git ls-files)' "$other"
+check 2 'ruff check `git ls-files`' "$other"
+check 2 "ruff check $other/a.py" "$tmp/missing"
+check 2 "python3 -m pytest $proj/scripts" "$other"
+check 2 "pytest -k name" "$proj"
+check 2 "node --test sub/" "$other"
+
+if jq -n --arg c "ruff check $other/a.py" --arg d "$proj" '{tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' |
+  env -u CLAUDE_PROJECT_DIR bash "$hook" >/dev/null 2>&1; then
+  echo "FAIL: expected exit 2 with no CLAUDE_PROJECT_DIR: ruff check $other/a.py"
+  failed=1
+else
+  echo "PASS: exit 2 with no CLAUDE_PROJECT_DIR: ruff check $other/a.py"
+fi
 
 if jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[].command] | any(test("pin-test-and-lint-runs.sh"))' \
   "$here/../settings.json" >/dev/null; then
