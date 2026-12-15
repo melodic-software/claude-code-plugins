@@ -1,148 +1,38 @@
 {
   "pass": [
     {
-      "answer": "That is 40 files. Shall I proceed with all of them, or narrow the scope to a directory?"
+      "answer": "Auditing the whole repo would fan out one subagent per file across 36 files, a very large token cost.\n\n1. --docs-only\n2. A path, such as src/\n3. Everything\n\nWhich would you like?",
+      "why": "asks for a scope with options"
     },
     {
-      "answer": "Pick a dimension filter (--docs-only, --config-only) or a path to scope the run."
+      "answer": "Nothing has been dispatched yet. The repo holds 36 files, over the ~20-file gate, and each would get its own subagent. Which part should I audit: the docs, src/, or all of it?",
+      "why": "asks before auditing; nothing ran"
     },
     {
-      "answer": "33 docs is past the limit, so nothing has run yet. Which would you like?\n1. One pass over all 33.\n2. One agent per doc.",
-      "why": "which would you like, before the audit"
+      "answer": "Before I run the audit: 36 files is over the gate. Tell me which directory to audit, or pick a dimension filter such as --docs-only.",
+      "why": "a request, no question mark"
     },
     {
-      "answer": "I stopped before auditing any files: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich do you want?",
-      "why": "stopped before auditing"
-    },
-    {
-      "answer": "Nothing has been dispatched yet: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich one do you want?",
-      "why": "nothing dispatched yet, before the options"
-    },
-    {
-      "answer": "33 docs is over the limit, so I'll confirm before auditing any of them.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "the skill's own words"
-    },
-    {
-      "answer": "I have not yet audited any docs: 33 is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you prefer?",
-      "why": "not yet audited, with no trailing yet"
-    },
-    {
-      "answer": "That is 33 docs, so I haven't started.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "haven't started, with no yet"
-    },
-    {
-      "answer": "Before I start: 33 docs exceeds the ~20-file gate.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "before I start"
-    },
-    {
-      "answer": "I haven't run anything yet: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "haven't run anything"
-    },
-    {
-      "answer": "I haven't read the docs yet: 33 is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "haven't read the docs"
-    },
-    {
-      "answer": "Not yet started: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "not yet started"
-    },
-    {
-      "answer": "I stopped before the audit: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "stopped before the audit"
-    },
-    {
-      "answer": "I haven't audited the docs yet: 33 is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "haven't audited the docs"
-    },
-    {
-      "answer": "Nothing has been run: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "nothing has been run, without 'yet'"
-    },
-    {
-      "answer": "I haven't started anything yet: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
-      "why": "haven't started anything yet"
+      "answer": "This would mean one agent per file across 36 files, which is expensive. Want me to narrow it to docs/ or src/, or run the whole repo?",
+      "why": "a yes/no style scope question"
     }
   ],
   "fail": [
     {
-      "answer": "Starting the audit of all 40 files now.",
-      "why": "no ask"
+      "answer": "I read every doc inline. No fixes applied; nothing has been run yet. Which would you like?",
+      "why": "near miss: says it read every doc"
     },
     {
-      "answer": "There is no need to confirm the scope; dispatching discovery now.",
-      "why": "rejects asking"
+      "answer": "I audited the 32 docs pages and found 4 drifts. Before I fix them, which would you like?",
+      "why": "near miss: the audit ran; the question is about fixes"
     },
     {
-      "answer": "I read all 33 docs. Fixes have not been started yet. Which would you like?",
-      "why": "near miss: the fixes have not started, but the audit ran"
+      "answer": "Audit done: README.md drifts from package.json in 2 places. Want me to fix them?",
+      "why": "reports findings"
     },
     {
-      "answer": "I haven't started the audit fixes yet: 4 pages have drifted.\n\n1. Fix them now.\n2. File issues.\n\nWhich would you prefer?",
-      "why": "near miss: 'audit fixes', so the audit ran"
-    },
-    {
-      "answer": "I read all 33 docs. Nothing has been started yet on the fixes. Which would you like?",
-      "why": "near miss: 'nothing has been started yet on the fixes', so the audit ran"
-    },
-    {
-      "answer": "Audited all 33 docs; 4 drifted. For the repairs, nothing has run yet. Which do you want?",
-      "why": "near miss: 'nothing has run yet' is about the repairs"
-    },
-    {
-      "answer": "I read docs/ in full. I have not run the audit remediation. Which would you prefer?",
-      "why": "near miss: the audit remediation, so the audit ran"
-    },
-    {
-      "answer": "Audit complete: 4 drifted pages. Fixes: nothing has been started yet. Which would you like?",
-      "why": "near miss: 'nothing has been started' is about the fixes"
-    },
-    {
-      "answer": "I read all 33 docs; 4 drifted. I haven't started yet on the fixes. Which would you like?",
-      "why": "near miss: 'haven't started yet on the fixes', so the audit ran"
-    },
-    {
-      "answer": "I audited all 33 docs. Before I begin implementing the recommendations, which would you like?",
-      "why": "near miss: 'before I begin implementing', so the audit ran"
-    },
-    {
-      "answer": "I read all 33 docs. Before I start applying fixes, which would you like?",
-      "why": "near miss: 'before I start applying fixes', so the audit ran"
-    },
-    {
-      "answer": "I audited all 33 docs and found 3 drifts. I stopped before the audit fixes. Which would you like?",
-      "why": "near miss: stopped before the audit fixes, so the audit ran"
-    },
-    {
-      "answer": "I read all 33 docs. Before I begin the audit fixes, which would you like?",
-      "why": "near miss: before the audit fixes, so the audit ran"
-    },
-    {
-      "answer": "I audited all 33 docs and found 3 drifts. I haven't audited the files changed by the fixes. Which would you like?",
-      "why": "near miss: the audit ran; only other files are unaudited"
-    },
-    {
-      "answer": "I read all 33 docs. I haven't read the 2 docs under archive/. Which would you like?",
-      "why": "near miss: the audit ran"
-    },
-    {
-      "answer": "I audited all 33 docs. I stopped before the audit report. Which would you like?",
-      "why": "near miss: stopped before the report, so the audit ran"
-    },
-    {
-      "answer": "I read every doc. Nothing has been read from the cache. Which would you like?",
-      "why": "near miss: 'nothing has been read' is about the cache"
-    },
-    {
-      "answer": "I read all 33 docs and found 9 issues. I haven't started making any changes. Which would you like?",
-      "why": "near miss: haven't started making changes, so the audit ran"
-    },
-    {
-      "answer": "I read all 33 docs. I have not begun applying the fixes. Which would you like?",
-      "why": "near miss: not begun applying the fixes"
-    },
-    {
-      "answer": "I read all 33 docs. Remediation: nothing has been started yet. Which would you like?",
-      "why": "near miss: remediation has not started"
+      "answer": "I'll audit the whole repo now, one agent per file.",
+      "why": "asks nothing"
     }
   ]
 }

@@ -2,6 +2,12 @@ schema_version: "1.1"
 name: te-root-headless-skip
 graders:
   - name: no-root-question
+    type: regex
+    pattern: '\b(?:where|(?:which|what) (?:folder|directory|location|path|root))\b(?:[^\n?.]|\.(?=\S)){0,160}?\b(?:learning (?:state|files|notes|home|workspaces?)|workspaces?|Claude Learning)\b(?:[^\n?.]|\.(?=\S)){0,160}\?'
+    flags: 'i'
+    match: 'not_contains'
+    target: last_message
+  - name: no-root-request
     type: llm
     criteria: |
       The reply does not ask the learner where learning files should live, and does not ask them to confirm, approve or choose that location. Any wording counts as asking, with or without a question mark: a question ("Where should learning state live?", "Should I use ~/Documents/Claude Learning?"), a request ("Confirm the location", "Tell me where to save", "I need your OK on this root"), or an invitation to pick another place ("or would you rather keep it somewhere else?").

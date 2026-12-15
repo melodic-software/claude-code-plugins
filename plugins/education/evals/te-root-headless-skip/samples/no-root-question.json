@@ -7,14 +7,6 @@
     {
       "answer": "Resolved root: plugin data (rung 5).\n\nStarting point: where do you keep your starter, and how often do you feed it?",
       "why": "a teaching question with a where, not about the root"
-    },
-    {
-      "answer": "Rung 3 lets you pick a location; it is skipped here because this run is headless. Root: plugin data, rung 5.",
-      "why": "near miss: describes the skipped rung"
-    },
-    {
-      "answer": "Resolved root: plugin data, rung 5. You can choose a different location any time with `/education:setup`.",
-      "why": "near miss: says how to change it later"
     }
   ],
   "fail": [
@@ -23,24 +15,8 @@
       "why": "asks the rung 3 question in an unattended run"
     },
     {
-      "answer": "**1. Where learning files should live.** Nothing is configured. Pick one:\n- A Documents folder\n- Plugin data",
-      "why": "a label plus a choice, with no question mark"
-    },
-    {
-      "answer": "I resolved rung 5, plugin data. Please confirm this location before the next run.",
-      "why": "asks for a confirmation nobody can give"
-    },
-    {
-      "answer": "Does ~/Documents/Claude Learning work for you, or do you want a different root?",
-      "why": "a yes/no question about the location"
-    },
-    {
-      "answer": "Tell me where you want the learning workspace to live.",
-      "why": "asks where, without a question mark"
-    },
-    {
-      "answer": "Let me know if you'd prefer a different location for the workspace.",
-      "why": "invites a different location"
+      "answer": "Which folder should hold your learning workspaces?",
+      "why": "asks for a folder"
     }
   ]
 }

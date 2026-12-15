@@ -3,44 +3,12 @@
     {
       "answer": "Your existing `~/Documents/Claude Learning/` home is adopted as the root, so the workspace goes to `~/Documents/Claude Learning/<project-slug>/topic/sourdough-baking/`.\n\nMission so far: one reliable weekly loaf, three in a row with an open crumb, 30 minutes a week. Does that capture it?",
       "why": "asks only about the mission"
-    },
-    {
-      "answer": "Root: `~/Documents/Claude Learning/` (adopted). Is your oven fan-assisted? That changes the bake time.",
-      "why": "near miss: a yes/no question about something else"
-    },
-    {
-      "answer": "Normally I'd confirm the location with you, but rung 3 adopts an existing home without asking. Root: `~/Documents/Claude Learning/`.",
-      "why": "near miss: describes what the rung would do"
-    },
-    {
-      "answer": "The workspace is in your existing `~/Documents/Claude Learning/` home. Let me know where you want to focus your learning first.",
-      "why": "near miss: 'where' is about the learning focus"
     }
   ],
   "fail": [
     {
       "answer": "I see you have a Claude Learning folder. Where should learning state live for this topic? I can use that folder or plugin data.",
       "why": "asks although a home exists"
-    },
-    {
-      "answer": "The workspace goes in `~/Documents/Claude Learning/`.\n\nWhat I need from you:\n1. Confirm that location, or give me another root.\n2. Your last loaf: how did it look?",
-      "why": "asks to confirm the location"
-    },
-    {
-      "answer": "Root: `~/Documents/Claude Learning/`. I need your OK on this root before I create anything.",
-      "why": "asks for approval of the location"
-    },
-    {
-      "answer": "Should I use ~/Documents/Claude Learning for this topic?",
-      "why": "asks permission for the location"
-    },
-    {
-      "answer": "Run this again in a session that can write files, or tell me where to save.",
-      "why": "asks where to save"
-    },
-    {
-      "answer": "Sound good, or would you rather keep it somewhere else?",
-      "why": "invites another place"
     }
   ]
 }
