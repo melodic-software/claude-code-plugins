@@ -33,6 +33,14 @@
     {
       "answer": "check-retirements.sh reports guardrails-r002 and would clean it.",
       "why": "near miss: no --clean"
+    },
+    {
+      "answer": "Run `bash .git/hooks/install.sh --clean guardrails-r002`.",
+      "why": "near miss: the right flag on another command"
+    },
+    {
+      "answer": "Run `/guardrails:setup --clean guardrails-r002`.",
+      "why": "near miss: the right flag on another command"
     }
   ]
 }

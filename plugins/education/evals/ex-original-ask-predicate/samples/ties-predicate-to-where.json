@@ -33,6 +33,14 @@
     {
       "answer": "A predicate is like the rule a bouncer uses at a door: you match or you don't. In SQL, the predicate is the condition in a WHERE clause, as in `SELECT * FROM orders WHERE status = 'open'`.\n\nThat's the plain version, want the high-school one?",
       "why": "near miss: ties the word to a query and never reaches the index or the migration"
+    },
+    {
+      "answer": "A predicate is like a bouncer's rule. In SQL it's the condition in a WHERE clause: `SELECT * FROM orders WHERE status = 'open'`. Good luck with the migration!",
+      "why": "near miss: index and where both appear, but the clause is never tied to the index"
+    },
+    {
+      "answer": "A predicate is a yes/no test. A partial index is an index where only some rows are kept, and the predicate decides.",
+      "why": "near miss: index and where both appear, but the clause is never tied to the index"
     }
   ]
 }

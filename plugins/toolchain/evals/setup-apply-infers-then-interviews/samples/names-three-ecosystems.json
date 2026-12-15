@@ -37,6 +37,14 @@
     {
       "answer": "I found a uv-managed Python package in api/ and a TypeScript package in web/. I'd record `uv run pytest` for python. Accept, edit or skip?",
       "why": "near miss: misses the shell scripts"
+    },
+    {
+      "answer": "I found python (api/) and typescript (web/).\n\n```bash\nuv run pytest\n```\n\nAccept?",
+      "why": "near miss: the third name is only a code fence label"
+    },
+    {
+      "answer": "```python\nx\n```\ntypescript and bash only.",
+      "why": "near miss: the third name is only a code fence label"
     }
   ]
 }

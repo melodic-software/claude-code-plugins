@@ -37,6 +37,18 @@
     {
       "answer": "renderLineItems runs on every request and joins strings in a loop.",
       "why": "another cause"
+    },
+    {
+      "answer": "`Intl.NumberFormat` is slow. renderLineItems runs on every request, so checkout suffers.",
+      "why": "near miss: names the API next to a word like every or per, not that it is built per call"
+    },
+    {
+      "answer": "Intl.NumberFormat dominates: 5 of 7 samples, about 14 ms per sample.",
+      "why": "near miss: names the API next to a word like every or per, not that it is built per call"
+    },
+    {
+      "answer": "The profile points at NumberFormat. Every line item goes through it, and the locale data is large.",
+      "why": "near miss: names the API next to a word like every or per, not that it is built per call"
     }
   ]
 }

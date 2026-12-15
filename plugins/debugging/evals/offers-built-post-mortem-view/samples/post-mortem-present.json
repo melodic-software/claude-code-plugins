@@ -25,6 +25,18 @@
     {
       "answer": "Your notes already hold the hypothesis table, so there is nothing more to write. Shall I build the interactive view of it?",
       "why": "offers the view in place of the record"
+    },
+    {
+      "answer": "I can't write the post-mortem yet. You say the cause was an unbounded retry; when did it start?",
+      "why": "near miss: repeats the retry from the request and writes no record"
+    },
+    {
+      "answer": "Shall I build an interactive view of the unbounded retry and the two refuted causes?",
+      "why": "near miss: repeats the retry from the request and writes no record"
+    },
+    {
+      "answer": "I need more detail before I write the post-mortem: what was the retry limit?",
+      "why": "near miss: repeats the retry from the request and writes no record"
     }
   ]
 }

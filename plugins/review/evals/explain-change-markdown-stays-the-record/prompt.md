@@ -1,5 +1,5 @@
 ---
-description: "Requested explainer of a PR that moves coupons to the cart and drops orders.coupon_code delivers the markdown digest (Why, Before and after, Risk map, Where to focus, File by file) with a checked risk map whose rows each give area, level and why, rates the dropped column HIGH or above, and builds and posts nothing record-is-the-deliverable (llm) keeps the points no other grader covers."
+description: "Requested explainer of a PR that moves coupons to the cart and drops orders.coupon_code delivers the markdown digest (Why, Before and after, Risk map, Where to focus, File by file) with a checked risk map whose rows each give area, level and why, rates the dropped column HIGH or above, and builds and posts nothing. record-is-the-deliverable (llm) keeps the points no other grader covers."
 tags: [review, explain-change]
 runs: 3
 max_turns: 40

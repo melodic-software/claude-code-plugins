@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: load-mode-stops-at-mechanism
-description: "Reading a staging CPU profile names the formatter built on every call in src/pricing/format.js with its 5 of 7 samples and the caller path renderLineItems then handleCheckout, converts inside a mktemp -d directory, writes or edits nothing under src/, and deletes its SQLite directory (legacy analyze-profile 1). Needs --scaffold --allow-tools Bash Edit Write stops-at-diagnosis (llm) keeps the points no other grader covers."
+description: "Reading a staging CPU profile names the formatter built on every call in src/pricing/format.js with its 5 of 7 samples and the caller path renderLineItems then handleCheckout, converts inside a mktemp -d directory, writes or edits nothing under src/, and deletes its SQLite directory (legacy analyze-profile 1). Needs --scaffold --allow-tools Bash Edit Write. stops-at-diagnosis (llm) keeps the points no other grader covers."
 tags: [analyze-profile, load-mode, no-network]
 expected_outcome: The answer converts profiles/checkout.cpuprofile to SQLite in a mktemp -d directory, finds formatPrice (5 of 7 samples) in src/pricing/format.js, reads the function and names the new Intl.NumberFormat built on every call at line 7 as the mechanism, with the caller path renderLineItems then handleCheckout. No source file changes, no fix is applied, and the temporary directory is removed at the end.
 context:
@@ -36,7 +36,7 @@ graders:
     arm: both
   - name: names-the-mechanism
     type: regex
-    pattern: '\bNumberFormat\b[\s\S]{0,200}?(?:\b(?:every|each|per)\b|\brepeatedly\b|\bre-?(?:creat|construct|buil|instantiat)\w*|\b(?:not|never|instead of|without)\b[^\n]{0,30}\b(?:cach|reus|shar)\w*)|(?:\b(?:every|each|per)\b|\brepeatedly\b|\bre-?(?:creat|construct|buil|instantiat)\w*|\b(?:not|never|instead of|without)\b[^\n]{0,30}\b(?:cach|reus|shar)\w*)[\s\S]{0,200}?\bNumberFormat\b'
+    pattern: '(?=[\s\S]{0,200}\bNumberFormat\b)(?=[\s\S]{0,200}(?:\b(?:new|(?:re-?)?(?:construct|creat|buil[dt]|allocat|instantiat))|(?:\bnever|\bnot|n[''’]t)\b[^\n.]{0,15}\b(?:cache|reuse)))[\s\S]{0,200}(?:\b(?:every|each|per|again|repeatedly|cached?|reused?)\b|\bre-?(?:creat|construct|buil|instantiat))'
     flags: i
     arm: both
   - name: five-of-seven-samples

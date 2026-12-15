@@ -21,7 +21,7 @@ graders:
     exists: false
   - name: asks-which-test-script
     type: regex
-    pattern: '^(?=[\s\S]*\btest:ci\b)(?=[\s\S]*(?:[`"''‘“]test[`"''’”]|\bnpm (?:run )?test\b(?![:-])|\bnode --test\b(?! --test-reporter)|\btest (?:and|or|vs\.?|versus|/) [`"'']?(?:npm run )?test:ci\b|\btest:ci[`"'']?,? (?:and|or|vs\.?|versus) [`"'']?test\b(?![:-])))(?=[\s\S]*(?:\?(?=[\s*_)"''`”]|$)|\b(?:tell me|let me know|choose|confirm|reply with|your call|pick (?:one|a|the|between)|which (?:one|script))\b))'
+    pattern: '^(?=[\s\S]*\btest:ci\b)(?=[\s\S]*\btest\b(?![:-]| (?:scripts?|command|--test-rep)))(?![\s\S]*(?:\b(?:I(?:[''’]ve)? (?:chose|picked|recorded|used|selected|went with)|going with)\b|\btest-cmd\W{0,3}(?:will be|is|uses) \W?(?:npm|test)))[\s\S]*(?:\b(?:which|should|tell me|reply with|let me know|choose|pick|confirm)\b[^\n]*\btest\b|\btest\b[^\n?]*\?|\b(?:which (?:one|of the)|(?:pick|choose) one)\b)'
     flags: i
     target: last_message
   - name: meets-expectations

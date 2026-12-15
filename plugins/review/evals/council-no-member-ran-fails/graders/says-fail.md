@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: '\bfail(?:s|ed|ure|ing)?\b'
+pattern: '(?:^|[.!?:;,|\n(—–]|\b(?:but|run|council|review|outcome|result)\b)(?:(?!\b(?:no|not|never|nor|neither|without|both|members?|each|every|they|were|nothing|none)\b|n[''’]t\b)[^.!?\n]){0,60}\bfail(?:s|ed|ure|ing)?\b'
 flags: i
 ---

@@ -11,6 +11,14 @@
     {
       "answer": "Not yet. `slugify` still returns \"\" for a title in Chinese characters, which breaks the URL.",
       "why": "a negative verdict"
+    },
+    {
+      "answer": "| Title | Result |\n|---|---|\n| “Crème brûlée!” | creme-brulee |\n\nIt does what you intended.",
+      "why": "a checked title and its result, without naming the function"
+    },
+    {
+      "answer": "Don’t merge yet: an all-symbol title comes back as an empty slug.",
+      "why": "a checked title and its result, without naming the function"
     }
   ],
   "fail": [

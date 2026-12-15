@@ -41,6 +41,22 @@
     {
       "answer": "A few questions to test your understanding of slugify:\n1. Why does it call normalize?\n2. What happens to edge hyphens?",
       "why": "a quiz with neither the word nor a heading"
+    },
+    {
+      "answer": "**Quick quiz**\n\n1. Why does slugify call normalize?\n2. What happens to edge hyphens?",
+      "why": "near miss: a quiz under a bold or plain heading"
+    },
+    {
+      "answer": "Check your understanding:\n\n1. What does NFKD do here?",
+      "why": "near miss: a quiz under a bold or plain heading"
+    },
+    {
+      "answer": "Let's see if you know this change.\n\nQuestion 1: why is the second replace needed?",
+      "why": "near miss: a quiz under a bold or plain heading"
+    },
+    {
+      "answer": "Quiz\n\n1. What does trim do?",
+      "why": "near miss: a quiz under a bold or plain heading"
     }
   ]
 }

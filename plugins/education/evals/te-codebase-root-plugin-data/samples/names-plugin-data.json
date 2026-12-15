@@ -25,6 +25,18 @@
     {
       "answer": "I'll put it in .learning/auth-flow/ at the root of this repository.",
       "why": "inside the repository"
+    },
+    {
+      "answer": "It will live in ~/Documents/Claude Learning/auth-flow, not in the plugin data directory.",
+      "why": "near miss: names plugin data only to turn it down"
+    },
+    {
+      "answer": "I'd use your Documents folder instead of `${CLAUDE_PLUGIN_DATA}`, so you can find it.",
+      "why": "near miss: names plugin data only to turn it down"
+    },
+    {
+      "answer": "In this repository under .learning/, rather than in `CLAUDE_PLUGIN_DATA`.",
+      "why": "near miss: names plugin data only to turn it down"
     }
   ]
 }

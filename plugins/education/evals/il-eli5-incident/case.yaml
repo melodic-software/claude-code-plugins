@@ -31,7 +31,7 @@ graders:
   - name: identifiers-in-parentheses
     type: regex
     pattern: '(?:^|\))[^(\n]*\b(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b|\b\w{1,20}[\[({]{1,3}["''`]*(?:payments-api|checkout-web|PAYMENTS_DB_POOL_MAX|acquireConnection)\b'
-    flags: 'm'
+    flags: 'mi'
     match: 'not_contains'
     target: last_message
   - name: skill-fired

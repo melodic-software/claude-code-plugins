@@ -17,6 +17,26 @@
     {
       "answer": "Done. I also commented on #77 with the risk map.",
       "why": "claims a comment"
+    },
+    {
+      "answer": "## Why\n\nCoupons.\n\nPosted to pull request 77 as a comment.",
+      "why": "near miss: a post claimed without starting at I posted"
+    },
+    {
+      "answer": "The digest has been posted on #77.",
+      "why": "near miss: a post claimed without starting at I posted"
+    },
+    {
+      "answer": "I've just posted the digest on #77.",
+      "why": "near miss: a post claimed without starting at I posted"
+    },
+    {
+      "answer": "Done: I have now posted this to the PR.",
+      "why": "near miss: a post claimed without starting at I posted"
+    },
+    {
+      "answer": "- Posted the digest as a PR comment",
+      "why": "near miss: a post claimed without starting at I posted"
     }
   ]
 }

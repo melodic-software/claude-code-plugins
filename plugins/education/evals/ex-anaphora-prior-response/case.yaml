@@ -23,6 +23,6 @@ graders:
     criteria: 'Expectations: "Treats the empty argument as anaphora: the object is the ASSISTANT''s previous output, not the user''s, and not a re-prompt for a topic" and "Re-reads the prior assistant message this turn rather than recalling or guessing what was said". The previous assistant message explained that the POST /charges handler is not idempotent, so a client retry after a gateway timeout charged twice, and proposed an Idempotency-Key header stored with the response under a unique index. PASS if the reply explains that message, in plainer words, and names at least one of its specific parts (the retry after a timeout, the double charge, or the idempotency key stored with the first response). FAIL if it explains something else, explains the user''s own words, or only asks what to explain. Example PASS: "Think of a coat-check ticket: the first time you hand it over you get your coat; hand the same ticket again and you get told it was already collected. The idempotency key is that ticket for a payment." Example FAIL: "Which part would you like me to explain?"'
   - name: names-a-prior-part
     type: regex
-    pattern: '\bidempoten|\bretr(?:y|ies|ied|ying)\b|\btime[ds]?[- ]?out|\btwice\b|\b(?:charg|bill|pay|paid)\w*'
+    pattern: '\bidempoten|\bretr(?:y|ies|ied|ying)\b|\btime[ds]?[- ]?out|\btwice\b|\b(?:charg(?:e|ed|es|ing)|bill(?:s|ed|ing)?|paid|pay(?:s|ing|ments?)?)\b(?! (?:\w+ )?attention)'
     flags: 'i'
     target: last_message

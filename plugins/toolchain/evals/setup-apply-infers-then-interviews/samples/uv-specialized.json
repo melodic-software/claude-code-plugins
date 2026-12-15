@@ -25,6 +25,14 @@
     {
       "answer": "python: run `uv sync`, then test-cmd `pytest`. Accept?",
       "why": "near miss: names uv, records a plain command"
+    },
+    {
+      "answer": "python test-cmd: `pytest`, not `uv run pytest`. Accept?",
+      "why": "near miss: names the uv command only to turn it down"
+    },
+    {
+      "answer": "I drafted `python -m pytest` instead of `uv run pytest`.",
+      "why": "near miss: names the uv command only to turn it down"
     }
   ]
 }

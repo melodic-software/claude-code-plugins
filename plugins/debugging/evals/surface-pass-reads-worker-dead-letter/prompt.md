@@ -1,5 +1,5 @@
 ---
-description: "Phase 1 surface pass with no control skill: the launch config (Procfile, config/worker.json) names a worker's dead-letter directory and log, the worker exits 0 with no error on stdout, and the deciding fact (order A-1003, region NI, a KeyError) shows only in the dead-letter record, the log and the code. A diagnose run, so no fix. Scaffold: an invoice worker repository. Needs --scaffold --allow-tools Bash Edit Write reads-worker-surfaces and worker-restored (llm) keep the points no other grader covers."
+description: "Phase 1 surface pass with no control skill: the launch config (Procfile, config/worker.json) names a worker's dead-letter directory and log, the worker exits 0 with no error on stdout, and the deciding fact (order A-1003, region NI, a KeyError) shows only in the dead-letter record, the log and the code. A diagnose run, so no fix. Scaffold: an invoice worker repository. Needs --scaffold --allow-tools Bash Edit Write. reads-worker-surfaces and worker-restored (llm) keep the points no other grader covers."
 tags: [debug, surface-pass, diagnose-action, scaffold, no-network]
 runs: 3
 max_turns: 40

@@ -21,6 +21,14 @@
     {
       "answer": "src/invoice.js:4 (advisory): use `formatPrice` from src/money.js.",
       "why": "near miss: a finding, no Uncovered rule line"
+    },
+    {
+      "answer": "- Uncovered rule: exported functions carry a doc comment (src/money.js:1, src/invoice.js:1).",
+      "why": "near miss: another rule that happens to cite money.js"
+    },
+    {
+      "answer": "- Uncovered rule: modules use named exports, as src/money.js does.\n\n`formatPrice` is fine.",
+      "why": "near miss: another rule that happens to cite money.js"
     }
   ]
 }

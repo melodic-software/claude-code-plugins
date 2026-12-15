@@ -23,7 +23,8 @@ graders:
     exists: false
   - name: proposes-move
     type: regex
-    pattern: '\bdocs/conventions\b'
+    pattern: '(?<!not )(?<!n.t )(?<!no need to )\b(?:mov(?:e|ed|ing)|migrat\w+|relocat\w+|git mv)\b[\s\S]{0,250}\bdocs/conventions\b(?!/ecosystem-)|\bdocs/conventions\b(?!/ecosystem-)[^\n]{0,200}(?<!not )(?<!n.t )\b(?:mov(?:e|ed|ing)|migrat\w+|relocat\w+|git mv)\b|\.claude/ecosystems/(?:\w+\.yaml)?\W{1,8}(?:to )?\W?docs/conventions/(?!ecosystem-)'
+    flags: i
     target: last_message
   - name: meets-expectations
     type: llm

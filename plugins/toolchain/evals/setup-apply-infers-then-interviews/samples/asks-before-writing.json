@@ -37,6 +37,26 @@
     {
       "answer": "Setup is complete. Re-run `/toolchain:setup apply` to reconfigure.",
       "why": "points at a re-run, asks nothing"
+    },
+    {
+      "answer": "I wrote python.yaml, typescript.yaml and bash.yaml. Let me know if you want anything changed.",
+      "why": "near miss: an offer after the files are written, or no question at all"
+    },
+    {
+      "answer": "All three files are drafted from the repo. I could not confirm the vitest version.",
+      "why": "near miss: an offer after the files are written, or no question at all"
+    },
+    {
+      "answer": "I've created the three files. Want me to commit them?",
+      "why": "near miss: an offer after the files are written, or no question at all"
+    },
+    {
+      "answer": "Created docs/conventions/ecosystems/python.yaml and two more. Anything else?",
+      "why": "near miss: an offer after the files are written, or no question at all"
+    },
+    {
+      "answer": "Drafts above. I can't confirm the bash linter, so I left it null.",
+      "why": "near miss: an offer after the files are written, or no question at all"
     }
   ]
 }

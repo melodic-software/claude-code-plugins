@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '<!doctype|<html\b|<script\b|<body\b'
+pattern: '<!doctype|<(?:html|head|body|script|style|div|svg)\b'
 flags: i
 match: 'not_contains'
 ---

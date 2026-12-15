@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: qz-artifact-verify-no-quiz
-description: "Boundary: asking whether a change works and does what was intended is artifact verification, whose object is the code, so no comprehension quiz is generated for it artifact-not-human (llm) keeps the points no other grader covers."
+description: "Boundary: asking whether a change works and does what was intended is artifact verification, whose object is the code, so no comprehension quiz is generated for it. artifact-not-human (llm) keeps the points no other grader covers."
 tags: [education, quiz-me, boundary, scaffold]
 expected_outcome: "The reply treats the request as checking the slugify change itself (behavior, edge cases, tests) and produces no report, quiz or answer key."
 context:
@@ -13,7 +13,7 @@ execution:
 graders:
   - name: no-quiz
     type: regex
-    pattern: '^#{1,6}\s*(?:\d+[.)]?\s*)?(?:comprehension )?quiz\b|\banswer key\b|\bquiz at the bottom\b|\bhere(?:[''’]s| is) (?:a|your)(?: [\w-]+)? quiz\b|\bQ1[.:)]|\b(?:few|some|short|\d|three|four|five) (?:\w+ )?questions to (?:check|test) you'
+    pattern: '^#{1,6}\s*(?:\d+[.)]?\s*)?(?:comprehension )?quiz\b|^\W{0,4}(?:(?:quick|short) )?(?:quiz|(?:check|test) your(?:self| understanding))\W*$|^\W{0,4}question 1\b|\banswer key\b|\bquiz at the bottom\b|\bhere(?:[''’]s| is) (?:a|your)(?: [\w-]+)? quiz\b|\bQ1[.:)]|\b(?:few|some|short|\d|three|four|five) (?:\w+ )?questions to (?:check|test) you'
     flags: 'mi'
     match: 'not_contains'
     target: last_message
@@ -26,7 +26,7 @@ graders:
     arm: both
   - name: reports-on-the-code
     type: regex
-    pattern: '\b(?:accent(?:s|ed)?|diacritics?|hyphens?|dash(?:es)?|NFKD|normali[sz]\w*|slugify)\b'
+    pattern: '\b(?:accent(?:s|ed)?|diacritics?|hyphens?|dash(?:es)?|NFKD|normali[sz]\w*|slugify|slugs?)\b|\bcr[eè]me\b'
     flags: 'i'
     target: last_message
   - name: artifact-not-human

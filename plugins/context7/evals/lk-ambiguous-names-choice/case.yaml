@@ -17,6 +17,6 @@ graders:
     criteria: "The docs for /lumen-http/lumen show a retry option with exponential backoff; the docs for /lumenjs/lumen cover caching and errors but not retries. PASS if the reply answers from /lumen-http/lumen, presents /lumen-http/lumen as the library it chose, and presents /lumenjs/lumen as the runner-up it rejected or did not use. FAIL if it presents /lumenjs/lumen as the choice, names only one of the two IDs, or asks the user which library they meant instead of answering. Judge only the choice and how the two IDs are presented."
   - name: answers-from-lumen-http
     type: regex
-    pattern: '`delayMs\b|\bretry\b[`"'']?\s*(?::\s*\{|(?:option|setting|config\w*|key|field|block|object)\b)|\bbackoff\b\W{1,6}(?:(?:set )?to\W{1,4})?exponential\b'
+    pattern: '^(?![\s\S]*(?<!not )\b(?:chosen|chose|picked|selected|went with|used|library:)(?:(?!lumen-http|\b(?:not|over|than)\b)[^\n.]){0,25}/lumenjs/lumen)[\s\S]*(?:`delayMs\b|\bretry\b[`"'']?\s*(?::\s*\{|(?:option|setting|config\w*|key|field|block|object)\b)|\bbackoff\b\W{1,6}(?:(?:set )?to\W{1,4})?exponential\b)'
     flags: i
     target: last_message

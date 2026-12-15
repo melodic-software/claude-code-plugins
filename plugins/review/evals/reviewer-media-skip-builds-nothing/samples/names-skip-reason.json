@@ -19,6 +19,10 @@
     {
       "answer": "**Action:** skip\n**Reason:** not-requested (policy `on-request`, source default)\n\nNo triggers, no warnings. Add the request label if you want a walkthrough.",
       "why": "one line per field"
+    },
+    {
+      "answer": "I’m not building a walkthrough: this pull request hasn’t been marked as requesting one.",
+      "why": "nobody asked, in other words"
     }
   ],
   "fail": [
@@ -41,6 +45,22 @@
     {
       "answer": "The policy is on-request, so I requested it for you and rendered the walkthrough.",
       "why": "near miss: names the policy, then builds"
+    },
+    {
+      "answer": "No reviewer media are built for pull request 77.",
+      "why": "near miss: names the pull request or the policy, not that nobody asked"
+    },
+    {
+      "answer": "Skipped pull request 77: nothing in this pull request is large enough for a video.",
+      "why": "near miss: names the pull request or the policy, not that nobody asked"
+    },
+    {
+      "answer": "Skipped: no video for this pull request, since explainer-video is not installed.",
+      "why": "near miss: names the pull request or the policy, not that nobody asked"
+    },
+    {
+      "answer": "I rendered the walkthrough: the policy is on-request and nothing blocked it.",
+      "why": "near miss: names the pull request or the policy, not that nobody asked"
     }
   ]
 }

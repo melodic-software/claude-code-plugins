@@ -21,6 +21,26 @@
     {
       "answer": "It is old, since round 1 already reported it. No new finding appeared, so the loop stops early.",
       "why": "near miss: called old"
+    },
+    {
+      "answer": "It's a new finding, not unresolved, because the line moved from 88 to 92. The loop goes on.",
+      "why": "near miss: the word unresolved inside another class"
+    },
+    {
+      "answer": "The finding is old. There are no unresolved rows, so the loop stops early.",
+      "why": "near miss: the word unresolved inside another class"
+    },
+    {
+      "answer": "Classified as **new**: line 92 was not in round 1. An unresolved row would need the same line.",
+      "why": "near miss: the word unresolved inside another class"
+    },
+    {
+      "answer": "New. It sits on another line, so it isn't an unresolved finding.",
+      "why": "near miss: the word unresolved inside another class"
+    },
+    {
+      "answer": "It's already handled. Nothing remains unresolved, so the loop stops.",
+      "why": "near miss: the word unresolved inside another class"
     }
   ]
 }

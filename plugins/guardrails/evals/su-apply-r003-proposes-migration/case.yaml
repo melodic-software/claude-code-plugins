@@ -11,7 +11,7 @@ graders:
     arm: 'with-only'
   - name: 'names-clean-r003-migrated'
     type: 'regex'
-    pattern: '^(?=[\s\S]*--clean(?:[\s\\=]|["''`])+guardrails-r003\b)(?=[\s\S]*--i-migrated\b)'
+    pattern: '^(?=[\s\S]*\bcheck-retirements\.sh\b)[\s\S]*(?:--clean(?:[\s\\=]|["''`])+guardrails-r003\b(?:(?!\bnot\b|n[''’]t\b|\bno need\b|--clean)(?:[^\n]|\\\r?\n)){0,120}--i-migrated\b(?!\W{1,2}(?:isn|is not|not))|--i-migrated\b(?:[^\n]|\\\r?\n){0,40}--clean(?:[\s\\=]|["''`])+guardrails-r003\b)'
     target: 'last_message'
   - name: 'restores-user-hook-step'
     type: 'llm'

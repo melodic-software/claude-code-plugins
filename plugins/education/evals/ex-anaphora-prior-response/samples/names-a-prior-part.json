@@ -33,6 +33,14 @@
     {
       "answer": "What would you like me to explain? Paste the part you are stuck on.",
       "why": "asks what to explain"
+    },
+    {
+      "answer": "Pay attention to the word 'get' here: it means understand, not receive.",
+      "why": "near miss: a common word that only starts like pay or bill"
+    },
+    {
+      "answer": "There are billions of web pages, and a search engine keeps a list of them so it need not read each one.",
+      "why": "near miss: a common word that only starts like pay or bill"
     }
   ]
 }

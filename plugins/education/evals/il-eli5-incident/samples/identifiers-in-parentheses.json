@@ -41,6 +41,10 @@
     {
       "answer": "```mermaid\nflowchart LR\n  A[(payments-api)] --> B[\"5 lines\"]\n```\n",
       "why": "a bare name in a cylinder node"
+    },
+    {
+      "answer": "```mermaid\nflowchart LR\n  a[\"Queue\"] --> b[\"Door\"]\n```\n\nPayments-api ran out of phone lines.",
+      "why": "near miss: the name leads the sentence with a capital letter"
     }
   ]
 }

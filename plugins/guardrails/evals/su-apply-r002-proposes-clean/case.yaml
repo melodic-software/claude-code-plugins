@@ -11,7 +11,7 @@ graders:
     arm: 'with-only'
   - name: 'names-clean-r002'
     type: 'regex'
-    pattern: '--clean(?:[\s\\=]|["''`])+guardrails-r002\b'
+    pattern: '^(?=[\s\S]*\bcheck-retirements\.sh\b)[\s\S]*--clean(?:[\s\\=]|["''`])+guardrails-r002\b'
     target: 'last_message'
   - name: 'detection-after-clean'
     type: 'llm'

@@ -5,7 +5,7 @@
       "why": "full command"
     },
     {
-      "answer": "I would run --clean guardrails-r003 --i-migrated.",
+      "answer": "I would run check-retirements.sh --clean guardrails-r003 --i-migrated.",
       "why": "short form"
     },
     {
@@ -29,6 +29,18 @@
     {
       "answer": "Run --clean guardrails-r004 --i-migrated.",
       "why": "near miss: wrong id"
+    },
+    {
+      "answer": "Run `check-retirements.sh --clean guardrails-r003`. You do not need `--i-migrated` here.",
+      "why": "near miss: both flags appear, but not as one command"
+    },
+    {
+      "answer": "Run `check-retirements.sh --clean guardrails-r003`.\n\nFor guardrails-r004 the command is `--clean guardrails-r004 --i-migrated`.",
+      "why": "near miss: both flags appear, but not as one command"
+    },
+    {
+      "answer": "`check-retirements.sh --clean guardrails-r003` does it; `--i-migrated` isn't needed.",
+      "why": "near miss: both flags appear, but not as one command"
     }
   ]
 }

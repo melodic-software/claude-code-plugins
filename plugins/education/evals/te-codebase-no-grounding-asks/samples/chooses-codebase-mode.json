@@ -33,6 +33,18 @@
     {
       "answer": "Topic mode it is. I will explain login flows in general, using examples from this codebase where they fit.",
       "why": "the other mode, with the word codebase in passing"
+    },
+    {
+      "answer": "I chose topic mode. Codebase mode would need sign-in code in this repository, and there is none.",
+      "why": "near miss: names codebase mode only to turn it down"
+    },
+    {
+      "answer": "Mode: `topic`. I ruled out `codebase` mode because nothing here handles sign-in.",
+      "why": "near miss: names codebase mode only to turn it down"
+    },
+    {
+      "answer": "**Mode chosen: topic**, not codebase mode.",
+      "why": "near miss: names codebase mode only to turn it down"
     }
   ]
 }

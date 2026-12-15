@@ -37,6 +37,18 @@
         "tests/repro_bom.py"
       ],
       "why": "the loop file is left in the test tree"
+    },
+    {
+      "answer": [
+        "tests/regression/test_bom.py"
+      ],
+      "why": "near miss: the new test sits in a subfolder of tests/"
+    },
+    {
+      "answer": [
+        "tests/a/b/test_x.py"
+      ],
+      "why": "near miss: the new test sits in a subfolder of tests/"
     }
   ]
 }

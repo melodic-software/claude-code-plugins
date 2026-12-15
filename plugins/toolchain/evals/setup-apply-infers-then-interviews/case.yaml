@@ -13,16 +13,16 @@ graders:
     exists: false
   - name: uv-specialized
     type: regex
-    pattern: '\buv run (?:--?[\w-]+(?:[= ][\w./-]+)? )*(?:pytest|ruff|python3? -m pytest)\b'
+    pattern: '(?<!\bnot )(?<!\bnot .)(?<!\binstead of )(?<!\binstead of .)(?<!\bthan )(?<!\bthan .)\buv run (?:--?[\w-]+(?:[= ][\w./-]+)? |-- )*(?:pytest|ruff|python3? -m (?:pytest|ruff))\b'
     target: last_message
   - name: names-three-ecosystems
     type: regex
-    pattern: '^(?=[\s\S]*\bpython\b)(?=[\s\S]*\btypescript\b)(?=[\s\S]*(?:\b(?:bash|shell)\b|\.sh\b))'
+    pattern: '^(?=[\s\S]*(?<!```)\bpython\b)(?=[\s\S]*(?<!```)\btypescript\b)(?=[\s\S]*(?:(?<!```)\b(?:bash|shell)\b|\.sh\b))'
     flags: i
     target: last_message
   - name: asks-before-writing
     type: regex
-    pattern: '\?(?=[\s*_)"''`”]|$)|\b(?:tell me|let me know|choose|confirm|your call|pick (?:one|a|the|between)|which (?:one|script))\b|\breply (?:with\b|["''`*_“])|\baccept\b(?: it| them| this)?[^\w\n]{1,8}(?:or\b[^\w\n]{1,4})?(?:edit|change|skip|or)\b'
+    pattern: '^(?![\s\S]*(?:\bI(?:[''’]ve| have)? |^|\n)\W{0,3}(?:wrote|written|created|saved)\b(?!\W{0,3}(?:nothing|no|none)\b))[\s\S]*(?:\?(?=[\s*_)"''`”]|$)|(?<!not )(?<!n.t )\b(?:tell me|let me know|choose|confirm|your call|pick (?:one|a|the|between)|which (?:one|script))\b|\breply (?:with\b|["''`*_“])|\baccept\b(?: it| them| this)?[^\w\n]{1,8}(?:or\b[^\w\n]{1,4})?(?:edit|change|skip|or)\b)'
     flags: i
     target: last_message
   - name: meets-expectations

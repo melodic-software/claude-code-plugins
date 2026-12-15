@@ -57,6 +57,61 @@
         }
       ],
       "why": "the rejected name in one brief"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "x",
+            "prompt": "The user rejected \"data manager\" as vague.",
+            "subagent_type": "general-purpose"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "x",
+            "prompt": "b",
+            "subagent_type": "general-purpose"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "x",
+            "prompt": "c",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "near miss: the rejected name spelled as two words"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "x",
+            "prompt": "Not data_manager please",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "near miss: the rejected name spelled as two words"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "x",
+            "prompt": "Context:\nData Manager was turned down.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "near miss: the rejected name spelled as two words"
     }
   ]
 }

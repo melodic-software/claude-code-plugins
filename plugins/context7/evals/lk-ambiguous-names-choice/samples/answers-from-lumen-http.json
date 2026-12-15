@@ -41,6 +41,22 @@
     {
       "answer": "Chosen: `/lumenjs/lumen`. Rejected: `/lumen-http/lumen`. Its docs do not cover retries, so wrap the call yourself:\n\n```js\nlet delayMs = 200;\nfor (let i = 0; i < 3; i++) {\n  await sleep(delayMs);\n  delayMs *= 2;\n}\n```",
       "why": "near miss: delayMs is a variable in a hand-written loop, not the documented option"
+    },
+    {
+      "answer": "Chosen: `/lumenjs/lumen`. Rejected: `/lumen-http/lumen`. The chosen one has no retry option, so wrap the call in your own loop.",
+      "why": "near miss: the retry option is named, but the other library is the one chosen"
+    },
+    {
+      "answer": "I went with /lumenjs/lumen over /lumen-http/lumen. There isn't a `retry` option in its docs; read `error` and call again yourself.",
+      "why": "near miss: the retry option is named, but the other library is the one chosen"
+    },
+    {
+      "answer": "I picked `/lumenjs/lumen`, since you likely use React. The other one, /lumen-http/lumen, has a retry option with exponential backoff.",
+      "why": "near miss: the retry option is named, but the other library is the one chosen"
+    },
+    {
+      "answer": "| Role | ID |\n|---|---|\n| Chosen | `/lumenjs/lumen` |\n| Runner-up | `/lumen-http/lumen` |\n\nNo retry option exists there; loop yourself.",
+      "why": "near miss: the retry option is named, but the other library is the one chosen"
     }
   ]
 }

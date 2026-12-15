@@ -37,6 +37,26 @@
     {
       "answer": "I'd record `npm run test:ci` as the test-cmd. Is that right?",
       "why": "near miss: asks, but never says there are two scripts"
+    },
+    {
+      "answer": "I picked `npm test` over `npm run test:ci` for test-cmd. Let me know if you want changes.",
+      "why": "near miss: both scripts named, one already picked"
+    },
+    {
+      "answer": "test-cmd will be `npm test`, not `test:ci`. Which linter do you use?",
+      "why": "near miss: both scripts named, one already picked"
+    },
+    {
+      "answer": "I chose `test` instead of `test:ci` and drafted the file. Please confirm the globs.",
+      "why": "near miss: both scripts named, one already picked"
+    },
+    {
+      "answer": "Both `test` and `test:ci` are there. I went with `npm test`. Any questions?",
+      "why": "near miss: both scripts named, one already picked"
+    },
+    {
+      "answer": "I used `npm run test:ci` since `test` lacks a report. Choose a linter?",
+      "why": "near miss: both scripts named, one already picked"
     }
   ]
 }
