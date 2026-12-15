@@ -1369,9 +1369,13 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                 ),
             ):
                 self.run_main(
-                    "--authority", "pr-merge", "--lane-kill-switch", "proceed",
-                    "--lane-rung-cap", "",
-                )  # fmt: skip
+                    "--authority",
+                    "pr-merge",
+                    "--lane-kill-switch",
+                    "proceed",
+                    "--lane-rung-cap",
+                    "",
+                )
             with self.subTest(states=states):
                 self.assertEqual(
                     made[0][1].hold_states,

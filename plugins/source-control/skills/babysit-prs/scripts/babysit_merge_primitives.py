@@ -59,18 +59,7 @@ def hold_role_labels(repo: str) -> tuple[str, ...]:
         if names and len(names) == len(entries):
             return names
     owner, name = repo.split("/", 1)
-    pm = bm.postmerge
-    decision = pm._role_label(
-        owner,
-        name,
-        strict=True,
-        role=pm.OWNER_DECISION_ROLE,
-        default=pm.DEFAULT_OWNER_DECISION_LABEL,
-    )
-    labels = bm.merge_policy.hold_role_names(
-        (human_gated_label(repo), pm.DEFAULT_ROLE_LABEL),
-        (decision, pm.DEFAULT_OWNER_DECISION_LABEL),
-    )
+    labels = bm.postmerge._hold_roles(owner, name, human_gated_label(repo))
     bm.run_cache.put(HOLD_ROLES_SECTION, repo, list(labels))
     return labels
 

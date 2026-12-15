@@ -172,21 +172,8 @@ def hold_roles(repo: str) -> tuple[str, ...]:
     human-gated and owner-decision role labels its tracker binding maps,
     each with its role's default name. A failed binding read raises
     `PostMergeReadError`, never a default that could miss a mapped name."""
-    pm = _ve().postmerge
     owner, _, name = repo.partition("/")
-    return _ve().merge_policy.hold_role_names(
-        (pm._role_label(owner, name, strict=True), pm.DEFAULT_ROLE_LABEL),
-        (
-            pm._role_label(
-                owner,
-                name,
-                strict=True,
-                role=pm.OWNER_DECISION_ROLE,
-                default=pm.DEFAULT_OWNER_DECISION_LABEL,
-            ),
-            pm.DEFAULT_OWNER_DECISION_LABEL,
-        ),
-    )
+    return _ve().postmerge._hold_roles(owner, name)
 
 
 def briefed_issue(issue: Any, app_id: int | None, holds: Iterable[str] = ()) -> bool:

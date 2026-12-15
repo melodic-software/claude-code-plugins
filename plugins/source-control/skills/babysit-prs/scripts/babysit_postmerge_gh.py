@@ -12,11 +12,13 @@ from typing import Any
 
 from babysit_gh import RUN_SEARCH_CAP, flatten_paginated_items, run_search_capped
 from babysit_postmerge_constants import (
+    DEFAULT_OWNER_DECISION_LABEL,
     DEFAULT_ROLE_LABEL,
     DEFAULT_STANDARDS_SYNC_LABEL,
     HUMAN_GATED_ROLE,
     MERGED_PAGE_LIMIT,
     MERGED_QUERY,
+    OWNER_DECISION_ROLE,
     STANDARDS_SYNC_ROLE,
     AutoMerge,
 )
@@ -329,6 +331,30 @@ def _role_label(
         return default
 
 
+def _hold_roles(
+    owner: str, name: str, human_gated: str | None = None
+) -> tuple[str, ...]:
+    """The hold role names on the default branch, as the tracker seam holds
+    them: the human-gated and owner-decision role labels the tracker binding
+    maps (`_role_label`, strict), each with its role's default name.
+    `human_gated` stands in for a human-gated label already read. A failed
+    read other than a 404 raises `PostMergeReadError`."""
+    pm = _pm()
+    if human_gated is None:
+        human_gated = pm._role_label(owner, name, strict=True)
+    decision = pm._role_label(
+        owner,
+        name,
+        strict=True,
+        role=OWNER_DECISION_ROLE,
+        default=DEFAULT_OWNER_DECISION_LABEL,
+    )
+    return pm.policy.hold_role_names(
+        (human_gated, DEFAULT_ROLE_LABEL),
+        (decision, DEFAULT_OWNER_DECISION_LABEL),
+    )
+
+
 def _merge_hold_labels(owner: str, name: str) -> tuple[str, ...]:
     """`policy.MERGE_HOLD_LABELS` joined to the tracker binding's
     `config.merge_hold_labels` on the default branch (`_role_label`'s read).
@@ -424,6 +450,7 @@ __all__ = [
     "_default_branch_text",
     "_default_branches",
     "_graphql",
+    "_hold_roles",
     "_hold_states",
     "_immediate_enqueue",
     "_listed",
