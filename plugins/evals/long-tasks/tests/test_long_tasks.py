@@ -722,6 +722,10 @@ class RunArmTest(unittest.TestCase):
         ):
             run_arm.grading_command({"_dir": self.out}, self.out)
 
+    def test_relative_out_becomes_absolute_for_the_instructions_hook(self) -> None:
+        args = run_arm.parse_args(["--arm", "a.json", "--out", "rel/out"])
+        self.assertEqual(Path(args.out), Path.cwd() / "rel" / "out")
+
     def test_dry_run_plans_interleaved_isolated_commands(self) -> None:
         buf = io.StringIO()
         with redirect_stdout(buf):
