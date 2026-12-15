@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.10] - 2026-12-15
+
+### Changed
+
+- **The quality-gate README entry lists its `code-design` mode.** The mode list now matches the modes `/review:quality-gate` defines and the code-design brief the "Review pipeline" note names.
+
 ## [13.8.9] - 2026-12-15
 
 ### Changed
