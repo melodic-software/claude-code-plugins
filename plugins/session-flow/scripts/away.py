@@ -366,11 +366,15 @@ def _redact_leaves(value: object) -> object:
     return value
 
 
+_SHELL_WORD = r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+"""
+_SAME_COMMAND = r"[^\n;&|]{0,300}?"
 _FLAG_CREDENTIAL_RE = re.compile(
-    r"""(\bsshpass\s+-p\s*|\b(?:docker|podman)\s+login\b[^\n;&|]{0,300}?\s-p[\s=]*"""
-    r"""|\s--(?:password|token|otp)[\s=]+"""
-    r"""|\bcurl\b[^\n;&|]{0,300}?\s-[a-zA-Z]{0,10}u\s*['"]?[^\s:'"]{1,100}:)"""
-    r"""('[^']*'|"[^"]*"|[^\s'"]+)"""
+    rf"(\bsshpass\b{_SAME_COMMAND}\s-p\s*"
+    rf"|\b(?:docker|podman)\b{_SAME_COMMAND}\slogin\b{_SAME_COMMAND}\s-p[\s=]*"
+    r"|\s--(?:[\w-]{1,30}-)?(?:password|token|otp)[\s=]+"
+    rf"|\bcurl\b{_SAME_COMMAND}\s(?:-[a-zA-Z]{{0,10}}u\s*|--(?:proxy-)?user[\s=]+))"
+    + _SHELL_WORD,
+    re.S,
 )
 
 
@@ -381,7 +385,8 @@ def describe_tool(name: object, tool_input: object) -> str:
     if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
         return redact(
             _FLAG_CREDENTIAL_RE.sub(
-                r"\1<redacted:flag-credential>", tool_input["command"]
+                r"\1<redacted:flag-credential>",
+                tool_input["command"].replace("\\\n", " "),
             )
         )
     return redact(f"{tool} {json.dumps(_redact_leaves(tool_input), sort_keys=True)}")

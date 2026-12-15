@@ -43,7 +43,7 @@ EVENT_LABELS = {
 }
 
 _FLAGS_AND_VALUES = r"(?:\s+-\S+(?:\s+[^\s-]\S*)?){0,5}"
-_SAME_COMMAND = r"[^\n;&|]{0,500}?"
+_SAME_COMMAND = r"[^\n;&|]{0,2000}?"
 GH_WRITE_RE = re.compile(
     rf"\bgh{_FLAGS_AND_VALUES}\s+(?:pr|issue|release|repo|label|workflow|run|secret|variable|gist|project|ruleset|cache)"
     rf"{_FLAGS_AND_VALUES}\s+"
@@ -68,7 +68,7 @@ PUBLISH_RE = re.compile(
 )
 REMOTE_SHELL_RE = re.compile(
     r"""(?:^|[\s;&|(`"'/])(?:ssh|scp|sftp)\s"""
-    rf"|\brsync\b{_SAME_COMMAND}\s['\"]?[\w.@-]{{1,200}}:"
+    rf"|\brsync\b{_SAME_COMMAND}\s['\"]?[\w.@${{}}-]{{1,200}}:"
 )
 HTTP_WRITE_RE = re.compile(
     r"\bcurl\b(?=.*?\s(?:(?:-[a-z0-9#]*X|--request)[\s=]*['\"]?(?:POST|PUT|PATCH|DELETE)\b|-d\b|--data\S*|"
@@ -291,9 +291,11 @@ class Scan(NamedTuple):
 
 
 def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]]:
-    """Each agent's label and transcript. A Workflow agent's file last written before `since`
-    holds nothing from the absence, and a session can keep gigabytes of them, so it is left out."""
+    """Each agent's label and transcript. A helper's file last written before `since` holds
+    nothing from the absence, and a session can keep gigabytes of them, so it is left out."""
     import transcript_reader
+
+    oldest = since.timestamp() - MTIME_SLACK_SECONDS
 
     yield "main", transcript
     for sub in transcript_reader.iter_subagents(transcript):
@@ -301,8 +303,8 @@ def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]
         label = f"subagent {sub.path.stem}" + (
             f" ({kind})" if isinstance(kind, str) and kind else ""
         )
-        yield label, sub.path
-    oldest = since.timestamp() - MTIME_SLACK_SECONDS
+        if sub.path.stat().st_mtime >= oldest:
+            yield label, sub.path
     for agent in transcript_reader.iter_workflow_agents(transcript):
         if agent.path.stat().st_mtime >= oldest:
             yield f"workflow {agent.workflow} {agent.path.stem}", agent.path
