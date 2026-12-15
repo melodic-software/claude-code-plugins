@@ -64,20 +64,25 @@ review_switched_off() {
     return 0
   fi
   jq -r --arg stage "$stage" '
-    [.execution.stages[$stage].enabled, .stages[$stage].enabled] | map(select(. != null)) | first == false
+    def on: if (.enabled | type) == "boolean" then .enabled elif .mode == null then null else .mode != "off" end;
+    [.stages[$stage], .execution.stages[$stage] | on] | map(select(. != null)) | first == false
   ' "${AUTOMATION_CONFIG_FILE:-.base/automation.json}" 2>/dev/null || printf 'false\n'
 }
 
-check_reviews_ran() {
+list_missing_reviews() {
   local repo="$1" run_id="$2" jobs_json code_off security_off
-  jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
+  jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")" || {
+    printf 'unreadable job list\n'
+    return 0
+  }
   code_off="$(review_switched_off code-review "${PR_REVIEW_DISABLED:-}")"
   security_off="$(review_switched_off security-review "${SECURITY_REVIEW_DISABLED:-}")"
   jq -rs --argjson code_off "$code_off" --argjson security_off "$security_off" '
-    [.[] | .jobs // [] | .[] | select(.conclusion == "success" or .conclusion == "failure") | .name] as $names
+    [.[] | .jobs[] | select(.conclusion == "success") | .name] as $names
     | def ran($review): any($names[]; startswith("Review Pull Request / " + $review + " / ") and endswith(" / Run Agent"));
-    ($code_off or ran("Review Code")) and ($security_off or ran("Review Security"))
-  ' <<<"$jobs_json"
+    [(if $code_off or ran("Review Code") then empty else "Review Code" end),
+     (if $security_off or ran("Review Security") then empty else "Review Security" end)] | join(", ")
+  ' <<<"$jobs_json" || printf 'unreadable job list\n'
 }
 
 verify_release_bot_pr() {
@@ -261,14 +266,14 @@ if [[ "$event" == "pull_request_target" ]]; then
       fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
       fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
       fp_outcome="missing"
-      reviews_ran="false"
       if [[ -n "$fp_run_id" ]]; then
         fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
-        reviews_ran="$(check_reviews_ran "$repo" "$fp_run_id")"
       fi
-      if [[ "$fp_outcome" != "pass" || "$reviews_ran" != "true" ]]; then
+      if [[ "$fp_outcome" != "pass" ]]; then
         skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
       fi
+      missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
+      [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); run $fp_run_id has no finished agent job for: $missing_reviews"
     fi
   elif [[ "$pr_author" == "melodic-release[bot]" && "$pr_author_id" == "$MELODIC_RELEASE_BOT_ID" ]]; then
     release_verified="$(verify_release_bot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
@@ -349,14 +354,14 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
     fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
     fp_outcome="missing"
-    reviews_ran="false"
     if [[ -n "$fp_run_id" ]]; then
       fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
-      reviews_ran="$(check_reviews_ran "$repo" "$fp_run_id")"
     fi
-    if [[ "$fp_outcome" != "pass" || "$reviews_ran" != "true" ]]; then
+    if [[ "$fp_outcome" != "pass" ]]; then
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
+    missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
+    [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); run $fp_run_id has no finished agent job for: $missing_reviews"
   fi
   emit proceed true
   emit pr-number "$pr_number"
@@ -404,9 +409,17 @@ else
   if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
     tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
     tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
-    reviews_ran="$(check_reviews_ran "$repo" "$wr_run_id")"
-    if [[ "$tier" != "auto" && "$reviews_ran" != "true" ]]; then
-      pipeline_outcome="hold"
+    if [[ "$tier" != "auto" ]]; then
+      reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
+      missing_reviews="$(list_missing_reviews "$repo" "$wr_run_id")"
+      # A hold takes a queued pull request out of the queue, so unreadable data only skips.
+      if [[ "$missing_reviews" == unreadable* || (-n "$missing_reviews" && ",$reasons" =~ ,(policy|automation-config|commits|files)-un(readable|available)) ]]; then
+        skip "Dependabot PR #$pr_number could not be checked (${reasons:-policy}); run $wr_run_id has no finished agent job for: $missing_reviews"
+      fi
+      if [[ -n "$missing_reviews" ]]; then
+        echo "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); run $wr_run_id has no finished agent job for: $missing_reviews"
+        pipeline_outcome="hold"
+      fi
     fi
   fi
 fi

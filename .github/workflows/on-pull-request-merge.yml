@@ -60,7 +60,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Download standards
         id: standards
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request_target' || (github.event.workflow_run.path == '.github/workflows/pr-require-checks.yml' && github.event.workflow_run.conclusion == 'success') || (github.event.workflow_run.path == '.github/workflows/on-pull-request-review.yml' && startsWith(github.event.workflow_run.head_branch, 'dependabot')) }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request_target' || (github.event.workflow_run.path == '.github/workflows/pr-require-checks.yml' && github.event.workflow_run.conclusion == 'success') || (github.event.workflow_run.path == '.github/workflows/on-pull-request-review.yml' && github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'dependabot')) }}
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Resolve PR merge inputs

@@ -59,7 +59,13 @@ case "$endpoint" in
       cat "$MOCK_JOBS_FILE"
     fi
     ;;
-  repos/*/actions/runs/*/jobs*) cat "$MOCK_JOBS_FILE" ;;
+  repos/*/actions/runs/*/jobs*)
+    if [[ -n "${MOCK_JOBS_ONCE:-}" ]]; then
+      [[ ! -e "$MOCK_JOBS_ONCE" ]] || exit 1
+      : >"$MOCK_JOBS_ONCE"
+    fi
+    cat "$MOCK_JOBS_FILE"
+    ;;
   repos/*/actions/runs/*/artifacts*) cat "$MOCK_ARTIFACTS_FILE" ;;
   repos/*/actions/artifacts/*/zip) cat "$MOCK_ARTIFACT_ZIP_FILE" ;;
   repos/*/actions/runs/*) cat "$MOCK_RUN_FILE" ;;
@@ -114,14 +120,16 @@ JOBS_PASS="$FIX_DIR/jobs-47405314875.json"
 review_jobs() {
   local name="$1" code="$2" security="$3"
   jq --arg code "$code" --arg security "$security" '
-    def agent($review; $leg; $conclusion): {"name": "Review Pull Request / \($review) / \($leg) (01, partition-01) / Run Agent", "status": "completed", "conclusion": $conclusion};
-    .jobs += [agent("Review Code"; "Run Primary"; $code), agent("Review Security"; "Run Primary"; $security)]' "$JOBS_PASS" | write_json "$name"
+    (.jobs[] | select(.name | startswith("Review Pull Request / Review Code / ") and endswith(" / Run Agent")) | .conclusion) = $code
+    | (.jobs[] | select(.name | startswith("Review Pull Request / Review Security / ") and endswith(" / Run Agent")) | .conclusion) = $security
+  ' "$JOBS_REVIEWED" | write_json "$name"
 }
-JOBS_REVIEWED="$(review_jobs jobs-reviewed.json success success)"
+JOBS_REVIEWED="$FIX_DIR/jobs-49664498092.json"
+JOBS_FALLBACK="$(jq '(.jobs[].name | select(endswith(" / Run Agent"))) |= sub("Run Primary"; "Run Fallback")' "$JOBS_REVIEWED" | write_json jobs-fallback.json)"
 JOBS_CODE_ONLY="$(review_jobs jobs-code-only.json success skipped)"
 JOBS_SECURITY_ONLY="$(review_jobs jobs-security-only.json skipped success)"
 JOBS_NO_REVIEW="$(review_jobs jobs-no-review.json skipped skipped)"
-JOBS_AGENT_FAILED="$(review_jobs jobs-agent-failed.json failure failure)"
+JOBS_CANCELLED="$(review_jobs jobs-cancelled.json cancelled success)"
 JOBS_FAIL="$(jq '(.jobs[] | select(.name == "Review Pull Request / Publish Pipeline Verdict") | .conclusion) = "failure"' "$JOBS_PASS" | write_json jobs-fail.json)"
 
 CHECKS_PASS="$FIX_DIR/check-runs-128195815879-verdict.json"
@@ -397,43 +405,54 @@ review_tier() {
 }
 
 CFG_REVIEWS_ON="$(write_json cfg-reviews-on.json <<<'{"stages":{"code-review":{"enabled":true},"security-review":{"enabled":true}}}')"
-CFG_SECURITY_OFF="$(write_json cfg-security-off.json <<<'{"stages":{"code-review":{"enabled":true},"security-review":{"enabled":true}},"execution":{"stages":{"security-review":{"enabled":false}}}}')"
+CFG_SECURITY_OFF="$(write_json cfg-security-off.json <<<'{"stages":{"security-review":{"enabled":false}},"execution":{"stages":{"security-review":{"enabled":true}}}}')"
+CFG_SECURITY_MODE_OFF="$(write_json cfg-security-mode-off.json <<<'{"stages":{"security-review":{"mode":"off"}}}')"
+CFG_SECURITY_EXECUTION_OFF="$(write_json cfg-security-execution-off.json <<<'{"execution":{"stages":{"security-review":{"enabled":false}}}}')"
+CFG_SECURITY_BACK_ON="$(write_json cfg-security-back-on.json <<<'{"stages":{"security-review":{"enabled":true}},"execution":{"stages":{"security-review":{"enabled":false}}}}')"
 
 for event in checks pull_request_target; do
-  for jobs in "$JOBS_PASS" "$JOBS_NO_REVIEW" "$JOBS_CODE_ONLY" "$JOBS_SECURITY_ONLY"; do
+  for jobs in "$JOBS_NO_REVIEW" "$JOBS_CODE_ONLY" "$JOBS_SECURITY_ONLY" "$JOBS_CANCELLED"; do
     res="$(review_tier "$event" "$jobs" "$CFG_REVIEWS_ON")"
     assert_only "$res" "proceed=false" "review-tier Dependabot PR waits on $event until both reviews ran (${jobs##*/})"
   done
 done
 for event in review workflow_dispatch; do
-  for jobs in "$JOBS_PASS" "$JOBS_NO_REVIEW" "$JOBS_CODE_ONLY" "$JOBS_SECURITY_ONLY"; do
+  for jobs in "$JOBS_NO_REVIEW" "$JOBS_CODE_ONLY" "$JOBS_SECURITY_ONLY" "$JOBS_CANCELLED"; do
     res="$(review_tier "$event" "$jobs" "$CFG_REVIEWS_ON")"
     assert_has "$res" "pipeline-outcome=hold" "review-tier Dependabot PR is on hold on $event until both reviews ran (${jobs##*/})"
     assert_has "$res" "verify-hold=true" "review-tier Dependabot PR sets verify-hold on $event until both reviews ran (${jobs##*/})"
   done
+  rm -f "$TMP_ROOT/jobs-read"
+  res="$(review_tier "$event" "$JOBS_REVIEWED" "$CFG_REVIEWS_ON" MOCK_JOBS_ONCE="$TMP_ROOT/jobs-read")"
+  assert_only "$res" "proceed=false" "an unreadable job list only skips on $event"
+  res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" STANDARDS_POLICY_FILE=)"
+  assert_only "$res" "proceed=false" "an unreadable Dependabot policy only skips on $event"
 done
 for event in checks pull_request_target review workflow_dispatch; do
-  res="$(review_tier "$event" "$JOBS_REVIEWED" "$CFG_REVIEWS_ON")"
-  assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR passes on $event when both reviews ran"
-  res="$(review_tier "$event" "$JOBS_AGENT_FAILED" "$CFG_REVIEWS_ON")"
-  assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR passes on $event when the verdict accepted another reviewer after a failed agent"
+  for jobs in "$JOBS_REVIEWED" "$JOBS_FALLBACK"; do
+    res="$(review_tier "$event" "$jobs" "$CFG_REVIEWS_ON")"
+    assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR passes on $event when both reviews ran (${jobs##*/})"
+  done
   res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" ANTHROPIC_PROVIDER_DISABLED=true)"
   assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR keeps its verdict on $event while the provider is switched off"
   res="$(review_tier "$event" "$JOBS_CODE_ONLY" "$CFG_REVIEWS_ON" SECURITY_REVIEW_DISABLED=true)"
   assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR keeps its verdict on $event while the security review is switched off"
   res="$(review_tier "$event" "$JOBS_SECURITY_ONLY" "$CFG_REVIEWS_ON" PR_REVIEW_DISABLED=true)"
   assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR keeps its verdict on $event while the code review is switched off"
-  res="$(review_tier "$event" "$JOBS_CODE_ONLY" "$CFG_SECURITY_OFF")"
-  assert_has "$res" "pipeline-outcome=pass" "review-tier Dependabot PR keeps its verdict on $event while the security stage is off in automation.json"
+done
+for config in "$CFG_SECURITY_OFF" "$CFG_SECURITY_MODE_OFF" "$CFG_SECURITY_EXECUTION_OFF"; do
+  res="$(review_tier checks "$JOBS_CODE_ONLY" "$config")"
+  assert_has "$res" "pipeline-outcome=pass" "a review whose stage is off is not required (${config##*/})"
+done
+for config in "$CFG_SECURITY_BACK_ON" "$TMP_ROOT/no-such-config.json"; do
+  res="$(review_tier checks "$JOBS_CODE_ONLY" "$config")"
+  assert_only "$res" "proceed=false" "a review whose stage is on or unreadable is required (${config##*/})"
 done
 res="$(review_tier checks "$JOBS_CODE_ONLY" "$CFG_REVIEWS_ON" PR_REVIEW_DISABLED=true)"
 assert_only "$res" "proceed=false" "switching off one review does not excuse the other"
-res="$(review_tier checks "$JOBS_NO_REVIEW" "$TMP_ROOT/no-such-config.json")"
-assert_only "$res" "proceed=false" "an unreadable automation config counts as reviews on"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_NO_REVIEW" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" STANDARDS_POLICY_FILE="$POLICY_JSON" AUTOMATION_CONFIG_FILE="$CFG_REVIEWS_ON" \
-  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
-assert_has "$res" "pipeline-outcome=pass" "auto-tier Dependabot PR passes after its Review Pull Request run without reviews"
+res="$(review_tier review "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO")"
+assert_has "$res" "pipeline-outcome=pass" "auto-tier Dependabot PR follows the policy after its Review Pull Request run"
 
 PR_DEP_REVIEW_ONLY="$(jq '.user = {"login":"dependabot[bot]","id":49699333} | .title = "chore(deps): Bump tedious from 18.0.0 to 18.0.1 in /plugins/sql-server" | .body = "" | .head.ref = "dependabot/npm_and_yarn/plugins/sql-server/tedious-18.0.1" | .commits = 1 | .changed_files = 1' "$PR_VALID" | write_json pr-dep-review-only.json)"
 COMMITS_DEP_REVIEW_ONLY="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump tedious from 18.0.0 to 18.0.1\n\nBumps [tedious](https://example.invalid/tedious) from 18.0.0 to 18.0.1.\n\n---\nupdated-dependencies:\n- dependency-name: tedious\n  dependency-version: 18.0.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-dep-review-only.json)"
