@@ -17,7 +17,7 @@ refuse() {
 
 word='(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|exec|time|command|nice|do|then|else|elif|if|while|until|!|timeout([[:space:]]+-[^[:space:]]+)*[[:space:]]+[0-9.]+[smhd]?)[[:space:]]+)*'
 lead="^[[:space:]]*${word}"
-runner='((uvx|uv[[:space:]]+run|uv[[:space:]]+tool[[:space:]]+run|pipx[[:space:]]+run)[[:space:]]+(--?[^[:space:]]+[[:space:]]+)*)'
+runner='((uvx|uv[[:space:]]+run|uv[[:space:]]+tool[[:space:]]+run|pipx[[:space:]]+run)[[:space:]]+(--?[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?[[:space:]]+)*)'
 py_m='([^[:space:]]*/)?python[0-9.]*([[:space:]]+-[A-Za-z]+)*[[:space:]]+-m[[:space:]]+'
 node_cmd="${lead}([^[:space:]]*/)?node[[:space:]]"
 cap_arg='--test-concurrency[=[:space:]]+([0-9]+)'
@@ -26,9 +26,12 @@ file_arg='[^[:space:]]+\.[cm]?[jt]s([[:space:]]|$)'
 ruff_cmd="${lead}(([^[:space:]]*/)?ruff|${runner}ruff([=@][^[:space:]]*)?|${runner}?${py_m}ruff)([[:space:]]|$)"
 bare_pytest="${lead}(${runner}?(pytest|py\.test)|${runner}([^[:space:]]*/)?python[0-9.]*([[:space:]]+-[A-Za-z]+)*[[:space:]]+-m[[:space:]]+pytest|python[0-9.]*([[:space:]]+-[A-Za-z]+)*[[:space:]]+-m[[:space:]]+pytest)([[:space:]]|$)"
 
-cd_cmd="${lead}(cd|pushd|popd)([[:space:]]|$)"
+cd_cmd="${lead}(builtin[[:space:]]+)?(cd|pushd|popd)([[:space:]]|$)"
+assign_open="${lead}[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*\$"
 redirect='^[0-9]*(<<<|[<>]+&?|&>)$'
-repo_loaded=0 moved=0
+marker=.claude/hooks/pin-test-and-lint-runs.sh
+nl=$'\n' tab=$'\t' us=$'\x1f'
+repo_loaded=0 moved=0 memo=''
 elsewhere=' A run on another repository passes when it names that repository by literal path, with no cd or shell expansion.'
 
 # Sets REPLY to the physical path of directory $1, in Windows form under Git Bash.
@@ -64,36 +67,69 @@ load_repo() {
 }
 
 # Succeeds when directory $1 lies in a checkout of this repository, or, when $2 is 1,
-# holds one beneath it for a recursive run to reach.
+# holds one beneath it for a recursive run to reach. A checkout is a worktree of the
+# project's repository or any clone that carries this hook.
 dir_in_repo() {
-  local d=$1 c root hit=1
+  local key="$nl$2$1$tab" c root hit=1
+  if [[ "$memo" == *"$key"* ]]; then
+    c=${memo#*"$key"}
+    return "${c:0:1}"
+  fi
   shopt -s nocasematch
-  if [[ -n "$repo_common" ]] && c=$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
-    [[ "$c" == "$repo_common" ]]; then
+  if c=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir --show-toplevel 2>/dev/null) &&
+    { [[ -n "$repo_common" && "${c%%"$nl"*}" == "$repo_common" ]] || [[ -f "${c#*"$nl"}/$marker" ]]; }; then
     hit=0
-  elif ! canon "$d"; then
+  elif ! canon "$1"; then
     hit=0
   else
+    REPLY=${REPLY%"${REPLY##*[!/]}"}
     for root in "${repo_roots[@]}"; do
       [[ "$REPLY/" == "$root"/* || ("$2" == 1 && "$root/" == "$REPLY"/*) ]] && hit=0 && break
     done
   fi
   shopt -u nocasematch
+  memo+=$key$hit
   return "$hit"
 }
 
-# Succeeds when ruff or pytest in segment $1, whose arguments start at offset $2, may
-# operate on this repository: any argument or the working directory it falls back to.
+# Sets REPLY to the directory uv runs in when segment head $1 passes --directory, or to
+# empty when that directory is not a literal, existing path.
+uv_directory() {
+  REPLY=''
+  [[ "${1#*--directory}" != *--directory* && "$1" =~ --directory[=[:space:]]+([^[:space:]]+) ]] || return 0
+  local d=${BASH_REMATCH[1]//$us/ }
+  [[ "$d" == *[\$\`~]* ]] && return 0
+  case "$d" in
+    /* | [A-Za-z]:[/\\]*) ;;
+    *)
+      [[ -n "$2" ]] || return 0
+      d=$2/$d
+      ;;
+  esac
+  [[ -d "$d" ]] && REPLY=$d
+  return 0
+}
+
+# Succeeds when the $3 (ruff or pytest) run in segment $1, whose arguments start at
+# offset $2, may operate on this repository: any argument or the working directory it
+# falls back to.
 aims_here() {
   ((repo_loaded)) || load_repo
   ((${#repo_roots[@]})) || return 0
-  local cwd=$hook_cwd tok p named=0 skip=0
+  local head=${1:0:$2} cwd=$hook_cwd tok p named=0 skip=0 sub=0
+  [[ "$head" == *PYTEST_ADDOPTS=* ]] && return 0
+  [[ "$3" == ruff ]] && sub=1
   [[ "$cwd" == /* || "$cwd" == [A-Za-z]:[/\\]* ]] && [[ -d "$cwd" ]] || cwd=''
-  [[ "$moved" == 1 || "${1:0:$2}" == *--directory* ]] && cwd=''
+  ((moved)) && cwd=''
+  if [[ "$head" == *--directory* ]]; then
+    uv_directory "$head" "$cwd"
+    cwd=$REPLY
+  fi
   set -f
   for tok in ${1:$2}; do
     ((skip)) && skip=0 && continue
-    [[ "$tok" == *[\$\`]* ]] && set +f && return 0
+    tok=${tok//$us/ }
+    [[ "$tok" == *[\$\`]* || "$tok" == @* ]] && set +f && return 0
     case "$tok" in
       [0-9]'>'* | [0-9]'<'* | '>'* | '<'* | '&>'*)
         [[ "$tok" =~ $redirect ]] && skip=1
@@ -102,7 +138,12 @@ aims_here() {
       --*=*[*?[]*) continue ;;
       --*=*) tok=${tok#*=} ;;
       -*) continue ;;
+      check | format | rule | config | linter | clean | server | analyze | version | help)
+        ((sub)) && sub=0 && continue
+        ;;
+      *) sub=0 ;;
     esac
+    tok=${tok%%::*}
     case "$tok" in
       \~ | \~[/\\]*)
         [[ -n "${HOME:-}" ]] || { set +f && return 0; }
@@ -120,6 +161,7 @@ aims_here() {
     elif [[ -d "$p" ]]; then
       dir_in_repo "$p" 1 && set +f && return 0
     elif [[ "$tok" == *[/\\*?[\{]* ]]; then
+      [[ "$tok" == *[*?[\{]* && "$tok" == *..* ]] && set +f && return 0
       { ! existing_dir "$p" || dir_in_repo "$REPLY" 1; } && set +f && return 0
     else
       continue
@@ -133,9 +175,9 @@ aims_here() {
 }
 
 check_invocation() {
-  [[ "$1" =~ $ruff_cmd ]] && aims_here "$1" "${#BASH_REMATCH[0]}" &&
+  [[ "$1" =~ $ruff_cmd ]] && aims_here "$1" "${#BASH_REMATCH[0]}" ruff &&
     block "ruff outside scripts/run-ruff.sh can disagree with the CI pin. Run bash scripts/run-ruff.sh <ruff args> (it passes arguments through and resolves the pinned version).$elsewhere"
-  [[ "$1" =~ $bare_pytest ]] && aims_here "$1" "${#BASH_REMATCH[0]}" &&
+  [[ "$1" =~ $bare_pytest ]] && aims_here "$1" "${#BASH_REMATCH[0]}" pytest &&
     block "a bare pytest misses the repository venv. Run bash scripts/run-test-file.sh <path/to/test_*.py>, or name the interpreter (.work/venv/bin/python -m pytest ...).$elsewhere"
   [[ "$1" =~ $node_cmd ]] || return 0
   if [[ "$1" =~ $cap_arg ]]; then
@@ -150,43 +192,86 @@ check_invocation() {
 }
 
 LC_ALL=C
-nl=$'\n'
 qt='["'"'"']?'
 anywhere="(^|[${nl};&|(\`])[[:space:]]*${word}${qt}([^[:space:]]*/)?(node|ruff|pytest|py\.test|uvx|uv|pipx|python[0-9.]*)${qt}([[:space:]]|$)"
 [[ "$cmd" =~ $anywhere ]] || exit 0
 
 text_sep=$'[;&|()`\n]'
 open="\$$nl"
+
+# Appends quoted text $1, keeping its blanks inside one word.
+quoted() {
+  local t=${1//$text_sep/_}
+  segments+=${t//[[:blank:]]/$us}
+}
+
+# Opens a substitution; one inside a leading assignment, which the command still follows,
+# is pushed as $2 instead of $1.
+sub_open() {
+  if [[ "${segments##*"$nl"}" =~ $assign_open ]]; then stack+=$2; else stack+=$1; fi
+  segments+=$open
+}
+
+# Closes the innermost substitution, leaving a placeholder assignment where the
+# command still follows it and an opaque word otherwise.
+sub_close() {
+  local top=${stack: -1}
+  stack=${stack%?}
+  if [[ "$top" == [bc] ]]; then segments+="$nl"'_=_'; else segments+="$nl"'_ '; fi
+}
+
 segments='' stack='' heredocs=() i=0 len=${#cmd}
 while ((i < len)); do
   c=${cmd:i:1} top=${stack: -1}
   if [[ "$top" == D ]]; then
     case "$c" in
-      \\) n=${cmd:i+1:1} && segments+=${n//$text_sep/_} && ((i += 2)) && continue ;;
+      \\)
+        n=${cmd:i+1:1}
+        [[ "$n" == [\$\`\"\\$nl] ]] || segments+=\\
+        [[ "$n" == "$nl" ]] || quoted "$n"
+        ((i += 2))
+        continue
+        ;;
       '"') stack=${stack%?} ;;
-      '`') stack+=B segments+=$open ;;
-      '$') [[ "${cmd:i+1:1}" == '(' ]] && stack+=C segments+=$open && ((++i)) || segments+=$c ;;
-      *) segments+=${c//$text_sep/_} ;;
+      '`') sub_open B b ;;
+      '$')
+        if [[ "${cmd:i+1:1}" == '(' ]]; then
+          sub_open C c
+          ((++i))
+        else
+          segments+=$c
+        fi
+        ;;
+      *) quoted "$c" ;;
     esac
     ((i++))
     continue
   fi
   case "$c" in
-    \\) n=${cmd:i+1:1} && segments+=${n//$text_sep/_} && ((i += 2)) && continue ;;
+    \\)
+      n=${cmd:i+1:1}
+      [[ "$n" == "$nl" ]] || quoted "$n"
+      ((i += 2))
+      continue
+      ;;
     "'")
       q=${cmd:i+1} q=${q%%\'*}
-      segments+=${q//$text_sep/_}
+      quoted "$q"
       ((i += ${#q} + 2))
       continue
       ;;
     '"') stack+=D ;;
-    '`') [[ "$top" == B ]] && stack=${stack%?} segments+="$nl"'_ ' || stack+=B segments+=$open ;;
-    '$') [[ "${cmd:i+1:1}" == '(' ]] && stack+=C segments+=$open && ((++i)) || segments+=$c ;;
-    '(') stack+=C segments+=$open ;;
-    ')')
-      [[ "$top" == C ]] && stack=${stack%?}
-      segments+="$nl"'_ '
+    '`') if [[ "$top" == [Bb] ]]; then sub_close; else sub_open B b; fi ;;
+    '$')
+      if [[ "${cmd:i+1:1}" == '(' ]]; then
+        sub_open C c
+        ((++i))
+      else
+        segments+=$c
+      fi
       ;;
+    '(') stack+=C segments+=$open ;;
+    ')') if [[ "$top" == [Cc] ]]; then sub_close; else segments+="$nl"'_ '; fi ;;
     ';' | '&' | '|') segments+=$nl ;;
     '#')
       if ((i == 0)) || [[ "${cmd:i-1:1}" == [[:space:]\;\&\|\(] ]]; then

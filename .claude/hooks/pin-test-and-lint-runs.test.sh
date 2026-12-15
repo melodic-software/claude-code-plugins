@@ -8,20 +8,25 @@ hook="$here/pin-test-and-lint-runs.sh"
 failed=0
 
 tmp="$(mktemp -d)"
-trap 'rm -rf "${tmp:?}"' EXIT
-proj="$tmp/proj" other="$tmp/other"
-git -c init.defaultBranch=main init -q "$proj"
-git -c init.defaultBranch=main init -q "$other"
+trap 'chmod -R u+rwx "${tmp:?}"; rm -rf "${tmp:?}"' EXIT
+proj="$tmp/proj" other="$tmp/other" spaced="$tmp/sp ace" clone="$tmp/clone"
+for repo in "$proj" "$other" "$spaced" "$clone"; do
+  git -c init.defaultBranch=main init -q "$repo"
+done
 git -C "$proj" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
 git -C "$proj" worktree add -q --detach "$tmp/proj-wt"
-mkdir -p "$proj/scripts" "$other/sub"
-touch "$proj/scripts/a.py" "$other/a.py" "$other/sub/b.py"
+mkdir -p "$proj/scripts" "$other/sub" "$clone/.claude/hooks" "$tmp/locked"
+touch "$proj/scripts/a.py" "$other/a.py" "$other/sub/b.py" "$spaced/x.py" "$clone/a.py" \
+  "$clone/.claude/hooks/pin-test-and-lint-runs.sh"
+chmod 000 "$tmp/locked"
 
-# check WANT COMMAND [CWD]: the fixture repo $proj stands in for this repository.
+# check WANT COMMAND [CWD [ENV...]]: the fixture repo $proj stands in for this repository;
+# ENV arguments to env replace the default HOME and CLAUDE_PROJECT_DIR.
 check() {
-  local want="$1" cmd="$2" cwd="${3-}" rc
+  local want="$1" cmd="$2" cwd="${3-}" rc envs=(HOME="$tmp" CLAUDE_PROJECT_DIR="$proj")
+  (($# > 3)) && envs=("${@:4}")
   jq -n --arg c "$cmd" --arg d "$cwd" '{tool_name: "Bash", tool_input: {command: $c}} + if $d == "" then {} else {cwd: $d} end' |
-    env HOME="$tmp" CLAUDE_PROJECT_DIR="$proj" bash "$hook" >/dev/null 2>&1
+    env "${envs[@]}" bash "$hook" >/dev/null 2>&1
   rc=$?
   if [[ "$rc" == "$want" ]]; then
     printf 'PASS: exit %s: %s%s\n' "$rc" "$cmd" "${cwd:+ (cwd $cwd)}"
@@ -138,17 +143,47 @@ check 2 "cd $other && ruff check ." "$proj"
 check 2 'ruff check "$TARGET"' "$other"
 check 2 'ruff check $(git ls-files)' "$other"
 check 2 'ruff check `git ls-files`' "$other"
-check 2 "ruff check $other/a.py" "$tmp/missing"
+check 2 "ruff check a.py" "$tmp/missing"
+check 0 "ruff check $other/a.py" "$tmp/missing"
+check 0 "ruff -q format $other/a.py" "$tmp/missing"
+check 0 "cd $proj && ruff check $other/a.py" "$proj"
 check 2 "python3 -m pytest $proj/scripts" "$other"
 check 2 "pytest -k name" "$proj"
 check 2 "node --test sub/" "$other"
+check 2 "ruff check $other/a.py" "$proj" -u CLAUDE_PROJECT_DIR HOME="$tmp"
 
-if jq -n --arg c "ruff check $other/a.py" --arg d "$proj" '{tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' |
-  env -u CLAUDE_PROJECT_DIR bash "$hook" >/dev/null 2>&1; then
-  echo "FAIL: expected exit 2 with no CLAUDE_PROJECT_DIR: ruff check $other/a.py"
-  failed=1
+check 2 'ruff check "C:\x\proj\scripts"' "$other"
+check 2 "ruff check /" "$other"
+check 2 "ruff check ." /
+check 2 "pytest a.py::test_a $other/sub" "$proj/scripts"
+check 2 "builtin cd $proj && ruff check ." "$other"
+check 2 "pushd $proj && ruff check ." "$other"
+check 2 "popd; ruff check ." "$other"
+check 2 "uv run --directory=$proj ruff check ." "$other"
+check 2 "uv run --directory $proj ruff check ." "$other"
+check 2 "uv run --directory scripts ruff check ." "$proj"
+check 0 "uv run --directory $other ruff check ." "$proj"
+check 0 "uv run --directory sub ruff check ." "$other"
+check 2 "ruff check ~root/x" "$other"
+check 2 "ruff check ~/a.py" "$other" -u HOME CLAUDE_PROJECT_DIR="$proj"
+check 2 "ruff check $clone/a.py" "$other"
+check 2 "ruff check ." "$clone"
+check 0 "ruff check '$spaced/x.py'" "$proj"
+check 0 "ruff check \"$spaced\"" "$proj"
+check 0 "ruff check ${spaced/ /\\ }/x.py" "$proj"
+check 2 "ruff check '$spaced/x.py' scripts" "$proj"
+check 2 "pytest @tests.txt" "$other"
+check 2 "PYTEST_ADDOPTS=$proj/scripts pytest" "$other"
+check 2 "ruff check $other/*/../../proj/scripts" "$other"
+check 2 'FOO=$(pwd) ruff check .' "$proj"
+check 2 'FOO="$(pwd)" ruff check .' "$proj"
+check 2 'FOO=`pwd` ruff check .' "$proj"
+check 0 'echo "FOO=$(pwd) ruff check ."' "$proj"
+check 0 '"FOO=$(pwd) ruff check ."' "$proj"
+if (cd "$tmp/locked" 2>/dev/null); then
+  echo "SKIP: an unreadable directory needs a filesystem that enforces permissions"
 else
-  echo "PASS: exit 2 with no CLAUDE_PROJECT_DIR: ruff check $other/a.py"
+  check 2 "ruff check $tmp/locked" "$other"
 fi
 
 if jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[].command] | any(test("pin-test-and-lint-runs.sh"))' \
