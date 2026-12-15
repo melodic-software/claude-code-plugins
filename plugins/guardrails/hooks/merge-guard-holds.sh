@@ -15,6 +15,41 @@ _bupm_hold_set() {
 
 _bupm_checks_jq='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
 
+_bupm_norm_host() {
+  _bupm_rhost="${_bupm_rhost#www.}"
+  _bupm_rhost="${_bupm_rhost,,}"
+}
+
+# _bupm_gh_repo <value>: _bupm_rhost and _bupm_rrepo get the host and owner/repo gh reads from a -R value, as
+# ParseWithHost and NewWithHost do (a URL's host is normalized twice, a HOST/OWNER/REPO host once):
+# https://github.com/cli/go-gh/blob/v2.17.1/pkg/repository/repository.go
+# https://github.com/cli/go-gh/blob/v2.17.1/internal/git/url.go
+# https://github.com/cli/cli/blob/v2.106.1/internal/ghrepo/repo.go
+# _bupm_rhost stays empty for OWNER/REPO, which gh sends to its default host. Fails on a value gh rejects and on an
+# owner or name holding anything but letters, digits, '.', '_' and '-'.
+_bupm_gh_repo() {
+  local v="$1" path
+  _bupm_rhost="" _bupm_rrepo=""
+  if [[ "$v" == git@* || "$v" =~ ^(ssh|git\+ssh|git|http|git\+https|https): ]]; then
+    [[ "$v" =~ ^(ssh|git\+ssh|git|http|git\+https|https|ftp|ftps|file): || "$v" != *:* || "$v" == *\\* ]] || v="ssh://${v/:/\/}"
+    [[ "$v" != *[%\\]* && "$v" =~ ^[a-z+]+://([^/?#]*)([^?#]*) ]] || return 1
+    path="${BASH_REMATCH[2]}"
+    [[ "${BASH_REMATCH[1]##*@}" =~ ^([A-Za-z0-9.-]+)(:[0-9]*)?$ ]] || return 1
+    _bupm_rhost="${BASH_REMATCH[1]}"
+    _bupm_norm_host
+    path="${path#"${path%%[!/]*}"}"
+    path="${path%"${path##*[!/]}"}"
+    [[ "$path" =~ ^([^/]+)/([^/]+)$ ]] || return 1
+    v="${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}"
+  elif [[ "$v" =~ ^([^/]+)/([^/]+/[^/]+)$ ]]; then
+    _bupm_rhost="${BASH_REMATCH[1]}" v="${BASH_REMATCH[2]}"
+    [[ "$_bupm_rhost" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || return 1
+  fi
+  [[ -z "$_bupm_rhost" ]] || _bupm_norm_host
+  [[ "$v" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && "/$v/" != */./* && "/$v/" != */../* ]] || return 1
+  _bupm_rrepo="$v"
+}
+
 _bupm_seg() {
   local i o=0
   for ((i = 0; i < $1; i++)); do o=$((o + BUPM_SEG_LEN[i])); done
@@ -130,40 +165,58 @@ _bupm_lift_shape() {
 }
 
 _bupm_hold_lifts() {
-  local r kind label repo num l host
+  local r kind label repo num rhost l host named
   local -a held=()
   _bupm_hold_set
-  if ((BUPM_UNLABEL_VAR)); then
+  if ((BUPM_UNLABEL_VAR || BUPM_UNLABEL_PATH_VAR)); then
     while IFS= read -r -d $'\x1f' l; do
       [[ -n "$l" && "${_bupm_bare-}" == *"$l"* ]] || continue
+      ((BUPM_UNLABEL_VAR)) &&
+        _bupm_block hold-label-removal-unresolvable \
+          "BLOCKED: this command removes a label named by an expansion, in a command that names the hold label $l, so guardrails cannot tell whether it lifts that hold." \
+          'Fix: write the label literally.'
       _bupm_block hold-label-removal-unresolvable \
-        "BLOCKED: this command removes a label named by an expansion, in a command that names the hold label $l, so guardrails cannot tell whether it lifts that hold." \
-        'Fix: write the label literally.'
+        "BLOCKED: this command sends a REST DELETE, PATCH or POST to a path or URL that an expansion builds, in a command that names the hold label $l, so guardrails cannot tell whether it removes, deletes or renames that hold." \
+        'Fix: write the path literally, such as repos/<owner>/<repo>/issues/<N>/labels/<label>.'
     done <<<"$_bupm_holdset"
   fi
   for r in ${BUPM_LIFTS[@]+"${BUPM_LIFTS[@]}"}; do
-    IFS=$'\x1f' read -r kind label repo num <<<"$r"
+    IFS=$'\x1f' read -r kind label repo num rhost <<<"$r"
     [[ "$_bupm_holdset" == *$'\x1f'"$label"$'\x1f'* ]] && held+=("$r")
   done
   ((${#held[@]})) || return 0
   if ((${#held[@]} == 1)) && [[ "$TOOL_NAME" != PowerShell ]]; then
-    IFS=$'\x1f' read -r kind label repo num <<<"${held[0]}"
+    IFS=$'\x1f' read -r kind label repo num rhost <<<"${held[0]}"
     [[ "$kind" == pr || "$kind" == rest ]] && _bupm_lift_shape "$label" && return 0
   fi
   local names="" lifts=0 msg first="" seen=$'\x1f'
   for r in "${held[@]}"; do
-    IFS=$'\x1f' read -r kind label repo num <<<"$r"
+    IFS=$'\x1f' read -r kind label repo num rhost <<<"$r"
     if [[ ("$label" == needs-human || "$label" == needs-session) && ("$kind" == issue || "$kind" == rest) && "$num" =~ ^[0-9]+$ ]]; then
-      [[ -n "$repo" ]] || repo='{owner}/{repo}'
-      [[ "$repo" == *'{'* ]] && ((BUPM_CD_ANY || BUPM_GHREPO)) &&
-        _bupm_block hold-label-repo-unresolvable \
-          "BLOCKED: this command removes $label from #$num without naming the repository, and it changes directory or names GH_REPO or GH_HOST, so guardrails cannot tell which repository's #$num it changes or whether that is a pull request." \
-          "Fix: on an issue, name the repository: gh issue edit $num -R <owner>/<repo> --remove-label $label; on a pull request, remove it only as one command that first passes its checks guard."
-      host=""
-      if [[ "$repo" =~ ^(https?://)?([^/]+)/([^/]+/[^/]+)$ ]]; then
-        repo="${BASH_REMATCH[3]}"
-        [[ "${BASH_REMATCH[2],,}" == github.com ]] || host="${BASH_REMATCH[2]}"
+      named=1
+      [[ -n "$repo" ]] || named=0 repo='{owner}/{repo}'
+      [[ "$kind" == rest && -z "$rhost" && ("$repo" == *'{owner}'* || "$repo" == *'{repo}'*) ]] && named=0
+      if ((named)); then
+        _bupm_literal "$repo" ||
+          _bupm_block hold-label-repo-unresolvable \
+            "BLOCKED: this command removes $label from #$num in the repository $repo, which an expansion builds, so guardrails cannot tell which repository's #$num it changes or whether that is a pull request." \
+            "Fix: write the repository literally: gh issue edit $num -R <owner>/<repo> --remove-label $label."
+        _bupm_gh_repo "$repo" ||
+          _bupm_block hold-label-repo-unresolvable \
+            "BLOCKED: this command removes $label from #$num in the repository $repo, which guardrails cannot read the way gh does, so it cannot tell whether #$num is a pull request." \
+            "Fix: name the repository as <owner>/<repo>, <host>/<owner>/<repo> or https://<host>/<owner>/<repo>: gh issue edit $num -R <owner>/<repo> --remove-label $label."
+        repo="$_bupm_rrepo" host="${rhost:-$_bupm_rhost}"
+      else
+        ((BUPM_CD_ANY || BUPM_GHREPO)) &&
+          _bupm_block hold-label-repo-unresolvable \
+            "BLOCKED: this command removes $label from #$num without naming the repository, and it changes directory or names GH_REPO or GH_HOST, so guardrails cannot tell which repository's #$num it changes or whether that is a pull request." \
+            "Fix: on an issue, name the repository: gh issue edit $num -R <owner>/<repo> --remove-label $label; on a pull request, remove it only as one command that first passes its checks guard."
+        host=""
       fi
+      [[ -z "$host" ]] && ((BUPM_HOSTNAMED)) &&
+        _bupm_block hold-label-host-unresolvable \
+          "BLOCKED: this command removes $label from #$num and names GH_HOST or --hostname, but its repository $repo names no host, so guardrails cannot tell which host's #$num it changes or whether that is a pull request." \
+          "Fix: name the host in the repository instead: gh issue edit $num -R <host>/<owner>/<repo> --remove-label $label."
       if BUPM_HOST="$host" _bupm_api "repos/$repo/issues/$num" --jq '.pull_request != null'; then
         [[ "$BUPM_OUT" == false ]] && continue
       else
@@ -174,6 +227,10 @@ _bupm_hold_lifts() {
           _bupm_block hold-label-kind-unreadable \
             "BLOCKED: guardrails could not read whether #$num is a pull request ($BUPM_ERR), so it cannot tell whether this REST or curl removal of $label lifts a pull-request hold." \
             "Fix: on an issue, remove it with gh issue edit $num -R <owner>/<repo> --remove-label $label; on a pull request, only as one command that first passes its checks guard."
+        ((named)) &&
+          _bupm_block hold-label-kind-unreadable \
+            "BLOCKED: guardrails could not read whether ${host:+$host/}$repo#$num is a pull request ($BUPM_ERR), so it cannot tell whether removing $label lifts a pull-request hold." \
+            "Fix: check that ${host:+$host/}$repo#$num exists and that gh can read it, then reissue the call; on a pull request, remove $label only as one command that first passes its checks guard."
         msg="guardrails merge-guard: could not read whether #$num is a pull request ($BUPM_ERR), so the removal of $label runs unchecked. On a pull request that hold lifts only as one command that first passes its checks guard."
         hook::emit_channels PreToolUse "$msg" "$msg"
         continue
@@ -186,15 +243,15 @@ _bupm_hold_lifts() {
     names+="${names:+, }$label"
   done
   [[ -n "$names" ]] || return 0
-  local pr_num="<N>" rp="<owner>/<repo>"
-  IFS=$'\x1f' read -r kind label repo num <<<"$first"
+  local pr_num="<N>" rp="<owner>/<repo>" and='&&'
+  IFS=$'\x1f' read -r kind label repo num rhost <<<"$first"
   [[ "$num" =~ ^[0-9]+$ ]] && pr_num="$num"
   [[ -n "$repo" ]] && _bupm_literal "$repo" && rp="$repo"
   if ((lifts)); then
     _bupm_block hold-label-removal \
       "BLOCKED: this command removes the hold label $names without first passing a check in the same command." \
-      "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$_bupm_checks_jq' | grep -qx true && gh pr edit $pr_num -R $rp --remove-label <label>" \
-      "A do-not-merge hold that waited on another pull request <M> lifts as: gh pr view <M> -R $rp --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit $pr_num -R $rp --remove-label do-not-merge"
+      "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$_bupm_checks_jq' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label <label>" \
+      "A do-not-merge hold that waited on another pull request <M> lifts as: gh pr view <M> -R $rp --json state --jq '.state==\"MERGED\"' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label do-not-merge"
   fi
   _bupm_block hold-label-removal \
     "BLOCKED: this command removes, deletes or renames the hold label $names, which no agent command lifts this way." \

@@ -52,10 +52,12 @@ BUPM_CONT=0
 BUPM_CD=0
 BUPM_CD_ANY=0
 BUPM_GHREPO=0
+BUPM_HOSTNAMED=0
 BUPM_HOST=""
 BUPM_SHELL=0
 BUPM_UNLABEL=0
 BUPM_UNLABEL_VAR=0
+BUPM_UNLABEL_PATH_VAR=0
 BUPM_UNLABEL_IDS=""
 BUPM_UNLABEL_GQL=0
 BUPM_ADMIN=0
@@ -99,7 +101,7 @@ _bupm_unlabel_value() {
     if [[ "$l" == pr-verify-failed ]]; then
       BUPM_UNLABEL=1
     else
-      BUPM_LIFTS+=("$2"$'\x1f'"$l"$'\x1f'"${3-}"$'\x1f'"${4-}")
+      BUPM_LIFTS+=("$2"$'\x1f'"$l"$'\x1f'"${3-}"$'\x1f'"${4-}"$'\x1f'"${5-}")
     fi
   done
 }
@@ -109,7 +111,7 @@ _bupm_issue_url_re='^https?://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/(iss
 # _bupm_label_edit <kind> <repo> <args>...: gh pr edit or gh issue edit.
 # shellcheck disable=SC2329
 _bupm_label_edit() {
-  local a k n kind="$1" repo="$2" pulls=" "
+  local a k n kind="$1" repo="$2" pulls=" " host=""
   local -a rm=() nums=()
   shift 2
   while (($#)); do
@@ -123,6 +125,7 @@ _bupm_label_edit() {
       --remove-label=*) rm+=("${a#*=}") ;;
       -R | --repo) [[ "${1-}" == --remove-label* ]] || { repo="${1-}" && (($#)) && shift; } ;;
       --repo=*) repo="${a#--repo=}" ;;
+      -R=?*) repo="${a#-R=}" ;;
       -R?*) repo="${a#-R}" ;;
       --add-label | --title | -t | --body | -b | --body-file | -F | --base | -B | --milestone | -m | \
         --add-assignee | -a | --remove-assignee | --add-reviewer | --remove-reviewer | --add-project | --remove-project | --type)
@@ -137,23 +140,24 @@ _bupm_label_edit() {
   # https://github.com/cli/cli/blob/v2.106.1/pkg/cmd/issue/shared/lookup.go (ParseIssuesFromArgs)
   for n in "${!nums[@]}"; do
     [[ "$kind" == issue && "${nums[n]}" =~ $_bupm_issue_url_re ]] || continue
-    repo="${BASH_REMATCH[1]}" nums[n]="${BASH_REMATCH[3]}"
+    repo="${BASH_REMATCH[1]}" nums[n]="${BASH_REMATCH[3]}" host=github.com
     [[ "${BASH_REMATCH[2]}" == pull ]] && pulls+="${nums[n]} "
   done
   for a in ${rm[@]+"${rm[@]}"}; do
     for n in "${nums[@]}"; do
       k="$kind"
       [[ "$pulls" == *" $n "* ]] && k='pr'
-      _bupm_unlabel_value "$a" "$k" "$repo" "$n"
+      _bupm_unlabel_value "$a" "$k" "$repo" "$n" "$host"
     done
   done
   return 1
 }
 
-# _bupm_rest_path <path> <method> [<labels field>]: record a REST merge or cloud auto-merge PUT.
+# _bupm_rest_path <path> <method> [<labels field>] [<host>]: record a REST merge or cloud auto-merge PUT.
 # shellcheck disable=SC2329
 _bupm_rest_path() {
-  local p="$1" m="${2^^}" route_re='^repos/.+/pulls/[^/]+/(merge|ccr/auto_merge)$'
+  local p="$1" m="${2^^}" host="${4-}" route_re='^repos/.+/pulls/[^/]+/(merge|ccr/auto_merge)$'
+  [[ "$p" == https://api.github.com/* || "$p" == http://api.github.com/* ]] && host=github.com
   p="${p#https://api.github.com}"
   p="${p#http://api.github.com}"
   p="${p#/}"
@@ -167,8 +171,28 @@ _bupm_rest_path() {
   if [[ "$p" =~ ^repos/([^/]+/[^/]+)/issues/([^/]+)/labels/(.+)$ ]] && { [[ "$m" == DELETE ]] || ! _bupm_literal "$m"; }; then
     local label="${BASH_REMATCH[3]}" lrepo="${BASH_REMATCH[1]}" lnum="${BASH_REMATCH[2]}"
     _bupm_literal "$label" && printf -v label '%b' "${label//%/\\x}"
-    _bupm_unlabel_value "$label" rest "$lrepo" "$lnum"
+    _bupm_unlabel_value "$label" rest "$lrepo" "$lnum" "$host"
     return 1
+  fi
+  # A repository label's rename or delete, as gh label edit and gh label delete do it.
+  if [[ "$p" =~ ^repos/[^/]+/[^/]+/labels/(.+)$ ]] && { [[ "$m" == DELETE || "$m" == PATCH || "$m" == POST ]] || ! _bupm_literal "$m"; }; then
+    local name="${BASH_REMATCH[1]}"
+    _bupm_literal "$name" && printf -v name '%b' "${name//%/\\x}"
+    _bupm_unlabel_value "$name" label
+    return 1
+  fi
+  if ! _bupm_literal "$p"; then
+    { [[ "$m" == DELETE ]] || ! _bupm_literal "$m"; } && BUPM_UNLABEL_PATH_VAR=1
+    [[ ("$m" == PATCH || "$m" == POST) && ("${p,,}" == *label* || "$p" != */*) ]] && BUPM_UNLABEL_PATH_VAR=1
+    if [[ "${3-}" == 1 ]] && { [[ "$m" == PATCH || "$m" == PUT ]] || [[ "$m" == POST && "$p" != */labels && "$p" != */issues ]] || ! _bupm_literal "$m"; }; then
+      BUPM_LABELS_CLEAR="$2 $p, a path from an expansion with a labels field"
+      return 1
+    fi
+    if [[ ! "$p" =~ $route_re && "$_bupm_joined" =~ $_bupm_rest_re ]] && { [[ "$m" == PUT ]] || ! _bupm_literal "$m"; }; then
+      BUPM_FORM="rest-merge"
+      BUPM_UNRESOLVED="the route $p is not literal, and the command holds a merge route"
+      return 0
+    fi
   fi
   if [[ "$m" != PUT ]]; then
     _bupm_literal "$m" && return 1
@@ -196,13 +220,25 @@ _bupm_rest_path() {
 # _bupm_graphql <arg>...: record a merge mutation named anywhere in the args.
 # shellcheck disable=SC2329
 _bupm_graphql() {
-  local a hit="" unlabel=0 ids=" " lid
+  local a hit="" unlabel=0 ids=" " lid var=0
   for a in "$@"; do
     [[ "$a" =~ $_bupm_mutation_re ]] && hit="${BASH_REMATCH[1]}"
-    [[ "$a" == *removeLabelsFromLabelable* ]] && unlabel=1
+    [[ "$a" == *removeLabelsFromLabelable* || "$a" == *deleteLabel* || "$a" == *updateLabel* ]] && unlabel=1
     [[ "$a" == *clearLabelsFromLabelable* ]] && BUPM_LABELS_CLEAR=clearLabelsFromLabelable
     [[ "$a" =~ (updatePullRequest|updateIssue) && "$a" == *labelIds* ]] && BUPM_LABELS_CLEAR="${BASH_REMATCH[1]} with labelIds"
+    _bupm_literal "$a" || var=1
   done
+  # An argument from an expansion can carry mutation text the command holds elsewhere.
+  if ((var)); then
+    [[ "$_bupm_joined" == *removelabelsfromlabelable* || "$_bupm_joined" == *deletelabel* || "$_bupm_joined" == *updatelabel* ]] && unlabel=1
+    [[ "$_bupm_joined" == *clearlabelsfromlabelable* ]] && BUPM_LABELS_CLEAR="clearLabelsFromLabelable from an expansion"
+    [[ "$_bupm_joined" =~ (updatepullrequest|updateissue) && "$_bupm_joined" == *labelids* ]] && BUPM_LABELS_CLEAR="${BASH_REMATCH[1]} with labelIds from an expansion"
+    if [[ -z "$hit" && "$_bupm_joined" =~ $_bupm_gql_re ]]; then
+      BUPM_FORM=graphql
+      BUPM_UNRESOLVED="a GraphQL argument is not literal, and the command holds the merge mutation ${BASH_REMATCH[0]}"
+      return 0
+    fi
+  fi
   if ((unlabel)); then
     for a in "$@"; do
       while [[ "$a" =~ (LA_[A-Za-z0-9_-]+) ]]; do
@@ -341,6 +377,7 @@ _bupm_gh_api() {
     _bupm_graphql "${all[@]}"
     return
   fi
+  ! _bupm_literal "$endpoint" && _bupm_graphql "${all[@]}" && return 0
   [[ -z "$method" ]] && ((body)) && method=POST
   _bupm_rest_path "$endpoint" "$method" "$lf"
 }
@@ -349,9 +386,10 @@ _bupm_gh_api() {
 # shellcheck disable=SC2329
 _bupm_curl() {
   local -a all=("$@")
-  local a method="" url="" upload=0 lf=0 data=0 get=0
+  local a method="" url="" upload=0 lf=0 data=0 get=0 var=0
   while (($#)); do
     [[ "$1" == *'"labels"'* || "$1" == labels=* ]] && lf=1
+    _bupm_literal "$1" || var=1
     a="$1"
     shift
     case "$a" in
@@ -368,12 +406,20 @@ _bupm_curl() {
   done
   [[ -z "$method" ]] && ((upload)) && method=PUT
   [[ -z "$method" ]] && ((data && ! get)) && method=POST
-  [[ -n "$url" ]] || return 1
+  if [[ -z "$url" ]]; then
+    ((var)) || return 1
+    _bupm_graphql "${all[@]}" && return 0
+    { [[ "${method^^}" == DELETE ]] || ! _bupm_literal "$method"; } && BUPM_UNLABEL_PATH_VAR=1
+    { [[ "${method^^}" == PUT ]] || ! _bupm_literal "$method"; } && [[ "$_bupm_joined" =~ $_bupm_rest_re ]] || return 1
+    BUPM_FORM="rest-merge"
+    BUPM_UNRESOLVED="a curl argument is not literal, and the command holds a merge route"
+    return 0
+  fi
   if [[ "${url%%\?*}" =~ api\.github\.com/graphql/?$ ]]; then
     _bupm_graphql "${all[@]}"
     return
   fi
-  _bupm_rest_path "${url#*api.github.com}" "$method" "$lf"
+  _bupm_rest_path "${url#*api.github.com}" "$method" "$lf" github.com
 }
 
 # shellcheck disable=SC2329  # reached from _bupm_segment
@@ -520,7 +566,12 @@ _bupm_gh_group() {
       return
       ;;
     pr | issue | label) ;;
-    *) return 1 ;;
+    *)
+      _bupm_literal "$kind" && return 1
+      BUPM_FORM=gh-pr-merge
+      BUPM_UNRESOLVED="the gh command word $kind is not literal"
+      return 0
+      ;;
   esac
   _bupm_gh_at '|edit|merge|delete|' "$@"
   if [[ "$kind" == pr && -n "$BUPM_AT_VAR" ]]; then
@@ -611,10 +662,11 @@ else
   _bupm_lc="${COMMAND,,}"
   _bupm_joined="${_bupm_lc//$'\\\n'/}"
   _bupm_bare="${_bupm_joined//[\"\'\\]/}"
-  _bupm_pre_re='merge|enqueue|pr-verify-failed|removelabelsfromlabelable|remove-label|labels/|label[[:space:]]+(delete|edit)|needs-human|needs-session|outside-actor|issues/[^[:space:]]*labels|labels(\[\])?[=:]|clearlabels|labelids'
+  _bupm_pre_re='merge|enqueue|pr-verify-failed|removelabelsfromlabelable|remove-label|labels/|label[[:space:]]+(delete|edit)|needs-human|needs-session|outside-actor|issues/[^[:space:]]*labels|labels(\[\])?[=:]|clearlabels|labelids|deletelabel|updatelabel'
   [[ "$_bupm_joined" =~ $_bupm_pre_re || "$_bupm_bare" =~ $_bupm_pre_re ]] || exit 0
   [[ "$_bupm_lc" == *gh_repo* || "$_bupm_bare" == *gh_repo* ||
     "$_bupm_lc" == *gh_host* || "$_bupm_bare" == *gh_host* ]] && BUPM_GHREPO=1
+  [[ "$_bupm_lc" == *gh_host* || "$_bupm_bare" == *gh_host* || "$_bupm_bare" == *--hostname* ]] && BUPM_HOSTNAMED=1
   # shellcheck disable=SC2016  # the backticks are literal regex text
   _bupm_rest_re='pulls/([^/[:space:]`]|`[^`]*`)+/(ccr/auto_)?merge'
   _bupm_word="(\"[^\"]*\"|'[^']*'|[^-[:space:]][^[:space:]]*)"
@@ -624,19 +676,21 @@ else
   _bupm_gql_re='mergepullrequest|enqueuepullrequest|enablepullrequestautomerge'
   _bupm_gh_pr_shaped() { _bupm_gh_pr_led "$1" "$_bupm_pr_repo_re" || _bupm_gh_pr_led "$1" "$_bupm_pr_re"; }
   _bupm_gh_pr_led() {
-    local text="$1" re="$2" seen="" m lead before word w1 w2 w3 t i toks
+    local text="$1" re="$2" seen="" m lead before word w1 w2 w3 t i toks n=0
     local redir_re='^[0-9]*&?[<>]+&?[^[:space:]]+$' redir_op_re='^[0-9]*&?[<>]+&?$'
+    # Each search resumes right after the "pr" it found, so a match over printed text cannot hide one inside it.
     while [[ "$text" =~ $re ]]; do
+      ((++n > 128)) && return 0
       m="${BASH_REMATCH[0]}"
       lead="${BASH_REMATCH[1]}"
       before="${text%%"$m"*}"
-      text="${text#*"$m"}"
+      text="${text:${#before}+${#lead}+2}"
       [[ -n "$lead" ]] || {
-        seen+="$m"
+        seen+="pr"
         continue
       }
       word="$seen$before"
-      seen+="$before$m"
+      seen+="$before${lead}pr"
       [[ "$lead" =~ [[:space:]] ]] || word+="$lead"
       toks=()
       read -rd '' -a toks <<<"$word"
@@ -742,7 +796,7 @@ else
     BUPM_CONT=1
     BUPM_FORM=continuation
   else
-    [[ -n "$BUPM_FORM$BUPM_UNLABEL_IDS" ]] || ((BUPM_UNLABEL || BUPM_UNLABEL_VAR || BUPM_UNLABEL_GQL || ${#BUPM_LIFTS[@]})) || [[ -n "$BUPM_LABELS_CLEAR" ]] || exit 0
+    [[ -n "$BUPM_FORM$BUPM_UNLABEL_IDS" ]] || ((BUPM_UNLABEL || BUPM_UNLABEL_VAR || BUPM_UNLABEL_PATH_VAR || BUPM_UNLABEL_GQL || ${#BUPM_LIFTS[@]})) || [[ -n "$BUPM_LABELS_CLEAR" ]] || exit 0
   fi
 fi
 
@@ -810,20 +864,20 @@ if [[ -n "$BUPM_UNLABEL_IDS" ]]; then
       --jq '[.data.nodes[]? | .name? // empty | ascii_downcase] | join(",")'; then
     _bupm_unlabel_value "$BUPM_OUT" graphql
   else
-    _bupm_msg="guardrails merge-guard: could not read which labels this removeLabelsFromLabelable removes (${BUPM_ERR:-gh is not on PATH}), so it runs unchecked. Never remove pr-verify-failed: only a PASS verdict at a newer head clears it."
+    _bupm_msg="guardrails merge-guard: could not read which labels this GraphQL label mutation (removeLabelsFromLabelable, deleteLabel or updateLabel) changes (${BUPM_ERR:-gh is not on PATH}), so it runs unchecked. Never remove pr-verify-failed: only a PASS verdict at a newer head clears it."
     hook::emit_channels PreToolUse "$_bupm_msg" "$_bupm_msg"
   fi
 fi
 ((BUPM_UNLABEL_GQL)) &&
   _bupm_block pr-verify-label-removal-unresolvable \
-    'BLOCKED: this removeLabelsFromLabelable names no literal LA_ label id, so guardrails cannot tell whether it removes the pr-verify-failed label.' \
+    'BLOCKED: this GraphQL label mutation (removeLabelsFromLabelable, deleteLabel or updateLabel) names no literal LA_ label id, so guardrails cannot tell whether it removes, deletes or renames the pr-verify-failed label or another hold label.' \
     'Fix: pass each label id as a literal LA_... id, or use gh pr edit <number> --remove-label <name>.'
-if ((BUPM_UNLABEL)) || { ((BUPM_UNLABEL_VAR)) && [[ "${_bupm_bare-}" == *pr-verify-failed* ]]; }; then
+if ((BUPM_UNLABEL)) || { ((BUPM_UNLABEL_VAR || BUPM_UNLABEL_PATH_VAR)) && [[ "${_bupm_bare-}" == *pr-verify-failed* ]]; }; then
   _bupm_block pr-verify-label-removal \
     'BLOCKED: this command removes the pr-verify-failed label, which is pr-verify'"'"'s FAIL hold on the pull request.' \
     'Only a PASS verdict at a newer head clears it, and pr-verify'"'"'s own workflow removes it then. Fix what the FAIL comment names, push, and let pr-verify judge the new head.'
 fi
-((${#BUPM_LIFTS[@]} || BUPM_UNLABEL_VAR)) && _bupm_hold_lifts
+((${#BUPM_LIFTS[@]} || BUPM_UNLABEL_VAR || BUPM_UNLABEL_PATH_VAR)) && _bupm_hold_lifts
 [[ -n "$BUPM_FORM" ]] || exit 0
 
 ((BUPM_BT)) &&

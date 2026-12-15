@@ -305,8 +305,15 @@ cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
 run "needs-human off a pull request through gh issue edit" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 2
 assert_contains "needs-human off a pull request through gh issue edit -> refused" "$ERR" "removes the hold label needs-human"
 scenario none none green green
-run "needs-human off a number whose kind cannot be read" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 0
-assert_contains "kind unreadable -> runs unchecked" "$OUT" "runs unchecked"
+run "needs-human off a number of a named repository whose kind cannot be read" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 2
+assert_contains "kind unreadable, named repository -> names the read" "$ERR" "could not read whether acme/widgets#7 is a pull request (gh: Not Found (HTTP 404))"
+scenario none none green green
+touch "$FIX/fail"
+run "needs-human off a named repository whose read fails" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 2
+assert_contains "read fails, named repository -> names the error" "$ERR" "Bad credentials"
+scenario none none green green
+run "needs-human off a number of the session's repository whose kind cannot be read" 'gh issue edit 7 --remove-label needs-human' 0
+assert_contains "kind unreadable, session repository -> runs unchecked" "$OUT" "runs unchecked"
 scenario none none green green
 cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
 run "needs-human off a pull request through REST" 'gh api -X DELETE repos/acme/widgets/issues/42/labels/needs%2Dhuman' 2
@@ -335,18 +342,85 @@ for c in 'cd ../other && gh issue edit 7 --remove-label needs-human' 'GH_REPO=o/
   assert_contains "repository not named, $c -> asks for -R" "$ERR" "gh issue edit 7 -R <owner>/<repo> --remove-label needs-"
   assert_eq "repository not named, $c -> no gh call" "" "$(calls)"
 done
-for c in 'cd ../other && gh issue edit 7 -R acme/widgets --remove-label needs-human' 'gh issue edit 7 -R github.com/acme/widgets --remove-label needs-human' \
-  'gh issue edit 7 -R https://github.com/acme/widgets --remove-label needs-human' \
-  'gh issue edit https://github.com/acme/widgets/issues/7 --remove-label needs-human' 'gh issue edit https://github.com/acme/widgets/issues/7#issuecomment-1 --remove-label needs-session' \
-  'cd ../other && gh issue edit https://github.com/acme/widgets/issues/7 -R other/repo --remove-label needs-human'; do
+# named_issue <command> [<host>]: the removal reads acme/widgets#7 (on <host>, when the repository names one) as gh would
+# edit it, passes on an issue, and is refused on a pull request and on a number GitHub does not answer for.
+named_issue() {
+  local want="repos/acme/widgets/issues/7"
+  [[ -n "${2-}" ]] && want="host $2"$'\n'"$want"
   scenario none none green green
   cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
-  run "needs-human off an issue of a named repository: $c" "$c" 0
-  assert_eq "issue of a named repository, $c -> reads that issue" "repos/acme/widgets/issues/7" "$(calls)"
+  run "needs-human off an issue of a named repository: $1" "$1" 0
+  assert_eq "issue of a named repository, $1 -> reads that issue" "$want" "$(calls)"
   cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
-  run "needs-human off a pull request of a named repository: $c" "$c" 2
-  assert_contains "pull request of a named repository, $c -> refused" "$ERR" "without first passing a check in the same command"
+  run "needs-human off a pull request of a named repository: $1" "$1" 2
+  assert_contains "pull request of a named repository, $1 -> refused" "$ERR" "without first passing a check in the same command"
+  scenario none none green green
+  run "needs-human off a number a named repository does not answer for: $1" "$1" 2
+  assert_contains "unanswered number of a named repository, $1 -> says it could not read it" "$ERR" "could not read whether"
+}
+named_issue 'cd ../other && gh issue edit 7 -R acme/widgets --remove-label needs-human'
+named_issue 'gh issue edit 7 -R=acme/widgets --remove-label needs-human'
+named_issue 'gh issue edit 7 -Racme/widgets --remove-label needs-human'
+named_issue 'gh issue edit 7 --repo=acme/widgets --remove-label needs-session'
+named_issue 'gh issue edit 7 -R github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R GitHub.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R www.github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R WWW.GitHub.com/acme/widgets --remove-label needs-human' www.github.com
+named_issue 'gh issue edit 7 -R https://github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R https://github.com/acme/widgets/ --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R https://github.com/acme/widgets.git --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R https://WWW.GitHub.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R https://user@github.com:443/acme/widgets?tab=x#y --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R http://github.com//acme/widgets// --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R git@github.com:acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R git@github.com:acme/widgets.git --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R ssh://git@github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R ssh://git@github.com:22/acme/widgets.git --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R git+ssh://git@github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R git://github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R git+https://github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R ghe.example.com/acme/widgets --remove-label needs-human' ghe.example.com
+named_issue 'gh issue edit 7 -R ghe.example.com:8443/acme/widgets --remove-label needs-human' ghe.example.com:8443
+named_issue 'gh issue edit 7 -R https://ghe.example.com:8443/acme/widgets --remove-label needs-human' ghe.example.com
+named_issue 'gh issue edit 7 -R git@ghe.example.com:acme/widgets --remove-label needs-human' ghe.example.com
+named_issue 'gh issue edit https://github.com/acme/widgets/issues/7 --remove-label needs-human' github.com
+named_issue 'gh issue edit https://github.com/acme/widgets/issues/7#issuecomment-1 --remove-label needs-session' github.com
+named_issue 'cd ../other && gh issue edit https://github.com/acme/widgets/issues/7 -R other/repo --remove-label needs-human' github.com
+named_issue 'curl -X DELETE https://api.github.com/repos/acme/widgets/issues/7/labels/needs-human' github.com
+named_issue 'gh api -X DELETE https://api.github.com/repos/acme/widgets/issues/7/labels/needs-session' github.com
+named_issue 'GH_HOST=ghe.example.com gh issue edit 7 -R ghe.example.com/acme/widgets --remove-label needs-human' ghe.example.com
+named_issue 'GH_HOST=ghe.example.com curl -X DELETE https://api.github.com/repos/acme/widgets/issues/7/labels/needs-human' github.com
+named_issue 'GH_HOST=ghe.example.com gh issue edit 7 -R https://github.com/acme/widgets --remove-label needs-human' github.com
+for c in 'gh issue edit 7 -R "$R" --remove-label needs-human' 'gh issue edit 7 --repo="$R" --remove-label needs-session' 'gh issue edit 7 -R "$O/widgets" --remove-label needs-human' 'gh issue edit 7 -R "${R:-acme/widgets}" --remove-label needs-human' 'gh issue edit 7 -R $(cat r) --remove-label needs-human' 'gh issue edit 7 -R `cat r` --remove-label needs-human' 'gh api -X DELETE "repos/$O/$R/issues/7/labels/needs-human"'; do
+  scenario none none green green
+  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  run "needs-human off an issue of a repository an expansion builds: $c" "$c" 2
+  assert_contains "repository from an expansion, $c -> asks for a literal" "$ERR" "which an expansion builds"
+  assert_eq "repository from an expansion, $c -> no gh call" "" "$(calls)"
 done
+for c in 'gh issue edit 7 -R ~/widgets --remove-label needs-human' 'gh issue edit 7 -R {acme,o}/widgets --remove-label needs-human' 'gh issue edit 7 -R acme/widgets/ --remove-label needs-human' 'gh issue edit 7 -R acme --remove-label needs-human' 'gh issue edit 7 -R ghe.example.com/acme/widgets/x --remove-label needs-human' 'gh issue edit 7 -R acme/.. --remove-label needs-human' "gh issue edit 7 -R 'acme/wid gets' --remove-label needs-human" 'gh issue edit 7 -R git@github.com/acme/widgets --remove-label needs-human' 'gh issue edit 7 -R ssh:github.com/acme/widgets --remove-label needs-human' 'gh issue edit 7 -R https://github.com/acme/widgets/issues --remove-label needs-human' 'gh issue edit 7 -R https://github.com/acme%2Fwidgets --remove-label needs-human' 'gh issue edit 7 -R ssh://git@github.com:acme/widgets --remove-label needs-human' 'gh issue edit 7 -R HTTPS://github.com/acme/widgets --remove-label needs-human' 'gh issue edit 7 -R "{owner}/{repo}" --remove-label needs-human'; do
+  scenario none none green green
+  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  run "needs-human off an issue of a repository gh would not read this way: $c" "$c" 2
+  assert_contains "unreadable repository, $c -> says why" "$ERR" "which guardrails cannot read the way gh does"
+  assert_eq "unreadable repository, $c -> no gh call" "" "$(calls)"
+done
+for c in 'GH_HOST=ghe.example.com gh issue edit 7 -R acme/widgets --remove-label needs-human' 'export GH_HOST=ghe.example.com; gh issue edit 7 -R acme/widgets --remove-label needs-session' 'gh api --hostname ghe.example.com -X DELETE repos/acme/widgets/issues/7/labels/needs-human' 'gh api -X DELETE repos/acme/widgets/issues/7/labels/needs-human --hostname=ghe.example.com' 'gh api --hostname ghe.example.com -X DELETE repos/{owner}/{repo}/issues/7/labels/needs-session'; do
+  scenario none none green green
+  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  run "needs-human off an issue whose host the command sets apart from its repository: $c" "$c" 2
+  assert_contains "host set apart, $c -> asks for the host in the repository" "$ERR" "names GH_HOST or --hostname, but its repository"
+  assert_eq "host set apart, $c -> no gh call" "" "$(calls)"
+done
+for c in 'gh api -X DELETE "repos/$R/issues/7/labels/needs-human"' 'P=repos/acme/widgets/issues/7/labels/needs-session; gh api -X DELETE "$P"' 'gh api --method "$M" "repos/$R/issues/7/labels/needs-human"' 'U=https://api.github.com/repos/acme/widgets/issues/7/labels/needs-human; curl -X DELETE "$U"'; do
+  scenario none none green green
+  run "a hold-label DELETE whose path an expansion builds: $c" "$c" 2
+  assert_contains "DELETE path from an expansion, $c -> asks for a literal path" "$ERR" "a path or URL that an expansion builds"
+  assert_eq "DELETE path from an expansion, $c -> no gh call" "" "$(calls)"
+done
+refused "a pr-verify-failed DELETE whose path an expansion builds" 'gh api -X DELETE "repos/$R/issues/7/labels/pr-verify-failed"' "removes the pr-verify-failed label"
+quiet "a DELETE of another label whose path an expansion builds" 'gh api -X DELETE "repos/$R/issues/7/labels/bug"'
+quiet "a label read whose path an expansion builds" 'gh api "repos/$R/issues/7/labels" --jq ".[].name"'
 scenario none none green green
 cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
 run "needs-human off an issue on another host, beside a merge" 'gh issue edit 7 -R ghe.example.com/acme/widgets --remove-label needs-human; gh pr merge 42 -R acme/widgets' 0
@@ -379,6 +453,30 @@ cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
 run "needs-human off two pull requests in one gh issue edit" 'gh issue edit 42 43 -R acme/widgets --remove-label needs-human' 2
 assert_contains "needs-human off two pull requests -> names the label once" "$ERR" "removes the hold label needs-human without"
 
+scenario none none green green
+run "a lone lift prints both guarded forms" 'gh pr edit 42 -R acme/widgets --remove-label needs-human' 2
+assert_contains "a lone lift -> prints the checks-guard lift" "$ERR" "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label <label>"
+assert_contains "a lone lift -> prints the merged-state lift" "$ERR" "gh pr view <M> -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
+
+MR5='repos/o/r/pulls/5/merge'
+refused "a REST merge route held in a variable" "X='$MR5'; gh api -X PUT \"\$X\"" "the route \$X is not literal, and the command holds a merge route"
+refused "a REST merge route held in a variable, method from an expansion" "X='$MR5'; gh api -X \"\$M\" \"\$X\"" "the route \$X is not literal"
+refused "a curl merge URL held in a variable" "U='https://api.github.com/$MR5'; curl -X PUT \"\$U\"" "a curl argument is not literal, and the command holds a merge route"
+refused "a curl merge URL held in a variable, uploaded" "U='https://api.github.com/$MR5'; curl -T body.json \"\$U\"" "a curl argument is not literal"
+refused "a merge mutation held in a variable" "Q='mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}'; gh api graphql -f query=\"\$Q\"" "a GraphQL argument is not literal, and the command holds the merge mutation mergepullrequest"
+refused "an auto-merge mutation held in a variable, sent by curl" "Q='mutation{enablePullRequestAutoMerge(input:{pullRequestId:\"PR_x\"}){clientMutationId}}'; curl -d \"\$Q\" https://api.github.com/graphql" "a GraphQL argument is not literal"
+refused "a label-removal mutation held in a variable" "Q='mutation{removeLabelsFromLabelable(input:{labelableId:\"PR_x\",labelIds:[\"LA_1\"]}){clientMutationId}}'; gh api graphql -f query=\"\$Q\"" "names no literal LA_ label id"
+refused "a label-clearing mutation held in a variable" "Q='mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}'; gh api graphql -f query=\"\$Q\"" "clears or replaces every label"
+refused "a label-set update held in a variable" "Q='mutation{updatePullRequest(input:{pullRequestId:\"PR_x\",labelIds:[]}){clientMutationId}}'; gh api graphql -f query=\"\$Q\"" "updatepullrequest with labelIds from an expansion"
+scenario unresolved requested failed failed
+run "a merge mutation sent to a gh api endpoint from an expansion" "E=graphql; gh api \"\$E\" -f query='mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}'" 2
+assert_contains "merge mutation, endpoint from an expansion -> reads the PR it names" "$(calls)" "node PR_x"
+quiet "a PUT whose path an expansion builds, beside merge text that is no route" "gh api -X PUT \"repos/\$R/contents/merge.md\" -f message=m"
+quiet "a GraphQL read with a variable, beside merge text that is no mutation" "gh api graphql -f query='query(\$n:Int!){repository(owner:\"o\",name:\"r\"){pullRequest(number:\$n){mergeable}}}' -F n=\"\$N\""
+quiet "a curl read with a header from an expansion" "curl -s -H \"Authorization: Bearer \$T\" https://api.github.com/repos/o/r/pulls/5 | jq .mergeable"
+LONG="gh pr view 5 \`x\`; echo \"$(printf 'pr -a %.0s' {1..200})merge\""
+refused "more merge-shaped text than the backtick test reads" "$LONG" backtick
+
 GQL_UNLABEL='gh api graphql -f query="mutation{removeLabelsFromLabelable(input:{labelableId:\"PR_x\",labelIds:[\"LA_1\"]}){clientMutationId}}"'
 scenario none none green green
 echo '{"data":{"nodes":[{"name":"do-not-merge"}]}}' >"$FIX/graphql_labels.json"
@@ -393,6 +491,29 @@ scenario none none green green
 echo '{"data":{"nodes":[{"name":"do-not-merge"},{"name":"a`b"}]}}' >"$FIX/graphql_labels.json"
 run "GraphQL removal of do-not-merge beside a label name holding a backtick" "$GQL_UNLABEL2" 2
 assert_contains "GraphQL do-not-merge beside a backtick -> refused" "$ERR" "removes, deletes or renames the hold label do-not-merge"
+
+for c in 'gh api -X PATCH repos/acme/widgets/labels/needs-human -f new_name=other' 'gh api -X DELETE repos/acme/widgets/labels/needs-human' 'gh api repos/acme/widgets/labels/do-not-merge -f new_name=other' 'gh api --method PATCH /repos/acme/widgets/labels/security%3A%20outside-actor -f color=ff0000' "curl -X PATCH https://api.github.com/repos/acme/widgets/labels/needs-session -d '{\"new_name\":\"x\"}'" 'curl -X DELETE https://api.github.com/repos/acme/widgets/labels/needs-human'; do
+  refused "a REST rename or delete of a hold label: $c" "$c" "removes, deletes or renames the hold label"
+done
+refused "a REST delete of pr-verify-failed" 'gh api -X DELETE repos/acme/widgets/labels/pr-verify-failed' "removes the pr-verify-failed label"
+for m in deleteLabel updateLabel; do
+  scenario none none green green
+  echo '{"data":{"nodes":[{"name":"needs-human"}]}}' >"$FIX/graphql_labels.json"
+  run "GraphQL $m of a hold label" "gh api graphql -f query='mutation{$m(input:{id:\"LA_1\"}){clientMutationId}}'" 2
+  assert_contains "GraphQL $m of a hold label -> refused" "$ERR" "removes, deletes or renames the hold label needs-human"
+  assert_contains "GraphQL $m of a hold label -> reads the label's name" "$(calls)" "graphql"
+  scenario none none green green
+  echo '{"data":{"nodes":[{"name":"bug"}]}}' >"$FIX/graphql_labels.json"
+  run "GraphQL $m of another label" "gh api graphql -f query='mutation{$m(input:{id:\"LA_1\"}){clientMutationId}}'" 0
+done
+refused "GraphQL deleteLabel with an id from an expansion" "gh api graphql -f query='mutation(\$id:ID!){deleteLabel(input:{id:\$id}){clientMutationId}}' -f id=\"\$L\"" "names no literal LA_ label id"
+refused "a REST rename of a hold label whose path an expansion builds" 'gh api -X PATCH "repos/$R/labels/needs-human" -f new_name=other' "a path or URL that an expansion builds"
+refused "a REST rename of a hold label whose whole path is an expansion" 'P=repos/acme/widgets/labels/needs-human; gh api -X PATCH "$P" -f new_name=other' "a path or URL that an expansion builds"
+refused "a label-set PATCH whose path an expansion builds" "gh api -X PATCH \"repos/\$R/issues/42\" -f 'labels[]=bug'" "clears or replaces every label"
+refused "a label-set PUT whose path an expansion builds" "gh api -X PUT \"repos/\$R/issues/42/labels\" -f 'labels[]=bug'" "clears or replaces every label"
+for c in 'gh api -X PATCH repos/acme/widgets/labels/bug -f new_name=defect' 'gh api repos/acme/widgets/labels/needs-human' "gh api -X POST \"repos/\$R/issues/42/labels\" -f 'labels[]=bug'" "gh api -X POST \"repos/\$R/issues\" -f title=x -f 'labels[]=bug'" "gh api -X POST \"repos/\$R/issues/42/comments\" -f body='needs-human stays'"; do
+  quiet "a label read, a change to another label, or a label add: $c" "$c"
+done
 
 scenario none none green green
 run_ps "PowerShell hold-label lift" 'gh pr edit 42 --remove-label do-not-merge' 2

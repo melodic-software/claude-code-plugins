@@ -61,3 +61,9 @@
 {"set":"quiet","command":"gh label -R o/r list --search needs-human"}
 {"set":"quiet","command":"gh pr --state merged list"}
 {"set":"quiet","command":"gh pr -- merge 42"}
+{"set":"refused","label":"printed flag text before a wrapped merge with a flag before merge, with a backtick","command":"echo \"pr -x \" ; env gh pr --squash=true merge 5 -R o/r `echo` ; echo \" merge\"","reason":"backtick"}
+{"set":"refused","label":"printed flag text before a merge with a flag before merge, with a backtick","command":"echo \"pr -x \" ; nohup gh pr --squash=true merge 5 -R o/r `echo` ; echo \" merge\"","reason":"backtick"}
+{"set":"refused","label":"a gh word from an expansion before the group","command":"gh \"$F\" pr merge 42 -R acme/widgets","reason":"the gh command word $F is not literal"}
+{"set":"refused","label":"a gh group from backticks","command":"gh `echo 'pr merge'` 42 -R acme/widgets","reason":"is not literal"}
+{"set":"refused","label":"a gh group from an expansion before a hold-label edit","command":"gh \"$G\" edit 42 --remove-label do-not-merge","reason":"the gh command word $G is not literal"}
+{"set":"refused","label":"a gh group from an expansion, flag first","command":"gh -R acme/widgets \"${G:-pr}\" merge 42","reason":"is not literal"}
