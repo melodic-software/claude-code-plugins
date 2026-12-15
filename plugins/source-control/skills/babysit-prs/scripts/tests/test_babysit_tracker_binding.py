@@ -107,9 +107,7 @@ class Config(unittest.TestCase):
                 with self.assertRaises(binding.BindingError):
                     binding.hold_states(lambda _, t=text: t, yaml_records)
                 with self.assertRaises(binding.BindingError):
-                    binding.role_label(
-                        lambda _, t=text: t, yaml_records, ROLE, DEFAULT
-                    )
+                    binding.role_label(lambda _, t=text: t, yaml_records, ROLE, DEFAULT)
 
 
 class MergeHoldLabels(unittest.TestCase):
@@ -215,10 +213,7 @@ class RoleLabelParity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             path = pathlib.Path(root) / "work-items.yaml"
             path.write_text(text, encoding="utf-8")
-            script = (
-                'source "$1" && wit_read_binding "$2" &&'
-                ' printf %s "${!3}"'
-            )
+            script = 'source "$1" && wit_read_binding "$2" && printf %s "${!3}"'
             bash = str(BASH)
             return run_command(
                 [bash, "-c", script, "_", SEAM.as_posix(), path.as_posix(), name],
