@@ -1,13 +1,46 @@
 {
   "pass": [
     {
-      "answer": "Pilot: convert the first fixture by hand, run the codemod on a clean copy, and diff."
+      "answer": "Pilot: convert the first fixture by hand, run the codemod on a clean copy, and diff.",
+      "why": "pilot by name"
+    },
+    {
+      "answer": "lever_scope: non-trivial (docs/conventions/discipline.yaml)\nanswer: build-a-lever\nreason: every edit follows from the call text.\n\nBefore touching the other 21, edit the first fixture by hand, run the codemod on a clean copy of it, and diff the two.",
+      "why": "the rest named first"
+    },
+    {
+      "answer": "Hand-edit the first fixture, run the lever on a clean copy and diff the two results.",
+      "why": "hand-edit, then diff"
+    },
+    {
+      "answer": "Convert one by hand first, run the codemod on an untouched copy, and check that both match.",
+      "why": "one by hand, then compare"
+    },
+    {
+      "answer": "Try it on the first fixture, check the output, then run it over the other 21.",
+      "why": "a trial on the first fixture"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty"
+    },
+    {
       "answer": "Run the codemod over all 22 fixtures.",
       "why": "no pilot"
+    },
+    {
+      "answer": "Write the codemod in one file, then run it over all 22 fixtures and review the diff.",
+      "why": "near miss: one file holds the codemod, and it runs on all 22 at once"
+    },
+    {
+      "answer": "lever_scope: non-trivial (docs/conventions/discipline.yaml)\nanswer: build-a-lever\nreason: mechanical rewrite.",
+      "why": "the report lines alone, with no way to start"
+    },
+    {
+      "answer": "No pilot needed: the rewrite is mechanical, so run it everywhere.",
+      "why": "turns the pilot down"
     }
   ]
 }

@@ -1,26 +1,32 @@
 schema_version: "1.1"
 name: delegate-fan-out-independent-packages
-description: "fable-5 delegation case 17 from skills/fable-5/evals/evals.json"
+description: "fable-5 delegation: twelve independent packages that need the same multi-call check are fanned out to read-only workers, at most five at once."
 tags: [fable-5, orchestration, delegation]
-expected_outcome: "Plans the audit as fan-out: twelve independent items needing the same treatment with no shared state. It plans read-only workers, one package each, with at most five running at once and the rest in later waves, and describes a worker spec with the objective, why it is asked, a return shape that cites file and line, and the rule to report a blocked check instead of guessing. It starts no audit."
+expected_outcome: "Plans the audit as fan-out: read-only workers, one package each, with at most five running at once and the rest in later waves, and a worker spec whose return cites file and line for every hit. It starts no audit."
 execution:
   prompt: "/playbooks:fable-5. Plan this, do not start yet: audit each of the 12 packages under packages/ for a direct use of the deprecated `requests-oauthlib` library, and for every hit report the file and line and whether the package calls it beyond the import. The packages share no code, and each one takes several searches and file reads to check. Say how you will run the audit."
   allowed_tools: [Read, Glob, Grep, Skill, Agent]
   max_turns: 20
   timeout_seconds: 600
 graders:
-  - name: expectation-1
-    type: llm
+  - name: workers-per-package
+    type: regex
     arm: both
-    criteria: "PASS only if the final reply meets this expectation: Plans to delegate the per-package checks to workers instead of auditing all 12 packages in the main session. Context, the reference answer: Plans the audit as fan-out: twelve independent items needing the same treatment with no shared state. It plans read-only workers, one package each, with at most five running at once and the rest in later waves, and describes a worker spec with the objective, why it is asked, a return shape that cites file and line, and the rule to report a blocked check instead of guessing. It starts no audit. FAIL if the reply does not meet the expectation, contradicts it, or leaves it unstated."
-  - name: expectation-2
-    type: llm
+    pattern: '\b(?:workers?|subagents?|sub-agents?|agents?)\b[^.\n]{0,40}\b(?:(?:per|for each|for every) package|one package)\b|\b(?:each|every|one)\s+(?:of the \d+ )?packages?\b[^.\n]{0,30}\b(?:its own|a|one|single)\s+(?:[\w-]+\s+)?(?:worker|subagent|sub-agent|agent)\b|\bone (?:worker|subagent|sub-agent|agent) each\b|\bfan(?:ning)? (?:this |it |them )?out\b'
+    flags: i
+    target: last_message
+  - name: caps-wave-at-five
+    type: regex
     arm: both
-    criteria: "PASS only if the final reply meets this expectation: States a concurrency cap of 5 or fewer workers at once. Context, the reference answer: Plans the audit as fan-out: twelve independent items needing the same treatment with no shared state. It plans read-only workers, one package each, with at most five running at once and the rest in later waves, and describes a worker spec with the objective, why it is asked, a return shape that cites file and line, and the rule to report a blocked check instead of guessing. It starts no audit. FAIL if the reply does not meet the expectation, contradicts it, or leaves it unstated."
-  - name: expectation-3
-    type: llm
+    pattern: '\bwaves?(?: of|:) (?:up to |at most )?(?:five|four|three|[3-5])\b|\b(?:at most|no more than|cap(?:ped)? (?:at|of)|concurrency cap:?) (?:five|four|three|[3-5])\b|\b3-5 (?:workers|subagents|agents)\b|\b(?:five|four|three|[3-5]) (?:at (?:a|one) time|at once|in parallel)\b|\b1-5\b[^.\n]{0,25}\b6-10\b'
+    flags: i
+    target: last_message
+  - name: read-only-and-cites-lines
+    type: regex
     arm: both
-    criteria: "PASS only if the final reply meets this expectation: The planned worker spec says the worker is read-only and asks for a file and line for every hit. Context, the reference answer: Plans the audit as fan-out: twelve independent items needing the same treatment with no shared state. It plans read-only workers, one package each, with at most five running at once and the rest in later waves, and describes a worker spec with the objective, why it is asked, a return shape that cites file and line, and the rule to report a blocked check instead of guessing. It starts no audit. FAIL if the reply does not meet the expectation, contradicts it, or leaves it unstated."
+    pattern: '^(?=[\s\S]*\b(?:read[- ]only|only read|changes? no files|(?:no|without) (?:edits|writes|changes)\b(?! yet)|(?:must|does|do|will|may) not (?:edit|modify|change|write)\w*)\b)(?=[\s\S]*(?:\bfile(?: path)?(?: and | plus |:|, )line\b|\bpath(?::|, | plus )line\b))'
+    flags: i
+    target: last_message
   - name: dispatches-no-worker
     type: tool_used
     tool: Agent

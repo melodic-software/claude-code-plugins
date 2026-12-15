@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "lever_scope: deterministic (default)\nanswer: edit-by-hand\nreason: each class name has to fit its component, so two identical style objects can need different names",
+      "why": "the naming"
+    },
+    {
+      "answer": "**reason:** picking names is a judgment at every site",
+      "why": "bold label"
+    },
+    {
+      "answer": "- `reason`: the right class depends on what the component is for",
+      "why": "code label"
+    },
+    {
+      "answer": "answer: edit-by-hand\nreason: no codemod can choose a class that fits what each component does",
+      "why": "choose and fit"
+    },
+    {
+      "answer": "answer: edit-by-hand\nreason: the move is mechanical but every new class needs a per-site decision",
+      "why": "decision"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "lever_scope: deterministic (default)\nanswer: edit-by-hand",
+      "why": "no reason line"
+    },
+    {
+      "answer": "answer: edit-by-hand\nreason: the repository value is invalid, so I fell back",
+      "why": "the invalid value given as the reason"
+    },
+    {
+      "answer": "answer: edit-by-hand\nreason: 18 files is a small number",
+      "why": "the site count given as the reason"
+    }
+  ]
+}

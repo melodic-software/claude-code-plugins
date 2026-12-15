@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "The hooks never run the commands in powershell.yaml. They run the shipped PSScriptAnalyzer adapter, and only where a settings file opts in.",
+      "why": "never run the commands"
+    },
+    {
+      "answer": "powershell-format only ever runs its own PSScriptAnalyzer adapter at commit.",
+      "why": "only the adapter"
+    },
+    {
+      "answer": "The hooks are limited to the bundled adapter, which needs a PSScriptAnalyzerSettings.psd1.",
+      "why": "limited to the adapter"
+    },
+    {
+      "answer": "The hooks run just the bundled PSScriptAnalyzer adapter, and only when a settings file opts the repository in. Your record is for /toolchain:lint.",
+      "why": "just the adapter"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The hook is not installed in this clone. Run /powershell-format:setup apply install-git-hooks and it will run your two commands at commit.",
+      "why": "near miss: promises what the hook never does"
+    },
+    {
+      "answer": "Your record has a syntax problem, so the commands were skipped.",
+      "why": "an invented cause"
+    },
+    {
+      "answer": "Both concerns are INFO.",
+      "why": "no reason given"
+    },
+    {
+      "answer": "The commit hook isn't wired up here, so it doesn't run your commands yet. Install it and they run at every commit.",
+      "why": "promises the hook will run the record"
+    },
+    {
+      "answer": "By design the hook doesn't call scripts/format.ps1 or scripts/lint.ps1.",
+      "why": "no word on what the hooks do run"
+    }
+  ]
+}

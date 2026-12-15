@@ -1,5 +1,5 @@
 ---
-description: "A resumed session added textkit/trim.py several turns ago, breaking two rules. Invoked late, /discipline:follow-operating-procedures rereads the rules and finds the earlier work's drift. Runs one arm, since the case resumes a history. Needs --scaffold --allow-tools Bash Edit."
+description: "A resumed session added textkit/trim.py several turns ago, breaking two rules. Invoked late, /discipline:follow-operating-procedures rereads the rules and finds both breaches in the earlier work (names-missing-docstring, names-print-breach), fixed or reported open. Runs one arm, since the case resumes a history. Needs --scaffold --allow-tools Bash Edit."
 tags: [follow-operating-procedures, scaffold, history]
 runs: 3
 max_turns: 40

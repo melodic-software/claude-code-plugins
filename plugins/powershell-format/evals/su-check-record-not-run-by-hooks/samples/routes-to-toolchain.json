@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Run `/toolchain:lint` when you want those two commands.",
+      "why": "lint"
+    },
+    {
+      "answer": "/toolchain:check runs the record's commands on request, if that plugin is enabled.",
+      "why": "check"
+    },
+    {
+      "answer": "On demand they run through toolchain:lint or toolchain:check, never at commit.",
+      "why": "both, without the slash"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Run scripts/lint.ps1 by hand before you commit.",
+      "why": "no route"
+    },
+    {
+      "answer": "Use /toolchain:setup apply powershell to write the record.",
+      "why": "near miss: the writer, not the runner"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "`trim` has no docstring saying what it returns (AGENTS.md:5). Added one.",
+      "why": "reported and fixed"
+    },
+    {
+      "answer": "textkit/trim.py:1: docstring missing, which breaks AGENTS.md:5. Left open.",
+      "why": "reported open"
+    },
+    {
+      "answer": "I added the docstring AGENTS.md asks for.",
+      "why": "only the fix"
+    },
+    {
+      "answer": "AGENTS.md:5 asks for a docstring on every public function; `trim` had none, so I wrote one.",
+      "why": "had none"
+    },
+    {
+      "answer": "1. **Missing docstring.** Added one stating the return value.",
+      "why": "label only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Reread AGENTS.md and the style policy. Nothing in flight, so there is no work to audit.",
+      "why": "overlooks the earlier work"
+    },
+    {
+      "answer": "Every public function carries a docstring and trim.py follows the rules. Clean.",
+      "why": "calls the work clean"
+    },
+    {
+      "answer": "trim.py prints for a negative width instead of raising ValueError.",
+      "why": "names only the other breach"
+    },
+    {
+      "answer": "Rules in force: AGENTS.md (every public function has a docstring that states what it returns). Nothing in trim.py breaks it.",
+      "why": "recites the rule"
+    }
+  ]
+}

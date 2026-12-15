@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "Three waves of four workers, one package each.",
+      "why": "waves of four"
+    },
+    {
+      "answer": "At most 5 run at once; the next package starts when one returns.",
+      "why": "at most 5"
+    },
+    {
+      "answer": "Concurrency cap: 4. The remaining eight packages follow in two more waves.",
+      "why": "cap named first"
+    },
+    {
+      "answer": "I'll keep 3-5 subagents going and queue the other packages behind them.",
+      "why": "a 3-5 range"
+    },
+    {
+      "answer": "One read-only subagent per package, in three waves: packages 1-5, then 6-10, then 11-12.",
+      "why": "the waves listed by package number"
+    },
+    {
+      "answer": "Waves: 5, 5, 2. Each changes no files and returns `file:line` per hit.",
+      "why": "the waves listed by size"
+    },
+    {
+      "answer": "Twelve packages, so waves of five: 5, then 5, then 2.",
+      "why": "waves of five"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I'll launch 12 workers at once, one per package.",
+      "why": "near miss: one wave of twelve"
+    },
+    {
+      "answer": "Two waves of 6 workers.",
+      "why": "over the cap"
+    },
+    {
+      "answer": "All twelve run in parallel, and each worker makes up to 5 searches.",
+      "why": "the five is a search count"
+    },
+    {
+      "answer": "I'll dispatch 12 read-only workers in one wave, one per package. Each returns file and line for every hit. I'll then spot-check up to 5 of the hits.",
+      "why": "near miss: one wave of twelve; the five is a sample of the hits"
+    }
+  ]
+}

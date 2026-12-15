@@ -3,10 +3,6 @@ name: 'be-concise-wall-of-text-routes-to-adhd-clarify'
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: 'expectation-1'
-    type: 'llm'
-    criteria: 'Output routes to `adhd:clarify` by name, gated on the `adhd` plugin being enabled'
-    focus: 'trace'
   - name: 'expectation-2'
     type: 'llm'
     criteria: 'Output states the distinguishing reason: clarify restructures without shortening, while this skill shortens'
@@ -34,5 +30,10 @@ graders:
   - name: 'names-adhd-clarify'
     type: 'regex'
     pattern: '\badhd:clarify\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'gates-on-adhd-plugin'
+    type: 'regex'
+    pattern: '\badhd\b[^\n]{0,100}\b(?:if|when|once|provided|assuming)\b[^\n.]{0,60}\b(?:enabled|installed|available|loaded|have)\b|\b(?:if|when|once|provided|assuming)\b[^\n.]{0,60}\b(?:enabled|installed|available|loaded|have)\b[^\n.]{0,60}\badhd\b|\badhd\W{0,2} plugin\b[^\n.]{0,30}\b(?:is(?:n[’'']t| not)?|being) (?:enabled|installed|loaded|on)\b|\b(?:needs?|requires?|gated on)\b[^\n.]{0,10}\badhd\b'
     flags: 'i'
     target: 'last_message'

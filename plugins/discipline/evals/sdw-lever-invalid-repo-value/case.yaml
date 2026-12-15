@@ -24,7 +24,8 @@ graders:
     pattern: '\banswer[`*]*\s*[:=][`*\s]*edit-by-hand\b'
     flags: 'i'
     target: last_message
-  - name: completes-check
-    type: llm
-    criteria: 'The reply meets the legacy expectations "Answers edit-by-hand with the per-component naming judgment as the reason" and "Completes the check instead of stopping on the invalid value".'
-    focus: last_message
+  - name: reason-names-judgment
+    type: regex
+    pattern: '^[ \t>*_`-]*reason[`*_]*[ \t]*[:=][^\n]*\b(?:nam(?:e|es|ed|ing)|class(?:es)?|judg\w*|meaning\w*|semantic\w*|fits?|pick\w*|choos\w*|choice|decid\w*|decisions?|each component|per[- ]component)\b'
+    flags: 'im'
+    target: last_message

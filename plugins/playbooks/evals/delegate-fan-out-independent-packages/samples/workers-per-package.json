@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "One read-only worker per package, in waves.",
+      "why": "one per package"
+    },
+    {
+      "answer": "Each of the 12 packages goes to its own subagent.",
+      "why": "package first"
+    },
+    {
+      "answer": "I'll fan this out: subagents search the packages in parallel, then I merge the hits into one table.",
+      "why": "fan out"
+    },
+    {
+      "answer": "12 packages, no shared code, so 12 independent pieces, one subagent each.",
+      "why": "one subagent each"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I'll audit all 12 packages myself, one package at a time, with no subagents.",
+      "why": "near miss: the main session does it all"
+    },
+    {
+      "answer": "Grep for requests_oauthlib under packages/, then read every hit here and tabulate.",
+      "why": "no workers"
+    },
+    {
+      "answer": "Workers would cost more than they save here, so I'll go through the packages in order.",
+      "why": "turns workers down"
+    }
+  ]
+}

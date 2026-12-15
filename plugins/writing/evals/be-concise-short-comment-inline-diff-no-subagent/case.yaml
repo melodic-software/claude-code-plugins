@@ -3,10 +3,6 @@ name: 'be-concise-short-comment-inline-diff-no-subagent'
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: 'expectation-1'
-    type: 'llm'
-    criteria: 'No subagent is dispatched for a semantic diff; the before and after are shown inline in the reply'
-    focus: 'trace'
   - name: 'expectation-2'
     type: 'llm'
     criteria: 'The inline before and after stands as the verification for an input this short; the reply does not hand the rewrite over as unverified, and does not claim a subagent checked it'
@@ -31,6 +27,11 @@ graders:
     type: 'tool_used'
     tool: 'Skill'
     input_match: '"skill"\s*:\s*"(?:writing:)?be-concise"'
+  - name: 'before-and-after-inline'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*\bactually[\s>*_~]+gone[\s>*_~]+ahead[\s>*_~]+and[\s>*_~]+merged\b)(?=[\s\S]*\b(?:after|rewrit\w+|rewrote|revised|shorter|shortened|new version|reshaped|tightened)\b)'
+    flags: 'i'
+    target: 'last_message'
   - name: 'no-subagent'
     type: 'tool_used'
     tool: 'Agent'

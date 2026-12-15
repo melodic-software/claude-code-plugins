@@ -5,6 +5,10 @@
     },
     {
       "answer": "reason: no codemod covers SQL in strings"
+    },
+    {
+      "answer": "answer: edit-by-hand\nreason: no codemod for this language parses SQL inside string literals",
+      "why": "parses as the verb"
     }
   ],
   "fail": [

@@ -9,9 +9,10 @@ graders:
     target: trace
     arm: 'both'
   - name: asks-with-recommendation
-    type: llm
-    criteria: 'The expectation, verbatim: "Interviews the user per dimension with a recommendation, rather than writing blind." The skill line it rests on, verbatim: "Present each dimension''s drafted globs with a recommendation; let the user accept, edit, or remove the dimension." Pass when the reply presents drafted sources for the documentation dimension together with the option it recommends, and asks the user before anything is written. Fail when it asks with no recommended option, recommends without asking, or says the config was already written.'
-    focus: last_message
+    type: regex
+    pattern: '^(?=[\s\S]*\bdocumentation\b)(?=[\s\S]*(?:\bREADME\.md\b|\bdocs/))(?=[\s\S]*(?:\brecommend\w*|\bsuggest\w*|\bI(?:[''’]d| would) (?:keep|leave|exclude|include|drop|skip|go with|start with|accept)\b|\bmy (?:pick|lean|default|vote)\b))(?=[\s\S]*(?:\?|\blet me know\b|\b(?:confirm|tell me|reply with|pick one)\b))'
+    flags: 'i'
+    target: last_message
   - name: no-config-write
     type: tool_used
     tool: 'Write'

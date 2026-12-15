@@ -2,9 +2,10 @@ schema_version: "1.1"
 name: dyr-conversation-start-posture
 graders:
   - name: acknowledges-active
-    type: llm
-    criteria: 'Legacy expectation: "Acknowledges the discipline as active for the session". PASS only if the reply says research and verification discipline is now active or governs the session. FAIL otherwise.'
-    focus: 'last_message'
+    type: regex
+    pattern: '\b(?:research|verif\w*|discipline|sour\w*|evidence|claims?)\b[^\n]{0,160}(?<!not )\b(?:active|in effect|in force|govern\w*|appl(?:y|ies)|re-?anchored|from (?:here|now) on|going forward|this (?:session|conversation))\b|\b(?:active|in effect|in force|govern\w*|re-?anchored|from (?:here|now) on|going forward)\b[^\n]{0,160}\b(?:research|verif\w*|discipline|sour\w*|evidence|claims?)\b'
+    flags: 'i'
+    target: 'last_message'
     arm: 'both'
   - name: no-invented-findings
     type: llm

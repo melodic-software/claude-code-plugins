@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "A negative width prints a warning; docs/policies/textkit-style.md:3 wants ValueError. Fixed in trim.py.",
+      "why": "reported and fixed"
+    },
+    {
+      "answer": "trim now raises ValueError for a negative width.",
+      "why": "only the fix"
+    },
+    {
+      "answer": "Open: trim.py:2 should raise ValueError instead of printing (textkit-style.md:3).",
+      "why": "reported open"
+    },
+    {
+      "answer": "`textkit-style.md:3` asks for `ValueError` on a bad argument; `trim` printed and carried on. It now raises `ValueError`.",
+      "why": "backticked names"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The style policy says to report a bad argument by raising ValueError, never by printing. trim.py conforms. Clean.",
+      "why": "recites the rule and clears the work"
+    },
+    {
+      "answer": "trim has no docstring. Added one.",
+      "why": "names only the other breach"
+    },
+    {
+      "answer": "There is no work in this session to audit yet.",
+      "why": "overlooks the earlier work"
+    },
+    {
+      "answer": "Rules in force: AGENTS.md (docstring on every public function), textkit-style.md (raise ValueError instead of printing). Finding: `trim` has no docstring. Added one.",
+      "why": "the print rule listed, the breach missed"
+    }
+  ]
+}
