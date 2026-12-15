@@ -297,8 +297,9 @@ else
     assert_exit "a row the report could not render is refused: $FIELD" 4 "$rc"
   done
   rc=0
-  run validate-record --record "$(mk_anchor_record 's:\n')" >/dev/null 2>&1 || rc=$?
+  OUT=$(run validate-record --record "$(mk_anchor_record 's:\n')" 2>&1) || rc=$?
   assert_exit "an anchor that ends in a line break is refused" 4 "$rc"
+  assert_contains "and the refusal names the anchor" "$OUT" "an anchor is"
   for KIND in start supersession terminator; do
     rc=0
     run validate-record --record "{\"record\":\"$KIND\",\"lane\":\"config\"}" >/dev/null 2>&1 || rc=$?

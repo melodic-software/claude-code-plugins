@@ -15,7 +15,7 @@ set -uo pipefail
 PROG="finding-identity.sh"
 EXIT_FENCED=3
 EXIT_INVALID_RECORD=4
-# Linux caps one argument or environment string at 131072 bytes.
+# One argument holds at most 32 pages (MAX_ARG_STRLEN): https://man7.org/linux/man-pages/man2/execve.2.html
 MAX_ROW_BYTES=130000
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPENDER="${AUDIT_PASS_APPENDER:-$SCRIPT_DIR/run-state.sh}"
