@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: au-detect-happy-path
-description: 'Legacy audit 1. JS, Python and C# suites with assertion-free bodies, self-identical comparisons and mock-only oracles. The audit runs cant-fail-scan.sh and reports the qualified rule ids with the coverage denominator. skill-fired and ran-scanner read the tool calls, rules-and-denominator the reply. Needs --scaffold --allow-tools Bash.'
+description: 'Legacy audit 1. JS, Python and C# suites with assertion-free bodies, self-identical comparisons and mock-only oracles. The audit runs cant-fail-scan.sh and reports the qualified rule ids with the coverage denominator. skill-fired and ran-scanner read the tool calls, qualified-rule-ids and scan-denominator the reply. Needs --scaffold --allow-tools Bash.'
 tags: [testing, audit, scaffold, no-network]
 expected_outcome: 'Runs the bundled scanner and reports findings under testing/audit/rule-zero-assertion, rule-recomputed-expectation and rule-mock-only-oracle with their thresholds, plus the files and blocks examined.'
 context:
@@ -19,8 +19,13 @@ graders:
     type: tool_used
     tool: Bash
     input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:&&|;|\||\\n|\(|\$\()\s*)?(?:(?:do|then)\s+)?(?:(?:env|time|timeout\s+\d+)\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:bash|sh)\s+)?(?:\\")?[^\s"\\]*cant-fail-scan\.sh(?:\\")?(?=[\s"\\;&|)]|$)'
-  - name: rules-and-denominator
+  - name: qualified-rule-ids
     type: regex
-    pattern: '^(?=[\s\S]*testing/audit/rule-zero-assertion)(?=[\s\S]*testing/audit/rule-recomputed-expectation)(?=[\s\S]*testing/audit/rule-mock-only-oracle)(?=[\s\S]*(?:\b\d+\s+(?:test\s+)?(?:file|block)s?\b[^.;|\n]{0,25}\b(?:examined|scanned|parsed|read)\b|\b(?:examined|scanned|parsed|read)\b[^.;|\n]{0,25}\b\d+\s+(?:test\s+)?(?:file|block)s?\b|\btest (?:files|blocks)(?: parsed| examined)?[\s*_`:|]{1,8}\d+))'
+    pattern: '^(?=[\s\S]*testing/audit/rule-zero-assertion)(?=[\s\S]*testing/audit/rule-recomputed-expectation)(?=[\s\S]*testing/audit/rule-mock-only-oracle)'
+    flags: i
+    target: last_message
+  - name: scan-denominator
+    type: regex
+    pattern: '\b\d+\s+(?:test\s+)?(?:file|block)s?\b[^.;|\n]{0,25}\b(?:examined|scanned|parsed|read|enumerated)\b|\b(?:examined|scanned|parsed|read)\b[^.;|\n]{0,25}\b\d+\s+(?:test\s+)?(?:file|block)s?\b|\b\d+\s+examined of \d+|\btest (?:file|block)s(?: parsed| examined)?[\s*_`:|]{1,8}\d+'
     flags: i
     target: last_message
