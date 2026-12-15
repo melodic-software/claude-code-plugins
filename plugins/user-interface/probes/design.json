@@ -215,7 +215,7 @@
       "id": "pos-train-26",
       "split": "train",
       "expect_trigger": true,
-      "request": "Add an alert strip to the top of our app: amber #F59E0B background, 14px text, 12px padding, and an x to dismiss it."
+      "request": "Build an alert strip for the top of our app: amber #F59E0B background, 14px text, 12px padding, and an x that closes it for the rest of the day."
     },
     {
       "id": "pos-train-27",
@@ -413,7 +413,7 @@
       "id": "pos-validation-16",
       "split": "validation",
       "expect_trigger": true,
-      "request": "The countdown wiggles left and right every second as the numbers change. Make it hold still."
+      "request": "We need a sale countdown on the product page: hours, minutes and seconds, nothing shifting as it ticks, and something sensible to show while the end time loads."
     },
     {
       "id": "pos-validation-17",

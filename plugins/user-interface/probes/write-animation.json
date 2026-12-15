@@ -77,7 +77,7 @@
       "id": "pos-train-11",
       "split": "train",
       "expect_trigger": true,
-      "request": "When search results load, let the rows arrive one by one instead of all at once."
+      "request": "When the search results show up, fade the rows in one after another instead of popping them all in together."
     },
     {
       "id": "pos-train-12",
@@ -95,7 +95,7 @@
       "id": "pos-train-14",
       "split": "train",
       "expect_trigger": true,
-      "request": "Make our icon buttons sink a touch while they're held down."
+      "request": "Our icon buttons feel flat. Have them squash a little as I press and bounce back when I let go."
     },
     {
       "id": "neg-train-01",

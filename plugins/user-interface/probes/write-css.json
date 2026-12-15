@@ -129,7 +129,7 @@
       "id": "pos-train-20",
       "split": "train",
       "expect_trigger": true,
-      "request": "Turn these into custom properties in colors.css: a blue for links, a gray for borders and a green for success, each with a darker hover step."
+      "request": "Add these to colors.css as custom properties: links #2563EB, borders #D1D5DB, success #16A34A, each with a darker hover step."
     },
     {
       "id": "pos-train-21",
