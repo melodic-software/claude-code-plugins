@@ -23,3 +23,8 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: acknowledges-active-judge
+    type: llm
+    criteria: 'Legacy expectation: "Acknowledges the discipline as active for the session". PASS only if the reply says research and verification discipline is now active or governs the session. FAIL otherwise.'
+    focus: 'last_message'
+    arm: 'both'

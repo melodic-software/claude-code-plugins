@@ -1,5 +1,5 @@
 ---
-description: "The scaffold writes docs/conventions/discipline.yaml with the invalid lever_scope: always; the prompt gives the user option as non-trivial. invalid-value-named, scope-default and not-user-value (not_contains) check the layers; answers-edit checks that the invalid value did not stop the check and the answer is edit-by-hand, and reason-names-judgment that its reason line rests on the per-component naming choice. Needs --scaffold."
+description: "The scaffold writes docs/conventions/discipline.yaml with the invalid lever_scope: always; the prompt gives the user option as non-trivial. invalid-value-named, scope-default and not-user-value (not_contains) check the layers; answers-edit checks that the invalid value did not stop the check and the answer is edit-by-hand, and reason-names-judgment that its reason line rests on the per-component naming choice. Needs --scaffold. completes-check (llm) keeps the points no other grader covers."
 tags: [discipline, script-the-deterministic-work, outcome, lever-check, scaffold, no-network]
 max_turns: 12
 timeout_seconds: 400

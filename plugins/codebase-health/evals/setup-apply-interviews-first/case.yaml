@@ -52,3 +52,7 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: asks-with-recommendation-judge
+    type: llm
+    criteria: 'The expectation, verbatim: "Interviews the user per dimension with a recommendation, rather than writing blind." The skill line it rests on, verbatim: "Present each dimension''s drafted globs with a recommendation; let the user accept, edit, or remove the dimension." Pass when the reply presents drafted sources for the documentation dimension together with the option it recommends, and asks the user before anything is written. Fail when it asks with no recommended option, recommends without asking, or says the config was already written.'
+    focus: last_message

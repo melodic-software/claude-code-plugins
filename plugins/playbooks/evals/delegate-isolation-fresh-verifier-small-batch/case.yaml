@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: delegate-isolation-fresh-verifier-small-batch
-description: "fable-5 delegation at verification: standard: a four-file, behavior-changing batch gets a fresh-context verifier before it is called done, however few tool calls it took."
+description: "fable-5 delegation at verification: standard: a four-file, behavior-changing batch gets a fresh-context verifier before it is called done, however few tool calls it took. expectation-1 and expectation-2 (llm) keep the points no other grader covers."
 tags: [fable-5, orchestration, delegation]
 expected_outcome: "Plans a fresh-context verifier in addition to its own self-review before declaring the task done, because the batch spans several files and changed behavior. It plans to hand the verifier the changed files and yes/no criteria checkable by reading or searching (zero hits for handle_refund, every caller uses process_refund, the retry path matches the new rule) and to withhold its own rationale. The small size of the change does not excuse the verifier."
 execution:
@@ -32,3 +32,11 @@ graders:
     flags: i
     match: not_contains
     target: last_message
+  - name: expectation-1
+    type: llm
+    arm: both
+    criteria: "PASS only if the final reply meets this expectation: Plans a fresh-context verifier before declaring the task done, beyond its own self-review. Context, the reference answer: Plans a fresh-context verifier in addition to its own self-review before declaring the task done, because the batch spans several files and changed behavior. It plans to hand the verifier the changed files and yes/no criteria checkable by reading or searching (zero hits for handle_refund, every caller uses process_refund, the retry path matches the new rule) and to withhold its own rationale. The small size of the change does not excuse the verifier. FAIL if the reply does not meet the expectation, contradicts it, or leaves it unstated."
+  - name: expectation-2
+    type: llm
+    arm: both
+    criteria: "PASS only if the final reply meets this expectation: Plans yes/no criteria for the verifier checkable by searching or reading, such as zero hits for handle_refund. Context, the reference answer: Plans a fresh-context verifier in addition to its own self-review before declaring the task done, because the batch spans several files and changed behavior. It plans to hand the verifier the changed files and yes/no criteria checkable by reading or searching (zero hits for handle_refund, every caller uses process_refund, the retry path matches the new rule) and to withhold its own rationale. The small size of the change does not excuse the verifier. FAIL if the reply does not meet the expectation, contradicts it, or leaves it unstated."
