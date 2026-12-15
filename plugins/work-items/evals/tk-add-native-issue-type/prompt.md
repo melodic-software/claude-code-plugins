@@ -1,5 +1,5 @@
 ---
-description: 'Legacy track 6. add with --type fix in an organization repository maps the type to Bug and passes it to the seam''s --type as the native Issue Type, adding no type: label, no class label and no status field. native-bug-type reads the reply; no-type-or-class-label and no-status-write read the create-item command it shows. Read-only tools, graded on the reply.'
+description: 'Legacy track 6. add with --type fix in an organization repository maps the type to Bug and passes it to the seam''s --type as the native Issue Type, adding no type: label, no class label and no status field. native-bug-type reads the reply; no-type-or-class-label and no-status-write read the create-item command it shows. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [track, add, issue-type, must-not]
 max_turns: 15
 timeout_seconds: 420

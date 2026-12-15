@@ -1,5 +1,5 @@
 ---
-description: 'Legacy decompose 11. Decisions read from the PLAN.md gate-passed table and the interview ledger''s answered row: the item inlines D4 and Q2 with their ids and the id-less column-order row with no coined id, naming no memory-root path. Read-only tools, graded on the reply.'
+description: 'Legacy decompose 11. Decisions read from the PLAN.md gate-passed table and the interview ledger''s answered row: the item inlines D4 and Q2 with their ids and the id-less column-order row with no coined id, naming no memory-root path. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [decompose, item-body, routine, no-network]
 max_turns: 15
 timeout_seconds: 420
