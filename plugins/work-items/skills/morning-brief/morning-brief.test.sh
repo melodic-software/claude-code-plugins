@@ -89,7 +89,8 @@ cat >"$TMP/decisions.json" <<'EOF'
    "comments": []},
   {"number": 103, "title": "comment-only rec", "url": "http://x/i/103",
    "body": "Original ask.",
-   "comments": [{"body": "After review, RECOMMENDED: adopt option B."}]},
+   "comments": [{"body": "No lean.\nStill reading.", "author": {"login": "first-reader"}}, {"body": "", "author": {"login": "quiet"}},
+                {"body": "After review, RECOMMENDED: adopt option B.", "author": {"login": "helper-app"}}, {"body": "RECOMMENDED: C", "author": {"login": "late"}}]},
   {"number": 104, "title": "long rec", "url": "http://x/i/104",
    "body": "RECOMMENDED: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi.",
    "comments": []},
@@ -363,6 +364,11 @@ assert_contains "merge-ready reports a capped compare read as PARTIAL" "$FRESH_C
 assert_contains "decision #100 uppercase marker wins" "$OUT" "Store the root in a userConfig key"
 assert_not_contains "decision #100 ignores 'not recommended'" "$OUT" "not recommended for this profile"
 assert_contains "decision #101 lowercase fallback" "$OUT" "keep the interim surface for now"
+assert_contains "decision #103 a line from a comment names the comment's author" "$OUT" \
+  "RECOMMENDED: After review, RECOMMENDED: adopt option B.  (comment by helper-app)"
+assert_contains "decision #100 a line from the issue body names no comment author" "$OUT" \
+  "    RECOMMENDED: Store the root in a userConfig key.
+"
 assert_contains "decision #102 no marker" "$OUT" "(no RECOMMENDED line found)"
 assert_contains "decision #103 scans comments" "$OUT" "adopt option B"
 assert_contains "decision #105 lowercase marker beats earlier 'not recommended'" "$OUT" "keep the sibling worktree layout"
@@ -1148,7 +1154,7 @@ cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-owner-dec
 [{"number": 42, "title": "pick a store", "html_url": "http://x/i/42", "body": "Options weighed.\nRECOMMENDED: option B."}]
 EOF
 cat >"$REST/$(rest_key "$R/issues/42/comments?per_page=100").json" <<'EOF'
-[{"body": "no change of lean"}]
+[{"body": "no change of lean", "user": {"login": "helper-app[bot]"}}]
 EOF
 cat >"$REST/$(rest_key "$R/pulls?state=open&per_page=100").json" <<'EOF'
 [{"number": 9, "title": "blocked one"}, {"number": 8, "title": "draft one"}, {"number": 7, "title": "clean one"}]
@@ -1656,6 +1662,27 @@ AGD_PARTIAL="$(section "$(AGD_FIXTURES="$TMP/gql-agd-partial" MB_DATA_DIR="$TMP/
 assert_contains "agent-decided live: a partial read says agent_decided_at was not advanced" "$AGD_PARTIAL" \
   "agent_decided_at not advanced: this read is PARTIAL"
 assert_eq "agent-decided live: a partial read leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-partial")"
+mkdir -p "$TMP/gql-agd-zero" "$TMP/data-agd-zero/morning-brief/$FIXTURE_REPO"
+printf '{"data": {"search": {"issueCount": 0, "pageInfo": {"hasNextPage": false}, "nodes": []}}}\n' \
+  >"$TMP/gql-agd-zero/api-graphql-stuck-agent-decided-first.json"
+AGD_LISTING="$TMP/gql-agd-zero/$(rest_key "repos/$FIXTURE_REPO/issues?state=open&per_page=100&labels=agent-decided").json"
+agd_zero() {
+  printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-zero/morning-brief/$FIXTURE_REPO/agent-decided-at"
+  section "$(AGD_FIXTURES="$TMP/gql-agd-zero" MB_DATA_DIR="$TMP/data-agd-zero" run_agd_live)" "== Agent-decided"
+}
+printf '[{"number": 601}]\n' >"$AGD_LISTING"
+AGD_ZERO="$(agd_zero)"
+assert_contains "agent-decided live: an empty search the issue listing contradicts is PARTIAL" "$AGD_ZERO" \
+  "PARTIAL: open issues: the search read 0 and the REST issue listing did not confirm it"
+assert_not_contains "agent-decided live: an unconfirmed empty search is not reported as none" "$AGD_ZERO" "(none"
+assert_eq "agent-decided live: an unconfirmed empty search leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
+rm "$AGD_LISTING"
+assert_contains "agent-decided live: an empty search is PARTIAL when the issue listing fails" "$(agd_zero)" "PARTIAL: open issues:"
+assert_eq "agent-decided live: a failed listing leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
+printf '[]\n' >"$AGD_LISTING"
+assert_contains "agent-decided live: an empty search the issue listing confirms is none" "$(agd_zero)" \
+  "(none — no issue was labeled agent-decided in the window)"
+assert_eq "agent-decided live: a confirmed empty search advances agent_decided_at" "2026-07-20T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
 printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-fail/morning-brief/$FIXTURE_REPO/agent-decided-at"
 AGD_FAIL="$(section "$(AGD_FIXTURES="$TMP/gql-none" MB_DATA_DIR="$TMP/data-agd-fail" run_agd_live)" "== Agent-decided")"
 assert_contains "agent-decided live: a failed read renders UNREADABLE" "$AGD_FAIL" "UNREADABLE:"

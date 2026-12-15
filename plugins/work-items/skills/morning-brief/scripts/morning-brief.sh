@@ -1476,7 +1476,7 @@ fetch_decisions_rest() {
   for ((i = 0; i < total; i++)); do
     number="$(jq -r ".[$i].number" "$WORK/dec.issues")"
     rest_paginate_array "$WORK/dec.comments" "repos/$REPO/issues/$number/comments?per_page=100" || return 1
-    jq -c --slurpfile c "$WORK/dec.comments" ".[$i] | {number, title, url: .html_url, body, comments: (\$c[0] | map({body}))}" \
+    jq -c --slurpfile c "$WORK/dec.comments" ".[$i] | {number, title, url: .html_url, body, comments: (\$c[0] | map({body, author: .user}))}" \
       "$WORK/dec.issues" >>"$WORK/dec.detail"
   done
   jq -s '.' "$WORK/dec.detail" >"$out"
@@ -1534,7 +1534,7 @@ print_decisions() {
           return
         }
         jq -c --argjson n "$number" --slurpfile c "$WORK/dec.comments" 'first(.[] | select(.number == $n))
-          | {number, title, url: .html_url, body, comments: ($c[0] | map({body}))}' "$WORK/status.rest" >"$WORK/dec.view"
+          | {number, title, url: .html_url, body, comments: ($c[0] | map({body, author: .user}))}' "$WORK/status.rest" >"$WORK/dec.view"
       else
         gh_read "$WORK/dec.view" issue view "$number" "${REPO_ARGS[@]}" --json number,title,url,body,comments || {
           unreadable decisions "#$number: $LAST_ERR"
@@ -1553,17 +1553,17 @@ print_decisions() {
     return
   fi
 
-  local i number title url rec
+  local i number title url rec by
   for ((i = 0; i < count; i++)); do
     number="$(jq -r ".[$i].number" "$decisions_file")"
     title="$(jq -r ".[$i].title" "$decisions_file")"
     url="$(jq -r ".[$i].url // \"\"" "$decisions_file")"
-    local combined marker_re
-    marker_re='RECOMMENDED[[:space:]]*\**[[:space:]]*[-:—]'
-    combined="$(jq -r ".[$i] | (.body // \"\") + \"\n\" + ((.comments // []) | map(.body // \"\") | join(\"\n\"))" \
-      "$decisions_file")"
-    rec="$(grep -am1 -E "$marker_re" <<<"$combined")"
-    [[ -n "$rec" ]] || rec="$(grep -iam1 -E "$marker_re" <<<"$combined")"
+    rec="$(jq -r --argjson i "$i" --arg re 'RECOMMENDED[[:space:]]*\**[[:space:]]*[-:—]' '
+      .[$i] | [ {text: .body, by: ""}, ((.comments // [])[] | {text: .body, by: "  (comment by \(.author.login // "unknown"))"}) ]
+      | [ .[] | .by as $by | (.text // "" | split("\n")[]) | {line: ., $by} ]
+      | first((.[] | select(.line | test($re))), (.[] | select(.line | test($re; "i")))) | .by, .line' "$decisions_file")"
+    by="${rec%%$'\n'*}"
+    rec="${rec#*$'\n'}"
     rec="$(sed -E 's/^[[:space:]]*//; s/^[0-9]+[.)][[:space:]]*//; s/^[-*>|#[:space:]]*//; s/\*\*//g; s/[[:space:]]*$//' <<<"$rec")"
     if [[ "$rec" == RECOMMENDED* || "$rec" == recommended* ]]; then
       rec="${rec#RECOMMENDED}"
@@ -1576,7 +1576,7 @@ print_decisions() {
     printf '  #%s %s\n' "$number" "$title"
     [[ -n "$url" ]] && printf '    %s\n' "$url"
     if [[ -n "$rec" ]]; then
-      printf '    RECOMMENDED: %s\n' "$rec"
+      printf '    RECOMMENDED: %s%s\n' "$rec" "$by"
     else
       printf '    (no RECOMMENDED line found)\n'
     fi
@@ -1624,7 +1624,7 @@ fetch_telemetry_comments_gql() {
 
 fetch_telemetry_comments_rest() {
   rest_paginate_array "$WORK/telc.rest" "repos/$REPO/issues/$TELEMETRY_ISSUE_RESOLVED/comments?per_page=100" || return 1
-  jq 'map({body})' "$WORK/telc.rest" >"$1"
+  jq 'map({body, author: .user})' "$WORK/telc.rest" >"$1"
 }
 
 TELEMETRY_ISSUE_RESOLVED=""
@@ -1668,7 +1668,7 @@ print_telemetry() {
     return
   }
   ((TELEMETRY_PARTIAL)) && echo "  PARTIAL: the telemetry issue search reached its $TELEMETRY_SEARCH_LIMIT-issue cap; the oldest match may lie past it"
-  local i body lane last flags any=0
+  local i body lane last flags by any=0
   for ((i = 0; i < n; i++)); do
     body="$(jq -r ".[$i].body // \"\"" <<<"$comments" 2>/dev/null)"
     [[ "$body" == "<!-- harness-ops:lane-telemetry marker="* ]] || continue
@@ -1697,7 +1697,8 @@ print_telemetry() {
       age_note="no last-cycle recorded"
     fi
 
-    printf '  %-10s last-cycle=%s  age=%s\n' "$lane" "$last" "$age_note"
+    by="$(jq -r ".[$i].author.login // \"unknown\"" <<<"$comments")"
+    printf '  %-10s last-cycle=%s  age=%s  (comment by %s)\n' "$lane" "$last" "$age_note" "$by"
     if [[ -n "$flags" && "$flags" != "none" && "$flags" != "-" ]]; then
       printf '    flags: %s\n' "$flags"
     fi
@@ -2032,7 +2033,8 @@ AGENT_DECIDED_JQ='
                  | sort_by(.createdAt) | last | .url // null) })
   | ([ .[] | select(.at != null and (.at | fromdateiso8601) >= $cutoff) ] | sort_by(.at, .number)) as $in
   | ([ .[] | select(.at == null) | "#\(.number)" ]) as $unknown
-  | ( if ($in | length) == 0 then "  (none — no issue was labeled \($label) in the window)"
+  | ( if $unconfirmed != "" then "  PARTIAL: open issues: \($unconfirmed)" else empty end ),
+    ( if ($in | length) == 0 then (if $unconfirmed == "" then "  (none — no issue was labeled \($label) in the window)" else empty end)
       else ( $in[] | "  #\(.number) \(.title)  labeled \(.at)\n    \(.link // "no lanes App \($opener) comment found; listed without a link")" ),
         "  to override one: a **Decision recorded.** comment from the owner sends the issue back to triage"
       end ),
@@ -2044,7 +2046,7 @@ AGENT_DECIDED_CAPPED='[ .. | objects | select(has("data")) | .data.search | obje
 
 print_agent_decided() {
   local cutoff=$((NOW_EPOCH - 86400)) window="first read on this machine: last 1d" stamp="" mark mark_epoch
-  local pages="$WORK/agent-decided.pages" part="$WORK/agent-decided.part" lane_id="$LANE_IDENTITY_ARG" err out since state over_cap=false
+  local pages="$WORK/agent-decided.pages" part="$WORK/agent-decided.part" lane_id="$LANE_IDENTITY_ARG" err out since state over_cap=false unconfirmed=""
   if [[ -z "$AGENT_DECIDED_JSON" && -n "$REPO" ]]; then
     stamp="$(stranded_bookmark_path)"
     [[ -n "$stamp" ]] && stamp="${stamp%/*}/agent-decided-at"
@@ -2097,11 +2099,14 @@ print_agent_decided() {
         return
       }
       jq -s -e "$AGENT_DECIDED_CAPPED" "$part" >/dev/null 2>&1 && over_cap=true
+      [[ "$state" == is:open ]] &&
+        jq -s -e '[ .. | objects | select(has("data")) | .data.search.nodes[]? ] | length == 0' "$part" >/dev/null 2>&1 &&
+        search_zero_unconfirmed "$AGENT_DECIDED_LABEL" && unconfirmed="$SEARCH_ZERO_NOTE"
       cat "$part" >>"$pages"
     done
   fi
   out="$(jq -s -r --arg label "$AGENT_DECIDED_LABEL" --arg opener "$AGENT_DECISION_OPENER" --arg lane "$lane_id" \
-    --argjson cutoff "$cutoff" --argjson capped "$over_cap" "$AGENT_DECIDED_JQ" "$pages" 2>/dev/null)" || {
+    --argjson cutoff "$cutoff" --argjson capped "$over_cap" --arg unconfirmed "$unconfirmed" "$AGENT_DECIDED_JQ" "$pages" 2>/dev/null)" || {
     unreadable agent-decided "could not parse the agent-decided search pages"
     return
   }
