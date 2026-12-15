@@ -9,7 +9,7 @@ import { readLayers } from "../lib/config-cascade.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN = "planning";
 const DEFAULT_HOME = "docs/conventions";
-const KEYS = new Set(["native_suggestions"]);
+const KEYS = new Set(["native_suggestions", "ask_when", "domain_docs"]);
 const LAYER_NAMES = { userConfig: "user", team: "team", local: "personal" };
 const USAGE = "usage: setting.mjs get <key> [--user <userConfig value>] [--root <repository>]\n";
 

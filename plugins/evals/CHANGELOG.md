@@ -1,5 +1,24 @@
 # Changelog: evals
 
+## [0.34.4] - 2026-12-15
+
+### Fixed
+
+- `run-validity.py`'s skill-fired check no longer reads a required call to a skill the plugin does not have, such as `claude-api`, as the plugin's own skill firing. Missing such a call no longer makes a run INVALID when the skill its prompt slash-invokes loaded. Passing one no longer counts as proof that the plugin's skill fired: without a loaded slash-invoked skill, the prompt must have no slash command of the plugin and the trace must hold a call to one of the plugin's skills that returned without an error. A grader whose pattern could match a call to the plugin's own skill is judged as before, and so is every grader of a case that also forbids such a call.
+
+## [0.34.3] - 2026-12-15
+
+### Fixed
+
+- **`plugin-eval` `select`: a sibling case's unread graders are listed**: a skill or agent change in a plugin now lists the unread graders of cases in other plugins that load it as a sibling, as it already did for the plugin's own cases.
+
+## [0.34.2] - 2026-12-15
+
+### Fixed
+
+- **`plugin-eval` `select`: a change to a plugin reaches the cases that load it as a sibling**: a case whose `plugins` entry loads a sibling plugin now resolves a bare skill name against that sibling as well as its own plugin, and a `description` or `when_to_use` edit in the sibling treats the case like the sibling's own triggering and no-fire cases. An edit to `songwriting`'s `suno` skill now selects every case in another plugin that loads `songwriting` and names that skill, including by a bare tag.
+- **`validate`: an absolute `plugins` entry inside the plugin fails**: it named the plugin only in the local checkout and passed, but cannot resolve in CI's copy of the plugin. It now fails like other entries that cannot load.
+
 ## [0.34.1] - 2026-12-15
 
 ### Fixed

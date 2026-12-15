@@ -1,5 +1,17 @@
 # Changelog: session-flow plugin
 
+## [11.7.1] - 2026-12-15
+
+### Changed
+
+- **The observer's heavy-zone context note reassures the agent when auto-compaction is on.** When the context snapshot's basis is the auto-compact window, the note's second line says context use is no reason to stop or trim the task, and leaves any compact, clear or handoff choice to the fix line's natural break. With auto-compaction off or unknown the note is unchanged.
+
+## [11.7.0] - 2026-12-15
+
+### Added
+
+- **`continue-in-background`: unattended launches pass an appended system prompt.** `claude --bg` now adds `--append-system-prompt-file` with `reference/unattended-appended-prompt.md`. On Claude Fable 5 and Fable 5.1 it says to take reversible steps that follow from the request without asking (permission rules, the merge policy and the stop list still decide) and to finish promised work before ending a turn; other models skip those two paragraphs. On Claude Fable 5 models it also says to pause only for a destructive action, a scope change or input only the person can give, and check each phase with a fresh-context verifier.
+
 ## [11.6.4] - 2026-12-14
 
 ### Changed

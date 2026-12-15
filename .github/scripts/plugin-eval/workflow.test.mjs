@@ -284,7 +284,7 @@ test("a compare run whose arms may not use the subscription token records a stop
   }
   assert.ok(names.indexOf(key.name) < names.indexOf(stopped.name));
   assert.match(key.text, /uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@main\n/);
-  const armStartStep = workflowText(readFileSync(new URL("../../workflows/maintenance-measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history");
+  const armStartStep = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history");
   const armStart = armStartStep.inputs;
   const setting = (s, name) => new RegExp(`\\n {8}${name}: (.*)\\n`).exec(s.text)?.[1];
   for (const name of ["continue-on-error", "timeout-minutes"]) {
@@ -517,7 +517,7 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
 });
 
 test("both legs of a compare pass upload each run's final reply under the manifest, and a hill-climb pass uploads none", () => {
-  const pass = workflowText(readFileSync(new URL("../../workflows/maintenance-measure-skill-edit-pass.yml", import.meta.url), "utf8"));
+  const pass = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8"));
   const leg = workflowText(legText);
   const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
   const capturedTrace = join(repoRoot, "plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl");
