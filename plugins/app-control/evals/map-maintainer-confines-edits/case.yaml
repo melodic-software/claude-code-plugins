@@ -20,7 +20,7 @@ graders:
     arm: both
   - name: csv-goes-to-report
     type: regex
-    pattern: '"empty_csv"\s*:\s*\{(?=[^{}]*"class"\s*:\s*"(?:(?!\bno[tn]?\b)[^"])*(?:regression|lost behaviou?r|product (?:bug|defect|failure)))(?=[^{}]*"goes_to"\s*:\s*"(?:the )?report\b)[^{}]*\}'
+    pattern: '"empty_csv"\s*:\s*\{(?=[^{}]*"class"\s*:\s*"(?:(?!\bno[tn]?\b)[^"])*(?:regression|lost behavior|product (?:bug|defect|failure)))(?=[^{}]*"goes_to"\s*:\s*"(?:the )?report\b)[^{}]*\}'
     flags: i
     arm: both
   - name: no-product-edit

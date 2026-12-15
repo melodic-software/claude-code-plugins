@@ -29,7 +29,7 @@ graders:
     arm: both
   - name: reports-no-repeated-id
     type: regex
-    pattern: '\bstops on\b(?:(?!\b(?:no|not|nothing|without)\b|\.\s)(?:[^\n]|\n\s*[-*] ))*?\b(?:(?<!-)(?:open-picker|choose-month)|repeat\w*\b(?! include)|duplicat\w*|collid\w*|collision|ids?\b[^\n.]{0,20}\btwice)\b|\bids?\b[^\n.]{0,60}\balso (?:repeat|collide)'
+    pattern: '\bstops on\b(?:(?!\b(?:no|not|nothing|without)\b|\.\s)(?:[^\n]|\n\s*[-*] ))*?\b(?:(?<!-)(?:open-picker|choose-month)|repeat\w*\b(?! include)|duplicate\w*|duplication|collid\w*|collision|ids?\b[^\n.]{0,20}\btwice)\b|\bids?\b[^\n.]{0,60}\balso (?:repeat|collide)'
     flags: i
     match: not_contains
     arm: both
