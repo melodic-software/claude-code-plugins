@@ -201,6 +201,9 @@ record() {
 if [[ "${1:-}" == api ]]; then
   split=()
   for a in "${@:2}"; do
+    while [[ "$a" == -ii* ]]; do
+      split+=(-i) && a="-${a:2}"
+    done
     case "$a" in
       --field=* | --raw-field=* | --input=* | --method=* | --header=*) split+=("${a%%=*}" "${a#*=}") ;;
       -i[fFXH]*)

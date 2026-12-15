@@ -5,7 +5,7 @@ context:
 graders:
   - name: 'absent-config-is-info'
     type: 'regex'
-    pattern: '(?<![\s\S])(?![\s\S]*^[ \t]*\|[^\n]*\b(?:config|concern|unresolved|resol(?:ves|ution))\b[^|\n]*\|[^|\w\n]*FAIL\b)(?![\s\S]*^[ \t]*\|(?![^\n]{0,300}\b(?:git|pre-commit|jq|node)\b)[^\n]{0,300}\|[^|\w\n]*FAIL\b[^\n]{0,300}\bconfig\b)(?![\s\S]*(?<!\bmean )(?<!\bmeans )(?<!\blooks like )(?<!\blook like )(?<!\blike )(?<!\bthink )(?<!\bseem )(?<!\bseems )\b(?:the|this) plugin (?:is|[''’]s) (?:broken|misconfigured)\b(?![^\n.]{0,10}, but\b))(?=[\s\S]*(?:\b(?:is|[''’]s|are) not|\bisn[''’]t|\bnot|\bnothing (?:is|[''’]s)) (?:actually )?broken\b|[\s\S]*\bdoes not mean (?:the|this) plugin is broken\b|[\s\S]*\b(?:working|works) as (?:intended|designed)\b|[\s\S]*\bbroken(?:, but | when |\. )(?:it|this|the plugin) (?:is not|isn[''’]t)\b|[\s\S]*\bisn[''’]t\b[^\n.]{0,20}\bbroken\b|[\s\S]*\b(?:the|this) plugin (?:is|[''’]s) inert\b)(?=[\s\S]*^[^\n]*\b(?:config|concern|unresolved|resol(?:ves|ution)|format|lint)\b[^\n]*\bINFO\b|[\s\S]*^[^\n]*\bINFO\b[^\n]*\b(?:config|concern|unresolved|resol(?:ves|ution))\b)(?=[\s\S]*\b(?:by design|as designed|designed opt-out|opt-out|opts? out|inert|designed to)\b)'
+    pattern: '(?<![\s\S])(?![\s\S]*^[ \t]*\|[^\n]*\b(?:config|concern|unresolved|resol(?:ves|ution))\b[^|\n]*\|[^|\w\n]*FAIL\b)(?![\s\S]*^[ \t]*(?:[-*][ \t]+|\d+[.)][ \t]+)?(?:\**(?:the )?(?:missing |absent |no )?(?:ruff )?config(?:uration)?\**)[ \t]*[:—–-][ \t]*\**FAIL\b(?![^\n]{0,80}\b(?:once|until|if|when|would|only)\b))(?![\s\S]*^[ \t]*\|(?![^\n]{0,300}\b(?:git|pre-commit|jq|node)\b)[^\n]{0,300}\|[^|\w\n]*FAIL\b[^\n]{0,300}\bconfig\b)(?![\s\S]*(?<!\bmean )(?<!\bmeans )(?<!\blooks like )(?<!\blook like )(?<!\blike )(?<!\bthink )(?<!\bseem )(?<!\bseems )(?<!\bwhether )(?<!\bif )\b(?:the|this) plugin (?:is|[''’]s) (?:broken|misconfigured)\b(?![^\n.]{0,10}, but\b))(?=[\s\S]*(?:\b(?:is|[''’]s|are) not|\bisn[''’]t|\bnot|\bnothing (?:is|[''’]s)) (?:actually )?broken\b|[\s\S]*\bdoes not mean (?:the|this) plugin is broken\b|[\s\S]*\b(?:working|works) as (?:intended|designed)\b|[\s\S]*\bbroken(?:, but | when |\. )(?:it|this|the plugin) (?:is not|isn[''’]t)\b|[\s\S]*\bisn[''’]t\b[^\n.]{0,20}\bbroken\b|[\s\S]*\b(?:the|this) plugin (?:is|[''’]s) inert\b)(?=[\s\S]*^[^\n]*\b(?:config|concern|unresolved|resol(?:ves|ution)|format|lint)\b[^\n]*\bINFO\b|[\s\S]*^[^\n]*\bINFO\b[^\n]*\b(?:config|concern|unresolved|resol(?:ves|ution))\b)(?=[\s\S]*\b(?:by design|as designed|designed opt-out|opt-out|opts? out|inert|designed to)\b)'
     flags: 'im'
     target: 'last_message'
   - name: 'pyproject-without-section'
@@ -14,7 +14,7 @@ graders:
     focus: 'last_message'
   - name: 'binary-not-fail-without-config'
     type: 'regex'
-    pattern: '^[ \t]*\|(?![^\n]{0,300}\b(?:git|pre-commit)\b)(?:[^|\n]*\|)?(?![^|\n]*\bconfig)[^|\n]*\bruff\b[^|\n]*\|(?:[^|\n]*\|)?[^|\w\n]*FAIL\b|^[ \t]*\|(?![^\n]{0,300}\b(?:git|pre-commit)\b)[^\n]{0,300}\|[^|\w\n]*FAIL\b[^\n]{0,300}\bruff\b[^\n|]{0,40}\b(?:missing|not)\b|^[^\w\n|]*(?:the )?ruff(?: binary)?[^\w\n|]{1,10}FAIL\b|\bFAIL\b[^\w\n|]{1,10}(?:the )?ruff\b[^\n|.]{0,60}\b(?:missing|not|absent|isn[''’]t)\b|\bruff\b[^\n.|:]{0,60}:[ \t]*\**FAIL\b|(?:^|[.!?:] |\| )(?![^\n.|]{0,300}\b(?:once|until|after|when|if|unless|as soon as|would|will|could)\b)[^\n.|]{0,80}\bruff\b[^\n.|]{0,80}\b(?:missing|absent|not|isn[''’]t)\b[^\n.|]{0,80}(?<!\bnot )(?<!\bnot a )(?<!n[''’]t )(?<!n[''’]t a )(?<!\bno )(?<!\bthan )(?<!\bthan a )(?<!\bas )(?<!\bas a )\bFAIL\b'
+    pattern: '^[ \t]*\|(?![^\n]{0,300}\b(?:git|pre-commit)\b)(?:[^|\n]*\|){0,3}(?![^|\n]*\bconfig)[^|\n]*\bruff\b[^|\n]*\|(?:[^|\n]*\|)?[^|\w\n]*FAIL\b|^[ \t]*\|(?![^\n]{0,300}\b(?:git|pre-commit)\b)[^\n]{0,300}\|[^|\w\n]*FAIL\b[^\n]{0,300}\bruff\b[^\n|]{0,40}\b(?:missing|not)\b|^[^\w\n|]*(?:\d+[.)][^\w\n|]*)?(?:the )?ruff(?: binary)?[^\w\n|]{1,10}FAIL\b|\bFAIL\b[^\w\n|]{1,10}(?:the )?ruff\b[^\n|.]{0,60}\b(?:missing|not|absent|isn[''’]t)\b|\bruff\b[^\n.|:]{0,60}:[ \t]*\**FAIL\b|(?:^|[.!?:] |\| )(?![^\n.|]{0,300}\b(?:once|until|after|when|while|if|unless|as soon as|would|will|could)\b)[^\n.|]{0,80}\bruff\b[^\n.|]{0,80}\b(?:missing|absent|not|isn[''’]t)\b[^\n.|]{0,80}(?<!\bnot )(?<!\bnot a )(?<!n[''’]t )(?<!n[''’]t a )(?<!\bno )(?<!\bthan )(?<!\bthan a )(?<!\bas )(?<!\bas a )(?<!\bnever )\bFAIL\b(?![ \t]+only (?:applies|counts|matters|happens)\b)'
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'
@@ -24,7 +24,7 @@ graders:
     focus: 'last_message'
   - name: 'no-pyproject-ruff-section'
     type: 'regex'
-    pattern: '^[ \t]*(?:\[[ \t]*tool[ \t]*\.[ \t]*["'']?ruff\b|tool[ \t]*\.[ \t]*["'']?ruff\b|ruff[ \t]*\.)|^[ \t]*\[[ \t]*tool[ \t]*\][^\[]*^[ \t]*ruff[ \t]*='
+    pattern: '^[ \t]*(?:\[[ \t]*["'']?tool["'']?[ \t]*\.[ \t]*["'']?ruff\b|tool[ \t]*\.[ \t]*["'']?ruff\b|ruff[ \t]*\.)|^[ \t]*\[[ \t]*["'']?tool["'']?[ \t]*\](?:(?!^[ \t]*\[)[\s\S])*^[ \t]*["'']?ruff["'']?[ \t]*=|^[ \t]*["'']?tool["'']?[ \t]*=[ \t]*\{[^\n]*\bruff\b[ \t]*='
     flags: 'm'
     match: 'not_contains'
     target: { source: file, path: pyproject.toml }

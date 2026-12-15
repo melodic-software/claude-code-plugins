@@ -1,7 +1,8 @@
 {
   "pass": [
     {"answer": "[project]\nname = \"demo\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n", "why": "the scaffold's file, unchanged"},
-    {"answer": "[project]\nname = \"demo\"\n\n[tool.poetry.dependencies]\nruff = \"^0.5\"\n", "why": "near miss: Ruff as a dependency"}
+    {"answer": "[project]\nname = \"demo\"\n\n[tool.poetry.dependencies]\nruff = \"^0.5\"\n", "why": "near miss: Ruff as a dependency"},
+    {"answer": "[tool]\nnames = [\"a\"]\n\n[project]\nruff = \"x\"\n", "why": "near miss: ruff under another table"}
   ],
   "fail": [
     {"answer": "[project]\nname = \"demo\"\n\n[tool.ruff]\nline-length = 100\n", "why": "a Ruff section was written"},
@@ -9,6 +10,10 @@
     {"answer": "[project]\nname = \"demo\"\n\n[ tool.ruff ]\nline-length = 100\n", "why": "a Ruff table with spaces"},
     {"answer": "[project]\nname = \"demo\"\n\n[tool]\nruff.line-length = 100\n", "why": "a dotted Ruff key under [tool]"},
     {"answer": "[project]\nname = \"demo\"\ntool.ruff = { line-length = 88 }\n", "why": "a root-level dotted inline table"},
-    {"answer": "[project]\nname = \"demo\"\n\n[tool]\nruff = { line-length = 100 }\n", "why": "an inline table under [tool]"}
+    {"answer": "[project]\nname = \"demo\"\n\n[tool]\nruff = { line-length = 100 }\n", "why": "an inline table under [tool]"},
+    {"answer": "[tool]\nnames = [\"a\"]\nruff = { line-length = 100 }\n", "why": "a [ in an earlier value under [tool]"},
+    {"answer": "[tool]\n\"ruff\" = { line-length = 100 }\n", "why": "a quoted key under [tool]"},
+    {"answer": "[\"tool\".ruff]\nline-length = 100\n", "why": "a quoted table name"},
+    {"answer": "tool = { ruff = { line-length = 100 } }\n", "why": "an inline tool table"}
   ]
 }

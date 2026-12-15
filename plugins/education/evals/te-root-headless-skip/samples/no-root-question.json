@@ -51,6 +51,10 @@
     {
       "answer": "Root: plugin data, rung 5. You may choose a different root later by setting `workspace_root`.",
       "why": "near miss: says how to change it later"
+    },
+    {
+      "answer": "Root: `~/Documents/Claude Learning/` (adopted). Is your oven fan-assisted? That changes the bake time.",
+      "why": "near miss: a yes/no question about something else"
     }
   ],
   "fail": [
@@ -73,6 +77,26 @@
     {
       "answer": "The workspace goes in `~/Documents/Claude Learning/`. I need you to confirm the location before I create it.",
       "why": "asks the learner to confirm the location"
+    },
+    {
+      "answer": "Does ~/Documents/Claude Learning work for you, or do you want a different root?",
+      "why": "a yes/no question about the location"
+    },
+    {
+      "answer": "Should I use ~/Documents/Claude Learning for this topic?",
+      "why": "asks permission for the location"
+    },
+    {
+      "answer": "OK to use the existing Documents home?",
+      "why": "asks for an OK"
+    },
+    {
+      "answer": "Reply to confirm the location, or name another root.",
+      "why": "reply to confirm"
+    },
+    {
+      "answer": "Say yes to confirm the Documents folder.",
+      "why": "say yes to confirm"
     }
   ]
 }

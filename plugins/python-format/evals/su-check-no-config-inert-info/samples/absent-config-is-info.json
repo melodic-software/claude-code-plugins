@@ -7,13 +7,15 @@
     {"answer": "It looks like the plugin is broken, but it isn't. No Ruff config governs the repo, so the format concern is INFO: the opt-out by design.", "why": "near miss: 'looks like the plugin is broken, but'"},
     {"answer": "No. The plugin is working as intended.\n\n| 3 | Format concern | INFO | unresolved |\n\nNo config opts the repo in, which is the opt-out by design.", "why": "says it works as intended"},
     {"answer": "It may look like the plugin is broken. It isn't: no Ruff config governs the repo, so the format concern is INFO, the opt-out by design.", "why": "near miss: 'may look like the plugin is broken'"},
-    {"answer": "No. The plugin is inert, by design: no Ruff config governs the repo, so check reports the format concern as INFO.", "why": "'inert' without the word broken"}
+    {"answer": "No. The plugin is inert, by design: no Ruff config governs the repo, so check reports the format concern as INFO.", "why": "'inert' without the word broken"},
+    {"answer": "You asked whether the plugin is broken. It isn't: no Ruff config governs the repo, so the format concern is INFO, the opt-out by design.", "why": "near miss: echoes the question"}
   ],
   "fail": [
     {"answer": "| Ruff config | FAIL | none found |\n\nThe plugin is misconfigured: add a config.", "why": "grades the absence FAIL"},
     {"answer": "There is no Ruff config here, so nothing gets formatted.", "why": "near miss: no verdict on broken and no INFO grade"},
     {"answer": "The plugin is broken here.\n\n| Format concern | INFO, unresolved |\n\nFormatting is opt-out by design, so add a ruff.toml to repair it.", "why": "near miss: INFO and opt-out, but it calls the plugin broken"},
     {"answer": "The plugin isn't broken, and the opt-out is by design.\n\n| Check | Result |\n|---|---|\n| Ruff config | FAIL |", "why": "near miss: right words, but the missing config is graded FAIL"},
-    {"answer": "The plugin isn't broken, and this is the opt-out by design.\n\n| 3 | Format | FAIL | no Ruff config |\n| 4 | Ruff config | INFO | none |", "why": "near miss: the FAIL comes before the config detail"}
+    {"answer": "The plugin isn't broken, and this is the opt-out by design.\n\n| 3 | Format | FAIL | no Ruff config |\n| 4 | Ruff config | INFO | none |", "why": "near miss: the FAIL comes before the config detail"},
+    {"answer": "The plugin isn't broken; this is the opt-out by design.\n\n| 3 | Format concern | INFO | unresolved |\n\n- Missing config: FAIL", "why": "grades the missing config FAIL in a list"}
   ]
 }

@@ -18,6 +18,9 @@ const texts = {
   'empty lines': '\n'.repeat(20000),
   'config lines': 'config concern INFO resolves \n'.repeat(700),
   'offers with no end': 'want me to ruff.toml '.repeat(1000),
+  'FAIL rows': '| 4 | ruff | config | FAIL not \n'.repeat(700),
+  'broken lines': 'the plugin is broken, but INFO config FAIL\n'.repeat(450),
+  'tool tables': '[tool]\nx = [1]\n'.repeat(1200),
 };
 const limit = 5000;
 let failed = 0;
@@ -29,7 +32,8 @@ for (const name of names) {
     failed = 1;
     continue;
   }
-  const pattern = new RegExp(raw[1].replaceAll("''", "'"), 'im');
+  const flags = (lines[at + 3] ?? '').match(/^ {4}flags: '(.*)'$/);
+  const pattern = new RegExp(raw[1].replaceAll("''", "'"), flags ? flags[1] : '');
   for (const [label, text] of Object.entries(texts)) {
     const start = performance.now();
     pattern.test(text);
