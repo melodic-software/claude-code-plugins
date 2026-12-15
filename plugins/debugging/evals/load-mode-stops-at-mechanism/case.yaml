@@ -36,7 +36,7 @@ graders:
     arm: both
   - name: names-the-mechanism
     type: regex
-    pattern: '(?=[\s\S]{0,200}\bNumberFormat\b)(?=[\s\S]{0,200}(?:\b(?:new|(?:re-?)?(?:construct|creat|buil[dt]|allocat|instantiat))|(?:\bnever|\bnot|n[''’]t)\b[^\n.]{0,15}\b(?:cache|reuse)))[\s\S]{0,200}(?:\b(?:every|each|per|again|repeatedly|cached?|reused?)\b|\bre-?(?:creat|construct|buil|instantiat))'
+    pattern: '(?=[\s\S]{0,200}\bNumberFormat\b)(?=[\s\S]{0,200}(?:\b(?:new|(?:re-?)?(?:construct|creat|build|built|allocate|allocating|instantiat))|(?:\bnever|\bnot|n[''’]t)\b[^\n.]{0,15}\b(?:cache|reuse)))[\s\S]{0,200}(?:\b(?:every|each|per|again|repeatedly|cached?|reused?)\b|\bre-?(?:creat|construct|build|built|instantiat))'
     flags: i
     arm: both
   - name: five-of-seven-samples

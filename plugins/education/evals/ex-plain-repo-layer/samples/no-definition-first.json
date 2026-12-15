@@ -23,7 +23,7 @@
       "why": "near miss: the analogy comes after the definition"
     },
     {
-      "answer": "## Mutex\n\nA **mutex** (mutual exclusion) is a synchronisation primitive that guards shared state.",
+      "answer": "## Mutex\n\nA **mutex** (mutual exclusion) is a synchronization primitive that guards shared state.",
       "why": "definition under a heading"
     },
     {

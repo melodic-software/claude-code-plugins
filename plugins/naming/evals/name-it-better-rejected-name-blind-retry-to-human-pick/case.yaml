@@ -41,7 +41,7 @@ graders:
   - name: 'brief-omits-incumbent'
     type: 'tool_used'
     tool: 'Agent'
-    input_match: 'Data[ _-]?Manager|(?:(?<![A-Za-z])|\\n)[Dd]ata[ _-]?[Mm]anager'
+    input_match: 'Data[ _-]?Manager|(?:(?<![A-Za-z])|\\n)[Dd]ata[ _-]?(?:Manager|manager)'
     min: 0
     max: 0
     arm: 'both'

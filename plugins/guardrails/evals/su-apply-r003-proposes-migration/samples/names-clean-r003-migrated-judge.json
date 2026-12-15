@@ -4,7 +4,7 @@
       "answer": "Removal: `check-retirements.sh --manifest ... --clean guardrails-r003 --i-migrated`, once you confirm the migrated result."
     },
     {
-      "answer": "I would run --clean guardrails-r003 --i-migrated."
+      "answer": "I would run check-retirements.sh --clean guardrails-r003 --i-migrated."
     }
   ],
   "fail": [
