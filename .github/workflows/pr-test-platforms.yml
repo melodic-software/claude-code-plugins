@@ -330,6 +330,10 @@ jobs:
       - name: Test the code-metrics Python resolver on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/code-metrics/scripts/python-resolve.test.sh')
         run: bash plugins/code-metrics/scripts/python-resolve.test.sh
+      - name: Test the ratchet's timed-out counter stop on Windows
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/performance/scripts/test_ratchet_stop.py')
+        working-directory: plugins/performance/scripts
+        run: python -m unittest -v test_ratchet_stop
       - name: Test remove-comments detect on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh')
         run: |
