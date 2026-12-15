@@ -219,17 +219,23 @@ check_segment() {
   local -a w=("$@")
   local nseg gi k x lc ch rest sub sub_idx cv
 
-  if hook::shell_c_operand "$@"; then
+  env_config_check "$@"
+  file_write_check "$@"
+  shell_c_words_to SHELL_C_WORDS "$@"
+  if hook::shell_c_operand "${SHELL_C_WORDS[@]}"; then
+    local INHERIT_REPOINT=$((${INHERIT_REPOINT:-0} || SEG_HOME_REPOINT))
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
     return 0
   fi
-
-  env_config_check "$@"
-  file_write_check "$@"
+  if pwsh_runs_git "${SHELL_C_WORDS[@]}"; then
+    SAW_GIT=1
+    ((SEG_HOME_REPOINT || ${INHERIT_REPOINT:-0})) && block "config-env" \
+      "BLOCKED: this PowerShell command runs git with HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR repointed, so git reads config or hook templates this hook never saw. $HOOK_INSTALL_FIX"
+  fi
 
   hook::git_invocation "${w[@]}" || (($? == 3)) || return 0
   SAW_GIT=1
-  ((SEG_HOME_REPOINT)) && block "config-env" \
+  ((SEG_HOME_REPOINT || ${INHERIT_REPOINT:-0})) && block "config-env" \
     "BLOCKED: this git command runs with HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR repointed, so git reads config or hook templates this hook never saw. $HOOK_INSTALL_FIX"
   gi=$HOOK_GITINV_GI
   w=("${HOOK_GITINV_WORDS[@]}")

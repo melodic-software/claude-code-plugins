@@ -62,6 +62,8 @@ CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credent
 GIT_PATH_ERE='\.git[\\/]+(hooks|config)|\.gitconfig|\.config[\\/]+git[\\/]+config|\.githooks|\.husky|git-common-dir|git-path[[:space:]]+(hooks|config)'
 HOME_REPOINT=0
 SEG_HOME_REPOINT=0
+# shellcheck disable=SC2034  # filled by shell_c_words_to for block-no-verify.sh
+SHELL_C_WORDS=()
 declare -A ENV_CFG_KEYS=()
 declare -A ENV_CFG_VALUES=()
 # shellcheck disable=SC2034  # set and read by block-no-verify.sh
@@ -210,6 +212,49 @@ env_config_check() {
     *) ;;
   esac
   return 0
+}
+
+shell_c_words_to() {
+  local -n _scw="$1"
+  local -a w=("${@:2}")
+  local i=0 n=$((${#w[@]}))
+  while ((i < n)) && [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do ((i++)); done
+  if ((i < n)) && [[ "${w[i]##*/}" == env ]]; then
+    ((i++))
+    while ((i < n)); do
+      case "${w[i]}" in
+        -u | -C | --unset | --chdir) ((i += 2)) ;;
+        --)
+          ((i++))
+          break
+          ;;
+        -*) ((i++)) ;;
+        *=*) ((i++)) ;;
+        *) break ;;
+      esac
+    done
+  fi
+  _scw=("${w[@]:i}")
+}
+
+pwsh_runs_git() {
+  local -a w=("$@")
+  local b a seen=0
+  ((${#w[@]})) || return 1
+  b="${w[0]##*/}"
+  b="${b,,}"
+  case "${b%.exe}" in
+    pwsh | powershell) ;;
+    *) return 1 ;;
+  esac
+  for a in "${w[@]:1}"; do
+    if ((seen)); then
+      [[ "${a,,}" =~ (^|[^[:alnum:]_.-])git(\.exe)?([[:space:]\;]|$) ]] && return 0
+    elif [[ "${a,,}" == -c || "${a,,}" == -command || "${a,,}" == -com* ]]; then
+      seen=1
+    fi
+  done
+  return 1
 }
 
 path_normalize_to() {
@@ -398,7 +443,7 @@ opaque_writer_check() {
 
 # https://www.gnu.org/software/coreutils/manual/html_node/Target-directory.html and https://download.samba.org/pub/rsync/rsync.1
 copy_family_check() {
-  local cmd="$1" a i c j short long tdir="" value had=0 last
+  local cmd="$1" a i c j short long tdir="" value had=0 last blanket=""
   local -a args=("${@:2}") ops=()
   case "$cmd" in
     install)
@@ -423,6 +468,7 @@ copy_family_check() {
     elif [[ "$a" == --*=* ]]; then
       [[ "${a%%=*}" == --target-directory && "$cmd" != rsync ]] && tdir="${a#*=}"
     elif [[ "$a" == --* ]]; then
+      [[ "$a" == --recursive || "$a" == --archive ]] && blanket=--blanket
       if [[ "$long" == *" $a "* ]]; then
         [[ "$a" == --target-directory && "$cmd" != rsync ]] && tdir="${args[i + 1]-}"
         ((i++))
@@ -430,6 +476,7 @@ copy_family_check() {
     elif [[ "$a" =~ ^-[A-Za-z0-9]+$ ]]; then
       for ((j = 1; j < ${#a}; j++)); do
         c="${a:j:1}"
+        [[ "$c" == [rRa] && ("$cmd" == cp || "$cmd" == rsync) ]] && blanket=--blanket
         [[ "$short" == *"$c"* ]] || continue
         value="${a:j+1}"
         if [[ -z "$value" ]]; then
@@ -447,23 +494,27 @@ copy_family_check() {
   done
   if [[ -n "$tdir" ]]; then
     [[ "$cmd" == ln ]] && for a in ${ops[@]+"${ops[@]}"}; do write_target "$a"; done
-    write_dir_target "$tdir" ${ops[@]+"${ops[@]}"}
+    write_dir_target ${blanket:+"$blanket"} "$tdir" ${ops[@]+"${ops[@]}"}
   elif ((${#ops[@]} == 1)); then
     [[ "$cmd" == ln ]] && write_target "${ops[0]}" && write_target "./${ops[0]##*/}"
   elif ((${#ops[@]} > 1)); then
     last="${ops[${#ops[@]} - 1]}"
     [[ "$cmd" == ln ]] && for a in "${ops[@]:0:${#ops[@]}-1}"; do write_target "$a"; done
-    write_dir_target "$last" "${ops[@]:0:${#ops[@]}-1}"
+    write_dir_target ${blanket:+"$blanket"} "$last" "${ops[@]:0:${#ops[@]}-1}"
   fi
   return 0
 }
 
 write_dir_target() {
-  local d="$1" s
+  local d s blanket=0
+  [[ "${1:-}" == --blanket ]] && blanket=1 && shift
+  d="$1"
   shift
   write_target "$d"
-  write_target "$d/hooks/x"
-  write_target "$d/config"
+  if ((blanket)); then
+    write_target "$d/hooks/x"
+    write_target "$d/config"
+  fi
   for s; do
     s="${s%/}"
     write_target "$d/${s##*/}"
@@ -558,9 +609,9 @@ file_write_check() {
       for ((i = 0; i < ${#args[@]}; i++)); do
         a="${args[i]}"
         case "$a" in
-          -C | --directory) write_dir_target "${args[i + 1]-}" ;;
-          -d) [[ "$cmd" == unzip ]] && write_dir_target "${args[i + 1]-}" ;;
-          --directory=*) write_dir_target "${a#*=}" ;;
+          -C | --directory) write_dir_target --blanket "${args[i + 1]-}" ;;
+          -d) [[ "$cmd" == unzip ]] && write_dir_target --blanket "${args[i + 1]-}" ;;
+          --directory=*) write_dir_target --blanket "${a#*=}" ;;
           *) ;;
         esac
       done
@@ -638,7 +689,7 @@ ps_write_check() {
 
 ps_statement() {
   local -a a=("$@") pos=() paths=() names=() values=()
-  local i t n cmd want="" dest="" p
+  local i t n cmd want="" dest="" p blanket=""
   local redir_re='^[0-9*]?[>][>]?$' redir_to_re='^[0-9*]?[>][>]?([^&].*)$' redir_any_re='^[0-9*]?[>]'
   for ((i = 0; i < ${#a[@]}; i++)); do
     t="${a[i]}"
@@ -680,6 +731,10 @@ ps_statement() {
         na*) want=name ;;
         ta* | va*) want=value ;;
         en* | it* | ty* | del* | wi* | st* | filt* | inc* | exc* | cr*) want=skip ;;
+        rec*)
+          blanket=--blanket
+          want=""
+          ;;
         *) want="" ;;
       esac
       if [[ -n "$want" && -n "${BASH_REMATCH[2]}" ]]; then
@@ -715,7 +770,7 @@ ps_statement() {
     copy-item | copy | cp | cpi | move-item | move | mv | mi)
       p="${paths[0]:-${pos[0]:-}}"
       [[ -n "$dest" ]] || { ((${#paths[@]})) && dest="${pos[0]:-}" || dest="${pos[1]:-}"; }
-      [[ -n "$dest" ]] && write_dir_target "$dest" ${p:+"$p"}
+      [[ -n "$dest" ]] && write_dir_target ${blanket:+"$blanket"} "$dest" ${p:+"$p"}
       ;;
     *) ;;
   esac

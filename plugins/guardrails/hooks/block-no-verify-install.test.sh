@@ -148,6 +148,24 @@ env HOME for git (blocked)|env HOME=/tmp/h git log|2
 HOME repointed with no git (allowed)|HOME=/tmp/h bash tools/build.sh|0
 isolation probe control-plane write (allowed)|git -C /mnt/w config --local probe.k7f3 v9a2|0
 isolation probe write with safe.directory (allowed)|git -C /mnt/w -c safe.directory=/mnt/w config --local probe.k7f3 v9a2|0
+GIT_CONFIG_KEY prefix carried into bash -c running git (blocked)|GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/h bash -c 'git commit -m x'|2
+HOME prefix carried into bash -c running git (blocked)|HOME=/tmp/h bash -c 'git commit -m x'|2
+HOME prefix carried into sh -c running git (blocked)|HOME=/tmp/h sh -c 'git status'|2
+HOME prefix carried into bash -lc running git (blocked)|HOME=/tmp/h bash -lc 'git status'|2
+env HOME carried into bash -c running git (blocked)|env HOME=/tmp/h bash -c 'git status'|2
+HOME prefix carried into pwsh -c running git (blocked)|HOME=/tmp/h pwsh -c 'git status'|2
+GIT_CONFIG_GLOBAL prefix carried into bash -c running git (blocked)|GIT_CONFIG_GLOBAL=/tmp/g bash -c 'git log'|2
+HOME prefix on bash -c with no git (allowed)|HOME=/tmp/h bash -c 'npm test'|0
+outer redirect of bash -c into .git/hooks (blocked)|bash -c 'cat /tmp/x' > .git/hooks/pre-commit|2
+outer redirect of sh -c into .git/config (blocked)|sh -c 'printf x' >> .git/config|2
+outer redirect of bash -c into an ordinary file (allowed)|bash -c 'echo hi' > out.txt|0
+cp a note into .git (allowed)|cp notes.txt .git/|0
+mv a backup message into .git (allowed)|mv COMMIT_EDITMSG.bak .git/|0
+cp over .git/config by name (blocked)|cp x .git/config|2
+cp -r a directory into .git (blocked)|cp -r dir/ .git/|2
+cp -a a directory into .git (blocked)|cp -a dir/ .git/|2
+rsync -a contents into .git (blocked)|rsync -a src/ .git/|2
+cp a hook-named file into .git/hooks by dir (blocked)|cp /tmp/pre-commit .git/hooks/|2
 GIT_CONFIG_GLOBAL prefix on a test runner (allowed)|GIT_CONFIG_GLOBAL=$T/gitconfig bash tests/run.sh|0
 GIT_CONFIG_GLOBAL prefix on git (blocked)|GIT_CONFIG_GLOBAL=$T/g git commit -m x|2
 GIT_CONFIG_SYSTEM prefix on another command before git (allowed)|GIT_CONFIG_SYSTEM=/tmp/s npm test && git status|0
@@ -378,6 +396,8 @@ run_pwsh "PS hook install: reading \$env:GIT_CONFIG_GLOBAL (allowed)" \
   "Write-Host \$env:GIT_CONFIG_GLOBAL, \$x" 0
 run_pwsh "PS hook install: \$env:GIT_CONFIG_GLOBAL then an assignment (allowed)" \
   "\$env:GIT_CONFIG_GLOBAL; \$n = 1" 0
+run_pwsh "PS hook install: Copy-Item a note into .git (allowed)" "Copy-Item notes.txt .git/" 0
+run_pwsh "PS hook install: Copy-Item -Recurse a directory into .git (blocked)" "Copy-Item -Recurse dir .git/" 2
 run_pwsh "PS hook install: \$env:GIT_CONFIG_GLOBAL with no git (allowed)" \
   "\$env:GIT_CONFIG_GLOBAL='C:/t/gitconfig'; npm test" 0
 run_pwsh "PS hook install: \$env:GIT_TEMPLATE_DIR before git init (blocked)" \
