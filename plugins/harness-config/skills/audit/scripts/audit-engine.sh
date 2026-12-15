@@ -2124,7 +2124,7 @@ if [[ ${#REC[@]} -gt 0 ]]; then
            + (if .kind == "row" then {} else {anchor, finding_id} end)
            + (if .kind == "suppressed" then {suppressed: {reason, date, layer, source}} else {} end)),
           finding: (if .kind == "finding" then
-            {finding_id, identity: {check, claim, sites: [{surface, "anchor/v1": .anchor}]}, severity, category, detail,
+            {record: "finding", finding_id, identity: {check, claim, sites: [{surface, "anchor/v1": .anchor}]}, severity, category, detail,
              lane: "harness-config/audit", tier: "derived"} else null end)}] as $all
     | [$all[].row], [$all[] | .finding | select(. != null)], [$all[] | select(.kind == "suppressed") | .row]')
 fi

@@ -235,6 +235,12 @@ fid="$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Read(./.env
 assert_eq "case 2: finding_id is 16 hex" "16" "${#fid}"
 site_anchor="$(jq -r '.findings[] | select(.identity.claim=="missing-pattern:Read(./.env)") | .identity.sites[0]["anchor/v1"]' <<<"$out")"
 assert_contains "case 2: excerpt anchor shape" "$site_anchor" "e:"
+guard_rc=0
+while IFS= read -r engine_row; do
+  bash "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" validate-record --record "$engine_row" >/dev/null || guard_rc=$?
+done < <(jq -c '.findings[]' <<<"$out")
+assert_eq "case 2: the audit-pass guard accepts every row as written" "0" "$guard_rc"
+assert_eq "case 2: every row says it is a finding" "true" "$(jq '(.findings | length) > 0 and all(.findings[]; .record == "finding")' <<<"$out")"
 assert_eq "case 2: rows carry the audit-pass lane and tier" "harness-config/audit derived" "$(jq -r '.findings[0] | "\(.lane) \(.tier)"' <<<"$out")"
 anchor="$(bash "$SCRIPT" anchor --excerpt "/permissions/deny")"
 recomputed="$(bash "$SCRIPT" finding-id --check "harness-config/audit/B/baseline-sensitive-file-deny" --claim "missing-pattern:Read(./.env)" --site ".claude/settings.json" "$anchor")"

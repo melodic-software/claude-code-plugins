@@ -349,8 +349,10 @@ def render_finding(row):
     ]
     if row.get("group"):
         bits.append("  - group: `%s`" % row["group"])
-    if row.get("prose"):
-        bits.append("  - %s" % row["prose"])
+    # An engine row carries its explanation in `detail`, a lane's row in `prose`.
+    text = row.get("prose") or row.get("detail")
+    if text:
+        bits.append("  - %s" % text)
     return bits
 
 

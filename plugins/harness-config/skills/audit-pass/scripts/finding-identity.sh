@@ -292,6 +292,10 @@ if not isinstance(rec, dict):
     reject("a record must be a JSON object")
 
 kind = rec.get("record")
+if kind not in ("start", "finding", "note", "supersession", "terminator"):
+    # Assembly reads a row by its kind and skips any other, so a row without one
+    # would be appended here and then missing from the report.
+    reject("record must be start, finding, note, supersession or terminator: %r" % kind)
 if kind != "finding":
     # Notes, start records, terminators and supersession records are validated
     # against their own shapes elsewhere. A note in particular carries a

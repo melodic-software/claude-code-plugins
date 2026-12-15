@@ -267,6 +267,17 @@ else
   rc=0
   run validate-record --record "$(mk_engine_record "$ENGINE_SITE" "\"finding_id\":\"$ENGINE_ID\"")" >/dev/null 2>&1 || rc=$?
   assert_exit "the audit engine's key spellings pass" 0 "$rc"
+  for NO_KIND in "{\"finding_id\":\"$ENGINE_ID\",\"identity\":{\"check\":\"p/s/c\",\"claim\":\"claim.one\",\"sites\":[$ENGINE_SITE]}}" \
+    '{"record":"Finding"}' '{"record":["finding"]}' '{"lane":"config"}'; do
+    rc=0
+    run validate-record --record "$NO_KIND" >/dev/null 2>&1 || rc=$?
+    assert_exit "a row whose record kind assembly would skip is refused" 4 "$rc"
+  done
+  for KIND in start supersession terminator; do
+    rc=0
+    run validate-record --record "{\"record\":\"$KIND\",\"lane\":\"config\"}" >/dev/null 2>&1 || rc=$?
+    assert_exit "a $KIND record passes" 0 "$rc"
+  done
   rc=0
   run validate-record --record "$(mk_engine_record "$ENGINE_SITE" '"finding_id":"deadbeefdeadbeef"')" >/dev/null 2>&1 || rc=$?
   assert_exit "a wrong id under the engine's spelling is refused" 4 "$rc"

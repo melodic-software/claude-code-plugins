@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- `audit-pass` accepts the audit engine's rows as written: the append guard and the report read `anchor/v1` or `anchor`, and `finding_id/v1` or `finding_id`. A row holding both spellings with different values is refused. Before, the guard refused every row of the config lane.
+- `audit-pass` keeps the audit engine's findings: the engine marks each row `"record": "finding"`, the append guard and the report read the engine's key spellings (`anchor/v1`, `finding_id`), and the report prints each row's `detail`. Before, the guard refused those rows or passed them unchecked and the report left them out. The guard now refuses a row with a missing or unknown `record`, or with two spellings that disagree.
