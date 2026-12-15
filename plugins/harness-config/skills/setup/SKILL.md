@@ -9,8 +9,6 @@ allowed-tools:
   - "Bash(command -v awk*)"
   - "Bash(command -v sort*)"
   - "Bash(command -v python3*)"
-  - "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh\")"
-  - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh)"
   - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/wsl-profile.sh *)"
 shell: bash
 ---
@@ -20,17 +18,16 @@ shell: bash
 ## Pre-computed context
 
 `check`'s tool probes ran at load time. Read these rows instead of re-issuing them; each shows the
-tool's path when present, or `absent` when missing (`python3` can also read `not-python3: <path>`):
+tool's path when present, or `absent` when missing:
 
 - `jq`: !`command -v jq 2>/dev/null || echo absent`
 - `curl`: !`command -v curl 2>/dev/null || echo absent`
 - `awk`: !`command -v awk 2>/dev/null || echo absent`
 - `sort`: !`command -v sort 2>/dev/null || echo absent`
-- `python3`: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"`
+- `python3`: !`command -v python3 2>/dev/null || echo absent`
 
 A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
-`command -v` probe via Bash instead, and for `python3` run
-`bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"`.
+`command -v` probe via Bash instead.
 
 - **Pointer**: for the placeholder a skipped load-time command leaves, fetch
   [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
@@ -108,10 +105,14 @@ speak for the plugin.
    `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-instructions`), not
    just `audit-instructions`. Report `awk` and `sort` by name rather than as one row, since a
    minimal shell can carry one and not the other.
-4. **`python3`**, from the pre-computed `python3` row. FAIL if it reads `absent` or
-   `not-python3: <path>`, scoped to two skills. `not-python3` means a `python3` resolves but does
-   not run as Python 3, as the Microsoft Store stub and an install manager with no runtime do on
-   Windows, or that only a relative `PATH` entry holds it; name its path. The two skills:
+4. **`python3`**, from the pre-computed `python3` row and then a probe, because a path there does not
+   show that it runs as Python 3. If the row reads `absent`, FAIL without running the probe. If it
+   shows a path, run `bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"` via Bash and
+   grade on what it prints: a path alone is a PASS; `absent` or `not-python3: <path>` is a FAIL. If
+   that call is refused, disabled or prints none of these, report the row as not verified, never as a
+   PASS. `not-python3` means a `python3` resolves but does not run as Python 3, as the Microsoft Store
+   stub and an install manager with no runtime do on Windows, or that only a relative `PATH` entry
+   holds it; name its path. A FAIL is scoped to two skills:
    `audit-pass`, whose `finding-identity.sh guarded-append` refuses every record without it, so no lane
    persists a finding and `assemble.sh` exits naming it; and `audit-instructions`, whose
    `restatement-scan.py` does not run, so the `I29` pre-scan rows are missing while the two bash scans
