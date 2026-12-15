@@ -82,7 +82,8 @@ The plugin ships no rules of its own.
   files are project content. Membership recognizes Windows 8.3 short-name spellings
   (`KYLESE~1`) of in-project paths, a per-volume concern: only volumes with 8.3 generation enabled
   produce such paths. If `CLAUDE_PROJECT_DIR` is **unset** (e.g. some headless `-p` sessions), the
-  membership check is skipped and any existing edited file is processed.
+  check falls back to git: a file inside a git working tree is processed, and a file outside one, or
+  any file when `git` is not on `PATH`, is silently skipped.
 
 ## Git hook entries
 

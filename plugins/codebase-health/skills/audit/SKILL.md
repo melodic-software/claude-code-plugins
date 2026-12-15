@@ -279,7 +279,8 @@ copy its line into the report
 `standard` is the rule above. `strict` dispatches the separate validator even when Phase 1 ran
 inline. Under `light`, and `off`, which acts as `light` here, dispatch no validator and never grade
 the findings yourself in its place: report them as `unverified` with
-`verification: skipped (<level>)` in the summary.
+`verification: skipped (<level>)` in the summary. That literal line goes in as well as the reader's
+line: the reader reports the level, this one reports that no validator ran.
 
 ### External research (required when the tooling exists)
 

@@ -388,7 +388,9 @@ user-supplied content), and the §2.4.3 attribution line.
 
 **Acceptance criteria from the plan.** When the branch implements a plan, the body carries the
 plan Brief's acceptance criteria, so reviewers and verification read the intended outcome from the
-PR itself. Find the `PLAN.md` where `/planning:plan` stores it, the topic's memory slice
+PR itself. Look for a plan on every `create`, also when the request names no plan and no issue and
+when the branch name matches no topic, and carry its criteria only when the diff implements that
+plan. Find the `PLAN.md` where `/planning:plan` stores it, the topic's memory slice
 `<memory_dir>/<topic-slug>/` in the session's own checkout, never the §2.7 target worktree: an
 orchestrator plans in its own checkout and hands workers the plan by absolute path, so a plan
 elsewhere reaches this step only as a caller-named path (`<memory_dir>` is `.work/` unless the

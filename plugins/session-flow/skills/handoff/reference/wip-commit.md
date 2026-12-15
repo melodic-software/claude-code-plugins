@@ -23,7 +23,8 @@ Write the list NUL-separated to a file with the Write tool, check each entry aga
 `git diff --name-only -z` output, and stage with
 `git add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
 file. A tracked file changed outside this work stays out of the commit, and the save-point lists it
-as left uncommitted. Commit with the subject `chore(wip): <one-line state of the work>` and the
+as left uncommitted. Put the list beside the save-point (`.work/handoffs/` by default), which is
+ignored and writable, not in a temp directory, where the write can be refused. Commit with the subject `chore(wip): <one-line state of the work>` and the
 repository's usual body and trailer rules, with every commit hook running. When a hook rejects the
 commit, do not retry it with hooks skipped and do not reword it to get past the hook: unstage the
 paths this step staged (`git restore --staged --pathspec-from-file=<list> --pathspec-file-nul`, the

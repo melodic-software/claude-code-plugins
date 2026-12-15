@@ -17,6 +17,8 @@ metadata:
 
 **From the main conversation, this skill dispatches the `discovery:researcher` subagent**, which returns a file pointer plus a short summary, not the transcript, so its reading stays out of this context. The parent resolves the **pre-dispatch envelope** and baseline first ("Pre-dispatch envelope and baseline" below) and owns the **post-dispatch boundary** after: re-surfacing `open_questions`, dispatching the sibling verifier, applying project fit, and **writing both results back into the index** (`verification: pending` says the producer may not self-grade, not that the question is open). Inline runs, and why an un-runnable gate is no reason for one: "Running inline" below.
 
+**For a deep ask on one topic, settle the route first**, before the envelope, the baseline or any gate probe: "Boundary, the bundled `deep-research` workflow" below, "Routing". When that route launches the bundled workflow, nothing else in this section applies, so a gate that could not run halts nothing. When it does not launch, the first thing the person reads, and any question asked before dispatching, names `/deep-research <question>` as their own line to run.
+
 **Discipline-liveness token.** The dispatched agent echoes this token as `preload_token`, and a missing or mismatched one is a **hard failure: the parent discards the run**.
 
 ```text
