@@ -213,6 +213,8 @@ def test_a_repetitive_command_is_classified_quickly(command):
         "docker login \\\n  -u bob \\\n  -p {pw} && docker push o/r:1",
         "docker --config /c login -u bob -p {pw}",
         "sshpass -v -p 'first '{pw} ssh admin@host",
+        "sshpass -p $'first\\' {pw}' ssh admin@host",
+        "cargo publish --token a$'first\\' {pw}'",
         "cargo publish --token {pw}",
         "cargo publish --token \\\n  {pw}",
         'cargo publish --token=first"{pw}"',
