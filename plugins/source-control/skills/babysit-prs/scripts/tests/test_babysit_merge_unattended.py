@@ -54,8 +54,18 @@ from test_babysit_merge import (
 import test_babysit_merge_async as async_fixtures
 from diff_risk import ChangedFile, LaneEvidence
 from repo_config_fake import RepoConfigFake
-from babysit_merge_constants import HOLD_ROLES_SECTION, HOLD_STATES_SECTION
-from babysit_merge_primitives import hold_role_labels, hold_states
+from babysit_merge_constants import (
+    HOLD_LABELS_SECTION,
+    HOLD_ROLES_SECTION,
+    HOLD_STATES_SECTION,
+    HUMAN_GATED_SECTION,
+)
+from babysit_merge_primitives import (
+    hold_labels,
+    hold_role_labels,
+    hold_states,
+    human_gated_label,
+)
 from babysit_postmerge_models import PostMergeReadError
 
 HEAD = fixtures.HEAD
@@ -352,16 +362,23 @@ class SharedHoldStates(unittest.TestCase):
                 self.assertEqual(hold_states(repo), states)
                 self.assertEqual(read.call_count, 1)
 
-    def test_each_answer_notes_when_the_states_were_read(self) -> None:
-        with (
-            mock.patch.object(postmerge, "_hold_states", return_value=("parked",)),
-            run_cache.track() as taken,
+    def test_each_answer_notes_when_it_was_read(self) -> None:
+        for shared, section, reader, value in (
+            (hold_states, HOLD_STATES_SECTION, "_hold_states", ("parked",)),
+            (hold_labels, HOLD_LABELS_SECTION, "_merge_hold_labels", ("on hold",)),
+            (human_gated_label, HUMAN_GATED_SECTION, "_role_label", "held"),
         ):
-            hold_states("owner/repo")
-            hold_states("owner/repo")
-        dated = run_cache.get_dated(HOLD_STATES_SECTION, "owner/repo", None)
-        assert dated is not None
-        self.assertEqual(taken, [dated[1], dated[1]])
+            with (
+                self.subTest(section),
+                mock.patch.object(postmerge, reader, return_value=value) as read,
+                run_cache.track() as taken,
+            ):
+                shared("owner/repo")
+                shared("owner/repo")
+                dated = run_cache.get_dated(section, "owner/repo", None)
+                assert dated is not None
+                self.assertEqual(taken, [dated[1], dated[1]])
+                self.assertEqual(read.call_count, 1)
 
     def test_a_failed_read_raises_and_shares_nothing(self) -> None:
         with (

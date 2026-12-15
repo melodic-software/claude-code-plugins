@@ -1851,14 +1851,30 @@ test("security: outside-actor is a hold label of its own, beside the human-gated
   assert.equal(LABEL, holdsModule.OUTSIDE_ACTOR_LABEL);
 });
 
-test("queueHolds: the human-gated label is the tracker's, trimmed, else needs-human", () => {
+test("queueHolds: the human-gated label is the tracker's, trimmed, or needs-human when absent or null", () => {
   const tracker = { config: { role_labels: { "human-gated": "  hitl " } } };
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "needs-human" }] }), tracker }), []);
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "hitl" }] }), tracker }), [
     "#7 carries 'hitl'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.",
   ]);
-  for (const blank of [{ config: { role_labels: { "human-gated": " " } } }, { config: {} }, [], "x", null]) {
-    assert.equal(holdsModule.humanGatedLabel(blank), "needs-human", JSON.stringify(blank));
+  for (const unset of [{ config: { role_labels: { "human-gated": null } } }, { config: { role_labels: null } }, { config: {} }, { config: null }, {}, null, undefined]) {
+    assert.equal(holdsModule.humanGatedLabel(unset), "needs-human", JSON.stringify(unset));
+  }
+});
+
+test("queueHolds: a human-gated setting that is no label holds every pull request and names the setting", () => {
+  const role = (label) => ({ config: { role_labels: { "human-gated": label } } });
+  const label = "tracker.config.role_labels.human-gated is not a label";
+  for (const [tracker, why] of [
+    ...["", " ", "a,b", 'a"b', "a\tb", "a\n", ".", " .. ", 7, true, false, ["a"], [], { name: "a" }].map((value) => [role(value), label]),
+    ...[["human-gated"], "x", false].map((value) => [{ config: { role_labels: value } }, "tracker.config.role_labels is not a mapping"]),
+    ...[[], "x"].map((value) => [{ config: value }, "tracker.config is not a mapping"]),
+    ...[[], "x"].map((value) => [value, "tracker is not a mapping"]),
+  ]) {
+    const held = `#7 is held: docs/conventions/work-items.yaml: ${why}. Correct it on the base branch, then re-queue to merge.`;
+    assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [] }), tracker }), [held], JSON.stringify(tracker));
+    const both = holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "do-not-merge" }] }), tracker });
+    assert.deepEqual([both.length, both[0]], [2, held], JSON.stringify(tracker));
   }
 });
 

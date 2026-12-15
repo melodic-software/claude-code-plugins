@@ -1,9 +1,10 @@
-# test-scope: plugins/work-items/tools/work-item-tracker/lib/binding.sh plugins/work-items/tools/work-item-tracker/lib/labels.sh plugins/work-items/skills/triage/scripts/yaml-subset.awk
+# test-scope: .github/scripts/pr-merge/merge-holds.mjs plugins/work-items/tools/work-item-tracker/lib/binding.sh plugins/work-items/tools/work-item-tracker/lib/labels.sh plugins/work-items/skills/triage/scripts/yaml-subset.awk
 from __future__ import annotations
 
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,10 +24,20 @@ RETIRED = ".work-item-tracker.json"
 ROLE = "human-gated"
 DEFAULT = "needs-human"
 BASH = resolve_bash(os.environ, sys.platform, os.path.isfile)
-SEAM = (
-    pathlib.Path(__file__).resolve().parents[6]
-    / "plugins/work-items/tools/work-item-tracker/lib/binding.sh"
-)
+ROOT = pathlib.Path(__file__).resolve().parents[6]
+SEAM = ROOT / "plugins/work-items/tools/work-item-tracker/lib/binding.sh"
+QUEUE = ROOT / ".github/scripts/pr-merge/merge-holds.mjs"
+QUEUE_READ = """
+const { humanGatedLabel, trackerBindingText } = await import(process.argv[1]);
+const tracker = JSON.parse(trackerBindingText(process.argv[2]));
+try {
+  process.stdout.write(JSON.stringify(humanGatedLabel(tracker)));
+} catch (error) {
+  process.stdout.write(JSON.stringify({ refused: error.message }));
+}
+"""
+NODE = shutil.which("node")
+QUEUE_TOOLS = bool(NODE and shutil.which("yq"))
 
 
 def retired(label: object) -> str:
@@ -105,11 +116,12 @@ class HoldStates(unittest.TestCase):
 
 class Config(unittest.TestCase):
     def test_a_tracker_that_is_a_list_raises(self) -> None:
-        with self.assertRaises(binding.BindingError):
-            binding.hold_states(lambda _: "tracker:\n  - x\n", yaml_records)
+        for text in ("tracker:\n  - x\n", "tracker:\n  - provider: github\n"):
+            with self.subTest(text), self.assertRaises(binding.BindingError):
+                binding.hold_states(lambda _, t=text: t, yaml_records)
 
     def test_a_config_that_is_no_mapping_raises(self) -> None:
-        for config in ("x", "\n    - x"):
+        for config in ("x", "\n    - x", "\n    - hold_states: x"):
             text = f"tracker:\n  provider: github\n  config: {config}\n"
             with self.subTest(config):
                 with self.assertRaises(binding.BindingError):
@@ -170,7 +182,13 @@ class RoleLabel(unittest.TestCase):
 
     def test_role_labels_that_are_no_mapping_raise(self) -> None:
         head = "tracker:\n  provider: github\n  config:\n    role_labels:"
-        for rest in (" x\n", " []\n", "\n      - x\n"):
+        for rest in (
+            " x\n",
+            " []\n",
+            "\n      - x\n",
+            "\n      - human-gated: x\n",
+            "\n      -\n      - x\n",
+        ):
             with self.subTest(rest), self.assertRaises(binding.BindingError):
                 self.label({YAML: head + rest})
 
@@ -198,17 +216,43 @@ class RoleLabel(unittest.TestCase):
 
 @unittest.skipUnless(BASH, "needs bash")
 class RoleLabelParity(unittest.TestCase):
-    """The gate and the tracker seam's `binding.sh` read one role label from
-    one binding file: surrounding whitespace trimmed, letter case kept, null
-    the default, and a value that is no label refused."""
+    """The gate, the tracker seam's `binding.sh` and the merge queue's
+    `merge-holds.mjs` read one role label from one binding file: surrounding
+    whitespace trimmed, letter case kept, null the default, and a value that
+    is no label refused."""
 
-    def labels(self, mapped: str) -> tuple[str | None, str | None]:
+    def labels(self, mapped: str) -> tuple[str | None, str | None, str | None]:
         text = yaml_binding(mapped) + "    lease_ttl_hours: 24\n"
         try:
             gate = binding.role_label(lambda _: text, yaml_records, ROLE, DEFAULT)
         except binding.BindingError:
             gate = None
-        return gate, self.seam_label(text)
+        return gate, self.seam_label(text), self.queue_label(text)
+
+    def queue_label(self, text: str) -> str | None:
+        if not QUEUE_TOOLS and os.environ.get("PLUGIN_TEST_REQUIRE_NODE") != "1":
+            self.skipTest("needs node and yq")
+        self.assertTrue(QUEUE_TOOLS, "node or yq is not on PATH")
+        with tempfile.TemporaryDirectory() as root:
+            path = pathlib.Path(root) / "work-items.yaml"
+            path.write_text(text, encoding="utf-8")
+            node = str(NODE)
+            done = run_command(
+                [
+                    node,
+                    "--input-type=module",
+                    "-e",
+                    QUEUE_READ,
+                    QUEUE.as_uri(),
+                    str(path),
+                ],
+                allowed_executables=(node,),
+            )
+        read: str | dict[str, str] = json.loads(done.stdout)
+        if isinstance(read, dict):
+            self.assertIn(f"tracker.config.role_labels.{ROLE}", read["refused"])
+            return None
+        return read
 
     def seam_label(self, text: str) -> str | None:
         done = self.seam_read(text, "WIT_HUMAN_GATED_LABEL")
@@ -253,7 +297,7 @@ class RoleLabelParity(unittest.TestCase):
                     done = self.seam_read(text, "WIT_HOLD_LABELS_JSON")
                     self.assertIn(f"invalid tracker.config.{name}", done.stderr)
 
-    def test_both_readers_trim_and_keep_the_case(self) -> None:
+    def test_the_readers_trim_and_keep_the_case(self) -> None:
         for mapped, want in (
             ("human-review", "human-review"),
             ("' human-review '", "human-review"),
@@ -261,15 +305,15 @@ class RoleLabelParity(unittest.TestCase):
             ("'\u00a0Human-Review\u2003'", "Human-Review"),
         ):
             with self.subTest(mapped=mapped):
-                self.assertEqual(self.labels(mapped), (want, want))
+                self.assertEqual(self.labels(mapped), (want,) * 3)
 
-    def test_both_readers_take_a_null_as_the_default(self) -> None:
+    def test_the_readers_take_a_null_as_the_default(self) -> None:
         for mapped in ("", "null", "~", "NULL # unset"):
             with self.subTest(mapped=mapped):
-                self.assertEqual(self.labels(mapped), (DEFAULT, DEFAULT))
-        self.assertEqual(self.labels("'null'"), ("null", "null"))
+                self.assertEqual(self.labels(mapped), (DEFAULT,) * 3)
+        self.assertEqual(self.labels("'null'"), ("null",) * 3)
 
-    def test_both_readers_refuse_a_value_that_is_no_label(self) -> None:
+    def test_the_readers_refuse_a_value_that_is_no_label(self) -> None:
         for why, mapped in {
             "empty": "''",
             "blank": "'  '",
@@ -283,7 +327,7 @@ class RoleLabelParity(unittest.TestCase):
             "mapping": "\n        name: human-review",
         }.items():
             with self.subTest(why):
-                self.assertEqual(self.labels(mapped), (None, None))
+                self.assertEqual(self.labels(mapped), (None,) * 3)
 
 
 class SkipKeysOnTheBinding(unittest.TestCase):

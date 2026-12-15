@@ -756,8 +756,21 @@ if command -v check-jsonschema >/dev/null 2>&1; then
 {"wayfind_label_prefix":" "}
 {"wayfind_label_prefix":"map:\u0085"}
 EOF
+  while IFS=' ' read -r expected list; do
+    jq -nc --argjson list "$list" '{tracker: {schema_version: "1.0", provider: "github", config: {lease_ttl_hours: 24, merge_hold_labels: $list}}}' >"$TEST_TMPDIR/work-items.json"
+    schema=refuses
+    check-jsonschema --schemafile "$SCHEMA" -- "$TEST_TMPDIR/work-items.json" >/dev/null 2>&1 && schema=accepts
+    assert_eq "the schema $expected merge_hold_labels $list" "$expected" "$schema"
+  done <<'EOF'
+accepts null
+accepts ["on hold"]
+refuses [""]
+refuses [" "]
+refuses ["~"]
+refuses "on hold"
+EOF
 else
-  printf 'SKIP: check-jsonschema not installed; the schema parity cases did not run\n' >&2
+  printf 'SKIP: check-jsonschema not installed; the schema cases did not run\n' >&2
 fi
 
 [[ $FAILED -eq 0 ]] || exit 1

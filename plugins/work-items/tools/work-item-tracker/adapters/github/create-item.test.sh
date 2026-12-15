@@ -258,6 +258,10 @@ EOF
   assert_contains "create-item holds with the human-gated label when the owner-decision one cannot be read" "$(<"$STUB/calls.log")" \
     "issue create -R o/r --title t --body b --label a --label needs-human"
   assert_contains "create-item says which label holds instead" "$(<"$STUB/err")" "could not read needs-owner-decision (gh: Server Error (HTTP 502)); holding the item with needs-human instead"
+  OUT="$(GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>"$STUB/err")"
+  assert_eq "create-item that can read neither hold label still creates the item" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
+  assert_contains "create-item says it creates the item without either hold label" "$(<"$STUB/err")" "could not read needs-human (gh: Server Error (HTTP 502)); creating the item without it"
+  assert_not_contains "create-item that can read neither hold label creates with neither" "$(grep 'issue create' "$STUB/calls.log")" "--label needs-"
   OUT="$(GH_STUB_OPTIONS=needs-owner-decision GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>/dev/null)"
   assert_eq "create-item exits 1 when an owner-decision Work status cannot be written" "1" "$?"
   assert_not_contains "create-item keeps the owner-decision label when the Work status write fails" "$(<"$STUB/calls.log")" "--method DELETE"

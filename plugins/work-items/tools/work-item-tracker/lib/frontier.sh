@@ -32,7 +32,7 @@ wit_filter_frontier() {
     items: [
       .items[]
       | (.labels // []) as $labels
-      | [$labels[]? | select(type == "string") | ascii_downcase] as $folded
+      | [$labels[] | select(type == "string") | ascii_downcase] as $folded
       | ((.status | type) == "string") as $field
       | select(
           .state == "open"

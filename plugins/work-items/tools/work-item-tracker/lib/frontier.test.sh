@@ -176,6 +176,14 @@ CASED='{"schema_version":"1.0","items":[
   {"id":"github:o/r#5","state":"open","assignees":[],"labels":["Session-Owned"],"blocked_by_count":0}]}'
 IDS="$(frontier_ids true <<<"$CASED")"
 assert_eq "autonomous frontier drops hold labels in any letter case" "github:o/r#1" "$IDS"
+for auto in true false; do
+  if OUT="$(wit_filter_frontier "$auto" <<<'{"schema_version":"1.0","items":[
+    {"id":"github:o/r#1","state":"open","assignees":[],"labels":"needs-human","blocked_by_count":0}]}' 2>/dev/null)"; then
+    fail "frontier lists nothing when an adapter's labels are no list (autonomous $auto)" "failure" "$OUT"
+  else
+    pass "frontier lists nothing when an adapter's labels are no list (autonomous $auto)"
+  fi
+done
 IDS="$(WIT_WAYFIND_PREFIX=Map: frontier_ids false <<<'{"schema_version":"1.0","items":[
   {"id":"github:o/r#1","state":"open","assignees":[],"labels":["a"],"blocked_by_count":0},
   {"id":"github:o/r#2","state":"open","assignees":[],"labels":["map: task"],"blocked_by_count":0},

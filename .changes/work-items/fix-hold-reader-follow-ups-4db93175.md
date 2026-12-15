@@ -17,6 +17,6 @@ bump: major
 - **`create-item`: the hold label is retried alone** when the label request that carries it with other labels fails after a failed Work status write.
 - **`create-item`: one label request for an unread hold label that is also the status label** after a failed Work status write.
 - **`create-item` contract**: it names the hold label each hold state uses, says a Work status holds under `status_trust` only for a trusted actor, and documents exit `1` with no printed item and the hold label a run that exits `2` may leave.
-- **Schema: role labels** reject a padded `.` or `..`, and `container_label`, `wayfind_label_prefix` and `merge_hold_labels` accept null for the default, as the tracker seam does.
+- **Schema: role labels** reject a padded `.` or `..`, and `container_label` and `wayfind_label_prefix` accept null for the default, as the tracker seam does. `merge_hold_labels` accepts null for no extra label, as its readers do.
 - **Schema: `merge_hold_labels` entries** reject an empty, whitespace-only, control-character or null-like label, as `hold_labels` does.
 - **`triage` sweep: a human-gated status under `hold_states`**: the sweep counts a Work status of either human-gated name as human-gated while `config.hold_states` is unset, and only the one it lists when it is set.

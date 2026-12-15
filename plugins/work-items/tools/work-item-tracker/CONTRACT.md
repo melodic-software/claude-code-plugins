@@ -968,8 +968,8 @@ provider's native open/closed. Containers are never claimable by workers (no
 any item carrying the container label, unconditionally (global and `--parent`-scoped alike).
 The container label resolves from the binding key `config.container_label`, a sibling of
 `config.role_labels` (the marker names a graph root, not a worker role, so it is not a
-role entry), with the shipped default `spec-container` when the key is absent or empty; a
-whitespace-only value, or one with a control character, is a configuration error, as it is for
+role entry), trimmed, with the shipped default `spec-container` when the key is absent, null or empty
+(`config.wayfind_label_prefix` loses only its leading whitespace); a whitespace-only value, or one with a control character, is a configuration error, as it is for
 `config.wayfind_label_prefix` (resolution in `lib/binding.sh`, exported as
 `WIT_CONTAINER_LABEL`; default defined once in `lib/labels.sh`). The remapped label must exist in
 the consuming repo, and remapping a repo that already holds containers requires relabeling them: the frontier

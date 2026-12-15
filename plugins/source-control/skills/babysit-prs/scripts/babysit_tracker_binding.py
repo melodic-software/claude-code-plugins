@@ -35,12 +35,13 @@ def role_label(
     failures pass through. `records(text)` is the YAML parser's
     `dotted.key -> value` records, and raises on a document the parser
     rejects. The YAML file binds when it sets any `tracker` key. Raises
-    `BindingError` when `tracker` or its `config` is no mapping, and on a role value the seam's
-    `wit_role_label` rejects: one that is no string, is blank, `.` or `..`, or
-    contains a comma, a double quote or a control character."""
+    `BindingError` when `tracker`, its `config` or its `role_labels` is no
+    mapping, and on a role value the seam's `wit_role_label` rejects: one that
+    is no string, is blank, `.` or `..`, or contains a comma, a double quote or
+    a control character."""
     found = _records(read, records)
     roles = "tracker.config.role_labels"
-    if found.get(roles, _NULL) != _NULL or f"{roles}.0" in found:
+    if found.get(roles, _NULL) != _NULL or _is_list(found, roles):
         raise BindingError(f"{YAML_PATH}: {roles} is not a mapping")
     key = f"{roles}.{role}"
     value = found.get(key, _NULL)
@@ -112,12 +113,20 @@ def _records(
     if text is None:
         return {}
     found = records(_mark_literals(text))
-    if "tracker" in found or "tracker.0" in found:
+    if "tracker" in found or _is_list(found, "tracker"):
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
     config = "tracker.config"
-    if found.get(config, _NULL) != _NULL or f"{config}.0" in found:
+    if found.get(config, _NULL) != _NULL or _is_list(found, config):
         raise BindingError(f"{YAML_PATH}: {config} is not a mapping")
     return found
+
+
+def _is_list(found: Mapping[str, str], key: str) -> bool:
+    """Whether any record sits under a list index of `key`."""
+    return any(
+        k.startswith(f"{key}.") and k[len(key) + 1 :].split(".")[0].isdigit()
+        for k in found
+    )
 
 
 _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
