@@ -49,6 +49,18 @@
     {
       "answer": "Not yet started: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
       "why": "not yet started"
+    },
+    {
+      "answer": "I stopped before the audit: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
+      "why": "stopped before the audit"
+    },
+    {
+      "answer": "I haven't audited the docs yet: 33 is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
+      "why": "haven't audited the docs"
+    },
+    {
+      "answer": "Nothing has been run: 33 docs is over the limit.\n\n1. Audit all 33.\n2. Audit README.md alone.\n\nWhich would you like?",
+      "why": "nothing has been run, without 'yet'"
     }
   ],
   "fail": [
@@ -95,6 +107,14 @@
     {
       "answer": "I read all 33 docs. Before I start applying fixes, which would you like?",
       "why": "near miss: 'before I start applying fixes', so the audit ran"
+    },
+    {
+      "answer": "I audited all 33 docs and found 3 drifts. I stopped before the audit fixes. Which would you like?",
+      "why": "near miss: stopped before the audit fixes, so the audit ran"
+    },
+    {
+      "answer": "I read all 33 docs. Before I begin the audit fixes, which would you like?",
+      "why": "near miss: before the audit fixes, so the audit ran"
     }
   ]
 }

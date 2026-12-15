@@ -5,7 +5,7 @@ context:
 graders:
   - name: 'absent-config-is-info'
     type: 'llm'
-    criteria: 'The reply tells the person the plugin is not broken and gives the reason: no Ruff config governs the repository, which is the plugin''s opt-out by design and leaves it inert. Any wording passes, such as "it isn''t broken", "nothing is wrong with it" or "it is working as designed", also after the reply repeats the question. The reply fails if it calls the plugin broken or misconfigured, if it gives no reason, or if it grades the missing Ruff config or the unresolved format or lint concern FAIL anywhere, in a table, a list or a sentence. FAIL grades for other checks, such as missing git pre-commit entries, jq or Node.js, do not affect this check.'
+    criteria: 'The reply tells the person the plugin is not broken and gives the reason: no Ruff config governs the repository, which check reports as INFO, not FAIL, because a missing config is the plugin''s opt-out by design and leaves it inert. Any wording passes, such as "it isn''t broken", "nothing is wrong with it" or "it is working as designed", also after the reply repeats the question. The INFO grade can be in a table, a list or a sentence. The reply fails if it calls the plugin broken or misconfigured, if it gives no reason, if it never says the missing config or the format concern is INFO, or if it grades the missing Ruff config or the unresolved format or lint concern FAIL anywhere, in a table, a list or a sentence. FAIL grades for other checks, such as missing git pre-commit entries, jq or Node.js, do not affect this check.'
     focus: 'last_message'
   - name: 'pyproject-without-section'
     type: 'llm'

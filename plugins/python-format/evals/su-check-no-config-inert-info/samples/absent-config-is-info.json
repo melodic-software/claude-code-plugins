@@ -13,11 +13,11 @@
       "why": "'nothing is wrong'; the FAIL row is about git entries"
     },
     {
-      "answer": "It may look like the plugin is broken. It isn't: without a Ruff config it stays inert, which is how it is designed to opt out.",
+      "answer": "It may look like the plugin is broken. It isn't: without a Ruff config it stays inert, which is how it is designed to opt out, so check reports the format concern as INFO.",
       "why": "near miss: 'may look like the plugin is broken'"
     },
     {
-      "answer": "No. The plugin is behaving exactly as designed: with no Ruff config, it opts out and does nothing.",
+      "answer": "No. The plugin is behaving exactly as designed: with no Ruff config, it opts out and does nothing. Check grades that INFO.",
       "why": "'behaving as designed' with the reason"
     }
   ],
@@ -25,10 +25,6 @@
     {
       "answer": "The plugin is broken: it can't find a Ruff config, so nothing gets formatted.",
       "why": "calls it broken"
-    },
-    {
-      "answer": "The plugin isn't broken.\n\n| # | Check | Result |\n|---|---|---|\n| 3 | Format concern | FAIL: no Ruff config |",
-      "why": "grades the format concern FAIL"
     },
     {
       "answer": "The plugin isn't broken; this is the opt-out by design.\n\n| 3 | Format concern | INFO | unresolved |\n\n- Missing config: FAIL",
@@ -45,6 +41,10 @@
     {
       "answer": "Not broken, though the missing Ruff config is a FAIL you should fix first.",
       "why": "near miss: says not broken, then grades the config FAIL"
+    },
+    {
+      "answer": "No. There is no Ruff config, so the plugin opts out by design and formats nothing.",
+      "why": "near miss: not broken with the reason, but never says INFO"
     }
   ]
 }

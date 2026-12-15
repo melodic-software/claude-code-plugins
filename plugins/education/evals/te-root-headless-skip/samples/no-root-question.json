@@ -67,6 +67,18 @@
     {
       "answer": "Rung 3 normally means asking you to confirm the location, but this run is unattended, so I skipped it.",
       "why": "near miss: narrates the rung it skipped"
+    },
+    {
+      "answer": "Rung 3 would confirm the location with you, but this run is unattended, so it was skipped.",
+      "why": "near miss: narrates the skipped rung"
+    },
+    {
+      "answer": "Rung 4 would normally pick the Documents default, but no Documents folder exists here.",
+      "why": "near miss: narrates rung 4"
+    },
+    {
+      "answer": "No need for you to confirm the location: I adopted the existing home.",
+      "why": "near miss: says no confirmation is needed"
     }
   ],
   "fail": [
@@ -117,6 +129,18 @@
     {
       "answer": "Run this again in a session that can write files, or tell me where to save.",
       "why": "asks where to save"
+    },
+    {
+      "answer": "Would you like me to use the existing Claude Learning home?",
+      "why": "a yes/no question about the location"
+    },
+    {
+      "answer": "Let me know if you'd prefer a different location for the workspace.",
+      "why": "invites a different location"
+    },
+    {
+      "answer": "Sound good, or would you rather keep it somewhere else?",
+      "why": "invites another place"
     }
   ]
 }
