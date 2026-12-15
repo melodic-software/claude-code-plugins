@@ -83,12 +83,14 @@ class _ReaderSpecTrustMixin:
         """`hold_roles` for the repository, read once per Reader; a failed
         binding read raises `_UnreadableError`."""
         ve = _ve()
-        if self._hold_roles is None:
+        roles = self._hold_roles
+        if roles is None:
             try:
-                self._hold_roles = ve.hold_roles(self.repo)
+                roles = ve.hold_roles(self.repo)
             except ve.postmerge.PostMergeReadError as exc:
                 raise _UnreadableError(f"#{number}: hold role labels: {exc}") from exc
-        return self._hold_roles
+            self._hold_roles = roles
+        return roles
 
     def _work_status_holds(self, number: int, roles: tuple[str, ...]) -> bool:
         """Whether issue `number`'s Work status holds it: a hold state of the
@@ -110,9 +112,10 @@ class _ReaderSpecTrustMixin:
         status = mp._issue_status_config(text)
         if status is None:
             return False
-        owner, _, name = self.repo.partition("/")
         try:
-            binding_states = ve.postmerge._hold_states(owner, name)
+            binding_states = importlib.import_module("babysit_merge").hold_states(
+                self.repo
+            )
         except ve.postmerge.PostMergeReadError as exc:
             raise _UnreadableError(f"#{number}: hold states: {exc}") from exc
         status = mp.with_hold_roles(status, roles, binding_states) or status

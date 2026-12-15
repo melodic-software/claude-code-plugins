@@ -57,8 +57,8 @@ class _Patchers:
 def role_label_stub(label: str = "needs-human", holds: tuple[str, ...] = ()) -> Any:
     """A patcher for the tracker binding's reads: `label` for the
     human-gated role an autonomous gate reads, each other role's default,
-    and `holds` as its `config.merge_hold_labels`; started per module so no
-    test reads GitHub."""
+    `holds` as its `config.merge_hold_labels`, and no `hold_states` or
+    `hold_labels`; started per module so no test reads GitHub."""
 
     def read(
         owner: str,
@@ -78,6 +78,7 @@ def role_label_stub(label: str = "needs-human", holds: tuple[str, ...] = ()) -> 
             side_effect=lambda *_: merge.merge_policy.merge_hold_labels(holds),
         ),
         mock.patch.object(postmerge, "_hold_states", return_value=()),
+        mock.patch.object(postmerge, "_hold_labels", return_value=()),
     )
 
 

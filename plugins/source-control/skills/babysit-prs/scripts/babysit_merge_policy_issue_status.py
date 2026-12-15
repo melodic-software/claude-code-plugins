@@ -158,18 +158,24 @@ def hold_role_names(*roles: Iterable[str]) -> tuple[str, ...]:
 
 
 def issue_hold_labels(
-    config: PipelineConfig, roles: Collection[str] | None
+    config: PipelineConfig,
+    roles: Collection[str] | None,
+    binding_labels: Collection[str] | None,
 ) -> tuple[str, ...]:
-    """The labels that hold a lane pull request through its linked issue:
-    the config's `issue_holds` (`ISSUE_HOLDS_KEY`), else `roles`, the hold
-    role names (`hold_role_labels`: the human-gated and owner-decision role
-    labels, each with its default name). Empty when `roles` did not resolve,
-    even with `issue_holds`, since the Work status holds on `roles` too
-    (`with_hold_roles`); `issue_hold_refusal` refuses empty holds. A listed
-    `issue_holds` is used as written, with no role names added."""
-    if not roles:
+    """The labels that hold a lane pull request through its linked issue,
+    in order, the first of each case-insensitive spelling kept: the config's
+    `issue_holds` (`ISSUE_HOLDS_KEY`), `roles`, the hold role names
+    (`hold_role_labels`: the human-gated and owner-decision role labels, each
+    with its default name), and the tracker seam's hold labels: the binding's
+    `hold_labels` (`binding_labels`), or, when it lists none,
+    `SEAM_HOLD_LABELS`, with the owner-decision role label among `roles`.
+    Empty when `roles` or `binding_labels` did not resolve (None), even with
+    `issue_holds`, since a default could miss a mapped hold;
+    `issue_hold_refusal` refuses empty holds."""
+    if not roles or binding_labels is None:
         return ()
-    return config.issue_holds or tuple(roles)
+    seam = tuple(binding_labels) or _p().SEAM_HOLD_LABELS
+    return hold_role_names(config.issue_holds, roles, seam)
 
 
 def with_hold_roles(

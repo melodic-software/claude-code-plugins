@@ -841,6 +841,23 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
             brief(config=config, events=set_to("decide"), binding=listed), True
         )
 
+    def test_a_hold_role_label_holds_the_brief_with_a_work_status_set(self) -> None:
+        events = [field_event(APP), status_set(HUMAN, value="agent-ready")]
+        held = {
+            "config": self.HELD_STATUS_CONFIG,
+            "events": events,
+            "binding": self.REMAPPED,
+        }
+        self.assertIs(brief(labels=["decide"], **held), False)
+        self.assertIs(brief(**held), True)
+
+    def test_an_absent_pipeline_config_leaves_the_brief_unread(self) -> None:
+        with (
+            mock.patch.object(FakeGitHub, "config_absent", True),
+            self.assertRaisesRegex(_UnreadableError, "pipeline config: .* is not on"),
+        ):
+            brief()
+
     def test_an_unreadable_work_status_refuses_the_brief(self) -> None:
         self.assertIs(brief(fail="events"), True)
         with self.assertRaises(_UnreadableError):

@@ -4632,6 +4632,7 @@ _merge_hold_labels = mock.patch.object(
     postmerge, "_merge_hold_labels", return_value=postmerge.policy.MERGE_HOLD_LABELS
 )
 _hold_states = mock.patch.object(postmerge, "_hold_states", return_value=())
+_hold_labels = mock.patch.object(postmerge, "_hold_labels", return_value=())
 
 
 _tip_reads = mock.patch.object(
@@ -4647,11 +4648,13 @@ def setUpModule() -> None:
     _role_label.start()
     _merge_hold_labels.start()
     _hold_states.start()
+    _hold_labels.start()
     _tip_reads.start()
 
 
 def tearDownModule() -> None:
     _tip_reads.stop()
+    _hold_labels.stop()
     _hold_states.stop()
     _merge_hold_labels.stop()
     _role_label.stop()
@@ -6733,7 +6736,12 @@ class LaneRequiresAVerdict(unattended.Unattended):
                     {
                         "attempts": 2,
                         "holds": ("do-not-merge", "needs-human"),
-                        "issue_holds": ("needs-human", "needs-owner-decision"),
+                        "issue_holds": (
+                            "needs-human",
+                            "needs-owner-decision",
+                            "needs-reporter-info",
+                            "needs-spec",
+                        ),
                     },
                 )
 

@@ -50,9 +50,20 @@ def merge_hold_labels(
     records: Callable[[str], Mapping[str, str]],
 ) -> tuple[str, ...]:
     """The binding's `config.merge_hold_labels`, in order, or () when no
-    binding file is present or it lists none. `read` and `records` and the
-    errors are `role_label`'s."""
+    binding file is present or it lists none. `read`, `records` and the
+    errors are `hold_states`'."""
     return _list(read, records, "merge_hold_labels")
+
+
+def hold_labels(
+    read: Callable[[str], str | None],
+    records: Callable[[str], Mapping[str, str]],
+) -> tuple[str, ...]:
+    """The binding's `config.hold_labels`, in order, or () when no binding
+    file is present or it lists none: the labels the tracker seam holds on in
+    place of its defaults. `read`, `records` and the errors are
+    `hold_states`'."""
+    return _list(read, records, "hold_labels")
 
 
 def hold_states(
@@ -63,30 +74,27 @@ def hold_states(
     file is present or it lists none: the Work status states the tracker
     seam holds on in place of its defaults. `read` and `records` and the
     errors are `role_label`'s; a list the seam rejects (a scalar or mapping,
-    or a blank or control-character entry) raises `BindingError` too."""
-    return _list(read, records, "hold_states", strict=True)
+    a quoted null, or a null, blank or control-character entry) raises
+    `BindingError` too."""
+    return _list(read, records, "hold_states")
 
 
 def _list(
     read: Callable[[str], str | None],
     records: Callable[[str], Mapping[str, str]],
     name: str,
-    strict: bool = False,
 ) -> tuple[str, ...]:
     text = read(YAML_PATH)
     if text is None:
         return ()
-    found = records(text)
+    found = records(_mark_nulls(text))
     if "tracker" in found:
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
     key = f"tracker.config.{name}."
-    if strict and (
-        found.get(key[:-1], "null") not in ("null", "Null", "NULL", "~")
-        or any(
-            not k[len(key) :].isdigit() or not v.strip() or _CONTROL.search(v)
-            for k, v in found.items()
-            if k.startswith(key)
-        )
+    if found.get(key[:-1], _NULL) != _NULL or any(
+        not k[len(key) :].isdigit() or not v.strip() or _CONTROL.search(v)
+        for k, v in found.items()
+        if k.startswith(key)
     ):
         raise BindingError(
             f"{YAML_PATH}: tracker.config.{name} is not a list of labels"
@@ -100,6 +108,24 @@ def _list(
 
 
 _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
+_NULL = "\x02null"
+_KEY = r"""(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')"""
+_LEAD = re.compile(rf"^ *(?:(?:- +)?{_KEY}[ \t]*:[ \t]+|- +)")
+_NULL_VALUE = re.compile(r"^(?:null|Null|NULL|~)(?:[ \t]+#.*|[ \t]*)$")
+
+
+def _mark_nulls(text: str) -> str:
+    """`text` with each plain null scalar after `key:` or `- ` quoted as
+    `_NULL`, as the seam's `wit_yaml_mark_literals` marks it, so a quoted
+    `"null"` or `'~'` stays a string the parser cannot tell apart otherwise."""
+    lines = text.removeprefix("\ufeff").split("\n")
+    for i, line in enumerate(lines):
+        line = line.removesuffix("\r")
+        lead = _LEAD.match(line)
+        if lead and _NULL_VALUE.match(line[lead.end() :]):
+            line = f'{line[: lead.end()]}"{_NULL}"'
+        lines[i] = line
+    return "\n".join(lines)
 
 
 def _label(value: object, default: str) -> str:

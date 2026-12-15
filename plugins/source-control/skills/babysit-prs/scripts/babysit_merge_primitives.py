@@ -17,6 +17,7 @@ from babysit_classify import normalize_login_set
 from babysit_merge_constants import (
     HOLD_LABELS_SECTION,
     HOLD_ROLES_SECTION,
+    HOLD_STATES_SECTION,
     HUMAN_GATED_SECTION,
     MERGE_HOLD_LABELS,
     UNARMED_STATUS_CONTEXT,
@@ -62,6 +63,24 @@ def hold_role_labels(repo: str) -> tuple[str, ...]:
     labels = bm.postmerge._hold_roles(owner, name, human_gated_label(repo))
     bm.run_cache.put(HOLD_ROLES_SECTION, repo, list(labels))
     return labels
+
+
+def hold_states(repo: str) -> tuple[str, ...]:
+    """The tracker binding's `config.hold_states` for `repo`, or () when it
+    lists none (`postmerge._hold_states`). Shared across a run's gate
+    processes like `human_gated_label`, an empty list too; a failed read
+    other than a 404 raises `PostMergeReadError` and is never shared."""
+    bm = _bm()
+    cached = bm.run_cache.get(HOLD_STATES_SECTION, repo, bm.run_cache.MAX_AGE)
+    if isinstance(cached, list):
+        entries = cast(list[object], cached)
+        states = tuple(x for x in entries if isinstance(x, str) and x)
+        if len(states) == len(entries):
+            return states
+    owner, name = repo.split("/", 1)
+    states = bm.postmerge._hold_states(owner, name)
+    bm.run_cache.put(HOLD_STATES_SECTION, repo, list(states))
+    return states
 
 
 def hold_labels(repo: str) -> tuple[str, ...]:
@@ -229,6 +248,7 @@ __all__ = [
     "build_settle",
     "hold_labels",
     "hold_role_labels",
+    "hold_states",
     "human_gated_label",
     "is_ai_review_check",
     "is_unarmed_status",

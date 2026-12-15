@@ -61,15 +61,38 @@ class HoldStates(unittest.TestCase):
             "empty entry": ' [parked, ""]\n',
             "blank entry": '\n      - parked\n      - " "\n',
             "control character": ' ["a\\tb"]\n',
+            "quoted null": ' "null"\n',
+            "quoted tilde": " '~'\n",
+            "null entry": "\n      - ~\n",
+            "NULL entry": "\n      - NULL\n",
         }.items():
             with self.subTest(why), self.assertRaises(binding.BindingError):
                 self.states(head + rest)
+
+    def test_number_and_bool_entries_stay_strings(self) -> None:
+        text = (
+            "tracker:\n  provider: github\n  config:\n"
+            "    hold_states:\n      - 5\n      - true\n"
+        )
+        self.assertEqual(self.states(text), ("5", "true"))
 
     def test_a_null_or_empty_list_is_none(self) -> None:
         head = "tracker:\n  provider: github\n  config:\n    hold_states:"
         for rest in (" null\n", " Null\n", " NULL\n", " ~\n", " []\n", "\n"):
             with self.subTest(rest):
                 self.assertEqual(self.states(head + rest), ())
+
+
+class MergeHoldLabels(unittest.TestCase):
+    def test_a_list_the_seam_rejects_raises(self) -> None:
+        head = "tracker:\n  provider: github\n  config:\n    merge_hold_labels:"
+        for why, rest in {
+            "scalar": " on-hold\n",
+            "mapping": "\n      a: on-hold\n",
+            "blank entry": '\n      - on-hold\n      - " "\n',
+        }.items():
+            with self.subTest(why), self.assertRaises(binding.BindingError):
+                binding.merge_hold_labels(lambda path, t=head + rest: t, yaml_records)
 
 
 class RoleLabel(unittest.TestCase):

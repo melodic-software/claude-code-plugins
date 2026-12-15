@@ -115,6 +115,7 @@ HOLD_STATES = (
     "needs-reporter-info",
     "needs-spec",
 )
+SEAM_HOLD_LABELS = ("needs-owner-decision", "needs-reporter-info", "needs-spec")
 
 
 READY_STATE = "agent-ready"
@@ -205,6 +206,7 @@ __all__ = (
     "QUEUE_EJECTION_INFRA_CAUSES",
     "PipelineConfig",
     "HOLD_STATES",
+    "SEAM_HOLD_LABELS",
     "DEFAULT_HUMAN_GATED_LABEL",
     "READY_STATE",
     "IssueStatusConfig",
