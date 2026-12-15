@@ -89,6 +89,8 @@ each one the disposition plus its evidence:
 - `INCORRECT`: the counter-evidence, read from the code or docs at the live head rather than
   asserted.
 - `UNCERTAIN`: not resolvable. It escalates, and so does the thread.
+- `INTENTIONAL`: not resolvable through this dispatch. Never pass it as `incorrect`; leave the thread
+  unresolved and report it.
 
 **Every** finding in the thread must hold an eligible disposition; one addressed finding never makes
 the thread eligible while a sibling finding is open, because a resolved thread drops all of its
