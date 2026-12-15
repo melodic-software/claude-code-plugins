@@ -275,12 +275,12 @@ def code(value):
 
 def cell(value):
     """`code` in a table row, where only an escaped `|` stays in the cell."""
-    return re.sub(r"\\*\|", r"\\|", code(value))
+    return re.sub(r"(?<!\\)\\*\|", r"\\|", code(value))
 
 
 def word(value):
     """A name inside other markup: one line, with its own markup escaped."""
-    return re.sub(r"([\\*\[\]<>&])", r"\\\1", code(value)[1:-1])
+    return re.sub(r"([\\*_~\[\]<>&])", r"\\\1", code(value)[1:-1])
 
 
 BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$|[>|]|```|~~~")
@@ -289,7 +289,7 @@ BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|([-*_])(?:\s*\1){2,}\
 def text(value):
     """Prose stays text, on one line that starts no heading, list, quote,
     rule or code block, and holds no Markdown link, image or HTML tag."""
-    line = re.sub(r"\\*([\[<])", r"\\\1", one_line(value))
+    line = re.sub(r"(?<!\\)\\*([\[<])", r"\\\1", one_line(value))
     line = re.sub(r"^(\d{1,9})([.)])(?=\s|$)", r"\1\\\2", line)
     return "\\" + line if BLOCK_START_RE.match(line) else line
 

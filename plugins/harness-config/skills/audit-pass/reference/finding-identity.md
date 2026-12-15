@@ -293,8 +293,9 @@ delegate that needs the fix.
 ### Appending rows from a file
 
 A row that quotes audited text, every engine row included, is never typed into the command, because a
-quote in it would end the shell string. `--record-file` checks every line first and appends all of
-them, or none when one is refused; the refusal names the row.
+quote in it would end the shell string. Write a judged row to the file with the Write tool, never
+with `echo` or a heredoc. `--record-file` checks every line first and appends all of them, or none
+when one is refused; the refusal names the row.
 
 ```bash
 jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<findings.json>" >"<run-dir>/config-rows.<held>.<n>.jsonl" &&
@@ -302,8 +303,10 @@ jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<findings.json>
 ```
 
 - **Exit 2:** a usage error, a row over 130,000 bytes, or an append that failed. When stderr says some
-  rows landed, or the command was killed before it said anything, rerun the lane under the next ordinal. A row that long fails again on a rerun, so
-  record the lane as `skipped` with the message as the reason.
+  rows landed, or the command was killed before it said anything, rerun the lane under the next
+  ordinal. If the same command is killed twice, record the lane as `skipped` with that reason.
+  A row over 130,000 bytes fails again on a rerun, so record the lane as `skipped` with the message
+  as the reason.
 - **Exit 3 (`FENCED`):** as for one record. Stderr says so when later rows did not land.
 - **Exit 4:** a row breaks one of the rules above. Nothing was written; fix the lane.
 

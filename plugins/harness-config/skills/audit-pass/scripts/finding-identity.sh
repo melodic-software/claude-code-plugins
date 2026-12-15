@@ -545,7 +545,10 @@ cmd_guarded_append() {
     if [[ "$rc" -eq "$EXIT_FENCED" ]]; then
       fenced=1
     elif [[ "$rc" -ne 0 ]]; then
-      if [[ "$done_rows" -gt 0 ]]; then
+      if [[ "$fenced" -eq 1 ]]; then
+        printf '%s: this run is superseded; appended %s of %s records; stop, and do not run the lane again\n' \
+          "$PROG" "$done_rows" "${#records[@]}" >&2
+      elif [[ "$done_rows" -gt 0 ]]; then
         printf '%s: appended %s of %s records; rerun the lane under the next attempt ordinal\n' \
           "$PROG" "$done_rows" "${#records[@]}" >&2
       else

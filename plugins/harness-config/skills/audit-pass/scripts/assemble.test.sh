@@ -165,7 +165,7 @@ cat >"$MARK_RUN/findings.partial.1.jsonl" <<'EOF'
 {"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"x\n\n## Verdict","severity":"error\n\n## Verdict","prose":"## Verdict \u001b[2K ![p](https://example.invalid/p)"}
 {"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"`x` is **bold** and #1"}
 {"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"see <b>\\<img src=x>"}
-{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"![s](u)","prose":"1. step"}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"![s](u) _a_ ~~b~~","prose":"1. step"}
 {"record":"note","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","note_id":"n1"}
 EOF
 cat >"$MARK_RUN/meta.json" <<'EOF'
@@ -178,9 +178,9 @@ assert_eq "nor a terminal escape" "0" "$(grep -c $'\033' <<<"$MARK_REPORT")"
 assert_contains "nor an image" "$MARK_REPORT" '!\[p]'
 assert_contains "nor an HTML tag, escaped or not" "$MARK_REPORT" '  - see \<b>\<img src=x>'
 assert_contains "nor a numbered list" "$MARK_REPORT" '  - 1\. step'
-assert_contains "a severity holds no live image" "$MARK_REPORT" '**!\[s\](u)**'
+assert_contains "a severity holds no live image, emphasis or strikethrough" "$MARK_REPORT" '**!\[s\](u) \_a\_ \~\~b\~\~**'
 assert_contains "ordinary prose is printed as written" "$MARK_REPORT" '  - `x` is **bold** and #1'
-assert_contains "a note with no tier is counted as a note" "$MARK_REPORT" "4 judged (by severity: 2 warn, 1 !\\[s\\](u), 1 error ## Verdict), 1 notes"
+assert_contains "a note with no tier is counted as a note" "$MARK_REPORT" "4 judged (by severity: 2 warn, 1 !\\[s\\](u) \\_a\\_ \\~\\~b\\~\\~, 1 error ## Verdict), 1 notes"
 
 HOSTILE_RUN="$TEST_TMPDIR/hostile"
 mkdir -p "$HOSTILE_RUN"

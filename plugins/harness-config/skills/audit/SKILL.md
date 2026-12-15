@@ -343,6 +343,8 @@ Then three short sections the engine's document already carries:
   judgment finding of its own, derive its identity with the engine (`audit-engine.sh anchor` and
   `audit-engine.sh finding-id`) and append the row in the same shape with `"tier": "judged"`.
   That shape includes `"record": "finding"`, which `audit-pass` refuses a row without.
+  Text quoted from an audited file is never typed into a command: write it to a file with the Write
+  tool and pass `--excerpt-file <file>` or `--claim-file <file>`.
 
 For a finding the operator keeps, print its `suppress:` line as a stanza to paste under
 `suppressions:` in `docs/conventions/harness-config.yaml` (team layer, in the bound convention home):

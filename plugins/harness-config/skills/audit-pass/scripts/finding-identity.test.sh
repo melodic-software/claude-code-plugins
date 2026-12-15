@@ -487,7 +487,7 @@ echo "$count" >"$STUB_COUNT"
 codes=($STUB_CODES)
 exit "${codes[count - 1]}"
 EOF
-  for STUB_CASE in "0 2:2:2:appended 1 of 2 records" "3 2:3:2:appended 1 of 2 records" "3 0:3:2:" "2 0:2:1:nothing was appended"; do
+  for STUB_CASE in "0 2:2:2:appended 1 of 2 records" "3 2:3:2:this run is superseded; appended 1 of 2 records; stop" "3 0:3:2:" "2 0:2:1:nothing was appended"; do
     IFS=: read -r STUB_CODES STUB_WANT STUB_CALLS STUB_TEXT <<<"$STUB_CASE"
     echo 0 >"$TEST_TMPDIR/stub-count"
     rc=0
@@ -499,6 +499,7 @@ EOF
     else
       assert_not_contains "and reports no missing row: $STUB_CODES" "$OUT" "appended"
     fi
+    [[ "$STUB_WANT" -ne 3 ]] || assert_not_contains "and a superseded run is never told to rerun: $STUB_CODES" "$OUT" "rerun"
     assert_eq "and stops at a failed row, not at a fenced one: $STUB_CODES" "$STUB_CALLS" "$(cat "$TEST_TMPDIR/stub-count")"
   done
   for GA_ADD in '"tier":["derived"]' '"tier":"Derived"' '"severity":" "'; do

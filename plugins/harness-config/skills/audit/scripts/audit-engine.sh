@@ -28,8 +28,8 @@ audit-engine.sh — decide every deterministic audit row and emit the result.
 Usage:
   audit-engine.sh [--json | --table] [--out <findings.json>] [--docs-dir <dir>]
                   [--debug-log <file>] [--user-suppressions <file>] [--help]
-  audit-engine.sh anchor --excerpt <text>
-  audit-engine.sh finding-id --check <id> --claim <claim> --site <surface> <anchor> [--site ...]
+  audit-engine.sh anchor --excerpt <text> | --excerpt-file <file>
+  audit-engine.sh finding-id --check <id> --claim <claim> | --claim-file <file> --site <surface> <anchor> [--site ...]
 
   --json        emit the full engine document on stdout (default)
   --table       emit a human-readable summary instead
@@ -42,6 +42,9 @@ Usage:
                 the file the audit_pass_suppressions_file userConfig option names, the
                 suppression record's userConfig layer; empty or an unsubstituted
                 ${user_config.*} placeholder means the option is unset
+  --excerpt-file, --claim-file
+                read the value from a file, so text quoted from an audited file is never
+                typed into a command; line breaks at its end are dropped
 
 Exit: 0 no error-severity finding; 1 at least one; 2 fatal.
 EOF
@@ -133,6 +136,10 @@ if [[ "${1:-}" == "anchor" ]]; then
       ex="$2"
       shift 2
       ;;
+    --excerpt-file)
+      ex="$(<"$2")" || exit 2
+      shift 2
+      ;;
     *)
       echo "ERROR: unknown argument: $1" >&2
       exit 2
@@ -140,7 +147,7 @@ if [[ "${1:-}" == "anchor" ]]; then
     esac
   done
   [[ -n "$ex" ]] || {
-    echo "ERROR: --excerpt required" >&2
+    echo "ERROR: --excerpt or --excerpt-file required, and not empty" >&2
     exit 2
   }
   anchor_to ex "$ex"
@@ -162,6 +169,10 @@ if [[ "${1:-}" == "finding-id" ]]; then
       claim="$2"
       shift 2
       ;;
+    --claim-file)
+      claim="$(<"$2")" || exit 2
+      shift 2
+      ;;
     --site)
       sites+=("$2" "$3")
       shift 3
@@ -173,7 +184,7 @@ if [[ "${1:-}" == "finding-id" ]]; then
     esac
   done
   [[ -n "$check" && -n "$claim" && ${#sites[@]} -ge 2 ]] || {
-    echo "ERROR: --check, --claim and at least one --site are required" >&2
+    echo "ERROR: --check, --claim or --claim-file, and at least one --site are required" >&2
     exit 2
   }
   finding_id_to fid "$check" "$claim" "${sites[@]}"
@@ -2167,10 +2178,10 @@ fi
 if [[ "$MODE" == "json" ]]; then
   jq '.' <<<"$DOC"
 else
-  DOC="$(jq 'walk(if type == "string" then gsub("[[:cntrl:]]"; "?") else . end)' <<<"$DOC")"
+  DOC="$(jq 'walk(if type == "string" then gsub("[\\p{Cc}\\p{Cf}]"; "?") else . end)' <<<"$DOC")"
   echo "Audit engine"
   echo "============"
-  echo "Project root: ${PROJECT_ROOT//[[:cntrl:]]/?}"
+  jq -r '"Project root: \(.project_root)"' <<<"$DOC"
   jq -r '.scopes[] | "  \(.label): \(.state) (\(.path))"' <<<"$DOC"
   jq -r '.claude_version | "Claude Code: \(.version // "unreadable") (\(.state); --version printed \"\(.raw)\")"' <<<"$DOC"
   echo "Docs read this run:"
@@ -2195,7 +2206,7 @@ else
   jq -r '.rows[] | select(.status=="skip" or .status=="not-inspectable") | "  \(.category) \(.check | sub("^harness-config/audit/"; "")): \(.detail)"' <<<"$DOC"
   echo
   jq -r '.skill_listing | if .measured then "Skill listing: measured from \(.log); overflow=\(.overflow)" else "Skill listing: not measured" end' <<<"$DOC"
-  [[ -n "$OUT" ]] && echo "Findings written to: ${OUT//[[:cntrl:]]/?}"
+  [[ -n "$OUT" ]] && jq -rn --arg out "$OUT" '"Findings written to: \($out | gsub("[\\p{Cc}\\p{Cf}]"; "?"))"'
 fi
 
 [[ $ERROR_COUNT -eq 0 ]] && exit 0

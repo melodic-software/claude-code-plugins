@@ -250,9 +250,10 @@ bash "$pass_scripts/finding-identity.sh" guarded-append --run-dir "$pass_run" --
 bash "$pass_scripts/assemble.sh" assemble --run-dir "$pass_run" >/dev/null
 assert_eq "case 2: the audit-pass report holds every row's detail" "$(jq -r '.findings[].detail' "$m/findings.json" | wc -l | tr -d ' ')" \
   "$(grep -cxFf <(jq -r '.findings[].detail | "  - `" + gsub("`"; "\u0027") + "`"' "$m/findings.json") "$pass_run/report.md")"
-printf '%s\n' '{"mcpServers":{"a\u001b[2Kb":{}}}' >"$m/project/.mcp.json"
+printf '%s\n' '{"mcpServers":{"a\u001b[2Kb":{},"c\u202ed":{}}}' >"$m/project/.mcp.json"
 table_out="$(run "$m" --table 2>&1)" || true
 assert_contains "case 2: the table names a server whose name holds a control character" "$table_out" "a?[2Kb"
+assert_contains "case 2: and one whose name holds a direction override" "$table_out" "c?d"
 assert_eq "case 2: and prints no escape" "0" "$(grep -c $'\033' <<<"$table_out")"
 esc_m="$TEST_TMPDIR/esc"$'\033'"m"
 cp -R "$m" "$esc_m"
@@ -888,6 +889,22 @@ assert_exit "case 15: unknown argument exits 2" 2 "$rc"
 rc=0
 bash "$SCRIPT" finding-id --check x >/dev/null 2>&1 || rc=$?
 assert_exit "case 15: finding-id without a site exits 2" 2 "$rc"
+quoted_dir="$TEST_TMPDIR/quoted"
+mkdir -p "$quoted_dir"
+quoted='unlisted-server:x'"'"'; touch PWNED; "$(touch PWNED)" `touch PWNED`'
+printf '%s\n' "$quoted" >"$quoted_dir/text"
+file_anchor="$(cd "$quoted_dir" && bash "$SCRIPT" anchor --excerpt-file text)"
+assert_eq "case 15: an excerpt read from a file gives the typed one's anchor" "$(bash "$SCRIPT" anchor --excerpt "$quoted")" "$file_anchor"
+assert_eq "case 15: a claim read from a file gives the typed one's id" \
+  "$(bash "$SCRIPT" finding-id --check x --claim "$quoted" --site a "$file_anchor")" \
+  "$(cd "$quoted_dir" && bash "$SCRIPT" finding-id --check x --claim-file text --site a "$file_anchor")"
+assert_eq "case 15: and no command in the text ran" "text" "$(ls "$quoted_dir")"
+for sub in "anchor --excerpt-file" "finding-id --check x --site a s: --claim-file"; do
+  rc=0
+  # shellcheck disable=SC2086  # the subcommand and its options are separate words
+  bash "$SCRIPT" $sub "$quoted_dir/absent" >/dev/null 2>&1 || rc=$?
+  assert_exit "case 15: an absent file exits 2: $sub" 2 "$rc"
+done
 m="$(make_machine nosettings)"
 rc=0
 run "$m" --json >/dev/null 2>&1 || rc=$?
