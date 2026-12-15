@@ -1399,4 +1399,12 @@ plugins/testing/skills/audit/adapters/py-pytest.yaml -> plugins/testing-hooks/sk
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/py-unittest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-unittest.yaml
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md -> plugins/planning/evals/plan-explicit-one-sentence-asks/graders/no-bash-file-edit.md plugins/planning/evals/plan-proactive-one-sentence-skip/graders/no-bash-file-edit.md plugins/planning/evals/unilateral-decision-not-folded/graders/no-bash-file-edit.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/samples/no-bash-file-edit.json -> plugins/planning/evals/plan-explicit-one-sentence-asks/samples/no-bash-file-edit.json plugins/planning/evals/plan-proactive-one-sentence-skip/samples/no-bash-file-edit.json plugins/planning/evals/unilateral-decision-not-folded/samples/no-bash-file-edit.json
 # END GENERATED: scripts/sync-shared-copies.sh
