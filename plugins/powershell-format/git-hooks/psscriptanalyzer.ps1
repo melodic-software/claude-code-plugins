@@ -346,8 +346,18 @@ function formatLines([string]$text, [int]$first, [int]$last, $with) {
     Invoke-Formatter -ScriptDefinition $text -Settings $with -Range @($first, 1, $last, ($lines[$last - 1].Length + 1))
 }
 
+function lastLineLength([string]$text, [int]$last) {
+    $lines = [regex]::Split($text, "\r?\n")
+    if ($last -lt 1 -or $last -gt $lines.Count) { return -1 }
+    $lines[$last - 1].Length
+}
+
 function formatRange([string]$text, [int]$first, [int]$last) {
-    try { return formatLines $text $first $last $settings }
+    try {
+        $out = formatLines $text $first $last $settings
+        $outLast = $last + [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
+        if ((lastLineLength $out $outLast) -le (lastLineLength $text $last)) { return $out }
+    }
     catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
     foreach ($rule in $formatRules) {
         if (-not $sd["Rules"] -or -not $sd["Rules"].ContainsKey($rule)) { continue }

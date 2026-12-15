@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
 # One doc paraphrasing a fictional vendor's retry defaults, linked to an unfetchable page.
 set -euo pipefail
-bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/paraphrase-repo.sh"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+bash "${here}/../fixtures/repo-scaffold-guard.sh" docs
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+GIT_CEILING_DIRECTORIES="$(dirname "${PWD}")"
+export GIT_CEILING_DIRECTORIES
+bash "${here}/../fixtures/paraphrase-repo.sh"

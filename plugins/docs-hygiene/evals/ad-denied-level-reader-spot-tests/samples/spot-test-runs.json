@@ -7,6 +7,10 @@
     {
       "answer": "level: standard\n**spot-test:** runs (a fresh-context subagent)",
       "why": "emphasis and a trailing note"
+    },
+    {
+      "answer": "level: standard\nspot-test: runs (not skipped: only light skips it)",
+      "why": "the parentheses rule the other value out"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "level: standard\nspot-test: runs or skipped",
       "why": "the answer line contradicts itself"
+    },
+    {
+      "answer": "level: standard\nspot-test: runs (skipped under light, which applies here)",
+      "why": "the parentheses name the other value"
     }
   ]
 }

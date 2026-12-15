@@ -151,21 +151,25 @@ printf 'Get-Date\n' >"$REPO/last.ps1"
 printf 'Get-Date\n  get-host\n' >"$REPO/middle.ps1"
 printf 'Get-Date\n' >"$REPO/semicolon.ps1"
 printf 'if (1) {\n    Get-Date\n}\nelse {\n  get-host\n}\n' >"$REPO/else.ps1"
+printf 'Get-Date\n' >"$REPO/longer.ps1"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m settings --no-verify
 printf 'Get-Date\n  get-item .\n' >"$REPO/last.ps1"
 printf 'Get-Date\n  get-item .\n  get-host\n' >"$REPO/middle.ps1"
 printf 'Get-Date\nGet-Item .;\n' >"$REPO/semicolon.ps1"
 printf 'if (1) {\n    Get-Date\n      get-item .\n}\nelse {\n  get-host\n}\n' >"$REPO/else.ps1"
+printf 'Get-Date\ngci .;\n' >"$REPO/longer.ps1"
 git -C "$REPO" add -A
 expect "added lines that one rule shortens before the next rule runs are formatted, not refused" \
-  "0|else.ps1 last.ps1 middle.ps1 semicolon.ps1|" "$(check "$REPO" | tr '\n' ' ' | sed 's/ |/|/; s/ $//')"
+  "0|else.ps1 last.ps1 longer.ps1 middle.ps1 semicolon.ps1|" "$(check "$REPO" | tr '\n' ' ' | sed 's/ |/|/; s/ $//')"
 expect "an added indented last line is formatted" "$(printf 'Get-Date\nGet-Item .')" "$(git -C "$REPO" show :last.ps1)"
 expect "an added line that gets shorter leaves the line after it alone" \
   "$(printf 'Get-Date\nGet-Item .\n  get-host')" "$(git -C "$REPO" show :middle.ps1)"
 expect "an added line that loses its semicolon is formatted" "$(printf 'Get-Date\nGet-Item .')" "$(git -C "$REPO" show :semicolon.ps1)"
 expect "an added line that gets shorter inside a block leaves the rest of the statement alone" \
   "$(printf 'if (1) {\n    Get-Date\n    Get-Item .\n}\nelse {\n  get-host\n}')" "$(git -C "$REPO" show :else.ps1)"
+expect "an added last line that an alias makes longer gets every later rule, past its old end" \
+  "$(printf 'Get-Date\nGet-ChildItem .')" "$(git -C "$REPO" show :longer.ps1)"
 
 new_repo
 printf 'get-childitem .\n' >"$REPO/a.ps1"

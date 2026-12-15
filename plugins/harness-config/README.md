@@ -295,8 +295,8 @@ both when neither is on `PATH`.
 `python3` is required by `audit-pass`, which cannot record or assemble findings without it, and by
 `audit-instructions`' restatement scan. Without it, `audit-permission-state` skips its `autoMode` block
 lane and the docs fetcher leaves an HTML-only page unread; both continue. Install it with
-`winget install Python.Python.3.12`, `brew install python`, or `apt-get install python3`, and make sure
-the name `python3` resolves on `PATH`.
+`winget install Python.PythonInstallManager` then `py install default`, `brew install python`, or
+`apt-get install python3`, and make sure the name `python3` resolves on `PATH`.
 
 Run `/harness-config:setup` (`check` by default) to verify these prerequisites; `apply`
 gives platform install guidance and re-verifies.

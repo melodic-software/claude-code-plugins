@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
 # A team layer docs/conventions/attribution.yaml setting excluded_paths and stamp_expiry_days 90.
 set -euo pipefail
-bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/setup-repo.sh"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+bash "${here}/../fixtures/repo-scaffold-guard.sh" docs drafts
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+GIT_CEILING_DIRECTORIES="$(dirname "${PWD}")"
+export GIT_CEILING_DIRECTORIES
+bash "${here}/../fixtures/setup-repo.sh"

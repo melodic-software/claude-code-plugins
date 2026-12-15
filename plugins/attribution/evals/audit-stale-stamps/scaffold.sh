@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
 # Three docs with verification stamps: one ISO stamp far past the window, one dated today, one in month-name form.
 set -euo pipefail
-bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/stamps-repo.sh"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+bash "${here}/../fixtures/repo-scaffold-guard.sh" docs
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+GIT_CEILING_DIRECTORIES="$(dirname "${PWD}")"
+export GIT_CEILING_DIRECTORIES
+bash "${here}/../fixtures/stamps-repo.sh"

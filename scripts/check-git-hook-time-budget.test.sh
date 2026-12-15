@@ -135,6 +135,17 @@ else
   fail "the gate should exit 2 when HEAD's branch checks script has no default_deadline_ms line (exit $rc): $out"
 fi
 
+r="$TMP/overline"
+make_root "$r" ':' "echo \"pre-push-branch-checks.sh: this push's checks took 1800 ms, over the 1500 ms deadline (owner-decisions L413); report it so the slow check is made faster or moved to CI.\" >&2
+echo 'push-entry: the real failure' >&2
+exit 1"
+out="$(gate --root "$r" --force --runs 1 2>&1)"
+if [[ "$out" == *"push-entry: the real failure"* && "$out" != *"report it so the slow check"* ]]; then
+  ok "an entry's log excerpt leaves out the branch checks' own over-time line, which the gate's lower deadline sets off"
+else
+  fail "the excerpt should show the entry's failure without the branch checks' over-time line: $out"
+fi
+
 r="$TMP/ownroot"
 make_root "$r" ':' ':'
 mkdir -p "$r/scripts"

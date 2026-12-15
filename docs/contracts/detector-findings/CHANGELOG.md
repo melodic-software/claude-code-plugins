@@ -4,6 +4,12 @@ Notable changes to the detector-findings contract (SemVer). Changing a producer-
 the coexistence obligations, or an enforceability verdict is a major bump; additive guidance or a new
 adopter row is a minor bump; docs-only clarification is a patch.
 
+## [3.13.1] - 2026-12-15
+
+**Patch, docs-only.** The `code-tidying:remove-comments` adopter row counts four rules, not three:
+it names `rule-glossary-candidate` and says no case pins that rule's remedy, so its remedy count is
+3 of 4. No tier, producer-owned field's rule or enforceability verdict moves.
+
 ## [3.13.0] - 2026-12-14
 
 **Minor, additive.** New adopter row `ai-slop/audit/rule-title-case`: a title-case heading,

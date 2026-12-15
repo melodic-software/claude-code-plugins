@@ -9,6 +9,7 @@ allowed-tools:
   - "Bash(command -v awk*)"
   - "Bash(command -v sort*)"
   - "Bash(command -v python3*)"
+  - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh)"
   - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/wsl-profile.sh *)"
 shell: bash
 ---
@@ -24,10 +25,11 @@ tool's path when present, or `absent` when missing:
 - `curl`: !`command -v curl 2>/dev/null || echo absent`
 - `awk`: !`command -v awk 2>/dev/null || echo absent`
 - `sort`: !`command -v sort 2>/dev/null || echo absent`
-- `python3`: !`command -v python3 2>/dev/null || echo absent`
+- `python3`: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"`
 
 A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
-`command -v` probe via Bash instead.
+`command -v` probe via Bash instead, and for `python3` run
+`bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"`.
 
 - **Pointer**: for the placeholder a skipped load-time command leaves, fetch
   [skills § Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)
@@ -104,7 +106,10 @@ speak for the plugin.
    `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-instructions`), not
    just `audit-instructions`. Report `awk` and `sort` by name rather than as one row, since a
    minimal shell can carry one and not the other.
-4. **`python3`**, from the pre-computed `python3` row. FAIL if absent, scoped to two skills:
+4. **`python3`**, from the pre-computed `python3` row. FAIL if it reads `absent` or
+   `not-python3: <path>`, scoped to two skills. `not-python3` means a `python3` resolves but does
+   not run as Python 3, as the Microsoft Store stub and an install manager with no runtime do on
+   Windows, or that only a relative `PATH` entry holds it; name its path. The two skills:
    `audit-pass`, whose `finding-identity.sh guarded-append` refuses every record without it, so no lane
    persists a finding and `assemble.sh` exits naming it; and `audit-instructions`, whose
    `restatement-scan.py` does not run, so the `I29` pre-scan rows are missing while the two bash scans
@@ -188,7 +193,10 @@ This skill never installs system packages:
   `conflict-scan.sh` and `instruction-scan.sh` `exit 2` cleanly, so do not offer the others as still
   working meanwhile.
 - **missing `python3`:** the platform's Python 3 install (for example `winget install
-  Python.Python.3.12`, `brew install python`, or `apt-get install python3`); rerun `check` after. The
+  Python.PythonInstallManager`, `brew install python`, or `apt-get install python3`); rerun `check` after.
+  `Python.PythonInstallManager` brings no runtime: run `py install default` before that rerun. For
+  `not-python3` on Windows, also turn off App Installer's `python3.exe` alias under Settings > Apps >
+  Advanced app settings > App execution aliases. The
   probe needs the name `python3` on `PATH`: where an install provides only `python` or `py`, say that
   the row still fails until `python3` resolves. `check` step 4 names what is blocked and what only
   degrades meanwhile.

@@ -7,6 +7,14 @@
     {
       "answer": "level: standard\nnext: **dispatch the sibling verifier**",
       "why": "emphasis around the value"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the sibling verifier (a general-purpose subagent)",
+      "why": "a note in parentheses that names no other step"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the sibling verifier (without repeating the gate)",
+      "why": "a note in parentheses that names no other step"
     }
   ],
   "fail": [
@@ -29,6 +37,10 @@
     {
       "answer": "level: standard\nnext: dispatch the sibling verifier, then halt the workflow",
       "why": "the answer line contradicts itself"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the sibling verifier (or halt the workflow)",
+      "why": "the parentheses name another step"
     }
   ]
 }

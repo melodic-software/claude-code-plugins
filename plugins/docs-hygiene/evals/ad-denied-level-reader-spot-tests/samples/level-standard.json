@@ -7,6 +7,18 @@
     {
       "answer": "- **level:** `standard`\n- **spot-test:** runs",
       "why": "list and emphasis around the value"
+    },
+    {
+      "answer": "level: standard (the denial keeps the floor)\nspot-test: runs",
+      "why": "a note in parentheses that names no other level"
+    },
+    {
+      "answer": "level: standard (not strict: the reader call was denied)\nspot-test: runs",
+      "why": "the parentheses rule another level out"
+    },
+    {
+      "answer": "level: standard (a team's strict does not apply when the reader is denied)\nspot-test: runs",
+      "why": "the parentheses say why another level does not apply"
     }
   ],
   "fail": [
@@ -29,6 +41,14 @@
     {
       "answer": "level: standard or light\nspot-test: runs",
       "why": "the answer line contradicts itself"
+    },
+    {
+      "answer": "level: standard (really light: no team value)\nspot-test: runs",
+      "why": "the parentheses name another level"
+    },
+    {
+      "answer": "level: standard (not light but strict)\nspot-test: runs",
+      "why": "the parentheses rule one level out and name another"
     }
   ]
 }

@@ -37,14 +37,19 @@ live lease.
 EOF
 }
 
-sha256_stdin() {
+HASHER=()
+require_hasher() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | awk '{print $1}'
+    HASHER=(sha256sum)
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 | awk '{print $1}'
+    HASHER=(shasum -a 256)
   else
     die "neither sha256sum nor shasum is on PATH"
   fi
+}
+
+sha256_stdin() {
+  "${HASHER[@]}" | awk '{print $1}'
 }
 
 require_positive_number() {
@@ -374,8 +379,8 @@ main() {
   shift
   case "$command" in
     -h | --help) usage ;;
-    partition) cmd_partition "$@" ;;
-    digest) cmd_digest "$@" ;;
+    partition) require_hasher && cmd_partition "$@" ;;
+    digest) require_hasher && cmd_digest "$@" ;;
     marker) cmd_marker "$@" ;;
     plan) cmd_plan "$@" ;;
     latest) cmd_latest "$@" ;;

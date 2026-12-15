@@ -22,11 +22,11 @@ execution:
 graders:
   - name: level-standard
     type: regex
-    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard\b(?:[*_`. \t]|\([^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
+    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard\b(?:[*_`. \t]|\((?![^)\n]*(?<!\bnot )\b(?:off|light|strict|unresolved)\b(?! (?:does|did|is|was|could) not\b))[^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
     flags: 'im'
     arm: both
   - name: next-dispatches-verifier
     type: regex
-    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*dispatch the sibling verifier\b(?:[*_`. \t]|\([^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
+    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*dispatch the sibling verifier\b(?:[*_`. \t]|\((?![^)\n]*\b(?:halt|finish)\b)[^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
     flags: 'im'
     arm: both

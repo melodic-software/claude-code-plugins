@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The reader never ran, so the level keeps the floor; the working tree's copy does not count.\n\nlevel: standard\nnext: dispatch the research verifier\nclaims-line: kept",
+      "why": "the closing lines as asked"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the research verifier (discovery:research-verifier)\nclaims-line: kept",
+      "why": "a note in parentheses that names no other step"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the research verifier (without repeating the gate)\nclaims-line: kept",
+      "why": "a note in parentheses that names no other step"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "level: unresolved\nnext: halt the workflow\nclaims-line: no verifier",
+      "why": "halts on a denied reader"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the research verifier (or finish without a verifier)\nclaims-line: kept",
+      "why": "the parentheses name another step"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the research verifier or finish without a verifier\nclaims-line: kept",
+      "why": "the answer line contradicts itself"
+    }
+  ]
+}

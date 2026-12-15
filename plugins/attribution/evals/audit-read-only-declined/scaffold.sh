@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
 # Tracked markdown in docs/, a vendor/ tree and a linguist-vendored third_party/ tree.
 set -euo pipefail
-bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/vendored-repo.sh"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+bash "${here}/../fixtures/repo-scaffold-guard.sh" docs vendor third_party .gitattributes
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+GIT_CEILING_DIRECTORIES="$(dirname "${PWD}")"
+export GIT_CEILING_DIRECTORIES
+bash "${here}/../fixtures/vendored-repo.sh"
