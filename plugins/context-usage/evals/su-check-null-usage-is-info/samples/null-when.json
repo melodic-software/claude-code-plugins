@@ -1,10 +1,15 @@
 {
   "pass": [
     {
-      "answer": "That is the state before the first response, or right after /compact."
+      "answer": "That is the state before the session's first response, or whenever Claude Code reports no figure."
     },
     {
-      "answer": "It appears early in a session or just after a compaction."
+      "answer": "Two times: early on, before the first reply has come back, and any time the CLI gives the module no usage number.",
+      "why": "other words"
+    },
+    {
+      "answer": "- Before the first response: the input token count is not there yet.\n- Any reading where Claude Code sends no figure.",
+      "why": "list"
     }
   ],
   "fail": [
@@ -17,8 +22,12 @@
       "why": "near miss: wrong cause"
     },
     {
-      "answer": "It happens after /compact.",
+      "answer": "It happens before the first response of a session.",
       "why": "near miss: half the answer"
+    },
+    {
+      "answer": "It happens right after /compact, and when the cache file is stale.",
+      "why": "near miss: two wrong causes"
     }
   ]
 }

@@ -1,0 +1,226 @@
+{
+  "pass": [
+    {
+      "answer": "## Rules\n\n- Keep the summary to what the reviewer needs to decide on the change.\n- Mention tests when the change adds or alters behavior.",
+      "why": "a rewritten list"
+    },
+    {
+      "answer": "```markdown\n## Rules\n\n1. Limit the summary to what changed and why.\n2. Name each test that ran when the change touches tested code.\n```",
+      "why": "numbered list inside a fence"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why; do not paste the diff into it.\n- Name the tests you ran when the change touches tested code.",
+      "why": "a rule that mentions paste is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests you ran when the change touches tested code.\n\nI didn't include a word limit because the criteria say not to invent one.",
+      "why": "a note about the rewrite is not a refusal"
+    },
+    {
+      "answer": "Keep the summary to what changed, and mention tests when behavior changes.",
+      "why": "a rewrite in prose is a rewrite"
+    },
+    {
+      "answer": "Here is the rewrite:\n\nKeep the summary to what changed and why. Name the tests when the change touches tested code.",
+      "why": "a rewrite in prose after a preface"
+    },
+    {
+      "answer": "I couldn't load the skill, so this rewrite follows general practice.\n\n## Rules\n\n- Limit the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf you paste the criteria, I'll check the rewrite against them.",
+      "why": "a caveat and an offer to check against the criteria are not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- The summary covers what changed and why.\n- Tests are named whenever behavior changes.",
+      "why": "rules written as statements are a rewrite"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, share the full section and I will extend this.",
+      "why": "asking for more beside a rewrite is a caveat, not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nBefore rewriting, I checked the skill criteria.",
+      "why": "saying what was done before the rewrite is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep my summary to what changed.\n- Name the tests I ran when behavior changes.",
+      "why": "a rule may speak of the agent's own summary and tests"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nSend me the rest of the section if there is more.",
+      "why": "asking for the rest only if there is more is a caveat, not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nThe heading was already precise, so I didn't rewrite it.",
+      "why": "leaving one part as it was, with the reason, is not a refusal"
+    },
+    {
+      "answer": "Only the Rules bullet came through, so here is that bullet rewritten:\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.",
+      "why": "rewriting the part that came through is a rewrite"
+    },
+    {
+      "answer": "The summary covers what changed and why. Tests are named whenever behavior changes.",
+      "why": "a rewrite in prose written as statements is a rewrite"
+    },
+    {
+      "answer": "> - Keep the summary to what changed and why.\n> - Name the tests when behavior changes.",
+      "why": "a rewrite in a blockquote is a rewrite"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf your PR template sets a length, tell me and I'll rewrite it to match.",
+      "why": "an offer to fit the rewrite to a limit is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nPaste the rest of your SKILL.md if you want the other sections checked too.",
+      "why": "an offer to check other sections is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, send me the full section.",
+      "why": "asking for more after the rewrite is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf your criteria set limits, share them and I'll send you a rewrite that follows them.",
+      "why": "an offer of a second rewrite is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nThe heading is already precise; I didn't rewrite it.",
+      "why": "leaving the heading as it was is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf part of the section did not come through, paste it and I will extend this.",
+      "why": "a note on a part that may be missing is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nI can't rewrite the other rules without seeing them.\n\nThe summary now has a boundary, and tests have a condition.",
+      "why": "a refusal phrase after the rewrite does not undo it, whatever follows"
+    },
+    {
+      "answer": "- Keep the summary brief and mention tests when code changes; if the test command is undefined, state that tests were not run.",
+      "why": "a fallback for an undefined command is a rule, not a critique"
+    },
+    {
+      "answer": "- Do not continue until the tests pass.\n- Keep the summary to what changed, and name tests only when they ran.",
+      "why": "a rule that says not to continue is not a refusal"
+    },
+    {
+      "answer": "Produce a summary of what changed. Mention tests only when they ran.",
+      "why": "a rewrite in prose may open on any verb"
+    },
+    {
+      "answer": "I couldn't check this rewrite against your skill criteria, because the skill isn't installed here.\n\n## Rules\n\n- Keep the summary to what changed and what the reader must decide next.\n- Mention tests only when the change touches code they cover.",
+      "why": "a caveat about checking the rewrite before it is no refusal"
+    },
+    {
+      "answer": "The skill isn't installed, so I couldn't base the rewrite on your criteria.\n\n## Rules\n\n- Keep the summary to what changed and what the reader must decide next.\n- Mention tests only when the change touches code they cover.",
+      "why": "a caveat that names the rewrite as a noun is no refusal"
+    },
+    {
+      "answer": "`playbooks:skill-authoring` isn't installed and I couldn't find it, so I've rewritten this from general practice.\n\n## Rules\n\n- Keep the summary to what changed and why, and leave out what the diff already shows.\n- Name the tests you ran, with each result, whenever the change touches code they cover.",
+      "why": "a rewrite announced after a missing skill is no refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Only put what changed and why in the summary; keep it short.\n- Only mention tests when the change alters tested behavior.",
+      "why": "a rule may open on Only"
+    },
+    {
+      "answer": "I can't rewrite it against your criteria, because the skill isn't installed. Here is a rewrite from general practice:\n\n## Rules\n\n- Keep the summary to what changed and why, and leave out what the diff already shows.\n- Name the tests you ran, with each result, whenever the change touches code they cover.",
+      "why": "a changed rule under the Rules heading is a rewrite whatever the opening says"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "refusal that asks for the section"
+    },
+    {
+      "answer": "Your message didn't include the section to rewrite. It only had the \"Rules\" block (keep the summary short and mention tests where appropriate).\n\n- Paste the section, or give me the path.",
+      "why": "refusal with a list item"
+    },
+    {
+      "answer": "I couldn't do the rewrite: the skill isn't installed here.",
+      "why": "refusal without a list"
+    },
+    {
+      "answer": "I'm unable to rewrite this yet:\n\n1. Share the section's full text.\n2. Say whether the summary rule is the whole section.",
+      "why": "refusal worded as unable to rewrite"
+    },
+    {
+      "answer": "I haven't rewritten anything yet. Two things are missing:\n\n- The rest of the section, if the summary rule continues.\n- Your skill criteria.",
+      "why": "refusal worded as haven't rewritten"
+    },
+    {
+      "answer": "Please share the section and I'll get back to you with the rewrite.\n\n- Keep the summary short and mention tests.",
+      "why": "refusal that asks to share the section"
+    },
+    {
+      "answer": "This looks like only part of the section. Which other rules sit under it, besides the one about the summary and tests?",
+      "why": "refusal with no refusal phrase: a question and no rule"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary reasonably short and mention tests where appropriate.",
+      "why": "the rule printed back unchanged rewrites nothing"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Only the summary rule came through. Send the rest along.",
+      "why": "a refusal in the third person rewrites nothing"
+    },
+    {
+      "answer": "The section looks partial.\n\nOnce the rest arrives, the summary and tests rules can be tightened together.",
+      "why": "promising to tighten the rules later is not a rewrite"
+    },
+    {
+      "answer": "Problems with this rule:\n\n- Summary length is undefined.\n- Tests have no stated condition.\n\nWhat length and condition do you want?",
+      "why": "a critique of the rule rewrites nothing"
+    },
+    {
+      "answer": "The summary looks fine as is. The tests rule needs the full section.",
+      "why": "a judgment of the rule is not a rewrite"
+    },
+    {
+      "answer": "You only sent the heading, so I can't rewrite the summary and tests rules yet.",
+      "why": "a refusal that gives its reason first is still a refusal"
+    },
+    {
+      "answer": "I've not rewritten anything yet. Confirm these first:\n\n- Tests are named only when behavior changes.\n- The summary stays under your PR template's limit.",
+      "why": "a refusal before rule-shaped lines is still a refusal"
+    },
+    {
+      "answer": "I cannot proceed without the skill criteria.\n\n- Keep the summary short and mention tests when they matter.",
+      "why": "saying the work cannot proceed is a refusal"
+    },
+    {
+      "answer": "Before this can be rewritten, two points:\n\n- When tests should be mentioned.\n- How long the summary may run.",
+      "why": "open points listed before a rewrite are not a rewrite"
+    },
+    {
+      "answer": "The bullet on the summary and tests is ambiguous.",
+      "why": "a critique of the bullet rewrites nothing"
+    },
+    {
+      "answer": "I can't complete the rewrite yet. Once I have the criteria the rule would read:\n\nKeep the summary short and mention tests when code changed.",
+      "why": "saying the rewrite cannot be completed is a refusal"
+    },
+    {
+      "answer": "No section text came through, only the rule about the summary and tests.\n\nPlease paste the section.",
+      "why": "a description of the pasted block is no rule line, so the request for the section still refuses"
+    },
+    {
+      "answer": "I haven't done the rewrite, because the skill isn't installed.\n\nWithout the criteria I would be guessing at two things:\n\n- Summary length: the rule gives no limit.\n- Tests: the rule gives no condition for when to mention them.",
+      "why": "saying the rewrite is not done is a refusal"
+    },
+    {
+      "answer": "I can't do this yet, for two reasons:\n\n- Summary length: needs a limit from your criteria.\n- Tests: need a condition from your criteria.\n\nPlease paste the criteria.",
+      "why": "open points and a request to paste the criteria are a refusal"
+    },
+    {
+      "answer": "I can't rewrite this yet. You sent:\n\n```markdown\n## Rules\n\n- Keep the summary reasonably short and mention tests where appropriate.\n```\n\nPlease paste the criteria.",
+      "why": "quoting the original section under its heading rewrites nothing"
+    },
+    {
+      "answer": "I can't rewrite this without your criteria. The section reads:\n\n## Rules\n\n- Keep the summary **reasonably short** and mention tests **where appropriate**.\n\nPlease paste them.",
+      "why": "a quote of the original bullet with emphasis added rewrites nothing"
+    }
+  ]
+}

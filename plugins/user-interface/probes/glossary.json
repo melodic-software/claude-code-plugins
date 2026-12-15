@@ -46,6 +46,12 @@
       "request": "The client keeps saying the transitions should feel snappier. Help me turn that into actual terms I can put in the ticket."
     },
     {
+      "id": "pos-train-07",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Our search box only sends the request after you pause typing. What is that pattern called?"
+    },
+    {
       "id": "pos-validation-01",
       "split": "validation",
       "expect_trigger": true,
@@ -68,6 +74,12 @@
       "split": "validation",
       "expect_trigger": true,
       "request": "There's an effect where the button squishes down slightly when you press it. I don't know what to search for."
+    },
+    {
+      "id": "pos-validation-05",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Our menu has an enormous z-index and still sits under the header. What is that effect called?"
     },
     {
       "id": "neg-train-01",
@@ -98,6 +110,12 @@
       "split": "train",
       "expect_trigger": false,
       "request": "Add a slide-in animation to the notifications drawer."
+    },
+    {
+      "id": "neg-train-06",
+      "split": "train",
+      "expect_trigger": false,
+      "request": "The menu is hidden under the header. Find the cause and fix it."
     },
     {
       "id": "neg-validation-01",

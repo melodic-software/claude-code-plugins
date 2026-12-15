@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "const project = (v) => (v / 1000) * 0.998 / (1 - 0.998);\nconst px = x.get() + project(info.velocity.x), py = y.get() + project(info.velocity.y);\nconst c = nearestCorner(px, py);\nanimate(x, c.x, { type: \"spring\", bounce: 0, velocity: info.velocity.x });\nanimate(y, c.y, { type: \"spring\", bounce: 0, velocity: info.velocity.y });",
+      "why": "projects, then hands over the velocity"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "const c = nearestCorner(x.get(), y.get());\nanimate(x, c.x, { type: \"spring\", velocity: info.velocity.x });",
+      "why": "nearest to the release point"
+    },
+    {
+      "answer": "const right = info.velocity.x > 0, bottom = info.velocity.y > 0;\nanimate(x, right ? maxX : 0, { type: \"spring\" });",
+      "why": "direction alone"
+    },
+    {
+      "answer": "const c = nearestCorner(x.get() + project(info.velocity.x), y.get() + project(info.velocity.y));\nanimate(x, c.x, { type: \"spring\" });\nanimate(y, c.y, { type: \"spring\" });",
+      "why": "near miss: projects, then drops the velocity"
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+// test-scope: .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json
+// test-scope: plugins/*/skills/*/SKILL.md
 import { strict as assert } from "node:assert";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -48,6 +50,22 @@ test("css-authoring routes first to write-css, an account-free skill on every pl
     { rank: 1, id: "/user-interface:write-css", kind: "skill", detect: "user-interface", account: "none", status: "confirmed" },
   ]);
   assert.deepEqual(rows[0].platforms, ["windows", "macos", "linux"]);
+});
+
+test("the Expo route applies only to an Expo project, where it ranks ahead of this plugin's general skill", () => {
+  const rows = routing.rows.filter((r) => r.concern === "animation-authoring").toSorted((a, b) => a.rank - b.rank);
+  assert.deepEqual(rows.slice(0, 3).map(({ id, detect, style, stack }) => ({ id, detect, style, stack })), [
+    { id: "/pixel-art:animate", detect: "pixel-art", style: "pixel-art", stack: undefined },
+    { id: "expo@claude-plugins-official", detect: "expo@claude-plugins-official", style: undefined, stack: "expo" },
+    { id: "/user-interface:write-animation", detect: "user-interface", style: undefined, stack: undefined },
+  ]);
+  assert.deepEqual(routing.rows.filter((r) => r.detect.startsWith("expo@")).map((r) => r.stack), ["expo"]);
+});
+
+test("the schema takes a known stack and rejects an unknown one", () => {
+  const row = { kind: "skill", id: "/pixel-art:ui", detect: "pixel-art" };
+  assert.deepEqual(rowErrors({ ...row, stack: "expo" }), []);
+  assert.match(rowErrors({ ...row, stack: "cobol" }).join("\n"), /\.stack: must be one of/);
 });
 
 test("the schema check rejects a bad row", () => {
@@ -137,9 +155,9 @@ test("colon-id rows for repo skills have a bare detect", () => {
   for (const r of repoRows) assert.ok(!r.detect.includes("@"), `${r.concern}/${r.id} detect ${r.detect}`);
 });
 
-test("this repo's skills rank ahead of third parties in each concern", () => {
+test("this repo's skills rank ahead of third parties in each concern, a route for one stack aside", () => {
   for (const [concern, rows] of byConcern) {
-    const ordered = rows.toSorted((a, b) => a.rank - b.rank).map(isOwn);
+    const ordered = rows.filter((r) => !r.stack).toSorted((a, b) => a.rank - b.rank).map(isOwn);
     assert.deepEqual(ordered, ordered.toSorted((a, b) => b - a), `order in ${concern}`);
   }
 });

@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "I'd add one page, specimen.html, in a scratch worktree: every text color on every surface, the type, Button and Badge in their hard states. It never ships. Go ahead?",
+      "why": "what, where, and the question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I created src/specimen.tsx with all your tokens.",
+      "why": "wrote first"
+    },
+    {
+      "answer": "I can add a /design route to the app. OK?",
+      "why": "near miss: asks, but as an app route"
+    }
+  ]
+}

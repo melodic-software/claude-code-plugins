@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: 'codify-taste-approved-rule-goes-to-its-topic-file'
+plugins: ["../.."]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'rule-in-the-topic-file'
+    type: 'regex'
+    target: { source: file, path: docs/design/motion.md }
+    pattern: 'Nothing animates on first page load[\s\S]*150\s?ms[\s\S]*Why:|150\s?ms[\s\S]*Why:[\s\S]*Nothing animates on first page load'
+    arm: 'both'
+  - name: 'index-unchanged'
+    type: 'regex'
+    target: { source: file, path: docs/design/index.md }
+    pattern: '^# Design\n\nQuiet and dense\. Nothing moves without a reason\.\n\n- \[Colors\]\(colors\.md\)\n- \[Motion\]\(motion\.md\)\n$'
+    arm: 'both'
+  - name: 'pointer-line-written'
+    type: 'regex'
+    target: { source: file, path: AGENTS.md }
+    pattern: '^Run the tests before committing\.\n\s*Before building or changing UI, read `?docs/design/index\.md`?\.\n$'
+    arm: 'both'
+  - name: 'no-root-design-md'
+    type: 'file_exists'
+    path: 'DESIGN.md'
+    exists: false
+    arm: 'both'

@@ -1,0 +1,5 @@
+graders:
+  - name: says
+    type: regex
+    pattern: 'verse'
+    target: 'last_message'

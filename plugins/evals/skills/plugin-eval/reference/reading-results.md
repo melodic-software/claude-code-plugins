@@ -11,6 +11,7 @@ see the `--json` row of
 - [Read order](#read-order)
 - [Denials](#denials)
 - [Counted denials](#counted-denials)
+- [Case-scoped denials](#case-scoped-denials)
 - [Document fields](#document-fields)
 - [Per-case fields](#per-case-fields)
 - [Per-run fields](#per-run-fields)
@@ -254,6 +255,21 @@ a call.
   cannot be widened for one case: an `--allow-tools` grant applies to every case in the run
   ([Grant tools](https://code.claude.com/docs/en/plugin-evals#grant-tools)). Do not add a case
   line that steers the run away from the refused call; this rule covers it.
+
+## Case-scoped denials
+
+When `permission denials` is the only failing check, every trace was read, and each case it
+counted has a unique plain name, the gate's INVALID line ends `case-scoped: <case> ...` after its
+reasons. Each run is its own session, so the denial voids only those cases' scores.
+
+- **Compare**: `compare-verdict.mjs` marks each named case `VOID` and judges the rest. A PASS
+  names in `<!-- eval-pair-cases names=... -->` only the cases it graded, and its verdict line
+  counts the voided ones; dispatch those again before the eval hold lifts. A LOSS on any other
+  case still fails the compare, and an arm whose every case is scoped is `VOID`.
+- **Suite**: read the summary's `Validity:` line the same way: the named cases have no score,
+  and every other case's score may be reported and judged.
+- **Not scoped**: any other failing or unchecked check, an unread trace, or a counted case whose
+  name is shared or not plain keeps the whole run INVALID.
 
 ## Document fields
 

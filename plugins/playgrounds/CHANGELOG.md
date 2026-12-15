@@ -3,6 +3,12 @@
 All notable changes to the `playgrounds` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.3.1] - 2026-12-14
+
+### Changed
+
+- **The boundary now routes to `/prototype:build-generator` (if enabled) any visual artifact that prompting has missed and that must be saved into the project.** A playground returns a prompt; the person runs the generator.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

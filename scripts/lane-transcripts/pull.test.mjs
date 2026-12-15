@@ -72,7 +72,7 @@ test("a pull skips fork runs, records bound to another run, a wrong key, odd zip
     artifact(11, { record: sealed(publicLine, { runId: 99 }) }),
     artifact(12, { record: sealed(other.publicLine) }),
     artifact(13, { entries: { [ENTRY]: "x", "extra.txt": "y" } }),
-    artifact(14, { jobId: "sweep-areas", record: sealed(publicLine, { jobId: "sweep-areas" }) }),
+    artifact(14, { jobId: "generate-edit", record: sealed(publicLine, { jobId: "generate-edit" }) }),
   ];
   let deps = fakeDeps(page);
   const first = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
@@ -224,7 +224,7 @@ test("a pull where every transcript fails to open for the key fails, so the stal
   const { privateText } = generate();
   const other = generate();
   const sink = sinkDir();
-  const deps = fakeDeps([artifact(21, { record: sealed(other.publicLine) }), artifact(22, { jobId: "sweep-areas", record: sealed(other.publicLine, { jobId: "sweep-areas" }) })]);
+  const deps = fakeDeps([artifact(21, { record: sealed(other.publicLine) }), artifact(22, { jobId: "generate-edit", record: sealed(other.publicLine, { jobId: "generate-edit" }) })]);
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
   assert.equal(result.code, 1);
   assert.match(result.err, /pull failed: key-mismatch: 2 transcript/);
@@ -239,7 +239,7 @@ test("a metrics append cut short leaves a tail the next pull drops and replaces"
   writeFileSync(paths(sink).metrics, '{"artifact_id":32,"run_id":4', { flag: "a" });
   assert.equal(run(["status", "--sink", sink], { deps: fakeDeps([]) }).code, 0);
   assert.deepEqual(readRows(sink).map((r) => r.artifact_id), [31]);
-  const page = [artifact(32, { jobId: "sweep-areas", record: sealed(publicLine, { jobId: "sweep-areas" }) }), artifact(31, { record: sealed(publicLine) })];
+  const page = [artifact(32, { jobId: "generate-edit", record: sealed(publicLine, { jobId: "generate-edit" }) }), artifact(31, { record: sealed(publicLine) })];
   const again = run(["pull", "--sink", sink], { env: env(), deps: fakeDeps(page) });
   assert.equal(again.code, 0, again.err);
   assert.deepEqual(readRows(sink).map((r) => r.artifact_id), [31, 32]);
@@ -310,7 +310,7 @@ for (const [kind, failures] of [["artifact-zip", { "artifacts/51/zip": FOREVER }
     seedState(sink, { last_success_at: previous, cursors: { "lane-transcript-apply-changelog-1": cursor } });
     const env = () => ({ LANE_TRANSCRIPT_PRIVATE_KEY: privateText });
     const failing = artifact(51, { runId: 51, createdAt: NOW - 10 * 3600_000, record: sealed(publicLine, { runId: 51 }) });
-    const healthy = artifact(52, { jobId: "sweep-areas", runId: 52, record: sealed(publicLine, { runId: 52, jobId: "sweep-areas" }) });
+    const healthy = artifact(52, { jobId: "generate-edit", runId: 52, record: sealed(publicLine, { runId: 52, jobId: "generate-edit" }) });
 
     const partial = run(["pull", "--sink", sink], { env: env(), deps: fakeDeps([failing, healthy], { failures }) });
     assert.equal(partial.code, 0, partial.err);
@@ -322,7 +322,7 @@ for (const [kind, failures] of [["artifact-zip", { "artifacts/51/zip": FOREVER }
     assert.equal(state.last_tally.fetch_failed, 1);
     assert.equal(state.last_attempt_at, new Date(NOW).toISOString());
     assert.equal(state.cursors["lane-transcript-apply-changelog-1"], cursor, "the failed artifact's name keeps its cursor");
-    assert.equal(state.cursors["lane-transcript-sweep-areas-1"], new Date(NOW).toISOString(), "a name listed through moves its cursor");
+    assert.equal(state.cursors["lane-transcript-generate-edit-1"], new Date(NOW).toISOString(), "a name listed through moves its cursor");
     for (const text of [partial.out, partial.err, JSON.stringify(state)]) assert.ok(!text.includes(MARKER), "no call's error text is stored or printed");
 
     const later = NOW + 3600_000;
