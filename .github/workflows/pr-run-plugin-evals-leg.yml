@@ -164,7 +164,7 @@ on:
         type: boolean
         default: false
       ablation:
-        description: Ablation arm mode (none for with-plugin only, with-without for both arms; suite defaults to none, pass empty runs both).
+        description: Ablation arm mode (none for with-plugin only, with-without for both arms; suite defaults to none and runs none for a staged suite with a case that loads a sibling plugin, pass empty runs both).
         required: false
         type: string
         default: ""
@@ -257,8 +257,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
           lane: ${{ inputs.lane-block }}
       - name: Check upstream status
         id: upstream
@@ -316,7 +316,7 @@ jobs:
           role: evals
           credential-set: ${{ secrets.credential != '' }}
           selected: ${{ inputs.credit-next-leg }}
-          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' || vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
       - name: Check the OAuth token
         id: credential-subscription
         if: inputs.leg == 'subscription'

@@ -60,8 +60,10 @@ the other theme is the `theming` concern; the framework's default page title and
    iconography, then the copy on the screen, then motion. Color goes first because it's the loudest
    tell: a page can survive a common layout, but not indigo-to-purple.
 4. Put a point of view back in (see "Looking designed by someone").
-5. Final read: "What here would make a designer suspect a model built this?" Fix it. Repeat until
-   the answer is nothing.
+5. Final read: "What here would make a designer suspect a model built this?" Fix it, then read
+   once more. Fix or report what the second read finds; the pass ends there. Check the fix too: it
+   must not have landed on the next stock template, such as a cream ground under a high-contrast
+   serif.
 
 ## 2. Subtract first
 
@@ -80,6 +82,9 @@ the model put it there. Run the walk again after the first round; deletions expo
 because an element that survived round one was often only earning its keep by balancing something
 you just removed.
 
+Rows boxed in their own cards inside an outer card are a common case: remove the inner boxes.
+Comparable rows read better as a plain list or a table.
+
 This is the highest-leverage step in the whole pass. Deletion is free, it can't introduce new tells,
 and every element that survives gets hierarchy for nothing: the fewer things on the screen, the more
 each one reads as deliberate.
@@ -91,7 +96,8 @@ Deleting an element changes the design, so on an existing screen a deletion is a
 confirms, not a silent edit.
 
 **Audit: Suggestion.** An element whose removal breaks nothing: a caption that restates its heading,
-an icon in front of every label, or a divider between sections that spacing already separates.
+an icon in front of every label, a divider between sections that spacing already separates, or a card
+around each row inside an outer card.
 More than one visually primary button, and competing emphasis without a redundant element, are the
 `web-layout` concern's findings, not this one.
 
@@ -108,15 +114,16 @@ and an AI startup should not share a hue by accident.
 **Audit: Suggestion.** An indigo, violet or blue-purple primary that no brand token, brand asset or
 project decision accounts for.
 
-### One gradient per screen, chosen, or none
+### Few gradients, each one chosen
 
 The purple-to-cyan wash, the gradient hero background, the gradient border, the gradient text all on
 one page is decoration standing in for a decision. Gradients also band badly when they're this casual
-(the `shape-and-depth` concern covers easing them). Keep at most one, give it a job, and build it from
-the palette you actually chose.
+(the `shape-and-depth` concern covers easing them). Keep at most
+`color.gradient_max_per_screen` gradients on a screen, give each one a job, and build it from the
+palette you actually chose.
 
-**Audit: Suggestion.** More than one gradient on a screen, or a gradient whose stops are not colors
-from the project's palette.
+**Audit: Suggestion.** More than `color.gradient_max_per_screen` gradients on a screen, or a gradient
+whose stops are not colors from the project's palette.
 
 ### Dark-and-neon is a default, not a choice
 
@@ -127,6 +134,15 @@ product is used, not from vibes.
 
 **Audit: Suggestion.** A dark default theme with glowing borders or neon accents that nothing about
 the product's use explains.
+
+### Cream is where the purple page went next
+
+A cream or pale-paper ground, often under a high-contrast serif, is the stock answer to the indigo
+page. Cream is not banned; *unchosen* cream is. Keep it when the product's brand, content or setting
+calls for a warm, papery surface. When nothing does, take the ground from the palette you derived.
+
+**Audit: Suggestion.** On a marketing or brand surface, a cream or pale-paper ground where nothing
+in the project chose it.
 
 ## 4. Typography
 
@@ -221,7 +237,8 @@ applying the effect without its reason, which is exactly how a model uses it.
 
 Blurred gradient orbs and animated blobs exist to fill space nobody decided how to use.
 Delete them. If the background feels empty afterward, the foreground content is too weak: fix that
-instead.
+instead. One small element inside an illustration may drift as decoration, on the terms of the
+`marketing-pages` concern's section 2.
 
 **Audit: Suggestion.** A `backdrop-filter` blur over a flat background, or a blurred orb or blob
 whose only job is filling space.
@@ -324,6 +341,12 @@ than one locale; note it when it doesn't.
 
 **Audit: Important.** A date, number or price formatted by hand in an app that serves more than one
 locale.
+
+On a server-rendered page, format a date, time or number with the same locale and time zone on the
+server and in the browser, both passed explicitly. When only the browser knows them, render a
+placeholder at the final size until it does, as
+[layout stability, section 5](layout-stability.md#5-persisted-state-is-correct-on-first-paint) says.
+Two defaults that differ can render two different days from one instant.
 
 An old relative time ("340 days ago") makes the reader do arithmetic: switch to an absolute date
 after about a week. A count built by adding "s" reads "1 members" and is wrong in many languages:

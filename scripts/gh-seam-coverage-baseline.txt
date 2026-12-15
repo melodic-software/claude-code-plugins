@@ -9,13 +9,5 @@ plugins/harness-ops/skills/behavior-probes/cases/lib/bot-thread-repo.sh
 plugins/plugin-quality/skills/audit/scripts/collect-standards.sh
 plugins/work-items/tools/work-item-tracker/lib/gh-version.sh
 
-# Not routed yet: delete the line in the change that sources lib/gh.sh.
-plugins/code-tidying/skills/tidy/scripts/open-pr-count.sh
-plugins/coupling/skills/reduce/scripts/collision-hotspots.sh
-plugins/kindle-dedrm/skills/manage/scripts/check-drift.sh
-plugins/repo-hygiene/skills/clean/scripts/git-branch-audit.sh
-plugins/repo-hygiene/skills/clean/scripts/lib/clean-common.sh
+# Copied into the user's repository and run there, where the plugin's lib/ does not exist.
 plugins/wizard/skills/generate/template.sh
-plugins/work-items/scripts/backfill-capability-tier-labels.sh
-plugins/work-items/tools/work-item-tracker/conformance/bindings/github.sh
-plugins/work-items/tools/work-item-tracker/conformance/e2e-probe.sh

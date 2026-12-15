@@ -6,7 +6,7 @@ import importlib
 import json
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from types import ModuleType
@@ -167,13 +167,22 @@ def admission_record(comments: list[Any], app_id: int) -> dict[str, Any] | None:
     return max(found, key=lambda item: item[0])[1] if found else None
 
 
-def briefed_issue(issue: Any, app_id: int | None) -> bool:
-    """admit.mjs briefedIssue over `issue` (as `BRIEFED_ISSUE_QUERY` reads
-    it): the lanes App (`app_id`) filed it, its newest admission record
-    (`admission_record`) or intake-triage's verdict (`triage_briefed`) names
-    its current title and body by sha256 (a malformed App record counts
-    neither), its
-    labels read whole hold no `HOLD_STATES` state nor
+def hold_roles(repo: str) -> tuple[str, ...]:
+    """The hold role names for `repo` as the tracker seam holds them: the
+    human-gated and owner-decision role labels its tracker binding maps,
+    each with its role's default name. A failed binding read raises
+    `PostMergeReadError`, never a default that could miss a mapped name."""
+    owner, _, name = repo.partition("/")
+    return _ve().postmerge._hold_roles(owner, name)
+
+
+def briefed_issue(issue: Any, app_id: int | None, holds: Iterable[str] = ()) -> bool:
+    """Whether intake briefed `issue` (as `BRIEFED_ISSUE_QUERY` reads it) and
+    no one holds it: the lanes App (`app_id`) filed it, its newest admission
+    record (`admission_record`) or intake-triage's verdict (`triage_briefed`)
+    names its current title and body by sha256 (a malformed App record counts
+    neither), its labels read whole hold no `HOLD_STATES` state, none of
+    `holds` (the hold role names, `hold_roles`) and not
     `UNTRUSTED_PROVENANCE_LABEL`, and its body has no `hold:` line
     (`BRIEF_HOLD_RE`). Pure."""
     ve = _ve()
@@ -191,7 +200,7 @@ def briefed_issue(issue: Any, app_id: int | None) -> bool:
         return False
     held = {
         name.lower()
-        for name in (*ve.merge_policy.HOLD_STATES, UNTRUSTED_PROVENANCE_LABEL)
+        for name in (*ve.merge_policy.HOLD_STATES, *holds, UNTRUSTED_PROVENANCE_LABEL)
     }
     body = issue.get("body") if isinstance(issue.get("body"), str) else ""
     title = issue.get("title") if isinstance(issue.get("title"), str) else ""
@@ -426,6 +435,7 @@ __all__ = [
     "_event_time",
     "admission_record",
     "briefed_issue",
+    "hold_roles",
     "counted_size",
     "one_source_label",
     "own_agent_filing",
