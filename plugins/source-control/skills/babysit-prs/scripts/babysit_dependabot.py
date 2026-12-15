@@ -1120,6 +1120,8 @@ _REQUIREMENT = re.compile(
 )
 _HASH_LINE = re.compile(r"\s+--hash=sha256:[0-9a-f]{64}(\s+\\)?")
 _BLANK_OR_COMMENT = re.compile(r"\s*(#.*)?")
+_LINE_FORMAT = re.compile("[\v\f\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)")
+_ENCODING_COMMENT = re.compile(r"coding[:=][ \t]*([-\w.]+)", re.ASCII)
 _WILD_MAJOR = re.compile(r"(\^|~|[<>]=?|=)?v?[xX*]")
 _LOCK_KEY = re.compile(
     r"(?:node_modules/(?:@[^/]+/)?[^/@][^/]*/)*node_modules/((?:@[^/]+/)?[^/@][^/]*)"
@@ -1478,9 +1480,13 @@ def requirements_refusal(before: Any, after: Any) -> str | None:
     """Every line the fix adds is blank, a comment, a `name==version` pin
     (extras and an environment marker allowed), or an indented
     `--hash=sha256:` continuation: no option line, URL or VCS requirement. The
-    fix removes no requirement, and none loses its hashes."""
+    fix removes no named requirement line, even one a relock no longer needs,
+    and no project with hashes gains a line without one. The fixed file ends its
+    lines in LF or CRLF and keeps its encoding comment."""
     if not isinstance(before, str) or not isinstance(after, str):
         return "requirements-unreadable"
+    if _LINE_FORMAT.search(after) or _encoding(before) != _encoding(after):
+        return "requirements-format"
     kept = Counter(before.split("\n"))
     added: list[str | None] = []
     for line in after.split("\n"):
@@ -1506,17 +1512,29 @@ def requirements_refusal(before: Any, after: Any) -> str | None:
     return None
 
 
+def _encoding(text: str) -> str | None:
+    """The encoding a comment in the first two lines names, as pip reads it."""
+    if text.startswith("\ufeff"):
+        return None
+    comments = (line for line in text.split("\n")[:2] if line.startswith("#"))
+    found = (_ENCODING_COMMENT.search(line) for line in comments)
+    return next((match[1] for match in found if match), None)
+
+
 def _requirement_hashes(text: str) -> dict[str, list[bool]]:
-    """Whether each requirement line carries a `--hash`, by project name."""
+    """Whether each requirement line, with the lines that continue it, carries a
+    `--hash`, by project name."""
     found: dict[str, list[bool]] = {}
     last: list[bool] = []
-    for line in text.split("\n"):
-        code = line.split("#", 1)[0].strip()
+    for line in text.removeprefix("\ufeff").split("\n"):
+        code = line.split("#", 1)[0].strip(" \t\r")
         if name := _project(code):
             last = found.setdefault(name, [])
             last.append(False)
-        if last and re.search(r"(?:^|\s)--hash=", code):
+        if last and re.search(r"(?:^|[ \t])--hash=", code):
             last[-1] = True
+        if not code.endswith("\\"):
+            last = []
     return found
 
 

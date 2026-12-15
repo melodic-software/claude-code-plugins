@@ -504,24 +504,34 @@ const projectOf = (line) => {
   return name ? name.toLowerCase().replace(/[-_.]+/g, "-") : null;
 };
 
+const LINE_FORMAT = /[\v\f\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)/;
+
+function encodingComment(text) {
+  if (text.startsWith("\ufeff")) return null;
+  const comments = text.split("\n", 2).filter((line) => line.startsWith("#"));
+  return comments.map((line) => /coding[:=][ \t]*([-\w.]+)/.exec(line)?.[1]).find(Boolean) ?? null;
+}
+
 function requirementHashes(text) {
   const found = new Map();
   let last = [];
-  for (const line of text.split("\n")) {
-    const code = line.split("#", 1)[0].trim();
+  for (const line of text.replace(/^\ufeff/, "").split("\n")) {
+    const code = line.split("#", 1)[0].replace(/^[ \t\r]+|[ \t\r]+$/g, "");
     const name = projectOf(code);
     if (name) {
       if (!found.has(name)) found.set(name, []);
       last = found.get(name);
       last.push(false);
     }
-    if (last.length && /(^|\s)--hash=/.test(code)) last[last.length - 1] = true;
+    if (last.length && /(^|[ \t])--hash=/.test(code)) last[last.length - 1] = true;
+    if (!code.endsWith("\\")) last = [];
   }
   return found;
 }
 
 export function requirementsRefusal(before, after) {
   if (typeof before !== "string" || typeof after !== "string") return "requirements-unreadable";
+  if (LINE_FORMAT.test(after) || encodingComment(before) !== encodingComment(after)) return "requirements-format";
   const kept = new Map();
   for (const line of before.split("\n")) kept.set(line, (kept.get(line) ?? 0) + 1);
   const added = [];
