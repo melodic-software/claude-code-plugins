@@ -9,7 +9,6 @@ if [[ "$path" != /* ]]; then
   echo "not-python3: $path"
   exit 0
 fi
-# Without the command line tools, macOS's own python3 opens an install dialog instead of running.
 if [[ "$path" == /usr/bin/python3 && "${OSTYPE:-}" == darwin* ]] && ! xcode-select -p >/dev/null 2>&1; then
   echo "not-python3: $path"
   exit 0
