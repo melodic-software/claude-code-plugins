@@ -2869,7 +2869,7 @@ class Baseline(CheckCase):
 
 
 class AlertRerun(CheckCase):
-    """post-merge-file-demotion-issues.yml re-runs a red full run once under
+    """file-demotion-issues.yml re-runs a red full run once under
     GITHUB_TOKEN, so attempt 2's triggering actor is github-actions[bot]. That
     one re-run is judged like the wrapper's; a re-run of a run the bot itself
     started, like a person's, still cannot clear attempt 1."""
