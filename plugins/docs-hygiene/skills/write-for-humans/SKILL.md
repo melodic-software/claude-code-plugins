@@ -99,6 +99,9 @@ The mode then sets each column below:
 through anything, and a how-to argues no position. Split the material into separate documents and
 link them.
 
+**On Opus 5, size the document to the task.** Match its length to what the task needs: cover the
+substance, with no filler sections, redundant summaries or boilerplate.
+
 ## Check that a person could have written it
 
 Run these four checks over a finished draft:

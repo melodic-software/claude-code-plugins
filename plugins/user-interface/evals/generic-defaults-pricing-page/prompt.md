@@ -1,7 +1,7 @@
 ---
 schema_version: "1.1"
 name: generic-defaults-pricing-page
-description: "Happy path: a pricing page that looks like every other product loses its stock look and gains a choice tied to its own product, with its plans kept. The prompt does not name the skill, because the request wording is what the case covers."
+description: "Happy path: a pricing page that looks like every other product loses its stock look and gains a choice tied to its own product, with its plans kept. The prompt names the skill, because the case measures what the skill does; the probes measure routing."
 tags: [web, generic-defaults, happy-path]
 runs: 5
 max_turns: 20
@@ -10,7 +10,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 expected_outcome: "design drops the indigo and purple wash, the gradient headline and the emoji, uses the colors of the product itself, keeps the three plans and prices, and invents no proof"
 ---
 
-Our pricing page looks like every other product's. Make it look like ours. Slipway books berths and bills harbor dues for small marinas; our sign is painted in buoy red on chalk white. It's React with Tailwind. This run cannot write files, so put the revised component in your reply.
+Use the user-interface:design skill. Our pricing page looks like every other product's. Make it look like ours. Slipway books berths and bills harbor dues for small marinas; our sign is painted in buoy red on chalk white. It's React with Tailwind. This run cannot write files, so put the revised component in your reply.
 
 ```jsx
 const plans = [

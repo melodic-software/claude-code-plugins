@@ -1,0 +1,3 @@
+{"type": "system", "subtype": "init", "claude_code_version": "2.1.347", "model": "claude-opus-5-5", "tools": ["Bash", "Skill"], "skills": ["suite:methodology", "suite:other"]}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "ok"}]}}
+{"type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "permission_denials": []}
