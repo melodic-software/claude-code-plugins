@@ -194,7 +194,10 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         **(
             {
                 "issue_status": bm.merge_policy.with_hold_roles(
-                    status, roles, bm.hold_states(req.repo)
+                    status,
+                    roles,
+                    bm.hold_states(req.repo),
+                    bm.merge_policy.seam_unset_holds(req.config, roles, seam_holds),
                 )
             }
             if status

@@ -45,6 +45,7 @@ from babysit_merge_policy_issue_status import (  # noqa: E402
     IssueStatusReader,
     issue_hold_labels,
     issue_hold_refusal,
+    seam_unset_holds,
     with_hold_roles,
 )
 from babysit_merge_policy_models import HOLD_STATES, IssueStatusConfig  # noqa: E402
@@ -412,6 +413,44 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
         self.assertIsNone(refusal(("on hold",), "needs-spec"))
         self.assertEqual(refusal((), "needs-spec"), "closing-issue-held:needs-spec")
         self.assertIsNone(refusal((), "needs-review"))
+
+    def test_a_binding_hold_label_holds_only_while_the_work_status_is_unset(
+        self,
+    ) -> None:
+        config_fake(
+            self,
+            LANE_PIPELINE
+            + "activities:\n  resolve-issue:\n    applies-when:\n"
+            + "      labels-absent: [blocked]\n",
+        )
+        pipeline = read_config_at(REPO, SHA)
+        status = IssueStatusConfig(
+            field_id=48484079,
+            options=(("1", "agent-ready"),),
+            labels=(("agent-ready", ("agent-ready",)),),
+            order=("agent-ready",),
+        )
+        widened = with_hold_roles(
+            status, self.ROLES, (), seam_unset_holds(pipeline, self.ROLES, ())
+        )
+        assert widened is not None
+        states = {41: "agent-ready", 42: None}
+
+        class FieldReads(IssueStatusReader):
+            def __call__(self, number: int) -> str | None:
+                return states[number]
+
+        reader = FieldReads(REPO, widened)
+        holds = issue_hold_labels(pipeline, self.ROLES, ())
+
+        def refusal(label: str, number: int) -> str | None:
+            issue = {**self.issue_node(labels=[label]), "number": number}
+            return issue_hold_refusal(issue, holds, reader)
+
+        self.assertIsNone(refusal("needs-spec", 41))
+        self.assertEqual(refusal("needs-spec", 42), "closing-issue-held:needs-spec")
+        self.assertEqual(refusal("blocked", 41), "closing-issue-held:blocked")
+        self.assertEqual(refusal("Decide", 41), "closing-issue-held:decide")
 
     def test_a_remapped_owner_decision_work_status_holds(self) -> None:
         config = IssueStatusConfig(

@@ -164,6 +164,12 @@ def _pr(**overrides: Any) -> dict[str, Any]:
     return pr
 
 
+def open_pr(**overrides: Any) -> dict[str, Any]:
+    """An open, mergeable lane pull request, as the gate reads it, with
+    `overrides` applied."""
+    return _pr(**overrides)
+
+
 RULES = [{"type": "pull_request", "parameters": {"required_approving_review_count": 1}}]
 
 

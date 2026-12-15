@@ -129,7 +129,9 @@ class IssueStatusConfig:
     `issue_status` refuses to read. `hold_states` and `ready_state` are the
     block's `hold-states` and `ready-state`, else `HOLD_STATES` and
     `READY_STATE`. `bot_setters` is the block's `bot-setters` (id, login)
-    pairs, None when it has none."""
+    pairs, None when it has none. `unset_holds` are the hold labels that
+    hold only while the Work status is unset, as the tracker seam's
+    `hold_labels` do (`with_hold_roles`)."""
 
     field_id: int
     options: tuple[tuple[str, str], ...]
@@ -139,6 +141,7 @@ class IssueStatusConfig:
     hold_states: tuple[str, ...] = HOLD_STATES
     ready_state: str = READY_STATE
     bot_setters: tuple[tuple[int, str], ...] | None = None
+    unset_holds: tuple[str, ...] = ()
 
 
 ISSUE_STATUS_KEY = "models.issue-status"

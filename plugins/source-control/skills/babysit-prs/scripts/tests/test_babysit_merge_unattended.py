@@ -234,7 +234,7 @@ class RemappedHumanGatedLabel(unittest.TestCase):
         self.assertEqual(
             prefilter.hold({"labels": ["Human-Review"]}, self.LABEL), self.LABEL
         )
-        default_pr = fixtures._pr(labels=[{"name": "needs-human"}])
+        default_pr = fixtures.open_pr(labels=[{"name": "needs-human"}])
         free_pr = copy.deepcopy(default_pr)
         free_pr["labels"] = [{"name": "needs-review"}]
         default = _evaluate(default_pr, HEAD, None, permits)

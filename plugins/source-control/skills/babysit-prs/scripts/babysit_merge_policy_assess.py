@@ -41,7 +41,10 @@ def _read_lane_eligibility(state: _AssessState) -> Any:
     state.inputs["issue_status"] = _p().issue_status_reader(
         state.repo,
         _p().with_hold_roles(
-            state.config.issue_status, opts.hold_roles, opts.hold_states
+            state.config.issue_status,
+            opts.hold_roles,
+            opts.hold_states,
+            _p().seam_unset_holds(state.config, opts.hold_roles, opts.seam_hold_labels),
         ),
         state.default,
     )
