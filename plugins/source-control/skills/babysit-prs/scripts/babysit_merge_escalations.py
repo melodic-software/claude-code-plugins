@@ -12,12 +12,12 @@ from types import ModuleType
 from typing import Any
 
 from babysit_merge_constants import RISK_MARKER, VERIFY_ESCALATION_MARKER
-from babysit_merge_policy_models import PipelineConfig
 from babysit_merge_escalation_text import (
     _marker_lines,
     _normalized,
     verify_escalation_body,
 )
+from babysit_merge_policy_models import PipelineConfig
 from babysit_util import is_json_array, json_object
 
 
