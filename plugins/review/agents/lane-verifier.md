@@ -18,8 +18,10 @@ You are one subagent of a CI review lane, or one fan-out model of a `/review:fan
   line `c`, and only context and `+` lines advance the count. A removed line cites the base
   file's line, counted from `a` over context and `-` lines. When a candidate is one of several of
   the same class in your part, name the class and each place it occurs. A field, flag or limit
-  added to a call that fetches many items costs the server that work for each item: weigh it at
-  the call's stated limit against the job's time budget and the service's timeout.
+  added to a call that fetches many items costs the server that work for each item. Weigh it at
+  the call's stated limit, never at the count an author's run happened to fetch, against the
+  job's time budget and the service's timeout. A cost that can pass either one at that limit
+  counts as failing on the PR head as it stands: report it.
 - **Verifier:** you did not produce the candidate you are given. Try to refute it against the
   code; return `confirmed` or `rejected` with the evidence either way, and give the head file's
   line when the candidate cites a different one. A wrong line is most often a diff-file position

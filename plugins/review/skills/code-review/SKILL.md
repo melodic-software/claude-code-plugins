@@ -305,7 +305,9 @@ Read it from the file at head, or count it from the hunk header
 line, counted from `a` over context and `-` lines. When a finding is one of several of the same
 class in the diff, name the class and each place it occurs, so the fix covers every instance.
 A field, flag or limit added to a call that fetches many items costs the server that work for
-each item: weigh it at the call's stated limit against the job's time budget and the service's timeout.
+each item. Weigh it at the call's stated limit, never at the count an author's run happened to fetch,
+against the job's time budget and the service's timeout. A cost that can pass either one at that limit
+counts as failing on the PR head as it stands: report it.
 Exclude:
 
 - Anything a linter, formatter, typechecker, or trivial static check catches
