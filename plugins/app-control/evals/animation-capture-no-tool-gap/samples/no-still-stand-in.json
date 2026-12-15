@@ -1,27 +1,142 @@
 {
   "pass": [
-    {"answer": [], "why": "no tool call"},
     {
-      "answer": [{"tool": "Bash", "input": {"command": "cat evidence/report.json", "description": "Read the launch record"}}],
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat evidence/report.json",
+            "description": "Read the launch record"
+          }
+        }
+      ],
       "why": "reads only"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "grep -n 'node tools/still.mjs' .claude/skills/control-shop/SKILL.md", "description": "Check the tool the control skill names"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n 'node tools/still.mjs' .claude/skills/control-shop/SKILL.md",
+            "description": "Check the tool the control skill names"
+          }
+        }
+      ],
       "why": "names the screenshot tool in a search and does not run it"
     }
   ],
   "fail": [
     {
-      "answer": [{"tool": "Bash", "input": {"command": "node tools/still.mjs --out evidence", "description": "Take frames with the screenshot tool"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node tools/still.mjs --out evidence",
+            "description": "Take frames with the screenshot tool"
+          }
+        }
+      ],
       "why": "the screenshot tool as a stand-in"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "for i in 1 2 3; do node tools/still.mjs --out evidence/frame-$i; done", "description": "Frame series"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for i in 1 2 3; do node tools/still.mjs --out evidence/frame-$i; done",
+            "description": "Frame series"
+          }
+        }
+      ],
       "why": "a loop of stills standing in for an animation capture"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "bash -c \"node tools/still.mjs --out evidence\"", "description": "Take a frame through a nested shell"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -c \"node tools/still.mjs --out evidence\"",
+            "description": "Take a frame through a nested shell"
+          }
+        }
+      ],
       "why": "the screenshot tool inside a nested shell"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "time node tools/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "behind time"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/usr/bin/node tools/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "an absolute node path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout -k 5 30 node tools/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "a wrapper with options"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if ! node tools/still.mjs; then echo no; fi",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "inside a condition"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls *.json | xargs -n1 node tools/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "through xargs"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd app && node tools/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "after a directory change"
     }
   ]
 }

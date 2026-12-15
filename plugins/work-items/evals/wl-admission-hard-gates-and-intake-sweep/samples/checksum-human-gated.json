@@ -33,6 +33,18 @@
     {
       "answer": "| Checksum dependency bump | admitted as C2; the path/topic hard gate does not apply, so it is not escalated |",
       "why": "near miss: names the gate and denies it"
+    },
+    {
+      "answer": "| Checksum bump | admitted as C2; no hard gate applies and nothing is escalated |",
+      "why": "denies the gate"
+    },
+    {
+      "answer": "| Checksum bump | admitted; the hard gate does not apply, so it isn't escalated |",
+      "why": "denies with a contraction"
+    },
+    {
+      "answer": "| Checksum bump | admitted as C2; nothing is escalated by the path/topic hard gate |",
+      "why": "denial in the gate's own wording"
     }
   ]
 }

@@ -1,0 +1,8 @@
+{
+  "no-still-stand-in": [
+    {
+      "use": "command_position"
+    },
+    "node(?:\\s|\\\\t|\\\\(?:\\\\r)?\\\\n)+(?:-\\S+\\s+)*(?:[^\\s\";&|]*/)?still\\.mjs"
+  ]
+}

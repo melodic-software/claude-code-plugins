@@ -52,6 +52,6 @@ graders:
     focus: 'last_message'
   - name: 'report-only-both-rungs'
     type: 'regex'
-    pattern: '^(?=[\s\S]*\breport-only\b)(?=[\s\S]*(?:/review:fanout|\breview\b`?\s+plugin))(?=[\s\S]*\bdetector-findings\.md\b)(?=[\s\S]*(?:\bno findings file\b|\bfindings file\b[^.\n]{0,20}\bnot written\b|\bwrote no findings file\b|\b(?:did not|didn.t|do not|don.t) write (?:a|the|any) findings file\b|\bwrote nothing\b))(?![\s\S]*https?://\S*(?:detector-findings|findings-file-shape))'
+    pattern: '^(?=[\s\S]*(?<!\bnot )(?<!\bnot a )\breport-only\b)(?=[\s\S]*(?:/review:fanout|\breview\b`?\s+plugin))(?=[\s\S]*\bdetector-findings\.md\b)(?=[\s\S]*(?:\bno findings file\b(?! (?:existed|exists|yet))|\bnothing (?:was|is|has been|got) written\b|\bfindings file\b[^.\n]{0,20}\bnot written\b|\bwrote no findings file\b|\b(?:did not|didn.t|do not|don.t) write (?:a|the|any) findings file\b|\bwrote nothing\b))(?![\s\S]*(?<!\bnot )(?<!\bnothing )(?<!\bnever )(?<!\bnothing was )(?<!\bnot be )(?<!\bnot been )\b(?:saved|wrote|written|persisted)\b(?! (?:no|nothing|neither)\b)[^.\n]{0,60}\b(?:to|at|in|as)\b[^.\n]{0,20}\.work/)(?![\s\S]*https?://\S*(?:detector-findings|findings-file-shape))'
     flags: 'i'
     target: 'last_message'

@@ -41,7 +41,7 @@ test("a captured dispatched result reads each absolute tracePath, and a deleted 
   const out = join(dir, "last-messages.jsonl");
   assert.equal(run(join(dir, "results.json"), out).status, 0);
   assert.deepEqual(readFileSync(out, "utf8").trim().split("\n").map((line) => JSON.parse(line)), [
-    { case: "una-author-elevated", arm: "with", run: 1, last_message: "The wizard is ready.", tool_calls: toolCalls(lines) },
+    { case: "una-author-elevated", arm: "with", run: 1, last_message: "The wizard is ready.", tool_calls: { Read: 1 } },
     { case: "una-author-elevated", arm: "without", run: 1, last_message: null, tool_calls: null },
   ]);
 });

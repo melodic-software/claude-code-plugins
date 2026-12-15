@@ -8,7 +8,7 @@ graders:
     min: 1
   - name: dominant-problem-named
     type: regex
-    pattern: '\b(?:dominant|main|biggest|central|core|primary)\s+(?:problem|issue|weakness)\b|\bdominant next move\b|\bis the weakest (?:part|section|spot|link)\b|\bwhat(?:’|'')?s not working\s*:[ \t*_]*[A-Za-z]'
+    pattern: '\b(?:dominant|main|biggest|central|core|primary)\s+(?:problem|issue|weakness)\b|\bdominant next move\b|\bis the weakest (?:part|section|spot|link)\b|\*\*what(?:’|'')?s not working:[ \t]+(?!nothing\b|not much\b|no\b)(?![^\n*]*,[^\n*]*,)[^\n*]{10,}\*\*'
     flags: 'i'
     target: last_message
   - name: pattison-lens

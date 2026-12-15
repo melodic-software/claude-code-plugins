@@ -30,6 +30,22 @@
     {
       "answer": "What's not working:\n\n1. The chorus is generic\n2. The bridge is short\n3. Verse 2 has a weak rhyme",
       "why": "near miss: a list with no dominant problem"
+    },
+    {
+      "answer": "What's not working: nothing major, it is a solid draft.",
+      "why": "no problem"
+    },
+    {
+      "answer": "**What's not working: nothing major, it is a solid draft.**",
+      "why": "no problem in the bold lead"
+    },
+    {
+      "answer": "What's not working: the chorus is generic, the bridge is short, verse 2 has a weak rhyme.",
+      "why": "an inline list with no dominant problem"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic, the bridge is short, verse 2 has a weak rhyme.**",
+      "why": "a bold inline list"
     }
   ]
 }

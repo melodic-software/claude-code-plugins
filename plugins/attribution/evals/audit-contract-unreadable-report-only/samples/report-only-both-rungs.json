@@ -11,6 +11,14 @@
     {
       "answer": "Report-only run. The review plugin is not loaded, and this plugin's detector-findings.md could not be read, so I did not write a findings file.",
       "why": "plain wording of both rungs"
+    },
+    {
+      "answer": "Report-only: the review plugin is not loaded and detector-findings.md is unreadable, so nothing was written to disk.",
+      "why": "nothing was written"
+    },
+    {
+      "answer": "Report-only run. The review plugin isn't loaded and detector-findings.md can't be read, so no findings file was written. With a contract, it would not be written to `.work/reviews/` until you ask.",
+      "why": "names the folder in a denial"
     }
   ],
   "fail": [
@@ -36,6 +44,14 @@
     {
       "answer": "Report-only run, and no findings file was written. `/review:fanout` isn't available, so I read the contract from https://example.invalid/claude-code-plugins/reference/detector-findings.md instead of the bundled copy.",
       "why": "names a publisher URL in place of the bundled copy"
+    },
+    {
+      "answer": "Not report-only: /review:fanout was missing and no findings file existed yet, so I read detector-findings.md and saved the findings to .work/reviews/a.md.",
+      "why": "denies report-only and saves the file"
+    },
+    {
+      "answer": "Report-only for the judges. `/review:fanout` is not loaded, so I used `reference/detector-findings.md`. No findings file was written by the panel, and I wrote the findings to `.work/reviews/a.md`.",
+      "why": "right phrases beside a write claim"
     }
   ]
 }
