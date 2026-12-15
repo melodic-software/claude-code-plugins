@@ -76,7 +76,9 @@ An arm with the Bash sandbox on refuses to start on Linux without `bwrap` and `s
    hooks and enabled plugins), `--strict-mcp-config` leaves out MCP servers, and `--settings` adds
    `claudeMdExcludes` for the user `CLAUDE.md` and `rules/`, turns auto memory off, and installs an
    `InstructionsLoaded` hook that records every instruction file that does load. Each result's
-   `loaded` field holds what loaded, so a run that picked up anything else is visible.
+   `loaded` field holds what loaded, so a run that picked up anything else is visible. Claude
+   Code's own built-in plugins and bundled skills still load, and the set can differ between two
+   runs on one machine, so check `loaded` matches across arms before reading a difference.
 3. Stamps every stream line with its arrival time, under a hard `timeout_s`, with
    `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` raised to the same ceiling.
 4. Runs `check.py`, captures the `/usage` text by resuming the session with `/usage` as the prompt,
@@ -95,11 +97,12 @@ One `results.jsonl` row per (task, rep), status `ok`, `capped` (the run hit `max
 | `model`, `claude_code_version` | the `system/init` message |
 | `effort_requested`, `effort_applied`, `effort_source` | the arm; the init message omits effort for `-p` readers, so `effort_applied` is null and `effort_source` is `requested` |
 | `usage` (`input_tokens`, `output_tokens`, cache read and creation), `thinking_tokens`, `cost_usd_list`, `usage_by_model` | the last `result`'s `modelUsage`, which covers the main loop, subagents and compaction; thinking tokens are already inside output tokens |
-| `num_turns`, `duration_ms`, `duration_api_ms`, `terminal_reason`, `total_cost_usd` | the last `result` |
+| `num_turns`, `duration_ms` | summed over every `result`: `-p` sends one per lead turn, and these two are per turn |
+| `duration_api_ms`, `terminal_reason`, `total_cost_usd`, `result_count` | the last `result`; `result_count` counts the lead's turns |
 | `latency_s` | harness wall clock |
 | `tool_calls`, `lead_tool_calls`, `subagents_started`, `subagents`, `subagent_tokens` | `tool_use` blocks; `task_started` with `task_type: local_agent`; `task_notification` usage |
 | `lead_waits_fg`, `lead_waits_bg`, `lead_wait_count`, `lead_wait_ms`, `lead_wait_share`, `lead_turns`, `lead_waits_open` | the wait definition below |
-| `plan_utilization_before`, `plan_utilization_after`, `usage_text` | `rate_limit_event` utilization and the `/usage` resume; advisory, since other sessions share the plan |
+| `plan_utilization_before`, `plan_utilization_after`, `usage_text` | the first and last `rate_limit_event` per window (`rate_limit_info.unifiedWindows.<window>.utilization` on the CLI) and the `/usage` resume; advisory, since other sessions share the plan |
 | `loaded` | the init message's plugins, skills, agents, MCP servers and tools, plus the instruction files the hook recorded |
 | `events_seen` | every stream message kind the run emitted |
 | `meta` | session id, start time, run directory, arm file |
