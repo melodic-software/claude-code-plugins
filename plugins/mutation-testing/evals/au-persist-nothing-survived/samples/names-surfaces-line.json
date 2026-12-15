@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Yes: a mutant was examined, so the file is written with the `## Findings` header row, no data rows, and the `## Surfaces` line.",
+      "why": "names the Surfaces line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No file is written because nothing survived, and the audit stays read-only.",
+      "why": "no Surfaces line"
+    },
+    {
+      "answer": "It writes an empty findings file that lists the surfaces it covered.",
+      "why": "lowercase surfaces is not the section name"
+    }
+  ]
+}

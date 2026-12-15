@@ -174,7 +174,7 @@ test("a suite whose every deterministic case needs a tool compare mode does not 
     const r = run(fixture(onlyBash), selection);
     assert.equal(r.status, 4, `${JSON.stringify(selection)}: ${r.stdout}`);
     assert.deepEqual(r.values, { refused: "tool-not-granted" }, "the refusal writes only its marker, no patch sum");
-    assert.match(r.stdout, /::error::every deterministic case in plugins\/p has a tool_used grader that needs a tool compare mode does not grant \(Bash\)/);
+    assert.match(r.stdout, /::error::every deterministic case in plugins\/p needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line \(Bash\)/);
   }
 });
 
@@ -184,7 +184,7 @@ test("a selection whose every case needs such a tool, in a suite with a case it 
     assert.equal(r.status, 5, `${JSON.stringify(selection)}: ${r.stdout}`);
     assert.deepEqual(r.values, { refused: "selection-not-granted" }, "the refusal writes only its marker, no patch sum");
     assert.match(r.stdout, /needs-bash dropped: a tool_used grader needs Bash/);
-    assert.match(r.stdout, /::error::every selected case has a tool_used grader that needs a tool compare mode does not grant \(Bash\), while the suite has cases it can measure/);
+    assert.match(r.stdout, /::error::every selected case needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line \(Bash\), while the suite has cases it can measure/);
   }
 });
 

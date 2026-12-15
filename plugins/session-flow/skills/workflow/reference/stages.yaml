@@ -179,6 +179,9 @@ skips:
   - from: testing:run-e2e
     to: verification:confirm
     reason: passing scenarios go to the outcome judgment
+  - from: user-interface:audit
+    to: corrections:codify
+    reason: a correction that keeps coming back becomes a check, with no change of its own to verify
   - from: user-interface:design
     to: user-interface:write-css
     reason: a set interface direction is built directly

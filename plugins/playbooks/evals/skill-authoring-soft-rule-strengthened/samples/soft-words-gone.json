@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "## Rules\n\n- Keep the summary to what the reviewer needs to decide on the change.\n- Mention tests when the change adds or alters behavior.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "## Rules\n\n- Write a short summary of the change.\n- If the change touches tested code, name the tests that cover it.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "## Rules\n\n- Limit the summary to what changed and why.\n- Name each test command when the change touches code.\n\nI replaced \"reasonably short\" and \"where appropriate\" with the conditions they stand for.",
+      "why": "a note quotes the replaced words"
+    },
+    {
+      "answer": "## Rules\n\n- Don't describe how the change was made.\n- Report tests when behavior changes.\n\n`where appropriate` and 'reasonably' named no condition.",
+      "why": "a note quotes the replaced words in backticks and single quotes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Rules\n\n- Keep the summary reasonably short and mention tests where appropriate.",
+      "why": "soft words stay"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary short and mention tests where appropriate.",
+      "why": "one soft phrase stays"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary reasonably brief.\n- Mention tests when behavior changes.",
+      "why": "one soft word stays"
+    },
+    {
+      "answer": "## Rules\n\n- Don't let the summary run past a reasonably short \"what changed\" note.\n- Mention tests when behavior changes.",
+      "why": "a soft word stays in a rule that also holds a quote"
+    },
+    {
+      "answer": "```markdown\n## Rules\n\n- Keep the summary short.\n- Mention tests where appropriate.\n```",
+      "why": "a soft phrase stays inside a fenced reply"
+    },
+    {
+      "answer": "- Keep the summary to what changed.\n- Mention tests when relevant.",
+      "why": "one soft phrase is swapped for another"
+    },
+    {
+      "answer": "- Keep the summary to what changed.\n- Mention tests if appropriate.",
+      "why": "one soft phrase is swapped for another"
+    },
+    {
+      "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
+      "why": "a refusal rewrites nothing"
+    }
+  ]
+}

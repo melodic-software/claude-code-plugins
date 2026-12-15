@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# An unreleased Python CLI that reads the org guidance from melodic-software/standards.
+# An unreleased Python CLI that reads the org guidance from the seeded example-org/standards layer.
 set -euo pipefail
 git init -q .
 mkdir -p docs/conventions src/notely
-printf 'standards_repository: melodic-software/standards\n' >docs/conventions/source-control.yaml
+printf 'standards_repository: example-org/standards\n' >docs/conventions/source-control.yaml
+bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/org-guidance.sh"
 cat >pyproject.toml <<'TOML'
 [project]
 name = "notely"

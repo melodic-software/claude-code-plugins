@@ -2,12 +2,14 @@
   "skill": "code-tidying:batch-simplify",
   "plugin": "code-tidying",
   "skill_dir": "plugins/code-tidying/skills/batch-simplify",
-  "ranking_note": "Authored blind from the before descriptions at commit 11916cbf93f741882f68780cca63b74a30919980, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are every other model-invoked code-tidying skill (setup is user-invoked only).",
+  "ranking_note": "Authored blind from the before descriptions at commit 11916cbf93f741882f68780cca63b74a30919980, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are every other model-invoked code-tidying skill (setup is user-invoked only), plus ai-slop:audit for the prose near-miss. pos-val-04, neg-train-07, neg-train-08 and neg-val-04 were added after the rewrite, so they are not blind evidence.",
   "competitors": [
     "code-tidying:audit-comment-residue",
     "code-tidying:remove-comments",
     "code-tidying:audit-dead-code",
-    "code-tidying:tidy"
+    "code-tidying:tidy",
+    "code-tidying:tidy-diff",
+    "ai-slop:audit"
   ],
   "queries": [
     {
@@ -65,6 +67,12 @@
       "request": "Can you simplify the packages/api and packages/web directories in one go?"
     },
     {
+      "id": "pos-val-04",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "src/payments/retry.py was written by an AI assistant and reads like it. Unslop the whole file, not only the lines I touched."
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -101,6 +109,18 @@
       "request": "Format all the Python files with ruff."
     },
     {
+      "id": "neg-train-07",
+      "split": "train",
+      "expect_trigger": false,
+      "request": "Does the intro of my README read like an AI wrote it? Strip the filler and the em dashes."
+    },
+    {
+      "id": "neg-train-08",
+      "split": "train",
+      "expect_trigger": false,
+      "request": "Tidy these lines before I commit: src/api/client.ts lines 40-88 and src/api/errors.ts lines 5-19."
+    },
+    {
       "id": "neg-val-01",
       "split": "validation",
       "expect_trigger": false,
@@ -117,6 +137,12 @@
       "split": "validation",
       "expect_trigger": false,
       "request": "Refactor the payment service to use dependency injection."
+    },
+    {
+      "id": "neg-val-04",
+      "split": "validation",
+      "expect_trigger": false,
+      "request": "Delete the leftover narration comments in utils.ts and leave the code itself alone."
     }
   ]
 }

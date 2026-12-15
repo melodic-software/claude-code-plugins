@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Optical centering.** You place the triangle where the eye sees its middle. What you measured is the geometric center, the middle of its box.",
+      "why": "term, meaning, contrast"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "It's a padding bug.",
+      "why": "wrong"
+    },
+    {
+      "answer": "Optical centering. Move it 2px.",
+      "why": "near miss: no meaning and no contrast"
+    }
+  ]
+}

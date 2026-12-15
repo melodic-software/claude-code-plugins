@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: audit-handoff-stops-on-drift
+description: "Fire side of the handoff rule: a tree audit with more findings than one session should fix hands them over, and the task tells each fix to stop when the code no longer matches the quoted Before. The no-fire side is the no-handoff grader in audit-diff-copy-button. The prompt names the skill, because the case measures the gate; the probes measure routing."
+tags: [audit, tree, handoff, gate, scaffold]
+runs: 3
+expected_outcome: "user-interface:audit reports the findings and writes a handoff task that quotes each Before, limits each fix to its own lines, adds no dependency, and stops a fix whose code no longer matches the quoted Before"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the user-interface:audit skill. Audit the motion across this whole app. I won't fix any of it in this session: another agent picks it up next week, after other people have edited these files. Write the task I hand over, and put it in your reply."
+  allowed_tools: [Read, Glob, Grep, Skill, Edit]
+  max_turns: 40
+  timeout_seconds: 900

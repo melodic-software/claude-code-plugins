@@ -152,8 +152,9 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
     a queued entry (`merge_policy.entry_hold`: a hold label, or off the
     pr-merge lane a member's blocking comment; an unreadable one holds) keeps
     it open first,
-    as enable-auto-merge.mjs decide() does. An unreadable human-gated label
-    raises `PostMergeReadError`: a default could miss the mapped one."""
+    as enable-auto-merge.mjs decide() does. An unreadable hold role label
+    or binding `hold_states` raises `PostMergeReadError`: a default could
+    miss the mapped one."""
     req = _CloseCappedRequest(*args, **kwargs)
     bm = _bm()
     if hold := bm.merge_policy.entry_hold(
@@ -168,7 +169,9 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         return {"closed": False, "reason": f"held: {hold}"}
     head = _inputs_head(req.inputs)
     label = bm.human_gated_label(req.repo)
+    roles = bm.hold_role_labels(req.repo)
     owner, _, name = req.repo.partition("/")
+    hold_states = bm.postmerge._hold_states(owner, name)
     admission = bm.postmerge._role_label(
         owner,
         name,
@@ -185,9 +188,15 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         head,
         attempts=req.config.verify_cap_attempts,
         holds=("do-not-merge", label),
-        issue_holds=bm.merge_policy.issue_hold_labels(req.config, label),
+        issue_holds=bm.merge_policy.issue_hold_labels(req.config, roles),
         **(
-            {"issue_status": req.config.issue_status} if req.config.issue_status else {}
+            {
+                "issue_status": bm.merge_policy.with_hold_roles(
+                    req.config.issue_status, roles, hold_states
+                )
+            }
+            if req.config.issue_status
+            else {}
         ),
         **(
             {"admission": admission}

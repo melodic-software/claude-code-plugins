@@ -3,6 +3,12 @@
 All notable changes to the `bugs` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.0] - 2026-12-14
+
+### Changed
+
+- `/bugs:write` asks for the visual-defect screenshot with the defect marked (an arrow or a box) and, when the playwright plugin is enabled, points to marking it on the live page with `show --annotate`.
+
 ## [3.0.5] - 2026-12-14
 
 ### Fixed

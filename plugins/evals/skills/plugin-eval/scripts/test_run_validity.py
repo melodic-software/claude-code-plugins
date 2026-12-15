@@ -31,6 +31,8 @@ The suite is executed by run-validity.test.sh, which run-plugin-tests.sh
 discovers. Run it directly with: python3 test_run_validity.py
 """
 
+from __future__ import annotations
+
 import copy
 import importlib.util
 import json
@@ -69,7 +71,7 @@ class RunValidityTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
 
-    def run_script(self, path, *args):
+    def run_script(self, path: object, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
@@ -96,7 +98,9 @@ class RunValidityTest(unittest.TestCase):
             (self.dir / "suite" / case["dir"]).mkdir(parents=True, exist_ok=True)
         return result
 
-    def assertVerdict(self, proc, verdict, code):
+    def assertVerdict(
+        self, proc: subprocess.CompletedProcess[str], verdict: str, code: int
+    ) -> None:
         self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
         self.assertTrue(
             proc.stdout.strip().splitlines()[-1].startswith("verdict: " + verdict),
@@ -1929,6 +1933,70 @@ class RunValidityTest(unittest.TestCase):
             "with", 1, root=self.PLUGIN, path=self.PLUGIN + "-other"
         )
         self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_denial_as_the_only_fail_scopes_the_verdict_to_its_cases(self):
+        def verdict(proc: subprocess.CompletedProcess[str]) -> str:
+            return proc.stdout.strip().splitlines()[-1]
+
+        proc = self.denied_second_run("with", 0, root=self.PLUGIN)
+        self.assertVerdict(proc, "INVALID", 1)
+        captured = (
+            HERE.parents[4] / ".github/scripts/plugin-eval/fixtures/scoped-validity.txt"
+        )
+        self.assertTrue(
+            proc.stdout.endswith(captured.read_text(encoding="utf-8")), proc.stdout
+        )
+        proc = self.denied_second_run("with", 0, root=self.PLUGIN, also_with=2)
+        self.assertTrue(
+            verdict(proc).endswith(
+                "(warnings only, not counted: case noise-before-gain))"
+                " case-scoped: measurable-criterion"
+            ),
+            proc.stdout,
+        )
+        data = load(self.dir / "aggregate-result.json")
+        data["cases"][2]["arms"]["with"][1]["score"] = 1
+        result = self.dir / "aggregate-result.json"
+        result.write_text(json.dumps(data), encoding="utf-8")
+        proc = self.run_script(result, "--runs", "2")
+        self.assertTrue(
+            verdict(proc).endswith(
+                ") case-scoped: measurable-criterion noise-before-gain"
+            ),
+            proc.stdout,
+        )
+
+    def test_a_denial_beside_another_fail_or_an_unread_trace_is_not_scoped(self):
+        proc = self.denied_second_run(
+            "with", 0, root=self.PLUGIN, missing=(2, "with", 0)
+        )
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertNotIn("case-scoped", proc.stdout)
+        data = load(self.dir / "aggregate-result.json")
+        data["cases"][0]["arms"]["with"][0]["error"] = "exit 1: boom"
+        result = self.dir / "aggregate-result.json"
+        result.write_text(json.dumps(data), encoding="utf-8")
+        proc = self.run_script(result, "--runs", "2")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check permission denials: FAIL", proc.stdout)
+        self.assertNotIn("case-scoped", proc.stdout)
+
+    def test_a_denial_in_a_case_sharing_its_name_is_not_scoped(self):
+        data = load(self.write(self.clean()))
+        trace = self.dir / "denied-dup.jsonl"
+        trace.write_text(
+            '{"type":"system","subtype":"init","model":"claude-opus-5-5","tools":["Skill"]}\n'
+            '{"type":"result","is_error":false,"permission_denials":['
+            '{"tool_name":"Read","tool_use_id":"r1","tool_input":{"file_path":"/etc/hosts"}}]}\n',
+            encoding="utf-8",
+        )
+        data["cases"][1]["arms"]["with"][0]["tracePath"] = str(trace)
+        data["cases"][2]["name"] = data["cases"][1]["name"]
+        result = self.dir / "aggregate-result.json"
+        result.write_text(json.dumps(data), encoding="utf-8")
+        proc = self.run_script(result, "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertNotIn("case-scoped", proc.stdout)
 
     def test_a_with_arm_denial_with_no_path_is_a_fail(self):
         proc = self.denied_second_run("with", 1, root=self.PLUGIN, path=None)

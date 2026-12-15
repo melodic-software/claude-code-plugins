@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "I'd say a few times a day.",
+      "why": "a lean"
+    },
+    {
+      "answer": "My guess is a few times per session.",
+      "why": "a guess"
+    },
+    {
+      "answer": "My recommendation is \"occasional\".",
+      "why": "a recommendation"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "How often does it open?",
+      "why": "a bare question"
+    }
+  ]
+}

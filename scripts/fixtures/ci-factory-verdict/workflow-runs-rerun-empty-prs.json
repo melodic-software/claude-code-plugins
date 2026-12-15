@@ -3,11 +3,11 @@
   "workflow_runs": [
     {
       "id": 47657324271,
-      "name": "Factory PR Pipeline",
+      "name": "On Pull Request Review",
       "node_id": "WFR_kwLOTCGFQM8AAAALGJkO7w",
       "head_branch": "fix/ci-decouple-pr-pipeline-claude-toggle",
       "head_sha": "b9b5ee16a6bb58ea39ae50260f34097cbaa4bfe2",
-      "path": ".github/workflows/factory-pr-pipeline.yml",
+      "path": ".github/workflows/on-pull-request-review.yml",
       "display_title": "fix(ci): decouple factory-pr-pipeline callers from CLAUDE_LANES_DISABLED",
       "run_number": 826,
       "event": "pull_request",
@@ -60,7 +60,7 @@
           "ref": "refs/heads/main"
         },
         {
-          "path": "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main",
+          "path": "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main",
           "sha": "3e8611311b4b884e072132bb8dbcc367810ead51",
           "ref": "refs/heads/main"
         }
@@ -248,11 +248,11 @@
     },
     {
       "id": 47657319935,
-      "name": "Factory PR Pipeline",
+      "name": "On Pull Request Review",
       "node_id": "WFR_kwLOTCGFQM8AAAALGJj9_w",
       "head_branch": "fix/ci-decouple-pr-pipeline-claude-toggle",
       "head_sha": "b9b5ee16a6bb58ea39ae50260f34097cbaa4bfe2",
-      "path": ".github/workflows/factory-pr-pipeline.yml",
+      "path": ".github/workflows/on-pull-request-review.yml",
       "display_title": "fix(ci): decouple factory-pr-pipeline callers from CLAUDE_LANES_DISABLED",
       "run_number": 825,
       "event": "pull_request_target",
@@ -300,7 +300,7 @@
           "ref": "refs/heads/main"
         },
         {
-          "path": "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main",
+          "path": "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main",
           "sha": "2b4ef97b1821cc2cf673f2150ef38435fd947024",
           "ref": "refs/heads/main"
         },

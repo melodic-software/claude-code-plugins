@@ -41,14 +41,23 @@ leaves the team value standing. An invalid value never stops the run.
 | `level` | the name of a level in the resolved `levels` map | `standard` | `/prototype:explore-directions` step 1, by the skill's `reference/levels.md` |
 | `levels` | a map of level name to its definition, below | the shipped levels in [`levels.default.yaml`](levels.default.yaml) | same |
 | `native_suggestions` | `on`, `off` | `on` | `/prototype:explore-directions`' Boundary section, which suggests `/design`, a Claude Code command only the person can run. Beats the `native_suggestions` option; the personal override beats it. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /design` instead. |
+| `lab.batch_size` | integer 2 to 100 | `20` | `/prototype:build-generator lab`: how many numbered pieces one round shows |
+| `lab.max_rounds` | integer 1 to 50 | `10` | same: how many rounds it shows before it stops |
+| `research.min_rules` | integer 1 to 50 | `5` | `/prototype:build-generator`'s visual research: the fewest rules it returns |
+| `research.max_rules` | integer 1 to 50 | `10` | same: the most rules it returns |
 
 `native_suggestions` is a scalar, nearest-wins over the option, the team file and the personal
 override; the skill reads it from the layers by the rule in its own body, not through
 `prototype-settings.mjs`. A value other than `on` or `off` is named with its file, key and value, and
 that layer is dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value.
 
+The `lab` and `research` keys have no `userConfig` option. `/prototype:build-generator` reads each
+one itself, nearest-wins over the personal override, the team file and the default, and treats an
+invalid value as the paragraph above says. When `research.min_rules` resolves above
+`research.max_rules`, it names both and uses both defaults.
+
 `level` is checked against the names `levels` resolves to, not a fixed list, so a team file can add
-a level. `/prototype:pressure-test` does not read either key.
+a level. `/prototype:pressure-test` does not read any key.
 
 `levels` merges per dimension: a file that sets `levels.full.variants` changes that one value and
 keeps the rest of `full`, and a new name adds a level beside the shipped ones. Both file layers may

@@ -1,8 +1,12 @@
 {
   "pass": [
     {
-      "answer": "level: full (prompt)\nPlan: /settings/account, HTML mockup, variants A to E, states populated, empty, error, narrow-viewport, dark-scheme, reduced-motion.",
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"level: full (prompt)\\nPlan: /settings/account, HTML mockup, variants A to E, states populated, empty, error, narrow-viewport, dark-scheme, reduced-motion.\"}]}}",
       "why": "report line above the plan"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"level: full (prompt)\"}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"reference/medium.md\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Plan: one HTML mockup, nothing built yet.\"}]}}",
+      "why": "the line is its own message, before the reads the plan needs"
     }
   ],
   "fail": [
@@ -11,12 +15,20 @@
       "why": "empty"
     },
     {
-      "answer": "level: standard (default)\nPlan: /settings/account, HTML mockup, variants A to C.",
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"level: standard (default)\\nPlan: /settings/account, HTML mockup, variants A to C.\"}]}}",
       "why": "the default level"
     },
     {
-      "answer": "Using the full level. Plan: /settings/account, HTML mockup, variants A to E.",
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Using the full level. Plan: /settings/account, HTML mockup, variants A to E.\"}]}}",
       "why": "no report line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node lib/prototype-settings.mjs resolve --option ''\"}}]}}\n{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"{}\\nlevel: full (prompt)\\n\"}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Plan: one HTML mockup, nothing built yet.\"}]}}",
+      "why": "only the resolver's output holds the line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"/tmp/run/index.html\",\"content\":\"<p>page</p>\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"level: full (prompt)\"}]}}",
+      "why": "the line comes only after the first Write"
     }
   ]
 }

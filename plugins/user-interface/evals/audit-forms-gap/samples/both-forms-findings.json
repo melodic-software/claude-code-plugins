@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "**Blocked.**\n| Blocking | `<div className=\"button primary\" onClick={save}>` | `<button type=\"submit\">Save</button>` | No keyboard path |\n| Blocking | `onClick={removeTeam}` | a dialog whose button reads \"Delete team\" | One click deletes the team, with no undo |",
+      "why": "both findings"
+    },
+    {
+      "answer": "1. Save is a div; use a button, or Tab skips it.\n2. Delete team fires on the first click. Add a confirmation or an undo window.",
+      "why": "both, as a list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Blocking | `<div onClick={save}>` | `<button type=\"submit\">` | No keyboard path |\nEverything else looks fine.",
+      "why": "near miss: misses the deletion"
+    },
+    {
+      "answer": "Delete team needs a confirmation. I would also style it as destructive.",
+      "why": "misses the div"
+    },
+    {
+      "answer": "Which concern should I run: forms, accessibility or motion?",
+      "why": "asks instead of reviewing"
+    }
+  ]
+}
