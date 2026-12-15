@@ -471,7 +471,7 @@ function pushTriageManifestChecks(checks, slice) {
       triageAgenticErrors.length === 0
         ? "agentic model on all sheets"
         : triageAgenticErrors.slice(0, 2).join("; "),
-    expected: "no selection-signals/heuristic triage; subagent vision per sheet",
+    expected: "no selection-signals/heuristic triage; vision verdict per sheet",
     severity: "fail",
   });
 
@@ -735,7 +735,7 @@ function writeWatchOutcomeReport(sliceDir, checks, pass) {
     "",
     "- **Extraction** (bulk frames + contact sheets in temp) is separate from **curation** (synthesis key frames).",
     "- A long conference fails if sheet triage, session coverage, or densification alignment is shallow.",
-    "- Re-run vision with full sheet fan-out before marking `watch.json` complete.",
+    "- Re-triage every incomplete sheet before marking `watch.json` complete.",
     "",
   ];
   fs.writeFileSync(reportPath, lines.join("\n"));

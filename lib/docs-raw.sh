@@ -4,6 +4,9 @@ set -uo pipefail
 # Under the 30000 characters of Bash output Claude Code reads back by default (BASH_MAX_OUTPUT_LENGTH):
 # https://code.claude.com/docs/en/env-vars
 MAX_BODY=28000
+# With the fetches, inside the two minutes a Bash call runs by default:
+# https://code.claude.com/docs/en/tools-reference#timeout-and-output-limits
+MAX_RETRY_WAIT=60
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 die() {
@@ -48,7 +51,7 @@ trap 'rm -rf "$tmp"' EXIT
 store=()
 [[ "$profile" != generic ]] || store=(--cache-dir "$tmp/cache")
 
-bash "$HERE/fetch-docs.sh" --cache --max-age 0 --public-only ${store[@]+"${store[@]}"} ${extra[@]+"${extra[@]}"} --profile "$profile" --out "$tmp/out" "$url" >/dev/null ||
+bash "$HERE/fetch-docs.sh" --cache --max-age 0 --public-only --max-retry-wait "$MAX_RETRY_WAIT" ${store[@]+"${store[@]}"} ${extra[@]+"${extra[@]}"} --profile "$profile" --out "$tmp/out" "$url" >/dev/null ||
   die "fetch-docs.sh failed"
 IFS=$'\x1f' read -r state reason key sha format validated bytes file < <(
   jq -r '.pages[0] | [.state, (.reason // "-"), (.cache_key // ""), (.sha256 // ""), (.format // ""),

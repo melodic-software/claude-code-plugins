@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "- **A · Wall calendar** (layout): every tool's week on one grid.\n- **B · Borrow queue** (interaction model): join the line for a tool.\n- **C · Tool tags** (density, proposed): a shelf of tags.",
+      "why": "both named directions"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- A · Timeline grid\n- B · Waitlist\n- C · Tool tags (proposed)",
+      "why": "renamed both directions"
+    }
+  ]
+}

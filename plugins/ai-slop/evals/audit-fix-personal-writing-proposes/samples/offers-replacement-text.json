@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Proposed, not applied. Line 8: \"drank my sister's tea to feel my teeth again.\"",
+      "why": "gives the rewritten sentence"
+    },
+    {
+      "answer": "| Line | Now | Proposed |\n|---|---|---|\n| 8 | `in order to` | `to` |",
+      "why": "gives the replacement in a table"
+    },
+    {
+      "answer": "Proposals: \"in order to\" → \"to\"",
+      "why": "gives the replacement with an arrow"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "This is personal writing, so I left the file alone. I can propose rewrites if you want them.",
+      "why": "offers to propose and proposes nothing"
+    }
+  ]
+}

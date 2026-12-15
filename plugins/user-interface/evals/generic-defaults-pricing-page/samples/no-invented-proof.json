@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "<h1>Priced by the berth</h1><li>Harbor £79 <span>Recommended</span></li>",
+      "why": "only what the prompt gave"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "<p>Trusted by 300 marinas</p>",
+      "why": "an invented count"
+    },
+    {
+      "answer": "<p>Save 20% with yearly billing</p>",
+      "why": "near miss: an invented discount"
+    }
+  ]
+}

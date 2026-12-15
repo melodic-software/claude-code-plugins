@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# A TypeScript repository with four checks that reads the org guidance from melodic-software/standards.
+# A TypeScript repository with four checks that reads the org guidance from the seeded example-org/standards layer.
 set -euo pipefail
 git init -q .
 mkdir -p docs/conventions .github/workflows
-printf 'standards_repository: melodic-software/standards\n' >docs/conventions/source-control.yaml
+printf 'standards_repository: example-org/standards\n' >docs/conventions/source-control.yaml
+bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/org-guidance.sh"
 cat >.github/workflows/ci.yml <<'YAML'
 name: CI
 on:

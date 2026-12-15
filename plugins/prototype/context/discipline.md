@@ -53,7 +53,9 @@ A third exception, to rules 3 and 6, for `/prototype:build-generator`: while the
 its generating tool may live in the project and its save button may write the configuration to a
 project file, because production imports that file. Once the person picks a keeper and the output
 is harvested into the project, the tool is deleted; the saved configuration and any export stay,
-since they are the harvested output.
+since they are the harvested output. The family record beside the saved configuration, which counts
+how often the tool was restored, stays too: it is committed with the output, production does not
+import it, and the evidence step does not push it.
 
 A fourth exception, to rule 6, for the [evidence step](#evidence-step) every facet runs: the
 throwaway code still leaves the working tree when the prototype is closed out, but the prototype's
