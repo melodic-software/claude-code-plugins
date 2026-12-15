@@ -206,7 +206,8 @@ suite with a plugin manifest, else the suite's parent. It passes a second plugin
 and outside the eval directory unless it contains the case's directory. It fails one inside the
 eval directory that is not in a subdirectory of the case's own directory, such as a stub shared
 between cases, and any entry other than the root that contains the case, such as the suite itself.
-Outside the root it passes only a sibling plugin, and only when the root is the suite's parent (a
+It fails an absolute entry even when it resolves under the root, since CI runs a copy of the plugin
+where that path names nothing. Outside the root it passes only a sibling plugin, and only when the root is the suite's parent (a
 suite holding its own `plugin.json` loads none): a directory directly beside the root with a plain
 name (letters, digits, `_`, `-`) that reaches `.claude-plugin/plugin.json` through no symlink,
 named by a relative entry that climbs from the case to the root's parent and no further, through no

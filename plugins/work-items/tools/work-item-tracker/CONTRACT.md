@@ -330,7 +330,26 @@ creates nothing and exits with the mapped error code (`4` on a 401 or 403). When
 fails after the issue is created, it applies those entries as labels instead and exits `0`, or `1`
 when the value it could not write is a hold state, printing the created item; when
 that label write fails too, it prints the created item and exits `1`, never the retryable `8`, so a
-retry cannot file a duplicate.
+retry cannot file a duplicate. When a requested status is a hold state, it creates the item with
+the human-gated role label as well, so the item is held from creation, and removes that label once
+the Work status is written, unless the binding sets `config.github.status_trust`: there a Work status
+set by an untrusted actor holds nothing, so the label stays as the hold, and the person who resolves
+the hold removes it. A failed removal is a warning. A requested human-gated label that is no Work
+status option, in any letter case, stays and stands in for it. The REST create sets labels only for
+a token with push access and drops them silently otherwise
+([Create an issue](https://docs.github.com/en/rest/issues/issues#create-an-issue)), so with a
+token without push access the item is held only once its Work status is written. Before the native create, which refuses
+a label the repository lacks, it reads that label and makes it when missing; when it can do neither,
+it warns, naming the failed read or make, and creates the item without it, held by its Work status
+alone; under `status_trust`, where that holds only for a trusted actor, it applies the label after
+the create and exits `1` with the item printed when it cannot. When that create falls back to the
+REST create, the REST create carries the label. If the Work status write then
+fails, it applies the other entries, then that label in a request of its own, so one failed request
+leaves the other applied. After a failed hold-state
+write the label stays, holding the item while its Work status is unset, and it exits before any
+native-status write: the person who sets the Work status by hand sets that too, and removes the
+human-gated label unless the item was asked to carry it. A caller that gets exit `1` with a printed
+item reports that item and does not create it again.
 
 `create-item --parent <id>` creates nothing when the parent already has a child with the same
 title (exact after trimming leading and trailing whitespace from both) that is open, or
