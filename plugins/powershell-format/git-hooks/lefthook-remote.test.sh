@@ -23,7 +23,7 @@ lr_commit format
 lr_expect_pass "format: a staged unformatted file commits"
 job_state() {
   printf '%s\n' "$LR_ERR" >"$WORK/job-state.out"
-  grep -qv 'skip' < <(grep 'powershell-format-remote-format' "$WORK/job-state.out") && echo ran || echo skipped
+  grep -qvE 'skip|○' < <(grep 'powershell-format-remote-format' "$WORK/job-state.out") && echo ran || echo skipped
 }
 expect "a commit with a PowerShell file runs the format job" ran "$(job_state)"
 expect "format: the committed file is the formatted one" $'Get-ChildItem .' "$(git -C "$REPO" show HEAD:a.ps1)"
