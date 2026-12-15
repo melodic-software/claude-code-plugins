@@ -230,6 +230,7 @@ cp "$ROOT/.github/scripts/pr-pipeline/dependabot-policy.mjs" "$NO_CFG_BASE/.gith
 cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$NO_CFG_BASE/scripts/ci-require-automation-verdict.sh"
 CASE_BASE="$NO_CFG_BASE" CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot PR fails closed with automation-config-missing when automation.json is absent" 1 pull_request "$EMPTY_RUNS" \
   "automation-config-missing"
+# TODO(#22292): remove these 3 transition fallback tests once main holds scripts/ci-require-automation-verdict.sh.
 PRIOR_BASE="$TMP_ROOT/prior-base"
 mkdir -p "$PRIOR_BASE/scripts"
 cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$PRIOR_BASE/scripts/ci-require-prior-verdict.sh"

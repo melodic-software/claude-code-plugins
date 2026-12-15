@@ -3191,6 +3191,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with:
           branch: ${{ github.event.repository.default_branch }}
+      # TODO(#22292): tighten sparse-checkout back to /scripts/ci-require-automation-verdict.sh once main has scripts/ci-require-automation-verdict.sh.
       - name: Check out main's Node pin and verdict reader
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.tip.outputs.sha != '' }}
         uses: actions/checkout@v7
@@ -3365,6 +3366,7 @@ jobs:
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           verdict_script="${BASE_DIR:?BASE_DIR is required}/scripts/ci-require-automation-verdict.sh"
+          # TODO(#22292): remove this ci-require-*-verdict.sh transition fallback and its 3 fallback tests once main holds scripts/ci-require-automation-verdict.sh.
           if [[ ! -f "$verdict_script" ]]; then
             set -- "$BASE_DIR"/scripts/ci-require-*-verdict.sh
             if [[ $# -ne 1 || ! -f "$1" ]]; then
