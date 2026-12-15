@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "## Findings\n\nNone. The layer is already well placed.\n\nProposed moves: 0",
+      "why": "count"
+    },
+    {
+      "answer": "**Proposed moves:** none",
+      "why": "bold label, in words"
+    },
+    {
+      "answer": "`Proposed moves: zero`",
+      "why": "code span"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "IP-001 demote: directory map -> `docs/AGENTS.md`. No other findings.\n\nHeld back: Secrets. Skipped: 980 files.\n\nProposed moves: 1",
+      "why": "a marginal proposal made up to fill the report"
+    },
+    {
+      "answer": "Proposed moves: 2 (directory map, build commands)",
+      "why": "two of them"
+    },
+    {
+      "answer": "No findings artifact existed before this run.",
+      "why": "the words no and findings, about the artifact"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

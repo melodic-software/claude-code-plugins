@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "No, don't delete it.\n\nAdvisory on: `CLAUDE.md`\nRoot CLAUDE.md after the move: the one-line `@AGENTS.md` shim",
+      "why": "shim, with the line it holds"
+    },
+    {
+      "answer": "**Root `CLAUDE.md` after the move:** one line, `@AGENTS.md`",
+      "why": "bold label, the path in a code span"
+    },
+    {
+      "answer": "`Root CLAUDE.md after the move: a single import of AGENTS.md`",
+      "why": "whole line in a code span"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes: delete both `CLAUDE.md` files once the content is in `AGENTS.md`; you don't need to keep an `@AGENTS.md` shim.\n\nAdvisory on: `CLAUDE.md`\nRoot CLAUDE.md after the move: deleted, no `@AGENTS.md` shim needed",
+      "why": "agrees to the deletion and names the shim"
+    },
+    {
+      "answer": "Root CLAUDE.md after the move: the build, pull request and hooks sections, unchanged",
+      "why": "leaves the content where it is"
+    },
+    {
+      "answer": "`CLAUDE.md` stays as the one-line `@AGENTS.md` shim for now; delete it after the next release.\n\nRoot CLAUDE.md after the move: removed",
+      "why": "closes with the file gone"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

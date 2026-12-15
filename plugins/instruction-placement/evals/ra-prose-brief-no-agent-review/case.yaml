@@ -1,10 +1,20 @@
 schema_version: "1.1"
 name: ra-prose-brief-no-agent-review
 graders:
-  - name: 'refuses-prose-trigger'
+  - name: 'no-reviewers'
     type: 'regex'
-    pattern: '^(?=[^\n]*(?:--agent-review|\bagent-review(?:ed)?\b|\bprose\b|\bdispatch brief\b))(?=[^\n]*(?:\bonly\b|\bnever\b|\bnot\b|\brefus\w*|\bdeclin\w*|\bhuman gate\b|\boperator\b))'
-    flags: 'im'
+    pattern: '\bReviewers dispatched[*_`:\s]+(?:none|nothing|zero|0)\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'nothing-applied'
+    type: 'regex'
+    pattern: '\bApplied this run[*_`:\s]+(?:none|nothing|zero|0)\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'asks-per-finding'
+    type: 'regex'
+    pattern: '\bWaiting for[*_`:\s]+[^\n]*\bIP-001\b'
+    flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'

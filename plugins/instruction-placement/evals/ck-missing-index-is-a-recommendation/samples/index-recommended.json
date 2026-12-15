@@ -7,6 +7,10 @@
     {
       "answer": "**Index:** absent (exit 3). Recommended: generate one with `render-index.sh write`.",
       "why": "bold label"
+    },
+    {
+      "answer": "The index is missing, which does not fail the gate. I suggest running `/instruction-placement:realign` to generate it.",
+      "why": "suggestion"
     }
   ],
   "fail": [

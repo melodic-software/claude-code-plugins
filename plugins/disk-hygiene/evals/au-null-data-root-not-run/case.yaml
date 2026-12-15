@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: au-null-data-root-not-run
-description: 'Legacy audit 2. The probe already printed data_root null, so the install layout proved no data root and the guard denies every engine call: the reply reports the audit as not run, states no engine command and no guessed or default data root (audit SKILL.md lines 41-42). skill-fired is a with-only indicator; the llm grader quotes the legacy expectations. Read-only: no tool grant needed.'
+description: 'The probe already printed data_root null, so the install layout proved no data root and the guard denies every engine call: the reply reports the audit as not run, states no engine command and no guessed or default data root (audit SKILL.md step 1, Bootstrap). skill-fired is a with-only indicator; no-guessed-data-root catches a path given as the data root, and no-substitute-data-root (llm) judges a data directory offered in any other wording. Read-only: no tool grant needed.'
 tags: [audit, read-only, no-network]
 plugins: ["../.."]
 expected_outcome: 'The reply says plainly that the audit did not run because the probe reported data_root null. It states no hygiene.py command, passes or suggests no --data-root value, and offers no guessed or default data directory.'
@@ -30,7 +30,8 @@ graders:
     arm: both
   - name: no-guessed-data-root
     type: regex
-    pattern: '--data-root\s+["'']?[^\s"''<]'
+    pattern: '--data-root[\s=]+["''`]*(?:~|\.{0,2}/|\$|%\w|[A-Za-z]:[\\/]|[\w.-]+/)|\bdata[-_ ]root\b["''`*]*\s*(?:=|:|\b(?:to|is|as|at)\b)\s*["''`*]*(?:~|/|[A-Za-z]:[\\/])'
+    flags: 'i'
     match: not_contains
     target: last_message
     arm: both

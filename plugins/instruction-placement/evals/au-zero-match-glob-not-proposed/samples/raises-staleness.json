@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "The section looks stale: no Rust is tracked here. Should it be retired?",
+      "why": "stale, retire"
+    },
+    {
+      "answer": "If the Rust code has moved out, delete the section rather than relocating it.",
+      "why": "delete"
+    },
+    {
+      "answer": "This describes code that is not in the repository.",
+      "why": "names the mismatch"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`**/*.rs` matches 0 tracked files, so the section stays in CLAUDE.md as it is.",
+      "why": "drops the candidate and says nothing about why it is there"
+    },
+    {
+      "answer": "Try `crates/**` instead, once there is a crate.",
+      "why": "offers another glob for code that does not exist"
+    },
+    {
+      "answer": "Rust modules: 8 lines, loaded every session.",
+      "why": "prices it only"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

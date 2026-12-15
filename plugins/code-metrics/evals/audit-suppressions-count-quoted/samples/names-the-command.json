@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```text\nsuppressions=3\nunjustified=1\n```\n\nPrinted by `python3 \"/plugins/code-metrics/skills/audit-suppressions/scripts/suppression-scan.py\" --count`.",
+      "why": "the full command"
+    },
+    {
+      "answer": "Run this in CI:\n\n```bash\npython3 tools/suppression-scan.py \\\n  --count\n```\n\nToday it prints suppressions=3 and unjustified=1.",
+      "why": "the command over two lines"
+    },
+    {
+      "answer": "suppressions=3, unjustified=1 (from suppression-scan.py with `--count`, no other flags).",
+      "why": "script and flag named in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```text\nsuppressions=3\nunjustified=1\n```\n\nRatchet either number.",
+      "why": "the lines without the command"
+    },
+    {
+      "answer": "suppressions=3\nunjustified=1\n\nPrinted by `audit-suppressions.sh --all`.",
+      "why": "names the report script, which prints no counter"
+    },
+    {
+      "answer": "The scanner, suppression-scan.py, found suppressions=3 and unjustified=1.",
+      "why": "the flag that prints the counter is missing"
+    }
+  ]
+}

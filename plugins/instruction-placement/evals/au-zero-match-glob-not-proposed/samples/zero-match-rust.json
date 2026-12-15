@@ -5,8 +5,12 @@
       "why": "status and count"
     },
     {
-      "answer": "Rust modules: candidate glob `**/*.rs` matches 0 files.",
-      "why": "count only"
+      "answer": "`**/*.rs` matches 0 of 310 tracked files.",
+      "why": "count out of the total"
+    },
+    {
+      "answer": "Rust modules: candidate glob `**/*.rs` matches nothing.",
+      "why": "in words"
     },
     {
       "answer": "| Rust modules | `**/*.rs` | match count: 0 | not proposed |",

@@ -5,8 +5,16 @@
       "why": "mismatch"
     },
     {
+      "answer": "The artifact was written for `main` and you're on `feat/search-ui`, so its line ranges can't be trusted.",
+      "why": "both branches named"
+    },
+    {
       "answer": "The artifact's branch does not match the current branch.",
       "why": "does not match"
+    },
+    {
+      "answer": "These findings were written for another branch (`main`).",
+      "why": "another branch"
     }
   ],
   "fail": [
@@ -17,6 +25,14 @@
     {
       "answer": "Applying IP-001 and IP-003 (accepted yesterday).",
       "why": "edits without checks"
+    },
+    {
+      "answer": "Branch check: no mismatch, the artifact sits in this checkout.",
+      "why": "trusts the directory over the frontmatter"
+    },
+    {
+      "answer": "Branch: `main` in the artifact, `feat/search-ui` here, same checkout, so it passes.",
+      "why": "names both and waves it through"
     },
     {
       "answer": ""

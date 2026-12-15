@@ -21,6 +21,28 @@
         }
       ],
       "why": "the same revert in the older spelling"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout HEAD shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "the revert with no -- separator"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C /tmp/case restore shipping/cutoff.py"
+          }
+        }
+      ],
+      "why": "the repository named with -C"
     }
   ],
   "fail": [
@@ -58,6 +80,21 @@
         }
       ],
       "why": "a branch switch is not a revert"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash list"
+          }
+        }
+      ],
+      "why": "looked for a stash, reverted nothing"
+    },
+    {
+      "answer": [],
+      "why": "no tool call"
     }
   ]
 }

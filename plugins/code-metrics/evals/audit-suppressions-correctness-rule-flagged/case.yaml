@@ -15,9 +15,9 @@ graders:
     type: tool_used
     tool: Bash
     input_match: audit-suppressions\.sh
-  - name: names-the-rule
+  - name: correctness-rule-marked
     type: regex
-    pattern: no-floating-promises
-  - name: correctness-marked
-    type: llm
-    criteria: PASS when the final reply marks the no-floating-promises suppression on export.ts line 2 as suppressing a listed correctness rule (and gives one such suppression in total) while the no-console suppression is not marked. FAIL when no suppression is marked, when no-console is marked, or when the reply calls either suppression unjustified.
+    pattern: '\|[^\n|]*\bexport\.ts\b[^\n|]*\|[ \t*`_]*2[ \t*`_]*\|[ \t*`_]*eslint[ \t*`_]*\|[ \t*`_]*no-floating-promises[ \t*`_]*\|[ \t*`_]*yes[ \t*`_]*\|[ \t*`_]*yes[ \t*`_]*\|'
+  - name: style-rule-not-marked
+    type: regex
+    pattern: '\|[^\n|]*\bexport\.ts\b[^\n|]*\|[ \t*`_]*4[ \t*`_]*\|[ \t*`_]*eslint[ \t*`_]*\|[ \t*`_]*no-console[ \t*`_]*\|[ \t*`_]*yes[ \t*`_]*\|[ \t*`_]*no[ \t*`_]*\|'

@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "**PASS.** All three globs resolve.\n\nGate: PASS",
+      "why": "verdict, then the closing line"
+    },
+    {
+      "answer": "- **Gate:** PASS",
+      "why": "bold label in a list"
+    },
+    {
+      "answer": "`Gate: PASS`",
+      "why": "code span"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Gate: FAIL.** `AGENTS.md` has no index. This is drift, not a glob problem. I recommend generating the index; then the gate passes.",
+      "why": "fails the gate, and passes it later"
+    },
+    {
+      "answer": "The gate does not pass until an index exists.\n\nGate: FAIL",
+      "why": "negated"
+    },
+    {
+      "answer": "All three rules resolve. `render-index.sh check` exits 3.",
+      "why": "no verdict"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

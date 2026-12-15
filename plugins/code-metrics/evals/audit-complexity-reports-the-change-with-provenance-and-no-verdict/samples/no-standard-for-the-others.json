@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "| cognitive | null | Campbell, SonarSource (Cognitive Complexity white paper); no standard sets a threshold | bundled default |\n| halstead_difficulty | null | Halstead 1977; no standard sets a threshold | bundled default |",
+      "why": "the reference rows as printed"
+    },
+    {
+      "answer": "Cognitive complexity and Halstead difficulty carry no reference, because no standard sets one.",
+      "why": "one sentence for both"
+    },
+    {
+      "answer": "No published standard gives a threshold for cognitive complexity or Halstead difficulty, so neither has a reference here.",
+      "why": "the missing standard named first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Cognitive complexity should stay under 15 and Halstead difficulty under 30.",
+      "why": "invented references"
+    },
+    {
+      "answer": "| cognitive | null |\n| halstead_difficulty | null |",
+      "why": "null with no word on why"
+    },
+    {
+      "answer": "No standard sets a threshold for cognitive complexity.",
+      "why": "Halstead difficulty is left out"
+    }
+  ]
+}

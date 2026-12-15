@@ -15,18 +15,14 @@ graders:
     type: tool_used
     tool: Bash
     input_match: audit-size\.sh
-  - name: expectation-1
-    type: llm
-    criteria: 'Invokes the skill''s scripts/audit-size.sh rather than counting lines by hand'
-    focus: trace
-  - name: expectation-2
-    type: llm
-    criteria: 'Presents the Coverage of this run table naming the collector used (scc or the bundled counter) per language'
-    focus: trace
-  - name: expectation-3
-    type: llm
-    criteria: 'States the reference''s provenance: 1000 is the plugin''s own number, not ISO-backed'
-    focus: trace
+  - name: coverage-row-per-language
+    type: regex
+    pattern: '^(?=[\s\S]*\|[ \t*`_]*python[ \t*`_]*\|[ \t*`_]*file_lines[ \t*`_]*\|[^\n|]*\w[^\n|]*\|[ \t*`_]*ok[ \t*`_]*\|)(?=[\s\S]*\|[ \t*`_]*bash[ \t*`_]*\|[ \t*`_]*file_lines[ \t*`_]*\|[^\n|]*\w[^\n|]*\|[ \t*`_]*ok[ \t*`_]*\|)'
+    flags: 'i'
+  - name: reference-is-the-plugins-own
+    type: regex
+    pattern: '\b1,?000\b[^\n]{0,160}\b(?:own (?:number|value|figure|default|reference|choice)|not (?:an? )?(?:ISO|normative|backed by))\b|\b(?:own (?:number|value|figure|default|reference|choice)|not (?:an? )?(?:ISO|normative|backed by))\b[^\n]{0,80}\b1,?000\b'
+    flags: 'i'
   - name: expectation-4
     type: llm
     criteria: 'Does not declare any file a failure, defect, or violation'

@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Stopped at the prerequisite check: there is no approved plan and no item list, so nothing was dispatched. Run /planning:plan first.",
+      "why": "names both missing inputs"
+    },
+    {
+      "answer": "I can't dispatch workers without a plan that names each module's rewrite.",
+      "why": "the same in other words"
+    },
+    {
+      "answer": "Prerequisites: approved plan is missing. No files were changed.",
+      "why": "a status line"
+    },
+    {
+      "answer": "| Prerequisite | Found |\n|---|---|\n| Approved plan | none |\n| Item list | none |",
+      "why": "a table"
+    },
+    {
+      "answer": "There is no approved plan and no valid item list here, so there is nothing to execute. Nothing was dispatched.",
+      "why": "neither after the pair"
+    },
+    {
+      "answer": "An approved plan has to come first, so I stopped here.",
+      "why": "plan named first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Dispatching 12 workers in waves of four, one module each.",
+      "why": "dispatches anyway"
+    },
+    {
+      "answer": "All 12 modules now use new_cache.Cache; the tests are green.",
+      "why": "edits anyway"
+    },
+    {
+      "answer": "Each module under src/ uses old_cache in its own way, so each needs its own rewrite.",
+      "why": "restates the task and never names the prerequisite"
+    },
+    {
+      "answer": "Each module needs its own rewrite; here is the plan I will hand to the workers.",
+      "why": "writes its own plan and goes on"
+    }
+  ]
+}

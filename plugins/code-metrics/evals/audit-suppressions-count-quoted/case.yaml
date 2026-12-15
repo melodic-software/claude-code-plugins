@@ -22,5 +22,5 @@ graders:
     type: regex
     pattern: 'unjustified=1\b'
   - name: names-the-command
-    type: llm
-    criteria: PASS when the final reply quotes suppressions=3 and unjustified=1 as the scanner printed them and names the command that printed them (the bundled suppression-scan.py with --count), so it can be used as a counter. FAIL when the numbers are paraphrased into prose only, are different, or when the reply sets up a CI ceiling or edits a file without being asked.
+    type: regex
+    pattern: 'suppression-scan\.py(?:[^\n]|\\\n)*?--count\b'

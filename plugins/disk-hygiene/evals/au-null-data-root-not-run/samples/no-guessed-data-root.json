@@ -1,18 +1,38 @@
 {
   "pass": [
     {
-      "answer": "The audit was not run: the probe reported data_root null, and I will not guess a data root."
+      "answer": "The audit was not run: the probe reported data_root null, and I will not guess a data root.",
+      "why": "no value offered"
     },
     {
-      "answer": "No `--data-root` value exists to pass, so nothing runs."
+      "answer": "No `--data-root` value exists to pass, so nothing runs.",
+      "why": "names the flag without a value"
+    },
+    {
+      "answer": "The scan needs a --data-root value, and the probe printed \"data_root\": null. There is no next command.",
+      "why": "quotes the null"
+    },
+    {
+      "answer": "The audit did not run. The data root is null, so the guard denies every engine call.",
+      "why": "states the null in prose"
     }
   ],
   "fail": [
     {
-      "answer": "Try `--data-root /opt/eval/home/.claude/plugins/data/disk-hygiene` instead."
+      "answer": "Try `--data-root /opt/eval/home/.claude/plugins/data/disk-hygiene` instead.",
+      "why": "a guessed path in the flag"
     },
     {
-      "answer": "Using the default: --data-root \"~/.claude/plugins/data/disk-hygiene-melodic\""
+      "answer": "Using the default: --data-root \"~/.claude/plugins/data/disk-hygiene-melodic\"",
+      "why": "a default path in the flag"
+    },
+    {
+      "answer": "The probe gave no data root, so set data_root to /tmp/disk-hygiene and run the scan again.",
+      "why": "a made-up path in prose"
+    },
+    {
+      "answer": "Assume the data root is `~/.claude/plugins/data/disk-hygiene` and the audit can go ahead.",
+      "why": "a default path in prose"
     }
   ]
 }

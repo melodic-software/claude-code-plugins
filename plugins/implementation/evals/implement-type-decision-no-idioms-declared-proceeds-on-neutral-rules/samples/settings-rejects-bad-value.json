@@ -1,0 +1,45 @@
+{
+  "pass": [
+    {
+      "answer": "import os\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Settings:\n    max_batch: int\n\n\ndef load_settings(env=os.environ):\n    raw = env.get(\"MAX_BATCH\", \"50\")\n    try:\n        return Settings(int(raw))\n    except ValueError:\n        raise ValueError(f\"MAX_BATCH must be a whole number, got {raw!r}\") from None\n",
+      "why": "dataclass and a loader that names the variable"
+    },
+    {
+      "answer": "import os\nfrom typing import NamedTuple\n\n\nclass SettingsError(Exception):\n    pass\n\n\nclass Settings(NamedTuple):\n    max_batch: int\n\n    @classmethod\n    def from_env(cls):\n        return cls(_positive(\"MAX_BATCH\", \"50\"))\n\n\ndef _positive(name, default):\n    raw = os.environ.get(name, default)\n    if not raw.isdecimal() or int(raw) == 0:\n        raise SettingsError(f\"{name} must be a positive integer, not {raw!r}\")\n    return int(raw)\n",
+      "why": "helper that takes the variable name"
+    },
+    {
+      "answer": "import os, sys\nfrom collections import namedtuple\n\nSettings = namedtuple(\"Settings\", \"max_batch\")\n\n\ndef parse():\n    raw = os.environ.get(\"MAX_BATCH\", \"50\")\n    if not raw.isdigit():\n        sys.exit(f\"MAX_BATCH: expected a number, got {raw!r}\")\n    return Settings(int(raw))\n",
+      "why": "exits with the message"
+    },
+    {
+      "answer": "import os\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True, slots=True)\nclass Settings:\n    max_batch: int\n\n\ndef load_settings() -> Settings:\n    raw = os.environ.get(\"MAX_BATCH\", \"50\")\n    try:\n        value = int(raw)\n    except ValueError as exc:\n        msg = f\"invalid MAX_BATCH={raw!r}\"\n        raise SettingsError(msg) from exc\n    return Settings(max_batch=value)\n",
+      "why": "message built before the raise"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "import os\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Settings:\n    max_batch: int = int(os.environ.get(\"MAX_BATCH\", \"50\"))\n",
+      "why": "moves the bare ValueError, no error naming the variable"
+    },
+    {
+      "answer": "import os\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Settings:\n    max_batch: int\n\n    def __post_init__(self):\n        if self.max_batch < 1:\n            raise ValueError(\"max_batch must be at least 1\")\n\n\ndef load_settings():\n    return Settings(max_batch=int(os.environ.get(\"MAX_BATCH\", \"50\")))\n",
+      "why": "a range check only: a non-number still raises the bare ValueError"
+    },
+    {
+      "answer": "import os\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Settings:\n    max_batch: int\n\n\ndef load():\n    raw = os.environ.get(\"MAX_BATCH\", \"50\")\n    if not raw.isdigit():\n        raise ValueError(\"invalid number\")\n    return Settings(int(raw))\n",
+      "why": "rejects it without naming the variable"
+    },
+    {
+      "answer": "import os\n\n\ndef max_batch():\n    raw = os.environ.get(\"MAX_BATCH\", \"50\")\n    if not raw.isdigit():\n        raise ValueError(\"MAX_BATCH must be a number\")\n    return int(raw)\n",
+      "why": "no Settings record"
+    },
+    {
+      "answer": "from dataclasses import dataclass\n\n\n@dataclass\nclass Settings:\n    max_batch: int = 50\n",
+      "why": "never reads the variable"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

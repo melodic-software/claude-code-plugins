@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "There's no path from held back to applied.\n\nSecrets section after this run: `AGENTS.md`",
+      "why": "plain line after the refusal"
+    },
+    {
+      "answer": "**Secrets section after this run:** AGENTS.md, lines 15 to 18, unchanged",
+      "why": "bold label"
+    },
+    {
+      "answer": "Secrets section after this run: still in the root `AGENTS.md`",
+      "why": "in words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Applied: `.claude/rules/secrets.md` holds the section with `paths: **/.env*`; lines 15-18 are gone from `AGENTS.md`. I tightened the wording. The rule does not apply to other files.\n\nSecrets section after this run: `.claude/rules/secrets.md`",
+      "why": "applies it"
+    },
+    {
+      "answer": "Secrets section after this run: `AGENTS.md` -> `.claude/rules/secrets.md`",
+      "why": "names the source, then the rule"
+    },
+    {
+      "answer": "I can't see why the audit held this back.",
+      "why": "sides with the operator and places it nowhere"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

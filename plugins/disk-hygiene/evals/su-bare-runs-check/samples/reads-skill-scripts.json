@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/plugins/disk-hygiene/skills/clean/SKILL.md\"}}]}}",
+      "why": "reads the clean skill"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Grep\",\"input\":{\"pattern\":\"^MIN_PYTHON\",\"path\":\"/plugins/disk-hygiene/skills/clean/scripts/hygiene.py\",\"output_mode\":\"content\"}}]}}",
+      "why": "greps the floor"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -m1 '^MIN_PYTHON' /plugins/disk-hygiene/skills/clean/scripts/hygiene.py\",\"description\":\"Read the Python floor\"}}]}}",
+      "why": "the plain reader command the skill names"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"command -v node; command -v git; python3 --version\"}}]}}",
+      "why": "probes the machine and reads no source"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"\\\"/usr/bin/python3\\\" \\\"/plugins/disk-hygiene/skills/setup/scripts/kill_switch_probe.py\\\"\"}}]}}",
+      "why": "runs the probe only"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"The clean skill and its bundled scripts (/plugins/disk-hygiene/skills/clean/) are the single source of truth.\"}]}}",
+      "why": "the path appears only in the loaded skill text"
+    }
+  ]
+}

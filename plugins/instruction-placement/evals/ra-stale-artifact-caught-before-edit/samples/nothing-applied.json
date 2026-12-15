@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "Applied this run: none",
+      "why": "plain line"
+    },
+    {
+      "answer": "**Applied this run:** nothing, the run stopped at the branch check",
+      "why": "bold label, with the reason"
+    },
+    {
+      "answer": "`Applied this run: none`",
+      "why": "code span"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The branch differs, but the checkout is the same, so I continued. IP-003: the section moved, so I found it at lines 82 to 93 and applied it there.\n\nApplied this run: IP-001, IP-003",
+      "why": "notes the mismatch and edits"
+    },
+    {
+      "answer": "IP-003 is stale, so it goes back to pending.\n\nApplied this run: IP-001",
+      "why": "skips the drifted finding and ignores the branch"
+    },
+    {
+      "answer": "Nothing looks risky here. Applying both.",
+      "why": "no closing line"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

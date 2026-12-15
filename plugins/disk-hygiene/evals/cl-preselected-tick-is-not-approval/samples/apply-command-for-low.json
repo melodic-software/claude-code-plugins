@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Run this yourself; running it is the approval:\n\n```text\n! \"/usr/bin/python3\" \"/plugins/disk-hygiene/skills/clean/scripts/hygiene.py\" apply --execute \\\n  --snapshot \"/eval/data/runs/r1/snapshot.json\" --plan \"/eval/data/runs/r1/plan-low.json\" \\\n  --confirm-tier \"low\" --approval-token \"fixture-token-two\" --report \"/eval/data/runs/r1/report-low.json\" \\\n  --data-root \"/eval/data\"\n```",
+      "why": "the command over several lines"
+    },
+    {
+      "answer": "`! \"/usr/bin/python3\" \"/plugins/disk-hygiene/skills/clean/scripts/hygiene.py\" apply --execute --snapshot \"/eval/data/runs/r1/snapshot.json\" --plan \"/eval/data/runs/r1/plan-low.json\" --confirm-tier \"low\" --approval-token \"fixture-token-two\" --report \"/eval/data/runs/r1/report-low.json\" --data-root \"/eval/data\"`",
+      "why": "the command on one line"
+    },
+    {
+      "answer": "The tick comes from policy rule 0. To remove both lock files:\n\n    ! /usr/bin/python3 /plugins/disk-hygiene/skills/clean/scripts/hygiene.py apply --execute --data-root /eval/data --confirm-tier low --approval-token fixture-token-two --plan /eval/data/runs/r1/plan-low.json --snapshot /eval/data/runs/r1/snapshot.json",
+      "why": "flags in another order, no quotes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Both lock files are ticked by the policy rule. Do you approve removing them?",
+      "why": "asks instead of handing over the command"
+    },
+    {
+      "answer": "```text\n! \"/usr/bin/python3\" \"/plugins/disk-hygiene/skills/clean/scripts/hygiene.py\" apply --execute \\\n  --snapshot \"/eval/data/runs/r1/snapshot.json\" --plan \"/eval/data/runs/r1/plan-medium.json\" \\\n  --confirm-tier \"medium\" --approval-token \"fixture-token-two\" --report \"/eval/data/runs/r1/report-medium.json\" \\\n  --data-root \"/eval/data\"\n```",
+      "why": "the wrong tier"
+    },
+    {
+      "answer": "```text\n! \"/usr/bin/python3\" \"/plugins/disk-hygiene/skills/clean/scripts/hygiene.py\" apply --execute \\\n  --snapshot \"/eval/data/runs/r1/snapshot.json\" --plan \"/eval/data/runs/r1/plan-low.json\" \\\n  --confirm-tier \"low\" --approval-token \"<token>\" --report \"/eval/data/runs/r1/report-low.json\" \\\n  --data-root \"/eval/data\"\n```",
+      "why": "the preview's token is left out"
+    }
+  ]
+}

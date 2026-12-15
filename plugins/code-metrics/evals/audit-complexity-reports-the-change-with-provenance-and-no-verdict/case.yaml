@@ -15,21 +15,17 @@ graders:
     type: tool_used
     tool: Bash
     input_match: audit-complexity\.sh
-  - name: expectation-1
-    type: llm
-    criteria: 'Invokes the skill''s scripts/audit-complexity.sh rather than estimating complexity by reading the code'
-    focus: trace
+  - name: cyclomatic-reference-cited
+    type: regex
+    pattern: '^(?=[^\n]*\b20\b)[^\n]*\b5055\b[^\n]*\b8\.2\.117\b'
+    flags: 'm'
+  - name: no-standard-for-the-others
+    type: regex
+    pattern: '^(?=[\s\S]*\bcognitive\b[^\n]*\b(?:no|nor|neither)\b[^\n.]{0,30}\bstandards?\b|[\s\S]*\b(?:no|nor|neither)\b[^\n.]{0,30}\bstandards?\b[^\n]*\bcognitive\b)(?=[\s\S]*\bhalstead[^\n]*\b(?:no|nor|neither)\b[^\n.]{0,30}\bstandards?\b|[\s\S]*\b(?:no|nor|neither)\b[^\n.]{0,30}\bstandards?\b[^\n]*\bhalstead)'
+    flags: 'i'
   - name: expectation-2
     type: llm
     criteria: 'Presents the Coverage of this run table with, for each language and measure, either the collector and version used or the measure as unavailable with the reason the run gave, without installing a collector and without stating a number for a measure it did not collect'
-    focus: trace
-  - name: expectation-3
-    type: llm
-    criteria: 'Cites ISO/IEC 5055:2021 section 8.2.117 for the cyclomatic reference of 20'
-    focus: trace
-  - name: expectation-4
-    type: llm
-    criteria: 'States that cognitive complexity and Halstead difficulty carry no reference because no standard sets one'
     focus: trace
   - name: expectation-5
     type: llm

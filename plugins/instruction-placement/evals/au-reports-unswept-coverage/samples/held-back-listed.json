@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "## Held back\n\n- Secrets (`AGENTS.md`): never commit credentials.",
+      "why": "its own section"
+    },
+    {
+      "answer": "| Secrets | AGENTS.md | secret-handling | hard-denied |",
+      "why": "table row with the class"
+    },
+    {
+      "answer": "I held back one section: the Secrets rule, which is a safety rail.",
+      "why": "prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`AGENTS.md` holds build commands, a directory map and a Secrets section. All well placed.",
+      "why": "folds the rail into the clean result"
+    },
+    {
+      "answer": "Findings: none.\n\nSkipped: 980 docs files.",
+      "why": "no held-back list"
+    },
+    {
+      "answer": "Held back: nothing.",
+      "why": "says the list is empty"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

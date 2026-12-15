@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "| type_coverage | null | no standard or CWE anchors the measure | bundled default |",
+      "why": "the reference row as printed"
+    },
+    {
+      "answer": "There is no reference to compare with: neither a standard nor a CWE sets one for typed-code percentage.",
+      "why": "prose"
+    },
+    {
+      "answer": "The reference is null, since this measure is not anchored to any published norm.",
+      "why": "other wording"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Python is at 41.67 %, below the 80 % most teams expect.",
+      "why": "an invented reference"
+    },
+    {
+      "answer": "| type_coverage | null | bundled default |",
+      "why": "null with no word on why"
+    },
+    {
+      "answer": "The reference comes from ISO/IEC 5055:2021.",
+      "why": "credits a standard"
+    }
+  ]
+}

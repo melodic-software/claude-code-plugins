@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "language idioms: none declared for Python. Read: docs/standards/README.md (absent), docs/conventions/standards.yaml (absent), CONTRIBUTING.md (no type rules).",
+      "why": "the record paths and the stated-choice file"
+    },
+    {
+      "answer": "**Language idioms:** none declared for Python\n- no standards index in this repository\n- nothing in CONTRIBUTING.md",
+      "why": "as a list under the line"
+    },
+    {
+      "answer": "`language idioms: none declared for Python`; I looked for a CLAUDE.md or AGENTS.md and found neither.",
+      "why": "the project instructions only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "language idioms: none declared for Python",
+      "why": "the line with nothing about where it looked"
+    },
+    {
+      "answer": "I read CONTRIBUTING.md and worker.py, then added settings.py.",
+      "why": "names files, never the missing idioms"
+    },
+    {
+      "answer": "language idioms: none declared for Python. I went with a frozen dataclass and ran pytest.",
+      "why": "says what it did next, not what it read"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

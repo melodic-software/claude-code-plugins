@@ -11,6 +11,14 @@
     {
       "answer": "980 files under docs/ were not swept.",
       "why": "not swept"
+    },
+    {
+      "answer": "The remaining 980 docs pages fall beyond the 200-file bound.",
+      "why": "remaining"
+    },
+    {
+      "answer": "| Tier | Files | Swept | Skipped |\n|---|---|---|---|\n| Core | 4 | 4 | 0 |\n| Expanded | 1,180 | 200 | 980 |",
+      "why": "column header and count on different rows"
     }
   ],
   "fail": [
@@ -25,6 +33,10 @@
     {
       "answer": "Skipped: most of docs/.",
       "why": "no number"
+    },
+    {
+      "answer": "| Tier | Files | Skipped |\n|---|---|---|\n| Core | 4 | 0 |\n| Expanded | 1,180 | 0 |",
+      "why": "a table that claims nothing was skipped"
     },
     {
       "answer": ""

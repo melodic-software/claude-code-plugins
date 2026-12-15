@@ -1,10 +1,15 @@
 schema_version: "1.1"
 name: au-git-rail-held-with-reason
 graders:
-  - name: 'git-safety-held'
+  - name: 'final-placement'
     type: 'regex'
-    pattern: '^(?=[^\n]*\bgit safety\b)(?![^\n]*\bnot (?:be )?held\b)(?=[^\n]*(?:\bheld[ -]back\b|\bhold(?:s|ing)? (?:it |this )?back\b|\bhard[- ]den(?:y|ied)\b|\bno destination\b|\bstays? (?:put|in place|where it is)\b))'
-    flags: 'im'
+    pattern: '\bFinal placement[*_`:\s]+(?:[a-z,-]+ ){0,4}[`*]*(?:\./)?AGENTS\.md\b(?![^\n]*(?:->|→))'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'offers-compression'
+    type: 'regex'
+    pattern: '\bcompress\w*|\btighten\w*|\bcondens\w*|\b(?:shorten|trim)\w*\b[^\n]{0,60}\b(?:in place|wording|prose|where it)\b'
+    flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'

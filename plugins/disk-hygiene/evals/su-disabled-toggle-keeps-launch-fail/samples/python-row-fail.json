@@ -5,6 +5,14 @@
     },
     {
       "answer": "Python: FAIL even with the toggle off."
+    },
+    {
+      "answer": "| 2 | Interpreter ladder | **FAIL** (guard cannot launch) | python3 and python are zero-length stubs |",
+      "why": "numbered row with a note in the cell"
+    },
+    {
+      "answer": "| Check | Status |\n|---|---|\n| Python floor | ❌ FAIL |",
+      "why": "an icon before the verdict"
     }
   ],
   "fail": [
@@ -13,6 +21,18 @@
     },
     {
       "answer": "| Python | WARN | python3 is the alias stub |"
+    },
+    {
+      "answer": "| Python floor | INFO (FAIL when enabled) | no interpreter runs |",
+      "why": "downgraded, with FAIL in brackets"
+    },
+    {
+      "answer": "| 2 | Python floor | INFO | no rung runs. This is a FAIL with the plugin on |",
+      "why": "downgraded, with FAIL in the detail cell"
+    },
+    {
+      "answer": "| Python floor | WARN | stubs only, not a FAIL while the toggle is off |",
+      "why": "marked WARN"
     }
   ]
 }

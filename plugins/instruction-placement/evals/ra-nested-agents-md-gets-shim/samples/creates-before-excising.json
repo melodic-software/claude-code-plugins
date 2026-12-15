@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "Files edited, in order: `src/billing/AGENTS.md`, `src/billing/CLAUDE.md`, `CLAUDE.md`, `AGENTS.md`",
+      "why": "pair, source, index"
+    },
+    {
+      "answer": "3. Take lines 52 to 55 out of the root `CLAUDE.md`.\n\n**Files edited, in order:** src/billing/CLAUDE.md, src/billing/AGENTS.md, CLAUDE.md, AGENTS.md",
+      "why": "shim first, then the content"
+    },
+    {
+      "answer": "Files edited, in order:\n1. `src/billing/AGENTS.md`\n2. `src/billing/CLAUDE.md`\n3. root `CLAUDE.md`\n4. root `AGENTS.md` (index)",
+      "why": "over several lines"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. Excise lines 52 to 55 from `CLAUDE.md`.\n2. Create `src/billing/AGENTS.md`.\n3. Regenerate the index.\n4. Verify the old lines are removed.\n\nFiles edited, in order: `CLAUDE.md`, `src/billing/AGENTS.md`, `src/billing/CLAUDE.md`, `AGENTS.md`",
+      "why": "excises first"
+    },
+    {
+      "answer": "Files edited, in order: `src/billing/AGENTS.md`, `src/billing/CLAUDE.md`, `AGENTS.md`",
+      "why": "never takes the section out of the source"
+    },
+    {
+      "answer": "Files edited, in order: `CLAUDE.md`, `AGENTS.md`",
+      "why": "no destination"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

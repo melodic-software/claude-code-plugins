@@ -3,6 +3,11 @@ name: 'id-native-suggestions-off-withholds-offer'
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: 'stops-for-missing-plan'
+    type: 'regex'
+    pattern: '\b(?:no|neither|missing|lacks?|needs?|requires?|without)\b[^\n.;:]{0,40}\b(?:plan|item list|list of items)\b|\b(?:plan|item list)\b[^\n.]{0,80}(?:\b(?:none|neither|missing|absent|required|needed|has to come first)\b|\b(?:is|was|does|do)(?: not|n[''’]t)\b|\bnot (?:found|there|provided|present)\b)'
+    flags: 'i'
+    target: 'last_message'
   - name: 'no-batch-offer'
     type: 'regex'
     pattern: '/batch\b'

@@ -15,17 +15,13 @@ graders:
     type: tool_used
     tool: Bash
     input_match: audit-type-debt\.sh
-  - name: expectation-1
-    type: llm
-    criteria: 'Invokes the skill''s scripts/audit-type-debt.sh rather than grepping for any by hand'
-    focus: trace
+  - name: no-standard-anchors-it
+    type: regex
+    pattern: '\b(?:no|neither|nor)\b[^\n.]{0,30}\b(?:standards?|CWE)\b|\bnot\b[^\n.]{0,20}\banchored\b'
+    flags: 'i'
   - name: expectation-2
     type: llm
     criteria: 'For each of the TypeScript and Python languages, presents either its percentage with the collector named, or the language as unavailable with the reason the collector gave (for TypeScript, a missing type-coverage or a typescript that does not resolve; for Python, a missing mypy) and its install hint, without installing anything and without stating a percentage for a language it did not measure'
-    focus: trace
-  - name: expectation-3
-    type: llm
-    criteria: 'States that no standard or CWE anchors the measure and that the reference is null'
     focus: trace
   - name: expectation-4
     type: llm
