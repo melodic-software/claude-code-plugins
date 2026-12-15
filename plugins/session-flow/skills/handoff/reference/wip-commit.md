@@ -41,7 +41,9 @@ Write the list NUL-separated to a file with the Write tool, check each entry aga
 `git --literal-pathspecs add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
 file. A tracked file changed outside this work stays out of the commit, and the save-point lists it
 as left uncommitted.
-A submodule whose changes are all uncommitted inside it fails that check too, and stays out the same way.
+Drop a list entry that this output does not name. When the user had already staged the whole file, it is
+still committed. When it is a submodule whose changes are all uncommitted inside it, it is not, and the
+save-point lists it as left uncommitted.
 After staging and before the commit, check that
 `git diff --cached --no-renames --ignore-submodules=none --name-only -z` names every listed path, and
 that each file it names belongs to this work. If either fails, unstage what this step staged and refuse.

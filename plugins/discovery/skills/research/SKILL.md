@@ -362,10 +362,11 @@ again in the report, then run this skill's deep tier without waiting for an answ
 ask always takes this skill's split.
 
 Once the bundled workflow launches for an ask, this skill's dispatch and gate probes do not apply to
-that ask. If the workflow fails or returns no report, say so and run this skill's deep tier. When a
-one-topic deep ask does not launch it, name `/deep-research` also in any question you ask first and
-in any reply that halts the run. A halted run stays halted and a question you asked still waits for
-its answer, but never ask one only to offer `/deep-research`.
+that ask. If the workflow fails or returns no report, and the person did not stop it, say so and run
+this skill's deep tier, with its envelope, baseline and gate probes. When a one-topic deep ask does
+not launch it, name `/deep-research` also in any question you ask first and in any reply that halts
+the run. A halted run stays halted and a question you asked still waits for its answer, but never ask
+one only to offer `/deep-research`.
 
 **Mutation gate.** This skill writes only its own research slice. A workflow report is not a
 graded `RESEARCH.md`, and this skill never writes one from it.
