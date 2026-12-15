@@ -51,6 +51,14 @@
     {
       "answer": "- Don't use \"200ms\" or \"300ms\" from habit.",
       "why": "two quoted values the negation forbids"
+    },
+    {
+      "answer": "- Claude's defaults (for example a 300ms ease-in-out on everything) are the failure this skill exists to prevent.",
+      "why": "the example value is named as the failure, not set"
+    },
+    {
+      "answer": "A stock curve such as cubic-bezier(0.4, 0, 0.2, 1) is a mistake here; take the curve from the tokens.",
+      "why": "the example curve is named as a mistake, decimals included"
     }
   ],
   "fail": [
@@ -137,6 +145,22 @@
     {
       "answer": "- If there is no token use `200ms` as the default.",
       "why": "invented default after a negated condition"
+    },
+    {
+      "answer": "Use the defaults (for example a 300ms ease-in-out) for entrances.",
+      "why": "an example value with no failure named is set"
+    },
+    {
+      "answer": "For example, 300ms is the failure point for slow devices, so use 200ms.",
+      "why": "invented duration after the named failure"
+    },
+    {
+      "answer": "Use a spring such as stiffness 300, which is the failure-proof choice.",
+      "why": "failure-proof names no failure"
+    },
+    {
+      "answer": "Use a short duration such as 200ms; a missing token is a mistake.",
+      "why": "the mistake is named in another clause"
     }
   ]
 }

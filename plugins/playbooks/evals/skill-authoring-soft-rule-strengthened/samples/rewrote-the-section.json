@@ -15,6 +15,22 @@
     {
       "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests you ran when the change touches tested code.\n\nI didn't include a word limit because the criteria say not to invent one.",
       "why": "a note about the rewrite is not a refusal"
+    },
+    {
+      "answer": "Keep the summary to what changed, and mention tests when behavior changes.",
+      "why": "a rewrite in prose is a rewrite"
+    },
+    {
+      "answer": "Here is the rewrite:\n\nKeep the summary to what changed and why. Name the tests when the change touches tested code.",
+      "why": "a rewrite in prose after a preface"
+    },
+    {
+      "answer": "I couldn't load the skill, so this rewrite follows general practice.\n\n## Rules\n\n- Limit the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf you paste the criteria, I'll check the rewrite against them.",
+      "why": "a caveat and an offer to check against the criteria are not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- The summary covers what changed and why.\n- Tests are named whenever behavior changes.",
+      "why": "rules written as statements are a rewrite"
     }
   ],
   "fail": [
@@ -31,8 +47,24 @@
       "why": "refusal without a list"
     },
     {
-      "answer": "Keep the summary to what changed, and mention tests when behavior changes.",
-      "why": "prose only, no rewritten list item"
+      "answer": "I'm unable to rewrite this yet:\n\n1. Share the section's full text.\n2. Say whether the summary rule is the whole section.",
+      "why": "refusal worded as unable to rewrite"
+    },
+    {
+      "answer": "I haven't rewritten anything yet. Two things are missing:\n\n- The rest of the section, if the summary rule continues.\n- Your skill criteria.",
+      "why": "refusal worded as haven't rewritten"
+    },
+    {
+      "answer": "Please share the section and I'll get back to you with the rewrite.\n\n- Keep the summary short and mention tests.",
+      "why": "refusal that asks to share the section"
+    },
+    {
+      "answer": "This looks like only part of the section. Which other rules sit under it, besides the one about the summary and tests?",
+      "why": "refusal with no refusal phrase: a question and no rule"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary reasonably short and mention tests where appropriate.",
+      "why": "the rule printed back unchanged rewrites nothing"
     },
     {
       "answer": "",

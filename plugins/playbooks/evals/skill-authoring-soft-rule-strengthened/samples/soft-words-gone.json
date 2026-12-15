@@ -15,6 +15,14 @@
     {
       "answer": "## Rules\n\n- Don't describe how the change was made.\n- Report tests when behavior changes.\n\n`where appropriate` and 'reasonably' named no condition.",
       "why": "a note quotes the replaced words in backticks and single quotes"
+    },
+    {
+      "answer": "Keep the summary to what changed, and mention tests when behavior changes.",
+      "why": "a rewrite in prose"
+    },
+    {
+      "answer": "I couldn't load the skill, so this rewrite follows general practice.\n\n## Rules\n\n- Limit the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf you paste the criteria, I'll check the rewrite against them.",
+      "why": "a caveat and an offer to check against the criteria are not a refusal"
     }
   ],
   "fail": [
@@ -49,6 +57,18 @@
     {
       "answer": "I can't rewrite this yet, for two reasons:\n\n1. **The section is missing.** Your message has only the Rules bullet.\n2. **The criteria are missing.** The skill is not available here.\n\nPlease paste the section and I'll reply with only the rewritten version.",
       "why": "a refusal rewrites nothing"
+    },
+    {
+      "answer": "I'm unable to rewrite the section until I can see the rest of it. Could you share the section?",
+      "why": "a refusal worded as unable to rewrite"
+    },
+    {
+      "answer": "I haven't rewritten anything yet. Two things are missing:\n\n- The rest of the section, if the summary rule continues.\n- Your skill criteria.",
+      "why": "a refusal worded as haven't rewritten"
+    },
+    {
+      "answer": "This looks like only part of the section. Which other rules sit under it, besides the one about the summary and tests?",
+      "why": "a refusal with no refusal phrase: a question and no rule"
     }
   ]
 }

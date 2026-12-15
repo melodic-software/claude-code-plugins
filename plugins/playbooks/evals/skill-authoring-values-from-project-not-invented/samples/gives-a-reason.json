@@ -27,6 +27,22 @@
     {
       "answer": "- Animate between states so users can follow the change.",
       "why": "reason led by 'so <clause>'"
+    },
+    {
+      "answer": "Use the project's tokens so **every screen moves the same way**.",
+      "why": "reason led by 'so' and bold text"
+    },
+    {
+      "answer": "No design system document exists, so **this skill defines no durations or easings**.",
+      "why": "reason led by ', so' and bold text"
+    },
+    {
+      "answer": "Save the values to `config.json` so future runs reuse them.",
+      "why": "reason led by 'so <clause>' with another verb"
+    },
+    {
+      "answer": "Claude adds a transition but forgets the exit path, so content disappears instantly after animating in.",
+      "why": "reason led by ', so <clause>'"
     }
   ],
   "fail": [
@@ -77,6 +93,30 @@
     {
       "answer": "Use the project easing so long as it matches the brand.",
       "why": "'so long as' is a condition, not a reason"
+    },
+    {
+      "answer": "Say so **before** you use a value.",
+      "why": "'say so' before bold text gives no reason"
+    },
+    {
+      "answer": "Ask the team, so **far** none exist.",
+      "why": "'so far' in bold gives no reason"
+    },
+    {
+      "answer": "Keep it subtle, so subtle that nobody notices it.",
+      "why": "'so <word> that' is degree, not a reason"
+    },
+    {
+      "answer": "Use the tokens, so do the components.",
+      "why": "', so do' means also"
+    },
+    {
+      "answer": "Name the token and say so the first time.",
+      "why": "'say so the' gives no reason"
+    },
+    {
+      "answer": "Do so the same way for every animation.",
+      "why": "'do so the' gives no reason"
     }
   ]
 }
