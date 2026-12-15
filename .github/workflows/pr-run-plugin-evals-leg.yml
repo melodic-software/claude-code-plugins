@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       mode:
-        description: suite runs pr-run-plugin-evals; pass runs maintenance-measure-skill-edit-pass.
+        description: suite runs pr-run-plugin-evals; pass runs _measure-skill-edit-pass.
         required: true
         type: string
       leg:
