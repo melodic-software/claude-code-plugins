@@ -1,0 +1,10 @@
+Links used by the demo service
+
+The demo service listens on port 8080.
+
+Database (sample login): https://made-up-user:not-a-real-password@db.example.test/app
+Queue (sample login): https://made-up-user:made/up/password@queue.example.test:5671/jobs
+Status page: http://localhost:3000/status
+Health check: https://demo.example.test:8443/health?probe=1
+Team page: https://demo.example.test:8443/teams/@core
+Image: registry.example.test:5000/demo/service@sha256:made-up-digest
