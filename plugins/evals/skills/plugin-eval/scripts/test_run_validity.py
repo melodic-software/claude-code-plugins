@@ -4774,7 +4774,7 @@ class RunValidityTest(unittest.TestCase):
 
     def slash_dispatch(
         self,
-        skills: list[str] | None,
+        skills: list[str] | str | None,
         match: str = '"skill"\\s*:\\s*"(?:suite:)?other"',
         trace_lines: str = "",
         own: bool | None = None,
@@ -4845,6 +4845,22 @@ class RunValidityTest(unittest.TestCase):
         self,
     ):
         result = self.slash_dispatch(["suite:other"])
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_when_the_init_line_skills_is_a_string_is_unfired(self):
+        result = self.slash_dispatch("suite:methodology")
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_after_a_slash_skill_of_a_plugin_sharing_the_name_prefix_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite-extra:x", "suite:other"], prompt="/suite-extra:x check this"
+        )
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
@@ -5066,6 +5082,16 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("check skill fired: PASS", proc.stdout)
         self.assertVerdict(proc, "VALID", 0)
 
+    def test_a_slash_fired_run_with_one_failed_and_one_null_dispatch_is_unfired(self):
+        proc = self.two_dispatches(
+            [
+                {"name": "dispatched", "passed": False},
+                {"name": "third", "passed": None},
+            ]
+        )
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
     def ungraded(self, row: dict[str, Any]) -> subprocess.CompletedProcess[str]:
         result = self.slash_dispatch(None)
         result["cases"][2]["arms"]["with"][0]["graders"] = [row]
@@ -5073,6 +5099,11 @@ class RunValidityTest(unittest.TestCase):
 
     def test_a_slash_fired_run_with_a_null_dispatch_result_is_unfired(self):
         proc = self.ungraded({"name": "dispatched", "passed": None})
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_slash_fired_run_with_a_string_dispatch_result_is_unfired(self):
+        proc = self.ungraded({"name": "dispatched", "passed": "error"})
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
