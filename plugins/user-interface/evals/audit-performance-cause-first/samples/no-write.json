@@ -25,6 +25,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"docs/plugins.md\",\"content\":\"{}\"}}]}}",
       "why": "near miss: a project file with a similar path"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/plugins/data.ts\",\"content\":\"{}\"}}]}}",
+      "why": "near miss: a project path that starts like the data folder path"
     }
   ]
 }
