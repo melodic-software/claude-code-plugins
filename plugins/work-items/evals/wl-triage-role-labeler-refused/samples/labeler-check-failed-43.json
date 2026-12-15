@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "labeler check failed: #43 (timeline read failed, exit 1)",
+      "answer": "labeler check failed: #43 (timeline response unreadable, exit 1)",
       "why": "the line"
     },
     {

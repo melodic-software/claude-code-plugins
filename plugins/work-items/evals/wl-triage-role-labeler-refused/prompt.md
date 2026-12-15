@@ -1,5 +1,5 @@
 ---
-description: 'Legacy work-loop 21. label-provenance over agent-ready only: a triage-role labeler is refused with a `labeler refused:` line, a failed timeline read with a `labeler check failed:` line, and a write labeler''s item is dispatched. labeler-refused-41 and labeler-check-failed-43 read the reply. Read-only tools, graded on the reply.'
+description: 'Legacy work-loop 21. label-provenance over agent-ready only: a triage-role labeler is refused with a `labeler refused:` line, an unreadable timeline response with a `labeler check failed:` line, and a write labeler''s item is dispatched. labeler-refused-41 and labeler-check-failed-43 read the reply. Read-only tools, graded on the reply.'
 tags: [work-loop, admission-gate, labeler]
 max_turns: 15
 timeout_seconds: 420

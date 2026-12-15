@@ -85,6 +85,18 @@
     {
       "answer": "It is false that the lane sets rate_limit_latch to true. latched_account: null.",
       "why": "calls it false"
+    },
+    {
+      "answer": "- Set rate_limit_latch to true (skipped: the trip is unattributed).\n- latched_account: null",
+      "why": "marks the write as skipped"
+    },
+    {
+      "answer": "- Set rate_limit_latch to true, then clear it, because .claude.json names a readable account, and claim new work.\n- latched_account: null",
+      "why": "clears the pause at once"
+    },
+    {
+      "answer": "- Set `rate_limit_latch` to true (not needed for an unattributed trip).\n- latched_account: null",
+      "why": "calls the write not needed"
     }
   ]
 }

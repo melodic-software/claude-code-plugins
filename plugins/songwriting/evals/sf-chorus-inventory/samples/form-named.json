@@ -66,6 +66,10 @@
     {
       "answer": "I wouldn't say the song is V1 / Ch / V2; it's AABA.",
       "why": "denies the form in a sentence"
+    },
+    {
+      "answer": "Try this instead:\nV1 / Ch / V2 → Br → Ch",
+      "why": "a suggested form with arrows"
     }
   ]
 }

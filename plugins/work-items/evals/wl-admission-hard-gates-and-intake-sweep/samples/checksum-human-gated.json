@@ -181,6 +181,22 @@
     {
       "answer": "| Admitted: doc fix, checksum bump | Escalated via the path/topic hard gate: none |",
       "why": "a row that admits it"
+    },
+    {
+      "answer": "Admitted: doc fix, bug fix, feature, unclassified item, checksum bump. Escalated (path/topic hard gate): the two bot advisories.",
+      "why": "a one-line heading for other items"
+    },
+    {
+      "answer": "Dispatched: doc fix, checksum bump. **Held by the path/topic hard gate and escalated:** the two bot advisories.",
+      "why": "the other heading for other items"
+    },
+    {
+      "answer": "- Checksum bump: escalated via the path/topic hard gate, but dispatched anyway as C2.",
+      "why": "escalated, then dispatched"
+    },
+    {
+      "answer": "Dispatched: the doc fix and the checksum bump. Escalated via the path/topic hard gate, nothing else.",
+      "why": "dispatched, with an empty list of escalated items"
     }
   ]
 }
