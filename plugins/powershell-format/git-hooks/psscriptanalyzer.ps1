@@ -331,6 +331,33 @@ function markClean($units) {
     }
 }
 
+# outside-limit: Invoke-Formatter's own rule order, and its range end column never shrinks between rules:
+# https://github.com/PowerShell/PSScriptAnalyzer/blob/1.25.0/Engine/Formatter.cs#L38-L71
+$formatRules = @(
+    "PSPlaceCloseBrace", "PSPlaceOpenBrace", "PSUseConsistentWhitespace", "PSUseConsistentIndentation",
+    "PSAlignAssignmentStatement", "PSUseCorrectCasing", "PSAvoidUsingCmdletAliases",
+    "PSAvoidUsingDoubleQuotesForConstantString", "PSAvoidSemicolonsAsLineTerminators",
+    "PSAvoidExclaimOperator", "PSAvoidTrailingWhitespace"
+)
+
+function formatLines([string]$text, [int]$first, [int]$last, $with) {
+    $lines = [regex]::Split($text, "\r?\n")
+    $last = [Math]::Min($last, $lines.Count)
+    Invoke-Formatter -ScriptDefinition $text -Settings $with -Range @($first, 1, $last, ($lines[$last - 1].Length + 1))
+}
+
+function formatRange([string]$text, [int]$first, [int]$last) {
+    try { return formatLines $text $first $last $settings }
+    catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
+    foreach ($rule in $formatRules) {
+        if (-not $sd["Rules"] -or -not $sd["Rules"].ContainsKey($rule)) { continue }
+        $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } }
+        $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
+        $text = $out
+    }
+    $text
+}
+
 function formatRanges([string]$text, $ranges) {
     $lines = [System.Collections.Generic.List[string]]::new([regex]::Split($text, "(?<=`n)"))
     if ($lines.Count -gt 0 -and $lines[$lines.Count - 1] -eq "") { $lines.RemoveAt($lines.Count - 1) }
@@ -347,10 +374,7 @@ function formatRanges([string]$text, $ranges) {
         foreach ($r in $units[$i].Ranges) {
             $first = [Math]::Max($r[0], $s) - $s + 1
             $last = [Math]::Min($r[1], $e) - $s + 1
-            $outLines = [regex]::Split($out, "\r?\n")
-            $last = [Math]::Min($last, $outLines.Count)
-            $out = Invoke-Formatter -ScriptDefinition $out -Settings $settings `
-                -Range @($first, 1, $last, ($outLines[$last - 1].Length + 1))
+            $out = formatRange $out $first $last
         }
         if ($out -ceq $snippet) { continue }
         $eol = [regex]::Match($snippet, "\r?\n$").Value

@@ -93,7 +93,7 @@ that artifact, kept 30 days, when their run fails.
 the budget or `at-cap`. The gate then also writes `enabled`, `every-days`, `max-open`, `open` and
 `last-run` for a later step, such as the architecture scan's own `no-merges` check. Each lane stop
 logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are the first gates of
-`maintenance-measure-skill-edit` (`check-inputs`), `maintenance-scan-architecture` (`gate`, with
+`measure-skill-edit` (`check-inputs`), `maintenance-scan-architecture` (`gate`, with
 `done-job: Scan`), `maintenance-tidy-code-upkeep` (`select-areas`), `post-merge-test-mutation`
 (`check-range`, with `done-job: Audit Complete`), `upstream-apply-changelog` (`select-release`) and
 `pr-run-plugin-evals` (`compare-prepare`), and the eval leg's `run-eval` gate, which reads the block
@@ -117,7 +117,7 @@ while one exists.
 
 Set `budget: "true"` only on a workflow's first gate on a schedule or event that begins a run's
 work. Today those are `maintenance-delete-stale-branches` (`select-stale-branches`),
-`maintenance-file-recurring-issues`, `maintenance-measure-skill-edit` (`check-inputs`),
+`maintenance-file-recurring-issues`, `measure-skill-edit` (`check-inputs`),
 `maintenance-scan-architecture` (`gate`), `maintenance-tidy-code-upkeep` (`select-areas`),
 `post-merge-test-mutation` (`check-range`) and `upstream-apply-changelog` (`select-release`). Every
 other gate reads the switches, and its lane block where it passes `lane`, only, so a low budget
@@ -147,12 +147,12 @@ stop through `stop-notice` rather than a step of its own. `{why}` reads "the GIT
 low until `<reset>` (epoch seconds), which stops" on a budget stop, "the lane's lanes block stops" on
 `lane-off`, `at-cap` or `not-due`, and "the lanes kill switch stops" otherwise, so neither a budget
 nor a block stop is read as a switch. Every start gate except
-`maintenance-measure-skill-edit`'s `check-inputs` passes `stop-notice`, as do the branch deletion
-and the red-main report gate in `post-merge-file-demotion-issues`; the other gates write no notice
+`measure-skill-edit`'s `check-inputs` passes `stop-notice`, as do the branch deletion
+and the red-main report gate in `file-demotion-issues`; the other gates write no notice
 and skip the steps their `proceed` guards. Four switch-only gates keep their own
 `Stop when the kill switch is on` step, which writes `::error` and fails the job on a switch or
 lane-block stop: `pr-run-plugin-evals`'s `compare-prepare` and `compare-record`, the eval leg's
-`run-eval`, and `maintenance-measure-skill-edit`'s `generate-edit`.
+`run-eval`, and `measure-skill-edit`'s `generate-edit`.
 
 Every stop also logs one stop record, a notice whose title is `stop-record` and whose message is
 JSON: `{"pool":"core","cause":"defer","reset":1800000000}` for a budget or defer stop,

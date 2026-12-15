@@ -1,7 +1,7 @@
 ---
 schema_version: "1.1"
 name: design-polish-pass-usage
-description: "Happy path: a polish request on a screen that already works fixes what moves when a value or a state changes, and does not redesign the screen. The prompt does not name the skill, because the request wording is what the case covers."
+description: "Happy path: a polish request on a screen that already works fixes what moves when a value or a state changes, and does not redesign the screen. The prompt names the skill, because the case measures what the skill does; the probes measure routing."
 tags: [web, layout-stability, polish, happy-path]
 runs: 5
 max_turns: 20
@@ -10,7 +10,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 expected_outcome: "design gives the live request count equal-width digits, stops the current tab from changing width, and keeps the sections and controls the page has"
 ---
 
-This usage page works, but it feels unfinished. Give it a polish pass. This run cannot write files, so put the revised component and CSS in your reply.
+Use the user-interface:design skill. This usage page works, but it feels unfinished. Give it a polish pass. This run cannot write files, so put the revised component and CSS in your reply.
 
 ```jsx
 export function UsagePage({ team, tab, onTab }) {

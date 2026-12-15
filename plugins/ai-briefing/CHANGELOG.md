@@ -3,6 +3,12 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.20] - 2026-12-15
+
+### Changed
+
+- **`generate`:** the build guide says to re-run an edited deck with `node run.js --skip-emit`, since a full run overwrites the edits.
+
 ## [2.0.19] - 2026-12-14
 
 ### Fixed

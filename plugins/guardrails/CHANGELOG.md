@@ -3,6 +3,19 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.5] - 2026-12-15
+
+### Fixed
+
+- Pre-commit and pre-push content checks skip ten formatting processes when both findings files are empty. Both scans and both changed-line range checks still run.
+
+## [7.1.4] - 2026-12-15
+
+### Fixed
+
+- The secret guards no longer lose a secret they found. `secret-pattern-detection` runs one `grep` to detect a secret and more to label it. When the label step failed, the guard read the empty label list as "no secret" and let the write through without a word. It now blocks with the label `a secret pattern (line unknown)`. The `pre-commit-content` and `pre-push-content` scan reports the same label when its label step returns nothing.
+- When the detecting `grep` itself fails, `secret-pattern-detection` and `block-github-post-content` now show the "guard did not run" notice, and deny the call if `deny_on_crash` names them. Before, the call passed in silence.
+
 ## [7.1.3] - 2026-12-14
 
 ### Fixed

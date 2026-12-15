@@ -1236,12 +1236,12 @@ test("with two tokens, many counters and a content write, every counting line is
 test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-budget step", () => {
   const jobs = {
     "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },
-    "post-merge-file-demotion-issues.yml": {
+    "file-demotion-issues.yml": {
       "file-demotion-issue": "github-token",
       "report-red-main": "github-token",
       "push-red-main-revert": ["lanes-app", "lanes-app github-token"],
       "open-red-main-revert-pr": ["lanes-app", "lanes-app github-token"],
-      "escalate-red-main-revert": "github-token",
+      "report-red-main-revert-failure": "github-token",
     },
     "upstream-apply-changelog.yml": {
       "select-release": "github-token",
@@ -1249,7 +1249,7 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       "push-branches": ["lanes-app", "lanes-app github-token"],
       publish: ["lanes-app", "lanes-app github-token"],
     },
-    "maintenance-measure-skill-edit.yml": {
+    "measure-skill-edit.yml": {
       "check-inputs": "github-token",
       "generate-edit": "github-token",
       "push-branch": ["lanes-app", "lanes-app github-token"],
@@ -1272,7 +1272,7 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
 });
 
 test("each shell step in the file-demotion-issue job that calls gh wraps it first", () => {
-  const text = readFileSync(new URL("../../workflows/post-merge-file-demotion-issues.yml", import.meta.url), "utf8");
+  const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
   const block = /\n  file-demotion-issue:\n([\s\S]*?)(?=\n  [a-z0-9-]+:\n|$)/.exec(text)?.[1] ?? "";
   const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
   const calling = block.split(/\n {6}- name: /).filter((step) => /^ {10}[^#\n]*\bgh api\b/m.test(step));

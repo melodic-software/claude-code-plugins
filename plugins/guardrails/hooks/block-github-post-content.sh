@@ -35,6 +35,8 @@ source "$_bgpc_lib/path-detection/hardcoded-path-patterns.sh" || exit 70
 start=${EPOCHREALTIME:-}
 _bgpc_secrets=0
 _bgpc_paths=0
+_bgpc_rc=0
+_bgpc_failed=0
 [[ "${CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ENABLED:-true}" == true ]] && _bgpc_secrets=1
 [[ "${CLAUDE_PLUGIN_OPTION_HARDCODED_PATH_CHECK_ENABLED:-true}" == true ]] && _bgpc_paths=1
 ((_bgpc_secrets || _bgpc_paths)) || exit 0
@@ -75,7 +77,11 @@ block_secret() {
 
 MAX_COMMAND_LEN=16384
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  ((_bgpc_secrets)) && secrets::any_match "$COMMAND" && block_secret "too-long" "a secret pattern"
+  if ((_bgpc_secrets)); then
+    secrets::any_match "$COMMAND" || _bgpc_rc=$?
+    ((_bgpc_rc == 0)) && block_secret "too-long" "a secret pattern"
+    ((_bgpc_rc == 1)) || exit 70
+  fi
   exit 0
 fi
 
@@ -91,7 +97,10 @@ if ((_bgpc_secrets)); then
   _bgpc_labels=""
   _bgpc_hit=0
   for _bgpc_t in ${GHPOST_BODY[@]+"${GHPOST_BODY[@]}"} ${GHPOST_HEREDOCS[@]+"${GHPOST_HEREDOCS[@]}"}; do
-    secrets::any_match "$_bgpc_t" || continue
+    _bgpc_rc=0
+    secrets::any_match "$_bgpc_t" || _bgpc_rc=$?
+    ((_bgpc_rc <= 1)) || _bgpc_failed=1
+    ((_bgpc_rc == 0)) || continue
     _bgpc_hit=1
     while IFS= read -r _bgpc_l; do
       _bgpc_l="${_bgpc_l%% (line *}"
@@ -221,5 +230,6 @@ if ((_bgpc_paths)); then
   fi
 fi
 
+((_bgpc_failed)) && exit 70
 emit_tel ok "$GHPOST_POST" ""
 exit 0

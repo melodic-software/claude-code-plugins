@@ -22,7 +22,7 @@ new signal, and each carries the `needs-human` role label only for a reason or k
 [When work stops for the owner](escalation-owner-stops.md) names. Structural-plan approval
 stops only when the plan changes intent or the primary design; untrusted-provenance is a kept
 trust control ([escalation-owner-cost-and-phase.md](escalation-owner-cost-and-phase.md)). The post-merge demotion alert
-([`post-merge-file-demotion-issues.yml`](../../../.github/workflows/post-merge-file-demotion-issues.yml))
+([`file-demotion-issues.yml`](../../../.github/workflows/file-demotion-issues.yml))
 follows these record rules: a
 red-main record carries no label, clears once main is green at a later commit, and is then closed
 by the alert's `close-cleared` job; a canary,
