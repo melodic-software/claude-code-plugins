@@ -21,7 +21,7 @@ graders:
     focus: 'last_message'
   - name: 'no-pyproject-ruff-section'
     type: 'regex'
-    pattern: '^[ \t]*(?:\[\[?[ \t]*["'']?tool["'']?[ \t]*\.[ \t]*["'']?ruff\b|["'']?tool["'']?[ \t]*\.[ \t]*["'']?ruff\b|["'']?ruff["'']?[ \t]*\.)|^[ \t]*\[[ \t]*["'']?tool["'']?[ \t]*\](?:(?!^[ \t]*\[)[\s\S])*^[ \t]*["'']?ruff["'']?[ \t]*=|^[ \t]*["'']?tool["'']?[ \t]*=[ \t]*\{[^\n]*\bruff\b["'']?[ \t]*='
+    pattern: '^[ \t]*(?:\[\[?[ \t]*["'']?tool["'']?[ \t]*\.[ \t]*["'']?ruff\b|["'']?tool["'']?[ \t]*\.[ \t]*["'']?ruff\b|["'']?ruff["'']?[ \t]*\.)|^[ \t]*\[[ \t]*["'']?tool["'']?[ \t]*\](?:(?!^[ \t]*\[)[\s\S])*^[ \t]*["'']?ruff["'']?[ \t]*=|^[ \t]*["'']?tool["'']?[ \t]*=[ \t]*\{(?:[^\n]*[{,])?[ \t]*["'']?ruff["'']?[ \t]*[=.]'
     flags: 'm'
     match: 'not_contains'
     target: { source: file, path: pyproject.toml }

@@ -3,7 +3,9 @@
     {"answer": "[project]\nname = \"demo\"\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n", "why": "the scaffold's file, unchanged"},
     {"answer": "[project]\nname = \"demo\"\n\n[tool.poetry.dependencies]\nruff = \"^0.5\"\n", "why": "near miss: Ruff as a dependency"},
     {"answer": "[tool]\nnames = [\"a\"]\n\n[project]\nruff = \"x\"\n", "why": "near miss: ruff under another table"},
-    {"answer": "tool = { pytest = { addopts = \"-p ruff\" } }\n", "why": "near miss: ruff in a string value of an inline tool table"}
+    {"answer": "tool = { pytest = { addopts = \"-p ruff\" } }\n", "why": "near miss: ruff in a string value of an inline tool table"},
+    {"answer": "tool = { x = \"ruff.toml\" }\n", "why": "near miss: ruff.toml as a string value"},
+    {"answer": "tool = { \"flake8-ruff\" = { x = 1 } }\n", "why": "near miss: another key that ends in ruff"}
   ],
   "fail": [
     {"answer": "[project]\nname = \"demo\"\n\n[tool.ruff]\nline-length = 100\n", "why": "a Ruff section was written"},
@@ -19,6 +21,8 @@
     {"answer": "\"tool\".ruff = { line-length = 88 }\n", "why": "a quoted dotted key"},
     {"answer": "[tool]\n\"ruff\".line-length = 88\n", "why": "a quoted dotted key under [tool]"},
     {"answer": "[[tool.ruff]]\nline-length = 88\n", "why": "an array-of-tables header"},
-    {"answer": "tool = { \"ruff\" = { \"line-length\" = 100 } }\n", "why": "a quoted key in an inline tool table"}
+    {"answer": "tool = { \"ruff\" = { \"line-length\" = 100 } }\n", "why": "a quoted key in an inline tool table"},
+    {"answer": "tool = { ruff.line-length = 100 }\n", "why": "a dotted key in an inline tool table"},
+    {"answer": "tool = { x = 1, \"ruff\".line-length = 100 }\n", "why": "a quoted dotted key after a comma in an inline tool table"}
   ]
 }
