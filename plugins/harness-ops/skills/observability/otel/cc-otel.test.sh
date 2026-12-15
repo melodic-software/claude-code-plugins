@@ -155,7 +155,6 @@ if [[ "$HAS_DUCKDB" == true ]]; then
     [[ "$3" == - ]] || a+="$(attr category stringValue "\"$3\"")"
     log_record api_refusal "$a"
   }
-  # Claude Code sends a category outside its four as has_category=false with no text: null here.
   printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[%s,%s,%s,%s,%s,%s,%s]}]}]}\n' \
     "$(refusal false true cyber)" "$(refusal false true cyber)" "$(refusal false false -)" \
     "$(refusal false false -)" "$(refusal false true -)" "$(refusal true - -)" \
@@ -168,6 +167,35 @@ if [[ "$HAS_DUCKDB" == true ]]; then
     "$(CC_OTEL_STORE="$(sql_path "$RSTORE")" duckdb -csv -noheader -init "$INIT" -c "$refusal_sql" 2>/dev/null | tr -d '\r' | paste -sd'|')"
 else
   skip_case "duckdb not found — skipping the OTEL refusals-by-category query"
+fi
+
+assistant() {
+  local details=null
+  [[ "$4" == - ]] || details="{\"type\":\"refusal\",\"category\":$4,\"explanation\":null}"
+  printf '{"type":"assistant","timestamp":"%s","message":{"id":"%s","role":"assistant","stop_reason":"%s","stop_details":%s}}\n' \
+    "$1" "$2" "$3" "$details"
+}
+
+if [[ "$HAS_DUCKDB" == true ]]; then
+  {
+    printf '{"type":"user","timestamp":"2026-06-01T00:00:00.000Z","message":{"role":"user","content":"hi"}}\n'
+    assistant 2026-06-01T00:00:01.000Z msg_1 refusal '"cyber"'
+    assistant 2026-06-01T00:00:02.000Z msg_1 refusal '"cyber"'
+    assistant 2026-06-01T00:00:03.000Z msg_2 refusal '"cryptanalysis"'
+    assistant 2026-06-01T00:00:04.000Z msg_3 refusal '"general_harms"'
+    assistant 2026-06-01T00:00:05.000Z msg_4 refusal '"quantum_misuse"'
+    assistant 2026-06-01T00:00:06.000Z msg_5 refusal null
+    assistant 2025-06-01T00:00:00.000Z msg_6 refusal '"bio"'
+    assistant 2026-06-01T00:00:07.000Z msg_7 end_turn -
+  } >"$TMP/session.jsonl"
+  transcript_sql="$(awk '/^-- refusals by category from transcripts/ { on = 1 } on && !/^--/ { print } on && /;$/ { exit }' \
+    "$SCRIPT_DIR/../context/otel-queries.md" | sed "s/<SINCE_ISO>/2026-01-01T00:00:00Z/")"
+  assert_eq "transcript refusals by category: an unknown category reads uncategorized; one count per message; window applies" \
+    "cyber,1|cryptanalysis,1|bio,0|frontier_llm,0|reasoning_extraction,0|general_harms,1|null,1|uncategorized,1" \
+    "$(CC_OTEL_STORE="$(sql_path "$TMP/no-store")" duckdb -csv -noheader -init "$INIT" \
+      -cmd "SET VARIABLE src = '$(sql_path "$TMP/session.jsonl")';" -c "$transcript_sql" 2>/dev/null | tr -d '\r' | paste -sd'|')"
+else
+  skip_case "duckdb not found — skipping the transcript refusals-by-category query"
 fi
 
 printf '\n%d passed, %d failed\n' "$((CASE_NUM - FAILED))" "$FAILED"
