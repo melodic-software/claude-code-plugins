@@ -405,6 +405,7 @@ review_tier() {
 }
 
 CFG_REVIEWS_ON="$(write_json cfg-reviews-on.json <<<'{"stages":{"code-review":{"enabled":true},"security-review":{"enabled":true}}}')"
+FILES_DEP_LIKE_REASON="$(write_json files-dep-like-reason.json <<<'[{"filename":"docs/a,policy-unreadable:b,commits-unavailable"}]')"
 CFG_SECURITY_OFF="$(write_json cfg-security-off.json <<<'{"stages":{"security-review":{"enabled":false}},"execution":{"stages":{"security-review":{"enabled":true}}}}')"
 CFG_SECURITY_MODE_OFF="$(write_json cfg-security-mode-off.json <<<'{"stages":{"security-review":{"mode":"off"}}}')"
 CFG_SECURITY_EXECUTION_OFF="$(write_json cfg-security-execution-off.json <<<'{"execution":{"stages":{"security-review":{"enabled":false}}}}')"
@@ -425,8 +426,12 @@ for event in review workflow_dispatch; do
   rm -f "$TMP_ROOT/jobs-read"
   res="$(review_tier "$event" "$JOBS_REVIEWED" "$CFG_REVIEWS_ON" MOCK_JOBS_ONCE="$TMP_ROOT/jobs-read")"
   assert_only "$res" "proceed=false" "an unreadable job list only skips on $event"
-  res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" STANDARDS_POLICY_FILE=)"
+  res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" STANDARDS_POLICY_FILE= MOCK_PR_FILES_FILE="$FILES_DEP_AUTO")"
   assert_only "$res" "proceed=false" "an unreadable Dependabot policy only skips on $event"
+  res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" STANDARDS_POLICY_FILE=)"
+  assert_has "$res" "pipeline-outcome=hold" "a protected path holds on $event while the Dependabot policy is unreadable"
+  res="$(review_tier "$event" "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_LIKE_REASON")"
+  assert_has "$res" "pipeline-outcome=hold" "a file name that looks like a policy reason holds on $event"
 done
 for event in checks pull_request_target review workflow_dispatch; do
   for jobs in "$JOBS_REVIEWED" "$JOBS_FALLBACK"; do

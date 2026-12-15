@@ -273,7 +273,7 @@ if [[ "$event" == "pull_request_target" ]]; then
         skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
       fi
       missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
-      [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); run $fp_run_id has no finished agent job for: $missing_reviews"
+      [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
     fi
   elif [[ "$pr_author" == "melodic-release[bot]" && "$pr_author_id" == "$MELODIC_RELEASE_BOT_ID" ]]; then
     release_verified="$(verify_release_bot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
@@ -361,7 +361,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
     missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
-    [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); run $fp_run_id has no finished agent job for: $missing_reviews"
+    [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
   fi
   emit proceed true
   emit pr-number "$pr_number"
@@ -412,12 +412,13 @@ else
     if [[ "$tier" != "auto" ]]; then
       reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
       missing_reviews="$(list_missing_reviews "$repo" "$wr_run_id")"
-      # A hold takes a queued pull request out of the queue, so unreadable data only skips.
-      if [[ "$missing_reviews" == unreadable* || (-n "$missing_reviews" && ",$reasons" =~ ,(policy|automation-config|commits|files)-un(readable|available)) ]]; then
-        skip "Dependabot PR #$pr_number could not be checked (${reasons:-policy}); run $wr_run_id has no finished agent job for: $missing_reviews"
+      only_unreadable="$(jq -r '(.reasons // []) | length > 0 and all(.[]; startswith("policy-unreadable:") or startswith("automation-config-unreadable:"))' <<<"$tier_json")"
+      # A hold takes a queued pull request out of the queue, so a policy or job list that can't be read only skips.
+      if [[ "$missing_reviews" == unreadable* || (-n "$missing_reviews" && "$only_unreadable" == "true") ]]; then
+        skip "Dependabot PR #$pr_number could not be checked (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"
       fi
       if [[ -n "$missing_reviews" ]]; then
-        echo "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); run $wr_run_id has no finished agent job for: $missing_reviews"
+        echo "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"
         pipeline_outcome="hold"
       fi
     fi
