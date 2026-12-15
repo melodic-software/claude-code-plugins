@@ -146,7 +146,7 @@ Code and read no toggle.
 9. **Gitignored files.** INFO: unless `bash_format_lint_gitignored` is `true`, a file the
    repository gitignores (`git check-ignore`) is silently skipped: no lint, no format, no
    notice. A tracked file that matches an ignore pattern stays in scope, and when git cannot
-   decide (git absent, no repository, an error) the hook acts as before
+   decide (git absent, no repository, an error) this check skips nothing and item 8 decides
    (`hook::gitignored_out_of_scope` in `${CLAUDE_PLUGIN_ROOT}/hooks/hook-git.sh`). Report the item 6
    value beside this.
 10. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`

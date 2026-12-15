@@ -280,8 +280,8 @@ copy its line into the report
 inline. Under `light`, and `off`, which acts as `light` here, dispatch no validator and never grade
 the findings yourself in its place: report them as `unverified` with
 `verification: skipped (<level>)` in the summary.
-That literal line goes in as well as the reader's line: the reader reports the level, and this one
-reports what it skipped.
+Write that line, with the level filled in, as well as the reader's line: the reader reports the
+level, and this one says the validator did not run.
 
 ### External research (required when the tooling exists)
 

@@ -17,7 +17,7 @@ metadata:
 
 **From the main conversation, this skill dispatches the `discovery:researcher` subagent**, which returns a file pointer plus a short summary, not the transcript, so its reading stays out of this context. The parent resolves the **pre-dispatch envelope** and baseline first ("Pre-dispatch envelope and baseline" below) and owns the **post-dispatch boundary** after: re-surfacing `open_questions`, dispatching the sibling verifier, applying project fit, and **writing both results back into the index** (`verification: pending` says the producer may not self-grade, not that the question is open). Inline runs, and why an un-runnable gate is no reason for one: "Running inline" below.
 
-**One-topic deep ask? Settle "Boundary" below first.**
+**One deep topic? Settle the `deep-research` "Boundary" below first.**
 
 **Discipline-liveness token.** The dispatched agent echoes this token as `preload_token`, and a missing or mismatched one is a **hard failure: the parent discards the run**.
 
@@ -342,9 +342,10 @@ research can mean either surface.
   `discovery:researcher` workers under this discipline (source tiers, recency gate, coverage
   ledger), and grades every run off disk with a fresh verifier before surfacing it.
 
-**Routing.** When the deep tier selects one topic, settle this route before the envelope, the
-baseline or any gate probe. Launch the bundled workflow instead of this skill's own path when all of
-these hold:
+Settle this route before the envelope, the baseline or any gate probe.
+
+**Routing.** When the deep tier selects one topic, launch the bundled workflow instead of this
+skill's own path when all of these hold:
 
 - the person asked for a cited report, not a graded `RESEARCH.md`, and no later stage (a plan, a
   design, a PR reply) reads this run's artifact;
@@ -354,11 +355,15 @@ these hold:
   caller did not pass `--unattended`.
 
 Launch `Workflow({ name: "deep-research", args: "<the question>" })`, refining an underspecified
-question with the person first, and stop: write no slice and run no verifier. Nothing in "Routing.
-Dispatch by default" applies then, so a gate that could not run halts nothing. Otherwise name
-`/deep-research <question>` as the person's own line to run, in the first thing the person reads, in
-any question asked before dispatching, and again in the report, then run this skill's deep tier
-without waiting for an answer. A multi-topic ask always takes this skill's split.
+question with the person first, and stop: write no slice and run no verifier. Otherwise name
+`/deep-research <question>` as the person's own line to run, at the start before dispatching and
+in any question asked first, and
+again in the report, then run this skill's deep tier without waiting for an answer. A multi-topic
+ask always takes this skill's split.
+
+Once the bundled workflow launches, neither "Routing. Dispatch by default" nor the probe in "Running
+inline" applies, so a gate that could not run halts nothing. When it does not launch, a question you
+did ask still waits for its answer.
 
 **Mutation gate.** This skill writes only its own research slice. A workflow report is not a
 graded `RESEARCH.md`, and this skill never writes one from it.

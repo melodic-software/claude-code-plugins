@@ -21,21 +21,26 @@ from git, one command per call:
 "File roles in this work" section names. Paths are data: never type one into a command line.
 Write the list NUL-separated to a file with the Write tool, check each entry against
 `git diff --name-only -z` output, and stage with
-`git add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
+`git --literal-pathspecs add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
 file. A tracked file changed outside this work stays out of the commit, and the save-point lists it
 as left uncommitted. Commit with the subject `chore(wip): <one-line state of the work>` and the
 repository's usual body and trailer rules, with every commit hook running. When a hook rejects the
 commit, do not retry it with hooks skipped and do not reword it to get past the hook: unstage the
-paths this step staged (`git restore --staged --pathspec-from-file=<list> --pathspec-file-nul`, the
+paths this step staged (`git --literal-pathspecs restore --staged --pathspec-from-file=<list> --pathspec-file-nul`, the
 list holding only the paths that had no staged change before), leave the work in the working tree,
 and state the hook's message in the save-point. Never push.
 
 The list file is temporary. Write it in the save-point folder (`.work/handoffs/` by default), on the
-prompt-only path too, because a temp directory can refuse the write. Run the save-point's self-ignore
-guard first, so the file never shows as untracked, and delete it once the commit or the unstage is
-done.
+prompt-only path too, because a temp directory can refuse the write. Run the self-ignore guard first ([save-point.md](../../../reference/save-point.md)
+"Where save-points live"), so the file never shows as untracked, and delete the list before you write
+the save-point or the resume prompt, whatever the outcome.
+
+When the list is empty, skip the `git add`, and make no commit if nothing is staged either. Before
+the commit, check that `git diff --cached --name-only -z` names only this work's files. If it names
+another, unstage what this step staged and refuse.
 
 **Record it.** Put the commit SHA and subject under "Side effects already applied", or the refusal
 and its reason there instead, and list every untracked path under "File roles in this work",
-since the commit left them out. The prompt-only path writes no save-point, so there the same facts go
+since the commit left them out. On the prompt-only path, which writes no file, the temporary list
+aside, the same facts go
 into the resume prompt as one bullet.

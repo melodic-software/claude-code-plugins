@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- `handoff` puts the temporary file list for a pause commit in the save-point folder, not in a temp directory where the write can be refused, and deletes it after the commit. The prompt-only path does the same and still writes no save-point.
+- `handoff` puts the temporary file list for a pause commit in the save-point folder, not in a temp directory where the write can be refused, and deletes it before the save-point is written. The prompt-only path does the same and still writes no handoff file. Each listed path is read literally, an empty list stages nothing, and the commit is refused when a file outside the work is staged.

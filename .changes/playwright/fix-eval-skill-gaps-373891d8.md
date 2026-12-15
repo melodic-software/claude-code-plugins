@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- `demo-video` writes the literal `verification: skipped (<level>)` line also when the secrets check fails or the video has no frames.
+- `demo-video` writes its `verification: skipped` line as well as the line from the level reader, and also in a reply that stops because the secrets check failed or the video had no frames.

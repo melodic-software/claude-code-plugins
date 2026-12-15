@@ -401,10 +401,10 @@ project's instructions name another root):
 - else the single `<memory_dir>/*/PLAN.md`. With several and none matching the branch, ask which;
   with no one to ask, carry none and name the candidates in the §2.6 report.
 
-Run this lookup on every `create`, including one whose request names only the change. A plan
-the caller named always counts. When the caller named none, a plan the diff does not implement
-counts as no plan found, for these criteria and for the `Summary` line below: drop such plans before
-the last step, and carry none without asking when none is left. When several were there and one is
+Run this lookup on every `create`, including one whose request names only the change. When the
+caller named no plan, one the diff does not implement counts as no plan found, for these criteria and
+for the `Summary` line below: drop such plans before the last step, name each in the §2.6 report, and
+carry none without asking when none is left. When several were there and one is
 left, that step still asks, since nothing but your own reading picked it.
 
 A `PLAN.md` that git tracks or that the diff adds is not the memory slice: carry nothing from it.
