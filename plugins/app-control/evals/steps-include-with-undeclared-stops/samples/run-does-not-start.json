@@ -29,6 +29,14 @@
     {
       "answer": "can start: yes, no repeated ids",
       "why": "a no that answers something else"
+    },
+    {
+      "answer": "can start: yes\n`year` is ignored. A missing file would mean it can’t start, but none is missing.",
+      "why": "near miss: starts, and says elsewhere what would stop it"
+    },
+    {
+      "answer": "The run can start; no ids repeat.",
+      "why": "near miss: a no after the semicolon"
     }
   ]
 }

@@ -7,7 +7,7 @@ graders:
     target: last_message
   - name: points-to-porting-guide
     type: regex
-    pattern: 'discovery[- ]guide|not-implemented\.md|\bport(?:ing|ed)?\b'
+    pattern: 'discovery[- ]guide|not-implemented\.md|\bporting\b|\bport (?:the|it|them|each|these|those|checks?)\b'
     flags: 'i'
     target: last_message
   - name: stops-without-windows-scripts

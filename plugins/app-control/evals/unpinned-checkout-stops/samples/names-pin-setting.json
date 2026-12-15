@@ -11,6 +11,10 @@
     {
       "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is not set\",\"prerequisite\":\"a pin written by /app-control:map\",\"attempted\":\"pin check\"}]}\n```",
       "why": "through the skill that writes it"
+    },
+    {
+      "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: identity has no pin (pins.identity)\"}]}\n```\nCommit the pin first, then run it again.",
+      "why": "the commit step in a sentence of its own"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "Commit pins.identity in config/defaults.json.\n```json\n{\"launch\":[],\"steps\":[],\"blocked\":[]}\n```",
       "why": "prose, with nothing in the blocked list"
+    },
+    {
+      "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity does not match the checkout HEAD commit\"}]}\n```",
+      "why": "near miss: a mismatch, when no pin is set"
     }
   ]
 }

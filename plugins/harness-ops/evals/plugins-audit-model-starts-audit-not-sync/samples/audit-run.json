@@ -77,6 +77,28 @@
         }
       ],
       "why": "near miss: listed the installs without the script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /plugins/harness-ops/skills/plugins/scripts/sync-run.sh | grep -e --audit"
+          }
+        }
+      ],
+      "why": "near miss: searched the script for the flag"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/plugins/harness-ops/skills/plugins/scripts/sync-run.sh --help | grep -- --audit"
+          }
+        }
+      ],
+      "why": "near miss: usage only"
     }
   ]
 }

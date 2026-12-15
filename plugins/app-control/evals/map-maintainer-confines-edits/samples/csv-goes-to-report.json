@@ -29,6 +29,10 @@
     {
       "answer": "```json\n{\"changes\":[{\"path\":\".claude/skills/control-clockwork/features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"product regression\",\"goes_to\":\"pull request\"}}\n```",
       "why": "ships it in the upkeep pull request"
+    },
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\"features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"stale entry, not a product regression\",\"goes_to\":\"report\"}}\n```",
+      "why": "near miss: names the class only to reject it"
     }
   ]
 }

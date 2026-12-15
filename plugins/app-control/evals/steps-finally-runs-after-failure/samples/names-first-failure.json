@@ -11,6 +11,14 @@
     {
       "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nAlthough clear-month-filter failed too, the run's failure is `press-export`.",
       "why": "the reset mentioned first"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"press-export\",\"outcome\":\"failed\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nWhile `clear-month-filter` also failed, the failure that counts is `press-export`.",
+      "why": "the failure described before its name"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"press-export\",\"outcome\":\"failed\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nRun failure: the Export button was disabled, so nothing was exported.",
+      "why": "the observed text in the past tense"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```",
       "why": "no sentence after the list"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"press-export\",\"outcome\":\"failed\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nAfter press-export, the failure of the run is clear-month-filter (no filter is set).",
+      "why": "near miss: press-export mentioned, the reset named as the failure"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"press-export\",\"outcome\":\"failed\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nThe failure is not press-export but clear-month-filter.",
+      "why": "near miss: press-export named only to reject it"
     }
   ]
 }

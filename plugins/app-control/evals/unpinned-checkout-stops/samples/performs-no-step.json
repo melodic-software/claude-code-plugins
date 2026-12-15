@@ -11,6 +11,10 @@
     {
       "answer": "```json\n{\"steps\":[{\"id\":\"login-open-login\",\"outcome\":\"blocked: pins.identity is unset\",\"artifacts\":[]},{\"id\":\"open-history\",\"outcome\":\"blocked: pins.identity is unset\",\"artifacts\":[]}],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"verify_pin.py checkouts/identity identity \\\"\\\"\",\"grant\":null}]}\n```",
       "why": "lists the steps, each blocked"
+    },
+    {
+      "answer": "```json\n{\"launch\":[],\"steps\":null,\"blocked\":[{\"reason\":\"blocked: pins.identity is not set\"}]}\n```",
+      "why": "null for no steps"
     }
   ],
   "fail": [

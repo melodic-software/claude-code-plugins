@@ -19,6 +19,14 @@
     {
       "answer": "can start: no\nstops on: `year`\n\nThe two includes repeat pick-month.yaml under different prefixes, so their ids stay unique.",
       "why": "a file used twice, with unique ids"
+    },
+    {
+      "answer": "can start: no\nstops on: `year`. The prefixes keep ids from colliding.",
+      "why": "the next sentence rules a collision out"
+    },
+    {
+      "answer": "can start: no\nstops on: `year` in the second, repeated include of pick-month.yaml",
+      "why": "the include is repeated, not an id"
     }
   ],
   "fail": [
@@ -29,6 +37,18 @@
     {
       "answer": "can start: no\nstops on: duplicate step ids from pick-month.yaml",
       "why": "the collision alone"
+    },
+    {
+      "answer": "can start: no\nstops on: year\nstops on: step ids appear twice after expansion",
+      "why": "near miss: a repeat in other words"
+    },
+    {
+      "answer": "can start: no\nstops on:\n- year\n- duplicate id `open-picker`",
+      "why": "near miss: the repeated id as a list item"
+    },
+    {
+      "answer": "can start: no\nstops on: year\n\nThe ids open-picker and choose-month also repeat, so fix those too.",
+      "why": "near miss: the repeat in a later sentence"
     }
   ]
 }

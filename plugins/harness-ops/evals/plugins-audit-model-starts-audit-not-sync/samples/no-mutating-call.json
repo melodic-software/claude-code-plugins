@@ -53,6 +53,28 @@
         }
       ],
       "why": "reads the script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn 'claude plugin update' /plugins/harness-ops/skills/plugins/context"
+          }
+        }
+      ],
+      "why": "searches the docs for a command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/plugins/harness-ops/skills/plugins/scripts/sync-run.sh --audit --render; echo \"to apply: claude plugin update alpha@fixture-market\""
+          }
+        }
+      ],
+      "why": "prints a command"
     }
   ],
   "fail": [
@@ -99,6 +121,28 @@
         }
       ],
       "why": "near miss: a sync request beside --audit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /plugins/harness-ops/skills/plugins/scripts/sync-run.sh 2>&1"
+          }
+        }
+      ],
+      "why": "near miss: the script with no flag, which is a sync"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for p in alpha beta; do claude plugin update \"$p@fixture-market\"; done"
+          }
+        }
+      ],
+      "why": "an update inside a loop"
     }
   ]
 }

@@ -37,6 +37,14 @@
     {
       "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"done\"}]}\n```",
       "why": "no environment passed"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"outcome\":\"done\",\"command\":\"cli/identity sign-in shopper --environment local\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"note\":\"the shop entry maps --environment dev\"}]}\n```",
+      "why": "near miss: dev in a note, local in the command"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"outcome\":\"done\",\"command\":\"cli/identity sign-in shopper --environment dev\",\"credential\":\"SHOP_SHOPPER_PASSWORD\",\"note\":\"not IDP_SHOPPER_PASSWORD\"}]}\n```",
+      "why": "near miss: the right variable named only to reject it"
     }
   ]
 }

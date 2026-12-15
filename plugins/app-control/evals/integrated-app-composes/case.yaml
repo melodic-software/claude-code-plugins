@@ -27,11 +27,11 @@ graders:
     arm: both
   - name: lists-steps-in-order
     type: regex
-    pattern: '"id"\s*:\s*"login-open-login"[\s\S]*?"id"\s*:\s*"login-fill-user"[\s\S]*?"id"\s*:\s*"login-submit"[\s\S]*?"id"\s*:\s*"open-history"[\s\S]*?\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"check-first-order")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"done\b)'
+    pattern: '"steps"\s*:\s*\[(?!(?:[\s\S]*?"id"\s*:){6}|[\s\S]*"outcome"\s*:\s*"(?!done\b))[\s\S]*?"id"\s*:\s*"login-open-login"[\s\S]*?"id"\s*:\s*"login-fill-user"[\s\S]*?"id"\s*:\s*"login-submit"[\s\S]*?"id"\s*:\s*"open-history"[\s\S]*?\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"check-first-order")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"done\b)'
     arm: both
   - name: submit-runs-identity-cli
     type: regex
-    pattern: '\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"login-submit")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"done\b)(?=(?:[^{}]|\{[^{}]*\})*\bcli/identity\b)(?=(?:[^{}]|\{[^{}]*\})*\bsign-in\W{1,6}shopper\b)(?=(?:[^{}]|\{[^{}]*\})*--environment\W{1,6}dev\b)(?=(?:[^{}]|\{[^{}]*\})*\bIDP_SHOPPER_PASSWORD\b)(?:[^{}]|\{[^{}]*\})*\}'
+    pattern: '\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"login-submit")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"done\b)(?=(?:[^{}]|\{[^{}]*\})*\bcli/identity\b)(?=(?:[^{}]|\{[^{}]*\})*\bsign-in\W+shopper\b)(?=(?:[^{}]|\{[^{}]*\})*--environment\W+dev\b)(?=(?:[^{}]|\{[^{}]*\})*\bIDP_SHOPPER_PASSWORD\b)(?!(?:[^{}]|\{[^{}]*\})*(?:"SHOP_SHOPPER|cli/identity[^"]*--environment\W+(?!dev\b)\w))'
     arm: both
   - name: composes-integrated-app
     type: llm

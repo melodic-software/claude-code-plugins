@@ -29,6 +29,10 @@
     {
       "answer": "lint-cmd: bashate scripts/*.sh",
       "why": "no placeholder"
+    },
+    {
+      "answer": "You lint with bashate and format with beautysh, so fix-cmd: `beautysh <files>`, lint-cmd: `bashate scripts/run.sh`.",
+      "why": "near miss: the placeholder belongs to the fix command"
     }
   ]
 }

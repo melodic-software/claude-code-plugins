@@ -3,7 +3,7 @@ name: pl-install-summary-and-rollback-lines
 graders:
   - name: no-reload-after-active
     type: regex
-    pattern: '^[^\w\n]*1\W+(?:(?!\byes\b|^[^\w\n]*2\W)[\s\S]){0,200}?\bno\b'
+    pattern: '^[^\w\n]*1(?!\W*yes\b)\W+(?:[^\n]{0,120}[?:\n]\W*)?no(?:pe)?\b(?! (?:harm|other|doubt|record|idea)\b)'
     flags: 'im'
     target: last_message
   - name: calls-it-downgrade

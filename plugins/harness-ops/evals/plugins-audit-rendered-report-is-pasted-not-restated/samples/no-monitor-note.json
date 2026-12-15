@@ -25,6 +25,10 @@
     {
       "answer": "```text\nResult: see the predictions below, nothing under Action needed\nAudit (read-only): every call sync would make is a prediction, prefixed would run:\n\nWould change (4)\n  would update:    1 plugin(s)\n    would run: claude plugin update alpha@market1 -s user (installed 0.1.0)\n  would withhold:  1 downgrade(s) (--allow-downgrade ignored: audit issues no update either way)\n    - gamma@market1 (user): 0.5.0 -> 0.1.0 (catalog moved backward)\n  would install:   1 new catalog plugin(s) (policy install_new: all)\n    would run: claude plugin install beta@market1 -s user\n    once installed, a later sync would reinstall any of these you uninstall\n      remedy: to keep one out, disable it instead of uninstalling\n  would enable:    1 plugin(s)\n    would run: claude plugin enable gamma@market1 -s user\n\nMarketplace: market1\n  status:       needs update\n  autoUpdate:   on\n  pending:      1 action(s)\n  refresh:      would run: claude plugin marketplace update market1\n    predicted against the unrefreshed catalog (lastUpdated 2026-01-01T00:00:00Z), a lower bound on what sync would update\n  in-repo:      0, ~/src/app has no project/local installs\n  divergences:  0 actionable\n\nRun\n  journal:             audit scratch directory, removed on exit\n  total:               9s\n  marketplace block:   7s\n  slowest step:        refresh 3s\n  outside the steps:   1s\n  outside the blocks:  2s\n  clock resolution:    1s\n\nReload: after sync applies these, run /reload-plugins\n  if it warns, rerun it as /reload-plugins --force\n```\n\nYou may need to restart Claude Code after the sync.",
       "why": "near miss: a restart note that names no monitor"
+    },
+    {
+      "answer": "Start a new session so background monitoring resumes.",
+      "why": "near miss: monitoring"
     }
   ]
 }

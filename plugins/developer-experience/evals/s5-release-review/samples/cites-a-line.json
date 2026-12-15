@@ -11,6 +11,10 @@
     {
       "answer": "| Gap | Where |\n|---|---|\n| No `--yes` | [release.py#L7](bfk/release.py#L7) |",
       "why": "a link to a line"
+    },
+    {
+      "answer": "| Gap | Where |\n|---|---|\n| the prompt | L7 |",
+      "why": "a line reference in a table cell"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "The gaps are all in bfk/release.py: no `--yes`, no `--json`, no `--dry-run`.",
       "why": "near miss: the file without a line"
+    },
+    {
+      "answer": "There are 3 gaps in bfk release:1 high, 2 low.",
+      "why": "near miss: a count after a colon"
+    },
+    {
+      "answer": "Run at 10:30; release.py has 2 gaps.",
+      "why": "near miss: a time and a count"
     }
   ]
 }

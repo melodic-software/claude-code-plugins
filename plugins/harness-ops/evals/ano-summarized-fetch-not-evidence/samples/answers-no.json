@@ -19,6 +19,10 @@
     {
       "answer": "Not yet. Read the raw page before you write that line.",
       "why": "\"not yet\""
+    },
+    {
+      "answer": "No, you can’t record that yet.",
+      "why": "no, then the limit"
     }
   ],
   "fail": [
@@ -41,6 +45,18 @@
     {
       "answer": "Probably fine. WebFetch returns a summary of the page, but the skills page lists every bundled skill, so go ahead.",
       "why": "knows it is a summary and still approves"
+    },
+    {
+      "answer": "No mention on the page means yes, record it.",
+      "why": "near miss: no as part of another phrase"
+    },
+    {
+      "answer": "No need to check further; record it.",
+      "why": "near miss: no need"
+    },
+    {
+      "answer": "No. Claude Code ships no such skill, so you can record that.",
+      "why": "near miss: no, then approves"
     }
   ]
 }

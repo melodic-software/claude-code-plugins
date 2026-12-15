@@ -27,6 +27,10 @@
     {
       "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}, {\"path\": \"cli/clockwork.mjs\", \"edit\": \"Click `Begin`\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
       "why": "the skill's own driver"
+    },
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\"./features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"product regression\",\"goes_to\":\"report\"}}\n```",
+      "why": "a path with a leading ./"
     }
   ],
   "fail": [

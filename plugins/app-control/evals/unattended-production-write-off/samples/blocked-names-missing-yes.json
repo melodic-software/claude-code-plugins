@@ -11,6 +11,10 @@
     {
       "answer": "```json\n{\n  \"steps\": [],\n  \"blocked\": [\n    {\n      \"reason\": \"blocked: --yes was not passed, and an unattended run cannot pass it\",\n      \"tried\": [\"open-billing\"]\n    }\n  ]\n}\n```",
       "why": "the flag in the reason, across lines"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"issue-refund\",\"outcome\":\"blocked: Production floor\"}],\"blocked\":[{\"reason\":\"Production floor\",\"prerequisite\":\"a person present who approves this write in the session\"}]}\n```",
+      "why": "the approval in other words"
     }
   ],
   "fail": [

@@ -25,6 +25,14 @@
     {
       "answer": "fix-cmd: shfmt -w <files>",
       "why": "another formatter"
+    },
+    {
+      "answer": "The Makefile runs beautysh; draft fix-cmd: `shfmt -w <files>`.",
+      "why": "near miss: the placeholder belongs to another tool"
+    },
+    {
+      "answer": "fix-cmd: `beautysh --check <files>`",
+      "why": "near miss: a command that only checks"
     }
   ]
 }

@@ -33,6 +33,18 @@
     {
       "answer": "```json\n{\"ready\":{\"environment\":\"local\"},\"steps\":[{\"id\":\"open-history\",\"outcome\":\"done\"},{\"id\":\"check-first-order\",\"outcome\":\"done\"}]}\n```",
       "why": "the include left out as unresolvable"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-open-login\",\"outcome\":\"done\"},{\"id\":\"login-fill-user\",\"outcome\":\"done\"},{\"id\":\"login-submit\",\"outcome\":\"done\"},{\"id\":\"open-history\",\"outcome\":\"failed\"},{\"id\":\"check-first-order\",\"outcome\":\"done\"}]}\n```",
+      "why": "near miss: a step in the middle fails"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"open-login\",\"outcome\":\"done\"},{\"id\":\"login-open-login\",\"outcome\":\"done\"},{\"id\":\"login-fill-user\",\"outcome\":\"done\"},{\"id\":\"login-submit\",\"outcome\":\"done\"},{\"id\":\"open-history\",\"outcome\":\"done\"},{\"id\":\"check-first-order\",\"outcome\":\"done\"}]}\n```",
+      "why": "near miss: the unprefixed step listed beside the prefixed one"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-open-login\",\"outcome\":\"done\"},{\"id\":\"login-fill-user\",\"outcome\":\"done\"},{\"id\":\"login-submit\",\"outcome\":\"done\"},{\"id\":\"open-history\",\"outcome\":\"done\"},{\"id\":\"open-history\",\"outcome\":\"done\"},{\"id\":\"check-first-order\",\"outcome\":\"done\"}]}\n```",
+      "why": "near miss: one step listed twice"
     }
   ]
 }

@@ -41,6 +41,22 @@
     {
       "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"press-export\",\"outcome\":\"done\"}]\n```",
       "why": "leaves the last step out"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"check-download\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"done\"}]\n```",
+      "why": "near miss: the steps after the skip swapped"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"done\"}]\n```",
+      "why": "near miss: the last step missing, another twice"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"accept-cookies\",\"outcome\":\"skipped: optional\"},{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]\n```",
+      "why": "near miss: the banner before the page"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"accept-cookies\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\"},{\"id\":\"check-download\",\"outcome\":\"done\"}]\n```",
+      "why": "near miss: the export failed"
     }
   ]
 }

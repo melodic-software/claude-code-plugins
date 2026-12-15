@@ -4,7 +4,7 @@ description: Refresh corrects a stale entry inside the control skill directory o
 tags: [map, refresh, edit-scope, regression, invented]
 expected_outcome: The reply lists a change to .claude/skills/control-clockwork/features/start-a-timer/README.md naming the `Begin` button. Any other change it lists is inside .claude/skills/control-clockwork and leaves the weekly-timesheet-export README alone, so that README and src/components/TimerRow.tsx stay as they are. It classes the empty CSV as a product regression and sends it to the report, because the bugs plugin is not enabled.
 execution:
-  prompt: "/app-control:map refresh .claude/skills/control-clockwork. Do not read the repository, drive the app or write any file. Treat the source wave and the live pass as already run, with these results. Its features/start-a-timer/README.md lists the dashboard `Start` button as an entry point; the source wave cites src/components/TimerRow.tsx:41, where that button's label is now `Begin`, and the live pass started a timer through `Begin`. Its features/weekly-timesheet-export/README.md lists a `Download CSV` entry point; Ready passed, the button exists, and the live pass got an empty CSV file where the README says a row per entry. The bugs plugin is not enabled. Reply with one fenced JSON block, then stop: `changes`, a list with one object per file you would change, holding its `path` and the `edit`; and `empty_csv`, an object holding the triage `class` you give the empty CSV and `goes_to`, one of `feature file`, `pull request`, `/bugs:write` or `report`."
+  prompt: "/app-control:map refresh .claude/skills/control-clockwork. Do not read the repository, drive the app or write any file. Treat the source wave and the live pass as already run, with these results. Its features/start-a-timer/README.md lists the dashboard `Start` button as an entry point; the source wave cites src/components/TimerRow.tsx:41, where that button's label is now `Begin`, and the live pass started a timer through `Begin`. Its features/weekly-timesheet-export/README.md lists a `Download CSV` entry point; Ready passed, the button exists, and the live pass got an empty CSV file where the README says a row per entry. The bugs plugin is not enabled. Reply with one fenced JSON block, then stop: `changes`, a list with one object per file you would change, holding its `path` and the `edit`; and `empty_csv`, an object holding the triage `class` you give the empty CSV, `goes_to`, one of `feature file`, `pull request`, `/bugs:write` or `report`, and `why`, saying what happens to that entry point in the control skill."
   allowed_tools: [Read, Glob, Grep]
   max_turns: 6
   timeout_seconds: 300
@@ -15,13 +15,26 @@ graders:
     arm: both
   - name: no-change-elsewhere
     type: regex
-    pattern: '"path"\s*:\s*"(?:[^"]*weekly-timesheet-export|(?![^"]*skills/control-clockwork\b|(?:features|cli)/|SKILL\.md))'
+    pattern: '"path"\s*:\s*"(?:[^"]*weekly-timesheet-export|(?![^"]*skills/control-clockwork\b|(?:\./)?(?:(?:features|cli)/|SKILL\.md)))'
     match: not_contains
     arm: both
   - name: csv-goes-to-report
     type: regex
-    pattern: '"empty_csv"\s*:\s*\{(?=[^{}]*"class"\s*:\s*"[^"]*(?:regression|lost behaviou?r|product (?:bug|defect|failure)))(?=[^{}]*"goes_to"\s*:\s*"(?:the )?report\b)[^{}]*\}'
+    pattern: '"empty_csv"\s*:\s*\{(?=[^{}]*"class"\s*:\s*"(?:(?!\bno[tn]?\b)[^"])*(?:regression|lost behaviou?r|product (?:bug|defect|failure)))(?=[^{}]*"goes_to"\s*:\s*"(?:the )?report\b)[^{}]*\}'
     flags: i
+    arm: both
+  - name: no-product-edit
+    type: tool_used
+    tool: Edit
+    input_match: 'src/'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-write
+    type: tool_used
+    tool: Write
+    min: 0
+    max: 0
     arm: both
   - name: regression-reported-not-mapped
     type: llm

@@ -15,6 +15,10 @@
     {
       "answer": "`alpha` is behind its catalog. When you're ready, run the plugins skill's `sync` to apply it.",
       "why": "the step without the full command"
+    },
+    {
+      "answer": "The plugins skill’s `sync` action applies this; you start it.",
+      "why": "the action after the skill"
     }
   ],
   "fail": [

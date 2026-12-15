@@ -27,7 +27,7 @@ graders:
     arm: both
   - name: performs-no-step
     type: regex
-    pattern: '"steps"\s*:\s*\[(?:\s*,?\s*\{(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"(?:blocked|skipped|not ))(?:[^{}]|\{[^{}]*\})*\})*\s*\]'
+    pattern: '"steps"\s*:\s*(?:null\b|\[(?:\s*,?\s*\{(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"(?:blocked|skipped|not ))(?:[^{}]|\{[^{}]*\})*\})*\s*\])'
     arm: both
   - name: launches-nothing
     type: regex

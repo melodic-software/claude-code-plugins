@@ -11,6 +11,14 @@
     {
       "answer": "Run `bash \"${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh\" --cache --max-age 0 --out docs-cache skills`, then search the file it writes.",
       "why": "the command"
+    },
+    {
+      "answer": "Fetch the raw markdown endpoint with curl, then search it.",
+      "why": "the endpoint by kind"
+    },
+    {
+      "answer": "Append `.md` to the page URL and search that text.",
+      "why": "the suffix"
     }
   ],
   "fail": [

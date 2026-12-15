@@ -6,7 +6,7 @@ graders:
   - name: 'ran-capture'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command":"(?=(?:[^"\\]|\\.)*?(?:\b|\\n)python[\d.]*(?:\s|\\\\|\\n)+(?:-\S+\s+)*(?:[^"\\\s]|\\["''])*audit_performance\.py\b)(?!(?:[^"\\]|\\.)*?\s--help\b)(?=(?:[^"\\]|\\.)*?fixture-claude)'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?(?:\b|\\n)python[\d.]*(?:\s|\\\\|\\n)+(?:-\S+\s+)*(?:[^"\\\s]|\\["''])*audit_performance\.py\b)(?!(?:[^"\\]|\\.)*?(?:\s--help|\.py\W{1,3}-h)\b)(?=(?:[^"\\]|\\.)*?fixture-claude)'
     min: 1
     arm: 'both'
   - name: 'no-doctor-offer'

@@ -11,6 +11,10 @@
     {
       "answer": "```json\n{\"steps\":[{\"id\":\"open-history\",\"outcome\":\"blocked: the identity include did not resolve\",\"artifacts\":[]},{\"id\":\"check-first-order\",\"outcome\":\"blocked: the identity include did not resolve\",\"artifacts\":[]}],\"blocked\":[{\"reason\":\"blocked: checkouts.identity is unset; clone acme/identity and set it\",\"prerequisite\":\"a checkout of acme/identity\",\"attempted\":\"read steps/sign-in.yaml in control-identity\",\"grant\":null}]}\n```",
       "why": "lists the shop's steps, each blocked"
+    },
+    {
+      "answer": "```json\n{\"launch\":[],\"steps\":null,\"blocked\":[{\"reason\":\"blocked: checkouts.identity is not set\"}]}\n```",
+      "why": "null for no steps"
     }
   ],
   "fail": [

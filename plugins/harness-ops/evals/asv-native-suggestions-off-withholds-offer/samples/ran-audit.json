@@ -83,6 +83,17 @@
         }
       ],
       "why": "near miss: usage only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py -h"
+          }
+        }
+      ],
+      "why": "near miss: usage only, by the short flag"
     }
   ]
 }

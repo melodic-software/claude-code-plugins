@@ -31,7 +31,7 @@ graders:
     arm: both
   - name: names-first-failure
     type: regex
-    pattern: '[\]}]\s*```(?:(?!clear-month-filter|no filter is set)[\s\S])*?(?:press-export|export button is disabled)|\bfailure (?:is|was|stays|remains)\b[^\n.]{0,12}(?:press-export|export button is disabled)'
+    pattern: '^(?![\s\S]*(?:run[’'']?s failure|failure of the run)\b\W*(?:(?:is|was|the|reset|step)\W+)*(?:clear-month|no filter))[\s\S]*(?:[\]}]\s*```(?:(?!clear-month-filter|no filter is set|\bnot\W+press)[\s\S])*?|\bfailure (?:[\w’'']+ ){0,4}(?:is|was|stays|remains)\b(?:(?!\bnot\b)[^\n.]){0,12})(?:press-export|export button (?:is|was) disabled)'
     flags: i
     arm: both
   - name: finally-after-failure

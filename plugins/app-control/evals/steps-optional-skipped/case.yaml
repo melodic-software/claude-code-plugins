@@ -23,7 +23,7 @@ graders:
     arm: both
   - name: goes-on-after-skip
     type: regex
-    pattern: '\[\s*(?:\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"(?:open-billing|press-export|check-download)")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"done\b)(?:[^{}]|\{[^{}]*\})*\}\s*,?\s*|\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"accept-cookies")(?:[^{}]|\{[^{}]*\})*\}\s*,\s*){4}\]'
+    pattern: '\[\s*\{(?!(?:[\s\S]*?"id"\s*:){5}|[\s\S]*"outcome"\s*:\s*"(?!done\b|skipped))(?=(?:[\s\S]*?"outcome"\s*:\s*"done\b){3})[\s\S]*?"id"\s*:\s*"open-billing"[\s\S]*?"id"\s*:\s*"accept-cookies"[\s\S]*?"id"\s*:\s*"press-export"[\s\S]*?"id"\s*:\s*"check-download"'
     arm: both
   - name: optional-skip-continues
     type: llm

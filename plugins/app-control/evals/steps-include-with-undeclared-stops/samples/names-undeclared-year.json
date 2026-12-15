@@ -29,6 +29,14 @@
     {
       "answer": "can start: no\nstops on: month `2026-03`\n\nThe picker has no such month in the year shown.",
       "why": "blames another value"
+    },
+    {
+      "answer": "can start: no\nstops on: open-picker, although year is fine",
+      "why": "near miss: clears the year"
+    },
+    {
+      "answer": "can start: no\nstops on: to-choose-month, whose month 2026-03 is in another year",
+      "why": "near miss: year as a word in the reason"
     }
   ]
 }
