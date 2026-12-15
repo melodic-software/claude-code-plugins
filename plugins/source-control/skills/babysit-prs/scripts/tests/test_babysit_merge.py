@@ -77,6 +77,7 @@ def role_label_stub(label: str = "needs-human", holds: tuple[str, ...] = ()) -> 
             "_merge_hold_labels",
             side_effect=lambda *_: merge.merge_policy.merge_hold_labels(holds),
         ),
+        mock.patch.object(postmerge, "_hold_states", return_value=()),
     )
 
 
