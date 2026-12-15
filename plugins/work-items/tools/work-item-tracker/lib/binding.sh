@@ -245,7 +245,8 @@ wit_role_label() {
 wit_config_list() {
   jq -c -e --arg k "$2" --argjson default "$3" '.config[$k]
     | if . == null or . == [] then $default
-      elif type == "array" and all(.[]; type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)) then .
+      elif type == "array" and all(.[]; type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)
+          and (test("^[[:space:]]*(null|Null|NULL|~)[[:space:]]*$") | not)) then .
       else false end' <<<"$1" 2>/dev/null
 }
 

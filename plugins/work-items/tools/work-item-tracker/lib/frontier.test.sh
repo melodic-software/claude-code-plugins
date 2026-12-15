@@ -180,6 +180,13 @@ IDS="$(WIT_SESSION_OWNED_LABEL=agent-session frontier_ids true <<<'{"schema_vers
   {"id":"github:o/r#1","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0},
   {"id":"github:o/r#2","state":"open","assignees":[],"labels":["Agent-Session"],"blocked_by_count":0}]}')"
 assert_eq "autonomous frontier drops a remapped session-owned label in any letter case" "github:o/r#1" "$IDS"
+IDS="$(WIT_SESSION_OWNED_LABEL=Mine WIT_HOLD_LABELS_JSON='["On Hold"]' frontier_ids true Human-Review Spec-Map <<<'{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["mine"],"blocked_by_count":0},
+  {"id":"github:o/r#3","state":"open","assignees":[],"labels":["spec-map"],"blocked_by_count":0},
+  {"id":"github:o/r#4","state":"open","assignees":[],"labels":["on hold"],"blocked_by_count":0},
+  {"id":"github:o/r#5","state":"open","assignees":[],"labels":["human-review"],"blocked_by_count":0}]}')"
+assert_eq "autonomous frontier drops labels configured in another letter case" "github:o/r#1" "$IDS"
 
 SCOPED='{"schema_version":"1.0","items":[
   {"id":"github:o/r#7","state":"open","assignees":[],"labels":["work-class: scoped"],"blocked_by_count":0}]}'

@@ -35,15 +35,10 @@ def role_label(
     failures pass through. `records(text)` is the YAML parser's
     `dotted.key -> value` records, and raises on a document the parser
     rejects. The YAML file binds when it sets any `tracker` key. Raises
-    `BindingError` when `tracker` is a scalar, and on a role value the seam's
+    `BindingError` when `tracker` or its `config` is no mapping, and on a role value the seam's
     `wit_role_label` rejects: one that is no string, is blank, `.` or `..`, or
     contains a comma, a double quote or a control character."""
-    text = read(YAML_PATH)
-    if text is None:
-        return default
-    found = records(_mark_literals(text))
-    if "tracker" in found:
-        raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
+    found = _records(read, records)
     roles = "tracker.config.role_labels"
     if found.get(roles, _NULL) != _NULL or f"{roles}.0" in found:
         raise BindingError(f"{YAML_PATH}: {roles} is not a mapping")
@@ -86,8 +81,8 @@ def hold_states(
     file is present or it lists none: the Work status states the tracker
     seam holds on in place of its defaults. `read` and `records` and the
     errors are `role_label`'s; a list the seam rejects (a scalar or mapping,
-    a quoted null, or a null, blank or control-character entry) raises
-    `BindingError` too."""
+    a quoted null, or an entry that is blank, a null, quoted or not, or has a
+    control character) raises `BindingError` too."""
     return _list(read, records, "hold_states")
 
 
@@ -96,31 +91,38 @@ def _list(
     records: Callable[[str], Mapping[str, str]],
     name: str,
 ) -> tuple[str, ...]:
+    found = _records(read, records)
+    key = f"tracker.config.{name}"
+    count = sum(k.startswith(f"{key}.") for k in found)
+    items = tuple(found.get(f"{key}.{i}", "") for i in range(count))
+    if found.get(key, _NULL) not in {_NULL, _EMPTY_SEQ} or any(
+        v.strip() in _NO_ENTRY or _CONTROL.search(v) for v in items
+    ):
+        raise BindingError(f"{YAML_PATH}: {key} is not a list of labels")
+    return items
+
+
+def _records(
+    read: Callable[[str], str | None],
+    records: Callable[[str], Mapping[str, str]],
+) -> Mapping[str, str]:
+    """The binding file's records, its literals marked (`_mark_literals`), or
+    none when the file is absent."""
     text = read(YAML_PATH)
     if text is None:
-        return ()
+        return {}
     found = records(_mark_literals(text))
     if "tracker" in found:
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
-    key = f"tracker.config.{name}."
-    if found.get(key[:-1], _NULL) not in {_NULL, _EMPTY_SEQ} or any(
-        not k[len(key) :].isdigit() or not v.strip() or _CONTROL.search(v)
-        for k, v in found.items()
-        if k.startswith(key)
-    ):
-        raise BindingError(
-            f"{YAML_PATH}: tracker.config.{name} is not a list of labels"
-        )
-    items = sorted(
-        (int(k[len(key) :]), v)
-        for k, v in found.items()
-        if k.startswith(key) and k[len(key) :].isdigit()
-    )
-    return tuple(v for _, v in items)
+    config = "tracker.config"
+    if found.get(config, _NULL) != _NULL or f"{config}.0" in found:
+        raise BindingError(f"{YAML_PATH}: {config} is not a mapping")
+    return found
 
 
 _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
 _NOT_LABEL = re.compile('[\x00-\x1f\x7f-\x9f,"]')
+_NO_ENTRY = frozenset({"", "null", "Null", "NULL", "~"})
 _NULL = "\x02null"
 _EMPTY_SEQ = "\x02[]"
 _KEY = r"""(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')"""

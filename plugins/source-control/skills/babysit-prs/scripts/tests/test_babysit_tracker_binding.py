@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_merge_policy as policy
 import babysit_merge_skip as skip
 import babysit_tracker_binding as binding
+from babysit_merge_policy_models import HOLD_STATES, SEAM_HOLD_LABELS
 from babysit_merge_policy_yaml import resolve_bash, yaml_records
 from babysit_util import run_command
 
@@ -74,6 +76,11 @@ class HoldStates(unittest.TestCase):
             "quoted tilde": " '~'\n",
             "null entry": "\n      - ~\n",
             "NULL entry": "\n      - NULL\n",
+            "null in a flow list": " [parked, null]\n",
+            "tilde in a flow list": " [~]\n",
+            "quoted null entry": ' ["null"]\n',
+            "empty first entry": "\n      -\n      - parked\n",
+            "mapping with number keys": "\n      5: parked\n",
         }.items():
             with self.subTest(why), self.assertRaises(binding.BindingError):
                 self.states(head + rest)
@@ -90,6 +97,19 @@ class HoldStates(unittest.TestCase):
         for rest in (" null\n", " Null\n", " NULL\n", " ~\n", " []\n", "\n"):
             with self.subTest(rest):
                 self.assertEqual(self.states(head + rest), ())
+
+
+class Config(unittest.TestCase):
+    def test_a_config_that_is_no_mapping_raises(self) -> None:
+        for config in ("x", "\n    - x"):
+            text = f"tracker:\n  provider: github\n  config: {config}\n"
+            with self.subTest(config):
+                with self.assertRaises(binding.BindingError):
+                    binding.hold_states(lambda _, t=text: t, yaml_records)
+                with self.assertRaises(binding.BindingError):
+                    binding.role_label(
+                        lambda _, t=text: t, yaml_records, ROLE, DEFAULT
+                    )
 
 
 class MergeHoldLabels(unittest.TestCase):
@@ -185,23 +205,50 @@ class RoleLabelParity(unittest.TestCase):
         return gate, self.seam_label(text)
 
     def seam_label(self, text: str) -> str | None:
+        done = self.seam_read(text, "WIT_HUMAN_GATED_LABEL")
+        if done.returncode:
+            self.assertIn(f"invalid tracker.config.role_labels.{ROLE}", done.stderr)
+            return None
+        return done.stdout
+
+    def seam_read(self, text: str, name: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as root:
             path = pathlib.Path(root) / "work-items.yaml"
             path.write_text(text, encoding="utf-8")
             script = (
                 'source "$1" && wit_read_binding "$2" &&'
-                ' printf %s "$WIT_HUMAN_GATED_LABEL"'
+                ' printf %s "${!3}"'
             )
             bash = str(BASH)
-            done = run_command(
-                [bash, "-c", script, "_", SEAM.as_posix(), path.as_posix()],
+            return run_command(
+                [bash, "-c", script, "_", SEAM.as_posix(), path.as_posix(), name],
                 allowed_executables=(bash,),
                 check=False,
             )
-        if done.returncode:
-            self.assertIn(f"invalid tracker.config.role_labels.{ROLE}", done.stderr)
-            return None
-        return done.stdout
+
+    def test_the_gate_default_holds_are_the_seams(self) -> None:
+        text = yaml_binding("null") + "    lease_ttl_hours: 24\n"
+        for name, gate in (
+            ("WIT_HOLD_LABELS_JSON", SEAM_HOLD_LABELS),
+            ("WIT_HOLD_STATES_JSON", HOLD_STATES),
+        ):
+            with self.subTest(name):
+                seam = json.loads(self.seam_read(text, name).stdout)
+                self.assertEqual(sorted(seam), sorted(gate))
+
+    def test_both_readers_refuse_a_null_list_entry(self) -> None:
+        head = yaml_binding("null") + "    lease_ttl_hours: 24\n"
+        for name, gate in (
+            ("hold_labels", binding.hold_labels),
+            ("hold_states", binding.hold_states),
+        ):
+            for rest in ("[~]", "[parked, null]", '["NULL"]', "\n      - ~"):
+                text = f"{head}    {name}: {rest}\n"
+                with self.subTest(name=name, rest=rest):
+                    with self.assertRaises(binding.BindingError):
+                        gate(lambda _, t=text: t, yaml_records)
+                    done = self.seam_read(text, "WIT_HOLD_LABELS_JSON")
+                    self.assertIn(f"invalid tracker.config.{name}", done.stderr)
 
     def test_both_readers_trim_and_keep_the_case(self) -> None:
         for mapped, want in (

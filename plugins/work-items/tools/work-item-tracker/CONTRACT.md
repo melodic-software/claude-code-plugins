@@ -336,8 +336,8 @@ state is the owner-decision state and that label is one of the hold labels (`con
 else their defaults), otherwise the human-gated role label. It removes that label once the Work
 status is written, unless the binding sets `config.github.status_trust`: there a Work status
 set by an untrusted actor holds nothing, so the label stays as the hold, and the person who resolves
-the hold removes it. A failed removal is a warning. A requested human-gated label that is no Work
-status option, in any letter case, stays and stands in for it. The REST create sets labels only for
+the hold removes it. A failed removal is a warning. A requested label that is no Work status option
+stays, and when it is that hold label, in any letter case, it stands in for it. The REST create sets labels only for
 a token with push access and drops them silently otherwise
 ([Create an issue](https://docs.github.com/en/rest/issues/issues#create-an-issue)), so with a
 token without push access the item is held only once its Work status is written (and, under
@@ -352,8 +352,8 @@ leaves the other applied. After a failed hold-state
 write the label stays, holding the item while its Work status is unset, and it exits before any
 native-status write: the person who sets the Work status by hand sets that too, and removes that
 hold label unless the item was asked to carry it. A caller that gets exit `1` with a printed
-item reports that item and does not create it again. Exit `1` with no printed item, after the native
-create returned a URL it cannot read, means the item may exist and, when the requested status is a
+item reports that item and does not create it again. Exit `1` with no printed item, after a
+create returned a URL or number it cannot read, means the item may exist and, when the requested status is a
 hold state, may be unheld: the caller does not create it again. A run that stops with exit `2`
 after the native create refuses, such as a `--parent` or `--blocked-by` item with no REST fallback,
 may leave the repository hold label it made.

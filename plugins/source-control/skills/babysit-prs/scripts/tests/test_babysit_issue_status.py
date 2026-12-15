@@ -1427,6 +1427,21 @@ class TheBlockReachesEveryRead(unttd.Unattended):
         held = close.call_args.kwargs["issue_status"].hold_states
         self.assertEqual(held, (*self.status.hold_states, "parked"))
 
+    def test_the_gates_capped_close_reads_no_hold_states_without_the_block(
+        self,
+    ) -> None:
+        config = dataclasses.replace(self.config, issue_status=None)
+        with (
+            mock.patch.object(policy, "entry_hold", return_value=None),
+            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
+            mock.patch.object(unttd.merge.postmerge, "_hold_states") as read,
+            mock.patch.object(ve, "capped_close", return_value={"closed": True}),
+        ):
+            close_capped(
+                REPO, 7, IDENTITY, "main", config, {"pr": {"head": {"sha": SHA}}}
+            )
+        read.assert_not_called()
+
     def test_the_gates_capped_close_takes_the_binding_hold_labels(self) -> None:
         with (
             mock.patch.object(policy, "entry_hold", return_value=None),

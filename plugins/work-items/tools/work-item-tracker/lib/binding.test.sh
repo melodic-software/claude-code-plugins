@@ -249,6 +249,8 @@ assert_rejected "scalar hold_labels rejected" '{"schema_version":"1.0","provider
 assert_rejected "hold_states with an empty entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["parked",""]}}'
 assert_rejected "hold_labels with a whitespace-only entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["on hold"," "]}}'
 assert_rejected "hold_states with a whitespace-only entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["parked"," "]}}'
+assert_rejected "hold_labels with a null-like entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["on hold","~"]}}'
+assert_rejected "hold_states with a null-like entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["parked","null"]}}'
 assert_rejected "non-string wayfind_label_prefix rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":["map:"]}}'
 assert_rejected "whitespace-only wayfind_label_prefix rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":"  "}}'
 

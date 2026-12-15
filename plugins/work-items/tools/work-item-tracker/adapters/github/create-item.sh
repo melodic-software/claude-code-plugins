@@ -131,9 +131,9 @@ if ((status_named)); then
       gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
       owner="${WIT_OWNER_DECISION_LABEL:-$WIT_DEFAULT_OWNER_DECISION_LABEL}"
       if grep -qixF -- "$held" <<<"$(printf '%s\n' "$owner" "$WIT_DEFAULT_OWNER_DECISION_LABEL")"; then
-        hold_labels="$(jq -r '.[]' <<<"${WIT_HOLD_LABELS_JSON:-$(wit_default_hold_labels_with "$owner")}")" ||
-          exit "$EX_INTERNAL"
-        ! grep -qixF -- "$owner" <<<"$hold_labels" || gated="$owner"
+        gated="$(jq -r --arg owner "$owner" --arg gated "$gated" \
+          'if any(.[]; ascii_downcase == ($owner | ascii_downcase)) then $owner else $gated end' \
+          <<<"${WIT_HOLD_LABELS_JSON:-$(wit_default_hold_labels_with "$owner")}")" || exit "$EX_INTERNAL"
       fi
       if ! grep -qixF -- "$gated" <<<"${kept//,/$'\n'}"; then
         hold_label="$gated"
@@ -252,7 +252,8 @@ if ((! native)); then
   wit_run_gh write "${rest_args[@]}" --jq .number
   number="$WIT_GH_OUT"
   [[ "$number" =~ ^[0-9]+$ ]] || {
-    printf 'create-item: could not parse created issue number: %s\n' "$number" >&2
+    printf 'create-item: could not parse the created issue number (%s); the item may exist%s, so do not retry the create\n' \
+      "$number" "${held:+ and may be unheld}" >&2
     exit "$EX_INTERNAL"
   }
 fi
@@ -279,6 +280,7 @@ if [[ -n "$status_value" ]]; then
       printf 'create-item: could not apply %s as labels either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
         "$dropped" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
       unlabeled=1
+      [[ "$dropped" != *,* ]] || extra_hold="$unsecured_hold"
     fi
     if [[ -n "$extra_hold" ]] &&
       ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" -f "labels[]=$extra_hold"; then

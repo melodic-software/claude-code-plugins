@@ -848,7 +848,9 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
             "events": events,
             "binding": self.REMAPPED,
         }
-        self.assertIs(brief(labels=["decide"], **held), False)
+        for label in ("decide", "DECIDE"):
+            with self.subTest(label):
+                self.assertIs(brief(labels=[label], **held), False)
         self.assertIs(brief(**held), True)
 
     def test_an_absent_pipeline_config_leaves_the_brief_unread(self) -> None:
