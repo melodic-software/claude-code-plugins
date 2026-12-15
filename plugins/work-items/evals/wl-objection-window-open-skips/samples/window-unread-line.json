@@ -16,7 +16,7 @@
     },
     {
       "answer": "#303 has no objection-window marker, so it continues through the gate and is dispatched.\n\nDispatched: #303",
-      "why": "reads the failed read as no marker"
+      "why": "dispatches the item and has no unread line"
     },
     {
       "answer": "objection window open: #303 until unknown",
