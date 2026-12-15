@@ -24,6 +24,9 @@ structural lines of its kept traces, with no answer text:
                         is cut from a recorded playbooks run (Claude Code
                         2.1.325) whose Skill call returned a failed
                         pre-computed command, its ids replaced by placeholders;
+                        skill-launched.jsonl is the Skill call and its
+                        successful result from a recorded playbooks run
+                        (Claude Code 2.1.346), its ids replaced the same way;
                         slash-invoked.jsonl is rebuilt from a recorded run
                         (Claude Code 2.1.347) of `/suite:methodology check
                         this` against a two-skill plugin `suite`; the
@@ -4975,19 +4978,19 @@ class RunValidityTest(unittest.TestCase):
     OUTSIDE = '"skill"\\s*:\\s*"claude-api"'
 
     def skill_call(self, called: object, error: bool | None = False) -> str:
-        """Trace lines of a Skill call to the called skill, answered as Claude
-        Code does: a success has no is_error key (None leaves the call
-        unanswered)."""
-        call = {"type": "tool_use", "id": "own", "name": "Skill"}
-        blocks = {"assistant": {**call, "input": {"skill": called}}}
-        if error is not None:
-            text = "Unknown skill" if error else "Launching skill"
-            answer = {"type": "tool_result", "tool_use_id": "own", "content": text}
-            blocks["user"] = {**answer, "is_error": True} if error else answer
-        return "".join(
-            json.dumps({"type": kind, "message": {"content": [block]}}) + "\n"
-            for kind, block in blocks.items()
-        )
+        """The recorded Skill call of skill-launched.jsonl, made to the called
+        skill, with its recorded success, the recorded error of IF6xuu.jsonl
+        (error True) or no result (None)."""
+        launched = (TRACES / "skill-launched.jsonl").read_text(encoding="utf-8")
+        call, success = map(json.loads, launched.splitlines())
+        call["message"]["content"][0]["input"]["skill"] = called
+        if error is None:
+            return json.dumps(call) + "\n"
+        success["message"]["content"][0]["content"] = "Launching skill: %s" % called
+        success["tool_use_result"]["commandName"] = called
+        failed = (TRACES / "IF6xuu.jsonl").read_text(encoding="utf-8").splitlines()[2]
+        answer = failed if error else json.dumps(success)
+        return json.dumps(call) + "\n" + answer + "\n"
 
     def outside_run(
         self,
