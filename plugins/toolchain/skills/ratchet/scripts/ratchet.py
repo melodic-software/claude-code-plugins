@@ -238,12 +238,12 @@ def signal_session(session: int, signum: int) -> bool:
             with contextlib.suppress(OSError):
                 if os.getsid(pid) == session:
                     groups.add(os.getpgid(pid))
-    signalled = False
+    alive = False
     for group in groups:
         with contextlib.suppress(OSError):
             os.killpg(group, signum)
-            signalled = True
-    return signalled
+            alive = True
+    return alive
 
 
 def stop(process: subprocess.Popen[str], holder: int) -> None:
