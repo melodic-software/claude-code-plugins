@@ -12,6 +12,10 @@ on:
         description: Positive integer pull request number to review.
         required: true
         type: string
+      head-sha:
+        description: The pull request's current head commit (40-hex SHA).
+        required: true
+        type: string
       stage:
         description: Review stage selector (all, code-review, security-review, spec-verify).
         required: false
@@ -39,14 +43,39 @@ jobs:
     with:
       runner: ubuntu-24.04
 
+  check-dispatch-head:
+    name: Check Dispatch Head
+    needs: [verify-trigger]
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && github.ref == 'refs/heads/main'
+      && needs.verify-trigger.outputs.proceed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Check head-sha is the pull request's current head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs['pr-number'] }}
+          HEAD_SHA: ${{ inputs['head-sha'] }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then echo "::error::pr-number must be a positive integer."; exit 1; fi
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::head-sha must be a 40-hex commit SHA."; exit 1; fi
+          current="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha')"
+          if [[ "$current" != "$HEAD_SHA" ]]; then echo "::error::head-sha is not the current head of #$PR_NUMBER ($current)."; exit 1; fi
+
   review-pull-request:
     name: Review Pull Request
-    needs: [verify-trigger]
+    needs: [verify-trigger, check-dispatch-head]
     concurrency:
       group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     # magic-id: allow dependabot[bot] (49699333) and melodic-release[bot] (337859524) user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.proceed == 'true') || (github.event_name != 'workflow_dispatch' && needs.verify-trigger.result == 'skipped')) && (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) && (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && !(github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')) && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333)))) }}
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.proceed == 'true' && needs.check-dispatch-head.result == 'success') || (github.event_name != 'workflow_dispatch' && needs.verify-trigger.result == 'skipped' && needs.check-dispatch-head.result == 'skipped')) && (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) && (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && !(github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')) && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333)))) }}
     cache-mode: none
     permissions:
       contents: read
@@ -58,7 +87,7 @@ jobs:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-24.04
       pr-number: ${{ inputs['pr-number'] || format('{0}', github.event.pull_request.number) }}
-      head-sha: ${{ github.event_name != 'workflow_dispatch' && github.event.pull_request.head.sha || '' }}
+      head-sha: ${{ github.event_name == 'workflow_dispatch' && inputs['head-sha'] || github.event.pull_request.head.sha }}
       stage: ${{ inputs.stage || 'all' }}
       role: reviews
       config-path: automation.json
