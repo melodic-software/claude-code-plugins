@@ -76,6 +76,238 @@ block() {
 }
 
 BYPASS_FIX="Fix what the hook reports instead."
+HOOK_INSTALL_FIX="Install hooks with the repository's hook manager (lefthook install) or ask the user to."
+
+# githooks(5) event names: https://git-scm.com/docs/githooks
+HOOK_EVENTS=" applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-commit prepare-commit-msg commit-msg post-commit pre-rebase post-checkout post-merge pre-push pre-receive update proc-receive post-receive post-update reference-transaction push-to-checkout pre-auto-gc post-rewrite sendemail-validate fsmonitor-watchman p4-changelist p4-prepare-changelist p4-post-changelist p4-pre-submit post-index-change "
+# Subcommands that run the commit and push verification hooks.
+VERIFY_SUBS=" commit push merge pull am rebase cherry-pick revert "
+IN_HOOKS_DIR=0
+
+# Keys that point git at hooks: core.hooksPath, the hook.<name>.* family
+# (https://git-scm.com/docs/git-config#Documentation/git-config.txt-hookltfriendly-namegtcommand),
+# and the include keys that load another config file carrying either.
+hook_config_key() {
+  local k="${1,,}"
+  [[ "$k" == core.hookspath || "$k" == hook.* || "$k" == include.path ]] && return 0
+  [[ "$k" == includeif.* && "$k" == *.path ]]
+}
+
+config_override_check() {
+  local i cv key val kind sub="${HOOK_GITINV_SUB,,}" k
+  local -a vals=(${HOOK_GITINV_CONFIG_VALUES[@]+"${HOOK_GITINV_CONFIG_VALUES[@]}"})
+  local -a kinds=(${HOOK_GITINV_CONFIG_KINDS[@]+"${HOOK_GITINV_CONFIG_KINDS[@]}"})
+  for ((k = HOOK_GITINV_GI + 1; k < HOOK_GITINV_SUB_IDX; k++)); do
+    [[ "${HOOK_GITINV_WORDS[k]}" == -c?* ]] || continue
+    vals+=("${HOOK_GITINV_WORDS[k]#-c}")
+    kinds+=(inline)
+  done
+  for i in "${!vals[@]}"; do
+    cv="${vals[i]}"
+    key="${cv%%=*}"
+    hook_config_key "$key" || continue
+    kind="${kinds[i]:-inline}"
+    if [[ "${key,,}" == core.hookspath ]]; then
+      [[ "$sub" == commit || "$sub" == push ]] && continue
+      val="${cv#*=}"
+      [[ "$kind" == inline && "$cv" == *=* && "$val" == /dev/null && "$VERIFY_SUBS" != *" $sub "* ]] && continue
+      block "hooksPath" \
+        "BLOCKED: a core.hooksPath override on git $HOOK_GITINV_SUB runs the hooks in another directory or skips the verification hooks. Only -c core.hooksPath=/dev/null on a subcommand that runs no commit or push hook is allowed. $BYPASS_FIX"
+    fi
+    block "hook-config" \
+      "BLOCKED: -c $key on git $HOOK_GITINV_SUB defines, enables or loads a git hook, which git then runs with no permission check. $HOOK_INSTALL_FIX"
+  done
+}
+
+env_assign_check() {
+  local name="${1%%=*}" val="${1#*=}" lc
+  lc="${val,,}"
+  case "${name^^}" in
+    GIT_CONFIG_KEY_[0-9]*) hook_config_key "$val" || return 0 ;;
+    GIT_CONFIG_PARAMETERS)
+      [[ "$lc" =~ (^|[\'\"[:space:]])(core\.hookspath|hook\.|include\.path|includeif\.) ]] || return 0
+      ;;
+    GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM) [[ "$val" != /dev/null ]] || return 0 ;;
+    *) return 0 ;;
+  esac
+  block "config-env" \
+    "BLOCKED: $name=$val hands git a hook key or another config file through the environment, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
+}
+
+env_config_check() {
+  local -a w=("$@")
+  local i=0 n=$#
+  while ((i < n)) && [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+    env_assign_check "${w[i]}"
+    ((i++))
+  done
+  ((i < n)) || return 0
+  case "${w[i]##*/}" in
+    export | declare | typeset | readonly | local | env | sudo)
+      for ((i++; i < n; i++)); do
+        [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && env_assign_check "${w[i]}"
+      done
+      ;;
+    *) ;;
+  esac
+  return 0
+}
+
+# Sets the named variable to hooks, config or empty for a path the shell writes.
+path_kind_to() {
+  local -n _pk="$1"
+  local p="${2//\\//}" lc gd dyn=0
+  _pk=""
+  [[ -n "$p" ]] || return 0
+  while [[ "$p" == *//* ]]; do p="${p//\/\//\/}"; done
+  while [[ "$p" == ?*/ ]]; do p="${p%/}"; done
+  [[ "$p" == \~/* ]] && p="$HOME/${p#\~/}"
+  lc="${p,,}"
+  [[ "$lc" == *'$'* || "$lc" == *'`'* ]] && dyn=1
+  if [[ "$lc" =~ (^|/)\.git/hooks(/|$) ]]; then
+    _pk=hooks
+  elif [[ "$lc" =~ (^|/)\.git/(worktrees/[^/]+/)?config(\.worktree)?$ || "$lc" =~ (^|/)\.?gitconfig$ ||
+    "$lc" =~ (^|/)\.config/git/config$ ]]; then
+    _pk=config
+  elif ((dyn)); then
+    if [[ "$lc" =~ /hooks(/|$) || "$lc" =~ git-path[[:space:]]+hooks || "$HOOK_EVENTS" == *" ${lc##*/} "* ]]; then
+      _pk=hooks
+    elif [[ "$lc" =~ (git-(common-)?dir|git_(common_)?dir|git-path[[:space:]]+config).*/config(\.worktree)?$ ||
+      "$lc" =~ git-path[[:space:]]+config || "$lc" =~ /git/config$ ]]; then
+      _pk=config
+    fi
+  elif [[ "$p" =~ ^(.*/)?hooks(/[^/]+)?$ ]]; then
+    gd="${BASH_REMATCH[1]:-./}"
+    [[ -f "${gd}HEAD" && -d "${gd}objects" ]] && _pk=hooks
+  elif [[ "$p" =~ ^(.*/)?config(\.worktree)?$ ]]; then
+    gd="${BASH_REMATCH[1]:-./}"
+    [[ -f "${gd}HEAD" && -d "${gd}objects" ]] && _pk=config
+  fi
+  if [[ -z "$_pk" ]] && ((IN_HOOKS_DIR)) && [[ "$p" != /* && "$p" != \~* ]] && ((! dyn)); then
+    _pk=hooks
+  fi
+  return 0
+}
+
+write_target() {
+  local kind
+  path_kind_to kind "$1"
+  case "$kind" in
+    hooks)
+      block "hooks-dir-write" \
+        "BLOCKED: this command writes into a git hooks directory ($1). Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
+      ;;
+    config)
+      block "git-config-write" \
+        "BLOCKED: this command writes a git config file ($1) from the shell, which can set core.hooksPath, hook.<name>.command or another command key unseen. Use git config, which this hook checks, or ask the user."
+      ;;
+    *) ;;
+  esac
+}
+
+file_write_check() {
+  local -a w=("$@") ops=() args=()
+  local i n=$# cmd a tdir="" inplace=0 kind
+  for i in "${!HOOK_SEG_REDIR_OP[@]}"; do
+    case "${HOOK_SEG_REDIR_OP[i]}" in
+      '>' | '>>' | '>|' | '<>') write_target "${HOOK_SEG_REDIR_TARGET[i]}" ;;
+      *) ;;
+    esac
+  done
+  i=0
+  while ((i < n)); do
+    if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      ((i++))
+      continue
+    fi
+    case "${w[i]##*/}" in
+      sudo | doas | env | command | nice | nohup | exec | builtin | time | stdbuf | ionice)
+        ((i++))
+        while ((i < n)) && [[ "${w[i]}" == -* ]]; do
+          case "${w[i]}" in
+            -u | -g | -C | -D | -h | -p | -r | -t | -T | -U | -n) ((i += 2)) ;;
+            *) ((i++)) ;;
+          esac
+        done
+        ;;
+      *) break ;;
+    esac
+  done
+  ((i < n)) || return 0
+  cmd="${w[i]##*/}"
+  cmd="${cmd,,}"
+  cmd="${cmd%.exe}"
+  args=("${w[@]:i+1}")
+  case "$cmd" in
+    cd | pushd)
+      for a in ${args[@]+"${args[@]}"}; do
+        [[ "$a" == -* ]] && continue
+        path_kind_to kind "$a"
+        [[ "$kind" == hooks ]] && IN_HOOKS_DIR=1
+        break
+      done
+      ;;
+    tee | chmod)
+      for a in ${args[@]+"${args[@]}"}; do
+        [[ "$a" == -* && "$cmd" == tee ]] && continue
+        write_target "$a"
+      done
+      ;;
+    cp | mv | install | ln | rsync)
+      for ((i = 0; i < ${#args[@]}; i++)); do
+        a="${args[i]}"
+        case "$a" in
+          -t | --target-directory) tdir="${args[i + 1]-}" && ((i++)) ;;
+          --target-directory=*) tdir="${a#*=}" ;;
+          -t?*) tdir="${a#-t}" ;;
+          -*) ;;
+          *) ops+=("$a") ;;
+        esac
+      done
+      if [[ -n "$tdir" ]]; then
+        write_target "$tdir"
+      elif ((${#ops[@]} == 1)) && [[ "$cmd" == ln ]]; then
+        write_target "./${ops[0]##*/}"
+      elif ((${#ops[@]} > 1)); then
+        write_target "${ops[${#ops[@]} - 1]}"
+      fi
+      ;;
+    dd)
+      for a in ${args[@]+"${args[@]}"}; do
+        [[ "$a" == of=* ]] && write_target "${a#of=}"
+      done
+      ;;
+    sed | perl | ruby)
+      for a in ${args[@]+"${args[@]}"}; do
+        [[ "$a" =~ ^-[A-Za-z]*i || "$a" == --in-place* ]] && inplace=1
+      done
+      ((inplace)) || return 0
+      for a in ${args[@]+"${args[@]}"}; do
+        [[ "$a" == -* ]] || write_target "$a"
+      done
+      ;;
+    curl | wget)
+      local oflag=-o olong=--output
+      [[ "$cmd" == wget ]] && oflag=-O olong=--output-document
+      for ((i = 0; i < ${#args[@]}; i++)); do
+        a="${args[i]}"
+        if [[ "$a" == "$oflag" || "$a" == "$olong" ]]; then
+          write_target "${args[i + 1]-}"
+        elif [[ "$a" == "$olong="* ]]; then
+          write_target "${a#*=}"
+        elif [[ "$a" == "$oflag"?* ]]; then
+          write_target "${a:2}"
+        fi
+      done
+      ;;
+    *) ;;
+  esac
+  return 0
+}
+
+CWD_KIND=""
+path_kind_to CWD_KIND "$PWD"
+[[ "$CWD_KIND" == hooks ]] && IN_HOOKS_DIR=1
 
 ALIAS_NAMES=()
 ALIAS_VALUES=()
@@ -106,13 +338,19 @@ alias_record() {
   ALIAS_VALUES+=("${pos[1]}")
 }
 
+config_edit_block() {
+  block "git-config-write" \
+    "BLOCKED: git config --edit lets its editor write any key, core.hooksPath and hook.<name>.command included, past this check. Set the key with git config <key> <value>, or ask the user."
+}
+
 hookspath_write_check() {
   local -a pos=()
   local scoped=0 top f
   while (($# > 0)); do
     case "$1" in
       --get | --get-all | --get-regexp | --get-urlmatch | --unset | --unset-all | \
-        --remove-section | --rename-section | -l | --list | -e | --edit) return 0 ;;
+        --remove-section | --rename-section | -l | --list) return 0 ;;
+      -e | --edit) config_edit_block ;;
       -f | --file | --blob)
         scoped=1
         shift
@@ -125,12 +363,17 @@ hookspath_write_check() {
     shift
   done
   case "${pos[0]:-}" in
-    get | unset | list | edit | remove-section | rename-section) return 0 ;;
+    get | unset | list | remove-section | rename-section) return 0 ;;
+    edit) config_edit_block ;;
     set) pos=("${pos[@]:1}") ;;
     *) ;;
   esac
   ((${#pos[@]} >= 2)) || return 0
-  [[ "${pos[0],,}" == core.hookspath ]] || return 0
+  if [[ "${pos[0],,}" != core.hookspath ]]; then
+    hook_config_key "${pos[0]}" || return 0
+    block "hook-config" \
+      "BLOCKED: git config ${pos[0]} defines, enables or loads a git hook (hook.<name>.* or include.path), which git runs on a later commit, merge or checkout with no permission check. $HOOK_INSTALL_FIX"
+  fi
   ((HOOK_GITINV_SUB_IDX == HOOK_GITINV_GI + 1)) || scoped=1
   if [[ "${pos[1]}" == .githooks ]] && ((scoped == 0)); then
     top="$(hook::git_untrusted rev-parse --show-toplevel 2>/dev/null)" || top=""
@@ -193,12 +436,16 @@ check_segment() {
     return 0
   fi
 
+  env_config_check "$@"
+  file_write_check "$@"
+
   hook::git_invocation "${w[@]}" || (($? == 3)) || return 0
   gi=$HOOK_GITINV_GI
   w=("${HOOK_GITINV_WORDS[@]}")
   nseg=${#w[@]}
   sub=$HOOK_GITINV_SUB
   sub_idx=$HOOK_GITINV_SUB_IDX
+  config_override_check
   case "$sub" in
     commit | push) ;;
     config)
@@ -296,6 +543,16 @@ ps_env_disables_hook_manager() {
   [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_disables "$lc"
 }
 
+ps_env_sets_hook_config() {
+  local lc="${1,,}" q=$'[\'"]?' v
+  [[ "$lc" == *git_config_* ]] || return 1
+  [[ "$lc" =~ git_config_(key_[0-9]+|parameters)[^=,]*[=,][[:space:]]*${q}[^\;]*(core\.hookspath|hook\.|include\.path|includeif\.) ]] &&
+    return 0
+  [[ "$lc" =~ git_config_(global|system)[^=,]*[=,][[:space:]]*${q}([^\'\"\;[:space:]\)]*) ]] || return 1
+  v="${BASH_REMATCH[2]}"
+  [[ "$v" != /dev/null ]]
+}
+
 ps_set_item_disables() {
   local rest="$1" tok name want path val
   local -a toks
@@ -337,6 +594,8 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   declare -F guard::require_libs >/dev/null || source "$_HOOK_SELF/guard-requires.sh"
   guard::require_libs
   ps_env_disables_hook_manager "$COMMAND" && PS_HM_ENV_DISABLED=1
+  ps_env_sets_hook_config "$COMMAND" && block "config-env" \
+    "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
   ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
   _ps_rc=$?
   _ps_sink_attempts=0
