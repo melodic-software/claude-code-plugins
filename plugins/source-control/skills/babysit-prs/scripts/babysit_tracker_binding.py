@@ -28,21 +28,33 @@ def role_label(
     role: str,
     default: str,
 ) -> str:
-    """The binding's label for `role`, or `default` when no binding maps it
-    to a non-blank string.
+    """The binding's label for `role`, trimmed, or `default` when no binding
+    maps it or it is null.
 
     `read(path)` is the file's text, or None when the file is absent; its
     failures pass through. `records(text)` is the YAML parser's
     `dotted.key -> value` records, and raises on a document the parser
     rejects. The YAML file binds when it sets any `tracker` key. Raises
-    `BindingError` when `tracker` is a scalar."""
+    `BindingError` when `tracker` is a scalar, and on a role value the seam's
+    `wit_role_label` rejects: one that is no string, is blank, `.` or `..`, or
+    contains a comma, a double quote or a control character."""
     text = read(YAML_PATH)
     if text is None:
         return default
-    found = records(text)
+    found = records(_mark_literals(text))
     if "tracker" in found:
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
-    return _label(found.get(f"tracker.config.role_labels.{role}"), default)
+    roles = "tracker.config.role_labels"
+    if found.get(roles, _NULL) != _NULL or f"{roles}.0" in found:
+        raise BindingError(f"{YAML_PATH}: {roles} is not a mapping")
+    key = f"{roles}.{role}"
+    value = found.get(key, _NULL)
+    if value == _NULL and not any(k.startswith(f"{key}.") for k in found):
+        return default
+    label = value.strip()
+    if label in {"", ".", ".."} or _NOT_LABEL.search(value):
+        raise BindingError(f"{YAML_PATH}: {key} is not a label")
+    return label
 
 
 def merge_hold_labels(
@@ -87,11 +99,11 @@ def _list(
     text = read(YAML_PATH)
     if text is None:
         return ()
-    found = records(_mark_nulls(text))
+    found = records(_mark_literals(text))
     if "tracker" in found:
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
     key = f"tracker.config.{name}."
-    if found.get(key[:-1], _NULL) != _NULL or any(
+    if found.get(key[:-1], _NULL) not in {_NULL, _EMPTY_SEQ} or any(
         not k[len(key) :].isdigit() or not v.strip() or _CONTROL.search(v)
         for k, v in found.items()
         if k.startswith(key)
@@ -108,25 +120,28 @@ def _list(
 
 
 _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
+_NOT_LABEL = re.compile('[\x00-\x1f\x7f-\x9f,"]')
 _NULL = "\x02null"
+_EMPTY_SEQ = "\x02[]"
 _KEY = r"""(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')"""
 _LEAD = re.compile(rf"^ *(?:(?:- +)?{_KEY}[ \t]*:[ \t]+|- +)")
 _NULL_VALUE = re.compile(r"^(?:null|Null|NULL|~)(?:[ \t]+#.*|[ \t]*)$")
+_EMPTY_SEQ_VALUE = re.compile(r"^\[[ \t]*\][ \t]*(?:#.*)?$")
 
 
-def _mark_nulls(text: str) -> str:
+def _mark_literals(text: str) -> str:
     """`text` with each plain null scalar after `key:` or `- ` quoted as
-    `_NULL`, as the seam's `wit_yaml_mark_literals` marks it, so a quoted
-    `"null"` or `'~'` stays a string the parser cannot tell apart otherwise."""
+    `_NULL` and each `[]` as `_EMPTY_SEQ`, as the seam's
+    `wit_yaml_mark_literals` marks them: the parser cannot tell a quoted
+    `"null"` or `'~'` from a null, and prints nothing for `[]`."""
     lines = text.removeprefix("\ufeff").split("\n")
     for i, line in enumerate(lines):
         line = line.removesuffix("\r")
         lead = _LEAD.match(line)
-        if lead and _NULL_VALUE.match(line[lead.end() :]):
+        value = line[lead.end() :] if lead else ""
+        if lead and _NULL_VALUE.match(value):
             line = f'{line[: lead.end()]}"{_NULL}"'
+        elif lead and _EMPTY_SEQ_VALUE.match(value):
+            line = f'{line[: lead.end()]}"{_EMPTY_SEQ}"'
         lines[i] = line
     return "\n".join(lines)
-
-
-def _label(value: object, default: str) -> str:
-    return value.strip() if isinstance(value, str) and value.strip() else default

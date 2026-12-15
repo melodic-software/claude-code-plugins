@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import os
 import pathlib
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,6 +14,7 @@ import babysit_merge_policy as policy
 import babysit_merge_skip as skip
 import babysit_tracker_binding as binding
 from babysit_merge_policy_yaml import resolve_bash, yaml_records
+from babysit_util import run_command
 
 YAML = "docs/conventions/work-items.yaml"
 RETIRED = ".work-item-tracker.json"
@@ -137,10 +137,16 @@ class RoleLabel(unittest.TestCase):
         self.assertEqual(self.label({RETIRED: retired("from-json")}), DEFAULT)
         self.assertEqual(self.reads, [YAML])
 
-    def test_a_blank_label_is_the_default(self) -> None:
+    def test_a_blank_label_raises(self) -> None:
         for value in ("''", "'  '"):
-            with self.subTest(value=value):
-                self.assertEqual(self.label({YAML: yaml_binding(value)}), DEFAULT)
+            with self.subTest(value=value), self.assertRaises(binding.BindingError):
+                self.label({YAML: yaml_binding(value)})
+
+    def test_role_labels_that_are_no_mapping_raise(self) -> None:
+        head = "tracker:\n  provider: github\n  config:\n    role_labels:"
+        for rest in (" x\n", " []\n", "\n      - x\n"):
+            with self.subTest(rest), self.assertRaises(binding.BindingError):
+                self.label({YAML: head + rest})
 
     def test_with_no_file_the_default_applies(self) -> None:
         self.assertEqual(self.label({}), DEFAULT)
@@ -167,9 +173,18 @@ class RoleLabel(unittest.TestCase):
 @unittest.skipUnless(BASH, "needs bash")
 class RoleLabelParity(unittest.TestCase):
     """The gate and the tracker seam's `binding.sh` read one role label from
-    one binding file: surrounding whitespace trimmed, letter case kept."""
+    one binding file: surrounding whitespace trimmed, letter case kept, null
+    the default, and a value that is no label refused."""
 
-    def seam_label(self, text: str) -> str:
+    def labels(self, mapped: str) -> tuple[str | None, str | None]:
+        text = yaml_binding(mapped) + "    lease_ttl_hours: 24\n"
+        try:
+            gate = binding.role_label(lambda _: text, yaml_records, ROLE, DEFAULT)
+        except binding.BindingError:
+            gate = None
+        return gate, self.seam_label(text)
+
+    def seam_label(self, text: str) -> str | None:
         with tempfile.TemporaryDirectory() as root:
             path = pathlib.Path(root) / "work-items.yaml"
             path.write_text(text, encoding="utf-8")
@@ -177,12 +192,16 @@ class RoleLabelParity(unittest.TestCase):
                 'source "$1" && wit_read_binding "$2" &&'
                 ' printf %s "$WIT_HUMAN_GATED_LABEL"'
             )
-            return subprocess.run(
-                [str(BASH), "-c", script, "_", SEAM.as_posix(), path.as_posix()],
-                capture_output=True,
-                encoding="utf-8",
-                check=True,
-            ).stdout
+            bash = str(BASH)
+            done = run_command(
+                [bash, "-c", script, "_", SEAM.as_posix(), path.as_posix()],
+                allowed_executables=(bash,),
+                check=False,
+            )
+        if done.returncode:
+            self.assertIn(f"invalid tracker.config.role_labels.{ROLE}", done.stderr)
+            return None
+        return done.stdout
 
     def test_both_readers_trim_and_keep_the_case(self) -> None:
         for mapped, want in (
@@ -191,10 +210,30 @@ class RoleLabelParity(unittest.TestCase):
             ("'  Human Review'", "Human Review"),
             ("'\u00a0Human-Review\u2003'", "Human-Review"),
         ):
-            text = yaml_binding(mapped) + "    lease_ttl_hours: 24\n"
             with self.subTest(mapped=mapped):
-                gate = binding.role_label(lambda _, t=text: t, yaml_records, ROLE, "x")
-                self.assertEqual((gate, self.seam_label(text)), (want, want))
+                self.assertEqual(self.labels(mapped), (want, want))
+
+    def test_both_readers_take_a_null_as_the_default(self) -> None:
+        for mapped in ("", "null", "~", "NULL # unset"):
+            with self.subTest(mapped=mapped):
+                self.assertEqual(self.labels(mapped), (DEFAULT, DEFAULT))
+        self.assertEqual(self.labels("'null'"), ("null", "null"))
+
+    def test_both_readers_refuse_a_value_that_is_no_label(self) -> None:
+        for why, mapped in {
+            "empty": "''",
+            "blank": "'  '",
+            "comma": "'human,review'",
+            "double quote": "'human\"review'",
+            "control character": '"human\\treview"',
+            "dot": ".",
+            "padded dots": "' .. '",
+            "list": "\n        - human-review",
+            "empty list": "[]",
+            "mapping": "\n        name: human-review",
+        }.items():
+            with self.subTest(why):
+                self.assertEqual(self.labels(mapped), (None, None))
 
 
 class SkipKeysOnTheBinding(unittest.TestCase):
