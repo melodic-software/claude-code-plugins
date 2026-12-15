@@ -394,21 +394,33 @@ _CREDENTIALS = (
 )
 
 
+_CONTINUED = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
+
+
 def join_continued(command: str) -> str:
     """The command with each continued line joined the way bash joins it: with nothing between."""
-    return re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1", command)
+    return _CONTINUED.sub(r"\1", command)
 
 
 def _hide_credentials(command: str) -> str:
     """Hide each credential passed by flag. A tool's own short flags are hidden from its first
     mention to the end, whatever runs after it: finding where a command ends means parsing shell
     quotes, and a wrong guess prints a password where this only hides a harmless value. All are
-    found before any is hidden, so one value never hides the start of the next."""
+    found before any is hidden, so one value never hides the start of the next. The command is
+    also read with its lines joined, where a tool or flag name split over two lines is whole."""
+    dropped = {
+        at
+        for match in _CONTINUED.finditer(command)
+        for at in (match.end() - 2, match.end() - 1)
+    }
+    kept = [at for at in range(len(command)) if at not in dropped]
     spans = sorted(
-        match.span(1)
+        (places[match.start(1)], places[match.end(1) - 1] + 1)
+        for places in (range(len(command)), kept)
+        for text in ["".join(command[at] for at in places)]
         for tool, flags in _CREDENTIALS
-        if (named := tool.search(command))
-        for match in flags.finditer(command, named.start())
+        if (named := tool.search(text))
+        for match in flags.finditer(text, named.start())
     )
     shown, at = [], 0
     for start, end in spans:

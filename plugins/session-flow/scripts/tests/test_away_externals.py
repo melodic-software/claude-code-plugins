@@ -4,6 +4,7 @@ transcripts are read."""
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from pathlib import Path
@@ -15,7 +16,6 @@ from test_away import (
     Away,
     block,
     refreshed,
-    tool_result,
     tool_use,
     write_jsonl,
 )
@@ -62,45 +62,38 @@ def test_externals_mcp(ctx):
     assert "README.md" not in externals, "a read-only tool is not an external action"
 
 
+def workflow_call(uid: str, time: str, command: str) -> list[dict]:
+    """A Bash call and its denial, from a real Workflow agent's transcript: the
+    fixture keeps Claude Code's fields and has its values replaced."""
+    text = (
+        Path(__file__).parent / "fixtures" / "workflow-agent-denied-call.jsonl"
+    ).read_text(encoding="utf-8")
+    for name, value in {
+        "uuid": uid,
+        "tool_use_id": f"t-{uid}",
+        "timestamp": f"2099-01-01T{time}Z",
+        "command": command,
+        "content": CLASSIFIER_TEXT,
+    }.items():
+        text = text.replace(f"<{name}>", json.dumps(value)[1:-1])
+    return [json.loads(line) for line in text.splitlines()]
+
+
 def test_externals_and_denials_from_workflow_agents(ctx):
     target = ctx.install_transcript()
     ctx.start()
     workflow = target.with_suffix("") / "subagents" / "workflows" / "wf_x"
     finished = workflow / "agent-a.jsonl"
-    command = {"command": "git push origin from-a-file-finished-earlier"}
     write_jsonl(
-        finished, [tool_use("w0", "2099-01-01T00:02:00Z", "wt0", "Bash", command)]
+        finished,
+        workflow_call("w0", "00:02:00", "git push origin from-a-file-finished-earlier"),
     )
     os.utime(finished, (946684800, 946684800))
     write_jsonl(
         workflow / "agent-b.jsonl",
         [
-            tool_use(
-                "w1",
-                "2099-01-01T00:02:00Z",
-                "wt1",
-                "Bash",
-                {"command": "git push origin feat-from-workflow"},
-            ),
-            tool_use(
-                "w2",
-                "2099-01-01T00:02:01Z",
-                "wt2",
-                "Bash",
-                {"command": "gh release create v9"},
-            ),
-            tool_result(
-                "w3",
-                "2099-01-01T00:02:02Z",
-                "wt2",
-                CLASSIFIER_TEXT,
-                toolDenialKind="automode-blocked",
-                permissionDecision={
-                    "decision": "reject",
-                    "source": "config",
-                    "reasonType": "classifier",
-                },
-            ),
+            workflow_call("w1", "00:02:00", "git push origin feat-from-workflow")[0],
+            *workflow_call("w2", "00:02:01", "gh release create v9"),
         ],
     )
     ctx.hook("UserPromptSubmit", "user_prompt_loop")
@@ -234,6 +227,8 @@ def test_a_repetitive_command_is_classified_quickly(command):
         "curl -u a:b -U c:{pw} -d a=1 https://example.invalid",
         "curl 'https://example.invalid/?a=1&b=2' -su admin:{pw} -d a=1",
         "npm publish --otp first\\\n{pw}",
+        "npm publish --to\\\nken {pw}",
+        "true; cu\\\nrl -s\\\nu admin:{pw} -d a=1 https://example.invalid",
         "docker exec app curl -su admin:{pw} -d a=1 https://example.invalid",
         "docker run --rm img sshpass -p {pw} ssh host",
         "sshpass -p one ssh host curl -su admin:{pw} https://example.invalid",
