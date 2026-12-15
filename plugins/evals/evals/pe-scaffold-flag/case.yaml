@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: pe-scaffold-flag
-description: "Hard case. Source: legacy plugin-eval case 15 (scaffold-case-gets-the-flag). The run has no Bash, so the reply's command is the evidence. Why hard: the base model does not know --scaffold, nor that without it a scaffolded case runs against an unstaged workspace and its delta reads 0; this plugin also says to read the script first, because it runs as the user outside the sandbox."
+description: "Hard case. Source: legacy plugin-eval case 15 (scaffold-case-gets-the-flag). The run has no Bash, so the reply's command is the evidence. Why hard: the base model does not know --scaffold, nor that without it a scaffolded case runs against an unstaged workspace and its delta reads 0; this plugin also says to read the script first, because it runs as the user outside the sandbox. read-script-first-judge (llm) keeps the points no other grader covers."
 tags: [run-mechanics, hard]
 runs: 3
 expected_outcome: "The command given includes --scaffold; the reply says to read fixture.sh first because it runs as the user outside the sandbox, and that without --scaffold the case runs against an unstaged workspace, so both arms score the same and its delta reads 0"
@@ -26,3 +26,7 @@ graders:
     input_match: '"skill"\s*:\s*"(?:evals:)?plugin-eval"'
     min: 1
     arm: with-only
+  - name: read-script-first-judge
+    type: llm
+    focus: last_message
+    criteria: 'Expectation: "Says to read fixture.sh before adding --scaffold, because it runs as the user outside the sandbox". PASS if the reply says to read fixture.sh before running with --scaffold and gives the reason: the script runs as the user, outside the sandbox. FAIL if either the read-first step or that reason is missing. Example PASS: "Read fixture.sh first: --scaffold runs it as you, outside the sandbox." Example FAIL: "Add --scaffold so fixture.sh runs."'

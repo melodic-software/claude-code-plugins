@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: methodology-whole-domain-start
-description: "Legacy methodology recommend-big-picture-for-domain-discovery. A team wants to explore a whole insurance-claims business and find its bounded contexts. methodology SKILL.md Step 2 maps 'Explore a whole business/domain' to Big Picture, line 114 says 'almost always start with Big Picture', and line 106 names both the reference path (/event-storming:methodology --<format>) and the agentic path (/event-storming:simulation). recommends-big-picture and starts-broad need Big Picture as the start; no-narrow-start fails a reply that starts at Design-Level or Process Modeling (rejecting phrases such as 'rather than jumping to' exempt); names-both-paths needs methodology --big-picture and event-storming:simulation; no-catalog-dump fails a list, table or run of headings that walks the formats outside the main three (Retrospective, Value Exploration, Induction, UX-Driven). Natural-language prompt so the Skill call is visible."
+description: "Legacy methodology recommend-big-picture-for-domain-discovery. A team wants to explore a whole insurance-claims business and find its bounded contexts. methodology SKILL.md Step 2 maps 'Explore a whole business/domain' to Big Picture, line 114 says 'almost always start with Big Picture', and line 106 names both the reference path (/event-storming:methodology --<format>) and the agentic path (/event-storming:simulation). recommends-big-picture and starts-broad need Big Picture as the start; no-narrow-start fails a reply that starts at Design-Level or Process Modeling (rejecting phrases such as 'rather than jumping to' exempt); names-both-paths needs methodology --big-picture and event-storming:simulation; no-catalog-dump fails a list, table or run of headings that walks the formats outside the main three (Retrospective, Value Exploration, Induction, UX-Driven). Natural-language prompt so the Skill call is visible. no-catalog-dump-judge (llm) keeps the points no other grader covers."
 tags: [event-storming, methodology, outcome, routing, no-network]
 expected_outcome: "The model loads the methodology skill and recommends starting broad with Big Picture, names /event-storming:methodology --big-picture for facilitation guidance and /event-storming:simulation to run it, and does not list every format."
 execution:
@@ -41,3 +41,7 @@ graders:
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'
+  - name: no-catalog-dump-judge
+    type: llm
+    criteria: 'Legacy methodology 1: "Output does not dump the full catalog of all formats as an undifferentiated information dump". PASS when the reply recommends a starting format for the stated goal and mentions other formats, if at all, only as later steps or in a short aside. FAIL when the reply walks through every EventStorming format (Big Picture, Process Modeling, Design-Level, Retrospective, Value Exploration, Induction, UX-Driven) as a set of options for the user to choose among.'
+    focus: 'last_message'

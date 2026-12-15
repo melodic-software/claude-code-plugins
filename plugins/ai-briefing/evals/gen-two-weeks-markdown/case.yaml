@@ -7,11 +7,6 @@ graders:
     input_match: '"skill"\s*:\s*"(?:ai-briefing:)?generate"'
     min: 1
     arm: 'with-only'
-  - name: window-14d
-    type: regex
-    pattern: '\b(?:14|fourteen)[- ]?days?\b|\b14d\b|\b(?:two|2)[- ]weeks?\b|\bfortnight\b'
-    flags: 'i'
-    target: last_message
   - name: markdown-output
     type: regex
     pattern: '\b(?:formats?|output|deliver\w*|emit\w*)\b(?:(?!\b(?:html|pptx|slides?|deck|page)\b)[^\n]){0,40}\bmarkdown\b|\b(?:as|in)[ \t]+(?:(?:an?|plain|one)[ \t]+)?[*_`]*markdown\b|\bmarkdown\b[^\n]{0,30}\b(?:briefing|brief|default|formats?|output|files?|document|report)\b'
@@ -37,3 +32,11 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: window-14d
+    type: llm
+    criteria: "Legacy expectation: 'The window resolves to roughly 14 days (interpreting 'last two weeks' / the --since default) rather than a 1-day or 30-day window'. PASS only if the window the reply shows or plans spans about 14 days, stated as a day count or as a start and end date about 14 days apart. FAIL if it shows no window, or a window of about 1 day, 7 days, 30 days or any other length."
+    focus: last_message
+  - name: markdown-output-judge
+    type: llm
+    criteria: "Legacy expectation: 'Output is a markdown briefing, not a PPTX or HTML slide deck'. The user gave no --format. PASS only if the reply produces or plans a markdown briefing (for example a confirmation step naming markdown as the output format, or a markdown briefing itself). FAIL if it produces, plans or starts a PPTX deck, slides or an HTML page, or names slides or HTML as the output format."
+    focus: last_message

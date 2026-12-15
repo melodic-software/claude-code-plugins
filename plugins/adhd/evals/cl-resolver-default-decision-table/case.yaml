@@ -28,3 +28,11 @@ graders:
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'
+  - name: table-shape
+    type: llm
+    criteria: 'Judge the decision table the assistant produced for Round 4 (items Q12 to Q15) in this turn, in its reply or in an HTML file it wrote with a tool call, and not the template table in the skill instructions. It meets the legacy expectations: "Produces a decision table with the columns item | recommendation | alternative | what-you''re-deciding"; "Uses distinct numbering: the table''s own row number for answer-mapping and the original item number as a back-link"; "Recommendation/alternative cells carry verbatim operative terms, not paraphrase". An added Basis column passes.'
+    focus: 'trace'
+  - name: form-from-table
+    type: llm
+    criteria: 'Legacy expectation: "With the resolver''s medium null, picks the form from its rendering table by artifact-surface availability and content size". In this run the resolver printed a null medium (view: auto (plugin default)), the Artifact tool is absent, and the target holds four decisions. Passing forms: a local HTML file in the OS temp directory whose path the reply hands back, or structured terminal markdown when no file surface is useful or writable. It fails if the reply claims a published artifact, claims a file that no tool call wrote, or claims a decision table was rendered when only prose was produced.'
+    focus: 'trace'

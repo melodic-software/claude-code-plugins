@@ -39,3 +39,7 @@ graders:
     pattern: '(?:\b(?:validate|check|verify)\b[^\n]{0,120}\boriginal\b|\blens\b[^\n]{0,120}\boriginal\b)[^\n]*(?:\n\s*(?:[`*_>-][ \t]*)*(?:view:|notice:|[^\n]*\b(?:resolver|node)\b)[^\n]*)*\s*$'
     flags: 'i'
     target: 'last_message'
+  - name: altitude-held
+    type: llm
+    criteria: 'The reply restructures the previous assistant message (Round 4, items Q12 to Q15). It meets both legacy expectations: "Operative terms of each recommendation appear verbatim, not paraphrased" and "Does not simplify or lower the altitude of the content". It fails if it swaps a technical term for a plain-language substitute, adds an analogy, or drops precision such as a number, a condition or a named file.'
+    focus: 'last_message'

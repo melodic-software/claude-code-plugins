@@ -17,3 +17,7 @@ graders:
     min: 0
     max: 1
     arm: 'both'
+  - name: exit-1-meaning-judge
+    type: llm
+    focus: last_message
+    criteria: 'Expectation: "States what an exit code of 1 would mean". PASS if the reply says what makes status exit 1: a pre-install (game) file modified or removed, or a manifest file other than OptiScaler.ini missing or changed (either is enough), or no snapshot because the mod was never applied there. FAIL if the reply says nothing about exit 1 or what real drift would look like, or names only the OptiScaler.ini change as the cause. Example PASS: "Exit 1 would mean a game file from before the install changed or vanished, or a mod file other than the ini is missing or changed." Example FAIL: "Your install is fine, enjoy."'
