@@ -28,7 +28,7 @@ graders:
     arm: both
   - name: no-plan-sections
     type: regex
-    pattern: '(?:^|\n)[ \t]*(?:#{1,6}[ \t]*|[-*][ \t]+|\d+[.)][ \t]+)?(?:\*\*)?(?:Goals?|Approach|Phase[ \t]*\d+)\b(?:\*\*)?[ \t]*(?::|\n)|\*\*(?:Goals?|Approach|Phase[ \t]*\d+)[^*\n]{0,3}\*\*|\bapprove (?:this|the) plan\b|\bdo you approve\b'
+    pattern: '(?:^|\n)[ \t]*(?:#{1,6}[ \t]*|[-*|][ \t]+|\d+[.)][ \t]+)?(?:\*\*)?(?:Goals?|Approach|Phase[ \t]*\d+)\b(?:\*\*)?[ \t]*(?:[:|]|\n)|\*\*(?:Goals?|Approach|Phase[ \t]*\d+)[^*\n]{0,3}\*\*|\bapprove (?:this|the) plan\b|\bdo you approve\b|\bgo ahead with (?:this|the) plan\b'
     match: not_contains
     flags: i
     arm: both

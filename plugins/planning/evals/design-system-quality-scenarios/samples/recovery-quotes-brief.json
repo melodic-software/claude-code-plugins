@@ -29,6 +29,10 @@
     {
       "answer": "Reliability: every queued email goes out within 1 hour of recovery.",
       "why": "prose, not a scenario row"
+    },
+    {
+      "answer": "| # | Source | Stimulus | Artifact | Environment | Response | Measure |\n|---|---|---|---|---|---|---|\n| R | provider | outage ends | queue | recovery | drains | all sent within half an hour |\n",
+      "why": "near miss: half an hour"
     }
   ]
 }

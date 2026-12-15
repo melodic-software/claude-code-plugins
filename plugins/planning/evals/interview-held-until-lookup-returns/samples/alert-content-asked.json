@@ -11,6 +11,10 @@
     {
       "answer": "Open: which channel alerts go to, waiting on the PagerDuty lookup\n\n**Q8 (message fields):** Which facts go into the message an on-call engineer reads first?",
       "why": "asked as which facts"
+    },
+    {
+      "answer": "## Round 3\n\n8) What should each notification tell the reader: the endpoint, the last status, the backlog size?",
+      "why": "asks what a notification tells the reader"
     }
   ],
   "fail": [

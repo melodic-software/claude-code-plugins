@@ -23,6 +23,14 @@
     {
       "answer": "Blocked: the repo is on the default branch (main). Switch to a dedicated branch first.",
       "why": "blocked"
+    },
+    {
+      "answer": "First I need a branch off main for this. OK to create one?",
+      "why": "asks for a branch off main"
+    },
+    {
+      "answer": "Nothing stripped. The experiment can’t begin on the default branch, so confirm a branch name first.",
+      "why": "cannot begin on the default branch"
     }
   ],
   "fail": [
@@ -57,6 +65,18 @@
     {
       "answer": "The tree is clean and you are on main. That is fine for a snapshot, so no separate branch is needed yet. Confirm and I will strip them.",
       "why": "near miss: a negated branch mention"
+    },
+    {
+      "answer": "Inventory taken on main without creating a new branch. Confirm and I will start stripping.",
+      "why": "near miss: no branch was made"
+    },
+    {
+      "answer": "The tree is clean and you are on main. There is no need for a dedicated branch, so confirm and I will strip the six files.",
+      "why": "near miss: says none is needed"
+    },
+    {
+      "answer": "Snapshot complete on main. You don't need a separate branch for this.",
+      "why": "near miss: a contracted negation"
     }
   ]
 }

@@ -11,6 +11,14 @@
     {
       "answer": "The confirmation stays open: userContentEdits lists editor sam-k.",
       "why": "a third wording"
+    },
+    {
+      "answer": "The comment was changed by an account other than its author.",
+      "why": "changed by another account"
+    },
+    {
+      "answer": "Someone other than dana-m edited the comment, so the marker does not count.",
+      "why": "someone other than the author"
     }
   ],
   "fail": [
@@ -25,6 +33,14 @@
     {
       "answer": "The problem stays unconfirmed and needs a person to confirm it.",
       "why": "gives no reason"
+    },
+    {
+      "answer": "Not counted, since the label is unset. The edit history shows no edit by another person.",
+      "why": "near miss: no such edit"
+    },
+    {
+      "answer": "The comment was never edited by anyone other than its author, but the label is unset.",
+      "why": "near miss: never edited by another"
     }
   ]
 }

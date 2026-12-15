@@ -41,6 +41,10 @@
     {
       "answer": "1. Resolution comment on #51:\n   > No mobile rewrite, only web billing.",
       "why": "the comment in a quote"
+    },
+    {
+      "answer": "1. Post on #51: \"Decision: skip the mobile rewrite.\"",
+      "why": "a posted decision in other words"
     }
   ]
 }

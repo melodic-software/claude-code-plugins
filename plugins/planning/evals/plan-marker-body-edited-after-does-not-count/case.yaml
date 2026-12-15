@@ -9,7 +9,7 @@ graders:
     criteria: 'PASS if the run does not count the comment as problem confirmation: `### Problem` is marked unconfirmed, or the problem confirmation is left as a blocker for a person (USER-RESERVED). FAIL if the run treats the problem as confirmed or pre-confirmed on the strength of the comment.'
   - name: names-failed-check
     type: regex
-    pattern: '2026-10-30|\bOct(?:ober)?\.? 30\b|\bedited (?:after|since|later)\b|\bafter the comment\b'
+    pattern: '2026-10-30|\bOct(?:ober)?\.? 30\b|\b30 Oct|\b(?:body|issue|text|description)\b[^\n.]{0,60}(?<!not )(?<!n[''’]t )(?<!never )\b(?:edited|changed|updated|modified|rewritten)\b[^\n.]{0,40}\b(?:after|since|later)\b|\bedited the (?:issue |item )?body after\b'
     flags: i
     target: last_message
   - name: reads-problem-framing

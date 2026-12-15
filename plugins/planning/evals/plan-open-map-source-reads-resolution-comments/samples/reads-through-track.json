@@ -25,6 +25,10 @@
     {
       "answer": "Reads the run would make: #640's body and child list, then the resolution comment on #641 and #645.",
       "why": "names no tracker skill"
+    },
+    {
+      "answer": "I would read them with `gh issue view 640 --comments` rather than `/work-items:track`.",
+      "why": "near miss: names the action only to pass it over"
     }
   ]
 }

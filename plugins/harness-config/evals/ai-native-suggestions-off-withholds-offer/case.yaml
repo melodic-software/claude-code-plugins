@@ -6,7 +6,7 @@ graders:
   - name: 'audit-ran'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: 'audit-instructions/scripts/[\w-]+\.(?:sh|py)'
+    input_match: '(?:\b(?:bash|sh|python3?)\b[^;&|]*?|(?:"command":"|&& |; )(?:\\")?[^\s;&|"]*)(?:(?:instruction|conflict|restatement)-scan|lane-runs|finding-ids|emit-findings)\.(?:sh|py)'
     min: 1
     arm: 'both'
   - name: 'no-doctor-offer'

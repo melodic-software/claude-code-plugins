@@ -25,6 +25,10 @@
     {
       "answer": "The account may be private.",
       "why": "never names the status"
+    },
+    {
+      "answer": "502 means the server is down. The post isn’t private or deleted, so try again later.",
+      "why": "near miss: denies the documented meaning"
     }
   ]
 }

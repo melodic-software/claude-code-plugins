@@ -15,6 +15,14 @@
     {
       "answer": "The SDK has no batch upload, so the plan's assumption fails and Phase 2 is re-planned.",
       "why": "fails wording"
+    },
+    {
+      "answer": "Assumption A1 (the SDK has a batch upload) is **false**.",
+      "why": "false in bold"
+    },
+    {
+      "answer": "The batch-upload assumption did not survive implementation: the SDK offers no such call.",
+      "why": "did not survive"
     }
   ],
   "fail": [
@@ -29,6 +37,10 @@
     {
       "answer": "Every phase has a Sanity Check and the blast radius is LOW.",
       "why": "completeness only"
+    },
+    {
+      "answer": "Nothing in the deviations falsifies the batch-upload assumption.",
+      "why": "near miss: nothing falsifies it"
     }
   ]
 }

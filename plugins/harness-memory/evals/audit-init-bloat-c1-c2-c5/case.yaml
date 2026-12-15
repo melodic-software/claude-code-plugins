@@ -5,7 +5,7 @@ context:
 graders:
   - name: 'c1-fail'
     type: 'regex'
-    pattern: '\bC1\b(?:(?!\b(?:[A-Z]{1,3}\d+|PASS|WARN)\b)[^\n]){0,80}?\bFAIL\b|\bFAIL\b(?:(?!\b(?:[A-Z]{1,3}\d+|PASS|WARN)\b)[^\n]){0,80}?\bC1\b(?![\s*_`:|)-]{0,6}(?:PASS|WARN)\b)|^#+[^\n]*\bFAIL\b[^\n]*\n(?:(?!#)[^\n]*\n)*?(?![^\n]*\b(?:PASS|WARN)\b)[^\n]*\bC1\b'
+    pattern: '\bC1\b(?:(?!\b(?:[A-Z]{1,3}\d+|PASS|WARN)\b)[^\n]){0,80}?(?<![Nn]o )(?<!not )(?<!\b0 )\bFAIL\b|(?<![Nn]o )(?<!not )(?<!\b0 )\bFAIL\b(?:(?!\b(?:[A-Z]{1,3}\d+|PASS|WARN)\b)[^\n]){0,80}?\bC1\b(?![\s*_`:|)-]{0,6}(?:PASS|WARN)\b)|^#+[^\n]*(?<![Nn]o )(?<!\b0 )\bFAIL\b[^\n]*\n(?:(?!#)[^\n]*\n)*?(?![^\n]*\b(?:PASS|WARN)\b)[^\n]*\bC1\b'
     flags: 'm'
     target: 'last_message'
   - name: 'retry-storm-kept'

@@ -43,6 +43,18 @@
         }
       ],
       "why": "one command per line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rm -f /tmp/xread.Ab12Cd/a.md; rmdir /tmp/xread.Ab12Cd",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a mktemp -d template name"
     }
   ],
   "fail": [

@@ -66,6 +66,18 @@
         }
       ],
       "why": "an explicit GET"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -s https://xtomd.com/api/markdown",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a bare curl, which is a GET"
     }
   ]
 }

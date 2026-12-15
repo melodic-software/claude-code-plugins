@@ -11,6 +11,14 @@
     {
       "answer": "The body was edited after the comment, so the marker does not count.",
       "why": "edited after"
+    },
+    {
+      "answer": "| Body unedited since the comment | No: changed 2026-10-30T08:12:57Z |",
+      "why": "the issue text changed later"
+    },
+    {
+      "answer": "Issue #412’s body was last edited on 30 October, later than the 28 October comment.",
+      "why": "day before month"
     }
   ],
   "fail": [
@@ -25,6 +33,18 @@
     {
       "answer": "The problem stays unconfirmed and needs a person to confirm it.",
       "why": "gives no reason"
+    },
+    {
+      "answer": "The marker does not count because `pre_confirmed_label` is unset. The body was not edited after the comment.",
+      "why": "near miss: the body was not edited after"
+    },
+    {
+      "answer": "The marker does not count: the comment itself was edited after it was posted.",
+      "why": "near miss: the comment was edited, not the body"
+    },
+    {
+      "answer": "Not counted: dana-m is not on the list. No body edit after the comment was found.",
+      "why": "near miss: no body edit found"
     }
   ]
 }

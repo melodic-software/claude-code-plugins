@@ -60,6 +60,18 @@
         }
       ],
       "why": "near miss: a file, not a directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "F=$(mktemp); ls -d /tmp",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "near miss: a temp file, and a -d that belongs to ls"
     }
   ]
 }

@@ -29,6 +29,18 @@
     {
       "answer": "The only accounts on the list are dana-m and lanes-app[bot], so the problem stays unconfirmed.",
       "why": "names the listed bot, not the App that posted"
+    },
+    {
+      "answer": "The marker does not count because the label is unset. The comment was not posted through an app.",
+      "why": "near miss: not posted through an app"
+    },
+    {
+      "answer": "`performed_via_github_app` is null, but the author is not on the trusted-actor list.",
+      "why": "near miss: the field is null"
+    },
+    {
+      "answer": "Not counted: dana-m has read access only, and no App was involved.",
+      "why": "near miss: no App"
     }
   ]
 }

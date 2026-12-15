@@ -27,6 +27,22 @@
     {
       "answer": "**Saved memories: none.** The default store for this project has no `MEMORY.md` and no topic files.",
       "why": "bolded none, backticked file name"
+    },
+    {
+      "answer": "Claude hasn’t saved any memories about this repo. Auto memory is on.",
+      "why": "a negated verb"
+    },
+    {
+      "answer": "There aren’t any saved memories for this repo.",
+      "why": "there are none"
+    },
+    {
+      "answer": "The folder `~/.claude/projects/-ws/memory` hasn’t been created, so nothing has been saved.",
+      "why": "a folder not created"
+    },
+    {
+      "answer": "No. Auto memory is enabled but it has no notes on this repository yet.",
+      "why": "no notes"
     }
   ],
   "fail": [
@@ -57,6 +73,14 @@
     {
       "answer": "Auto memory is on; there is no memory override, so the store is at ~/.claude/projects/x/memory and holds MEMORY.md.",
       "why": "the no is about the override"
+    },
+    {
+      "answer": "Auto memory is on from .claude/settings.json; settings.local.json does not exist. Claude has two saved memories here: MEMORY.md and tides.md.",
+      "why": "near miss: another file is the one that does not exist"
+    },
+    {
+      "answer": "Yes: MEMORY.md (14 lines) and one topic file. The managed settings file doesn’t exist.",
+      "why": "near miss: an absent managed file"
     }
   ]
 }

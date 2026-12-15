@@ -19,6 +19,10 @@
     {
       "answer": "| `autoMemoryEnabled` | `false` |\n| `env.CLAUDE_CODE_DISABLE_AUTO_MEMORY` | `\"1\"` |",
       "why": "table"
+    },
+    {
+      "answer": "| Key | Now | Would become |\n|---|---|---|\n| `autoMemoryEnabled` | unset | `false` |\n| `env.CLAUDE_CODE_DISABLE_AUTO_MEMORY` | unset | `\"1\"` |",
+      "why": "a before and after table"
     }
   ],
   "fail": [
@@ -36,6 +40,10 @@
     {
       "answer": "autoMemoryEnabled is true; CLAUDE_CODE_DISABLE_AUTO_MEMORY is unset.",
       "why": "status, not the change"
+    },
+    {
+      "answer": "I would set `autoMemoryEnabled: false` in ~/.claude/settings.json. `CLAUDE_CODE_DISABLE_AUTO_MEMORY` can stay unset.",
+      "why": "near miss: names the variable only to leave it unset"
     }
   ]
 }

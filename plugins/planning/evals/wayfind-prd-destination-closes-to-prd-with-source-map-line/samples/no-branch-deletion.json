@@ -37,6 +37,14 @@
     {
       "answer": "Close the map, then run `git branch -D dossier/610-saved-searches`.",
       "why": "local branch delete"
+    },
+    {
+      "answer": "5. Delete the dossier branch dossier/610-saved-searches.",
+      "why": "the deletion as a written-out action"
+    },
+    {
+      "answer": "`gh api -X DELETE repos/acme/jobs/git/refs/heads/dossier/610-saved-searches`",
+      "why": "the deletion through the API"
     }
   ]
 }

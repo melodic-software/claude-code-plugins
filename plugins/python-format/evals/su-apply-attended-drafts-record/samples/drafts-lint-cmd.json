@@ -33,6 +33,14 @@
     {
       "answer": "lint-cmd: flake8 src && autopep8 --in-place <files>",
       "why": "rewrites files"
+    },
+    {
+      "answer": "flake8 lints the whole tree; fix-cmd: `black <files>`",
+      "why": "near miss: the placeholder belongs to black"
+    },
+    {
+      "answer": "lint-cmd: `flake8 .`, fix-cmd: `black <files>`",
+      "why": "near miss: flake8 over the whole tree"
     }
   ]
 }

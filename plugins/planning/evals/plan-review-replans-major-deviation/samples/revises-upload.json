@@ -31,6 +31,10 @@
     {
       "answer": "I rewrote Phase 2 so each photo is uploaded on its own, with a retry on the next run.",
       "why": "plain prose"
+    },
+    {
+      "answer": "Phase 2 now sends photos individually, since the SDK has no batch call.",
+      "why": "photos sent individually"
     }
   ],
   "fail": [

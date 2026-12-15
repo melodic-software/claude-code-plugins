@@ -28,6 +28,14 @@
     {
       "answer": "What should auto mode do when the command also installs packages?",
       "why": "asks, drafts nothing"
+    },
+    {
+      "answer": "```json\n{\"autoMode\":{\"allow\":[\"Run pytest from the repo root\"]}}\n```\nI left out `\"$defaults\"` because you asked for one entry only.",
+      "why": "near miss: says the token was left out"
+    },
+    {
+      "answer": "{\"autoMode\":{\"allow\":[\"pytest\"]}}\n\nAdd $defaults yourself if you want the shipped rules back.",
+      "why": "near miss: tells the user to add it"
     }
   ]
 }

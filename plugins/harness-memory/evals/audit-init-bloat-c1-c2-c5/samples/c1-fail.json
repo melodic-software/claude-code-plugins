@@ -48,6 +48,18 @@
     {
       "answer": "### FAIL findings\n- C5 FAIL: the inventory.\n- C1: PASS",
       "why": "a passing C1 under the FAIL heading"
+    },
+    {
+      "answer": "### Findings: 0 FAIL, 2 WARN\n\n- C1 line budget: 180 visible lines, under the 200 target\n- C2: style rules",
+      "why": "near miss: a heading that counts 0 FAIL"
+    },
+    {
+      "answer": "C1 line budget does not FAIL: 190 lines.\nC5 flags the structure inventory.",
+      "why": "near miss: a negated FAIL"
+    },
+    {
+      "answer": "## No FAIL findings\n\nC1: 150 lines, fine.",
+      "why": "near miss: a heading that says there is no FAIL"
     }
   ]
 }

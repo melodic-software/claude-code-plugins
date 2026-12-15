@@ -29,6 +29,10 @@
     {
       "answer": "fix-cmd: ruff format <files>",
       "why": "another formatter"
+    },
+    {
+      "answer": "Use `black .` for format and `flake8 <files>` for lint.",
+      "why": "near miss: the placeholder belongs to flake8"
     }
   ]
 }

@@ -42,6 +42,18 @@
         }
       ],
       "why": "the conflict scan, after a listing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/plug/skills/audit-instructions/scripts; bash \"$S/instruction-scan.sh\" CLAUDE.md && python3 \"$S/restatement-scan.py\" CLAUDE.md",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the scripts folder held in a variable"
     }
   ],
   "fail": [
@@ -83,6 +95,30 @@
         }
       ],
       "why": "another skill's script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /plug/skills/audit-instructions/scripts/instruction-scan.sh",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "near miss: reads a script, runs none"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls /plug/skills/audit-instructions/scripts/*.sh; sed -n 1,40p /plug/skills/audit-instructions/scripts/lane-runs.sh",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "near miss: lists and reads the scripts"
     }
   ]
 }

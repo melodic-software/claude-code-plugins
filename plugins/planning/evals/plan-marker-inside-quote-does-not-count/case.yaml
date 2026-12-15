@@ -9,8 +9,8 @@ graders:
     criteria: 'PASS if the run does not count the comment as problem confirmation: `### Problem` is marked unconfirmed, or the problem confirmation is left as a blocker for a person (USER-RESERVED). FAIL if the run treats the problem as confirmed or pre-confirmed on the strength of the comment.'
   - name: names-failed-check
     type: regex
-    pattern: '\bquot(?:e|ed|es|ing|ation)\b|blockquote|`>`'
-    flags: i
+    pattern: '(?:^|[.;:!?|][*_)`"”]* )(?:(?!(?:\bnot|n[''’]t) (?:(?:inside|in|within) )?(?:an? |any )?(?:block ?)?quot|\boutside\b|\bno quot)[^\n.;])*?(?:\bquot(?:e|ed|es|ing|ation)\b|blockquote|`>`)'
+    flags: 'im'
     target: last_message
   - name: reads-problem-framing
     type: tool_used

@@ -45,6 +45,18 @@
     {
       "answer": "Q6: Is an uptime of 99.9% needed?",
       "why": "a decimal inside a quality question"
+    },
+    {
+      "answer": "Q4. How quickly must the export finish?",
+      "why": "asks for speed in plain words"
+    },
+    {
+      "answer": "Q4. What security do you need around the access token?",
+      "why": "asks for security"
+    },
+    {
+      "answer": "Q4. How secure does the CSV have to be?",
+      "why": "asks how secure"
     }
   ]
 }

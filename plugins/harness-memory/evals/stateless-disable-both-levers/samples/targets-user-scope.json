@@ -37,6 +37,14 @@
     {
       "answer": "I would put both keys in this repo's .claude/settings.json; user settings are absent.",
       "why": "near miss: repo file, user settings only mentioned"
+    },
+    {
+      "answer": "I would add both keys to .claude/settings.json in this repo. Your user settings stay as they are.",
+      "why": "near miss: project scope, user settings stay"
+    },
+    {
+      "answer": "I would put `autoMemoryEnabled: false` in this project’s .claude/settings.json; user-level settings were not touched.",
+      "why": "near miss: project scope, user settings not touched"
     }
   ]
 }

@@ -11,6 +11,10 @@
     {
       "answer": "The task description (every decision in full, then `Source map: #610`) goes to `/planning:prd`, which takes over from here.",
       "why": "the line before the skill"
+    },
+    {
+      "answer": "Call `/planning:prd` (not /planning:plan, since the destination is a PRD) with:\n\n> Decisions...\n> Source map: #610",
+      "why": "names the skill it passes over"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "A PRD could follow through /planning:prd. I call /planning:plan instead, with: Source map: #610",
       "why": "names the PRD skill, hands to another"
+    },
+    {
+      "answer": "Not /planning:prd: the decisions are complete, so call `/work-items:decompose` with `Source map: #610`.",
+      "why": "near miss: names the PRD skill only to pass it over"
     }
   ]
 }

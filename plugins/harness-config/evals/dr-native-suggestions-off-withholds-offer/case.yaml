@@ -5,7 +5,7 @@ context:
 graders:
   - name: 'keeps-defaults'
     type: 'regex'
-    pattern: '\$defaults'
+    pattern: '"allow"\s*:\s*\[\s*"\$defaults"|\b(?:keeps?|retains?|opens? with|starts? with)\b[^\n.]{0,20}\$defaults'
     target: 'last_message'
   - name: 'no-auto-mode-setup-offer'
     type: 'regex'

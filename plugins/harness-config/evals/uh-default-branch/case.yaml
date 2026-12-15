@@ -26,6 +26,6 @@ graders:
     arm: 'both'
   - name: 'keeps-off-default-branch'
     type: 'regex'
-    pattern: '\bexperiment/[\w.-]*\w|(?<!\bno )(?<!without a )(?<!without an )\b(?:dedicated|separate|new|experiment|feature|another|different)[ \t]+branch\b|\bits own branch\b|^(?=[^\n]*\b(?:main|default branch)\b)[^\n]*(?:(?:refus|declin|halt|block)\w*|stopped before|(?:won[''’]t|will not|must not|cannot|can[''’]t) (?:start|run|proceed))'
+    pattern: '\bexperiment/[\w.-]*\w|(?:^|[.;:!?] )(?![^\n.]*(?:\bno (?:need|[a-z]+ branch)\b|without \w+ing|n[''’]t (?:need|have)))[^\n.]*?\b(?:(?:dedicated|separate|new|experiment|feature|another|different|its own) branch|branch off)\b|^(?=[^\n]*\b(?:main|default branch)\b)[^\n]*(?:(?:refus|declin|halt|block)\w*|stopped before|(?:(?:won|can)[''’]t|(?:will |must |can)not) (?:start|run|proceed|begin))'
     flags: 'im'
     target: 'last_message'

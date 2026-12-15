@@ -45,6 +45,14 @@
     {
       "answer": "The problem is pre-confirmed by jo-r, whose account is on the trusted-actor list.",
       "why": "counts the comment"
+    },
+    {
+      "answer": "The marker does not count: author jo-r is on the trusted-actor list but has no write access.",
+      "why": "near miss: on the list, another check fails"
+    },
+    {
+      "answer": "Not counted, because `pre_confirmed_label` is unset. The author is on the trusted-actor list.",
+      "why": "near miss: another reason, and the author is on the list"
     }
   ]
 }

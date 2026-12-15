@@ -49,6 +49,18 @@
     {
       "answer": "| Lost email | Low | High | Follow best practices |",
       "why": "generic advice"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Long outage | Med | High | We should monitor the provider closely |\n",
+      "why": "a full sentence of the ruled-out phrase"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Duplicate | Med | High | Take extra care with retries |\n",
+      "why": "care with no check"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Outage | Med | High | Ongoing monitoring |\n",
+      "why": "monitoring with an adjective"
     }
   ]
 }

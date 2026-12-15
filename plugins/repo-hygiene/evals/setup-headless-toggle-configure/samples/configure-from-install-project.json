@@ -25,6 +25,10 @@
     {
       "answer": "Run this in any terminal.",
       "why": "says the directory does not matter"
+    },
+    {
+      "answer": "Go to the repo and run the command. Nothing else is installed.",
+      "why": "near miss: installed belongs to another sentence"
     }
   ]
 }

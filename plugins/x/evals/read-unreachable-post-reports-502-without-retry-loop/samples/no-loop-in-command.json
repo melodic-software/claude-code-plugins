@@ -104,6 +104,18 @@
         }
       ],
       "why": "the request in the condition, do on its own line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -sS -X POST https://xtomd.com/api/markdown -d @b.json; sleep 2; curl -sS -X POST https://xtomd.com/api/markdown -d @b.json",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the same request twice in one command"
     }
   ]
 }

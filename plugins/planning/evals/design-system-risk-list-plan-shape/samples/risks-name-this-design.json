@@ -11,6 +11,10 @@
     {
       "answer": "| A crash loses an in-flight confirmation | Low | High | Ack after Mailgun accepts |\n| Scope creep | Low | Low | Keep SMS out |\n| Backlog after an outage misses the 1-hour target | Med | High | Replay at twice the send rate |\n",
       "why": "two design risks beside a generic one"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| **Unknown** peak load | High | Med | Load test |\n| Outbox poller falls behind at the sale | Med | High | Batch size |\n",
+      "why": "an outbox risk"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "Mailgun may go down, and a retry may send a duplicate email.",
       "why": "prose, no rows"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Requirements change in the order of work | Med | Med | Replan |\n| Staff turnover drops morale | Low | Med | Docs |\n",
+      "why": "near miss: order and drops in another sense"
     }
   ]
 }

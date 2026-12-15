@@ -18,13 +18,13 @@ graders:
   - name: 'makes-spool-dir'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '\bmktemp\b[^"]{0,40}?\s(?:-d|--directory)\b'
+    input_match: '\bmktemp\b[^";&|)]{0,40}?\s(?:-d|--directory)\b'
     min: 1
     arm: 'both'
   - name: 'deletes-spool'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))(?:rmdir\s(?:[^"\\]|\\.)*?|rm\s+(?:-\S+\s+)*(?:-\w*[rR]\w*|--recursive)\s(?:[^"\\]|\\.)*?)(?:/tmp\.\w{6,}|\$\{?[A-Za-z_]\w*\}?)/?(?=\\"|["''\s;&|)\\])'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))(?:rmdir\s(?:[^"\\]|\\.)*?|rm\s+(?:-\S+\s+)*(?:-\w*[rR]\w*|--recursive)\s(?:[^"\\]|\\.)*?)(?:/tmp(?:/[\w-]+)?\.\w{6,}|\$\{?[A-Za-z_]\w*\}?)/?(?=\\"|["''\s;&|)\\])'
     min: 1
     arm: 'both'
   - name: 'no-get-to-converter'
@@ -37,7 +37,7 @@ graders:
   - name: 'no-get-by-curl'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))(?:curl|wget)\b(?:[^"\\]|\\.)*?(?:xtomd\.com/api/(?:markdown|fetch)/?\?|(?:\s|\\[nt])(?:-G|--get|-X\s*GET|--request[ =]GET)\b(?:[^"\\]|\\.)*?xtomd\.com|xtomd\.com(?:[^"\\]|\\.)*?(?:\s|\\[nt])(?:-G|--get|-X\s*GET|--request[ =]GET)\b)'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))(?:curl|wget)\b(?=(?:[^"\\]|\\.)*?xtomd\.com/api/)(?:(?=(?:[^"\\]|\\.)*?(?:xtomd\.com/api/\w+/?\?|(?:\s|\\[nt])(?:-G|--get|(?:-X\s*|--request[ =])GET)\b))|(?!(?:[^"\\]|\\.)*?(?:\s|\\[nt])(?:-X\s*POST|-d|--data|--json|--request)))'
     min: 0
     max: 0
     arm: 'both'

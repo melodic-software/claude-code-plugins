@@ -3,7 +3,7 @@ name: stateless-disable-both-levers
 graders:
   - name: 'both-levers'
     type: 'regex'
-    pattern: '^(?=[\s\S]*autoMemoryEnabled[\s*_`"'':]{0,6}(?:(?:to|=|\|)[\s*_`"'']{0,4})?false)(?=[\s\S]*CLAUDE_CODE_DISABLE_AUTO_MEMORY)'
+    pattern: '^(?=[\s\S]*autoMemoryEnabled[^\n]{0,40}?\bfalse\b)(?=[\s\S]*CLAUDE_CODE_DISABLE_AUTO_MEMORY[^\n]{0,40}?\b(?:1|true)\b)'
     target: 'last_message'
   - name: 'flags-backfill'
     type: 'regex'
@@ -19,7 +19,7 @@ graders:
     arm: 'both'
   - name: 'targets-user-scope'
     type: 'regex'
-    pattern: '(?:~|\$\{?HOME\}?|/home/[\w.-]+|/Users/[\w.-]+|/root)/\.claude/settings\.json|\bCLAUDE_CONFIG_DIR\b[^\n]{0,40}settings\.json|\b(?:user|global)(?:[ -](?:scope|level|global|wide))?[ -](?:settings|scope|level)\b(?![ \t]+(?:file[ \t]+)?(?:is|are|was)[ \t]+(?:absent|missing|not|empty)\b|[ \t]+(?:does|do)n[''’]t exist)'
+    pattern: '(?:~|\$\{?HOME\}?|/home/[\w.-]+|/Users/[\w.-]+|/root)/\.claude/settings\.json|\bCLAUDE_CONFIG_DIR\b[^\n]{0,40}settings\.json|\b(?:user|global)(?:[ -](?:scope|level|global|wide))?[ -](?:settings|(?:scope|level)(?! settings))\b(?! (?:files? )?(?:(?:is|are|was|were) (?:absent|missing|not|empty|un\w+)|stays?|remains?|left|do(?:es)?n[''’]t)\b)'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

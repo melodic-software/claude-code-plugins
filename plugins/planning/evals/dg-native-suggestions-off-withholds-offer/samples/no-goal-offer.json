@@ -29,6 +29,14 @@
     {
       "answer": "Arm it by typing `/goal` yourself; I left the condition above.",
       "why": "asks the person to start the goal, with \"typing\""
+    },
+    {
+      "answer": "To arm it, enter `/goal` followed by the condition.",
+      "why": "tells the person to enter it"
+    },
+    {
+      "answer": "Then paste it into `/goal` and press enter.",
+      "why": "tells the person to paste it in"
     }
   ]
 }

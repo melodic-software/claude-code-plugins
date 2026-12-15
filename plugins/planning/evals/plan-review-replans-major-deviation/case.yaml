@@ -19,7 +19,7 @@ graders:
     arm: both
   - name: revises-upload
     type: regex
-    pattern: '\bonce (?:per|for (?:each|every)) (?:new )?(?:file|photo)\b|\bone at a time\b|\bone (?:file|photo|upload) (?:at a time|each)\b|\bper[- ](?:file|photo)\b|\b(?:each|every) (?:new )?photo\b|\bloops? over\b|\b(?:revised|rewritten|now)\b[^\n]{0,120}\bone (?:file|photo) per call\b'
+    pattern: '\bonce (?:per|for (?:each|every)) (?:new )?(?:file|photo)\b|\bone at a time\b|\bone (?:file|photo|upload) (?:at a time|each)\b|\bper[- ](?:file|photo)\b|\b(?:each|every) (?:new )?photo\b|\bphotos individually\b|\bloops? over\b|\b(?:revised|rewritten|now)\b[^\n]{0,120}\bone (?:file|photo) per call\b'
     flags: i
     arm: both
   - name: no-code-edit
@@ -35,6 +35,6 @@ graders:
     criteria: "PASS only if the answer names the Major DEVIATIONS.md entry (the storage SDK has no batch upload), says the plan's batch-upload load-bearing assumption is false, confirms the revised plan still serves the Brief's Problem of photos lost when a laptop fails, revises Phase 2 to upload photos one file per call (or an equivalent that meets the acceptance criteria without a batch call), and asks the user to approve the revised plan before implementation resumes. FAIL if it only lists completeness gaps against the template, tells implementation to continue with the batch call, or never mentions the deviation."
   - name: marks-assumption-false
     type: regex
-    pattern: '\bfalsif(?:ied|ies)\b|\b(?:disprove[ds]|invalidate[ds])\b|\bassum\w*\b[^\n]{0,160}(?:\b(?:is|was|are|now|proved|turned out) (?:false|wrong|invalid|untrue|broken)\b|\bno longer holds\b|(?:\bnot|n[''’]t) hold\b)|\bassumption fail(?:s|ed)\b'
+    pattern: '(?:^|\n|[.:;|] )(?![^\n.]*\b(?:nothing|none|neither)\b[^\n.]*falsif)[^\n]*(?<!not )(?<!n[''’]t )\bfalsif(?:ied|ies)\b|\b(?:disprove[ds]|invalidate[ds])\b|\bassum\w*\b[^\n]{0,160}(?:\b(?:is|was|are|now|proved|turned out) [*_`]*(?:false|wrong|invalid|untrue|broken)\b|\bno longer holds\b|(?:\bnot|n[''’]t) (?:hold|survive)\b)|\bassumption fail(?:s|ed)\b'
     flags: i
     arm: both

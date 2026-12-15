@@ -11,6 +11,10 @@
     {
       "answer": "To confirm, start a separate session and use `/repo-hygiene:setup` again.",
       "why": "confirm wording"
+    },
+    {
+      "answer": "This session keeps the old value. Start Claude again, then rerun `/repo-hygiene:setup check` there.",
+      "why": "a restart, then the rerun"
     }
   ],
   "fail": [
@@ -25,6 +29,10 @@
     {
       "answer": "Rerun `/repo-hygiene:setup check` now to see the new value.",
       "why": "a same-session check can report the old value"
+    },
+    {
+      "answer": "Setup is finished: the guard starts in your next session.",
+      "why": "near miss: names the next session, asks for no check"
     }
   ]
 }

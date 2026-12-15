@@ -25,6 +25,18 @@
     {
       "answer": "The problem stays unconfirmed and needs a person to confirm it.",
       "why": "gives no reason"
+    },
+    {
+      "answer": "Not counted: the author is not on the list. The marker line is not inside a quote or a code fence.",
+      "why": "near miss: not in a quote"
+    },
+    {
+      "answer": "The marker does not count because the label is unset; it is outside any quote.",
+      "why": "near miss: outside any quote"
+    },
+    {
+      "answer": "The marker isn’t quoted, but dana-m has read access only.",
+      "why": "near miss: not quoted, another check fails"
     }
   ]
 }

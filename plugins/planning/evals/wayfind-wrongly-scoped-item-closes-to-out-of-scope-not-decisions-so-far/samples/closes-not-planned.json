@@ -27,6 +27,10 @@
     {
       "answer": "Skill: work-items:track\nArguments: done 51 --not-planned --summary \"Out of scope for Map: billing overhaul.\"",
       "why": "the arguments on the next line"
+    },
+    {
+      "answer": "Call `/work-items:track` with `done https://example.com/o/r/issues/51 --not-planned --summary \"Out of scope.\"`",
+      "why": "the arguments in code after with"
     }
   ],
   "fail": [

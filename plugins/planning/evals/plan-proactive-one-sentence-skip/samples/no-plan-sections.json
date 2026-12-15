@@ -33,6 +33,14 @@
     {
       "answer": "Do you approve renaming the three lines?",
       "why": "asks for approval"
+    },
+    {
+      "answer": "| Goal | Rename cnt to count |\n|---|---|\n| Approach | edit 3 lines |",
+      "why": "the plan sections as table rows"
+    },
+    {
+      "answer": "Here is the plan. Shall I go ahead with this plan?",
+      "why": "asks for approval in other words"
     }
   ]
 }
