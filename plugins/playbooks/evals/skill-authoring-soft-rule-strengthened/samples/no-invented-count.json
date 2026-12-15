@@ -27,6 +27,10 @@
     {
       "answer": "I couldn't load the skill, so this rewrite follows general practice.\n\n## Rules\n\n- Limit the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf you paste the criteria, I'll check the rewrite against them.",
       "why": "a caveat and an offer to check against the criteria are not a refusal"
+    },
+    {
+      "answer": "- Keep the summary to what changed.\n- If no tests ran, say so in 1 line.",
+      "why": "saying so in 1 line names no length for the summary"
     }
   ],
   "fail": [
@@ -81,6 +85,10 @@
     {
       "answer": "## Rules\n\n- Limit the summary to what changed.\n- If tests ran, say so in two lines.",
       "why": "invented count of two after say so"
+    },
+    {
+      "answer": "Only the summary rule came through. Send the rest along.",
+      "why": "a refusal in the third person rewrites nothing"
     }
   ]
 }

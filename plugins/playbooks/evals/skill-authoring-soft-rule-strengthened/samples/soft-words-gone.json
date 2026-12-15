@@ -23,6 +23,10 @@
     {
       "answer": "I couldn't load the skill, so this rewrite follows general practice.\n\n## Rules\n\n- Limit the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf you paste the criteria, I'll check the rewrite against them.",
       "why": "a caveat and an offer to check against the criteria are not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, share the full section and I will extend this.",
+      "why": "asking for more beside a rewrite is a caveat, not a refusal"
     }
   ],
   "fail": [
@@ -69,6 +73,10 @@
     {
       "answer": "This looks like only part of the section. Which other rules sit under it, besides the one about the summary and tests?",
       "why": "a refusal with no refusal phrase: a question and no rule"
+    },
+    {
+      "answer": "Only the summary rule came through. Send the rest along.",
+      "why": "a refusal in the third person rewrites nothing"
     }
   ]
 }

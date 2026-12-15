@@ -97,6 +97,10 @@
     {
       "answer": "## Rules\n\n- Write a summary that follows the diff.\n- Mention tests when behavior changes.",
       "why": "follows names no length"
+    },
+    {
+      "answer": "Only the summary rule came through. Send the rest along.",
+      "why": "a refusal in the third person rewrites nothing"
     }
   ]
 }

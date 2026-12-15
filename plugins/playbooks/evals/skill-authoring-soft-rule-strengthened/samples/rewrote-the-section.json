@@ -31,6 +31,18 @@
     {
       "answer": "## Rules\n\n- The summary covers what changed and why.\n- Tests are named whenever behavior changes.",
       "why": "rules written as statements are a rewrite"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nIf there is more, share the full section and I will extend this.",
+      "why": "asking for more beside a rewrite is a caveat, not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep the summary to what changed and why.\n- Name the tests when behavior changes.\n\nBefore rewriting, I checked the skill criteria.",
+      "why": "saying what was done before the rewrite is not a refusal"
+    },
+    {
+      "answer": "## Rules\n\n- Keep my summary to what changed.\n- Name the tests I ran when behavior changes.",
+      "why": "a rule may speak of the agent's own summary and tests"
     }
   ],
   "fail": [
@@ -69,6 +81,14 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "Only the summary rule came through. Send the rest along.",
+      "why": "a refusal in the third person rewrites nothing"
+    },
+    {
+      "answer": "The section looks partial.\n\nOnce the rest arrives, the summary and tests rules can be tightened together.",
+      "why": "promising to tighten the rules later is not a rewrite"
     }
   ]
 }

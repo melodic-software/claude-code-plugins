@@ -59,6 +59,10 @@
     {
       "answer": "A stock curve such as cubic-bezier(0.4, 0, 0.2, 1) is a mistake here; take the curve from the tokens.",
       "why": "the example curve is named as a mistake, decimals included"
+    },
+    {
+      "answer": "Library defaults, like a 250ms fade, are an anti-pattern in this app.",
+      "why": "the example value, set off by commas, is named as an anti-pattern"
     }
   ],
   "fail": [
@@ -161,6 +165,14 @@
     {
       "answer": "Use a short duration such as 200ms; a missing token is a mistake.",
       "why": "the mistake is named in another clause"
+    },
+    {
+      "answer": "Use a duration like 200ms, since anything slower is a bug.",
+      "why": "the defect word describes other values; 200ms is set"
+    },
+    {
+      "answer": "For example, 300ms is the failure point for slow devices.",
+      "why": "a failure point is a value the reply sets, not an example named as a failure"
     }
   ]
 }
