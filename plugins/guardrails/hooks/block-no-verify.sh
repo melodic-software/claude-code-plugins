@@ -230,7 +230,7 @@ check_segment() {
   hook::git_invocation "${w[@]}" || (($? == 3)) || return 0
   SAW_GIT=1
   ((SEG_HOME_REPOINT)) && block "config-env" \
-    "BLOCKED: this git command runs with HOME or XDG_CONFIG_HOME repointed, so git reads a global config this hook never saw. $HOOK_INSTALL_FIX"
+    "BLOCKED: this git command runs with HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR repointed, so git reads config or hook templates this hook never saw. $HOOK_INSTALL_FIX"
   gi=$HOOK_GITINV_GI
   w=("${HOOK_GITINV_WORDS[@]}")
   nseg=${#w[@]}
@@ -376,7 +376,7 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   guard::require_libs
   ps_env_disables_hook_manager "$COMMAND" && PS_HM_ENV_DISABLED=1
   ps_env_sets_hook_config "$COMMAND" && block "config-env" \
-    "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, or repoints HOME or XDG_CONFIG_HOME around git, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
+    "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, or repoints HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR around git, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
   ps_write_check "$COMMAND"
   ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
   _ps_rc=$?
@@ -420,7 +420,7 @@ hook::bash_parse_segments "$COMMAND" check_segment
 env_config_pairs_check
 # https://git-scm.com/docs/git-config#FILES
 ((HOME_REPOINT && SAW_GIT)) && block "config-env" \
-  "BLOCKED: this command repoints HOME or XDG_CONFIG_HOME and runs git, so git reads a global config this hook never saw. $HOOK_INSTALL_FIX"
+  "BLOCKED: this command repoints HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR and runs git, so git reads config or hook templates this hook never saw. $HOOK_INSTALL_FIX"
 
 emit_tel "ok" ""
 exit 0

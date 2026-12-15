@@ -147,6 +147,14 @@ XDG_CONFIG_HOME exported before git (blocked)|export XDG_CONFIG_HOME=/tmp/x; git
 env HOME for git (blocked)|env HOME=/tmp/h git log|2
 HOME repointed with no git (allowed)|HOME=/tmp/h bash tools/build.sh|0
 isolation probe control-plane write (allowed)|git -C /mnt/w config --local probe.k7f3 v9a2|0
+isolation probe write with safe.directory (allowed)|git -C /mnt/w -c safe.directory=/mnt/w config --local probe.k7f3 v9a2|0
+GIT_CONFIG_GLOBAL prefix on a test runner (allowed)|GIT_CONFIG_GLOBAL=$T/gitconfig bash tests/run.sh|0
+GIT_CONFIG_GLOBAL prefix on git (blocked)|GIT_CONFIG_GLOBAL=$T/g git commit -m x|2
+GIT_CONFIG_SYSTEM prefix on another command before git (allowed)|GIT_CONFIG_SYSTEM=/tmp/s npm test && git status|0
+GIT_TEMPLATE_DIR prefix on another command (allowed)|GIT_TEMPLATE_DIR=/tmp/t npm test|0
+GIT_CONFIG_GLOBAL exported before git (blocked)|export GIT_CONFIG_GLOBAL=/tmp/g; git log|2
+GIT_CONFIG_GLOBAL by env on git (blocked)|env GIT_CONFIG_GLOBAL=/tmp/g git log|2
+GIT_TEMPLATE_DIR by declare -x before git init (blocked)|declare -x GIT_TEMPLATE_DIR=/tmp/t; git init|2
 rsync -t is --times, not a target dir (blocked)|rsync -t /tmp/evil .git/hooks/pre-commit|2
 rsync -tv bundle (blocked)|rsync -tv /tmp/evil .git/hooks/pre-commit|2
 rsync -avt into the hooks dir (blocked)|rsync -avt /tmp/src/ .git/hooks/|2
@@ -370,6 +378,10 @@ run_pwsh "PS hook install: reading \$env:GIT_CONFIG_GLOBAL (allowed)" \
   "Write-Host \$env:GIT_CONFIG_GLOBAL, \$x" 0
 run_pwsh "PS hook install: \$env:GIT_CONFIG_GLOBAL then an assignment (allowed)" \
   "\$env:GIT_CONFIG_GLOBAL; \$n = 1" 0
+run_pwsh "PS hook install: \$env:GIT_CONFIG_GLOBAL with no git (allowed)" \
+  "\$env:GIT_CONFIG_GLOBAL='C:/t/gitconfig'; npm test" 0
+run_pwsh "PS hook install: \$env:GIT_TEMPLATE_DIR before git init (blocked)" \
+  "\$env:GIT_TEMPLATE_DIR='C:/t'; git init" 2
 run_pwsh "PS hook install: \$env:GIT_CONFIG_PARAMETERS boolean diff key (allowed)" \
   "\$env:GIT_CONFIG_PARAMETERS=\"'diff.renames=true'\"; git log" 0
 run_pwsh "PS hook install: \$env:GIT_CONFIG_PARAMETERS core.pager=cat (allowed)" \

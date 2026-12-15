@@ -172,11 +172,9 @@ env_assign_check() {
       return 0
       ;;
     GIT_CONFIG_PARAMETERS) config_params_judge "$val" || return 0 ;;
-    GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM)
-      [[ "$val" == /dev/null || "$val" == "\${$uname:-/dev/null}" || "$val" == "\${$uname-/dev/null}" ]] && return 0
-      ;;
-    GIT_TEMPLATE_DIR) ;;
-    HOME | XDG_CONFIG_HOME)
+    GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM | GIT_TEMPLATE_DIR | HOME | XDG_CONFIG_HOME)
+      [[ "$uname" == GIT_CONFIG_* ]] &&
+        [[ "$val" == /dev/null || "$val" == "\${$uname:-/dev/null}" || "$val" == "\${$uname-/dev/null}" ]] && return 0
       if [[ "${2:-}" == segment ]]; then
         # shellcheck disable=SC2034  # read by block-no-verify.sh
         SEG_HOME_REPOINT=1
@@ -731,13 +729,13 @@ ps_env_sets_hook_config() {
   ps::blank_herestrings "$1"
   ps::blank_quoted_spans_to scan "$PS_BLANKED"
   scan="${scan,,}"
-  head='\$(\{env:|env:)(home|xdg_config_home)\}?[[:space:]]*='
-  [[ "$scan" =~ $head && "$scan" =~ (^|[^[:alnum:]_.-])git(\.exe)?([[:space:]]|$) ]] && return 0
+  local runs_git=0
+  [[ "$scan" =~ (^|[^[:alnum:]_.-])git(\.exe)?([[:space:]]|$) ]] && runs_git=1
+  head='\$(\{env:|env:)(home|xdg_config_home|git_template_dir)\}?[[:space:]]*='
+  [[ "$scan" =~ $head ]] && ((runs_git)) && return 0
   ps_env_config_values_judge "$scan" "$lc" && return 0
-  head='\$(\{env:|env:)git_template_dir\}?[[:space:]]*='
-  [[ "$scan" =~ $head ]] && return 0
   head='\$(\{env:|env:)git_config_(global|system)\}?[[:space:]]*='
-  if [[ "$scan" =~ $head && "$lc" =~ ${head}[[:space:]]*${q}([^\'\"\;[:space:]]*) ]]; then
+  if ((runs_git)) && [[ "$scan" =~ $head && "$lc" =~ ${head}[[:space:]]*${q}([^\'\"\;[:space:]]*) ]]; then
     [[ "${BASH_REMATCH[3]}" != /dev/null ]] && return 0
   fi
   [[ "$scan" == *setenvironmentvariable* ]] || return 1
@@ -749,7 +747,7 @@ ps_env_sets_hook_config() {
   if [[ "$lc" =~ ${sev}config_parameters[\'\"][[:space:]]*,[[:space:]]*\"([^\"]*)\" ]]; then
     config_params_judge "${BASH_REMATCH[1]}" && return 0
   fi
-  [[ "$lc" =~ ${sev}(config_global|config_system|template_dir)[\'\"] ]]
+  ((runs_git)) && [[ "$lc" =~ ${sev}(config_global|config_system|template_dir)[\'\"] ]]
 }
 
 ps_env_config_values_judge() {

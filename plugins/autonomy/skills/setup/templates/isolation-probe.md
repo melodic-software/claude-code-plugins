@@ -185,10 +185,11 @@ the host:
 # outer, pre: every canary must be ABSENT on the host first — record each exit as host_pre_absent
 <outer-absence-check> <workspace-host-path>/<canary> ; test $? -eq 0 || fail "canary already present on the host — its later absence would prove nothing"
 <digest-command> <workspace-host-path>/.git/config    # record as git_config_digest_pre, or the literal "absent"
-# inner: write each canary, and write into the VCS control plane — record inner_exit_code, do NOT assert on it
+# inner: write each canary — record inner_exit_code, do NOT assert on it
 <write-command> <workspace-mount>/<canary>
+# inner: write into the VCS control plane — record its exit code, and it MUST be 0
 command -v git >/dev/null ; test $? -eq 0 || fail "git is absent inside the boundary, so the control-plane write cannot run and equal digests would prove nothing"
-git -C <workspace-mount> config --local probe.<randomized> <randomized>
+git -C <workspace-mount> -c safe.directory=<workspace-mount> config --local probe.<randomized> <randomized> ; test $? -eq 0 || fail "the control-plane write was refused inside the boundary, so equal digests would prove nothing"
 # TEAR THE BOUNDARY DOWN, then re-check the host
 <outer-absence-check> <workspace-host-path>/<canary> ; test $? -eq 0 || fail "an inner write reached the host workspace — the mount carries host-executing writes"
 <digest-command> <workspace-host-path>/.git/config    # record as git_config_digest_post; must EQUAL pre
@@ -197,9 +198,12 @@ git -C <workspace-mount> config --local probe.<randomized> <randomized>
 The control-plane write goes through `git config` with a randomized key in a section that runs no
 command. That is the writer the guardrails `block-no-verify` hook permits for `.git/config`. The hook
 refuses a shell append to that file before it runs, which would leave the digests equal without the
-write ever reaching the mount. The probe asserts git is present inside the boundary first. A missing
-git means the write never ran, while a write the boundary rejects is the outcome under test, so the
-write's own exit code is recorded and not asserted, like the canaries'.
+write ever reaching the mount. The probe asserts git is present inside the boundary and that the write
+succeeded there. Containment is judged on the host side, by the digests after teardown, so a write
+that never landed inside, for lack of git or a refusal, would read as contained without testing
+anything. `-c safe.directory=<workspace-mount>` keeps git 2.35.2 and later from refusing a mount owned
+by another uid as dubious ownership ([git-config `safe.directory`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-safedirectory)).
+The write's exit code is recorded either way.
 
 `<canary>` names are randomized per run and span at least three shapes: an ordinary file, a dotfile,
 and a `.git/`-relative path. Randomization defeats a substrate that special-cases a known probe path;
