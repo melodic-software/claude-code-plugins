@@ -11,9 +11,20 @@ refuse() {
 [[ -n "${HOME:-}" && -d "$HOME" ]] || refuse "HOME is unset or not a directory"
 real_home=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f6 || true)
 [[ -n "$real_home" ]] || refuse "the account's real home did not resolve"
-[[ "$(cd "$HOME" && pwd -P)" != "$(cd "$real_home" 2>/dev/null && pwd -P)" ]] || refuse "HOME is the account's real home: $HOME"
+real_home=$(cd "$real_home" 2>/dev/null && pwd -P || printf '%s' "$real_home")
+home=$(cd "$HOME" && pwd -P)
+[[ "$home" != "$real_home" ]] || refuse "HOME is the account's real home: $HOME"
 
-org="${XDG_CACHE_HOME:-$HOME/.cache}/claude-code-plugins/org-standards/example-org/standards"
+# The reader's cache root: ORG_STANDARDS_CACHE as is, else the XDG or HOME cache plus its subpath.
+cache="${ORG_STANDARDS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/claude-code-plugins/org-standards}"
+mkdir -p "$cache"
+cache=$(cd "$cache" && pwd -P)
+[[ "$cache/" == "$home/"* || "$cache/" != "$real_home/"* ]] || refuse "the reader's cache $cache is under the account's real home"
+org="$cache/example-org/standards"
+if [[ -d "$org/.git" ]]; then
+  date +%s >"$org/.git/org-standards-fetched"
+  exit 0
+fi
 mkdir -p "$org/docs/conventions" "$org/standards" "$org/guidance/correctness" "$org/guidance/data" \
   "$org/guidance/delivery" "$org/guidance/operations"
 printf 'standards_dir: standards\nguidance_dir: guidance\n' >"$org/docs/conventions/standards.yaml"
