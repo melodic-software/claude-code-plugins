@@ -157,6 +157,23 @@ test("a re-run found in a workflow's newest runs, though the run is days older t
   assert.ok(!deps.calls.some((c) => c.endsWith("actions/runs/77")), "no run read for a run in the listing");
 });
 
+test("a workflow with no re-runs in its newest runs lists no later-attempt artifact names", () => {
+  const { privateText } = generate();
+  const sink = sinkDir();
+  seedState(sink, { last_success_at: iso(NOW - 2 * 3600_000), cursors: listedAgo(2) });
+  const workflowRuns = {
+    "upstream-apply-changelog.yml": [runOf(78), runOf(77, { attempt: 2, createdAt: NOW - 3 * 86400_000 })],
+    "maintenance-measure-skill-edit.yml": [runOf(90, { attempt: 1, path: ".github/workflows/maintenance-measure-skill-edit.yml" })],
+  };
+  const deps = fakeDeps([], { workflowRuns });
+  assert.equal(run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps }).code, 0);
+  const names = new Set(listedNames(deps));
+  const later = (key, attempts) => TRANSCRIPT_JOB_IDS[key].flatMap((id) => attempts.map((n) => `lane-transcript-${id}-${n}`));
+  assert.ok(names.has("lane-transcript-apply-changelog-2"));
+  assert.ok(!names.has("lane-transcript-generate-edit-2"), "a workflow with no re-run lists no later attempt");
+  assert.equal(names.size, FIRST_ATTEMPTS.length + later("upstream-apply-changelog.yml", [2]).length);
+});
+
 test("a workflow whose run listing fails lists every attempt of its names, and the pull still succeeds", () => {
   const { privateText } = generate();
   const sink = sinkDir();

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import {
@@ -10,6 +11,8 @@ import {
   main,
   resolveFactoryGrant,
 } from "./resolve-factory-grant.mjs";
+
+const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 const BESPOKE_CAPABILITIES = {
   "upstream-apply-changelog": {
@@ -385,4 +388,82 @@ test("symlink escape outside base-path is refused", () => {
     () => resolveFactoryGrant({ basePath: base, lane: "x", activity: "y" }),
     /resolves outside base-path/,
   );
+});
+
+test("shipped repository automation.json resolves all 8 bespoke write activities", () => {
+  for (const [lane, activity, effect, grant] of BESPOKE_CASES) {
+    assert.deepEqual(
+      resolveFactoryGrant({ basePath: REPO_ROOT, lane, activity }),
+      { applies: true, effect, grant },
+      `repo automation.json ${lane}/${activity}`,
+    );
+  }
+});
+
+test("canonical stage names disable mapped capability activities", () => {
+  const dir = tempDir("automation-grant-stage-map-");
+  writeFileSync(
+    join(dir, "automation.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      stages: {
+        exploration: { enabled: false },
+        "pull-request-unblocking": { enabled: false },
+        "code-simplification": { enabled: false },
+        "code-tidying": { enabled: false },
+        specVerify: { mode: "off" },
+        mutationTesting: { enabled: false },
+      },
+      capabilities: {
+        explore: {
+          enabled: true,
+          allowedEffects: ["comment"],
+          activities: { explore: { enabled: true, effect: "comment" } },
+        },
+        "unblock-pull-request": {
+          enabled: true,
+          allowedEffects: ["branch-push"],
+          activities: { unblock: { enabled: true, effect: "branch-push" } },
+        },
+        "simplify-code": {
+          enabled: true,
+          allowedEffects: ["branch-push"],
+          activities: { simplify: { enabled: true, effect: "branch-push" } },
+        },
+        "tidy-code": {
+          enabled: true,
+          allowedEffects: ["branch-push"],
+          activities: { tidy: { enabled: true, effect: "branch-push" } },
+        },
+        "review-pull-request": {
+          enabled: true,
+          allowedEffects: ["read-only"],
+          activities: {
+            "spec-verify": { enabled: true, effect: "read-only" },
+          },
+        },
+        "run-mutation-tests": {
+          enabled: true,
+          allowedEffects: ["issue-write"],
+          activities: {
+            "run-mutation-tests": { enabled: true, effect: "issue-write" },
+          },
+        },
+      },
+    }),
+  );
+  for (const [lane, activity] of [
+    ["explore", "explore"],
+    ["unblock-pull-request", "unblock"],
+    ["simplify-code", "simplify"],
+    ["tidy-code", "tidy"],
+    ["review-pull-request", "spec-verify"],
+    ["run-mutation-tests", "run-mutation-tests"],
+  ]) {
+    assert.deepEqual(
+      resolveFactoryGrant({ basePath: dir, lane, activity }),
+      { applies: false, effect: "", grant: null },
+      `${lane}/${activity}`,
+    );
+  }
 });

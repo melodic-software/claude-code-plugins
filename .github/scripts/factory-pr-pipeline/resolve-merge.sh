@@ -30,8 +30,8 @@ classify_dependabot_pr() {
   files_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/files?per_page=100")"
   files_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$files_pages")"
   local auto_cfg="${AUTOMATION_CONFIG_FILE:-}"
-  if [[ -z "$auto_cfg" || ! -r "$auto_cfg" ]]; then
-    auto_cfg="${FACTORY_CONFIG_FILE:-}"
+  if [[ -z "$auto_cfg" || (! -r "$auto_cfg" && -r "${FACTORY_CONFIG_FILE:-}") ]]; then
+    auto_cfg="${FACTORY_CONFIG_FILE:-$auto_cfg}"
   fi
   jq -cn \
     --arg repo "$repo" \
