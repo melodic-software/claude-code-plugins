@@ -405,13 +405,19 @@ for c in 'gh issue edit 7 -R ~/widgets --remove-label needs-human' 'gh issue edi
   assert_contains "unreadable repository, $c -> says why" "$ERR" "which guardrails cannot read the way gh does"
   assert_eq "unreadable repository, $c -> no gh call" "" "$(calls)"
 done
-for c in 'GH_HOST=ghe.example.com gh issue edit 7 -R acme/widgets --remove-label needs-human' 'export GH_HOST=ghe.example.com; gh issue edit 7 -R acme/widgets --remove-label needs-session' 'gh api --hostname ghe.example.com -X DELETE repos/acme/widgets/issues/7/labels/needs-human' 'gh api -X DELETE repos/acme/widgets/issues/7/labels/needs-human --hostname=ghe.example.com' 'gh api --hostname ghe.example.com -X DELETE repos/{owner}/{repo}/issues/7/labels/needs-session'; do
+# host_apart <command>: a removal whose repository names no host, in a command that names GH_HOST or --hostname, is refused unread.
+host_apart() {
   scenario none none green green
   cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
-  run "needs-human off an issue whose host the command sets apart from its repository: $c" "$c" 2
-  assert_contains "host set apart, $c -> asks for the host in the repository" "$ERR" "names GH_HOST or --hostname, but its repository"
-  assert_eq "host set apart, $c -> no gh call" "" "$(calls)"
-done
+  run "needs-human off an issue whose host the command sets apart from its repository: $1" "$1" 2
+  assert_contains "host set apart, $1 -> asks for the host in the repository" "$ERR" "names GH_HOST or --hostname, but its repository"
+  assert_eq "host set apart, $1 -> no gh call" "" "$(calls)"
+}
+host_apart 'GH_HOST=ghe.example.com gh issue edit 7 -R acme/widgets --remove-label needs-human'
+host_apart 'export GH_HOST=ghe.example.com; gh issue edit 7 -R acme/widgets --remove-label needs-session'
+host_apart 'gh api --hostname ghe.example.com -X DELETE repos/acme/widgets/issues/7/labels/needs-human'
+host_apart 'gh api -X DELETE repos/acme/widgets/issues/7/labels/needs-human --hostname=ghe.example.com'
+host_apart 'gh api --hostname ghe.example.com -X DELETE repos/{owner}/{repo}/issues/7/labels/needs-session'
 for c in 'gh api -X DELETE "repos/$R/issues/7/labels/needs-human"' 'P=repos/acme/widgets/issues/7/labels/needs-session; gh api -X DELETE "$P"' 'gh api --method "$M" "repos/$R/issues/7/labels/needs-human"' 'U=https://api.github.com/repos/acme/widgets/issues/7/labels/needs-human; curl -X DELETE "$U"'; do
   scenario none none green green
   run "a hold-label DELETE whose path an expansion builds: $c" "$c" 2
