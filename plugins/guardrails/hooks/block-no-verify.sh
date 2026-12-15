@@ -229,6 +229,8 @@ check_segment() {
 
   hook::git_invocation "${w[@]}" || (($? == 3)) || return 0
   SAW_GIT=1
+  ((SEG_HOME_REPOINT)) && block "config-env" \
+    "BLOCKED: this git command runs with HOME or XDG_CONFIG_HOME repointed, so git reads a global config this hook never saw. $HOOK_INSTALL_FIX"
   gi=$HOOK_GITINV_GI
   w=("${HOOK_GITINV_WORDS[@]}")
   nseg=${#w[@]}
@@ -415,6 +417,7 @@ fi
 
 hook::bash_parse_segments "$COMMAND" check_segment
 
+env_config_pairs_check
 # https://git-scm.com/docs/git-config#FILES
 ((HOME_REPOINT && SAW_GIT)) && block "config-env" \
   "BLOCKED: this command repoints HOME or XDG_CONFIG_HOME and runs git, so git reads a global config this hook never saw. $HOOK_INSTALL_FIX"

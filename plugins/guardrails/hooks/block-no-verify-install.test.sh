@@ -147,6 +147,32 @@ XDG_CONFIG_HOME exported before git (blocked)|export XDG_CONFIG_HOME=/tmp/x; git
 env HOME for git (blocked)|env HOME=/tmp/h git log|2
 HOME repointed with no git (allowed)|HOME=/tmp/h bash tools/build.sh|0
 isolation probe control-plane write (allowed)|git -C /mnt/w config --local probe.k7f3 v9a2|0
+rsync -t is --times, not a target dir (blocked)|rsync -t /tmp/evil .git/hooks/pre-commit|2
+rsync -tv bundle (blocked)|rsync -tv /tmp/evil .git/hooks/pre-commit|2
+rsync -avt into the hooks dir (blocked)|rsync -avt /tmp/src/ .git/hooks/|2
+rsync -t a hook out (allowed)|rsync -t .git/hooks/pre-commit /tmp/backup/|0
+cp two hooks out to a backup dir (allowed)|cp .git/hooks/pre-commit .git/hooks/pre-push /tmp/backup/|0
+mv two hooks out to a backup dir (allowed)|mv .git/hooks/pre-commit.sample .git/hooks/pre-push.sample /tmp/backup/|0
+install -m 755 into the hooks dir (blocked)|install -m 755 /tmp/evil .git/hooks/pre-commit|2
+install -o and -g values are not destinations (allowed)|install -o root -g wheel /tmp/tool /usr/local/bin/tool|0
+install --mode= value is not a destination (allowed)|install --mode=0755 /tmp/tool /usr/local/bin/tool|0
+cp --suffix value is not a destination (allowed)|cp --backup --suffix=.orig a.txt b.txt|0
+cp -S value is not a destination (allowed)|cp -S .bak a.txt b.txt|0
+ln -S value is not a destination (allowed)|ln -s -S .old /opt/tool /usr/local/bin/tool|0
+HOME prefix on a non-git segment before git (allowed)|HOME=/tmp/h npm test && git status|0
+HOME prefix on a non-git segment, then git commit (allowed)|HOME=/tmp/h npm test; git commit -m x|0
+HOME prefix on the git segment (blocked)|HOME=/tmp/h git status|2
+HOME exported before git (blocked)|export HOME=/tmp/h; git status|2
+XDG_CONFIG_HOME by declare -x before git (blocked)|declare -x XDG_CONFIG_HOME=/tmp/x; git log|2
+GIT_CONFIG_PARAMETERS with a boolean diff key (allowed)|GIT_CONFIG_PARAMETERS="'diff.renames=true'" git log|0
+GIT_CONFIG_PARAMETERS with core.pager=cat (allowed)|GIT_CONFIG_PARAMETERS="'core.pager=cat'" git log|0
+GIT_CONFIG_PARAMETERS with core.pager=cat, new quoting (allowed)|GIT_CONFIG_PARAMETERS="'core.pager'='cat'" git log|0
+GIT_CONFIG_PARAMETERS with a pager command, new quoting (blocked)|GIT_CONFIG_PARAMETERS="'core.pager'='./p'" git log|2
+GIT_CONFIG_PARAMETERS with a hook key (blocked)|GIT_CONFIG_PARAMETERS="'hook.x.command=./e'" git commit -m x|2
+GIT_CONFIG_KEY core.pager with value cat (allowed)|GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=cat git log|0
+GIT_CONFIG_KEY core.pager with a command value (blocked)|GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0=./p git log|2
+GIT_CONFIG_KEY diff.renames boolean (allowed)|GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.renames GIT_CONFIG_VALUE_0=true git log|0
+GIT_CONFIG_KEY core.pager with no value given (blocked)|GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager git log|2
 command -p keeps the command word (blocked)|command -p cp /tmp/evil .git/hooks/pre-commit|2
 time -p keeps the command word (blocked)|time -p cp /tmp/evil .git/hooks/pre-commit|2
 sudo -u still skips its value (blocked)|sudo -u root tee .git/hooks/pre-commit < /tmp/e|2
@@ -344,6 +370,16 @@ run_pwsh "PS hook install: reading \$env:GIT_CONFIG_GLOBAL (allowed)" \
   "Write-Host \$env:GIT_CONFIG_GLOBAL, \$x" 0
 run_pwsh "PS hook install: \$env:GIT_CONFIG_GLOBAL then an assignment (allowed)" \
   "\$env:GIT_CONFIG_GLOBAL; \$n = 1" 0
+run_pwsh "PS hook install: \$env:GIT_CONFIG_PARAMETERS boolean diff key (allowed)" \
+  "\$env:GIT_CONFIG_PARAMETERS=\"'diff.renames=true'\"; git log" 0
+run_pwsh "PS hook install: \$env:GIT_CONFIG_PARAMETERS core.pager=cat (allowed)" \
+  "\$env:GIT_CONFIG_PARAMETERS=\"'core.pager=cat'\"; git log" 0
+run_pwsh "PS hook install: \$env:GIT_CONFIG_PARAMETERS pager command (blocked)" \
+  "\$env:GIT_CONFIG_PARAMETERS=\"'core.pager=./p'\"; git log" 2
+run_pwsh "PS hook install: \$env:GIT_CONFIG_KEY_0 core.pager with value cat (allowed)" \
+  "\$env:GIT_CONFIG_COUNT=1; \$env:GIT_CONFIG_KEY_0='core.pager'; \$env:GIT_CONFIG_VALUE_0='cat'; git log" 0
+run_pwsh "PS hook install: \$env:GIT_CONFIG_KEY_0 core.pager with a command (blocked)" \
+  "\$env:GIT_CONFIG_COUNT=1; \$env:GIT_CONFIG_KEY_0='core.pager'; \$env:GIT_CONFIG_VALUE_0='./p'; git log" 2
 run_pwsh "PS hook install: \$env:GIT_CONFIG_KEY_0 names another key (allowed)" \
   "\$env:GIT_CONFIG_COUNT=1; \$env:GIT_CONFIG_KEY_0='user.name'; \$env:GIT_CONFIG_VALUE_0='x'; git commit -m x" 0
 

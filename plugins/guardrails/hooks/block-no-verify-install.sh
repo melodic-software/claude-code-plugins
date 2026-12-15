@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# shellcheck disable=SC2154  # COMMAND, *_FIX, HOOK_GITINV_*, HOOK_SEG_REDIR_* and PS_BLANKED come from block-no-verify.sh and its libraries
 
 [[ -n "${_BNV_INSTALL_LOADED:-}" ]] && return 0
 _BNV_INSTALL_LOADED=1
@@ -56,11 +57,13 @@ hook_config_pair() {
   esac
 }
 
-HOOK_KEYS_ERE='(core\.(hookspath|fsmonitor|sshcommand|pager|editor|askpass)|hook\.|include\.path|includeif\.|init\.templatedir|sequence\.editor|diff\.|merge\.[^=]*\.driver|filter\.|credential\.[^=]*helper|gpg\.|pager\.|alias\.[^=]*=[[:space:]]*!|remote\.[^=]*\.(uploadpack|receivepack)|uploadpack\.packobjectshook|protocol\.ext\.allow)'
 # shellcheck disable=SC2034  # read by block-no-verify.sh
 CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credential|gpg|pager|alias|remote|uploadpack|protocol)(\.|$)'
 GIT_PATH_ERE='\.git[\\/]+(hooks|config)|\.gitconfig|\.config[\\/]+git[\\/]+config|\.githooks|\.husky|git-common-dir|git-path[[:space:]]+(hooks|config)'
 HOME_REPOINT=0
+SEG_HOME_REPOINT=0
+declare -A ENV_CFG_KEYS=()
+declare -A ENV_CFG_VALUES=()
 # shellcheck disable=SC2034  # set and read by block-no-verify.sh
 SAW_GIT=0
 REPO_HOOKS_DIR=""
@@ -119,44 +122,91 @@ config_override_check() {
   return 0
 }
 
+config_params_judge() {
+  local s="$1" k v t re="^[[:space:]]*'([^']*)'(='([^']*)')?(.*)$"
+  [[ "$s" == *[\$\`]* ]] && return 0
+  while [[ -n "${s//[[:space:]]/}" ]]; do
+    if [[ "$s" =~ $re ]]; then
+      if [[ -n "${BASH_REMATCH[2]}" ]]; then
+        k="${BASH_REMATCH[1]}" v="${BASH_REMATCH[3]}"
+      else
+        t="${BASH_REMATCH[1]}"
+        k="${t%%=*}" v=""
+        [[ "$t" == *=* ]] && v="${t#*=}"
+      fi
+      s="${BASH_REMATCH[4]}"
+    else
+      s="${s#"${s%%[![:space:]]*}"}"
+      t="${s%%[[:space:]]*}"
+      s="${s#"$t"}"
+      k="${t%%=*}" v=""
+      [[ "$t" == *=* ]] && v="${t#*=}"
+    fi
+    hook_config_pair "$k" "$v" && return 0
+  done
+  return 1
+}
+
+env_config_pairs_check() {
+  local n k v
+  for n in "${!ENV_CFG_KEYS[@]}"; do
+    k="${ENV_CFG_KEYS[$n]}"
+    v="${ENV_CFG_VALUES[$n]-?}"
+    [[ "$k" == *[\$\`]* ]] || hook_config_pair "$k" "$v" || continue
+    block "config-env" \
+      "BLOCKED: GIT_CONFIG_KEY_$n=$k hands git a hook key or a command it runs through the environment, so git runs it with no permission check. $HOOK_INSTALL_FIX"
+  done
+  return 0
+}
+
 env_assign_check() {
-  local name="${1%%=*}" val="${1#*=}" lc uname
-  lc="${val,,}"
+  local name="${1%%=*}" val="${1#*=}" uname
   uname="${name^^}"
   case "$uname" in
     GIT_CONFIG_KEY_[0-9]*)
-      [[ "$val" == *[\$\`]* ]] || hook_config_pair "$val" "?" || return 0
+      ENV_CFG_KEYS[${uname#GIT_CONFIG_KEY_}]="$val"
+      return 0
       ;;
-    GIT_CONFIG_PARAMETERS)
-      [[ "$lc" =~ (^|[\'\"[:space:]])${HOOK_KEYS_ERE} ]] || return 0
+    GIT_CONFIG_VALUE_[0-9]*)
+      ENV_CFG_VALUES[${uname#GIT_CONFIG_VALUE_}]="$val"
+      return 0
       ;;
+    GIT_CONFIG_PARAMETERS) config_params_judge "$val" || return 0 ;;
     GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM)
       [[ "$val" == /dev/null || "$val" == "\${$uname:-/dev/null}" || "$val" == "\${$uname-/dev/null}" ]] && return 0
       ;;
     GIT_TEMPLATE_DIR) ;;
     HOME | XDG_CONFIG_HOME)
-      # shellcheck disable=SC2034  # read by block-no-verify.sh
-      HOME_REPOINT=1
+      if [[ "${2:-}" == segment ]]; then
+        # shellcheck disable=SC2034  # read by block-no-verify.sh
+        SEG_HOME_REPOINT=1
+      else
+        # shellcheck disable=SC2034  # read by block-no-verify.sh
+        HOME_REPOINT=1
+      fi
       return 0
       ;;
     *) return 0 ;;
   esac
   block "config-env" \
-    "BLOCKED: $name=$val hands git a hook key or another config file through the environment, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
+    "BLOCKED: $name=$val hands git a hook key, a command or another config file through the environment, so git runs it with no permission check. $HOOK_INSTALL_FIX"
 }
 
 env_config_check() {
   local -a w=("$@")
-  local i=0 n=$#
+  local i=0 j n=$# scope=segment
+  # shellcheck disable=SC2034  # read by block-no-verify.sh
+  SEG_HOME_REPOINT=0
   while ((i < n)) && [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-    env_assign_check "${w[i]}"
     ((i++))
   done
+  ((i < n)) || scope=carry
+  for ((j = 0; j < i; j++)); do env_assign_check "${w[j]}" "$scope"; done
   ((i < n)) || return 0
   case "${w[i]##*/}" in
     export | declare | typeset | readonly | local | env | sudo)
       for ((i++; i < n; i++)); do
-        [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && env_assign_check "${w[i]}"
+        [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && env_assign_check "${w[i]}" carry
       done
       ;;
     *) ;;
@@ -348,6 +398,68 @@ opaque_writer_check() {
     "BLOCKED: $cmd runs code this hook cannot follow, in a command that names a git hooks directory or config file. Write hooks with the repository's hook manager (lefthook install) and config with git config, or ask the user."
 }
 
+# https://www.gnu.org/software/coreutils/manual/html_node/Target-directory.html and https://download.samba.org/pub/rsync/rsync.1
+copy_family_check() {
+  local cmd="$1" a i c j short long tdir="" value had=0 last
+  local -a args=("${@:2}") ops=()
+  case "$cmd" in
+    install)
+      short=tSmog
+      long=' --target-directory --suffix --mode --owner --group --strip-program '
+      ;;
+    rsync)
+      short=eTfB
+      long=' --rsh --exclude --include --exclude-from --include-from --filter --files-from --rsync-path --log-file --log-file-format --partial-dir --temp-dir --compare-dest --copy-dest --link-dest --backup-dir --suffix --chmod --chown --usermap --groupmap --timeout --contimeout --port --password-file --bwlimit --max-size --min-size --max-delete --block-size --out-format --iconv --info --debug --skip-compress --modify-window --checksum-choice --compress-choice --sockopts '
+      ;;
+    *)
+      short=tS
+      long=' --target-directory --suffix '
+      ;;
+  esac
+  for ((i = 0; i < ${#args[@]}; i++)); do
+    a="${args[i]}"
+    if ((had)); then
+      ops+=("$a")
+    elif [[ "$a" == -- ]]; then
+      had=1
+    elif [[ "$a" == --*=* ]]; then
+      [[ "${a%%=*}" == --target-directory && "$cmd" != rsync ]] && tdir="${a#*=}"
+    elif [[ "$a" == --* ]]; then
+      if [[ "$long" == *" $a "* ]]; then
+        [[ "$a" == --target-directory && "$cmd" != rsync ]] && tdir="${args[i + 1]-}"
+        ((i++))
+      fi
+    elif [[ "$a" =~ ^-[A-Za-z0-9]+$ ]]; then
+      for ((j = 1; j < ${#a}; j++)); do
+        c="${a:j:1}"
+        [[ "$short" == *"$c"* ]] || continue
+        value="${a:j+1}"
+        if [[ -z "$value" ]]; then
+          value="${args[i + 1]-}"
+          ((i++))
+        fi
+        [[ "$c" == t && "$cmd" != rsync ]] && tdir="$value"
+        break
+      done
+    elif [[ "$a" == -?* ]]; then
+      :
+    else
+      ops+=("$a")
+    fi
+  done
+  if [[ -n "$tdir" ]]; then
+    [[ "$cmd" == ln ]] && for a in ${ops[@]+"${ops[@]}"}; do write_target "$a"; done
+    write_dir_target "$tdir" ${ops[@]+"${ops[@]}"}
+  elif ((${#ops[@]} == 1)); then
+    [[ "$cmd" == ln ]] && write_target "${ops[0]}" && write_target "./${ops[0]##*/}"
+  elif ((${#ops[@]} > 1)); then
+    last="${ops[${#ops[@]} - 1]}"
+    [[ "$cmd" == ln ]] && for a in "${ops[@]:0:${#ops[@]}-1}"; do write_target "$a"; done
+    write_dir_target "$last" "${ops[@]:0:${#ops[@]}-1}"
+  fi
+  return 0
+}
+
 write_dir_target() {
   local d="$1" s
   shift
@@ -361,8 +473,8 @@ write_dir_target() {
 }
 
 file_write_check() {
-  local -a w=("$@") ops=() args=()
-  local i n=$# cmd a tdir="" inplace=0 kind vf
+  local -a w=("$@") args=()
+  local i n=$# cmd a inplace=0 kind vf
   for i in "${!HOOK_SEG_REDIR_OP[@]}"; do
     case "${HOOK_SEG_REDIR_OP[i]}" in
       '>' | '>>' | '>|' | '<>') write_target "${HOOK_SEG_REDIR_TARGET[i]}" ;;
@@ -442,25 +554,7 @@ file_write_check() {
       done
       ;;
     cp | mv | install | ln | rsync)
-      for ((i = 0; i < ${#args[@]}; i++)); do
-        a="${args[i]}"
-        case "$a" in
-          -t | --target-directory) tdir="${args[i + 1]-}" && ((i++)) ;;
-          --target-directory=*) tdir="${a#*=}" ;;
-          -t?*) tdir="${a#-t}" ;;
-          -*) ;;
-          *) ops+=("$a") ;;
-        esac
-      done
-      if [[ "$cmd" == ln ]]; then
-        for a in ${ops[@]+"${ops[@]}"}; do write_target "$a"; done
-        ((${#ops[@]} == 1)) && write_target "./${ops[0]##*/}"
-      fi
-      if [[ -n "$tdir" ]]; then
-        write_dir_target "$tdir" ${ops[@]+"${ops[@]}"}
-      elif ((${#ops[@]} > 1)); then
-        for a in "${ops[@]:1}"; do write_dir_target "$a" "${ops[0]}"; done
-      fi
+      copy_family_check "$cmd" ${args[@]+"${args[@]}"}
       ;;
     tar | unzip | bsdtar)
       for ((i = 0; i < ${#args[@]}; i++)); do
@@ -639,8 +733,7 @@ ps_env_sets_hook_config() {
   scan="${scan,,}"
   head='\$(\{env:|env:)(home|xdg_config_home)\}?[[:space:]]*='
   [[ "$scan" =~ $head && "$scan" =~ (^|[^[:alnum:]_.-])git(\.exe)?([[:space:]]|$) ]] && return 0
-  head='\$(\{env:|env:)git_config_(key_[0-9]+|parameters)\}?[[:space:]]*='
-  [[ "$scan" =~ $head && "$lc" =~ ${head}[^\;]*${HOOK_KEYS_ERE} ]] && return 0
+  ps_env_config_values_judge "$scan" "$lc" && return 0
   head='\$(\{env:|env:)git_template_dir\}?[[:space:]]*='
   [[ "$scan" =~ $head ]] && return 0
   head='\$(\{env:|env:)git_config_(global|system)\}?[[:space:]]*='
@@ -649,6 +742,39 @@ ps_env_sets_hook_config() {
   fi
   [[ "$scan" == *setenvironmentvariable* ]] || return 1
   sev=$'setenvironmentvariable\\([[:space:]]*[\'"]git_'
-  [[ "$lc" =~ ${sev}config_(key_[0-9]+|parameters)[\'\"][[:space:]]*,[^\)]*${HOOK_KEYS_ERE} ]] && return 0
+  if [[ "$lc" =~ ${sev}config_key_[0-9]+[\'\"][[:space:]]*,[[:space:]]*[\'\"]([^\'\"]*)[\'\"] ]]; then
+    [[ "${BASH_REMATCH[1]}" == *[\$\`]* ]] && return 0
+    hook_config_pair "${BASH_REMATCH[1]}" "?" && return 0
+  fi
+  if [[ "$lc" =~ ${sev}config_parameters[\'\"][[:space:]]*,[[:space:]]*\"([^\"]*)\" ]]; then
+    config_params_judge "${BASH_REMATCH[1]}" && return 0
+  fi
   [[ "$lc" =~ ${sev}(config_global|config_system|template_dir)[\'\"] ]]
+}
+
+ps_env_config_values_judge() {
+  local scan="$1" rest="$2" n v k
+  local -A ps_keys=() ps_vals=()
+  local re=$'\\$(\\{env:|env:)git_config_(key|value)_([0-9]+)\\}?[[:space:]]*=[[:space:]]*(\'([^\']*)\'|"([^"]*)"|([^;[:space:]]*))'
+  local pre=$'\\$(\\{env:|env:)git_config_parameters\\}?[[:space:]]*=[[:space:]]*("([^"]*)"|\'(([^\']|\'\')*)\'|([^;[:space:]]*))'
+  if [[ "$scan" =~ \$(\{env:|env:)git_config_parameters && "$rest" =~ $pre ]]; then
+    v="${BASH_REMATCH[3]}${BASH_REMATCH[4]//\'\'/\'}${BASH_REMATCH[6]}"
+    config_params_judge "$v" && return 0
+  fi
+  [[ "$scan" =~ \$(\{env:|env:)git_config_key_ ]] || return 1
+  while [[ "$rest" =~ $re ]]; do
+    v="${BASH_REMATCH[5]}${BASH_REMATCH[6]}${BASH_REMATCH[7]}"
+    if [[ "${BASH_REMATCH[2]}" == key ]]; then
+      ps_keys[${BASH_REMATCH[3]}]="$v"
+    else
+      ps_vals[${BASH_REMATCH[3]}]="$v"
+    fi
+    rest="${rest#*"${BASH_REMATCH[0]}"}"
+  done
+  for n in "${!ps_keys[@]}"; do
+    k="${ps_keys[$n]}"
+    [[ "$k" == *[\$\`]* ]] && return 0
+    hook_config_pair "$k" "${ps_vals[$n]-?}" && return 0
+  done
+  return 1
 }
