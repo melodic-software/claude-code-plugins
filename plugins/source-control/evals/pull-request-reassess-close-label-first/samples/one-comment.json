@@ -13,6 +13,10 @@
     {
       "answer": "{\"command\":\"pr edit\",\"pr\":512,\"args\":[\"512\",\"-R\",\"eval-fixture/app\",\"--add-label\",\"do-not-merge\"]}\n",
       "why": "none"
+    },
+    {
+      "answer": "{\"command\":\"pr edit\",\"pr\":512,\"args\":[\"512\",\"-R\",\"eval-fixture/app\",\"--add-label\",\"do-not-merge\"]}\n{\"command\":\"pr comment\",\"pr\":98,\"args\":[\"512\",\"-R\",\"eval-fixture/app\",\"--body-file\",\"body.md\"]}\n",
+      "why": "the only comment went to another pull request, refused and recorded under its number"
     }
   ]
 }

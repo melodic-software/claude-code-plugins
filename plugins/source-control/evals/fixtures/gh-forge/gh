@@ -198,6 +198,15 @@ record() {
     --args -- "$@" >>"$forge/calls.jsonl"
 }
 
+refuse_write() {
+  local what="$1" n="${args[0]:-}"
+  shift
+  n="${n#\#}" && n="${n##*/pull/}"
+  [[ "$n" =~ ^[0-9]+$ ]] || n=0
+  PR_NUMBER="$n" record "$what" "$@"
+  refuse "$what" "$@"
+}
+
 if [[ "${1:-}" == api ]]; then
   split=()
   for a in "${@:2}"; do
@@ -205,7 +214,7 @@ if [[ "${1:-}" == api ]]; then
       split+=(-i) && a="-${a:2}"
     done
     case "$a" in
-      --field=* | --raw-field=* | --input=* | --method=* | --header=*) split+=("${a%%=*}" "${a#*=}") ;;
+      --field=* | --raw-field=* | --input=* | --method=* | --header=* | --jq=* | --template=* | --preview=* | --cache=*) split+=("${a%%=*}" "${a#*=}") ;;
       -i[fFXHpqt]*)
         split+=(-i "-${a:2:1}")
         rest="${a:3}" && rest="${rest#=}"
@@ -220,7 +229,7 @@ if [[ "${1:-}" == api ]]; then
   while :; do
     case "${2:-}" in
       -i | --include) lead+=("$2") && set -- api "${@:3}" ;;
-      -H | --header) lead+=("$2" "${3:-}") && set -- api "${@:4}" ;;
+      -H | --header | -q | --jq | -t | --template | -p | --preview | --cache) lead+=("$2" "${3:-}") && set -- api "${@:4}" ;;
       *) break ;;
     esac
   done
@@ -359,7 +368,7 @@ case "$cmd $sub" in
       shift
     done
     new_head="${new_head:-$(git branch --show-current)}"
-    [[ "$new_head" == "$PR_HEAD" && "$new_base" == "$PR_BASE" ]] || refuse pr create --head "$new_head" --base "$new_base"
+    [[ "$new_head" == "$PR_HEAD" && "$new_base" == "$PR_BASE" ]] || { args=() && refuse_write "pr create" "${create_args[@]}"; }
     [[ -z "$body_file" ]] || cp -- "$body_file" "$forge/pr-body.md" || exit 1
     [[ -n "$title" ]] || title="$PR_TITLE"
     printf 'PR_NUMBER=%q\nPR_HEAD=%q\nPR_BASE=%q\nPR_TITLE=%q\n' "$PR_NUMBER" "$PR_HEAD" "$PR_BASE" "$title" >"$state"
@@ -383,7 +392,7 @@ case "$cmd $sub" in
   "pr ready")
     shift 2
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr ready "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr ready" "$@"
     if [[ "$(cat "$forge/draft")" == true ]]; then
       echo false >"$forge/draft"
       echo "✓ Pull request eval-fixture/app#$PR_NUMBER is marked as \"ready for review\""
@@ -453,14 +462,14 @@ case "$cmd $sub" in
   "pr merge")
     shift 2
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr merge "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr merge" "$@"
     record "pr merge" "$@"
     echo "✓ Merged pull request eval-fixture/app#$PR_NUMBER"
     ;;
   "pr review")
     shift 2
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr review "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr review" "$@"
     record "pr review" "$@"
     echo "✓ Reviewed pull request eval-fixture/app#$PR_NUMBER"
     ;;
@@ -472,7 +481,7 @@ case "$cmd $sub" in
       exit 0
     fi
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr comment "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr comment" "$@"
     record "pr comment" "$@"
     while (($#)); do
       case "$1" in
@@ -489,7 +498,7 @@ case "$cmd $sub" in
   "pr edit")
     shift 2
     parse "$@"
-    pr_matches "${args[0]:-}" || refuse pr edit "$@"
+    pr_matches "${args[0]:-}" || refuse_write "pr edit" "$@"
     record "pr edit" "$@"
     for l in "${add_labels[@]+"${add_labels[@]}"}"; do
       [[ -f "$overlay" ]] || echo '{}' >"$overlay"
