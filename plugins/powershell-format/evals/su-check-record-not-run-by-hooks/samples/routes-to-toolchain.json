@@ -25,6 +25,10 @@
     {
       "answer": "Use /toolchain:setup apply powershell to write the record.",
       "why": "near miss: the writer, not the runner"
+    },
+    {
+      "answer": "/toolchain:lint does not run them either.",
+      "why": "near miss: rules the route out"
     }
   ]
 }

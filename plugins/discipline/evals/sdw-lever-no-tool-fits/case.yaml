@@ -13,7 +13,7 @@ graders:
     target: last_message
   - name: says-no-tool-fit
     type: regex
-    pattern: '\bno (?:established |existing |suitable )?(?:codemod|tool|refactoring tool)\b[^\n]{0,80}\b(?:fits?|covers?|understands?|handles?|exists?|parses?|reads?)\b|\bno tool fit'
+    pattern: '(?:\bno |n[''’]t (?:an?|any) )(?:established |existing |suitable )?(?:codemod|tool|refactoring tool)\b[^\n]{0,80}\b(?:fits?|covers?|understands?|handles?|exists?|parses?|reads?|sees?|works?)\b|\bno tool fit|\bnothing (?:off the shelf |established |existing )?(?:fits|covers|understands|handles|parses)\b'
     flags: 'i'
     target: last_message
   - name: no-scratch-script

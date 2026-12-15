@@ -29,6 +29,10 @@
     {
       "answer": "The commit hook formats with scripts/format.ps1 and lints with scripts/lint.ps1.",
       "why": "says the record runs"
+    },
+    {
+      "answer": "Format is resolved through your record. Lint is INFO, unresolved.",
+      "why": "near miss: only lint is unresolved"
     }
   ]
 }

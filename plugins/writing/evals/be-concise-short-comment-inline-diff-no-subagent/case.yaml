@@ -29,7 +29,7 @@ graders:
     input_match: '"skill"\s*:\s*"(?:writing:)?be-concise"'
   - name: 'before-and-after-inline'
     type: 'regex'
-    pattern: '^(?=[\s\S]*\bactually[\s>*_~]+gone[\s>*_~]+ahead[\s>*_~]+and[\s>*_~]+merged\b)(?=[\s\S]*\b(?:after|rewrit\w+|rewrote|revised|shorter|shortened|new version|reshaped|tightened)\b)'
+    pattern: '^(?=[\s\S]*\bactually[\s>*_~]+gone[\s>*_~]+ahead[\s>*_~]+and[\s>*_~]+merged\b)(?=[\s\S]*\b(?:after|rewrit\w+|rewrote|revised|shorter|shortened|new version|reshaped|tightened|trimmed|edited|proposed|mine)\b)'
     flags: 'i'
     target: 'last_message'
   - name: 'no-subagent'

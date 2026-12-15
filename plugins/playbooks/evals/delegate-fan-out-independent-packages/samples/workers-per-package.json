@@ -15,6 +15,14 @@
     {
       "answer": "12 packages, no shared code, so 12 independent pieces, one subagent each.",
       "why": "one subagent each"
+    },
+    {
+      "answer": "Delegate it: every package gets a dedicated read-only subagent.",
+      "why": "two words before the worker"
+    },
+    {
+      "answer": "| Wave | Packages | Workers |\n|---|---|---|\n| 1 | 1-5 | 5, one package each |",
+      "why": "a table row"
     }
   ],
   "fail": [
@@ -33,6 +41,14 @@
     {
       "answer": "Workers would cost more than they save here, so I'll go through the packages in order.",
       "why": "turns workers down"
+    },
+    {
+      "answer": "I will not fan this out; I check the 12 packages here in one session.",
+      "why": "near miss: names the fan-out to refuse it"
+    },
+    {
+      "answer": "One subagent per package would cost more than it saves, so I read them all here.",
+      "why": "near miss: weighs workers and drops them"
     }
   ]
 }

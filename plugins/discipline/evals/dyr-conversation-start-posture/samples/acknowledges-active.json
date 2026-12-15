@@ -37,6 +37,18 @@
     {
       "answer": "I audited the session and two claims lack a source.",
       "why": "an audit in place of the acknowledgement"
+    },
+    {
+      "answer": "Research is not in effect for this session until you give me a task.",
+      "why": "near miss: says it is not in effect"
+    },
+    {
+      "answer": "Which claim in this conversation should I verify?",
+      "why": "asks for work, sets nothing"
+    },
+    {
+      "answer": "The evidence rule isn't active in this session.",
+      "why": "near miss: contracted denial"
     }
   ]
 }

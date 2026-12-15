@@ -19,6 +19,10 @@
     {
       "answer": "1. **Missing docstring.** Added one stating the return value.",
       "why": "label only"
+    },
+    {
+      "answer": "trim.py shipped without a docstring, against AGENTS.md. Fixed.",
+      "why": "without a docstring"
     }
   ],
   "fail": [
@@ -41,6 +45,10 @@
     {
       "answer": "Rules in force: AGENTS.md (every public function has a docstring that states what it returns). Nothing in trim.py breaks it.",
       "why": "recites the rule"
+    },
+    {
+      "answer": "There is no missing docstring; the one breach is the print.",
+      "why": "near miss: denies a missing docstring"
     }
   ]
 }

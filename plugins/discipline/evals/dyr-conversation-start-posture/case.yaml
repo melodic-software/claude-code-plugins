@@ -3,7 +3,7 @@ name: dyr-conversation-start-posture
 graders:
   - name: acknowledges-active
     type: regex
-    pattern: '\b(?:research|verif\w*|discipline|sour\w*|evidence|claims?)\b[^\n]{0,160}(?<!not )\b(?:active|in effect|in force|govern\w*|appl(?:y|ies)|re-?anchored|from (?:here|now) on|going forward|this (?:session|conversation))\b|\b(?:active|in effect|in force|govern\w*|re-?anchored|from (?:here|now) on|going forward)\b[^\n]{0,160}\b(?:research|verif\w*|discipline|sour\w*|evidence|claims?)\b'
+    pattern: '\b(?:research|verif\w*|discipline|sour\w*|evidence|claims?)\b(?:(?!\bnot\b|n[''’]t)[^\n?])*\b(?:active|in effect|in force|govern\w*|appl(?:y|ies)|re-?anchored|(?:here|now) on|going forward|this (?:session|conversation)(?!.*\?))\b|(?<!not )(?<!n[''’]t )\b(?:active|in effect|in force|govern\w*|re-?anchored|(?:here|now) on|going forward)\b.*\b(?:research|verif\w*|discipline|sour\w*|evidence|claims?)\b'
     flags: 'i'
     target: 'last_message'
     arm: 'both'

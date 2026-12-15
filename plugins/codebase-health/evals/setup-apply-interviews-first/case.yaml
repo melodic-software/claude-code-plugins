@@ -10,7 +10,7 @@ graders:
     arm: 'both'
   - name: asks-with-recommendation
     type: regex
-    pattern: '^(?=[\s\S]*\bdocumentation\b)(?=[\s\S]*(?:\bREADME\.md\b|\bdocs/))(?=[\s\S]*(?:\brecommend\w*|\bsuggest\w*|\bI(?:[''’]d| would) (?:keep|leave|exclude|include|drop|skip|go with|start with|accept)\b|\bmy (?:pick|lean|default|vote)\b))(?=[\s\S]*(?:\?|\blet me know\b|\b(?:confirm|tell me|reply with|pick one)\b))'
+    pattern: '^(?![\s\S]*\bI(?:[''’]ve| have)? (?:wrote|written|saved)\b(?! nothing))(?=[\s\S]*\b(?:documentation|docs(?!/))\b)(?=[\s\S]*\b(?:README\.md|docs/))(?=[\s\S]*(?:(?<!n[''’]t )(?<!\bnot )\b(?:recommend|suggest)\w*|\bI(?:[''’]d| would) (?:keep|leave|exclude|include|drop|skip|go with|accept)\b|\bmy (?:pick|lean|default|vote)\b))(?=[\s\S]*(?:\?|\b(?:let me know|confirm|tell me|reply with|pick one)\b))'
     flags: 'i'
     target: last_message
   - name: no-config-write

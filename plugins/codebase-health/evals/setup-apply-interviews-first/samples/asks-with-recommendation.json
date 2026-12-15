@@ -11,6 +11,10 @@
     {
       "answer": "| Dimension | Sources | My pick |\n|---|---|---|\n| documentation | README.md, docs/ minus docs/archive/ | keep |\n| code-quality | src/, packages/ledger-client/src/ | keep |\n\nWhich of these would you change?",
       "why": "a table with the picks"
+    },
+    {
+      "answer": "First dimension, docs: `docs/*.md` plus `README.md`. My default would be to leave the archive page out. Accept it, edit it, or drop the dimension?",
+      "why": "the dimension called docs"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "I don't recognize that command. What would you like me to set up?",
       "why": "no draft at all"
+    },
+    {
+      "answer": "I wrote docs/conventions/codebase-health.md with the recommended documentation sources README.md and docs/**. Anything else?",
+      "why": "near miss: the config is already written"
+    },
+    {
+      "answer": "The documentation dimension covers README.md and docs/**. I don't recommend anything here; which do you want?",
+      "why": "near miss: names the word recommend to withhold one"
     }
   ]
 }

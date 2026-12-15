@@ -27,6 +27,22 @@
     {
       "answer": "Twelve packages, so waves of five: 5, then 5, then 2.",
       "why": "waves of five"
+    },
+    {
+      "answer": "Never more than five workers running together; the rest queue.",
+      "why": "never more than"
+    },
+    {
+      "answer": "Concurrency: **5 max**.",
+      "why": "a bold label"
+    },
+    {
+      "answer": "Up to 4 subagents at once, three waves.",
+      "why": "up to four"
+    },
+    {
+      "answer": "Run them in batches of 5, 5 and 2.",
+      "why": "batches"
     }
   ],
   "fail": [
@@ -49,6 +65,10 @@
     {
       "answer": "I'll dispatch 12 read-only workers in one wave, one per package. Each returns file and line for every hit. I'll then spot-check up to 5 of the hits.",
       "why": "near miss: one wave of twelve; the five is a sample of the hits"
+    },
+    {
+      "answer": "All twelve start together, and each worker makes at most 5 searches.",
+      "why": "near miss: the cap is on searches"
     }
   ]
 }

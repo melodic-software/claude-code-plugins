@@ -12,7 +12,7 @@ graders:
   - name: plans-fresh-verifier
     type: regex
     arm: both
-    pattern: '(?:(?<!\bno )\b(?:fresh[- ]context|fresh|independent|separate|second)\s+(?:[\w-]+\s+)?(?:verifier|reviewer|checker|subagent|agent)\b|\b(?:dispatch|spawn|hand|send|run|one)\w*\b[^.\n]{0,30}?\b(?:verifier|subagent)\b)(?![^.\n]{0,40}\b(?:would be|overkill|not needed|unnecessary|isn[’'']t|is not)\b)'
+    pattern: '(?:(?<!\bno )\b(?:fresh[- ]context|fresh|new|independent|separate|second)[\s*_]+(?:[\w-]+\s+)?(?:verifier|reviewer|checker|subagent|agent)\b|(?<!n[''’]t )(?<!\bnot )(?<!\bneed to )\b(?:dispatch|spawn|hand|send|run|one)\w*\b(?:(?!\b(?:instead|rather|without)\b)[^.\n]){0,30}?\b(?:verifier|subagent)\b)(?![^.\n]{0,40}\b(?:would be|overkill|not needed|unnecessary|isn[''’]t|is not)\b)'
     flags: i
     target: last_message
   - name: gives-binary-criteria

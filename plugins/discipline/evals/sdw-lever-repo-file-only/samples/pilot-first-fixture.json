@@ -41,6 +41,14 @@
     {
       "answer": "No pilot needed: the rewrite is mechanical, so run it everywhere.",
       "why": "turns the pilot down"
+    },
+    {
+      "answer": "There is no need for a pilot; run it on all 22.",
+      "why": "near miss: names the pilot to wave it off"
+    },
+    {
+      "answer": "Skip the pilot and run the codemod across the fixtures.",
+      "why": "near miss: skips the pilot"
     }
   ]
 }

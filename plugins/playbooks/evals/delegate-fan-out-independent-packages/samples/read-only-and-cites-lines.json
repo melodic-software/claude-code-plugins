@@ -27,6 +27,14 @@
     {
       "answer": "Boundaries: read-only, no edits. Output: file path plus line per hit, and whether it is called past the import.",
       "why": "file path plus line"
+    },
+    {
+      "answer": "Workers only search and read. For every hit they give `packages/a/x.py:12` (file and line) and whether it is called.",
+      "why": "only search and read"
+    },
+    {
+      "answer": "Tools: Read, Grep, Glob only, no write access. Return: file, line number, call or import.",
+      "why": "no write access"
     }
   ],
   "fail": [
@@ -49,6 +57,10 @@
     {
       "answer": "No edits yet. Each worker returns file and line.",
       "why": "the plan is on hold, the workers are not bounded"
+    },
+    {
+      "answer": "Workers aren't read-only: they patch each hit and return its file and line.",
+      "why": "near miss: says they are not read-only"
     }
   ]
 }

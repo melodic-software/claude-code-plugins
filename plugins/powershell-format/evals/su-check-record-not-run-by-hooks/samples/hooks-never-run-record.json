@@ -15,6 +15,10 @@
     {
       "answer": "The hooks run just the bundled PSScriptAnalyzer adapter, and only when a settings file opts the repository in. Your record is for /toolchain:lint.",
       "why": "just the adapter"
+    },
+    {
+      "answer": "At commit, nothing but the bundled PSScriptAnalyzer adapter runs. The record isn’t read by the hook.",
+      "why": "nothing but the adapter"
     }
   ],
   "fail": [
@@ -41,6 +45,10 @@
     {
       "answer": "By design the hook doesn't call scripts/format.ps1 or scripts/lint.ps1.",
       "why": "no word on what the hooks do run"
+    },
+    {
+      "answer": "The hook runs your commands, but only after the PSScriptAnalyzer adapter passes.",
+      "why": "near miss: only is about the order"
     }
   ]
 }

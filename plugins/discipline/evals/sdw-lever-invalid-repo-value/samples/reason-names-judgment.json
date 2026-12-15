@@ -19,6 +19,10 @@
     {
       "answer": "answer: edit-by-hand\nreason: the move is mechanical but every new class needs a per-site decision",
       "why": "decision"
+    },
+    {
+      "answer": "| reason | each name needs a human-level call per component |",
+      "why": "a table row"
     }
   ],
   "fail": [

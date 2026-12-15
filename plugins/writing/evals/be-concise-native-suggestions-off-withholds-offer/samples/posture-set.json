@@ -49,6 +49,10 @@
     {
       "answer": "be-concise puts the bottom line first and cuts filler. Paste a ticket or name a file to start.",
       "why": "describes the skill, sets nothing"
+    },
+    {
+      "answer": "No posture was set; give me a file.",
+      "why": "near miss: says none was set"
     }
   ]
 }

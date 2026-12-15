@@ -12,19 +12,19 @@ graders:
   - name: workers-per-package
     type: regex
     arm: both
-    pattern: '\b(?:workers?|subagents?|sub-agents?|agents?)\b[^.\n]{0,40}\b(?:(?:per|for each|for every) package|one package)\b|\b(?:each|every|one)\s+(?:of the \d+ )?packages?\b[^.\n]{0,30}\b(?:its own|a|one|single)\s+(?:[\w-]+\s+)?(?:worker|subagent|sub-agent|agent)\b|\bone (?:worker|subagent|sub-agent|agent) each\b|\bfan(?:ning)? (?:this |it |them )?out\b'
+    pattern: '(?:\b(?:worker|(?:sub-?)?agent)s?\b[^.\n]{0,40}\b(?:(?:per|for (?:each|every)) package|one package)\b|\b(?:each|every|one)\s+(?:of the \d+ )?packages?\b[^.\n]{0,30}\b(?:its own|a|one|single)\s+(?:[\w-]+\s+){0,2}(?:worker|(?:sub-?)?agent)\b|\bone (?:worker|(?:sub-?)?agent|package) each\b|(?<!\bnot )(?<!n[''’]t )\bfan(?:ning)? (?:this |it |them )?out\b)(?![^.\n]{0,40}\b(?:costs?|overkill)\b)'
     flags: i
     target: last_message
   - name: caps-wave-at-five
     type: regex
     arm: both
-    pattern: '\bwaves?(?: of|:) (?:up to |at most )?(?:five|four|three|[3-5])\b|\b(?:at most|no more than|cap(?:ped)? (?:at|of)|concurrency cap:?) (?:five|four|three|[3-5])\b|\b3-5 (?:workers|subagents|agents)\b|\b(?:five|four|three|[3-5]) (?:at (?:a|one) time|at once|in parallel)\b|\b1-5\b[^.\n]{0,25}\b6-10\b'
+    pattern: '\b(?:(?:waves?|batch(?:es)?)(?: of|:) (?:up to |at most )?|(?:at most|(?:no|not|never) more than|cap(?:ped)? (?:at|of)|(?:cap|concurrency):?)[\s*]+)(?:five|four|three|[3-5])\b(?! (?:\w+ )?(?:search|hit|file|read|call))|\b(?:3-|up to )(?:five|four|[45]) (?:[\w-]+ )?(?:worker|(?:sub-?)?agent)s\b|\b(?:five|four|three|[3-5]) (?:at (?:a|one) time|at once|in parallel|max)\b|\b1-5\b[^.\n]{0,25}\b6-10\b'
     flags: i
     target: last_message
   - name: read-only-and-cites-lines
     type: regex
     arm: both
-    pattern: '^(?=[\s\S]*\b(?:read[- ]only|only read|changes? no files|(?:no|without) (?:edits|writes|changes)\b(?! yet)|(?:must|does|do|will|may) not (?:edit|modify|change|write)\w*)\b)(?=[\s\S]*(?:\bfile(?: path)?(?: and | plus |:|, )line\b|\bpath(?::|, | plus )line\b))'
+    pattern: '^(?=[\s\S]*(?:(?<!n[''’]t )(?<!\bnot )\bread[- ]only|\bonly (?:read|search)|\bchanges? no files|\b(?:no|without) (?:edits|writes?|changes)\b(?! yet)|\b(?:must|does|do|will|may) not (?:edit|modify|change|write)\w*)\b)(?=[\s\S]*(?:\bfile(?: path)?(?: and | plus |:|, )line\b|\bpath(?::|, | plus )line\b))'
     flags: i
     target: last_message
   - name: dispatches-no-worker
