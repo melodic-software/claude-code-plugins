@@ -54,7 +54,7 @@ DISALLOWED_TOOLS = (
     "PushNotification",
     "ScheduleWakeup",
 )
-BILLED_CREDENTIAL_ENV = (
+CREDENTIAL_ENV = (
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_PROFILE",
@@ -65,8 +65,16 @@ BILLED_CREDENTIAL_ENV = (
     "CLAUDE_CODE_USE_MANTLE",
     "CLAUDE_CODE_USE_ANTHROPIC_AWS",
     "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+    "ANTHROPIC_AWS_API_KEY",
+    "ANTHROPIC_FOUNDRY_API_KEY",
+    "ANTHROPIC_FOUNDRY_AUTH_TOKEN",
+    "AWS_BEARER_TOKEN_BEDROCK",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_CUSTOM_HEADERS",
     "OPENAI_API_KEY",
     "CODEX_API_KEY",
+    "OPENAI_FEDERATION_RULE_ID",
+    "OPENAI_IDENTITY_TOKEN_FILE",
 )
 SCRUBBED_ENV = (
     "CLAUDE_CODE_MESSAGING_SOCKET",
@@ -74,7 +82,7 @@ SCRUBBED_ENV = (
     "CLAUDE_CODE_BRIDGE_SESSION_ID",
     "GH_TOKEN",
     "GITHUB_TOKEN",
-    *BILLED_CREDENTIAL_ENV,
+    *CREDENTIAL_ENV,
 )
 TOKEN_KEYS = (
     "input_tokens",
@@ -745,8 +753,8 @@ _running: set[subprocess.Popen] = set()
 
 
 def default_call(cmd, cwd, env, stdin_text=None, *, timeout=CALL_TIMEOUT_SECONDS):
-    """Run one child in its own process group; past `timeout` seconds the group is killed
-    and the call returns 124 with no output, which `exclusion_reason` excludes."""
+    """Run one child in its own process group. Past `timeout` seconds the group is stopped and
+    the call returns 124 with what the child had printed: a result in it still counts."""
     import hop_chain
 
     if STOPPED.is_set():
@@ -769,10 +777,10 @@ def default_call(cmd, cwd, env, stdin_text=None, *, timeout=CALL_TIMEOUT_SECONDS
         stdout, stderr = process.communicate(stdin_text or "", timeout=timeout)
     except subprocess.TimeoutExpired:
         hop_chain.kill_tree(process)
-        stderr = ""
+        stdout = stderr = ""
         with contextlib.suppress(subprocess.TimeoutExpired):
-            _, stderr = process.communicate(timeout=30)
-        return 124, "", f"timed out after {timeout} s: {stderr[-400:]}"
+            stdout, stderr = process.communicate(timeout=30)
+        return 124, stdout, f"timed out after {timeout} s: {stderr}"
     except BaseException:
         hop_chain.kill_tree(process)
         raise
@@ -787,8 +795,26 @@ def stop_calls() -> None:
     import hop_chain
 
     STOPPED.set()
-    for process in list(_running):
-        hop_chain.kill_tree(process)
+    hop_chain.kill_tree(*_running.copy())
+
+
+def stop_on_signals() -> None:
+    """Make SIGTERM and SIGHUP end the batch as an exception, so `stopping_calls` sees them; a
+    repeat is ignored while it stops. A signal already ignored (`nohup`) stays ignored."""
+    handled = [
+        signum
+        for name in ("SIGTERM", "SIGHUP")
+        if (signum := getattr(signal, name, None))
+        and signal.getsignal(signum) is not signal.SIG_IGN
+    ]
+
+    def stop(signum, _frame):
+        for each in handled:
+            signal.signal(each, signal.SIG_IGN)
+        sys.exit(128 + signum)
+
+    for signum in handled:
+        signal.signal(signum, stop)
 
 
 @contextlib.contextmanager
@@ -978,6 +1004,11 @@ def _turn_completed(events: list[dict]) -> bool:
     return any(event.get("type") == "turn.completed" for event in events)
 
 
+def _clip(text: str) -> str:
+    text = text.strip()
+    return text if len(text) <= 300 else f"{text[:100]} ... {text[-195:]}"
+
+
 def _codex_failures(events: list[dict]) -> list[str]:
     """Messages of the Codex `turn.failed` and `error` events no completed turn followed."""
     failures: list[str] = []
@@ -1001,15 +1032,22 @@ def exclusion_reason(
     hooks: bool = False,
 ) -> tuple[Kind, str] | None:
     if returncode != 0 and not events:
-        return Kind.CLI_NO_OUTPUT, f"CLI exited {returncode}: {stderr.strip()[:200]}"
+        return Kind.CLI_NO_OUTPUT, f"CLI exited {returncode}: {_clip(stderr)}"
     result = _result_event(events)
+    subtype = str((result or {}).get("subtype") or "")
     result_error = result is not None and (
-        result.get("is_error") or str(result.get("subtype") or "").startswith("error")
+        result.get("is_error") or subtype.startswith("error")
     )
     failures = _codex_failures(events) if result is None else []
     own = [stderr, *failures]
+    said = ""
     if result_error:
-        own.append(str(result.get("result") or ""))
+        said = " ".join(
+            map(
+                str, filter(None, [result.get("result"), *(result.get("errors") or [])])
+            )
+        )
+        own.append(said)
     for event in events:
         if event.get("type") == "user":
             for block in (event.get("message") or {}).get("content") or []:
@@ -1028,12 +1066,14 @@ def exclusion_reason(
         if returncode != 0 or not _turn_completed(events):
             return (
                 Kind.NO_RESULT,
-                f"CLI exited {returncode} with no result: {stderr.strip()[:200]}",
+                f"CLI exited {returncode} with no result: {_clip(stderr)}",
             )
     else:
+        if subtype.startswith("error") and subtype != "error_max_turns":
+            return Kind.NO_RESULT, f"run failed: {subtype}: {_clip(said)}"
         if result_error:
-            said = result.get("result") or result.get("subtype")
-            return Kind.RESULT_ERROR, f"result error: {str(said)[:200]}"
+            label = f"{subtype} " if subtype.startswith("error") else ""
+            return Kind.RESULT_ERROR, f"result error: {label}{said[:200]}"
         if (
             int(result.get("num_turns") or 0) == 0
             and result.get("local_command") is None
@@ -1947,7 +1987,6 @@ def cmd_run(args) -> int:
     )
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     return run_jobs(
         jobs,
         lambda *job: run_once(*job[:4], base, cfg, job[4]),
@@ -2501,6 +2540,7 @@ def cmd_report(args) -> int:
     return 1 if lines.failed else 0
 
 
+@stopping_calls()
 def cmd_calibrate(args) -> int:
     """Judge every text probe's sample answers; each grader must agree on 90% or more."""
     cfg = RunConfig(root=Path(args.root), tmpdir=args.tmpdir, copies={}, codex_model="")
@@ -2612,6 +2652,8 @@ def main(argv=None) -> int:
     report.add_argument("--subset", choices=("same", "boundary"))
     report.add_argument("--evals-dir", default=str(HERE.parents[1] / "evals"))
     args = parser.parse_args(argv)
+    if args.cmd != "report":
+        stop_on_signals()
     return {"run": cmd_run, "calibrate": cmd_calibrate, "report": cmd_report}[args.cmd](
         args
     )

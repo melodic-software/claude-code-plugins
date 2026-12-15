@@ -165,6 +165,14 @@ def test_child_env_leaves_the_saved_logins_as_the_only_credential():
         "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
         "OPENAI_API_KEY",
         "CODEX_API_KEY",
+        "ANTHROPIC_AWS_API_KEY",
+        "ANTHROPIC_FOUNDRY_API_KEY",
+        "ANTHROPIC_FOUNDRY_AUTH_TOKEN",
+        "AWS_BEARER_TOKEN_BEDROCK",
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_CUSTOM_HEADERS",
+        "OPENAI_FEDERATION_RULE_ID",
+        "OPENAI_IDENTITY_TOKEN_FILE",
     )
     env = resume_eval.child_env(
         {**dict.fromkeys(billed, "x"), "CLAUDE_CODE_OAUTH_TOKEN": "t"},
@@ -645,6 +653,9 @@ def test_a_run_that_never_finished_is_excluded_for_infrastructure():
         (143, [talk], "no-result"),
         (0, [talk], "no-result"),
         (0, [], "no-result"),
+        (1, [started, done], "no-result"),
+        (1, _errored("error_during_execution", "Sandbox went away"), "no-result"),
+        (1, _errored("error_during_execution", limit), "usage-limit"),
     ]
     for code, events, kind in cases:
         for source in (resume_eval.Source.WRITER, resume_eval.Source.READER):
@@ -656,13 +667,18 @@ def test_a_run_that_never_finished_is_excluded_for_infrastructure():
     assert resume_eval.exclusion_reason(0, "", "", [started, done]) is None
 
 
+def _errored(subtype, *errors):
+    event = _result(subtype=subtype, num_turns=40, is_error=True, errors=list(errors))
+    del event[0]["result"]
+    return event
+
+
 def test_a_run_stopped_at_its_turn_cap_did_not_deliver():
-    capped = _result(subtype="error_max_turns", num_turns=40)
-    del capped[0]["result"]
+    capped = _errored("error_max_turns", "Reached maximum number of turns (40)")
     got = resume_eval.exclusion(resume_eval.Source.READER, 1, "", "", capped)
     assert got is not None and got.kind is resume_eval.Kind.RESULT_ERROR
     assert got.cause is resume_eval.Cause.BEHAVIOR
-    assert "error_max_turns" in got.text
+    assert "error_max_turns" in got.text and "(40)" in got.text
 
 
 def _gone(pid):
@@ -679,33 +695,149 @@ def _gone(pid):
     return False
 
 
-def _hanging_call(pid_file):
+def _hanging_call(pid_file, on_term="cleans", says='{"type": "assistant"}'):
+    """A child that starts another and waits. `cleans` gives that one its own process group and
+    ends it on SIGTERM, as Claude Code does with a running Bash command; `ignores` ignores SIGTERM."""
     import sys
 
     return [
         sys.executable,
         "-c",
-        "import subprocess, sys, time\n"
-        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+        "import signal, subprocess, sys, time\n"
+        "cleans = sys.argv[2] == 'cleans'\n"
+        "if not cleans: signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "child = subprocess.Popen(\n"
+        "    [sys.executable, '-c', 'import time; time.sleep(120)'], start_new_session=cleans)\n"
+        "def end(*_): child.kill(); sys.exit(143)\n"
+        "if cleans: signal.signal(signal.SIGTERM, end)\n"
+        "print(sys.argv[3], flush=True)\n"
+        "print('x' * 900 + ' retrying: usage limit', file=sys.stderr, flush=True)\n"
         "open(sys.argv[1], 'w').write(str(child.pid))\n"
-        'print(\'{"type": "assistant"}\', flush=True)\n'
-        "print('retrying: usage limit', file=sys.stderr, flush=True)\n"
         "time.sleep(120)",
         str(pid_file),
+        on_term,
+        says,
     ]
 
 
-def test_a_call_past_its_time_limit_is_killed_with_its_children_and_excluded(tmp_path):
-    pid_file = tmp_path / "pid"
+def test_a_call_past_its_time_limit_is_stopped_with_its_children(tmp_path, monkeypatch):
+    import hop_chain
+
+    monkeypatch.setattr(hop_chain, "TERM_GRACE_SECONDS", 2)
+    for on_term in ("cleans", "ignores"):
+        pid_file = tmp_path / on_term
+        code, out, err = resume_eval.default_call(
+            _hanging_call(pid_file, on_term), str(tmp_path), dict(os.environ), timeout=3
+        )
+        assert code == 124 and json.loads(out) == {"type": "assistant"}
+        assert _gone(int(pid_file.read_text(encoding="utf-8"))), on_term
+        for events in ([], resume_eval.stream_events(out)):
+            got = resume_eval.exclusion(
+                resume_eval.Source.READER, code, out, err, events
+            )
+            assert got is not None and got.cause is resume_eval.Cause.INFRASTRUCTURE
+        got = resume_eval.exclusion(resume_eval.Source.READER, code, out, err, [])
+        assert "timed out after 3 s" in got.text
+        assert resume_eval.EXCLUDE_MARKERS[1].search(got.text), "the batch stops on it"
+
+
+def test_a_run_that_delivered_before_its_time_limit_is_graded(tmp_path):
+    says = json.dumps(_result(subtype="success")[0])
     code, out, err = resume_eval.default_call(
-        _hanging_call(pid_file), str(tmp_path), dict(os.environ), timeout=3
+        _hanging_call(tmp_path / "pid", says=says),
+        str(tmp_path),
+        dict(os.environ),
+        timeout=3,
     )
-    assert code == 124 and out == ""
-    assert "timed out after 3 s" in err and "usage limit" in err
-    assert _gone(int(pid_file.read_text(encoding="utf-8")))
-    got = resume_eval.exclusion(resume_eval.Source.READER, code, out, err, [])
-    assert got is not None and got.cause is resume_eval.Cause.INFRASTRUCTURE
-    assert "timed out" in got.text
+    events = resume_eval.stream_events(out)
+    assert code == 124 and events
+    err = err.replace("usage limit", "")
+    assert resume_eval.exclusion_reason(code, out, err, events) is None
+
+
+def test_a_child_started_while_the_batch_stops_is_stopped_too(tmp_path, monkeypatch):
+    import subprocess
+
+    real = subprocess.Popen
+
+    def popen(*args, **kwargs):
+        process = real(*args, **kwargs)
+        resume_eval.STOPPED.set()
+        return process
+
+    monkeypatch.setattr(resume_eval.subprocess, "Popen", popen)
+    try:
+        code, _, _ = resume_eval.default_call(
+            ["sleep", "60"], str(tmp_path), dict(os.environ), timeout=50
+        )
+        assert code < 0
+        assert resume_eval.default_call(["true"], str(tmp_path), {})[0] == 130
+    finally:
+        resume_eval.STOPPED.clear()
+
+
+def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path):
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    batch = (
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "import resume_eval\n"
+        "call, out = json.loads(sys.argv[2]), Path(sys.argv[3])\n"
+        "def runner(*_):\n"
+        "    resume_eval.default_call(call, str(out), dict(os.environ), timeout=60)\n"
+        "    return []\n"
+        "resume_eval.stop_on_signals()\n"
+        "resume_eval.run_jobs([({'name': 'c'}, 'before', ['claude-code'], 0)], runner, out, 1)\n"
+    )
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        out = tmp_path / signum.name
+        out.mkdir()
+        pid_file = out / "pid"
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                batch,
+                str(Path(resume_eval.__file__).parent),
+                json.dumps(_hanging_call(pid_file)),
+                str(out),
+            ]
+        )
+        for _ in range(400):
+            if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.05)
+        process.send_signal(signum)
+        assert process.wait(timeout=40) == 128 + signum
+        assert _gone(int(pid_file.read_text(encoding="utf-8")))
+
+
+def test_the_run_command_passes_its_time_limit_to_every_call(tmp_path, monkeypatch):
+    seen = []
+
+    def build_base(_repo, _root, cfg):
+        seen.append(cfg.call.keywords)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(resume_eval, "isolated_session", lambda _pid: None)
+    monkeypatch.setattr(resume_eval, "seed_problems", lambda *_: [])
+    monkeypatch.setattr(resume_eval, "resource_reading", lambda *_: {})
+    monkeypatch.setattr(resume_eval, "resource_stops", lambda _reading: [])
+    monkeypatch.setattr(resume_eval, "stop_on_signals", lambda: None)
+    monkeypatch.setattr(resume_eval, "build_base", build_base)
+    common = ["run", "--root", str(tmp_path), "--tmpdir", "/t", "--arm", "before"]
+    common += ["--reader", "codex", "--out", str(tmp_path / "out")]
+    for extra in ([], ["--timeout-seconds", "77"]):
+        try:
+            resume_eval.main([*common, *extra])
+        except RuntimeError:
+            pass
+    assert seen == [{"timeout": 900}, {"timeout": 77}]
 
 
 def test_an_interrupted_batch_stops_its_running_calls(tmp_path, monkeypatch):

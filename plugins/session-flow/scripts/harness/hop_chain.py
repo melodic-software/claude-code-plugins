@@ -40,6 +40,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -1055,20 +1056,36 @@ def plugin_digest(root: Path) -> str:
     return digest.hexdigest()
 
 
-def kill_tree(process: subprocess.Popen) -> None:
+TERM_GRACE_SECONDS = 10
+
+
+def kill_tree(*processes: subprocess.Popen) -> None:
+    """End each running process and what it started. Each must lead its own process group.
+
+    Claude Code runs each Bash command in a process group of its own and ends it on SIGTERM
+    (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so SIGKILL follows only
+    after one shared grace period."""
+    running = [process for process in processes if process.poll() is None]
     if os.name == "nt":
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-        )
-    else:
-        try:
-            os.killpg(os.getpgid(process.pid), 9)
-        except OSError:
-            process.kill()
+        for process in running:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+        return
+    for process in running:
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGTERM)
+    deadline = time.monotonic() + TERM_GRACE_SECONDS
+    for process in running:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=max(0.0, deadline - time.monotonic()))
+    for process in running:
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
 
 
 def live_runner(cfg: argparse.Namespace):
