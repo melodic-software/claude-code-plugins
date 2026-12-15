@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.5] - 2026-12-15
+
+### Fixed
+
+- Pre-commit and pre-push content checks skip ten formatting processes when both findings files are empty. Both scans and both changed-line range checks still run.
+
 ## [7.1.4] - 2026-12-15
 
 ### Fixed
