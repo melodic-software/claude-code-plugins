@@ -169,6 +169,7 @@ def test_externals_say_they_come_from_known_patterns(ctx):
         ("# a note\\\nssh host reboot", True),
         ("# a note\\\ndocker buildx build \\\n  --push .", True),
         ("ls # a note\\\ndocker buildx build \\\n  --push .", True),
+        ('docker buildx build --label "a #1" \\\n  -t o/r:1 \\\n  --push .', True),
         ("echo a\\\\\nssh host reboot", True),
         ("gh pr mer\\\nge 5", True),
         ("rsync -a dist/ host:/srv", True),
@@ -196,7 +197,8 @@ def test_is_external(command, external):
         "curl -s " * 400,
         "rsync " * 2600,
         "docker login " * 1200,
-        "x # " * 4000,
+        "sshpass -p ' " * 2600,
+        'sshpass -p "\\" ' * 2600,
         "curl -u 'a" + " curl \\" * 400,
     ],
 )
@@ -241,6 +243,13 @@ def test_a_repetitive_command_is_classified_quickly(command):
         "# a note\\\nsshpass -p {pw} ssh host",
         "ls # a note\\\nsshpass -p {pw} ssh host",
         'echo "docker login" && docker login -u bob -p "{pw};x" reg',
+        "bash -c 'docker login -u a -p x' && docker login -u b -p 'my {pw}'",
+        "bash -c 'curl https://x -u a:b' && docker login -u 'bob' -p {pw}",
+        "ssh h 'curl x -u a:b' && sshpass -p 'my {pw}' ssh h",
+        "curl -s h; foo -u\ndocker login -p {pw} r.io",
+        'docker -H "x #1" \\\n  login -u bob -p {pw}',
+        'cargo publish --config "a #1" --token \\\n{pw}',
+        'curl -d "fix #12" -su \\\nadmin:{pw} https://example.invalid',
     ],
 )
 def test_a_credential_passed_by_flag_stays_out_of_the_report(command):
@@ -262,3 +271,9 @@ def test_a_credential_passed_by_flag_stays_out_of_the_report(command):
 )
 def test_a_flag_that_carries_no_credential_stays_readable(command):
     assert away.describe_tool("Bash", {"command": command}) == command
+
+
+def test_a_short_flag_after_a_named_tool_is_hidden_even_when_harmless():
+    command = "curl -s https://example.invalid && git push -u origin topic"
+    shown = away.describe_tool("Bash", {"command": command})
+    assert shown == command.replace("origin", "<redacted:flag-credential>")

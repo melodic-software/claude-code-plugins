@@ -367,46 +367,55 @@ def _redact_leaves(value: object) -> object:
 
 
 _SHELL_WORD = r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+"""
-_FLAG_CREDENTIAL_RE = re.compile(
-    r"(\s--(?:(?:[\w-]{1,30}-)?(?:password|token|otp)|proxy-user)[\s=]+)" + _SHELL_WORD,
-    re.S,
-)
-_TOOL_CREDENTIALS = (
+_GAP = r"(?:[\s=]|\\\n)"
+
+
+def _credential_flags(flags: str) -> re.Pattern[str]:
+    return re.compile(rf"(?=\s(?:{flags})({_SHELL_WORD}))", re.S)
+
+
+_CREDENTIALS = (
+    (
+        re.compile(""),
+        _credential_flags(
+            rf"--(?:(?:[\w-]{{1,30}}-)?(?:password|token|otp)|proxy-user){_GAP}+"
+        ),
+    ),
     (
         re.compile(r"\bcurl\b"),
-        r"-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{0,10}[uU]\s*|--user[\s=]+",
+        _credential_flags(
+            rf"-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{{0,10}}[uU]{_GAP}*|--user{_GAP}+"
+        ),
     ),
     (
-        re.compile(r"\bsshpass\b|\b(?:docker|podman)\b[^\n]{0,300}?\slogin\b"),
-        r"-p[\s=]*",
+        re.compile(r"\bsshpass\b|\b(?:docker|podman)\b.{0,2000}?\slogin\b", re.S),
+        _credential_flags(rf"-p{_GAP}*"),
     ),
-)
-_HIDDEN = r"\1<redacted:flag-credential>"
-_COMMENT_OR_CONTINUED_LINE_RE = re.compile(
-    r"((?:^|(?<=[\s;&|(]))#[^\n]*\n?)|(?<!\\)((?:\\\\)*)\\\n", re.M
 )
 
 
 def join_continued(command: str) -> str:
-    """The command with each continued line joined the way bash joins it: with nothing between,
-    and never from a comment, which ends at its newline."""
-    return _COMMENT_OR_CONTINUED_LINE_RE.sub(r"\1\2", command)
+    """The command with each continued line joined the way bash joins it: with nothing between."""
+    return re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1", command)
 
 
 def _hide_credentials(command: str) -> str:
     """Hide each credential passed by flag. A tool's own short flags are hidden from its first
     mention to the end, whatever runs after it: finding where a command ends means parsing shell
-    quotes, and a wrong guess prints a password where this only hides a harmless value."""
-    for tool, flags in _TOOL_CREDENTIALS:
-        if named := tool.search(command):
-            rest = re.sub(
-                rf"(\s(?:{flags})){_SHELL_WORD}",
-                _HIDDEN,
-                command[named.start() :],
-                flags=re.S,
-            )
-            command = command[: named.start()] + rest
-    return _FLAG_CREDENTIAL_RE.sub(_HIDDEN, command)
+    quotes, and a wrong guess prints a password where this only hides a harmless value. All are
+    found before any is hidden, so one value never hides the start of the next."""
+    spans = sorted(
+        match.span(1)
+        for tool, flags in _CREDENTIALS
+        if (named := tool.search(command))
+        for match in flags.finditer(command, named.start())
+    )
+    shown, at = [], 0
+    for start, end in spans:
+        if start >= at:
+            shown += [command[at:start], "<redacted:flag-credential>"]
+        at = max(at, end)
+    return "".join([*shown, command[at:]])
 
 
 def describe_tool(name: object, tool_input: object) -> str:
@@ -414,7 +423,8 @@ def describe_tool(name: object, tool_input: object) -> str:
     if isinstance(tool_input, dict) and isinstance(tool_input.get("file_path"), str):
         return f"{tool} {redact(tool_input['file_path'])}"
     if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
-        return redact(_hide_credentials(join_continued(tool_input["command"])))
+        command = _hide_credentials(tool_input["command"])
+        return redact(command.replace("\\\n", " "))
     return redact(f"{tool} {json.dumps(_redact_leaves(tool_input), sort_keys=True)}")
 
 
