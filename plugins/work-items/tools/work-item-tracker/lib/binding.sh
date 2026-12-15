@@ -233,6 +233,7 @@ wit_role_label() {
   jq -e '.config.role_labels | . == null or type == "object"' <<<"$json" >/dev/null 2>&1 ||
     wit_invalid "$path" config.role_labels "$(jq -c '.config.role_labels' <<<"$json" 2>/dev/null)" || return 1
   jq -r -e --arg role "$role" --arg default "$4" '.config.role_labels[$role]
+    | if type == "string" and (test("[[:cntrl:]]") | not) then gsub("^[[:space:]]+|[[:space:]]+$"; "") else . end
     | if . == null then $default
       elif type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)
         and . != "." and . != ".." and (contains(",") | not) and (contains("\"") | not) then .
@@ -251,7 +252,8 @@ wit_config_list() {
 wit_config_text() {
   local value
   value="$(jq -r -e --arg k "$2" '.config[$k]
-    | if . == null then "" elif type == "string" then . else error("not a string") end' <<<"$1" 2>/dev/null)" ||
+    | if . == null then "" elif type == "string" and (. == "" or (test("[^[:space:]]") and (test("[[:cntrl:]]") | not))) then .
+      else error("not a label") end' <<<"$1" 2>/dev/null)" ||
     return 1
   printf '%s\n' "${value:-$3}"
 }

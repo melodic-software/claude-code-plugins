@@ -196,8 +196,8 @@ from the tracker binding's `config.role_labels` (defaults `agent-ready` / `needs
 At the start of every action that queries, creates, or filters items by a canonical role, read
 the binding the seam resolves (the `tracker` mapping of `<home>/work-items.yaml`) and resolve each role the action uses from `config.role_labels`; an absent
 file or absent entry falls back to the documented default silently (setup omits default entries on
-purpose). Keep
-those resolved strings for that invocation and
+purpose). A role value is read with leading and trailing whitespace removed and its letter case
+kept. Keep those resolved strings for that invocation and
 use them in every adapter query and core-side label comparison. Never put a default literal such as
 `recurring` into a provider query after the role has been remapped. A present binding with invalid
 JSON, a non-string role value, or an empty, whitespace-only or control-character role value, or one that is `.`, `..`

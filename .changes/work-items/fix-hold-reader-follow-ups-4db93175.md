@@ -5,6 +5,8 @@ bump: major
 ### Changed
 
 - **Breaking: a role label with a double quote is a configuration error**: `config.role_labels` rejects a value that contains `"`, as it rejects a comma, and the schema and the tracker seam reference say so. A binding that maps a role to such a label now exits `3` until the label is renamed.
+- **Breaking: a blank `config.container_label` or `config.wayfind_label_prefix` is a configuration error**: a value that is only whitespace, or that contains a control character, exits `3` and names its key. An absent, null or empty value still takes the default.
+- **Role labels are trimmed**: the tracker seam removes leading and trailing whitespace from a `config.role_labels` value and keeps its letter case, as `babysit-prs` does.
 
 ### Fixed
 

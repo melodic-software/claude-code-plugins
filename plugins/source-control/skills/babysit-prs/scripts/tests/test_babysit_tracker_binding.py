@@ -1,8 +1,12 @@
+# test-scope: plugins/work-items/tools/work-item-tracker/lib/binding.sh plugins/work-items/tools/work-item-tracker/lib/labels.sh plugins/work-items/skills/triage/scripts/yaml-subset.awk
 from __future__ import annotations
 
 import json
+import os
 import pathlib
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -10,12 +14,17 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_merge_policy as policy
 import babysit_merge_skip as skip
 import babysit_tracker_binding as binding
-from babysit_merge_policy_yaml import yaml_records
+from babysit_merge_policy_yaml import resolve_bash, yaml_records
 
 YAML = "docs/conventions/work-items.yaml"
 RETIRED = ".work-item-tracker.json"
 ROLE = "human-gated"
 DEFAULT = "needs-human"
+BASH = resolve_bash(os.environ, sys.platform, os.path.isfile)
+SEAM = (
+    pathlib.Path(__file__).resolve().parents[6]
+    / "plugins/work-items/tools/work-item-tracker/lib/binding.sh"
+)
 
 
 def retired(label: object) -> str:
@@ -153,6 +162,39 @@ class RoleLabel(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "HTTP 502"):
             binding.role_label(read, policy.yaml_records, ROLE, DEFAULT)
+
+
+@unittest.skipUnless(BASH, "needs bash")
+class RoleLabelParity(unittest.TestCase):
+    """The gate and the tracker seam's `binding.sh` read one role label from
+    one binding file: surrounding whitespace trimmed, letter case kept."""
+
+    def seam_label(self, text: str) -> str:
+        with tempfile.TemporaryDirectory() as root:
+            path = pathlib.Path(root) / "work-items.yaml"
+            path.write_text(text, encoding="utf-8")
+            script = (
+                'source "$1" && wit_read_binding "$2" &&'
+                ' printf %s "$WIT_HUMAN_GATED_LABEL"'
+            )
+            return subprocess.run(
+                [str(BASH), "-c", script, "_", SEAM.as_posix(), path.as_posix()],
+                capture_output=True,
+                encoding="utf-8",
+                check=True,
+            ).stdout
+
+    def test_both_readers_trim_and_keep_the_case(self) -> None:
+        for mapped, want in (
+            ("human-review", "human-review"),
+            ("' human-review '", "human-review"),
+            ("'  Human Review'", "Human Review"),
+            ("'\u00a0Human-Review\u2003'", "Human-Review"),
+        ):
+            text = yaml_binding(mapped) + "    lease_ttl_hours: 24\n"
+            with self.subTest(mapped=mapped):
+                gate = binding.role_label(lambda _, t=text: t, yaml_records, ROLE, "x")
+                self.assertEqual((gate, self.seam_label(text)), (want, want))
 
 
 class SkipKeysOnTheBinding(unittest.TestCase):

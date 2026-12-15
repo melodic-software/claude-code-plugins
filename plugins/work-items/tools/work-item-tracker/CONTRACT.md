@@ -965,11 +965,12 @@ provider's native open/closed. Containers are never claimable by workers (no
 any item carrying the container label, unconditionally (global and `--parent`-scoped alike).
 The container label resolves from the binding key `config.container_label`, a sibling of
 `config.role_labels` (the marker names a graph root, not a worker role, so it is not a
-role entry), with the shipped default `spec-container` when the key is absent or empty
-(resolution in `lib/binding.sh`, exported as `WIT_CONTAINER_LABEL`; default defined once
-in `lib/labels.sh`). The remapped label must exist in the consuming repo, and remapping a
-repo that already holds containers requires relabeling them: the frontier exclusion is an
-exact match against the resolved string, so items still carrying the old marker would
+role entry), with the shipped default `spec-container` when the key is absent or empty; a
+whitespace-only value, or one with a control character, is a configuration error, as it is for
+`config.wayfind_label_prefix` (resolution in `lib/binding.sh`, exported as
+`WIT_CONTAINER_LABEL`; default defined once in `lib/labels.sh`). The remapped label must exist in
+the consuming repo, and remapping a repo that already holds containers requires relabeling them: the frontier
+exclusion matches the resolved string in any letter case, so items still carrying the old marker would
 surface as frontier items. A `planning:wayfind` map is known by its wayfind-prefixed label, not
 the container label ([`label-taxonomy.md`](../../reference/label-taxonomy.md#maps-and-containers) "Maps and containers"). Read
 one container's children with

@@ -141,6 +141,10 @@ wit_read_binding "$BINDING"
 assert_eq "autonomous-eligible label honors configured remap" "ready-bot" "$WIT_AUTONOMOUS_ELIGIBLE_LABEL"
 assert_eq "recurring-maintenance label honors configured remap" "maint" "$WIT_RECURRING_MAINTENANCE_LABEL"
 
+write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"autonomous-eligible":" human-review "}}}'
+wit_read_binding "$BINDING"
+assert_eq "a padded role label is trimmed, as babysit's role_label trims it" "human-review" "$WIT_AUTONOMOUS_ELIGIBLE_LABEL"
+
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":null}}}'
 wit_read_binding "$BINDING"
 assert_eq "a null role label keeps the default" "needs-human" "$WIT_HUMAN_GATED_LABEL"
@@ -186,6 +190,9 @@ assert_eq "configured-empty container label falls back to the default" "spec-con
 assert_rejected "numeric container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":5}}'
 assert_rejected "boolean container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":true}}'
 assert_rejected "object container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":{"a":1}}}'
+assert_rejected "whitespace-only container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":"  "}}'
+assert_rejected "a container_label with a control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":"map\nagent-ready"}}'
+assert_rejected "a wayfind_label_prefix with a control character rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":"map:\u0085"}}'
 
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}'
 wit_read_binding "$BINDING"
@@ -243,6 +250,11 @@ assert_rejected "hold_states with an empty entry rejected" '{"schema_version":"1
 assert_rejected "hold_labels with a whitespace-only entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_labels":["on hold"," "]}}'
 assert_rejected "hold_states with a whitespace-only entry rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"hold_states":["parked"," "]}}'
 assert_rejected "non-string wayfind_label_prefix rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":["map:"]}}'
+assert_rejected "whitespace-only wayfind_label_prefix rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":"  "}}'
+
+write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"wayfind_label_prefix":" "}}'
+ERR="$(wit_read_binding "$BINDING" 2>&1 >/dev/null)"
+assert_contains "a whitespace-only wayfind prefix names its key" "$ERR" 'invalid config.wayfind_label_prefix: " "'
 
 OROOT="$TEST_TMPDIR/override-repo"
 mkdir -p "$OROOT"
