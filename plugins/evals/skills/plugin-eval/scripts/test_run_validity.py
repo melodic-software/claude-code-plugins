@@ -4975,13 +4975,15 @@ class RunValidityTest(unittest.TestCase):
     OUTSIDE = '"skill"\\s*:\\s*"claude-api"'
 
     def skill_call(self, called: object, error: bool | None = False) -> str:
-        """Trace lines of a Skill call to the called skill, answered by a result
-        with the given is_error (None leaves the call unanswered)."""
+        """Trace lines of a Skill call to the called skill, answered as Claude
+        Code does: a success has no is_error key (None leaves the call
+        unanswered)."""
         call = {"type": "tool_use", "id": "own", "name": "Skill"}
         blocks = {"assistant": {**call, "input": {"skill": called}}}
         if error is not None:
-            answer = {"type": "tool_result", "tool_use_id": "own", "is_error": error}
-            blocks["user"] = answer
+            text = "Unknown skill" if error else "Launching skill"
+            answer = {"type": "tool_result", "tool_use_id": "own", "content": text}
+            blocks["user"] = {**answer, "is_error": True} if error else answer
         return "".join(
             json.dumps({"type": kind, "message": {"content": [block]}}) + "\n"
             for kind, block in blocks.items()
@@ -5051,7 +5053,7 @@ class RunValidityTest(unittest.TestCase):
                 self.expect_unfired(self.outside_run(passed=True, trace=trace))
 
     def test_a_call_to_the_plugins_skill_beside_an_outside_grader_is_fired(self):
-        for called in ("suite:methodology", "methodology", "/suite:other"):
+        for called in ("suite:methodology", "methodology", "/suite:other", "/other"):
             with self.subTest(called=called):
                 self.setUp()
                 trace = self.skill_call(called)
@@ -5113,6 +5115,8 @@ class RunValidityTest(unittest.TestCase):
             "mode:deep",
             '"skill":"claude-api|deep"',
             '"skill":"claude-api"(',
+            '"skill":"/methodology"',
+            '"skill":"(?:suite|other):absent"',
             "work-items:track[^\\n]*--history",
             "suite:absent",
             '"skill":"(claude-api","args":"x")',
@@ -5148,6 +5152,39 @@ class RunValidityTest(unittest.TestCase):
     def test_a_missed_outside_call_beside_a_passed_own_call_is_fired(self):
         result = self.slash_dispatch(None, self.OUTSIDE, own=True)
         self.expect_fired(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_a_missed_outside_call_beside_a_passed_grader_needs_the_plugins_skill(self):
+        own = '"skill"\\s*:\\s*"(?:suite:)?methodology"'
+        for match, called, error, expect in (
+            (own, "suite:methodology", False, self.expect_fired),
+            (own, "suite:methodology", True, self.expect_unfired),
+            (None, "other-plugin:foo", False, self.expect_unfired),
+            ("do-your-research", "do-your-research", False, self.expect_unfired),
+        ):
+            with self.subTest(match=match, error=error):
+                self.setUp()
+                result = self.slash_dispatch(
+                    None,
+                    self.OUTSIDE,
+                    trace_lines=self.skill_call(called, error),
+                    own=True,
+                    prompt="check this",
+                )
+                result["cases"][2]["graders"][1]["config"]["input_match"] = match
+                expect(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_a_short_name_listed_as_another_skill_is_not_the_plugins_skill(self):
+        skills = ["methodology", "suite:methodology"]
+        for called, expect in (
+            ("methodology", self.expect_unfired),
+            ("/methodology", self.expect_unfired),
+            ("suite:methodology", self.expect_fired),
+            ("/suite:methodology", self.expect_fired),
+        ):
+            with self.subTest(called=called):
+                self.setUp()
+                trace = self.skill_call(called)
+                expect(self.outside_run(passed=False, skills=skills, trace=trace))
 
     def test_a_run_missing_its_only_outside_result_is_unchecked(self):
         result = self.slash_dispatch(None, self.OUTSIDE)

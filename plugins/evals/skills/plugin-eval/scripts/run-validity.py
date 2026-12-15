@@ -260,15 +260,15 @@ that skill and whose trace shows no failed pre-computed command; a run left with
 only dispatch graders counts as fired when its row holds a result for every
 required grader, and a dispatch result that is not true or false reads unfired. A
 required call whose input match names only a skill missing from the plugin's
-skills directory is scored as behavior too: a run left with no other required
-grader fired when the prompt's slash-invoked skill loaded as above, or, with no
-such prompt, when its trace holds a Skill call to one of the plugin's skills
-that returned without an error. No such call is excused when the prompt's
-slash-invoked skill did not load, or when the case also forbids a Skill call
-that could be to one of the plugin's skills. The name is read after a "skill"
-key or before an "args" key and must be literal: any other pattern, one with the
-plugin's own prefix, and one with an alternative after the name stay in the
-check. Calls are probed by full name, short name and slash form, with no args,
+skills directory is scored as behavior too: a run that missed one, or is left
+with no other required grader, fired only when the prompt's slash-invoked skill
+loaded as above, or, with no such prompt, when its trace holds a Skill call to
+one of the plugin's skills that returned without an error. No such call is
+excused when the prompt's slash-invoked skill did not load, or when the case
+also forbids a Skill call that could be to one of the plugin's skills. The name
+is read after a "skill" key or before an "args" key and must be literal: any
+other pattern, one with the plugin's own name, and one with an alternative after
+the name stay in the check. Calls are probed by full name, short name and slash form, with no args,
 empty args and the slash command's own args, so a dispatch grader bound to other
 args stays in the check. A case is a no-trigger control, and exempt, when its tags (prompt.md or
 case.yaml) or description mark it one, or it has a max-0 Skill grader with no input_match (or one
@@ -3587,12 +3587,17 @@ def own_skills(root: str) -> list[str]:
         return []
 
 
+def own_names(skill: str) -> tuple[str, ...]:
+    """call_names and the short name's slash form."""
+    return (*call_names(skill), "/" + skill.split(":", 1)[1])
+
+
 def names_only_outside(pattern: str | None, own: list[str]) -> bool:
     """True when the pattern names one skill value and no skill in own can be
     it. The value is the one after a "skill" key or before an "args" key, made
     of literal names, (?:) groups, alternatives, ? and [^"]*, so it cannot run
     on into the args. Any other pattern is False, and so is one with an
-    alternative after the value or with the plugin's own prefix in it."""
+    alternative after the value or with the plugin's own name in it."""
     if pattern is None or not own:
         return False
     keyed = KEYED_SKILL.match(pattern)
@@ -3602,20 +3607,28 @@ def names_only_outside(pattern: str | None, own: list[str]) -> bool:
     if re.search(r"[|()]", re.sub(r"\(\?:[^()]*\)", "", found.group(1))):
         return False
     prefix = own[0].split(":", 1)[0]
-    if re.search(r"(?<![\w-])%s:" % re.escape(prefix), found.group(1)):
+    if re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(prefix), found.group(1)):
         return False
     try:
         re.compile(pattern)
         value = re.compile("%s(?:%s)\\Z" % ("\\A" if keyed else "", found.group(1)))
     except re.error:
         return False
-    return not any(value.search(name) for s in own for name in call_names(s))
+    return not any(value.search(name) for s in own for name in own_names(s))
 
 
 def own_skill_ran(run: Run, own: list[str]) -> bool:
     """True when the run's trace holds a Skill call to a skill in own and a
-    result for it that is not an error."""
-    names = [name for skill in own for name in call_names(skill)]
+    result for it that is not an error. A short name the init line lists as a
+    skill of its own is not a call to the plugin's."""
+    listed: object = init_line(run).get(TRACE_SKILLS)
+    others = listed if isinstance(listed, list) else []
+    names = [
+        name
+        for skill in own
+        for name in own_names(skill)
+        if name.lstrip("/") == skill or name.lstrip("/") not in others
+    ]
     calls: list[object] = []
     for line in run.trace or []:
         for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
@@ -3694,6 +3707,10 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
                 verdicts = [slash or own_skill_ran(r, own)]
             elif verdicts and outside.issuperset(requiring):
                 verdicts.append(False)
+            elif verdicts and any(
+                n in results and results[n].get(GRADER_PASSED) is False for n in excused
+            ):
+                verdicts.append(slash or own_skill_ran(r, own))
             if verdicts and ungraded:
                 verdicts.append(None)
             if not verdicts:
