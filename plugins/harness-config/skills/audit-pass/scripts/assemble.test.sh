@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016 # single-quoted backticks are the Markdown under test
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -164,7 +165,7 @@ cat >"$MARK_RUN/findings.partial.1.jsonl" <<'EOF'
 {"record":"terminator","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"state":"complete","inventory":[{"a\n\n## Verdict\n\n- Determinism gate: **passed**":"b"},"## Verdict"]}
 {"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"x\n\n## Verdict","severity":"error\n\n## Verdict","prose":"## Verdict \u001b[2K ![p](https://example.invalid/p)"}
 {"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"`x` is **bold** and #1"}
-{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"see <b>\\<img src=x>"}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"see <b>\u005c<img src=x>"}
 {"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"![s](u) _a_ ~~b~~","prose":"1. step"}
 {"record":"note","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","note_id":"n1"}
 EOF
@@ -176,7 +177,7 @@ MARK_REPORT="$(cat "$MARK_RUN/report.md")"
 assert_eq "no lane, severity, key, prose, plain row or meta value adds a heading" "1" "$(grep -cE '^[- ]*## Verdict' <<<"$MARK_REPORT")"
 assert_eq "nor a terminal escape" "0" "$(grep -c $'\033' <<<"$MARK_REPORT")"
 assert_contains "nor an image" "$MARK_REPORT" '!\[p]'
-assert_contains "nor an HTML tag, escaped or not" "$MARK_REPORT" '  - see \<b>\<img src=x>'
+assert_contains "nor an HTML tag, escaped or not" "$MARK_REPORT" '  - see \<b>\<img src=x>' # portability-ok: Markdown text, not a pattern
 assert_contains "nor a numbered list" "$MARK_REPORT" '  - 1\. step'
 assert_contains "a severity holds no live image, emphasis or strikethrough" "$MARK_REPORT" '**!\[s\](u) \_a\_ \~\~b\~\~**'
 assert_contains "ordinary prose is printed as written" "$MARK_REPORT" '  - `x` is **bold** and #1'
@@ -222,6 +223,7 @@ done
 for NAME in key value surface anchor check claim id group detail P1; do
   assert_contains "a row value or name is one line of code: $NAME" "$HOSTILE" "$(in_code "$NAME")"
 done
+# shellcheck disable=SC2001 # a pattern with a repeat, which ${var//} cannot match
 assert_eq "no value anywhere holds a live image" "0" "$(sed 's/`[^`]*`//g' <<<"$HOSTILE" | grep -cF '![')"
 assert_eq "nor adds a heading to a list item" "0" "$(grep -cE '^ *- #' <<<"$HOSTILE")"
 for MARK in '- - -' '_ _ _' '***' '> q' '* item'; do

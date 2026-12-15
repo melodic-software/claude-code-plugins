@@ -261,27 +261,28 @@ table_out="$(run "$esc_m" --table --out "$esc_m/out.json" 2>&1)" || true
 assert_contains "case 2: the table names a project root that holds a control character" "$table_out" "Project root: $TEST_TMPDIR/esc?m/project"
 assert_contains "case 2: and the file it wrote" "$table_out" "Findings written to: $TEST_TMPDIR/esc?m/out.json"
 assert_eq "case 2: with no escape from either path" "0" "$(grep -c $'\033' <<<"$table_out")"
-bound_claims="$(python3 - "$SCRIPT" <<'PY'
+bound_claims="$(
+  python3 - "$SCRIPT" <<'PY'
 import re
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as fh:
     source = fh.read()
-ARG = r'(?:"[^"]*"|[^\s"]+)'
+ARG = r'(?:"[^"]*"|[^\s"]+)'  # portability-ok: a Python pattern, not grep or sed
 # NUL_FIELDS carries rows built in jq, which the second loop reads.
-for site in re.finditer(r'(?:^|(?<=\s))row (?:[A-Z]|"\$cat") (?!"\$\{NUL_FIELDS)[^\n]*', source, re.M):
+for site in re.finditer(r'(?:^|(?<=\s))row (?:[A-Z]|"\$cat") (?!"\$\{NUL_FIELDS)[^\n]*', source, re.M):  # portability-ok: a Python pattern, not grep or sed
     row = re.match(rf'row {ARG} {ARG} ({ARG}) {ARG} {ARG} ({ARG})', site[0])
     if not row or row[1] not in ("ok", "finding", "skip", "not-inspectable", "suppressed"):
         print("unread: " + site[0])
     elif row[1] == "finding" and re.search(r"(?<!\\)\$", row[2]):
         print(row[2].strip('"').partition(":")[0])
 for site in re.finditer(r'(?<!record: )"finding",[^\n]*\n?[^\n]*\n?[^\n]*', source):
-    row = re.match(r'"finding",\s*(?:"[a-z]+"|\(if[^()]*end\)),\s*[$][\w.]+,\s*"([^"]*)"(\s*\+)?', site[0])
+    row = re.match(r'"finding",\s*(?:"[a-z]+"|\(if[^()]*end\)),\s*[$][\w.]+,\s*"([^"]*)"(\s*\+)?', site[0])  # portability-ok: a Python pattern, not grep or sed
     if not row:
         print("unread: " + site[0])
     elif row[2] or "\\(" in row[1]:
         print(row[1].partition(":")[0])
-for check, key in re.findall(r"^\s+documented_value \S+ (\S+) (\S+)", source, re.M):
+for check, key in re.findall(r"^\s+documented_value \S+ (\S+) (\S+)", source, re.M):  # portability-ok: a Python pattern, not grep or sed
     print("$ " + check if "$" in key else key)
 PY
 )"
