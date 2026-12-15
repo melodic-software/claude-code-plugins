@@ -252,6 +252,16 @@ out="$(ip_discover_nested_instructions "$tfixt")"
 assert_has "a nested file outside a tests/fixtures tree is discovered" "$out" "svc/AGENTS.md"
 assert_lacks "a nested file inside a tests/fixtures tree is excluded" "$out" "plugins/demo/tests/fixtures/home/AGENTS.md"
 
+sfixt="$(mktemp -d "$TMP/x.XXXX")"
+git -C "$sfixt" init -q .
+mkdir -p "$sfixt/plugins/demo/tasks/one/fixture" "$sfixt/svc"
+printf '# Task fixture\n' >"$sfixt/plugins/demo/tasks/one/fixture/AGENTS.md"
+printf '# Service\n' >"$sfixt/svc/AGENTS.md"
+commit_all "$sfixt"
+out="$(ip_discover_nested_instructions "$sfixt")"
+assert_has "a nested file outside a fixture tree is discovered" "$out" "svc/AGENTS.md"
+assert_lacks "a nested file inside a fixture tree is excluded" "$out" "plugins/demo/tasks/one/fixture/AGENTS.md"
+
 if host_makes_symlinks; then
   falias="$(mktemp -d "$TMP/x.XXXX")"
   git -C "$falias" init -q .
