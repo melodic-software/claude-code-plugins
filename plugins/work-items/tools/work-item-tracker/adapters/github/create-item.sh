@@ -185,7 +185,7 @@ ensure_hold_label() {
     err="$WIT_GH_ERR" failed=make
     wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
   fi
-  ((! keep_hold)) || held_by="held by its Work status only when this token is a trusted actor under status_trust"
+  ((! keep_hold)) || held_by="and applying it after the create, since under status_trust its Work status holds only for a trusted actor"
   printf 'create-item: could not %s %s (%s); creating the item without it, %s\n' \
     "$failed" "$hold_label" "${err:0:300}" "$held_by" >&2
   labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
@@ -217,6 +217,11 @@ if ((native)); then
   if (($? == 10)); then
     native=0
     [[ -z "$type" ]] || degrade_type
+    if [[ -n "$unsecured_hold" ]]; then
+      hold_label="$unsecured_hold" unsecured_hold=""
+      labels="${labels:+$labels,}$hold_label"
+      printf 'create-item: falling back to the REST create, which carries %s\n' "$hold_label" >&2
+    fi
   else
     created_url="${WIT_GH_OUT##*$'\n'}"
     number="${created_url##*/}"
@@ -280,6 +285,13 @@ if [[ -n "$status_value" ]]; then
     if [[ -n "$held" ]]; then
       printf 'create-item: %s#%s has no Work status, and %s is a hold state; set it by hand and do not retry the create\n' \
         "$target_repo" "$number" "$held" >&2
+      wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
+      exit "$EX_INTERNAL"
+    fi
+  elif [[ -n "$unsecured_hold" ]] && ((keep_hold)); then
+    if ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" -f "labels[]=$unsecured_hold"; then
+      printf 'create-item: %s#%s is unheld: under status_trust its Work status holds only for a trusted actor, and %s could not be applied (%s); apply it by hand and do not retry the create\n' \
+        "$target_repo" "$number" "$unsecured_hold" "${WIT_GH_ERR:0:300}" >&2
       wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
       exit "$EX_INTERNAL"
     fi

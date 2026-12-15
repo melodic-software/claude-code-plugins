@@ -341,7 +341,9 @@ a token with push access and drops them silently otherwise
 token without push access the item is held only once its Work status is written. Before the native create, which refuses
 a label the repository lacks, it reads that label and makes it when missing; when it can do neither,
 it warns, naming the failed read or make, and creates the item without it, held by its Work status
-alone (under `status_trust`, only when the token is a trusted actor); if the Work status write then
+alone; under `status_trust`, where that holds only for a trusted actor, it applies the label after
+the create and exits `1` with the item printed when it cannot. When that create falls back to the
+REST create, the REST create carries the label. If the Work status write then
 fails, it applies the other entries, then that label in a request of its own, so one failed request
 leaves the other applied. After a failed hold-state
 write the label stays, holding the item while its Work status is unset, and it exits before any

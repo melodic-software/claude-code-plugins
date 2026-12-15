@@ -333,7 +333,29 @@ EOF
   assert_not_contains "create-item that cannot read the hold label makes none" "$(<"$STUB/calls.log")" "--method POST repos/o/r/labels"
   assert_contains "create-item names the failed hold label read" "$(<"$STUB/err")" "could not read needs-human (gh: Server Error (HTTP 502))"
   OUT="$(WORK_ITEM_TRACKER_BINDING="$TRUST_BINDING" GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
-  assert_contains "create-item under status_trust says the item is held only for a trusted token when it cannot read the hold label" "$(<"$STUB/err")" "only when this token is a trusted actor under status_trust"
+  rc=$?
+  assert_eq "create-item under status_trust exits 0 once it applies the hold label it could not read" "0" "$rc"
+  assert_contains "create-item under status_trust says it applies the hold label after the create when it cannot read it" "$(<"$STUB/err")" "applying it after the create, since under status_trust"
+  assert_contains "create-item under status_trust applies the hold label it could not read after the create" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/r/issues/42/labels -f labels[]=needs-human"
+  OUT="$(WORK_ITEM_TRACKER_BINDING="$TRUST_BINDING" GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_ADD_LABELS_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
+  rc=$?
+  assert_eq "create-item under status_trust exits 1 when it cannot apply the hold label after the create" "1" "$rc"
+  assert_eq "create-item under status_trust prints the unheld item" "github:o/r#42" "$(jq -r '.id' <<<"$OUT")"
+  assert_contains "create-item under status_trust says the item is unheld and needs the label by hand" "$(<"$STUB/err")" \
+    "o/r#42 is unheld: under status_trust its Work status holds only for a trusted actor, and needs-human could not be applied"
+  OUT="$(GH_STUB_REFUSE=1 GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
+  assert_eq "create-item that falls back to REST after an unread hold label exits 0" "0" "$?"
+  assert_contains "create-item that falls back to REST after an unread hold label creates with it" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
+  assert_contains "create-item that falls back to REST removes the hold label once the Work status is set" "$(<"$STUB/calls.log")" \
+    "api --method DELETE repos/o/r/issues/42/labels/needs-human"
+  OUT="$(WORK_ITEM_TRACKER_BINDING="$TRUST_BINDING" GH_STUB_REFUSE=1 GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-human\n' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
+  assert_eq "create-item under status_trust that falls back to REST after an unread hold label exits 0" "0" "$?"
+  CALLS="$(<"$STUB/calls.log")"
+  assert_contains "create-item under status_trust that falls back to REST creates with the hold label" "$CALLS" \
+    "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
+  assert_not_contains "create-item under status_trust that falls back to REST keeps the hold label" "$CALLS" "--method DELETE"
   rm -f "$STUB/calls.log"
   OUT="$(WIT_HUMAN_GATED_LABEL=gated GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_FIELDS='48484079 needs-owner-decision\n' GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>"$STUB/err")"
   rc=$?
