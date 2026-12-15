@@ -74,3 +74,4 @@ test-macos-planning-shared plugins/planning/shared/tests/test_server.py
 test-macos-planning-shared plugins/planning/shared/tests/test_session.py
 test-macos-planning-shared plugins/planning/shared/tests/test_share.py
 test-macos-planning-shared plugins/planning/shared/tests/test_tunnel.py
+test-macos-planning-shared plugins/performance/scripts/test_ratchet_stop.py

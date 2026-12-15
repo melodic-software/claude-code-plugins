@@ -63,17 +63,29 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from pathlib import Path
-from types import FrameType
 from typing import Any, NoReturn, Union, cast
+
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+
+    CREATE_SUSPENDED = 0x4
+    PROCESS_JOB_ACCESS = 0x901  # TERMINATE, SET_QUOTA and SUSPEND_RESUME
+    KERNEL32 = ctypes.WinDLL("kernel32")
+    KERNEL32.OpenProcess.restype = wintypes.HANDLE
+    KERNEL32.CreateJobObjectW.restype = wintypes.HANDLE
+    KERNEL32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    KERNEL32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
 
 DEFAULT_FILE = ".performance/ratchets.json"
 KEYS = ("name", "command", "field", "ceiling", "goal")
 PER_FILE_KEYS = ("name", "command", "field", "ceilings", "goal")
 TIMEOUT_SECONDS = 300
 STOP_GRACE_SECONDS = 5
-HELD_SIGNALS = [
+SIGNAL_CHECK_SECONDS = 0.5
+STOP_SIGNALS = [
     getattr(signal, name)
     for name in ("SIGINT", "SIGTERM", "SIGHUP")
     if hasattr(signal, name)
@@ -182,112 +194,112 @@ def save(path: str, data: RatchetData) -> None:
         fail(f"cannot write the ceilings file {path}: {error}")
 
 
-def exit_on_signal(signum: int, _frame: FrameType | None) -> NoReturn:
-    """Exit with 128 + signum, ignoring Ctrl-C and the stop signals from here on."""
-    for held in HELD_SIGNALS:
-        signal.signal(held, signal.SIG_IGN)
-    raise SystemExit(128 + signum)
+def start(command: str) -> tuple[subprocess.Popen[str], int]:
+    """Start the command; return it with the id of what holds all it starts.
+
+    That is its session on POSIX and a job object on Windows, which the process
+    joins while suspended, so nothing can start outside the job.
+    """
+    process = subprocess.Popen(
+        command,
+        shell=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=sys.platform != "win32",
+        creationflags=CREATE_SUSPENDED if sys.platform == "win32" else 0,
+    )
+    if sys.platform != "win32":
+        return process, process.pid
+    handle = KERNEL32.OpenProcess(PROCESS_JOB_ACCESS, False, process.pid)
+    job = KERNEL32.CreateJobObjectW(None, None)
+    KERNEL32.AssignProcessToJobObject(job, handle)
+    ctypes.WinDLL("ntdll").NtResumeProcess(wintypes.HANDLE(handle))
+    return process, job
+
+
+def signal_session(session: int, signum: int) -> bool:
+    """Signal every process group in the session; False when none is left.
+
+    One group is not enough: a child such as `timeout` moves to its own.
+    """
+    groups = {session}
+    with contextlib.suppress(OSError):
+        listing = subprocess.run(
+            ["ps", "-A", "-o", "pid="],  # noqa: S607 - ps is on PATH on every POSIX host
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        for pid in map(int, listing.stdout.split()):
+            with contextlib.suppress(OSError):
+                if os.getsid(pid) == session:
+                    groups.add(os.getpgid(pid))
+    signalled = False
+    for group in groups:
+        with contextlib.suppress(OSError):
+            os.killpg(group, signum)
+            signalled = True
+    return signalled
+
+
+def stop(process: subprocess.Popen[str], holder: int) -> None:
+    """Stop the command and every process it started, then reap its shell.
+
+    On POSIX they get SIGTERM, then SIGKILL after STOP_GRACE_SECONDS.
+    """
+    if sys.platform == "win32":
+        KERNEL32.TerminateJobObject(holder, 1)
+        process.kill()
+    else:
+        deadline = time.monotonic() + STOP_GRACE_SECONDS
+        signal_session(holder, signal.SIGTERM)
+        while signal_session(holder, 0):
+            if time.monotonic() >= deadline:
+                signal_session(holder, signal.SIGKILL)
+                break
+            time.sleep(0.05)
+            process.poll()
+    process.wait()
 
 
 def run(name: str, command: str) -> str:
-    process: subprocess.Popen[str] | None = None
+    """Return the command's output, or stop all it started at the limit or on a signal.
+
+    Ctrl-C and the stop signals are only recorded while the command runs, so none
+    can cut the stop short, then raised again.
+    """
+    caught: list[int] = []
+    handlers = {
+        signum: signal.signal(signum, lambda signum, _frame: caught.append(signum))
+        for signum in STOP_SIGNALS
+        if signal.getsignal(signum) in (signal.SIG_DFL, signal.default_int_handler)
+    }
+    stdout = stderr = ""
+    timed_out = False
     try:
-        try:
-            with signals_deferred():
-                process = subprocess.Popen(
-                    command,
-                    shell=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    start_new_session=os.name != "nt",
-                )
-            stdout, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
-            exit_code = process.returncode
-        except subprocess.TimeoutExpired:
-            fail(f"counter {name!r}: the command ran past {TIMEOUT_SECONDS}s.")
-        finally:
-            stop(process)
+        process, holder = start(command)
+        deadline = time.monotonic() + TIMEOUT_SECONDS
+        while process.returncode is None:
+            try:
+                stdout, stderr = process.communicate(timeout=SIGNAL_CHECK_SECONDS)
+            except subprocess.TimeoutExpired:
+                timed_out = time.monotonic() >= deadline
+                if timed_out or caught:
+                    stop(process, holder)
     finally:
-        stop(process)
-    if exit_code != 0:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+    if timed_out:
+        fail(f"counter {name!r}: the command ran past {TIMEOUT_SECONDS}s.")
+    if caught:
+        signal.raise_signal(caught[0])
+    if process.returncode != 0:
         fail(
-            f"counter {name!r}: the command exited {exit_code}. "
+            f"counter {name!r}: the command exited {process.returncode}. "
             f"stdout: {stdout.strip()!r} stderr: {stderr.strip()!r}"
         )
     return stdout
-
-
-@contextlib.contextmanager
-def signals_deferred() -> Generator[None]:
-    """Hold Ctrl-C and the stop signals while a counter starts, then act on the first.
-
-    run() can stop a counter only once it holds the process, so a signal that
-    lands while the counter starts waits until then.
-    """
-    caught: list[int] = []
-    previous = {
-        signum: signal.signal(signum, lambda signum, _frame: caught.append(signum))
-        for signum in HELD_SIGNALS
-        if signal.getsignal(signum) is exit_on_signal
-    }
-    try:
-        yield
-    finally:
-        for signum, handler in previous.items():
-            signal.signal(signum, handler)
-        if caught:
-            exit_on_signal(caught[0], None)
-
-
-@contextlib.contextmanager
-def signals_held() -> Generator[None]:
-    """Ignore Ctrl-C and the stop signals, so none can cut a stop short."""
-    previous = {
-        signum: signal.signal(signum, signal.SIG_IGN) for signum in HELD_SIGNALS
-    }
-    try:
-        yield
-    finally:
-        for signum, handler in previous.items():
-            if handler is not None:
-                signal.signal(signum, handler)
-
-
-def stop(process: subprocess.Popen[str] | None) -> None:
-    """Stop the counter's shell and every process it started.
-
-    On POSIX they share the process group of the session the shell leads: send
-    the group SIGTERM, then SIGKILL whatever is left after STOP_GRACE_SECONDS.
-    On Windows, taskkill /T ends the shell's process tree. Ctrl-C and the stop
-    signals are ignored until the shell is reaped. A counter that never started,
-    or whose shell is reaped, needs no stop.
-
-    run() calls it twice. A first signal can land before the first call starts,
-    and exit_on_signal then ignores every later one, so the second call runs to
-    the end.
-    """
-    if process is None or process.returncode is not None:
-        return
-    with signals_held():
-        if os.name == "nt":
-            with contextlib.suppress(OSError):
-                subprocess.run(  # noqa: S603 - fixed argv
-                    ["taskkill", "/T", "/F", "/PID", str(process.pid)],  # noqa: S607 - ships with Windows
-                    capture_output=True,
-                    check=False,
-                )
-            process.kill()
-        else:
-            deadline = time.monotonic() + STOP_GRACE_SECONDS
-            with contextlib.suppress(OSError):
-                os.killpg(process.pid, signal.SIGTERM)
-                while time.monotonic() < deadline:
-                    process.poll()
-                    os.killpg(process.pid, 0)
-                    time.sleep(0.05)
-                os.killpg(process.pid, signal.SIGKILL)
-        process.wait()
 
 
 def number(name: str, field: str, text: str) -> Number:
@@ -559,9 +571,6 @@ def cmd_add(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    for held in HELD_SIGNALS:
-        if signal.getsignal(held) in (signal.SIG_DFL, signal.default_int_handler):
-            signal.signal(held, exit_on_signal)
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     sub = parser.add_subparsers(dest="action", required=True)
     handlers: dict[str, Callable[[argparse.Namespace], int]] = {

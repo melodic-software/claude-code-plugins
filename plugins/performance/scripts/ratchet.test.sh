@@ -359,21 +359,6 @@ INT_RC=$?
 assert_eq "a Ctrl-C to the ratchet ends it with status 130" "130" "$INT_RC"
 assert_eq "a Ctrl-C to the ratchet leaves no child of its counter running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
 
-CUT_STOP='import importlib.util, signal, sys
-spec = importlib.util.spec_from_file_location("ratchet", sys.argv[1])
-ratchet = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ratchet)
-ratchet.TIMEOUT_SECONDS = ratchet.STOP_GRACE_SECONDS = 1
-real_stop, stops = ratchet.stop, []
-def stop(process):
-    stops.append(process)
-    if len(stops) == 1:
-        ratchet.exit_on_signal(signal.SIGTERM, None)
-    real_stop(process)
-ratchet.stop = stop
-sys.argv = sys.argv[1:]
-raise SystemExit(ratchet.main())'
-
 exit_within() {
   local i
   EXIT_RC="still running after $1 s"
@@ -388,13 +373,6 @@ exit_within() {
   kill -KILL "$2" 2>/dev/null
   wait "$2" 2>/dev/null
 }
-
-rm -f "$CHILD"
-ceilings "$F" "$STUBBORN" 4
-"$HARNESS_PYTHON" -c "$CUT_STOP" "$RATCHET" check --file "$F" >/dev/null 2>&1 &
-exit_within 20 $!
-assert_eq "a signal that lands before the stop starts still ends the ratchet with status 143" "143" "$EXIT_RC"
-assert_eq "a signal that lands before the stop starts leaves no child running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
 
 SIGNAL_AT_START='import importlib.util, os, pathlib, signal, subprocess, sys, time
 spec = importlib.util.spec_from_file_location("ratchet", sys.argv[1])

@@ -567,6 +567,11 @@ jobs:
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/planning/shared/tests/test_tunnel.py')
         timeout-minutes: 3
         run: python -m unittest discover -v -s plugins/planning/shared/tests -p 'test_tunnel.py'
+      - name: Test the ratchet's timed-out counter stop on macOS
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/performance/scripts/test_ratchet_stop.py')
+        timeout-minutes: 2
+        working-directory: plugins/performance/scripts
+        run: python -m unittest -v test_ratchet_stop
 
       - name: Log the API budget at the end
         if: always()

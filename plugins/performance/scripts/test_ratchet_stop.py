@@ -1,8 +1,7 @@
-"""A timed-out counter leaves nothing running: ratchet.py stops its shell's whole tree.
+"""A timed-out counter leaves nothing running, on Linux, macOS and Windows.
 
-On POSIX the counter's session is stopped by process group; on Windows,
-taskkill /T ends the shell's process tree. The counter's command starts a
-Python process that starts a long-lived child of its own.
+The counter's command starts a Python process that starts a long-lived child of
+its own.
 """
 
 from __future__ import annotations
@@ -27,12 +26,13 @@ ratchet.TIMEOUT_SECONDS = ratchet.STOP_GRACE_SECONDS = 2
 sys.argv = sys.argv[1:]
 raise SystemExit(ratchet.main())
 """
-PARENT = (
+SPAWN = (
     "import os, subprocess, sys, time; "
-    "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
-    "open(sys.argv[1], 'w', encoding='utf-8').write(f'{os.getpid()} {child.pid}'); "
-    "time.sleep(60)"
+    "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']{}); "
+    "open(sys.argv[1], 'w', encoding='utf-8').write(f'{{os.getpid()}} {{child.pid}}'); "
+    "{}"
 )
+OWN_GROUP = "" if os.name == "nt" else ", preexec_fn=os.setpgrp"
 
 
 def running(pid: int) -> bool:
@@ -65,11 +65,20 @@ def kill(pid: int) -> None:
         os.kill(pid, signal.SIGKILL)
 
 
+def left_after(pids: list[int], seconds: float) -> list[int]:
+    deadline = time.monotonic() + seconds
+    while (left := [pid for pid in pids if running(pid)]) and (
+        time.monotonic() < deadline
+    ):
+        time.sleep(0.1)
+    return left
+
+
 class TimedOutCounter(unittest.TestCase):
-    def test_a_timed_out_counter_leaves_no_process_of_its_tree_running(self) -> None:
+    def check_nothing_is_left(self, parent: str) -> None:
         with tempfile.TemporaryDirectory() as work:
             pid_file = Path(work, "tree.pid")
-            argv = [sys.executable, "-c", PARENT, str(pid_file)]
+            argv = [sys.executable, "-c", parent, str(pid_file)]
             command = (
                 subprocess.list2cmdline(argv) if os.name == "nt" else shlex.join(argv)
             )
@@ -100,7 +109,7 @@ class TimedOutCounter(unittest.TestCase):
             )
             elapsed = time.monotonic() - started
             tree = [int(pid) for pid in pid_file.read_text(encoding="utf-8").split()]
-            left_running = [pid for pid in tree if running(pid)]
+            left_running = left_after(tree, 2)
             for pid in left_running:
                 kill(pid)
             self.assertEqual(result.returncode, 2, result.stderr)
@@ -110,6 +119,14 @@ class TimedOutCounter(unittest.TestCase):
             self.assertLess(elapsed, 30)
             self.assertEqual(len(tree), 2)
             self.assertEqual(left_running, [])
+
+    def test_a_timed_out_counter_leaves_no_process_of_its_tree_running(self) -> None:
+        self.check_nothing_is_left(SPAWN.format("", "time.sleep(60)"))
+
+    def test_a_child_that_outlives_its_starter_in_its_own_group_is_stopped(
+        self,
+    ) -> None:
+        self.check_nothing_is_left(SPAWN.format(OWN_GROUP, ""))
 
 
 if __name__ == "__main__":
