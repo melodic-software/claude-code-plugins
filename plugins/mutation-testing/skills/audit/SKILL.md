@@ -110,6 +110,26 @@ Three properties, stated first because everything below depends on them:
    cites the mutated line, its surrounding code or its covering tests as evidence. See
    [Phase 4](#phase-4-classify-survivors).
 
+## A question instead of a run
+
+When the arguments ask how the audit behaves or what to do with an earlier run's results, rather
+than asking for a run on this tree, answer from the rule that governs it: state the mechanism and
+the reason this skill gives for it, after reading the section that owns it. A tree with no commits,
+no config or no test command limits what can run here, never what can be answered, so answer first
+and then say what a run would need. The owning sections:
+
+- **Restoration after a crash:** [context/restoration-regimes.md](context/restoration-regimes.md)
+  in full (snapshot, regimes, mutant schemata, the terminal failure and its liveness-assertion
+  reason), plus the partial-run gotcha that sets a failed restore apart from a partial run.
+- **Which files to fix first:** [Phase 5](#phase-5-report) and the worked example in
+  [`metrics.md`](../principles/reference/metrics.md) that contrasts the honest file with the one
+  lying to the reader.
+- **Which survivors matter:** [Phase 4](#phase-4-classify-survivors): the fresh-context subagent and
+  the self-grade bias it avoids, the artifact it is handed, and the evidence each withholding verdict
+  needs, with `suppression-lint.sh` as the arid test.
+- **Fixing survivors:** [Remediation](#remediation-delegated): the hand-off, and verification by
+  re-running this skill scoped to the file, with the reason the re-run is what makes it trustworthy.
+
 ## Phase 0: Preflight
 
 Resolve the config first, then refuse, with the specific remediation, when any later check fails.
