@@ -3,6 +3,25 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.1.4] - 2026-12-15
+
+### Fixed
+
+- The secret guards no longer lose a secret they found. `secret-pattern-detection` runs one `grep` to detect a secret and more to label it. When the label step failed, the guard read the empty label list as "no secret" and let the write through without a word. It now blocks with the label `a secret pattern (line unknown)`. The `pre-commit-content` and `pre-push-content` scan reports the same label when its label step returns nothing.
+- When the detecting `grep` itself fails, `secret-pattern-detection` and `block-github-post-content` now show the "guard did not run" notice, and deny the call if `deny_on_crash` names them. Before, the call passed in silence.
+
+## [7.1.3] - 2026-12-14
+
+### Fixed
+
+- The run-guards and bash-row-parity test suites pass in a checkout under the temp directory, on Git Bash and with shfmt 3.15.0 as well as 3.14.1. No guard changes.
+
+## [7.1.2] - 2026-12-14
+
+### Fixed
+
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
 ## [7.1.1] - 2026-12-14
 
 ### Fixed

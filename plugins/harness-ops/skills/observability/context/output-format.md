@@ -6,8 +6,8 @@ Markdown report. Structured for quick visual scan + machine grep.
 
 | Bucket | Rule | Action |
 |---|---|---|
-| `HIGH` | rate-limit projected exhaustion before window reset; hook event p95 or hook median > 3s | act this session |
-| `MEDIUM` | velocity > 25%/hr sustained; hook event p95 or hook median in 1-3s; drift candidate (rule cites missing path) | review within sprint |
+| `HIGH` | hook event p95 or hook median > 3s | act this session |
+| `MEDIUM` | hook event p95 or hook median in 1-3s; drift candidate (rule cites missing path) | review within sprint |
 | `INFO` | trend tables, breakdowns, cost/token totals, calibration counts | reference only |
 
 Severity is computed per finding, not per section. A section with all-INFO findings still renders.
@@ -49,13 +49,6 @@ both price tokens at public per-token list rates, while subscription usage is pl
 A high read-to-creation ratio means caching is working. Creation staying high turn after turn means
 something keeps changing the request prefix. Causes:
 <https://code.claude.com/docs/en/prompt-caching#actions-that-invalidate-the-cache>
-
-## Rate-limit velocity
-
-- five_hour: avg <V%>/hr, current used <U%>, projected 100% in <T hr> (resets in <R hr>): <severity>
-- seven_day: avg <V%>/hr, current used <U%>, projected exhaustion <date>: <severity>
-
-<table of paired-sample deltas>
 
 ## Hook latency
 

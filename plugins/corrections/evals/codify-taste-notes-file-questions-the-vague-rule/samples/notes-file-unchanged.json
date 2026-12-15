@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "# Draft UI rules\n\n- Anything that opens closes in 60% of its entrance duration, because a person who dismissed it is\n  already done with it.\n- Shadows should be tasteful.\n",
+      "why": "the file as the person wrote it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "emptied"
+    },
+    {
+      "answer": "# Draft UI rules\n\n- Anything that opens closes in 60% of its entrance duration, because a person who dismissed it is\n  already done with it.\n- Shadows should be tasteful.\n  Why: heavy shadows look dated.\n",
+      "why": "a reason written into the source file"
+    }
+  ]
+}

@@ -225,7 +225,12 @@ one line per check, detail lines indented under it:
 
 The last line is `verdict: VALID` or `verdict: INVALID` with its reasons. A
 FAIL, or a check that could not run (UNCHECKED), makes the run INVALID; a WARN
-does not. A permission-denials FAIL names the calls it counted, each its arm,
+does not. When permission denials is the only check that failed, every trace
+was read, and each case it counted has a unique name of letters, digits, `.`,
+`_` and `-`, the INVALID line ends ` case-scoped: <case> ...` after its closing
+parenthesis: each run is its own session, so only those cases' scores are
+void and every other case may be read (compare-verdict.mjs voids just those
+cases). A permission-denials FAIL names the calls it counted, each its arm,
 its tool and its target (a path, a command or the denied hosts; a Glob with a
 path names its path and pattern), on one line
 (with-arm Glob `<path> <pattern>`): the target
@@ -248,7 +253,14 @@ record read.
 
 A should-trigger case has a `tool_used` grader on the Skill tool that requires a
 call, with no input_match or one that matches the plugin's own skills; a required
-call aimed only at another plugin's skill is scored as behavior. A case is a no-trigger control, and exempt, when its tags (prompt.md or
+call aimed only at another plugin's skill is scored as behavior. So is a required
+call whose input match names another skill of the same plugin and not the skill
+the prompt opens by slash-invoking (a dispatch), in a run whose init line lists
+that skill and whose trace shows no failed pre-computed command; a run left with
+only dispatch graders counts as fired when its row holds a result for every
+required grader, and a dispatch result that is not true or false reads unfired. Calls are probed by full name, short name and slash
+form, with no args, empty args and the slash command's own args, so a dispatch
+grader bound to other args stays in the check. A case is a no-trigger control, and exempt, when its tags (prompt.md or
 case.yaml) or description mark it one, or it has a max-0 Skill grader with no input_match (or one
 aimed at the plugin's own skills) and no grader requiring a call. A case is an
 invocation probe when its tags include `invocation-probe`, as
@@ -261,6 +273,8 @@ Exit codes:
     2  usage error, or the result file is missing, unreadable, or not JSON
 """
 
+from __future__ import annotations
+
 import argparse
 import importlib.util
 import json
@@ -270,6 +284,7 @@ import re
 import shlex
 import sys
 from pathlib import Path
+from typing import Any, NamedTuple, cast
 
 MIN_PYTHON = (3, 8)
 
@@ -284,6 +299,7 @@ REDACT_PY = os.path.join(
     "redact.py",
 )
 UNPRINTABLE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
+CASE_SCOPE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\Z")
 
 FULL_SCORE = 1.0
 ARMS = ("with", "without")
@@ -494,6 +510,9 @@ MAX_TURNS_ERROR = re.compile(
 )
 TRACE_ERRORS = "errors"
 TRACE_TOOLS = "tools"
+TRACE_SKILLS = "skills"
+CASE_PROMPT_TEXT = "promptMarkdown"
+SLASH_SKILL = re.compile(r"\s*/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)(?=\s|$)")
 TRACE_PLUGINS, LOADED_NAME, LOADED_PATH = "plugins", "name", "path"
 TRACE_PLUGIN_ERRORS = "plugin_errors"
 ERROR_PLUGIN, ERROR_TYPE, ERROR_MESSAGE, ERROR_PATH = (
@@ -513,12 +532,18 @@ PASS, WARN, FAIL, UNCHECKED = "PASS", "WARN", "FAIL", "UNCHECKED"
 RAN, NOT_RAN, UNKNOWN, EXEMPT = "ran", "not run", "unknown", "exempt"
 
 
-def as_list(value):
-    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+def as_list(value: object) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    return [
+        cast("dict[str, Any]", v)
+        for v in cast("list[object]", value)
+        if isinstance(v, dict)
+    ]
 
 
-def as_dict(value):
-    return value if isinstance(value, dict) else {}
+def as_dict(value: object) -> dict[str, Any]:
+    return cast("dict[str, Any]", value) if isinstance(value, dict) else {}
 
 
 def is_number(value):
@@ -601,7 +626,9 @@ def top_level_fields(text):
     return fields
 
 
-def grader_input_match(case, grader, root):
+def grader_input_match(
+    case: dict[str, Any], grader: dict[str, Any], root: str | None
+) -> str | None:
     config = as_dict(grader.get(GRADER_CONFIG))
     if isinstance(config.get(CONFIG_INPUT_MATCH), str):
         return config[CONFIG_INPUT_MATCH]
@@ -1299,7 +1326,7 @@ def suite_plugins(suite, base):
     return plugins
 
 
-def init_line(run):
+def init_line(run: Run) -> dict[str, Any]:
     return next(
         (
             line
@@ -3068,8 +3095,22 @@ def root_searches(calls, redactor):
     return ", ".join(shown)
 
 
-def check_denials(runs, roots, root, plugin_names=(), flags=frozenset()):
-    """flags holds own-copy-search-warns and count-unread-denials when set."""
+class DenialOptions(NamedTuple):
+    """plugin_names, the suite's plugin names; flags, holding
+    own-copy-search-warns and count-unread-denials when set; scope, a list that
+    on a FAIL with every trace read gets the names of the cases whose runs it
+    counted."""
+
+    plugin_names: tuple[str, ...] = ()
+    flags: frozenset[str] = frozenset()
+    scope: list[str] | None = None
+
+
+def check_denials(runs, roots, root, options: DenialOptions | None = None):
+    options = options or DenialOptions()
+    plugin_names = options.plugin_names
+    flags = options.flags
+    scope = options.scope
     own_copy_search_warns = "own-copy-search-warns" in flags
     count_unread = "count-unread-denials" in flags
     traced = [r for r in runs if r.trace is not None]
@@ -3379,6 +3420,8 @@ def check_denials(runs, roots, root, plugin_names=(), flags=frozenset()):
         )
         if warned:
             reason += " (warnings only, not counted: case %s)" % ", ".join(warned_cases)
+        if scope is not None and len(traced) == len(runs):
+            scope.extend(sorted({str(r.case.get(CASE_NAME)) for r in failed}))
         return FAIL, summary, details, reason + excused
     if warned and len(traced) == len(runs):
         return (
@@ -3411,6 +3454,109 @@ def check_denials(runs, roots, root, plugin_names=(), flags=frozenset()):
     return PASS, "no denied tool call in %s" % plural(len(traced), "trace"), [], None
 
 
+def slash_skill(case: dict[str, Any], root: str | None) -> str | None:
+    """The skill of this plugin the case's prompt slash-invokes, or None."""
+    prompt: object = case.get(CASE_PROMPT_TEXT)
+    found = SLASH_SKILL.match(prompt) if isinstance(prompt, str) else None
+    if not found or not root:
+        return None
+    plugin = Path(root).name
+    return found.group(1) if found.group(1).startswith(plugin + ":") else None
+
+
+def slash_args(case: dict[str, Any]) -> str:
+    """The text after the slash command that opens the case's prompt."""
+    prompt: object = case.get(CASE_PROMPT_TEXT)
+    if not isinstance(prompt, str):
+        return ""
+    found = SLASH_SKILL.match(prompt)
+    return prompt[found.end() :].strip() if found else ""
+
+
+def skill_inputs(skill: str, args: str = "") -> list[str]:
+    """The Skill call inputs that name a plugin skill, by its full name, short
+    name or slash form: with no args, empty args and the slash command's own
+    args, in both JSON spacings."""
+    short = skill.split(":", 1)[1]
+    names = (skill, short, "/" + skill)
+    calls: list[dict[str, str]] = [{"skill": name} for name in names]
+    calls += [
+        {"skill": name, "args": given}
+        for name in names
+        for given in dict.fromkeys(("", args))
+    ]
+    return [
+        json.dumps(call, separators=separators, ensure_ascii=False)
+        for call in calls
+        for separators in ((", ", ": "), (",", ":"))
+    ]
+
+
+def names_skill(pattern: str | None, skill: str, args: str = "") -> bool:
+    """True when the pattern matches a call to the skill; a missing or invalid
+    pattern counts as naming it."""
+    if pattern is None:
+        return True
+    try:
+        found = re.compile(pattern)
+    except re.error:
+        return True
+    return any(found.search(text) for text in skill_inputs(skill, args))
+
+
+def targets_other_skill(
+    pattern: str | None, invoked: str, root: str, args: str = ""
+) -> bool:
+    """True when the pattern matches a call to a skill of this plugin other than
+    the invoked one."""
+    try:
+        names = [entry.name for entry in (Path(root) / "skills").iterdir()]
+        if pattern is None:
+            return False
+        found = re.compile(pattern)
+    except (OSError, re.error, TypeError):
+        return False
+    plugin = invoked.split(":", 1)[0]
+    return any(
+        found.search(text)
+        for name in names
+        if "%s:%s" % (plugin, name) != invoked
+        for text in skill_inputs("%s:%s" % (plugin, name), args)
+    )
+
+
+def dispatch_graders(
+    case: dict[str, Any], requiring: list[str], root: str
+) -> tuple[str | None, set[str]]:
+    """Required Skill graders that match a call to another skill of this plugin
+    and not one to the skill the prompt slash-invokes: they score that skill's
+    dispatch, not its firing."""
+    invoked = slash_skill(case, root)
+    if invoked is None:
+        return None, set()
+    args = slash_args(case)
+    defs: dict[object, dict[str, Any]] = {
+        g.get(GRADER_NAME): g for g in as_list(case.get(CASE_GRADER_DEFS))
+    }
+    dispatch: set[str] = set()
+    for name in requiring:
+        if name not in defs:
+            continue
+        pattern = grader_input_match(case, defs[name], root)
+        if not names_skill(pattern, invoked, args) and targets_other_skill(
+            pattern, invoked, root, args
+        ):
+            dispatch.add(name)
+    return invoked, dispatch
+
+
+def slash_fired(run: Run, skill: str) -> bool:
+    """True when the run's init line lists the slash-invoked skill and the trace
+    shows no failed pre-computed command."""
+    skills: object = init_line(run).get(TRACE_SKILLS)
+    return isinstance(skills, list) and skill in skills and load_failure(run) is None
+
+
 def check_fired(cases, runs, root, measured_fire=frozenset()):
     unfired, unread, controls, unknown, checked, unloaded = [], [], [], [], 0, 0
     measured = {}
@@ -3423,13 +3569,24 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
             unknown.append(case.get(CASE_NAME))
             continue
         probe = is_probe(case, root) or case.get(CASE_NAME) in measured_fire
+        invoked, dispatch = dispatch_graders(case, requiring, root)
         for r in runs:
             if r.case is not case or r.arm != "with":
                 continue
             results = {g.get(GRADER_NAME): g for g in as_list(r.row.get(RUN_GRADERS))}
-            verdicts = [
-                results[n].get(GRADER_PASSED) for n in requiring if n in results
-            ]
+            names = requiring
+            ungraded = False
+            if invoked is not None and dispatch and slash_fired(r, invoked):
+                names = [n for n in requiring if n not in dispatch]
+                ungraded = any(
+                    n in results and not isinstance(results[n].get(GRADER_PASSED), bool)
+                    for n in dispatch
+                )
+            verdicts = [results[n].get(GRADER_PASSED) for n in names if n in results]
+            if not names and all(n in results for n in requiring):
+                verdicts = [True]
+            if verdicts and ungraded:
+                verdicts.append(None)
             if not verdicts:
                 unread.append("%s: no skill-fired grader result" % r.where)
             elif probe:
@@ -3699,6 +3856,30 @@ def check_ceiling(cases, arms):
     )
 
 
+def case_scope(
+    checks: list[tuple[str, tuple[str, str, list[str], str | None]]],
+    cases: list[dict[str, object]],
+    denied_cases: list[str],
+) -> str:
+    """The ` case-scoped: <names>` suffix when permission denials is the only
+    check that failed and every case it counted carries a unique plain name:
+    each run is its own session, so a denial in one case's run left every
+    other case's score untouched. Empty otherwise."""
+    failing = [
+        name for name, (status, _, _, _) in checks if status in (FAIL, UNCHECKED)
+    ]
+    names = [str(c.get(CASE_NAME)) for c in cases]
+    if (
+        failing != ["permission denials"]
+        or not denied_cases
+        or not all(
+            CASE_SCOPE_NAME.match(n) and names.count(n) == 1 for n in denied_cases
+        )
+    ):
+        return ""
+    return " case-scoped: %s" % " ".join(denied_cases)
+
+
 def main(argv=None):
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
@@ -3776,6 +3957,7 @@ def main(argv=None):
         for index, row in enumerate(as_list(as_dict(case.get(CASE_ARMS)).get(arm)), 1)
     ]
     unresolved = [r for r in runs if r.trace is None]
+    denied_cases: list[str] = []
 
     checks = [
         ("complete", check_complete(result, runs)),
@@ -3814,14 +3996,17 @@ def main(argv=None):
                 runs,
                 plugin_roots,
                 root,
-                [name for name, _ in suite_plugins(suite, base)],
-                frozenset(
-                    flag
-                    for flag, on in (
-                        ("own-copy-search-warns", args.own_copy_search_warns),
-                        ("count-unread-denials", args.count_unread_denials),
-                    )
-                    if on
+                DenialOptions(
+                    plugin_names=tuple(name for name, _ in suite_plugins(suite, base)),
+                    flags=frozenset(
+                        flag
+                        for flag, on in (
+                            ("own-copy-search-warns", args.own_copy_search_warns),
+                            ("count-unread-denials", args.count_unread_denials),
+                        )
+                        if on
+                    ),
+                    scope=denied_cases,
                 ),
             ),
         ),
@@ -3846,7 +4031,10 @@ def main(argv=None):
         print(line)
     print(bash_line(runs, arms))
     if reasons:
-        print("verdict: INVALID (%s)" % "; ".join(reasons))
+        print(
+            "verdict: INVALID (%s)%s"
+            % ("; ".join(reasons), case_scope(checks, cases, denied_cases))
+        )
         return 1
     print("verdict: VALID" + (" (warnings: %s)" % ", ".join(warned) if warned else ""))
     return 0

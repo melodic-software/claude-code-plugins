@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "body { line-height: 1.6; }\nh2, h3 { line-height: 1.3; }\nh1 { line-height: 1.15; }",
+      "why": "steps down, headings in range"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "* { line-height: 1.6; }",
+      "why": "one value for all"
+    },
+    {
+      "answer": "body { line-height: 1.6; }\nh2 { line-height: 1; }",
+      "why": "near miss: steps down past the range"
+    }
+  ]
+}

@@ -114,6 +114,29 @@ assert_eq "a failing listing on a directory names the status and keeps git's std
 detect.sh: git ls-files failed under $REPO/nested (exit 128); that directory expanded to nothing"
 assert_eq "a failing listing on a directory is an empty list" "$(join_lines badls_dir)" ""
 
+EXTREPO="$TEST_TMPDIR/ext"
+PLAIN="$TEST_TMPDIR/plain"
+mkdir -p "$EXTREPO/sub" "$PLAIN/sub"
+for f in a.md sub/b.mdx c.txt d.amd; do
+  printf 'x\n' >"$EXTREPO/$f"
+  printf 'x\n' >"$PLAIN/$f"
+done
+git -C "$EXTREPO" init -q
+git -C "$EXTREPO" add .
+declare -a ext_bare=() ext_dir=() ext_walk=()
+resolve_targets ext_bare "$EXTREPO" "" 0 0 0
+assert_eq "the default extension is md" "$(join_lines ext_bare)" "$EXTREPO/a.md"
+PROSE_EXTENSIONS=(md mdx)
+resolve_targets ext_bare "$EXTREPO" "" 0 0 0
+resolve_targets ext_dir "$EXTREPO" "" 0 0 0 "$EXTREPO"
+resolve_targets ext_walk "$EXTREPO" "" 0 0 0 "$PLAIN" 2>/dev/null
+PROSE_EXTENSIONS=(md)
+assert_eq "prose_extensions applies to the bare listing" "$(join_lines ext_bare)" "$EXTREPO/a.md
+$EXTREPO/sub/b.mdx"
+assert_eq "prose_extensions applies to a tracked directory" "$(join_lines ext_dir)" "$EXTREPO/a.md
+$EXTREPO/sub/b.mdx"
+assert_eq "prose_extensions does not widen the filesystem walk" "$(join_lines ext_walk)" "$PLAIN/a.md"
+
 OUTSIDE="$TEST_TMPDIR/outside"
 mkdir -p "$OUTSIDE/sub"
 printf 'x\n' >"$OUTSIDE/one.md"

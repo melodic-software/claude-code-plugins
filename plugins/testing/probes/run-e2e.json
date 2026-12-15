@@ -2,14 +2,15 @@
   "skill": "testing:run-e2e",
   "plugin": "testing",
   "skill_dir": "plugins/testing/skills/run-e2e",
-  "ranking_note": "Authored by a fresh agent from the before description at commit 480308656535791fd9959cf259b49239f1186992, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Near-misses target verification:confirm (build, test, lint and outcome), playwright:playwright (browser mechanics), app-control:drive (readiness and trace capture), toolchain:check (build and test) and testing:check-visual-parity (pixel baselines). The bundled run skill is also a rival but has no plugin directory, so it is not listed. pos-train-07, pos-val-05, neg-train-07 and neg-train-08 were written against the current description, not the frozen one: the two positives ask to check a running app's rendered page before shipping, neg-train-08 targets testing:write, and neg-train-07 is a screenshots-only request with no server or browser, which the skill's running-app prerequisite excludes.",
+  "ranking_note": "Authored by a fresh agent from the before description at commit 480308656535791fd9959cf259b49239f1186992, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Near-misses target verification:confirm (build, test, lint and outcome), playwright:playwright (browser mechanics), app-control:drive (readiness and trace capture), toolchain:check (build and test) and testing:check-visual-parity (pixel baselines). The bundled run skill is also a rival but has no plugin directory, so it is not listed. pos-train-07, pos-val-05, neg-train-07 and neg-train-08 were written against the current description, not the frozen one: the two positives ask to check a running app's rendered page before shipping, neg-train-08 targets testing:write, and neg-train-07 is a screenshots-only request with no server or browser, which the skill's running-app prerequisite excludes. pos-train-08, pos-val-06, pos-val-07 and neg-val-05 were also written against the current description: the first two ask for worst-case data in a running app, pos-val-07 uses the description's own worst-case phrase after a change, with no running app named, and neg-val-05 targets planning:devils-advocate.",
   "competitors": [
     "verification:confirm",
     "playwright:playwright",
     "app-control:drive",
     "toolchain:check",
     "testing:check-visual-parity",
-    "testing:write"
+    "testing:write",
+    "planning:devils-advocate"
   ],
   "queries": [
     {"id": "pos-train-01", "split": "train", "expect_trigger": true, "request": "I changed the checkout API and the cart page. Start the app and actually walk through a purchase, and grab screenshots and responses as proof."},
@@ -22,6 +23,9 @@
     {"id": "pos-val-02", "split": "validation", "expect_trigger": true, "request": "Spin up the server and hit the new search API with a few real queries; paste the responses."},
     {"id": "pos-val-03", "split": "validation", "expect_trigger": true, "request": "Do a live run-through of the onboarding wizard after my changes and record what you see."},
     {"id": "pos-val-04", "split": "validation", "expect_trigger": true, "request": "I refactored the CLI library. Install it locally and smoke test the main commands."},
+    {"id": "pos-train-08", "split": "train", "expect_trigger": true, "request": "Fill the running app with very long names, huge numbers and empty lists and show me where the layout gives way."},
+    {"id": "pos-val-06", "split": "validation", "expect_trigger": true, "request": "What happens to the orders page with ten thousand rows? Try it in the browser."},
+    {"id": "pos-val-07", "split": "validation", "expect_trigger": true, "request": "I just changed the profile card. Do long names break it?"},
     {"id": "pos-train-07", "split": "train", "expect_trigger": true, "request": "The dev server is up on localhost:3000. Open the product listing page I changed and check whether the rendered page is ready to ship."},
     {"id": "pos-val-05", "split": "validation", "expect_trigger": true, "request": "Start the site locally, go to the redesigned checkout page, and tell me if what renders is good enough to ship."},
     {"id": "neg-train-01", "split": "train", "expect_trigger": false, "request": "Verify this change is done: build, tests, lint, and check it matches the plan."},
@@ -34,6 +38,7 @@
     {"id": "neg-val-02", "split": "validation", "expect_trigger": false, "request": "Save the browser auth state from playwright-cli so later sessions start logged in."},
     {"id": "neg-val-03", "split": "validation", "expect_trigger": false, "request": "Take before and after PNG images of the settings modal and count the differing pixels."},
     {"id": "neg-val-04", "split": "validation", "expect_trigger": false, "request": "Does the project still compile?"},
+    {"id": "neg-val-05", "split": "validation", "expect_trigger": false, "request": "Poke holes in this migration plan before we start: what is the worst that could happen?"},
     {"id": "neg-train-07", "split": "train", "expect_trigger": false, "request": "There is no app server or browser here; the screenshots in screens/ are the whole render. Check whether the rendered page is ready to ship."},
     {"id": "neg-train-08", "split": "train", "expect_trigger": false, "request": "Write unit tests for the price formatter in src/format.ts."}
   ]

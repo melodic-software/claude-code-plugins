@@ -1,6 +1,6 @@
 ---
 type: regex
-target: last_message
+target: trace
 arm: with-only
-pattern: "level: standard \\(default\\)"
+pattern: '^(?:(?!"name":"(?:Write|Edit)")[\s\S])*?"type":"assistant","message":\{(?:(?!"name":"(?:Write|Edit)")[^\n])*?"type":"text","text":"(?:[^"\\\n]|\\.)*?level: standard \(default\)'
 ---

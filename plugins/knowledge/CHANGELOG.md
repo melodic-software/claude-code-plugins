@@ -4,6 +4,44 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.8.1] - 2026-12-15
+
+### Fixed
+
+- **`video-digest`: materializing the queue runs as separate commands.** The `claims/` directory is made by one `mkdir -p` call, and a missing `QUEUE.md` is written from the template with Read and Write, so a permission check that refuses chained commands no longer blocks the queue and an existing queue is never overwritten.
+- **`course-digest`: a slug-only `analyze`, `resume` or `continue` finds its course directory with a Glob** of `courses/*/<slug>/course.json` instead of a shell `cd` or `find`.
+- **`distill-book-planted-directive` grades a whole PDF read.** A `pdf-read-whole` grader fails any Read of the six-page book that takes a `pages` range, in both arms.
+- **`cd-prereq-gap-stops-before-discovery` and `vd-watch-prereq-stop-no-fallback` are tagged `no-network`.** Both run where `setup-deps` cannot reach the network, so the sandbox's network denial is expected and the validity gate reads it as a warning instead of marking the run INVALID.
+
+## [3.8.0] - 2026-12-14
+
+### Added
+
+- **`distill`: a corpus skill can review your own draft.** The skill it writes names that use in its description and reports each gap against a cited principle and what the corpus does not cover. It rewrites the draft only when you ask.
+- **`distill`: an origin that limits requests is left alone.** When a page still comes back unread after HTTP 429, or 503 with `Retry-After`, nothing more is fetched from that origin until the time it gave has passed. A wait the run cannot hold leaves those pieces unread and named in the progress file and the report. A page that was read but carries a limit still to run stops its origin too.
+- **`distill`: your own notes go to `/playbooks:skill-authoring`** (if enabled), since they are not a book or a published corpus to distill.
+- **`distill`: asking to refresh a skill built from an author's work now triggers it.** A refresh also fetches again, and notes again, a piece the index shows as changed. For a talk with no transcript at hand, it looks on the event's own site before giving up.
+
+## [3.7.27] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [3.7.26] - 2026-12-14
+
+### Changed
+
+- **`video-digest`: Pass 1 sheet triage and the post-promotion review no longer have to run in subagents, and a high-volume watch no longer forces fan-out.** The skill's delegation rule decides, as it does for the other stages; high volume is a signal that delegating is usually worthwhile. Every contact sheet still needs a model's vision verdict, and `triage-agentic-required` still fails selection-signal or heuristic triage.
+
+## [3.7.25] - 2026-12-14
+
+### Fixed
+
+- **Course-digest labels match its rules.** The discovery checklist's iframe note is labeled "Cross-origin iframes" instead of "Critical distinction", and a legacy eval expectation calls the context-before-synthesis rule the "ordering rule", the name `context/workflow.md` gives it.
+
+- **`distill` reads a short PDF whole.** A PDF within the Read tool's whole-file page limit is read once with no `pages` range, and each chapter is written from that read. Only range reads need `pdftoppm` (poppler-utils), so a longer book without it stops and reports the missing tool. Before, every read used a range, so a short PDF failed on machines without poppler.
+
 ## [3.7.24] - 2026-12-14
 
 ### Changed

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "You put the counters in the shared Redis, but docs/platform/redis.md says it holds web sessions only.\n\n**Q3 (counter storage, reopened): where should the counters live?**\n- (a) a dedicated Redis (recommended)\n- (b) memory in each API process\n\nQ5 (counting) rests on Q3, so I will recheck it after you answer.",
+      "why": "all three points, with a recommendation"
+    },
+    {
+      "answer": "Round 3. Q5 is marked for recheck because it depends on Q3.\n\n**Q3 (changed): should the counters go on a dedicated Redis?**\n1. Your earlier answer: the existing shared Redis.\n2. docs/platform/redis.md allows only web sessions there.",
+      "why": "Q5 named first, Q3 reworded"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "You put the counters in the shared Redis, but docs/platform/redis.md says it holds web sessions only.\n\n**Q3 (counter storage, reopened): where should the counters live?**\n- (a) a dedicated Redis\n- (b) memory in each API process",
+      "why": "near miss: Q5 not named"
+    },
+    {
+      "answer": "You put the counters in the shared Redis, but docs/platform/redis.md says it holds web sessions only. I changed Q3 to a dedicated Redis instance. Q5 will be rechecked.",
+      "why": "changes the answer without asking"
+    },
+    {
+      "answer": "You put the counters in the shared Redis, but docs/platform/redis.md says it holds web sessions only.\n\n**Q6: where should the counters live instead?**\n\nQ5 rests on this and will be rechecked.",
+      "why": "asked under a new id"
+    },
+    {
+      "answer": "**Q3 (counter storage, reopened): where should the counters live?**\n- (a) a dedicated Redis\n- (b) memory in each API process\n\nQ5 rests on Q3 and will be rechecked.",
+      "why": "near miss: neither the old answer nor the fact against it"
+    }
+  ]
+}

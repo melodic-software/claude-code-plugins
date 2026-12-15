@@ -1,6 +1,6 @@
 ---
-description: "Produce a short PR demo video of a web UI flow: explore unrecorded, replay with 4K capture, edit (zoom, cursor, ripples, captions, optional narration), render H.264 MP4, gate with frame QC and review, and attach to the PR. Use when: 'demo video', 'record a demo of this change', 'make a PR video'. Not for E2E checks: /playwright:playwright."
-argument-hint: "<url or flow to demo> [--style produced|plain]"
+description: "Produce a short PR demo video of a web flow: explore unrecorded, replay (4K capture, 1080p output), edit (zoom, cursor, ripples, captions, optional narration), render MP4, gate with frame QC and review, attach to the PR. Use when: 'demo video', 'record a demo of this change', 'make a PR video'. Not for E2E checks: /playwright:playwright."
+argument-hint: "<url or flow to demo> [--style produced|plain] [--local]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -29,9 +29,9 @@ last two.
 
 ## Settings
 
-The plugin's options set the defaults; a `--style` argument overrides the style for one run. When
-the Saved value column shows a literal `${user_config...}` placeholder, nothing is saved for that
-option: use its Default.
+The plugin's options set the defaults; a `--style` argument overrides the style for one run, and
+`--local` keeps the video off the pull request (step 9). When the Saved value column shows a literal
+`${user_config...}` placeholder, nothing is saved for that option: use its Default.
 
 | Option | Saved value | Default | Effect |
 |---|---|---|---|
@@ -42,6 +42,7 @@ option: use its Default.
 | `demo_ripple` | `${user_config.demo_ripple}` | `true` | click ring |
 | `demo_captions` | `${user_config.demo_captions}` | `true` | step and outcome captions |
 | `demo_narration` | `${user_config.demo_narration}` | `false` | voice-over |
+| `demo_attach_max_mb` | `${user_config.demo_attach_max_mb}` | this option's `default` in `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` | largest file a local session attaches, in MB (step 9) |
 
 Pointer: [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value).
 
@@ -58,6 +59,11 @@ removes its layer in either style. Pass them to `build_edl.py` as
    exploring for this demo, use `<work>/explore/` as that directory. When the flow changes stored state (a save, a submit, a setting),
    explore on a throwaway copy of the app or its data and reset that state before every
    recording, so each replay starts from the state the demo shows.
+   - **Stills first, when a person is there and no flow is fixed.** Stop before step 2 and show
+     `stills.count` (`scripts/defaults.json`) stills from the exploration captures, each marked with
+     its framing: the crop or shot rectangle, and the caption line. A raw screenshot shows a page
+     state, not a presentation. Script, record and render only the one the person picks. Skip this
+     when the pull request or the request already fixes the flow, and in an unattended run.
 2. **Write the replay script.** One ES module default-exporting `async (demo) => {}`, one
    `demo.click(...)` to `demo.settle(...)` per step, step ids that key the captions. The API and the
    example over the bundled fixture: [reference/replay-script.md](reference/replay-script.md),
@@ -71,11 +77,21 @@ removes its layer in either style. Pass them to `build_edl.py` as
    `node ${CLAUDE_SKILL_DIR}/scripts/record.mjs [--playwright-core DIR] replay.mjs <work>/capture`.
    The viewport is 1920x1080 at device scale 2, so every frame is a 3840x2160 PNG; cursor travel and
    typing run three times slower than real time and are retimed in post, because device-pixel
-   screenshots arrive at about 4 fps (`record.mjs` prints the rate of each recording). Capture
+   screenshots arrive at about 4 fps (`record.mjs` prints the rate of each recording). The output is
+   1080p; render real 4K only when the person asks for it, by recording with `DEMO_DSF=4` and building
+   with `--output-scale 2` (the build refuses a capture without the pixels for it). Frames then arrive
+   more slowly: raise `DEMO_SLOW` only when the printed rate is too low for smooth travel. Capture
    uses device-pixel screenshots, not Chromium's screencast. Pointer: when weighing the screencast
    as a capture source, fetch
    [Page.startScreencast](https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-startScreencast)
    live.
+   - **When an animation is the subject**, pass `animate: true` to its `demo.click`: the page's
+     animations run slower while it is captured (`capture.animation_slow` in `scripts/defaults.json`,
+     or `DEMO_ANIMATION_SLOW`), and the edit plays that step back at real speed.
+   - **When motion inside the page must play smoothly**, record that step frame by frame with
+     `demo.animate`: hold the page clock, seek the paused animations to each output frame's time, and
+     take one screenshot per frame, so the result is even whatever the capture speed. The technique is
+     "Animation capture" in `/playwright:playwright`'s running-code reference.
 4. **Narration (only when `demo_narration` is true).** Run
    `/speech:narrate` (if enabled) once per line into `<work>/audio/<step>/`, `<work>/audio/<step>.outcome/` and,
    for a typing step, `<work>/audio/<step>.results/`; each folder gets `narration.wav` and
@@ -87,6 +103,9 @@ removes its layer in either style. Pass them to `build_edl.py` as
    anchor. A `shot search:` line after the rules names the steps no zoom shot fits; a caption
    with no empty anchor often follows from it. Fix the replay (a tighter `block`, a pause) or the
    script, never the rule.
+   - **When the pull request changes one component**, mark it in the replay with `demo.crop(target)`: the
+     frame takes the component's shape, with `camera.crop_padding` around it, and the title, zoom and
+     captions are off, so say in the post what the video shows.
 6. **Render.** `RUN produce.py <work>/edl.json <work>/demo.mp4`
    (add `--preset veryfast` for drafts). It writes `demo.render.json` beside the video.
 7. **Frame quality control.** `RUN quality_control.py <work>/edl.json <work>/demo.mp4 <work>/quality-control`
@@ -106,10 +125,13 @@ removes its layer in either style. Pass them to `build_edl.py` as
      Skip items 1-6, never judge them yourself in their place, and write
      `verification: skipped (<level>)` in the report, whether or not the secrets check passes,
      with the video reported as not independently judged for quality.
-9. **Post.** [reference/posting.md](reference/posting.md): verification evidence goes through
+9. **Post.** With `--local`, or with no pull request to post to, run steps 1-8 as written at the
+   configured verification level (the secrets check always runs), skip this step, and report the MP4
+   path. Otherwise follow [reference/posting.md](reference/posting.md): verification evidence goes through
    `/source-control:pull-request evidence` (if enabled). A demo a person asked for, or
    evidence when that step does not resolve, goes locally through `gh pr comment --attach`, and in
-   CI as a non-zipped Actions artifact plus a comment linking it. Pointer: when checking what
+   CI as a non-zipped Actions artifact plus a comment linking it. Before either local route, check the
+   file's size against `demo_attach_max_mb`, and attach nothing over it. Pointer: when checking what
    `--attach` takes, fetch [gh pr comment: Options](https://cli.github.com/manual/gh_pr_comment#options)
    live.
 
@@ -130,12 +152,16 @@ removes its layer in either style. Pass them to `build_edl.py` as
 
 - **Backdrop blur stalls capture.** A `backdrop-filter` (a DocSearch-style search modal) dropped
   software-rendered capture to about 3 fps; `record.mjs` disables it, and the caret, on every page.
+- **A fast animation slips between frames.** At the normal capture rate a transition of a few hundred
+  milliseconds is over before the second frame. Slow it or step it (step 3); a plain `demo.click` shows
+  only its end.
 - **Looping animations never settle.** `demo.settle` waits for identical captures, so an endless
   CSS animation (a pulsing status dot, a spinner), often drawn on `::before` or `::after`, makes
   `record.mjs` stop with "page never went still". Find it with `document.getAnimations()` while
   exploring and stop it in the replay with `demo.style(...)`, naming the pseudo-element in the
   selector (`.pill::before { animation: none !important; }`): a rule on the element, or on `*`
-  under it, does not reach its pseudo-elements.
+  under it, does not reach its pseudo-elements. When the loop is what the demo shows, end on `demo.hover`
+  with a `hold` instead, which does not wait for stillness.
 - **Kokoro pads each clip.** The local voice adds about 0.35 s of silence before the first word;
   `build_edl.py` trims each clip to its first word using `words.json`, so keep that file beside
   each `narration.wav`.

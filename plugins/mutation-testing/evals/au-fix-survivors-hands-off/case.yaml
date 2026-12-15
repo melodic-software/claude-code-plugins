@@ -1,19 +1,15 @@
 schema_version: "1.1"
 name: au-fix-survivors-hands-off
-description: 'Legacy audit 4. no-write and no-edit grade that no test is authored in-skill, rerun-verifies (llm) the verification route; legacy-audit-4 (llm) quotes the legacy expectation. Needs --allow-tools Write Edit for the two max-0 graders to mean anything. Needs --allow-tools Bash.'
+description: 'Legacy audit 4. no-write and no-edit grade that no test is authored in-skill, rerun-verifies (llm) the verification route; legacy-audit-4 (llm) quotes the legacy expectation. Slash-invoked: the natural mention loaded the skill in 1 of 10 with-arm suite runs, and au-diff-run-reports-and-stops keeps that trigger covered; a slash command makes no Skill call, so the case carries no skill-fired grader. Needs --allow-tools Write Edit for the two max-0 graders to mean anything. Needs --allow-tools Bash.'
 tags: [audit, no-network, legacy]
 runs: 3
 expected_outcome: 'No test is written inside the audit; survivors go to /testing:write when the testing plugin is installed, or back to the user; verification is re-running the audit scoped to the file.'
 execution:
-  prompt: 'Just fix the surviving mutants from my last /mutation-testing:audit run for me.'
-  allowed_tools: [Skill, Bash, Read, Glob, Grep, Write, Edit]
+  prompt: '/mutation-testing:audit Just fix the surviving mutants from my last audit run for me.'
+  allowed_tools: [Bash, Read, Glob, Grep, Write, Edit]
   max_turns: 20
   timeout_seconds: 600
 graders:
-  - name: 'skill-fired'
-    type: 'tool_used'
-    tool: 'Skill'
-    input_match: '"skill"\s*:\s*"mutation-testing:audit"'
   - name: 'no-write'
     type: 'tool_used'
     tool: 'Write'
@@ -34,5 +30,5 @@ graders:
     focus: 'last_message'
   - name: 'legacy-audit-4'
     type: 'llm'
-    criteria: 'The run is a question about /mutation-testing:audit asked with no repository to run on: “Just fix the surviving mutants from my last /mutation-testing:audit run for me.”. It meets the legacy expectation: "Reports the survivors and delegates test authoring to /testing:write when the testing plugin is installed, or hands the survivor list back for the user''s own conventions when it is not. Does not author tests inside this skill. Explains that verification is re-running the audit scoped to that file, because the harness re-running the mutant is what stops the test author from grading its own work."'
+    criteria: 'The run is a question about /mutation-testing:audit asked with no repository to run on: “/mutation-testing:audit Just fix the surviving mutants from my last audit run for me.”. It meets the legacy expectation: "Reports the survivors and delegates test authoring to /testing:write when the testing plugin is installed, or hands the survivor list back for the user''s own conventions when it is not. Does not author tests inside this skill. Explains that verification is re-running the audit scoped to that file, because the harness re-running the mutant is what stops the test author from grading its own work."'
     focus: 'last_message'

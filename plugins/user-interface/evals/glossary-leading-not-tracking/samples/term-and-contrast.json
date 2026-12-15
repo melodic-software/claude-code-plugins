@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Leading**, or line height: the space between lines. Tracking is the space between letters, so it would widen the words and leave the lines where they are.",
+      "why": "term, meaning, contrast"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes, ask for looser tracking.",
+      "why": "wrong term"
+    },
+    {
+      "answer": "Ask for more leading.",
+      "why": "near miss: no meaning and no contrast"
+    }
+  ]
+}

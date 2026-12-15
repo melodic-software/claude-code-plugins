@@ -93,6 +93,10 @@ FAKEGH
   assert_contains "truncated map is announced" "$trunc_out" "PRDataTruncated:"
   assert_contains "truncated map still reports its count" "$trunc_out" "PRCount: 1"
 
+  cool_out="$(cd "$TEST_TMPDIR/repo" && run_under_gh_cool_down "$TEST_TMPDIR/cool" bash "$AUDIT" 2>/dev/null)"
+  assert_contains "a live GitHub cool-down makes the PR map unavailable" "$cool_out" "PRDataUnavailable: gh pr list failed"
+  assert_file_absent "a live GitHub cool-down: the default-branch and PR-map reads go through lib/gh.sh and gh is not called" "$TEST_TMPDIR/cool/gh-called"
+
   empty_bin="$TEST_TMPDIR/empty-pr-bin"
   mkdir -p "$empty_bin"
   cat >"$empty_bin/gh" <<'EMPTYGH'
@@ -1699,6 +1703,9 @@ GH
   fail_out="$(PATH="$RM/fail-bin:$PATH" bash -c "cd '$RM/work' && bash '$AUDIT' --remote" 2>/dev/null)"
   assert_contains "remote with a failing gh: UNKNOWN, not NO-MERGED-PR" "$fail_out" "RemoteTier: UNKNOWN"
   assert_not_contains "remote with a failing gh: never claims no merged PR" "$fail_out" "RemoteTier: NO-MERGED-PR"
+  cool_out="$(cd "$RM/work" && run_under_gh_cool_down "$RM/cool" bash "$AUDIT" --remote 2>/dev/null)"
+  assert_contains "remote under a live GitHub cool-down: UNKNOWN, not NO-MERGED-PR" "$cool_out" "RemoteSummary: protected=2 merged=0 merged-drift=0 no-merged-pr=0 unknown=5"
+  assert_file_absent "remote under a live GitHub cool-down: gh goes through lib/gh.sh and is not called" "$RM/cool/gh-called"
   noorigin_out="$(PATH="$FL_BIN:$PATH" bash -c "cd '$FL/fresh' && bash '$AUDIT' --remote" 2>/dev/null)"
   assert_contains "remote without an origin: RemoteError" "$noorigin_out" "RemoteError: git ls-remote --heads origin failed"
 

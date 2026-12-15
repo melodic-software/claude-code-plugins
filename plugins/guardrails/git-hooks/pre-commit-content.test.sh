@@ -461,8 +461,8 @@ expect "a regular file turned into a symlink is not judged" "0|" "$(check "$REPO
 SHIMS="$WORK/shims"
 mkdir "$SHIMS"
 for t in awk grep sed sort cut; do
-  # shellcheck disable=SC2016 # $* and $SHIM_FAIL expand when the shim runs
-  printf '#!/bin/sh\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; exit 2 ;;\nesac\nexec %s "$@"\n' \
+  # shellcheck disable=SC2016 # $* and $SHIM_* expand when the shim runs
+  printf '#!/bin/sh\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; [ -z "$SHIM_RC" ] || cat >/dev/null; exit "${SHIM_RC:-2}" ;;\nesac\nexec %s "$@"\n' \
     "$t" "$(command -v "$t")" >"$SHIMS/$t"
   chmod +x "$SHIMS/$t"
 done
@@ -504,6 +504,17 @@ new_repo
 printf 'MZ\0token=%s\n' "$FAKE_GHP" >"$REPO/n.bin"
 git -C "$REPO" add n.bin
 expect "a failing scan tool blocks: the NUL-file pass merge" "1|$SCAN_ERR" "$(check_failing "$REPO" 'p2 = 1')"
+for c in 'notes.md|token=%s\n' 'n.bin|MZ\0token=%s\n'; do
+  IFS='|' read -r f body <<<"$c"
+  new_repo
+  # shellcheck disable=SC2059 # body is the fixture format
+  printf "$body" "$FAKE_GHP" >"$REPO/$f"
+  git -C "$REPO" add "$f"
+  expect "a secret whose label step prints nothing still blocks: $f" "1|$HINT" "$(SHIM_RC=0 check_failing "$REPO" '-d: -f1')"
+  err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='-d: -f1' SHIM_RC=0 bash "$CHECK" 2>&1 >/dev/null)"
+  expect "a secret whose label step prints nothing names its file: $f" yes \
+    "$(grep -qxF "$f: secret or credential pattern: a secret pattern (line unknown)" <<<"$err" && echo yes)"
+done
 new_repo
 printf 'line one\nline two\nclean\n' >"$REPO/notes.md"
 git -C "$REPO" add notes.md
