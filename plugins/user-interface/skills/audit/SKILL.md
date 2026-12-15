@@ -261,6 +261,6 @@ when the code no longer matches the row's quoted Before. It also says that quote
 ## Gotchas
 
 - A concern reads only its own spokes, beside `principles.md`, which every run reads once, so a defect
-  outside the concern stays out of this report, closing lists and notes included: name its concern
-  beside the verdict as one left for a later pass, with no file, value or fix.
+  outside the concern gets no row, list or note of its own in this report: name its concern beside
+  the verdict as one worth a later pass, with no file, value or fix.
 - Without `--fix`, a request phrased as "fix" still gets the report first and a question.
