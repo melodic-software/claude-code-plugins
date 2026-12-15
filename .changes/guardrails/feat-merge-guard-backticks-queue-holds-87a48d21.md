@@ -9,7 +9,7 @@ bump: minor
 - The merge guard finds the `gh` group and subcommand past any flags written before them, as `gh` does, so a merge or a label removal whose flags come before its subcommand, or before the group, is judged as the plain form is. A leading flag whose arity it does not know is read both with and without a value, and a `gh pr` flag built from an expansion before the subcommand is blocked. A trailing `-R` with no value no longer hangs the guard, and a `gh` word before the group built from an expansion is blocked when the command merges (`gh "$F" pr merge`) or lifts, renames or deletes a hold label, a `gh api` call behind it included; a group that a literal `for` list binds is judged as each value.
 - The merge guard's merge-text test resumes its search right after each `pr` it finds, so a match that starts in printed text no longer hides a merge inside it.
 - The merge guard reads short flags bundled before another, so `curl -sX PUT .../merge`, `gh api -iX PUT .../merge` and `gh pr merge 42 -sdR owner/repo` are judged as their unbundled forms are.
-- The merge guard refuses a merge whose repository is not a plain `owner/repo` name, never hands `gh` a name it could read as a file, and sends nothing to a host `gh` is not signed in to.
+- The merge guard never hands `gh` a repository name it could read as a file. It refuses a merge whose repository is not a plain `owner/repo` name, whose host `gh` is not signed in to (it sends that host nothing), or whose host only `GH_HOST` or `--hostname` in the command names, and it reads `www.github.com`, a port or user info in a pull request URL as github.com.
 
 ### Added
 

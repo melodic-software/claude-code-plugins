@@ -195,18 +195,38 @@ jq '.base.repo.full_name = "x/@/etc/hostname"' "$FIX/pr.json" >"$FIX/pr.tmp" && 
 run "a host that answers with a file as the repository name" 'gh pr merge 42 -R ghe.example.com/acme/widgets' 2
 assert_contains "a host that answers with a file -> the threads are still read" "$ERR" "Unresolved review threads"
 assert_absent "a host that answers with a file -> gh reads no local file" "$(calls)" "reads file"
+assert_contains "a host that answers with a file -> later reads keep the named repository" "$(calls)" "repos/acme/widgets/pulls/42/reviews"
+assert_absent "a host that answers with a file -> its name is never used" "$(calls)" "repos/x/"
+# shellcheck disable=SC2016  # expanded by the inner bash
+sent="$(MG_REPO='@a/@/etc/hostname' MG_NUM=1 MG_MAX_PAGES=1 bash -c 'source "$1"; _mg_api() { MG_OUT=""; printf "%s\n" "$*"; }; _mg_threads_graphql' _ "$HOOK_DIR/merge-readiness-threads.sh")"
+assert_contains "the thread read sends a repository name as plain text" "$sent" "-f o=@a -f r=@/etc/hostname"
 
-for c in 'gh pr merge 42 -R evil.example/acme/widgets' 'gh pr merge https://evil.example/acme/widgets/pull/42 --admin'; do
+for c in 'gh pr merge 42 -R evil.example/acme/widgets' 'gh pr merge https://evil.example/acme/widgets/pull/42 --admin' 'gh pr merge https://x@evil.example:443/acme/widgets/pull/42' \
+  'gh pr merge 42 -R github.com.evil.example/acme/widgets' 'gh pr merge 42 -R user/acme/widgets'; do
   scenario none none green green
-  run "a merge on a host gh is not signed in to: $c" "$c" 0
-  assert_contains "a merge on a host gh is not signed in to: $c -> says so" "$OUT" "gh is not signed in to evil.example"
+  run "a merge on a host gh is not signed in to: $c" "$c" 2 GH_ENTERPRISE_TOKEN=x GH_TOKEN=x
+  assert_contains "a merge on a host gh is not signed in to: $c -> says so" "$ERR" "gh is not signed in to "
   assert_eq "a merge on a host gh is not signed in to: $c -> no request" "" "$(calls)"
+done
+scenario none none green green
+run "a merge on the host GH_HOST sets for the session" 'gh pr merge 42 -R ghe.corp.example/acme/widgets' 0 GH_HOST=GHE.corp.example
+assert_contains "a merge on the host GH_HOST sets for the session -> asked there" "$(calls)" "host ghe.corp.example"
+for c in 'gh pr merge https://www.github.com/acme/widgets/pull/42' 'gh pr merge https://github.com:443/acme/widgets/pull/42' 'gh pr merge https://x@GitHub.com/acme/widgets/pull/42' \
+  'gh pr merge 42 -R www.github.com/acme/widgets' 'gh pr merge 42 -R api.github.com/acme/widgets' 'GH_HOST=ghe.example.com gh pr merge 42 -R github.com/acme/widgets'; do
+  scenario unresolved none green green
+  run "another spelling of github.com: $c" "$c" 2
+  assert_contains "another spelling of github.com: $c -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
+  assert_absent "another spelling of github.com: $c -> read on github.com" "$(calls)" "host "
+done
+for c in 'GH_HOST=ghe.example.com gh pr merge 42 -R acme/widgets' 'gh api --hostname ghe.example.com -X PUT repos/acme/widgets/pulls/42/merge' 'gh api -X PUT repos/acme/widgets/pulls/42/merge --hostname=ghe.example.com'; do
+  refused "a merge whose host is named apart from its repository: $c" "$c" "names GH_HOST or --hostname"
+  assert_eq "a merge whose host is named apart from its repository: $c -> no request" "" "$(calls)"
 done
 refused "a hold label on a host gh is not signed in to" 'gh issue edit 7 -R evil.example/acme/widgets --remove-label needs-human' "gh is not signed in to evil.example"
 assert_eq "a hold label on a host gh is not signed in to -> no request" "" "$(calls)"
 
 W=repos/acme/widgets
-for c in "gh api -iX PUT $W/pulls/42/merge" "gh api -iXPUT $W/pulls/42/merge" "gh api -X=PUT $W/pulls/42/merge" "gh api -iq .x -X PUT $W/pulls/42/merge" \
+for c in "gh api -iX PUT $W/pulls/42/merge" "gh api -iXPUT $W/pulls/42/merge" "gh api -X=PUT $W/pulls/42/merge" "gh api -iq .x -X PUT $W/pulls/42/merge" "gh api -iiX PUT $W/pulls/42/merge" \
   'gh pr merge 42 -sdR acme/widgets' 'gh pr merge 42 -sR=acme/widgets' 'gh pr merge -sdt title 42 -R acme/widgets'; do
   scenario unresolved none green green
   run "bundled gh flags before a merge: $c" "$c" 2

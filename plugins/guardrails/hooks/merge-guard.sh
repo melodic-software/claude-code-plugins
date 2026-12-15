@@ -298,25 +298,25 @@ _bupm_gh_api() {
   while (($#)); do
     a="$1"
     shift
+    [[ "$a" =~ ^-i+([FHXfpqt].*)$ ]] && a="-${BASH_REMATCH[1]}"
     case "$a" in
-      -X | --method | -iX) method="${1-}" && shift && continue ;;
+      -X | --method) method="${1-}" && shift && continue ;;
       --method=*) method="${a#--method=}" && continue ;;
-      -X?* | -iX?*) method="${a#*X}" && method="${method#=}" && continue ;;
-      -f | --raw-field | -F | --field | -if | -iF)
+      -X?*) method="${a#-X}" && method="${method#=}" && continue ;;
+      -f | --raw-field | -F | --field)
         body=1
         [[ "${1-}" == labels* ]] && lf=1
         shift
         continue
         ;;
-      -f?* | -F?* | -if?* | -iF?* | --raw-field=* | --field=*)
+      -f?* | -F?* | --raw-field=* | --field=*)
         body=1
-        a="${a/#-i/-}"
         v="${a#--*=}"
         [[ "$v" == "$a" ]] && v="${a:2}" && v="${v#=}"
         [[ "$v" == labels* ]] && lf=1
         continue
         ;;
-      -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview | -iH | -iq | -it | -ip)
+      -H | --header | --input | -q | --jq | -t | --template | --hostname | --cache | -p | --preview)
         shift
         continue
         ;;
@@ -831,9 +831,18 @@ command -v gh >/dev/null 2>&1 || _bupm_unchecked "gh is not on PATH"
 
 [[ -n "$BUPM_REPO" ]] || BUPM_REPO="{owner}/{repo}"
 
+# gh reads every *.github.com host as github.com: https://github.com/cli/go-gh/blob/v2.17.1/pkg/auth/auth.go (NormalizeHostname)
+_bupm_set_host() {
+  BUPM_HOST="${1,,}" _bupm_hosted=1
+  BUPM_HOST="${BUPM_HOST#www.}"
+  [[ "$BUPM_HOST" == github.com || "$BUPM_HOST" == *.github.com ]] && BUPM_HOST=""
+  _mg_host_known "$BUPM_HOST" ||
+    _bupm_refuse_target "gh is not signed in to $BUPM_HOST (no entry in its hosts.yml, and GH_HOST is not that host), and the guard sends nothing to such a host"
+}
+_bupm_hosted=0
 if [[ "$BUPM_REPO" =~ ^([^/]+)/([^/]+/[^/]+)$ ]]; then
   BUPM_REPO="${BASH_REMATCH[2]}"
-  [[ "${BASH_REMATCH[1],,}" == github.com ]] || BUPM_HOST="${BASH_REMATCH[1]}"
+  _bupm_set_host "${BASH_REMATCH[1]}"
 fi
 
 _bupm_pr_unreadable() {
@@ -852,6 +861,9 @@ _bupm_check_repo() {
   _mg_repo_ok "$BUPM_REPO" || _bupm_refuse_target "$BUPM_REPO is not an owner/repo name"
 }
 _bupm_check_repo
+
+((BUPM_HOSTNAMED && ! _bupm_hosted)) && [[ ! ("$BUPM_FORM" == gh-pr-merge && "$BUPM_SEL" =~ ^https?://) ]] &&
+  _bupm_refuse_target "the command names GH_HOST or --hostname, but the merge's own repository names no host, so the guard cannot tell which host it merges on"
 
 if [[ "$BUPM_FORM" == graphql ]]; then
   # shellcheck disable=SC2016  # GraphQL variables, not shell expansions
@@ -872,9 +884,9 @@ if [[ "$BUPM_FORM" == gh-pr-merge ]]; then
   elif [[ "$BUPM_SEL" =~ ^https?://([^/]+)/([^/]+/[^/]+)/pull/([0-9]+) ]]; then
     BUPM_REPO="${BASH_REMATCH[2]}"
     BUPM_NUM="${BASH_REMATCH[3]}"
-    BUPM_HOST=""
-    [[ "${BASH_REMATCH[1],,}" == github.com ]] || BUPM_HOST="${BASH_REMATCH[1]}"
+    a="${BASH_REMATCH[1]##*@}"
     _bupm_check_repo
+    _bupm_set_host "${a%%:*}"
   elif [[ -n "$BUPM_SEL" ]]; then
     _bupm_branch="$BUPM_SEL"
   else
