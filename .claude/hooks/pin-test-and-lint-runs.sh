@@ -30,6 +30,20 @@ cd_cmd="${lead}(builtin[[:space:]]+)?(cd|pushd|popd)([[:space:]]|$)"
 assign_open="${lead}[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*\$"
 redirect='^[0-9]*(<<<|[<>]+&?|&>)$'
 marker=.claude/hooks/pin-test-and-lint-runs.sh
+# Options that take no value; the word after any other option may be its value, which
+# can still reach this repository but never names the run's target.
+ruff_flags='--fix --unsafe-fixes --show-fixes --diff --watch --fix-only --ignore-noqa --preview
+  --statistics --add-noqa --add-ignore --show-files --show-settings --help --respect-gitignore
+  --force-exclude --no-cache --exit-zero --exit-non-zero-on-fix --exit-non-zero-on-format --check
+  --verbose --quiet --silent --isolated'
+pytest_flags='--markers --exitfirst --strict-config --strict-markers --strict --fixtures --funcargs
+  --fixtures-per-test --pdb --trace --runxfail --lf --last-failed --ff --failed-first --nf
+  --new-first --cache-clear --sw --stepwise --sw-skip --stepwise-skip --sw-reset --stepwise-reset
+  --verbose --quiet --disable-warnings --disable-pytest-warnings --showlocals --xfail-tb
+  --full-trace --collect-only --co --pyargs --noconftest --keep-duplicates --collect-in-virtualenv
+  --continue-on-collection-errors --doctest-modules --doctest-ignore-import-errors
+  --doctest-continue-on-failure --version --help --disable-plugin-autoload --trace-config
+  --setup-only --setup-show --setup-plan --force-short-summary --looponfail'
 nl=$'\n' tab=$'\t' us=$'\x1f'
 repo_loaded=0 moved=0 memo=''
 elsewhere=' A run on another repository passes when it names that repository by literal path, with no cd or shell expansion.'
@@ -116,9 +130,9 @@ uv_directory() {
 aims_here() {
   ((repo_loaded)) || load_repo
   ((${#repo_roots[@]})) || return 0
-  local head=${1:0:$2} cwd=$hook_cwd tok p named=0 skip=0 sub=0
+  local head=${1:0:$2} cwd=$hook_cwd tok p named=0 skip=0 sub=0 pend=0 isval flags=$pytest_flags letters=xsvqlVhdf
   [[ "$head" == *PYTEST_ADDOPTS=* ]] && return 0
-  [[ "$3" == ruff ]] && sub=1
+  [[ "$3" == ruff ]] && sub=1 flags=$ruff_flags letters=wnevqsh
   [[ "$cwd" == /* || "$cwd" == [A-Za-z]:[/\\]* ]] && [[ -d "$cwd" ]] || cwd=''
   ((moved)) && cwd=''
   if [[ "$head" == *--directory* ]]; then
@@ -130,19 +144,28 @@ aims_here() {
     ((skip)) && skip=0 && continue
     tok=${tok//$us/ }
     [[ "$tok" == *[\$\`]* || "$tok" == @* ]] && set +f && return 0
+    isval=$pend pend=0
     case "$tok" in
       [0-9]'>'* | [0-9]'<'* | '>'* | '<'* | '&>'*)
         [[ "$tok" =~ $redirect ]] && skip=1
         continue
         ;;
+      --) continue ;;
       --*=*[*?[]*) continue ;;
-      --*=*) tok=${tok#*=} ;;
-      -*) continue ;;
-      check | format | rule | config | linter | clean | server | analyze | version | help)
-        ((sub)) && sub=0 && continue
+      --*=*) tok=${tok#*=} isval=1 ;;
+      --*)
+        [[ " $flags " == *[[:space:]]"$tok"[[:space:]]* || "$tok" == --no-* ]] || pend=1
+        continue
         ;;
-      *) sub=0 ;;
+      -*)
+        [[ "${tok:1}" =~ [^$letters] ]] && pend=1
+        continue
+        ;;
     esac
+    if ((sub && ! isval)); then
+      sub=0
+      case "$tok" in check | format | rule | config | linter | clean | server | analyze | version | help) continue ;; esac
+    fi
     tok=${tok%%::*}
     case "$tok" in
       \~ | \~[/\\]*)
@@ -166,7 +189,7 @@ aims_here() {
     else
       continue
     fi
-    named=1
+    ((isval)) || named=1
   done
   set +f
   ((named)) && return 1
