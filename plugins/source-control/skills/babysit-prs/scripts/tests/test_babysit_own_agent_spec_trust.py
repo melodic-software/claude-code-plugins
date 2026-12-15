@@ -670,10 +670,11 @@ def record_comment(
     return {"createdAt": at, "lastEditedAt": edited, "body": text, "author": author}
 
 
-def brief(**kwargs: Any) -> bool:
+def brief(binding: str | None = None, **kwargs: Any) -> bool:
     kwargs.setdefault("labels", [])
     kwargs.setdefault("briefed", [record_comment()])
-    return judge(**kwargs)[0]
+    with mock.patch.object(FakeGitHub, "binding", binding):
+        return judge(**kwargs)[0]
 
 
 class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):

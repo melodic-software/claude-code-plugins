@@ -108,6 +108,8 @@ class FakeGitHub:
     the pipeline config, the issue, its field values and its field events. A
     name in `fail` answers that read with a server error."""
 
+    binding: str | None = None
+
     def __init__(
         self,
         issue: dict[str, Any],
@@ -119,9 +121,7 @@ class FakeGitHub:
         comments: list[dict[str, Any]] | None = None,
         issue_events: list[dict[str, Any]] | None = None,
         briefed: list[dict[str, Any]] | None = None,
-        binding: str | None = None,
     ):
-        self.binding = binding
         self.briefed = briefed or []
         self.comments = comments or []
         self.issue_events = issue_events or []
@@ -294,7 +294,6 @@ def judge(
     comments: list[dict[str, Any]] | None = None,
     issue_events: list[dict[str, Any]] | None = None,
     briefed: list[dict[str, Any]] | None = None,
-    binding: str | None = None,
 ) -> tuple[bool, FakeGitHub]:
     names = ["source: improvement"] if labels is None else labels
     issue = {
@@ -318,7 +317,6 @@ def judge(
         comments,
         issue_events,
         briefed,
-        binding,
     )
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,
