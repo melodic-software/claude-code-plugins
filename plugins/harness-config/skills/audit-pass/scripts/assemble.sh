@@ -349,10 +349,13 @@ def render_finding(row):
     ]
     if row.get("group"):
         bits.append("  - group: `%s`" % row["group"])
-    # An engine row carries its explanation in `detail`, a lane's row in `prose`.
-    text = row.get("prose") or row.get("detail")
-    if text:
-        bits.append("  - %s" % text)
+    if row.get("prose"):
+        bits.append("  - %s" % row["prose"])
+    elif row.get("detail"):
+        # An engine row explains itself in `detail`, which can quote the audited
+        # files, so it goes in as one line of code and cannot add report markup.
+        text = "".join(c if c.isprintable() else " " for c in str(row["detail"]))
+        bits.append("  - `%s`" % " ".join(text.replace("`", "'").split()))
     return bits
 
 
