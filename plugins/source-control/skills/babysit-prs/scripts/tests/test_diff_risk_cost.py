@@ -544,11 +544,18 @@ class ReviewFindings(_Finding):
             """      - run: |\n          echo '{"runs-on": "big-runner"}'\n""",
             "      - run: |\n          runs-on:\n          - big-runner\n",
             "      - run: |\n          runs-on: # one\n            - big-runner\n",
+            '      - run: |\n          runs-on":\n            - big-runner\n',
             '      - run: |\n          {\n            "runs-on": "big-runner"\n          }\n',
         ):
             with self.subTest(script=script):
                 base = f"  a:\n    steps:\n{script}"
                 self.assertIn(COST_CODE, _codes(self._change(base, block)))
+
+    def test_a_group_spelled_with_a_space_in_a_script_does_not_cancel_a_new_group(self):
+        script = "      - run: |\n          runs-on:\n            group : big\n"
+        block = "  b:\n    runs-on:\n      group: big\n    steps: []\n"
+        base = f"  a:\n    steps:\n{script}"
+        self.assertIn(COST_CODE, _codes(self._change(base, block)))
 
     def test_text_in_a_script_does_not_cancel_a_model_step_or_a_retention(self):
         step = "      - uses: anthropics/claude-code-action@v1\n"
@@ -638,6 +645,8 @@ class ReviewFindings(_Finding):
             "{runs-on:${{" * 8000,
             " " * 100_000 + "x",
             '!"" ' * 4000,
+            '"key":"value",' * 2000,
+            "x: " + '""' * 8000,
         ):
             with self.subTest(line=line[:12]):
                 started = time.process_time()

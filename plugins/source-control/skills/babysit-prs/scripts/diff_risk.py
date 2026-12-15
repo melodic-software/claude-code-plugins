@@ -88,7 +88,7 @@ cap, not a raise), or removed from a job or step the head keeps.
 
 A workflow patch that gains a `_SECRET_REF` (or a bare `secrets` inside a
 `${{ }}` expression or an `if:` value, outside a string) rates HIGH as `secret-exposure-review`, and one that
-gains a `_MODEL_ACTION` or a `_MODEL_PACKAGE` run, in a workflow or a
+gains a `_MODEL_ACTIONS` step or a `_MODEL_PACKAGE` run, in a workflow or a
 composite action's `action.yml`, rates HIGH as `agent-surface-review`, each
 counted against the lines it removes, an expression split across lines read
 whole, so a move or repin is not new (a patch's secrets references are read
@@ -1002,9 +1002,16 @@ def _block_runners(block: list[tuple[str, bool]]) -> list[tuple[bool, str]]:
         if item.startswith("- "):
             values.append((usual, _scalar(item[2:])))
         elif entry and entry[2] == "group":
-            values.append((usual and not entry[1], "group:" + _scalar(entry[3] or "")))
+            values.append(
+                (
+                    usual and item.startswith(f"{entry[2]}:"),
+                    "group:" + _scalar(entry[3] or ""),
+                )
+            )
         elif entry and entry[2] == "labels":
-            values.append((usual and not entry[1], _scalar(entry[3] or "")))
+            values.append(
+                (usual and item.startswith(f"{entry[2]}:"), _scalar(entry[3] or ""))
+            )
     items = [item for item, _ in block]
     if items and not any(i.startswith("- ") or _ENTRY.match(i) for i in items):
         values.append((False, _scalar(" ".join(items))))
@@ -1013,9 +1020,10 @@ def _block_runners(block: list[tuple[str, bool]]) -> list[tuple[bool, str]]:
 
 def _runners(text: str) -> dict[str, list[str]]:
     """Each runs-on value in workflow text, by how it is written: `plain` for a
-    line-start key with an inline label or list, or an indented block of list
-    items or `group:`/`labels:` entries; `layout` for any other block; `quoted`
-    for a quoted line-start key; `flow` for a key inside a flow mapping."""
+    line-start key with an inline label or list, a folded value, or an indented
+    block of list items or `group:`/`labels:` entries; `layout` for any other
+    block; `quoted` for a quoted line-start key; `flow` for a key inside a flow
+    mapping."""
     found: dict[str, list[str]] = {
         "plain": [],
         "layout": [],
@@ -1027,7 +1035,8 @@ def _runners(text: str) -> dict[str, list[str]]:
         m = _RUNS_ON.match(line)
         if not m:
             continue
-        plain, layout = ("quoted", "quoted") if m[2] else ("plain", "layout")
+        quoted = bool(re.search("['\"]", line[: m.start(3)]))
+        plain, layout = ("quoted", "quoted") if quoted else ("plain", "layout")
         usual = not m[3].startswith("#")
         inline = _scalar(m[3]) if usual else ""
         folded = _BLOCK_SCALAR.fullmatch(inline)
@@ -1452,7 +1461,7 @@ def _patch_secret_gains(patch: str) -> list[str]:
 def _new_model_legs(added: list[str], removed: list[str]) -> list[str]:
     """Model steps the patch adds, counted over every line and again without
     comment lines, so a step taken out of a comment counts as added. Plain and
-    quoted keys are counted apart, so JSON text never cancels a step."""
+    quoted keys are counted apart, so JSON text never cancels a step under a plain key."""
     code = [
         [line for line in lines if not line.lstrip().startswith("#")]
         for lines in (added, removed)
@@ -1777,7 +1786,9 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
         elif c == "#" and i and line[i - 1] in " \t":
             return line[: i - 1], ""
         elif c in "'\"":
-            head = _strip_node_properties(line[:i])
+            head = line[:i]
+            if head[-1:].isspace():
+                head = _strip_node_properties(head)
             before = head.rstrip()
             carry = (
                 not before
