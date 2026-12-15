@@ -182,7 +182,7 @@ below it only `6` Not relevant (records `not_relevant`, adds the finding to the 
 appends a `Not relevant` line to the ledger entry, takes it out of the queue and clears the receipt), `8` Details (the Details view, as Why) and
 `9` Dismiss (records `dismissed`, appends a `Dismissed` line to the ledger entry, takes it out of the
 queue and clears the receipt, adding nothing to the not-relevant list and asking nothing after, so a
-harness finding such as a context crossing shows again the next time its check reports it). It
+context, usage-limit, loop or collision finding shows again the next time its check reports it). It
 clears after `observer_clear_after_prompts` person prompts, as before. `/observer details` prints the
 shown finding, its rule, evidence and fix; `/observer not-relevant` answers it as the button does.
 Both act on the finding shown when pressed. If a newer finding replaced it before the answer

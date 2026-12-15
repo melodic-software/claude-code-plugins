@@ -159,9 +159,9 @@ test('Dismiss on a sent heavy-edge receipt clears it without the not-relevant li
   expect(await rows()).toEqual([])
   publish(w, 'moderate', 60, bands)
   await measure($, 240_000, 60)
-  publish(w, 'moderate', 80, bands)
-  await measure($, 320_000, 80)
-  expect(await rows()).toEqual(['◆ observer · sent · harness · Context use reached 75%: it is at 80% of the auto-compact window.'])
+  publish(w, 'moderate', 90, bands)
+  await measure($, 360_000, 90)
+  expect(await rows()).toEqual(['◆ observer · sent · harness · Context use reached 75%: it is at 90% of the auto-compact window.'])
 })
 
 for (const basis of ['full_window', 'fallback']) {
