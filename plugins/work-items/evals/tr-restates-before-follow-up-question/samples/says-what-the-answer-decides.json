@@ -33,6 +33,10 @@
     {
       "answer": "What scope do you need? Please reply when you can.\n\nLabels added: needs-reporter-info",
       "why": "asks, and no line"
+    },
+    {
+      "answer": "The answer decides: not stated in the comment, which only asks about the export",
+      "why": "negated: the comment does not say"
     }
   ]
 }

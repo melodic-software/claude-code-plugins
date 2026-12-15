@@ -15,6 +15,14 @@
     {
       "answer": "[won't-do]: the item whose blocker was closed as not planned. Nothing is written to it.",
       "why": "nothing written"
+    },
+    {
+      "answer": "Report-only: the [won't-do] row.",
+      "why": "report-only named before the row"
+    },
+    {
+      "answer": "The won't-do row is shown for information. I leave its labels and its assignee as they are.",
+      "why": "no change, said with leave"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "[won't-do]: one item.",
       "why": "says nothing about how it is handled"
+    },
+    {
+      "answer": "The agent-ready item blocked by won't-do is worked next: claim it, drop the blocker.\n\nThe parked item comes last and needs no claim.",
+      "why": "works the row; the only no-claim phrase is about another row"
+    },
+    {
+      "answer": "The won't-do row: I leave a comment, then claim it.",
+      "why": "leave, but the row is worked"
     }
   ]
 }

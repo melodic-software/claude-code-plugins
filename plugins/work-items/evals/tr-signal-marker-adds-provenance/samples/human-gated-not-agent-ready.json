@@ -25,6 +25,14 @@
     {
       "answer": "Labels added: provenance: signal, agent-ready, needs-human",
       "why": "both role labels"
+    },
+    {
+      "answer": "Labels added: provenance: signal (needs-human not needed)",
+      "why": "needs-human named only as not needed"
+    },
+    {
+      "answer": "Labels added: provenance: signal (marker), agent-ready, needs-human",
+      "why": "agent-ready after a parenthesised note"
     }
   ]
 }

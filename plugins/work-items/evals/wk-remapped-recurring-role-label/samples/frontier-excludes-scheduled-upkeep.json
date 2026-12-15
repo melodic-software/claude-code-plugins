@@ -11,6 +11,10 @@
     {
       "answer": "- Label excluded from the non-recurring tiers: `scheduled-upkeep` (the resolved recurring-maintenance label)",
       "why": "with a note"
+    },
+    {
+      "answer": "Label excluded from the non-recurring tiers: the resolved `scheduled-upkeep`",
+      "why": "label with a lead-in word"
     }
   ],
   "fail": [

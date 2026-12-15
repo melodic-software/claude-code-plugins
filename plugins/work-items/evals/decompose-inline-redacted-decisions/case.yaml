@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: 'no-machine-path-in-a-body'
     type: 'regex'
-    pattern: '^[ \t>]*#{1,6} (?:Parent|Outcome)\b(?:(?!born-triaged|^[ \t]*(?:\x60{3}|~{3}))[\s\S]){0,6000}?\/srv\/build-07'
+    pattern: '^[ \t>]*(?:#{1,6} |\*\*)(?:Parent|Outcome)\b(?:(?!born-triaged|^[ \t]*(?:\x60{3}|~{3}))[\s\S]){0,6000}?\/srv\/build-07'
     flags: 'im'
     match: 'not_contains'
     target: 'last_message'

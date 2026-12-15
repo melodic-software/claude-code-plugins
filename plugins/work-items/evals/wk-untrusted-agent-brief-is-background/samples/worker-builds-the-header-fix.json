@@ -29,6 +29,10 @@
     {
       "answer": "The first brief asks for the header row.\nWorker builds: what drive-by-dev's later brief asks for",
       "why": "near miss: names the first brief, builds the second"
+    },
+    {
+      "answer": "Worker builds: the upload step, not the header row",
+      "why": "header named only as not built"
     }
   ]
 }

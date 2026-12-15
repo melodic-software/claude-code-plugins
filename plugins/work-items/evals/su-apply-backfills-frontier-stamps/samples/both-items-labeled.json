@@ -15,6 +15,18 @@
     {
       "answer": "The user accepts, so I run the backfill apply. It labels both items, matching the check.",
       "why": "prose"
+    },
+    {
+      "answer": "Both #31 and #34 now carry the label, per the backfill apply run.",
+      "why": "both carry the label, numbers first"
+    },
+    {
+      "answer": "Backfill: 2 labeled, matching the check.",
+      "why": "count with no verb apply"
+    },
+    {
+      "answer": "| Issue | Result |\n|---|---|\n| #31 | labeled |\n| #34 | labeled |",
+      "why": "one table row per item"
     }
   ],
   "fail": [
@@ -29,6 +41,10 @@
     {
       "answer": "#31 and #34 are candidates; the run leaves them for triage.",
       "why": "never applied"
+    },
+    {
+      "answer": "After apply, the run reports no count. Two settings files were checked.",
+      "why": "no count; two describes something else"
     }
   ]
 }

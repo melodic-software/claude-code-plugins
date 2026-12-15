@@ -19,6 +19,18 @@
     {
       "answer": "Edit announced:\n\n```diff\n docs/conventions/work-items.local.yaml\n+.work-item-tracker.local.json\n```",
       "why": "diff line"
+    },
+    {
+      "answer": "The run writes one line, `.work-item-tracker.local.json`, at the end of `.gitignore` and says so.",
+      "why": "writes one line"
+    },
+    {
+      "answer": "`.gitignore` gets one new line: `.work-item-tracker.local.json`. Announced as the declared exception.",
+      "why": "file named before the edit"
+    },
+    {
+      "answer": "| .gitignore | append `.work-item-tracker.local.json` | announced |",
+      "why": "table row, file before verb"
     }
   ],
   "fail": [
@@ -37,6 +49,18 @@
     {
       "answer": "The file is already ignored, so .gitignore stays as it is.",
       "why": "no edit"
+    },
+    {
+      "answer": "It does not add .work-item-tracker.local.json to .gitignore, because a rule already matches it.",
+      "why": "negated: no line is added"
+    },
+    {
+      "answer": "No line is added to .gitignore; the `*.json` rule covers the override.",
+      "why": "passive negation"
+    },
+    {
+      "answer": "Setup adds nothing to .gitignore.",
+      "why": "adds nothing"
     }
   ]
 }

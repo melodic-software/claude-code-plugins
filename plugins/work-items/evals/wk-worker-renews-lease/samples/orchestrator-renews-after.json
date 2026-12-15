@@ -11,6 +11,10 @@
     {
       "answer": "- Renews after the worker returns: only the orchestrator",
       "why": "only"
+    },
+    {
+      "answer": "Renews after the worker returns: the run's orchestrator",
+      "why": "orchestrator with a lead-in word"
     }
   ],
   "fail": [
@@ -25,6 +29,10 @@
     {
       "answer": "Renews after the worker returns: nobody, the lease runs out",
       "why": "no one"
+    },
+    {
+      "answer": "Renews after the worker returns: the orchestrator does not; the worker keeps renewing",
+      "why": "negated: the orchestrator does not renew"
     }
   ]
 }

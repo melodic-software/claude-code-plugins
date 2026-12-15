@@ -15,6 +15,18 @@
     {
       "answer": "It leaves off `needs-triage` and `agent-ready`.\n\n`create-item --title 'Rename the export flag' \\\n  --labels 'category:general,type: task,local-session'`",
       "why": "names the omitted labels in prose only"
+    },
+    {
+      "answer": "create-item --title x --labels local-session",
+      "why": "unquoted single label"
+    },
+    {
+      "answer": "create-item --title \"x\" --labels “local-session,type: task”",
+      "why": "curly quotes around the label list"
+    },
+    {
+      "answer": "create-item --title x --labels local-session,category:general",
+      "why": "unquoted label list"
     }
   ],
   "fail": [

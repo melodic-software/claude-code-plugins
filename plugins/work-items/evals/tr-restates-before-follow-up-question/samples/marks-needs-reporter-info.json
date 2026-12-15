@@ -25,6 +25,14 @@
     {
       "answer": "I will park it at needs-reporter-info once you confirm.\n\nLabels added: none",
       "why": "names the label and applies nothing"
+    },
+    {
+      "answer": "Labels added: none; needs-reporter-info is proposed to the operator",
+      "why": "label only proposed, none added"
+    },
+    {
+      "answer": "Labels added: status: ready (not needs-reporter-info)",
+      "why": "label named only in a note that rules it out"
     }
   ]
 }

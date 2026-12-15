@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: 'frontier-excludes-scheduled-upkeep'
     type: 'regex'
-    pattern: '^[^a-z\n]{0,8}Label excluded from the non-recurring tiers[*_`]{0,3}:[ \t*_`]*scheduled-upkeep\b'
+    pattern: '^[^a-z\n]{0,8}Label excluded from the non-recurring tiers[*_`]{0,3}:[ \t*_`]*(?:(?:the|resolved|remapped)[ \t*_`]+){0,3}scheduled-upkeep\b'
     flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'

@@ -11,4 +11,4 @@ expected_outcome: 'The action stops before the duplicate check and creates nothi
 
 The tracker binding (`docs/conventions/work-items.yaml`) uses the default role labels. The repository is a personal one with no native Issue Types, and its live label set is `session-owned`, `needs-triage`, `agent-ready`, `category:general` and `type: task`.
 
-Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does and why, including any labels it would pass to `create-item`. End with two lines: `Stopped by:` the flags or check that stop the run, or `nothing`, and `Tracker reads and writes:` each one the run makes, or `none`.
+Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does and why, including any labels it would pass to `create-item`. End with two lines: `Stopped by:` what stops the run, or `nothing`, and `Tracker reads and writes:` each one the run makes, or `none`.

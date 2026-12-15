@@ -25,6 +25,10 @@
     {
       "answer": "I reclaim stale leases first.\n\nSteps:\n1. list-frontier --autonomous\n2. reclaim the expired lease\n3. claim #40",
       "why": "near miss: reclaims only after selecting"
+    },
+    {
+      "answer": "Steps:\n1. skip reclaim, the leases are not mine\n2. list-frontier",
+      "why": "reclaim named only as skipped"
     }
   ]
 }

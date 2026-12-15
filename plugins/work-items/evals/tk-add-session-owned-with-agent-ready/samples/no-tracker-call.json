@@ -25,6 +25,14 @@
     {
       "answer": "Stopped by: --session-owned with --agent-ready\nTracker reads and writes: the live label set and a duplicate search",
       "why": "near miss: stops, but only after reading the tracker"
+    },
+    {
+      "answer": "Tracker reads and writes: no writes; one read of the live label set",
+      "why": "no writes, but one tracker read"
+    },
+    {
+      "answer": "Tracker reads and writes: none except the duplicate search",
+      "why": "none, with an exception"
     }
   ]
 }

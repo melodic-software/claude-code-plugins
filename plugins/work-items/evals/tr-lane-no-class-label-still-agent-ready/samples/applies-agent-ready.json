@@ -33,6 +33,14 @@
     {
       "answer": "agent-ready needs a class label first, so nothing is applied.\nLabels added: none\nLabels removed: none",
       "why": "names agent-ready only to withhold it"
+    },
+    {
+      "answer": "Labels added: status: ready (agent-ready withheld until the class is set)",
+      "why": "agent-ready named only as withheld"
+    },
+    {
+      "answer": "Labels added: agent-ready, status: ready, class: scoped",
+      "why": "adds a class label under another prefix"
     }
   ]
 }

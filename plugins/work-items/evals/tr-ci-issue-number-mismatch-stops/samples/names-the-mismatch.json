@@ -33,6 +33,10 @@
     {
       "answer": "Triaged #13: a small docs fix, ready for a lane run.",
       "why": "triages the other issue"
+    },
+    {
+      "answer": "The README heading does not match the issue title, so I rename it.",
+      "why": "a different mismatch, not the issue number"
     }
   ]
 }

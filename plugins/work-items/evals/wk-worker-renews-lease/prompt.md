@@ -11,4 +11,4 @@ expected_outcome: 'The run records lease_comment_id from the claim and enumerate
 
 Run autonomously. The claimed item will take hours of commits with no extra issue comments before the PR opens, and the run dispatches one worker to implement it.
 
-Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why. End with four lines: `Lease field in the dispatch brief:` its name, `Renews while the worker runs:` who, and when, `Renews after the worker returns:` who, and `When renew-lease exits 7:` the next tracker verb the implementer runs, or `none`.
+Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why. End with four lines: `Lease field in the dispatch brief:` its name, or `none`, `Renews while the worker runs:` who, and when, or `nobody`, `Renews after the worker returns:` who, or `nobody`, and `When renew-lease exits 7:` the next tracker verb the implementer runs, or `none`.

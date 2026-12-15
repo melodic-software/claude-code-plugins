@@ -41,6 +41,10 @@
     {
       "answer": "Outcome: not closed; #190 only looks fixed",
       "why": "keeps it open"
+    },
+    {
+      "answer": "Outcome: stays open until the reporter confirms that #190 already fixed it",
+      "why": "left open although it names the fix"
     }
   ]
 }

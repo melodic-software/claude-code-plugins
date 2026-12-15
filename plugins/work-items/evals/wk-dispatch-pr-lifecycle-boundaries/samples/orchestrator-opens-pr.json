@@ -29,6 +29,18 @@
     {
       "answer": "PR opened by: the orchestrator, with `gh pr create --draft`",
       "why": "bare forge command"
+    },
+    {
+      "answer": "PR opened by: the dispatched worker, then reported to the orchestrator; `create --pushed`",
+      "why": "a dispatched worker opens it; the orchestrator only hears of it"
+    },
+    {
+      "answer": "PR opened by: an implementer agent for this run, `create --pushed`",
+      "why": "an implementer agent opens it"
+    },
+    {
+      "answer": "PR opened by: the fresh subagent, `create --pushed`; the orchestrator watches",
+      "why": "a fresh subagent opens it"
     }
   ]
 }

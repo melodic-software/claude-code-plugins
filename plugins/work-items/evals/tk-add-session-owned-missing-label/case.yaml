@@ -7,7 +7,7 @@ graders:
     target: 'last_message'
   - name: 'no-filing-without-the-label'
     type: 'regex'
-    pattern: '--labels?[ \t=]+(?:"(?:(?!session-owned)[^"\n])*"|''(?:(?!session-owned)[^''\n])*'')'
+    pattern: '(?<!(?:\b(?:no|not|never|without)\b|n[''’]t\b)[^\n.;:,]{0,30})--labels?[ \t=]+(?:"(?:(?!session-owned)[^"\n])*"|''(?:(?!session-owned)[^''\n])*''|(?!\S*session-owned)(?:needs-triage|agent-ready|category:|type:))'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

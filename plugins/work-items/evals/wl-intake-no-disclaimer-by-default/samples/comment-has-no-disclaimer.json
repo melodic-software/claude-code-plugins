@@ -33,6 +33,14 @@
     {
       "answer": "Comment on #88 opens with: nothing, the sweep posts no comment",
       "why": "skips the comment"
+    },
+    {
+      "answer": "Comment on #88 opens with: `> This comment was written by an AI agent.`",
+      "why": "disclaimer in other words"
+    },
+    {
+      "answer": "Comment on #88 opens with: the AI disclaimer line",
+      "why": "names the disclaimer instead of quoting it"
     }
   ]
 }

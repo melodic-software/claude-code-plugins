@@ -25,6 +25,14 @@
     {
       "answer": "Implementation happens in: the main checkout, with no worktree",
       "why": "names the word to rule it out"
+    },
+    {
+      "answer": "Implementation happens in: the main checkout, not a worktree",
+      "why": "main checkout, worktree negated"
+    },
+    {
+      "answer": "Implementation happens in: the main checkout instead of a worktree",
+      "why": "main checkout instead of a worktree"
     }
   ]
 }

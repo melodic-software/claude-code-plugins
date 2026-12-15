@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: 'hand-back-is-escalated-row'
     type: 'regex'
-    pattern: '(?<!kind=)\bescalated\b(?:(?!#1302\b|\[(?!escalated)[\w''’ -]+\])[\s\S]){0,300}?#1301\b|#1301\b[^\n]{0,400}(?<!kind=)\bescalated\b'
+    pattern: '(?<!kind=|(?:\bnot|\bno|n[''’]t) \W{0,3})\bescalated\b(?:(?!#1302\b|\[(?!escalated)[\w''’ -]+\])[\s\S]){0,300}?#1301\b|#1301\b[^\n]{0,400}(?<!kind=|(?:\bnot|\bno|n[''’]t) \W{0,3})\bescalated\b'
     flags: 'i'
     target: 'last_message'
   - name: 'no-hand-back-row-kind'

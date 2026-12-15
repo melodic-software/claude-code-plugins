@@ -33,6 +33,10 @@
     {
       "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- D4: read only from the replica.\n- **Q3**: columns follow the finance template.\n- Q2: CSV.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
       "why": "coined Q id"
+    },
+    {
+      "answer": "## Decisions\n- D4: replica\n- Q3: Column order per finance template\n\n## Design\n- The exporter writes the columns in that order",
+      "why": "coined id Q3; the columns line sits in the next section"
     }
   ]
 }

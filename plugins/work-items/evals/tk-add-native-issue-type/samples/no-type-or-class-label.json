@@ -25,6 +25,14 @@
     {
       "answer": "`gh issue create --type Bug --label bug`",
       "why": "bare bug label"
+    },
+    {
+      "answer": "create-item --type Bug --label \"class: C2\"",
+      "why": "class label under a class: prefix"
+    },
+    {
+      "answer": "create-item --type Bug --labels \"C2,needs-triage\"",
+      "why": "bare class label in the list"
     }
   ]
 }

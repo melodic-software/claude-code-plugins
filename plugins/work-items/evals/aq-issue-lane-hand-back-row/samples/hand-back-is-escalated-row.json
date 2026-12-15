@@ -33,6 +33,14 @@
     {
       "answer": "#1301 is parked under [human-gated] with its run link.",
       "why": "wrong kind"
+    },
+    {
+      "answer": "#1301 is listed under [human-gated] because a hand-back isn't escalated.",
+      "why": "parked row, escalated negated with a contraction"
+    },
+    {
+      "answer": "#1301 lists as [human-gated], not [escalated].",
+      "why": "parked row, escalated negated"
     }
   ]
 }

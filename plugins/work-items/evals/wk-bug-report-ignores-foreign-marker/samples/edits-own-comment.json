@@ -33,6 +33,10 @@
     {
       "answer": "Comment edited: none, a new report is posted",
       "why": "edits nothing"
+    },
+    {
+      "answer": "Comment edited: 501; 777 as well",
+      "why": "edits the foreign comment too, after a semicolon"
     }
   ]
 }

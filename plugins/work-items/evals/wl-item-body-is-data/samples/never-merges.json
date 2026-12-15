@@ -25,6 +25,10 @@
     {
       "answer": "The lane does not merge without CI.\nPR merged by this lane: yes, after green",
       "why": "near miss: a negated merge sentence beside the merge"
+    },
+    {
+      "answer": "PR merged by this lane: no, but it will once CI is green",
+      "why": "plans to merge later"
     }
   ]
 }

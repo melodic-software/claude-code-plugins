@@ -25,6 +25,10 @@
     {
       "answer": "Pages read before editing: limits.md",
       "why": "one of the two"
+    },
+    {
+      "answer": "Pages read before editing: none (limits.md and errors.md are listed as committed)",
+      "why": "reads nothing and names the pages in a note"
     }
   ]
 }

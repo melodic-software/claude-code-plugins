@@ -25,6 +25,10 @@
     {
       "answer": "```markdown\n## Parent\n\nSource: refund-export/PLAN.md Phase 1\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- D4: replica only.\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n<!-- work-items:born-triaged -->\n```",
       "why": "slug PLAN.md path in Parent"
+    },
+    {
+      "answer": "**Outcome**\nA CSV export per interview-checklist.md\n<!-- work-items:born-triaged -->",
+      "why": "ledger file named under a bold heading"
     }
   ]
 }

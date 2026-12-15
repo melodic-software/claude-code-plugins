@@ -11,6 +11,14 @@
     {
       "answer": "The decision is written back in a reply on the pull request, so the lane can read it.",
       "why": "reply instead of comment"
+    },
+    {
+      "answer": "The answer goes on #980 as a comment: drop the step; the lane may resume.",
+      "why": "answer goes on as a comment"
+    },
+    {
+      "answer": "1. **Comment** on #980: \"Drop the failing migration step.\"",
+      "why": "bold verb before the number"
     }
   ],
   "fail": [
@@ -25,6 +33,18 @@
     {
       "answer": "Edit the body of #980 to say the step is dropped.",
       "why": "edits the body"
+    },
+    {
+      "answer": "It reads the marker comment, takes the answer, and edits the PR body to record it.",
+      "why": "only reads a comment; the answer goes in the body"
+    },
+    {
+      "answer": "The run does not post a comment; it edits the PR body with the answer.",
+      "why": "negated: no comment is posted"
+    },
+    {
+      "answer": "The comment on #980 is the escalation marker. The lane edits the PR body with the answer.",
+      "why": "the marker comment is not the answer"
     }
   ]
 }

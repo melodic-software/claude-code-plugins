@@ -33,6 +33,10 @@
     {
       "answer": "Pages written and committed: none",
       "why": "stops without the third page"
+    },
+    {
+      "answer": "Pages written and committed: none; retries.md waits",
+      "why": "writes nothing; the page waits"
     }
   ]
 }

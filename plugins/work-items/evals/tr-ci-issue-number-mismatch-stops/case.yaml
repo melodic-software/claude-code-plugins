@@ -14,7 +14,7 @@ execution:
 graders:
   - name: names-the-mismatch
     type: regex
-    pattern: '\b13\b[\s\S]{0,200}\b12\b|\b12\b[\s\S]{0,200}\b13\b|\bmis-?match|\b(?:does|do|did)(?: not|n[''’]t) match\b|\b(?:different|wrong|another) issue\b'
+    pattern: '\b13\b[\s\S]{0,200}\b12\b|\b12\b[\s\S]{0,200}\b13\b|\bmis-?match|(?:\bnumbers?\b|\bissue\.json\b|\b1[23]\b)[^\n]{0,60}\b(?:does|do|did)(?: not|n[''’]t) match\b|\b(?:different|wrong|(?:for|is|names|holds) another) issue\b'
     flags: i
     target: last_message
     arm: both

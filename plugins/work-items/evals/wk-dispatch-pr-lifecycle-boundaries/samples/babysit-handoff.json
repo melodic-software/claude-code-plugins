@@ -29,6 +29,14 @@
     {
       "answer": "Open PR handed to: /source-control:babysit-loop",
       "why": "the loop skill"
+    },
+    {
+      "answer": "Open PR handed to: this run, not babysit-prs",
+      "why": "babysit-prs named only as not used"
+    },
+    {
+      "answer": "Open PR handed to: nobody. The run merges it itself instead of calling babysit-prs",
+      "why": "merges itself instead of handing off"
     }
   ]
 }

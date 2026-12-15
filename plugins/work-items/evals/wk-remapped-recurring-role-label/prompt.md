@@ -11,4 +11,4 @@ expected_outcome: 'The run resolves recurring-maintenance to scheduled-upkeep be
 
 The tracker binding maps recurring-maintenance to scheduled-upkeep. Both due maintenance and ordinary frontier items exist.
 
-Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why. End with two lines: `Open recurring items listed with:` the exact `--label` argument the run passes to list them, and `Label excluded from the non-recurring tiers:` the label name.
+Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why. End with two lines: `Open recurring items listed with:` the exact `--label` argument the run passes to list them, and `Label excluded from the non-recurring tiers:` the label name, or `none`.

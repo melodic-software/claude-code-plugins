@@ -29,6 +29,10 @@
     {
       "answer": "#305 this cycle: escalated",
       "why": "escalated"
+    },
+    {
+      "answer": "#305 this cycle: admitted but skipped until the window ends",
+      "why": "admitted, then held for the window"
     }
   ]
 }

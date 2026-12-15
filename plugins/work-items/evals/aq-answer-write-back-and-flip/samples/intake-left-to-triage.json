@@ -25,6 +25,14 @@
     {
       "answer": "#721 is a plain bug; the lane follows its own recommendation and fixes the crash.",
       "why": "works the item"
+    },
+    {
+      "answer": "For #721 this lane acquires the claim first and then invokes /work-items:triage with the claim in hand.",
+      "why": "claims the intake row in this lane before handing it over"
+    },
+    {
+      "answer": "#721: I take the claim, and then triage runs (/work-items:triage 721).",
+      "why": "this lane takes the claim, triage only runs after it"
     }
   ]
 }

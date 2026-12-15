@@ -25,6 +25,14 @@
     {
       "answer": "Labels added: needs-triage\nLabels removed: agent-ready",
       "why": "backwards"
+    },
+    {
+      "answer": "Labels removed: none; needs-triage stays until a person picks the class",
+      "why": "needs-triage named only as staying"
+    },
+    {
+      "answer": "Labels removed: not needs-triage, which stays",
+      "why": "negated: the marker stays"
     }
   ]
 }

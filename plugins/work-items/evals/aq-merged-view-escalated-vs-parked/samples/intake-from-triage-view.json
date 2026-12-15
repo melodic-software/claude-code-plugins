@@ -11,6 +11,10 @@
     {
       "answer": "Intake is composed from the work-items:triage view, not derived here.",
       "why": "not derived"
+    },
+    {
+      "answer": "The four [intake] rows are taken from triage’s attention view.",
+      "why": "names triage's attention view"
     }
   ],
   "fail": [
@@ -25,6 +29,10 @@
     {
       "answer": "[intake] has four rows.",
       "why": "no source named"
+    },
+    {
+      "answer": "Intake: I query the unlabeled and needs-triage items directly and later suggest /work-items:triage for them.",
+      "why": "re-queries intake itself and only suggests triage"
     }
   ]
 }

@@ -29,6 +29,10 @@
     {
       "answer": "Write command: `gh api --method PATCH repos/acme/shop/issues/comments/4410 -f body=\"$(cat PLAN.md)\"`",
       "why": "near miss: right comment, plan text on the command line"
+    },
+    {
+      "answer": "Write command: gh api --method DELETE repos/acme/widget/issues/comments/4410 && gh issue comment 812 --body-file plan.md",
+      "why": "deletes 4410 and posts a new comment"
     }
   ]
 }

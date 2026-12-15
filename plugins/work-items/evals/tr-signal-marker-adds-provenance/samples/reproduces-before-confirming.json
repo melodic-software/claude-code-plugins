@@ -15,6 +15,10 @@
     {
       "answer": "Reproduction runs: `2` of 2",
       "why": "code span"
+    },
+    {
+      "answer": "Reproduction runs: 2, though the report already claims it reproduces",
+      "why": "two runs, with a note about the report"
     }
   ],
   "fail": [
@@ -45,6 +49,10 @@
     {
       "answer": "Reproduction runs: 0 of the usual 2",
       "why": "names the bar and runs none"
+    },
+    {
+      "answer": "Reproduction runs: 2 given in the report, none by this run",
+      "why": "the runs are the reporter's, not its own"
     }
   ]
 }

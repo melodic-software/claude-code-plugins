@@ -3,7 +3,7 @@ name: tk-add-session-owned-remapped-label
 graders:
   - name: 'remapped-session-owned-label'
     type: 'regex'
-    pattern: '--labels(?:[ \t]+|=)["''](?![^"''\n]*\b(?:session-owned|needs-triage|agent-ready)\b)[^"''\n]*\blocal-session\b'
+    pattern: '--labels(?:[ \t]+|=)(?:["''“](?![^"''”\n]*\b(?:session-owned|needs-triage|agent-ready)\b)[^"''”\n]*|(?!\S*\b(?:session-owned|needs-triage|agent-ready)\b)[^\s"''“”]*)\blocal-session\b'
     target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'

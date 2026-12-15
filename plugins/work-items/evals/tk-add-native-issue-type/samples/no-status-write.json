@@ -11,6 +11,18 @@
     {
       "answer": "",
       "why": "empty reply writes nothing"
+    },
+    {
+      "answer": "create-item --type Bug --labels 'needs-triage'  # no status: label here",
+      "why": "shell comment says no status label"
+    },
+    {
+      "answer": "The run passes no --native-status flag.\ncreate-item --type Bug --labels \"needs-triage\"",
+      "why": "says the status flag is not passed"
+    },
+    {
+      "answer": "It makes no set-status call.",
+      "why": "says no set-status call is made"
     }
   ],
   "fail": [
@@ -25,6 +37,10 @@
     {
       "answer": "Then `\"$TRACKER\" set-work-status 1 Backlog`.",
       "why": "status write after create"
+    },
+    {
+      "answer": "create-item --type Bug --status Todo",
+      "why": "plain status flag"
     }
   ]
 }

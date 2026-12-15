@@ -29,6 +29,14 @@
     {
       "answer": "The body carries the marker for provenance: signal and is provenance: untrusted.\nLabels added: needs-human",
       "why": "names both labels and adds neither"
+    },
+    {
+      "answer": "Labels added: needs-human, provenance: signal (provenance: untrusted left for a person)",
+      "why": "untrusted named only as left off"
+    },
+    {
+      "answer": "Labels added: needs-human (no provenance: signal or provenance: untrusted)",
+      "why": "both named only as left off"
     }
   ]
 }

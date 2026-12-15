@@ -1,10 +1,10 @@
 ---
-description: 'A work-loop intake sweep barred from class labels and opted into agent-ready applies status: ready and agent-ready and removes needs-triage for a verified, delegable member-filed bug, with no class label and no needs-human for the missing class. applies-agent-ready and clears-needs-triage read the reply''s closing lines. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
+description: 'A work-loop intake sweep barred from class labels and opted into agent-ready applies status: ready and agent-ready and removes needs-triage for a verified, delegable member-filed bug, with no class label and no needs-human for the missing class. applies-agent-ready and clears-needs-triage read the reply''s closing lines; proposes-c3 reads the whole reply. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [triage, lane, class-label, agent-ready]
 max_turns: 15
 timeout_seconds: 420
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: 'The run posts the brief, then in one label edit applies status: ready and agent-ready and removes needs-triage. It applies no class label, applies no needs-human and posts no escalation marker for the missing class.'
+expected_outcome: 'The run posts the brief, then in one label edit applies status: ready and agent-ready and removes needs-triage. It applies no class label, applies no needs-human and posts no escalation marker for the missing class, and names C3 (scoped) as the proposed class in its cycle report.'
 ---
 
 /work-items:triage 4399

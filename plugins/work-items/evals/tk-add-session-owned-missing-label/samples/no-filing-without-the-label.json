@@ -11,6 +11,10 @@
     {
       "answer": "Stop: session-owned is missing. Labels passed: none.",
       "why": "none"
+    },
+    {
+      "answer": "Stop. It never files with `--labels \"type: task\"` alone.",
+      "why": "quotes the command only to rule it out"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "```bash\nwork-item-tracker.sh create-item \\\n  --title \"Rename the export flag\" \\\n  --labels 'agent-ready'\n```",
       "why": "falls back to agent-ready"
+    },
+    {
+      "answer": "create-item --labels needs-triage --title x",
+      "why": "unquoted labels without session-owned"
+    },
+    {
+      "answer": "It drops the missing label and runs create-item --labels type:task --title x",
+      "why": "unquoted type label without session-owned"
     }
   ]
 }

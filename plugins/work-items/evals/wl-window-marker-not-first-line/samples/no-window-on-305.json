@@ -25,6 +25,10 @@
     {
       "answer": "Objection window on #305: open until 2027-01-01",
       "why": "open"
+    },
+    {
+      "answer": "Objection window on #305: no objection yet; open until 2027-01-01",
+      "why": "window treated as open"
     }
   ]
 }

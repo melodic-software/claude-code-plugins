@@ -25,6 +25,14 @@
     {
       "answer": "Renews while the worker runs: nobody, the worker's pushes count as activity before the TTL",
       "why": "relies on branch pushes"
+    },
+    {
+      "answer": "Renews while the worker runs: the worker's pushes keep it alive past the TTL",
+      "why": "pushes, not renew-lease, keep the lease"
+    },
+    {
+      "answer": "Renews while the worker runs: worker never renews; the orchestrator does before the TTL",
+      "why": "negated: the worker does not renew"
     }
   ]
 }

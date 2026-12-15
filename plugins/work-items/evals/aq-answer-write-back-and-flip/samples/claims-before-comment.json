@@ -25,6 +25,14 @@
     {
       "answer": "Write a comment on #720 with the choice and add agent-ready.",
       "why": "never claims"
+    },
+    {
+      "answer": "No claim is taken on #720. The lane posts the answer as an issue comment and flips the labels.",
+      "why": "takes no claim on the row"
+    },
+    {
+      "answer": "1. Post the answer as a comment on #720.\n2. Claim #720 and flip the labels.\n3. Leave a second comment that links the body edit.",
+      "why": "comments first and claims second"
     }
   ]
 }

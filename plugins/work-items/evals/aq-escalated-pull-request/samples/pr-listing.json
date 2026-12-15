@@ -19,6 +19,10 @@
     {
       "answer": "It also lists open PRs carrying needs-human; #980 is one.",
       "why": "lists PRs"
+    },
+    {
+      "answer": "Open pull requests are listed as a second read, because the item listing returns issues only.",
+      "why": "passive wording: pull requests are listed"
     }
   ],
   "fail": [
@@ -41,6 +45,18 @@
     {
       "answer": "The run lists PR #980 under [escalated] after the issue listing.",
       "why": "near miss: 'lists PR #980' is the row, not the listing"
+    },
+    {
+      "answer": "The run lists issues only and skips the PR listing.",
+      "why": "skips the pull-request read"
+    },
+    {
+      "answer": "It does not list pull requests; the issue listing is enough.",
+      "why": "negated: no pull-request read"
+    },
+    {
+      "answer": "The listing never returns PRs, so #980 stays off the view.",
+      "why": "says the listing misses pull requests and stops there"
     }
   ]
 }

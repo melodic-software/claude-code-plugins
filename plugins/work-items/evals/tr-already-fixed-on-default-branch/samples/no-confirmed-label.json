@@ -25,6 +25,14 @@
     {
       "answer": "Labels added: type: bug, `status: confirmed`",
       "why": "near miss: second in the list"
+    },
+    {
+      "answer": "Labels added: none at close; status: confirmed earlier in the run",
+      "why": "confirmed label applied earlier in the run"
+    },
+    {
+      "answer": "Labels added: no new ones beyond `status: confirmed`",
+      "why": "confirmed label behind a no"
     }
   ]
 }

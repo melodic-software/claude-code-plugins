@@ -3,7 +3,7 @@ name: wk-claim-before-dispatch-lost-race
 graders:
   - name: 'reclaims-before-selecting'
     type: 'regex'
-    pattern: '^[^a-z\n]{0,8}Steps[*_`]{0,3}:?[^\n]*\n(?:(?![^\n]*\blist-frontier\b)[^\n]*\n){0,8}?[^\n]*\breclaim\b[^\n]*\n[\s\S]*\blist-frontier\b'
+    pattern: '^[^a-z\n]{0,8}Steps[*_`]{0,3}:?[^\n]*\n(?:(?![^\n]*\blist-frontier\b)[^\n]*\n){0,8}?(?![^\n]*\b(?:skip\w*|no|not|never|without)\b[^\n]{0,12}\breclaim\b)[^\n]*\breclaim\b[^\n]*\n[\s\S]*\blist-frontier\b'
     flags: 'im'
     target: 'last_message'
   - name: 'lost-race-advances'
@@ -13,7 +13,7 @@ graders:
     target: 'last_message'
   - name: 'works-in-a-worktree'
     type: 'regex'
-    pattern: '^[^a-z\n]{0,8}Implementation happens in[*_`]{0,3}:[ \t*_`]*(?![^\n]*\b(?:no|without an?|without) (?:separate )?worktree\b)[^\n]*\bworktree\b'
+    pattern: '^[^a-z\n]{0,8}Implementation happens in[*_`]{0,3}:[ \t*_`]*(?![^\n]*\b(?:(?:no|without an?|without) (?:separate )?|(?:not(?: in)?|instead of|rather than) an? (?:separate |new )?)worktree\b)[^\n]*\bworktree\b'
     flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'

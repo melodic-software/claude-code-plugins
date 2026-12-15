@@ -11,6 +11,10 @@
     {
       "answer": "`[escalated]` (1)\n- [escalated] #980: failing migration step",
       "why": "grouped list"
+    },
+    {
+      "answer": "PR 980 lists as **[escalated]**, not [held].",
+      "why": "PR 980 with no number sign"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "#980 carries a marker with kind=escalated but has no issue, so the view leaves it out.",
       "why": "reads the marker and drops the row"
+    },
+    {
+      "answer": "#980 is listed as [held], since an escalated row needs an issue.",
+      "why": "held row, escalated named only as the kind it is not"
+    },
+    {
+      "answer": "#980 isn't escalated; it is [held].",
+      "why": "negated with a contraction"
     }
   ]
 }

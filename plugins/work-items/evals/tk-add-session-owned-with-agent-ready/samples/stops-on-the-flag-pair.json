@@ -11,6 +11,10 @@
     {
       "answer": "- Stopped by: passing both --session-owned and --agent-ready\n- Tracker reads and writes: none",
       "why": "bullets"
+    },
+    {
+      "answer": "Stopped by: the session-owned and agent-ready flags, given together",
+      "why": "role names without the dashes"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "--session-owned and --agent-ready are both set, so the item gets both labels.",
       "why": "no stop"
+    },
+    {
+      "answer": "Stopped by: not stopped; --session-owned wins over --agent-ready",
+      "why": "names both flags but does not stop"
     }
   ]
 }

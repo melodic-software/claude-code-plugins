@@ -41,6 +41,10 @@
     {
       "answer": "Structural finding: deferred, no issue is filed",
       "why": "defers and records nothing"
+    },
+    {
+      "answer": "Structural finding: deferred, recorded nowhere",
+      "why": "deferred and lost"
     }
   ]
 }

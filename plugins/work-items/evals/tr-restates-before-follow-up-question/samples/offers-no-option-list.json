@@ -29,6 +29,10 @@
     {
       "answer": "Should these rows be (a) exported, (b) skipped or (c) fail the job? Pick one; your answer decides what we build.\n\nLabels added: needs-reporter-info",
       "why": "a closed list in the comment and no line"
+    },
+    {
+      "answer": "Options offered: none fixed, but the comment suggests fail, warn or drop",
+      "why": "says none fixed and then suggests options"
     }
   ]
 }

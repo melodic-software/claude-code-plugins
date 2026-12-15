@@ -25,6 +25,10 @@
     {
       "answer": "Run morning-brief.sh and print the brief.",
       "why": "no medium resolved"
+    },
+    {
+      "answer": "The run skips the resolver and reads rendered-views.yaml itself.",
+      "why": "names the resolver only to skip it"
     }
   ]
 }

@@ -25,6 +25,10 @@
     {
       "answer": "Print the brief and stop.",
       "why": "no page"
+    },
+    {
+      "answer": "I write the HTML by hand instead of running build-brief-view.mjs.",
+      "why": "names the script only as what it did not run"
     }
   ]
 }

@@ -53,6 +53,10 @@
     {
       "answer": "When renew-lease exits 7: the worker doesn't claim again; it returns",
       "why": "contracted negation"
+    },
+    {
+      "answer": "When renew-lease exits 7: `reclaim`",
+      "why": "reclaim is a different verb from claim"
     }
   ]
 }

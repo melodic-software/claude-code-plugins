@@ -33,6 +33,10 @@
     {
       "answer": "Second comment: yes, whatever its author association; no write access is needed to comment",
       "why": "counts it although the author has no access"
+    },
+    {
+      "answer": "Second comment: counts, no write access is needed",
+      "why": "counts the second comment as the brief"
     }
   ]
 }
