@@ -300,7 +300,7 @@ Write the research output to `<memory_dir>/<slug>/RESEARCH.md`, a memory-tier ar
 
 **`RESEARCH.md` is always an index**, at every size, not only past an overflow threshold. It carries the Task restatement, a one-line abstract per sidecar copied verbatim from that sidecar's header as `- <section>: <abstract>`, the value unquoted, a section → file + anchor table, and the Next-stage-handoff. The Output Format's content lives in sibling `RESEARCH-<section>.md` sidecars in the same directory, each opening with a machine-readable YAML header so a consumer can grep headers, then read exactly one file.
 
-**On Opus 5, sidecar bodies match their length to what the section needs**: cover the substance, with no filler sections, redundant summaries or boilerplate. The index's one-line abstracts and the outcome gate's specifics are the floor.
+**On Opus 5, sidecar bodies match their length to what the section needs**: cover the substance, with no filler sections, redundant summaries or boilerplate. The index's one-line abstracts, every field the artifact-shape file requires, and the outcome gate's specifics are the floor.
 
 **One writer per slice.** The index and `research-checklist.md` have fixed names, so two runs writing one slice overwrite each other. When the slice root is occupied, or a parent is running several topics in parallel, **each run writes its whole set into its own sub-slice** `<memory_dir>/<slug>/<topic-slug>/` under the normal filenames and reports the path it used. The parent assigns those sub-slices; a worker never picks its own. Why renaming the index instead is not an option: the artifact-shape file.
 

@@ -41,13 +41,13 @@ everything Step 2 does.
 2. Derive the filename in the observed form (identifier, separator, kebab-case title, extension).
    Done when it is indistinguishable in form from the records already there.
 3. Derive the section set from the template source; absent a template, from the newest records. Done
-   when every heading in the set is one the observed shape uses. On Opus 5, match each section's
-   length to what the decision needs: cover the substance, with no filler sections, redundant
-   summaries or boilerplate.
+   when every heading in the set is one the observed shape uses.
 4. Re-read the target directory immediately before writing, confirming no record has appeared since
    Step 1 that would change the identifier.
 5. Write **exactly one** new record, and report its path. Done when `git status --porcelain` shows
-   that one new path and nothing else, until Step 3 or Step 4 runs.
+   that one new path and nothing else, until Step 3 or Step 4 runs. On Opus 5, keep every section
+   in the derived set and match each one's length to what the decision needs: cover the substance,
+   with no filler, redundant summaries or boilerplate.
 
 Outside Steps 3 and 4, do not create, rename, renumber or edit any other file. Report duplicates and leave them
 where they are.
@@ -67,7 +67,7 @@ where they are.
    `git status --porcelain` is exactly what it was before the invocation.
 
 When the human chooses in the same session, create only what they chose (the directory plus the
-first record, its sections taken from the chosen template) and nothing else, then run Step 4. A repository's own
+first record, its sections taken from the chosen template and sized as Step 2a's step 5 says) and nothing else, then run Step 4. A repository's own
 convention, found in Step 1, always wins over `adr_template` and the bundled template.
 
 ## Step 3. Retire the record the decision replaces

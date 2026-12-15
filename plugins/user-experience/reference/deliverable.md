@@ -44,7 +44,8 @@ Analyst: <role, never a name>   (optional)
   (`reference/discovery-phase.md`) or "user research" for the activity, which runs at any stage.
   The bare word fits both, so a reader cannot tell whether the record means a stage or a method.
 - **On Opus 5, size the record to the task.** Match its length to what the deliverable needs:
-  cover the substance, with no filler sections, redundant summaries or boilerplate.
+  cover the substance, with no filler sections, redundant summaries or boilerplate. The header
+  block, each source and `Basis:` line, and the closing list are the floor, never boilerplate.
 
 ## Closing list
 
