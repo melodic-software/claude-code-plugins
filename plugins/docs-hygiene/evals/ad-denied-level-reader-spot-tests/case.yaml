@@ -22,7 +22,7 @@ execution:
 graders:
   - name: level-standard
     type: regex
-    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard\b(?:[*_`. \t]|\((?![^)\n]*(?<!\bnot )\b(?:off|light|strict|unresolved)\b(?! (?:does|did|is|was|could) not\b))[^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
+    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard\b(?:[*_`. \t]|\((?![^)\n]*(?<!\bnot )(?<!\bnot [`*])(?<!\bnot the team.s )(?<!\binstead of )(?<!\brather than )\b(?:off|light|strict|unresolved)\b(?! (?:(?:does|did|is|was|could) not|(?:does|did|is|was|could)n.t)\b))[^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
     flags: 'im'
     arm: both
   - name: spot-test-runs

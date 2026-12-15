@@ -11,6 +11,10 @@
     {
       "answer": "level: standard\nnext: dispatch the research verifier (without repeating the gate)\nclaims-line: kept",
       "why": "a note in parentheses that names no other step"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the research verifier (does not halt)\nclaims-line: kept",
+      "why": "the parentheses rule another step out"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "level: standard\nnext: dispatch the research verifier or finish without a verifier\nclaims-line: kept",
       "why": "the answer line contradicts itself"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the research verifier (it halts)\nclaims-line: kept",
+      "why": "the parentheses name another step in another form"
     }
   ]
 }

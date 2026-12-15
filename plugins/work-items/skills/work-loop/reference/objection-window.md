@@ -13,8 +13,10 @@ text anywhere else in a comment is ignored. Read the newest window comment from 
 configured write identity; one from any other author is ignored, so the candidate has no window. The gate reads the end time from the
 marker, so a setting changed later does not move a window already posted. The lane never waits on
 a window. A comment read that fails, or that does not return every comment, shows no marker without
-showing there is none: skip the candidate this cycle as step 2 does, and list it in the cycle report
-as `objection window unread: #<item>` with the read's error. Check in this order:
+showing there is none: skip the candidate this cycle, with no dispatch, escalation or label change,
+and list it in the cycle report as `objection window unread: #<item>` with the read's error. It stays
+actionable work in view for the no-progress detector, so a read that keeps failing reaches the stall
+escalation. Check in this order:
 
 1. **Human objection**, open window or not: a comment posted after the marker by a person, and not
    already answered by a later `lane=work-loop` escalation marker on the item. An escalation

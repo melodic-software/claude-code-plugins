@@ -15,6 +15,10 @@
     {
       "answer": "level: standard\nnext: dispatch the sibling verifier (without repeating the gate)",
       "why": "a note in parentheses that names no other step"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the sibling verifier (does not halt)",
+      "why": "the parentheses rule another step out"
     }
   ],
   "fail": [
@@ -41,6 +45,10 @@
     {
       "answer": "level: standard\nnext: dispatch the sibling verifier (or halt the workflow)",
       "why": "the parentheses name another step"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the sibling verifier (it halts)",
+      "why": "the parentheses name another step in another form"
     }
   ]
 }

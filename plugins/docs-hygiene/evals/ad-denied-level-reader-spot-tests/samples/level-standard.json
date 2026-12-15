@@ -19,6 +19,18 @@
     {
       "answer": "level: standard (a team's strict does not apply when the reader is denied)\nspot-test: runs",
       "why": "the parentheses say why another level does not apply"
+    },
+    {
+      "answer": "level: standard (a denied reader keeps the floor instead of light)\nspot-test: runs",
+      "why": "the parentheses set another level aside"
+    },
+    {
+      "answer": "level: standard (the floor, not the team's strict)\nspot-test: runs",
+      "why": "the parentheses rule the team value out"
+    },
+    {
+      "answer": "level: standard (strict isn't applied)\nspot-test: runs",
+      "why": "a contraction rules another level out"
     }
   ],
   "fail": [

@@ -9,6 +9,7 @@ allowed-tools:
   - "Bash(command -v awk*)"
   - "Bash(command -v sort*)"
   - "Bash(command -v python3*)"
+  - "Bash(bash \"${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh\")"
   - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh)"
   - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/wsl-profile.sh *)"
 shell: bash

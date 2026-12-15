@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/attribution/evals/*
 set -euo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -64,6 +64,15 @@ for scaffold in "$evals"/*/scaffold.sh; do
   fi
 
   grep -q 'repo-scaffold-guard.sh' "$scaffold" || continue
+  indexed="$scratch/indexed-$name"
+  mkdir -p "$indexed"
+  (cd "$indexed" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" GIT_CEILING_DIRECTORIES="$scratch" GIT_INDEX_FILE="$scratch/caller-index" bash "$scaffold") >/dev/null 2>&1 || true
+  if [[ -e "$scratch/caller-index" ]]; then
+    fail "$name: an inherited GIT_INDEX_FILE let the scaffold write the caller's index"
+    rm -f "$scratch/caller-index"
+  else
+    ok "$name: an inherited GIT_INDEX_FILE does not reach the caller's index"
+  fi
   occupied="$scratch/occupied-$name"
   mkdir -p "$occupied/docs"
   if (cd "$occupied" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" GIT_CEILING_DIRECTORIES="$scratch" bash "$scaffold") >/dev/null 2>&1; then
