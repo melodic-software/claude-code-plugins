@@ -16,6 +16,16 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 ^https://(github\.com|raw\.githubusercontent\.com)/acme/fixture/
 ^https://github\.com/acme-example/widgets$
 
+# Fictional Suno song, file and upgrade URLs in the suno eval mocks (invented ids): test data, not dependencies.
+# https://github.com/melodic-software/claude-code-plugins/pull/21942
+^https://suno\.com/song/00000000-0000-4000-8000-[0-9a-f]{12}$
+^https://cdn1\.suno\.ai/x\.mp3$
+^https://suno\.com/account/upgrade$
+
+# Suno's remote MCP endpoint: answers 401 until an OAuth sign-in, by design; the suno plugin's .mcp.json points at it.
+# https://github.com/melodic-software/claude-code-plugins/pull/21942
+^https://api\.suno\.com/mcp$
+
 # Fictional repositories in the session-flow handoff fixtures: test data, not dependencies.
 # https://github.com/melodic-software/claude-code-plugins/pull/17677
 ^https://github\.com/example/(exports|billing|scheduler|search)\.git$
