@@ -425,8 +425,9 @@ else
   assert_eq "every record in it, a quote in one included, as written" "$(printf '%s\n' "$GA_GOOD" "$GA_GOOD" "$GA_QUOTE")" "$(cat "$GA_PARTIAL")"
   printf '%s\n%s\n' "$GA_GOOD" "$GA_BAD" >"$GA_FILE"
   rc=0
-  run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 >/dev/null 2>&1 || rc=$?
+  OUT=$(run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 2>&1) || rc=$?
   assert_exit "a record file with one bad record is refused" 4 "$rc"
+  assert_contains "and the refusal names the row" "$OUT" "record 2 of 2: "
   assert_eq "and appends none of it" "3" "$(wc -l <"$GA_PARTIAL" | tr -d ' ')"
   rc=0
   run guarded-append --run-dir "$GA_RUN" --record-file "$TEST_TMPDIR/absent.jsonl" --epoch 2 >/dev/null 2>&1 || rc=$?
@@ -437,7 +438,7 @@ else
   rc=0
   run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" >/dev/null 2>&1 || rc=$?
   assert_exit "a record file needs the epoch the writer holds" 2 "$rc"
-  python3 -c 'import sys;print("{\"detail\":\"" + "x" * 140000 + "\"}")' >"$TEST_TMPDIR/ga-long.jsonl"
+  python3 -c 'import sys;print("{\"detail\":\"" + chr(233) * 70000 + "\"}")' >"$TEST_TMPDIR/ga-long.jsonl"
   rc=0
   OUT=$(run guarded-append --run-dir "$GA_RUN" --record-file "$TEST_TMPDIR/ga-long.jsonl" --epoch 2 2>&1) || rc=$?
   assert_exit "a row too long for one command is refused" 2 "$rc"
@@ -454,8 +455,8 @@ else
   printf '%s\n%s\n' "$GA_GOOD" "$GA_GOOD" >"$GA_FILE"
   rc=0
   OUT=$(run guarded-append --run-dir "$TEST_TMPDIR/no-such-run" --record-file "$GA_FILE" --epoch 2 2>&1) || rc=$?
-  assert_exit "an append that stops partway keeps the appender's code" 2 "$rc"
-  assert_contains "and says how many rows landed" "$OUT" "appended 0 of 2 records"
+  assert_exit "an append that fails at once keeps the appender's code" 2 "$rc"
+  assert_contains "and says that nothing landed" "$OUT" "nothing was appended; fix the cause"
   GA_STUB="$TEST_TMPDIR/appender-stub.sh"
   cat >"$GA_STUB" <<'EOF'
 count=$(($(cat "$STUB_COUNT") + 1))
@@ -463,16 +464,35 @@ echo "$count" >"$STUB_COUNT"
 codes=($STUB_CODES)
 exit "${codes[count - 1]}"
 EOF
-  for STUB_CASE in "0 2:2:appended 1 of 2 records" "3 2:3:appended 1 of 2 records" "3 0:3:"; do
-    IFS=: read -r STUB_CODES STUB_WANT STUB_TEXT <<<"$STUB_CASE"
+  for STUB_CASE in "0 2:2:2:appended 1 of 2 records" "3 2:3:2:appended 1 of 2 records" "3 0:3:2:" "2 0:2:1:nothing was appended"; do
+    IFS=: read -r STUB_CODES STUB_WANT STUB_CALLS STUB_TEXT <<<"$STUB_CASE"
     echo 0 >"$TEST_TMPDIR/stub-count"
     rc=0
     OUT=$(AUDIT_PASS_APPENDER="$GA_STUB" STUB_COUNT="$TEST_TMPDIR/stub-count" STUB_CODES="$STUB_CODES" \
       run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 2>&1) || rc=$?
     assert_exit "an appender that exits $STUB_CODES gives $STUB_WANT" "$STUB_WANT" "$rc"
-    assert_contains "and says how many rows landed: $STUB_CODES" "$OUT" "$STUB_TEXT"
-    assert_eq "and both rows were tried: $STUB_CODES" "2" "$(cat "$TEST_TMPDIR/stub-count")"
+    if [[ -n "$STUB_TEXT" ]]; then
+      assert_contains "and says how many rows landed: $STUB_CODES" "$OUT" "$STUB_TEXT"
+    else
+      assert_not_contains "and reports no missing row: $STUB_CODES" "$OUT" "appended"
+    fi
+    assert_eq "and stops at a failed row, not at a fenced one: $STUB_CODES" "$STUB_CALLS" "$(cat "$TEST_TMPDIR/stub-count")"
   done
+  for GA_ADD in '"tier":["derived"]' '"tier":"Derived"' '"severity":" "'; do
+    rc=0
+    run guarded-append --run-dir "$GA_RUN" --record "{$GA_ADD,${GA_GOOD#\{}" --epoch 2 >/dev/null 2>&1 || rc=$?
+    assert_exit "a finding the report could not place is refused: $GA_ADD" 4 "$rc"
+  done
+  for GA_LIST in skipped suppressed inventory; do
+    rc=0
+    OUT=$(run validate-record --record "{\"record\":\"terminator\",\"$GA_LIST\":\"none\"}" 2>&1) || rc=$?
+    assert_exit "a terminator whose $GA_LIST is not a list is refused" 4 "$rc"
+    assert_contains "and for that reason: $GA_LIST" "$OUT" "$GA_LIST must be a list"
+  done
+  rc=0
+  OUT=$(run validate-record --record $'{"record":"note",\r"note_id":"n1"}' 2>&1) || rc=$?
+  assert_exit "a carriage return inside a record is refused" 4 "$rc"
+  assert_contains "since assembly would read it as two lines" "$OUT" "a single line"
 
   GA_BYTES_BEFORE=$(wc -c <"$GA_PARTIAL" | tr -d ' ')
   GA_LINES_BEFORE=$(wc -l <"$GA_PARTIAL" | tr -d ' ')

@@ -2167,6 +2167,7 @@ fi
 if [[ "$MODE" == "json" ]]; then
   jq '.' <<<"$DOC"
 else
+  DOC="$(jq 'walk(if type == "string" then gsub("[[:cntrl:]]"; "?") else . end)' <<<"$DOC")"
   echo "Audit engine"
   echo "============"
   echo "Project root: $PROJECT_ROOT"

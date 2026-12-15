@@ -171,7 +171,7 @@ findings or retain stale ones. So:
   that lane. Every record of that attempt carries it, findings included.
   In a row it is the object `{"lane": <lane id>, "ordinal": <integer>}`.
 - An attempt opens with a **start record** and closes with its **terminating record**. Neither is a
-  finding.
+  finding. Their `record` values are `start` and `terminator`.
 - **Assembly takes, per lane, the highest-ordinal attempt that has a terminating record, and
   discards every other attempt's rows outright**, including any complete-looking prefix. An attempt
   with a start record and no terminating record is abandoned by definition, whatever it managed to
@@ -189,6 +189,8 @@ apart cannot tell which fields a change would rename the finding through:
 | `identity` | `check`, `claim`, `sites` (each `surface` + versioned `anchor`, canonically sorted) | Hashed into `finding_id`. Nothing else is. |
 | Presentation | `group`, `primary_site`, `related_site`, `load_path`, the *rendered* heading path, rendered prose | Carried for reading and remediation. Changing any of them leaves `finding_id` untouched. **The rendered path only.** The normalized heading path is hashed into the excerpt anchor's duplicate discriminator per §1, so restructuring the headings around an excerpt does rename the finding. `group` is §1's `group/v1`, which ties one claim's split sites together without entering identity. |
 | Run metadata | `lane`, `attempt`, `tier` | Where the record came from, and which attempt of that lane produced it. `tier` is `derived`, `judged`, `delegated`, or `note`. |
+
+The report prints a finding's `prose`, or its `detail` when the row has no `prose`.
 
 **A note record is not a finding record.** An overlap note carries a `note_id`, the two `finding_id`s
 it names, and its rendered prose, and carries no `identity` block at all. Giving it one would put a

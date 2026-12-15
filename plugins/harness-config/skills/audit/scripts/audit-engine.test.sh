@@ -240,6 +240,20 @@ while IFS= read -r engine_row; do
   bash "$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh" validate-record --record "$engine_row" >/dev/null || guard_rc=$?
 done < <(jq -c '.findings[]' <<<"$out")
 assert_eq "case 2: the audit-pass guard accepts every row as written" "0" "$guard_rc"
+pass_scripts="$SCRIPT_DIR/../../audit-pass/scripts"
+pass_run="$m/data/runs/demo/run-1"
+bash "$pass_scripts/run-state.sh" lease acquire --run-dir "$pass_run" --run-id run-1 --epoch 1 --plugin-data "$m/data" >/dev/null 2>&1
+jq -c '.findings[] + {attempt: {lane: "config", ordinal: 1}}' "$m/findings.json" >"$m/config-rows.jsonl"
+bash "$pass_scripts/finding-identity.sh" guarded-append --run-dir "$pass_run" --record-file "$m/config-rows.jsonl" --epoch 1 >/dev/null
+bash "$pass_scripts/finding-identity.sh" guarded-append --run-dir "$pass_run" --epoch 1 \
+  --record '{"record":"terminator","attempt":{"lane":"config","ordinal":1},"state":"complete","verification":"skipped"}' >/dev/null
+bash "$pass_scripts/assemble.sh" assemble --run-dir "$pass_run" >/dev/null
+assert_eq "case 2: the audit-pass report holds every row's detail" "$(jq -r '.findings[].detail' "$m/findings.json" | wc -l)" \
+  "$(grep -cxFf <(jq -r '.findings[].detail | "  - `" + gsub("`"; "\u0027") + "`"' "$m/findings.json") "$pass_run/report.md")"
+printf '%s\n' '{"mcpServers":{"a\u001b[2Kb":{}}}' >"$m/project/.mcp.json"
+table_out="$(run "$m" --table 2>&1)" || true
+assert_contains "case 2: the table names a server whose name holds a control character" "$table_out" "a?[2Kb"
+assert_eq "case 2: and prints no escape" "0" "$(grep -c $'\033' <<<"$table_out")"
 bound_claims="$(python3 - "$SCRIPT" <<'PY'
 import re
 import sys

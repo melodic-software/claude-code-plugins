@@ -190,7 +190,7 @@ for lane, (ordinal, term) in sorted(terminated.items()):
         "complete": state != "open",
         "verification": term.get("verification", "skipped"),
     }
-    for key in ("skipped", "suppressed", "verification", "inventory"):
+    for key in ("skipped", "suppressed", "inventory"):
         sections[key].extend(term.get(key) or [])
 
 for row in rows:
@@ -260,7 +260,7 @@ ORDER = ["notes", "suppressed", "delegated", "skipped", "verification", "invento
 # Most severe first. A severity outside this ladder is still counted, sorted in
 # after it, rather than dropped: a headline that silently omits a count is the
 # defect this ordering exists to avoid.
-SEVERITY_ORDER = ["blocker", "error", "warn", "info", "unspecified"]
+SEVERITY_ORDER = ["blocker", "error", "warning", "warn", "info", "unspecified"]
 
 
 def one_line(value):
@@ -274,17 +274,24 @@ def code(value):
 
 
 def word(value):
-    """`code` without the marks, for a name inside other markup."""
-    return code(value)[1:-1]
+    """A name inside other markup: one line, with its own markup escaped."""
+    return re.sub(r"([\\*\[\]<>&])", r"\\\1", code(value)[1:-1])
 
 
-BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|[-*_]{3}|[<>|]|```|~~~")
+BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|[-*_]{3}|[>|]|```|~~~")
 
 
 def text(value):
-    """Prose stays text, on one line that starts no block and loads no image."""
-    line = one_line(value).replace("![", "!\\[")
+    """Prose stays text, on one line that starts no block and holds no live
+    link, image or HTML tag."""
+    line = re.sub(r"\\*([\[<])", r"\\\1", one_line(value))
+    line = re.sub(r"^(\d{1,9})([.)])(?=\s|$)", r"\1\\\2", line)
     return "\\" + line if BLOCK_START_RE.match(line) else line
+
+
+def lane_of(row):
+    attempt = row.get("attempt")
+    return row.get("lane") or (attempt.get("lane") if isinstance(attempt, dict) else None) or "unknown"
 
 
 out = []
@@ -299,13 +306,13 @@ out.append("## Header")
 out.append("")
 out.append("| | |")
 out.append("|---|---|")
-out.append("| Run | `%s` |" % run.get("id", "unknown"))
-out.append("| Target | `%s` |" % doc.get("target", "unknown"))
-out.append("| Report directory | `%s` |" % os.path.dirname(os.path.abspath(report_path)))
-out.append("| HEAD at scan baseline | `%s` |" % run.get("headBaseline", "unknown"))
-out.append("| HEAD at audit endpoint | `%s` |" % run.get("headEndpoint", "unknown"))
-out.append("| Harness | `%s` |" % run.get("harness", "unknown"))
-out.append("| Arguments | `%s` |" % run.get("arguments", "none"))
+out.append("| Run | %s |" % code(run.get("id", "unknown")))
+out.append("| Target | %s |" % code(doc.get("target", "unknown")))
+out.append("| Report directory | %s |" % code(os.path.dirname(os.path.abspath(report_path))))
+out.append("| HEAD at scan baseline | %s |" % code(run.get("headBaseline", "unknown")))
+out.append("| HEAD at audit endpoint | %s |" % code(run.get("headEndpoint", "unknown")))
+out.append("| Harness | %s |" % code(run.get("harness", "unknown")))
+out.append("| Arguments | %s |" % code(run.get("arguments", "none")))
 lane_names = ", ".join(code(lane["lane"]) for lane in lanes) or "none"
 # A narrowed run is marked here, so no later reader mistakes it for a full pass.
 scope_prefix = "partial-scope: " if doc.get("partialScope") else ""
@@ -314,16 +321,16 @@ out.append("")
 
 out.append("## Verdict")
 out.append("")
-out.append("- Determinism gate: **%s**" % gate.get("verdict", "unknown"))
+out.append("- Determinism gate: **%s**" % word(gate.get("verdict", "unknown")))
 if gate.get("reason"):
-    out.append("  - %s" % gate["reason"])
-out.append("- Comparability: **%s**" % comparability.get("verdict", "unknown"))
+    out.append("  - %s" % text(gate["reason"]))
+out.append("- Comparability: **%s**" % word(comparability.get("verdict", "unknown")))
 if comparability.get("movedInput"):
-    out.append("  - input that moved: `%s`" % comparability["movedInput"])
+    out.append("  - input that moved: %s" % code(comparability["movedInput"]))
 props = gate.get("properties") or {}
 if props:
     for name in sorted(props):
-        out.append("- %s: **%s**" % (name, props[name]))
+        out.append("- %s: **%s**" % (word(name), word(props[name])))
 else:
     out.append("- P1-P6: **not evaluated**, no verdict supplied")
 out.append("")
@@ -370,7 +377,7 @@ def render_finding(row):
         "%s @ %s" % (code(s.get("surface")), code(s.get("anchor/v1", s.get("anchor")))) for s in sites
     )
     bits = [
-        "- **%s** %s" % (word(row.get("severity", "info")), code(ident.get("check", "unknown"))),
+        "- **%s** %s" % (word(row.get("severity") or "unspecified"), code(ident.get("check", "unknown"))),
         "  - claim: %s" % code(ident.get("claim", "unknown")),
         "  - site: %s" % (where or "none"),
         "  - id: %s" % code(row.get("finding_id/v1", row.get("finding_id", "unknown"))),
@@ -395,7 +402,7 @@ for key, label in TIERS:
     else:
         by_lane = {}
         for row in rows:
-            by_lane.setdefault(word(row.get("lane") or "unknown"), []).append(row)
+            by_lane.setdefault(word(lane_of(row)), []).append(row)
         for lane in sorted(by_lane):
             out.append("### %s" % lane)
             out.append("")

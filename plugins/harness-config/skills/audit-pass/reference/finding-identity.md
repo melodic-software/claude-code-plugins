@@ -252,10 +252,10 @@ exits 4, and nothing is written:
   `Note: some prose` or `note: some prose` is refused.
 - The audit engine copies an audited value as written, so a claim has three allowances. The id may
   hold capitals after its first character, as `effortLevel` does. The id is at most 200 characters,
-  and so is a claim with no bound parameter, but a bound parameter has no limit of its own. And the
-  parameter may start with a space after a claim id listed in the script's `VALUE_CLAIM_IDS`, or when
+  and so is a claim with no bound parameter, but a bound parameter, in any lane's claim, has no limit of its own
+  and may be blank. And the parameter may start with whitespace after a claim id listed in the script's `VALUE_CLAIM_IDS`, or when
   `check` is `harness-config/audit/H/enum-value`, whose claim id is the setting's own key. The guard
-  reads `claim` and `check` for this, not `lane`, and does not verify which lane wrote the row.
+  does not check that the id is a real setting. It reads `claim` and `check` for this, not `lane`, and does not verify which lane wrote the row.
 - `sites` is a non-empty array of `(surface, anchor)` objects. **Three or more sites is a hard
   error**, because past two there is no relation the pairwise exemption could be about, only
   independently correctable occurrences the emitter was supposed to split.
@@ -274,7 +274,11 @@ exits 4, and nothing is written:
   is not an object the row's `lane` and ordinal 0, but no writer emits those shapes and the guard
   refuses them.
 - `lane` and `severity`, when a finding or note has them, are non-empty strings, since the report
-  groups and counts by them.
+  groups and counts by them. A finding's `tier`, when present, is `derived`, `judged` or `delegated`,
+  and a terminator's `skipped`, `suppressed` and `inventory` are lists.
+- The record is one line of valid Unicode text. A row of a `--record-file` holds at most 130,000
+  bytes, since it travels as one command argument; with a longer one `guarded-append` exits 2 and
+  writes nothing.
 - The anchor may be spelled `anchor/v1` or `anchor`, and the id `finding_id/v1` or `finding_id`, as
   the audit engine's rows spell it. A record holding both spellings with different values is refused.
 - `finding_id/v1` is present and equals the value derived from `check`, `claim`, and the sorted
@@ -284,6 +288,23 @@ exits 4, and nothing is written:
 The guard validates; it does not repair. Splitting a multi-site return, binding a claim id, and
 choosing the granularity are the lane's work, and a guard that silently fixed them would hide the
 delegate that needs the fix.
+
+### Appending rows from a file
+
+A row that quotes audited text, every engine row included, is never typed into the command, because a
+quote in it would end the shell string. `--record-file` checks every line first and appends all of
+them, or none when one is refused; the refusal names the row.
+
+```bash
+jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<findings.json>" >"<run-dir>/config-rows.<held>.<n>.jsonl" &&
+  bash "$FI" guarded-append --run-dir "<run-dir>" --record-file "<run-dir>/config-rows.<held>.<n>.jsonl" --epoch "<held>"
+```
+
+- **Exit 2:** a usage error, a row over 130,000 bytes, or an append that failed. When stderr says some
+  rows landed, rerun the lane under the next ordinal. A row that long fails again on a rerun, so
+  record the lane as `skipped` with the message as the reason.
+- **Exit 3 (`FENCED`):** as for one record. Stderr says so when later rows did not land.
+- **Exit 4:** a row breaks one of the rules above. Nothing was written; fix the lane.
 
 | # | Assertion |
 |---|---|

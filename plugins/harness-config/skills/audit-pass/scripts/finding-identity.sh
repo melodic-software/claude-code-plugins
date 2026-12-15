@@ -6,6 +6,7 @@
 #      `guarded-append` also an append that stopped partway, as stderr says
 #   3  `guarded-append` only — FENCED, passed through from `partial append`. The
 #      record is safe in the writer's own epoch file and the run is superseded.
+#      Later rows of a --record-file may be missing, as stderr then says.
 #   4  `validate-record` and `guarded-append` — the record VIOLATES §1 and was
 #      NOT appended. Distinct from 2 so a caller can tell "you called me wrong"
 #      from "the record is bad", which have different remedies.
@@ -41,7 +42,7 @@ finding-identity.sh — anchor/v1, finding_id/v1, group/v1, and the emitter guar
   finding-identity.sh guarded-append  --run-dir <dir> --record-file <jsonl> --epoch <n>
 
 --record-file appends each line of the file, or nothing when any line is refused.
-Exit 2 is a usage error. Exit 4 is the guard's verdict that the record violates
+Exit 2 is a usage error, a row too long to append, or an append that failed. Exit 4 is the guard's verdict that the record violates
 §1 and must not be appended. Exit 3 is FENCED, passed through from the append.
 EOF
 }
@@ -311,7 +312,7 @@ def either(obj, name, other):
     return obj[name] if name in obj else obj.get(other)
 
 
-if "\n" in raw.strip("\n"):
+if set("\r\n") & set(raw.strip("\r\n")):
     reject("a record must be a single line")
 try:
     rec = json.loads(raw)
@@ -336,8 +337,14 @@ if os.environ["FI_APPEND"] == "1" and kind != "supersession":
 if kind in ("finding", "note"):
     # The report groups and counts rows by these.
     for name in ("lane", "severity"):
-        if name in rec and (not isinstance(rec[name], str) or not rec[name]):
+        if name in rec and (not isinstance(rec[name], str) or not rec[name].strip()):
             reject("%s must be a non-empty string: %r" % (name, rec[name]))
+if kind == "finding" and rec.get("tier", "judged") not in ("derived", "judged", "delegated"):
+    reject("tier must be derived, judged or delegated: %r" % (rec["tier"],))
+if kind == "terminator":
+    for name in ("skipped", "suppressed", "inventory"):
+        if not isinstance(rec.get(name, []), list):
+            reject("%s must be a list: %r" % (name, rec[name]))
 try:
     json.dumps(rec, ensure_ascii=False).encode("utf-8")
 except UnicodeEncodeError:
@@ -434,7 +441,7 @@ if not stored:
     reject("a finding record requires finding_id/v1")
 if stored != derived:
     reject(
-        "finding_id/v1 disagrees with its own constituents: stored %s, derived %s"
+        "finding_id/v1 disagrees with its own constituents: stored %r, derived %s"
         % (stored, derived)
     )
 
@@ -443,18 +450,18 @@ if group is not None:
     gbody = check + US + claim
     gderived = "g:" + hashlib.sha256(gbody.encode("utf-8")).hexdigest()[:16]
     if group != gderived:
-        reject("group disagrees with group/v1 over check and claim: %s vs %s" % (group, gderived))
+        reject("group disagrees with group/v1 over check and claim: %r vs %s" % (group, gderived))
 
 print("ok")
 PY
   ) || rc=$?
 
   if [[ "$rc" -eq 4 ]]; then
-    printf '%s: %s\n' "$PROG" "$out" >&2
+    printf '%s: %s%s\n' "$PROG" "${ROW_LABEL-}" "$out" >&2
     exit "$EXIT_INVALID_RECORD"
   fi
   if [[ "$rc" -ne 0 ]]; then
-    die "validate-record failed to run: $out"
+    die "${ROW_LABEL-}validate-record failed to run: $out"
   fi
   printf '%s\n' "$out"
 }
@@ -510,7 +517,10 @@ cmd_guarded_append() {
     records=("$record")
   fi
 
+  local ROW_LABEL="" row=0
   for record in "${records[@]}"; do
+    row=$((row + 1))
+    [[ -z "$record_file" ]] || ROW_LABEL="record $row of ${#records[@]}: "
     cmd_validate_record --for-append --record "$record" >/dev/null
   done
   [[ -r "$APPENDER" ]] || die "the appender is not readable: $APPENDER"
@@ -521,8 +531,12 @@ cmd_guarded_append() {
     if [[ "$rc" -eq "$EXIT_FENCED" ]]; then
       fenced=1
     elif [[ "$rc" -ne 0 ]]; then
-      printf '%s: appended %s of %s records; rerun the lane under the next attempt ordinal\n' \
-        "$PROG" "$done_rows" "${#records[@]}" >&2
+      if [[ "$done_rows" -gt 0 ]]; then
+        printf '%s: appended %s of %s records; rerun the lane under the next attempt ordinal\n' \
+          "$PROG" "$done_rows" "${#records[@]}" >&2
+      else
+        printf '%s: nothing was appended; fix the cause above and run the same command again\n' "$PROG" >&2
+      fi
       break
     fi
     done_rows=$((done_rows + 1))

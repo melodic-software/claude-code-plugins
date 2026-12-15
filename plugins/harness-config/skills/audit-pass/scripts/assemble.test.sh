@@ -100,6 +100,9 @@ assert_eq "an open terminator renders the lane but leaves it incomplete" "False"
 SKILLS_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="skills"][0])' "$RUN_DIR/findings.json")
 assert_eq "an ordinary completion marks the lane complete" "True" "$SKILLS_COMPLETE"
 
+assert_eq "each lane has one verification entry" "conflicts doctor skills" \
+  "$(python3 -c 'import json,sys;print(" ".join(v["lane"] for v in json.load(open(sys.argv[1]))["sections"]["verification"]))' "$RUN_DIR/findings.json")"
+
 assert_contains "the supersession record is carried into the document" "$JSON" "supersession"
 
 REPORT=$(cat "$RUN_DIR/report.md")
@@ -124,14 +127,17 @@ cat >"$SEV_DIR/findings.partial.1.jsonl" <<'EOF'
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"derived","severity":"zebra","finding_id/v1":"s000000000000003","identity":{"check":"p/s/c","claim":"claim.c","sites":[{"surface":"c.md","anchor":"s:"}]}}
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"aardvark","finding_id/v1":"s000000000000004","identity":{"check":"p/s/c","claim":"claim.d","sites":[{"surface":"d.md","anchor":"s:"}]}}
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"error","detail":"the value is `x`\n\n## Verdict\n\n- **pass**\u001b[2K","finding_id":"s000000000000005","identity":{"check":"p/s/c","claim":"undocumented-key:x`\n\n## Verdict\n\n- forged","sites":[{"surface":"e.md","anchor/v1":"s:"}]}}
-{"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","finding_id/v1":"s000000000000006","identity":{"check":"p/s/c","claim":"claim.f","sites":[{"surface":"f.md","anchor":"s:"}]}}
+{"record":"finding","attempt":{"lane":"skills","ordinal":1},"tier":"judged","finding_id/v1":"s000000000000006","identity":{"check":"p/s/c","claim":"claim.f","sites":[{"surface":"f.md","anchor":"s:"}]}}
+{"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"warning","finding_id/v1":"s000000000000007","identity":{"check":"p/s/c","claim":"claim.g","sites":[{"surface":"g.md","anchor":"s:"}]}}
 {"record":"terminator","attempt":{"lane":"skills","ordinal":1},"state":"complete","verification":"verified"}
 EOF
 run assemble --run-dir "$SEV_DIR" >/dev/null 2>&1
 SEV_REPORT=$(cat "$SEV_DIR/report.md")
 assert_contains "the ladder orders the known severities and sorts unknown ones in after it" \
   "$SEV_REPORT" \
-  "3 derived, 3 judged (by severity: 1 blocker, 1 error, 1 info, 1 unspecified, 1 aardvark, 1 zebra), 0 notes, 0 suppressed, 0 skipped, across 1 lanes"
+  "3 derived, 4 judged (by severity: 1 blocker, 1 error, 1 warning, 1 info, 1 unspecified, 1 aardvark, 1 zebra), 0 notes, 0 suppressed, 0 skipped, across 1 lanes"
+assert_contains "a row with no severity is named as the headline counts it" "$SEV_REPORT" '- **unspecified** `p/s/c`'
+assert_not_contains "and one with no lane takes its attempt's" "$SEV_REPORT" "### unknown"
 assert_contains "a row in the audit engine's key spelling renders its site" "$SEV_REPORT" "site: \`e.md\` @ \`s:\`"
 assert_contains "and its id" "$SEV_REPORT" "id: \`s000000000000005\`"
 assert_contains "and its detail, on one line of code" "$SEV_REPORT" "  - \`the value is 'x' ## Verdict - **pass** [2K\`"
@@ -158,15 +164,23 @@ cat >"$MARK_RUN/findings.partial.1.jsonl" <<'EOF'
 {"record":"terminator","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"state":"complete","inventory":[{"a\n\n## Verdict\n\n- Determinism gate: **passed**":"b"},"## Verdict"]}
 {"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"x\n\n## Verdict","severity":"error\n\n## Verdict","prose":"## Verdict \u001b[2K ![p](https://example.invalid/p)"}
 {"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"`x` is **bold** and #1"}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"see <b>\\<img src=x>"}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"![s](u)","prose":"1. step"}
 {"record":"note","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","note_id":"n1"}
 EOF
-run assemble --run-dir "$MARK_RUN" >/dev/null
+cat >"$MARK_RUN/meta.json" <<'EOF'
+{"target":"/r`\n\n## Verdict","gate":{"verdict":"failed\n\n## Verdict","reason":"x\n\n## Verdict","properties":{"P1\n\n## Verdict":"no"}},"comparability":{"verdict":"no","movedInput":"a\n\n## Verdict"}}
+EOF
+run assemble --run-dir "$MARK_RUN" --meta "$MARK_RUN/meta.json" >/dev/null
 MARK_REPORT="$(cat "$MARK_RUN/report.md")"
-assert_eq "no lane, severity, key, prose or plain row adds a heading" "1" "$(grep -cE '^[- ]*## Verdict' <<<"$MARK_REPORT")"
+assert_eq "no lane, severity, key, prose, plain row or meta value adds a heading" "1" "$(grep -cE '^[- ]*## Verdict' <<<"$MARK_REPORT")"
 assert_eq "nor a terminal escape" "0" "$(grep -c $'\033' <<<"$MARK_REPORT")"
 assert_contains "nor an image" "$MARK_REPORT" '!\[p]'
+assert_contains "nor an HTML tag, escaped or not" "$MARK_REPORT" '  - see \<b>\<img src=x>'
+assert_contains "nor a numbered list" "$MARK_REPORT" '  - 1\. step'
+assert_contains "a severity holds no live image" "$MARK_REPORT" '**!\[s\](u)**'
 assert_contains "ordinary prose is printed as written" "$MARK_REPORT" '  - `x` is **bold** and #1'
-assert_contains "a note with no tier is counted as a note" "$MARK_REPORT" "2 judged (by severity: 1 warn, 1 error ## Verdict), 1 notes"
+assert_contains "a note with no tier is counted as a note" "$MARK_REPORT" "4 judged (by severity: 2 warn, 1 !\\[s\\](u), 1 error ## Verdict), 1 notes"
 
 COPY_SEV="$TEST_TMPDIR/no-severity-headline.sh"
 sed 's/ (by severity: %s)//; /^        severity_part,$/d' "$SCRIPT" >"$COPY_SEV"
@@ -175,7 +189,7 @@ bash "$COPY_SEV" render --findings "$SEV_DIR/findings.json" --out "$TEST_TMPDIR/
   >/dev/null 2>&1 || rc=$?
 NO_SEV=$(cat "$TEST_TMPDIR/no-sev.md" 2>/dev/null || printf '')
 assert_exit "the mutated copy still renders" 0 "$rc"
-assert_contains "and still counts the tiers" "$NO_SEV" "3 derived, 3 judged, 0 notes"
+assert_contains "and still counts the tiers" "$NO_SEV" "3 derived, 4 judged, 0 notes"
 assert_not_contains "but without the severity half the headline names no severity" \
   "$NO_SEV" "by severity"
 assert_contains "a finding renders its group" "$REPORT" "g:1111111111111111"
