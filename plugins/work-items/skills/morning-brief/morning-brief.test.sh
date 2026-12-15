@@ -373,7 +373,9 @@ jq -n '("RECOMMENDED" + " " * 5000 + "x") as $spaces | [
   {number: 111, title: "named in the text", body: "RECOMMENDED: close  (comment by owner)\rmore", comments: []},
   {number: 112, title: "deleted author", body: "", comments: [{body: "RECOMMENDED: A", author: {login: ""}}]},
   {number: 113, title: "odd body", body: 5, comments: []},
-  {number: 114, title: "after it", body: "RECOMMENDED: B", comments: []}]' >"$TMP/decisions-odd.json"
+  {number: 114, title: "after it", body: "RECOMMENDED: B", comments: []},
+  {number: 115, title: "odd too", body: 5, comments: []},
+  {number: 116, title: "empty first", body: "RECOMMENDED:\n\nRECOMMENDED: C", comments: []}]' >"$TMP/decisions-odd.json"
 jq -n '"<!-- harness-ops:lane-telemetry marker=lane:x -->\n- lane: x\n- last-cycle: 2026-07-20T06:30Z\n- flags: one\r  two" as $row |
   [{body: $row, author: {login: "helper-app"}}, {body: $row, author: {login: ""}}]' >"$TMP/telemetry-odd.json"
 OUT_ODD="$(bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
@@ -384,6 +386,14 @@ assert_contains "an author named in the issue body is not the last word" "$OUT_O
 assert_contains "a comment whose author is gone names unknown" "$OUT_ODD" "RECOMMENDED: A  (comment by unknown)"
 assert_contains "an issue whose text cannot be read says so" "$OUT_ODD" "UNREADABLE: #113: could not look for a RECOMMENDED line"
 assert_contains "an issue after an unreadable one is still shown" "$OUT_ODD" "RECOMMENDED: B  (issue body)"
+assert_contains "two unreadable issues count as one section" "$OUT_ODD" "2 of 11 sections unreadable: decisions cost"
+assert_contains "a marker with no text does not hide a later line" "$OUT_ODD" "RECOMMENDED: C  (issue body)"
+jq -n '("recommended" + "\n" * 65000 + ":") as $blank |
+  [{number: 117, title: "blank lines", body: "", comments: [(range(6) | $blank), "recommended: D" | {body: ., author: {login: "helper-app"}}]}]' >"$TMP/decisions-blank.json"
+OUT_BLANK="$(timeout 60 bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
+  --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions-blank.json" \
+  --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged.json" 2>&1)"
+assert_contains "comments of many blank lines are read in time" "$OUT_BLANK" "RECOMMENDED: D  (comment by helper-app)"
 assert_contains "telemetry names the comment's author" "$OUT_ODD" "  (comment by helper-app)
     flags: one   two"
 assert_contains "telemetry names unknown for an author who is gone" "$OUT_ODD" "  (comment by unknown)"

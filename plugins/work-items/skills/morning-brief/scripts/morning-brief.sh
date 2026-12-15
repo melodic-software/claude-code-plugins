@@ -1553,16 +1553,17 @@ print_decisions() {
     return
   fi
 
-  local i number title url rec by
+  local i number title url rec by unread=0
   for ((i = 0; i < count; i++)); do
     number="$(jq -r ".[$i].number" "$decisions_file")"
     title="$(jq -r ".[$i].title" "$decisions_file")"
     url="$(jq -r ".[$i].url // \"\"" "$decisions_file")"
-    rec="$(jq -r --argjson i "$i" --arg re 'RECOMMENDED[[:space:]]*(\*+[[:space:]]*)?[-:—]' '
+    rec="$(jq -r --argjson i "$i" --arg re 'RECOMMENDED[[:space:]]*(\*+[[:space:]]*)?[-:—][-:—*[:space:]]*[^-:—*[:space:]]' '
       [ .[$i] | {body, by: "issue body"}, (.comments[]? | {body, by: "comment by \(.author.login // "" | if . == "" then "unknown" else . end)"})
-        | .by as $by | .body // "" | select(test($re; "i")) | split("\n")[] | {line: ., $by} ]
+        | .by as $by | .body // "" | split("\n")[] | select(ascii_downcase | contains("recommended")) | {line: ., $by} ]
       | first(("", "i") as $flags | .[] | select(.line | test($re; $flags))) | .by, .line' "$decisions_file" 2>/dev/null)" || {
-      unreadable decisions "#$number: could not look for a RECOMMENDED line"
+      echo "  UNREADABLE: #$number: could not look for a RECOMMENDED line"
+      unread=1
       continue
     }
     by="${rec%%$'\n'*}"
@@ -1577,7 +1578,7 @@ print_decisions() {
     if [[ "$REC_MAXLEN" != "0" && -n "$rec" && "${#rec}" -gt "$REC_MAXLEN" ]]; then
       rec="${rec:0:$REC_MAXLEN}…"
     fi
-    printf '  #%s %s\n' "$number" "$title"
+    printf '  #%s %s\n' "$number" "${title//[[:cntrl:]]/ }"
     [[ -n "$url" ]] && printf '    %s\n' "$url"
     if [[ -n "$rec" ]]; then
       printf '    RECOMMENDED: %s  (%s)\n' "$rec" "$by"
@@ -1585,6 +1586,10 @@ print_decisions() {
       printf '    (no RECOMMENDED line found)\n'
     fi
   done
+  if ((unread)); then
+    UNREADABLE=$((UNREADABLE + 1))
+    UNREADABLE_NAMES+=("decisions")
+  fi
   ((DECISIONS_PARTIAL)) && echo "  PARTIAL: the decision list reached its $DECISION_LIMIT-issue read cap; an issue past it is not shown"
   decisions_status_partial
   echo
@@ -1681,6 +1686,7 @@ print_telemetry() {
     any=1
     last="$(grep -im1 'last-cycle:' <<<"$body" | sed -E 's/.*last-cycle:[[:space:]]*//; s/[[:space:]].*$//; s/[[:space:]]*$//')"
     flags="$(grep -im1 'flags:' <<<"$body" | sed -E 's/.*flags:[[:space:]]*//; s/[[:space:]]*$//')"
+    last="${last//[[:cntrl:]]/ }"
     flags="${flags//[[:cntrl:]]/ }"
 
     local age_note=""
