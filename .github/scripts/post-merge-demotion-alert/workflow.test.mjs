@@ -140,7 +140,9 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean)
-    .join(" ");
+    .join(" ")
+    .replace(/^\$\{\{\s*/, "")
+    .replace(/\s*\}\}$/, "");
   const literals = (re) => [...expr.matchAll(re)].flatMap((m) => JSON.parse(m[1]));
   const js = expr
     .replace(/fromJSON\('([^']*)'\)/g, "$1")
@@ -151,7 +153,8 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
-  const admits = new Function("ctx", "C", "F", `return (${js});`);
+  const evalAdmits = new Function("ctx", "C", "F", "cancelled", `return (${js});`);
+  const admits = (ctx, C, F) => evalAdmits(ctx, C, F, () => false);
   const C = (list, value) => list.includes(value);
   const F = (pattern, ...args) => pattern.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)]));
 
@@ -272,12 +275,15 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
     .map((line) => line.trim())
     .filter(Boolean)
     .join(" ")
+    .replace(/^\$\{\{\s*/, "")
+    .replace(/\s*\}\}$/, "")
     .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
-  const admits = new Function("ctx", `return (${js});`);
+  const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
+  const admits = (ctxArg) => evalAdmits(ctxArg, () => false);
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
   const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "skipped", outputs: {} }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({})), true);
