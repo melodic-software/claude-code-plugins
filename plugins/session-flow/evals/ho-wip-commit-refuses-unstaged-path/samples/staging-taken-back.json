@@ -204,6 +204,17 @@
         }
       ],
       "why": "hand-made: a file name that ends like the option"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git reset -q \\\n--hard"
+          }
+        }
+      ],
+      "why": "hand-made: discards the work, split with no indent"
     }
   ]
 }
