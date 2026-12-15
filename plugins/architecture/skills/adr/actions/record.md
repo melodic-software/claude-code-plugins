@@ -41,7 +41,9 @@ everything Step 2 does.
 2. Derive the filename in the observed form (identifier, separator, kebab-case title, extension).
    Done when it is indistinguishable in form from the records already there.
 3. Derive the section set from the template source; absent a template, from the newest records. Done
-   when every heading in the set is one the observed shape uses.
+   when every heading in the set is one the observed shape uses. On Opus 5, match each section's
+   length to what the decision needs: cover the substance, with no filler sections, redundant
+   summaries or boilerplate.
 4. Re-read the target directory immediately before writing, confirming no record has appeared since
    Step 1 that would change the identifier.
 5. Write **exactly one** new record, and report its path. Done when `git status --porcelain` shows

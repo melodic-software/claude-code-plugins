@@ -43,6 +43,8 @@ Analyst: <role, never a name>   (optional)
 - **Never a bare "Discovery".** Say "discovery phase" for the lifecycle stage
   (`reference/discovery-phase.md`) or "user research" for the activity, which runs at any stage.
   The bare word fits both, so a reader cannot tell whether the record means a stage or a method.
+- **On Opus 5, size the record to the task.** Match its length to what the deliverable needs:
+  cover the substance, with no filler sections, redundant summaries or boilerplate.
 
 ## Closing list
 
