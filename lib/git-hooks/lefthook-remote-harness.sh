@@ -255,7 +255,7 @@ lr_require_tools() {
   done
 }
 
-# lefthook 2.3 and later indent every line of a job's output by two spaces.
+# lefthook 2.3 and later indent a job's output: https://github.com/evilmartians/lefthook/pull/1689
 lr_job_indent() {
   LR_INDENT=""
   [[ "$(lefthook version)" =~ ([0-9]+)\.([0-9]+)\. ]] || return 0
