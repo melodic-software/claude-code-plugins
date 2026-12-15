@@ -1392,7 +1392,7 @@ export function humanGatedLabel(tracker) {
     }
   }
   const value = roles?.["human-gated"] ?? "needs-human";
-  const label = typeof value === "string" ? value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "") : "";
+  const label = typeof value === "string" ? value.trim() : "";
   if (["", ".", ".."].includes(label) || /[\p{Cc},"]/u.test(value)) {
     throw new Error(`${TRACKER_BINDING_PATH}: tracker.config.role_labels.human-gated is not a label`);
   }

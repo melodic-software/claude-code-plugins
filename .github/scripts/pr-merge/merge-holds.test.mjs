@@ -1860,6 +1860,9 @@ test("queueHolds: the human-gated label is the tracker's, trimmed, or needs-huma
   for (const unset of [{ config: { role_labels: { "human-gated": null } } }, { config: { role_labels: null } }, { config: {} }, { config: null }, {}, null, undefined]) {
     assert.equal(holdsModule.humanGatedLabel(unset), "needs-human", JSON.stringify(unset));
   }
+  for (const pad of ["\uFEFF", "\u00A0", "\u2028", "\u2029", "\u3000"]) {
+    assert.equal(holdsModule.humanGatedLabel({ config: { role_labels: { "human-gated": `${pad}hitl${pad}` } } }), "hitl", JSON.stringify(pad));
+  }
 });
 
 test("queueHolds: a human-gated setting that is no label holds every pull request and names the setting", () => {
