@@ -13,6 +13,17 @@ CREATE OR REPLACE MACRO cc_attr_double(a, k) AS TRY_CAST(cc_attr(a, k) AS DOUBLE
 CREATE OR REPLACE MACRO cc_attr_bool(a, k) AS TRY_CAST(cc_attr(a, k) AS BOOLEAN);
 CREATE OR REPLACE MACRO cc_attr_list(a, k) AS json_extract_string(a[k], '$.arrayValue.values[*].stringValue');
 
+CREATE OR REPLACE MACRO cc_refusal_categories() AS TABLE
+  SELECT * FROM (VALUES
+    ('cyber', true, 1), ('cryptanalysis', false, 2), ('bio', true, 3), ('frontier_llm', true, 4),
+    ('reasoning_extraction', true, 5), ('general_harms', false, 6), ('null', true, 7),
+    ('uncategorized', true, 8), ('withheld', true, 9)) t(category, forwarded, ord);
+CREATE OR REPLACE MACRO cc_refusal_bucket(category, has_category) AS CASE
+  WHEN category IN (SELECT c.category FROM cc_refusal_categories() c WHERE c.ord <= 6) THEN category
+  WHEN category IS NOT NULL THEN 'uncategorized'
+  WHEN has_category THEN 'withheld'
+  ELSE 'null' END;
+
 CREATE OR REPLACE MACRO cc_logs_from(src) AS TABLE
 WITH resource_logs AS (
   SELECT unnest(resourceLogs) AS rl
