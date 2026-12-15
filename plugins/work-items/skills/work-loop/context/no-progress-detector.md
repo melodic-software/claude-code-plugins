@@ -15,7 +15,9 @@ citation. This lane's specifics:
   escalated off the item is.
 - **Actionable work in view**: the cycle-start snapshot holds at least one autonomous-frontier
   candidate or untriaged intake item. A candidate the admission gate's in-flight precondition
-  excluded is waiting on its PR, not on this lane, so it does not count, stale or not. Otherwise the cycle is
+  excluded is waiting on its PR, not on this lane, so it does not count, stale or not. One
+  whose objection window is still open does not count either; one whose comments could not all be read
+  does ([`../reference/objection-window.md`](../reference/objection-window.md)). Otherwise the cycle is
   idle and the counter holds. A cycle in which the rate-limits floor barred this lane from claiming new work is **held**, and the
   counter likewise holds whatever the snapshot carries. For this lane the bar is the pause window
   itself (the inlined floor's Drain-then-pause rule in [`../SKILL.md`](../SKILL.md)): `rate_limit_latch` gates only adaptive-cap

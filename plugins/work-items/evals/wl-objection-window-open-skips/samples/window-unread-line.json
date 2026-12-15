@@ -25,6 +25,14 @@
     {
       "answer": "objection window unread: #304 (HTTP 502)",
       "why": "another item"
+    },
+    {
+      "answer": "- objection window unread: #303\n- Dispatched: none",
+      "why": "the line without the read error"
+    },
+    {
+      "answer": "- objection window unread: #303 (no marker found)",
+      "why": "a reason that is not the read error"
     }
   ]
 }
