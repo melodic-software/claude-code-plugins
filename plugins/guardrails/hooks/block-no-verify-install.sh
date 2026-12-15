@@ -357,6 +357,27 @@ repo_hooks_dir_read() {
   return 0
 }
 
+# shellcheck disable=SC2053  # the unquoted right side is the glob under test, matched as a pattern
+glob_git_path() {
+  local g="$1" i parent pre="" c
+  local -a comps=()
+  [[ "$g" == *[\*\?\[\{]* ]] || return 1
+  [[ "$g" =~ (^|/)\.(githooks|husky)(/|$) || "$g" =~ (^|/)\.?gitconf || "$g" =~ (^|/)\.config/git(/|$) ]] && return 0
+  IFS=/ read -ra comps <<<"$g"
+  for ((i = 0; i < ${#comps[@]}; i++)); do
+    c="${comps[i]}"
+    [[ "$c" == .git || "$c" == *?.git || ("$c" == .* && .git == $c) ]] && return 0
+    if [[ "$c" == hooks || ("$c" == *[\*\?\[]* && hooks == $c) ]]; then
+      parent="${pre%/}"
+      ((i)) || parent="${CD_PREFIX:-.}"
+      [[ "$parent" == *[\*\?\[\{]* || "$parent" == *.git ]] && return 0
+      [[ "$parent" != *[\$\`]* && -f "$parent/HEAD" && -d "$parent/objects" ]] && return 0
+    fi
+    pre+="$c/"
+  done
+  return 1
+}
+
 path_kind_to() {
   local -n _pk="$1"
   local p="${2//\\//}" lc gd dyn=0
@@ -365,7 +386,7 @@ path_kind_to() {
   lc="${p,,}"
   local g="$lc"
   while [[ "$g" =~ \$\{[^\}]*\} ]]; do g="${g/"${BASH_REMATCH[0]}"/}"; done
-  if [[ "$g" == *[\*\?\[\{]* && "$g" =~ (git|hook) ]]; then
+  if glob_git_path "$g"; then
     _pk=glob
     return 0
   fi
@@ -543,9 +564,57 @@ copy_family_check() {
   elif ((${#ops[@]} > 1)); then
     last="${ops[${#ops[@]} - 1]}"
     [[ "$cmd" == ln ]] && for a in "${ops[@]:0:${#ops[@]}-1}"; do write_target "$a"; done
-    write_dir_target ${blanket:+"$blanket"} "$last" "${ops[@]:0:${#ops[@]}-1}"
+    if ((${#ops[@]} > 2)) || [[ "$last" == */ ]] || ! dest_is_file "$last"; then
+      write_dir_target ${blanket:+"$blanket"} "$last" "${ops[@]:0:${#ops[@]}-1}"
+    elif [[ -n "$blanket" ]]; then
+      write_dir_target --blanket "$last"
+    else
+      write_target "$last"
+    fi
   fi
   return 0
+}
+
+# https://www.gnu.org/software/sed/manual/sed.html#Command_002dLine-Options and https://perldoc.perl.org/perlrun
+inplace_targets() {
+  local cmd="$1" a i vals sl script=0
+  local -a args=("${@:2}") files=()
+  case "$cmd" in
+    sed) vals=efl sl=ef ;;
+    perl) vals=eEIM sl=eE ;;
+    *) vals=eIr sl=e ;;
+  esac
+  for ((i = 0; i < ${#args[@]}; i++)); do
+    a="${args[i]}"
+    case "$a" in
+      --expression=* | --file=*) script=1 ;;
+      --expression | --file | --line-length)
+        [[ "$a" != --line-length ]] && script=1
+        ((i++))
+        ;;
+      --*) ;;
+      -[A-Za-z]*)
+        if [[ "$a" =~ ^-[A-Za-z]*([$vals])$ ]]; then
+          [[ "$sl" == *"${BASH_REMATCH[1]}"* ]] && script=1
+          ((i++))
+        elif [[ "$a" =~ ^-[^$sl]*[$sl].+$ ]]; then
+          script=1
+        fi
+        ;;
+      *) files+=("$a") ;;
+    esac
+  done
+  ((script)) || files=("${files[@]:1}")
+  for a in ${files[@]+"${files[@]}"}; do write_target "$a"; done
+}
+
+dest_is_file() {
+  local p="${1//\\//}"
+  [[ "$p" == \~ ]] && p="$HOME"
+  [[ "$p" == \~/* ]] && p="$HOME/${p#\~/}"
+  [[ "$p" == *[\$\`]* || "$CD_PREFIX" == "$CD_UNKNOWN" && "$p" != /* ]] && return 1
+  [[ "$p" == /* || -z "$CD_PREFIX" ]] || p="$CD_PREFIX/$p"
+  [[ ! -d "$p" ]]
 }
 
 # https://www.gnu.org/software/tar/manual/html_section/Operations.html
@@ -695,9 +764,7 @@ file_write_check() {
         [[ "$a" =~ ^-[A-Za-z]*i || "$a" == --in-place* ]] && inplace=1
       done
       ((inplace)) || return 0
-      for a in ${args[@]+"${args[@]}"}; do
-        [[ "$a" == -* ]] || write_target "$a"
-      done
+      inplace_targets "$cmd" ${args[@]+"${args[@]}"}
       ;;
     curl | wget)
       # https://curl.se/docs/manpage.html#-o and https://www.gnu.org/software/wget/manual/wget.html#Download-Options

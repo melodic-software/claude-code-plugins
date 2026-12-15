@@ -151,6 +151,37 @@ isolation probe write with safe.directory (allowed)|git -C /mnt/w -c safe.direct
 env HOME on a non-git command before git (allowed)|env HOME=/tmp/h npm test && git status|0
 isolation probe safe.directory in the boundary's global config (allowed)|git config --global --add safe.directory /mnt/w|0
 isolation probe write with a p<hex> key (allowed)|git -C /mnt/w -c safe.directory=/mnt/w config --local probe.p3f9c1a p3f9c1a|0
+# portability-ok: a command string the guard under test reads as data; never run
+glob under .github (allowed)|sed -i 's/a/b/' .github/workflows/*.yml|0
+# portability-ok: a command string the guard under test reads as data; never run
+glob under githooks-docs (allowed)|sed -i 's/a/b/' githooks-docs/*.md|0
+# portability-ok: a command string the guard under test reads as data; never run
+glob under scripts/hookify (allowed)|sed -i 's/a/b/' scripts/hookify/*.sh|0
+# portability-ok: a command string the guard under test reads as data; never run
+glob under a project hooks folder (allowed)|sed -i 's/a/b/' plugins/guardrails/hooks/*.sh|0
+# portability-ok: a command string the guard under test reads as data; never run
+glob in .git/hooks (blocked)|sed -i 's/a/b/' .git/hooks/*|2
+brace in a bare repo's hooks (blocked)|cp x x.git/hooks/{a,b}|2
+glob hooks under a globbed parent (blocked)|cp x */hooks/pre-commit*|2
+cp a user gitconfig to a backup file (allowed)|cp ~/.gitconfig ~/gitconfig.bak|0
+cp a hook to a backup file name (allowed)|cp .git/hooks/pre-commit /tmp/pre-commit.bak|0
+cp config to a new file name in .git (allowed)|cp notes.txt .git/description.bak|0
+cp to a trailing-slash directory still joins the name (blocked)|cp /tmp/config .git/|2
+cp to a variable destination joins the name, fail closed (blocked)|cp /tmp/config "$G"|2
+# portability-ok: a command string the guard under test reads as data; never run
+sed -i script ending in a hooks path (allowed)|sed -i 's/x/.git\/hooks\//' notes.md|0
+# portability-ok: a command string the guard under test reads as data; never run
+sed -i -e script ending in a config path (allowed)|sed -i -e 's/x/.git\/config/' notes.md|0
+# portability-ok: a command string the guard under test reads as data; never run
+sed -i -e script naming .git/config (allowed)|sed -i -e 's/.git\/config/x/' notes.md|0
+# portability-ok: a command string the guard under test reads as data; never run
+sed -i --expression= naming .git/hooks (allowed)|sed -i --expression='s/.git\/hooks/x/' notes.md|0
+# portability-ok: a command string the guard under test reads as data; never run
+sed -i -f script file named like a hook (allowed)|sed -i -f .git/hooks-fix.sed notes.md|0
+# portability-ok: a command string the guard under test reads as data; never run
+sed -i on .git/config with -e (blocked)|sed -i -e 's/a/b/' .git/config|2
+# portability-ok: a command string the guard under test reads as data; never run
+sed -i -n bundle on a hook (blocked)|sed -ni 's/a/b/p' .git/hooks/pre-commit|2
 ${VAR} path naming git is not a brace (allowed)|cp x "${TMPDIR}/git-notes.txt"|0
 ${VAR} path naming hooks is not a brace (allowed)|echo x > "${OUT}/hook-report.md"|0
 ${VAR} with a real brace still counts (blocked)|cp x "${D}/.git/{hooks,x}"|2
@@ -438,6 +469,8 @@ run_pwsh "PS hook install: Set-Content whose value names a hook path (allowed)" 
   "Set-Content notes.txt 'see .git/hooks'" 0
 run_pwsh "PS hook install: Copy-Item a hook out (allowed)" "Copy-Item .git/hooks/pre-commit C:/backup/x" 0
 run_pwsh "PS hook install: > into an ordinary file (allowed)" "Write-Output 'x' > out.txt" 0
+# portability-ok: a command string the guard under test reads as data; never run
+run "hook install: sed -i script naming .git/hooks on README (allowed)" "sed -i 's|\.git/hooks|x|' README.md" 0
 run "hook install: piped tee into .git/hooks (blocked)" "printf x | tee .git/hooks/pre-commit" 2
 run "hook install: piped tee -a into .git/config (blocked)" "printf x | tee -a .git/config" 2
 HI_BARE="$TEST_TMPDIR/hook-install-bare.git"
