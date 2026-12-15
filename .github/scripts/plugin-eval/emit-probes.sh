@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Writes <plugin-dir>/probe-evals, one eval case per probe in <plugin-dir>/probes/*.json.
 set -euo pipefail
 dir=${1:?usage: emit-probes.sh <plugin-dir>}
 if ! compgen -G "$dir/probes/*.json" >/dev/null; then

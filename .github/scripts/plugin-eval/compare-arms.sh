@@ -69,12 +69,11 @@ arm_tree() {
   done
   GIT_INDEX_FILE=$index git -C "$REPO" write-tree
 }
-before=$(arm_tree "$merge_base")
-after=$(arm_tree "$HEAD_SHA")
+before=$(set -e; arm_tree "$merge_base")
+after=$(set -e; arm_tree "$HEAD_SHA")
 if [[ $before == "$after" ]]; then
   refuse "the pull request changes no skill, agent, context, reference or README text, so the two arms would run the same plugin"
 fi
-# A probes compare runs the cases emit-probes.sh writes on each arm, not evals/.
 if [[ ${PROBES:-} != true ]]; then
   selection=()
   if [[ -n ${CASES:-} ]]; then

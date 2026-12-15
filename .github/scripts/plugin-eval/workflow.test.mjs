@@ -819,7 +819,7 @@ test("a probes compare shows each arm's fire rates and leaves no record for a me
       const written = readFileSync(output, "utf8");
       assert.match(written, /^verdict=PASS$/m);
       assert.equal((written + shown).includes("eval-pair"), probes === "false", `probes=${probes}`);
-      const rates = /#### The before arm\n\nInvocation probe fire rates[^]*\| before \|[^]*#### The after arm\n\nInvocation probe fire rates[^]*\| after \|/;
+      const rates = /#### The before arm\n\nInvocation probe fire rates[\s\S]*\| before \|[\s\S]*#### The after arm\n\nInvocation probe fire rates[\s\S]*\| after \|/;
       assert.equal(rates.test(shown), probes === "true", shown);
       assert.doesNotMatch(shown, /^Result: /m);
     }
