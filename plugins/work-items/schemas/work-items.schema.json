@@ -183,8 +183,8 @@
             "container_label": { "type": "string", "description": "The label that marks a spec container. Absent or empty: spec-container." },
             "role_labels": {
               "type": "object",
-              "additionalProperties": { "type": ["string", "null"], "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f,]*[^\\s\\u0000-\\u001f\\u007f-\\u009f,][^\\u0000-\\u001f\\u007f-\\u009f,]*$", "not": { "enum": [".", ".."] } },
-              "description": "Canonical role to label remaps (human-gated, autonomous-eligible, recurring-maintenance, owner-decision, session-owned); an absent or null value keeps the default label, and an empty, whitespace-only, control-character, comma, `.` or `..` one is a configuration error."
+              "additionalProperties": { "type": ["string", "null"], "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f,\"]*[^\\s\\u0000-\\u001f\\u007f-\\u009f,\"][^\\u0000-\\u001f\\u007f-\\u009f,\"]*$", "not": { "enum": [".", ".."] } },
+              "description": "Canonical role to label remaps (human-gated, autonomous-eligible, recurring-maintenance, owner-decision, session-owned); an absent or null value keeps the default label, and an empty, whitespace-only, control-character, comma, double-quote, `.` or `..` one is a configuration error."
             },
             "hold_labels": {
               "type": ["array", "null"],
@@ -198,7 +198,7 @@
             },
             "merge_hold_labels": {
               "type": "array",
-              "items": { "type": "string", "minLength": 1 },
+              "items": { "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$" },
               "description": "Pull request labels that hold a merge: the merge queue and ci-status (merge-holds.mjs labelHolds) hold a pull request carrying one. The list adds to the built-in do-not-merge, pr-verify-failed and security: outside-actor, which always hold; the human-gated role label holds by its own rule. The arm (enable-auto-merge), the babysit gate and the local merge guard hold on it too. Absent or empty: only the built-in labels."
             },
             "wayfind_label_prefix": { "type": "string", "description": "The label prefix that marks /planning:wayfind map items, which no frontier lists. Absent or empty: wayfind:." },

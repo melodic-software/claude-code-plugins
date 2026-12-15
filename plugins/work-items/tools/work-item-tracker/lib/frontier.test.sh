@@ -168,6 +168,15 @@ IDS="$(frontier_ids false <<<"$STATUS")"
 assert_eq "default frontier still surfaces needs-owner-decision, needs-info and needs-spec items" \
   "github:o/r#1,github:o/r#9,github:o/r#10,github:o/r#11" "$IDS"
 
+CASED='{"schema_version":"1.0","items":[
+  {"id":"github:o/r#1","state":"open","assignees":[],"labels":["agent-ready"],"blocked_by_count":0},
+  {"id":"github:o/r#2","state":"open","assignees":[],"labels":["Needs-Human"],"blocked_by_count":0},
+  {"id":"github:o/r#3","state":"open","assignees":[],"labels":["NEEDS-OWNER-DECISION"],"blocked_by_count":0},
+  {"id":"github:o/r#4","state":"open","assignees":[],"labels":["Provenance: Untrusted"],"blocked_by_count":0},
+  {"id":"github:o/r#5","state":"open","assignees":[],"labels":["Session-Owned"],"blocked_by_count":0}]}'
+IDS="$(frontier_ids true <<<"$CASED")"
+assert_eq "autonomous frontier drops hold labels in any letter case" "github:o/r#1" "$IDS"
+
 SCOPED='{"schema_version":"1.0","items":[
   {"id":"github:o/r#7","state":"open","assignees":[],"labels":["work-class: scoped"],"blocked_by_count":0}]}'
 COUNT="$(frontier_count true <<<"$SCOPED")"

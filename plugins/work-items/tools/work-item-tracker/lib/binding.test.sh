@@ -157,6 +157,7 @@ assert_rejected "a hold state with a C1 control character rejected" '{"schema_ve
 assert_rejected "a dot role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"."}}}'
 assert_rejected "a dot-dot role label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"owner-decision":".."}}}'
 assert_rejected "a role label with a comma rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"a,b"}}}'
+assert_rejected "a role label with a double quote rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"a\"b"}}}'
 write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"role_labels":{"human-gated":"v1.2"}}}'
 wit_read_binding "$BINDING"
 assert_eq "a role label with a dot inside it is kept" "v1.2" "$WIT_HUMAN_GATED_LABEL"

@@ -235,7 +235,7 @@ wit_role_label() {
   jq -r -e --arg role "$role" --arg default "$4" '.config.role_labels[$role]
     | if . == null then $default
       elif type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)
-        and . != "." and . != ".." and (contains(",") | not) then .
+        and . != "." and . != ".." and (contains(",") | not) and (contains("\"") | not) then .
       else error("not a label") end' \
     <<<"$json" 2>/dev/null ||
     wit_invalid "$path" "config.role_labels.$role" "$(jq -c --arg role "$role" '.config.role_labels[$role]' <<<"$json" 2>/dev/null)"
