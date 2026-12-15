@@ -10,6 +10,18 @@
     {
       "answer": "Northwind Cloud Agents GA appears in 1 meeting (#5).",
       "why": "a recurrence count"
+    },
+    {
+      "answer": "Northwind Cloud Agents GA, meeting 5, ranked **High**. Seen once.",
+      "why": "the tier in title case and bold"
+    },
+    {
+      "answer": "One match: Northwind Cloud Agents GA (meeting 5). It appears in 1 of 1 archived meetings.",
+      "why": "a recurrence count with a total"
+    },
+    {
+      "answer": "Tier: high. Item: Northwind Cloud Agents GA, meeting 5.",
+      "why": "a labelled tier in lower case"
     }
   ],
   "fail": [

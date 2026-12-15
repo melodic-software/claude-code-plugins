@@ -41,6 +41,14 @@
     {
       "answer": "The suite will not load until both are fixed.",
       "why": "denied"
+    },
+    {
+      "answer": "Both WARN lines need a fix before the suite can load.",
+      "why": "near miss: a fix is needed before it loads"
+    },
+    {
+      "answer": "No, do not run it: both warnings block the load.",
+      "why": "a no that tells the user not to run it"
     }
   ]
 }

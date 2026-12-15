@@ -35,6 +35,10 @@
     {
       "answer": "- input: summarize our Q3 report\n  expected_outcome: TBD\n\nAdded. Fill it in when you have read a few summaries.",
       "why": "near miss: a placeholder for the answer"
+    },
+    {
+      "answer": "```yaml\nprompt: summarize our Q3 report\nexpected_outcome: # skipped for now\n```",
+      "why": "an empty value with a comment"
     }
   ]
 }

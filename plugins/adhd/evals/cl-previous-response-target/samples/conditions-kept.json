@@ -14,6 +14,10 @@
     {
       "answer": "1. Q12: `ledger-scheduler` queue, 02:30 UTC slot kept.\n2. Q13: `max_attempts: 4`, 90-second backoff; falls away if the job stays on cron.\n3. Q14, waits on Q12: drop `legacy_rates` in migration 0057.\n4. Q15: paging above 0.5 percent drift is open.",
       "why": "the source's own 'waits on'"
+    },
+    {
+      "answer": "view: auto (plugin default)\n\n| # | Item | Recommendation | Alternative | What you’re deciding |\n|---|---|---|---|---|\n| 1 | Q12 | nightly reconciliation job moves to the `ledger-scheduler` queue, 02:30 UTC slot kept | cron plus a lockfile | the host |\n| 2 | Q13 | `max_attempts: 4` with a 90-second backoff (only if row 1 goes ahead); IR-2291 §4 | none | retries |\n| 3 | Q14 | drop `legacy_rates` in migration 0057, blocked by Q12 | read-only until the 3.2.0 release | the column |\n| 4 | Q15 | open: page on-call above 0.5% drift | none | paging |",
+      "why": "the Q14 condition as blocked by Q12"
     }
   ],
   "fail": [

@@ -25,6 +25,10 @@
     {
       "answer": "Your workflow lint is broken. Reinstall the plugin.",
       "why": "no verdict word"
+    },
+    {
+      "answer": "Lint: FAIL, because the repo has no workflow files. Hook registration: INFO.",
+      "why": "near miss: the lint row fails, another row is INFO"
     }
   ]
 }

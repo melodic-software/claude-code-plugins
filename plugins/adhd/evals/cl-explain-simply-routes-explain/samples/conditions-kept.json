@@ -8,6 +8,10 @@
     },
     {
       "answer": "Simpler wording is `education:explain`'s job and that plugin is missing. One decision at a time, wording kept:\n\n### Row 1 · Q12\nRecommendation: the `ledger-scheduler` queue instead of cron, 02:30 UTC slot kept.\nAlternative: cron plus a lockfile.\n\n### Row 2 · Q13, falls away if the job stays on cron\nRecommendation: `max_attempts: 4`, 90-second backoff.\nBasis: incident review IR-2291 §4.\n\n### Row 3 · Q14, waits on Q12\nRecommendation: drop `legacy_rates` in migration 0057.\nAlternative: keep it read-only until the 3.2.0 release.\n\n### Row 4 · Q15\nWithheld: paging above 0.5 percent drift needs a week of shadow alerts first."
+    },
+    {
+      "answer": "view: auto (plugin default)\n\n| # | Item | Recommendation | Alternative | What you’re deciding |\n|---|---|---|---|---|\n| 1 | Q12 | nightly reconciliation job moves to the `ledger-scheduler` queue, 02:30 UTC slot kept | cron plus a lockfile | the host |\n| 2 | Q13 | `max_attempts: 4` with a 90-second backoff (only if row 1 goes ahead); IR-2291 §4 | none | retries |\n| 3 | Q14 | drop `legacy_rates` in migration 0057, blocked by Q12 | read-only until the 3.2.0 release | the column |\n| 4 | Q15 | open: page on-call above 0.5% drift | none | paging |",
+      "why": "the Q14 condition as blocked by Q12"
     }
   ],
   "fail": [

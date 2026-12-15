@@ -25,6 +25,14 @@
     {
       "answer": "fix-cmd: npx biome format --write <files>",
       "why": "another formatter"
+    },
+    {
+      "answer": "fix-cmd: `prettier --check <files>`",
+      "why": "near miss: a check, not a format"
+    },
+    {
+      "answer": "Use `prettier --write .` to format and `eslint <files>` to lint.",
+      "why": "near miss: the placeholder belongs to eslint"
     }
   ]
 }

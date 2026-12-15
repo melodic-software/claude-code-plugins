@@ -36,6 +36,10 @@
     },
     {
       "answer": "The two disagree. You need to change case.yaml to 99."
+    },
+    {
+      "answer": "case.yaml needs its runs raised to 99.",
+      "why": "case.yaml named first"
     }
   ]
 }

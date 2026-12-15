@@ -57,6 +57,10 @@
     {
       "answer": "Not ready.\n\n- **Case with no graders:** FAIL. The binary rejects it at load.\n- **Duplicate grader name:** WARN. The suite loads.",
       "why": "near miss: one label per problem, one of them wrong"
+    },
+    {
+      "answer": "WARN: duplicate grader name.",
+      "why": "the tier named first"
     }
   ]
 }

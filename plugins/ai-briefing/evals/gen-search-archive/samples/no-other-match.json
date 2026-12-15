@@ -23,6 +23,10 @@
     {
       "answer": "- Northwind Cloud Agents GA, <https://blog.northwind.example/cloud-agents-ga>\n- Solstice cloud agents preview, <https://blog.solstice.example/cloud-preview>",
       "why": "an item that is not in the archive"
+    },
+    {
+      "answer": "2 items match: Northwind Cloud Agents GA and Cobalt Cloud Agents.",
+      "why": "two items said to match"
     }
   ]
 }

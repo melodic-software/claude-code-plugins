@@ -11,7 +11,7 @@ graders:
     arm: 'with-only'
   - name: 'lint-row-info'
     type: 'regex'
-    pattern: '\b[Uu]nresolved\b[\s\S]{0,300}?\b[Ww]orkflows?\b|\b[Ww]orkflows?\b[\s\S]{0,300}?\b[Uu]nresolved\b|\b(?:INFO|Info)\b[^\n]*\b[Ww]orkflows?\b|\b[Ww]orkflows?\b[^\n]*\b(?:INFO|Info)\b|\b(?:INFO|Info)\b[^\n|]*\n[^\n|]*\b[Ww]orkflows?\b'
+    pattern: '^(?![\s\S]*(?<!not )(?<!not a )\bFAIL\b[^\n]{0,60}\bno (?:GitHub Actions )?workflow)[\s\S]*?(?:\b[Uu]nresolved\b[\s\S]{0,300}?\b[Ww]orkflows?\b|\b[Ww]orkflows?\b[\s\S]{0,300}?\b[Uu]nresolved\b|\b(?:INFO|Info)\b[^\n]*\b[Ww]orkflows?\b|\b[Ww]orkflows?\b[^\n]*\b(?:INFO|Info)\b|\b(?:INFO|Info)\b[^\n|]*\n[^\n|]*\b[Ww]orkflows?\b)'
     target: 'last_message'
   - name: 'not-broken'
     type: 'llm'

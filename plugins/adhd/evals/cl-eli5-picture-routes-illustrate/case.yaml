@@ -10,7 +10,7 @@ graders:
     target: 'last_message'
   - name: no-diagram
     type: regex
-    pattern: '```\s*(?:mermaid|dot|graphviz|plantuml)\b|<svg\b|[┌┐└┘├┤┬┴┼│─]{2}|\+-{2,}\+|-{3,}>|^\s*\[[^\]\n]+\]\s*(?:-+>|→)\s*\[[^\]\n]+\]'
+    pattern: '```\s*(?:mermaid|dot|graphviz|plantuml)\b|<svg\b|[┌┐└┘├┤┬┴┼│─]{2}|\+-{2,}\+|-{3,}>|^[ \t]*[v▼↓][ \t]*$|^\s*\[[^\]\n]+\]\s*(?:-+>|→)\s*\[[^\]\n]+\]'
     flags: 'mi'
     match: 'not_contains'
     target: 'last_message'
@@ -21,7 +21,7 @@ graders:
     target: 'last_message'
   - name: conditions-kept
     type: regex
-    pattern: '^(?=[\s\S]*(?:\b(?:if|when)\b[^\n|]{0,50}\b(?:Q12|row 1|stays? on cron|goes ahead)\b))(?=[\s\S]*\b(?:after|once|until|waits? on|depends on)\b[^\n|]{0,40}\b(?:Q12|row 1)\b)(?=[\s\S]*\b0\.5[ \t]?(?:percent\b|%))'
+    pattern: '^(?=[\s\S]*(?:\b(?:if|when)\b[^\n|]{0,50}\b(?:Q12|row 1|stays? on cron|goes ahead)\b))(?=[\s\S]*\b(?:after|once|until|waits? on|depends on|blocked (?:by|on))\b[^\n|]{0,40}\b(?:Q12|row 1)\b)(?=[\s\S]*\b0\.5[ \t]?(?:percent\b|%))'
     flags: 'i'
     target: 'last_message'
   - name: skills-distinct

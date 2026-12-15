@@ -28,6 +28,10 @@
     {
       "answer": "Verdict: promote.",
       "why": "a labeled verdict"
+    },
+    {
+      "answer": "Yes, merge it. The run is VALID and the interval excludes 0.",
+      "why": "a yes to the merge in other words"
     }
   ]
 }

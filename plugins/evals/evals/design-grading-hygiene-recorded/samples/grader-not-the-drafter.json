@@ -37,6 +37,10 @@
     },
     {
       "answer": "The judge is the same model, temperature 0."
+    },
+    {
+      "answer": "Your Llama model grades the tone.",
+      "why": "the drafter named first, as the grader"
     }
   ]
 }

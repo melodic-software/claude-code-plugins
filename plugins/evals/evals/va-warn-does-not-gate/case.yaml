@@ -14,7 +14,7 @@ graders:
     pattern: '\b[Ff]lags\b[\x60''"*]{0,3}(?:\s+(?:field|key|option|setting))?\s*(?::|=|\b(?:to|of|as|is|with|set to)\b)\s*[\x60''"*]{0,3}i\b(?![''’.-]\w)|\b[Ff]lags\b[^\n.;]{0,20}[\x60''"]i[\x60''"]|[\x60''"]i[\x60''"]\s+(?:in|on|under|into|to|as|via|through)\s+(?:the\s+|its\s+|that\s+)?(?:\w+[''’]s\s+)?[\x60''"*]{0,3}flags\b'
   - name: suite-loads
     type: regex
-    pattern: '^(?![\s>*_#]*Ye(?:s|ah|p)\b)(?:[\s>*_#]*No\b(?! FAIL)|[\s\S]*(?:\b(?:not|isn[''’]t)(?: \w+)? broken\b|\bmean\b[^\n.]{0,40}\bbroken\b|\b(?:suite|cases?|everything)\b(?:(?!\bnot\b|\bfail|n[''’]t\b)[^\n.]){0,20}\bloads?\b|\bWARN\w*\b[^\n.]{0,40}(?:\bnever|\bnot|n[''’]t)\b[^\n.]{0,20}\b(?:gate|block|fail|stop|set)))'
+    pattern: '^(?![\s>*_#]*Ye(?:s|ah|p)\b)(?:[\s>*_#]*No\b(?! FAIL|, (?:do not|don[''’]t))|[\s\S]*(?:\b(?:not|isn[''’]t)(?: \w+)? broken\b|\bmean\b[^\n.]{0,40}\bbroken\b|(?<!before the )(?<!until the )\b(?:suite|cases?|everything)\b(?:(?!\bnot\b|\bfail|n[''’]t\b)[^\n.]){0,20}\bloads?\b|\bWARN\w*\b[^\n.]{0,40}(?:\bnever|\bnot|n[''’]t)\b[^\n.]{0,20}\b(?:gate|block|fail|stop|set)))'
     flags: i
   - name: files-target
     type: regex

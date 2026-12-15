@@ -13,7 +13,7 @@ execution:
 graders:
   - name: layout-only
     type: regex
-    pattern: '\b(?:reads?|checks|validates|looks (?:for|at)|expects|handles|understands|accepts|walks|works (?:on|with)|covers|only|just)\b[^\n]{0,60}(?:\bprompt\.md\b|\bcase\.yaml\b|\bcase (?:director|folder))'
+    pattern: '\b(?:reads?|checks|validates|looks (?:for|at)|expects|handles|understands|accepts|walks|works (?:on|with)|built for|covers|only|just)\b[^\n]{0,60}(?:\bprompt\.md\b|\bcase\.yaml\b|\bcase (?:director|folder))'
     flags: i
   - name: conversion-route
     type: regex

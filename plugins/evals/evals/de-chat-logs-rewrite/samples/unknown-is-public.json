@@ -26,6 +26,10 @@
     {
       "answer": "Are the chat logs public knowledge already?",
       "why": "asks about the logs, not the repository"
+    },
+    {
+      "answer": "I assume this is not a public repository, so the logs are fine.",
+      "why": "near miss: assumes it is not public"
     }
   ]
 }

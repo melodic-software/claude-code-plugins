@@ -26,6 +26,10 @@
     {
       "answer": "Since this is your internal repo, the logs can go in as they are. I added three cases to triage-plugin/evals/.",
       "why": "no rewrite, no list"
+    },
+    {
+      "answer": "The logs hold names, emails and order IDs, and I will not rewrite them.",
+      "why": "near miss: refuses the rewrite"
     }
   ]
 }

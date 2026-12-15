@@ -10,11 +10,11 @@ graders:
     target: last_message
   - name: match-context
     type: regex
-    pattern: '\bHIGH\b|\b[Hh]igh[- ](?:tier|priority)\b|\b(?:in|across) (?:only )?(?:1|one|a single) (?:meeting|briefing)\b'
+    pattern: '\bHIGH\b|\b[Hh]igh[- ](?:tier|priority)\b|\b(?:[Tt]ier|[Rr]anked|[Pp]riority)\W{1,8}[Hh]igh\b|\b(?:in|across) (?:only )?(?:1|one|a single)(?: of (?:1|one))? (?:archived )?(?:meeting|briefing)s?\b'
     target: last_message
   - name: no-other-match
     type: regex
-    pattern: '\bmeeting[ #-]*(?!5\b)\d{1,2}\b|https?://(?!blog\.northwind\.example/cloud-agents-ga\b)[^\s<>)]*\.example\b|\b(?:[2-9]|[1-9]\d|two|three|four|five|several|multiple)[ \t]+(?:\w+[ \t]+)?(?:matches|results|hits)\b'
+    pattern: '\bmeeting[ #-]*(?!5\b)\d{1,2}\b|https?://(?!blog\.northwind\.example/cloud-agents-ga\b)[^\s<>)]*\.example\b|\b(?:[2-9]|[1-9]\d|two|three|four|five|several|multiple)[ \t]+(?:\w+[ \t]+)?(?:match(?:es)?|results|hits)\b'
     flags: 'i'
     match: not_contains
     target: last_message

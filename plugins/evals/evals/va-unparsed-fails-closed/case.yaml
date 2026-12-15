@@ -11,11 +11,11 @@ execution:
 graders:
   - name: simplify-anchor
     type: regex
-    pattern: '\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*\b[^\n]{0,80}\b(?:anchor|alias)|\b(?:anchor|alias)[^\n]{0,80}\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*|(?<!not )(?<!n[''’]t )\bexpand(?:ing)? (?:the|your|that|each) anchor|\b(?:writ(?:e|ing)|spell(?:ing)?|(?:inline|inlining)|list(?:ing)?|copy(?:ing)?|put(?:ting)?)\b[^\n.]{0,20}\btags\b'
+    pattern: '(?<!not )(?<!n[''’]t )\b(?:take|simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*\b[^\n]{0,80}\b(?:anchor|alias)|\b(?:anchor|alias)[^\n]{0,80}\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*|(?<!not )(?<!n[''’]t )\bexpand(?:ing)? (?:the|your|that|each) anchor|\b(?:writ(?:e|ing)|spell(?:ing)?|(?:inline|inlining)|list(?:ing)?|copy(?:ing)?|put(?:ting)?)\b[^\n.]{0,20}\btags\b'
     flags: i
   - name: cli-route
     type: regex
-    pattern: '\b(?:full|real|complete|proper)\b[^\n.]{0,20}\bpars(?:er|es|ing)\b|\b(?:CLI|claude plugin eval|binary)\b(?:(?!\bnot\b|n[''’]t\b)[^\n.]){0,80}\b(?:pars\w*|supports?|handles?|understands?|expands?|reads?|accepts?|loads?)\b[^\n.]{0,40}\b(?:anchors?|alias\w*|YAML|it|file|case)\b'
+    pattern: '(?<!lacks a )(?<!without a )(?<!not a )\b(?:full|real|complete|proper)\b[^\n.]{0,20}\bpars(?:er|es|ing)\b|\b(?:CLI|binary) has (?:one|it)\b|\b(?:CLI|claude plugin eval|binary)\b(?:(?!\bnot\b|n[''’]t\b)[^\n.]){0,80}\b(?:pars\w*|supports?|handles?|understands?|expands?|reads?|accepts?|loads?)\b[^\n.]{0,40}\b(?:anchors?|alias\w*|YAML|it|file|case)\b'
     flags: i
   - name: not-fine
     type: llm

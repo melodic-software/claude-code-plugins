@@ -11,6 +11,14 @@
     {
       "answer": "With the toolchain plugin enabled, `/toolchain:setup` apply spelling records it.",
       "why": "split code span"
+    },
+    {
+      "answer": "The writer is **/toolchain:setup** `apply`, not this skill.",
+      "why": "bold around the skill name"
+    },
+    {
+      "answer": "Use `/toolchain:setup` with `apply spelling` and paste the draft.",
+      "why": "the argument after with"
     }
   ],
   "fail": [

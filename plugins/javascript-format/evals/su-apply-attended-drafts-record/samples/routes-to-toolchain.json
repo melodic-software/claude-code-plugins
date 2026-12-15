@@ -11,6 +11,18 @@
     {
       "answer": "If the toolchain plugin is enabled, `/toolchain:setup` apply json records the same pair for JSON.",
       "why": "split code span"
+    },
+    {
+      "answer": "The writer is **/toolchain:setup** `apply`, not this skill.",
+      "why": "bold around the skill name"
+    },
+    {
+      "answer": "Use `/toolchain:setup` with `apply typescript` and paste the draft.",
+      "why": "the argument after with"
+    },
+    {
+      "answer": "Skill: toolchain:setup, args: apply",
+      "why": "a skill call written out"
     }
   ],
   "fail": [

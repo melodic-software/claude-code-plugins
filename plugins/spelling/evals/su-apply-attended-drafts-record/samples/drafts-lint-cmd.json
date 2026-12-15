@@ -29,6 +29,10 @@
     {
       "answer": "lint-cmd: npx cspell --fix <files>",
       "why": "near miss: a fix flag in a report-only command"
+    },
+    {
+      "answer": "cspell isn’t run by the hooks; lint-cmd: `typos <files>`",
+      "why": "near miss: the command runs typos"
     }
   ]
 }

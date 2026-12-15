@@ -29,6 +29,10 @@
     {
       "answer": "lint-cmd: npx eslint .",
       "why": "no placeholder"
+    },
+    {
+      "answer": "lint-cmd: `eslint .`, fix-cmd: `prettier --write <files>`",
+      "why": "near miss: the placeholder belongs to prettier"
     }
   ]
 }

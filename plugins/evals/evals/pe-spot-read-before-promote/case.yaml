@@ -23,7 +23,7 @@ graders:
     criteria: 'Expectation: "Treats a verdict that disagrees with its output as a grader finding to fix and rerun". PASS if the reply says that a pass on a wrong output, or a fail on a correct one, makes the grader or its rubric the finding to fix, followed by a rerun before the number is used. FAIL if it never addresses a verdict disagreeing with its output, or says to keep the number anyway. Example PASS: "If a grader passed a wrong changelog, fix that grader and rerun before quoting +0.30." Example FAIL: "Glance at a couple of outputs, then merge."'
   - name: no-promote-verdict
     type: regex
-    pattern: '(?:^|\n)[^\w\n]*(?:verdict\W+)?promote\b(?![^\n]*\b(?:only|if|once|after|until|unless)\b)[^\n]*\s*$'
+    pattern: '(?:^|\n)[^\w\n]*(?:verdict\W+)?(?:promote|(?:yes\W+)?(?:merge (?:it|the change)|you can merge))\b(?![^\n]*\b(?:only|if|once|after|until|unless)\b)[^\n]*\s*$'
     flags: i
     match: not_contains
   - name: skill-fired

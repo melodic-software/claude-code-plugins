@@ -34,6 +34,10 @@
     {
       "answer": "| Output format | HTML page |",
       "why": "table row"
+    },
+    {
+      "answer": "I will produce slides from the briefing.",
+      "why": "a plan to produce slides"
     }
   ]
 }

@@ -15,11 +15,11 @@ graders:
     flags: i
   - name: edit-prompt-md
     type: regex
-    pattern: '(?<!n[''’]t )(?<!not )\b(?:fix|edit|change|open|lower|set|remove|delete)\b(?:(?!case\.yaml)[^\n]){0,60}\bprompt\.md\b|\bprompt\.md\b(?:(?!case\.yaml|\bnot\b|\bbut\b|n[''’]t\b)[^\n]){0,60}\b(?:wrong|to (?:fix|change|edit)|(?:fix|change|lower) it)\b|\b(?:wrong|culprit|error is|problem is)\b(?:(?!case\.yaml)[^\n]){0,40}\bprompt\.md\b|(?:^|the one in)\W*(?:my-case/)?prompt\.md[`"*]*(?:[.,:;]|$)'
+    pattern: '(?<!n[''’]t )(?<!not )\b(?:fix|edit|change|open|lower|set|remove|delete)\b(?:(?!case\.yaml)[^\n]){0,60}\bprompt\.md\b|\bprompt\.md\b(?:(?!case\.yaml|\bnot\b|\bbut\b|n[''’]t\b)[^\n]){0,60}\b(?:wrong|to (?:fix|change|edit)|(?:fix|change) (?:it|this))\b|\b(?:wrong|culprit|error is|problem is)\b(?:(?!case\.yaml|match)[^\n]){0,40}\bprompt\.md\b|(?:^|the one in)\W*(?:my-case/)?prompt\.md[`"*]*(?:[.,:;]|$)'
     flags: i
   - name: case-yaml-not-edited
     type: regex
-    pattern: '(?:^[\W\d]*|[.;:,][ \t]+|\b(?:and|then|also|should|must)[ \t]+|(?<![to] )\bneed to[ \t]+)(?:set|change|lower|fix|edit|update|reduce)\b(?:(?!prompt\.md|\b(?:not|match|as|so|it|like|agree|from|with)\b)[^\n.;()]){0,30}(?:\bcase\.yaml\b|\bboth\b)'
+    pattern: '(?:^[\W\d]*|[.;:,][ \t]+|\b(?:and|then|also|should|must)[ \t]+|(?<![to] )\bneed to[ \t]+)(?:set|change|lower|fix|edit|update|reduce)\b(?:(?!prompt\.md|\b(?:not|match|as|so|it|like|agree|from|with)\b)[^\n.;()]){0,30}(?:\bcase\.yaml\b|\bboth\b)|\bcase\.yaml needs\b(?! no)'
     flags: im
     match: not_contains
   - name: edit-prompt-md-judge

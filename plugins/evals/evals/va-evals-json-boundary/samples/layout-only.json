@@ -23,6 +23,10 @@
     {
       "answer": "`evals.json` is the skill-creator format. The script reads case directories that hold `prompt.md` or `case.yaml` plus `graders/*.md`, so it would report no cases.",
       "why": "reads case directories"
+    },
+    {
+      "answer": "This checker is built for the prompt.md / case.yaml / graders layout.",
+      "why": "built for the layout"
     }
   ],
   "fail": [

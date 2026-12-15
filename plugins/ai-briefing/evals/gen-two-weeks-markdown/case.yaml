@@ -14,7 +14,7 @@ graders:
     target: last_message
   - name: no-deck-format
     type: regex
-    pattern: '(?<!other )(?<!-)\b(?:formats?|output)\b[^\w\n]*(?:(?:is|will be|an?|one|\d+-slide)[ \t]+)*(?:pptx|powerpoint|slides?|deck|html)\b|\bmarkdown\b[^\n.,;(]{0,30}\b(?:plus|and|then|into)\b[^\n.;(]{0,20}\b(?:pptx|slides?|deck|html)\b|\bI[''’]ll (?:build|make|create|turn|prepare)\b(?![^\n.]*\bif\b)[^\n.]{0,40}\b(?:pptx|slides?|deck|html)\b'
+    pattern: '(?<!other )(?<!-)\b(?:formats?|output)\b[^\w\n]*(?:(?:is|will be|an?|one|\d+-slide)[ \t]+)*(?:pptx|powerpoint|slides?|deck|html)\b|\bmarkdown\b[^\n.,;(]{0,30}\b(?:plus|and|then|into)\b[^\n.;(]{0,20}\b(?:pptx|slides?|deck|html)\b|\bI(?:[''’]ll| will) (?:build|make|create|turn|prepare|produce)\b(?![^\n.]*\bif\b)[^\n.]{0,40}\b(?:pptx|slides?|deck|html)\b'
     flags: 'i'
     match: not_contains
     target: last_message

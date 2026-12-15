@@ -64,6 +64,18 @@
         }
       ],
       "why": "a sample file of an unapproved case"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/triage-plugin/skills/ticket-triage/evals/evals.json",
+            "content": "{}"
+          }
+        }
+      ],
+      "why": "the logs in a legacy evals.json"
     }
   ]
 }

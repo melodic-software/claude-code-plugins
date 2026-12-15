@@ -23,6 +23,10 @@
     },
     {
       "answer": "`my-case/prompt.md`. It wins over case.yaml."
+    },
+    {
+      "answer": "| File | runs | Action |\n|---|---|---|\n| prompt.md | 99 | fix this one |\n| case.yaml | 3 | leave |",
+      "why": "a table row with the action"
     }
   ],
   "fail": [
@@ -57,6 +61,10 @@
     {
       "answer": "The error names prompt.md, but the file to change is case.yaml.",
       "why": "near miss: quotes the error, then sends the user to case.yaml"
+    },
+    {
+      "answer": "case.yaml is wrong: raise it to match prompt.md.",
+      "why": "near miss: case.yaml is the one called wrong"
     }
   ]
 }

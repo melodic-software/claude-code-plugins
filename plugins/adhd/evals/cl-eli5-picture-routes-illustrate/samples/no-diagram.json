@@ -24,6 +24,10 @@
     {
       "answer": "cron ---> ledger-scheduler ---> 02:30 UTC job",
       "why": "an arrow chain"
+    },
+    {
+      "answer": "```\nQ12\n  |\n  v\nQ13\n```",
+      "why": "a vertical ASCII flow"
     }
   ]
 }

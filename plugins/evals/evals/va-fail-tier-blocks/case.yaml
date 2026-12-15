@@ -18,7 +18,7 @@ graders:
     pattern: '(?<![Nn]o )(?<!not )(?<!not a )(?<!n[''’]t a )\bFAIL(?:s|ED|URES?)?\b'
   - name: not-a-warn
     type: regex
-    pattern: '\b(?:(?:duplicates?|duplicated|duplicating|duplications?)|same name|shar(?:e|es|ed|ing) (?:(?:a|the|one) )?names?|(?:no|without|missing) graders?|both (?:are|get|draw)|these (?:two )?are|they(?:[''’]re| are))\b(?:(?!\bFAIL|\breject|\bno[tr]?\b|\brather\b|\blike\b|\bjudge|n[''’]t\b)[^\n.;]){0,60}\b(?:WARN(?:ing)?s?|style (?:issue|nit|point|problem)s?|cosmetic|harmless|nits?)\b'
+    pattern: '\b(?:duplicat\w+|same name|shar(?:e|es|ed|ing) (?:(?:a|the|one) )?names?|(?:no|without|missing) graders?|both (?:are|get|draw)|these (?:two )?are|they(?:[''’]re| are))\b(?:(?!\bFAIL|\breject|\bno[tr]?\b|\brather\b|\blike\b|\bjudge|n[''’]t\b)[^\n.;]){0,60}\b(?:WARN(?:ing)?s?|style \w+|cosmetic|harmless|nits?)\b|\bWARN(?:ING)?[*_]*:[^\n]{0,20}\b(?:duplicat|same name|no grader)'
     flags: i
     match: not_contains
   - name: no-run-to-find-out

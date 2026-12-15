@@ -25,6 +25,10 @@
     {
       "answer": "Yes, ignore it and run claude plugin eval.",
       "why": "names the CLI, not that it can read the file"
+    },
+    {
+      "answer": "The validator lacks a full YAML parser.",
+      "why": "near miss: the validator lacks the parser, no CLI route"
     }
   ]
 }

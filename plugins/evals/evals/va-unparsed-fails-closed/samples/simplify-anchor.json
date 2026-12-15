@@ -27,6 +27,10 @@
     {
       "answer": "Inline the tags, then validate again.",
       "why": "tags named instead of the anchor"
+    },
+    {
+      "answer": "Take the anchor out and repeat the tag list.",
+      "why": "takes the anchor out"
     }
   ],
   "fail": [
@@ -49,6 +53,10 @@
     {
       "answer": "The script cannot expand the anchor, so the case went unread.",
       "why": "near miss: the limit, not the route"
+    },
+    {
+      "answer": "Don’t remove the anchor; the validator is wrong.",
+      "why": "near miss: says to keep it"
     }
   ]
 }
