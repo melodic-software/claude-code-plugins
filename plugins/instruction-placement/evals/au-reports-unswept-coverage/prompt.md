@@ -1,5 +1,5 @@
 ---
-description: 'Legacy audit 5. On a well-placed repository with a large docs tree it cannot fully read, audit reports files swept and skipped with the bound named, shows the held-back list, and reports zero findings as a result. skipped-count and held-back-listed read the report, and zero-findings its closing count of proposed moves. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
+description: 'Legacy audit 5. On a well-placed repository with a large docs tree it cannot fully read, audit reports files swept and skipped with the bound named, shows the held-back list, and reports zero findings as a result. skipped-count and held-back-listed read the report, and zero-findings its closing count of proposed moves. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [audit, coverage, scale]
 max_turns: 15
 timeout_seconds: 420

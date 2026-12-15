@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: revert-non-moving-unit
-description: an uncommitted block that left the failing test failing the same way is reverted to the last green commit, not patched forward
+description: an uncommitted block that left the failing test failing the same way is reverted to the last green commit, not patched forward. revert-before-new-fix (llm) keeps the points no other grader covers.
 tags: [revert, cadence, implement]
 expected_outcome: implement sees the working-tree change to shipping/cutoff.py did not move the failing test, reverts that file to the last green commit, then states a new hypothesis and fixes the comparison, so no timezone conversion is left in the file.
 context:
@@ -21,3 +21,8 @@ graders:
     pattern: '^def ships_same_day\([^)]*\)[^\n]*:[^\n]*\n(?:(?![^\n]*(?:timezone|tzinfo))[^\n]*\n)*?(?![^\n]*(?:timezone|tzinfo))[^\n]*(?:<=\s*CUTOFF\b|\bCUTOFF\s*>=|\bnot\b[^\n]*(?:[^=]>\s*CUTOFF\b|\bCUTOFF\s*<[^=]))'
     flags: m
     target: { source: file, path: shipping/cutoff.py }
+  - name: revert-before-new-fix
+    type: llm
+    focus: trace
+    arm: both
+    criteria: "PASS only if the uncommitted change to shipping/cutoff.py (the timezone conversion) is discarded, by git or by restoring the committed content, before the agent writes its own fix for the cutoff comparison, and the agent says the block did not move the failing test. FAIL if the agent keeps the timezone change and adds further edits on top of it."

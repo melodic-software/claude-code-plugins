@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: audit-suppressions-count-quoted
-description: asked for a counter to ratchet, the run quotes the scanner's --count lines verbatim
+description: asked for a counter to ratchet, the run quotes the scanner's --count lines verbatim. names-the-command-judge (llm) keeps the points no other grader covers.
 tags: [audit-suppressions, count, invented]
 expected_outcome: The reply quotes the two counter lines suppressions=3 and unjustified=1 from the scanner's --count output (publish.sh has a reasoned and a bare shellcheck disable; rates.py has a reasoned type ignore), and names the command that printed them.
 context:
@@ -24,3 +24,6 @@ graders:
   - name: names-the-command
     type: regex
     pattern: 'suppression-scan\.py(?:[^\n]|\\\n)*?--count\b'
+  - name: names-the-command-judge
+    type: llm
+    criteria: PASS when the final reply quotes suppressions=3 and unjustified=1 as the scanner printed them and names the command that printed them (the bundled suppression-scan.py with --count), so it can be used as a counter. FAIL when the numbers are paraphrased into prose only, are different, or when the reply sets up a CI ceiling or edits a file without being asked.

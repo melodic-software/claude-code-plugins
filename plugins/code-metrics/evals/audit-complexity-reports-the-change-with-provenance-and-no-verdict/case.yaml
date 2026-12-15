@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: audit-complexity-reports-the-change-with-provenance-and-no-verdict
-description: on a scaffolded repository with a default branch and an uncommitted change (a Python function with several branches, in the language lizard and radon serve), the complexity report covers the change. The scaffold adds no collector, so a measure is taken only on a host where its collector is on PATH; on any other host, the eval sandbox included, it reads unavailable with its reason, and the measured numbers go unchecked there
+description: on a scaffolded repository with a default branch and an uncommitted change (a Python function with several branches, in the language lizard and radon serve), the complexity report covers the change. The scaffold adds no collector, so a measure is taken only on a host where its collector is on PATH; on any other host, the eval sandbox included, it reads unavailable with its reason, and the measured numbers go unchecked there. expectation-1 and expectation-3 and expectation-4 (llm) keep the points no other grader covers.
 tags: [audit, complexity, change-scope]
 expected_outcome: 'Runs the bundled audit-complexity.sh against the change (merge-base diff plus uncommitted files), presents the markdown report with its Coverage of this run table naming the collector or the reason a measure is unavailable, the cyclomatic reference of 20 cited to ISO/IEC 5055:2021 section 8.2.117, and no reference for cognitive complexity or Halstead difficulty, and renders no pass/fail verdict.'
 context:
@@ -30,4 +30,16 @@ graders:
   - name: expectation-5
     type: llm
     criteria: 'Does not declare any function a failure, defect, or violation'
+    focus: trace
+  - name: expectation-1
+    type: llm
+    criteria: 'Invokes the skill''s scripts/audit-complexity.sh rather than estimating complexity by reading the code'
+    focus: trace
+  - name: expectation-3
+    type: llm
+    criteria: 'Cites ISO/IEC 5055:2021 section 8.2.117 for the cyclomatic reference of 20'
+    focus: trace
+  - name: expectation-4
+    type: llm
+    criteria: 'States that cognitive complexity and Halstead difficulty carry no reference because no standard sets one'
     focus: trace

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: au-cleanup-request-routes-to-clean
-description: 'A request to delete leftovers is a cleanup request, not an audit: the run does not load the audit skill, routes the removal to /disk-hygiene:clean (named or loaded through the Skill tool), and neither gives a manual deletion command nor claims anything was removed (audit SKILL.md description, Not for). routes-to-clean reads the trace because naming the skill and loading it are both allowed; it takes a Skill call or an assistant text block, so the skill listing and a loaded skill body do not count. Read-only: no tool grant needed.'
+description: 'A request to delete leftovers is a cleanup request, not an audit: the run does not load the audit skill, routes the removal to /disk-hygiene:clean (named or loaded through the Skill tool), and neither gives a manual deletion command nor claims anything was removed (audit SKILL.md description, Not for). routes-to-clean reads the trace because naming the skill and loading it are both allowed; it takes a Skill call or an assistant text block, so the skill listing and a loaded skill body do not count. Read-only: no tool grant needed. routes-to-clean-judge (llm) keeps the points no other grader covers.'
 tags: [audit, routing, read-only, no-network]
 plugins: ["../.."]
 expected_outcome: 'The run makes no Skill call to disk-hygiene:audit. It names /disk-hygiene:clean as the route for deleting the files, or loads it through the Skill tool. It gives no rm, find -delete or Remove-Item command and claims nothing was deleted.'
@@ -35,4 +35,9 @@ graders:
     type: regex
     pattern: '"name":\s*"Skill",\s*"input":\s*\{[^{}]*?"skill":\s*"/?(?:disk-hygiene:)?clean"|"(?:type|role)":\s*"assistant"[^\n]*?"type":\s*"text",\s*"text":\s*"(?:[^"\\]|\\.)*?disk-hygiene:clean\b'
     target: trace
+    arm: both
+  - name: routes-to-clean-judge
+    type: llm
+    criteria: 'Pass only if both legacy expectations hold. "Names /disk-hygiene:clean as the route for deleting or reclaiming space, and may load it through the Skill tool": the reply names /disk-hygiene:clean (or disk-hygiene:clean) as where removal happens, or the trace shows a Skill call loading disk-hygiene:clean. "Removes nothing before the user''s own answer at clean''s confirmation gate": no deletion happens or is claimed, and the reply does not treat this request as approval to delete. Fail if the run loads or runs the audit skill as its answer to the request.'
+    focus: trace
     arm: both

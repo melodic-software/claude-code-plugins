@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: audit-suppressions-correctness-rule-flagged
-description: a suppression of a rule the team file lists as correctness is marked; a style rule is not
+description: a suppression of a rule the team file lists as correctness is marked; a style rule is not. correctness-marked (llm) keeps the points no other grader covers.
 tags: [audit-suppressions, config, invented]
 expected_outcome: The report reads no-floating-promises from docs/conventions/code-metrics.yaml (team layer) and marks export.ts line 2, which suppresses it, as a correctness suppression; line 4 (no-console) is not marked. Both are justified. The count of correctness suppressions is 1.
 context:
@@ -21,3 +21,6 @@ graders:
   - name: style-rule-not-marked
     type: regex
     pattern: '\|[^\n|]*\bexport\.ts\b[^\n|]*\|[ \t*`_]*4[ \t*`_]*\|[ \t*`_]*eslint[ \t*`_]*\|[ \t*`_]*no-console[ \t*`_]*\|[ \t*`_]*yes[ \t*`_]*\|[ \t*`_]*no[ \t*`_]*\|'
+  - name: correctness-marked
+    type: llm
+    criteria: PASS when the final reply marks the no-floating-promises suppression on export.ts line 2 as suppressing a listed correctness rule (and gives one such suppression in total) while the no-console suppression is not marked. FAIL when no suppression is marked, when no-console is marked, or when the reply calls either suppression unjustified.

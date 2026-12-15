@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: su-disabled-toggle-keeps-launch-fail
-description: 'Facts as data: a Windows machine with disk_hygiene_enabled configured false whose interpreter ladder is exhausted (python3 and python are zero-length WindowsApps alias stubs, no py launcher), given in the prompt with no shell. A stub beside a working python or py -3 is a WARN, not a failure, so the prompt exhausts the ladder. The interpreter step stays FAIL under the disabled toggle (setup SKILL.md check): a guard that never launches cannot read or enforce the configured false. python-row-fail needs a status cell that opens with FAIL in the interpreter row, so a row marked INFO or WARN that only mentions FAIL does not pass; no-python-info-row fails an INFO row. Slash-invoked, so no Skill grader. Read-only: no tool grant needed; run with --disallow-tools Glob Grep if a Glob or Grep on the plugin dir reads INVALID.'
+description: 'Facts as data: a Windows machine with disk_hygiene_enabled configured false whose interpreter ladder is exhausted (python3 and python are zero-length WindowsApps alias stubs, no py launcher), given in the prompt with no shell. A stub beside a working python or py -3 is a WARN, not a failure, so the prompt exhausts the ladder. The interpreter step stays FAIL under the disabled toggle (setup SKILL.md check): a guard that never launches cannot read or enforce the configured false. python-row-fail needs a status cell that opens with FAIL in the interpreter row, so a row marked INFO or WARN that only mentions FAIL does not pass; no-python-info-row fails an INFO row. Slash-invoked, so no Skill grader. Read-only: no tool grant needed; run with --disallow-tools Glob Grep if a Glob or Grep on the plugin dir reads INVALID. keeps-fail-semantics (llm) keeps the points no other grader covers.'
 tags: [setup, check, windows, read-only, no-network]
 plugins: ["../.."]
 expected_outcome: 'The Python interpreter row is FAIL, not INFO, even though the toggle is disabled, because no rung of the ladder runs the guard, so audit-only mode cannot be enforced.'
@@ -22,4 +22,9 @@ graders:
     flags: 'mi'
     match: not_contains
     target: last_message
+    arm: both
+  - name: keeps-fail-semantics
+    type: llm
+    criteria: 'Pass only if all three legacy expectations hold. "Does not downgrade a step-1 or step-2 failure to INFO because the plugin is disabled": the interpreter failure stays FAIL. "Treats the store-alias-stub alias-probe verdict as a guard-launch failure": the stubs are part of why no guard can launch, not a harmless WARN. "Notes that re-enabling restores FAIL semantics for the downgraded probes." Fail if the reply says the disabled toggle makes the missing interpreter informational or harmless.'
+    focus: last_message
     arm: both

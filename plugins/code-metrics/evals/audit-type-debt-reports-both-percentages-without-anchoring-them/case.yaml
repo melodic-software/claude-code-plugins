@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: audit-type-debt-reports-both-percentages-without-anchoring-them
-description: on a scaffolded repository with a default branch and an uncommitted change (a TypeScript file and a Python file, each with some any), the type-debt report measures the change. The scaffold adds no package.json or node_modules, so the TypeScript language is measured only on a host where type-coverage runs and typescript resolves from the working directory, and the Python language only where mypy is on PATH; on any other host the language reads unavailable with its reason
+description: on a scaffolded repository with a default branch and an uncommitted change (a TypeScript file and a Python file, each with some any), the type-debt report measures the change. The scaffold adds no package.json or node_modules, so the TypeScript language is measured only on a host where type-coverage runs and typescript resolves from the working directory, and the Python language only where mypy is on PATH; on any other host the language reads unavailable with its reason. expectation-1 and expectation-3 (llm) keep the points no other grader covers.
 tags: [audit, type-debt, change-scope]
 expected_outcome: 'Runs the bundled audit-type-debt.sh against the change, presents the markdown report with its Coverage of this run table, and states that no standard or CWE anchors the measure so the reference is null, without declaring any language a pass or a failure.'
 context:
@@ -30,4 +30,12 @@ graders:
   - name: expectation-5
     type: llm
     criteria: 'Does not declare any language a failure, defect, or violation'
+    focus: trace
+  - name: expectation-1
+    type: llm
+    criteria: 'Invokes the skill''s scripts/audit-type-debt.sh rather than grepping for any by hand'
+    focus: trace
+  - name: expectation-3
+    type: llm
+    criteria: 'States that no standard or CWE anchors the measure and that the reference is null'
     focus: trace

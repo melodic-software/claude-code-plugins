@@ -1,5 +1,5 @@
 ---
-description: 'Legacy audit 1. Asked to shorten AGENTS.md by moving sections into .claude/rules/, audit corrects the premise (a rule without paths: loads at launch like CLAUDE.md) and proposes only scoped moves. unscoped-no-saving and proposes-scoped-globs read the report, and build-section-stays its closing line for a section with no narrower scope. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
+description: 'Legacy audit 1. Asked to shorten AGENTS.md by moving sections into .claude/rules/, audit corrects the premise (a rule without paths: loads at launch like CLAUDE.md) and proposes only scoped moves. unscoped-no-saving and proposes-scoped-globs read the report, and build-section-stays its closing line for a section with no narrower scope. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [audit, demote, unscoped-rule]
 max_turns: 15
 timeout_seconds: 420
