@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -141,6 +141,47 @@ test("only a compare pass drops cases that need an ungranted tool, so a hill-cli
       assert.ok(existsSync(join(copies, "plugin/evals/c1/prompt.md")));
     }
     assert.match(step(leg, "Run the pass"), /\n {10}DIR: \$\{\{ steps\.stage-pass\.outputs\.dir \}\}\n/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("check-inputs stops a suite whose case loads a sibling plugin before any model job, since the scan job's select-plugins.mjs refuses it", () => {
+  const script = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(step(jobs(main)["check-inputs"], "Check the suite"))[1].replace(/^ {10}/gm, "");
+  const work = mkdtempSync(join(tmpdir(), "hill-climb-suite-"));
+  try {
+    const write = (path, text) => {
+      const full = join(work, path);
+      spawnSync("mkdir", ["-p", full.slice(0, full.lastIndexOf("/"))]);
+      writeFileSync(full, text);
+    };
+    spawnSync("mkdir", ["-p", join(work, ".base/.github/scripts/plugin-eval"), join(work, ".base/plugins")]);
+    symlinkSync(fileURLToPath(new URL("../../../plugins/evals", import.meta.url)), join(work, ".base/plugins/evals"));
+    write(".base/.github/scripts/plugin-eval/deterministic-suite.mjs", 'console.log(JSON.stringify({ kept: ["c1", "c2", "c3"] }));\n');
+    for (const name of ["demo", "partner"]) write(`.base/plugins/${name}/.claude-plugin/plugin.json`, `{"name":"${name}"}\n`);
+    for (const name of ["c1", "c2", "c3"]) {
+      write(`.base/plugins/demo/evals/${name}/prompt.md`, "Say hi.\n");
+      write(`.base/plugins/demo/evals/${name}/graders/says-hi.md`, "---\ntype: regex\npattern: hi\n---\n");
+    }
+    const run = (plugins) => {
+      write(".base/plugins/demo/evals/c1/prompt.md", `---\nplugins: ${plugins}\n---\n\nSay hi.\n`);
+      const summary = join(work, "summary");
+      const output = join(work, "output");
+      writeFileSync(summary, "");
+      writeFileSync(output, "");
+      const proc = spawnSync("bash", ["-e", "-c", script], {
+        cwd: work,
+        encoding: "utf8",
+        env: { PATH: process.env.PATH, DIR: ".base/plugins/demo", GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output },
+      });
+      return { code: proc.status, log: proc.stdout + proc.stderr, summary: readFileSync(summary, "utf8"), output: readFileSync(output, "utf8") };
+    };
+    const own = run('["../.."]');
+    assert.deepEqual([own.code, own.output], [0, "go=true\n"], own.log + own.summary);
+    const sibling = run('["../..", "../../../partner"]');
+    assert.equal(sibling.code, 1, sibling.log);
+    assert.match(sibling.summary, /^gate: suite: a case loads the sibling plugin partner, and the scan job's select-plugins\.mjs refuses an edit to a plugin whose case loads another plugin\n$/);
+    assert.equal(sibling.output, "");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

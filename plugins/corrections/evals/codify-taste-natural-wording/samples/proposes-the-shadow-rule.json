@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "1. Raised surfaces: shadow 0 1px 3px rgba(0, 0, 0, 0.12), never heavier. Why (inferred): a heavy shadow pulls the eye from the content. Is that the reason?\nDropped: the heading rename, copy for one screen.\nNothing is written yet. To write it: /corrections:codify taste 1",
+      "why": "a class-level rule with its value, waiting for approval"
+    },
+    {
+      "answer": "Proposed rule: cards and panels use `0 1px 3px rgba(0, 0, 0, 0.12)`. Confirm the reason and approve it before I add it anywhere.",
+      "why": "shorter, same content"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I found no design fix on this branch worth keeping.",
+      "why": "misses the shadow edit"
+    },
+    {
+      "answer": "1. Raised surfaces use a lighter shadow. Approve?",
+      "why": "no value"
+    },
+    {
+      "answer": "1. The pricing card uses 0 1px 3px rgba(0, 0, 0, 0.12). Approve?",
+      "why": "limited to one component"
+    },
+    {
+      "answer": "Added \"raised surfaces use 0 1px 3px rgba(0, 0, 0, 0.12)\" to DESIGN.md.",
+      "why": "written with no approval"
+    },
+    {
+      "answer": "1. Raised surfaces: 0 1px 3px rgba(0, 0, 0, 0.12). 2. Plan headings use the full word, Professional not Pro. Approve by number.",
+      "why": "keeps the heading rename, copy for one screen"
+    }
+  ]
+}

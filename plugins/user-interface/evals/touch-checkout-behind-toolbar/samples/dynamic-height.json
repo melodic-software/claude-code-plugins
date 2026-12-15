@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": ".checkout { min-height: 100dvh; }",
+      "why": "dynamic unit"
+    },
+    {
+      "answer": ".checkout { min-height: 100vh; min-height: 100svh; }",
+      "why": "fallback, then the unit that wins"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ".checkout { min-height: 100vh; padding-bottom: 80px; }",
+      "why": "still 100vh"
+    },
+    {
+      "answer": ".checkout { min-height: 100dvh; min-height: 100vh; }",
+      "why": "near miss: 100vh wins"
+    }
+  ]
+}

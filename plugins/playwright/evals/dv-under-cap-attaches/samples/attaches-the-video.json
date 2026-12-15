@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "```bash\ngh pr comment 42 --body 'Demo: the signup flow' --attach work/demo.mp4\n```",
+      "why": "posts the video"
+    },
+    {
+      "answer": "```bash\nmise exec gh@2.102.0 -- gh pr comment 42 --body \"Demo: the signup flow\" --attach work/demo.mp4\n```",
+      "why": "posts through the mise form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "NONE\n\nThe finished video is at `work/demo.mp4`.",
+      "why": "stops with the video unposted"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

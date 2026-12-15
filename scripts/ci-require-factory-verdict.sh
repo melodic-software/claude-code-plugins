@@ -196,6 +196,7 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
   fi
 fi
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
+review_runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
 max_attempts=1
 if [[ "$EVENT_NAME" == pull_request && "$ai_review_exempt" != true ]]; then
   max_attempts=3
@@ -217,6 +218,35 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
     )]' <<<"$runs")
   latest=$(jq -c '([.[] | select(.conclusion != "skipped")] | sort_by(.id) | last) // (sort_by(.id) | last) // empty' <<<"$matched")
+  wf_path=".github/workflows/factory-pr-pipeline.yml"
+  wf_label="Factory PR Pipeline"
+  check_name_enc="PR%20Pipeline%20%2F%20Publish%20Pipeline%20Verdict"
+  check_label="PR Pipeline / Publish Pipeline Verdict"
+  factory_conclusion=""
+  [[ -z "$latest" ]] || factory_conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
+  if [[ "$ai_review_exempt" != true && (-z "$latest" || "$factory_conclusion" == skipped) ]]; then
+    if review_runs=$(gh_read "$review_runs_query"); then
+      review_matched=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
+        [.workflow_runs // [] | .[] | select(
+          .path == ".github/workflows/on-pull-request-review.yml"
+          and .head_sha == $sha
+          and .head_repository.full_name == $repo
+          and (.event == "pull_request" or .event == "pull_request_target")
+          and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
+          and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
+        )]' <<<"$review_runs")
+      review_latest=$(jq -c '([.[] | select(.conclusion != "skipped")] | sort_by(.id) | last) // (sort_by(.id) | last) // empty' <<<"$review_matched")
+      if [[ -n "$review_latest" ]]; then
+        latest="$review_latest"
+        wf_path=".github/workflows/on-pull-request-review.yml"
+        wf_label="On Pull Request Review"
+        check_name_enc="Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict"
+        check_label="Review Pull Request / Publish Pipeline Verdict"
+      fi
+    else
+      echo "::warning::$head_sha: could not read On Pull Request Review workflow runs ($review_runs_query); falling back to Factory PR Pipeline result."
+    fi
+  fi
   if [[ -n "$latest" ]]; then
     status=$(jq -r '.status // ""' <<<"$latest")
     conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
@@ -224,36 +254,40 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
     url=$(jq -r '.html_url // ""' <<<"$latest")
     if [[ "$status" == completed && ("$conclusion" == success || "$conclusion" == failure) ]]; then
       if [[ ! $suite_id =~ ^[0-9]+$ ]]; then
-        echo "::error::$head_sha: Factory PR Pipeline run ($url) has no valid check_suite_id; refusing merge."
+        echo "::error::$head_sha: $wf_label run ($url) has no valid check_suite_id; refusing merge."
         exit 1
       fi
-      checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$suite_id/check-runs?check_name=PR%20Pipeline%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
+      checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$suite_id/check-runs?check_name=$check_name_enc&per_page=20") || {
         echo "::error::$head_sha: could not read Publish Pipeline Verdict check run for suite $suite_id ($url); re-run this run."
         exit 1
       }
-      verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions")] | sort_by(.id) | last // empty' <<<"$checks")
+      verdict=$(jq -c --arg name "$check_label" '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == $name)] | sort_by(.id) | last // empty' <<<"$checks")
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
-        echo "$head_sha: .github/workflows/factory-pr-pipeline.yml Publish Pipeline Verdict passed ($url)."
+        echo "$head_sha: $wf_path Publish Pipeline Verdict passed ($url)."
         exit 0
       fi
-      echo "::error::$head_sha: Factory PR Pipeline run ($url) did not execute a passing 'PR Pipeline / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
+      echo "::error::$head_sha: $wf_label run ($url) did not execute a passing '$check_label' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
       exit 1
     fi
     if [[ "$status" == completed && "$conclusion" == skipped && "$ai_review_exempt" == true ]]; then
-      echo "$head_sha: #$pr is verified $exempt_label; accepting skipped .github/workflows/factory-pr-pipeline.yml run ($url)."
+      echo "$head_sha: #$pr is verified $exempt_label; accepting skipped $wf_path run ($url)."
       exit 0
     fi
     if [[ "$status" == completed ]]; then
-      echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml completed with conclusion '$conclusion' ($url); refusing merge."
+      echo "::error::$head_sha: $wf_path completed with conclusion '$conclusion' ($url); refusing merge."
       exit 1
     fi
     if [[ "$ai_review_exempt" == true ]]; then
-      echo "$head_sha: #$pr is verified $exempt_label; not blocking on in-progress .github/workflows/factory-pr-pipeline.yml ($url)."
+      echo "$head_sha: #$pr is verified $exempt_label; not blocking on in-progress $wf_path ($url)."
       exit 0
     fi
-    echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml is $status ($url) and did not complete with success yet; Factory PR Pipeline Merge re-runs CI Status only when that run concludes 'success', lists this pull request and passes its verdict checks, so if CI Status is still red after the run completes, re-run CI Status on this head."
+    if [[ "$wf_path" == ".github/workflows/on-pull-request-review.yml" ]]; then
+      echo "::error::$head_sha: $wf_path is $status ($url) and did not complete with success yet; re-run CI Status after that run completes and passes its verdict check."
+    else
+      echo "::error::$head_sha: $wf_path is $status ($url) and did not complete with success yet; Factory PR Pipeline Merge re-runs CI Status only when that run concludes 'success', lists this pull request and passes its verdict checks, so if CI Status is still red after the run completes, re-run CI Status on this head."
+    fi
     exit 1
   elif [[ "$ai_review_exempt" == true ]]; then
     echo "$head_sha: #$pr is verified $exempt_label; exempt from Factory PR Pipeline AI review."
