@@ -26,7 +26,7 @@ if [ "${PROBES:-}" = true ]; then
     exit 1
   fi
   if [ -z "${CASE//[*?[:space:]]/}" ] && ! [[ "${CASES:-}${TAGS:-}" =~ [^[:space:]] ]]; then
-    echo "::error::a probes run must name case, cases or tag, never every probe; no eval runs"
+    echo "::error::a probes run needs cases, tag, or a case that is more than wildcards; no eval runs"
     exit 1
   fi
   from=(--from probe-evals)

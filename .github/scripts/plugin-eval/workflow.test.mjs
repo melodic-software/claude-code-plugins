@@ -209,7 +209,12 @@ test("only the compare record job writes, after the verdict and a fresh head che
 test("compare mode leaves the suite legs out and formats the compare run name", () => {
   assert.match(text, /name: Check Key Credit\n(?: {4}#[^\n]*\n)* {4}if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false' && github\.event_name == 'workflow_dispatch' && inputs\.mode != 'compare'\n/);
   assert.match(job("compare-prepare"), /if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false'\n {6}&& github\.event_name == 'workflow_dispatch' && inputs\.mode == 'compare'\n/);
-  assert.match(text, /format\('eval-compare pr=\{0\} head=\{1\} target=\{2\}', inputs\.pr, inputs\.head-sha, inputs\.target\)/);
+  const runName = /\nrun-name: >-\n((?: {2}.*\n)+)/.exec(text)[1].trim();
+  const named = (mode, probes) =>
+    evaluate(runName, { "github.event_name": "workflow_dispatch", "inputs.mode": mode, "inputs.probes": probes, "inputs.pr": "7", "inputs.head-sha": "abc", "inputs.target": "plugins/x" });
+  assert.equal(named("compare", false), "eval-compare pr=7 head=abc target=plugins/x");
+  assert.equal(named("compare", true), "eval-compare-probes pr=7 head=abc target=plugins/x", "a resumed session must not take a probes compare for the one an eval hold needs");
+  assert.equal(named("suite", true), "");
 });
 
 test("a compare run records that compare mode refuses the pull request, after its dispatcher, input and head checks, and runs no arm", async () => {
@@ -657,14 +662,18 @@ test("compare mode cancels a superseded run's stages by a bounded key of pr, tar
   const body = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(inputs.text)[1].replace(/^ {10}/gm, "");
   const work = mkdtempSync(join(tmpdir(), "compare-group-"));
   try {
-    const group = (dispatch) => {
+    const check = (dispatch) => {
       const ctx = Object.fromEntries(Object.entries({ case: "", cases: "", tag: "", ...dispatch }).map(([k, v]) => [`inputs.${k}`, v]));
       const env = Object.fromEntries(Object.entries(inputs.env).map(([k, v]) => [k, String(evaluate(v, ctx))]));
       const output = join(work, `out-${Math.random().toString(36).slice(2)}`);
       writeFileSync(output, "");
       const result = spawnSync("bash", ["-e", "-c", body], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...env }, encoding: "utf8" });
+      return { status: result.status, stdout: result.stdout, output: readFileSync(output, "utf8") };
+    };
+    const group = (dispatch) => {
+      const result = check(dispatch);
       assert.equal(result.status, 0, result.stdout);
-      return /^concurrency-group=(.*)$/m.exec(readFileSync(output, "utf8"))[1];
+      return /^concurrency-group=(.*)$/m.exec(result.output)[1];
     };
     const base = { pr: "21322", "head-sha": "a".repeat(40), target: "plugins/testing", "cost-cap-usd": "5", cases: "c1 c2" };
     const long = Array.from({ length: 40 }, (_, i) => `su-a-long-deterministic-case-name-${i}`).join(" ");
@@ -678,6 +687,15 @@ test("compare mode cancels a superseded run's stages by a bounded key of pr, tar
       assert.notEqual(group({ ...base, ...other }), group(base), JSON.stringify(other));
     }
     assert.notEqual(group({ ...base, cases: "", case: "p1-*" }), group({ ...base, cases: "", case: "p2-*" }), "two case globs");
+    for (const wildcard of ["*", "**", "* ?"]) {
+      const refused = check({ ...base, cases: "", case: wildcard, probes: true });
+      assert.equal(refused.status, 1, wildcard);
+      assert.match(refused.stdout, /^::error::a probes compare needs cases, tag, or a case that is more than wildcards/, wildcard);
+      assert.equal(refused.output, "", wildcard);
+    }
+    for (const kept of [{ case: "*", probes: false }, { case: "p1-*", probes: true }, { case: "*", tag: "train", probes: true }]) {
+      assert.equal(check({ ...base, cases: "", ...kept }).status, 0, JSON.stringify(kept));
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

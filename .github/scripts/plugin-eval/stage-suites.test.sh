@@ -193,8 +193,8 @@ refuses "an unknown case name" "unknown case: demo-greet-nope" CASES=demo-greet-
 refuses "calibrate mode" "::error::probes runs in suite and compare modes, not calibrate" "CASE=demo-*" CALIBRATE=true
 refuses "the with-without ablation" "::error::probes runs with ablation none" "CASE=demo-*" ABLATION=with-without
 refuses "an extra tool grant" "::error::probes removes tools" "CASE=demo-*" ALLOW_TOOLS=Read
-refuses "a run with no filter" "::error::a probes run must name case, cases or tag"
-refuses "a wildcard-only case" "::error::a probes run must name case, cases or tag" "CASE=* ?"
+refuses "a run with no filter" "::error::a probes run needs cases, tag, or a case"
+refuses "a wildcard-only case" "::error::a probes run needs cases, tag, or a case" "CASE=* ?"
 mv "$SIB/plugins/demo/probes" "$SIB/plugins/demo/probes-off"
 refuses "a plugin with no probes" "::error::./plugins/demo has no probes/*.json" "CASE=demo-*"
 mv "$SIB/plugins/demo/probes-off" "$SIB/plugins/demo/probes"

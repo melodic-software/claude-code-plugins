@@ -129,12 +129,16 @@ In the marketplace repository, dispatch `.github/workflows/pr-run-plugin-evals.y
 `probes: true`. The run emits the target plugin's probes itself, loads each case's rival plugins
 from the default branch and passes the `--disallow-tools` list above, so no emitted case is
 committed. Select probes with `case`, `cases` or `tag`; a case is named
-`<plugin>-<skill>-<probe id>` and tagged with its split. The run refuses an empty or
-wildcard-only selection, calibrate mode, the with-without ablation and an `allow-tools` grant.
+`<plugin>-<skill>-<probe id>` and tagged `invocation-probe` and its split. The run refuses a
+selection that is empty or only wildcards, but a broad tag or glob can still select every probe, so
+count the selected probes before dispatching. The cost cap is the limit on spend.
 
-- `mode: suite` measures the descriptions on the default branch, `runs` times per probe.
+- `mode: suite` measures the descriptions on the default branch, `runs` times per probe. It refuses
+  the with-without ablation and an `allow-tools` grant.
 - `mode: compare` measures the merge base's description and an open pull request's, 3 runs per
-  probe on each side. It refuses a pull request that edits the plugin's `probes/`.
+  probe on each side. It refuses a pull request that edits the plugin's `probes/`, and ignores the
+  `runs`, `ablation` and `allow-tools` inputs. Its run name starts `eval-compare-probes pr=<n>`.
+- `mode: calibrate` refuses `probes: true`.
 
 The job summary gives each skill's fire rate per split: how often it fired on the probes it
 should win and on the ones it should not. A run that errored before its turn cap is counted as

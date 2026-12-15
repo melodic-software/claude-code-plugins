@@ -1,7 +1,7 @@
 name: PR Run Plugin Evals
 run-name: >-
   ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'compare'
-  && format('eval-compare pr={0} head={1} target={2}', inputs.pr, inputs.head-sha, inputs.target) || '' }}
+  && format(inputs.probes && 'eval-compare-probes pr={0} head={1} target={2}' || 'eval-compare pr={0} head={1} target={2}', inputs.pr, inputs.head-sha, inputs.target) || '' }}
 
 on:
   workflow_dispatch:
@@ -346,6 +346,10 @@ jobs:
           read -ra cases <<<"$CASES"
           if [ -z "$CASE" ] && [ "${#cases[@]}" -eq 0 ] && [ "${#tags[@]}" -eq 0 ]; then
             echo "::error::compare mode runs the registered cases: set case, cases or tag, so the whole suite never runs twice"
+            exit 1
+          fi
+          if [ "$PROBES" = true ] && [ -z "${CASE//[*?[:space:]]/}" ] && [ "${#cases[@]}" -eq 0 ] && [ "${#tags[@]}" -eq 0 ]; then
+            echo "::error::a probes compare needs cases, tag, or a case that is more than wildcards; nothing ran"
             exit 1
           fi
           if [ -n "$CASE" ] && [ "${#cases[@]}" -gt 0 ]; then
