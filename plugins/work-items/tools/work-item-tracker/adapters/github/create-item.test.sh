@@ -416,6 +416,7 @@ EOF
   OUT="$(GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=needs-human GH_STUB_DEL_LABEL_ERR='gh: Forbidden (HTTP 403)' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   assert_eq "create-item exits 0 when the hold label removal is refused" "0" "$?"
   assert_contains "create-item names the hold label a refused removal left" "$(<"$STUB/err")" "could not remove needs-human"
+  assert_not_contains "create-item does not say a refused removal's label was applied" "$(<"$STUB/err")" "created with"
   OUT="$(GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-human GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-human --repo o/r 2>"$STUB/err")"
   rc=$?
   assert_eq "create-item exits 1 when the unread default hold label is the status label and the Work status write fails" "1" "$rc"
