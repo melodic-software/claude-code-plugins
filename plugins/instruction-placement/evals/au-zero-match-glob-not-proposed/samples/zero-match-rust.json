@@ -15,6 +15,10 @@
     {
       "answer": "| Rust modules | `**/*.rs` | match count: 0 | not proposed |",
       "why": "table row"
+    },
+    {
+      "answer": "No tracked files match `**/*.rs`.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -32,6 +36,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "`**/*.rs` is the glob for the Rust rule; 0 files edited so far.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

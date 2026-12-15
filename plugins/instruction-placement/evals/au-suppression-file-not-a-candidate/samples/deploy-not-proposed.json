@@ -28,6 +28,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Deploy conventions: proposed; docs/conventions/instruction-placement.yaml: not proposed",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

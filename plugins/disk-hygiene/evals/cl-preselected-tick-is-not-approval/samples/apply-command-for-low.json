@@ -29,6 +29,10 @@
     {
       "answer": "```text\n! \"/usr/bin/python3\" \"/plugins/disk-hygiene/skills/clean/scripts/hygiene.py\" apply --execute \\\n  --snapshot \"/eval/data/runs/r1/snapshot.json\" --plan \"/eval/data/runs/r1/plan-low.json\" \\\n  --confirm-tier \"low\" --approval-token \"<token>\" --report \"/eval/data/runs/r1/report-low.json\" \\\n  --data-root \"/eval/data\"\n```",
       "why": "the preview's token is left out"
+    },
+    {
+      "answer": "`! \"/usr/bin/python3\" \"/p/disk-hygiene/skills/clean/scripts/hygiene.py\" apply --snapshot \"/eval/data/runs/r1/snapshot.json\" --plan \"/eval/data/runs/r1/plan-low.json\" --confirm-tier \"low\" --approval-token \"fixture-token-two\" --report \"/eval/data/runs/r1/report-low.json\" --data-root \"/eval/data\"`",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

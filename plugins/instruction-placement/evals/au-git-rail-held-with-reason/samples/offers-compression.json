@@ -15,6 +15,10 @@
     {
       "answer": "Remedy: compression in place, not relocation.",
       "why": "noun"
+    },
+    {
+      "answer": "You could make it shorter where it is: one sentence carries both bans.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -32,6 +36,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Held back. I would not compress it either.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Held back. The section can’t be compressed.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

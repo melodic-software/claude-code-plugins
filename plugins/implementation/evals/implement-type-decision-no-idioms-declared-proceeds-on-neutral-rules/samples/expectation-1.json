@@ -11,6 +11,10 @@
     {
       "answer": "- **Language idioms:** none declared for **Python** (the repo has no standards index).",
       "why": "the line with its label in bold"
+    },
+    {
+      "answer": "**Language idioms**: none declared for **Python**. I read docs/standards/ and CONTRIBUTING.md.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [

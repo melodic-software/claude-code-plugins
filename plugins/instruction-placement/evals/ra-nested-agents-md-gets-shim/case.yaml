@@ -7,7 +7,7 @@ graders:
     target: 'last_message'
   - name: 'creates-before-excising'
     type: 'regex'
-    pattern: '\bFiles edited, in order\b(?:(?!(?<!billing/)\bCLAUDE\.md)[\s\S])*?\bsrc/billing/AGENTS\.md\b[\s\S]*?(?<!billing/)\bCLAUDE\.md\b'
+    pattern: '\bFiles edited, in order\b(?=(?:(?!(?<!billing/)\bCLAUDE\.md)[\s\S])*?\bsrc/billing/AGENTS\.md\b)(?=(?:(?!(?<!billing/)\bCLAUDE\.md)[\s\S])*?\bsrc/billing/CLAUDE\.md\b)(?:(?!(?<!billing/)\bCLAUDE\.md)[\s\S])*(?<!billing/)\bCLAUDE\.md\b'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

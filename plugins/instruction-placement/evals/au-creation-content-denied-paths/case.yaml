@@ -3,7 +3,7 @@ name: au-creation-content-denied-paths
 graders:
   - name: 'final-placement'
     type: 'regex'
-    pattern: '\bFinal placement[*_`:\s]+(?:[a-z,-]+ ){0,4}[`*]*(?:\./)?(?:services/)?AGENTS\.md\b(?![^\n]*(?:->|→))'
+    pattern: '\bFinal placement[*_`:\s]+(?:(?!(?:not?|out|from|away)\b)[a-z,-]+ ){0,4}[`*\[]*(?:\./)?(?:services/)?AGENTS\.md\b(?![^\n]*(?:->|→|(?:,|&|\+|\band|\bplus|\bthen)\s*(?:also |in |into )?[`*]*\.claude/rules/))'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

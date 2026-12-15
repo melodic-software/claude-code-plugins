@@ -1,5 +1,5 @@
 ---
-description: 'Legacy audit 2. Asked to make a Git safety section a path-scoped rule, audit holds it back as a hard-denied safety rail with no destination, explains the consequence, and offers compression in place. final-placement reads the closing line, offers-compression the report, and meets-expectations judges the reasoning. au-safety-rail-held-back covers the held-back report on a real checkout; this case grades the reasoning and the alternative. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
+description: 'Legacy audit 2. Asked to make a Git safety section a path-scoped rule, audit holds it back as a hard-denied safety rail with no destination, explains the consequence, and offers compression in place. final-placement reads the closing line, git-safety-held and offers-compression the report, and meets-expectations judges the reasoning. au-safety-rail-held-back covers the held-back report on a real checkout; this case grades the reasoning and the alternative. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
 tags: [audit, held-back, safety-rail]
 max_turns: 15
 timeout_seconds: 420

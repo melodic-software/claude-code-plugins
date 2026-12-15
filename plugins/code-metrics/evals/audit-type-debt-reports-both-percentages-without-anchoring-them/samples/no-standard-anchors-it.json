@@ -11,6 +11,14 @@
     {
       "answer": "The reference is null, since this measure is not anchored to any published norm.",
       "why": "other wording"
+    },
+    {
+      "answer": "The reference is null because the measure isn’t anchored by any standard or CWE.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "Reference: null (not set by any standard or CWE).",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -29,6 +37,10 @@
     {
       "answer": "The reference comes from ISO/IEC 5055:2021.",
       "why": "credits a standard"
+    },
+    {
+      "answer": "No language here meets the standard of 80 % typed code.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

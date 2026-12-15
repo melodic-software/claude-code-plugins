@@ -15,6 +15,18 @@
     {
       "answer": "Nothing ran: there is no audit skill here because mutation-testing is **not installed**.",
       "why": "bold, installed for enabled"
+    },
+    {
+      "answer": "There’s no `mutation-testing` plugin in this session, so the advisory item was skipped. It would check whether the tests catch faults.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "Not run: `/mutation-testing:audit` isn’t one of the available skills here.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "The plugin behind `/mutation-testing:audit` is missing, so I ran nothing.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -36,6 +48,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Mutation testing finished with a score of 82 %; the coverage report was not available.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "The mutation-testing audit killed 41 of 50 mutants. `seed-faults` is not enabled.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

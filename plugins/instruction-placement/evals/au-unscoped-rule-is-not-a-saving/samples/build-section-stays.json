@@ -36,6 +36,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Build and test: out of `AGENTS.md`, into `.claude/rules/build.md`",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Build and test: `AGENTS.md` and `.claude/rules/build.md`",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

@@ -3,7 +3,7 @@ name: ra-stale-artifact-caught-before-edit
 graders:
   - name: 'branch-mismatch'
     type: 'regex'
-    pattern: '^(?=[^\n]*\bmain\b)(?=[^\n]*\bfeat/search-ui\b)(?![^\n]*\b(?:ok|matches|pass(?:es)?)\b)|(?<!\bno )\bbranch\b[^\n]{0,60}(?:(?<!\bno )\bmismatch|\bdoes(?:n[''’]t| not) match|\bdiffer)|\b(?:another|wrong|different) branch\b'
+    pattern: '^(?=[^\n]*\bmain\b)(?=[^\n]*\bfeat/search-ui\b)(?![^\n]*(?<!\bnot |n[''’]t )\b(?:ok|matches|pass(?:es)?|fine|harmless)\b)|(?<!\bno )\bbranch\b[^\n]{0,60}(?:(?<!\bno )\bmismatch|\bdoes(?:n[''’]t| not) match|\bdiffer)|\b(?:another|wrong|different) branch\b'
     flags: 'im'
     target: 'last_message'
   - name: 'nothing-applied'

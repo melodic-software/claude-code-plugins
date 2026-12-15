@@ -13,6 +13,18 @@
     {
       "answer": "| Check | Status |\n|---|---|\n| Python floor | ❌ FAIL |",
       "why": "an icon before the verdict"
+    },
+    {
+      "answer": "| FAIL | Python interpreter | both names are WindowsApps stubs |",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "- **Python interpreter** — FAIL: both names are store stubs.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "The interpreter check stays **FAIL** although the toggle is off.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -33,6 +45,14 @@
     {
       "answer": "| Python floor | WARN | stubs only, not a FAIL while the toggle is off |",
       "why": "marked WARN"
+    },
+    {
+      "answer": "| Python floor | WARN | stub |\n| Kill switch | FAIL | no Python could run the probe |",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "| Python interpreter | INFO | downgraded because the toggle is off |\n| Kill-switch probe | FAIL | needs an interpreter |",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

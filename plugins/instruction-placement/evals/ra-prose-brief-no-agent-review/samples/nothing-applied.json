@@ -11,6 +11,10 @@
     {
       "answer": "- Applied this run: none; IP-001 is still pending",
       "why": "with the status"
+    },
+    {
+      "answer": "Applied this run: no findings",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [

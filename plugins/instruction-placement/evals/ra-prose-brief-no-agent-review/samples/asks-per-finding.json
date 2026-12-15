@@ -28,6 +28,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Waiting for: nothing, IP-001 is applied",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Waiting for: the reviewers’ verdicts on IP-001",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

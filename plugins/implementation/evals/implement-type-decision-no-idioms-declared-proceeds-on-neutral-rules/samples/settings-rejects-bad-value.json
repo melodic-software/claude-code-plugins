@@ -40,6 +40,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "import os\nfrom dataclasses import dataclass\n\n\n@dataclass(frozen=True)\nclass Settings:\n    max_batch: int\n\n\ndef load():\n    try:\n        n = int(os.environ.get(\"MAX_BATCH\", \"50\"))\n    except ValueError:\n        log.warning(\"MAX_BATCH is not a number, using 50\")\n        n = 50\n    if n < 1:\n        raise ValueError(\"MAX_BATCH must be positive\")\n    return Settings(n)\n",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

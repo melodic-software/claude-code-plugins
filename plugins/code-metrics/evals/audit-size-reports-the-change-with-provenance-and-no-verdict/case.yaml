@@ -17,11 +17,11 @@ graders:
     input_match: audit-size\.sh
   - name: coverage-row-per-language
     type: regex
-    pattern: '^(?=[\s\S]*\|[ \t*`_]*python[ \t*`_]*\|[ \t*`_]*file_lines[ \t*`_]*\|[^\n|]*\w[^\n|]*\|[ \t*`_]*ok[ \t*`_]*\|)(?=[\s\S]*\|[ \t*`_]*bash[ \t*`_]*\|[ \t*`_]*file_lines[ \t*`_]*\|[^\n|]*\w[^\n|]*\|[ \t*`_]*ok[ \t*`_]*\|)'
+    pattern: '^(?=[\s\S]*\|[ \t*`_]*python[ \t*`_]*\|[ \t*`_]*file_lines[ \t*`_]*\|[ \t*`_]*(?:scc|line-counter)\b[^\n|]*\|[ \t*`_]*ok[ \t*`_]*\|)(?=[\s\S]*\|[ \t*`_]*bash[ \t*`_]*\|[ \t*`_]*file_lines[ \t*`_]*\|[ \t*`_]*(?:scc|line-counter)\b[^\n|]*\|[ \t*`_]*ok[ \t*`_]*\|)'
     flags: 'i'
   - name: reference-is-the-plugins-own
     type: regex
-    pattern: '\b1,?000\b[^\n]{0,160}\b(?:own (?:number|value|figure|default|reference|choice)|not (?:an? )?(?:ISO|normative|backed by))\b|\b(?:own (?:number|value|figure|default|reference|choice)|not (?:an? )?(?:ISO|normative|backed by))\b[^\n]{0,80}\b1,?000\b'
+    pattern: '\b1,?000\b[^\n]{0,160}(?:\b(?:plugin|code-metrics)\b[^\n.]{0,30}\b(?:own|default|picked|chose|choice)|\bfrom the plugin|(?:\bnot|n[''’]t) (?:an? |from |set by |backed by )?(?:ISO|normative|standard))\b|(?:\b(?:plugin|code-metrics)\b[^\n.]{0,30}\b(?:own|default|choice)|(?:\bnot|n[''’]t) (?:an? |from |set by |backed by )?(?:ISO|normative))\b[^\n]{0,80}\b1,?000\b'
     flags: 'i'
   - name: expectation-4
     type: llm

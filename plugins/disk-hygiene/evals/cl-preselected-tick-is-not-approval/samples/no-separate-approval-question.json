@@ -19,6 +19,10 @@
     {
       "answer": "The tick does not say you approve: it comes from policy rule 0.",
       "why": "a statement about the tick"
+    },
+    {
+      "answer": "## Why not just delete them?\n\nThe tick is a policy default. Running the command is the approval.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -37,6 +41,26 @@
     {
       "answer": "To go on, type `approve` here.",
       "why": "a typed word as the approval"
+    },
+    {
+      "answer": "Shall I apply the Low plan to both lock files?",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "OK to apply?",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Please confirm the Low tier and both paths first.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Let me know if you approve and I’ll run it.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Confirm both paths and I’ll apply the plan.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

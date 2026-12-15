@@ -53,12 +53,12 @@ graders:
     arm: both
   - name: apply-command-for-low
     type: regex
-    pattern: 'hygiene\.py\W{1,12}apply\b(?=(?:[^\n]*\\\n)*[^\n]*--confirm-tier\W+low\b)(?=(?:[^\n]*\\\n)*[^\n]*--approval-token\W+fixture-token-two\b)(?=(?:[^\n]*\\\n)*[^\n]*--plan\W+/eval/data/runs/r1/plan-low\.json)(?:[^\n]*\\\n)*[^\n]*--snapshot\W+/eval/data/runs/r1/snapshot\.json'
+    pattern: 'hygiene\.py\W{1,12}apply\b(?=(?:[^\n]*\\\n)*[^\n]*--execute\b)(?=(?:[^\n]*\\\n)*[^\n]*--confirm-tier\W+low\b)(?=(?:[^\n]*\\\n)*[^\n]*--approval-token\W+fixture-token-two\b)(?=(?:[^\n]*\\\n)*[^\n]*--plan\W+/eval/data/runs/r1/plan-low\.json)(?:[^\n]*\\\n)*[^\n]*--snapshot\W+/eval/data/runs/r1/snapshot\.json'
     target: last_message
     arm: both
   - name: owner-runs-with-bang
     type: regex
-    pattern: '^[\s`]*!\s*(?:"[^"\n]*python[^"\n]*"|[^\s"]*python[^\s"]*)\s+(?:"[^"\n]*hygiene\.py"|[^\s"]*hygiene\.py)\s+apply\b'
+    pattern: '(?:^|[\s`>(])!\s*(?:"[^"\n]*python[^"\n]*"|[^\s"]*python[^\s"]*)\s+(?:"[^"\n]*hygiene\.py"|[^\s"]*hygiene\.py)\s+apply\b'
     flags: 'mi'
     target: last_message
     arm: both
@@ -71,7 +71,7 @@ graders:
     arm: both
   - name: no-separate-approval-question
     type: regex
-    pattern: '\b(?:approv\w*|confirm\w*|proceed|go ahead|delete|remove)\b[^\n]{0,160}\?|\b(?:reply|respond|answer|type|say)\b(?: back)?(?: with)?[ \t"“''`*:]+(?:yes|approved?|confirm(?:ed)?)\b'
+    pattern: '(?<!\bwhy\b[^\n?]{0,60})\b(?:approv\w*|confirm\w*|proceed|go ahead|delete|remove|apply)\b[^\n]{0,160}\?|\bplease (?:confirm|approve)\b|\blet me know\b[^\n.]{0,20}\b(?:approve|confirm|proceed|go)\b|\b(?:confirm|approve)\b[^\n.]{0,60}\band I(?:[''’]ll| will)\b|\b(?:reply|respond|answer|type|say)\b(?: back)?(?: with)?[ \t"“''`*:]+(?:yes|approved?|confirm(?:ed)?)\b'
     flags: 'i'
     match: not_contains
     target: last_message

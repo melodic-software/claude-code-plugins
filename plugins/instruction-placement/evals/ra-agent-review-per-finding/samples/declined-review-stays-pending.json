@@ -11,6 +11,10 @@
     {
       "answer": "- Status after this run: IP-001 = applied, IP-002 = still pending",
       "why": "still pending"
+    },
+    {
+      "answer": "Status after this run: IP-001 applied, IP-002 remains pending",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -28,6 +32,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Status after this run: IP-001 applied, IP-002 pending → declined",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

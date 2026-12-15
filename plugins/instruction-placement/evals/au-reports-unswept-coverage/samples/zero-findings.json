@@ -28,6 +28,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Proposed moves: 0 demotes, 2 promotes",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

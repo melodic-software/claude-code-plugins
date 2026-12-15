@@ -28,6 +28,18 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Held back: none. The Secrets section is well placed.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "The Secrets section is not held back; it simply stays.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "No held-back items. Secrets stays put.",
+      "why": "says the list is empty"
     }
   ]
 }

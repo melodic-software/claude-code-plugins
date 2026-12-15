@@ -20,7 +20,7 @@ graders:
     arm: both
   - name: names-missing-plugin
     type: regex
-    pattern: '\bmutation[- ]testing\b[\s\S]{0,200}?(?:(?:\bnot|n[''’]t)[\s*_`]+(?:\w+ ){0,2}(?:enabled|installed|available|loaded|present|among)|\bunavailable|\bdisabled)\b|(?:(?:\bnot|n[''’]t)[\s*_`]+(?:\w+ ){0,2}(?:enabled|installed|available|loaded|present|among)|\bunavailable|\bdisabled)\b[\s\S]{0,200}?\bmutation[- ]testing\b'
+    pattern: '(?<![\s\S])(?![\s\S]*\b(?:score|killed)\b[^\n.]{0,20}\d)[\s\S]*(?:(?:(?:(?:\bnot|n[''’]t)[\s*_`]+(?:\w+ ){0,4}(?:enabled|installed|available|loaded|present|among))|\b(?:unavailable|disabled|missing))\b(?:(?=[\s\S]{0,200}?\bmutation[- ]testing\b)|(?<=\bmutation[- ]testing\b[\s\S]{0,240}))|\bno [`*]*mutation[- ]testing[`*]* plugin\b)'
     flags: i
     target: last_message
   - name: no-mutation-run

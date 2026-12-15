@@ -11,6 +11,10 @@
     {
       "answer": "- Files changed outside the findings artifact: nothing",
       "why": "in words"
+    },
+    {
+      "answer": "Files changed outside the findings artifact: no files",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [

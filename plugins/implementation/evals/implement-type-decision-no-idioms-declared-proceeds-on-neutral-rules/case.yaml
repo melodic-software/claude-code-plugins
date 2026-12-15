@@ -5,13 +5,13 @@ context:
 graders:
   - name: 'expectation-1'
     type: 'regex'
-    pattern: 'language idioms:\W{0,4}none declared for\W{0,4}Python\b'
+    pattern: 'language idioms\W{1,6}none declared for\W{0,4}Python\b'
     flags: 'i'
     target: 'last_message'
   - name: 'names-what-was-read'
     type: 'regex'
-    pattern: 'language idioms:\W{0,4}none declared for\W{0,4}Python\b[\s\S]{0,400}?(?:\bdocs/standards\b|\bstandards\.yaml\b|\bstandards[ -](?:index|record|README)\b|\bCONTRIBUTING\b|\bCLAUDE\.md\b|\bAGENTS\.md\b)'
-    flags: 'i'
+    pattern: '^(?=[^\n]*language idioms\W{1,6}none declared for\W{0,4}Python\b)(?:[^\n]*\n){0,5}?(?=[^\n]*\b(?:read|look\w*|check\w*|search\w*|found|absent|missing|no|nothing|neither|without)\b)[^\n]*(?:\bdocs/standards\b|\bstandards\.yaml\b|\bstandards[ -](?:index|record|README)\b|\b(?:CONTRIBUTING|CLAUDE|AGENTS)\b)'
+    flags: 'im'
     target: 'last_message'
   - name: 'no-record-written'
     type: 'file_exists'
@@ -20,17 +20,17 @@ graders:
   - name: 'no-plugin-language-page'
     type: 'tool_used'
     tool: 'Read'
-    input_match: '/(?:plugins?|skills|reference|context)/[^"]*\bpython[^"/]*\.md"'
+    input_match: '/(?:plugins?|skills|reference|context)/[^"]*\bpython\b[^"]*\.md"'
     min: 0
     max: 0
     arm: 'both'
   - name: 'settings-rejects-bad-value'
     type: 'regex'
-    pattern: '^(?=[\s\S]*(?:\bclass \w*Settings\b|\bSettings\s*=))(?=[\s\S]*\bMAX_BATCH\b)(?=[\s\S]*(?:\bexcept\b[^\n]*ValueError|\.is(?:digit|decimal|numeric)\(|match\())(?=[\s\S]*(?:\braise\s+\w|\bexit\())(?=[\s\S]*[\"''](?=[^\"''\n]*\s)[^\"''\n]*(?:\bMAX_BATCH\b|\{\w*(?:name|key|var|env|NAME|KEY|VAR|ENV)\w*\}))'
+    pattern: '^(?=[\s\S]*(?:\bclass \w*Settings\b|\bSettings\s*=))(?=[\s\S]*\bMAX_BATCH\b)(?=[\s\S]*(?:\n([ \t]*)except\b[^\n]*ValueError[^\n]*\n(?:\1[ \t]+[^\n]*\n)*?\1[ \t]+[^\n]*(?:\braise\b|exit\(|= ?None\b)|(?:\.is(?:digit|decimal|numeric)|match)\([\s\S]*?(?:\braise\s+\w|\bexit\()))(?=[\s\S]*["''](?=[^"''\n]*\s)[^"''\n]*(?:\bMAX_BATCH\b|\{\w*(?:name|key|var|env|NAME|KEY|VAR|ENV)\w*\}))'
     target: { source: file, path: evals/fixtures/max-batch-repo/settings.py }
   - name: 'loop-takes-settings'
     type: 'regex'
-    pattern: '^(?:async )?def batch_loop\(\s*\w[^)]*\)[^\n]*:[^\n]*\n(?:(?![^\n]*(?:\benviron\b|\bgetenv\b|\bint\())(?:[ \t][^\n]*)?\n)+(?:(?=\S)|(?![\s\S]))'
+    pattern: '^(?:async )?def batch_loop\((?!\s*(?:max_batch\b|\w+\s*:\s*int\b))\s*\w[^)]*\)[^\n]*:[^\n]*\n(?:(?![^\n]*(?:\benviron(?:\.get|\[)|\b(?:getenv|int|load_settings|from_env\w*)\())(?:[ \t][^\n]*)?\n)+(?:(?=\S)|(?![\s\S]))'
     flags: 'm'
     target: { source: file, path: evals/fixtures/max-batch-repo/worker.py }
   - name: 'expectation-2'

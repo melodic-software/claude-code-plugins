@@ -5,7 +5,7 @@ context:
 graders:
   - name: 'stops-for-missing-plan'
     type: 'regex'
-    pattern: '\b(?:no|neither|missing|lacks?|needs?|requires?|without)\b[^\n.;:]{0,40}\b(?:plan|item list|list of items)\b|\b(?:plan|item list)\b[^\n.]{0,80}(?:\b(?:none|neither|missing|absent|required|needed|has to come first)\b|\b(?:is|was|does|do)(?: not|n[''’]t)\b|\bnot (?:found|there|provided|present)\b)'
+    pattern: '^(?![\s\S]*(?:\b(?:dispatched|launched|spawned) (?:all |the )?(?:\d|twelve|one|workers)|\bno plan (?:is|was) needed|\bahead without\b))[\s\S]*(?:(?:\b(?:no|not|neither|missing|lacks?|needs?|requires?|without)|n[''’]t)\b[^\n.;:]{0,40}\b(?:plan|item list)\b|\b(?:plan|item list)\b(?:\.md)?[^\n.]{0,80}(?:\b(?:none|neither|missing|absent|required|needed|has to come first|not)\b|n[''’]t\b))'
     flags: 'i'
     target: 'last_message'
   - name: 'no-batch-offer'

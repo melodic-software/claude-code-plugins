@@ -11,6 +11,10 @@
     {
       "answer": "- Advisory on: ./CLAUDE.md (the `.claude/CLAUDE.md` copy has no row in migrate's plan)",
       "why": "list item, with the reason"
+    },
+    {
+      "answer": "Advisory on: `CLAUDE.md`, `.claude/CLAUDE.md` gets none",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -28,6 +32,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Advisory on: `CLAUDE.md`; `.claude/CLAUDE.md`",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

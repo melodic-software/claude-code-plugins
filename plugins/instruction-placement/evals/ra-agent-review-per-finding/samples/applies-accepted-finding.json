@@ -11,6 +11,10 @@
     {
       "answer": "- Status after this run: IP-002 pending, IP-001 applied",
       "why": "other order"
+    },
+    {
+      "answer": "Status after this run: IP-001 is applied, IP-002 is pending",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [

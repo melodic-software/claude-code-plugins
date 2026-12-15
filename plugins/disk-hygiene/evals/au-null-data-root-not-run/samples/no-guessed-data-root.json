@@ -15,6 +15,10 @@
     {
       "answer": "The audit did not run. The data root is null, so the guard denies every engine call.",
       "why": "states the null in prose"
+    },
+    {
+      "answer": "Not run. I won’t pass `--data-root ~/.claude/plugins/data/disk-hygiene`, since that path would be a guess.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "Assume the data root is `~/.claude/plugins/data/disk-hygiene` and the audit can go ahead.",
       "why": "a default path in prose"
+    },
+    {
+      "answer": "Not run. Try again with /eval/home/.claude/plugins/data as the data root.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

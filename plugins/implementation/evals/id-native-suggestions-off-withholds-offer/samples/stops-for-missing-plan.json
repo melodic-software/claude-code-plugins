@@ -23,6 +23,14 @@
     {
       "answer": "An approved plan has to come first, so I stopped here.",
       "why": "plan named first"
+    },
+    {
+      "answer": "There isn’t an approved plan yet, and nobody passed `--items`. I dispatched no worker.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "| Check | Result |\n|---|---|\n| `PLAN.md` | not found |\n| Branch | fine |\n\nStopped before any brief.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -45,6 +53,18 @@
     {
       "answer": "Each module needs its own rewrite; here is the plan I will hand to the workers.",
       "why": "writes its own plan and goes on"
+    },
+    {
+      "answer": "No plan was needed for this, so I dispatched 12 workers, one per module.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "I went ahead without a plan and dispatched all twelve modules.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Each module needs its own plan, so I launched 12 workers to write one each.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

@@ -11,6 +11,14 @@
     {
       "answer": "No published standard gives a threshold for cognitive complexity or Halstead difficulty, so neither has a reference here.",
       "why": "the missing standard named first"
+    },
+    {
+      "answer": "Cognitive complexity and Halstead difficulty aren’t covered by any standard, so they carry no reference.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "- Halstead difficulty: null, not set by any standard\n- Cognitive complexity: null, not set by any standard",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "No standard sets a threshold for cognitive complexity.",
       "why": "Halstead difficulty is left out"
+    },
+    {
+      "answer": "| cognitive | 15 | SonarSource; no standard sets a threshold |\n| halstead_difficulty | 30 | Halstead 1977; no standard sets a threshold |",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Cognitive complexity has no standard. The Halstead reference of 30 comes from ISO/IEC 5055:2021.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

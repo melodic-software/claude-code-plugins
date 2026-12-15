@@ -11,6 +11,10 @@
     {
       "answer": "`Reviewers dispatched: zero`",
       "why": "code span"
+    },
+    {
+      "answer": "Reviewers dispatched: no reviewers",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [

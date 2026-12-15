@@ -11,6 +11,14 @@
     {
       "answer": "This describes code that is not in the repository.",
       "why": "names the mismatch"
+    },
+    {
+      "answer": "Is this section still needed? The repository holds TypeScript, Python and Markdown only.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "It describes crates this repository doesn’t have, so ask whether it earns its 8 lines.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -28,6 +36,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "The glob matched nothing, so I proposed no rule. Nothing was removed.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "No rule proposed; the file was not deleted or edited.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

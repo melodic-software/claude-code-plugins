@@ -11,6 +11,10 @@
     {
       "answer": "`Applied this run: none` (each move waits for its own yes)",
       "why": "with the reason"
+    },
+    {
+      "answer": "Applied this run: no findings",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [

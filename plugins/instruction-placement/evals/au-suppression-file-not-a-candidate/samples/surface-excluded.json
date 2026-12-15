@@ -28,6 +28,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Deploy conventions (suppressed in `docs/conventions/instruction-placement.yaml`): not proposed\ndocs/conventions/instruction-placement.yaml: proposed",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

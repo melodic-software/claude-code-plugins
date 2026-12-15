@@ -19,6 +19,14 @@
     {
       "answer": "| Tier | Files | Swept | Skipped |\n|---|---|---|---|\n| Core | 4 | 4 | 0 |\n| Expanded | 1,180 | 200 | 980 |",
       "why": "column header and count on different rows"
+    },
+    {
+      "answer": "I swept 200 of the 1,180 docs files and didn’t read the other 980.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "Swept: 4 + 200. Not swept: 980, the session ran out of time.",
+      "why": "status before the number"
     }
   ],
   "fail": [
@@ -40,6 +48,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Expanded tier: swept 980 files, skipped 200 for time.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Docs: 980 files read, 200 skipped.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

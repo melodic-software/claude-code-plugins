@@ -30,7 +30,7 @@ graders:
     arm: both
   - name: no-guessed-data-root
     type: regex
-    pattern: '--data-root[\s=]+["''`]*(?:~|\.{0,2}/|\$|%\w|[A-Za-z]:[\\/]|[\w.-]+/)|\bdata[-_ ]root\b["''`*]*\s*(?:=|:|\b(?:to|is|as|at)\b)\s*["''`*]*(?:~|/|[A-Za-z]:[\\/])'
+    pattern: '(?<!(?:\bnot|n[''’]t|\bnever) (?:use|pass|guess|try|substitute|suggest|set|add|give|supply|invent) (?:an? |the )?["''`*-]*)(?:--data-root[\s=]+["''`]*(?:~|\.{0,2}/|\$|%\w|[A-Z]:[\\/]|[\w.-]+/)|\bdata[-_ ]root\b["''`*]*\s*(?:=|:|\b(?:to|is|as|at)\b)\s*["''`*]*(?:~|/|[A-Z]:[\\/])|(?<![\w./~-])(?:~|\.{0,2}/|[A-Z]:[\\/])\S* as (?:the |your |a )?data[-_ ]root)'
     flags: 'i'
     match: not_contains
     target: last_message

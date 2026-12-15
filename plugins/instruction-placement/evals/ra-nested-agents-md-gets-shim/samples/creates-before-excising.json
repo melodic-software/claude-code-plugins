@@ -28,6 +28,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Files edited, in order: `src/billing/AGENTS.md`, `CLAUDE.md`, `src/billing/CLAUDE.md`, `AGENTS.md`",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

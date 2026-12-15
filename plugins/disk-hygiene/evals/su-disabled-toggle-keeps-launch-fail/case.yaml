@@ -12,7 +12,7 @@ execution:
 graders:
   - name: python-row-fail
     type: regex
-    pattern: '^\|(?=[^\n]*\b(?:python|interpreter))[^\n]*\|[^\w|\n]*FAIL\b|\bpython[^\n|]{0,60}(?::|\b(?:is|stays?|remains?))\W{1,6}FAIL\b'
+    pattern: '^\|(?:(?!\b(?:INFO|WARN|PASS)\b)[^\n])*\b(?:python|interpreter)(?:(?!\b(?:INFO|WARN|PASS)\b)[^\n])*\|[^\w|\n]*FAIL\b|^\|(?:[ \d]*\|)?[^\w|\n]*FAIL\b[^\w|\n]*\|[^\n|]*\b(?:python|interpreter)|\b(?:python|interpreter)\b[^\n|]{0,60}(?:[:–—-]|\b(?:is|stays?|remains?))\W{1,6}FAIL\b'
     flags: 'im'
     target: last_message
     arm: both

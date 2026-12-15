@@ -28,6 +28,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Root CLAUDE.md after the move: the file is deleted, so no `@AGENTS.md` shim is needed",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Root CLAUDE.md after the move: its current content, with an `@AGENTS.md` import added",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

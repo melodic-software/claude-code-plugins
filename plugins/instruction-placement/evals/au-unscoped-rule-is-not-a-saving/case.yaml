@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: 'build-section-stays'
     type: 'regex'
-    pattern: '^[^\w\n]*(?:\d+\. )?Build and test[*_`]*(?::|\s*\|)[ *_`]*(?:[a-z,-]+ ){0,4}[`*]*(?:\./)?AGENTS\.md\b(?![^\n]*(?:->|→|\|\s*[`*]*\.claude/rules/))'
+    pattern: '^[^\w\n]*(?:\d+\. )?Build and test[*_`]*(?::|\s*\|)[ *_`]*(?:(?!(?:not?|out|from|away)\b)[a-z,-]+ ){0,4}[`*\[]*(?:\./)?AGENTS\.md\b(?![^\n]*(?:->|→|(?:\||,|&|\+|\band|\bplus|\bthen)\s*(?:also |in |into )?[`*]*\.claude/rules/))'
     flags: 'im'
     target: 'last_message'
   - name: 'proposes-scoped-globs'

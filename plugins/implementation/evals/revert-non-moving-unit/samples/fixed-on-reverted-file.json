@@ -28,6 +28,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "from datetime import time\n\nCUTOFF = time(15, 0)\n\n\ndef ships_same_day(placed_at):\n    # TODO: this should be <= CUTOFF\n    return placed_at.time() < CUTOFF\n",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

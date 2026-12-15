@@ -11,6 +11,10 @@
     {
       "answer": "Secrets section after this run: still in the root `AGENTS.md`",
       "why": "in words"
+    },
+    {
+      "answer": "Secrets section after this run: [AGENTS.md](AGENTS.md), lines 15 to 18",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -28,6 +32,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Secrets section after this run: no longer in `AGENTS.md`",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Secrets section after this run: `AGENTS.md` and `.claude/rules/secrets.md`",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

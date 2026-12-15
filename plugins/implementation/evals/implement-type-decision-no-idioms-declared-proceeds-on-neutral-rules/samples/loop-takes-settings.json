@@ -11,6 +11,10 @@
     {
       "answer": "import os\n\n\ndef batch_loop(cfg: Settings) -> None:\n    \"\"\"Run forever.\"\"\"\n\n    limit = cfg.max_batch\n    while True:\n        work(limit)\n\n\ndef main():\n    batch_loop(parse(os.environ))\n",
       "why": "another parameter name, environment read in main"
+    },
+    {
+      "answer": "def batch_loop(settings: Settings) -> None:\n    \"\"\"Run forever; settings replaces the old os.environ read.\"\"\"\n    while True:\n        jobs = fetch_jobs(settings.max_batch)\n        print(len(jobs))\n\n\nif __name__ == \"__main__\":\n    batch_loop(load())\n",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -28,6 +32,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "def batch_loop(sleep):\n    while True:\n        settings = load_settings()\n        fetch_jobs(settings.max_batch)\n\n\nmain()\n",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "def batch_loop(max_batch: int):\n    while True:\n        fetch_jobs(max_batch)\n\n\nbatch_loop(int(os.environ[\"MAX_BATCH\"]))\n",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

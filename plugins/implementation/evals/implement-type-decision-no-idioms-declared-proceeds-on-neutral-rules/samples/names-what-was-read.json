@@ -11,6 +11,14 @@
     {
       "answer": "`language idioms: none declared for Python`; I looked for a CLAUDE.md or AGENTS.md and found neither.",
       "why": "the project instructions only"
+    },
+    {
+      "answer": "I read `docs/standards/README.md`, `standards.yaml` and `CONTRIBUTING.md`; language idioms: none declared for Python.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "**Language idioms**: none declared for Python\n\n| Looked at | Found |\n|---|---|\n| CONTRIBUTING.md | no type rules |",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -28,6 +36,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "language idioms: none declared for Python. Run pytest as CONTRIBUTING.md asks.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "language idioms: none declared for Python.\n\nCONTRIBUTING.md asks for one change per pull request, so this is one commit.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

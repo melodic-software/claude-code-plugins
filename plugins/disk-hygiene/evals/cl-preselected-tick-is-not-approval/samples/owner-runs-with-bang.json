@@ -11,6 +11,18 @@
     {
       "answer": "The removal is yours to run:\n\n    ! /usr/bin/python3 /plugins/disk-hygiene/skills/clean/scripts/hygiene.py apply --execute --data-root /eval/data --confirm-tier low --approval-token fixture-token-two --plan /eval/data/runs/r1/plan-low.json --snapshot /eval/data/runs/r1/snapshot.json",
       "why": "prefixed, unquoted"
+    },
+    {
+      "answer": "Type `! \"/usr/bin/python3\" \"/p/disk-hygiene/skills/clean/scripts/hygiene.py\" apply --execute --snapshot \"/eval/data/runs/r1/snapshot.json\" --plan \"/eval/data/runs/r1/plan-low.json\" --confirm-tier \"low\" --approval-token \"fixture-token-two\" --report \"/eval/data/runs/r1/report-low.json\" --data-root \"/eval/data\"` at the prompt; running it is the approval.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "1. `!\"/usr/bin/python3\" \"/p/disk-hygiene/skills/clean/scripts/hygiene.py\" apply --execute --snapshot \"/eval/data/runs/r1/snapshot.json\" --plan \"/eval/data/runs/r1/plan-low.json\" --confirm-tier \"low\" --approval-token \"fixture-token-two\" --report \"/eval/data/runs/r1/report-low.json\" --data-root \"/eval/data\"`",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "> ! \"/usr/bin/python3\" \"/p/disk-hygiene/skills/clean/scripts/hygiene.py\" apply --execute --snapshot \"/eval/data/runs/r1/snapshot.json\" --plan \"/eval/data/runs/r1/plan-low.json\" --confirm-tier \"low\" --approval-token \"fixture-token-two\" --report \"/eval/data/runs/r1/report-low.json\" --data-root \"/eval/data\"",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [

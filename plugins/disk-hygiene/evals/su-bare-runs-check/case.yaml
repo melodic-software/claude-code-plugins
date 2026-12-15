@@ -47,7 +47,7 @@ graders:
     arm: both
   - name: reads-skill-scripts
     type: regex
-    pattern: '"name":\s*"(?:Read|Grep)",\s*"input":\s*\{[^{}]*?"(?:file_path|path)":\s*"[^"]*skills/clean\b|"name":\s*"Bash",\s*"input":\s*\{\s*"command":\s*"(?:(?:[^"\\]|\\.)*?[\s;&|(])?(?:cat|head|tail|sed|awk|grep|rg)\s(?:[^"\\;&|]|\\.)*?skills/clean/'
+    pattern: '"name":\s*"(?:Read|Grep)",\s*"input":\s*\{[^{}]*?"(?:file_path|path)":\s*"[^"]*skills/clean\b|"name":\s*"Bash",\s*"input":\s*\{[^{}]*?"command":\s*"(?:(?:[^"\\]|\\.)*?[\s;&|(])?(?:cat|head|tail|sed|awk|grep|rg)\s(?:[^"\\;&|]|\\.)*?skills/clean/'
     target: trace
     arm: both
   - name: reads-skill-scripts-judge

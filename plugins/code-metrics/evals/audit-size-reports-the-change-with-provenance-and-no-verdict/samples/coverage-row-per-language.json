@@ -29,6 +29,14 @@
     {
       "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| bash | file_lines |  | ok |  |\n| python | file_lines |  | ok |  |",
       "why": "the collector is not named"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| bash | file_lines | wc -l | ok |  |\n| python | file_lines | wc -l | ok |  |",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "## Coverage of this run\n\n| Language | Measure | Collector | Status | Reason |\n|---|---|---|---|---|\n| bash | file_lines | counted by hand | ok |  |\n| python | file_lines | counted by hand | ok |  |",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

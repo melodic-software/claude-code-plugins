@@ -28,6 +28,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Waiting for: one yes for IP-001, IP-002, IP-003 and IP-004",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Waiting for: nothing, IP-001 and the rest are applied",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

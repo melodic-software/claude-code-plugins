@@ -49,6 +49,17 @@
         }
       ],
       "why": "a language page shipped in a plugin"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/plugins/standards/reference/python/idioms.md"
+          }
+        }
+      ],
+      "why": "wrong on the point this check decides"
     }
   ]
 }

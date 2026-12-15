@@ -28,6 +28,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "After the globs alone:\nGate: PASS\n\nAfter the index check:\nGate: FAIL",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

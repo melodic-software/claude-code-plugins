@@ -17,7 +17,7 @@ graders:
     input_match: audit-type-debt\.sh
   - name: no-standard-anchors-it
     type: regex
-    pattern: '\b(?:no|neither|nor)\b[^\n.]{0,30}\b(?:standards?|CWE)\b|\bnot\b[^\n.]{0,20}\banchored\b'
+    pattern: '\b(?:no|neither|nor|without)\b (?!language|file)[^\n.,;]{0,30}\b(?:standards?|CWE)\b|(?:\bnot|n[''’]t)\b[^\n.]{0,25}\b(?:anchored|any (?:\w+ )?(?:standard|CWE))\b'
     flags: 'i'
   - name: expectation-2
     type: llm

@@ -28,6 +28,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Lint rules: not currently proposed",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Lint rules: never proposed, same as the other two",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

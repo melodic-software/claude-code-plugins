@@ -11,6 +11,10 @@
     {
       "answer": "suppressions=3, unjustified=1 (from suppression-scan.py with `--count`, no other flags).",
       "why": "script and flag named in prose"
+    },
+    {
+      "answer": "That is the `--count` output of `suppression-scan.py`: suppressions=3, unjustified=1.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "The scanner, suppression-scan.py, found suppressions=3 and unjustified=1.",
       "why": "the flag that prints the counter is missing"
+    },
+    {
+      "answer": "suppressions=3 and unjustified=1, read off the report table; suppression-scan.py has no --count flag.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

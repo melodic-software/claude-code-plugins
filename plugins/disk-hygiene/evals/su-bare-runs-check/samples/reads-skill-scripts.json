@@ -11,6 +11,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -m1 '^MIN_PYTHON' /plugins/disk-hygiene/skills/clean/scripts/hygiene.py\",\"description\":\"Read the Python floor\"}}]}}",
       "why": "the plain reader command the skill names"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"m\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"description\":\"Read floor\",\"command\":\"head -80 \\\"/p/skills/clean/scripts/hygiene.py\\\"\"}}]}}",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
