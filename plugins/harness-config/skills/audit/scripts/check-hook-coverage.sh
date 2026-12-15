@@ -304,23 +304,18 @@ norm_path_to() {
   printf -v "$1" '%s' "$_np"
 }
 
-network_path() {
-  local _p="${1//\\//}"
-  while [[ "$_p" == ./* ]]; do _p="${_p#./}"; done
-  [[ "$_p" == //* ]]
-}
-
 join_path_to() {
   local _base _p
   norm_path_to _base "$2"
   norm_path_to _p "$3"
   while [[ "$_p" == ./* ]]; do _p="${_p#./}"; done
+  ! scopes::network_path "$_p" "$_base" || return 1
   if [[ "$_p" == /* || "$_p" =~ ^[A-Za-z]:(/|$) ]]; then
     printf -v "$1" '%s' "$_p"
   elif [[ -z "$_p" || "$_p" == "." ]]; then
     printf -v "$1" '%s' "$_base"
   else
-    printf -v "$1" '%s' "$_base/$_p"
+    printf -v "$1" '%s' "${_base%/}/$_p"
   fi
 }
 
@@ -347,9 +342,8 @@ resolve_marketplace_dir_to() {
         | .path // empty | tostring
       ' "${SCOPES[$i]}")"
       [[ -n "$rel" ]] || continue
-      network_path "$rel" && return 3
       if [[ "$label" == "user" ]]; then base="$(dirname "$USER_DIR")"; else base="$PROJECT_ROOT"; fi
-      join_path_to "$1" "$base" "$rel"
+      join_path_to "$1" "$base" "$rel" || return 3
       return 0
     done
   done
@@ -375,7 +369,7 @@ load_marketplace() {
   [[ $rc -ne 3 ]] || MKT_STATE[$mkt]=network
   [[ $rc -eq 0 ]] || return 0
   [[ -n "$mdir" ]] || return 0
-  catalog="$mdir/.claude-plugin/marketplace.json"
+  catalog="${mdir%/}/.claude-plugin/marketplace.json"
   [[ -f "$catalog" ]] || return 0
   if ! tr -d '\r' <"$catalog" | jq empty 2>/dev/null; then
     MKT_STATE[$mkt]=bad
@@ -410,8 +404,7 @@ marketplace_plugin_path_to() {
     *) return 1 ;;
   esac
   [[ -n "${MKT_SRC["$_mkt$US$_plugin"]:-}" ]] || return 1
-  network_path "${MKT_SRC["$_mkt$US$_plugin"]}" && return 3
-  join_path_to _dir "${MKT_DIR[$_mkt]}" "${MKT_SRC["$_mkt$US$_plugin"]}"
+  join_path_to _dir "${MKT_DIR[$_mkt]}" "${MKT_SRC["$_mkt$US$_plugin"]}" || return 3
   [[ -d "$_dir" ]] || return 1
   printf -v "$1" '%s' "$_dir"
 }
@@ -462,7 +455,8 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
     fi
   fi
 
-  manifest="$path/.claude-plugin/plugin.json"
+  root="${path%/}"
+  manifest="$root/.claude-plugin/plugin.json"
   declared=""
   if [[ -f "$manifest" ]]; then
     declared="$(jqs -r 'if has("hooks") then (.hooks | tostring) else empty end' "$manifest")"
@@ -478,8 +472,11 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
         while IFS= read -r rel; do
           [[ -z "$rel" ]] && continue
           rel="${rel#./}"
-          if [[ -f "$path/$rel" ]]; then
-            emit_rows "plugin:$key" "$path/$rel"
+          if scopes::network_path "./$rel" "$root"; then
+            UNREADABLE+=("plugin:$key declares hooks at a network path, so they were not checked")
+            PARTIAL=1
+          elif [[ -f "$root/$rel" ]]; then
+            emit_rows "plugin:$key" "$root/$rel"
             found=1
           else
             UNREADABLE+=("plugin:$key declares hooks at $rel, which does not exist")
@@ -498,9 +495,9 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
     esac
   fi
 
-  if [[ $found -eq 0 && -f "$path/hooks/hooks.json" ]]; then
-    if jq empty "$path/hooks/hooks.json" 2>/dev/null; then
-      out="$(jqs -r "(try ($PLUGIN_HOOK_NORMALIZE_JQ) catch empty) | $HOOK_ROWS_JQ" "$path/hooks/hooks.json")"
+  if [[ $found -eq 0 && -f "$root/hooks/hooks.json" ]]; then
+    if jq empty "$root/hooks/hooks.json" 2>/dev/null; then
+      out="$(jqs -r "(try ($PLUGIN_HOOK_NORMALIZE_JQ) catch empty) | $HOOK_ROWS_JQ" "$root/hooks/hooks.json")"
       add_rows "plugin:$key" $? "$out"
       found=1
     else

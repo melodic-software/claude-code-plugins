@@ -416,6 +416,27 @@ for prefix in "/" ".//" "\\\\"; do
     '.[0].skip_reason == "network path, not checked"'
 done
 
+if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
+  for os in msys linux-gnu; do
+    CASE_NUM=$((CASE_NUM + 1))
+    case_dir=$(make_fixture_dir)
+    project_dir=$(make_project_dir "$case_dir")
+    write_settings "$project_dir/.claude/settings.json" "$(MSYS2_ARG_CONV_EXCL='*' jq -n --arg p "/proc/self/root$project_dir" '{
+      enabledPlugins: {"gone@local-market": true},
+      extraKnownMarketplaces: {"local-market": {source: {source: "directory", path: $p}}}
+    }')"
+    write_directory_catalog "$project_dir" '{"name": "local-market", "plugins": [{"name": "alpha"}]}'
+    exit_code=0
+    out=$(OSTYPE="$os" run_check_dir "$project_dir") || exit_code=$?
+    if [[ "$os" == msys ]]; then
+      assert_contains "case-11c: a Windows network path is skipped" "$out" "the directory is a network path, so it was not checked"
+      assert_exit "case-11c: and its catalog is not read" 0 "$exit_code"
+    else
+      assert_exit "case-11c: the same path is checked elsewhere" 1 "$exit_code"
+    fi
+  done
+fi
+
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")

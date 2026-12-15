@@ -207,7 +207,7 @@ run() {
     DOCS_CACHE_DIR="$(mktemp -d "$TEST_TMPDIR/cache-run.XXXXXX")" \
     SETTINGS_AUDIT_ENGINE_CLAUDE_BIN="${CLI_BIN:-$CLI}" \
     CLAUDE_CODE_DEBUG_LOGS_DIR="" \
-    bash "$SCRIPT" "${@:2}" ${docs_args[@]+"${docs_args[@]}"}
+    bash ${TRACE:+-x} "$SCRIPT" "${@:2}" ${docs_args[@]+"${docs_args[@]}"}
 }
 
 CLEAN_SETTINGS='{"$schema":"https://json.schemastore.org/claude-code-settings.json","permissions":{"deny":["Read(./.env)","Read(**/*.pem)","Bash(git push --force *)","Bash(git reset --hard *)"],"ask":["Bash(git push *)"],"allow":["Bash(git commit *)","Bash(git fetch *)","Bash(git stash *)"]}}'
@@ -686,6 +686,23 @@ assert_eq "case 7c: nor is one in a hook command" "skip skip" \
 assert_eq "case 7c: and no hook-path row says it was" "2" "$(jq '[.rows[] | select(.check | endswith("/hook-path"))] | length' <<<"$out")"
 table_out="$(run "$m" --table 2>&1)" || true
 assert_contains "case 7c: the table says it was not checked" "$table_out" "is a network path, so this engine did not check that it exists"
+
+if [[ -x /proc/self/root/bin/sh ]]; then
+  m="$(make_machine windows-network)"
+  printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledMcpjsonServers: ["far"], hooks: {PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: "/proc/self/root/bin/sh", timeout: 10}]}]}}' >"$m/project/.claude/settings.json"
+  printf '{"mcpServers": {"far": {"command": "/proc/self/root/bin/sh"}}}\n' >"$m/project/.mcp.json"
+  far_status() { jq -r '[.rows[] | select(.check | endswith("/server-command") or endswith("/hook-path")) | .status] | join(" ")' <<<"$1"; }
+  assert_eq "case 7d: a Windows network path in a command is not looked up" "skip skip" "$(far_status "$(OSTYPE=msys run "$m" --json 2>&1)")"
+  assert_eq "case 7d: the same path is checked elsewhere" "ok ok" "$(far_status "$(OSTYPE=linux-gnu run "$m" --json 2>&1)")"
+fi
+
+m="$(make_machine root-folder)"
+mkdir -p "$m/mkt/.claude-plugin"
+printf '{"name": "mkt", "plugins": [{"name": "guard", "source": "/"}]}\n' >"$m/mkt/.claude-plugin/marketplace.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enabledPlugins: {"guard@mkt": true}, extraKnownMarketplaces: {mkt: {source: {source: "directory", path: "../mkt"}}}}' >"$m/project/.claude/settings.json"
+trace="$(TRACE=1 run "$m" --json 2>&1)" || true
+assert_contains "case 7e: a plugin folder of / is looked up" "$trace" "-e /.claude-plugin/plugin.json"
+assert_not_contains "case 7e: with one slash" "$trace" "-e //"
 
 m="$(make_machine mcp-shim)"
 mkdir -p "$m/bin"

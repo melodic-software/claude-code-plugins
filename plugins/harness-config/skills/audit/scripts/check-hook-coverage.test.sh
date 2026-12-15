@@ -318,6 +318,50 @@ for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "
   assert_contains "case 15b: the unread list says why: $NET" "$(json_field "$out" '.unreadable[0]')" "network path, so it was not checked"
 done
 
+if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
+  for WHERE in marketplace plugin hooks; do
+    m="$(make_machine "mkt-windows-network-$WHERE")"
+    printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+    mkt_path="$m/mkt" source_dir="./plugins/guard"
+    hook_file "$m/mkt/plugins/guard/own/h.json" PreToolUse Bash "own-hook.sh"
+    mkdir -p "$m/mkt/plugins/guard/.claude-plugin"
+    hooks_path="./own/h.json"
+    up="$(printf '%s' "$m/mkt/plugins/guard" | sed 's|/[^/]*|../|g')"
+    case "$WHERE" in
+      marketplace) mkt_path="/proc/self/root$m/mkt" ;;
+      plugin) source_dir="$up../proc/self/root$m/mkt/plugins/guard" ;;
+      *) hooks_path="${up}proc/self/root$m/mkt/plugins/guard/own/h.json" ;;
+    esac
+    settings_mkt "$m" "mkt" "$mkt_path"
+    mkt_catalog "$m/mkt" "mkt" "guard" "$source_dir"
+    jq -n --arg h "$hooks_path" '{name: "guard", hooks: $h}' >"$m/mkt/plugins/guard/.claude-plugin/plugin.json"
+    for OS in msys linux-gnu; do
+      rc=0
+      out=$(OSTYPE="$OS" run "$m" --json 2>&1) || rc=$?
+      listed="$(json_field "$out" '[.hooks[].command] | join(" ")')"
+      if [[ "$OS" == msys ]]; then
+        assert_exit "case 15c: a Windows network $WHERE path leaves the inventory partial" 1 "$rc"
+        assert_eq "case 15c: and its hooks are not listed: $WHERE" "" "$listed"
+        assert_contains "case 15c: the unread list says why: $WHERE" "$(json_field "$out" '.unreadable[0]')" "not checked"
+      else
+        assert_exit "case 15c: the same $WHERE path is checked elsewhere" 0 "$rc"
+        assert_eq "case 15c: and its hook is listed: $WHERE" "own-hook.sh" "$listed"
+      fi
+    done
+  done
+fi
+
+m="$(make_machine mkt-root)"
+printf '{"enabledPlugins":{"guard@mkt":true,"base@top":true}}\n' >"$m/project/.claude/settings.json"
+settings_mkt "$m" "mkt" "$m/mkt"
+MSYS2_ARG_CONV_EXCL='*' settings_mkt "$m" "top" "/"
+MSYS2_ARG_CONV_EXCL='*' mkt_catalog "$m/mkt" "mkt" "guard" "/"
+trace="$(HOOK_COVERAGE_FIXTURE_DIR="$m/project" HOOK_COVERAGE_USER_DIR="$m/user" HOOK_COVERAGE_INSTALLED_JSON="$m/none.json" \
+  bash -x "$SCRIPT" --json 2>&1)" || true
+assert_contains "case 15d: a plugin folder of / is looked up" "$trace" "-f /.claude-plugin/plugin.json"
+assert_contains "case 15d: so is a marketplace folder of /" "$trace" "-f /.claude-plugin/marketplace.json"
+assert_not_contains "case 15d: with one slash" "$trace" "-f //"
+
 m="$(make_machine mkt-known)"
 printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
 known_mkt "$m" "mkt" "$m/mkt/"

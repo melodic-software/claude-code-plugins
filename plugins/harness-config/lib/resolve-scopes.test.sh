@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=resolve-scopes.sh
+source "$SCRIPT_DIR/resolve-scopes.sh"
+
+judge() {
+  local want="$1" path="$2" base="$3" got=local
+  FORM=$((FORM + 1))
+  scopes::network_path "$path" "$base" && got=network
+  if [[ "$got" == "$want" ]]; then
+    pass "$OSTYPE: form $FORM is $want"
+  else
+    fail "$OSTYPE: form $FORM is $want" "got [$got] for $path under $base"
+  fi
+}
+
+BASE=/c/work/project
+SHARE=//host/files/project
+
+for OSTYPE in msys cygwin linux-gnu darwin24; do
+  FORM=0
+  case "$OSTYPE" in
+    msys | cygwin) windows=network ;;
+    *) windows=local ;;
+  esac
+  for path in "//host/files" "\\\\host\\files" "/\\host\\files" "///host/files" "\\\\?\\C:\\x"; do
+    judge network "$path" "$BASE"
+  done
+  for path in ./mkt mkt ../mkt . ./ "" .. ../../../mkt ".\\mkt" "..\\mkt" /srv/mkt /srv//mkt "C:\\mkt" C:/mkt \
+    node /process/x /proca a/proc/b ./proc /c/proc /dev/null "/a b/*/c" ".//host/files"; do
+    judge local "$path" "$BASE"
+  done
+  for path in /proc/x /PROC/x "\\proc\\x" /proc//x /./proc/x /usr/../proc/x C:/../proc/x ../../../proc/x \
+    ../../../../../proc/x "a\\..\\..\\..\\..\\proc\\x" "\\??\\UNC\\host/share" /dev/fd/../../x /DEV/FD/x; do
+    judge "$windows" "$path" "$BASE"
+  done
+  judge "$windows" ../../../proc/x C:/work/project
+  for path in ./mkt ../mkt ""; do
+    judge local "$path" "$SHARE"
+  done
+  judge local ./mkt "\\\\host\\files\\project"
+  judge network "$SHARE/mkt" "$SHARE"
+  judge "$windows" ../../other/mkt "$SHARE"
+  judge "$windows" ../../other/mkt "\\\\host\\files\\project"
+  judge "$windows" ../../../host2/files2 "$SHARE"
+done
+
+report_and_exit

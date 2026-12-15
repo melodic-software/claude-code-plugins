@@ -373,8 +373,8 @@ if os.environ["FI_APPEND"] == "1" and kind != "supersession":
     # guard takes no other.
     att = rec.get("attempt")
     lane, ordinal = (att.get("lane"), att.get("ordinal")) if isinstance(att, dict) else (None, None)
-    if not named(lane) or type(ordinal) is not int:
-        reject("a %s needs attempt: {lane, ordinal}" % kind)
+    if not named(lane) or type(ordinal) is not int or ordinal < 1:
+        reject("a %s needs attempt: {lane, ordinal}, the ordinal 1 or more" % kind)
 if kind in ("finding", "note"):
     # The report groups and counts rows by these.
     for name in ("lane", "severity"):

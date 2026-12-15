@@ -373,8 +373,6 @@ msys* | cygwin*) JQ_LF=(-b) ;;
 esac
 ejq() { MSYS2_ARG_CONV_EXCL='*' jq ${JQ_LF[@]+"${JQ_LF[@]}"} "$@" 2>/dev/null; }
 
-network_path() { [[ "$1" == [/\\][/\\]* ]]; }
-
 windows_shim_on_path() {
   local ext
   case "${OSTYPE:-}" in
@@ -1153,7 +1151,7 @@ COVERAGE_JSON='[]'
 while IFS=$'\t' read -r pkey pstatus ppath; do
   [[ -n "$pkey" && "$pstatus" == "OK" && -n "$ppath" ]] || continue
   ppath="${ppath//\\//}"
-  manifest="$ppath/hooks/coverage.json"
+  manifest="${ppath%/}/hooks/coverage.json"
   [[ -f "$manifest" ]] || continue
   if ! jq empty "$manifest" 2>/dev/null; then
     row D coverage-manifest finding warning "plugin:$pkey" "invalid-json:hooks/coverage.json" "coverage manifest is not valid JSON; no narrowing taken from it" hooks/coverage.json
@@ -1291,7 +1289,7 @@ if [[ $MCP_OK -eq 1 ]]; then
       cmd="$(jqf "$MCP" -r --arg s "$srv" '.mcpServers[$s].command // empty')"
       if [[ -z "$cmd" ]]; then
         row C server-command finding error "$SURF_MCP" "missing-command:$srv" "stdio server $srv declares no command" "/mcpServers/$srv/command"
-      elif network_path "$cmd"; then
+      elif scopes::network_path "$cmd" "$PWD" || scopes::network_path "$cmd" "$PROJECT_ROOT"; then
         row C server-command skip none "$SURF_MCP" "network-path:$srv" "the command $srv declares is a network path, so this engine did not check that it exists" -
       elif [[ "$cmd" == /* || "$cmd" == ./* || "$cmd" == ../* ]]; then
         if [[ -f "$cmd" || -f "$PROJECT_ROOT/$cmd" ]]; then
@@ -1481,7 +1479,7 @@ while IFS=$'\t' read -r src event matcher cmd timeout htype hif hargs; do
     row D hook-path skip none "$surface" "shell-assignment:$event:$cmd_ref" "the command opens with a shell variable assignment, not a path; this engine does not path-check it" -
     continue
   fi
-  if network_path "$first"; then
+  if scopes::network_path "$first" "$PWD"; then
     row D hook-path skip none "$surface" "network-path:$event:$cmd_ref" "the command's program is a network path, so this engine did not check that it exists" -
     continue
   fi
@@ -1640,7 +1638,7 @@ if [[ -n "$E_CTX" ]]; then
   for ((j = 0; j + 1 < ${#NUL_FIELDS[@]}; j += 2)); do
     di="${NUL_FIELDS[j]}"
     dpath="${NUL_FIELDS[j + 1]//\\//}"
-    manifest="$dpath/.claude-plugin/plugin.json"
+    manifest="${dpath%/}/.claude-plugin/plugin.json"
     if [[ -z "$dpath" ]]; then
       DEP_RECS+="{\"i\":$di,\"deps\":null,\"why\":\"no install path resolved in the plugin inventory\"}"$'\n'
     elif [[ ! -e "$manifest" ]]; then

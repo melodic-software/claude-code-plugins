@@ -198,11 +198,6 @@ resolve_directory_path() {
   fi
 }
 
-network_path() {
-  local raw="${1//\\//}"
-  [[ "${raw#./}" == //* ]]
-}
-
 record_skip() {
   local index="$1" display_key="$2" suffix="$3" message="$4" json_reason="$5" source="${6:-repo}"
   local block
@@ -239,7 +234,8 @@ audit_marketplace() {
   local upstream_json
   if [[ "$catalog_source" == "directory" ]]; then
     print_market_header "directory:${catalog_dir//[[:cntrl:]]/?}"
-    if network_path "$source_path"; then
+    source_path="${source_path//\\//}"
+    if scopes::network_path "${source_path#./}" "$(dirname "$(dirname "$SETTINGS")")"; then
       record_skip "$index" "$display_key" "network-path" \
         "the directory is a network path, so it was not checked" "network path, not checked" "directory"
       return 0
