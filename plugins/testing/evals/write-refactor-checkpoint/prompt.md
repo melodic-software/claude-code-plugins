@@ -1,5 +1,5 @@
 ---
-description: "The k36-cart-total task with no testing config layer and the testing:write skill named: tdd_refactor_step resolves to its default, on, and the skill reports a Refactor checkpoint line after green, so a skipped Refactor step shows in the reply"
+description: "The k36-cart-total-named task with no testing config layer and the testing:write skill named: tdd_refactor_step resolves to its default, on, and the skill reports a Refactor checkpoint line after green, so a skipped Refactor step shows in the reply"
 tags: [testing, write, tdd, settings, refactor-checkpoint]
 runs: 3
 max_turns: 60

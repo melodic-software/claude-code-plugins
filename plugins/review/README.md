@@ -64,7 +64,7 @@ Invoke via `@review:<agent>` or let Claude delegate.
 ### Skills
 
 - **`/review:quality-gate [mode]`**, the single-lens checkpoint between "code works"
-  and "code is ready". Modes: `self` (fresh-context self-review), `code`, `architecture`,
+  and "code is ready". Modes: `self` (fresh-context self-review), `code`, `code-design`, `architecture`,
   `security`, `spec` (spec-fidelity: did the change deliver what the originating item, plan, or
   brief asked for), `close-out` (the same fidelity lens at spec-container scale, one cumulative
   pass over everything a container shipped, across however many PRs, against the container's own

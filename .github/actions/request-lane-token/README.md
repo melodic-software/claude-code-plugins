@@ -156,7 +156,7 @@ This repository's own workflows mint in their own jobs, through
   caller.
 - `maintenance-tidy-code-upkeep.yml`, on its `schedule` or a `workflow_dispatch`, gets a branch push
   or a pull request open only.
-- `maintenance-measure-skill-edit.yml`, on a `workflow_dispatch` only, has the same limits; the broker
+- `measure-skill-edit.yml`, on a `workflow_dispatch` only, has the same limits; the broker
   sees neither its branch nor the draft flag, so
   [`hill-climb-publish.mjs`](../../scripts/plugin-eval/hill-climb-publish.mjs) holds it to
   `chore/hill-climb-*` and a draft pull request.
