@@ -143,6 +143,12 @@ class IssueStatusConfig:
     bot_setters: tuple[tuple[int, str], ...] | None = None
     unset_holds: tuple[str, ...] = ()
 
+    @property
+    def unset_only_labels(self) -> tuple[str, ...]:
+        """The labels that hold only while the Work status is unset: the
+        mapped ones and `unset_holds`."""
+        return (*(n for _, group in self.labels for n in group), *self.unset_holds)
+
 
 ISSUE_STATUS_KEY = "models.issue-status"
 

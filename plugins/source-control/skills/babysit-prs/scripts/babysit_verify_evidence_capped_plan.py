@@ -302,12 +302,9 @@ def _check_issue_holds(
 ) -> dict[str, Any] | None:
     mp = _ve().merge_policy
     mapped = (
-        [
-            *(n for _, group in req.issue_status.labels for n in group),
-            *req.issue_status.unset_holds,
-        ]
+        req.issue_status.unset_only_labels
         if req.issue_status is not None and read_status
-        else []
+        else ()
     )
     for node in live.values():
         refused = mp.issue_hold_refusal(

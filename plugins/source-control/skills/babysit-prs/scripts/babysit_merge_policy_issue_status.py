@@ -248,10 +248,7 @@ def issue_hold_refusal(
     if not holds:
         return "closing-issue-holds-unresolved"
     if isinstance(status, _p().IssueStatusReader):
-        mapped = [
-            *(n for _, group in status.config.labels for n in group),
-            *status.config.unset_holds,
-        ]
+        mapped = status.config.unset_only_labels
     folded = {n.casefold() for n in mapped}
     labels = _p()._label_names(issue)
     if labels is None:
