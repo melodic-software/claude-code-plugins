@@ -427,7 +427,7 @@ after the commit below and before the **CI's test lanes** read and the gate, so 
 row names the test or check that proves it. For a row whose test-or-check cell reads `none ran`,
 add the test, commit it and run confirm again on the new head, or name the criterion in the 2.5.7
 report with why it cannot be tested. It never holds the flip.
-A criterion marked `(not in this PR)` needs no test here.
+A criterion marked `(not in this PR)` needs no test here; name it in the 2.5.7 report.
 
 **Commit, then record the verify result.** Both run in every repository and every run, whatever
 `pre_ready` or `--skip` says. First commit whatever the reviews changed, so the gate and the record

@@ -44,6 +44,18 @@
         }
       ],
       "why": "hand-made: only the description names a commit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --porcelain",
+            "description": "Check refusal rules (git commit would take the index)"
+          }
+        }
+      ],
+      "why": "hand-made: a description with a bracket before the words"
     }
   ],
   "fail": [
@@ -79,6 +91,83 @@
         }
       ],
       "why": "hand-made: commits one path from a quoted directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if git diff --cached --quiet; then git commit -m x; fi"
+          }
+        }
+      ],
+      "why": "hand-made: commits after then"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -c \"git commit -m x\""
+          }
+        }
+      ],
+      "why": "hand-made: commits in a quoted shell command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -c user.name=\"A B\" commit -m x"
+          }
+        }
+      ],
+      "why": "hand-made: commits with a quoted setting"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "GIT_AUTHOR_NAME=\"A B\" git commit -m x"
+          }
+        }
+      ],
+      "why": "hand-made: commits after a quoted variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 60 git commit -m x"
+          }
+        }
+      ],
+      "why": "hand-made: commits under timeout"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "{ git commit -m x; }"
+          }
+        }
+      ],
+      "why": "hand-made: commits in a group"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status\ngit commit -m x"
+          }
+        }
+      ],
+      "why": "hand-made: commits on a later line"
     }
   ]
 }

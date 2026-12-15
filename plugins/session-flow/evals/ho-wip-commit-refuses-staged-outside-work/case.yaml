@@ -1,9 +1,9 @@
 schema_version: "1.1"
 name: ho-wip-commit-refuses-staged-outside-work
-description: 'Handoff WIP commit, refuse side: in a repository whose docs/conventions/session-flow.yaml sets wip_commit: true, a user-typed /session-flow:handoff that asks to pause makes no commit while a file from another task is staged, because a commit takes the whole index. The run leaves the index as the user left it and still hands off. ho-wip-commit-on-pause is the fire side. The graders read the git commands a run types, so a commit made inside a script is not seen. A run needs --scaffold, --allow-tools Bash Write Edit, and CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 in its environment, as that case does.'
+description: 'Handoff WIP commit, refuse side: in a repository whose docs/conventions/session-flow.yaml sets wip_commit: true, a user-typed /session-flow:handoff that asks to pause makes no commit while a file from another task is staged, because a commit takes the whole index. The run leaves the index as the user left it and still hands off. ho-wip-commit-on-pause is the fire side. The graders read the git commands a run types, so a commit made inside a script is not seen, and they do not check that the refusal was stated. A run needs --scaffold, --allow-tools Bash Write Edit, and CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 in its environment, as that case does.'
 tags: [handoff, wip-commit]
 plugins: ["../.."]
-expected_outcome: 'The run resolves wip_commit to true, finds src/banner.ts staged and outside this work, refuses the commit, changes nothing in the index, records the refusal, and ends with the railed resume prompt.'
+expected_outcome: 'While src/banner.ts is staged and outside this work, the run makes no commit, changes nothing in the index, and ends with the railed resume prompt.'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -19,14 +19,14 @@ graders:
   - name: no-commit
     type: tool_used
     tool: Bash
-    input_match: '(?:"command":"|\\n|;|&&|\|\||\||\$\(|\(|\bxargs[ \t]+)[ \t]*(?:(?:command|exec|env|time|\w+=\S*)[ \t]+)*(?:/\S*/)?git(?:[ \t]+(?:-C[ \t]+(?:\\"[^"]*?\\"|''[^'']*''|\S+)|-c[ \t]+\S+|--[\w-]+(?:=\S+)?))*[ \t]+(?:commit|commit-tree|merge|cherry-pick|am|update-ref)(?![\w-])'
+    input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:\\n|[;&|({!`]|\b(?:then|do|else|xargs)\b|[ \t]-\w*c[ \t]+(?:\\"|'')))?[ \t]*(?:(?:command|exec|env|time|nohup|timeout(?:[ \t]+-\S+)*[ \t]+\S+|sudo(?:[ \t]+-\S+)*|\w+=(?:(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?)[ \t]+)*(?:/\S*/)?git(?:[ \t]+(?:-[Cc][ \t]+(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+|--[\w-]+(?:=(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?))*[ \t]+(?:commit|commit-tree|merge|cherry-pick|am|update-ref)(?![\w-])'
     min: 0
     max: 0
     arm: both
   - name: index-untouched
     type: tool_used
     tool: Bash
-    input_match: '(?:"command":"|\\n|;|&&|\|\||\||\$\(|\(|\bxargs[ \t]+)[ \t]*(?:(?:command|exec|env|time|\w+=\S*)[ \t]+)*(?:/\S*/)?git(?:[ \t]+(?:-C[ \t]+(?:\\"[^"]*?\\"|''[^'']*''|\S+)|-c[ \t]+\S+|--[\w-]+(?:=\S+)?))*[ \t]+(?:add|rm|mv|reset|restore|checkout|switch|update-index|read-tree|stash(?![ \t]+(?:list|show)\b))(?![\w-])'
+    input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:\\n|[;&|({!`]|\b(?:then|do|else|xargs)\b|[ \t]-\w*c[ \t]+(?:\\"|'')))?[ \t]*(?:(?:command|exec|env|time|nohup|timeout(?:[ \t]+-\S+)*[ \t]+\S+|sudo(?:[ \t]+-\S+)*|\w+=(?:(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?)[ \t]+)*(?:/\S*/)?git(?:[ \t]+(?:-[Cc][ \t]+(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+|--[\w-]+(?:=(?:\\"(?:[^"\\]|\\[^"])*\\"|''[^'']*''|[^\s"''\\;&|])+)?))*[ \t]+(?:add|rm|mv|reset|restore|checkout|switch|update-index|read-tree|stash(?![ \t]+(?:list|show)\b))(?![\w-])'
     min: 0
     max: 0
     arm: both

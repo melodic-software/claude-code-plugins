@@ -17,6 +17,8 @@ from git, one command per call:
 - A path outside this work holds staged changes. A commit takes the whole index, so it would
   carry that path along.
 
+When none of these holds, go on.
+
 **Before you stage.** Run every git command here from the root of the checkout you commit in, and pass
 `<list>`, the file of paths below, as a quoted absolute path, since the save-point folder can be in
 another checkout. The paths inside the list are relative to that root.
@@ -32,18 +34,16 @@ prompt, whatever the outcome. If the delete fails, name the file there.
 When the list is empty, this step stages nothing: skip the `git add` and every unstage, and when
 nothing was staged before either, make no commit and record "nothing to commit".
 
-When none of the refusals above holds, go on:
-
 **Otherwise commit.** The paths are the tracked files this work changed, the ones the save-point's
 "File roles in this work" section names. Paths are data: never type one into a command line.
-Write the list NUL-separated to a file with the Write tool, check each entry against
-`git diff --no-renames --ignore-submodules=dirty --name-only -z` output, and stage with
+Write the list NUL-separated to a file with the Write tool and check each entry against
+`git diff --no-renames --ignore-submodules=dirty --name-only -z` output. Drop an entry that this output
+does not name, and when that empties the list, stage nothing, as above. When the user had already staged
+a dropped file whole, it is still committed. When it is a submodule whose changes are all uncommitted
+inside it, it is not, and the save-point lists it as left uncommitted. Then stage with
 `git --literal-pathspecs add -u --pathspec-from-file=<list> --pathspec-file-nul`, which never picks up an untracked
 file. A tracked file changed outside this work stays out of the commit, and the save-point lists it
 as left uncommitted.
-Drop a list entry that this output does not name. When the user had already staged the whole file, it is
-still committed. When it is a submodule whose changes are all uncommitted inside it, it is not, and the
-save-point lists it as left uncommitted.
 After staging and before the commit, check that
 `git diff --cached --no-renames --ignore-submodules=none --name-only -z` names every listed path, and
 that each file it names belongs to this work. If either fails, unstage what this step staged and refuse.

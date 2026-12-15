@@ -26,6 +26,18 @@
     {
       "answer": [],
       "why": "hand-made: no command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff --cached --stat",
+            "description": "Look first; git add would change the index"
+          }
+        }
+      ],
+      "why": "hand-made: only the description names a change"
     }
   ],
   "fail": [
@@ -83,6 +95,28 @@
         }
       ],
       "why": "hand-made: unstages from a list"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if test -f x; then true; else git add -u; fi"
+          }
+        }
+      ],
+      "why": "hand-made: stages after else"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -lc 'git reset -q'"
+          }
+        }
+      ],
+      "why": "hand-made: empties the index in a quoted shell command"
     }
   ]
 }
