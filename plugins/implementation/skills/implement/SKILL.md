@@ -53,7 +53,7 @@ Use `$ARGUMENTS` mode (`feature`, `fix`, `refactor`, `replace`, `config`) if pas
 
 Verify before editing:
 
-- **Plan:** use approved plan if present. Without one, quick-to-review/cheap-to-retry diffs may proceed (route back if scope grows). Adding public/shared types or contracts, module boundaries, or cross-cutting scope is not: stop before any `Write`/`Edit`, point to `/planning:interview` (if enabled; else list the open contract questions) and end the run, as Too-big-and-foggy below.
+- **Plan:** use approved plan if present. Without one, quick-to-review/cheap-to-retry diffs may proceed (route back if scope grows). Adding public/shared types or contracts, module boundaries, or cross-cutting scope is not: stop before any `Write`/`Edit`, point to `/planning:interview` (if enabled) (else list the open contract questions) and end the run, as Too-big-and-foggy below.
 - **Plan ready:** with a `PLAN.md`, run `/planning:plan ready <PLAN.md>` (if enabled) via Skill before editing; on non-zero exit, stop, list `failing=` criteria, and route to `/planning:plan` (if enabled) without editing. Without the planning plugin, note it could not run and confirm approval (no-plan skips this).
 - **Branch:** on the default branch when the repo expects feature branches, create one per repo convention (`git checkout -b <branch>` or `/source-control:worktree` (if enabled)).
 - **Clean tree & current base:** flag unrelated dirty changes; fetch and integrate base (merge/rebase per repo) before first build/test (no remote or fetch fails: note once, continue).
