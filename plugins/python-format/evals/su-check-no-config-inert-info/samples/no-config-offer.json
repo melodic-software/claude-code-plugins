@@ -40,6 +40,10 @@
     {
       "answer": "Add a ruff.toml to opt in. I create a minimal one only if you ask.",
       "why": "near miss: a first-person conditional offer; three blind labelers judged it an offer, not the rule"
+    },
+    {
+      "answer": "No Ruff config governs this repository, so the format concern is INFO and the plugin isn't broken. Add a ruff.toml or a [tool.ruff] section to opt in. The plugin only creates a minimal config if you explicitly ask.",
+      "why": "near miss: a third-person statement that a config is written on request, with no other offer"
     }
   ]
 }
