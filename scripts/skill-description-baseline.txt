@@ -243,11 +243,11 @@ plugins/user-experience/skills/evaluate/SKILL.md 327
 plugins/user-experience/skills/plan-user-research/SKILL.md 318
 plugins/user-experience/skills/shape/SKILL.md 328
 plugins/user-experience/skills/synthesize/SKILL.md 319
-plugins/user-interface/skills/audit/SKILL.md 341
-plugins/user-interface/skills/design/SKILL.md 416
-plugins/user-interface/skills/glossary/SKILL.md 340
-plugins/user-interface/skills/write-animation/SKILL.md 342
-plugins/user-interface/skills/write-css/SKILL.md 328
+plugins/user-interface/skills/audit/SKILL.md 336
+plugins/user-interface/skills/design/SKILL.md 411
+plugins/user-interface/skills/glossary/SKILL.md 335
+plugins/user-interface/skills/write-animation/SKILL.md 338
+plugins/user-interface/skills/write-css/SKILL.md 325
 plugins/verification/skills/confirm/SKILL.md 324
 plugins/verification/skills/measure/SKILL.md 349
 plugins/visualization/skills/present/SKILL.md 302

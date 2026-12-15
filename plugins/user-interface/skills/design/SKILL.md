@@ -1,5 +1,5 @@
 ---
-description: "Design/build UI: components, forms/screens/pages, CLI color, TUI, prompts, PowerShell/banners, mods; detects design system/tools, routes project-first, chooses build-or-adopt library, decides how UI should look (shadow, error). Use when: 'build the checkout page in React', 'how should this TUI look', 'which design tool should I use'. Not for CSS: /user-interface:write-css; variants: /prototype:explore-directions."
+description: "Design, build or polish UI, design systems, CLI/TUI, PowerShell, banners and mods. Use when asked to build a component, form or page in any stack, fix a screen that looks off, shape a component's props, choose type, palette (dark too), library or design tool, or decide how UI should look, even one radius with every number given. Not for CSS: /user-interface:write-css; variants: /prototype:explore-directions."
 argument-hint: "[what to design]"
 user-invocable: true
 disable-model-invocation: false

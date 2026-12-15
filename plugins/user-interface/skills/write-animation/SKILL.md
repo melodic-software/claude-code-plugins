@@ -1,5 +1,5 @@
 ---
-description: "Write one interface animation in any stack after deciding whether it should move at all, then build it from the project's own motion tokens and the stack's current documentation, with reduced motion included. Use when: 'animate this', 'add an entrance animation', 'make this feel smoother', 'add a transition to', 'make the drawer draggable'."
+description: "Write or fix one interface animation in any stack, first deciding if it should move. Use when asked to animate a menu, dialog, panel or list item opening, closing or leaving, to 'add an entrance animation' or 'make this feel smoother', or for drag, swipe, press feedback, curves, stagger or reduced motion. Load it before any motion code."
 argument-hint: "[brief] [<target>]"
 user-invocable: true
 disable-model-invocation: false

@@ -1,5 +1,5 @@
 ---
-description: "Write or review CSS in any stack (stylesheets, utility classes, CSS-in-JS, scoped styles) using project tokens, browser targets, lint rules, and conventions first; asks instead of inventing missing tokens. Use when: 'write the CSS for', 'style this component', 'review this CSS'. Not for whole-UI design: /user-interface:design."
+description: "Write, fix or review CSS, utility classes, CSS-in-JS or scoped styles. Use when asked to 'write the CSS for' or style a component, add a class, variant, state or theme to existing styles, fix a layout or mobile bug, or review a stylesheet. Load it before even a one-line edit. Not for whole-UI design: /user-interface:design."
 argument-hint: "[review] [--no-lint] [--show-suppressed] [--target <query>] [what to style or review]"
 user-invocable: true
 disable-model-invocation: false

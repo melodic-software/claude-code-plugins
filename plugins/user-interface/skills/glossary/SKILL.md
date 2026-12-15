@@ -1,5 +1,5 @@
 ---
-description: "Reverse term lookup for interface design and front-end behavior: what an effect, detail, or behavior is called without its name, the line between close near-synonyms, and named terms for vague feel requests (e.g. make it snappier). Use when: 'the bouncy thing when a popover opens', 'the gap between two particular letters', 'clip or mask'."
+description: "Name interface and front-end terms: what a detail or behavior is called, whether a word is the right one, which near-synonym fits, and terms for vague feel requests (make it snappier). Use when: 'the bouncy thing when a popover opens', 'is that the right word', 'clip or mask'. Load it before answering, even if the term seems obvious."
 argument-hint: "[<description>]"
 user-invocable: true
 disable-model-invocation: false
