@@ -237,7 +237,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
         echo "::error::$head_sha: could not read Publish Pipeline Verdict check run for suite $suite_id ($url); re-run this run."
         exit 1
       }
-      verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions")] | sort_by(.id) | last // empty' <<<"$checks")
+      verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$checks")
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then

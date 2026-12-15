@@ -102,9 +102,11 @@ jobs:
     name: Select Release
     needs: [check-latest-release, verify-trigger]
     if: >-
-      github.ref == 'refs/heads/main'
+      ${{ !cancelled()
+      && needs.check-latest-release.result == 'success'
+      && github.ref == 'refs/heads/main'
       && needs.check-latest-release.outputs.proceed == 'true'
-      && ((github.event_name == 'schedule' && github.run_attempt == '1') || needs.verify-trigger.outputs.proceed == 'true')
+      && ((github.event_name == 'schedule' && github.run_attempt == '1') || needs.verify-trigger.outputs.proceed == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
