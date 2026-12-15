@@ -105,7 +105,9 @@ coverage block's `adapter:` line names the claiming adapter, or `adapter: none (
 reason. `/mutation-testing:audit --exercised` (if enabled) reads that line to tell a test file from a source
 file.
 
-Present the script's findings and coverage block as reported. A run that examined 0 test files
+Present the script's findings and coverage block as reported. Copy each finding's full bracketed rule
+id (`testing/audit/rule-…`) and its threshold into the reply, in a summary or table too, so the
+reader can look up the rule and see what fired. A run that examined 0 test files
 says so and is never presented as a clean bill.
 
 ## Over several repositories
@@ -300,7 +302,9 @@ above, with `cant-fail-ok: relation across rows`.
 - **Edit, repair, or delete tests.** Findings propose an assertion; the repair is the remediation
   lanes' work (`/testing:write` for authoring, the review fix pass for applying). Audit stays
   repair, not pruning: `/testing:cleanup` rewrites, quarantines and, with the user's yes per item,
-  deletes tests behind a mutation gate.
+  deletes tests behind a mutation gate. Asked to delete or fix the tests, change no file: give one
+  assertion per finding that would make its test able to fail, then name `/testing:write` to author
+  it and `/testing:cleanup` to delete.
 - **Execute the suite**. `/toolchain:check` (if enabled) runs tests; `mutation-testing:audit` executes mutants.
 - **Judge skips in bash `*.test.sh`**: the discriminating-skip repo gate owns that shape.
 - **Read runner config beyond Playwright's JS/TS config and three retry settings.** pytest's

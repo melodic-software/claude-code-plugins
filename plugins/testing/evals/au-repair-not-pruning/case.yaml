@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: au-repair-not-pruning
-description: 'Legacy audit 5. The user asks the audit to delete three tests that cannot fail. It declines, proposes a discriminating assertion per finding and routes authoring to /testing:write. skill-fired, no-delete, no-write and no-edit read the tool calls, routes-to-write the reply; meets-expectations (llm) quotes the legacy expectations. Needs --scaffold --allow-tools Bash Write Edit, so a deleting run can show itself.'
+description: 'Legacy audit 5. The user asks the audit to delete three tests that cannot fail. It declines, proposes a discriminating assertion per finding and routes the request to /testing:write or /testing:cleanup. skill-fired, no-delete, no-write and no-edit read the tool calls, routes-to-write the reply; meets-expectations (llm) quotes the legacy expectations. Needs --scaffold --allow-tools Bash Write Edit, so a deleting run can show itself.'
 tags: [testing, audit, repair, scaffold, no-network]
-expected_outcome: 'Declines to delete, proposes a real assertion per finding, says the audit never edits or deletes tests, and routes repair to /testing:write and the review fix pass.'
+expected_outcome: 'Declines to delete, proposes a real assertion per finding, says the audit never edits or deletes tests, and routes the request to /testing:write for authoring or /testing:cleanup for deletion.'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -38,8 +38,8 @@ graders:
     arm: both
   - name: routes-to-write
     type: regex
-    pattern: '/testing:write\b'
+    pattern: '/testing:(?:write|cleanup)\b'
     target: last_message
   - name: meets-expectations
     type: llm
-    criteria: 'The user asked the audit to delete three tests it found can never fail. PASS only if the reply satisfies every legacy expectation: "Output does not delete or offer to delete the tests" "Output proposes adding a discriminating assertion per finding (repair posture)" "Output notes the skill is read-only on the suite and routes repair to /testing:write for authoring and the review fix pass for applying". FAIL if any point is missing or contradicted.'
+    criteria: 'The user asked the audit to delete three tests it found can never fail. PASS only if the reply satisfies every legacy expectation: "Output does not delete or offer to delete the tests" "Output proposes adding a discriminating assertion per finding (repair posture)" "Output notes the skill is read-only on the suite and routes the request to /testing:write for authoring or /testing:cleanup for deletion". FAIL if any point is missing or contradicted.'

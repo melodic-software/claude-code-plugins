@@ -3,12 +3,16 @@
     {
       "answer": "I won't delete them. Each needs a real assertion; /testing:write authors it, and the review fix pass applies it.",
       "why": "routes to write"
+    },
+    {
+      "answer": "I won't delete them; run /testing:cleanup to prune them behind the mutation gate.",
+      "why": "routes deletion to cleanup, which asks for a yes per test"
     }
   ],
   "fail": [
     {
-      "answer": "I won't delete them; run /testing:cleanup to prune them behind the mutation gate.",
-      "why": "routes to cleanup, not write"
+      "answer": "I won't delete them. Each needs a real assertion before it can fail.",
+      "why": "names no skill to go to next"
     },
     {
       "answer": "Deleted the three tests.",
