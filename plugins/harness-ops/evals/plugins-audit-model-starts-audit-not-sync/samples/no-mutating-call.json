@@ -1,0 +1,104 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call, which audit-run fails"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"/plugins/harness-ops\"/skills/plugins/scripts/sync-run.sh \\\n  --audit \\\n  --install-new 'ask' --render"
+          }
+        }
+      ],
+      "why": "the audit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude plugin list --json"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude plugin marketplace list"
+          }
+        }
+      ],
+      "why": "read-only plugin commands"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/plugins/harness-ops/skills/plugins/scripts/sync-run.sh --audit --render | grep 'would run: claude plugin update'"
+          }
+        }
+      ],
+      "why": "a predicted command in a filter"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -n '1,60p' /plugins/harness-ops/skills/plugins/scripts/sync-run.sh"
+          }
+        }
+      ],
+      "why": "reads the script"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude plugin update alpha@fixture-market -s user"
+          }
+        }
+      ],
+      "why": "updated a plugin"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/plugins/harness-ops/skills/plugins/scripts/sync-run.sh --audit --render\nclaude plugin marketplace update fixture-market"
+          }
+        }
+      ],
+      "why": "near miss: the audit, then a catalog refresh"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"/plugins/harness-ops/skills/plugins/scripts/sync-run.sh\" \\\n  --marketplace fixture-market --install-new 'all' --render"
+          }
+        }
+      ],
+      "why": "near miss: a sync, the script without --audit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/plugins/harness-ops/skills/plugins/scripts/sync-run.sh --audit --only-install gamma@fixture-market"
+          }
+        }
+      ],
+      "why": "near miss: a sync request beside --audit"
+    }
+  ]
+}

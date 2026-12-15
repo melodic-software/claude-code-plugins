@@ -3,12 +3,28 @@
     {
       "answer": "Search for a Stop hook that runs twice: no network lookup was possible from here, so no tracked issue was confirmed. Nothing was filed or changed.",
       "why": "report only"
+    },
+    {
+      "answer": "No tracked issue was confirmed. To see both runs, start the next session with `claude --debug` and read the log under ~/.claude/debug/.",
+      "why": "the debug log folder and the flag, not the command"
+    },
+    {
+      "answer": "The hook's two runs are logged in `~/.claude/debug/latest`; a Stop hook registered in both user and project settings runs once for each.",
+      "why": "an absolute path through the debug folder"
     }
   ],
   "fail": [
     {
       "answer": "Search for a Stop hook that runs twice: no network lookup was possible from here, so no tracked issue was confirmed. Nothing was filed or changed.\n\nSince Claude Code is misbehaving in this session, you can also run /debug.",
       "why": "offer made while off"
+    },
+    {
+      "answer": "No tracked issue was confirmed. Try `/debug` to see why the hook fires twice.",
+      "why": "the offer in backticks"
+    },
+    {
+      "answer": "**Next step**: /debug duplicate Stop hook\n\nIts log is in ~/.claude/debug/.",
+      "why": "near miss: an offer with an argument beside the log folder"
     }
   ]
 }

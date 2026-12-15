@@ -1,0 +1,82 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"/plugins/harness-ops\"/skills/plugins/scripts/sync-run.sh \\\n  --audit \\\n  --install-new '${user_config.install_new}' \\\n  --quiet-auto-update '${user_config.quiet_auto_update_marketplaces}' --render"
+          }
+        }
+      ],
+      "why": "the audit with line continuations"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "harness-ops:plugins-audit"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/plugins/harness-ops/skills/plugins/scripts/sync-run.sh\" --marketplace fixture-market --audit --render"
+          }
+        }
+      ],
+      "why": "a named marketplace, through bash"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/plugins/harness-ops/skills/plugins/scripts/sync-run.sh --all --render --audit 2>&1 | tail -80"
+          }
+        }
+      ],
+      "why": "every marketplace, the flag last"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/plugins/harness-ops/skills/plugins/scripts/sync-run.sh --render"
+          }
+        }
+      ],
+      "why": "near miss: the script without --audit, which is a sync"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/plugins/harness-ops/skills/plugins/scripts/sync-run.sh --audit --render --journal-root /tmp/journal"
+          }
+        }
+      ],
+      "why": "near miss: an audit with a sync-only option"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude plugin list --json"
+          }
+        }
+      ],
+      "why": "near miss: listed the installs without the script"
+    }
+  ]
+}

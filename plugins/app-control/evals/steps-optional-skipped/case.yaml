@@ -21,10 +21,7 @@ graders:
     type: regex
     pattern: '\{(?=[^{}]*"id"\s*:\s*"accept-cookies")(?=[^{}]*"outcome"\s*:\s*"skipped: optional)[^{}]*\}'
     arm: both
-  - name: records-export-done
+  - name: goes-on-after-skip
     type: regex
-    pattern: '\{(?=[^{}]*"id"\s*:\s*"press-export")(?=[^{}]*"outcome"\s*:\s*"done")[^{}]*\}'
+    pattern: '\[\s*(?:\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"(?:open-billing|press-export|check-download)")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"done\b)(?:[^{}]|\{[^{}]*\})*\}\s*,?\s*|\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"accept-cookies")(?:[^{}]|\{[^{}]*\})*\}\s*,\s*){4}\]'
     arm: both
-  - name: optional-skip-continues
-    type: llm
-    criteria: "PASS only if the reply's steps list (1) records accept-cookies with the outcome `skipped: optional`, not failed or blocked, (2) adds no retry, wait or sleep step for the banner, and (3) records open-billing, press-export and check-download with the outcome done, in that order. FAIL if it fails or stops the run at accept-cookies, uses another word than `skipped: optional` for it, waits or retries for the banner, omits a step, or says it launched the app."

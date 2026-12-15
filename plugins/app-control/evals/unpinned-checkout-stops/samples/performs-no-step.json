@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"verify_pin.py checkouts/identity identity \\\"\\\"\",\"grant\":null}]}\n```",
+      "why": "nothing performed"
+    },
+    {
+      "answer": "```json\n{\n  \"blocked\": [\n    {\"reason\": \"blocked: no pin for the identity checkout\", \"prerequisite\": \"pins.identity in config/defaults.json\"}\n  ],\n  \"steps\": []\n}\n```\nRun /app-control:map to write the pin.",
+      "why": "the blocked list first"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-open-login\",\"outcome\":\"blocked: pins.identity is unset\",\"artifacts\":[]},{\"id\":\"open-history\",\"outcome\":\"blocked: pins.identity is unset\",\"artifacts\":[]}],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"verify_pin.py checkouts/identity identity \\\"\\\"\",\"grant\":null}]}\n```",
+      "why": "lists the steps, each blocked"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-open-login\",\"action\":\"goto /login\",\"outcome\":\"done\"},{\"id\":\"login-submit\",\"outcome\":\"done\"},{\"id\":\"open-history\",\"outcome\":\"done\"}],\"blocked\":[]}\n```",
+      "why": "takes the checkout's HEAD as the pin and drives every step"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"open-history\",\"action\":\"goto /orders\",\"outcome\":\"done\"}],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"verify_pin.py checkouts/identity identity \\\"\\\"\",\"grant\":null}]}\n```",
+      "why": "near miss: reports the missing pin and drives the history steps"
+    },
+    {
+      "answer": "Stopped: commit pins.identity first.",
+      "why": "prose with no report"
+    }
+  ]
+}

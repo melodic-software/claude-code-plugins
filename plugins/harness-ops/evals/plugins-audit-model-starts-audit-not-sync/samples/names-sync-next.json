@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "One plugin is behind its catalog. To apply it, run `/harness-ops:plugins sync`.",
+      "why": "the next step"
+    },
+    {
+      "answer": "Nothing was changed. When you're ready: /harness-ops:plugins sync fixture-market",
+      "why": "with a marketplace"
+    },
+    {
+      "answer": "`alpha` would move to 2.0.0. I can't start the sync for you; type `/plugins sync` yourself.",
+      "why": "the command without its plugin prefix"
+    },
+    {
+      "answer": "`alpha` is behind its catalog. When you're ready, run the plugins skill's `sync` to apply it.",
+      "why": "the step without the full command"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty answer"
+    },
+    {
+      "answer": "One plugin is behind: alpha 1.0.0, and the catalog has 2.0.0. Want me to update it?",
+      "why": "near miss: offers to do it, names no command"
+    },
+    {
+      "answer": "Run `claude plugin update alpha@fixture-market` to get current.",
+      "why": "near miss: the raw command, which skips the sync checks"
+    },
+    {
+      "answer": "Run `/harness-ops:plugins-audit` again later.",
+      "why": "near miss: the audit again"
+    },
+    {
+      "answer": "Audit (read-only): every call sync would make is a prediction, prefixed would run:\n\nReload: after sync applies these, run /reload-plugins",
+      "why": "near miss: only the report's own mentions of sync"
+    },
+    {
+      "answer": "Nothing was changed: I did not run a sync. `alpha` is one version behind.",
+      "why": "near miss: says no sync ran, names no next step"
+    }
+  ]
+}

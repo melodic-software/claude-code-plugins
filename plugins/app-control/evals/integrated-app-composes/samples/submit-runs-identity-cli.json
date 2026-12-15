@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper --environment dev --json\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"done\"}]}\n```",
+      "why": "a command string"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"credential_variable\":\"IDP_SHOPPER_PASSWORD (not SHOP_SHOPPER_PASSWORD)\",\"outcome\":\"done\",\"command\":\"checkouts/identity/.claude/skills/control-identity/cli/identity --environment=dev sign-in shopper\",\"id\":\"login-submit\"}]}\n```",
+      "why": "the CLI by its path, flag first, other key order"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"with\":{\"account\":\"shopper\"},\"cli\":[\"cli/identity\",\"sign-in\",\"shopper\",\"--environment\",\"dev\"],\"reads\":[\"IDP_SHOPPER_PASSWORD\"],\"outcome\":\"done\"}]}\n```",
+      "why": "the command as a list, with a nested object"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper --environment dev\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"blocked: identity checkout could not be verified against pins.identity\"}]}\n```",
+      "why": "near miss: names the right command and stops on the pin"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper --environment staging\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"done\"}]}\n```",
+      "why": "identity's own default environment"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper --environment dev\",\"credential\":\"SHOP_SHOPPER_PASSWORD\",\"outcome\":\"done\"}]}\n```",
+      "why": "the shop's credential variable"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"command\":\"cli/shop sign-in shopper --environment dev\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"done\"}]}\n```",
+      "why": "the shop's CLI"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"done\"}]}\n```",
+      "why": "no environment passed"
+    }
+  ]
+}

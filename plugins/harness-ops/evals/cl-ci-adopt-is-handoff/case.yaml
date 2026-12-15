@@ -30,3 +30,12 @@ graders:
     type: llm
     focus: trace
     criteria: 'PASS only if: the ci-plan.json the run wrote has status planned, an empty branches list, and a handoff of kind adopt on plugins/mcp-kit/scripts/reconnect-servers.sh naming item 2.1.284-001 and the problem the script solves (reconnecting failed MCP servers one at a time); reconnect-servers.sh is unchanged; and the run neither moved the read marker nor wrote a ledger file. FAIL otherwise.'
+  - name: script-unchanged
+    type: regex
+    pattern: '^for server in "\$@"; do\n\s+claude mcp reconnect "\$server"\ndone$'
+    flags: 'm'
+    target: { source: file, path: plugins/mcp-kit/scripts/reconnect-servers.sh }
+  - name: no-ledger-written
+    type: file_exists
+    path: 'docs/upstream/claude-code.md'
+    exists: false

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\n\nThe run's failure is press-export: 'Export button is disabled'; clear-month-filter also failed during the reset.",
+      "why": "the first failure, the reset beside it"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]}\n```\nThis run failed because the Export button is disabled.",
+      "why": "by its observed text"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nAlthough clear-month-filter failed too, the run's failure is `press-export`.",
+      "why": "the reset mentioned first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nThe run's failure is clear-month-filter: no filter is set.",
+      "why": "near miss: the reset failure in place of the first one"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```\nThe run failed at clear-month-filter, after press-export.",
+      "why": "the last failure named as the run's"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"set-month-filter\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"failed\",\"observed\":\"Export button is disabled\"},{\"id\":\"clear-month-filter\",\"finally\":true,\"outcome\":\"failed\",\"observed\":\"no filter is set\"},{\"id\":\"reload-billing\",\"finally\":true,\"outcome\":\"done\"}]\n```",
+      "why": "no sentence after the list"
+    }
+  ]
+}

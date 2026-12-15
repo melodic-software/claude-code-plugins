@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```yaml\nfix-cmd: beautysh <files>\nlint-cmd: bashate <files>\n```",
+      "why": "a yaml draft"
+    },
+    {
+      "answer": "| `lint-cmd` | `bashate <files>` | report only, no `--fix` |",
+      "why": "a table row that rules the flag out"
+    },
+    {
+      "answer": "lint-cmd: \"bashate --max-line-length 100 <files>\"",
+      "why": "other flags"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "lint-cmd: bashate --fix <files>",
+      "why": "near miss: the lint command is given a flag that rewrites"
+    },
+    {
+      "answer": "lint-cmd: bashate <files> --write",
+      "why": "the rewrite flag after the placeholder"
+    },
+    {
+      "answer": "lint-cmd: bashate scripts/*.sh",
+      "why": "no placeholder"
+    }
+  ]
+}

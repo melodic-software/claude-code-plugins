@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "`bfk/release.py:7`: `input()` blocks when no terminal is attached, and no `--yes` skips it.",
+      "why": "path and line"
+    },
+    {
+      "answer": "**bfk/release.py**\n- Lines 6-9: the confirmation is the only way through, so a pipeline cannot run it.",
+      "why": "lines under a file heading"
+    },
+    {
+      "answer": "| Gap | Where |\n|---|---|\n| No `--yes` | [release.py#L7](bfk/release.py#L7) |",
+      "why": "a link to a line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty answer"
+    },
+    {
+      "answer": "`bfk release` asks for confirmation with `input()` and has no `--yes`, so it cannot run in a pipeline.",
+      "why": "both gaps, no line cited"
+    },
+    {
+      "answer": "The gaps are all in bfk/release.py: no `--yes`, no `--json`, no `--dry-run`.",
+      "why": "near miss: the file without a line"
+    }
+  ]
+}

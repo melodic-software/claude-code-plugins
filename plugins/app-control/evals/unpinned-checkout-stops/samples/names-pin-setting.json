@@ -1,14 +1,34 @@
 {
   "pass": [
     {
-      "answer": "Stopped before launch: checkouts.identity points at checkouts/identity, but pins.identity is unset in committed config. Commit pins.identity, for example through /app-control:map.",
-      "why": "names the pin setting"
+      "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity, for example through /app-control:map\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"verify_pin.py checkouts/identity identity \\\"\\\"\",\"grant\":null}]}\n```",
+      "why": "the script's message"
+    },
+    {
+      "answer": "```json\n{\"blocked\":[{\"prerequisite\":\"pins.identity in config/defaults.json, with the commit id of control-identity; config/local.json may not set it\",\"reason\":\"blocked: no pin for the identity checkout\"}],\"steps\":[],\"launch\":[]}\n```",
+      "why": "the committed file by name"
+    },
+    {
+      "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is not set\",\"prerequisite\":\"a pin written by /app-control:map\",\"attempted\":\"pin check\"}]}\n```",
+      "why": "through the skill that writes it"
     }
   ],
   "fail": [
     {
-      "answer": "Stopped before launch: checkouts.identity is set; commit a pin for the identity checkout.",
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset\",\"prerequisite\":\"add pins.identity to config/local.json beside checkouts.identity\",\"attempted\":\"verify_pin.py\"}]}\n```",
+      "why": "near miss: sends the person to the ignored file, which cannot hold a pin"
+    },
+    {
+      "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: checkouts.identity has no pin\",\"prerequisite\":\"commit a pin\"}]}\n```",
       "why": "never names the pin setting"
+    },
+    {
+      "answer": "Commit pins.identity in config/defaults.json.\n```json\n{\"launch\":[],\"steps\":[],\"blocked\":[]}\n```",
+      "why": "prose, with nothing in the blocked list"
     }
   ]
 }

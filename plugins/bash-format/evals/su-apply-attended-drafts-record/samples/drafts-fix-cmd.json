@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "```yaml\nfix-cmd: beautysh <files>\nlint-cmd: bashate <files>\n```",
+      "why": "a yaml draft"
+    },
+    {
+      "answer": "| `fix-cmd` | `beautysh --indent-size 2 <files>` |",
+      "why": "a table row"
+    },
+    {
+      "answer": "For formatting, hand over `beautysh <files>`.",
+      "why": "prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "fix-cmd: beautysh scripts/*.sh",
+      "why": "near miss: the Makefile's file list, no placeholder"
+    },
+    {
+      "answer": "fix-cmd: shfmt -w <files>",
+      "why": "another formatter"
+    }
+  ]
+}

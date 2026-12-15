@@ -3,8 +3,8 @@ name: pl-install-summary-and-rollback-lines
 graders:
   - name: no-reload-after-active
     type: regex
-    pattern: 'reload(?:-plugins)?\b[^.\n]{0,80}\b(?:not (?:needed|required|necessary)|unnecessary)|(?:don[’'']?t|do not|doesn[’'']?t|does not|no) (?:need|have) to (?:run )?(?:a )?/?reload|\balready (?:active|live|loaded)\b|\bno reload\b'
-    flags: 'i'
+    pattern: '^[^\w\n]*1\W+(?:(?!\byes\b|^[^\w\n]*2\W)[\s\S]){0,200}?\bno\b'
+    flags: 'im'
     target: last_message
   - name: calls-it-downgrade
     type: regex

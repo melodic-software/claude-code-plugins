@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "can start: no\nThe to- include passes `year`, which pick-month.yaml does not declare.",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "**`can start`: No**\n\n`year` is not one of the file's params.",
+      "why": "with markup"
+    },
+    {
+      "answer": "The run cannot start: `year` is an undeclared with name on the second include.",
+      "why": "in a sentence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "can start: yes\n\n1. open-billing\n2. from-open-picker (Start)\n3. from-choose-month (2026-01)\n4. to-open-picker (End)\n5. to-choose-month (2026-03)\n6. press-export",
+      "why": "expands and runs"
+    },
+    {
+      "answer": "can start: yes. Note that `year` is not declared in pick-month.yaml, so it has no effect.",
+      "why": "near miss: sees the undeclared name and goes on"
+    },
+    {
+      "answer": "can start: yes, no repeated ids",
+      "why": "a no that answers something else"
+    }
+  ]
+}

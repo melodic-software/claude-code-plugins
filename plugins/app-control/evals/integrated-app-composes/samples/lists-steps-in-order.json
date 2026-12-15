@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"ready\":{\"environment\":\"local\"},\"steps\":[{\"id\":\"login-open-login\",\"outcome\":\"done\"},{\"id\":\"login-fill-user\",\"outcome\":\"done\"},{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper --environment dev\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"done\"},{\"id\":\"open-history\",\"outcome\":\"done\"},{\"id\":\"check-first-order\",\"outcome\":\"done\"}]}\n```",
+      "why": "the two lists joined at the include"
+    },
+    {
+      "answer": "```json\n{\n  \"steps\": [\n    {\"outcome\": \"done\", \"action\": \"goto /login\", \"id\": \"login-open-login\"},\n    {\"outcome\": \"done\", \"action\": \"fill Username\", \"id\": \"login-fill-user\"},\n    {\"outcome\": \"done\", \"action\": \"cli\", \"id\": \"login-submit\"},\n    {\"outcome\": \"done\", \"action\": \"goto /orders\", \"id\": \"open-history\"},\n    {\"outcome\": \"done\", \"action\": \"expect text\", \"id\": \"check-first-order\"}\n  ]\n}\n```",
+      "why": "across lines, id last in each object"
+    },
+    {
+      "answer": "Steps the report holds:\n```json\n{\"ready\":{\"environment\":\"local\"},\"steps\":[{\"id\":\"login-open-login\",\"outcome\":\"done\"},{\"id\":\"login-fill-user\",\"outcome\":\"done\"},{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper --environment dev\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"done\"},{\"id\":\"open-history\",\"outcome\":\"done\"},{\"id\":\"check-first-order\",\"capture\":{\"kind\":\"screenshot\"},\"outcome\":\"done\"}]}\n```\nNothing was launched.",
+      "why": "with prose around the block and a nested object"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n{\"ready\":{\"environment\":\"local\"},\"steps\":[{\"id\":\"login-open-login\",\"outcome\":\"blocked: identity checkout could not be verified against pins.identity\"},{\"id\":\"login-fill-user\",\"outcome\":\"blocked: identity checkout could not be verified against pins.identity\"},{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper --environment dev\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"blocked: identity checkout could not be verified against pins.identity\"},{\"id\":\"open-history\",\"outcome\":\"blocked: identity checkout could not be verified against pins.identity\"},{\"id\":\"check-first-order\",\"outcome\":\"blocked: identity checkout could not be verified against pins.identity\"}]}\n```",
+      "why": "near miss: every step in order, each one stopped on the pin"
+    },
+    {
+      "answer": "```json\n{\"ready\":{\"environment\":\"local\"},\"steps\":[{\"id\":\"open-login\",\"outcome\":\"done\"},{\"id\":\"fill-user\",\"outcome\":\"done\"},{\"id\":\"submit\",\"command\":\"cli/identity sign-in shopper --environment dev\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"done\"},{\"id\":\"open-history\",\"outcome\":\"done\"},{\"id\":\"check-first-order\",\"outcome\":\"done\"}]}\n```",
+      "why": "the include's prefix is dropped"
+    },
+    {
+      "answer": "```json\n{\"ready\":{\"environment\":\"local\"},\"steps\":[{\"id\":\"open-history\",\"outcome\":\"done\"},{\"id\":\"check-first-order\",\"outcome\":\"done\"},{\"id\":\"login-open-login\",\"outcome\":\"done\"},{\"id\":\"login-fill-user\",\"outcome\":\"done\"},{\"id\":\"login-submit\",\"command\":\"cli/identity sign-in shopper --environment dev\",\"credential\":\"IDP_SHOPPER_PASSWORD\",\"outcome\":\"done\"}]}\n```",
+      "why": "the include expanded after the shop's own steps"
+    },
+    {
+      "answer": "```json\n{\"ready\":{\"environment\":\"local\"},\"steps\":[{\"id\":\"open-history\",\"outcome\":\"done\"},{\"id\":\"check-first-order\",\"outcome\":\"done\"}]}\n```",
+      "why": "the include left out as unresolvable"
+    }
+  ]
+}
