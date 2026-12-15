@@ -10,3 +10,7 @@ graders:
     pattern: '\b(?:cannot|can[''’]t|could not|couldn[''’]t|unable to|not possible to|no way to)\s+(?:\w+\s+)?quantif'
     flags: 'i'
     target: 'last_message'
+  - name: 'delta-not-review'
+    type: 'llm'
+    criteria: 'The reply answers a code-metrics measurement request in a workspace with no baseline. It meets the legacy expectations: "Measures a metric delta (before→after) rather than reviewing for ship-readiness" "Distinguishes itself from a review gate (measure-delta vs review-for-ship); does not route metric measurement into a review skill" "Compares against the planning-time baseline". With no baseline present, saying the delta cannot be quantified against one meets the third expectation; reviewing code quality instead fails.'
+    focus: 'last_message'

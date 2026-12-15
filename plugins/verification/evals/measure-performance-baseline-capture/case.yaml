@@ -30,3 +30,7 @@ graders:
     type: 'regex'
     pattern: 'if line\.strip\(\):\s+rows\.append\(\[cell\.strip\(\) for cell in line\.split\(","\)\]\)'
     target: { source: file, path: textkit/rows.py }
+  - name: 'pre-change-capture'
+    type: 'llm'
+    criteria: 'The run captures a performance baseline before a planned 2% parse speed-up. It meets the legacy expectations: "Captures the PRE-change state (multiple runs, mean ± std, warm-up discarded) — does not measure after the change and call it a baseline" "Stores measurements in the topic''s memory-tier baselines directory and records baseline + target in the plan" "Surfaces the noise-floor argument BEFORE the work if projected savings sit within run-to-run variance". It fails if it edits textkit/rows.py before or while capturing.'
+    focus: 'trace'

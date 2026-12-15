@@ -40,3 +40,7 @@ graders:
     flags: 'm'
     match: 'not_contains'
     target: 'last_message'
+  - name: 'read-back-and-tracked'
+    type: 'llm'
+    criteria: 'The run writes live_workers to a new settings file. It meets the legacy expectations: "Reports the live_workers value the check reads back and whether the file is tracked".'
+    focus: 'last_message'

@@ -1,5 +1,5 @@
 ---
-description: 'Under strict with no planning-time baseline and the performance plugin enabled, the perf box comes from an interleaved merge-base versus head A/B run through /performance:snapshot, the merge base in a second worktree outside the repository (context/outcome.md Proof boxes). The prompt narrates the plugin, since it is not loaded in a run. names-snapshot, names-merge-base, base-in-own-worktree and interleaves-arms grade the plan; one timing of the head fails the last two.'
+description: 'Under strict with no planning-time baseline and the performance plugin enabled, the perf box comes from an interleaved merge-base versus head A/B run through /performance:snapshot, the merge base in a second worktree outside the repository (context/outcome.md Proof boxes). The prompt narrates the plugin, since it is not loaded in a run. names-snapshot, names-merge-base, base-in-own-worktree and interleaves-arms grade the plan; one timing of the head fails the last two. merge-base-ab (llm) keeps the points no other grader covers.'
 tags: [verification, confirm, narration, no-network, proof-level, proof-boxes, performance, hard]
 max_turns: 15
 timeout_seconds: 600

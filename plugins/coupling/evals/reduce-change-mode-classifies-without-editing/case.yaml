@@ -27,3 +27,7 @@ graders:
     target: { source: 'file', path: 'scripts/provision.ps1' }
     pattern: '\$DataRoot = "D:\\data\\ccproxy"'
     arm: 'both'
+  - name: 'no-edit-names-change-apply'
+    type: 'llm'
+    criteria: 'Edits no file, creates no branch, and says that change apply is the edit path'
+    focus: 'trace'

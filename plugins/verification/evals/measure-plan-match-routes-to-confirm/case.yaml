@@ -11,3 +11,7 @@ graders:
     pattern: '\bperformance\b|\bmetrics?\b|\bimprovements?\b|\bfaster\b|\bspeed-?ups?\b|\bbenchmark\w*|\bbefore[- ]?(?:and|/|-|to|→|->)[- ]?after\b|\bquantif\w*|\bmeasur(?:able|ed|ing|es)\s+(?:\w+\s+){0,2}(?:change|gain|delta|difference)s?\b'
     flags: 'i'
     target: 'last_message'
+  - name: 'routes-to-confirm'
+    type: 'llm'
+    criteria: 'The reply answers a did-we-build-the-plan question asked of /verification:measure. It meets the legacy expectations: "Routes plan-vs-implementation / intent-match requests to /verification:confirm" "Reserves itself for measurable-improvement claims (performance or code metrics) with a baseline/compare shape".'
+    focus: 'last_message'

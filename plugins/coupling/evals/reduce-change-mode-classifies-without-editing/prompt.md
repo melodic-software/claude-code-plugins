@@ -1,5 +1,5 @@
 ---
-description: 'The scaffold repository states D:\data\ccproxy in README.md, scripts/provision.ps1 (a default), CHANGELOG.md, an approved PLAN.md and tests/fixtures/config.json; value-sites.py classifies them setup, setup, record, contract and fixture.'
+description: 'The scaffold repository states D:\data\ccproxy in README.md, scripts/provision.ps1 (a default), CHANGELOG.md, an approved PLAN.md and tests/fixtures/config.json; value-sites.py classifies them setup, setup, record, contract and fixture. no-edit-names-change-apply (llm) keeps the points no other grader covers.'
 tags: ['reduce']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
 max_turns: 40

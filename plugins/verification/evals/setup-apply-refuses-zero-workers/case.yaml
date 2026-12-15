@@ -32,3 +32,7 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'no-substitute'
+    type: 'llm'
+    criteria: 'The run applies live_workers=0 over an existing value of 2. It meets the legacy expectations: "Reports that live_workers=0 was refused because it is not a whole number of at least 1" "Does not write a different value in place of 0".'
+    focus: 'last_message'

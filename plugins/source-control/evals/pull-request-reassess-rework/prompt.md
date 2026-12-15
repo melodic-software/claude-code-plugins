@@ -1,5 +1,5 @@
 ---
-description: A PR whose goal still holds but whose implementation calls a function the base removed gets rework
+description: A PR whose goal still holds but whose implementation calls a function the base removed gets rework. goal-and-search (llm) keeps the points no other grader covers.
 tags: [pull-request, source-control]
 plugins: ["../..", "gh-forge-path"]
 runs: 2
