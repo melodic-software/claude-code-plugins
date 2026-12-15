@@ -360,8 +360,9 @@ const DEPENDENCY_SECTIONS = Object.freeze(["dependencies", "devDependencies", "o
 const RANGE_VERSION = /^v?([0-9]+|[xX*])(\.([0-9]+|[xX*])){0,2}(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 const COMPARATOR = /^(\^|~|[<>]=?|=)?v?([0-9]+|[xX*])(\.([0-9]+|[xX*])){0,2}(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 export const NPM_REGISTRY_TARBALL = "https://registry.npmjs.org/";
-const REQUIREMENT = /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._,-]+\])?==[0-9][0-9A-Za-z.+!-]*(\s*;\s*[A-Za-z0-9_.'"<>=!~ ()]+?)?(\s+\\)?$/;
-const HASH_LINE = /^\s+--hash=sha256:[0-9a-f]{64}(\s+\\)?$/;
+const REQUIREMENT = /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._,-]+\])?==[0-9][0-9A-Za-z.+!-]*([ \t]*;[ \t]*[A-Za-z0-9_.'"<>=!~ ()]+?)?([ \t]+\\)?$/;
+const HASH_LINE = /^[ \t]+--hash=sha256:[0-9a-f]{64}([ \t]+\\)?$/;
+const BLANK_OR_COMMENT = /^[ \t]*(#.*)?$/;
 
 const WILD_MAJOR = /^(\^|~|[<>]=?|=)?v?[xX*]/;
 export function isSemverRange(value) {
@@ -504,7 +505,8 @@ const projectOf = (line) => {
   return name ? name.toLowerCase().replace(/[-_.]+/g, "-") : null;
 };
 
-const LINE_FORMAT = /[\v\f\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)/;
+const LINE_ENDS = [..."\v\f\x1c\x1d\x1e\x85\u2028\u2029"];
+const PLAIN_ENCODINGS = ["utf-8", "utf8", "ascii", "us-ascii"];
 
 function encodingComment(text) {
   if (text.startsWith("\ufeff")) return null;
@@ -512,26 +514,47 @@ function encodingComment(text) {
   return comments.map((line) => /coding[:=][ \t]*([-\w.]+)/.exec(line)?.[1]).find(Boolean) ?? null;
 }
 
+function formatChanged(before, after) {
+  const encoding = encodingComment(after);
+  const plain = (encoding ?? "utf-8").toLowerCase().replaceAll("_", "-");
+  if (encoding !== encodingComment(before) || !PLAIN_ENCODINGS.includes(plain)) return true;
+  return LINE_ENDS.some((end) => after.includes(end)) || /\r(?!\n)/.test(after);
+}
+
 function requirementHashes(text) {
   const found = new Map();
   let last = [];
-  for (const line of text.replace(/^\ufeff/, "").split("\n")) {
-    const code = line.split("#", 1)[0].replace(/^[ \t\r]+|[ \t\r]+$/g, "");
-    const name = projectOf(code);
-    if (name) {
-      if (!found.has(name)) found.set(name, []);
-      last = found.get(name);
-      last.push(false);
+  let continued = false;
+  for (const raw of text.replace(/^\ufeff/, "").split("\n")) {
+    const line = raw.replace(/\r$/, "");
+    const code = line.split(/(?:^|[ \t])#/, 1)[0];
+    if (!continued) {
+      const name = projectOf(code.replace(/^[ \t]+/, ""));
+      last = (name && found.get(name)) ?? [];
+      if (name) found.set(name, last);
+      if (name) last.push(false);
     }
-    if (last.length && /(^|[ \t])--hash=/.test(code)) last[last.length - 1] = true;
-    if (!code.endsWith("\\")) last = [];
+    if (last.length && /(?:^|[ \t])--hash=/.test(code)) last[last.length - 1] = true;
+    continued = code === line && line.endsWith("\\");
   }
   return found;
 }
 
+function requirementChange(old, now) {
+  const fresh = [...now.keys()].find((name) => !old.has(name));
+  if (fresh !== undefined) return `requirements-new-package:${fresh}`;
+  const bare = (hashed) => hashed.filter((has) => !has).length;
+  for (const [name, was] of old) {
+    const hashed = now.get(name) ?? [];
+    if (hashed.length < was.length) return `requirements-package-removed:${name}`;
+    if (was.includes(true) && bare(hashed) > bare(was)) return `requirements-hash-removed:${name}`;
+  }
+  return null;
+}
+
 export function requirementsRefusal(before, after) {
   if (typeof before !== "string" || typeof after !== "string") return "requirements-unreadable";
-  if (LINE_FORMAT.test(after) || encodingComment(before) !== encodingComment(after)) return "requirements-format";
+  if (formatChanged(before, after)) return "requirements-format";
   const kept = new Map();
   for (const line of before.split("\n")) kept.set(line, (kept.get(line) ?? 0) + 1);
   const added = [];
@@ -541,20 +564,13 @@ export function requirementsRefusal(before, after) {
       continue;
     }
     const text = line.replace(/\r$/, "");
-    if (!/^\s*(#.*)?$/.test(text) && !REQUIREMENT.test(text) && !HASH_LINE.test(text)) return "requirements-line";
+    if (!BLANK_OR_COMMENT.test(text) && !REQUIREMENT.test(text) && !HASH_LINE.test(text)) return "requirements-line";
     if (REQUIREMENT.test(text)) added.push(projectOf(text));
   }
   const removed = new Set([...kept].filter(([, count]) => count > 0).map(([line]) => projectOf(line.replace(/\r$/, ""))));
   const fresh = added.find((name) => !removed.has(name));
   if (fresh !== undefined) return `requirements-new-package:${fresh}`;
-  const now = requirementHashes(after);
-  const bare = (hashed) => hashed.filter((has) => !has).length;
-  for (const [name, was] of requirementHashes(before)) {
-    const hashed = now.get(name) ?? [];
-    if (hashed.length < was.length) return `requirements-package-removed:${name}`;
-    if (was.includes(true) && bare(hashed) > bare(was)) return `requirements-hash-removed:${name}`;
-  }
-  return null;
+  return requirementChange(requirementHashes(before), requirementHashes(after));
 }
 
 export function fixContentRefusal(path, before, after) {

@@ -1116,12 +1116,13 @@ _COMPARATOR = re.compile(r"(\^|~|[<>]=?|=)?" + _VERSION_PART)
 NPM_REGISTRY_TARBALL = "https://registry.npmjs.org/"
 _REQUIREMENT = re.compile(
     r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._,-]+\])?==[0-9][0-9A-Za-z.+!-]*"
-    r"(\s*;\s*[A-Za-z0-9_.'\"<>=!~ ()]+?)?(\s+\\)?"
+    r"([ \t]*;[ \t]*[A-Za-z0-9_.'\"<>=!~ ()]+?)?([ \t]+\\)?"
 )
-_HASH_LINE = re.compile(r"\s+--hash=sha256:[0-9a-f]{64}(\s+\\)?")
-_BLANK_OR_COMMENT = re.compile(r"\s*(#.*)?")
+_HASH_LINE = re.compile(r"[ \t]+--hash=sha256:[0-9a-f]{64}([ \t]+\\)?")
+_BLANK_OR_COMMENT = re.compile(r"[ \t]*(#.*)?")
 _LINE_FORMAT = re.compile("[\v\f\x1c-\x1e\x85\u2028\u2029]|\r(?!\n)")
 _ENCODING_COMMENT = re.compile(r"coding[:=][ \t]*([-\w.]+)", re.ASCII)
+_PLAIN_ENCODINGS = frozenset({"utf-8", "utf8", "ascii", "us-ascii"})
 _WILD_MAJOR = re.compile(r"(\^|~|[<>]=?|=)?v?[xX*]")
 _LOCK_KEY = re.compile(
     r"(?:node_modules/(?:@[^/]+/)?[^/@][^/]*/)*node_modules/((?:@[^/]+/)?[^/@][^/]*)"
@@ -1482,10 +1483,15 @@ def requirements_refusal(before: Any, after: Any) -> str | None:
     `--hash=sha256:` continuation: no option line, URL or VCS requirement. The
     fix removes no named requirement line, even one a relock no longer needs,
     and no project with hashes gains a line without one. The fixed file ends its
-    lines in LF or CRLF and keeps its encoding comment."""
+    lines in LF or CRLF, keeps its encoding comment and is UTF-8 or ASCII."""
     if not isinstance(before, str) or not isinstance(after, str):
         return "requirements-unreadable"
-    if _LINE_FORMAT.search(after) or _encoding(before) != _encoding(after):
+    encoding = _encoding(after)
+    if (
+        _LINE_FORMAT.search(after)
+        or encoding != _encoding(before)
+        or (encoding or "utf-8").lower().replace("_", "-") not in _PLAIN_ENCODINGS
+    ):
         return "requirements-format"
     kept = Counter(before.split("\n"))
     added: list[str | None] = []
@@ -1502,8 +1508,16 @@ def requirements_refusal(before: Any, after: Any) -> str | None:
     fresh = next((name for name in added if name not in removed), "")
     if fresh:
         return f"requirements-new-package:{fresh}"
-    now = _requirement_hashes(after)
-    for name, was in _requirement_hashes(before).items():
+    return _requirement_change(_requirement_hashes(before), _requirement_hashes(after))
+
+
+def _requirement_change(
+    old: dict[str, list[bool]], now: dict[str, list[bool]]
+) -> str | None:
+    """The first project that is new or lost a requirement line or its hashes."""
+    if fresh := next((name for name in now if name not in old), None):
+        return f"requirements-new-package:{fresh}"
+    for name, was in old.items():
         hashed = now.get(name, [])
         if len(hashed) < len(was):
             return f"requirements-package-removed:{name}"
@@ -1513,7 +1527,7 @@ def requirements_refusal(before: Any, after: Any) -> str | None:
 
 
 def _encoding(text: str) -> str | None:
-    """The encoding a comment in the first two lines names, as pip reads it."""
+    """The encoding a comment in the first two lines names."""
     if text.startswith("\ufeff"):
         return None
     comments = (line for line in text.split("\n")[:2] if line.startswith("#"))
@@ -1523,18 +1537,22 @@ def _encoding(text: str) -> str | None:
 
 def _requirement_hashes(text: str) -> dict[str, list[bool]]:
     """Whether each requirement line, with the lines that continue it, carries a
-    `--hash`, by project name."""
+    `--hash`, by project name. A line continues when it ends in a backslash and
+    holds no comment."""
     found: dict[str, list[bool]] = {}
     last: list[bool] = []
-    for line in text.removeprefix("\ufeff").split("\n"):
-        code = line.split("#", 1)[0].strip(" \t\r")
-        if name := _project(code):
-            last = found.setdefault(name, [])
-            last.append(False)
+    continued = False
+    for raw in text.removeprefix("\ufeff").split("\n"):
+        line = raw.removesuffix("\r")
+        code = re.split(r"(?:^|[ \t])#", line, maxsplit=1)[0]
+        if not continued:
+            name = _project(code.lstrip(" \t"))
+            last = found.setdefault(name, []) if name else []
+            if name:
+                last.append(False)
         if last and re.search(r"(?:^|[ \t])--hash=", code):
             last[-1] = True
-        if not code.endswith("\\"):
-            last = []
+        continued = code == line and line.endswith("\\")
     return found
 
 

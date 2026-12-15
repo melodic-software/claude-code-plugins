@@ -179,23 +179,28 @@ query FixTree($o: String!, $r: String!, $e: String!) {
 """
 
 
-def _raw_at(owner: str, name: str, path: str, sha: str) -> str | None:
+def _raw_at(
+    owner: str, name: str, path: str, sha: str, *, exact: bool = False
+) -> str | None:
     """The file's text at `sha` through the raw media type, which serves
     files over 1 MB (docs.github.com/en/rest/repos/contents#get-repository-content,
     as of 2026-10-21; recheck when that section changes its size limits);
-    None when absent. Raises `PolicyReadError` on any other failure."""
+    None when absent. Every line end reads as a newline unless `exact` keeps
+    the file's own. Raises `PolicyReadError` on any other failure."""
     endpoint = f"repos/{owner}/{name}/contents/{quote(path)}?ref={sha}"
     try:
         proc = _p().gh_capture(
-            ["api", endpoint, "-H", "Accept: application/vnd.github.raw+json"]
+            ["api", endpoint, "-H", "Accept: application/vnd.github.raw+json"],
+            binary=exact,
         )
+        text = proc.stdout.decode("utf-8") if exact else proc.stdout
     except (RuntimeError, ValueError, OSError) as exc:
         raise _p().PolicyReadError(f"{path} at {sha}: {exc}") from exc
     if proc.returncode != 0:
         if _p().gh_http_status(proc.stderr or "") == 404:
             return None
         raise _p().PolicyReadError(f"{path} at {sha} could not be read")
-    return proc.stdout
+    return text
 
 
 @dataclass(frozen=True)
@@ -254,7 +259,11 @@ def _fix_commit_refusal(*args: Any, **kwargs: Any) -> str | None:
 
     def text(side: str, path: str) -> str | None:
         return _p()._raw_at(
-            req.owner, req.name, path, parent if side == "before" else req.sha
+            req.owner,
+            req.name,
+            path,
+            parent if side == "before" else req.sha,
+            exact=True,
         )
 
     try:
