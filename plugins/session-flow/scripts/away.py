@@ -735,7 +735,7 @@ def on_stop(hook: Hook) -> dict | None:
         _log("stop refresh failed", exc)
     if payload.get("background_tasks"):
         return None
-    now_digest = away_report.digest(Path(state["report_path"]))
+    now_digest = away_report.digest(state["report_path"], state.get("task_file"))
     if payload.get("stop_hook_active") is True and now_digest == state.get(
         "last_block_digest"
     ):

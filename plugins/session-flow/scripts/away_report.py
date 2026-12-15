@@ -41,8 +41,10 @@ EVENT_LABELS = {
     "AutoModeDenial": "auto mode denial",
 }
 
+_FLAGS_AND_VALUES = r"(?:\s+-\S+(?:\s+[^\s-]\S*)?)*"
 GH_WRITE_RE = re.compile(
-    r"\bgh\s+(?:pr|issue|release|repo|label|workflow|run|secret|variable|gist|project|ruleset|cache)\s+"
+    rf"\bgh{_FLAGS_AND_VALUES}\s+(?:pr|issue|release|repo|label|workflow|run|secret|variable|gist|project|ruleset|cache)"
+    rf"{_FLAGS_AND_VALUES}\s+"
     r"(?:create|edit|merge|close|reopen|comment|delete|review|ready|lock|unlock|transfer|pin|unpin|rename|"
     r"archive|unarchive|fork|set|enable|disable|cancel|rerun|upload|develop|add|remove|sync|item-\w+)\b"
 )
@@ -56,9 +58,14 @@ CLOUD_CLI_RE = re.compile(
     r"(?:^|[\s;&|(`])(?:az|aws|gcloud|gsutil|bq|pulumi|terraform|tofu|kubectl|helm|doctl|flyctl|wrangler|"
     r"vercel|netlify|heroku|firebase|oci|ibmcloud)\s"
 )
+PUBLISH_RE = re.compile(
+    r"\b(?:npm|pnpm|yarn|bun|cargo)\b[^\n;&|]*?\spublish\b"
+    r"|\b(?:docker|podman)\b[^\n;&|]*?\s(?:--)?push\b"
+)
+REMOTE_SHELL_RE = re.compile(r"(?:^|[\s;&|(`])(?:ssh|scp|sftp)\s")
 HTTP_WRITE_RE = re.compile(
-    r"\bcurl\b(?=.*?\s(?:(?:-X|--request)[\s=]*['\"]?(?:POST|PUT|PATCH|DELETE)\b|-d\b|--data\S*|-F\b|--form\b|"
-    r"-T\b|--upload-file\b|--json\b))"
+    r"\bcurl\b(?=.*?\s(?:(?:-[a-z0-9#]*X|--request)[\s=]*['\"]?(?:POST|PUT|PATCH|DELETE)\b|-d\b|--data\S*|"
+    r"-F\b|--form\b|-T\b|--upload-file\b|--json\b|(?-i:-[a-zA-Z0-9#]+[dFT])\b))"
     r"|\bwget\b(?=.*?\s--(?:post-data|post-file|method)\b)"
     r"|\b(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b(?=.*?-Method\s+['\"]?(?:Post|Put|Patch|Delete)\b)"
     r"|\bhttps?\s+(?:POST|PUT|PATCH|DELETE)\b",
@@ -69,6 +76,8 @@ EXTERNAL_PATTERNS = (
     GH_API_WRITE_RE,
     GIT_PUSH_RE,
     CLOUD_CLI_RE,
+    PUBLISH_RE,
+    REMOTE_SHELL_RE,
     HTTP_WRITE_RE,
 )
 
@@ -142,11 +151,17 @@ def replace_block(text: str, name: str, rendered: str) -> str:
     return text.rstrip("\n") + "\n\n" + rendered + "\n"
 
 
-def digest(path: Path) -> str:
-    try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    except OSError:
-        return ""
+def digest(*paths: str | None) -> str:
+    """One digest over the files; a path that is None or unreadable counts as absent."""
+    parts = []
+    for path in paths:
+        try:
+            parts.append(
+                hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else ""
+            )
+        except OSError:
+            parts.append("")
+    return " ".join(parts)
 
 
 class Check(NamedTuple):
@@ -174,6 +189,8 @@ def _needs_you_ok(lines: list[str]) -> bool:
     section = _section(lines, NEEDS_YOU)
     if section is None:
         return False
+    if not any(ITEM_RE.match(line) for line in section):
+        return "".join(section).strip() in ("", "None.", "None")
     items: list[list[str]] = []
     for line in section:
         if ITEM_RE.match(line):
@@ -275,6 +292,8 @@ def _transcripts(transcript: Path) -> Iterator[tuple[str, Path]]:
             f" ({kind})" if isinstance(kind, str) and kind else ""
         )
         yield label, sub.path
+    for agent in transcript_reader.iter_workflow_agents(transcript):
+        yield f"workflow {agent.workflow} {agent.path.stem}", agent.path
 
 
 def scan_transcripts(transcript: Path, since: datetime) -> Scan:
@@ -387,15 +406,19 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         transcript = Path(state["transcript_path"])
     else:
         transcript = find_transcript(os.environ, state["session_id"])
-    externals: list[str]
     if transcript is not None and transcript.is_file():
         scan = scan_transcripts(transcript, started)
         away.append_refusals(paths, scan.denials, unless_seen="tool_use_id")
-        externals = [
+        listed = [
             f"- {away.one_line(use.ts)} {away.one_line(use.agent)}: "
             f"{away.one_line(use.name) if use.name.startswith('mcp__') else away.describe_tool(use.name, use.input)}"
             for use in scan.uses
             if is_external(use)
+        ]
+        externals = [
+            "Found by known command patterns, so an action of another shape can be missing.",
+            "",
+            *(_limited(listed, FILES_LIMIT) or ["None."]),
         ]
         cwds = scan.cwds
     else:
@@ -415,9 +438,7 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         refused.append(
             f"- {entry['id']} {label}{reason}{where}, {entry.get('tool_name')}: {entry.get('detail')}"
         )
-    write_blocks(
-        state, {"refused": refused, "externals": _limited(externals, FILES_LIMIT)}
-    )
+    write_blocks(state, {"refused": refused, "externals": externals})
 
     if not files:
         return

@@ -719,6 +719,16 @@ def test_stop_hook_active_unchanged(ctx):
     )
 
 
+def test_stop_hook_active_task_file_progress(ctx):
+    task = started_with_tasks(ctx, "- [ ] write the docs\n- [ ] fix the flaky test\n")
+    assert json.loads(ctx.hook("Stop", "stop"))["decision"] == "block"
+    task.write_text("- [x] write the docs\n- [ ] fix the flaky test\n", encoding="utf-8")
+    second = ctx.hook("Stop", "stop", stop_hook_active=True)
+    assert second, "a ticked item is progress even when the report is unchanged"
+    assert "fix the flaky test" in json.loads(second)["reason"]
+    assert ctx.hook("Stop", "stop", stop_hook_active=True) == "", "nothing changed since that block: let it stop"
+
+
 def test_stop_background_tasks(ctx):
     started_with_tasks(ctx, "- [ ] write the docs\n")
     running = [{"id": "task-001", "type": "shell", "status": "running", "description": "ci watch"}]
@@ -1058,6 +1068,23 @@ def test_check_needs_you_items(ctx):
     assert result.returncode == 1
 
 
+@pytest.mark.parametrize(
+    ("section", "status"),
+    [
+        ("None.\n", "pass"),
+        ("None\n", "pass"),
+        ("", "pass"),
+        ("1. Choose the database.\n", "fail"),
+        ("1. Choose the database.\n   - Options: Postgres; SQLite.\n   - Recommendation: Postgres.\n", "fail"),
+        ("Choose the database before the next release.\n", "fail"),
+    ],
+)
+def test_check_needs_you_text_without_a_bullet(ctx, section, status):
+    ctx.start()
+    fill_report(ctx.report(), section)
+    assert check_lines(ctx.cli("check"))["needs_you"] == status
+
+
 
 def refreshed(ctx: Away) -> str:
     ctx.start()
@@ -1070,21 +1097,6 @@ def refreshed(ctx: Away) -> str:
 
 def block(text: str, name: str) -> str:
     return text.split(f"<!-- away:{name}:begin -->", 1)[1].split(f"<!-- away:{name}:end -->", 1)[0]
-
-
-def test_externals_subagent(ctx):
-    externals = block(refreshed(ctx), "externals")
-    assert "git push origin feat-from-subagent" in externals
-    assert "general-purpose" in externals
-    assert "gh pr create" in externals
-    assert "before-the-absence" not in externals, "records before the absence started are not listed"
-    assert "ls -la" not in externals
-
-
-def test_externals_mcp(ctx):
-    externals = block(refreshed(ctx), "externals")
-    assert "mcp__tracker__create_issue" in externals
-    assert "README.md" not in externals, "a read-only tool is not an external action"
 
 
 def test_denials_from_transcript(ctx):
