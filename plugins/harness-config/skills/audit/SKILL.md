@@ -169,8 +169,9 @@ live) that switch hooks off, the mod-plane keys reported apart from them (`D/mod
 divergence between the loaded directory and the registry's cache snapshot.
 
 **Read the inventory state, not just the rows.** `complete` means every enabled plugin resolved.
-`partial` means some plugin did not resolve or a hook config did not parse, and `unreadable` names
-which; for anything a partial inventory could not see, keep the conditional posture in
+`partial` means some plugin did not resolve, was not checked because its folder is a network path,
+or has a hook config that did not parse, and `unreadable` names which; for anything a partial
+inventory could not see, keep the conditional posture in
 [required-permissions.md](reference/required-permissions.md) "Take the inventory; fail open only
 where it is incomplete". `none` means no inventory was taken; treat it as partial for every family.
 
