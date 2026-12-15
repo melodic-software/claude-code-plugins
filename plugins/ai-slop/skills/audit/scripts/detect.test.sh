@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=344
+EXPECTED_CASES=348
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -1562,6 +1562,10 @@ SYMLINK_CASES=(
   "symlink: a tracked link out of the repository is named on stderr"
   "symlink: the file it leads to is not scanned"
   "symlink: --list-targets leaves the link out"
+  "symlink: --json reports the skipped link as a gap of a partial scan"
+  "symlink: --json with only a skipped link is a gap that names it"
+  "symlink: a link under excluded_paths is declined as excluded"
+  "symlink: a link under excluded_paths is not named as skipped"
 )
 if ln -s /dev/null "$TEST_TMPDIR/symlink-probe" 2>/dev/null && [[ -L "$TEST_TMPDIR/symlink-probe" ]] &&
   command -v realpath >/dev/null 2>&1; then
@@ -1580,6 +1584,17 @@ if ln -s /dev/null "$TEST_TMPDIR/symlink-probe" 2>/dev/null && [[ -L "$TEST_TMPD
   assert_contains "${SYMLINK_CASES[1]}" "$out" "Summary total: 0 findings across 1 files scanned"
   listed="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" --list-targets 2>/dev/null)"
   assert_eq "${SYMLINK_CASES[2]}" "$listed" "clean.md"$'\t'"$SLREPO_P/clean.md"
+  out="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" --json --unattended 2>/dev/null)"
+  assert_eq "${SYMLINK_CASES[3]}" "$(jq -r '.status + " " + (.gaps | map(.code + ":" + .surface) | join(","))' <<<"$out")" \
+    "partial symlink-skipped:linked.md"
+  out="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" --json --unattended linked.md 2>/dev/null)"
+  assert_eq "${SYMLINK_CASES[4]}" "$(jq -r '.status + " " + (.gaps | map(.code + ":" + .surface) | join(","))' <<<"$out")" \
+    "gap symlink-skipped:linked.md"
+  mkdir -p "$SLREPO/docs/conventions"
+  printf 'excluded_paths: ["linked.md"]\n' >"$SLREPO/docs/conventions/ai-slop.yaml"
+  out="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" 2>&1)"
+  assert_contains "${SYMLINK_CASES[5]}" "$out" "Declined: file=linked.md cause=excluded-glob"
+  assert_not_contains "${SYMLINK_CASES[6]}" "$out" "skipped a symlinked path"
 else
   for name in "${SYMLINK_CASES[@]}"; do
     skip "$name" 'no symlinks or no realpath here'

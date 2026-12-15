@@ -80,8 +80,8 @@ A --paths-file with no non-blank line scans nothing; it also reads --list-target
 --list-targets ignores --offset/--limit; --show-config wins over it.
 Exit: 0 on audit; 2 on unknown arguments, unreadable --paths-file, no
 temporary directory, or failed prose extraction. With --json, a missing git, a
-read root outside git, no temporary directory and failed extraction are gaps[]
-entries in an envelope that exits 0; --repo naming no directory and --json with
+read root outside git, a skipped symlinked path, no temporary directory and
+failed extraction are gaps[] entries in an envelope that exits 0; --repo naming no directory and --json with
 --show-config or --list-targets exit 2.
 EOF
 }
@@ -381,8 +381,6 @@ if [[ "$SHOW_CONFIG" -eq 1 ]]; then
   exit 0
 fi
 
-resolve_targets TARGETS "$REPO_ROOT" "$PATHS_FILE" "$OFFSET" "$LIMIT" "$LIST_TARGETS" ${TARGETS[@]+"${TARGETS[@]}"} || exit $?
-
 matches_glob() {
   local path="$1" rel="${1#"$REPO_ROOT"/}" g
   shift
@@ -395,9 +393,15 @@ matches_glob() {
   return 1
 }
 
+target_excluded() {
+  [[ "${#EXCLUDED_GLOBS[@]}" -gt 0 ]] && matches_glob "$1" "${EXCLUDED_GLOBS[@]}"
+}
+
+resolve_targets TARGETS "$REPO_ROOT" "$PATHS_FILE" "$OFFSET" "$LIMIT" "$LIST_TARGETS" ${TARGETS[@]+"${TARGETS[@]}"} || exit $?
+
 if [[ "$LIST_TARGETS" -eq 1 ]]; then
   for file in ${TARGETS[@]+"${TARGETS[@]}"}; do
-    [[ "${#EXCLUDED_GLOBS[@]}" -gt 0 ]] && matches_glob "$file" "${EXCLUDED_GLOBS[@]}" && continue
+    target_excluded "$file" && continue
     printf '%s\t%s\n' "${file#"$REPO_ROOT"/}" "$file"
   done
   exit 0
@@ -815,7 +819,7 @@ for file in ${TARGETS[@]+"${TARGETS[@]}"}; do
   k=$((k + 1))
   FILE_OF[k]="$file"
   REL_OF[k]="${file#"$REPO_ROOT"/}"
-  if [[ "${#EXCLUDED_GLOBS[@]}" -gt 0 ]] && matches_glob "$file" "${EXCLUDED_GLOBS[@]}"; then
+  if target_excluded "$file"; then
     DECLINED_FILES=$((DECLINED_FILES + 1))
     decline_all_rules 1 config
     STATE_OF[k]=excluded
@@ -983,7 +987,15 @@ if [[ "$JSON" -eq 1 ]]; then
   for ((k = 1; k <= N_TARGETS; k++)); do
     [[ -n "${OUT[$k]:-}" ]] && candidates+="${candidates:+,}${OUT[$k]}"
   done
-  if [[ "$TOTAL_FILES" -eq 0 ]]; then
+  gaps=""
+  for file in ${SKIPPED_PATHS[@]+"${SKIPPED_PATHS[@]}"}; do
+    gaps+="${gaps:+,}$(gap_json symlink-skipped "${file#"$REPO_ROOT"/}" "not read: a symlinked path that does not resolve to a file its repository tracks, or that could not be checked")"
+  done
+  if [[ -n "$gaps" && "$TOTAL_FILES" -eq 0 ]]; then
+    print_envelope gap "" "$gaps"
+  elif [[ -n "$gaps" ]]; then
+    print_envelope partial "$candidates" "$gaps"
+  elif [[ "$TOTAL_FILES" -eq 0 ]]; then
     print_envelope gap "" "$(gap_json no-markdown "$REPO_ROOT" "no markdown file to scan ($N_TARGETS target(s), $DECLINED_FILES matched excluded_paths); this is an empty target set, not a clean tree")"
   else
     print_envelope ok "$candidates" ""

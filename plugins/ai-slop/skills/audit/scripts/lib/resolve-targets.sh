@@ -81,6 +81,47 @@ list_repo_markdown() {
 
 declare -gA LINK_TREES=()
 LINK_TREE=""
+LINK_ROOT=""
+SKIPPED_PATHS=()
+
+target_excluded() { return 1; }
+
+# The repository that holds repo_root is the one being audited, so a link on
+# the way to it does not bound the files inside it.
+find_link_root() {
+  local d
+  LINK_ROOT=""
+  d="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)"
+  while [[ -n "$d" ]]; do
+    if [[ -e "$d/.git" ]]; then
+      LINK_ROOT="$d"
+      return 0
+    fi
+    d="${d%/*}"
+  done
+}
+
+# Drop each `..` with the directory before it, except after a symlink, where
+# `..` is the parent of the link's target and the link must stay visible.
+collapse_dotdot() {
+  local d="$1" out="" c
+  local -a parts=()
+  if [[ "$d" != /* ]]; then
+    out="${d%%/*}"
+    d="${d#*/}"
+  fi
+  IFS=/ read -r -a parts <<<"$d"
+  for c in ${parts[@]+"${parts[@]}"}; do
+    case "$c" in
+      '' | .) ;;
+      ..)
+        if [[ -L "$out" || "$out" == */.. ]]; then out+=/..; else out="${out%/*}"; fi
+        ;;
+      *) out+="/$c" ;;
+    esac
+  done
+  COLLAPSED="${out:-/}"
+}
 
 find_link_tree() {
   local p="$1" d key need=0 tree="" win=0
@@ -94,6 +135,10 @@ find_link_tree() {
     d=.
   fi
   [[ "$d" == /* ]] || { ((win)) && [[ "$d" == [A-Za-z]:* ]]; } || d="$PWD/$d"
+  if [[ "$d/" == */../* ]]; then
+    collapse_dotdot "$d"
+    d="$COLLAPSED"
+  fi
   key="$need|$d"
   if [[ -n "${LINK_TREES["$key"]+set}" ]]; then
     LINK_TREE="${LINK_TREES["$key"]}"
@@ -101,9 +146,12 @@ find_link_tree() {
   fi
   while :; do
     while [[ "$d" == ?*/ ]]; do d="${d%/}"; done
-    if ((need)) && [[ -e "$d/.git" ]]; then
-      tree="$d"
-      need=0
+    if [[ -e "$d/.git" ]]; then
+      if ((need)); then
+        tree="$d"
+        need=0
+      fi
+      [[ -n "$LINK_ROOT" && "$d" -ef "$LINK_ROOT" ]] && break
     fi
     [[ -L "$d" ]] && need=1
     [[ "$d" == / || "$d" != */* ]] && break
@@ -143,6 +191,8 @@ resolve_targets() {
   local line rest t end p
   local -a expanded=() windowed=() files=()
   LINK_TREES=()
+  SKIPPED_PATHS=()
+  find_link_root "$repo_root"
 
   if [[ -n "$paths_file" ]]; then
     if [[ ! -r "$paths_file" ]]; then
@@ -184,7 +234,10 @@ resolve_targets() {
 
   for p in ${windowed[@]+"${windowed[@]}"}; do
     [[ -f "$p" ]] || continue
-    path_readable "$p" || continue
+    if ! target_excluded "$p" && ! path_readable "$p"; then
+      SKIPPED_PATHS+=("$p")
+      continue
+    fi
     files+=("$p")
   done
 

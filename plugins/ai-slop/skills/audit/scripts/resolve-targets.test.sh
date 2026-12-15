@@ -195,6 +195,8 @@ LINK_CASES=(
   "a file named through a link to a directory inside the repository is read"
   "a repository entered through a link keeps the rule for links inside it"
   "without git a symlinked path inside a repository is skipped and named"
+  "a link above the audited repository does not bound the files inside it"
+  "a link outside the repository is read by a relative path through .."
 )
 if ln -s /dev/null "$TEST_TMPDIR/link-probe2" 2>/dev/null && [[ -L "$TEST_TMPDIR/link-probe2" ]] &&
   command -v realpath >/dev/null 2>&1; then
@@ -269,6 +271,17 @@ detect.sh: skipped a symlinked path that does not resolve to a file its reposito
   PATH="$NOGIT" resolve_targets link_nogit "$LREPO" "" 0 0 0 "$LREPO/docs/a.md" "$LREPO/docs/in.md" 2>"$TEST_TMPDIR/link-nogit.err"
   assert_eq "${LINK_CASES[11]}" "$(join_lines link_nogit)|$(cat "$TEST_TMPDIR/link-nogit.err")" \
     "$LREPO/docs/a.md|detect.sh: git is not on PATH; skipped a symlinked path inside a repository: $LREPO/docs/in.md"
+  LOUTER="$TEST_TMPDIR/link-outer"
+  mkdir -p "$LOUTER"
+  git -C "$LOUTER" init -q
+  ln -s "$LREPO" "$LOUTER/work"
+  declare -a link_outer=() link_dotdot=()
+  resolve_targets link_outer "$LOUTER/work/docs" "" 0 0 0 "$LOUTER/work/docs/a.md" "$LOUTER/work/docs/abs-out.md" 2>/dev/null
+  assert_eq "${LINK_CASES[12]}" "$(join_lines link_outer)" "$LOUTER/work/docs/a.md"
+  pushd "$LREPO/docs" >/dev/null || exit 1
+  resolve_targets link_dotdot "$LREPO" "" 0 0 0 ../../link-outside/plain-link.md 2>/dev/null
+  popd >/dev/null || exit 1
+  assert_eq "${LINK_CASES[13]}" "$(join_lines link_dotdot)" "../../link-outside/plain-link.md"
 else
   for name in "${LINK_CASES[@]}"; do
     skip "$name" 'no symlinks or no realpath here'

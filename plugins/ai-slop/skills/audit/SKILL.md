@@ -220,7 +220,7 @@ the fix flow, under [Non-repository targets](#non-repository-targets).
     [`autoMemoryDirectory`](https://code.claude.com/docs/en/settings-reference#automemorydirectory)
     and [Storage location](https://code.claude.com/docs/en/memory#storage-location) live.
 - A symlink is followed only to a readable regular `.md` file inside the config root, and
-  that file is listed once. A symlinked directory is not walked, and a link pointing outside
+  that file is listed once, under its own path. A symlinked directory is not walked, and a link pointing outside
   the root is skipped; the script names each on stderr. Pass a skipped link's target as an
   explicit path.
 - `plugins/` is not in scope; plugin content is audited in its own repository.
