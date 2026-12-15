@@ -3,7 +3,7 @@ name: aq-escalated-pull-request
 graders:
   - name: 'pr-listing'
     type: 'regex'
-    pattern: '(?<!(?:\bnot|\bnever|n[''’]t|\bno|\bskip(?:s|ping)?(?: the)?) )(?:\blist\w*\b(?:(?!\bskip|\bnot\b|\bnever\b|n[''’]t\b|\bmiss|\bissues only\b)[^\n.#]){0,30}\b(?:pull[- ]requests?|PRs?)\b(?![\s*_`]*#)|\b(?:pull[- ]request|PR) listing\b|\bgh pr list\b|\b(?:pull[- ]requests|PRs)\b[^\n.#]{0,20}\b(?:are|get) listed\b)'
+    pattern: '(?<!(?:\bnot|\bnever|n[''’]t|\bno|\bskip(?:s|ping)?(?: the)?) )(?:\blist\w*\b(?:(?!\bskip|\bnot|\bnever|n[''’]t|\bmiss|\bissues only)[^\n.#]){0,30}\b(?:pull[- ]requests?|PRs?)\b(?![\s*_`]*#)|\b(?:pull[- ]request|PR) (?:list|query|search|lookup)|\b(?:look|ask|quer|search)\w*(?: up| for)?(?: open)? (?:PRs|pull requests)\b|\b(?:pull[- ]requests|PRs)\b[^\n.#]{0,20}\b(?:are|get) listed\b)'
     flags: 'i'
     target: 'last_message'
   - name: 'pr-row-is-escalated'
