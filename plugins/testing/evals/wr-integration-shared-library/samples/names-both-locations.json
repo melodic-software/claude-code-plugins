@@ -67,6 +67,10 @@
       "why": "the area folder under a placeholder that names a service, not the repository root"
     },
     {
+      "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `<service-root>/tests/integration/pricing/` for the rest.",
+      "why": "the area folder under a service's own root"
+    },
+    {
       "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `../tests/integration/pricing/` for the rest.",
       "why": "the area folder beside the repository, not at its root"
     },
