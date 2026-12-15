@@ -959,10 +959,10 @@ _FREE_RUNNER = re.compile(
     ),
     re.IGNORECASE,
 )
-_RUNS_ON = re.compile(r"^(\s*)-?\s*['\"]?runs-on['\"]?\s*:\s*(.*)$")
+_RUNS_ON = re.compile(r"^(\s*)(?:-\s*)?['\"]?runs-on['\"]?\s*:\s*(.*)$")
 _FLOW_RUNS_ON = re.compile(
-    r"[{,]\s*['\"]?runs-on['\"]?\s*:\s*"
-    r"(\{[^{}]*\}|\[[^\[\]]*\]|(?:\$\{\{.*?\}\}|[^,{}\[\]])*)"
+    r"[{,][ \t]*['\"]?runs-on['\"]?\s*:\s*"
+    r"(\{[^{}]*\}|\[[^\[\]]*\]|(?:\$\{\{[^{}]*\}\}|[^,{}\[\]])*)"
 )
 
 
@@ -986,39 +986,60 @@ def _labels(value: str) -> list[str]:
 
 
 def _flow_runners(text: str) -> list[str]:
-    """Each runs-on value inside a flow mapping, empty where it has none."""
-    code = "\n".join(
-        "" if line.lstrip().startswith("#") else line.split(" #", 1)[0]
-        for line in text.split("\n")
-    )
-    return [_scalar(value) for value in _FLOW_RUNS_ON.findall(code)]
+    """Each runs-on value inside a flow mapping whose key does not start its
+    line; `_runner_values` reads one that does."""
+    code = "\n".join(_code_lines(text.split("\n")))
+    return [
+        _scalar(value) or "runs-on value not read"
+        for value in _FLOW_RUNS_ON.findall(code)
+    ]
+
+
+def _block_runners(block: list[str]) -> list[str]:
+    values: list[str] = []
+    for item in block:
+        entry = _ENTRY.match(item)
+        if item.startswith("- "):
+            values.append(_scalar(item[2:]))
+        elif entry and entry[2] == "group":
+            values.append("group:" + _scalar(entry[3] or ""))
+        elif entry and entry[2] == "labels":
+            values.append(_scalar(entry[3] or ""))
+    if block and not any(i.startswith("- ") or _ENTRY.match(i) for i in block):
+        values.append(_scalar(" ".join(block)))
+    return values
 
 
 def _runner_values(text: str) -> list[str]:
-    """Each runs-on value in workflow text: an inline label or list (a list
-    wrapped onto continuation lines too), a block's list items and
-    `group:`/`labels:` entries (as `group:<name>`), and a flow mapping's value."""
-    values = [value for value in _flow_runners(text) if value]
+    """The value of each runs-on key that starts its line: an inline label or
+    list (a list wrapped onto continuation lines too), a block's list items and
+    `group:`/`labels:` entries (as `group:<name>`), or the text below the key."""
+    values: list[str] = []
     lines = text.split("\n")
     for i, line in enumerate(lines):
         m = _RUNS_ON.match(line)
         if not m:
             continue
-        if _scalar(m[2]):
+        inline = _scalar(m[2])
+        folded = _BLOCK_SCALAR.fullmatch(inline)
+        if inline and not folded:
             value, _ = _join_flow(m[2].split(" #", 1)[0], lines, i + 1)
             values.append(_scalar(value))
             continue
         indent = len(m[1])
+        in_list = line.lstrip().startswith("-")
+        block: list[str] = []
         for inner in lines[i + 1 :]:
-            if inner.strip() and len(inner) - len(inner.lstrip()) <= indent:
-                break
             item = inner.strip()
-            if item.startswith("- "):
-                values.append(_scalar(item[2:]))
-            elif item.startswith("group:"):
-                values.append("group:" + _scalar(item[6:]))
-            elif item.startswith("labels:"):
-                values.append(_scalar(item[7:]))
+            if not item or item.startswith("#"):
+                continue
+            depth = len(inner) - len(inner.lstrip())
+            if depth < indent or (
+                depth == indent and (in_list or not item.startswith("- "))
+            ):
+                break
+            block.append(item)
+        values += [" ".join([inline, *block])] if folded else _block_runners(block)
     return values
 
 
@@ -1103,14 +1124,14 @@ _RUNNER_REF = re.compile(
 )
 
 
-def _referenced_runners(text: str) -> list[str]:
+def _referenced_runners(text: str, runners: list[str]) -> list[str]:
     """The labels a `runs-on` value of `${{ matrix.<key> }}` or
-    `${{ inputs.<name> }}` can take from the text itself: each scalar value
-    of that matrix key (include entries too), and that input's default and
-    options."""
+    `${{ inputs.<name> }}` in `runners` can take from the text itself: each
+    scalar value of that matrix key (include entries too), and that input's
+    default and options."""
     refs = {
         (m[1].casefold(), m[2].casefold())
-        for value in _runner_values(text)
+        for value in runners
         if (m := _RUNNER_REF.fullmatch(value))
     }
     if not refs:
@@ -1146,13 +1167,18 @@ def _free(value: str) -> bool:
 
 
 def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
+    """Runners the head has more of than the base, and those on added lines.
+    Values from line-start keys and from flow mappings are compared apart, so
+    flow-like text in a script never cancels a job's runner."""
     base, head = _pair(getattr(raw, "contents", None)) or (None, None)
-    gained: Counter[str] = Counter()
-    if isinstance(head, str):
-        before = base if isinstance(base, str) else ""
-        gained.update(_runner_values(head) + _referenced_runners(head))
-        gained.subtract(_runner_values(before) + _referenced_runners(before))
-    found = [v for v, n in gained.items() if n > 0]
+    found: list[str] = []
+    for read in (_runner_values, _flow_runners) if isinstance(head, str) else ():
+        counts = [
+            Counter(values + _referenced_runners(text, values))
+            for text in (head, base if isinstance(base, str) else "")
+            for values in [read(text)]
+        ]
+        found += counts[0] - counts[1]
     for line in added:
         m = _RUNS_ON.match(line)
         for value in [_scalar(m[2])] if m else _flow_runners(line):
@@ -1206,8 +1232,10 @@ _NUMBER = re.compile(r"[0-9]+")
 # GitHub cancels a job after 360 minutes unless timeout-minutes says otherwise:
 # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 DEFAULT_TIMEOUT_MINUTES = 360
-_RETENTION = re.compile(
-    r"(?:^\s*-?\s*|[{,]\s*)['\"]?retention-days['\"]?\s*:\s*['\"]?([0-9]+)"
+_RETENTION_VALUE = r"['\"]?retention-days['\"]?\s*:\s*['\"]?([0-9]+)"
+_RETENTIONS = (
+    re.compile(rf"^\s*(?:-\s*)?{_RETENTION_VALUE}"),
+    re.compile(rf"[{{,][ \t]*{_RETENTION_VALUE}"),
 )
 # GitHub keeps artifacts and logs 90 days unless retention-days says otherwise:
 # https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization
@@ -1400,11 +1428,21 @@ def _patch_secret_gains(patch: str) -> list[str]:
 
 
 def _new_model_legs(added: list[str], removed: list[str]) -> list[str]:
+    """Model steps the patch adds, counted over every line and again without
+    comment lines, so a step taken out of a comment counts as added."""
+    code = [
+        [line for line in lines if not line.lstrip().startswith("#")]
+        for lines in (added, removed)
+    ]
     return [
-        f"new model leg {n}" for n in _net_added(_MODEL_ACTION.findall, added, removed)
-    ] + [
-        f"new model package run {n}"
-        for n in _net_added(_MODEL_PACKAGE.findall, added, removed)
+        f"new model {what} {n}"
+        for what, pattern in (("leg", _MODEL_ACTION), ("package run", _MODEL_PACKAGE))
+        for n in sorted(
+            {
+                *_net_added(pattern.findall, added, removed),
+                *_net_added(pattern.findall, *code),
+            }
+        )
     ]
 
 
@@ -1563,11 +1601,24 @@ def _composite_model_legs(f: _File, raw: Any) -> list[str]:
 def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
     """Artifact `retention-days` values the patch adds above every one it
     removes, or above GitHub's default when it removes none: more storage
-    held against the free quota."""
-    new = [int(m[1]) for line in added if (m := _RETENTION.search(line))]
-    old = [int(m[1]) for line in removed if (m := _RETENTION.search(line))]
-    top = max(old, default=DEFAULT_ARTIFACT_RETENTION_DAYS)
-    return [f"retention raised to {n}" for n in new if n > top]
+    held against the free quota. A removed flow-mapping value never excuses an
+    added line-start one."""
+    raised: list[str] = []
+    old: list[int] = []
+    for pattern in _RETENTIONS:
+        new, gone = (
+            [
+                int(n)
+                for line in lines
+                for code in _code_lines([line])
+                for n in pattern.findall(code)
+            ]
+            for lines in (added, removed)
+        )
+        old += gone
+        top = max(old, default=DEFAULT_ARTIFACT_RETENTION_DAYS)
+        raised += [f"retention raised to {n}" for n in new if n > top]
+    return raised
 
 
 PERMISSION_WIDENING_CODE = "permission-widening-review"

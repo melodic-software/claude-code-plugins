@@ -470,6 +470,150 @@ class ReviewFindings(_Finding):
                 wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
                 self.assertIn(COST_CODE, _codes(_cost([wf], public=False)))
 
+    def _change(self, base: str, head: str, public: bool = True):
+        patch = _patch(
+            *(f"-{line}" for line in base.splitlines()),
+            *(f"+{line}" for line in head.splitlines()),
+        )
+        wf = _file(
+            WORKFLOW,
+            patch=patch,
+            contents=(f"jobs:\n{base}", f"jobs:\n{head}"),
+        )
+        return _cost([wf], public=public)
+
+    def test_a_block_runner_holds_however_its_value_is_laid_out(self):
+        for value in (
+            "\n    - big-runner",
+            "\n      - big-runner",
+            "\n# a note\n      - big-runner",
+            "\n\n      # a note\n      - big-runner",
+            "\n      big-runner",
+            "\n      [big-runner]",
+            "\n      {group: larger-runners}",
+            '\n      "group": larger-runners\n      labels: ubuntu-24.04',
+            "\n      group: larger-runners",
+            "\n      'labels': big-runner",
+            " >-\n      big-runner",
+        ):
+            for key in ("runs-on", '"runs-on"'):
+                with self.subTest(value=value, key=key):
+                    head = f"  a:\n    {key}:{value}\n    steps: []\n"
+                    self.assertIn(COST_CODE, _codes(self._change("", head)))
+
+    def test_a_free_block_runner_does_not_hold(self):
+        for value in (
+            "\n    - ubuntu-24.04",
+            "\n      # a note\n      - self-hosted",
+            "\n      ubuntu-24.04",
+            "\n      [self-hosted, gpu-a100]",
+            "\n      type: string\n      description: >-\n        The runner label.",
+        ):
+            with self.subTest(value=value):
+                head = f"  a:\n    runs-on:{value}\n    steps: []\n"
+                self.assertNotIn(COST_CODE, _codes(self._change("", head)))
+
+    def test_a_step_after_a_list_item_runner_key_is_not_a_runner(self):
+        head = "  a:\n    include:\n    - runs-on:\n    - other: value\n"
+        self.assertNotIn(COST_CODE, _codes(self._change("", head)))
+
+    def test_an_edit_to_a_folded_runner_holds(self):
+        job = "  a:\n    runs-on: >-\n      {}\n    steps: []\n"
+        changed = self._change(job.format("small"), job.format("big-runner"))
+        self.assertIn(COST_CODE, _codes(changed))
+
+    def test_a_flow_runner_that_cannot_be_read_holds(self):
+        for job in (
+            '  a: {runs-on: {group: "${{ vars.GROUP }}"}, steps: []}\n',
+            "  a: {runs-on: [\"${{ matrix['os'] }}\"], steps: []}\n",
+        ):
+            with self.subTest(job=job):
+                self.assertIn(COST_CODE, _codes(self._change("", job)))
+
+    def test_a_hash_inside_quotes_does_not_hide_a_flow_runner(self):
+        job = '  a: {name: "Build #1", runs-on: big-runner, steps: []}\n'
+        self.assertIn(COST_CODE, _codes(self._change("", job)))
+
+    def test_a_comment_after_a_flow_mapping_is_not_a_runner(self):
+        job = "  a: {steps: []} # was {runs-on: big-runner}\n"
+        self.assertNotIn(COST_CODE, _codes(self._change("", job)))
+
+    def test_text_in_a_script_does_not_cancel_a_new_runner(self):
+        script = """  a:\n    steps:\n      - run: echo '{"runs-on": "big-runner"}'\n"""
+        block = "  b:\n    runs-on:\n      - big-runner\n    steps: []\n"
+        self.assertIn(COST_CODE, _codes(self._change(script, block)))
+
+    def test_a_runner_on_its_own_line_of_a_flow_mapping_counts_once(self):
+        flow = "  a: {{\n    steps: [],\n    runs-on: {}\n  }}\n"
+        block = "  {}:\n    runs-on:\n      - big-runner\n    steps: []\n"
+        changed = self._change(
+            flow.format("big-runner"), block.format("a") + block.format("b")
+        )
+        self.assertIn(COST_CODE, _codes(changed))
+
+    def test_an_unchanged_flow_runner_does_not_hold(self):
+        job = "  a: {{name: {}, runs-on: big-runner, steps: []}}\n"
+        base, head = job.format("old") + "  b: {}\n", job.format("old") + "  c: {}\n"
+        wf = _file(
+            WORKFLOW, patch=_patch("-  b: {}", "+  c: {}"), contents=(base, head)
+        )
+        self.assertNotIn(COST_CODE, _codes(_cost([wf], public=True)))
+
+    def test_a_comma_before_a_free_runner_does_not_hold(self):
+        head = (
+            "  a:\n    name: Build, test,\n    runs-on: ubuntu-24.04\n    steps: []\n"
+        )
+        self.assertNotIn(COST_CODE, _codes(self._change("", head)))
+
+    def test_a_removed_comment_does_not_cancel_a_retention(self):
+        step = "        with: {name: logs, retention-days: 365}\n"
+        for new in (step, "          retention-days: 365\n"):
+            for old in (
+                f"        # {step.strip()}\n",
+                "        # retention-days: 365\n",
+            ):
+                with self.subTest(old=old, new=new):
+                    self.assertIn(COST_CODE, _codes(self._change(old, new, False)))
+
+    def test_a_retention_written_another_way_is_still_compared(self):
+        flow = "        with: {{name: {}, retention-days: 365}}\n"
+        plain = '          "retention-days": 365\n'
+        for old, new in (
+            (flow.format("a"), flow.format("b")),
+            (plain, flow.format("a")),
+            (plain, plain.replace('"', "")),
+        ):
+            with self.subTest(old=old, new=new):
+                self.assertNotIn(COST_CODE, _codes(self._change(old, new, False)))
+
+    def test_every_retention_on_a_line_is_read(self):
+        new = "        x: [{retention-days: 7}, {retention-days: 400}]\n"
+        self.assertIn(COST_CODE, _codes(self._change("", new, False)))
+
+    def test_a_commented_retention_does_not_hold(self):
+        new = "        # with: {name: logs, retention-days: 365}\n"
+        self.assertNotIn(COST_CODE, _codes(self._change("", new, False)))
+
+    def test_a_model_step_taken_out_of_a_comment_holds(self):
+        for key in ("uses", '"uses"'):
+            live = f"      - {key}: anthropics/claude-code-action@v1\n"
+            with self.subTest(key=key):
+                changed = self._change(f"      # {live.strip()}\n", live)
+                self.assertSecurityHold(changed, AGENT_SURFACE_CODE)
+
+    def test_a_reworded_comment_about_a_model_package_does_not_hold(self):
+        note = "      # {} @anthropic-ai/claude-code\n"
+        changed = self._change(note.format("uses"), note.format("runs"))
+        self.assertNotIn(AGENT_SURFACE_CODE, _codes(changed))
+
+    def test_long_hostile_lines_are_read_in_linear_time(self):
+        for line in ("{runs-on:${{" * 8000, " " * 100_000 + "x"):
+            with self.subTest(line=line[:12]):
+                started = time.process_time()
+                diff_risk._new_runners(None, [line], True)
+                diff_risk._raised_retention([line], [line])
+                self.assertLess(time.process_time() - started, 5)
+
     def test_free_standard_runners_do_not_hold_on_a_public_repository(self):
         for value in (
             "ubuntu-24.04",
