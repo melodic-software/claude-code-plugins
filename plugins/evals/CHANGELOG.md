@@ -1,5 +1,17 @@
 # Changelog: evals
 
+## [0.34.1] - 2026-12-15
+
+### Fixed
+
+- `run-validity.py`: a required Skill call whose input match names another skill of the same plugin, and not the skill the prompt opens by slash-invoking, no longer counts as the slash-invoked skill not firing, in a run whose init line lists the invoked skill and whose trace shows no failed pre-computed command. Calls are probed by full name, short name and slash form, with no args, empty args and the slash command's own args. A run left with only such graders counts as fired only when its row holds a result for each, and a result for such a grader that is not true or false makes the run unfired. The grader stays in the score, and every other missed Skill call is still a miss.
+
+## [0.34.0] - 2026-12-14
+
+### Added
+
+- **`validate`: a case may load a sibling plugin**: when the plugin under evaluation is the suite's parent directory, `validate-cases.py` passes a relative `plugins` entry that climbs from the case to the plugin's parent and no further, and names a directory there with a plain name (letters, digits, `_`, `-`) that reaches `.claude-plugin/plugin.json` through no symlink. It still fails any other entry outside the plugin, including an absolute or symlinked one. Such a suite runs from the plugins' parent: `claude plugin eval <parent> --eval-dir <plugin>/<eval dir> --ablation none`.
+
 ## [0.33.3] - 2026-12-14
 
 ### Fixed

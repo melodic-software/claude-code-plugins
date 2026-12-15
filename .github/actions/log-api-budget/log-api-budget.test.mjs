@@ -1236,19 +1236,12 @@ test("with two tokens, many counters and a content write, every counting line is
 test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-budget step", () => {
   const jobs = {
     "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },
-    "post-merge-test-mutation.yml": { report: "github-token" },
     "post-merge-file-demotion-issues.yml": {
       "file-demotion-issue": "github-token",
       "report-red-main": "github-token",
       "push-red-main-revert": ["lanes-app", "lanes-app github-token"],
       "open-red-main-revert-pr": ["lanes-app", "lanes-app github-token"],
       "escalate-red-main-revert": "github-token",
-    },
-    "maintenance-tidy-code-upkeep.yml": {
-      "select-areas": "github-token",
-      scan: "github-token",
-      "push-branches": ["lanes-app", "lanes-app github-token"],
-      publish: ["lanes-app", "lanes-app github-token"],
     },
     "upstream-apply-changelog.yml": {
       "select-release": "github-token",
@@ -1299,18 +1292,6 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
     const at = script.indexOf(selfWrap);
     assert.ok(at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m), `${rel} wraps gh before its first call`);
   }
-});
-
-test("post-merge-test-mutation's check-range job ends with the log step", () => {
-  const text = readFileSync(new URL("../../workflows/post-merge-test-mutation.yml", import.meta.url), "utf8");
-  const block = /\n  check-range:\n([\s\S]*?)(?=\n  [a-z0-9-]+:\n|$)/.exec(text)?.[1] ?? "";
-  assert.match(block, /\n {12}\/\.github\/actions\/log-api-budget\/\n/, "the sparse checkout holds the action");
-  const last = block.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
-  assert.equal(
-    last,
-    "Log the API budget at the end\n        if: always()\n        continue-on-error: true\n        timeout-minutes: 1\n" +
-      "        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores\n        with:\n          tokens: github-token",
-  );
 });
 
 test("each job that holds the job token and calls no guarded client ends with the log-api-budget step", () => {

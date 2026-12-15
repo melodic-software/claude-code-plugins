@@ -101,17 +101,18 @@ def features(skill_dir: str, lines: list[str], files: list[str]) -> list[str]:
 
 
 def count(repo: str, ref: str, days: int, hub: str) -> dict:
-    top = os.path.realpath(
+    top_path = pathlib.Path(
         os.fsdecode(af.git(repo, "rev-parse", "--show-toplevel").rstrip(b"\n"))
-    )
-    hub_path = os.path.realpath(os.path.join(top, hub))
+    ).resolve()
+    top = str(top_path)
+    hub_file = (top_path / hub).resolve()
     try:
-        with open(hub_path, encoding="utf-8") as f:
+        with hub_file.open(encoding="utf-8") as f:
             current = list(af.unfenced(f.read()))
     except OSError:
         raise af.Refused(f"control skill {hub} could not be read") from None
     wider = [widen(line) for line in current]
-    skill_dir = os.path.dirname(hub_path)
+    skill_dir = str(hub_file.parent)
     rows = []
     for number, sha in merged_prs(top, ref, days):
         files = changed_files(top, sha)

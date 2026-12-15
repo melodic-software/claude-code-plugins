@@ -335,7 +335,7 @@ if cmp -s "$REPO_FLAKE/x.sh" "$WORK/probe-flake.expected"; then
 else
   fail "unclassified probe failure mutated the file: $(cat "$REPO_FLAKE/x.sh")"
 fi
-expect "unclassified probe failure prints nothing from the batch row" "" "$OUT"
+expect "unclassified probe failure prints nothing from the PostToolUse row" "" "$OUT"
 
 CENSUS="$REPO_ROOT/scripts/hook-census.sh"
 if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then

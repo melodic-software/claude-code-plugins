@@ -1,0 +1,60 @@
+name: On Telemetry Schedule
+
+on:
+  schedule:
+    - cron: '13 5 * * *'
+  workflow_dispatch:
+    inputs:
+      lookback-days:
+        description: Number of days of run telemetry to inspect.
+        required: false
+        type: string
+        default: '7'
+
+permissions: {}
+
+concurrency:
+  group: on-telemetry-schedule
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true'))
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-24.04
+      config-path: automation.json
+
+  analyze-telemetry:
+    name: Analyze Telemetry
+    needs: [verify-trigger]
+    if: >-
+      !cancelled() &&
+      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
+      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
+      ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
+      needs.verify-trigger.outputs.proceed == 'true')
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@main
+    with:
+      runner: ubuntu-24.04
+      lookback-days: ${{ inputs['lookback-days'] || '7' }}
+      config-path: automation.json
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+      traceparent: ${{ needs.verify-trigger.outputs.traceparent }}

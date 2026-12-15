@@ -41,7 +41,8 @@ skip on it only prints, while a script that cannot start (exit 126 or 127) still
 A plugin's entry excluded here is judged on its own: repositories that pull
 lefthook-remote.yml run it on every commit, so it fails the gate when it alone takes longer
 than its hook's scaled budget twice: over it once, it is timed again after the hook's other
-entries, since one slow stretch of a runner can put a fast entry over. The root's scripts/git-hook-over-budget.txt lists the entries
+entries, since one slow stretch of a runner can put a fast entry over. A second timing
+that exits non-zero fails too. The root's scripts/git-hook-over-budget.txt lists the entries
 known to run over (<entry> <linux|windows> <lines>, # comments): a listed entry prints at that
 --sizes size and every larger one, and is still judged at every smaller one.
 An entry named in the root's scripts/git-hook-budget-exempt.txt (one name a line, # comments)
@@ -489,7 +490,7 @@ judge_entry() {
 }
 
 judge_shipped() {
-  local name=$1 us=$2 limit=$3 from="${over_from[$1]:-}"
+  local name=$1 us=$2 limit=$3 a=$4 b=$5 c=$6 from="${over_from[$1]:-}"
   ((us > limit)) || return 0
   [[ -z "$tracer" || "$tracer" == 0 ]] || return 0
   if [[ -n "$from" ]] && ((size_now >= from)); then
@@ -497,7 +498,7 @@ judge_shipped() {
     return 0
   fi
   echo "    over the $(secs "$limit") budget for the repositories that run it: timed again below"
-  again+=("$i $j $k $us $name")
+  again+=("$a $b $c $us $name")
 }
 
 time_rows() {
@@ -516,7 +517,7 @@ time_rows() {
 }
 
 time_again() {
-  local row a b c first name us
+  local row a b c first name us rc
   for row in "${again[@]}"; do
     read -r a b c first name <<<"$row"
     time_rows "$a" "$b" "$@"
@@ -524,6 +525,11 @@ time_again() {
     if ((us > limit_us)); then
       over=1
       echo >&2 "FAIL: $name alone took $(secs "$first"), then $(secs "$us") when timed again, over the scaled budget of $(secs "$limit_us") both times; exclude_tags skips it here, but the repositories that pull lefthook-remote.yml run it on every commit (ADR 0072). Make it faster."
+    elif [[ -s "$fx/.git/m$c.rc" ]]; then
+      over=1
+      rc="$(head -n 1 "$fx/.git/m$c.rc")"
+      echo >&2 "FAIL: $name alone took $(secs "$first"), over the scaled budget of $(secs "$limit_us"), then exited $rc when timed again, so the second time does not show it is fast enough:"
+      sed -n '1,5s/^/    | /p' "$fx/.git/m$c.log" >&2
     else
       echo "  $name timed again: $(secs "$us"), within the $(secs "$limit_us") budget"
     fi
@@ -568,7 +574,7 @@ time_hook() {
       judge_entry "$k" "$name" "$ev" "$ex"
       if ((ex)); then
         echo "    outside the total: lefthook.yml exclude_tags skips it here"
-        [[ "$cfg" == lefthook.yml ]] || ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us"
+        [[ "$cfg" == lefthook.yml ]] || ((! counted)) || judge_shipped "$name" "$(median <"$fx/.git/m$k.us")" "$limit_us" "$i" "$j" "$k"
       elif [[ -n "${exempt[$name]:-}" && "$size_now" == "$size_max" ]]; then
         ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then
