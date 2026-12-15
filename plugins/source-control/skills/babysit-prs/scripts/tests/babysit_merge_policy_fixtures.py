@@ -6,9 +6,9 @@ import base64
 import contextlib
 import io
 import json
-import re
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import unittest
@@ -210,7 +210,7 @@ class RawText(str):
         if not any(a.startswith("Accept:") and a.endswith("+json") for a in args):
             return str(self)
         return re.sub(
-            "[^\t\n\v\r -~\xa0-\U0010ffff]",
+            "[^\t\n\v\r -\x7f\xa0-\U0010ffff]",
             lambda found: "^" + chr(ord(found[0]) % 0x80 + 0x40),
             self,
         )
@@ -288,12 +288,12 @@ class GhFake:
         """One answer, its output as `run_command` returns it: bytes as they
         are with `binary`, else text with each line end as a newline."""
         proc = self._answer(args)
-        proc.stdout = (
-            proc.stdout.encode()
+        out = (
+            proc.stdout.encode("utf-8", "surrogateescape")
             if binary
             else proc.stdout.replace("\r\n", "\n").replace("\r", "\n")
         )
-        return proc
+        return subprocess.CompletedProcess(args, proc.returncode, out, proc.stderr)
 
     def _answer(self, args: list[str]) -> subprocess.CompletedProcess[str]:
         self.calls.append(args)

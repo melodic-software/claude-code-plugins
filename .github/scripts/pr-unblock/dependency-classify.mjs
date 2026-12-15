@@ -521,7 +521,8 @@ function formatChanged(before, after) {
   return LINE_ENDS.some((end) => after.includes(end)) || /\r(?!\n)/.test(after);
 }
 
-const requirementName = (code) => projectOf(code) ?? (/^[^-]/.test(code) ? "unnamed" : null);
+const UNNAMED = "<unnamed>";
+const requirementName = (code) => projectOf(code) ?? (/^[^-]/.test(code) ? UNNAMED : null);
 
 function requirementHashes(text) {
   const found = new Map();
@@ -543,8 +544,10 @@ function requirementHashes(text) {
 }
 
 function requirementChange(old, now) {
-  const fresh = [...now.keys()].find((name) => !old.has(name));
-  if (fresh !== undefined) return `requirements-new-package:${fresh}`;
+  for (const [name, lines] of now) {
+    const had = old.get(name)?.length ?? 0;
+    if (!had || (name === UNNAMED && lines.length > had)) return `requirements-new-package:${name}`;
+  }
   const bare = (hashed) => hashed.filter((has) => !has).length;
   for (const [name, was] of old) {
     const hashed = now.get(name) ?? [];

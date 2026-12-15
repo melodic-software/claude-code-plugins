@@ -287,12 +287,10 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
                 )
 
     def test_a_fixed_file_that_is_not_utf_8_is_unreadable(self) -> None:
-        raw = mock.Mock(returncode=0, stdout=b"numpy==2.5.4 # \xff\n")
-        with (
-            mock.patch.object(policy, "gh_capture", return_value=raw),
-            self.assertRaises(policy.PolicyReadError),
-        ):
-            policy._raw_at("o", "r", "requirements.txt", SHA, exact=True)
+        reason = self.lane_fix_reason(
+            ["requirements.txt"], after={"requirements.txt": "numpy==2.5.4 # \udcff\n"}
+        )
+        self.assertIn("fix-unreadable:requirements.txt", str(reason))
 
     def test_a_lanes_app_install_script_pin_move_is_eligible_and_no_other_pin(
         self,

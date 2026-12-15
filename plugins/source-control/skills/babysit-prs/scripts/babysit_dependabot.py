@@ -1130,6 +1130,7 @@ _LOCK_KEY = re.compile(
 _PACKAGE_NAME = re.compile(r"(@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*")
 _LOCK_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?")
 _INTEGRITY = re.compile(r"sha512-[A-Za-z0-9+/]+={0,2}")
+_UNNAMED = "<unnamed>"
 _PROJECT = re.compile(
     r"([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?![^ \t\[(=<>!~;@])"
 )
@@ -1483,7 +1484,7 @@ def requirements_refusal(before: Any, after: Any) -> str | None:
     """Every line the fix adds is blank, a comment, a `name==version` pin
     (extras and an environment marker allowed), or an indented
     `--hash=sha256:` continuation: no option line, URL or VCS requirement. The
-    fix removes no named requirement line, even one a relock no longer needs,
+    fix removes no requirement line, even one a relock no longer needs,
     and no project with hashes gains a line without one. The fixed file ends its
     lines in LF or CRLF, keeps its encoding comment and is UTF-8 or ASCII."""
     if not isinstance(before, str) or not isinstance(after, str):
@@ -1517,8 +1518,10 @@ def _requirement_change(
     old: dict[str, list[bool]], now: dict[str, list[bool]]
 ) -> str | None:
     """The first project that is new or lost a requirement line or its hashes."""
-    if fresh := next((name for name in now if name not in old), None):
-        return f"requirements-new-package:{fresh}"
+    for name, lines in now.items():
+        had = len(old.get(name, []))
+        if not had or (name == _UNNAMED and len(lines) > had):
+            return f"requirements-new-package:{name}"
     for name, was in old.items():
         hashed = now.get(name, [])
         if len(hashed) < len(was):
@@ -1559,8 +1562,8 @@ def _requirement_hashes(text: str) -> dict[str, list[bool]]:
 
 
 def _requirement_name(code: str) -> str | None:
-    """A line's project, `unnamed` for a URL or path, None for an option."""
-    return _project(code) or ("unnamed" if code and code[0] != "-" else None)
+    """A line's project, `_UNNAMED` for a URL or path, None for an option."""
+    return _project(code) or (_UNNAMED if code and code[0] != "-" else None)
 
 
 def _project(line: str) -> str | None:
