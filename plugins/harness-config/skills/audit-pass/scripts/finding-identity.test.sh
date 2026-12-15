@@ -291,11 +291,30 @@ else
     assert_exit "a claim bound to a long, blank or spaced audited value passes: ${LONG%%:*}" 0 "$rc"
   done
   GOOD_ROW=$(mk_record p/s/c claim.one 'a.md=s:')
-  for FIELD in '"severity":["error"]' '"severity":""' '"lane":null' '"prose":"\ud800"'; do
+  DEEP="$(python3 -c 'print("[" * 32 + "]" * 32)')"
+  for FIELD in '"severity":["error"]' '"severity":""' '"severity":"\u200b"' '"lane":null' '"prose":"\ud800"' '"n":1e999' "\"n\":$DEEP"; do
     rc=0
     run validate-record --record "{$FIELD,${GOOD_ROW#\{}" >/dev/null 2>&1 || rc=$?
-    assert_exit "a row the report could not render is refused: $FIELD" 4 "$rc"
+    assert_exit "a row the report could not render is refused: ${FIELD:0:40}" 4 "$rc"
   done
+  rc=0
+  run validate-record --record "{\"n\":${DEEP:1:62},${GOOD_ROW#\{}" >/dev/null 2>&1 || rc=$?
+  assert_exit "a row at the nesting limit passes" 0 "$rc"
+  for FIELD in '"lane":""' '"severity":" "'; do
+    rc=0
+    run validate-record --record "{\"record\":\"note\",\"note_id\":\"n1\",$FIELD}" >/dev/null 2>&1 || rc=$?
+    assert_exit "and so is a note: $FIELD" 4 "$rc"
+  done
+  rc=0
+  OUT=$(run validate-record --record "$(mk_record p/s/c 'missing-key\n:x' 'a.md=s:')" 2>&1) || rc=$?
+  assert_exit "a claim id that ends in a line break is refused" 4 "$rc"
+  assert_contains "and the refusal names the claim" "$OUT" "identity.claim looks like"
+  PLANTED="$TEST_TMPDIR/planted"
+  mkdir -p "$PLANTED"
+  printf 'raise SystemExit(9)\n' >"$PLANTED/json.py"
+  rc=0
+  (cd "$PLANTED" && bash "$SCRIPT" validate-record --record "$GOOD_ROW") >/dev/null 2>&1 || rc=$?
+  assert_exit "a json.py in the current directory is not run" 0 "$rc"
   rc=0
   OUT=$(run validate-record --record "$(mk_anchor_record 's:\n')" 2>&1) || rc=$?
   assert_exit "an anchor that ends in a line break is refused" 4 "$rc"
@@ -394,7 +413,7 @@ else
   OUT=$(run guarded-append --run-dir "$GA_RUN" --record "$GA_NO_ATTEMPT" --epoch 2 2>&1) || rc=$?
   assert_exit "a finding without its attempt is refused, since assembly would drop it" 4 "$rc"
   assert_contains "and the refusal names the attempt" "$OUT" "attempt: {lane, ordinal}"
-  for ATTEMPT in '["skills",1]' '"skills"' '{"lane":"skills"}' '{"lane":"skills","ordinal":"1"}' '{"ordinal":1}'; do
+  for ATTEMPT in '["skills",1]' '"skills"' '{"lane":"skills"}' '{"lane":"skills","ordinal":"1"}' '{"ordinal":1}' '{"lane":" ","ordinal":1}'; do
     rc=0
     run guarded-append --run-dir "$GA_RUN" --record "{\"attempt\":$ATTEMPT,${GA_NO_ATTEMPT#\{}" --epoch 2 >/dev/null 2>&1 || rc=$?
     assert_exit "an attempt that is not a {lane, ordinal} object is refused: $ATTEMPT" 4 "$rc"
@@ -436,6 +455,10 @@ else
   run guarded-append --run-dir "$GA_RUN" --record-file "$TEST_TMPDIR" --epoch 2 >/dev/null 2>&1 || rc=$?
   assert_exit "a directory is not read as an empty record file" 2 "$rc"
   rc=0
+  OUT=$(run guarded-append --run-dir "$GA_RUN" --record "$GA_GOOD" --record-file "$GA_FILE" --epoch 2 2>&1) || rc=$?
+  assert_exit "a record and a record file together are a usage error" 2 "$rc"
+  assert_contains "and the refusal says so" "$OUT" "not both"
+  rc=0
   run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" >/dev/null 2>&1 || rc=$?
   assert_exit "a record file needs the epoch the writer holds" 2 "$rc"
   python3 -c 'import sys;print("{\"detail\":\"" + chr(233) * 70000 + "\"}")' >"$TEST_TMPDIR/ga-long.jsonl"
@@ -447,7 +470,7 @@ else
   OUT=$(run guarded-append --run-dir "$GA_RUN" --record-file /dev/null --epoch 2 2>&1) || rc=$?
   assert_exit "an empty record file, as a clean config gives, is no error" 0 "$rc"
   assert_contains "and says that nothing was appended" "$OUT" "nothing was appended"
-  printf '  %s\r\n\r\n' "$GA_GOOD" >"$GA_FILE"
+  printf '  %s \r\n\r\n' "$GA_GOOD" >"$GA_FILE"
   rc=0
   run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 >/dev/null 2>&1 || rc=$?
   assert_exit "a record file with CRLF line ends is appended" 0 "$rc"

@@ -182,6 +182,57 @@ assert_contains "a severity holds no live image" "$MARK_REPORT" '**!\[s\](u)**'
 assert_contains "ordinary prose is printed as written" "$MARK_REPORT" '  - `x` is **bold** and #1'
 assert_contains "a note with no tier is counted as a note" "$MARK_REPORT" "4 judged (by severity: 2 warn, 1 !\\[s\\](u), 1 error ## Verdict), 1 notes"
 
+HOSTILE_RUN="$TEST_TMPDIR/hostile"
+mkdir -p "$HOSTILE_RUN"
+python3 - "$HOSTILE_RUN" <<'EOF'
+import json, sys
+
+
+def bad(name):
+    return "## %s\\|`![p](u)\n## Verdict" % name
+
+
+lane = bad("lane")
+att = {"lane": lane, "ordinal": 1}
+site = {"surface": bad("surface"), "anchor": bad("anchor")}
+rows = [
+    {"record": "terminator", "attempt": att, "state": "complete", "inventory": [{bad("key"): bad("value")}]},
+    {"record": "finding", "attempt": att, "severity": bad("severity"), "finding_id": bad("id"), "group": bad("group"),
+     "prose": " ", "detail": bad("detail"), "identity": {"check": bad("check"), "claim": bad("claim"), "sites": [site]}},
+]
+for mark in ("- - -", "_ _ _", "***", "> q", "* item"):
+    rows.append({"record": "finding", "attempt": att, "prose": mark})
+meta = {
+    "target": bad("target"),
+    "run": {k: bad(k) for k in ("id", "headBaseline", "headEndpoint", "harness", "arguments")},
+    "gate": {"verdict": bad("gate"), "properties": {bad("P1"): bad("no")}},
+    "comparability": {"verdict": bad("comparability")},
+}
+with open(sys.argv[1] + "/findings.partial.1.jsonl", "w") as fh:
+    fh.writelines(json.dumps(row) + "\n" for row in rows)
+with open(sys.argv[1] + "/meta.json", "w") as fh:
+    json.dump(meta, fh)
+EOF
+run assemble --run-dir "$HOSTILE_RUN" --meta "$HOSTILE_RUN/meta.json" >/dev/null
+HOSTILE="$(cat "$HOSTILE_RUN/report.md")"
+in_code() { printf "\`## %s%s'![p](u) ## Verdict\`" "$1" "${2-\\|}"; }
+for NAME in id target headBaseline headEndpoint harness arguments lane; do
+  assert_contains "a header value is one table cell of code: $NAME" "$HOSTILE" " | $(in_code "$NAME" '\|') |"
+done
+for NAME in key value surface anchor check claim id group detail P1; do
+  assert_contains "a row value or name is one line of code: $NAME" "$HOSTILE" "$(in_code "$NAME")"
+done
+assert_eq "no value anywhere holds a live image" "0" "$(sed 's/`[^`]*`//g' <<<"$HOSTILE" | grep -cF '![')"
+assert_eq "nor adds a heading to a list item" "0" "$(grep -cE '^ *- #' <<<"$HOSTILE")"
+for MARK in '- - -' '_ _ _' '***' '> q' '* item'; do
+  assert_contains "prose starts no rule, quote or list: $MARK" "$HOSTILE" "  - \\$MARK"
+done
+mkdir -p "$TEST_TMPDIR/planted"
+printf 'raise SystemExit(9)\n' >"$TEST_TMPDIR/planted/json.py"
+rc=0
+(cd "$TEST_TMPDIR/planted" && bash "$SCRIPT" assemble --run-dir "$HOSTILE_RUN") >/dev/null 2>&1 || rc=$?
+assert_exit "a json.py in the current directory is not run" 0 "$rc"
+
 COPY_SEV="$TEST_TMPDIR/no-severity-headline.sh"
 sed 's/ (by severity: %s)//; /^        severity_part,$/d' "$SCRIPT" >"$COPY_SEV"
 rc=0
@@ -199,7 +250,7 @@ for section in Notes Suppressed Delegated Skipped Verification Inventory; do
 done
 assert_contains "an empty section says none rather than vanishing" "$REPORT" "none"
 assert_contains "a lane's skipped surface is carried with its reason" "$REPORT" "class 2 exclusion"
-assert_contains "verification mode is reported per lane" "$REPORT" "mode: \`inline\`"
+assert_contains "verification mode is reported per lane" "$REPORT" "\`mode\`: \`inline\`"
 
 cp "$RUN_DIR/report.md" "$TEST_TMPDIR/report-from-assembly.md"
 rm -f "$RUN_DIR/report.md"

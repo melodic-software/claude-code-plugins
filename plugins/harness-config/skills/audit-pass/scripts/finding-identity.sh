@@ -42,6 +42,7 @@ finding-identity.sh — anchor/v1, finding_id/v1, group/v1, and the emitter guar
   finding-identity.sh guarded-append  --run-dir <dir> --record-file <jsonl> --epoch <n>
 
 --record-file appends each line of the file, or nothing when any line is refused.
+guarded-append also needs attempt: {lane, ordinal} on every row but a supersession; validate-record does not check it.
 Exit 2 is a usage error, a row too long to append, or an append that failed. Exit 4 is the guard's verdict that the record violates
 §1 and must not be appended. Exit 3 is FENCED, passed through from the append.
 EOF
@@ -260,7 +261,7 @@ cmd_validate_record() {
 
   local out rc=0
   out=$(
-    FI_RECORD="$record" FI_APPEND="$append" python3 - <<'PY'
+    FI_RECORD="$record" FI_APPEND="$append" python3 -I - <<'PY'
 import hashlib
 import json
 import os
@@ -295,12 +296,18 @@ VALUE_CLAIM_IDS = frozenset(
 # The one engine check whose claim id is not fixed: it is the setting's own key,
 # and the keys come from the live settings page.
 SETTING_VALUE_CHECK = "harness-config/audit/H/enum-value"
+MAX_DEPTH = 32
 raw = os.environ["FI_RECORD"]
 
 
 def reject(msg):
     print("invalid: " + msg)
     sys.exit(4)
+
+
+def named(value):
+    """Text that prints as something: not empty, blank or all invisible."""
+    return isinstance(value, str) and any(c.isprintable() and not c.isspace() for c in value)
 
 
 def either(obj, name, other):
@@ -321,6 +328,13 @@ except Exception as exc:  # a parse failure is the record's defect, not ours
 if not isinstance(rec, dict):
     reject("a record must be a JSON object")
 
+# Assembly indents every level, so a deep row costs it memory by the square of its depth.
+level = [rec]
+for _ in range(MAX_DEPTH):
+    level = [v for c in level if isinstance(c, (dict, list)) for v in (c.values() if isinstance(c, dict) else c)]
+if any(isinstance(v, (dict, list)) for v in level):
+    reject("a record must not nest more than %d levels" % MAX_DEPTH)
+
 kind = rec.get("record")
 if kind not in ("start", "finding", "note", "supersession", "terminator"):
     # Assembly reads a row by its kind and skips any other, so a row without one
@@ -332,12 +346,12 @@ if os.environ["FI_APPEND"] == "1" and kind != "supersession":
     # guard takes no other.
     att = rec.get("attempt")
     lane, ordinal = (att.get("lane"), att.get("ordinal")) if isinstance(att, dict) else (None, None)
-    if not isinstance(lane, str) or not lane or type(ordinal) is not int:
+    if not named(lane) or type(ordinal) is not int:
         reject("a %s needs attempt: {lane, ordinal}" % kind)
 if kind in ("finding", "note"):
     # The report groups and counts rows by these.
     for name in ("lane", "severity"):
-        if name in rec and (not isinstance(rec[name], str) or not rec[name].strip()):
+        if name in rec and not named(rec[name]):
             reject("%s must be a non-empty string: %r" % (name, rec[name]))
 if kind == "finding" and rec.get("tier", "judged") not in ("derived", "judged", "delegated"):
     reject("tier must be derived, judged or delegated: %r" % (rec["tier"],))
@@ -346,9 +360,9 @@ if kind == "terminator":
         if not isinstance(rec.get(name, []), list):
             reject("%s must be a list: %r" % (name, rec[name]))
 try:
-    json.dumps(rec, ensure_ascii=False).encode("utf-8")
-except UnicodeEncodeError:
-    reject("a record must hold valid Unicode text")
+    json.dumps(rec, ensure_ascii=False, allow_nan=False).encode("utf-8")
+except ValueError:
+    reject("a record must hold valid Unicode text and finite numbers")
 if kind != "finding":
     # Notes, start records, terminators and supersession records are validated
     # against their own shapes elsewhere. A note in particular carries a
@@ -501,7 +515,7 @@ cmd_guarded_append() {
     [[ -n "$epoch" ]] || die "--record-file needs --epoch, so every row goes to one epoch's file"
     [[ -r "$record_file" && ! -d "$record_file" ]] || die "--record-file is not a readable file: $record_file"
     while read -r record || [[ -n "$record" ]]; do
-      record="${record%$'\r'}"
+      record="${record%"${record##*[![:space:]]}"}"
       [[ -n "$record" ]] || continue
       records+=("$record")
       bytes="$(byte_count "$record")"

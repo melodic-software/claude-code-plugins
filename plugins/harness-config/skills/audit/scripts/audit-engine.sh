@@ -2170,7 +2170,7 @@ else
   DOC="$(jq 'walk(if type == "string" then gsub("[[:cntrl:]]"; "?") else . end)' <<<"$DOC")"
   echo "Audit engine"
   echo "============"
-  echo "Project root: $PROJECT_ROOT"
+  echo "Project root: ${PROJECT_ROOT//[[:cntrl:]]/?}"
   jq -r '.scopes[] | "  \(.label): \(.state) (\(.path))"' <<<"$DOC"
   jq -r '.claude_version | "Claude Code: \(.version // "unreadable") (\(.state); --version printed \"\(.raw)\")"' <<<"$DOC"
   echo "Docs read this run:"
@@ -2195,7 +2195,7 @@ else
   jq -r '.rows[] | select(.status=="skip" or .status=="not-inspectable") | "  \(.category) \(.check | sub("^harness-config/audit/"; "")): \(.detail)"' <<<"$DOC"
   echo
   jq -r '.skill_listing | if .measured then "Skill listing: measured from \(.log); overflow=\(.overflow)" else "Skill listing: not measured" end' <<<"$DOC"
-  [[ -n "$OUT" ]] && echo "Findings written to: $OUT"
+  [[ -n "$OUT" ]] && echo "Findings written to: ${OUT//[[:cntrl:]]/?}"
 fi
 
 [[ $ERROR_COUNT -eq 0 ]] && exit 0

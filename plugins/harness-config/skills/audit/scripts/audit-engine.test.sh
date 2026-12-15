@@ -248,12 +248,18 @@ bash "$pass_scripts/finding-identity.sh" guarded-append --run-dir "$pass_run" --
 bash "$pass_scripts/finding-identity.sh" guarded-append --run-dir "$pass_run" --epoch 1 \
   --record '{"record":"terminator","attempt":{"lane":"config","ordinal":1},"state":"complete","verification":"skipped"}' >/dev/null
 bash "$pass_scripts/assemble.sh" assemble --run-dir "$pass_run" >/dev/null
-assert_eq "case 2: the audit-pass report holds every row's detail" "$(jq -r '.findings[].detail' "$m/findings.json" | wc -l)" \
+assert_eq "case 2: the audit-pass report holds every row's detail" "$(jq -r '.findings[].detail' "$m/findings.json" | wc -l | tr -d ' ')" \
   "$(grep -cxFf <(jq -r '.findings[].detail | "  - `" + gsub("`"; "\u0027") + "`"' "$m/findings.json") "$pass_run/report.md")"
 printf '%s\n' '{"mcpServers":{"a\u001b[2Kb":{}}}' >"$m/project/.mcp.json"
 table_out="$(run "$m" --table 2>&1)" || true
 assert_contains "case 2: the table names a server whose name holds a control character" "$table_out" "a?[2Kb"
 assert_eq "case 2: and prints no escape" "0" "$(grep -c $'\033' <<<"$table_out")"
+esc_m="$TEST_TMPDIR/esc"$'\033'"m"
+cp -R "$m" "$esc_m"
+table_out="$(run "$esc_m" --table --out "$esc_m/out.json" 2>&1)" || true
+assert_contains "case 2: the table names a project root that holds a control character" "$table_out" "Project root: $TEST_TMPDIR/esc?m/project"
+assert_contains "case 2: and the file it wrote" "$table_out" "Findings written to: $TEST_TMPDIR/esc?m/out.json"
+assert_eq "case 2: with no escape from either path" "0" "$(grep -c $'\033' <<<"$table_out")"
 bound_claims="$(python3 - "$SCRIPT" <<'PY'
 import re
 import sys
@@ -643,18 +649,23 @@ assert_contains "case 6: another schema is reported" "$(jq -r '.findings[].ident
 assert_eq "case 6: and its url is not repeated" "0" "$(grep -c EXAMPLEVALUE <<<"$out")"
 
 m="$(make_machine mcp)"
-printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enableAllProjectMcpServers:true, enabledMcpjsonServers:["ok"], disabledMcpjsonServers:["ghost"]}' >"$m/project/.claude/settings.json"
-printf '%s\n' '{"mcpServers":{"ok":{"command":"jq","env":{"TOKEN":"$RAW"}},"nocmd":{},"missing":{"command":"/definitely/not/here"},"web":{"type":"http","url":"${BASE}/sse?key=EXAMPLEVALUE"},"web2":{"type":"http","url":"https://example.com/?key=EXAMPLEVALUE"},"nourl":{"type":"http"}}}' >"$m/project/.mcp.json"
+printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enableAllProjectMcpServers:true, enabledMcpjsonServers:["ok","onpath","atpath","offpath"], disabledMcpjsonServers:["ghost"]}' >"$m/project/.claude/settings.json"
+mkdir -p "$m/EXAMPLEVALUE-bin"
+printf '#!/bin/sh\n' >"$m/EXAMPLEVALUE-bin/EXAMPLEVALUE-tool"
+chmod +x "$m/EXAMPLEVALUE-bin/EXAMPLEVALUE-tool"
+printf '%s\n' '{"mcpServers":{"onpath":{"command":"EXAMPLEVALUE-tool"},"atpath":{"command":"../EXAMPLEVALUE-bin/EXAMPLEVALUE-tool"},"offpath":{"command":"EXAMPLEVALUE-absent"},"ok":{"command":"jq","env":{"TOKEN":"$RAW"}},"nocmd":{},"missing":{"command":"/definitely/not/here"},"web":{"type":"http","url":"${BASE}/sse?key=EXAMPLEVALUE"},"web2":{"type":"http","url":"https://example.com/?key=EXAMPLEVALUE"},"nourl":{"type":"http"}}}' >"$m/project/.mcp.json"
 rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+out=$(PATH="$m/EXAMPLEVALUE-bin:$PATH" run "$m" --json 2>&1) || rc=$?
 assert_exit "case 7: exit 1" 1 "$rc"
+assert_eq "case 7: a command on PATH, at a path, and on neither" "ok ok finding" \
+  "$(jq -r '[.rows[] | select(.check | endswith("/server-command"))] | map({(.claim): .status}) | add | "\(.["command-resolves:onpath"]) \(.["command-resolves:atpath"]) \(.["command-missing:offpath"])"' <<<"$out")"
 assert_eq "case 7: resolvable command is ok" "ok" "$(jq -r '.rows[] | select(.claim=="command-resolves:ok") | .status' <<<"$out")"
 assert_eq "case 7: missing command is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="missing-command:nocmd") | .severity' <<<"$out")"
 assert_eq "case 7: absent path is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="command-missing:missing") | .severity' <<<"$out")"
 assert_eq "case 7: bare env reference is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="bare-env-reference:ok:TOKEN") | .severity' <<<"$out")"
 assert_eq "case 7: malformed url is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="url-malformed:web") | .severity' <<<"$out")"
-assert_eq "case 7: no detail repeats a server's url" "0" "$(grep -c EXAMPLEVALUE <<<"$out")"
-assert_eq "case 7: nor its command" "0" "$(grep -c /definitely/not/here <<<"$out")"
+assert_eq "case 7: no row repeats a server's url or command" "0" "$(grep -c EXAMPLEVALUE <<<"$out")"
+assert_eq "case 7: nor an absent path" "0" "$(grep -c /definitely/not/here <<<"$out")"
 assert_contains "case 7: an http server with no url says so" "$(jq -r '.findings[] | select(.identity.claim=="url-malformed:nourl") | .detail' <<<"$out")" "declares no url"
 assert_eq "case 7: enableAllProjectMcpServers is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="enableAllProjectMcpServers:true") | .severity' <<<"$out")"
 assert_eq "case 7: unlisted servers are errors" "5" "$(jq '[.findings[] | select(.identity.claim | startswith("unlisted-server:"))] | length' <<<"$out")"

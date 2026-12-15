@@ -93,7 +93,7 @@ cmd_assemble() {
   mkdir -p "$out_dir" || die "could not create --out-dir: $out_dir"
 
   AP_PARTIAL="$run_dir/findings.partial.$EPOCH.jsonl" AP_EPOCH="$EPOCH" AP_META="$meta" \
-    AP_OUT="$out_dir" python3 - <<'PY' || die "assembly failed"
+    AP_OUT="$out_dir" python3 -I - <<'PY' || die "assembly failed"
 import json
 import os
 import sys
@@ -238,7 +238,7 @@ PY
 
 render_report() {
   require_python
-  AP_FINDINGS="$1" AP_REPORT="$2" python3 - <<'PY' || die "rendering failed"
+  AP_FINDINGS="$1" AP_REPORT="$2" python3 -I - <<'PY' || die "rendering failed"
 import json
 import os
 import re
@@ -273,17 +273,22 @@ def code(value):
     return "`%s`" % " ".join(one_line(value).replace("`", "'").split())
 
 
+def cell(value):
+    """`code` in a table row, where only an escaped `|` stays in the cell."""
+    return re.sub(r"\\*\|", r"\\|", code(value))
+
+
 def word(value):
     """A name inside other markup: one line, with its own markup escaped."""
     return re.sub(r"([\\*\[\]<>&])", r"\\\1", code(value)[1:-1])
 
 
-BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|[-*_]{3}|[>|]|```|~~~")
+BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$|[>|]|```|~~~")
 
 
 def text(value):
-    """Prose stays text, on one line that starts no block and holds no live
-    link, image or HTML tag."""
+    """Prose stays text, on one line that starts no heading, list, quote,
+    rule or code block, and holds no Markdown link, image or HTML tag."""
     line = re.sub(r"\\*([\[<])", r"\\\1", one_line(value))
     line = re.sub(r"^(\d{1,9})([.)])(?=\s|$)", r"\1\\\2", line)
     return "\\" + line if BLOCK_START_RE.match(line) else line
@@ -306,14 +311,14 @@ out.append("## Header")
 out.append("")
 out.append("| | |")
 out.append("|---|---|")
-out.append("| Run | %s |" % code(run.get("id", "unknown")))
-out.append("| Target | %s |" % code(doc.get("target", "unknown")))
-out.append("| Report directory | %s |" % code(os.path.dirname(os.path.abspath(report_path))))
-out.append("| HEAD at scan baseline | %s |" % code(run.get("headBaseline", "unknown")))
-out.append("| HEAD at audit endpoint | %s |" % code(run.get("headEndpoint", "unknown")))
-out.append("| Harness | %s |" % code(run.get("harness", "unknown")))
-out.append("| Arguments | %s |" % code(run.get("arguments", "none")))
-lane_names = ", ".join(code(lane["lane"]) for lane in lanes) or "none"
+out.append("| Run | %s |" % cell(run.get("id", "unknown")))
+out.append("| Target | %s |" % cell(doc.get("target", "unknown")))
+out.append("| Report directory | %s |" % cell(os.path.dirname(os.path.abspath(report_path))))
+out.append("| HEAD at scan baseline | %s |" % cell(run.get("headBaseline", "unknown")))
+out.append("| HEAD at audit endpoint | %s |" % cell(run.get("headEndpoint", "unknown")))
+out.append("| Harness | %s |" % cell(run.get("harness", "unknown")))
+out.append("| Arguments | %s |" % cell(run.get("arguments", "none")))
+lane_names = ", ".join(cell(lane["lane"]) for lane in lanes) or "none"
 # A narrowed run is marked here, so no later reader mistakes it for a full pass.
 scope_prefix = "partial-scope: " if doc.get("partialScope") else ""
 out.append("| Lane set | %s%s |" % (scope_prefix, lane_names))
@@ -330,7 +335,7 @@ if comparability.get("movedInput"):
 props = gate.get("properties") or {}
 if props:
     for name in sorted(props):
-        out.append("- %s: **%s**" % (word(name), word(props[name])))
+        out.append("- %s: **%s**" % (code(name), word(props[name])))
 else:
     out.append("- P1-P6: **not evaluated**, no verdict supplied")
 out.append("")
@@ -384,7 +389,7 @@ def render_finding(row):
     ]
     if row.get("group"):
         bits.append("  - group: %s" % code(row["group"]))
-    if row.get("prose"):
+    if one_line(row.get("prose") or ""):
         bits.append("  - %s" % text(row["prose"]))
     elif row.get("detail"):
         bits.append("  - %s" % code(row["detail"]))
@@ -420,7 +425,7 @@ for key in ORDER:
     else:
         for row in rows:
             if isinstance(row, dict):
-                out.append("- " + ", ".join("%s: %s" % (word(k), code(row[k])) for k in sorted(row)))
+                out.append("- " + ", ".join("%s: %s" % (code(k), code(row[k])) for k in sorted(row)))
             else:
                 out.append("- %s" % text(row))
     out.append("")
