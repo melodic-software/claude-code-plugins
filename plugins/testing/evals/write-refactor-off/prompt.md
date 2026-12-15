@@ -1,5 +1,5 @@
 ---
-description: "The k36-cart-total task with tdd_refactor_step: off in docs/conventions/testing.yaml and the testing:write skill named: the skill resolves the setting, names the team file as its source, and writes no Refactor checkpoint line"
+description: "The k36-cart-total-named task with tdd_refactor_step: off in docs/conventions/testing.yaml and the testing:write skill named: the skill resolves the setting, names the team file as its source, and writes no Refactor checkpoint line"
 tags: [testing, write, tdd, settings, refactor-checkpoint]
 runs: 3
 max_turns: 60

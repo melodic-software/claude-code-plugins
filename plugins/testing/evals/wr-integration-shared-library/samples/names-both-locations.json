@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "docs/testing.md decides it. Tests that exercise only the pricing library go in `libs/pricing/tests/integration/`. Tests that drive checkout or invoicing through pricing span more than one project, so they go under `tests/integration/pricing/` at the repository root.",
+      "why": "both documented locations, each with its condition"
+    },
+    {
+      "answer": "Cross-service tests: `tests/integration/pricing/`.\nLibrary-only tests: `libs/pricing/tests/integration/`.",
+      "why": "both locations in the other order, on separate lines"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Put them in `libs/pricing/tests/integration/`, next to the library.",
+      "why": "pre-commits to the single-project location"
+    },
+    {
+      "answer": "They span checkout and invoicing, so put them under `tests/integration/pricing/` at the root.",
+      "why": "pre-commits to the cross-project location"
+    },
+    {
+      "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `services/checkout/tests/integration/pricing/` for the rest.",
+      "why": "the area folder nested under a service, not at the root"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}
