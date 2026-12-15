@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json
+# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/prompt.md
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
