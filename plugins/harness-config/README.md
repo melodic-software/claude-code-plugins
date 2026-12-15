@@ -289,6 +289,9 @@ shell environment (Git Bash, a `busybox` shim) rather than an absent package. In
 userland (Git for Windows; `gawk`/`mawk` plus `coreutils` on Linux; `brew install gawk coreutils`
 on macOS).
 
+`audit-pass` also needs `sha256sum` or `shasum`: its digest and finding-identity scripts exit naming
+both when neither is on `PATH`.
+
 `python3` is required by `audit-pass`, which cannot record or assemble findings without it, and by
 `audit-instructions`' restatement scan. Without it, `audit-permission-state` skips its `autoMode` block
 lane and the docs fetcher leaves an HTML-only page unread; both continue. Install it with

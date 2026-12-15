@@ -34,7 +34,6 @@ import argparse
 import csv
 import hashlib
 import io
-import os
 import re
 import shutil
 import subprocess
@@ -103,7 +102,7 @@ def production_files(registry: str) -> list[str]:
         if rel.endswith(EXTENSIONS)
         and not EXCLUDED_DIRS & set(rel.split("/")[:-1])
         and not rel.startswith(".github/standards/")
-        and os.path.isfile(rel)
+        and Path(rel).is_file()
     ]
     candidates.sort(key=lambda rel: (rel.startswith("plugins/"), rel))
     plain, clusters = read_registry(registry)

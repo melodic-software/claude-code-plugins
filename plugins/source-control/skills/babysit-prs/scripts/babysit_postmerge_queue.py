@@ -54,7 +54,7 @@ def dispatch_full_run(repo: str, *, ref: str) -> None:
 
 def attribute(repo: str, verdict: PostMergeVerdict) -> list[int]:
     """Trigger the one `rerun-failed-jobs` on each red full run awaiting it,
-    unless another re-run (post-merge-file-demotion-issues.yml's) started since."""
+    unless another re-run (file-demotion-issues.yml's) started since."""
     pm = _pm()
     owner, name = _split_repo(repo)
     triggered: list[int] = []

@@ -1950,8 +1950,8 @@ surfaces. Do not confuse it with the
 [Five Compositional Elements](five-compositional-elements.md), which is a
 different five-item list naming the levers rather than the effects: number of
 lines, length of lines, rhyme scheme, rhyme types, rhythm.
-[stable / unstable](stable-unstable-meta.md) applies a cross-domain
-stability lens of its own with per-domain criteria; it is not the Pentad
+[stable / unstable](stable-unstable-meta.md) asks one stability
+question of the five elements of structure; it is not the Pentad
 applied across domains.
 
 ## Cross-references
@@ -1960,8 +1960,8 @@ applied across domains.
   levers under the Pentad.
 - [phrasing](phrasing.md): front/back-heavy at bar level.
 - [stable / unstable](stable-unstable-meta.md): a separate song-wide
-  diagnostic with per-domain stability criteria of its own; it does not
-  apply the Pentad's five properties.
+  diagnostic over the five elements of structure; it does not apply the
+  Pentad's five properties.
 - [hook](hook.md): strategic vs balancing position in Common Meter.
 - [prosody](prosody.md): greedy spots; pitch-stress in melody setting.
 - [workflows](workflows.md): Scenario 2's melody-locked precondition composes

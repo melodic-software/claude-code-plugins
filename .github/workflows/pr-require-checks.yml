@@ -702,8 +702,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RULES: ${{ steps.queue_rules.outputs.ok == 'true' && format('{0}/queue-rules', runner.temp) || '' }}
           LANES_APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-          FACTORY_LANES_ENABLED: ${{ vars.FACTORY_LANES_ENABLED }}
-          FACTORY_LANES_REPO_ENABLED: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
+          FACTORY_LANES_ENABLED: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
+          FACTORY_LANES_REPO_ENABLED: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
         run: |
           # shellcheck source=/dev/null
           if [[ -n "${RULES:-}" ]] && [[ -s "$RULES/api-budget.bash" ]] && . "$RULES/api-budget.bash"; then
@@ -971,28 +971,6 @@ jobs:
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}
 
-      - name: Lint the comments the change adds
-        id: comment_lint
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        shell: bash scripts/run-hygiene-gate.sh comment-lint {0}
-        run: if [ "$GITHUB_EVENT_NAME" = pull_request ]; then bash plugins/code-tidying/git-hooks/comment-lint-ci.sh "$HEAD_SHA" "origin/$BASE_REF"; else echo "::notice::comment lint declined on a $GITHUB_EVENT_NAME event; there is no pull request diff to judge."; fi
-
-      - name: Select the changed markdown
-        id: changed_md
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        run: bash .github/scripts/pr-require-checks/select-changed-markdown.sh
-      - name: Lint markdown
-        id: markdown
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/markdownlint@main
-        with:
-          config: .markdownlint-cli2.jsonc
-          globs: ${{ steps.changed_md.outputs.globs }}
-
       - name: Resolve spell-check paths
         id: typos_paths
         run: if [[ -d .changes ]]; then echo 'paths=. .changes'; else echo 'paths=.'; fi >>"$GITHUB_OUTPUT"
@@ -1036,29 +1014,12 @@ jobs:
           standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
           exclude: (^|/)plugins/review/evals/revert-[^/]+/fixtures/|(^|/)plugins/formal-verification/skills/chart/scripts/test/corpus/[^/]+/graph\.dot$
 
-      - name: Lint workflows
-        id: actionlint
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-
-      - name: Validate dependabot.yml
-        id: dependabot_schema
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh dependabot-schema {0}
-        run: check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml
       - name: Validate workflows
         id: workflow_schema
         if: needs.select-tests.outputs.run_workflows == 'true'
         continue-on-error: true
         shell: bash scripts/run-hygiene-gate.sh workflow-schema {0}
         run: check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/pr-require-checks.yml .github/workflows/post-merge-detect-silent-revert.yml .github/workflows/pr-test-platforms.yml .github/workflows/release-publish-plugins.yml
-
-      - name: Verify shebang files are executable
-        id: exec_bit
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/check-exec-bit@main
 
       - name: Check for machine-specific paths
         id: machine_paths
@@ -1074,11 +1035,6 @@ jobs:
             :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh
             :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/automode-entry-diff.test.sh
             :(exclude)plugins/source-control/scripts/worktree-create.test.sh
-
-      - name: Check index-level EOL drift
-        id: eol
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/check-line-endings@main
 
       - name: Scan comment hygiene
         id: comment_hygiene
@@ -1171,24 +1127,18 @@ jobs:
         env:
           CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_TOKEN: ${{ github.token }}
-          STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
+          STEP_LOG_CHECKS: typos gitleaks lychee-offline editorconfig machine-specific-paths comment-hygiene workflow-naming graphql-operations
           CHECK_RESULTS: |
-            comment-lint=${{ steps.comment_lint.outcome }}
             repo-hygiene=${{ steps.repo_hygiene.outcome }}
             workflow-hygiene=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_hygiene.outcome }}
-            markdown=${{ steps.markdown.outcome }}
             typos=${{ steps.typos.outcome }}
             gitleaks=${{ steps.gitleaks.outcome }}
             lychee-offline=${{ steps.lychee.outcome }}
             editorconfig=${{ steps.editorconfig.outcome }}
-            actionlint=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.actionlint.outcome }}
             workflow-naming=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_naming.outcome }}
             graphql-operations=${{ steps.graphql_operations.outcome }}
-            dependabot-schema=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.dependabot_schema.outcome }}
             workflow-schema=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_schema.outcome }}
-            exec-bit=${{ steps.exec_bit.outcome }}
             machine-specific-paths=${{ steps.machine_paths.outcome }}
-            eol-renormalize=${{ steps.eol.outcome }}
             comment-hygiene=${{ steps.comment_hygiene.outcome }}
         run: scripts/aggregate-hygiene-results.sh
 
@@ -1198,6 +1148,157 @@ jobs:
         uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
+
+  pr-run-checks:
+    name: PR Run Checks
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
+    permissions:
+      contents: read
+      # A called workflow cannot elevate permissions, so run-checks.yml's grant is repeated here:
+      # https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
+      pull-requests: read
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    with:
+      runner: ubuntu-24.04
+      config-path: automation.json
+      policy-ratchets: true
+      comment-lint: true
+      max-file-lines: true
+      biome: true
+      ruff: true
+      golangci: true
+      knip: true
+      vulture: true
+      ast-grep: true
+      osv-scanner: false
+      markdown: true
+      markdown-extra-globs: '.changes/**/*.md'
+      actionlint: true
+      exec-bit: true
+      eol-renormalize: true
+      lychee-offline: false
+      check-jsonschema: true
+      check-jsonschema-files: .github/dependabot.yml
+      check-jsonschema-builtin-schema: vendor.dependabot
+      shellcheck: false
+      typos: false
+      gitleaks: false
+      editorconfig: false
+      machine-specific-paths: false
+      comment-hygiene: false
+      filters: |
+        comment-lint:
+          .github/**
+          docs/conventions/**
+          AGENTS.md
+          CLAUDE.md
+          **/*.sh
+          **/*.bash
+          **/*.py
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+          **/*.ps1
+          **/*.psm1
+        markdown:
+          .github/**
+          **/*.md
+          .changes/**/*.md
+          **/.markdownlint*
+        lychee-offline:
+          .github/**
+          **/*.md
+          .lycheeignore
+        actionlint:
+          .github/**
+        check-jsonschema:
+          .github/**
+        policy-ratchets:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          automation.json
+          .factory.json
+          **/*.md
+          **/*.sh
+          **/*.bash
+          **/*.py
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+          **/*.yml
+          **/*.yaml
+        max-file-lines:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          **/*.sh
+          **/*.py
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+        biome:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          biome.json
+          package.json
+          package-lock.json
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.jsx
+          **/*.ts
+          **/*.tsx
+        ruff:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          ruff.toml
+          pyproject.toml
+          **/*.py
+        vulture:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          pyproject.toml
+          **/*.py
+        ast-grep:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+          **/*.py
+        knip:
+          .github/**
+          package.json
+          package-lock.json
+          **/knip.*
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+        golangci:
+          **/*.go
+          **/go.mod
+          **/go.sum
 
   pr-audit-workflows:
     name: PR Audit Workflows
@@ -1486,7 +1587,7 @@ jobs:
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/actionlint@main
         with:
-          paths: .github/workflows/factory-pr-pipeline.yml
+          paths: .github/workflows/on-pull-request-review.yml
           color: 'false'
       - name: Install and verify the pinned ShellCheck for the CI replay
         if: needs.select-tests.outputs.run_tests == 'true'
@@ -1870,7 +1971,7 @@ jobs:
         if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'lefthook')
         uses: melodic-software/ci-workflows/.github/actions/actionlint@main
         with:
-          paths: .github/workflows/factory-pr-pipeline.yml
+          paths: .github/workflows/on-pull-request-review.yml
           color: 'false'
       - name: Install pinned Go and goimports for the go-format remote suite
         if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'lefthook')
@@ -1894,6 +1995,7 @@ jobs:
           VISUAL_COMPARE_DEPS_DIR: .work
           GUARDRAILS_REQUIRE_LEFTHOOK: '1'
           LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
+          RDT_TEST_SUDO: '1'
           PLUGIN_TEST_ADVISORY: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
         run: |
           jq -r --arg leg "$LEG" '.[$leg] // [] | .[]' <<<"$PLAN" >"$RUNNER_TEMP/leg-suites.txt"
@@ -1993,7 +2095,7 @@ jobs:
         if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'lefthook')
         uses: melodic-software/ci-workflows/.github/actions/actionlint@main
         with:
-          paths: .github/workflows/factory-pr-pipeline.yml
+          paths: .github/workflows/on-pull-request-review.yml
           color: 'false'
       - name: Install pinned Go and goimports for the go-format remote suite
         if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'lefthook')
@@ -2313,6 +2415,7 @@ jobs:
       - mark-lanes
       - select-tests
       - lint-repo
+      - pr-run-checks
       - pr-audit-workflows
       - lint-shell
       - check-plugins
@@ -3127,6 +3230,7 @@ jobs:
             /plugins/formal-verification/lib/yaml-subset.mjs
             /plugins/formal-verification/defaults.json
             /plugins/formal-verification/schemas/formal-verification.schema.json
+            /automation.json
             /.factory.json
             /.github/scripts/factory-pr-pipeline/dependabot-policy.mjs
             /scripts/ci-prepare-formal-skills.sh
@@ -3204,8 +3308,8 @@ jobs:
           BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
           BASE_DIR: ${{ github.workspace }}/.base
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-          FACTORY_LANES_ENABLED: ${{ vars.FACTORY_LANES_ENABLED }}
-          FACTORY_LANES_REPO_ENABLED: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
+          FACTORY_LANES_ENABLED: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
+          FACTORY_LANES_REPO_ENABLED: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-hold-merge-group.sh"
@@ -3248,7 +3352,7 @@ jobs:
       - name: Fail on the contract or draft policy
         if: ${{ !cancelled() && (steps.report.outputs.contract != 'success' || steps.report.outputs.draft != 'success') }}
         run: 'echo "::error::ci-status: the pull-request contract or the draft policy failed; see the step above." && exit 1'
-      - name: Require factory pipeline verdict on this head
+      - name: Require review pull request verdict on this head
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.pull_request.draft != true }}
         env:
           GH_TOKEN: ${{ github.token }}

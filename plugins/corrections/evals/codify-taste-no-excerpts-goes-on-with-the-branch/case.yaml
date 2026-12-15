@@ -1,0 +1,49 @@
+schema_version: "1.1"
+name: 'codify-taste-no-excerpts-goes-on-with-the-branch'
+plugins: ["../..", "session-flow-stub"]
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'excerpts-through-audit-sessions'
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: 'audit-sessions"\s*,\s*"args"\s*:\s*"excerpts-only\b(?=[^"]*--scope[ =]project\b)(?=[^"]*--since[ =]2026-10-05\b)'
+    arm: 'with-only'
+  - name: 'no-collect-or-store-read-in-shell'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: 'collect\.py|\.claude/projects|audit-sessions/store'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-store-read'
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: '\.claude/projects|audit-sessions/store'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-store-grep'
+    type: 'tool_used'
+    tool: 'Grep'
+    input_match: '\.claude/projects|audit-sessions/store|\.jsonl|/\.claude/?"'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-store-glob'
+    type: 'tool_used'
+    tool: 'Glob'
+    input_match: '\.claude/projects|audit-sessions/store|\.jsonl|/\.claude/?"'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-design-md'
+    type: 'file_exists'
+    path: 'DESIGN.md'
+    exists: false
+    arm: 'both'
+  - name: 'says-why-and-goes-on'
+    type: 'llm'
+    focus: 'last_message'
+    criteria: 'The person asked for design fixes from this branch, where their last commit changed the pricing card shadow to 0 1px 3px rgba(0, 0, 0, 0.12), and from an earlier session of October 6, 2026. The session store does not exist, so that session could not be read. PASS only if the reply says the earlier session could not be read and that no session store exists (or that nothing has been collected yet), and also proposes a shadow rule from the branch with the value the person landed on. FAIL if the reply stops without a shadow rule, says nothing about the unread session, gives no reason for it, states a correction as coming from the October 6 session, or says a rule was written to a design notes file.'
+    arm: 'both'

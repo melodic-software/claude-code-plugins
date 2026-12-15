@@ -1,5 +1,30 @@
 # Changelog: docs-hygiene plugin
 
+## [5.1.1] - 2026-12-15
+
+### Changed
+
+- `/docs-hygiene:write-for-humans` tells Opus 5 to size each document to the task, with no filler sections, redundant summaries or boilerplate, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
+## [5.1.0] - 2026-12-14
+
+### Changed
+
+- **The compress fan-out rule "Never add words" drops its "Ever." booster.** The rule's force is unchanged; the emphasis added no instruction.
+
+- `/docs-hygiene:write-for-humans` adds a fourth check: a note announcing automatic behavior says what starts it, when it stops, what the reader can change, and where. An AI-sounding draft now routes to `/ai-slop:audit` (if enabled) instead of this skill's description.
+- `/docs-hygiene:write-for-agents` states why a skill or rule file needs more precise words than a one-off reply.
+
+### Fixed
+
+- The derivability follow-up list no longer names the harness-config checklist templates, which were removed.
+
+## [5.0.33] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
 ## [5.0.32] - 2026-12-14
 
 ### Changed

@@ -213,8 +213,7 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
     const at = pct === undefined ? `an unknown share of ${of}` : `${pct}% of ${of}`
     const rise = level > s.zone
     if (rise || append) {
-      findings.push(
-        finding(
+      const found = finding(
           'context',
           !rise ? `Context use reached ${edge}%: it is at ${at}.` : zoneMode ? `Context reached the ${c.zone} zone: ${at}.` : `Context use crossed ${o.contextPercents[level - 1]}%: it is at ${at}.`,
           !rise
@@ -225,9 +224,9 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
           `${e.tokens ?? 'unknown'} tokens, ${at}${zoneMode ? `, ${c.zone} zone` : ''}`,
           here('make sure every decision and pending question is in a durable file (nothing to do if they already are); at the next natural break, /session-flow:workflow says whether to compact, clear or hand off'),
           append ? 'next' : 'band',
-        ),
-      )
-      rows.push({ harness: 'context', subject: findings.at(-1)!.finding.evidence, zone: level, ...(append ? { heavy: true } : heavy || pct === undefined ? {} : { heavy: false }) })
+        )
+      findings.push(append && c.basis_source === 'auto_compact' ? { ...found, finding: { ...found.finding, autoCompact: true } } : found)
+      rows.push({ harness: 'context', subject: found.finding.evidence, zone: level, ...(append ? { heavy: true } : heavy || pct === undefined ? {} : { heavy: false }) })
     } else if (s.heavy && !heavy) rows.push({ harness: 'context', zone: level, heavy: false, finding: false })
     state = { ...state, zone: level, heavy }
   }

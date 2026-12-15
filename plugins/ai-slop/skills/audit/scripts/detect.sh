@@ -15,6 +15,7 @@ export LC_ALL=C
 
 EM_DASH=$'\xe2\x80\x94'
 EMOJI_ERE=$'(\xf0\x9f|\xe2[\x98-\x9e\xac\xad])'
+CURLY_APOS=$'\xe2\x80\x99'
 CURLY_ERE=$'(\xe2\x80[\x98\x99\x9c\x9d\x8b]|\xc2\xa0)'
 
 DEFAULT_VOCAB="delve tapestry testament pivotal crucial underscores boasts intricate intricacies meticulous meticulously garner bolstered fostering showcasing vibrant nestled groundbreaking renowned interplay enduring utilize leverage facilitate pre-existing"
@@ -26,7 +27,7 @@ PATTERN_RULES=(
   "rule-emoji-formatting|formatting emoji|0|0|typography|$(printf '\t')[ ]?[ ]?[ ]?(>[ ]?)*(#+[[:space:]]+|[-*+][[:space:]]+)?${EMOJI_ERE}"
   "rule-curly-artifacts|unicode artifact|0|0|typography|${CURLY_ERE}"
   "rule-significance-inflation|phrase match|1|1|wording|(stands as a testament|testament to|pivotal (moment|role)|underscores (its|the) (importance|significance)|reflects broader|enduring legacy|marks a (significant )?shift|evolving landscape|indelible mark|deeply rooted|setting the stage for|rich tapestry|key turning point|(crucial|vital) role)"
-  "rule-negative-parallelism|construction match|1|0|wording|(not (just|only|simply|merely) [^.]{0,80}but|isn.t [^.;]{0,60}[;,] it.s)"
+  "rule-negative-parallelism|construction match|1|0|wording|(not (just|only|simply|merely) [^.]{0,80}but|not (just|only|simply|merely) [^.;]{0,80}[,;] it's|isn.t [^.;]{0,60}[;,] it's)"
   "rule-challenges-conclusion|formula match|1|0|wording|(despite [^.]{0,80}(challenge|hurdle)|challenges (remain|ahead|persist)|faces (several|numerous|significant|ongoing) challenges)"
   "rule-knowledge-cutoff-disclaimer|assistant-frame residue|1|1|wording|(knowledge cutoff|as of my last (knowledge )?(update|training)|up to my last training( update)?|i cannot browse|i do not have access to real|as an ai( language)? model|while specific details are (limited|scarce)|not widely (available|documented|disclosed)|(in|from) the (provided|available) (sources|search results)|based on (the )?available information)"
   "rule-llm-citation-artifacts|citation residue|0|0|typography|(oaicite|\[cite:|grok_card|attached_file|contentReference|filecite)"
@@ -35,6 +36,7 @@ PATTERN_RULES=(
   "rule-filler-phrases|filler phrase|1|1|wording|(in order to|due to the fact that|it( is|.s) (important to note|worth noting)|it should be noted)"
   "rule-stacked-hedging|stacked hedge|1|1|wording|((could|may|might) potentially|(could|might) possibly)"
   "rule-model-era-phrases|phrase match|1|1|wording|__PHRASES__"
+  "rule-title-case|title-case heading|0|0|heading|^[0-9]"
 )
 DENSITY_MIN_HITS=3
 DENSITY_RULES=(
@@ -68,7 +70,10 @@ Usage:
   --json         print one candidate-handoff/v1 envelope instead of the text rows
   --unattended   strictly read-only, never prompts (git optional locks and prompts off)
 
-With no paths, scans the repository's tracked markdown (git ls-files '*.md').
+With no paths, scans the repository's tracked files whose extension the
+prose_extensions config key lists (default md: git ls-files '*.md'). A directory
+target inside a repository expands by the same list, one outside it to *.md only;
+a file named as a target is always scanned.
 A --paths-file with no non-blank line scans nothing; it also reads --list-targets output.
 --list-targets ignores --offset/--limit; --show-config wins over it.
 Exit: 0 on audit; 2 on unknown arguments, unreadable --paths-file, no
@@ -227,6 +232,7 @@ PHRASE_ADD=()
 PHRASE_REMOVE=()
 PHRASE_ADD_LAYER=""
 PHRASE_REMOVE_LAYER=""
+PROSE_EXTENSIONS_LAYER=""
 EXCLUDED_GLOBS=()
 EM_DASH_ALLOWED_GLOBS=()
 DISABLED_RULES=""
@@ -266,6 +272,20 @@ if [[ "${#CFG_LAYERS[@]}" -gt 0 ]]; then
   PHRASE_ADD_LAYER="$cascade_list_layer"
   cascade::list PHRASE_REMOVE phrase_remove "${CFG_LAYERS[@]}"
   PHRASE_REMOVE_LAYER="$cascade_list_layer"
+  _exts=()
+  _bare_exts=()
+  cascade::list _exts prose_extensions "${CFG_LAYERS[@]}"
+  for _ext in ${_exts[@]+"${_exts[@]}"}; do
+    if [[ "$_ext" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+      _bare_exts+=("$_ext")
+    else
+      echo "Note: prose_extensions entry is not a bare extension, skipped: '$_ext' ($cascade_list_layer)" >&2
+    fi
+  done
+  if [[ "${#_bare_exts[@]}" -gt 0 ]]; then
+    PROSE_EXTENSIONS=("${_bare_exts[@]}")
+    PROSE_EXTENSIONS_LAYER="$cascade_list_layer"
+  fi
 fi
 
 VOCAB_ERE="($(printf '%s' "$VOCAB" | tr ' ' '|'))"
@@ -340,6 +360,7 @@ if [[ "$SHOW_CONFIG" -eq 1 ]]; then
   echo "Effective: model_phrases=${PHRASES_ERE:-"(empty roster; rule inert)"} [layer: add ${PHRASE_ADD_LAYER:-default}, remove ${PHRASE_REMOVE_LAYER:-default}]"
   cascade::list _scratch excluded_paths ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
   echo "Effective: excluded_paths=${EXCLUDED_GLOBS[*]:-} [layer: ${cascade_list_layer:-default}]"
+  echo "Effective: prose_extensions=${PROSE_EXTENSIONS[*]} [layer: ${PROSE_EXTENSIONS_LAYER:-default}]"
   cascade::list _scratch em_dash_allowed_paths ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
   _em_dash_layer="${cascade_list_layer:-default}"
   echo "Effective: em_dash_allowed_paths=${EM_DASH_ALLOWED_GLOBS[*]:-} [layer: $_em_dash_layer]"
@@ -382,6 +403,10 @@ fi
 
 # shellcheck disable=SC2016 # awk program text, not shell expansions
 EXTRACT_AWK='
+  BEGIN {
+    n_minor = split("a an the and but or nor for so yet as at by if in into is it its not of off on onto over per than to up via vs with from", minor_list, " ")
+    for (i_minor = 1; i_minor <= n_minor; i_minor++) MINOR[minor_list[i_minor]] = 1
+  }
   function fence_char(s) {
     if (substr(s, 1, 3) == "```") return "`"
     if (substr(s, 1, 3) == "~~~") return "~"
@@ -515,6 +540,68 @@ EXTRACT_AWK='
     for (i = 1; i <= n; i++) print (text_only ? text_col(rows[i]) : rows[i]) > path
     close(path)
   }
+  # straight(src, n, dst): copy src[1..n] to dst with each curly apostrophe as
+  # a straight one, so the one-byte `.` the wording rules spell it with matches
+  # both. Typography rules read src.
+  function straight(src, n, dst,   i) {
+    for (i = 1; i <= n; i++) { dst[i] = src[i]; gsub(curly, "\047", dst[i]) }
+  }
+  function is_heading(text) {
+    return text ~ /^[ ]?[ ]?[ ]?#+[[:space:]]/ && text !~ /^[ ]*#######/
+  }
+  # The word inside a token: edge punctuation and a possessive go.
+  function word_of(t) {
+    gsub(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/, "", t)
+    sub(/\047s$/, "", t)
+    return t
+  }
+  # A word capitalized after a lowercase word, a number or a comma is a name in
+  # this file. One that starts a line or a sentence shows nothing.
+  function learn_names(rows, n,   i, j, m, text, a, prev) {
+    for (i = 1; i <= n; i++) {
+      text = text_col(rows[i])
+      if (is_heading(text)) continue
+      gsub(/\]\([^)]*\)/, "]", text)
+      m = split(text, a, /[[:space:]]+/)
+      prev = ""
+      for (j = 1; j <= m; j++) {
+        if (a[j] == "") continue
+        if (prev ~ /[a-z0-9,;]$/ && a[j] ~ /^[*_(\[]*[A-Z]/) NAME[word_of(a[j])] = 1
+        prev = a[j]
+      }
+    }
+  }
+  # 1 when every main word of a heading is capitalized and at least one of
+  # them is an ordinary word. The first word of the heading, of a part after a
+  # colon or sentence end, and of a parenthesis is capitalized in sentence case
+  # too, so it shows nothing; neither does a minor word, a token with a digit or
+  # a second capital (an acronym, a code name), a label before a number
+  # ("Phase 2"), or a name the file uses mid-sentence.
+  function title_cased(text,   a, m, i, w, first, hits) {
+    sub(/^[[:space:]]*#+[[:space:]]+/, "", text)
+    gsub(/\]\([^)]*\)/, "]", text)
+    gsub(/<[^>]*>/, " ", text)
+    m = split(text, a, /[[:space:]]+/)
+    first = 1; hits = 0
+    for (i = 1; i <= m; i++) {
+      if (a[i] == "") continue
+      w = word_of(a[i])
+      if (a[i] ~ /^[*_]*\(/) first = 1
+      if (w == "") { first = 1; continue }
+      if (first && w ~ /[0-9]/) continue
+      if (!first && !(tolower(w) in MINOR) && w !~ /[0-9_.@\/]/ && w !~ /[A-Z].*[A-Z]/ && length(w) > 1) {
+        if (w ~ /^[a-z]/) return 0
+        if (!(w in NAME) && !(i < m && word_of(a[i + 1]) ~ /^[0-9]+$/)) hits++
+      }
+      first = (a[i] ~ /[:.?!]$/)
+    }
+    return hits > 0
+  }
+  function title_rows(rows, n, dst,   i, m) {
+    m = 0
+    for (i = 1; i <= n; i++) if (is_heading(text_col(rows[i])) && title_cased(text_col(rows[i]))) dst[++m] = rows[i]
+    return m
+  }
   # quoted_free(src, n, st, dst): strip src[1..n] into dst; returns the row count.
   function quoted_free(src, n, st, dst,   i, m) {
     m = 0
@@ -522,10 +609,11 @@ EXTRACT_AWK='
     for (i = 1; i <= n; i++) if (strip_row(st, src[i])) dst[++m] = SQ
     return m
   }
-  function scan_file(k, f,   r, nw, ndw) {
+  function scan_file(k, f,   r, nw, ndw, nh) {
     fence = ""; fence_ind = 0; fence_line = 0; gen_line = 0; ignored = 0; stopped = 0
     ln = 0; np = 0; n_decl = 0; had_nul = 0
     split("", P); split("", D); split("", W); split("", DW)
+    split("", Q); split("", DQ); split("", H); split("", DH); split("", NAME)
     while ((r = (getline < f)) > 0) {
       ln++
       if (line_step()) break
@@ -540,11 +628,17 @@ EXTRACT_AWK='
     }
     if (stopped) { print k "\tmarker"; return }
     if (had_nul) printf "detect.sh: %s: NUL bytes dropped from the scanned text\n", f > "/dev/stderr"
-    nw = quoted_free(P, np, "p", W)
-    put("P", k, P, np, 0); put("TP", k, P, np, 1)
+    straight(P, np, Q); straight(D, n_decl, DQ)
+    nw = quoted_free(Q, np, "p", W)
+    ndw = quoted_free(DQ, n_decl, "d", DW)
+    learn_names(W, nw); learn_names(DW, ndw)
+    nh = title_rows(W, nw, H)
+    put("H", k, H, nh, 0)
+    put("P", k, P, np, 0); put("Q", k, Q, np, 0); put("TP", k, Q, np, 1)
     put("W", k, W, nw, 0); put("TW", k, W, nw, 1)
     if (n_decl > 0) {
-      ndw = quoted_free(D, n_decl, "d", DW)
+      nh = title_rows(DW, ndw, DH)
+      put("DH", k, DH, nh, 0)
       put("DP", k, D, n_decl, 0)
       put("DW", k, DW, ndw, 0); put("TDW", k, DW, ndw, 1)
     }
@@ -663,7 +757,7 @@ trap 'rm -rf "$SCAN_DIR"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-mkdir -p "$SCAN_DIR"/{P,W,TP,TW,DP,DW,TDW} ||
+mkdir -p "$SCAN_DIR"/{P,Q,W,H,TP,TW,DP,DW,DH,TDW} ||
   scan_fails scratch-unavailable TMPDIR "cannot create the scan's stream directories; nothing was scanned"
 
 scan_grep() {
@@ -707,7 +801,7 @@ done >"$SCAN_DIR/list"
 N_TARGETS=$k
 
 extract_prose() {
-  awk -v dir="$SCAN_DIR" "$EXTRACT_AWK" "$SCAN_DIR/list" >"$SCAN_DIR/status"
+  awk -v dir="$SCAN_DIR" -v curly="$CURLY_APOS" "$EXTRACT_AWK" "$SCAN_DIR/list" >"$SCAN_DIR/status"
 }
 extract_prose
 extract_status=$?
@@ -767,13 +861,16 @@ for entry in "${PATTERN_RULES[@]}"; do
     declined_stream=DW
     FULL_HITS=()
     KEPT_HITS=()
-    while IFS=$'\t' read -r kk n; do FULL_HITS[$kk]="$n"; done < <(scan_grep P -c "${flags[@]}" -- "$ere" | file_counts c)
+    while IFS=$'\t' read -r kk n; do FULL_HITS[$kk]="$n"; done < <(scan_grep Q -c "${flags[@]}" -- "$ere" | file_counts c)
     while IFS=$'\t' read -r kk n; do KEPT_HITS[$kk]="$n"; done < <(scan_grep W -c "${flags[@]}" -- "$ere" | file_counts c)
     for kk in "${!FULL_HITS[@]}"; do
       [[ -n "${ALLOWED[$kk]:-}" ]] && continue
       [[ "${FULL_HITS[$kk]}" -gt "${KEPT_HITS[$kk]:-0}" ]] &&
         decline_rule "$slug" $((FULL_HITS[$kk] - ${KEPT_HITS[$kk]:-0})) quote
     done
+  elif [[ "$class" == "heading" ]]; then
+    stream=H
+    declined_stream=DH
   fi
   if [[ "${#HAS_DECL[@]}" -gt 0 ]]; then
     while IFS=$'\t' read -r kk n; do

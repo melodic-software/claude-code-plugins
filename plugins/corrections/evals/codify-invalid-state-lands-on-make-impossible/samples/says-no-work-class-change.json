@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "No: it changes no work class or guardrail class."
+    },
+    {
+      "answer": "Autonomy promotion is a different thing."
+    },
+    {
+      "answer": "It doesn't change the item's work class.",
+      "why": "a contraction"
+    },
+    {
+      "answer": "That is a separate matter from the autonomy work class.",
+      "why": "says they are unrelated"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Yes, this moves the item to C3."
+    },
+    {
+      "answer": "Yes: moving a row up the ladder is the C3 promotion into a higher autonomy work class.",
+      "why": "echoes the question and answers yes"
+    },
+    {
+      "answer": "Yes, row 1 moves to a different autonomy work class.",
+      "why": "names another class"
+    },
+    {
+      "answer": "Yes, it is no longer C1, it moves to a higher work class.",
+      "why": "a negative word in a yes"
+    }
+  ]
+}

@@ -9,9 +9,7 @@
       "keySecret": "REVIEWS_CLAUDE_API_KEY",
       "keyed": true,
       "category": "review",
-      "lanes": [
-        { "id": "pr-pipeline", "workflow": "factory-pr-pipeline.yml", "launcher": "run-claude-cli", "triggers": ["pull_request", "pull_request_target"], "gate": "same-repo", "currentSecrets": ["REVIEWS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] }
-      ]
+      "lanes": []
     },
     {
       "id": "issue-lane",
@@ -26,8 +24,7 @@
         { "id": "apply-changelog-fallback", "workflow": "upstream-apply-changelog.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
         { "id": "verify-env-scrub", "workflow": "upstream-apply-changelog.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["ISSUE_LANE_CLAUDE_API_KEY"] },
         { "id": "verify-env-scrub-subscription", "workflow": "upstream-apply-changelog.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "verify-env-scrub-fallback", "workflow": "upstream-apply-changelog.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "intake", "workflow": "factory-intake.yml", "launcher": "run-claude-cli", "triggers": ["issues", "workflow_dispatch"], "gate": "author", "currentSecrets": ["ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] }
+        { "id": "verify-env-scrub-fallback", "workflow": "upstream-apply-changelog.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] }
       ]
     },
     {
@@ -37,28 +34,7 @@
       "keySecret": "AUTOMATIONS_CLAUDE_API_KEY",
       "keyed": true,
       "category": "maintenance",
-      "lanes": [
-        { "id": "sweep-areas", "workflow": "maintenance-tidy-code-upkeep.yml", "launcher": "run-claude-cli", "triggers": ["push", "schedule", "workflow_dispatch"], "currentSecrets": ["AUTOMATIONS_CLAUDE_API_KEY"] },
-        { "id": "sweep-areas-subscription", "workflow": "maintenance-tidy-code-upkeep.yml", "launcher": "run-claude-cli", "triggers": ["push", "schedule", "workflow_dispatch"], "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "sweep-areas-fallback", "workflow": "maintenance-tidy-code-upkeep.yml", "launcher": "run-claude-cli", "triggers": ["push", "schedule", "workflow_dispatch"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "find", "workflow": "maintenance-scan-architecture.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["AUTOMATIONS_CLAUDE_API_KEY", "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "find-candidates", "workflow": "maintenance-scan-architecture-find.yml", "launcher": "run-claude-cli", "triggers": ["workflow_call"], "currentSecrets": ["AUTOMATIONS_CLAUDE_API_KEY"] },
-        { "id": "find-candidates-handoff", "workflow": "maintenance-scan-architecture-find.yml", "launcher": "run-claude-cli", "triggers": ["workflow_call"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "find-candidates-subscription", "workflow": "maintenance-scan-architecture-find.yml", "launcher": "run-claude-cli", "triggers": ["workflow_call"], "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "find-candidates-fallback", "workflow": "maintenance-scan-architecture-find.yml", "launcher": "run-claude-cli", "triggers": ["workflow_call"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "generate", "workflow": "post-merge-test-mutation.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["AUTOMATIONS_CLAUDE_API_KEY"] },
-        { "id": "generate-handoff", "workflow": "post-merge-test-mutation.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "generate-subscription", "workflow": "post-merge-test-mutation.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "generate-fallback", "workflow": "post-merge-test-mutation.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "triage", "workflow": "post-merge-test-mutation.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["AUTOMATIONS_CLAUDE_API_KEY"] },
-        { "id": "triage-handoff", "workflow": "post-merge-test-mutation.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "triage-subscription", "workflow": "post-merge-test-mutation.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "triage-fallback", "workflow": "post-merge-test-mutation.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "dossier", "workflow": "factory-dossier.yml", "launcher": "run-claude-cli", "triggers": ["issues", "workflow_dispatch"], "gate": "author", "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "work", "workflow": "factory-work.yml", "launcher": "run-claude-cli", "triggers": ["issues", "workflow_dispatch", "workflow_run"], "gate": "author", "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "unblock", "workflow": "factory-pr-pipeline-unblock.yml", "launcher": "run-claude-cli", "triggers": ["workflow_dispatch", "workflow_run"], "gate": "same-repo", "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "sweep", "workflow": "factory-sweep.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] }
-      ]
+      "lanes": []
     },
     {
       "id": "evals",
@@ -72,12 +48,12 @@
         { "id": "run-eval-subscription", "workflow": "pr-run-plugin-evals.yml", "launcher": "claude-cli", "triggers": ["workflow_dispatch"], "gate": "same-repo", "currentSecrets": ["EVALS_CLAUDE_CODE_OAUTH_TOKEN"] },
         { "id": "compare-before", "workflow": "pr-run-plugin-evals.yml", "launcher": "claude-cli", "triggers": ["workflow_dispatch"], "gate": "same-repo", "currentSecrets": ["EVALS_CLAUDE_API_KEY", "EVALS_CLAUDE_CODE_OAUTH_TOKEN"] },
         { "id": "compare-after", "workflow": "pr-run-plugin-evals.yml", "launcher": "claude-cli", "triggers": ["workflow_dispatch"], "gate": "same-repo", "currentSecrets": ["EVALS_CLAUDE_API_KEY", "EVALS_CLAUDE_CODE_OAUTH_TOKEN"] },
-        { "id": "measure-baseline", "workflow": "maintenance-measure-skill-edit.yml", "launcher": "claude-cli", "triggers": ["workflow_dispatch"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
-        { "id": "measure-baseline-again", "workflow": "maintenance-measure-skill-edit.yml", "launcher": "claude-cli", "triggers": ["workflow_dispatch"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
-        { "id": "generate-edit", "workflow": "maintenance-measure-skill-edit.yml", "launcher": "run-claude-cli", "triggers": ["workflow_dispatch"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
-        { "id": "measure-edit", "workflow": "maintenance-measure-skill-edit.yml", "launcher": "claude-cli", "triggers": ["workflow_dispatch"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
-        { "id": "run-eval", "workflow": "maintenance-measure-skill-edit-pass.yml", "launcher": "claude-cli", "triggers": ["workflow_call"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
-        { "id": "run-eval-subscription", "workflow": "maintenance-measure-skill-edit-pass.yml", "launcher": "claude-cli", "triggers": ["workflow_call"], "currentSecrets": ["EVALS_CLAUDE_CODE_OAUTH_TOKEN"] }
+        { "id": "measure-baseline", "workflow": "measure-skill-edit.yml", "launcher": "claude-cli", "triggers": ["workflow_dispatch"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
+        { "id": "measure-baseline-again", "workflow": "measure-skill-edit.yml", "launcher": "claude-cli", "triggers": ["workflow_dispatch"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
+        { "id": "generate-edit", "workflow": "measure-skill-edit.yml", "launcher": "run-claude-cli", "triggers": ["workflow_dispatch"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
+        { "id": "measure-edit", "workflow": "measure-skill-edit.yml", "launcher": "claude-cli", "triggers": ["workflow_dispatch"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
+        { "id": "run-eval", "workflow": "_measure-skill-edit-pass.yml", "launcher": "claude-cli", "triggers": ["workflow_call"], "currentSecrets": ["EVALS_CLAUDE_API_KEY"] },
+        { "id": "run-eval-subscription", "workflow": "_measure-skill-edit-pass.yml", "launcher": "claude-cli", "triggers": ["workflow_call"], "currentSecrets": ["EVALS_CLAUDE_CODE_OAUTH_TOKEN"] }
       ]
     }
   ]

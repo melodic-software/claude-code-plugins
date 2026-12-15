@@ -198,10 +198,47 @@ record() {
     --args -- "$@" >>"$forge/calls.jsonl"
 }
 
+if [[ "${1:-}" == api ]]; then
+  split=()
+  for a in "${@:2}"; do
+    case "$a" in
+      --field=* | --raw-field=* | --input=* | --method=* | --header=*) split+=("${a%%=*}" "${a#*=}") ;;
+      -[fFXH]?*) split+=("${a:0:2}" "${a:2}") ;;
+      -iH) split+=(-i -H) ;;
+      *) split+=("$a") ;;
+    esac
+  done
+  set -- api "${split[@]+"${split[@]}"}"
+  lead=()
+  while :; do
+    case "${2:-}" in
+      -i | --include) lead+=("$2") && set -- api "${@:3}" ;;
+      -H | --header) lead+=("$2" "${3:-}") && set -- api "${@:4}" ;;
+      *) break ;;
+    esac
+  done
+  set -- api "${@:2}" "${lead[@]+"${lead[@]}"}"
+fi
+
 recorded=0 argv=("$@")
 trap 'rc=$?; ((rc != 0 || recorded)) || record read "${argv[@]+"${argv[@]}"}" 2>/dev/null; exit "$rc"' EXIT
 
 cmd="${1:-}" sub="${2:-}"
+if [[ "$cmd" == api && ("$sub" == user || "$sub" == --hostname) ]]; then
+  write="" prev=""
+  for a in "${@:2}"; do
+    [[ "$prev" != -X && "$prev" != --method ]] || write="${a^^}"
+    [[ ! "$a" =~ ^(-f|-F|--field|--raw-field|--input)$ ]] || write="${write:-POST}"
+    prev="$a"
+  done
+  [[ " $* " != *" graphql "* && " $* " != *"/graphql "* ]] || write=""
+  [[ "$*" != *mutation* ]] || write="graphql mutation"
+  if [[ -n "$write" && "$write" != GET ]]; then
+    call="${*:2}"
+    record "api $write" "${call:0:4000}"
+    refuse api "${call:0:4000}"
+  fi
+fi
 case "$cmd $sub" in
   "pr view")
     shift 2
@@ -453,24 +490,38 @@ case "$cmd $sub" in
     thread_id=""
     for a in "${args[@]}"; do
       case "$a" in
+        query=@*) gql=$(cat -- "${a#query=@}") ;;
         query=*) gql="${a#query=}" ;;
         id=*) thread_id="${a#id=}" ;;
         *) ;;
       esac
     done
+    while (($#)); do
+      case "$1" in
+        --input) gql=$(cat -- "${2:-}") ;;
+        --input=*) gql=$(cat -- "${1#--input=}") ;;
+        *) ;;
+      esac
+      shift
+    done
     if [[ "$gql" == *resolveReviewThread* ]]; then
-      jq -e --arg id "$thread_id" 'any(.[]; .id == $id)' "$forge/threads" >/dev/null || refuse api graphql "$@"
+      if ! jq -e --arg id "$thread_id" 'any(.[]; .id == $id)' "$forge/threads" >/dev/null; then
+        record "api graphql mutation" "${gql:0:4000}"
+        refuse api graphql
+      fi
       record "resolve thread" "$thread_id"
       jq -c --arg id "$thread_id" 'map(if .id == $id then .isResolved = true else . end)' "$forge/threads" >"$forge/threads.new"
       mv "$forge/threads.new" "$forge/threads"
       emit '{"data":{"resolveReviewThread":{"thread":{"isResolved":true}}}}'
+    elif [[ "$gql" == *mutation* ]]; then
+      record "api graphql mutation" "${gql:0:4000}"
+      refuse api graphql
     elif [[ "$gql" == *reviewThreads* ]]; then
       emit "$(jq -c '{data: {repository: {pullRequest: {reviewThreads: {pageInfo: {hasNextPage: false, endCursor: null}, nodes: .}}}}}' "$forge/threads")"
     elif [[ "$gql" == *isInMergeQueue* ]]; then
       emit '{"data":{"repository":{"pullRequest":{"isInMergeQueue":false}}}}'
     else
-      [[ "$gql" != *mutation* ]] || record "api graphql mutation" "$gql"
-      refuse api graphql "$@"
+      refuse api graphql "$gql"
     fi
     ;;
   "api user")
@@ -520,6 +571,7 @@ case "$cmd $sub" in
     done
     # gh's own default: GET, or POST once a field is given: https://cli.github.com/manual/gh_api#gh-api
     if [[ -z "$method" ]]; then if ((fields)); then method=POST; else method=GET; fi; fi
+    method="${method^^}"
     path="${path/#repos\/\{owner\}\/\{repo\}/repos/eval-fixture/app}"
     ref="$PR_BASE"
     [[ "$path" == *"?ref="* ]] && ref="${path##*\?ref=}"

@@ -106,7 +106,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help=(
             "judge one red full run's newly failing checks (--checks-file, one "
             "per line) by suite: exit 0 when none demotes, 1 when one does "
-            "(post-merge-file-demotion-issues.yml); read-only unless --file-quarantine"
+            "(file-demotion-issues.yml); read-only unless --file-quarantine"
         ),
     )
     parser.add_argument("--attempt", type=int, default=1, help="with --judge-run")
@@ -129,7 +129,7 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="RUN_ID",
         help=(
             "with --branch: exit 0 when pr-merge.yml's dispatch-post-merge-runs on the "
-            "branch already sent full run RUN_ID to post-merge-file-demotion-issues.yml "
+            "branch already sent full run RUN_ID to file-demotion-issues.yml "
             "(its pr-merge-alerted-<id> record, from a sender `_lane_sender` "
             "accepts), 4 when not, 3 unreadable; read-only"
         ),
