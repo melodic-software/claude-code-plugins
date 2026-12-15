@@ -201,7 +201,7 @@ const write = ($: any, file_path = '/work/a.ts', agentId?: string) =>
 const prompt = ($: any, kind = 'sdk', extra: object = {}) => $.prompt.submit({ text: 'go', wait: false, origin: { kind }, ...extra })
 const OPTIONS =
   'context-usage: options: record decisions and pending items in a durable file, then continue, /compact, or hand off with /session-flow:handoff, as you and the user choose; /context shows what fills the window. A zone never calls for terser output, fewer agents, or lower quality.'
-const REASSURANCE = 'context-usage: auto-compaction is on, so context use is no reason to stop or to trim the task itself: continue the work in full.'
+const REASSURANCE = 'context-usage: auto-compaction is on, so context use alone is no reason to stop or to trim the task itself; compacting or handing off stays a choice for you and the user.'
 const own = (context: readonly string[] | undefined) => (context ?? []).filter(c => c.startsWith('context-usage') && c !== OPTIONS)
 const options = (context: readonly string[] | undefined) => (context ?? []).filter(c => c === OPTIONS)
 const walk = async ($: any, w: World, steps: (number | undefined)[]) => {
@@ -809,6 +809,25 @@ test('line data: the reassurance line follows the options line, once per carrier
 test('line data: with auto-compaction off, a line with figures gets no reassurance line', { options: { zone_line_data: 'percent, tokens' } }, async ($, on) => {
   const { w } = world(on, { autoCompactOff: true })
   expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used, 120000 tokens in context.`])
+})
+
+test('line data: tokens alone is a count, so it gets the reassurance line', { options: { zone_line_data: 'tokens' } }, async ($, on) => {
+  const { w } = world(on)
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 120000 tokens in context.`, REASSURANCE])
+})
+
+test('line data: with no breakdown the auto-compaction state is unknown, so a line with figures gets no reassurance line', { options: { zone_line_data: 'percent' } }, async ($, on) => {
+  const { w } = world(on, { noBreakdown: true })
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used.`])
+})
+
+test('line data: the operator offer the person sends leaves the reassurance line out', { options: { zone_report_mode: 'operator', zone_line_data: 'percent' } }, async ($, on) => {
+  const { w } = world(on)
+  await prompt($, 'composer')
+  w.percent = 60
+  await bash($)
+  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  expect(w.suggested).toEqual([`FYI, context-usage: moderate zone (2 of 3), 60% of the window used. ${OPTIONS.replace('context-usage: ', '')}`])
 })
 
 test('line data: a window size alone is no count, so it gets no reassurance line', { options: { zone_line_data: 'window' } }, async ($, on) => {

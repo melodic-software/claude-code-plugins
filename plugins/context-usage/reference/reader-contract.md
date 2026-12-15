@@ -403,7 +403,8 @@ PostCompact marker.
   line carries no figure unless `zone_line_data` adds one (percent, tokens, window); it never
   carries a session id. When a verdict line carries percent or tokens and the reading's
   `basis_source` is `auto_compact`, one reassurance line closes the carrier's lines, after any
-  options line: context use is no reason to stop or trim the task. Beside the
+  options line: context use alone is no reason to stop or trim the task, and compacting or
+  handing off stays a choice. The operator-mode offer leaves it out. Beside the
   crossings the module sends one approach line per boundary per cycle (`approach_margin`
   percentage points before it), one line per `thresholds` entry passed, and the verdict restated
   once after an in-process resume and on a reload or a worker respawn (a load with earlier

@@ -305,16 +305,16 @@ export const renderEvent = (e: Event, s: Session, cfg: Config, settings: Setting
 const OPTIONS =
   'context-usage: options: record decisions and pending items in a durable file, then continue, /compact, or hand off with /session-flow:handoff, as you and the user choose; /context shows what fills the window. A zone never calls for terser output, fewer agents, or lower quality.'
 
-const REASSURANCE = 'context-usage: auto-compaction is on, so context use is no reason to stop or to trim the task itself: continue the work in full.'
+const REASSURANCE = 'context-usage: auto-compaction is on, so context use alone is no reason to stop or to trim the task itself; compacting or handing off stays a choice for you and the user.'
 
 const carriesCount = (r: Reading | undefined, cfg: Config) =>
   (cfg.data.has('percent') && r?.percent !== undefined) || (cfg.data.has('tokens') && r?.tokens !== undefined)
 
-const renderAll = (events: Event[], s: Session, cfg: Config, settings: Settings) => {
+const renderAll = (events: Event[], s: Session, cfg: Config, settings: Settings, toModel = true) => {
   const lines = [...new Set(events.map(e => renderEvent(e, s, cfg, settings)))]
   const verdicts = lines.filter(l => !lines.some(o => o !== l && o.startsWith(l)))
   const data = dataText(s.reading, cfg)
-  const reassure = s.reading?.basisSource === 'auto_compact' && carriesCount(s.reading, cfg) && verdicts.some(l => l.includes(data))
+  const reassure = toModel && s.reading?.basisSource === 'auto_compact' && carriesCount(s.reading, cfg) && verdicts.some(l => l.includes(data))
   const options = events.some(e => e.zone !== 'light' && !(e.kind === 'restate' && e.unavailable)) ? [OPTIONS] : []
   return [...verdicts, ...options, ...(reassure ? [REASSURANCE] : [])]
 }
@@ -816,7 +816,7 @@ export const register: Register = (on, options) => {
     if (cfg.enabled && cfg.lines && (await operatorHolds($, st, cfg))) {
       const s = await current($, st)
       s.pending = mergeRestated(s.pending)
-      const lines = renderAll(s.pending, s, cfg, st.settings)
+      const lines = renderAll(s.pending, s, cfg, st.settings, false)
       if (lines.length > 0) {
         st.notice = { text: `FYI, ${PREFIX}${lines.map(l => l.replace(PREFIX, '')).join(' ')}`, kind: 'operator' }
         $.ui.invalidate('ui.render')

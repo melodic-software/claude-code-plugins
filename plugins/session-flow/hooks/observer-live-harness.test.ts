@@ -126,17 +126,19 @@ test('a heavy-zone context reading appends CONTEXT_NOTE mid-turn, even with a cu
   expect(w.appends).toHaveLength(1)
 })
 
-test('with auto-compaction off, the heavy-zone context note carries no reassurance line', SENDS, async ($, on) => {
-  const w = world(on, { HOME })
-  on('session.measure', (_, e) => ({ changed: e.changed }))
-  await start($)
-  await turn($, 't1')
-  publish(w, 'heavy', 80, undefined, 'full_window')
-  await measure($, 800_000, 80)
-  expect(w.appends).toHaveLength(1)
-  expect(w.appends[0]!.split('\n').slice(0, 2)).toEqual([CONTEXT_NOTE, '> harness: Context reached the heavy zone: 80% of the full window.'])
-  expect(w.appends[0]).not.toContain(CONTEXT_REASSURANCE)
-})
+for (const basis of ['full_window', 'fallback']) {
+  test(`with a ${basis} basis (auto-compaction off or unknown), the heavy-zone context note carries no reassurance line`, SENDS, async ($, on) => {
+    const w = world(on, { HOME })
+    on('session.measure', (_, e) => ({ changed: e.changed }))
+    await start($)
+    await turn($, 't1')
+    publish(w, 'heavy', 80, undefined, basis)
+    await measure($, 800_000, 80)
+    expect(w.appends).toHaveLength(1)
+    expect(w.appends[0]!.split('\n').slice(0, 2)).toEqual([CONTEXT_NOTE, '> harness: Context reached the heavy zone: 80% of the full window.'])
+    expect(w.appends[0]).not.toContain(CONTEXT_REASSURANCE)
+  })
+}
 
 test('the heavy edge comes from the bands in the published snapshot', SENDS, async ($, on) => {
   const w = world(on, { HOME })

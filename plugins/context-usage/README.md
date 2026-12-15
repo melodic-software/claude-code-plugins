@@ -88,10 +88,11 @@ one carrier: a crossing or restatement recorded before a pending restatement mer
 crossing recorded after it is the newer verdict and replaces it. `zone_line_data` adds figures (percent, tokens,
 window); by default a line carries none, and it never carries a session id. When a line carries percent or
 tokens and the reading's basis is the auto-compact window, one more line follows:
-`context-usage: auto-compaction is on, so context use is no reason to stop or to trim the task itself: continue the work in full.`
+`context-usage: auto-compaction is on, so context use alone is no reason to stop or to trim the task itself; compacting or handing off stays a choice for you and the user.`
 A visible count can lead a model to stop or trim its work early
 ([Prompting Claude Fable 5: rare cases of context-budget concern](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#rare-cases-of-context-budget-concern));
-with auto-compaction off or unknown, or a window size alone, the line is left out. A configured action's sentence
+with auto-compaction off or unknown, or a window size alone, the line is left out, and the
+operator-mode offer the person sends never carries it. A configured action's sentence
 (`zones.json` `actions` and `thresholds`, see the [reader contract](reference/reader-contract.md))
 appears at its crossing, never before. Subagents get no line. Each line sent to Claude is also written as sent to the debug log
 (`claude --debug`).
@@ -395,7 +396,7 @@ The `userConfig` options:
 | `context_usage_hooks_enabled` | The module's lines and toasts, and the PostCompact marker (default `true`). Snapshot writes continue when it is off. |
 | `model_notices` | The module's lines to Claude, and the operator-mode suggestions (default `false`). Off, nothing from this plugin enters Claude's context; the toast, transcript line, band row, status tool and snapshot are unchanged. |
 | `zone_report_mode` | `automatic` (default) or `operator`, only with `model_notices` on; see [Operator mode](#operator-mode). |
-| `zone_line_data` | What a line carries beside its zone: `percent`, `tokens`, `window` (default `zone`); percent or tokens with auto-compaction on adds the reassurance line. |
+| `zone_line_data` | What a line carries beside its zone: `percent`, `tokens`, `window` (default `zone`); percent or tokens read against the auto-compact window adds the reassurance line. |
 | `context_usage_band` | The band row (default `false`); `/context-usage band on` turns it on for one session. |
 | `context_usage_toast` | The toast at a zone crossing and the malformed-`zones.json` toast (default `true`); the crossing's transcript line stays when it is off. |
 
@@ -457,7 +458,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `context_usage_hooks_enabled` | boolean | `true` | Runs the module's zone lines and toasts and the PostCompact marker hook. On by default; off, none of them acts. Snapshot writes continue either way. |
 | `model_notices` | boolean | `false` | Sends Claude one line when the session enters a worse context zone, nears a boundary or passes a zones.json threshold, and restates the zone after a resume, reload or compaction (with no figures yet, says the reading is unavailable). Off by default; the rest of the plugin works either way. |
 | `zone_report_mode` | string | `"automatic"` | Acts only with model_notices on. automatic (default) sends the lines to Claude; operator holds them in a turn a person typed and offers the person a ready-made prompt and a notice row when the turn ends. Headless, loop and schedule turns get automatic lines either way. |
-| `zone_line_data` | string | `"zone"` | Comma list of what a line carries beside its zone, which every line has: percent, tokens and window. Default zone. A line with percent or tokens, sent while auto-compaction is on, is followed by a line saying context use is no reason to stop or trim the task. |
+| `zone_line_data` | string | `"zone"` | Comma list of what a line carries beside its zone, which every line has: percent, tokens and window. Default zone. A line with percent or tokens, read against the auto-compact window, is followed by a line saying context use is no reason to stop or trim the task. |
 | `context_usage_band` | boolean | `false` | Draws the context figure and zone in a row above the prompt. Off by default. Turn it on in /config, or for one session with /context-usage band on. |
 | `context_usage_toast` | boolean | `true` | Shows a short toast when the session crosses into a worse context zone, beside the transcript line that records it, and when zones.json is malformed. On by default; off, only the crossing's transcript line remains. |
 

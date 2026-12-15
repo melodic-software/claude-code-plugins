@@ -48,7 +48,7 @@
     "zone_line_data": {
       "type": "string",
       "title": "Zone line data",
-      "description": "Comma list of what a line carries beside its zone, which every line has: percent, tokens and window. Default zone. A line with percent or tokens, sent while auto-compaction is on, is followed by a line saying context use is no reason to stop or trim the task.",
+      "description": "Comma list of what a line carries beside its zone, which every line has: percent, tokens and window. Default zone. A line with percent or tokens, read against the auto-compact window, is followed by a line saying context use is no reason to stop or trim the task.",
       "default": "zone"
     },
     "context_usage_band": {
