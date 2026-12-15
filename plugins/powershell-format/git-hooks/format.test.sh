@@ -206,6 +206,7 @@ printf "@{ Rules = @{
 } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
 printf 'Get-Date\n' >"$REPO/other.ps1"
 printf 'Get-Date\n' >"$REPO/stuck.ps1"
+printf 'Get-Date\n' >"$REPO/tidy.ps1"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m settings --no-verify
 mkdir -p "$WORK/mods$n/PSScriptAnalyzer"
@@ -228,10 +229,11 @@ EOF
 moddir="$WORK/mods$n"
 command -v cygpath >/dev/null 2>&1 && moddir="$(cygpath -m "$moddir")"
 printf 'Get-Date\nGet-Stuck\n' >"$REPO/stuck.ps1"
+printf 'Get-Date\nGet-Host\n' >"$REPO/tidy.ps1"
 git -C "$REPO" add -A
 fake_first="$moddir$sep$(pwsh -NoProfile -NonInteractive -Command '$env:PSModulePath' | tr -d '\r')"
 NOTICE="NOTICE: stuck.ps1: PSScriptAnalyzer failed on PSUseConsistentWhitespace for lines this commit adds, so that rule did not finish there."
-expect "a skipped rule alone gives one notice and exit 0" "0||$NOTICE" "$(PSModulePath="$fake_first" check "$REPO")"
+expect "a skipped rule gives one notice, for its own file, and exit 0" "0||$NOTICE" "$(PSModulePath="$fake_first" check "$REPO")"
 printf 'Get-Date\nGet-Other\n' >"$REPO/other.ps1"
 git -C "$REPO" add -A
 expect "any other error from the formatter still fails the commit, beside a skipped rule" \
