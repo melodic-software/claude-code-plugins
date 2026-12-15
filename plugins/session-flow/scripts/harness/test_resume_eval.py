@@ -635,53 +635,54 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
     )
 
 
+def _recorded(run):
+    """What codex-cli 0.177.4 or Claude Code 2.1.347 printed for a run against a stand-in API,
+    ids replaced; of the Claude Code runs, the result event without its token counts."""
+    path = Path(__file__).parent / "fixtures" / "cli-run-events.json"
+    return json.loads(path.read_text(encoding="utf-8"))[run]
+
+
 def test_a_run_that_never_finished_is_excluded_for_infrastructure():
-    started = {"type": "thread.started", "thread_id": "th-1"}
-    done = {"type": "turn.completed", "usage": {"input_tokens": 1}}
-    limit = "You've hit your usage limit."
+    failed, limited = _recorded("codex-failed"), _recorded("codex-limit")
+    completed = _recorded("codex-completed")
     talk = {"type": "assistant", "message": {"id": "m1", "content": []}}
     cases = [
-        (
-            1,
-            [started, {"type": "turn.failed", "error": {"message": limit}}],
-            "usage-limit",
-        ),
-        (1, [started, {"type": "error", "message": limit}], "usage-limit"),
-        (
-            0,
-            [started, {"type": "turn.failed", "error": {"message": "model gone"}}],
-            "no-result",
-        ),
-        (137, [started], "no-result"),
+        (1, limited, "usage-limit"),
+        (1, limited[:-1], "usage-limit"),
+        (1, failed, "no-result"),
+        (0, failed, "no-result"),
+        (137, completed[:1], "no-result"),
         (143, [talk], "no-result"),
         (0, [talk], "no-result"),
         (0, [], "no-result"),
-        (1, [started, done], "no-result"),
+        (1, completed, "no-result"),
         (1, _errored("error_during_execution", "Sandbox went away"), "no-result"),
-        (1, _errored("error_during_execution", limit), "usage-limit"),
+        (
+            1,
+            _errored("error_during_execution", "You've hit your usage limit."),
+            "usage-limit",
+        ),
     ]
     for code, events, kind in cases:
         for source in (resume_eval.Source.WRITER, resume_eval.Source.READER):
             got = resume_eval.exclusion(source, code, "", "", events)
             assert got is not None and got.kind.value == kind, (code, events, got)
             assert got.cause is resume_eval.Cause.INFRASTRUCTURE
-    retried = [started, {"type": "error", "message": "Reconnecting 1/5"}, done]
-    assert resume_eval.exclusion_reason(0, "", "", retried) is None
-    assert resume_eval.exclusion_reason(0, "", "", [started, done]) is None
+    for run in ("codex-completed", "codex-retried"):
+        assert resume_eval.exclusion_reason(0, "", "", _recorded(run)) is None
 
 
 def _errored(subtype, *errors):
-    event = _result(subtype=subtype, num_turns=40, is_error=True, errors=list(errors))
-    del event[0]["result"]
-    return event
+    [event] = _recorded("claude-max-turns")
+    return [event | {"subtype": subtype, "errors": list(errors)}]
 
 
 def test_a_run_stopped_at_its_turn_cap_did_not_deliver():
-    capped = _errored("error_max_turns", "Reached maximum number of turns (40)")
+    capped = _recorded("claude-max-turns")
     got = resume_eval.exclusion(resume_eval.Source.READER, 1, "", "", capped)
     assert got is not None and got.kind is resume_eval.Kind.RESULT_ERROR
     assert got.cause is resume_eval.Cause.BEHAVIOR
-    assert "error_max_turns" in got.text and "(40)" in got.text
+    assert "error_max_turns" in got.text and "(1)" in got.text
 
 
 def _gone(pid):
