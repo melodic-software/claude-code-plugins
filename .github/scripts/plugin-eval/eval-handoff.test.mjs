@@ -119,15 +119,28 @@ test("the contract step prints the manifest and every path it names, at the pin"
   assert.equal(r.stdout, `paths<<EOF:contract-paths\n${CHECKOUT.join("\n")}\nEOF:contract-paths\n`);
 });
 
+test("the contract step prints the manifest first, then each trimmed line it names", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const root = tempDir("eval-handoff-fixture-manifest-");
+  mkdirSync(join(root, CONTRACT_FILES, ".."), { recursive: true });
+  writeFileSync(join(root, CONTRACT_FILES), "  .github/actions/run-claude-cli/contract.cjs\n\n.github/scripts/b.cjs  \n");
+  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname, "checkout-paths", root], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(
+    r.stdout,
+    "paths<<EOF:contract-paths\n.github/actions/run-claude-cli/contract-files.txt\n.github/actions/run-claude-cli/contract.cjs\n.github/scripts/b.cjs\nEOF:contract-paths\n",
+  );
+});
+
 test("a file the manifest gains is checked out with no edit here", () => {
   const manifest = readFileSync(join(ROOT, CONTRACT_FILES), "utf8");
   const grown = checkoutPaths(`${manifest}\n  .github/actions/run-claude-cli/added-later.cjs  \n`);
   assert.deepEqual(grown, [...CHECKOUT, ".github/actions/run-claude-cli/added-later.cjs"]);
 });
 
-test("a manifest path that is not a plain repository file stops the leg before any checkout", async () => {
-  for (const path of ["!.github/x.cjs", ".github/*.cjs", "../x.cjs", ".github/./x.cjs", "/x.cjs", "a b.cjs", "EOF:contract-paths"]) {
-    assert.throws(() => checkoutPaths(`.github/actions/run-claude-cli/contract.cjs\n${path}\n`), /not a plain repository file/, path);
+test("a manifest path that is not a plain path from the repository root stops the leg before any checkout", async () => {
+  for (const path of ["lane.cjs", "!.github/x.cjs", ".github/*.cjs", "../x.cjs", ".github/./x.cjs", "/x.cjs", "a b.cjs", "EOF:contract-paths"]) {
+    assert.throws(() => checkoutPaths(`.github/actions/run-claude-cli/contract.cjs\n${path}\n`), /not a plain path from the repository root/, path);
   }
   const { spawnSync } = await import("node:child_process");
   const bad = tempDir("eval-handoff-bad-manifest-");

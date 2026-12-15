@@ -73,14 +73,14 @@ function readJson(path) {
 export const CONTRACT = ".github/actions/run-claude-cli/contract.cjs";
 export const CONTRACT_FILES = ".github/actions/run-claude-cli/contract-files.txt";
 export const contractFiles = (manifest) => manifest.split("\n").map((line) => line.trim()).filter(Boolean);
-const PLAIN_PATH = /^[\w.-]+(?:\/[\w.-]+)*$/;
+const PLAIN_PATH = /^[\w.-]+(?:\/[\w.-]+)+$/;
 const OUTPUT_DELIMITER = "EOF:contract-paths";
 
 export function checkoutPaths(manifest) {
   const paths = [CONTRACT_FILES, ...contractFiles(manifest)];
   for (const path of paths) {
     if (!PLAIN_PATH.test(path) || path.split("/").some((part) => part === "." || part === "..")) {
-      throw new Error(`the contract manifest names a path that is not a plain repository file: ${JSON.stringify(path)}`);
+      throw new Error(`the contract manifest names a path that is not a plain path from the repository root: ${JSON.stringify(path)}`);
     }
   }
   return paths;
