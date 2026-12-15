@@ -75,7 +75,7 @@ if sys.platform == "win32":
     PROCESS_TERMINATE = 0x1
     PROCESS_SET_QUOTA = 0x100
     PROCESS_SUSPEND_RESUME = 0x800
-    KERNEL32 = ctypes.WinDLL("kernel32")
+    KERNEL32 = ctypes.WinDLL("kernel32", use_last_error=True)
     KERNEL32.OpenProcess.restype = wintypes.HANDLE
     KERNEL32.CreateJobObjectW.restype = wintypes.HANDLE
     KERNEL32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
@@ -216,8 +216,15 @@ def start(command: str) -> tuple[subprocess.Popen[str], int]:
     access = PROCESS_TERMINATE | PROCESS_SET_QUOTA | PROCESS_SUSPEND_RESUME
     handle = KERNEL32.OpenProcess(access, False, process.pid)
     job = KERNEL32.CreateJobObjectW(None, None)
-    KERNEL32.AssignProcessToJobObject(job, handle)
-    ctypes.WinDLL("ntdll").NtResumeProcess(wintypes.HANDLE(handle))
+    if not KERNEL32.AssignProcessToJobObject(job, handle):
+        process.kill()
+        fail(
+            "cannot put a counter's command in a Windows job object: "
+            f"error {ctypes.get_last_error()}."
+        )
+    if ctypes.WinDLL("ntdll").NtResumeProcess(wintypes.HANDLE(handle)) != 0:
+        process.kill()
+        fail("cannot resume a counter's command after it joined its job object.")
     return process, job
 
 

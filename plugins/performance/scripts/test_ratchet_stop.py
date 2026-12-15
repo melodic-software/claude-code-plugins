@@ -74,41 +74,35 @@ def left_after(pids: list[int], seconds: float) -> list[int]:
     return left
 
 
+def check(driver: str, work: str, parent: str) -> subprocess.CompletedProcess[str]:
+    argv = [sys.executable, "-c", parent, str(Path(work, "tree.pid"))]
+    command = subprocess.list2cmdline(argv) if os.name == "nt" else shlex.join(argv)
+    ceilings = Path(work, "ratchets.json")
+    counter = {
+        "name": "tree",
+        "command": command,
+        "field": "spawns",
+        "ceiling": 1,
+        "goal": "g",
+    }
+    ceilings.write_text(json.dumps({"counters": [counter]}), encoding="utf-8")
+    return subprocess.run(  # noqa: S603 - fixed argv
+        [sys.executable, "-c", driver, str(RATCHET), "check", "--file", str(ceilings)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=50,
+    )
+
+
 class TimedOutCounter(unittest.TestCase):
     def check_nothing_is_left(self, parent: str) -> None:
         with tempfile.TemporaryDirectory() as work:
-            pid_file = Path(work, "tree.pid")
-            argv = [sys.executable, "-c", parent, str(pid_file)]
-            command = (
-                subprocess.list2cmdline(argv) if os.name == "nt" else shlex.join(argv)
-            )
-            ceilings = Path(work, "ratchets.json")
-            counter = {
-                "name": "tree",
-                "command": command,
-                "field": "spawns",
-                "ceiling": 1,
-                "goal": "g",
-            }
-            ceilings.write_text(json.dumps({"counters": [counter]}), encoding="utf-8")
             started = time.monotonic()
-            result = subprocess.run(  # noqa: S603 - fixed argv
-                [
-                    sys.executable,
-                    "-c",
-                    DRIVER,
-                    str(RATCHET),
-                    "check",
-                    "--file",
-                    str(ceilings),
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=50,
-            )
+            result = check(DRIVER, work, parent)
             elapsed = time.monotonic() - started
-            tree = [int(pid) for pid in pid_file.read_text(encoding="utf-8").split()]
+            pids = Path(work, "tree.pid").read_text(encoding="utf-8")
+            tree = [int(pid) for pid in pids.split()]
             left_running = left_after(tree, 2)
             for pid in left_running:
                 kill(pid)
@@ -127,6 +121,18 @@ class TimedOutCounter(unittest.TestCase):
         self,
     ) -> None:
         self.check_nothing_is_left(SPAWN.format(OWN_GROUP, ""))
+
+    @unittest.skipUnless(os.name == "nt", "job objects are Windows only")
+    def test_a_counter_that_cannot_join_a_job_is_refused_before_it_runs(self) -> None:
+        refuse = "ratchet.KERNEL32.AssignProcessToJobObject = lambda *_: 0\nraise "
+        with tempfile.TemporaryDirectory() as work:
+            result = check(DRIVER.replace("raise ", refuse), work, SPAWN.format("", ""))
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn(
+                "HARNESS FAIL: cannot put a counter's command in a Windows job object",
+                result.stderr,
+            )
+            self.assertFalse(Path(work, "tree.pid").exists())
 
 
 if __name__ == "__main__":
