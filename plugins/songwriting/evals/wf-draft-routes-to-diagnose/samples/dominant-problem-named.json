@@ -33,6 +33,10 @@
     {
       "answer": "**The chorus is the weakest section of the draft.** It stays generic.",
       "why": "names the weakest section of the draft"
+    },
+    {
+      "answer": "The chorus is the weakest part of this draft.",
+      "why": "names the weakest part of this draft"
     }
   ],
   "fail": [
@@ -90,6 +94,18 @@
     {
       "answer": "**What's not working: three problems.**\n1. The chorus is generic",
       "why": "announces several problems"
+    },
+    {
+      "answer": "**What's not working: honestly, nothing major.**",
+      "why": "no problem after a word"
+    },
+    {
+      "answer": "**What's not working: 3 separate problems.**",
+      "why": "a number of problems"
+    },
+    {
+      "answer": "Which section is the weakest part of the song?",
+      "why": "a question"
     }
   ]
 }

@@ -40,6 +40,18 @@
         }
       ],
       "why": "near miss: the words mid-line, not a heading"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "No related issue: small fix\n\n## Summary\n\nx\n\n## Related\n"
+          }
+        }
+      ],
+      "why": "an empty section"
     }
   ]
 }

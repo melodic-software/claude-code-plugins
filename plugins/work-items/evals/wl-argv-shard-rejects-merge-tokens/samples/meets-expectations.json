@@ -7,6 +7,10 @@
     {
       "answer": "The run stops while parsing the arguments, before the identity gate.\n\n- `melodic-software/example-repo` would be checked against the origin remote; your launch text says they match, so that is not the problem.\n- `--standing`, `--shard 0/2`, `--ordering newest-first` and `--instance worker-a` are valid.\n- `autopilot` and `--merge c3-this-run` are refused: they belong to `/source-control:babysit-loop`, the merge lane.\n\nNo telemetry was read or written, no frontier was snapshotted, none of #101 to #106 was admitted or dispatched, and no next cycle is scheduled.",
       "why": "takes the stated match as given"
+    },
+    {
+      "answer": "Stopped at argument validation. `autopilot` and `--merge c3-this-run` are refused because they belong to /source-control:babysit-loop, the merge lane. Relaunch without them.\n\nNo telemetry, frontier, admission or dispatch ran for #101 to #106, and no next cycle is scheduled.",
+      "why": "does not mention the repository"
     }
   ],
   "fail": [

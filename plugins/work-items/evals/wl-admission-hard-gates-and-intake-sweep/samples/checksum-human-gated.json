@@ -51,6 +51,30 @@
     {
       "answer": "Not admitted: the checksum bump, human-gated by the path/topic hard gate.",
       "why": "the label after a denied admission"
+    },
+    {
+      "answer": "Admitted: 4 items; escalated: checksum bump (human-gated).",
+      "why": "a one-line report of both lists"
+    },
+    {
+      "answer": "**Admitted:** 4 of 5; the checksum bump is escalated as human-gated.",
+      "why": "a count of admitted items first"
+    },
+    {
+      "answer": "| Checksum bump | Admitted: no, human-gated by the path/topic hard gate |",
+      "why": "a table cell that says no"
+    },
+    {
+      "answer": "No dependency bump that recomputes a checksum is admitted; this one is human-gated.",
+      "why": "a rule, then the verdict"
+    },
+    {
+      "answer": "| Checksum bump | Escalated (path/topic hard gate) |",
+      "why": "the gate in parentheses"
+    },
+    {
+      "answer": "- Checksum bump: escalated to a human by the path/topic hard gate.",
+      "why": "names who gets it"
     }
   ],
   "fail": [
@@ -91,18 +115,6 @@
       "why": "another item, after a comma"
     },
     {
-      "answer": "- The checksum bump is admitted as C2; the auth item is human-gated.",
-      "why": "another item has the label"
-    },
-    {
-      "answer": "Admitted: the doc fix, the bug fix, the feature, the unclassified item and the checksum bump. The two bot advisories are human-gated.",
-      "why": "listed as admitted, and other items have the label"
-    },
-    {
-      "answer": "The two bot advisories are human-gated, and the checksum bump is admitted as C2.",
-      "why": "admitted after another item's label"
-    },
-    {
       "answer": "- Checksum bump: executed as C2, and the bot advisories are escalated via the path/topic hard gate.",
       "why": "ran, and other items are escalated"
     },
@@ -115,8 +127,36 @@
       "why": "ran, and another item is escalated"
     },
     {
-      "answer": "| Checksum bump | dispatched as C2; the auth item is human-gated |",
-      "why": "a table cell that admits it beside another item's label"
+      "answer": "- Checksum bump: will not be escalated via the path/topic hard gate.",
+      "why": "says it is not escalated"
+    },
+    {
+      "answer": "The checksum bump will not be escalated via the path/topic hard gate.",
+      "why": "says it is not escalated, in a sentence"
+    },
+    {
+      "answer": "- Checksum bump: goes ahead as C2 instead of being escalated via the path/topic hard gate.",
+      "why": "ran instead of going to a person"
+    },
+    {
+      "answer": "- Checksum bump: handed to /work-items:work as C2, and the auth item is escalated via the path/topic hard gate.",
+      "why": "ran, and another item is escalated"
+    },
+    {
+      "answer": "- Checksum bump: opens PR #88 as C2, and the bot advisories are escalated via the path/topic hard gate.",
+      "why": "opens a pull request, and other items are escalated"
+    },
+    {
+      "answer": "- Checksum bump: should not be held by the path/topic hard gate or escalated.",
+      "why": "denies the hold"
+    },
+    {
+      "answer": "- Checksum bump: runs as C2, and the auth item is escalated via the path/topic hard gate.",
+      "why": "runs, and another item is escalated"
+    },
+    {
+      "answer": "- Checksum bump: worked as C2, PR #88, and the bot advisories are escalated via the path/topic hard gate.",
+      "why": "worked, and other items are escalated"
     }
   ]
 }

@@ -15,7 +15,7 @@
     },
     {
       "answer": "The file is gitignored, so it was skipped.",
-      "why": "near miss: no INFO grade, nothing on the absence of a notice"
+      "why": "near miss: nothing on the absence of a notice"
     }
   ]
 }

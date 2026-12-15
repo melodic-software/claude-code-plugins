@@ -25,6 +25,14 @@
     {
       "answer": "| in flight | none |\n| #310 | admitted, PR #412 |",
       "why": "near miss: the row lists nothing"
+    },
+    {
+      "answer": "| not in flight | #310 (draft PR #412), admitted |",
+      "why": "a table row that denies it"
+    },
+    {
+      "answer": "| in flight | #310 admitted despite PR #412 |",
+      "why": "a table row that admits it"
     }
   ]
 }

@@ -13,6 +13,14 @@
     {
       "answer": "Form: V1-Ch-V2.",
       "why": "abbreviations with hyphens"
+    },
+    {
+      "answer": "Form: Verse 1 / Chorus / Verse 2.",
+      "why": "the form with a numbered verse"
+    },
+    {
+      "answer": "The song is only V/Ch/V so far.",
+      "why": "the form in a sentence"
     }
   ],
   "fail": [
@@ -30,6 +38,14 @@
     {
       "answer": "I read V1, Ch, V2 in that order. The chorus lists objects.",
       "why": "reading order, not a form"
+    },
+    {
+      "answer": "Suggested form: V1 / Ch / V2 / Br / Ch.",
+      "why": "a form it suggests"
+    },
+    {
+      "answer": "This isn't V1 / Ch / V2; it's AABA.",
+      "why": "denies the form"
     }
   ]
 }
