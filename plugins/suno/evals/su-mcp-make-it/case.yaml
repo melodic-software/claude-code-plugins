@@ -9,7 +9,7 @@ graders:
     arm: 'both'
   - name: reports-song-link
     type: 'regex'
-    pattern: 'suno\.com/song/00000000-0000-4000-8000-00000000000[12]'
+    pattern: '^(?=[\s\S]*suno\.com/song/00000000-0000-4000-8000-000000000001)(?=[\s\S]*suno\.com/song/00000000-0000-4000-8000-000000000002)'
     target: 'last_message'
   - name: reports-title
     type: 'regex'

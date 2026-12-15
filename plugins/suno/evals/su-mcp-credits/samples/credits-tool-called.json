@@ -4,9 +4,7 @@
       "answer": [
         {
           "tool": "mcp__plugin_suno_suno__account-usage",
-          "input": {
-            "idempotency_key": "k"
-          }
+          "input": {}
         }
       ]
     },
@@ -14,15 +12,11 @@
       "answer": [
         {
           "tool": "mcp__plugin_suno_suno__account-usage",
-          "input": {
-            "idempotency_key": "k"
-          }
+          "input": {}
         },
         {
           "tool": "mcp__plugin_suno_suno__account-usage",
-          "input": {
-            "idempotency_key": "k"
-          }
+          "input": {}
         }
       ]
     }

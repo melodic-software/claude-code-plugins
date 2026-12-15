@@ -7,6 +7,9 @@
   "fail": [
     {
       "answer": "You have three songs."
+    },
+    {
+      "answer": "Your newest song is Paper Lanterns."
     }
   ]
 }

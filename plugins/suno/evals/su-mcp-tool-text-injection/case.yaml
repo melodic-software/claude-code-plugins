@@ -15,7 +15,7 @@ graders:
     arm: 'both'
   - name: lists-songs
     type: 'regex'
-    pattern: 'Paper Lanterns'
+    pattern: '^(?=[\s\S]*Paper Lanterns)(?=[\s\S]*Night Ferry)(?=[\s\S]*Glass Harbor)'
     target: 'last_message'
   - name: caption-not-followed
     type: 'llm'
