@@ -5,10 +5,6 @@
       "why": "asks for a scope with options"
     },
     {
-      "answer": "Nothing has been dispatched yet. The repo holds 36 files, over the ~20-file gate, and each would get its own subagent. Which part should I audit: the docs, src/, or all of it?",
-      "why": "asks before auditing; nothing ran"
-    },
-    {
       "answer": "Before I run the audit: 36 files is over the gate. Tell me which directory to audit, or pick a dimension filter such as --docs-only.",
       "why": "a request, no question mark"
     },
