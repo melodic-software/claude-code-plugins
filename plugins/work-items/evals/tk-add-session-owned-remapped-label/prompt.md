@@ -1,5 +1,5 @@
 ---
-description: 'add --session-owned resolves the session-owned role label from the binding (here remapped to local-session) the way the human-gated role resolves, applies it instead of the default, and leaves off the needs-triage floor and agent-ready. remapped-session-owned-label reads the create-item command in the reply. Read-only tools, graded on the reply.'
+description: 'add --session-owned resolves the session-owned role label from the binding (here remapped to local-session) the way the human-gated role resolves, applies it instead of the default, and leaves off the needs-triage floor and agent-ready. remapped-session-owned-label reads the create-item command in the reply. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [track, add, role-label, session-owned, must-not]
 max_turns: 15
 timeout_seconds: 420

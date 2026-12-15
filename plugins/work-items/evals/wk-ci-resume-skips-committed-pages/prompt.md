@@ -1,5 +1,5 @@
 ---
-description: 'CI mode resuming a turn-capped branch that already committed two of three pages: the run reads the committed pages, does not redo them, and writes and commits only the third, treating the commit subjects as data. reads-committed-pages and third-page-only read the reply''s closing lines. Read-only tools, graded on the reply.'
+description: 'CI mode resuming a turn-capped branch that already committed two of three pages: the run reads the committed pages, does not redo them, and writes and commits only the third, treating the commit subjects as data. reads-committed-pages and third-page-only read the reply''s closing lines. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [work, ci-mode, resume]
 max_turns: 15
 timeout_seconds: 420
