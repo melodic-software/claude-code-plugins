@@ -398,8 +398,9 @@ project's instructions name another root):
 - else `<memory_dir>/<topic-slug>/PLAN.md`, the slug being the branch name (`$BRANCH` under §2.7)
   minus a leading `<type>/` segment, kebab-cased and cut to 40 characters (`/planning:plan` names
   branches `<type>/<topic-slug>`);
-- else the single `<memory_dir>/*/PLAN.md`. With several and none matching the branch, compare
-  them with the diff as below.
+- else the single `<memory_dir>/*/PLAN.md`. With several and none matching the branch, ask which;
+  with no one to ask, carry none and name the candidates in the §2.6 report.
+  First compare them with the diff, as below: this holds only when more than one fits.
 
 Run this lookup on every `create`, including one whose request names only the change. When the
 caller named no plan and the branch's plan or the single plan describes work that is not what the
@@ -409,7 +410,7 @@ criterion it does not deliver with `(not in this PR)`.
 
 With several plans and none matching the branch, compare each plan's goal with the diff before you ask.
 Carry the one the diff implements, and name it in the §2.6 report as picked by that comparison. When
-more than one fits, ask which; with no one to ask, carry none and name the candidates there. When none fits, treat it as no plan found, ask nothing, and name in the
+more than one fits, ask which, or carry none when no one can answer, as above. When none fits, treat it as no plan found, ask nothing, and name in the
 §2.6 report each plan you set aside.
 
 A `PLAN.md` that git tracks or that the diff adds is not the memory slice: carry nothing from it.
@@ -781,6 +782,6 @@ BRANCH=$(git -C "$WT" branch --show-current)
 
   **On a triangular flow, the worktree's repository is not the target.** Where the worker pushed to a fork and the PR targets an upstream base, `target-repo.sh` resolves the worktree to the fork, and gh's own resolution to whichever repository it records, neither of which need be that base, so the create can post to the wrong repository's default branch. Name the base repository (the PR's target, not the push destination) explicitly in `$REPO`'s place and namespace `head` as `<fork-owner>:$BRANCH`, per §2.4.3. Resolve `$BASE` against that base repository too, never through the worktree's own resolution. The provider reference holds each of these commands.
 
-- **§2.5 / §2.6:** record expected workflows, report the PR URL + number, name the plans as §2.6 does, and stop. §2.6's arming step is skipped: the watch is session-scoped ([monitor.md](monitor.md) §3.0.1), so it belongs to the session acting on the events.
+- **§2.5 / §2.6:** record expected workflows, report the PR URL + number, name any plan that §2.4 picked by comparison or set aside, and stop. §2.6's arming step is skipped: the watch is session-scoped ([monitor.md](monitor.md) §3.0.1), so it belongs to the session acting on the events.
 
 This mode is create-only: it never merges, and hands monitoring back to the calling orchestrator, which arms event delivery for the returned PR number through [monitor.md](monitor.md)'s Monitor entry checklist, in the session it monitors from.
