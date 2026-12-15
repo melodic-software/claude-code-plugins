@@ -104,6 +104,10 @@ class HoldStates(unittest.TestCase):
 
 
 class Config(unittest.TestCase):
+    def test_a_tracker_that_is_a_list_raises(self) -> None:
+        with self.assertRaises(binding.BindingError):
+            binding.hold_states(lambda _: "tracker:\n  - x\n", yaml_records)
+
     def test_a_config_that_is_no_mapping_raises(self) -> None:
         for config in ("x", "\n    - x"):
             text = f"tracker:\n  provider: github\n  config: {config}\n"

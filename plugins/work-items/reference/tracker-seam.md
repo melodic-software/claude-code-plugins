@@ -229,7 +229,7 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
    above) or a `hold_labels` label holds it.
    When `config.hold_states` is absent or empty, an option named for the human-gated or
-   owner-decision role label is a hold state as well. A list set in `config.hold_states` is read as written. On `labels` storage the label `needs-human`
+   owner-decision role label is a hold state as well. A list set in `config.hold_states` is read as listed, each entry trimmed. On `labels` storage the label `needs-human`
    holds too when the human-gated role is remapped.
    A `null` `config.hold_states` counts as absent.
    For the autonomous frontier, an item whose Work status is unset is held by its labels, as on

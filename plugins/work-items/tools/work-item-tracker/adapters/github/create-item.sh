@@ -130,9 +130,10 @@ if ((status_named)); then
     if [[ -n "$held" ]]; then
       gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
       owner="${WIT_OWNER_DECISION_LABEL:-$WIT_DEFAULT_OWNER_DECISION_LABEL}"
-      if grep -qixF -- "$held" <<<"$(printf '%s\n' "$owner" "$WIT_DEFAULT_OWNER_DECISION_LABEL")"; then
-        bound="$target_repo"
-        [[ -z "$repo_override" ]] || bound="$(wit_resolve_repo "" 2>/dev/null)" || bound=""
+      requested_names="${labels//status: /}"
+      if grep -qixF -- "$held" <<<"$(printf '%s\n' "$owner" "$WIT_DEFAULT_OWNER_DECISION_LABEL")" &&
+        ! grep -qixF -- "$(printf '%s\n' "$gated" "$WIT_DEFAULT_HUMAN_GATED_LABEL")" <<<"${requested_names//,/$'\n'}"; then
+        bound="$(unset GH_REPO && cd "${CLAUDE_PROJECT_DIR:-.}" >/dev/null && wit_resolve_repo "" 2>/dev/null)" || bound=""
         if grep -qixF -- "$target_repo" <<<"$bound"; then
           gated="$(jq -r --arg owner "$owner" --arg gated "$gated" \
             'if any(.[]; ascii_downcase == ($owner | ascii_downcase)) then $owner else $gated end' \
@@ -186,7 +187,7 @@ if ((native)) && [[ -n "$parent" ]]; then
 fi
 
 ensure_hold_label() {
-  local encoded err failed=read held_by="held by its Work status"
+  local encoded err failed=read held_by="held by its Work status" human="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
   encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
   wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
   err="$WIT_GH_ERR"
@@ -194,6 +195,15 @@ ensure_hold_label() {
     wit_gh_capture write api --method POST "repos/$target_repo/labels" -f "name=$hold_label" && return 0
     err="$WIT_GH_ERR" failed=make
     wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
+  fi
+  if [[ "$hold_label" != "$human" ]]; then
+    printf 'create-item: could not %s %s (%s); holding the item with %s instead\n' \
+      "$failed" "$hold_label" "${err:0:300}" "$human" >&2
+    labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
+    labels="${labels:+$labels,}$human"
+    hold_label="$human"
+    ensure_hold_label
+    return
   fi
   ((! keep_hold)) || held_by="and applying it after the create, since under status_trust its Work status holds only for a trusted actor"
   printf 'create-item: could not %s %s (%s); creating the item without it, %s\n' \

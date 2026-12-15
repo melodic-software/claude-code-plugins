@@ -332,8 +332,8 @@ when the value it could not write is a hold state, printing the created item; wh
 that label write fails too, it prints the created item and exits `1`, never the retryable `8`, so a
 retry cannot file a duplicate. When a requested status is a hold state, it creates the item with
 a hold label as well, so the item is held from creation: the owner-decision role label when the hold
-state is the owner-decision state, that label is one of the hold labels (`config.hold_labels`,
-else their defaults) and `--repo` names no repository other than the checkout's, otherwise the
+state is the owner-decision state, no requested entry is the human-gated role, that label is one of the hold labels (`config.hold_labels`,
+else their defaults) and neither `--repo` nor `GH_REPO` names a repository other than the checkout's, otherwise the
 human-gated role label. It removes that label once the Work
 status is written, unless the binding sets `config.github.status_trust`: there a Work status
 set by an untrusted actor holds nothing, so the label stays as the hold, and the person who resolves
@@ -343,7 +343,8 @@ a token with push access and drops them silently otherwise
 ([Create an issue](https://docs.github.com/en/rest/issues/issues#create-an-issue)), so with a
 token without push access the item is held only once its Work status is written (and, under
 `status_trust`, only for a trusted actor). Before the native create, which refuses
-a label the repository lacks, it reads that label and makes it when missing; when it can do neither,
+a label the repository lacks, it reads that label and makes it when missing; when it can do neither for the owner-decision label,
+it warns and does the same for the human-gated one; when it can do neither for that,
 it warns, naming the failed read or make, and creates the item without it, held by its Work status
 alone; under `status_trust`, where that holds only for a trusted actor, it applies the label after
 the create and exits `1` with the item printed when it cannot. When that create falls back to the

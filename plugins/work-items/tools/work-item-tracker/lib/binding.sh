@@ -252,8 +252,8 @@ wit_config_list() {
 
 wit_config_text() {
   local value
-  value="$(jq -r -e --arg k "$2" '.config[$k]
-    | if . == null then "" elif type == "string" and (. == "" or (test("[^[:space:]]") and (test("[[:cntrl:]]") | not))) then .
+  value="$(jq -r -e --arg k "$2" --arg trim "${4:-^[[:space:]]+}" '.config[$k]
+    | if . == null then "" elif type == "string" and (. == "" or (test("[^[:space:]]") and (test("[[:cntrl:]]") | not))) then gsub($trim; "")
       else error("not a label") end' <<<"$1" 2>/dev/null)" ||
     return 1
   printf '%s\n' "${value:-$3}"
@@ -339,7 +339,7 @@ wit_read_binding() {
   human_gated="$(wit_role_label "$path" "$json" "human-gated" "$WIT_DEFAULT_HUMAN_GATED_LABEL")" || return 1
   autonomous_eligible="$(wit_role_label "$path" "$json" "autonomous-eligible" "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL")" || return 1
   recurring_maintenance="$(wit_role_label "$path" "$json" "recurring-maintenance" "$WIT_DEFAULT_RECURRING_MAINTENANCE_LABEL")" || return 1
-  container="$(wit_config_text "$json" container_label "$WIT_DEFAULT_CONTAINER_LABEL")" ||
+  container="$(wit_config_text "$json" container_label "$WIT_DEFAULT_CONTAINER_LABEL" '^[[:space:]]+|[[:space:]]+$')" ||
     {
       wit_invalid "$path" config.container_label "$(jq -c '.config.container_label' <<<"$json")"
       return 1

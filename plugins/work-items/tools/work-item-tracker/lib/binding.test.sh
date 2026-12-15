@@ -187,6 +187,10 @@ write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{
 wit_read_binding "$BINDING"
 assert_eq "configured-empty container label falls back to the default" "spec-container" "$WIT_CONTAINER_LABEL"
 
+write_binding "$BINDING" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":" decision map ","wayfind_label_prefix":" map: "}}'
+wit_read_binding "$BINDING"
+assert_eq "a padded container_label is trimmed" "decision map" "$WIT_CONTAINER_LABEL"
+assert_eq "a wayfind prefix loses its leading whitespace and keeps its trailing one" "map: " "$WIT_WAYFIND_PREFIX"
 assert_rejected "numeric container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":5}}'
 assert_rejected "boolean container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":true}}'
 assert_rejected "object container_label rejected" '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"container_label":{"a":1}}}'
@@ -721,5 +725,39 @@ assert_wayfind_refuses "$WLOOSE" 5 "a root outside a git work tree"
 
 (unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$WREPO" bash "$DISPATCHER" wayfind-labels --bogus >/dev/null 2>&1)
 assert_eq "wayfind-labels takes no arguments → exit 2" "2" "$?"
+
+if command -v check-jsonschema >/dev/null 2>&1; then
+  SCHEMA="$SCRIPT_DIR/../../../schemas/work-items.schema.json"
+  while IFS= read -r config; do
+    jq -c '{schema_version: "1.0", provider: "github", config: ({lease_ttl_hours: 24} + .)}' <<<"$config" >"$TEST_TMPDIR/parity.json"
+    jq -c '{tracker: .}' "$TEST_TMPDIR/parity.json" >"$TEST_TMPDIR/work-items.json"
+    seam=refuses schema=refuses
+    (wit_read_binding "$TEST_TMPDIR/parity.json") >/dev/null 2>&1 && seam=accepts
+    check-jsonschema --schemafile "$SCHEMA" -- "$TEST_TMPDIR/work-items.json" >/dev/null 2>&1 && schema=accepts
+    assert_eq "the schema and the seam agree on $config" "$seam" "$schema"
+  done <<'EOF'
+{"role_labels":{"human-gated":null}}
+{"role_labels":{"human-gated":" held "}}
+{"role_labels":{"human-gated":"v1.2"}}
+{"role_labels":{"human-gated":" "}}
+{"role_labels":{"human-gated":"."}}
+{"role_labels":{"human-gated":" .. "}}
+{"role_labels":{"human-gated":"a,b"}}
+{"role_labels":{"human-gated":"a\"b"}}
+{"role_labels":{"human-gated":"a\u0085b"}}
+{"hold_labels":null,"hold_states":null}
+{"hold_labels":[" on hold "]}
+{"hold_labels":["~"]}
+{"hold_states":["null"]}
+{"hold_states":[" "]}
+{"container_label":null,"wayfind_label_prefix":null}
+{"container_label":"","wayfind_label_prefix":""}
+{"container_label":" "}
+{"wayfind_label_prefix":" "}
+{"wayfind_label_prefix":"map:\u0085"}
+EOF
+else
+  printf 'SKIP: check-jsonschema not installed; the schema parity cases did not run\n' >&2
+fi
 
 [[ $FAILED -eq 0 ]] || exit 1

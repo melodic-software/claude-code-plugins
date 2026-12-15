@@ -133,7 +133,7 @@ api)
     ;;
   *"--method POST"*) printf '%s\n' "${GH_STUB_CREATE_NUMBER:-42}" ;;
   "api repos/o/r/labels/"*)
-    if [[ -n "${GH_STUB_LABEL_READ_ERR:-}" ]]; then
+    if [[ -n "${GH_STUB_LABEL_READ_ERR:-}" && "$2" == *"/labels/${GH_STUB_LABEL_READ_ERR_FOR:-}"* ]]; then
       printf '%s\n' "$GH_STUB_LABEL_READ_ERR" >&2
       exit 1
     fi
@@ -237,6 +237,30 @@ EOF
   OUT="$(GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo o/other)"
   assert_contains "create-item holds an owner-decision item in another repository with the human-gated label" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/other/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
+  OUT="$(GH_REPO=o/other GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision)"
+  assert_contains "create-item holds an owner-decision item in another GH_REPO repository with the human-gated label" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/other/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
+  git init -q "$TMP_ROOT/elsewhere"
+  git -C "$TMP_ROOT/elsewhere" remote add origin https://github.com/o/other
+  OUT="$(
+    : >"$STUB/calls.log"
+    cd "$TMP_ROOT/elsewhere" && CLAUDE_PROJECT_DIR="$PROJECT" GH_STUB_DIR="$STUB" PATH="$STUB:$PATH" WIT_OWNER_DECISION_LABEL=awaiting-owner GH_STUB_OPTIONS=needs-owner-decision bash "$S" --title t --body b --labels a,awaiting-owner
+  )"
+  assert_contains "create-item run from another checkout holds its owner-decision item with no remapped label" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/other/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
+  for order in needs-owner-decision,needs-human status:\ needs-human,needs-owner-decision; do
+    OUT="$(GH_STUB_OPTIONS=needs-owner-decision,needs-human run_create --title t --body b --labels "a,$order" --repo o/r)"
+    assert_contains "create-item keeps a requested human-gated hold over the owner-decision one ($order)" "$(<"$STUB/calls.log")" \
+      "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
+  done
+  OUT="$(GH_STUB_LABEL_READ_ERR='gh: Server Error (HTTP 502)' GH_STUB_LABEL_READ_ERR_FOR=needs-owner-decision GH_STUB_VERSION=2.94.0 GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>"$STUB/err")"
+  assert_eq "create-item that cannot read the owner-decision label exits 0" "0" "$?"
+  assert_contains "create-item holds with the human-gated label when the owner-decision one cannot be read" "$(<"$STUB/calls.log")" \
+    "issue create -R o/r --title t --body b --label a --label needs-human"
+  assert_contains "create-item says which label holds instead" "$(<"$STUB/err")" "could not read needs-owner-decision (gh: Server Error (HTTP 502)); holding the item with needs-human instead"
+  OUT="$(GH_STUB_OPTIONS=needs-owner-decision GH_STUB_FIELD_WRITE_ERR='gh: Server Error (HTTP 502)' run_create --title t --body b --labels a,needs-owner-decision --repo o/r 2>/dev/null)"
+  assert_eq "create-item exits 1 when an owner-decision Work status cannot be written" "1" "$?"
+  assert_not_contains "create-item keeps the owner-decision label when the Work status write fails" "$(<"$STUB/calls.log")" "--method DELETE"
   OUT="$(GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo O/R)"
   assert_contains "create-item knows the checkout's repository in any letter case" "$(<"$STUB/calls.log")" \
     "-f labels[]=a -f labels[]=needs-owner-decision --jq .number"
@@ -358,6 +382,10 @@ EOF
   assert_contains "create-item under status_trust creates the item with the human-gated label" "$(<"$STUB/calls.log")" \
     "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-human --jq .number"
   assert_not_contains "create-item under status_trust keeps the human-gated label after the Work status write" "$(<"$STUB/calls.log")" "--method DELETE"
+  OUT="$(WORK_ITEM_TRACKER_BINDING="$TRUST_BINDING" GH_STUB_OPTIONS=needs-owner-decision run_create --title t --body b --labels a,needs-owner-decision --repo o/r)"
+  assert_contains "create-item under status_trust creates the item with the owner-decision label" "$(<"$STUB/calls.log")" \
+    "api --method POST repos/o/r/issues -f title=t -f body=b -f labels[]=a -f labels[]=needs-owner-decision --jq .number"
+  assert_not_contains "create-item under status_trust keeps the owner-decision label after the Work status write" "$(<"$STUB/calls.log")" "--method DELETE"
   BAD_TRUST="$TMP_ROOT/bad-trust.json"
   printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24,"github":{"status_trust":"x"}}}' >"$BAD_TRUST"
   OUT="$(WORK_ITEM_TRACKER_BINDING="$BAD_TRUST" GH_STUB_VERSION=2.45.0 GH_STUB_OPTIONS=needs-human run_create --title t --body b --labels a,needs-human --repo o/r 2>/dev/null)"

@@ -24,6 +24,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 from babysit_verify_evidence_models import _UnreadableError
+from babysit_verify_evidence_reader import Reader
 from own_agent_fake import (
     ACTIONS,
     ACTIONS_ID,
@@ -329,6 +330,17 @@ class TheReadsAreTheGatesOwn(unittest.TestCase):
         for read in ("issue", "values", "events"):
             with self.subTest(read):
                 self.assertEqual(fake.tokens[read], {"GH_TOKEN": "actions-token"})
+
+    def test_each_use_of_the_hold_roles_notes_when_they_were_read(self) -> None:
+        reader = Reader(REPO, "main", agent_identity=IDENTITY)
+        with (
+            mock.patch.object(ve, "hold_roles", return_value=("held",)) as read,
+            ve.run_cache.track() as taken,
+        ):
+            for number in (41, 42):
+                self.assertEqual(reader._read_hold_roles(number), ("held",))
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(taken, [taken[0]] * 2)
 
     def test_a_filing_judged_twice_is_read_once(self) -> None:
         fake = FakeGitHub(

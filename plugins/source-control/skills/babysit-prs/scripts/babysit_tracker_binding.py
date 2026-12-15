@@ -112,7 +112,7 @@ def _records(
     if text is None:
         return {}
     found = records(_mark_literals(text))
-    if "tracker" in found:
+    if "tracker" in found or "tracker.0" in found:
         raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
     config = "tracker.config"
     if found.get(config, _NULL) != _NULL or f"{config}.0" in found:
