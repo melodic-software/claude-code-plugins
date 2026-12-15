@@ -281,15 +281,16 @@ ratchet check --file "$P"
 assert_eq "a non-boolean break_glass is refused" "2" "$RUN_RC"
 assert_contains "the refusal names the key" '"break_glass" must be true or false' "$RUN_OUT"
 
-quick_ratchet() {
-  capture "$HARNESS_PYTHON" -c 'import importlib.util, sys
+QUICK='import importlib.util, signal, sys
 spec = importlib.util.spec_from_file_location("ratchet", sys.argv[1])
 ratchet = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ratchet)
-ratchet.TIMEOUT_SECONDS = ratchet.STOP_GRACE_SECONDS = 1
-sys.argv = sys.argv[1:]
-raise SystemExit(ratchet.main())' "$RATCHET" "$@"
-}
+ratchet.TIMEOUT_SECONDS, ratchet.STOP_GRACE_SECONDS = int(sys.argv[2]), int(sys.argv[3])
+signal.signal(signal.SIGINT, signal.default_int_handler)
+sys.argv = sys.argv[3:]
+raise SystemExit(ratchet.main())'
+
+quick_ratchet() { capture "$HARNESS_PYTHON" -c "$QUICK" "$RATCHET" "$@"; }
 
 child_state() {
   if [[ -z "$1" ]]; then
@@ -302,35 +303,61 @@ child_state() {
   fi
 }
 
+wait_for_file() {
+  for _ in {1..100}; do
+    [[ ! -s "$1" ]] || return 0
+    sleep 0.1
+  done
+}
+
 CHILD="$WORK/child.pid"
 TERMS="$WORK/terms"
+SLEEPER="sleep 30 & echo \$! >'$CHILD'; wait"
+STUBBORN="sh -c 'trap \"echo term >>$TERMS\" TERM; while :; do sleep 0.1; done' & echo \$! >'$CHILD'; wait"
 
-ceilings "$F" "sleep 30 & echo \$! >'$CHILD'; wait" 4
-quick_ratchet check --file "$F"
+ceilings "$F" "$SLEEPER" 4
+quick_ratchet 1 1 check --file "$F"
 assert_eq "a counter past its time limit is refused" "2" "$RUN_RC"
 assert_contains "the refusal is the HARNESS FAIL time-limit message" "HARNESS FAIL: counter 'hook': the command ran past 1s." "$RUN_OUT"
 assert_eq "a counter past its time limit leaves no child running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
 
 rm -f "$CHILD"
-ceilings "$F" "sh -c 'trap \"echo term >>$TERMS\" TERM; while :; do sleep 0.1; done' & echo \$! >'$CHILD'; wait" 4
-quick_ratchet check --file "$F"
+ceilings "$F" "$STUBBORN" 4
+quick_ratchet 1 1 check --file "$F"
 assert_eq "a counter whose child outlives SIGTERM is refused" "2" "$RUN_RC"
 assert_contains "the child is sent SIGTERM first" "term" "$(cat "$TERMS" 2>/dev/null)"
 assert_eq "a child that outlives SIGTERM is killed after the grace" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
 
+rm -f "$CHILD" "$TERMS"
+"$HARNESS_PYTHON" -c "$QUICK" "$RATCHET" 1 3 check --file "$F" >/dev/null 2>&1 &
+RATCHET_PID=$!
+wait_for_file "$TERMS"
+kill -TERM "$RATCHET_PID"
+wait "$RATCHET_PID"
+GRACE_RC=$?
+assert_eq "a SIGTERM during the grace still ends with the time-limit refusal" "2" "$GRACE_RC"
+assert_eq "a SIGTERM during the grace does not skip the SIGKILL" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+
 rm -f "$CHILD"
-ceilings "$F" "sleep 30 & echo \$! >'$CHILD'; wait" 4
+ceilings "$F" "$SLEEPER" 4
 "$HARNESS_PYTHON" "$RATCHET" check --file "$F" >/dev/null 2>&1 &
 RATCHET_PID=$!
-for _ in {1..100}; do
-  [[ ! -s "$CHILD" ]] || break
-  sleep 0.1
-done
+wait_for_file "$CHILD"
 kill -TERM "$RATCHET_PID"
 wait "$RATCHET_PID"
 TERM_RC=$?
 assert_eq "a SIGTERM to the ratchet ends it with status 143" "143" "$TERM_RC"
 assert_eq "a SIGTERM to the ratchet leaves no child of its counter running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+
+rm -f "$CHILD"
+"$HARNESS_PYTHON" -c "$QUICK" "$RATCHET" 300 1 check --file "$F" >/dev/null 2>&1 &
+RATCHET_PID=$!
+wait_for_file "$CHILD"
+kill -INT "$RATCHET_PID"
+wait "$RATCHET_PID"
+INT_RC=$?
+assert_eq "a Ctrl-C to the ratchet ends it with status 130" "130" "$INT_RC"
+assert_eq "a Ctrl-C to the ratchet leaves no child of its counter running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
 
 [[ "${FAILED:-0}" -eq 0 ]] || exit 1
 echo "OK: ratchet ceilings"

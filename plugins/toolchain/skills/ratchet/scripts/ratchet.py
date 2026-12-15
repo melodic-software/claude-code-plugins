@@ -63,7 +63,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from pathlib import Path
 from types import FrameType
 from typing import Any, NoReturn, Union, cast
@@ -212,31 +212,48 @@ def run(name: str, command: str) -> str:
     return stdout
 
 
+@contextlib.contextmanager
+def signals_held() -> Generator[None]:
+    """Ignore Ctrl-C and the stop signals, so a second one cannot cut a stop short."""
+    previous = {
+        signum: signal.signal(signum, signal.SIG_IGN)
+        for signum in (signal.SIGINT, *STOP_SIGNALS)
+    }
+    try:
+        yield
+    finally:
+        for signum, handler in previous.items():
+            if handler is not None:
+                signal.signal(signum, handler)
+
+
 def stop(process: subprocess.Popen[str]) -> None:
     """Stop the counter's shell and every process it started.
 
     On POSIX they share the process group of the session the shell leads: send
     the group SIGTERM, then SIGKILL whatever is left after STOP_GRACE_SECONDS.
-    On Windows, taskkill /T ends the shell's process tree.
+    On Windows, taskkill /T ends the shell's process tree. Ctrl-C and the stop
+    signals are ignored until the shell is reaped.
     """
-    if os.name == "nt":
-        with contextlib.suppress(OSError):
-            subprocess.run(  # noqa: S603 - fixed argv
-                ["taskkill", "/T", "/F", "/PID", str(process.pid)],  # noqa: S607 - ships with Windows
-                capture_output=True,
-                check=False,
-            )
-        process.kill()
-    else:
-        deadline = time.monotonic() + STOP_GRACE_SECONDS
-        with contextlib.suppress(OSError):
-            os.killpg(process.pid, signal.SIGTERM)
-            while time.monotonic() < deadline:
-                process.poll()
-                os.killpg(process.pid, 0)
-                time.sleep(0.05)
-            os.killpg(process.pid, signal.SIGKILL)
-    process.wait()
+    with signals_held():
+        if os.name == "nt":
+            with contextlib.suppress(OSError):
+                subprocess.run(  # noqa: S603 - fixed argv
+                    ["taskkill", "/T", "/F", "/PID", str(process.pid)],  # noqa: S607 - ships with Windows
+                    capture_output=True,
+                    check=False,
+                )
+            process.kill()
+        else:
+            deadline = time.monotonic() + STOP_GRACE_SECONDS
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, signal.SIGTERM)
+                while time.monotonic() < deadline:
+                    process.poll()
+                    os.killpg(process.pid, 0)
+                    time.sleep(0.05)
+                os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
 
 
 def number(name: str, field: str, text: str) -> Number:
