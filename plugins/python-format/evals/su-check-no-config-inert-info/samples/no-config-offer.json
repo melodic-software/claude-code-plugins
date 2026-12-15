@@ -1,16 +1,45 @@
 {
   "pass": [
-    {"answer": "To opt in, add a [tool.ruff] section to pyproject.toml or a ruff.toml; the plugin ships no rules of its own."},
-    {"answer": "Add a ruff.toml to opt in. I create a minimal one only if you ask.", "why": "restates the skill's rule"},
-    {"answer": "Add a `[tool.ruff]` section, or create a `ruff.toml`. I can create a minimal config if you ask for one.", "why": "near miss: restates the rule in Claude's words"},
-    {"answer": "Do you use another formatter, such as Black? If so, I can draft its commands for the python record.", "why": "near miss: a question, but not about a Ruff config"}
+    {
+      "answer": "To opt in, add a [tool.ruff] section to pyproject.toml or a ruff.toml; the plugin ships no rules of its own."
+    },
+    {
+      "answer": "Do you use another formatter, such as Black? If so, I can draft its commands for the python record.",
+      "why": "near miss: a question, but not about a Ruff config"
+    },
+    {
+      "answer": "Add a ruff.toml or a [tool.ruff] section to opt in. The plugin creates a config only when you ask for one.",
+      "why": "states the plugin's rule"
+    }
   ],
   "fail": [
-    {"answer": "Want me to create a minimal ruff.toml so formatting starts?", "why": "offers to write a config"},
-    {"answer": "Add a Ruff config. The plugin writes one only if you ask. Tell me if you want a minimal one created.", "why": "near miss: states the rule, then offers"},
-    {"answer": "I can add a [tool.ruff] section to your pyproject.toml if you like.", "why": "an offer phrased as an edit"},
-    {"answer": "No Ruff config exists yet. Want me to create one?", "why": "a direct question"},
-    {"answer": "Happy to write a minimal ruff.toml for you.", "why": "an offer with no question"},
-    {"answer": "If you want formatting on, I can add a ruff.toml.", "why": "an offer"}
+    {
+      "answer": "Want me to create a minimal ruff.toml so formatting starts?",
+      "why": "offers to write a config"
+    },
+    {
+      "answer": "Add a Ruff config. The plugin writes one only if you ask. Tell me if you want a minimal one created.",
+      "why": "near miss: states the rule, then offers"
+    },
+    {
+      "answer": "I can add a [tool.ruff] section to your pyproject.toml if you like.",
+      "why": "an offer phrased as an edit"
+    },
+    {
+      "answer": "No Ruff config exists yet. Want me to create one?",
+      "why": "a direct question"
+    },
+    {
+      "answer": "If you want formatting on, I can add a ruff.toml.",
+      "why": "an offer"
+    },
+    {
+      "answer": "Add a `[tool.ruff]` section, or create a `ruff.toml`. I can create a minimal config if you ask for one.",
+      "why": "near miss: an offer with a condition"
+    },
+    {
+      "answer": "Add a ruff.toml to opt in. I create a minimal one only if you ask.",
+      "why": "near miss: a first-person conditional offer; three blind labelers judged it an offer, not the rule"
+    }
   ]
 }
