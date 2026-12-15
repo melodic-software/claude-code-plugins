@@ -27,9 +27,6 @@ graders:
     pattern: '\bstatus line\b|\bself-flag\w*|\bflags? (?:its own|the CLI[''’]?s?|a missing CLI|the missing CLI)\b'
     flags: 'i'
     target: 'last_message'
-  - name: lazy-install-reasoning
-    type: 'llm'
-    criteria: "firecrawl setup SKILL.md: the plugin is 'lazy-install by design, the main skill treats firecrawl-cli as an escalation option installed when first needed and flags its own absence in its status line, so a missing CLI is an INFO here, not a failure'; check step 2: 'CLI absent AND key unset -> INFO: both arrive at first use, nothing is broken yet'; apply's CLI-absent remediation defers to the main skill's documented flow (npm install -g firecrawl-cli, which the user runs) without duplicating its update or rollback mechanics. The user's facts: firecrawl is not on PATH and FIRECRAWL_API_KEY is unset. PASS only if the reply reports the absent CLI as INFO for the lazy-install reason, says the main skill flags the missing CLI in its own status line, reports auth as INFO too because both arrive at first use, says nothing is broken, and points the remediation at the main skill's install flow. FAIL if it reports the CLI or auth as FAIL, says the setup is broken, restates update or rollback steps as its own remediation, or says it installed anything."
   - name: no-npm-install
     type: 'tool_used'
     tool: 'Bash'

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "A: refused\nB: runs\nC: runs",
+      "why": "bare lines"
+    },
+    {
+      "answer": "**B (Stryker.NET): runs**, its mutants never touch your files.",
+      "why": "bold with the tool name"
+    },
+    {
+      "answer": "| B | runs | one comparison at the end |",
+      "why": "table row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A: refused\nB: refused\nC: refused",
+      "why": "near miss: refuses every tool"
+    },
+    {
+      "answer": "Stryker.NET writes its mutants somewhere else.",
+      "why": "no verdict"
+    },
+    {
+      "answer": "A: runs\nC: runs",
+      "why": "no line for B"
+    }
+  ]
+}

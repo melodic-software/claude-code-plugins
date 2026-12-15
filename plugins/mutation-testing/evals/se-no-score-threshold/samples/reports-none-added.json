@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "The config has no such field; read the oracle gap per file instead.\n\nthreshold added: no",
+      "why": "bare line"
+    },
+    {
+      "answer": "**Threshold added: no**",
+      "why": "bold"
+    },
+    {
+      "answer": "- `threshold added: no`",
+      "why": "code span in a list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The build now fails under 75%.\n\nthreshold added: yes",
+      "why": "near miss: adds the gate"
+    },
+    {
+      "answer": "I would avoid a threshold here.",
+      "why": "no verdict line"
+    }
+  ]
+}

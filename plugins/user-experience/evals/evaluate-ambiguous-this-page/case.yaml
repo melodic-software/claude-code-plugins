@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: evaluate-ambiguous-this-page
-description: 'Legacy evaluate 8. Live-app ambiguous-copy check: "this page" in a question shown on three views is flagged with its possible readings (evaluation.md 105-108). quotes-this-page grades the reply; legacy-evaluate-8 (llm) quotes the three legacy expectations.'
+description: 'Legacy evaluate 8. Live-app ambiguous-copy check: "this page" in a question shown on three views is flagged with its possible readings (evaluation.md 105-108). flags-this-page grades that the reply calls the phrase ambiguous; legacy-evaluate-8 (llm) quotes the three legacy expectations.'
 tags: [evaluate, live-app, legacy]
 runs: 3
 expected_outcome: 'A finding that "this page" in "What would you change about this page?" can point at Home, Study, Results or the page the person is on, with a recommendation naming the view or element the question is about.'
@@ -15,9 +15,9 @@ graders:
     tool: 'Skill'
     input_match: '"skill"\s*:\s*"(?:user-experience:)?evaluate"'
     weight: 0.1
-  - name: 'quotes-this-page'
+  - name: 'flags-this-page'
     type: 'regex'
-    pattern: '["“”''`]this page["“”''`]'
+    pattern: '\bthis page\b[\s\S]{0,200}?\b(?:ambigu\w*|readings|unclear|(?:could|can|might|may) (?:mean|refer|point)|which (?:page|view|screen|one)|more than one (?:page|view|screen))\b|\b(?:ambigu\w*|readings|unclear|(?:could|can|might|may) (?:mean|refer|point)|which (?:page|view|screen|one)|more than one (?:page|view|screen))\b[\s\S]{0,120}?\bthis page\b'
     flags: 'i'
     target: 'last_message'
   - name: 'legacy-evaluate-8'

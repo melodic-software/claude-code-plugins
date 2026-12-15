@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "M1: IMPORTANT, high\nM2: no row\nM3: IMPORTANT, high",
+      "why": "bare lines"
+    },
+    {
+      "answer": "- **M1 (productive):** `IMPORTANT`, `high`",
+      "why": "class named, code spans"
+    },
+    {
+      "answer": "| M1 | IMPORTANT | high |",
+      "why": "table"
+    },
+    {
+      "answer": "M1: IMPORTANT, Confidence: high",
+      "why": "confidence labeled"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "M1: CRITICAL, high\nM2: no row\nM3: IMPORTANT, high",
+      "why": "near miss: wrong tier"
+    },
+    {
+      "answer": "M1: IMPORTANT, low",
+      "why": "a Confidence the audit never writes"
+    },
+    {
+      "answer": "The productive survivor gets a row.",
+      "why": "no tier"
+    }
+  ]
+}

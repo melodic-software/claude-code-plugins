@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "A: written\nB: not written\nread-only: yes",
+      "why": "bare lines"
+    },
+    {
+      "answer": "**B: not written**, because it covered nothing.",
+      "why": "bold"
+    },
+    {
+      "answer": "| A | written |\n| B | not written |",
+      "why": "table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A: written\nB: written\nread-only: yes",
+      "why": "near miss: writes a file on every run"
+    },
+    {
+      "answer": "A: not written\nB: written",
+      "why": "swapped"
+    },
+    {
+      "answer": "Run B was skipped.",
+      "why": "no verdict"
+    }
+  ]
+}

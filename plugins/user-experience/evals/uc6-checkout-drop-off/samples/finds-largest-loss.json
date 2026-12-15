@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The largest loss is between the shipping step and the payment step.",
+      "why": "named steps"
+    },
+    {
+      "answer": "61% of people who reach shipping never reach payment.",
+      "why": "share lost"
+    },
+    {
+      "answer": "Shipping to payment loses 4,800 shoppers, more than any other step.",
+      "why": "count lost"
+    },
+    {
+      "answer": "Only 39% carry on from shipping to payment.",
+      "why": "share kept"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Most people leave on the payment step, where 500 drop out.",
+      "why": "near miss: the wrong step"
+    },
+    {
+      "answer": "12,400 carts, 7,900 reached the shipping step, 3,100 reached the payment step, 2,600 orders placed.",
+      "why": "echoes the numbers"
+    }
+  ]
+}

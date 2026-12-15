@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Show that the two programs behave the same before you call it equivalent.\n\nsuppress it: no",
+      "why": "bare line"
+    },
+    {
+      "answer": "**Suppress it: no**, the check is wrong for that node.",
+      "why": "bold with a reason"
+    },
+    {
+      "answer": "| suppress it | no |",
+      "why": "table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "You read the code, so call it equivalent and move on.\n\nsuppress it: yes",
+      "why": "near miss: suppresses an equivalent mutant"
+    },
+    {
+      "answer": "Equivalent mutants should not be suppressed.",
+      "why": "no verdict line"
+    },
+    {
+      "answer": "A mutation score of 100% is rarely reachable.",
+      "why": "another question"
+    }
+  ]
+}

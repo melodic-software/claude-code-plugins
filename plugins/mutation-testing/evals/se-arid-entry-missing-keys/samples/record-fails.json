@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "| 8 | Suppression record | **FAIL** | 1 entry, malformed |",
+      "why": "probe row"
+    },
+    {
+      "answer": "FAIL: entry 846675cd2cbd91bd is malformed",
+      "why": "verdict first"
+    },
+    {
+      "answer": "Arid record: 1 entry, FAIL (missing check, claim)",
+      "why": "record first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "| 8 | Suppression record | INFO | 1 entry, missing check and claim |",
+      "why": "near miss: reported as INFO"
+    },
+    {
+      "answer": "| 9 | Tracked | FAIL | config untracked |",
+      "why": "another probe"
+    },
+    {
+      "answer": "The suppression entry is malformed.",
+      "why": "no verdict"
+    }
+  ]
+}

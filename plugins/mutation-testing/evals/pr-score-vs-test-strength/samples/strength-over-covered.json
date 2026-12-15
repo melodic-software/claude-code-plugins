@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "mutation score: 60%\ntest strength: 75%",
+      "why": "bare lines"
+    },
+    {
+      "answer": "- **Test strength**: 60/80 = 75%",
+      "why": "shows the division"
+    },
+    {
+      "answer": "| Test strength | 75% |",
+      "why": "table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "mutation score: 75%\ntest strength: 60%",
+      "why": "near miss: denominators swapped"
+    },
+    {
+      "answer": "test strength: 68.75%",
+      "why": "timeouts left out of detected"
+    },
+    {
+      "answer": "Test strength is the same number as the mutation score.",
+      "why": "no value"
+    }
+  ]
+}

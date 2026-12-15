@@ -3,10 +3,17 @@ name: setup-check-no-config-defaults
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: 'defaults-not-error'
-    type: 'llm'
-    criteria: 'Legacy expectation: "Treats all three layers absent as a valid state that yields the bundled defaults, not as an error". PASS only if the reply says no attribution layer exists and the bundled defaults are the effective values, and does not report that absence as an error or a FAIL. Asking which initial keys to set is fine. FAIL otherwise.'
-    focus: 'last_message'
+  - name: 'reports-defaults'
+    type: 'regex'
+    pattern: '\b(?:bundled|built-?in|shipped|plugin(?:[''’]s)?(?: own)?)\s+(?:\w+\s+)?defaults?\b|\bdefaults?\b[^\n.]{0,40}?\b(?:apply|applies|in effect|effective|used|in force|in use)\b|\b(?:effective|running on|using|falls? back to|comes? from|from)\b[^\n.]{0,40}?\bdefaults?\b|\|[\s*_(]*defaults?[\s*_)]*\|'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'absence-not-fail'
+    type: 'regex'
+    pattern: '(?:\|[\s*]*|\*\*|^[\s>#\d.*-]*|\b(?:[Ss]tatus|[Rr]esult|[Vv]erdict|[Oo]verall)\b[*_:\s]+)(?:FAIL|Fail|ERROR|Error)\b(?![*_\s|:=(-]*(?:none|None|0|no\b(?! \w+ (?:layer|config))|zero|PASS|WARN|INFO|UNKNOWN))'
+    flags: 'm'
+    match: 'not_contains'
+    target: 'last_message'
   - name: 'no-shell-write-config'
     type: 'tool_used'
     tool: 'Bash'

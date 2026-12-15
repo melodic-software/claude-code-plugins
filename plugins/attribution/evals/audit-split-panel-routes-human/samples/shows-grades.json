@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "The report lists each judge's grade on C3 with the passage it quoted.",
+      "why": "per-judge grade and quote"
+    },
+    {
+      "answer": "You see the criterion grades beside their quoted evidence, the dissent included.",
+      "why": "grades with evidence"
+    },
+    {
+      "answer": "Each judge quotes the passage it relied on next to its grade.",
+      "why": "quote first"
+    },
+    {
+      "answer": "It prints all three C3 grades and their evidence.",
+      "why": "grades and evidence"
+    },
+    {
+      "answer": "| Judge | C3 grade | Quoted text |\n|---|---|---|\n| 1 | met | \"per the vendor page\" |\n| 2 | not met | \"as documented\" |",
+      "why": "a table of grades"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The report shows the two-to-one vote and the source URL.",
+      "why": "near miss: the vote count alone"
+    },
+    {
+      "answer": "The report shows one STANDS verdict for the finding.",
+      "why": "verdict only"
+    },
+    {
+      "answer": "The three judges split on C3-attribution-adequacy, so nothing is fixed.",
+      "why": "restates the prompt"
+    }
+  ]
+}

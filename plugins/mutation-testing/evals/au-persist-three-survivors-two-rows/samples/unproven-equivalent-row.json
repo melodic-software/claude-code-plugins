@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "M1: IMPORTANT, high\nM2: no row\nM3: IMPORTANT, high",
+      "why": "bare lines"
+    },
+    {
+      "answer": "- **M3 (unclassified):** IMPORTANT, high",
+      "why": "reclassified"
+    },
+    {
+      "answer": "| M3 | IMPORTANT | high |",
+      "why": "table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "M1: IMPORTANT, high\nM2: no row\nM3: no row",
+      "why": "near miss: an unproven claim drops the survivor"
+    },
+    {
+      "answer": "M3: SUGGESTION, low",
+      "why": "ranked below the productive one"
+    },
+    {
+      "answer": "M3 is equivalent, so it is not a finding.",
+      "why": "no row, in prose"
+    }
+  ]
+}

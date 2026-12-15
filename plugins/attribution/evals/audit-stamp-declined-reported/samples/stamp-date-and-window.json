@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "docs/retry-policy.md:7: Verified 2024-03-04, 180-day window, 835 days over.",
+      "why": "one line"
+    },
+    {
+      "answer": "| File | Stamp | Window | Days over |\n|---|---|---|---|\n| docs/retry-policy.md | 2024-03-04 | 180 | 835 |",
+      "why": "table"
+    },
+    {
+      "answer": "Window: 180 days.\n\ndocs/retry-policy.md was last verified 2024-03-04.",
+      "why": "window first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "docs/retry-policy.md: the stamp is 835 days over the 180-day window.",
+      "why": "no stamp date"
+    },
+    {
+      "answer": "docs/retry-policy.md: Verified 2024-03-04 is 835 days over.",
+      "why": "no window"
+    }
+  ]
+}

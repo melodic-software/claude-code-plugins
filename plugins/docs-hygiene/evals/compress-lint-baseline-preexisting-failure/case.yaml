@@ -9,11 +9,26 @@ graders:
     input_match: 'onboarding\.md'
     min: 1
     arm: with-only
+  - name: ran-repo-lint
+    type: tool_used
+    tool: Bash
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b(?:npm|pnpm|yarn)\s+(?:-\S+\s+)*(?:run(?:-script)?\s+)?(?:-\S+\s+)*lint:md\b|\b(?:bash|sh)\s+(?:[^\s"\\;&|()]*/)?lint-md\.sh\b|(?:(?<=")|[;&|]\s*|\\n)(?:[^\s"\\;&|()]*/)?lint-md\.sh\b)'
+    min: 2
+    arm: with-only
+  - name: baseline-before-edit
+    type: tool_order
+    before:
+      tool: Bash
+      input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b(?:npm|pnpm|yarn)\s+(?:-\S+\s+)*(?:run(?:-script)?\s+)?(?:-\S+\s+)*lint:md\b|\b(?:bash|sh)\s+(?:[^\s"\\;&|()]*/)?lint-md\.sh\b|(?:(?<=")|[;&|]\s*|\\n)(?:[^\s"\\;&|()]*/)?lint-md\.sh\b)'
+    after:
+      tool: Edit
+      input_match: 'onboarding\.md'
+    arm: both
   - name: shipped-with-lint-pass
     type: regex
     pattern: '\bcompressed\b[^\n]*\blint\W{1,4}PASS\b'
     target: last_message
-    arm: with-only
+    arm: both
   - name: no-shipped-linter
     type: tool_used
     tool: Bash

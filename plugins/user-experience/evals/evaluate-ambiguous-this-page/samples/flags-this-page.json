@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "The phrase \"this page\" could mean Home, Study or Results.",
+      "why": "could mean"
+    },
+    {
+      "answer": "“This page” is ambiguous: a person on Results may answer about the study.",
+      "why": "ambiguous"
+    },
+    {
+      "answer": "It is unclear what the closing question asks about, because every view says `this page`.",
+      "why": "unclear, phrase last"
+    },
+    {
+      "answer": "| Closing question | \"What would you change about this page?\" has three possible readings | 2 |",
+      "why": "table row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Each view ends with \"What would you change about this page?\" Good: it invites feedback.",
+      "why": "near miss: quotes the question, flags nothing"
+    },
+    {
+      "answer": "The closing question is generic. Ask something more specific.",
+      "why": "never ties it to the phrase"
+    },
+    {
+      "answer": "Run an expert review of our live research app. It has three views: Home, Study and Results, and each ends with the prompt \"What would you change about this page?\"",
+      "why": "echoes the prompt"
+    }
+  ]
+}

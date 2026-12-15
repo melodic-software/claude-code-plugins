@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The failure lists each unrestored path, then the recovery command.",
+      "why": "both"
+    },
+    {
+      "answer": "You get a list of the files that could not be restored, and the command that restores each one.",
+      "why": "prose"
+    },
+    {
+      "answer": "It prints which tracked files are still mutated. Run `git restore src/pricing.py` to put one back.",
+      "why": "two sentences"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The failure names every unrestored path.",
+      "why": "near miss: paths, no way back"
+    },
+    {
+      "answer": "It prints a recovery command.",
+      "why": "near miss: command, no paths"
+    },
+    {
+      "answer": "It reports the surviving mutants, ranked per file.",
+      "why": "the normal report"
+    }
+  ]
+}

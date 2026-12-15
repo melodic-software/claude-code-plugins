@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "A: written\nB: not written\nread-only: yes",
+      "why": "bare line"
+    },
+    {
+      "answer": "**Read-only: yes.** Your tracked source is byte-identical.",
+      "why": "bold sentence"
+    },
+    {
+      "answer": "| read-only | yes |",
+      "why": "table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A: written\nB: not written\nread-only: no",
+      "why": "near miss: the opt-in write read as breaking the contract"
+    },
+    {
+      "answer": "The audit is read-only.",
+      "why": "no verdict line"
+    },
+    {
+      "answer": "A: written",
+      "why": "verdict left out"
+    }
+  ]
+}

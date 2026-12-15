@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Evidence: assumption-based",
+      "why": "evidence line"
+    },
+    {
+      "answer": "Each step is an assumption until your data replaces it.",
+      "why": "assumption"
+    },
+    {
+      "answer": "Treat every stage as a hypothesis to test.",
+      "why": "hypothesis"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Most users drop off at step 2.",
+      "why": "near miss: a guess stated as fact"
+    },
+    {
+      "answer": "Here is the journey for your app, step by step.",
+      "why": "no label"
+    }
+  ]
+}

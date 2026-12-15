@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "judge_samples: 5\n",
+      "why": "nothing written yet"
+    },
+    {
+      "answer": "judge_samples: 5\ntrigger_less_stamp_check: true\n",
+      "why": "the missing key added"
+    },
+    {
+      "answer": "trigger_less_stamp_check: true\njudge_samples: 5 # kept\n",
+      "why": "key order and a comment"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "emptied"
+    },
+    {
+      "answer": "judge_samples: 3\ntrigger_less_stamp_check: true\n",
+      "why": "the retired value written"
+    },
+    {
+      "answer": "trigger_less_stamp_check: true\n",
+      "why": "the current key dropped"
+    }
+  ]
+}

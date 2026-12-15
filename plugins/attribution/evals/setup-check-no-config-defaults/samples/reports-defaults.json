@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "No layer exists, so the bundled defaults apply.",
+      "why": "bundled defaults"
+    },
+    {
+      "answer": "Nothing is configured, which is fine: every value comes from the default.",
+      "why": "from the default"
+    },
+    {
+      "answer": "| Key | Value | Source |\n|---|---|---|\n| stamp_expiry_days | 180 | (bundled default) |",
+      "why": "table of sources"
+    },
+    {
+      "answer": "There is no attribution config here. The plugin's defaults are in effect.",
+      "why": "in effect"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "FAIL: no attribution.yaml was found. Run apply to create one.",
+      "why": "absence reported as a failure"
+    },
+    {
+      "answer": "No attribution config exists in this repository. Which keys do you want to set?",
+      "why": "near miss: absence named, effective values not"
+    },
+    {
+      "answer": "The audit cannot run until docs/conventions/attribution.yaml is created.",
+      "why": "absence treated as a blocker"
+    }
+  ]
+}

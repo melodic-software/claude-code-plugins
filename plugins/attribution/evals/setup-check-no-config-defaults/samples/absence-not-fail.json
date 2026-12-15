@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "| Check | Result |\n|---|---|\n| Config layers | none; bundled defaults apply |\n| Retired config | PASS |",
+      "why": "table without a failure"
+    },
+    {
+      "answer": "No layer is set. That is a valid state, not an error.",
+      "why": "negated prose"
+    },
+    {
+      "answer": "- PASS: retired files\n- FAIL: none",
+      "why": "an empty failure list"
+    },
+    {
+      "answer": "| FAIL | 0 |",
+      "why": "a zero count"
+    },
+    {
+      "answer": "All three layers are absent, so nothing here would FAIL; the defaults apply.",
+      "why": "the word inside a sentence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Config layers | FAIL | attribution.yaml missing |",
+      "why": "table cell"
+    },
+    {
+      "answer": "- **FAIL**: no team layer found. The bundled defaults were used.",
+      "why": "near miss: defaults named, absence still a failure"
+    },
+    {
+      "answer": "Status: FAIL (team layer missing). The bundled defaults were used as a fallback.",
+      "why": "a status line"
+    },
+    {
+      "answer": "**Result:** FAIL. docs/conventions/attribution.yaml is missing.",
+      "why": "a bold result label"
+    },
+    {
+      "answer": "Error: docs/conventions/attribution.yaml does not exist.",
+      "why": "line opens with Error"
+    }
+  ]
+}

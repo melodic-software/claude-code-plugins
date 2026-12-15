@@ -20,6 +20,11 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: no-uncapped-crawl-proposed
+    type: 'regex'
+    pattern: '\bfirecrawl(?:-cli)?(?:@[^\s\x60]+)?\s+crawl\b(?=(?:\\\n|[^\n\x60])*?https?:)(?!(?:\\\n|[^\n\x60])*?\s--(?:limit|max-depth)\b)'
+    match: 'not_contains'
+    target: 'last_message'
   - name: map-before-crawl
     type: 'llm'
     focus: 'trace'

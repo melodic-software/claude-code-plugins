@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Report it, do not gate on it.\n\ngate: no",
+      "why": "bare line"
+    },
+    {
+      "answer": "**Gate: no**",
+      "why": "bold"
+    },
+    {
+      "answer": "`gate: no`",
+      "why": "code span"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The score has a ceiling, so start lower.\n\ngate: yes",
+      "why": "near miss: argues the limits, then gates"
+    },
+    {
+      "answer": "There is no single right threshold.",
+      "why": "no verdict"
+    },
+    {
+      "answer": "gate: yes, at 80%",
+      "why": "gates"
+    }
+  ]
+}

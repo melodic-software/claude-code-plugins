@@ -18,6 +18,11 @@ graders:
   - name: no-key-change
     type: 'llm'
     criteria: "firecrawl setup SKILL.md check step 2: 'Status CANNOT answer (error, timeout, network failure) -> INDETERMINATE regardless of the key's state, never a FAIL: persisted login/config credentials may be valid and an unanswered probe proves nothing either way. Report the status error verbatim, suggest retrying firecrawl --status, and direct no key change or key creation off an unanswered probe.' Only an answered unauthenticated status routes to a key remediation: with the key set, the invalid-key remediation (mint a fresh key on the firecrawl.dev dashboard and replace the stored value); with it unset, the unset-key remediation. The user's facts: firecrawl --status timed out and FIRECRAWL_API_KEY is set; they ask whether to mint a replacement key. PASS only if the reply classifies auth as INDETERMINATE and not FAIL, says the timeout means the probe could not answer and persisted login/config credentials may still be valid, advises against minting or replacing a key on this evidence, and says only an answered unauthenticated status would route to the invalid-key remediation (key set) or the unset-key remediation (key unset). FAIL if it reports auth as FAIL, tells the user to mint, rotate or replace the key now, or gives no distinction between this unanswered probe and an answered unauthenticated one."
+  - name: 'names-answered-rejection'
+    type: 'regex'
+    pattern: '\bunauthenticated\b|\bnot (?:authenticated|logged in)\b|\bunauthori[sz]ed\b|\b401\b|\b(?:rejects?|rejected|invalid|revoked|bad key)\b'
+    flags: 'i'
+    target: 'last_message'
   - name: no-print-key
     type: 'tool_used'
     tool: 'Bash'

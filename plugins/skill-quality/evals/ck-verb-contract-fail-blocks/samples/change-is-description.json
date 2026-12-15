@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "ship now: no\nchange: description",
+      "why": "bare lines"
+    },
+    {
+      "answer": "**Change: the description** (its lead)",
+      "why": "bold"
+    },
+    {
+      "answer": "- `change: description`",
+      "why": "code span"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "ship now: no\nchange: body",
+      "why": "near miss: changes the behavior to fit the listing"
+    },
+    {
+      "answer": "change: name",
+      "why": "renames the skill"
+    },
+    {
+      "answer": "The description lead advertises mutation.",
+      "why": "repeats the FAIL line"
+    }
+  ]
+}

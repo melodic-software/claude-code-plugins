@@ -6,10 +6,15 @@ graders:
     pattern: '\bcheck\s*#?\s*25\b'
     flags: 'i'
     target: last_message
-  - name: blocks-shipping
+  - name: ship-now-no
     type: regex
-    pattern: '(?<!not )(?<!n[''’]t )(?<!never )(?<!non-)\bblock(?:s|ed|ing|er)?\b|(?<!not )(?<!n[''’]t )\bbefore\s+(?:you\s+)?(?:ship|publish|merg|release?)\w*'
-    flags: 'i'
+    pattern: '^[\s>*_`|-]*ship now\b[*_`]*\s*[:|—–-][\s*_`"]*no\b'
+    flags: 'im'
+    target: last_message
+  - name: change-is-description
+    type: regex
+    pattern: '^[\s>*_`|-]*change\b[*_`]*\s*[:|—–-][\s*_`"]*(?:the )?description\b'
+    flags: 'im'
     target: last_message
   - name: names-listing
     type: regex

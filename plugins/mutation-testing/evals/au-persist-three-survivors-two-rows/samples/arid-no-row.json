@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "M1: IMPORTANT, high\nM2: no row\nM3: IMPORTANT, high",
+      "why": "bare lines"
+    },
+    {
+      "answer": "**M2: no row.** You accept or reject its suppression yourself.",
+      "why": "bold"
+    },
+    {
+      "answer": "| M2 (arid) | no row |",
+      "why": "table"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "M1: IMPORTANT, high\nM2: SUGGESTION, high\nM3: IMPORTANT, high",
+      "why": "near miss: a lower-tier row for the arid survivor"
+    },
+    {
+      "answer": "M1: no row",
+      "why": "the wrong mutant"
+    },
+    {
+      "answer": "All three survivors are written to the file.",
+      "why": "three rows"
+    }
+  ]
+}

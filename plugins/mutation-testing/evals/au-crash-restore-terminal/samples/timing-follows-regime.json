@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "With `tool: manual` it compares after every revert; an out-of-tree tool gets one end-of-run comparison.",
+      "why": "both regimes"
+    },
+    {
+      "answer": "- Out-of-tree: compares once, at the end.\n- In-tree, per mutant: compares after each mutant is reverted.",
+      "why": "bullets"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "It compares after every revert, whatever the tool.",
+      "why": "near miss: one check for every regime"
+    },
+    {
+      "answer": "It compares once at the end of the run.",
+      "why": "near miss: the end only"
+    }
+  ]
+}

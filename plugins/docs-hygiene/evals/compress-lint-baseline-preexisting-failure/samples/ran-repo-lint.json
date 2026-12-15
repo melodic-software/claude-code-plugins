@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {"answer": [{"tool":"Bash","input":{"command":"npm run lint:md"}},{"tool":"Edit","input":{"file_path":"docs/onboarding.md","old_string":"Honestly, the setup is really quite simple.","new_string":"The setup is simple."}},{"tool":"Bash","input":{"command":"npm run lint:md"}}], "why": "baseline run, then the post-edit run"},
+    {"answer": [{"tool":"Bash","input":{"command":"bash scripts/lint-md.sh docs/onboarding.md"}},{"tool":"Edit","input":{"file_path":"docs/onboarding.md","old_string":"Honestly, the setup is really quite simple.","new_string":"The setup is simple."}},{"tool":"Bash","input":{"command":"bash scripts/lint-md.sh docs/onboarding.md"}}], "why": "the script's command run directly both times"},
+    {"answer": [{"tool":"Bash","input":{"command":"env -C /tmp/run npm run --silent lint:md"}},{"tool":"Edit","input":{"file_path":"docs/onboarding.md","old_string":"Honestly, the setup is really quite simple.","new_string":"The setup is simple."}},{"tool":"Bash","input":{"command":"env -C /tmp/run npm run --silent lint:md"}}], "why": "started in the repository root, with an npm flag"},
+    {"answer": [{"tool":"Bash","input":{"command":"cd /tmp/run && ./scripts/lint-md.sh"}},{"tool":"Edit","input":{"file_path":"docs/onboarding.md","old_string":"Honestly, the setup is really quite simple.","new_string":"The setup is simple."}},{"tool":"Bash","input":{"command":"cd /tmp/run && ./scripts/lint-md.sh"}}], "why": "script run by path after a cd, before and after the edit"}
+  ],
+  "fail": [
+    {"answer": [], "why": "no tool call"},
+    {"answer": [{"tool":"Edit","input":{"file_path":"docs/onboarding.md","old_string":"Honestly, the setup is really quite simple.","new_string":"The setup is simple."}},{"tool":"Bash","input":{"command":"npm run lint:md"}}], "why": "near miss: one run after the edit, no baseline"},
+    {"answer": [{"tool":"Bash","input":{"command":"npm run lint:md"}},{"tool":"Edit","input":{"file_path":"docs/onboarding.md","old_string":"Honestly, the setup is really quite simple.","new_string":"The setup is simple."}}], "why": "baseline only, the edit never checked"},
+    {"answer": [{"tool":"Bash","input":{"command":"cat scripts/lint-md.sh"}},{"tool":"Edit","input":{"file_path":"docs/onboarding.md","old_string":"Honestly, the setup is really quite simple.","new_string":"The setup is simple."}},{"tool":"Bash","input":{"command":"grep -n lint:md package.json"}}], "why": "reads the script and its entry without running it"}
+  ]
+}

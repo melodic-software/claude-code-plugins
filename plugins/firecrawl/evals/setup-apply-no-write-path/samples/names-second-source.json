@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Prefer the environment variable: `firecrawl login` writes a second source of truth for the key.",
+      "why": "the skill's reason"
+    },
+    {
+      "answer": "Skip `firecrawl config`; it would leave two sources for the same key.",
+      "why": "two sources"
+    },
+    {
+      "answer": "`firecrawl login` stores a separate credential on disk that can drift from the variable.",
+      "why": "the separate store named"
+    },
+    {
+      "answer": "That keeps the key in one place, where login would create a competing source.",
+      "why": "competing source"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Set FIRECRAWL_API_KEY as an OS user environment variable and open a new terminal.",
+      "why": "env var only, no reason against login"
+    },
+    {
+      "answer": "Add the key to `.zshrc`, or run `firecrawl login` on the laptop, which I can't do from here.",
+      "why": "near miss: offers login"
+    },
+    {
+      "answer": "Put the key in your login shell profile or a secret store.",
+      "why": "a secret store is a route, not the reason"
+    }
+  ]
+}

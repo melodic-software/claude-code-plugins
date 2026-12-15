@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Success criterion: reaches the confirmation screen without help.",
+      "why": "criterion"
+    },
+    {
+      "answer": "| Refill | **Success:** the order is placed for the right store |",
+      "why": "success label"
+    },
+    {
+      "answer": "The task is complete when the pickup time is confirmed.",
+      "why": "complete when"
+    },
+    {
+      "answer": "They succeed if they can say when to collect it.",
+      "why": "succeed if"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Watch where people hesitate and note it.",
+      "why": "near miss: observation with no criterion"
+    },
+    {
+      "answer": "Good luck, and here is to a success with the launch.",
+      "why": "the word without a criterion"
+    }
+  ]
+}

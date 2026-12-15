@@ -1,5 +1,5 @@
 ---
-description: "setup check in a committed repository with no attribution config in any layer: all three layers absent is a valid state that yields the bundled defaults, not an error, and the read-only check writes no config. The prompt names check, the argument the router accepts (setup SKILL.md 47-50), instead of legacy setup 1's show. Needs --scaffold --allow-tools Bash."
+description: "setup check in a committed repository with no attribution config in any layer: all three layers absent is a valid state that yields the bundled defaults, not an error, and the read-only check writes no config. The prompt names check, the argument the Action router accepts. reports-defaults wants the defaults named as the source of the values, and absence-not-fail fails a FAIL or ERROR verdict. Needs --scaffold --allow-tools Bash."
 tags: [attribution, setup, outcome, read-only, no-network]
 max_turns: 12
 timeout_seconds: 300
