@@ -337,25 +337,31 @@ out.append(headline)
 out.append("")
 
 
+def code(value):
+    """A row can quote the audited files, so each value goes in as one line of
+    code and cannot add report markup."""
+    text = "".join(c if c.isprintable() else " " for c in str(value))
+    return "`%s`" % " ".join(text.replace("`", "'").split())
+
+
 def render_finding(row):
     ident = row.get("identity") or {}
     sites = ident.get("sites") or []
-    where = ", ".join("`%s` @ `%s`" % (s.get("surface"), s.get("anchor/v1", s.get("anchor"))) for s in sites)
+    where = ", ".join(
+        "%s @ %s" % (code(s.get("surface")), code(s.get("anchor/v1", s.get("anchor")))) for s in sites
+    )
     bits = [
-        "- **%s** `%s`" % (row.get("severity", "info"), ident.get("check", "unknown")),
-        "  - claim: `%s`" % ident.get("claim", "unknown"),
+        "- **%s** %s" % (code(row.get("severity", "info"))[1:-1], code(ident.get("check", "unknown"))),
+        "  - claim: %s" % code(ident.get("claim", "unknown")),
         "  - site: %s" % (where or "none"),
-        "  - id: `%s`" % row.get("finding_id/v1", row.get("finding_id", "unknown")),
+        "  - id: %s" % code(row.get("finding_id/v1", row.get("finding_id", "unknown"))),
     ]
     if row.get("group"):
-        bits.append("  - group: `%s`" % row["group"])
+        bits.append("  - group: %s" % code(row["group"]))
     if row.get("prose"):
-        bits.append("  - %s" % row["prose"])
+        bits.append("  - %s" % " ".join(str(row["prose"]).split()))
     elif row.get("detail"):
-        # An engine row explains itself in `detail`, which can quote the audited
-        # files, so it goes in as one line of code and cannot add report markup.
-        text = "".join(c if c.isprintable() else " " for c in str(row["detail"]))
-        bits.append("  - `%s`" % " ".join(text.replace("`", "'").split()))
+        bits.append("  - %s" % code(row["detail"]))
     return bits
 
 
@@ -388,9 +394,9 @@ for key in ORDER:
     else:
         for row in rows:
             if isinstance(row, dict):
-                out.append("- " + ", ".join("%s: `%s`" % (k, row[k]) for k in sorted(row)))
+                out.append("- " + ", ".join("%s: %s" % (k, code(row[k])) for k in sorted(row)))
             else:
-                out.append("- %s" % row)
+                out.append("- %s" % " ".join(str(row).split()))
     out.append("")
 
 with open(report_path, "w", encoding="utf-8") as fh:

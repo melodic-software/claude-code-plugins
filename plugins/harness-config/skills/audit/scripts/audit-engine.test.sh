@@ -578,7 +578,7 @@ assert_eq "case 6: deny in local is an error" "error" "$(jq -r '.findings[] | se
 
 m="$(make_machine mcp)"
 printf '%s\n' "$CLEAN_SETTINGS" | jq '. + {enableAllProjectMcpServers:true, enabledMcpjsonServers:["ok"], disabledMcpjsonServers:["ghost"]}' >"$m/project/.claude/settings.json"
-printf '%s\n' '{"mcpServers":{"ok":{"command":"jq","env":{"TOKEN":"$RAW"}},"nocmd":{},"missing":{"command":"/definitely/not/here"},"web":{"type":"http","url":"not a url"}}}' >"$m/project/.mcp.json"
+printf '%s\n' '{"mcpServers":{"ok":{"command":"jq","env":{"TOKEN":"$RAW"}},"nocmd":{},"missing":{"command":"/definitely/not/here"},"web":{"type":"http","url":"${BASE}/sse?key=EXAMPLEVALUE"},"web2":{"type":"http","url":"https://example.com/?key=EXAMPLEVALUE"}}}' >"$m/project/.mcp.json"
 rc=0
 out=$(run "$m" --json 2>&1) || rc=$?
 assert_exit "case 7: exit 1" 1 "$rc"
@@ -587,8 +587,9 @@ assert_eq "case 7: missing command is an error" "error" "$(jq -r '.findings[] | 
 assert_eq "case 7: absent path is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="command-missing:missing") | .severity' <<<"$out")"
 assert_eq "case 7: bare env reference is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="bare-env-reference:ok:TOKEN") | .severity' <<<"$out")"
 assert_eq "case 7: malformed url is a warning" "warning" "$(jq -r '.findings[] | select(.identity.claim=="url-malformed:web") | .severity' <<<"$out")"
+assert_eq "case 7: no detail repeats a server's url" "0" "$(grep -c EXAMPLEVALUE <<<"$out")"
 assert_eq "case 7: enableAllProjectMcpServers is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="enableAllProjectMcpServers:true") | .severity' <<<"$out")"
-assert_eq "case 7: unlisted servers are errors" "3" "$(jq '[.findings[] | select(.identity.claim | startswith("unlisted-server:"))] | length' <<<"$out")"
+assert_eq "case 7: unlisted servers are errors" "4" "$(jq '[.findings[] | select(.identity.claim | startswith("unlisted-server:"))] | length' <<<"$out")"
 assert_eq "case 7: unknown listed server is an error" "error" "$(jq -r '.findings[] | select(.identity.claim=="unknown-server:ghost") | .severity' <<<"$out")"
 
 m="$(make_machine mcp-shim)"

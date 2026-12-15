@@ -1281,21 +1281,21 @@ if [[ $MCP_OK -eq 1 ]]; then
         row C server-command finding error "$SURF_MCP" "missing-command:$srv" "stdio server $srv declares no command" "/mcpServers/$srv/command"
       elif [[ "$cmd" == /* || "$cmd" == ./* || "$cmd" == ../* ]]; then
         if [[ -f "$cmd" || -f "$PROJECT_ROOT/$cmd" ]]; then
-          row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "$cmd exists" -
+          row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "the command $srv declares exists" -
         else
-          row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd does not exist" "/mcpServers/$srv/command"
+          row C server-command finding error "$SURF_MCP" "command-missing:$srv" "the command $srv declares does not exist" "/mcpServers/$srv/command"
         fi
       elif command -v "$cmd" >/dev/null 2>&1 || windows_shim_on_path "$cmd"; then
-        row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "$cmd is on PATH" -
+        row C server-command ok none "$SURF_MCP" "command-resolves:$srv" "the command $srv declares is on PATH" -
       else
-        row C server-command finding error "$SURF_MCP" "command-missing:$srv" "$cmd is not on PATH here" "/mcpServers/$srv/command"
+        row C server-command finding error "$SURF_MCP" "command-missing:$srv" "the command $srv declares is not on PATH here" "/mcpServers/$srv/command"
       fi
     else
       url="$(jqf "$MCP" -r --arg s "$srv" '.mcpServers[$s].url // empty')"
       if [[ "$url" =~ ^https?://[^[:space:]]+$ ]]; then
-        row C server-url ok none "$SURF_MCP" "url-wellformed:$srv" "$url" -
+        row C server-url ok none "$SURF_MCP" "url-wellformed:$srv" "$srv declares a well-formed http(s) URL" -
       else
-        row C server-url finding warning "$SURF_MCP" "url-malformed:$srv" "${url:-<no url>} is not a well-formed http(s) URL" "/mcpServers/$srv/url"
+        row C server-url finding warning "$SURF_MCP" "url-malformed:$srv" "$srv declares $([[ -n "$url" ]] && echo "a url that is not a well-formed http(s) URL" || echo "no url")" "/mcpServers/$srv/url"
       fi
     fi
     bare="$(jqf "$MCP" -r --arg s "$srv" '(.mcpServers[$s].env // {}) | to_entries[] | select(.value | tostring | test("\\$[A-Za-z_]")) | .key')"

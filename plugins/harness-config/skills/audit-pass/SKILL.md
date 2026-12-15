@@ -117,10 +117,17 @@ FI="${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/finding-identity.sh"
 bash "$FI" guarded-append --run-dir "<run-dir>" --record '<json-line>' --epoch "<held>"
 ```
 
+**A row that quotes audited text, every engine row included, goes through a file, never typed into the command:** a quote in a server name or a key would end the shell string. `--record-file` appends each line, or nothing when one is refused:
+
+```bash
+jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<the engine's findings.json>" >"<run-dir>/config-rows.jsonl"
+bash "$FI" guarded-append --run-dir "<run-dir>" --record-file "<run-dir>/config-rows.jsonl" --epoch "<held>"
+```
+
 Validates single-line JSON and §1 identity (`anchor/v1`, `finding_id/v1`), refreshes lease, and writes to `findings.partial.<held_epoch>.jsonl` (preventing fenced-writer interleaving):
 
 - **Exit 4 (guard refusal, nothing written):** null identity, >=3 sites, 2 sites without pairwise declaration, bad anchor, or `finding_id/v1` mismatch; fix the lane, never bypass.
-  Also a missing or unknown `record`, and two spellings of one key that disagree.
+  Also a missing or unknown `record`, a row without its `attempt`, and two spellings of one key that disagree.
 - **Exit 3 (`FENCED`):** record landed safely in your epoch file, but another run adopted the lease; **stop immediately**, report superseded, never retry or treat as transient.
 - **Search scope (put in every lane/subagent brief):** root Grep/Glob at one plugin's `installPath` (from `plugins/installed_plugins.json`), never `~/.claude/plugins/cache`; root transcript searches at one session dir; bound shell walks with `timeout` below Bash's own.
 

@@ -127,6 +127,9 @@ bare `partial append`**, and its full form carries the writer's epoch:
 finding-identity.sh guarded-append --run-dir <run-dir> --record '<json-line>' --epoch <held>
 ```
 
+A row that quotes audited text goes in with `--record-file <jsonl>` in place of `--record`, so no
+quote in it reaches the shell.
+
 It runs the §1 emitter guard and, only on a pass, calls `run-state.sh partial append` with the same
 arguments. `run-state.sh` still owns the partial and every rule below about writing to it; what
 changes is that the guard cannot be skipped by following the documented steps. A refusal exits 4 and

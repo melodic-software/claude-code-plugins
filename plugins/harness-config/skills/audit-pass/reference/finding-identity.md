@@ -262,6 +262,8 @@ exits 4, and nothing is written:
   append-only artifact.
 - `record` is `start`, `finding`, `note`, `supersession` or `terminator`. Assembly skips any other
   row, so one is refused instead of going missing from the report.
+- A row to append carries `attempt` as `{lane, ordinal}`, except a `supersession`, which names its own
+  lane. Assembly keeps one attempt per lane and drops a row that names none.
 - The anchor may be spelled `anchor/v1` or `anchor`, and the id `finding_id/v1` or `finding_id`, as
   the audit engine's rows spell it. A record holding both spellings with different values is refused.
 - `finding_id/v1` is present and equals the value derived from `check`, `claim`, and the sorted

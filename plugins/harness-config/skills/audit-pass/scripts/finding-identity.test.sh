@@ -273,6 +273,11 @@ else
     run validate-record --record "$NO_KIND" >/dev/null 2>&1 || rc=$?
     assert_exit "a row whose record kind assembly would skip is refused" 4 "$rc"
   done
+  for LONG in "undocumented-key:$(printf 'k%.0s' {1..400})" 'fallbackModel-order:opus then sonnet'; do
+    rc=0
+    run validate-record --record "$(mk_record p/s/c "$LONG" 'a.md=s:')" >/dev/null 2>&1 || rc=$?
+    assert_exit "a claim bound to a long or spaced audited value passes: ${LONG%%:*}" 0 "$rc"
+  done
   for KIND in start supersession terminator; do
     rc=0
     run validate-record --record "{\"record\":\"$KIND\",\"lane\":\"config\"}" >/dev/null 2>&1 || rc=$?
@@ -316,7 +321,7 @@ else
     printf 'printf "reached %%s\\n" "$*" >>"%s"\n' "$STUB_LOG"
   } >"$STUB"
 
-  GA_BAD='{"record":"finding","identity":null,"lane":"skills"}'
+  GA_BAD='{"record":"finding","attempt":{"lane":"skills","ordinal":1},"identity":null,"lane":"skills"}'
   rc=0
   OUT=$(AUDIT_PASS_APPENDER="$STUB" run guarded-append --run-dir "$GA_RUN" \
     --record "$GA_BAD" --epoch 2 2>&1) || rc=$?
@@ -361,12 +366,37 @@ else
   assert_exit "a bare partial append accepts the null-identity record" 0 "$rc"
   rm -f "$GA_RUN"/findings.partial.*.jsonl
 
-  GA_GOOD=$(mk_record p/s/c claim.one 'a.md=e:aaaaaaaaaaaa:bbbbbbbb')
+  with_attempt() { printf '{"attempt":{"lane":"skills","ordinal":1},%s' "${1#\{}"; }
+  GA_NO_ATTEMPT=$(mk_record p/s/c claim.one 'a.md=e:aaaaaaaaaaaa:bbbbbbbb')
+  rc=0
+  OUT=$(run guarded-append --run-dir "$GA_RUN" --record "$GA_NO_ATTEMPT" --epoch 2 2>&1) || rc=$?
+  assert_exit "a finding without its attempt is refused, since assembly would drop it" 4 "$rc"
+  assert_contains "and the refusal names the attempt" "$OUT" "attempt: {lane, ordinal}"
+  GA_GOOD=$(with_attempt "$GA_NO_ATTEMPT")
   rc=0
   run guarded-append --run-dir "$GA_RUN" --record "$GA_GOOD" --epoch 2 >/dev/null 2>&1 || rc=$?
   assert_exit "a valid record is appended" 0 "$rc"
   assert_eq "into the file named for the epoch the writer holds" "$GA_GOOD" \
     "$(cat "$GA_PARTIAL" 2>/dev/null)"
+
+  GA_FILE="$TEST_TMPDIR/ga-records.jsonl"
+  GA_QUOTE=$(with_attempt "$(mk_record p/s/c "missing-command:x'; touch PWNED; '" 'a.md=s:')")
+  printf '%s\n\n%s' "$GA_GOOD" "$GA_QUOTE" >"$GA_FILE"
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 >/dev/null 2>&1 || rc=$?
+  assert_exit "a record file is appended" 0 "$rc"
+  assert_eq "every record in it, a quote in one included, as written" "$(printf '%s\n' "$GA_GOOD" "$GA_GOOD" "$GA_QUOTE")" "$(cat "$GA_PARTIAL")"
+  printf '%s\n%s\n' "$GA_GOOD" "$GA_BAD" >"$GA_FILE"
+  rc=0
+  run guarded-append --run-dir "$GA_RUN" --record-file "$GA_FILE" --epoch 2 >/dev/null 2>&1 || rc=$?
+  assert_exit "a record file with one bad record is refused" 4 "$rc"
+  assert_eq "and appends none of it" "3" "$(wc -l <"$GA_PARTIAL" | tr -d ' ')"
+  for GA_ARGS in "--record-file $TEST_TMPDIR/absent.jsonl" "--record-file /dev/null"; do
+    rc=0
+    # shellcheck disable=SC2086
+    run guarded-append --run-dir "$GA_RUN" $GA_ARGS --epoch 2 >/dev/null 2>&1 || rc=$?
+    assert_exit "an absent or empty record file is a usage error" 2 "$rc"
+  done
 
   GA_BYTES_BEFORE=$(wc -c <"$GA_PARTIAL" | tr -d ' ')
   GA_LINES_BEFORE=$(wc -l <"$GA_PARTIAL" | tr -d ' ')

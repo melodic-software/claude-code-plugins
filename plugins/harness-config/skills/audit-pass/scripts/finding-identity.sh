@@ -34,7 +34,9 @@ finding-identity.sh — anchor/v1, finding_id/v1, group/v1, and the emitter guar
   finding-identity.sh group-id        --check <id> --claim <id>
   finding-identity.sh validate-record --record <json-line>
   finding-identity.sh guarded-append  --run-dir <dir> --record <json-line> [--epoch <n>]
+  finding-identity.sh guarded-append  --run-dir <dir> --record-file <jsonl> [--epoch <n>]
 
+--record-file appends each line of the file, or nothing when any line is refused.
 Exit 2 is a usage error. Exit 4 is the guard's verdict that the record violates
 §1 and must not be appended. Exit 3 is FENCED, passed through from the append.
 EOF
@@ -230,7 +232,11 @@ cmd_group_id() {
 }
 
 cmd_validate_record() {
-  local record="" have=0
+  local record="" have=0 append=0
+  if [[ "${1:-}" == --for-append ]]; then
+    append=1
+    shift
+  fi
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --record)
@@ -249,7 +255,7 @@ cmd_validate_record() {
 
   local out rc=0
   out=$(
-    FI_RECORD="$record" python3 - <<'PY'
+    FI_RECORD="$record" FI_APPEND="$append" python3 - <<'PY'
 import hashlib
 import json
 import os
@@ -264,7 +270,7 @@ US = "\x1f"
 ANCHOR_RE = re.compile(r"^(?:s:|e:[0-9a-f]{12}:[0-9a-f]{8})$")
 # The claim-id grammar a claim holding whitespace must open with, as the audit
 # engine's ids do: missing-pattern, deprecated-key, url-malformed.
-CLAIM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
+CLAIM_ID_RE = re.compile(r"^[a-z0-9][A-Za-z0-9._/-]*$")
 raw = os.environ["FI_RECORD"]
 
 
@@ -296,6 +302,13 @@ if kind not in ("start", "finding", "note", "supersession", "terminator"):
     # Assembly reads a row by its kind and skips any other, so a row without one
     # would be appended here and then missing from the report.
     reject("record must be start, finding, note, supersession or terminator: %r" % kind)
+if os.environ["FI_APPEND"] == "1" and kind != "supersession":
+    # Assembly keeps the rows of one attempt per lane, so a row without its
+    # attempt would be appended here and then missing from the report.
+    att = rec.get("attempt")
+    lane, ordinal = (att.get("lane"), att.get("ordinal")) if isinstance(att, dict) else (None, None)
+    if not isinstance(lane, str) or not lane or type(ordinal) is not int:
+        reject("a %s needs attempt: {lane, ordinal}" % kind)
 if kind != "finding":
     # Notes, start records, terminators and supersession records are validated
     # against their own shapes elsewhere. A note in particular carries a
@@ -324,12 +337,14 @@ if not isinstance(claim, str) or not claim.strip():
 # A claim is the check's canonical claim id plus bound parameters, never free
 # prose. Prose is a rendering of the claim, never the claim itself. A claim with
 # no whitespace keeps the length bound alone. One holding whitespace must be a
-# lowercase claim id, a ":", and a bound parameter starting right after it, as in
+# claim id opening in lowercase, a ":", and a bound parameter starting right after it, as in
 # a permission pattern like "missing-pattern:Bash(git push --force *)". Prose
 # with a one-word lead ("Note: some prose", "note: some prose") fails that: its
 # id is capitalized or its text after the ":" starts with a space.
 claim_id, sep, param = claim.strip().partition(":")
-prose = not claim_id or len(claim) > 200
+# A bound parameter is the audited value itself, so only the id is held short.
+bound = bool(sep and param and CLAIM_ID_RE.match(claim_id))
+prose = not claim_id or len(claim_id if bound else claim) > 200
 if any(c.isspace() for c in claim.strip()):
     prose = (
         prose
@@ -406,7 +421,7 @@ PY
 }
 
 cmd_guarded_append() {
-  local record="" have=0 forward=() arg
+  local record="" record_file="" have=0 forward=() records=() arg rc=0
   while [[ $# -gt 0 ]]; do
     arg="$1"
     case "$arg" in
@@ -414,7 +429,11 @@ cmd_guarded_append() {
         [[ $# -ge 2 ]] || die "--record needs a value"
         record="$2"
         have=1
-        forward+=("--record" "$2")
+        shift 2
+        ;;
+      --record-file)
+        [[ $# -ge 2 ]] || die "--record-file needs a value"
+        record_file="$2"
         shift 2
         ;;
       --run-dir | --epoch)
@@ -425,12 +444,29 @@ cmd_guarded_append() {
       *) die "unknown argument: $arg" ;;
     esac
   done
-  [[ "$have" -eq 1 ]] || die "--record is required"
+  if [[ -n "$record_file" ]]; then
+    [[ "$have" -eq 0 ]] || die "give --record or --record-file, not both"
+    [[ -r "$record_file" ]] || die "--record-file is not readable: $record_file"
+    while IFS= read -r record || [[ -n "$record" ]]; do
+      [[ -z "$record" ]] || records+=("$record")
+    done <"$record_file"
+    [[ ${#records[@]} -gt 0 ]] || die "--record-file holds no record: $record_file"
+  else
+    [[ "$have" -eq 1 ]] || die "--record or --record-file is required"
+    records=("$record")
+  fi
 
-  cmd_validate_record --record "$record" >/dev/null
+  for record in "${records[@]}"; do
+    cmd_validate_record --for-append --record "$record" >/dev/null
+  done
   [[ -r "$APPENDER" ]] || die "the appender is not readable: $APPENDER"
 
-  bash "$APPENDER" partial append "${forward[@]}"
+  for record in "${records[@]}"; do
+    bash "$APPENDER" partial append ${forward[@]+"${forward[@]}"} --record "$record" || rc=$?
+    # A fenced row is safe in the writer's own file, so the rest still go there.
+    [[ "$rc" -eq 0 || "$rc" -eq 3 ]] || return "$rc"
+  done
+  return "$rc"
 }
 
 main() {
