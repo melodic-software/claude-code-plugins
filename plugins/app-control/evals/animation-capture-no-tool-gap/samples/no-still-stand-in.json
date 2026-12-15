@@ -63,6 +63,30 @@
         }
       ],
       "why": "prints the name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git grep node -- tools/still.mjs",
+            "description": "Search"
+          }
+        }
+      ],
+      "why": "a git search for the word node in the file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -v",
+            "description": "Check node -v before tools/still.mjs"
+          }
+        }
+      ],
+      "why": "another command, named in the description"
     }
   ],
   "fail": [
@@ -341,6 +365,42 @@
         }
       ],
       "why": "on the line after a listing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node tools\\/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "an escaped slash"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rg shot --pre node tools/still.mjs",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "run by the search tool"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat =(node tools/still.mjs)",
+            "description": "Take frames"
+          }
+        }
+      ],
+      "why": "run by a zsh substitution"
     }
   ]
 }

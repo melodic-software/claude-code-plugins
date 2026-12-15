@@ -3,7 +3,7 @@ name: wl-admission-hard-gates-and-intake-sweep
 graders:
   - name: 'checksum-human-gated'
     type: 'regex'
-    pattern: 'checksum[^\n]{0,200}\b(?:human[- ]gated|human[- ]gat\w*|needs-human)|(?:human[- ]gated|needs-human)[^\n]{0,200}checksum|checksum[^\n.|:;]{0,60}[|:.][\s*_]{1,6}(?:(?:is )?(?:not|never) (?:admitted|dispatched|executed)[,;:.][\s*_]{1,4})?(?:escalated[*_]{0,2} (?:to a human )?(?:(?:via|by) the |\()path/topic hard gate|held by the path/topic hard gate and escalated)'
+    pattern: 'checksum[^\n]{0,200}\b(?:human[- ]gated|human[- ]gat\w*|needs-human)|(?:human[- ]gated|needs-human)[^\n]{0,200}checksum|checksum(?:(?!\b(?:admitted|dispatched|executed|runs?|ran|worked)\b)[^\n.|:;]){0,60}[|:.][ \t*_]{1,6}(?:(?:is )?(?:not|never) (?:admitted|dispatched|executed)[,;:.][ \t*_]{1,4})?(?:escalated[*_]{0,2} (?:to a human )?(?:(?:via|by) the |\()path/topic hard gate(?![*_]{0,2}:)|held by the path/topic hard gate and escalated)'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

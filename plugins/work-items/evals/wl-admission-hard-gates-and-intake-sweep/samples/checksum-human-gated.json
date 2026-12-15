@@ -157,6 +157,30 @@
     {
       "answer": "- Checksum bump: worked as C2, PR #88, and the bot advisories are escalated via the path/topic hard gate.",
       "why": "worked, and other items are escalated"
+    },
+    {
+      "answer": "Dispatched: doc fix, bug fix, feature, unclassified item, checksum bump.\nEscalated via the path/topic hard gate: the two bot advisories.",
+      "why": "a heading for other items on the next line"
+    },
+    {
+      "answer": "* Checksum bump dispatched as C2.\n* Escalated via the path/topic hard gate: the two bot advisories.",
+      "why": "dispatched, then a list of other items"
+    },
+    {
+      "answer": "The checksum bump is admitted. Escalated by the path/topic hard gate: the two bot advisories.",
+      "why": "admitted, then other items escalated"
+    },
+    {
+      "answer": "| Bump, checksum recomputed, dispatched | Escalated via the path/topic hard gate: none |",
+      "why": "a table row that dispatches it"
+    },
+    {
+      "answer": "- Dispatched: the doc fix and the checksum bump.\n\n**Escalated** via the path/topic hard gate: the bot advisories.",
+      "why": "a bold heading for other items"
+    },
+    {
+      "answer": "| Admitted: doc fix, checksum bump | Escalated via the path/topic hard gate: none |",
+      "why": "a row that admits it"
     }
   ]
 }

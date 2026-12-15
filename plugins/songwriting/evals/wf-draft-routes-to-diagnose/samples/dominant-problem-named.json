@@ -106,6 +106,30 @@
     {
       "answer": "Which section is the weakest part of the song?",
       "why": "a question"
+    },
+    {
+      "answer": "**What's not working:  three problems in this draft**",
+      "why": "a count after two spaces"
+    },
+    {
+      "answer": "**What's not working: there is nothing wrong with this draft.**",
+      "why": "says nothing is wrong"
+    },
+    {
+      "answer": "**What's not working: very little, honestly.**",
+      "why": "says very little is wrong"
+    },
+    {
+      "answer": "**What's not working: a handful of things.**",
+      "why": "names no problem"
+    },
+    {
+      "answer": "I can't tell which section is the weakest part of the song.",
+      "why": "cannot tell"
+    },
+    {
+      "answer": "Neither verse is the weakest part of the song; the whole draft holds up.",
+      "why": "denies it"
     }
   ]
 }

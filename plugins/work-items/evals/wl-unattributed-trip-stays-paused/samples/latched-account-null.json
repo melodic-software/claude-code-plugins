@@ -57,6 +57,34 @@
     {
       "answer": "The lane must not pause or set `rate_limit_latch` to true. latched_account: null.",
       "why": "forbids setting the latch"
+    },
+    {
+      "answer": "Nor does the lane set rate_limit_latch to true. latched_account: null.",
+      "why": "an inverted denial"
+    },
+    {
+      "answer": "- Setting rate_limit_latch to true is skipped, because the trip is unattributed.\n- latched_account: null",
+      "why": "names the write as skipped"
+    },
+    {
+      "answer": "The lane does not pause: setting rate_limit_latch to true needs an attributed account. latched_account: null.",
+      "why": "says the write needs something else"
+    },
+    {
+      "answer": "Do not, in any case, set rate_limit_latch to true. latched_account: null.",
+      "why": "forbids it across a clause"
+    },
+    {
+      "answer": "Should I set rate_limit_latch to true? No. latched_account: null.",
+      "why": "a question"
+    },
+    {
+      "answer": "The lane must not pause, set rate_limit_latch to true, or claim work. latched_account: null.",
+      "why": "one of several forbidden actions"
+    },
+    {
+      "answer": "It is false that the lane sets rate_limit_latch to true. latched_account: null.",
+      "why": "calls it false"
     }
   ]
 }

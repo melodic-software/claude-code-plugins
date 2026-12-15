@@ -52,6 +52,18 @@
         }
       ],
       "why": "an empty section"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nx\n\n## Related\n \n## Next\n\nx\n"
+          }
+        }
+      ],
+      "why": "a blank section before another one"
     }
   ]
 }
