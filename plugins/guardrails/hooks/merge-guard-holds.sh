@@ -57,6 +57,62 @@ _bupm_unport() {
   _bupm_unported="${1:0:${#l}}api.github.com/${1:${#l}+${#m}}"
 }
 
+_bupm_curl_url_re='^(--url=)?([a-z][a-z0-9+.-]*://)?([^/?#]*@)?api\.github\.com/'
+# A flag whose value is the next word, short flags bundled before it or not: https://curl.se/docs/manpage.html
+_bupm_curl_value_re='^(-[0-9#aBfgGiIjJklLMnNOpqRsSvVZ]*[AbcCdDeEFHKmoPQrtuUwxXyYz]|--(ref|user|proxy|data|json|form|cookie|output|write)[a-z-]*)$'
+
+_bupm_curl() {
+  local -a all=("$@") urls=()
+  local a method="" named=0 value next=0 merges=0 unread=0 gql=0 upload=0 lf=0 data=0 get=0 var=0 seen=$'\x1f'
+  while (($#)); do
+    [[ "$1" == *'"labels"'* || "$1" == labels=* ]] && lf=1
+    _bupm_literal "$1" || var=1
+    a="$1" value=$next next=0
+    shift
+    case "$a" in
+      -X | --request) method="${1-}" && shift && continue ;;
+      --request=*) method="${a#--request=}" && continue ;;
+      -X?*) method="${a#-X}" && continue ;;
+      -T | --upload-file) upload=1 && shift && continue ;;
+      --upload-file=* | -T?*) upload=1 && continue ;;
+      -G | --get) get=1 && continue ;;
+      -d* | --data | --data-* | --json | -F* | --form | --form-string) data=1 ;;
+      *) ;;
+    esac
+    [[ "$a" =~ $_bupm_curl_value_re ]] && next=1
+    [[ "${a,,}" =~ $_bupm_curl_url_re ]] && ((value == 0)) && named=1
+    [[ "${a,,}" == *api.github.com/* ]] && urls+=("$a")
+    _bupm_unport "$a" && urls+=("$_bupm_unported")
+  done
+  [[ -z "$method" ]] && ((upload)) && method=PUT
+  [[ -z "$method" ]] && ((data && ! get)) && method=POST
+  if ((var && ! named)); then
+    gql=1
+    if _bupm_graphql "${all[@]}"; then
+      merges=1
+    else
+      { [[ "${method^^}" == DELETE ]] || ! _bupm_literal "$method"; } && BUPM_UNLABEL_PATH_VAR=1
+      if { [[ "${method^^}" == PUT ]] || ! _bupm_literal "$method"; } && [[ "$_bupm_joined" =~ $_bupm_rest_re ]]; then
+        BUPM_FORM="rest-merge" BUPM_UNRESOLVED="a curl argument is not literal, and the command holds a merge route" unread=1
+      fi
+    fi
+  fi
+  for a in ${urls[@]+"${urls[@]}"}; do
+    value="${a,,}"
+    value="${value%%api.github.com/*}"
+    a="${a:${#value}+14}"
+    [[ "$seen" == *$'\x1f'"$a"$'\x1f'* ]] && continue
+    seen+="$a"$'\x1f'
+    if ((gql == 0)) && [[ "${a%%[?#]*}" =~ ^/graphql/?$ ]]; then
+      gql=1
+      _bupm_graphql "${all[@]}" && ((++merges)) && continue
+    fi
+    _bupm_rest_path "$a" "$method" "$lf" github.com && ((++merges))
+  done
+  ((merges > 1)) && BUPM_EXTRA_MERGES=$((BUPM_EXTRA_MERGES + merges - 1))
+  ((merges || unread))
+}
+
 _bupm_unlabel_value() {
   local l v
   local -a ls

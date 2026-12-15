@@ -563,6 +563,42 @@ for m in deleteLabel updateLabel; do
   run "GraphQL $m of another label" "gh api graphql -f query='mutation{$m(input:{id:\"LA_1\"}){clientMutationId}}'" 0
 done
 refused "a curl merge URL held in a variable, beside a URL with a port" "U='https://api.github.com/$MR5'; curl -X PUT \"\$U\" -H 'Referer: https://api.github.com:443/x'" "a curl argument is not literal"
+MR42='repos/acme/widgets/pulls/42/merge' U43='https://api.github.com:443' U='https://api.github.com'
+for r in "$U43/x" "$U/x"; do
+  for u in "$U43" "$U"; do
+    for w in "-H 'Referer: $r'" "-H 'Referer:$r'" "-e $r" "$r"; do
+      for p in labels/needs-human issues/42/labels/do-not-merge; do
+        refused "a curl hold-label route after a word that names the host: $w $u $p" "curl -X DELETE $w $u/repos/acme/widgets/$p" "the hold label"
+        refused "a curl hold-label route before a word that names the host: $w $u $p" "curl -X DELETE $u/repos/acme/widgets/$p $w" "the hold label"
+      done
+    done
+    w="-H 'Referer: $r'"
+    for c in "curl -X DELETE $w $u/repos/acme/widgets/issues/42/labels" "curl -X DELETE $u/repos/acme/widgets/issues/42/labels $w" "curl $w $u/graphql -d 'mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}'" "curl $u/graphql $w -d 'mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}'"; do
+      refused "a curl label-set route beside a word that names the host: $c" "$c" "clears or replaces every label"
+    done
+    for c in "curl -X PUT $w $u/$MR42" "curl -X PUT $u/$MR42 $w" "curl -T body.json $w $u/$MR42" "curl $w $u/graphql -d 'mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}'" "curl $u/graphql $w -d 'mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}'"; do
+      scenario unresolved requested failed failed
+      run "a curl merge beside a word that names the host: $c" "$c" 2
+      assert_contains "curl merge beside the host, $c -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
+      scenario none none green green
+      run "a curl merge of a ready PR beside a word that names the host: $c" "$c" 0
+    done
+    quiet "a curl read with a Referer: $r $u" "curl $w $u/repos/acme/widgets/labels/needs-human"
+    quiet "a curl comment whose header names the host: $r $u" "curl -X POST $w -d '{\"body\":\"needs-human stays\"}' $u/repos/acme/widgets/issues/42/comments"
+    refused "a curl merge URL held in a variable, beside a word that names the host: $r $u" "U='$u/$MR5'; curl -X PUT $w \"\$U\"" "a curl argument is not literal"
+    refused "a curl merge URL held in a variable, before a word that names the host: $r $u" "U='$u/$MR5'; curl -X PUT \"\$U\" -e $r" "a curl argument is not literal"
+  done
+done
+refused "a curl hold-label route is kept past a later label route" "curl -X DELETE $U/repos/acme/widgets/labels/needs-human $U/repos/acme/widgets/labels/bug" "the hold label needs-human"
+refused "a curl hold-label route is kept past a later merge route" "curl -X \"\$M\" $U/repos/acme/widgets/labels/needs-human $U/$MR42" "the hold label needs-human"
+refused "a curl label-set route is kept past a later read route" "curl -X DELETE $U43/repos/acme/widgets/issues/42/labels $U/repos/acme/widgets/issues/42/reactions/1" "clears or replaces every label"
+refused "a curl call with two merge routes" "curl -X PUT $U/$MR42 $U43/$MR5" "holds 2 merges"
+refused "a curl call with a cloud auto-merge route before a merge route" "curl -X PUT $U/repos/acme/widgets/pulls/42/ccr/auto_merge $U/$MR42" "holds 2 merges"
+refused "a curl call with a merge mutation and a merge route" "curl -X PUT -d 'mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}' $U/graphql $U/$MR42" "holds 2 merges"
+scenario none none green green
+run "a curl merge whose Referer names the same route is one merge" "curl -X PUT -H 'Referer: $U/$MR42' $U43/$MR42" 0
+run "a curl merge mutation whose Referer names the GraphQL endpoint is one merge" "curl -H 'Referer: $U/graphql?x=1' $U43/graphql -d 'mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}'" 0
+quiet "a curl label removal with a token from an expansion" "curl -X DELETE -H \"Authorization: Bearer \$T\" -H 'Referer: $U/x' $U/repos/acme/widgets/issues/42/labels/bug; echo needs-human stays"
 scenario unresolved requested failed failed
 run "a # in the repository of a merge route" 'gh api -X PUT repos/acme/widgets#/pulls/42/merge' 2
 refused "GraphQL deleteLabel with an id from an expansion" "gh api graphql -f query='mutation(\$id:ID!){deleteLabel(input:{id:\$id}){clientMutationId}}' -f id=\"\$L\"" "names no literal LA_ label id"

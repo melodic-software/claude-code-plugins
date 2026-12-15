@@ -329,47 +329,6 @@ _bupm_gh_api() {
   _bupm_rest_path "$endpoint" "$method" "$lf"
 }
 
-# curl <args>
-# shellcheck disable=SC2329
-_bupm_curl() {
-  local -a all=("$@")
-  local a method="" url="" ported="" upload=0 lf=0 data=0 get=0 var=0
-  while (($#)); do
-    [[ "$1" == *'"labels"'* || "$1" == labels=* ]] && lf=1
-    _bupm_literal "$1" || var=1
-    a="$1"
-    shift
-    case "$a" in
-      -X | --request) method="${1-}" && shift && continue ;;
-      --request=*) method="${a#--request=}" && continue ;;
-      -X?*) method="${a#-X}" && continue ;;
-      -T | --upload-file) upload=1 && shift && continue ;;
-      --upload-file=* | -T?*) upload=1 && continue ;;
-      -G | --get) get=1 && continue ;;
-      -d* | --data | --data-* | --json | -F* | --form | --form-string) data=1 ;;
-      *) ;;
-    esac
-    [[ "${a,,}" == *api.github.com/* && -z "$url" ]] && url="$a"
-    [[ -z "$ported" ]] && _bupm_unport "$a" && ported="$_bupm_unported"
-  done
-  [[ -z "$method" ]] && ((upload)) && method=PUT
-  [[ -z "$method" ]] && ((data && ! get)) && method=POST
-  if [[ -z "$url" ]]; then
-    ((var)) && _bupm_graphql "${all[@]}" && return 0
-    ((var)) && { [[ "${method^^}" == DELETE ]] || ! _bupm_literal "$method"; } && BUPM_UNLABEL_PATH_VAR=1
-    if ((var)) && { [[ "${method^^}" == PUT ]] || ! _bupm_literal "$method"; } && [[ "$_bupm_joined" =~ $_bupm_rest_re ]]; then
-      BUPM_FORM="rest-merge" BUPM_UNRESOLVED="a curl argument is not literal, and the command holds a merge route"
-      return 0
-    fi
-    url="$ported"
-  fi
-  a="${url,,}"
-  a="${a%%api.github.com/*}"
-  url="${url:${#a}+14}"
-  [[ "${url%%[?#]*}" =~ ^/graphql/?$ ]] && _bupm_graphql "${all[@]}" && return 0
-  _bupm_rest_path "$url" "$method" "$lf" github.com
-}
-
 # shellcheck disable=SC2329  # reached from _bupm_segment
 _bupm_is_cd() {
   while (($#)); do
