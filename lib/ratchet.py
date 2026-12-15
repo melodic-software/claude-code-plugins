@@ -32,7 +32,9 @@ are read in each file the command prints or the counter has a ceiling for. With
 the key false or absent, exceptions are not read.
 
 Commands run through the shell from the current directory, so run this from the
-repository root. Nothing here knows which CI system calls it.
+repository root. Nothing here knows which CI system calls it. A command still
+running after TIMEOUT_SECONDS, or when the ratchet is interrupted, is stopped
+together with every process it started.
 
 File shape:
     {"break_glass": false,
@@ -49,20 +51,29 @@ malformed file, a missing field, a failed command).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime
 import json
 import math
+import os
 import re
+import signal
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
+from types import FrameType
 from typing import Any, NoReturn, Union, cast
 
 DEFAULT_FILE = ".performance/ratchets.json"
 KEYS = ("name", "command", "field", "ceiling", "goal")
 PER_FILE_KEYS = ("name", "command", "field", "ceilings", "goal")
 TIMEOUT_SECONDS = 300
+STOP_GRACE_SECONDS = 5
+STOP_SIGNALS = [
+    getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)
+]
 NUMBER = r"(\d+(?:\.\d+)?)"
 MARKER = re.compile(r"ratchet-break-glass\(([^)]*)\):(.*)")
 EXCEPTION_FIELDS = ("reason", "expires", "approved-by")
@@ -167,24 +178,63 @@ def save(path: str, data: RatchetData) -> None:
         fail(f"cannot write the ceilings file {path}: {error}")
 
 
+def exit_on_signal(signum: int, _frame: FrameType | None) -> NoReturn:
+    """Turn a stop signal into SystemExit, so run() stops the counter on the way out."""
+    for stop_signal in STOP_SIGNALS:
+        signal.signal(stop_signal, signal.SIG_IGN)
+    raise SystemExit(128 + signum)
+
+
 def run(name: str, command: str) -> str:
-    try:
-        result = subprocess.run(
-            command,
-            shell=True,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired:
-        fail(f"counter {name!r}: the command ran past {TIMEOUT_SECONDS}s.")
-    if result.returncode != 0:
+    with subprocess.Popen(
+        command,
+        shell=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=os.name != "nt",
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            stop(process)
+            fail(f"counter {name!r}: the command ran past {TIMEOUT_SECONDS}s.")
+        except BaseException:
+            stop(process)
+            raise
+    if process.returncode != 0:
         fail(
-            f"counter {name!r}: the command exited {result.returncode}. "
-            f"stdout: {result.stdout.strip()!r} stderr: {result.stderr.strip()!r}"
+            f"counter {name!r}: the command exited {process.returncode}. "
+            f"stdout: {stdout.strip()!r} stderr: {stderr.strip()!r}"
         )
-    return result.stdout
+    return stdout
+
+
+def stop(process: subprocess.Popen[str]) -> None:
+    """Stop the counter's shell and every process it started.
+
+    On POSIX they share the process group of the session the shell leads: send
+    the group SIGTERM, then SIGKILL whatever is left after STOP_GRACE_SECONDS.
+    On Windows, taskkill /T ends the shell's process tree.
+    """
+    if os.name == "nt":
+        with contextlib.suppress(OSError):
+            subprocess.run(  # noqa: S603 - fixed argv
+                ["taskkill", "/T", "/F", "/PID", str(process.pid)],  # noqa: S607 - ships with Windows
+                capture_output=True,
+                check=False,
+            )
+        process.kill()
+    else:
+        deadline = time.monotonic() + STOP_GRACE_SECONDS
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGTERM)
+            while time.monotonic() < deadline:
+                process.poll()
+                os.killpg(process.pid, 0)
+                time.sleep(0.05)
+            os.killpg(process.pid, signal.SIGKILL)
+    process.wait()
 
 
 def number(name: str, field: str, text: str) -> Number:
@@ -456,6 +506,9 @@ def cmd_add(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
+    for stop_signal in STOP_SIGNALS:
+        if signal.getsignal(stop_signal) is signal.SIG_DFL:
+            signal.signal(stop_signal, exit_on_signal)
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     sub = parser.add_subparsers(dest="action", required=True)
     handlers: dict[str, Callable[[argparse.Namespace], int]] = {
