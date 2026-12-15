@@ -567,6 +567,12 @@ class ReviewFindings(_Finding):
         )
         self.assertIn(COST_CODE, _codes(self._change(old, new, False)))
 
+    def test_a_quote_in_a_tag_does_not_hide_the_next_line(self):
+        text = 'jobs: !t\' {a: {name: "x\n  # y", permissions: {contents: write}}}\n'
+        self.assertIn(
+            "contents: write", "\n".join(diff_risk._code_lines(text.split("\n")))
+        )
+
     def test_a_comment_beside_the_runner_key_does_not_hide_its_list(self):
         job = "  a:\n    runs-on: # pick one\n      - {}\n    steps: []\n"
         base, head = job.format("ubuntu-24.04"), job.format("big-runner")

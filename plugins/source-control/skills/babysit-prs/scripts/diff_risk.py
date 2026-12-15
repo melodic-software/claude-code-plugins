@@ -1771,7 +1771,7 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
     is read as if it opened one, to the line's end at most, so a ` #` after
     it never hides the rest."""
     carry = bool(quote)
-    i = 0
+    i = word = 0
     while i < len(line):
         c = line[i]
         if quote == '"' and c == "\\":
@@ -1787,8 +1787,8 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
             return line[: i - 1], ""
         elif c in "'\"":
             head = line[:i]
-            if head[-1:].isspace():
-                head = _strip_node_properties(head)
+            if word and (word == i or line[word] in "&!"):
+                head = _strip_node_properties(line[:word])
             before = head.rstrip()
             carry = (
                 not before
@@ -1800,6 +1800,8 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
                 )
             )
             quote = c
+        if line[i : i + 1].isspace():
+            word = i + 1
         i += 1
     return line, quote if carry else ""
 
