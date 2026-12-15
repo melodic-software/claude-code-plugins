@@ -133,8 +133,8 @@ The inline audit above is the default. Take the fan-out tier instead when the
 invocation argument is `tiered` or `full`, or when your own judgment is the
 suspected source of bias across many load-bearing claims, or a request to
 "fact-check everything" / "verify every claim" wants provable coverage of the
-whole session. A single fact-check or a short session stays inline: there the
-fan-out's subagent cost buys nothing.
+whole session, however short the session. Otherwise a single fact-check or a
+short session stays inline: there the fan-out's subagent cost buys nothing.
 
 **Never inside a batch or a fork.** When this skill runs as a member of a
 `/discipline:sweep-all` audit fork, or in any fork, run the inline audit only,
