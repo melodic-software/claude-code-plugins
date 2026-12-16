@@ -34,7 +34,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/mml.py" --chip gameboy --out <dir>/loop.w
 ## 3. Deliver
 
 Give the WAV path and the score text beside it. A pixel-art scene takes the path as its audio
-argument and inlines the file. Edit only this plugin's files; a change to that plugin goes through that plugin.
+argument and inlines the file. Do not edit that plugin from here.
 
 ## Next
 

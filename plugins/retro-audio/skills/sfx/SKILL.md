@@ -32,7 +32,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sfx.py" --params '<json>' --out <dir>/eff
 ## 3. Deliver
 
 Give the WAV path. If the user wants it inside a pixel-art scene, the scene skill takes that path
-as an argument. Pass the file as an argument and leave the scene plugin's files to that plugin.
+as an argument. Leave the scene plugin's files unopened and unedited.
 
 ## Next
 

@@ -202,7 +202,7 @@ Lead with the count of moved items and the window. When nothing moved, **say tha
 window and the suppressed count, and stop**. A delta run whose honest answer is "nothing changed"
 should be short and complete, not a page of reassurance.
 
-On a quiet run, say in one line that nothing changed since the baseline; standing findings stay in the baseline.
+On a quiet run, leave standing findings out of the report; they stay in the baseline.
 
 ## Hard rules
 

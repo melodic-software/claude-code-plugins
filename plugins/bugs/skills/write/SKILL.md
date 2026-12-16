@@ -207,8 +207,8 @@ can run it instead of or alongside this skill. When the caller passes `--unatten
 asks. Never run `/bug` on the person's behalf: it sends material from this session to someone
 outside this repository (what it includes and where it goes: the `/bug` row above), and only the
 person decides what goes and where.
-Name `/bug` only after
-confirming it resolves in their host.
+Offer `/bug` only in the conditional
+form above, since it may not resolve in their host.
 
 ## Next
 
