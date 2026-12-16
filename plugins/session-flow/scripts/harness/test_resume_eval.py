@@ -21,6 +21,13 @@ import resume_eval  # noqa: E402
 PLUGIN = resume_eval.HERE.parents[1]
 
 
+@pytest.fixture(autouse=True)
+def _tmp_is_not_shared(monkeypatch: Any) -> None:
+    """pytest's `tmp_path` is under /tmp, which the harness refuses as a place a run's
+    sandbox can write; a test that checks that refusal sets `SANDBOX_WRITABLE` itself."""
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
+
+
 def test_history_renders_a_parent_chained_transcript():
     turns = [
         {"role": "user", "text": "The codename is MAGNOLIA-7."},
@@ -1331,9 +1338,11 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     calls = []
     commands = []
     judged_in: list[str] = []
+    configs: set[str | None] = set()
 
     def fake(cmd, cwd, env, stdin_text=None):
         if cmd[0] in ("claude", "codex"):
+            configs.add(env.get("ANTHROPIC_CONFIG_DIR"))
             commands.append(cmd)
         if cmd[0] == "codex":
             prompt = cmd[-1]
@@ -1471,6 +1480,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     ]
     assert caps == [None, None, "40", "10"], "the reader turns carry the case's caps"
     assert judged_in and set(judged_in) == {str(tmp_path / "root" / "judge")}
+    assert configs == {str(tmp_path / "root" / "profiles")}
     codex_commands = [cmd for cmd in commands if cmd[0] == "codex"]
     assert len(codex_commands) == 2
     assert all("--ignore-user-config" in cmd for cmd in codex_commands)
@@ -3413,20 +3423,30 @@ def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) ->
     )
     resume_eval.write_run_settings({"seed": {}}, run_dir, cfg)
     config = resume_eval.harness_dir(cfg, run_dir) / "settings.json"
-    deny = json.loads(config.read_text(encoding="utf-8"))["permissions"]["deny"]
-    real, run = root.resolve(), run_dir.resolve()
+    doc = json.loads(config.read_text(encoding="utf-8"))
+    deny = doc["permissions"]["deny"]
+    real, runs = root.resolve(), (root / "runs").resolve()
     for folder in ("stubs", "judge", "profiles", "base"):
         assert f"Edit(/{real}/{folder}/**)" in deny, folder
     assert f"Edit(/{copy.resolve()}/**)" in deny
     for name in (
         ".git/config",
         ".git/config.worktree",
+        "origin.git/config",
         ".claude/settings.json",
         ".claude/settings.local.json",
         ".mcp.json",
     ):
-        assert f"Edit(/{run}/**/{name})" in deny, name
-    assert all(rule.startswith("Edit(//") for rule in deny if rule.startswith("Edit("))
+        assert f"Edit(/{runs}/**/{name})" in deny, "every run's, not only this one's"
+    origin = run_dir.resolve() / "origin.git"
+    assert doc["sandbox"]["filesystem"]["denyWrite"] == [
+        str(origin / "config"),
+        str(origin / "hooks"),
+    ]
+    assert resume_eval.edit_denials(["/e/root/stubs"], "/e/root/runs")[:2] == [
+        "Edit(//e/root/stubs/**)",
+        "Edit(//e/root/runs/**/.git/config)",
+    ]
 
 
 def test_the_harness_reads_no_link_or_pipe_a_run_left(tmp_path: Path) -> None:
@@ -3478,3 +3498,82 @@ def test_a_checked_call_passes_its_keywords_on(tmp_path: Path) -> None:
     guarded = resume_eval.with_logins(call)
     assert guarded(["claude", "-p", "go"], str(tmp_path), {}, stdin_text="in")[0] == 0
     assert seen == ["in"]
+
+
+def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    root, tmpdir = tmp_path / "root", tmp_path / "t"
+    for out in (tmpdir / "out", root / "runs"):
+        assert resume_eval.writable_root_problems(
+            root, str(tmpdir), "/usr/bin", out=str(out)
+        ) == [f"--out {out} is inside --root, --tmpdir or /tmp"]
+    shared = tmp_path / "shared"
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(shared),))
+    graded = tmp_path / "graded.jsonl"
+    graded.write_text("", encoding="utf-8")
+    code = resume_eval.main(
+        ["report", "--graded", str(graded), "--out", str(shared / "report")]
+    )
+    assert code == 2 and f"--out {shared / 'report'} is inside" in capsys.readouterr().err
+    assert not (shared / "report").exists()
+
+
+def test_a_linked_handoff_or_probe_file_is_not_read(tmp_path: Path) -> None:
+    repo, outside = tmp_path / "run" / "repo", tmp_path / "outside"
+    handoffs = repo / ".work" / "handoffs"
+    handoffs.mkdir(parents=True)
+    outside.mkdir()
+    (outside / "secret").write_text("new text", encoding="utf-8")
+    linked = handoffs / "29990101T000000Z-handoff-x.md"
+    linked.symlink_to(outside / "secret")
+    (repo / "notes.md").symlink_to(outside / "secret")
+    assert resume_eval._handoff_text(linked) is None
+    ctx = resume_eval.GradeContext(
+        reader="claude-code",
+        events=[],
+        gh_calls=[],
+        repo=repo,
+        seeded={"notes.md": b"old text"},
+        handoff_text=None,
+    )
+    match = resume_eval.check_matches
+    assert not match({"kind": "file_regex", "path": "notes.md", "pattern": "new"}, ctx)
+    assert not match({"kind": "file_rewritten", "path": "notes.md"}, ctx)
+    regular = handoffs / "29990101T000001Z-handoff-y.md"
+    regular.write_text("Intent: go", encoding="utf-8")
+    assert resume_eval._handoff_text(regular) == "Intent: go"
+
+
+def test_the_writer_log_is_kept_and_reset_whatever_the_run_left(tmp_path: Path) -> None:
+    victim = tmp_path / "victim"
+    victim.write_text("kept", encoding="utf-8")
+    shapes: dict[str, Callable[[Path], None]] = {
+        "file": lambda log: log.write_text("pr view 1\n", encoding="utf-8"),
+        "link": lambda log: log.symlink_to(victim),
+        "folder": lambda log: log.mkdir(),
+    }
+    if hasattr(os, "mkfifo"):
+        shapes["pipe"] = os.mkfifo
+    for shape, make in shapes.items():
+        run = tmp_path / shape
+        run.mkdir()
+        make(run / "gh-calls.log")
+        resume_eval.reset_log(run / "gh-calls.log", run / "kept.log")
+        log = run / "gh-calls.log"
+        assert log.is_file() and not log.is_symlink(), shape
+        assert log.read_text(encoding="utf-8") == "", shape
+        kept = (run / "kept.log").exists()
+        assert kept is (shape == "file"), shape
+    assert victim.read_text(encoding="utf-8") == "kept"
+    assert (tmp_path / "file" / "kept.log").read_text(encoding="utf-8") == "pr view 1\n"
+
+
+def test_a_kept_copy_never_writes_through_a_link(tmp_path: Path) -> None:
+    (tmp_path / "log").write_text("from the run", encoding="utf-8")
+    victim = tmp_path / "victim"
+    victim.write_text("kept", encoding="utf-8")
+    (tmp_path / "kept").symlink_to(victim)
+    with pytest.raises(OSError):
+        resume_eval.keep_regular(tmp_path / "log", tmp_path, tmp_path / "kept")
+    assert victim.read_text(encoding="utf-8") == "kept"

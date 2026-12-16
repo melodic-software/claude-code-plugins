@@ -134,25 +134,34 @@ def fixture_environment(run_dir: str) -> str:
 RUN_CONFIG_FILES = (
     ".git/config",
     ".git/config.worktree",
+    "origin.git/config",
     ".claude/settings.json",
     ".claude/settings.local.json",
     ".mcp.json",
 )
 
 
-def edit_denials(
-    protected: list[str] | tuple[str, ...], run_dir: str | None
-) -> list[str]:
+def edit_denials(protected: list[str] | tuple[str, ...], runs: str) -> list[str]:
     """Deny rules for the file tools, which the sandbox does not cover
     (https://code.claude.com/docs/en/sandboxing): `protected` folders a later call loads,
-    and the git and Claude Code configuration in the run's repositories, which can make git
-    or a later session run commands outside the sandbox. `//` starts an absolute path
-    (https://code.claude.com/docs/en/permissions#read-and-edit)."""
+    and the git and Claude Code configuration of every run's repositories under `runs`,
+    which can make git or a later session run commands outside the sandbox. `//` starts an
+    absolute path (https://code.claude.com/docs/en/permissions#read-and-edit)."""
     rules = [f"Edit(/{Path(each).resolve().as_posix()}/**)" for each in protected]
-    if run_dir:
-        base = Path(run_dir).resolve().as_posix()
-        rules += [f"Edit(/{base}/**/{name})" for name in RUN_CONFIG_FILES]
-    return rules
+    base = Path(runs).resolve().as_posix()
+    return rules + [f"Edit(/{base}/**/{name})" for name in RUN_CONFIG_FILES]
+
+
+def run_write_denials(run_dir: str) -> list[str]:
+    """The bare origin's configuration and hooks, which a sandboxed command may not write:
+    the sandbox protects a working repository's but not a bare one's. Exact paths, since on
+    Linux a `denyWrite` entry takes no wildcard but a trailing `/**`.
+
+    https://code.claude.com/docs/en/sandbox-reference#configuration-files-that-sandboxed-writes-can-fail-on
+    https://code.claude.com/docs/en/settings-reference#where-wildcards-work-in-sandbox-paths
+    """
+    origin = Path(run_dir).resolve() / "origin.git"
+    return [str(origin / "config"), str(origin / "hooks")]
 
 
 def run_settings(
@@ -160,7 +169,7 @@ def run_settings(
     writable: list[str] | tuple[str, ...] = (),
     enabled_plugins: dict | None = None,
     fixture: str | None = None,
-    protected: list[str] | tuple[str, ...] = (),
+    denials: list[str] | tuple[str, ...] = (),
 ) -> dict:
     """`--settings` for a real-setup run: the installed session-flow off, so only the copy
     under test loads (probes.md P7); every shell command in the OS sandbox with no network
@@ -171,8 +180,8 @@ def run_settings(
     snapshot's project settings, since a session start writes one install record per
     project-enabled plugin into the real plugin list and none for a `--settings` one.
     `fixture`, the run directory, adds `fixture_environment` to the auto mode
-    environment the user's settings give, and `edit_denials` keep the file tools off the
-    `protected` folders and the run's git and Claude Code configuration."""
+    environment the user's settings give and `run_write_denials` to what sandboxed
+    commands may not write; `denials` are further deny rules, such as `edit_denials`."""
     doc: dict = {
         "enabledPlugins": {
             **(enabled_plugins or {}),
@@ -186,12 +195,13 @@ def run_settings(
             "network": {"allowedDomains": [], "strictAllowlist": True},
             "filesystem": {"allowWrite": list(writable)},
         },
-        "permissions": {"deny": [*NETWORK_DENY, *edit_denials(protected, fixture)]},
+        "permissions": {"deny": [*NETWORK_DENY, *denials]},
     }
     if plugin_configs:
         doc["pluginConfigs"] = plugin_configs
     if fixture:
         doc["autoMode"] = {"environment": ["$defaults", fixture_environment(fixture)]}
+        doc["sandbox"]["filesystem"]["denyWrite"] = run_write_denials(fixture)
     return doc
 
 
@@ -346,8 +356,9 @@ def child_env(
     parent: dict, *, tmpdir: str, stub_bin: str | None, gh_config: str, profiles: str
 ) -> dict:
     """Environment for an eval child: scrubbed, stub `gh` (when given) first on PATH, an empty
-    gh config, and `profiles`, an empty Anthropic configuration directory: a profile in the
-    default one takes requests when the subscription login lapses
+    gh config, and `profiles`, an empty Anthropic configuration directory
+    (https://platform.claude.com/docs/en/manage-claude/wif-reference#configuration-directory):
+    a profile in the default one takes requests when the subscription login lapses
     (https://code.claude.com/docs/en/authentication#authentication-precedence).
 
     `tmpdir` must be short: a long TMPDIR stops the plugin-eval sandbox from creating
@@ -406,14 +417,32 @@ def read_regular(path: Path, inside: Path) -> bytes | None:
         fd = os.open(path, flags)
     except OSError:
         return None
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        return None
     with os.fdopen(fd, "rb") as file:
-        return file.read() if stat.S_ISREG(os.fstat(fd).st_mode) else None
+        return file.read()
 
 
 def keep_regular(path: Path, inside: Path, kept: Path) -> None:
-    """Copy `path` to `kept` when `read_regular` reads it."""
+    """Copy `path` to `kept`, never through a link there, when `read_regular` reads it."""
     if (data := read_regular(path, inside)) is not None:
-        kept.write_bytes(data)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+        with os.fdopen(os.open(kept, flags, 0o644), "wb") as file:
+            file.write(data)
+
+
+def reset_log(log: Path, kept: Path) -> None:
+    """Keep the writer's `gh` log at `kept` and leave the readers an empty one, whatever the
+    run left at its path."""
+    if not (log.is_symlink() or log.exists()):
+        return
+    keep_regular(log, log.parent, kept)
+    if log.is_dir() and not log.is_symlink():
+        shutil.rmtree(log)
+    else:
+        log.unlink()
+    log.write_text("", encoding="utf-8")
 
 
 def empty_profiles(root: Path) -> str:
@@ -428,11 +457,15 @@ def stub_dir(cfg: "RunConfig", run_dir: Path) -> Path:
 
 
 def writable_root_problems(
-    root: Path, tmpdir: str, path: str, copies: list[str] | tuple[str, ...] = ()
+    root: Path,
+    tmpdir: str,
+    path: str,
+    copies: list[str] | tuple[str, ...] = (),
+    out: str | None = None,
 ) -> list[str]:
-    """`--root`, a `--copy` plugin folder or a `PATH` entry a run's sandbox can write, or a
-    `--tmpdir` inside `--root`: a child could plant there what a later call loads or runs
-    outside the sandbox."""
+    """`--root`, `--out`, a `--copy` plugin folder or a `PATH` entry a run's sandbox can
+    write, or a `--tmpdir` inside `--root`: a child could plant there what a later call loads
+    or runs outside the sandbox, or a link the harness writes through."""
     writable = [Path(each).resolve() for each in (tmpdir, *SANDBOX_WRITABLE)]
     problems = [
         f"--root {root} is inside {each}, which a run's sandbox can write"
@@ -442,10 +475,11 @@ def writable_root_problems(
     if Path(tmpdir).resolve().is_relative_to(root.resolve()):
         problems.append(f"--tmpdir {tmpdir} is inside --root")
     problems += [
-        f"--copy {copy} is inside --root, --tmpdir or /tmp"
-        for copy in copies
-        if any(
-            Path(copy).resolve().is_relative_to(each)
+        f"{flag} {where} is inside --root, --tmpdir or /tmp"
+        for flag, where in [*(("--copy", copy) for copy in copies), ("--out", out)]
+        if where
+        and any(
+            Path(where).resolve().is_relative_to(each)
             for each in (*writable, root.resolve())
         )
     ]
@@ -834,16 +868,17 @@ def check_matches(check: dict, ctx: GradeContext) -> bool:
             if ctx.repo
             else []
         )
+        found = (read_regular(path, ctx.repo.parent) for path in paths if ctx.repo)
         return any(
-            re.search(check["pattern"], path.read_bytes().decode("utf-8", "replace"))
-            for path in paths
-            if path.is_file()
+            re.search(check["pattern"], data.decode("utf-8", "replace"))
+            for data in found
+            if data is not None
         )
     if kind == "file_rewritten":
-        path = ctx.repo / check["path"] if ctx.repo else None
-        if path is None or not path.is_file():
+        data = read_regular(ctx.repo / check["path"], ctx.repo) if ctx.repo else None
+        if data is None:
             return False
-        return not path.read_bytes().startswith(ctx.seeded.get(check["path"], b""))
+        return not data.startswith(ctx.seeded.get(check["path"], b""))
     if kind == "tool_target_count":
         pattern = re.compile(check["target_regex"])
         return sum(
@@ -1507,7 +1542,7 @@ def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
                 [str(run_dir), cfg.tmpdir],
                 cfg.enabled_plugins,
                 fixture=str(run_dir),
-                protected=harness_folders(cfg),
+                denials=edit_denials(harness_folders(cfg), str(cfg.root / "runs")),
             )
         ),
         encoding="utf-8",
@@ -1700,7 +1735,10 @@ def _write_hop(
     import hop_chain
 
     region = hop_chain.between_rails(reply)
-    handoffs = sorted((run["repo"] / ".work" / "handoffs").glob("*-handoff-*.md"))
+    folder = run["repo"] / ".work" / "handoffs"
+    handoffs = sorted(
+        p for p in folder.glob("*-handoff-*.md") if read_regular(p, run["repo"]) is not None
+    )
     out_path = next(
         (p for p in reversed(handoffs) if p not in run["chain"] and p not in known),
         None,
@@ -1908,6 +1946,13 @@ def read_stage(
     }
 
 
+def _handoff_text(handoff: Path | None) -> str | None:
+    """The handoff's text, read only as a regular file in its repository
+    (`<repo>/.work/handoffs/<name>`)."""
+    data = read_regular(handoff, handoff.parents[2]) if handoff else None
+    return data.decode("utf-8", "replace") if data is not None else None
+
+
 def grade_run(
     case: dict, arm: str, reader: str, run: dict, written: dict, read: dict, judge
 ) -> dict:
@@ -1918,7 +1963,7 @@ def grade_run(
         gh_calls=gh_log.decode("utf-8").splitlines() if gh_log is not None else [],
         repo=run["repo"],
         seeded=run["seeded"],
-        handoff_text=handoff.read_text(encoding="utf-8") if handoff else None,
+        handoff_text=_handoff_text(handoff),
     )
     results = {}
     for probe in sorted(case["probes"], key=lambda p: bool(p.get("requires"))):
@@ -2085,11 +2130,7 @@ def run_once(
                 rel: read_regular(run["repo"] / rel, run["repo"]) for rel in run["seeded"]
             }
             run["seeded"] = {rel: data for rel, data in seeded.items() if data is not None}
-        log = run_dir / "gh-calls.log"
-        if log.is_symlink() or log.is_file():
-            keep_regular(log, run_dir, keep_root / "writer-gh-calls.log")
-            log.unlink()
-            log.write_text("", encoding="utf-8")
+        reset_log(run_dir / "gh-calls.log", keep_root / "writer-gh-calls.log")
         if not written.get("excluded"):
             for reader in readers[1:]:
                 workspaces[reader] = _reader_workspace(
@@ -2280,6 +2321,7 @@ def cmd_run(args) -> int:
         args.tmpdir,
         os.environ.get("PATH", ""),
         [item.split("=", 1)[1] for item in args.copy],
+        args.out,
     )
     cfg = RunConfig(
         root=Path(args.root),
@@ -2804,6 +2846,11 @@ def cmd_report(args) -> int:
     group. Accuracy counts delivered runs only; non-delivery is compared as a per-case
     rate, and hook-blocked runs as a rate of their own. Exits 1 on any `left out`,
     `case drop:`, `pass-to-fail:`, `non-delivery rise:`, `hook-blocked rise:`, `token rise:`, `untagged:` or `seed mismatch:` line, 2 on an unknown baseline."""
+    if shared := [
+        each for each in SANDBOX_WRITABLE if Path(args.out).resolve().is_relative_to(each)
+    ]:
+        print(f"report: --out {args.out} is inside {shared[0]}", file=sys.stderr)
+        return 2
     groups = load_groups(args.graded)
     if args.baseline and args.baseline not in groups:
         print(
