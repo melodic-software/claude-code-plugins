@@ -361,27 +361,39 @@ function isStuckRule($err) {
 }
 
 function formatRange([string]$text, [int]$first, [int]$last) {
+    $caughtStuck = $null
     try {
         $out = formatLines $text $first $last $settings
         $outLast = $last + [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
         if ((lastLineLength $out $outLast) -le (lastLineLength $text $last)) { return $out }
     }
     catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
-    catch [System.InvalidOperationException] { if (-not (isStuckRule $_)) { throw } }
+    catch [System.InvalidOperationException] {
+        if (-not (isStuckRule $_)) { throw }
+        $caughtStuck = $_
+    }
+    $ranRule = $false
+    $stuckHere = $false
     foreach ($rule in $formatRules) {
         if (-not $sd["Rules"] -or -not $sd["Rules"].ContainsKey($rule)) { continue }
+        $ranRule = $true
         for ($pass = 0; $pass -lt 20; $pass++) {
             $length = lastLineLength $text $last
             try { $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } } }
             catch [System.InvalidOperationException] {
                 if (-not (isStuckRule $_)) { throw }
                 [void]$stuckRules.Add($rule)
+                $stuckHere = $true
                 break
             }
             $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
             $text = $out
             if ($rule -notin $repeatRules -or (lastLineLength $text $last) -le $length) { break }
         }
+    }
+    $hasUnlistedRules = $sd.ContainsKey("IncludeRules") -or ($sd.ContainsKey("IncludeDefaultRules") -and $sd["IncludeDefaultRules"])
+    if ($null -ne $caughtStuck -and (-not $ranRule -or (-not $stuckHere -and $hasUnlistedRules))) {
+        throw $caughtStuck
     }
     $text
 }

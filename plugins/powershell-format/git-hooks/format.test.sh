@@ -242,6 +242,23 @@ other.ps1: fake OTHER_ERROR
 $NOTICE" "$(PSModulePath="$fake_first" check "$REPO")"
 
 new_repo
+printf "@{ IncludeRules = @('PSUseConsistentWhitespace') }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+printf 'Get-Date\n' >"$REPO/stuck.ps1"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m include-only --no-verify
+printf 'Get-Date\nGet-Stuck\n' >"$REPO/stuck.ps1"
+git -C "$REPO" add -A
+expect "a throwing rule enabled only through IncludeRules still fails instead of skipping silently" \
+  "1||powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
+stuck.ps1: fake FIX_ERROR" "$(PSModulePath="$fake_first" check "$REPO")"
+
+printf "@{ IncludeRules = @('PSUseConsistentWhitespace', 'PSAvoidUsingCmdletAliases'); Rules = @{ PSAvoidUsingCmdletAliases = @{ Enable = \$true } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+git -C "$REPO" add -A
+expect "a throwing IncludeRules rule beside another Rules entry still fails instead of skipping silently" \
+  "1||powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
+stuck.ps1: fake FIX_ERROR" "$(PSModulePath="$fake_first" check "$REPO")"
+
+new_repo
 printf "@{ Rules = @{ PSAlignAssignmentStatement = @{ Enable = \$true; CheckHashtable = \$true } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m settings --no-verify
