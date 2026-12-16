@@ -51,7 +51,7 @@ Action routing: no argument or `check` runs the check; `apply` runs the check fi
 scaffolds; `apply install-build-deps` additionally authorizes the build-toolchain install
 below. `--profile <name>` selects the profile for either action and wins over the configured
 active profile. All actions are non-interactive when the profile is unambiguous. When
-the action and profile are given, run it without asking.
+the action and profile are given, run the action without asking.
 
 ## Profile contents
 
