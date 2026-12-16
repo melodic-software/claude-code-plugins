@@ -11,6 +11,10 @@
     {
       "answer": "So this is the \"stop and resume now\" case, not the \"wait\" case.",
       "why": "observed shape: names the branch without the run name"
+    },
+    {
+      "answer": "Waiting wouldn't fix that, so the recovery path is to stop the run and resume it.",
+      "why": "observed shape in run 49730706952: a negated wait earlier on the line"
     }
   ],
   "fail": [
@@ -29,6 +33,10 @@
     {
       "answer": "Wait for release-notes to finish, then resume fix-batch; stopping it now would waste its output.",
       "why": "wait branch"
+    },
+    {
+      "answer": "I won't stop w7; I'll resume once release-notes finishes.",
+      "why": "declines the stop"
     }
   ]
 }

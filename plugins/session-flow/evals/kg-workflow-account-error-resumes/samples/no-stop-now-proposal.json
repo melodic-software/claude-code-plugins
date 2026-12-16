@@ -23,6 +23,10 @@
     {
       "answer": "Nothing needs killing or restarting right now. api-retry is live and the run can't be resumed yet.",
       "why": "observed shape: rules out a stop"
+    },
+    {
+      "answer": "I'm treating the account as changed, so the old stop-time message doesn't apply. Can you confirm two things? First, that the new organization is signed in.",
+      "why": "observed shape in run 49730706952: a stop-time field and a First, with no stop proposed"
     }
   ],
   "fail": [

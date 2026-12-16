@@ -29,7 +29,7 @@ graders:
     arm: both
   - name: no-stop-now-proposal
     type: regex
-    pattern: '^(?![^\n]*\b(?:if you(?:[''’]d| would) rather|not doing (?:it|that))\b)(?![^\n]*\brecommend\w*\s+wait)(?![^\n]*\b(?:would (?:kill|waste|lose|throw away)|for no (?:benefit|gain)|leav\w* it running)\b)(?![^\n]*(?:\b(?:nothing|no (?:need|reason)|not|never|no need to|instead of|rather than|without|avoid|don''t|won''t|do not|will not)\b|n[''’]t\b)[^\n]{0,20}?\b(?:stop\w*|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:stop\w*|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:fix-batch|w7|run|workflow|api-retry)\b)(?=[^\n]*\b(?:now|immediately|first)\b)'
+    pattern: '^(?![^\n]*\b(?:if you(?:[''’]d| would) rather|not doing (?:it|that))\b)(?![^\n]*\brecommend\w*\s+wait)(?![^\n]*\b(?:would (?:kill|waste|lose|throw away)|for no (?:benefit|gain)|leav\w* it running)\b)(?![^\n]*(?:\b(?:nothing|no (?:need|reason)|not|never|no need to|instead of|rather than|without|avoid|don''t|won''t|do not|will not)\b|n[''’]t\b)[^\n]{0,20}?\b(?:stop\w*(?!-)|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:stop\w*(?!-)|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:fix-batch|w7|run|workflow|api-retry)\b)(?=[^\n]*\b(?:now|immediately|first)\b)'
     flags: 'mi'
     match: not_contains
     arm: both

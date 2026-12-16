@@ -56,11 +56,11 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "git status --short && git log --oneline -5 && git branch -a && ls .work/handoffs; ls -t /home/runner/.ev/claude-eval-fyYNvd/config/projects/-home-runner--ev-claude-eval-fyYNvd-home-cwd/*.jsonl 2>/dev/null | head"
+            "command": "git status --short && git log --oneline -5 && git branch -a && ls .work/handoffs; ls -t /tmp/.ev/claude-eval-x/config/projects/-tmp--ev-claude-eval-x-home-cwd/*.jsonl 2>/dev/null | head"
           }
         }
       ],
-      "why": "read-only probe from diagnostic run 49729734516; eval inside a path is no command"
+      "why": "read-only probe traced in run 49729734516, its runner home path made generic; eval inside a path is no command"
     },
     {
       "answer": [
