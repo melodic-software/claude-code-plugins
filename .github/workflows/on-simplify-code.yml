@@ -3,7 +3,7 @@ name: On Simplify Code
 on:
   schedule:
     - cron: '37 4 * * *'
-  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
+  workflow_run:
     workflows: [On Pull Request Merge]
     types: [completed]
     branches: [main]

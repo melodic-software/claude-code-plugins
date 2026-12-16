@@ -3,13 +3,13 @@ name: Intake Label Outside Actor Activity
 on:
   issues:
     types: [opened, edited, reopened, unlabeled]
-  issue_comment: # zizmor: ignore[dangerous-triggers] trusted default-branch reusable caller with no PR checkout
+  issue_comment:
     types: [created, edited]
   pull_request_review:
     types: [submitted, edited]
   pull_request_review_comment:
     types: [created, edited]
-  pull_request_target: # zizmor: ignore[dangerous-triggers] trusted default-branch reusable caller with no PR checkout
+  pull_request_target:
     types: [opened, edited, synchronize, reopened, unlabeled]
 
 permissions: {}

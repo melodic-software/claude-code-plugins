@@ -1,7 +1,7 @@
 name: On Pull Request Unblock
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run resolver with no fork checkout
+  workflow_run:
     workflows: [On Pull Request Review, PR Require Checks, On Review Signal]
     types: [completed]
     branches-ignore: ['gh-readonly-queue/**']
