@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.9.2] - 2026-12-16
+
+### Fixed
+
+- **The pull-request skill prose names its CI gate the same way throughout.** The `SKILL.md` boundary entry and the `watch-handoff.md` matrix now say "evidence-backed", matching the `monitor.md` §3.2 heading.
+
 ## [19.9.1] - 2026-12-16
 
 ### Fixed
