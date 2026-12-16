@@ -181,14 +181,23 @@ _bupm_rest_path() {
 # _bupm_graphql <arg>...: record a merge mutation named anywhere in the args.
 # shellcheck disable=SC2329
 _bupm_graphql() {
-  local a hit="" unlabel=0 ids=" " lid var=0
+  local a hit="" unlabel=0 ids=" " lid var=0 clear="" document_unseen=0 has_mutation=0
   for a in "$@"; do
     [[ "$a" =~ $_bupm_mutation_re ]] && hit="${BASH_REMATCH[1]}"
     [[ "$a" == *removeLabelsFromLabelable* || "$a" == *deleteLabel* || "$a" == *updateLabel* ]] && unlabel=1
-    [[ "$a" == *clearLabelsFromLabelable* ]] && BUPM_LABELS_CLEAR=clearLabelsFromLabelable
-    [[ "$a" =~ (updatePullRequest|updateIssue) && "$a" == *labelIds* ]] && BUPM_LABELS_CLEAR="${BASH_REMATCH[1]} with labelIds"
+    [[ "$a" == *clearLabelsFromLabelable* ]] && clear=clearLabelsFromLabelable
+    [[ "$a" =~ (updatePullRequest|updateIssue) && "$a" == *labelIds* ]] && clear="${BASH_REMATCH[1]} with labelIds"
+    [[ "$a" =~ (^|[^A-Za-z0-9_])mutation([^A-Za-z0-9_]|$) ]] && has_mutation=1
+    [[ "$a" == --input || "$a" == --input=* || "$a" == *=@* ]] && document_unseen=1
     _bupm_literal "$a" || var=1
   done
+  # A GraphQL document runs a mutation only under the `mutation` keyword, so a literal document
+  # without it is a read-only query whatever label mutation names its other arguments hold.
+  if ((has_mutation || document_unseen || var)); then
+    [[ -n "$clear" ]] && BUPM_LABELS_CLEAR="$clear"
+  else
+    unlabel=0
+  fi
   if ((var)); then
     [[ "$_bupm_joined" == *removelabelsfromlabelable* || "$_bupm_joined" == *deletelabel* || "$_bupm_joined" == *updatelabel* ]] && unlabel=1
     [[ "$_bupm_joined" == *clearlabelsfromlabelable* ]] && BUPM_LABELS_CLEAR="clearLabelsFromLabelable from an expansion"
