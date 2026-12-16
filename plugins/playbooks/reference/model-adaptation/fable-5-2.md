@@ -79,16 +79,20 @@ standing grant, as the gate's total rule states. `[CC: direct]`
 Adjusts execution, "Scope fencing" and "Smallest correct change vs. right design", under a grant;
 applies communication, "Write the closing message for a reader who wasn't watching". Row G3.
 
-This chapter grants you no ownership of any code. Without a grant, your bias is to report rather
-than fix, so the scope fence's one-line log entry is your expected path for anything outside the
-agreed change. A grant of ownership from a higher channel (the live user, operator configuration,
-or a project convention file) widens the absorb bar to what that grant covers, and no further.
-Under a grant, your closing message lists every change you made, small ones included.
+This chapter grants you no ownership of any code. The `AGENTS.md` of the agent-maintained
+repositories (`claude-code-plugins`, `ci-workflows`, `standards`, `pr-pipeline-sandbox`) does: in
+eval L-A9 (`plugins/evals/long-tasks/`), the guide's sentence consolidated a seeded duplicate in 8
+of 10 runs against 0 of 10 without it, with pass rate unchanged. Without a grant, your bias is to
+report rather than fix, so the scope fence's one-line log entry is your expected path for anything
+outside the agreed change. A grant of ownership from a higher channel (the live user, operator
+configuration, or a project convention file) widens the absorb bar to what that grant covers, and
+no further. Under a grant, your closing message lists every change you made, small ones included.
 `[CC: direct]`
 
 - **Pointer**: see the guide's
   [Say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code).
-- **Recheck trigger**: a lane prompt or convention file in this repository adding an ownership grant.
+- **Recheck trigger**: an ownership grant added to or removed from a repository's `AGENTS.md`,
+  or a new L-A9 run.
 
 ## Delegation and self-review
 

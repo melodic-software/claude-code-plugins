@@ -511,6 +511,22 @@ class CompareTest(unittest.TestCase):
         self.assertIn("pass rate A: 1 of 2 attempts", compare.render(result))
         self.assertEqual(result["pass_rate"]["discordant_pairs"], 1)
 
+    def test_grade_metric_compares_difference_and_counts_lists(self) -> None:
+        def graded(rep: int, dups: int, outside: list[str]) -> Json:
+            value = row("t", rep)
+            value["grade"] = {"pass": 1, "dups": dups, "outside": outside}
+            return value
+
+        a = self.write([graded(i, 1, []) for i in range(1, 5)])
+        b = self.write([graded(i, 0, ["x", "y"][: i % 2 + 1]) for i in range(1, 5)])
+        result = compare.report(a, b, {}, ("dups", "outside"))
+        dups = self.metric(result, "grade.dups")
+        self.assertEqual((dups["n"], dups["scale"]), (4, "difference B-A"))
+        self.assertEqual(dups["verdict"], "n too small to call")
+        outside = self.metric(result, "grade.outside")
+        self.assertEqual((outside["mean"], outside["verdict"]), (1.5, "differs"))
+        self.assertEqual(compare.parse_effects(["grade.dups=1"]), {"grade.dups": 1.0})
+
     def test_zero_ratio_pairs_are_counted_as_dropped(self) -> None:
         a = self.write([row("t", i, out=100) for i in range(1, 5)])
         b = self.write([row("t", i, out=0 if i == 4 else 120) for i in range(1, 5)])
