@@ -23,6 +23,9 @@ with the row's Principle and the consumer file's repo-relative path:
 Overrides bundled default <principle> per <standards file>
 ```
 
+An item the consumer's rule clears gets no finding row, and no line of the report rates it: never
+write the severity the bundled row would have given it. The override line is the whole record.
+
 ## Quality bar
 
 Take it from `--quality-bar`, else from a `Quality bar: prototype | internal | production` line in
@@ -112,6 +115,7 @@ Read in order:
 Consumer criteria and severity win over the bundled rows in item 3. For each bundled row a consumer file
 contradicts, apply the consumer's rule and write
 "Overrides bundled default <principle> per <standards file>".
+Give an item the consumer's rule clears no severity, not even the one the bundled row would give.
 For each repetition finding, name the repeated fact or logic, the file:line of every copy, the
 later change that would make the copies diverge, and whether a shared source or sync check exists.
 For each change-amplification finding, list the file:line of every site the one change had to edit.

@@ -4,6 +4,18 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.8.4] - 2026-12-16
+
+### Changed
+
+- **`docpage-digest`: the Anthropic docs queue drops the ten prompting pages already digested.** The eight per-model prompting guides and the general and Sonnet 5.5 migration guides leave the best-practices links list, whose intro now covers only pages not yet digested; the Haiku 5.5 release-notes entry points to the profile's thinking-off ruling.
+
+## [3.8.3] - 2026-12-16
+
+### Changed
+
+- **`docpage-digest`: the Anthropic docs profile records two more graduation rules and one tag ruling.** Harness-facing artifacts follow Claude Code's thinking-off section over the Haiku 5.5 pages, whose thinking-off rows stay `api-only`; the Mythos models are named in scope only and kept out of harness-facing artifacts. The general migration guide's support line stays `cc-applicable` with the `unverified-inference` marker.
+
 ## [3.8.2] - 2026-12-15
 
 ### Fixed

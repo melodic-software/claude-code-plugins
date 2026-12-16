@@ -249,7 +249,7 @@ test("CLI fails closed when automationConfigFile is missing or invalid JSON", ()
     const missingDecision = JSON.parse(missingOut);
     assert.equal(missingDecision.tier, "review");
     assert.ok(
-      missingDecision.reasons.includes("factory-config-unreadable:factory-config-missing"),
+      missingDecision.reasons.includes("automation-config-unreadable:automation-config-missing"),
     );
 
     const invalidOut = execFileSync("node", [CLI_PATH], {
@@ -263,7 +263,7 @@ test("CLI fails closed when automationConfigFile is missing or invalid JSON", ()
     const invalidDecision = JSON.parse(invalidOut);
     assert.equal(invalidDecision.tier, "review");
     assert.ok(
-      invalidDecision.reasons.some((r) => r.startsWith("factory-config-unreadable:")),
+      invalidDecision.reasons.some((r) => r.startsWith("automation-config-unreadable:")),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

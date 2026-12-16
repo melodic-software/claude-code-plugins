@@ -69,7 +69,7 @@ With `lane` set, the gate also reads that lane's `lanes.<id>` block in
 [`.github/automation-lanes.json`](../../automation-lanes.json) in
 [`lane-gate.mjs`](lane-gate.mjs). It reads the block only after both switches proceed, so the block
 can stop a lane but never start one a switch, or a per-lane variable such as
-`AUTOMATION_LANES_REPO_ENABLED`, turned off. It stops the lane with:
+`PR_REVIEW_DISABLED`, turned off. It stops the lane with:
 
 - `lane-off` when `enabled` is `false`, before the budget read and any other read, or when the
   block cannot be read: no `lanes.<id>` section, a config the schema rejects, or a `max-open` with
