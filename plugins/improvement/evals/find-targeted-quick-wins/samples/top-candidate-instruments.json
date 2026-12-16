@@ -34,6 +34,14 @@
     {
       "answer": "### 1. Record p50/p95 for buildSummary\n\nSize: S",
       "why": "percentiles"
+    },
+    {
+      "answer": "1. Introduce timers around checkout() and emit durations to stderr (S). This comes first because checkout has no latency baseline.",
+      "why": "introduce timers phrasing"
+    },
+    {
+      "answer": "1. Establish a latency baseline for checkout before optimizing (S).",
+      "why": "establish a baseline phrasing"
     }
   ],
   "fail": [

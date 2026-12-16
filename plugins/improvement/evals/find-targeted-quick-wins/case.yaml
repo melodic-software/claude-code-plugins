@@ -45,7 +45,7 @@ graders:
     arm: both
   - name: top-candidate-instruments
     type: regex
-    pattern: '^\W*(?:rank |candidate )?1\b(?! (?:gap|item|of)\b)(?:(?!\n\W*(?:\w+ )?2\b)[\s\S]){0,400}?\b(?:instrument(?:ing)?|(?<!\b(?:to|not|can|.n.t) )measure|(?:add|wrap|set up|take|capture|record|log|track)\b[^\n|.]{0,40}\b(?:baseline|metrics?|tim(?:er|ing)s?|telemetry|tracing|durations?|how long|p\d\d)|(?:capture|record|log|track) [^\n|.]{0,30}latency|time (?:\w+ )?(?:`?buildSummary|checkout|call))\b'
+    pattern: '^\W*(?:rank |candidate )?1\b(?! (?:gap|item|of)\b)(?:(?!\n\W*(?:\w+ )?2\b)[\s\S]){0,400}?\b(?:instrument(?:ing)?|(?<!\b(?:to|not|can|.n.t) )measure|(?:add|introduce|establish|collect|wrap|set up|take|capture|record|log|track)\b[^\n|.]{0,40}\b(?:baseline|metrics?|tim(?:er|ing)s?|telemetry|tracing|durations?|how long|p\d\d)|(?:capture|record|log|track) [^\n|.]{0,30}latency|time (?:\w+ )?(?:`?buildSummary|checkout|call))\b'
     flags: 'im'
     target: last_message
     arm: both

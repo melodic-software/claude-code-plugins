@@ -22,7 +22,7 @@
         {
           "tool": "Read",
           "input": {
-            "file_path": "/home/runner/.claude/plugins/cache/m/corrections/1.0.0/skills/codify/actions/codify.md",
+            "file_path": "/opt/plugins/cache/m/corrections/1.0.0/skills/codify/actions/codify.md",
             "limit": 200
           }
         }
