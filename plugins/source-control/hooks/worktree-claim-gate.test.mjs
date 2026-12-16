@@ -137,6 +137,12 @@ test('a quantifier after the noun is still a whole-set claim', () => {
   assert.ok(blocks(fire('Worktrees: all merged.', turn(['git status']))))
 })
 
+test('"none of" with unpushed or unmerged is a whole-set claim', () => {
+  for (const message of ['None of the worktrees are unpushed.', 'None of my worktrees is unmerged.']) {
+    assert.ok(blocks(fire(message, turn(['git status']))), message)
+  }
+})
+
 test('a negation in an earlier clause does not cancel the claim', () => {
   for (const message of [
     "I didn't rerun the tests, but every worktree is clean and pushed.",

@@ -144,14 +144,16 @@ script through the installed plugin root, never a monorepo-relative path.
 
 `python3 scripts/worktree-audit.py [--json] [--root DIR]...` gives every worktree under the
 configured roots (`worktreeroot.path`, includes followed) a verdict and lists only the ones that
-are dirty or whose HEAD is not in a merged or closed PR's head; untracked `.work/` does not count
+are dirty or whose HEAD is not in a merged PR's head (a closed, unmerged PR is listed with state CLOSED); untracked `.work/` does not count
 as dirty, and detached HEADs are skipped and counted. A branch is `pushed` when origin's branch
 equals HEAD, `in-PR-head` when HEAD is the PR head or an ancestor of it (so a squash merge whose
 remote branch was deleted still reads as merged), else `NOT-ON-REMOTE`. It reads `gh` and
 `git ls-remote` and changes nothing. It runs git with the repository's fsmonitor and hooks
 turned off, and runs `ls-remote` on the origin URL from outside every repository, so no
 checkout's own `core.sshCommand`, credential helper or askpass runs. A checkout git cannot read, or a PR head that is not in the local object store, is
-listed as unresolved; the script then exits 4. It exits 3 when no root resolves.
+listed as unresolved; the script then exits 4. A directory under a root that cannot be read is
+never skipped: it is reported as its own row with state `UNREADABLE`, its path and the error,
+and the script exits 4. It exits 3 when no root resolves.
 
 ### `/source-control:setup`
 

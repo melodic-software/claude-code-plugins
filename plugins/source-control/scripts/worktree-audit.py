@@ -1,14 +1,15 @@
 """Verdict for every worktree under the configured worktree roots.
 
-Lists each checkout that is dirty, or whose branch is not in a merged or closed pull
-request's head; only a pull request whose head repository belongs to origin's owner
+Lists each checkout that is dirty, or whose branch is not in a merged pull
+request's head (a closed, unmerged pull request never landed, so it is listed); only a pull request whose head repository belongs to origin's owner
 counts, so a fork's pull request with the same branch name never settles it. A branch counts as pushed when origin's branch equals HEAD, in-PR-head
 when HEAD is the PR head or an ancestor of it (a squash merge with its remote branch
 deleted still reads as merged), else NOT-ON-REMOTE. Detached HEADs are skipped.
 Read-only: it removes, fetches and writes nothing.
 
 Exit codes: 0 audit complete; 2 usage or no bash; 3 no worktree root resolved;
-4 a row could not be resolved (it is listed as needing attention).
+4 a row could not be resolved or a directory could not be read (each is listed as
+needing attention; an unreadable one as UNREADABLE with its error).
 """
 
 import argparse
@@ -25,7 +26,7 @@ from typing import Literal, TypedDict, cast
 HERE = Path(__file__).resolve().parent
 GITHUB = re.compile(r"github\.com[:/]+([^/]+)/([^/]+?)(?:\.git)?/?$")
 SHA = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
-DONE = {"MERGED", "CLOSED"}
+LANDED = "MERGED"
 ENV = {
     **{k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE"}},
     "GIT_TERMINAL_PROMPT": "0",
@@ -72,6 +73,7 @@ class Row(TypedDict):
     pr: PullRequestSummary | Unknown | None
     attention: bool
     unresolved: bool
+    error: str | None
 
 
 def run(args: list[str], cwd: str | None = None, timeout: int = 30) -> tuple[int, str]:
@@ -122,9 +124,24 @@ def configured_roots(bash: str) -> list[Path]:
     return [Path(line) for line in dict.fromkeys(out.splitlines()) if line.strip()]
 
 
-def checkouts(root: Path) -> list[Path]:
+def unreadable_row(error: OSError) -> Row:
+    return Row(
+        path=str(error.filename),
+        branch=None,
+        dirty=None,
+        head="UNREADABLE",
+        pr=None,
+        attention=True,
+        unresolved=True,
+        error=error.strerror or str(error),
+    )
+
+
+def checkouts(root: Path, unreadable: list[Row]) -> list[Path]:
     found: list[Path] = []
-    for here, dirs, files in os.walk(root):
+    for here, dirs, files in os.walk(
+        root, onerror=lambda e: unreadable.append(unreadable_row(e))
+    ):
         if ".git" in dirs or ".git" in files:
             found.append(Path(here))
             dirs[:] = []
@@ -146,13 +163,14 @@ def dirty(path: Path) -> bool | None:
     return False
 
 
-def parse_pull_request(raw: str, owner: str) -> PullRequest | Unknown | None:
+def parse_pull_requests(raw: str, owner: str) -> list[PullRequest] | Unknown:
     try:
         found: object = json.loads(raw)
     except ValueError:
         return "unknown"
     if not isinstance(found, list):
         return "unknown"
+    same_owner: list[PullRequest] = []
     for item in cast("list[object]", found):
         if not isinstance(item, dict):
             return "unknown"
@@ -173,8 +191,38 @@ def parse_pull_request(raw: str, owner: str) -> PullRequest | Unknown | None:
         ):
             return "unknown"
         if isinstance(login, str) and login.lower() == owner.lower():
-            return PullRequest(number=number, state=state, headRefOid=head)
-    return None
+            same_owner.append(PullRequest(number=number, state=state, headRefOid=head))
+    return same_owner
+
+
+def holds(path: Path, sha: str | None, pr: PullRequest) -> bool | None:
+    if not sha or not SHA.match(pr["headRefOid"]):
+        return False
+    if pr["headRefOid"] == sha:
+        return True
+    ancestor = git(path, "merge-base", "--is-ancestor", sha, pr["headRefOid"])[0]
+    return {0: True, 1: False}.get(ancestor)
+
+
+def pick(
+    path: Path, sha: str | None, prs: list[PullRequest] | Unknown
+) -> tuple[PullRequest | Unknown | None, bool | None]:
+    if prs == "unknown":
+        return "unknown", False
+    if not prs:
+        return None, False
+    undecided: PullRequest | None = None
+    for pr in prs:
+        if pr["state"] != LANDED:
+            continue
+        held = holds(path, sha, pr)
+        if held is True:
+            return pr, True
+        if held is None and undecided is None:
+            undecided = pr
+    if undecided is not None:
+        return undecided, None
+    return prs[0], holds(path, sha, prs[0])
 
 
 class Audit:
@@ -218,10 +266,10 @@ class Audit:
         )
 
     @staticmethod
-    def pull_request(url: str, branch: str) -> PullRequest | Unknown | None:
+    def pull_requests(url: str, branch: str) -> list[PullRequest] | Unknown:
         match = GITHUB.search(url)
         if not match:
-            return None
+            return []
         code, out = run(
             [
                 "gh",
@@ -240,7 +288,7 @@ class Audit:
             ],
             timeout=60,
         )
-        return "unknown" if code else parse_pull_request(out, match[1])
+        return "unknown" if code else parse_pull_requests(out, match[1])
 
     def verdict(self, facts: Facts) -> Row:
         path, sha, branch, url = (
@@ -250,20 +298,12 @@ class Audit:
             facts["url"],
         )
         heads: dict[str, str] | None = {}
-        pr: PullRequest | Unknown | None = None
+        prs: list[PullRequest] | Unknown = []
         if branch is None:
-            heads, pr = None, "unknown"
+            heads, prs = None, "unknown"
         elif url:
-            heads, pr = self.remote_heads(url), self.pull_request(url, branch)
-        in_pr: bool | None = False
-        if isinstance(pr, dict) and sha and SHA.match(pr["headRefOid"]):
-            if pr["headRefOid"] == sha:
-                in_pr = True
-            else:
-                ancestor = git(
-                    path, "merge-base", "--is-ancestor", sha, pr["headRefOid"]
-                )[0]
-                in_pr = {0: True, 1: False}.get(ancestor)
+            heads, prs = self.remote_heads(url), self.pull_requests(url, branch)
+        pr, in_pr = pick(path, sha, prs)
         if sha is None or heads is None or branch is None:
             head = "unknown"
         elif heads.get(branch) == sha:
@@ -275,7 +315,7 @@ class Audit:
         else:
             head = "NOT-ON-REMOTE"
         unresolved = head == "unknown" or pr == "unknown" or facts["dirty"] is None
-        settled = isinstance(pr, dict) and pr["state"] in DONE and in_pr is True
+        settled = isinstance(pr, dict) and pr["state"] == LANDED and in_pr is True
         summary: PullRequestSummary | Unknown | None = (
             PullRequestSummary(number=pr["number"], state=pr["state"])
             if isinstance(pr, dict)
@@ -289,6 +329,7 @@ class Audit:
             pr=summary,
             attention=unresolved or not (settled and facts["dirty"] is False),
             unresolved=unresolved,
+            error=None,
         )
 
 
@@ -341,7 +382,8 @@ def main() -> int:
         )
         return 3
 
-    paths = [p for root in roots for p in checkouts(root)]
+    unreadable: list[Row] = []
+    paths = [p for root in roots for p in checkouts(root, unreadable)]
     audit = Audit()
     with ThreadPoolExecutor(max_workers=8) as pool:
         facts = list(pool.map(Audit.facts, paths))
@@ -349,6 +391,8 @@ def main() -> int:
         list(pool.map(audit.remote_heads, {f["url"] for f in live if f["url"]}))
         rows = list(pool.map(audit.verdict, live))
     detached = len(facts) - len(live)
+    worktrees = len(rows)
+    rows += sorted(unreadable, key=lambda r: r["path"])
 
     listed = [r for r in rows if r["attention"]]
     unresolved = sum(r["unresolved"] for r in rows)
@@ -366,6 +410,9 @@ def main() -> int:
         )
     else:
         for r in listed:
+            if r["head"] == "UNREADABLE":
+                print(f"{r['path']}\tUNREADABLE\t{r['error']}")
+                continue
             state = (
                 "dirty"
                 if r["dirty"]
@@ -377,9 +424,10 @@ def main() -> int:
                 f"{r['path']}\t{r['branch'] or 'branch unknown'}\t{state}\t{r['head']}\t{pr_text(r['pr'])}"
             )
         print(
-            f"worktree-audit: {len(rows)} worktrees under {len(roots)} roots "
+            f"worktree-audit: {worktrees} worktrees under {len(roots)} roots "
             f"({', '.join(map(str, roots))}); {len(listed)} need attention; "
-            f"{detached} detached skipped; {unresolved} unresolved"
+            f"{detached} detached skipped; {len(unreadable)} unreadable; "
+            f"{unresolved} unresolved"
         )
     return 4 if unresolved else 0
 
