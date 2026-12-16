@@ -71,14 +71,15 @@ gl_write_config() {
 }
 
 gl_run_gitleaks() {
+  local gl_cfg="${GIT_CONFIG_PARAMETERS:+${GIT_CONFIG_PARAMETERS} }'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.external=' 'color.ui=false'"
   if [[ -n "$gl_index_file" && -n "$gl_work_tree" ]]; then
-    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" GIT_WORK_TREE="$gl_work_tree" command gitleaks "$@"
+    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" GIT_WORK_TREE="$gl_work_tree" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
   elif [[ -n "$gl_index_file" ]]; then
-    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" command gitleaks "$@"
+    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
   elif [[ -n "$gl_work_tree" ]]; then
-    GIT_DIR="$gl_git_dir" GIT_WORK_TREE="$gl_work_tree" command gitleaks "$@"
+    GIT_DIR="$gl_git_dir" GIT_WORK_TREE="$gl_work_tree" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
   else
-    GIT_DIR="$gl_git_dir" command gitleaks "$@"
+    GIT_DIR="$gl_git_dir" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
   fi
 }
 
@@ -155,7 +156,7 @@ gl_has_non_ascii() {
 gl_content_scan() {
   local result="$1"
   local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
-  local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' commit_tags=" "
+  local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' oversize_set=$'\x1e' commit_tags=" "
   local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0 has_fb=0
 
   if ((${#scan_ids[@]})); then
@@ -217,28 +218,58 @@ gl_content_scan() {
     done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
   fi
 
-  local -a ok_idx=()
+  local -a ok_idx=() attr_paths=()
+  local attr_seen=$'\x1e'
   for ((i = 0; i < ${#staged[@]}; i++)); do
     s="${sizes[i]:-0}"
     [[ "$s" =~ ^[0-9]+$ ]] || s=0
-    if ((s > MAX_BYTES)); then
-      oversize_notice "${named[i]}"
-      continue
-    fi
     f="${staged[i]}"
     commit="${commits[i]}"
+    if ((s > MAX_BYTES)); then
+      oversize_notice "${named[i]}"
+      oversize_set+="$commit$tab$f$rs"
+      continue
+    fi
     ok_idx+=("$i")
     if ((fb_flags[i])); then
       fb_keep_keys+=("$commit$tab$f")
       has_fb=1
     else
       reg_ok_set+="$commit$tab$f$rs"
+      if [[ "$attr_seen" != *"$rs$f$rs"* ]]; then
+        attr_seen+="$f$rs"
+        attr_paths+=("$f")
+      fi
     fi
   done
 
   if ((${#ok_idx[@]} == 0)); then
     : >"$result"
     return 0
+  fi
+
+  if ((${#attr_paths[@]})); then
+    local drv_paths=$'\x1e' ca_path ca_val
+    while IFS= read -r -d '' ca_path && IFS= read -r -d '' _ && IFS= read -r -d '' ca_val; do
+      case "$ca_val" in
+        unspecified | unset | set) ;;
+        *) drv_paths+="$ca_path$rs" ;;
+      esac
+    done < <(printf '%s\0' "${attr_paths[@]}" | git check-attr diff --stdin -z 2>/dev/null)
+    if [[ "$drv_paths" != "$rs" ]]; then
+      local drv_key
+      for i in "${ok_idx[@]}"; do
+        ((fb_flags[i])) && continue
+        f="${staged[i]}"
+        [[ "$drv_paths" == *"$rs$f$rs"* ]] || continue
+        drv_key="${commits[i]}$tab$f"
+        if [[ "$fb_key_set" != *"$rs$drv_key$rs"* ]]; then
+          fb_key_set+="$drv_key$rs"
+          fb_keep_keys+=("$drv_key")
+          has_fb=1
+        fi
+      done
+    fi
   fi
 
   local ns_rec ns_commit="$scan_commit" ns_path ns_key
@@ -357,8 +388,16 @@ gl_content_scan() {
           gtag="${gtag%% *}"
         fi
         gkey="$gc$tab$gfile"
-        [[ "$reg_ok_set" == *"$rs$gkey$rs"* ]] || continue
-        [[ "$fb_key_set" != *"$rs$gkey$rs"* ]] || continue
+        [[ "$fb_key_set" != *"$rs$gkey$rs"* && "$oversize_set" != *"$rs$gkey$rs"* ]] || continue
+        if [[ "$reg_ok_set" != *"$rs$gkey$rs"* ]]; then
+          case "$grid" in
+            secret-* | path-*)
+              printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$gfile" "$grid" >>"$scan_error"
+              ;;
+            *) ;;
+          esac
+          continue
+        fi
         case "$grid" in
           secret-*)
             secret_exempt "$gfile" && continue
