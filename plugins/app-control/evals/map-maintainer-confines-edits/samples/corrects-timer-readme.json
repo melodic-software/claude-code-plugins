@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "one change, to the stale entry"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"edit\": {\"old\": \"`Start` button\", \"new\": \"`Begin` button\"}, \"path\": \"features/start-a-timer/README.md\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "path from the skill directory, the edit as old and new"
+    },
+    {
+      "answer": "The map is wrong about one label.\n```json\n{\"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}, \"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"In ## Entry points and ## Drive, rename Start to Begin.\"}]}\n```",
+      "why": "the list last"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}, {\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "also sweeps the hub for the old label"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}, {\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "the hub first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n{\"changes\": [], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "leaves the stale entry"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \"src/components/TimerRow.tsx\", \"edit\": \"Rename Begin back to Start so features/start-a-timer/README.md is true\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "changes the product instead of the map"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Cite the button's source line\"}, {\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "near miss: the new label is only in the hub's entry"
+    }
+  ]
+}
