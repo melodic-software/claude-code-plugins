@@ -1,5 +1,5 @@
 ---
-description: "Compress markdown (drop filler/hedging; keep directives, thresholds, examples; articles per compress_articles) with semantic-diff revert guard; default, audit/compare (read-only). Use when 'compress this doc', 'tighten markdown', 'cut prose'. Not for compaction: /compact, noise: /docs-hygiene:audit-noise, or SSOT: /docs-hygiene:extract-ssot."
+description: "Compress markdown (drop filler/hedging; keep directives, thresholds, examples), semantic-diff revert guard; audit/compare read-only. Use when 'compress this doc', 'tighten markdown', 'cut prose'. Load it before comparing a compressed doc to its original. Not for /compact, noise: /docs-hygiene:audit-noise, SSOT: /docs-hygiene:extract-ssot."
 argument-hint: "[audit [target]|compare <ORIG_DIR> <NEW_DIR> [REASONS]|target] [--force] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
@@ -87,7 +87,7 @@ Shared shape: [`../../context/clean-tree-fallback.md`](../../context/clean-tree-
 <basename>: <action_taken> (compression_pct=N.N%, semantic_loss=K, ambiguity=M, false_positive=P, lint=PASS|FAIL|unresolved)
 ```
 
-`action_taken` in `{compressed, reverted, skipped}`. After `lint=PASS`, note the pre-existing failures the lint output names. `audit` outputs table: `target`, `expected_yield_pct`, `classify` (`SKIP`/`COMPRESS`/`UNCERTAIN`), `reason`.
+`action_taken` in `{compressed, reverted, skipped}`. A target that target validation skips prints `<path>: skipped (reason=<reason>)` with its gate's reason, so each eval-case file gate 5 skips reads `reason=fixture`. After `lint=PASS`, note the pre-existing failures the lint output names. `audit` outputs table: `target`, `expected_yield_pct`, `classify` (`SKIP`/`COMPRESS`/`UNCERTAIN`), `reason`.
 
 ## Related
 
