@@ -180,10 +180,10 @@ jobs:
       - name: Test the skill-visibility audit on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh')
         run: bash plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh
-      - name: Run disk-hygiene GuardTests on Windows
+      - name: Run disk-hygiene test_hygiene.py on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py')
         working-directory: plugins/disk-hygiene/skills/clean/scripts
-        run: python -m unittest -v test_hygiene.GuardTests
+        run: python -m unittest -v test_hygiene
 
       - name: Log the API budget at the end
         if: always()
