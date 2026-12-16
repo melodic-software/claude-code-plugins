@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/release-publish-plugins/queue-checked-head.sh .github/scripts/release-publish-plugins/open-or-update-pr.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
+# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/note-skipped-plugins.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/release-publish-plugins/queue-checked-head.sh .github/scripts/release-publish-plugins/open-or-update-pr.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -20,6 +20,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 QUEUE_SCRIPT="$ROOT/.github/scripts/release-publish-plugins/queue-checked-head.sh"
 OPEN_SCRIPT="$ROOT/.github/scripts/release-publish-plugins/open-or-update-pr.sh"
+NOTE_SKIPPED_SCRIPT="$ROOT/.github/scripts/release-publish-plugins/note-skipped-plugins.sh"
 if grep -qF 'run: bash .github/scripts/release-publish-plugins/queue-checked-head.sh' "$WORKFLOW"; then
   ok "the workflow invokes queue-checked-head.sh"
 else
@@ -29,6 +30,11 @@ if grep -qF 'run: bash .github/scripts/release-publish-plugins/open-or-update-pr
   ok "the workflow invokes open-or-update-pr.sh"
 else
   fail "the workflow does not invoke open-or-update-pr.sh"
+fi
+if grep -qF 'run: bash .github/scripts/release-publish-plugins/note-skipped-plugins.sh' "$WORKFLOW"; then
+  ok "the workflow invokes note-skipped-plugins.sh"
+else
+  fail "the workflow does not invoke note-skipped-plugins.sh"
 fi
 
 for line in '    workflows: [PR Require Checks]' '    branches: [release/plugins]' \
@@ -157,6 +163,51 @@ if grep -qF -- '| `alpha` | 1.0.0 | 1.0.1 | patch | `.changes/alpha/fix-a-111111
   ok "release PR body keeps plugin table, bump-none note, skipped warning, and zero col-0 bare issue refs"
 else
   fail "release PR body content mismatch: $(cat "$CAPTURED")"
+fi
+
+cat >"$BIN/gh" <<'SH'
+#!/usr/bin/env bash
+if [ "$1" = pr ] && [ "$2" = list ]; then
+  echo "42"
+  exit 0
+fi
+if [ "$1" = pr ] && [ "$2" = view ]; then
+  cat "$STORED_BODY"
+  exit 0
+fi
+if [ "$1" = pr ] && [ "$2" = edit ]; then
+  prev=
+  for a in "$@"; do
+    if [ "$prev" = --body-file ]; then
+      cp "$a" "$STORED_BODY"
+    fi
+    prev=$a
+  done
+  printf 'edit\n' >>"$EDIT_LOG"
+  exit 0
+fi
+exit 9
+SH
+chmod +x "$BIN/gh"
+
+STORED="$TMP_ROOT/stored-body.md"
+EDIT_LOG="$TMP_ROOT/edit.log"
+printf 'Existing release body.\n' >"$STORED"
+: >"$EDIT_LOG"
+NOTE_OUT1="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$TMP_ROOT/runner-temp" \
+  GITHUB_REPOSITORY=o/r GH_TOKEN=t SKIPPED="gamma delta" STORED_BODY="$STORED" EDIT_LOG="$EDIT_LOG" \
+  bash --noprofile --norc "$NOTE_SKIPPED_SCRIPT" 2>&1)"
+NOTE_STATUS1=$?
+NOTE_OUT2="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$TMP_ROOT/runner-temp" \
+  GITHUB_REPOSITORY=o/r GH_TOKEN=t SKIPPED="gamma delta" STORED_BODY="$STORED" EDIT_LOG="$EDIT_LOG" \
+  bash --noprofile --norc "$NOTE_SKIPPED_SCRIPT" 2>&1)"
+NOTE_STATUS2=$?
+EXPECTED_NOTE="**Not released, a fragment failed validation:** \`gamma\` \`delta\` (each stays on \`main\` until fixed)."
+if [[ $NOTE_STATUS1 -eq 0 && $NOTE_STATUS2 -eq 0 && "$(wc -l <"$EDIT_LOG" | tr -d ' ')" -eq 1 ]] &&
+  grep -qxF -- "$EXPECTED_NOTE" "$STORED"; then
+  ok "note-skipped-plugins.sh appends the skipped warning once and stays idempotent"
+else
+  fail "note-skipped-plugins.sh failed: s1=$NOTE_STATUS1 s2=$NOTE_STATUS2 edits=$(wc -l <"$EDIT_LOG") out1='$NOTE_OUT1' out2='$NOTE_OUT2' body='$(cat "$STORED")'"
 fi
 
 test_harness::report
