@@ -58,7 +58,7 @@ plugins/coupling/skills/reduce/SKILL.md 344
 plugins/debugging/skills/analyze-profile/SKILL.md 346
 plugins/debugging/skills/debug/SKILL.md 348
 plugins/developer-experience/skills/audit-tools/SKILL.md 318
-plugins/discipline/skills/do-your-research/SKILL.md 345
+plugins/discipline/skills/do-your-research/SKILL.md 336
 plugins/discipline/skills/follow-operating-procedures/SKILL.md 322
 plugins/discipline/skills/follow-our-standards/SKILL.md 342
 plugins/discipline/skills/hold-my-hand/SKILL.md 347
