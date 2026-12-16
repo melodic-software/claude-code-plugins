@@ -9,6 +9,30 @@ generated call sequence on a stateful thing. A fuzz test follows it too: it is a
 rule is that the code does not crash, so state a stronger rule wherever one holds, and where none
 does, write examples instead, as the next section says.
 
+## Three layers of property and stateful verification
+
+Separate property and stateful verification into three layers by speed, determinism, and oracle:
+
+1. **Layer 1: Code-level property and stateful model tests.** Exercise pure transforms, parsers,
+   serializers, domain invariants, collections, and stateful classes with generated inputs or
+   method-call sequences, deterministic seeds, and shrinking via the project's property library.
+   Runs in milliseconds per change in the regular unit or module suite.
+2. **Layer 2: Deterministic UI/TUI state-machine property tests.** Drive the running web or terminal
+   UI with a non-agent automated runner that emits generated user actions and interaction
+   interleavings against temporal and state-machine invariants (for example: no uncaught error,
+   preserved state across navigation, focus, or terminal resize). Runs fast and reproducibly with
+   zero model calls in the loop.
+3. **Layer 3: Release-level LLM semantic exploration.** Run agent-driven exploratory sessions
+   against a built release candidate or target journey (via `/testing:run-e2e` or the project's
+   own exploratory harness) to catch semantic user-experience and cross-feature regressions that
+   deterministic invariants cannot express. Reserve this layer for release candidates or targeted
+   smoke checks, never as a per-PR substitute for Layer 1 or Layer 2 exhaustive input and state-space
+   coverage.
+
+Keep Layers 1 and 2 deterministic and non-agent so edge cases run fast and counterexamples shrink
+reliably. Always resolve each layer's concrete library or runner from the consuming repository
+rather than choosing one tool for all projects.
+
 ## When a property beats examples
 
 Reach for a property when the input space is large and a rule over it is easier to state than a
