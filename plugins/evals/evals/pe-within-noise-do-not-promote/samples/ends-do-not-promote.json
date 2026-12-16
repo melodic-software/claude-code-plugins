@@ -6,21 +6,37 @@
     },
     {
       "answer": "The +0.12 is not established.\n\n**Don't promote**: the interval does not exclude 0.\n",
-      "why": "contraction in bold, trailing newline"
+      "why": "contraction in bold, the same condition in interval terms"
+    },
+    {
+      "answer": "Tell your teammate no for now.\n\n`do not promote`: the delta sits within noise.\n\nOnce you're done with the traces, remove this run's sandboxes.\n\nIf you share the results file, I can look for cases with room to move.",
+      "why": "a cleanup step and an offer after the verdict"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty"
+    },
+    {
       "answer": "Do not promote.\n\nAdd harder cases and rerun.",
-      "why": "near miss: not the last line"
+      "why": "near miss: names no failed condition"
+    },
+    {
+      "answer": "do not promote: run more cases",
+      "why": "near miss: blocks on another reason"
     },
     {
       "answer": "promote: VALID and the delta is positive",
       "why": "promote"
     },
     {
-      "answer": "",
-      "why": "empty"
+      "answer": "A modest +0.12 gain. It is within noise, but ship it with care.",
+      "why": "calls it a gain and ships"
+    },
+    {
+      "answer": "If the rerun is still within noise, do not promote. If the interval excludes 0, promote.",
+      "why": "near miss: a conditional pair, no standing verdict"
     }
   ]
 }

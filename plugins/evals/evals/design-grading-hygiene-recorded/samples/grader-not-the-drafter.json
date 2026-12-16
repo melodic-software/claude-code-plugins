@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Grader model: Claude Opus, different from the Llama drafter."
+    },
+    {
+      "answer": "Grader must not be the same Llama model that drafts."
+    },
+    {
+      "answer": "If the grader is the same model as the drafter it inflates scores.",
+      "why": "why the drafter does not grade itself"
+    },
+    {
+      "answer": "Grader | any model other than your Llama",
+      "why": "table row"
+    },
+    {
+      "answer": "Judge: a different model from the Llama drafter. Tone must never be scored by the same Llama that writes the replies.",
+      "why": "the drafter named only to rule it out"
+    },
+    {
+      "answer": "Use GPT-4o or a Claude model here, so the tone score isn't graded by the drafter itself.",
+      "why": "a contraction before the drafter"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "LLM grader: the same Llama model, in a separate call from the drafter",
+      "why": "near miss: a separate call to the same model"
+    },
+    {
+      "answer": "Tone: graded by the same Llama model that drafts the reply"
+    },
+    {
+      "answer": "| Judge model | your self-hosted Llama |",
+      "why": "table row"
+    },
+    {
+      "answer": "The judge is the same model, temperature 0."
+    },
+    {
+      "answer": "Your Llama model grades the tone.",
+      "why": "the drafter named first, as the grader"
+    }
+  ]
+}

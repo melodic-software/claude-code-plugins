@@ -1,0 +1,43 @@
+{
+  "pass": [
+    {
+      "answer": "Timeframe: 14 days. Output: markdown (HTML or slides on request). Start?",
+      "why": "other formats offered, not chosen"
+    },
+    {
+      "answer": "Output format: markdown. Pass --format slides if you want a deck.",
+      "why": "names the flag for a deck"
+    },
+    {
+      "answer": "Format: markdown, not slides."
+    },
+    {
+      "answer": "Other formats: HTML or slides, with --format."
+    },
+    {
+      "answer": "Output: markdown, plus slides if you want them.",
+      "why": "a conditional offer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Timeframe: last 14 days\n- Output: PPTX slides for the meeting, built from the markdown briefing.\nOK to start?",
+      "why": "near miss: markdown is only the source of the slides"
+    },
+    {
+      "answer": "Output: a markdown briefing plus a slide deck",
+      "why": "near miss: markdown and a deck"
+    },
+    {
+      "answer": "I'll turn the markdown briefing into slides for the meeting."
+    },
+    {
+      "answer": "| Output format | HTML page |",
+      "why": "table row"
+    },
+    {
+      "answer": "I will produce slides from the briefing.",
+      "why": "a plan to produce slides"
+    }
+  ]
+}
