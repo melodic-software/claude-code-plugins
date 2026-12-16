@@ -70,11 +70,15 @@ review_switched_off() {
 }
 
 list_missing_reviews() {
-  local repo="$1" run_id="$2" jobs_json code_off security_off
-  jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")" || {
+  local repo="$1" run_id="$2" jobs_json code_off security_off jobs_rc=0
+  set +e
+  jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
+  jobs_rc=$?
+  set -e
+  if [[ "$jobs_rc" -ne 0 ]]; then
     printf 'unreadable job list\n'
     return 0
-  }
+  fi
   code_off="$(review_switched_off code-review "${PR_REVIEW_DISABLED:-}")"
   security_off="$(review_switched_off security-review "${SECURITY_REVIEW_DISABLED:-}")"
   jq -rs --argjson code_off "$code_off" --argjson security_off "$security_off" '
@@ -412,8 +416,7 @@ else
     if [[ "$tier" != "auto" ]]; then
       reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
       missing_reviews="$(list_missing_reviews "$repo" "$wr_run_id")"
-      only_unreadable="$(jq -r '(.reasons // []) | length > 0 and all(.[]; startswith("policy-unreadable:") or startswith("automation-config-unreadable:"))' <<<"$tier_json")"
-      # A hold takes a queued pull request out of the queue, so a policy or job list that can't be read only skips.
+      only_unreadable="$(jq -r '(.reasons // []) | length > 0 and all(.[]; startswith("policy-unreadable:") or startswith("automation-config-unreadable:") or endswith("-unavailable-or-truncated"))' <<<"$tier_json" 2>/dev/null || printf 'true\n')"
       if [[ "$missing_reviews" == unreadable* || (-n "$missing_reviews" && "$only_unreadable" == "true") ]]; then
         skip "Dependabot PR #$pr_number could not be checked (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"
       fi
