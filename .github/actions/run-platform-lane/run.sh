@@ -6,10 +6,7 @@ set -euo pipefail
 DRY_RUN="${RUN_PLATFORM_LANE_DRY_RUN:-0}"
 PLAN_FILE="${RUN_PLATFORM_LANE_PLAN_FILE:-scripts/test-windows-plan.txt}"
 
-declare -A SELECTED=()
-while IFS= read -r key; do
-  [[ -n "$key" ]] && SELECTED["$key"]=1
-done < <(jq -r '.[]' <<<"$STEPS_JSON" | tr -d '\r')
+selected_lines="$(jq -r '.[]' <<<"$STEPS_JSON" | tr -d '\r')"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -128,7 +125,7 @@ while IFS= read -r line; do
   line="${line%%#*}"
   read -r row_lane row_key _ <<<"$line"
   [[ "$row_lane" == "$LANE" && -n "$row_key" ]] || continue
-  [[ -n "${SELECTED[$row_key]+x}" ]] || continue
+  grep -Fxq -- "$row_key" <<<"$selected_lines" || continue
   run_step "$row_lane" "$row_key"
   executed=$((executed + 1))
 done <"$PLAN_FILE"
