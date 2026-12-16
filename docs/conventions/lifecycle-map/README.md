@@ -70,7 +70,7 @@ So the table has only the step and what it produces.
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
 | Admit work items (`on-work-admission.yml`) | own run after `on-pull-request-merge.yml` | orchestrator | no | `schedule`; `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; open issues and PRs | promotes admitted issues toward `agent-ready` under CONWIP caps | no runs yet | `admit-work-items` in `melodic-software/ci-workflows` |
-| Implement work item (`on-work-implement.yml`) | own run after `on-pull-request-merge.yml` | git host | yes | `issues` labeled (`agent-ready`); `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; issue and open PRs | draft PR on feature branch; OTel telemetry artifact | no runs yet | `implement-work-item` in `melodic-software/ci-workflows` |
+| Implement work item (`on-work-implement.yml`) | own run after `on-pull-request-merge.yml` | git host | yes | `issues` `field_added` (`Work status` = `agent-ready`); `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; issue and open PRs | draft PR on feature branch; OTel telemetry artifact | no runs yet | `implement-work-item` in `melodic-software/ci-workflows` |
 
 ## Pull request checks and reviews
 
