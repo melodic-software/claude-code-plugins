@@ -70,7 +70,7 @@ runs:
 
     - name: Open the leg's sealed payloads
       id: open
-      uses: ./.base/.github/actions/open-lane-output # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      uses: $/.github/actions/open-lane-output
       with:
         private-key: ${{ inputs.private-key }}
         expected-key-ids: ${{ steps.key.outputs.id }}

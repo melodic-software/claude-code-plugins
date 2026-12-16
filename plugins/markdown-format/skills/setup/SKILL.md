@@ -64,7 +64,7 @@ install described below. All are non-interactive. When the action is given, run 
 ## `check` (read-only)
 
 The hook script (`${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh`), the adapter
-(`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`) and the gates it applies for the batch row and the
+(`${CLAUDE_PLUGIN_ROOT}/git-hooks/adapters.sh`) and the gates it applies for the edit rows and the
 pre-commit entry (`${CLAUDE_PLUGIN_ROOT}/git-hooks/markdown-gates.sh`) are the single source of
 truth for what the plugin requires and how it resolves things; step 6 asks the resolver itself.
 
@@ -93,7 +93,7 @@ Report the probes informationally and note that re-enabling restores the FAIL se
    Node.js (README Requirements).
 2. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
 3. **`jq`.** The pre-computed `jq` row, or the Bash probe when that row carries no result. The
-   batch hook reads the file paths with `jq` and does nothing, silently, without it. FAIL if
+   edit hook reads the file path with `jq` and does nothing, silently, without it. FAIL if
    absent *and* the repository opted in per item 5; INFO otherwise, because without a config
    nothing would run anyway and the missing config, not jq, is why.
 4. **`markdownlint-cli2`.** Resolve it exactly the way the gates' `md_local_bin` and the
@@ -151,7 +151,7 @@ Report the probes informationally and note that re-enabling restores the FAIL se
    only reports, with findings as `<path>:<line>` lines. Hand the draft to
    `/toolchain:setup apply markdown` (if enabled), the one writer of those keys, so `/toolchain:lint` (if enabled) and
    `/toolchain:check` (if enabled) can run them on request.
-8. **Path scope, the repository's `.gitignore`.** INFO: the batch hook leaves a gitignored
+8. **Path scope, the repository's `.gitignore`.** INFO: the edit hook leaves a gitignored
    file alone, because a path the repository excludes is not part of the reviewable artifact.
    (The pre-commit entries only see files git stages, so they need no such rule.) List the
    ignored Markdown the repository carries as out of scope with
@@ -251,7 +251,7 @@ Re-running `apply` after everything passes changes nothing and reports "already 
 
 ## What this skill does not do
 
-- Run the formatter or the linter. Editing any `.md` file exercises the batch hook end-to-end, and
+- Run the formatter or the linter. Editing any `.md` file exercises the edit hook end-to-end, and
   `git commit` exercises the installed pre-commit entries. The only
   execution `check` performs is the `--help` liveness probe of the resolved linter; it never
   lints, fixes, touches repository content, or loads a repository config or module.

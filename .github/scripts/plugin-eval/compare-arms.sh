@@ -9,8 +9,8 @@
 #      does not grant; the workflow records compare-tool-not-granted
 #   5  every case the dispatch selected needs such a tool and the suite has
 #      others; the workflow records compare-selection-not-granted
-# shellcheck disable=SC2154 # the step env sets REPO, MAIN_SHA, HEAD_SHA, PLUGIN, OUT and PROBES, and the runner GITHUB_OUTPUT
 set -euo pipefail
+: "${REPO:=}" "${MAIN_SHA:=}" "${HEAD_SHA:=}" "${PLUGIN:=}" "${OUT:=}" "${PROBES:=}" "${GITHUB_OUTPUT:=}"
 [[ $MAIN_SHA =~ ^[0-9a-f]{40}$ && $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || {
   echo "::error::MAIN_SHA and HEAD_SHA must be full SHAs"
   exit 1
@@ -98,14 +98,14 @@ if [[ ${PROBES:-} != true ]]; then
   done < <(git -C "$REPO" ls-tree -r -z "$after" -- "plugins/$PLUGIN")
   whole=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable --read-only)
   if jq -e '(.kept | length) == 0 and (.ungranted | length) > 0' <<<"$whole" >/dev/null; then
-    echo "::error::every deterministic case in plugins/$PLUGIN needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$whole")), so no arm could measure the plugin"
+    echo "::error::every deterministic case in plugins/$PLUGIN needs a tool compare mode does not grant, for a tool_used grader, a skill's pre-computed line or allowed_tools ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$whole")), so no arm could measure the plugin"
     echo "refused=tool-not-granted" >>"$GITHUB_OUTPUT"
     exit 4
   fi
   if [[ ${#selection[@]} -gt 0 ]]; then
     split=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable "${selection[@]}" --read-only)
     if jq -e '(.kept | length) == 0 and (.ungranted | length) == (.selected | length)' <<<"$split" >/dev/null; then
-      echo "::error::every selected case needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$split")), while the suite has cases it can measure. When these are the cases /evals:plugin-eval select picked for the change, the eval hold releases to a merge and a default-branch suite run (docs/review/evals.md); otherwise select the cases the change reaches"
+      echo "::error::every selected case needs a tool compare mode does not grant, for a tool_used grader, a skill's pre-computed line or allowed_tools ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$split")), while the suite has cases it can measure. When these are the cases /evals:plugin-eval select picked for the change, the eval hold releases to a merge and a default-branch suite run (docs/review/evals.md); otherwise select the cases the change reaches"
       echo "refused=selection-not-granted" >>"$GITHUB_OUTPUT"
       exit 5
     fi

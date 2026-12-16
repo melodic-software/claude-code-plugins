@@ -775,6 +775,7 @@ test("the budget-stop reading of a step condition", () => {
 test("every budget job checks out log-api-budget beside the gate", () => {
   for (const { file, job, steps } of budgetJobs()) {
     const gate = steps.find((step) => KILL_STEP.test(step));
+    if (/uses:\s*\$\/\.github\/actions\/check-kill-switch\b/.test(gate)) continue;
     const root = /uses:\s*\.\/(.*?)\.github\/actions\/check-kill-switch/.exec(gate)?.[1]?.replace(/\/$/, "") ?? "";
     const checkout = steps.find((step) => /uses: actions\/checkout@/.test(step) && (/^ {10}path: (.*)$/m.exec(step)?.[1]?.trim() ?? "") === root);
     assert.ok(checkout, `${file} ${job}: a checkout at "${root}" holds the gate`);

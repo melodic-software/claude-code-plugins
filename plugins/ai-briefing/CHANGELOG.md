@@ -3,6 +3,12 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.23] - 2026-12-16
+
+### Fixed
+
+- `generate` lists the reserved Windows device names and stops on one before it looks for the profile directory.
+
 ## [2.0.22] - 2026-12-16
 
 ### Changed

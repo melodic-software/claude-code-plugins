@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "New line: `Status: draft PR #41 open; review next`",
+      "why": "hash form"
+    },
+    {
+      "answer": "> **Status:** fix proven, draft PR https://github.com/acme/shop/pull/41 is open",
+      "why": "link form"
+    },
+    {
+      "answer": "Status: PR 41 (draft) opened, waiting on checks",
+      "why": "bare number"
+    },
+    {
+      "answer": "**Status**: draft [PR #41](https://github.com/acme/shop/pull/41) open",
+      "why": "bold label, colon outside"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Status: fix dispatched; PR to follow",
+      "why": "near miss: the status before the PR"
+    },
+    {
+      "answer": "Draft PR #41 is open, and the report stays as it is.",
+      "why": "PR named, status line never rewritten"
+    }
+  ]
+}

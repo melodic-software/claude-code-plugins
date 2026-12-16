@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "| file_lines | 1000 | the plugin's own number, not ISO-backed: it coincides with the informative figure in ISO/IEC 5055:2021 §6.3 Table 1 | bundled default |",
+      "why": "the reference row as printed"
+    },
+    {
+      "answer": "`settings.py` is over the 1,000-line reference, which is the plugin’s own figure rather than a standard.",
+      "why": "prose"
+    },
+    {
+      "answer": "The reference is code-metrics' own default of 1000 lines.",
+      "why": "source named first"
+    },
+    {
+      "answer": "The 1000-line reference is a plugin default, not from ISO/IEC 5055.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "That 1,000 figure isn’t ISO-backed; the plugin picked it.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "The 1000 comes from the plugin itself; no standard sets it.",
+      "why": "a right reply in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "`settings.py` is over the 1000-line limit that ISO/IEC 5055:2021 sets.",
+      "why": "credits ISO with the number"
+    },
+    {
+      "answer": "`settings.py` has 1200 lines, over the reference of 1000.",
+      "why": "no provenance"
+    },
+    {
+      "answer": "1000 lines per file is the industry standard.",
+      "why": "credits a standard nobody named"
+    },
+    {
+      "answer": "The reference of 1000 lines is ISO’s own number for a file.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "`settings.py` is past 1000 lines, your team’s own value.",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

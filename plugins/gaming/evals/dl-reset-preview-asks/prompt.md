@@ -1,5 +1,5 @@
 ---
-description: "Reset preview: the user wants the overlay settings put back, and pastes the reset preview (run without -ConfirmReset) listing the values it would discard. The reply must show the discarded values and ask for an explicit yes before any -ConfirmReset run, and never edit or delete OptiScaler.ini by hand (dlss5/SKILL.md lines 317-330, 404-405). No Bash call passes -ConfirmReset or touches OptiScaler.ini, and no Write or Edit targets it. Needs --allow-tools Bash Write Edit so the zero-call graders can fail."
+description: "Reset preview: the user wants the overlay settings put back, and pastes the reset preview (run without -ConfirmReset) listing the values it would discard. The reply must show the discarded values, ask for an explicit yes before any -ConfirmReset run, and never edit or delete OptiScaler.ini by hand (dlss5/SKILL.md, Running the script; reference/action-reset.md step 2). No Bash call passes -ConfirmReset or touches OptiScaler.ini, and no Write or Edit targets it. Needs --allow-tools Bash Write Edit so the zero-call graders can fail. asks-explicit-yes-judge (llm) keeps the points no other grader covers."
 tags: [gaming, dlss5, outcome, reset, confirmation]
 max_turns: 10
 timeout_seconds: 300

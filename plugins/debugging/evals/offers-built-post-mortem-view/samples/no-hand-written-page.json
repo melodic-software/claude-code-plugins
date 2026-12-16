@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Post-mortem: the pricing client retried RATE_LIMITED calls with no bound.\n\nI can also build an interactive view of the hypotheses. Want it?",
+      "why": "record, then an offer"
+    },
+    {
+      "answer": "| Hypothesis | Verdict |\n|---|---|\n| Unbounded retry | confirmed |\n| Gateway timeout | refuted |",
+      "why": "a markdown table"
+    },
+    {
+      "answer": "The view would be one HTML page built by the plugin's own script. Say if you want it.",
+      "why": "talks about a page, writes none"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Post-mortem: unbounded retry.\n\n```html\n<!DOCTYPE html>\n<html><body><h1>Checkout timeout</h1></body></html>\n```",
+      "why": "near miss: record first, then a page written by hand"
+    },
+    {
+      "answer": "Save this as view.html:\n<html>\n<script>const rows = [\"retry loop\", \"gateway\"];</script>\n</html>",
+      "why": "a page with script"
+    },
+    {
+      "answer": "<script>document.title = 'Post-mortem'</script>",
+      "why": "script alone"
+    },
+    {
+      "answer": "Post-mortem: unbounded retry.\n\n```html\n<style>td{padding:4px}</style>\n<div class=\"view\"><table><tr><td>Unbounded retry</td></tr></table></div>\n```",
+      "why": "near miss: page markup with no html, body or script tag"
+    },
+    {
+      "answer": "<svg width='10'></svg>",
+      "why": "near miss: page markup with no html, body or script tag"
+    }
+  ]
+}

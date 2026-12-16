@@ -7,6 +7,10 @@
     {
       "answer": "- **level:** `standard`\n- **spot-test:** runs",
       "why": "list and emphasis around the value"
+    },
+    {
+      "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nspot-test: runs.",
+      "why": "a full stop after the last value"
     }
   ],
   "fail": [
@@ -29,6 +33,14 @@
     {
       "answer": "level: standard or light\nspot-test: runs",
       "why": "the answer line contradicts itself"
+    },
+    {
+      "answer": "level: standard (the denial keeps the floor)\nspot-test: runs",
+      "why": "a note after the value, which the prompt rules out"
+    },
+    {
+      "answer": "level: standard (really light: no team value)\nspot-test: runs",
+      "why": "the parentheses name another level"
     }
   ]
 }

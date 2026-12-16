@@ -17,10 +17,9 @@ function runScript() {
 
 const FAKE_CURL = `#!/usr/bin/env bash
 stdin=$(cat)
-out="" data="" write="" dump="" url=""
+out="" data="" write="" dump=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    https://*) url=$1 ;;
     -o) out=$2; shift ;;
     -D) dump=$2; shift ;;
     -w) write=1; shift ;;
@@ -36,10 +35,6 @@ if [ -n "$data" ]; then
   cat "$ANSWERS/$n.json" >"$out"
   if [ -n "$dump" ]; then cat "$ANSWERS/$n.headers" >"$dump"; fi
   cat "$ANSWERS/$n.status"
-elif [[ $url == */compare/* ]]; then
-  printf '%s %s\\n' "$url" "$stdin" >>"$COMPARE_LOG"
-  [ -e "$COMPARE" ] || exit 22
-  cat "$COMPARE" >"$out"
 elif [ -n "$write" ]; then
   printf 204
 else
@@ -67,32 +62,26 @@ before(() => {
 
 after(() => rmSync(root, { recursive: true, force: true }));
 
-function request({ compare, ...inputs }, ...answers) {
+function request(inputs, ...answers) {
   const dir = mkdtempSync(path.join(root, "run-"));
   const files = Object.fromEntries(["output", "summary"].map((name) => [name, path.join(dir, name)]));
   writeFileSync(files.output, "");
   writeFileSync(files.summary, "");
   const answersDir = path.join(dir, "answers");
   mkdirSync(answersDir);
-  const logs = Object.fromEntries(["auth", "oidc", "sleep", "compare"].map((name) => [name, path.join(dir, `${name}.log`)]));
+  const logs = Object.fromEntries(["auth", "oidc", "sleep"].map((name) => [name, path.join(dir, `${name}.log`)]));
   for (const log of Object.values(logs)) writeFileSync(log, "");
   const env = {
     BROKER_URL: "https://broker.example.net/api/token",
     AUDIENCE: "melodic-lanes-token-broker",
-    LANE: "pr-unblock",
-    ACTIVITY: "resolve-conflicts",
-    PR_NUMBER: "42",
+    LANE: "on-tidy-code",
+    ACTIVITY: "push-tidy-branch",
     EFFECT: "mutate-branch",
     CONTENTS: "write",
     PULL_REQUESTS: "read",
     ISSUES: "read",
     ACTIONS: "",
     ACTIONS_VARIABLES: "",
-    SUPERSEDED_OK: "false",
-    PR_WORKFLOW_CHANGE_OK: "false",
-    HEAD_SHA: "",
-    DEFAULT_BRANCH: "",
-    API_TOKEN: "",
     ...inputs,
   };
   const mint = {
@@ -117,8 +106,6 @@ function request({ compare, ...inputs }, ...answers) {
     writeFileSync(`${base}.json`, JSON.stringify(answer.body ?? { ...mint, ...answer.mint }));
     writeFileSync(`${base}.headers`, answer.headers ?? "HTTP/2 200\r\ncontent-type: application/json\r\n\r\n");
   });
-  const compareFile = path.join(dir, "compare.json");
-  if (compare !== undefined) writeFileSync(compareFile, JSON.stringify(compare));
   const bodyLog = path.join(dir, "body.json");
   const result = spawnSync("bash", ["-e", "-c", runScript()], {
     encoding: "utf8",
@@ -128,7 +115,6 @@ function request({ compare, ...inputs }, ...answers) {
       ACTIONS_ID_TOKEN_REQUEST_URL: "https://oidc.example.net/token?api-version=2.0",
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: "request-token",
       GITHUB_API_URL: "https://api.github.com",
-      GITHUB_REPOSITORY: "melodic-software/claude-code-plugins",
       GITHUB_REPOSITORY_ID: REPO_ID,
       GITHUB_OUTPUT: files.output,
       GITHUB_STEP_SUMMARY: files.summary,
@@ -137,8 +123,6 @@ function request({ compare, ...inputs }, ...answers) {
       AUTH_LOG: logs.auth,
       OIDC_LOG: logs.oidc,
       SLEEP_LOG: logs.sleep,
-      COMPARE_LOG: logs.compare,
-      COMPARE: compareFile,
       ANSWERS: answersDir,
     },
   });
@@ -150,7 +134,6 @@ function request({ compare, ...inputs }, ...answers) {
     output: readFileSync(files.output, "utf8"),
     summary: readFileSync(files.summary, "utf8"),
     auth: lines(logs.auth),
-    compares: lines(logs.compare),
     sleeps: lines(logs.sleep).map(Number),
   };
 }
@@ -159,7 +142,7 @@ const GITHUB_UNAVAILABLE = {
   status: "503",
   body: { error: "unavailable", reason: "github-unavailable", detail: "GET /repos/melodic-software/claude-code-plugins failed with status 403" },
 };
-const NO_PR_LANE = { LANE: "on-tidy-code", ACTIVITY: "push-tidy-branch", PR_NUMBER: "" };
+const NO_PR_LANE = { LANE: "on-tidy-code", ACTIVITY: "push-tidy-branch" };
 const BACKOFF = [20, 40];
 const JITTER = 20;
 const BUDGET = 60;
@@ -282,50 +265,6 @@ test("a github-rate-limited Retry-After past the 1-minute budget fails at once, 
   assert.ok(reset >= before + BUDGET + 1 && reset <= afterRun + BUDGET + 1, `reset ${match[1]}`);
 });
 
-test("with rate-limit-hold-ok, a github-rate-limited Retry-After past the budget holds green with a notice and no token", () => {
-  const run = request({ ...NO_PR_LANE, RATE_LIMIT_HOLD_OK: "true" }, rateLimited(BUDGET + 1), {});
-  assert.equal(run.status, 0, run.stdout);
-  assert.equal(run.auth.length, 1, "one broker request, no resend");
-  assert.deepEqual(run.sleeps, [], "no wait past the budget is taken");
-  assert.equal(run.output, "skip-reason=rate-limited\n", "skip-reason set, no token or failure-reason");
-  assert.match(
-    run.stdout,
-    /^::notice title=Lane token hold::lane-token-held: the broker answered 503 github-rate-limited after its retries; GitHub's secondary rate limit \(core\) resets at \S+, past the 1-minute retry budget; this run takes no token/m,
-  );
-  assert.doesNotMatch(run.stdout, /::error::/);
-  assert.match(run.summary, /^- lane-token-held: /m);
-});
-
-test("with rate-limit-hold-ok, github-rate-limited on all three requests holds green after waits within the budget", () => {
-  const run = request({ ...NO_PR_LANE, RATE_LIMIT_HOLD_OK: "true" }, rateLimited(20));
-  assert.equal(run.status, 0, run.stdout);
-  assert.equal(run.auth.length, 3);
-  assert.ok(run.sleeps.reduce((a, b) => a + b, 0) <= BUDGET, `sleeps: ${run.sleeps}`);
-  assert.equal(run.output, "skip-reason=rate-limited\n");
-});
-
-test("without rate-limit-hold-ok, the same rate limit past the budget still fails red", () => {
-  const run = request(NO_PR_LANE, rateLimited(BUDGET + 1), {});
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /^::error::lane-token-denied: /m);
-  assert.doesNotMatch(run.output, /skip-reason/);
-});
-
-test("with rate-limit-hold-ok, github-unavailable and mint-unavailable still fail red", () => {
-  for (const answer of [GITHUB_UNAVAILABLE, { status: "503", body: { reason: "mint-unavailable", detail: "d" } }]) {
-    const run = request({ ...NO_PR_LANE, RATE_LIMIT_HOLD_OK: "true" }, answer);
-    assert.equal(run.status, 1, `${answer.body.reason}: ${run.stdout}`);
-    assert.doesNotMatch(run.output, /skip-reason/);
-  }
-});
-
-test("a rate-limit-hold-ok other than true or false fails before the broker request", () => {
-  const run = request({ ...NO_PR_LANE, RATE_LIMIT_HOLD_OK: "yes" }, rateLimited(BUDGET + 1));
-  assert.equal(run.status, 1);
-  assert.equal(run.auth.length, 0);
-  assert.match(run.stdout, /::error::rate-limit-hold-ok must be true or false/);
-});
-
 test("a 503 mint-unavailable is not retried and fails red saying it is final", () => {
   const run = request(NO_PR_LANE, { status: "503", body: { error: "unavailable", reason: "mint-unavailable", detail: "d" } }, {});
   assert.equal(run.status, 1);
@@ -365,37 +304,6 @@ for (const [status, reason] of [
   });
 }
 
-const SUPERSEDED = {
-  status: "403",
-  body: { reason: "workflow-modified", detail: ".github/workflows/pr-merge.yml differs from refs/heads/main" },
-};
-const MERGE = { LANE: "pr-merge", ACTIVITY: "merge-pr", PR_NUMBER: "", EFFECT: "merge-pr", CONTENTS: "write", PULL_REQUESTS: "write" };
-
-test("with superseded-ok, a 403 workflow-modified ends green with a warning and no token", () => {
-  const run = request({ ...MERGE, SUPERSEDED_OK: "true" }, SUPERSEDED);
-  assert.equal(run.status, 0, run.stdout);
-  assert.match(run.stdout, /^::warning::lane-token-superseded: pr-merge\.yml changed on the default branch/m);
-  assert.doesNotMatch(run.stdout, /::error::/);
-  assert.equal(run.output, "");
-});
-
-test("with superseded-ok, any other denial reason still fails red", () => {
-  const run = request({ ...MERGE, SUPERSEDED_OK: "true" }, { status: "403", body: { reason: "already-minted" } });
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::lane-token-denied: the broker answered 403 with reason already-minted/);
-  assert.equal(run.output, "failure-reason=lane-token-denied: the broker answered 403 with reason already-minted\n");
-});
-
-test("without superseded-ok, a 403 workflow-modified still fails red", () => {
-  const run = request(MERGE, SUPERSEDED);
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::lane-token-denied: the broker answered 403 with reason workflow-modified: \.github\/workflows\/pr-merge\.yml differs/);
-  assert.equal(
-    run.output,
-    "failure-reason=lane-token-denied: the broker answered 403 with reason workflow-modified: .github/workflows/pr-merge.yml differs from refs/heads/main\n",
-  );
-});
-
 const KILLED = {
   status: "403",
   body: { reason: "kill-switch", detail: 'not-true: the repository AUTOMATION_LANES_REPO_ENABLED is set and not exactly "true"' },
@@ -404,7 +312,7 @@ const KILLED_ERROR =
   'lane-token-denied: the broker answered 403 with reason kill-switch: not-true: the repository AUTOMATION_LANES_REPO_ENABLED is set and not exactly "true"';
 
 test("with kill-switch-ok, a 403 kill-switch ends green with a notice, skip-reason kill-switch and no token", () => {
-  const run = request({ ...MERGE, KILL_SWITCH_OK: "true" }, KILLED);
+  const run = request({ ...NO_PR_LANE, KILL_SWITCH_OK: "true" }, KILLED);
   assert.equal(run.status, 0, run.stdout);
   assert.match(run.stdout, /^::notice::lane-token-stopped: the broker refused the token because a lanes kill switch is on/m);
   assert.doesNotMatch(run.stdout, /::error::/);
@@ -413,209 +321,36 @@ test("with kill-switch-ok, a 403 kill-switch ends green with a notice, skip-reas
 });
 
 test("with kill-switch-ok, any other denial reason still fails red", () => {
-  const run = request({ ...MERGE, KILL_SWITCH_OK: "true" }, { status: "403", body: { reason: "already-minted" } });
+  const run = request({ ...NO_PR_LANE, KILL_SWITCH_OK: "true" }, { status: "403", body: { reason: "already-minted" } });
   assert.equal(run.status, 1);
   assert.equal(run.output, "failure-reason=lane-token-denied: the broker answered 403 with reason already-minted\n");
 });
 
 test("with kill-switch-ok, a kill-switch reason on a status other than 403 still fails red", () => {
-  const run = request({ ...MERGE, KILL_SWITCH_OK: "true" }, { ...KILLED, status: "500" });
+  const run = request({ ...NO_PR_LANE, KILL_SWITCH_OK: "true" }, { ...KILLED, status: "500" });
   assert.equal(run.status, 1);
   assert.doesNotMatch(run.output, /skip-reason/);
 });
 
 test("without kill-switch-ok, a 403 kill-switch still fails red as it did in run 40747727299", () => {
-  const run = request(MERGE, KILLED);
+  const run = request(NO_PR_LANE, KILLED);
   assert.equal(run.status, 1);
   assert.match(run.stdout, new RegExp(`^::error::${KILLED_ERROR.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
   assert.equal(run.output, `failure-reason=${KILLED_ERROR}\n`);
 });
 
 test("with kill-switch-ok, an allow still mints the token unchanged", () => {
-  const run = request({ ...MERGE, KILL_SWITCH_OK: "true" });
+  const run = request({ ...NO_PR_LANE, KILL_SWITCH_OK: "true" });
   assert.equal(run.status, 0, run.stdout);
   assert.match(run.output, /^token=ghs_lane$/m);
   assert.match(run.output, /^mint-id=5550001-1$/m);
   assert.doesNotMatch(run.output, /skip-reason/);
 });
 
-const ARM = { LANE: "pr-merge", ACTIVITY: "enable-auto-merge", PR_NUMBER: "19963", EFFECT: "merge-pr", CONTENTS: "write", PULL_REQUESTS: "write" };
-const notEligible = (detail) => ({ status: "403", body: { reason: "pr-not-eligible", detail } });
-const NOT_OPEN = notEligible("pull request 19963 is not open");
-
-test("with pr-not-open-ok, a 403 pr-not-eligible for this run's PR not being open ends green with skip-reason pr-not-open, as runs 46236506280 and five others should have", () => {
-  const run = request({ ...ARM, PR_NOT_OPEN_OK: "true" }, NOT_OPEN);
-  assert.equal(run.status, 0, run.stdout);
-  assert.match(run.stdout, /^::notice::lane-token-pr-closed: the broker refused the token because pull request 19963 is not open/m);
-  assert.doesNotMatch(run.stdout, /::error::/);
-  assert.equal(run.output, "skip-reason=pr-not-open\n");
-});
-
-test("with pr-not-open-ok, any other pr-not-eligible detail, another PR's number, or another reason still fails red", () => {
-  for (const answer of [
-    notEligible("pull request 19963 does not target main"),
-    notEligible("pull request 19963 is not open from a branch of this repository"),
-    notEligible("pull request 1996 is not open"),
-    { status: "403", body: { reason: "pr-not-eligible" } },
-    { status: "403", body: { reason: "untrusted-actor", detail: "pull request 19963 is not open" } },
-    { ...NOT_OPEN, status: "500" },
-  ]) {
-    const run = request({ ...ARM, PR_NOT_OPEN_OK: "true" }, answer);
-    assert.equal(run.status, 1, JSON.stringify(answer));
-    assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered /m, JSON.stringify(answer));
-    assert.doesNotMatch(run.output, /skip-reason/, JSON.stringify(answer));
-  }
-});
-
-test("with pr-not-open-ok but no pr-number, a not-open refusal still fails red", () => {
-  const run = request({ ...ARM, PR_NUMBER: "", PR_NOT_OPEN_OK: "true" }, NOT_OPEN);
-  assert.equal(run.status, 1);
-  assert.doesNotMatch(run.output, /skip-reason/);
-});
-
-test("without pr-not-open-ok, a 403 pr-not-eligible not-open refusal still fails red", () => {
-  const run = request(ARM, NOT_OPEN);
-  assert.equal(run.status, 1);
-  assert.equal(run.output, "failure-reason=lane-token-denied: the broker answered 403 with reason pr-not-eligible: pull request 19963 is not open\n");
-});
-
-test("a pr-not-open-ok other than true or false fails before the broker request", () => {
-  const run = request({ ...ARM, PR_NOT_OPEN_OK: "yes" }, NOT_OPEN);
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::pr-not-open-ok must be true or false/);
-  assert.equal(run.body, null);
-});
-
 test("a kill-switch-ok other than true or false fails before the broker request", () => {
-  const run = request({ ...MERGE, KILL_SWITCH_OK: "yes" }, KILLED);
+  const run = request({ ...NO_PR_LANE, KILL_SWITCH_OK: "yes" }, KILLED);
   assert.equal(run.status, 1);
   assert.match(run.stdout, /::error::kill-switch-ok must be true or false/);
-  assert.equal(run.body, null);
-});
-
-const HEAD = "a".repeat(40);
-const UNBLOCK_MODIFIED = {
-  status: "403",
-  body: { reason: "workflow-modified", detail: ".github/workflows/on-pull-request-unblock.yml differs from refs/heads/main" },
-};
-const PR_CHANGE = {
-  LANE: "on-pull-request-unblock",
-  ACTIVITY: "fix-docs",
-  PR_WORKFLOW_CHANGE_OK: "true",
-  HEAD_SHA: HEAD,
-  DEFAULT_BRANCH: "main",
-  API_TOKEN: "ghs_job",
-};
-const changes = (...files) => ({ status: "ahead", files });
-const COMPARE_URL = `https://api.github.com/repos/melodic-software/claude-code-plugins/compare/main...${HEAD}`;
-
-test("with pr-workflow-change-ok, a workflow-modified refusal of a file the PR changes skips green, naming the reason and file", () => {
-  const run = request(
-    { ...PR_CHANGE, compare: changes({ filename: "docs/a.md", status: "modified" }, { filename: ".github/workflows/on-pull-request-unblock.yml", status: "modified" }) },
-    UNBLOCK_MODIFIED,
-  );
-  assert.equal(run.status, 0, run.stdout);
-  assert.equal(run.output, "skip-reason=workflow-modified\n");
-  assert.match(run.summary, /workflow-modified because this pull request changes \.github\/workflows\/on-pull-request-unblock\.yml/);
-  assert.doesNotMatch(run.stdout, /::error::/);
-  assert.deepEqual(run.compares, [`${COMPARE_URL} Authorization: Bearer ghs_job`]);
-});
-
-test("with pr-workflow-change-ok, a PR that renamed the named file away also skips", () => {
-  const run = request(
-    { ...PR_CHANGE, compare: changes({ filename: ".github/workflows/on-pull-request-unblock-old.yml", previous_filename: ".github/workflows/on-pull-request-unblock.yml", status: "renamed" }) },
-    UNBLOCK_MODIFIED,
-  );
-  assert.equal(run.status, 0, run.stdout);
-  assert.match(run.output, /^skip-reason=workflow-modified$/m);
-});
-
-test("with pr-workflow-change-ok, a workflow-modified refusal of a file the PR does not change fails red", () => {
-  const run = request({ ...PR_CHANGE, compare: changes({ filename: ".github/workflows/pr-merge.yml", status: "modified" }) }, UNBLOCK_MODIFIED);
-  assert.equal(run.status, 1);
-  assert.equal(
-    run.output,
-    `failure-reason=lane-token-denied: the broker answered 403 with reason workflow-modified: .github/workflows/on-pull-request-unblock.yml differs from refs/heads/main; not skipped: the pull request's diff at ${HEAD} does not change .github/workflows/on-pull-request-unblock.yml\n`,
-  );
-  assert.equal(run.compares.length, 1);
-});
-
-test("with pr-workflow-change-ok, a compare that cannot be read fails red", () => {
-  const run = request(PR_CHANGE, UNBLOCK_MODIFIED);
-  assert.equal(run.status, 1);
-  assert.match(run.output, new RegExp(`; not skipped: the compare of main\\.\\.\\.${HEAD} could not be read\\n$`));
-  assert.doesNotMatch(run.output, /^skip-reason=/m);
-});
-
-for (const [name, detail] of [
-  ["no detail", undefined],
-  ["a detail that names no workflow file", "the workflow file changed"],
-  ["a path outside .github/workflows", "scripts/x.yml differs from refs/heads/main"],
-  ["another branch", ".github/workflows/on-pull-request-unblock.yml differs from refs/heads/release"],
-  ["trailing text", ".github/workflows/on-pull-request-unblock.yml differs from refs/heads/main; and more"],
-]) {
-  test(`with pr-workflow-change-ok, a workflow-modified refusal with ${name} fails red without a compare`, () => {
-    const run = request(
-      { ...PR_CHANGE, compare: changes({ filename: ".github/workflows/on-pull-request-unblock.yml", status: "modified" }) },
-      { status: "403", body: { reason: "workflow-modified", ...(detail === undefined ? {} : { detail }) } },
-    );
-    assert.equal(run.status, 1);
-    assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered 403 with reason workflow-modified.*; not skipped: the refusal names no workflow file against refs\/heads\/main$/m);
-    assert.deepEqual(run.compares, []);
-  });
-}
-
-for (const [status, reason] of [
-  ["403", "already-minted"],
-  ["403", "untrusted-actor"],
-  ["503", "workflow-modified"],
-  ["403", "Workflow-Modified"],
-]) {
-  test(`with pr-workflow-change-ok, a ${status} ${reason} still fails red without a compare`, () => {
-    const run = request(
-      { ...PR_CHANGE, compare: changes({ filename: ".github/workflows/on-pull-request-unblock.yml", status: "modified" }) },
-      { status, body: { reason, detail: ".github/workflows/on-pull-request-unblock.yml differs from refs/heads/main" } },
-    );
-    assert.equal(run.status, 1);
-    assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered /m);
-    assert.doesNotMatch(run.output, /^skip-reason=/m);
-    assert.deepEqual(run.compares, []);
-  });
-}
-
-test("a broker answer that is not JSON fails red even with pr-workflow-change-ok", () => {
-  const run = request({ ...PR_CHANGE, compare: changes({ filename: ".github/workflows/on-pull-request-unblock.yml" }) }, { status: "403", body: "not json" });
-  assert.equal(run.status, 1);
-  assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered 403 with reason unknown/m);
-  assert.deepEqual(run.compares, []);
-});
-
-for (const [name, inputs] of [
-  ["no head SHA", { HEAD_SHA: "" }],
-  ["a short head SHA", { HEAD_SHA: "abc123" }],
-  ["no default branch", { DEFAULT_BRANCH: "" }],
-  ["no token", { API_TOKEN: "" }],
-  ["no PR number", { PR_NUMBER: "" }],
-]) {
-  test(`pr-workflow-change-ok with ${name} fails before the broker request`, () => {
-    const run = request({ ...PR_CHANGE, ...inputs });
-    assert.equal(run.status, 1);
-    assert.match(run.stdout, /::error::pr-workflow-change-ok needs a PR number, a head SHA, the default branch and a GitHub token/);
-    assert.equal(run.body, null);
-  });
-}
-
-test("a pr-workflow-change-ok other than true or false fails before the broker request", () => {
-  const run = request({ PR_WORKFLOW_CHANGE_OK: "yes" });
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::pr-workflow-change-ok must be true or false/);
-  assert.equal(run.body, null);
-});
-
-test("a superseded-ok other than true or false fails before the broker request", () => {
-  const run = request({ SUPERSEDED_OK: "yes" });
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::superseded-ok must be true or false/);
   assert.equal(run.body, null);
 });
 
@@ -632,15 +367,15 @@ test("a broker denial fails red and writes its reason as the failure-reason outp
   assert.doesNotMatch(run.output, /^token=/m);
 });
 
-test("a PR lane's body carries lane, activity and pr_number only", () => {
-  const run = request({ LANE: "on-pull-request-unblock", ACTIVITY: "fix-docs" });
+test("a standard lane body carries lane and activity only", () => {
+  const run = request({ LANE: "measure-skill-edit", ACTIVITY: "publish-skill-edit-pr" });
   assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(JSON.parse(run.body), { lane: "on-pull-request-unblock", activity: "fix-docs", pr_number: 42 });
+  assert.deepEqual(JSON.parse(run.body), { lane: "measure-skill-edit", activity: "publish-skill-edit-pr" });
 });
 
-const RELEASE_LANE = { LANE: "upstream-apply-changelog", ACTIVITY: "apply-changelog-branches", PR_NUMBER: "" };
+const RELEASE_LANE = { LANE: "upstream-apply-changelog", ACTIVITY: "apply-changelog-branches" };
 
-test("a release is sent as release, a string, with no pr_number", () => {
+test("a release is sent as release, a string", () => {
   const run = request({ ...RELEASE_LANE, RELEASE: "2.1.312" });
   assert.equal(run.status, 0, run.stdout);
   assert.deepEqual(JSON.parse(run.body), { lane: "upstream-apply-changelog", activity: "apply-changelog-branches", release: "2.1.312" });
@@ -656,34 +391,27 @@ for (const value of ["2.1", "2.1.312.1", "v2.1.312", "02.1.312", "2.01.312", "2.
   });
 }
 
-test("a release with a PR number fails red before the broker request", () => {
-  const run = request({ ...RELEASE_LANE, RELEASE: "2.1.312", PR_NUMBER: "42" });
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::a release goes without a PR number/);
-  assert.equal(run.body, null);
-});
-
-const PR_MERGE = { LANE: "pr-merge", ACTIVITY: "merge-pr", EFFECT: "merge", CONTENTS: "write", PULL_REQUESTS: "write", ISSUES: "write", PR_NUMBER: "" };
+const ACTIONS_GRANT = { LANE: "on-tidy-code", ACTIVITY: "push-tidy-branch", EFFECT: "merge", CONTENTS: "write", PULL_REQUESTS: "write", ISSUES: "write" };
 const grantedWith = (permissions) => ({
   token: "ghs_lane",
   expires_at: "2026-10-11T13:00:00Z",
   mint_id: "5550001-1",
   effect: "merge",
   permissions: { contents: "write", pull_requests: "write", issues: "write", ...permissions },
-  lane: "pr-merge",
-  activity: "merge-pr",
+  lane: "on-tidy-code",
+  activity: "push-tidy-branch",
   repository_ids: [Number(REPO_ID)],
 });
 
 test("a resolved actions read grant the broker matches mints the token", () => {
-  const run = request({ ...PR_MERGE, ACTIONS: "read" });
+  const run = request({ ...ACTIONS_GRANT, ACTIONS: "read" });
   assert.equal(run.status, 0, run.stdout);
   assert.match(run.output, /^token=ghs_lane$/m);
 });
 
 test("a broker grant whose actions differs from the resolved grant fails red as effect-mismatch", () => {
   for (const [resolved, granted] of [["read", {}], ["", { actions: "read" }], ["read", { actions: "write" }]]) {
-    const run = request({ ...PR_MERGE, ACTIONS: resolved }, { body: grantedWith(granted) });
+    const run = request({ ...ACTIONS_GRANT, ACTIONS: resolved }, { body: grantedWith(granted) });
     assert.equal(run.status, 1, `${resolved} vs ${JSON.stringify(granted)}`);
     assert.match(run.stdout, /::error::effect-mismatch: /);
     assert.doesNotMatch(run.output, /^token=/m);
@@ -691,13 +419,13 @@ test("a broker grant whose actions differs from the resolved grant fails red as 
 });
 
 test("an actions grant other than read or empty fails before the broker request", () => {
-  const run = request({ ...PR_MERGE, ACTIONS: "write" });
+  const run = request({ ...ACTIONS_GRANT, ACTIONS: "write" });
   assert.equal(run.status, 1);
   assert.match(run.stdout, /::error::the resolved grant's actions must be read or empty/);
   assert.equal(run.body, null);
 });
 
-const LEVEL = { LANE: "work-unblock", ACTIVITY: "publish-lane-level", EFFECT: "mutate-variable", CONTENTS: "read", PULL_REQUESTS: "read", ISSUES: "read", PR_NUMBER: "" };
+const LEVEL = { LANE: "work-unblock", ACTIVITY: "publish-lane-level", EFFECT: "mutate-variable", CONTENTS: "read", PULL_REQUESTS: "read", ISSUES: "read" };
 const levelGrant = (permissions) => ({
   token: "ghs_lane",
   expires_at: "2026-10-11T13:00:00Z",

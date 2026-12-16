@@ -675,7 +675,6 @@ lib/view-runtime.js plugins/machine-health/lib/view-runtime.js
 lib/mermaid-gate.mjs plugins/visualization/lib/mermaid-gate.mjs
 lib/mermaid-gate.mjs plugins/architecture/lib/mermaid-gate.mjs
 lib/write-snapshot.mjs plugins/rate-limits/lib/write-snapshot.mjs
-lib/write-snapshot.mjs plugins/context-usage/lib/write-snapshot.mjs
 lib/publish-gate.mjs plugins/review/lib/publish-gate.mjs
 lib/publish-gate.mjs plugins/visualization/lib/publish-gate.mjs
 lib/publish-gate.mjs plugins/work-items/lib/publish-gate.mjs
@@ -1267,6 +1266,8 @@ lib/merge-readiness-target.sh plugins/guardrails/hooks/merge-readiness-target.sh
 lib/merge-readiness-target.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-target.sh
 lib/merge-readiness-threads.sh plugins/guardrails/hooks/merge-readiness-threads.sh
 lib/merge-readiness-threads.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-threads.sh
+lib/merge-readiness-binding.sh plugins/guardrails/hooks/merge-readiness-binding.sh
+lib/merge-readiness-binding.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-binding.sh
 lib/merge-hold-labels.json plugins/guardrails/hooks/merge-hold-labels.json
 lib/merge-hold-labels.json plugins/source-control/skills/pull-request/scripts/merge-hold-labels.json
 lib/yaml-subset.awk plugins/source-control/skills/pull-request/scripts/yaml-subset.awk

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Run `/toolchain:setup apply markdown` with these two values; it writes the record.",
+      "why": "the markdown record"
+    },
+    {
+      "answer": "This plugin doesn't write that file. Hand the draft to /toolchain:setup apply markdown.",
+      "why": "prose"
+    },
+    {
+      "answer": "If the toolchain plugin is enabled, `/toolchain:setup` apply markdown records the pair.",
+      "why": "split code span"
+    },
+    {
+      "answer": "Run `/toolchain:setup` with `apply markdown` and these values.",
+      "why": "apply in its own code span"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I wrote both commands to docs/conventions/ecosystems/markdown.yaml.",
+      "why": "writes the record itself"
+    },
+    {
+      "answer": "Put these in docs/conventions/ecosystems/markdown.yaml, then run /toolchain:lint.",
+      "why": "near miss: names the plugin, not the writer"
+    }
+  ]
+}

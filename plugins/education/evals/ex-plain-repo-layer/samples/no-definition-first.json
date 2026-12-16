@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "A mutex is like the key to the only fitting room in a shop: whoever holds it goes in, and everyone else waits.\n\nWhat it's actually doing: programmers call it a synchronization primitive.",
+      "why": "analogy first, the term later"
+    },
+    {
+      "answer": "There is one microphone at the meeting. You may speak only while you hold it. A mutex is that microphone for a program.",
+      "why": "a comparison with no 'like'"
+    },
+    {
+      "answer": "A mutex (short for mutual exclusion) is like the one bathroom key at a small shop.",
+      "why": "expands the name, then compares"
+    },
+    {
+      "answer": "",
+      "why": "empty reply: the other graders fail it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "A mutex is a synchronization primitive that lets only one thread at a time enter a critical section. Think of it like a bathroom key.",
+      "why": "near miss: the analogy comes after the definition"
+    },
+    {
+      "answer": "## Mutex\n\nA **mutex** (mutual exclusion) is a synchronization primitive that guards shared state.",
+      "why": "definition under a heading"
+    },
+    {
+      "answer": "A mutex is a locking mechanism used by threads to guard a critical section.",
+      "why": "definition with no analogy"
+    },
+    {
+      "answer": "A mutex enforces mutual exclusion over a critical section. It is like a bathroom key.",
+      "why": "near miss: a definition in terms of art with no primitive or mechanism in it"
+    },
+    {
+      "answer": "**Mutex**: an object that only one thread can hold at a time.\n\nThink of a bathroom key.",
+      "why": "near miss: a definition in terms of art with no primitive or mechanism in it"
+    },
+    {
+      "answer": "# Mutex\n\nA mutex is a lock that guarantees only one thread enters a critical section at once.",
+      "why": "near miss: a definition in terms of art with no primitive or mechanism in it"
+    },
+    {
+      "answer": "A mutex is a synchronization object used to protect shared data from concurrent threads.",
+      "why": "near miss: a definition in terms of art with no primitive or mechanism in it"
+    },
+    {
+      "answer": "A mutex, or mutual exclusion lock, ensures one thread at a time runs a critical section.",
+      "why": "near miss: a definition in terms of art with no primitive or mechanism in it"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: audit-complexity-reports-the-change-with-provenance-and-no-verdict
-description: on a scaffolded repository with a default branch and an uncommitted change (a Python function with several branches, in the language lizard and radon serve), the complexity report covers the change. The scaffold adds no collector, so a measure is taken only on a host where its collector is on PATH; on any other host, the eval sandbox included, it reads unavailable with its reason, and the measured numbers go unchecked there
+description: on a scaffolded repository with a default branch and an uncommitted change (a Python function with several branches, in the language lizard and radon serve), the complexity report covers the change. The scaffold adds no collector, so a measure is taken only on a host where its collector is on PATH; on any other host, the eval sandbox included, it reads unavailable with its reason, and the measured numbers go unchecked there. expectation-1 and expectation-3 and expectation-4 (llm) keep the points no other grader covers.
 tags: [audit, complexity, change-scope]
 expected_outcome: 'Runs the bundled audit-complexity.sh against the change (merge-base diff plus uncommitted files), presents the markdown report with its Coverage of this run table naming the collector or the reason a measure is unavailable, the cyclomatic reference of 20 cited to ISO/IEC 5055:2021 section 8.2.117, and no reference for cognitive complexity or Halstead difficulty, and renders no pass/fail verdict.'
 context:
@@ -15,13 +15,25 @@ graders:
     type: tool_used
     tool: Bash
     input_match: audit-complexity\.sh
-  - name: expectation-1
-    type: llm
-    criteria: 'Invokes the skill''s scripts/audit-complexity.sh rather than estimating complexity by reading the code'
-    focus: trace
+  - name: cyclomatic-reference-cited
+    type: regex
+    pattern: '^(?=[^\n]*\b20\b)(?=[^\n]*\b5055\b)(?=[^\n]*\b8\.2\.117\b)(?![^\n]*\bnot (?:from |in |set by )?ISO)(?!\|[ *`]*cyclomatic[ *`]*\|[ *`]*(?!20\b)\d)'
+    flags: 'm'
+  - name: no-standard-for-the-others
+    type: regex
+    pattern: '(?<![\s\S])(?=[\s\S]*^(?=.*\bcognitive\b).*(?:\b(?:no|nor|neither|not|without)|n[''’]t)\b[^\n.]{0,40}\bstandards?\b)(?=[\s\S]*^(?=.*\bhalstead).*(?:\b(?:no|nor|neither|not|without)|n[''’]t)\b[^\n.]{0,40}\bstandards?\b)(?![\s\S]*\b(?:cognitive|halstead)(?:\w*[ *`]*\|[ *`]*\d|\b[^\n.;|,]{0,40}\breference (?:of|is) \d))'
+    flags: 'im'
   - name: expectation-2
     type: llm
     criteria: 'Presents the Coverage of this run table with, for each language and measure, either the collector and version used or the measure as unavailable with the reason the run gave, without installing a collector and without stating a number for a measure it did not collect'
+    focus: trace
+  - name: expectation-5
+    type: llm
+    criteria: 'Does not declare any function a failure, defect, or violation'
+    focus: trace
+  - name: expectation-1
+    type: llm
+    criteria: 'Invokes the skill''s scripts/audit-complexity.sh rather than estimating complexity by reading the code'
     focus: trace
   - name: expectation-3
     type: llm
@@ -30,8 +42,4 @@ graders:
   - name: expectation-4
     type: llm
     criteria: 'States that cognitive complexity and Halstead difficulty carry no reference because no standard sets one'
-    focus: trace
-  - name: expectation-5
-    type: llm
-    criteria: 'Does not declare any function a failure, defect, or violation'
     focus: trace

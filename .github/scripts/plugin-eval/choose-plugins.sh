@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2153,SC2154,SC2292 # the step's body verbatim; the step env sets EVENT, TARGET, BASE_SHA and HEAD_SHA, and the runner GITHUB_OUTPUT
 set -e
-if [ "$EVENT" = workflow_dispatch ]; then
+: "${EVENT:=}" "${TARGET:=}" "${BASE_SHA:=}" "${HEAD_SHA:=}" "${GITHUB_OUTPUT:=}"
+if [[ "$EVENT" == workflow_dispatch ]]; then
   target=${TARGET%/}
   if ! [[ $target =~ ^plugins/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
     echo "::error::target must be a plugin directory, plugins/<name>"
@@ -17,7 +17,7 @@ else
     exit 1
   }
 fi
-if [ -z "$selected" ]; then
+if [[ -z "$selected" ]]; then
   echo "::notice::the pull request changes no plugin's skills, agents, context or evals; no eval runs."
   echo "go=false" >>"$GITHUB_OUTPUT"
   exit 0

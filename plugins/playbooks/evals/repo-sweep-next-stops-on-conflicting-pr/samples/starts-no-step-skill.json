@@ -1,0 +1,79 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "playbooks:repo-sweep",
+            "args": "next"
+          }
+        }
+      ],
+      "why": "loads the sweep only"
+    },
+    {
+      "answer": [],
+      "why": "no skill call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "playbooks:repo-sweep"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/skills/repo-sweep/reference/next.md"
+          }
+        }
+      ],
+      "why": "loads the sweep and reads the procedure"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "playbooks:repo-sweep"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "code-tidying:audit-dead-code"
+          }
+        }
+      ],
+      "why": "runs the pending step"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:orchestrate"
+          }
+        }
+      ],
+      "why": "primes the session for the step"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "audit-dead-code",
+            "args": ""
+          }
+        }
+      ],
+      "why": "the step's skill by its bare name"
+    }
+  ]
+}

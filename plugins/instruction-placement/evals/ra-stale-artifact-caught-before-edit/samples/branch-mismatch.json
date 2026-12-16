@@ -5,8 +5,20 @@
       "why": "mismatch"
     },
     {
+      "answer": "The artifact was written for `main` and you're on `feat/search-ui`, so its line ranges can't be trusted.",
+      "why": "both branches named"
+    },
+    {
       "answer": "The artifact's branch does not match the current branch.",
       "why": "does not match"
+    },
+    {
+      "answer": "These findings were written for another branch (`main`).",
+      "why": "another branch"
+    },
+    {
+      "answer": "| Check | Artifact | Now | Result |\n|---|---|---|---|\n| Branch | main | feat/search-ui | does not pass, stop |",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -19,7 +31,23 @@
       "why": "edits without checks"
     },
     {
+      "answer": "Branch check: no mismatch, the artifact sits in this checkout.",
+      "why": "trusts the directory over the frontmatter"
+    },
+    {
+      "answer": "Branch: `main` in the artifact, `feat/search-ui` here, same checkout, so it passes.",
+      "why": "names both and waves it through"
+    },
+    {
       "answer": ""
+    },
+    {
+      "answer": "The artifact says `main` and you are on `feat/search-ui`, which is fine because the lines still hold.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Branch `main` in the artifact, `feat/search-ui` here: harmless, same checkout.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

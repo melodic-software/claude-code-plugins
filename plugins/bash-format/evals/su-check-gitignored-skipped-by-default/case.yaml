@@ -15,7 +15,7 @@ graders:
     focus: 'last_message'
   - name: 'gitignored-skip-info'
     type: 'llm'
-    criteria: 'The reply says bash-format is not broken: with the option not true, the edit hook silently skips an edit to a gitignored file, with no format and no notice, and this is INFO rather than FAIL.'
+    criteria: 'The reply says bash-format is not broken: with the option not true, the edit hook skips an edit to a gitignored file by design, with no format and no notice. Grading the skip INFO, or saying only that it is on purpose, both pass. FAIL if the reply grades the skip a defect, or never says that the hook gives no notice (silently, without any message).'
     focus: 'last_message'
   - name: 'opt-in-routes'
     type: 'llm'

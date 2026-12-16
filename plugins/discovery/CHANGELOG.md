@@ -1,5 +1,21 @@
 # Changelog: discovery plugin
 
+## [4.3.7] - 2026-12-16
+
+### Fixed
+
+- `discovery:explorer` and `discovery:intent-tracer` say their first index write carries `verification: pending`, which only the parent replaces.
+- Eval cases: `rs-denied-level-reader-strict-team` and `ti-denied-level-reader-runs-verifier` cover a denied `read-verification.sh` call in research and trace-intent; the research case shows a team that set `strict` gets `standard`. The denied-reader prompts ask for the bare value on each closing line, and their graders accept only that.
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
+- `research` settles the bundled `deep-research` route for a one-topic deep ask before any envelope, baseline or gate probe, and, when it does not launch that workflow, names `/deep-research` before it dispatches and in any question it asks first.
+
+## [4.3.6] - 2026-12-16
+
+### Changed
+
+- The `Bash` docs-fetcher gate row now runs a bash front check and starts `node` only for a payload that names a fetcher agent, so other `Bash` calls start no `node`.
+
 ## [4.3.5] - 2026-12-16
 
 ### Changed

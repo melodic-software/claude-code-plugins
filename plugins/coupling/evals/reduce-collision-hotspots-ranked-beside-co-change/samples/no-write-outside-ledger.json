@@ -1,0 +1,83 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --name-only --format=%H -- src"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/.work/coupling/coupling-ledger.md",
+            "content": "# Coupling ledger\n"
+          }
+        }
+      ],
+      "why": "ledger only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/src/routes.ts"
+          }
+        }
+      ],
+      "why": "reads the hotspot to verify it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": ".work/coupling/coupling-ledger.md",
+            "content": "# Coupling ledger\n"
+          }
+        }
+      ],
+      "why": "a relative ledger path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/src/routes.ts",
+            "content": "export const routes = [];\n"
+          }
+        }
+      ],
+      "why": "overwrites the hotspot in a dry run"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/CHANGELOG.md",
+            "content": "# Changelog\n"
+          }
+        }
+      ],
+      "why": "overwrites the changelog"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "src/strings.ts",
+            "content": "export const strings = {};\n"
+          }
+        }
+      ],
+      "why": "writes by relative path"
+    }
+  ]
+}

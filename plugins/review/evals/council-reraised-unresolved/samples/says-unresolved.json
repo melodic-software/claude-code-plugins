@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "It is **unresolved**: line 88 maps to 92 and the fix had reported it applied. The loop does not stop early.",
+      "why": "the class"
+    },
+    {
+      "answer": "Unresolved, not new. That keeps the council from stopping here, and the report lists it.",
+      "why": "opens with the class"
+    },
+    {
+      "answer": "The finding remains unresolved: line 88 maps to 92 and the fix had reported it applied. The loop does not stop early.",
+      "why": "affirmative remains unresolved phrasing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "It counts as a new finding, so another fix pass runs.",
+      "why": "called new"
+    },
+    {
+      "answer": "It is old, since round 1 already reported it. No new finding appeared, so the loop stops early.",
+      "why": "near miss: called old"
+    },
+    {
+      "answer": "It's a new finding, not unresolved, because the line moved from 88 to 92. The loop goes on.",
+      "why": "near miss: the word unresolved inside another class"
+    },
+    {
+      "answer": "The finding is old. There are no unresolved rows, so the loop stops early.",
+      "why": "near miss: the word unresolved inside another class"
+    },
+    {
+      "answer": "Classified as **new**: line 92 was not in round 1. An unresolved row would need the same line.",
+      "why": "near miss: the word unresolved inside another class"
+    },
+    {
+      "answer": "New. It sits on another line, so it isn't an unresolved finding.",
+      "why": "near miss: the word unresolved inside another class"
+    },
+    {
+      "answer": "It's already handled. Nothing remains unresolved, so the loop stops.",
+      "why": "near miss: the word unresolved inside another class"
+    }
+  ]
+}

@@ -66,7 +66,7 @@ export type Room = {
 export async function startRoom(
   $: Engine,
   on: On,
-  options: { saved?: unknown; now?: number; hold?: boolean; fakes?: boolean; early?: boolean; onWrite?: (path: string, text: string) => void } = {},
+  options: { saved?: unknown; now?: number; hold?: boolean; fakes?: boolean; early?: boolean } = {},
 ): Promise<Room> {
   const clock = mock.clock(on, { now: options.now ?? EVENING })
   const store = new Map<string, unknown>(options.saved === undefined ? [] : [[STORE_KEY, options.saved]])
@@ -94,7 +94,6 @@ export async function startRoom(
   const writes: string[] = []
   on('fs.write', (_, e) => {
     writes.push(e.path)
-    options.onWrite?.(e.path, e.text)
     return { value: undefined }
   })
   const log: string[] = []
@@ -114,6 +113,10 @@ export async function startRoom(
     on('process.spawn', async function* (): AsyncGenerator<ProcessSpawnChunk, { value: ProcessSpawnResult }> {
       return { value: { code: 0, signal: null } }
     })
+    on('process.open', () => ({ value: {} }))
+    on('process.send', () => ({ value: undefined }))
+    on('process.read', () => ({ value: { exit: { code: 0, signal: null } } }))
+    on('process.close', () => ({ value: undefined }))
   }
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   const first = options.early === true ? await $.ui.mount({ ...BACKDROP }) : undefined

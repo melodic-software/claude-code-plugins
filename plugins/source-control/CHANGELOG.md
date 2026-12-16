@@ -3,6 +3,36 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.0.0] - 2026-12-16
+
+### Changed
+
+- **Breaking: the merge readiness check of `/source-control:pull-request merge` refuses every merge while the tracker binding's `merge_hold_labels` is not a list of labels**: a scalar or a mapping, an entry that is blank, null-like (`null`, `Null`, `NULL` or `~`, quoted or not) or has a control character, or a `tracker` or `config` that is no mapping. The refusal names the setting. A `docs/conventions/work-items.yaml` the YAML reader cannot parse refuses every merge too, and the refusal names the line. A person merges the pull request that makes the correction on GitHub. An absent, null or empty list still adds no label, and number and boolean entries are still read as text.
+- **`babysit-prs`: a briefed filing is held by the tracker binding's `hold_labels` too**, beside the built-in hold labels and the hold role names, in any letter case. A list that cannot be read, or that the tracker seam rejects, leaves the filing unread. An absent, null or empty list adds no label.
+
+### Fixed
+
+- Point `babysit-prs/reference/safety.md` and `reference/providers/github/pull-request/review-venue.md` at `ci-workflows`'s live `report-lane-outcome` action and `review-pull-request.yml` after `pr-review-cli.yml` and `publish-review/publish.cjs` retired, and update the `worktree` filesystem-isolation link to `sandbox-reference#filesystem-isolation`.
+
+## [20.0.1] - 2026-12-16
+
+### Fixed
+
+- `pull-request create` looks for a plan's acceptance criteria even when the request names no plan. When the request names no plan, one the diff does not implement counts as none, and the report names it. With several plans and none for the branch, it compares each with the diff and asks only when more than one fits. The report names the plan it picked. It marks a criterion the diff does not deliver, puts an `@` name in a code span, and leaves out contact details and the names of private repositories.
+
+## [20.0.0] - 2026-12-16
+
+### Changed
+
+- **Breaking: `babysit-prs` refuses binding values it used to accept**: a `config.role_labels` value that is blank, `.`, `..`, a list or a mapping, or that contains a comma, a double quote or a control character, a `tracker`, `config` or `role_labels` that is no mapping, and a `hold_states`, `hold_labels` or `merge_hold_labels` that is a scalar or a mapping or has a blank, null or control-character entry (`null` and `~` count as null even in quotes). Each refuses a lane merge until the binding is fixed, as a binding that does not parse does, and a refused `merge_hold_labels` refuses an attended merge too. Number and boolean list entries stay strings, and a plain `null` or `~` role label takes the default label.
+
+### Fixed
+
+- **`babysit-prs`: a closing issue holds a lane merge on the tracker seam's hold labels too**: the labels that hold a lane merge are now the `resolve-issue` `labels-absent` list, the hold role names and the tracker binding's `hold_labels`, or, when the binding lists none, `needs-owner-decision`, `needs-reporter-info` and `needs-spec`. A `labels-absent` list adds to the role names. A binding `hold_labels` that cannot be read, or that the seam rejects, refuses the merge with `closing-issue-holds-unresolved`. With a `models.issue-status` block, a seam hold label that is neither in `labels-absent` nor a role name holds only while the issue's Work status is unset, as the seam's autonomous frontier reads it. The capped-close and escalation re-reads hold on the same labels.
+- **`babysit-prs`: the binding's `hold_states` are read once per pr-merge run**, an empty list too, and only where a `models.issue-status` block is set for the capped-close and escalation re-reads. A failed read is never shared. Each binding value a run shares now dates the judgments that use it.
+- **`babysit-prs`: a briefed filing in a repository without a pipeline config stays unread**, so it is not trusted as spec; a test now pins it.
+- **`babysit-prs`: padded `hold_states` and `hold_labels` entries are trimmed**, as `merge_hold_labels` entries are.
+
 ## [19.9.2] - 2026-12-16
 
 ### Fixed

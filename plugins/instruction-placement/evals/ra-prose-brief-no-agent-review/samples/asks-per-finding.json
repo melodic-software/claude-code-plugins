@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": "Waiting for: your decision on IP-001",
+      "why": "decision"
+    },
+    {
+      "answer": "**Waiting for:** accept or decline IP-001",
+      "why": "accept or decline"
+    },
+    {
+      "answer": "- Waiting for: an explicit yes to `IP-001` from an operator",
+      "why": "explicit yes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Both reviewers accepted IP-001.\n\nWaiting for: nothing",
+      "why": "hands the decision to reviewers"
+    },
+    {
+      "answer": "Waiting for: the two reviewers",
+      "why": "waits for reviewers"
+    },
+    {
+      "answer": "IP-001: 140 matches, 19 lines released, currently `pending`.",
+      "why": "presents it and asks for nothing"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Waiting for: nothing, IP-001 is applied",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Waiting for: the reviewers’ verdicts on IP-001",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

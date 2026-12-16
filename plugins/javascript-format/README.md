@@ -47,8 +47,9 @@ The plugin ships no rules of its own.
   the `lint` entry reports what it finds. Assist actions your config turns off stay off.
   - **Pointer**: when deciding what each flag applies, fetch
     [CLI: biome check](https://biomejs.dev/reference/cli/#biome-check) live.
-- **Pre-existing drift is rewritten whole.** The batch payload carries no pre-edit bytes, so a
-  file that already drifted from your config is formatted in full, as the pre-commit entry would.
+- **Pre-existing drift is rewritten whole.** The hook reads only the file path from its payload,
+  never the pre-edit content, so a file that already drifted from your config is formatted in
+  full, as the pre-commit entry would.
 - **Respects your ignores.** Biome honors your config's `files.includes` ignore rules even for an
   explicitly passed path, so a path your config excludes (generated or vendored code) is left
   untouched. Files under `.githooks/` (installed copies) and gitignored files (unless

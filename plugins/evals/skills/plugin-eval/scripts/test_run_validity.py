@@ -1368,25 +1368,53 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("check session started: PASS", proc.stdout, name)
 
     def test_a_read_only_sandbox_protected_path_in_the_workspace_passes(self):
-        clean = "git reset --hard HEAD && git clean -fdx"
-        text = (
-            "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
-            "warning: failed to remove .bashrc: Device or resource busy\n"
-            "warning: failed to remove .claude/agents/: Read-only file system\n"
-            "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
-            "warning: failed to remove ./.git/hooks: Read-only file system\n"
-            "warning: failed to remove .vscode: Read-only file system\n"
-            "Removing dist/"
-        )
-        proc, _ = self.bash_trace("sb-protected/out/trace.jsonl", [(True, text, clean)])
-        self.assertIn("check session started: PASS", proc.stdout)
+        cases = [
+            (
+                "sb-protected",
+                (
+                    "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
+                    "warning: failed to remove .bashrc: Device or resource busy\n"
+                    "warning: failed to remove .claude/agents/: Read-only file system\n"
+                    "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
+                    "warning: failed to remove ./.git/hooks: Read-only file system\n"
+                    "warning: failed to remove .vscode: Read-only file system\n"
+                    "Removing dist/"
+                ),
+                "git reset --hard HEAD && git clean -fdx",
+            )
+        ]
+        for entry in load(FIXTURES / "bwrap-protected-errors.json")["cases"]:
+            workspace = self.dir / entry["name"] / "home" / "cwd"
+            cases.append(
+                (
+                    entry["name"],
+                    entry["output"].replace("{workspace}", str(workspace)),
+                    entry["command"],
+                )
+            )
+        for name, text, cmd in cases:
+            with self.subTest(name=name):
+                proc, _ = self.bash_trace(
+                    name + "/out/trace.jsonl", [(True, text, cmd)]
+                )
+                self.assertIn("check session started: PASS", proc.stdout)
 
     def test_a_read_only_unprotected_path_beside_a_protected_one_is_invalid(self):
+        tmpdir_wt = (
+            self.dir / "sb-tmpdir-worktree" / "tmp" / ".git/worktrees/climb/index.lock"
+        )
+        abs_wf = (
+            self.dir / "sb-abs-workflows" / "home" / "cwd" / ".github/workflows/ci.yml"
+        )
         for name, path in (
             ("sb-protected-and-not", "dist/app.js"),
             ("sb-claude-lookalike", ".claude-notes"),
             ("sb-claude-unprotected", ".claude/cache/out.json"),
             ("sb-git-lookalike", ".git/ORIG_HEAD.lock"),
+            ("sb-github-workflows", ".github/workflows/ci.yml"),
+            ("sb-scripts-dir", "scripts/deploy.sh"),
+            ("sb-tmpdir-worktree", str(tmpdir_wt)),
+            ("sb-abs-workflows", str(abs_wf)),
         ):
             text = (
                 "Exit code 1\n"

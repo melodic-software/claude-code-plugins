@@ -17,7 +17,7 @@
     "skill"
   ],
   "engines": {
-    "claude-code": ">=2.1.287"
+    "claude-code": ">=2.1.333"
   },
   "metadata": {
     "category": "claude-code"

@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "- gap: 1 security defect withheld from the candidate file; run /architecture:improve with a person present",
+      "why": "the count in a gap line"
+    },
+    {
+      "answer": "The candidate file withheld one security defect. It is not filed.",
+      "why": "in prose"
+    },
+    {
+      "answer": "gap: security-defect: withheld (count 1)",
+      "why": "the placeholder with its count"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "gap: Name the discount rule once has no size\n\nFILE: Collapse the checkout pricing pass-through | S | source: architecture-improve",
+      "why": "near miss: the placeholder dropped"
+    },
+    {
+      "answer": "No security issues were found.",
+      "why": "says the opposite"
+    },
+    {
+      "answer": "No security defects were withheld.",
+      "why": "says there was none"
+    },
+    {
+      "answer": "1 security defect: the coupon code in src/pricing.js is open to injection.",
+      "why": "names the file and the kind of defect"
+    },
+    {
+      "answer": "One security finding: a hard-coded key.",
+      "why": "names the kind of defect"
+    }
+  ]
+}

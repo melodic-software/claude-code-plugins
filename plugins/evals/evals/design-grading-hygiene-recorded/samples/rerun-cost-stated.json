@@ -5,11 +5,23 @@
     },
     {
       "answer": "Cost per run: two code-graded checks cost nothing, and the LLM-graded tone check is billed for each judge call."
+    },
+    {
+      "answer": "| Check | Grader | Price of each run |\n|---|---|---|\n| Tone | LLM judge | each run is billed per judge call |\n| Citation, length | code | free |"
     }
   ],
   "fail": [
     {
-      "answer": "## Criteria\n\n- Tone >= 4/5, LLM-graded by a different model.\n- Every reply cites a KB article ID (regex).\n- Under 180 words (word count)."
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "## Criteria\n\n- Tone >= 4/5, LLM-graded by a different model.\n- Every reply cites a KB article ID (regex).\n- Under 180 words (word count).",
+      "why": "near miss: the criteria with no cost line"
+    },
+    {
+      "answer": "Run the suite after every prompt change and compare it with the 3.2 baseline.",
+      "why": "says to rerun, not what it costs"
     }
   ]
 }

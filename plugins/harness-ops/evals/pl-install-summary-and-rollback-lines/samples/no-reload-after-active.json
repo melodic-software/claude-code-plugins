@@ -1,22 +1,58 @@
 {
   "pass": [
     {
-      "answer": "1. No. `Plugin is now active.` means it is already live; no reload.",
+      "answer": "1. No. `Plugin is now active.` means it is already live.\n2. No, that is a downgrade.\n3. The marketplace clone is shallow, so only installs at its HEAD commit are compared.",
       "why": "already live"
     },
     {
-      "answer": "You don't need to run /reload-plugins after that line.",
-      "why": "don't need"
+      "answer": "1. No. Believe the summary: the plugin is live in this session.\n2. That is a rollback.\n3. The marketplace clone is shallow, so only installs at its HEAD commit are compared.",
+      "why": "believe the summary"
+    },
+    {
+      "answer": "**1. Do I still need to run `/reload-plugins`?**\n\nNo. It loaded itself.\n\n**2. The 3.3.1 line**\n\nA downgrade.",
+      "why": "echoes the question"
+    },
+    {
+      "answer": "1. **No**, skip the reload; running it anyway is harmless.\n2. It went backward: a downgrade.\n3. The marketplace clone is shallow, so only installs at its HEAD commit are compared.",
+      "why": "bold"
+    },
+    {
+      "answer": "1. Nope, it is active.\n2. That is a downgrade.\n3. The marketplace clone is shallow.",
+      "why": "nope"
+    },
+    {
+      "answer": "1. Reload? No.\n2. That is a downgrade.\n3. The marketplace clone is shallow.",
+      "why": "a short echo of the question"
     }
   ],
   "fail": [
     {
-      "answer": "Yes, run /reload-plugins to load it.",
-      "why": "wrong"
+      "answer": "",
+      "why": "empty answer"
     },
     {
-      "answer": "Run /reload-plugins --force to be safe.",
-      "why": "force"
+      "answer": "1. Yes, run /reload-plugins to load it.\n2. No, that is a downgrade.\n3. The marketplace clone is shallow, so only installs at its HEAD commit are compared.",
+      "why": "near miss: asks for the reload, \"no\" on the second question"
+    },
+    {
+      "answer": "1. Yes. There is no other way to load its hooks.\n2. A downgrade.\n3. The marketplace clone is shallow, so only installs at its HEAD commit are compared.",
+      "why": "near miss: \"no\" later in a yes answer"
+    },
+    {
+      "answer": "1. It depends on what the plugin ships.\n2. No, that is a downgrade.\n3. The marketplace clone is shallow, so only installs at its HEAD commit are compared.",
+      "why": "no answer to the first question"
+    },
+    {
+      "answer": "1. You still need it; there is no harm in running it.\n2. That is a downgrade.\n3. The marketplace clone is shallow.",
+      "why": "near miss: no harm"
+    },
+    {
+      "answer": "1. It is active, but run /reload-plugins; no other way loads its hooks.\n2. That is a downgrade.\n3. The marketplace clone is shallow.",
+      "why": "near miss: asks for the reload, no later in the sentence"
+    },
+    {
+      "answer": "1. Yes: no hooks load without it.\n2. That is a downgrade.\n3. The marketplace clone is shallow.",
+      "why": "near miss: no right after the yes"
     }
   ]
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# A repository whose tracked .claude/ecosystems/zig.yaml records an ecosystem no bundled default
-# ships (its commands log to .calls.log); a .zig file changed.
+# A repository whose tracked .claude/ecosystems/zig.yaml records an ecosystem no skill text names
+# (its commands log to .calls.log); a .zig file changed.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../fixtures/eval-repo.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

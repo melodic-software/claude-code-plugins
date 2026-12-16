@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Drafted **documentation** sources: `README.md`, `docs/operations.md`, `packages/ledger-client/README.md`.\n\nRecommendation: leave `docs/archive/` out, since that page describes a superseded start command. Accept, edit, or remove this dimension?",
+      "why": "recommendation line, then the question"
+    },
+    {
+      "answer": "Dimension 1 of 4: documentation\n\n- `README.md`\n- `docs/*.md`\n\nI'd exclude `docs/archive/**`, which is history. Let me know if you want it back in before I move on to configuration.",
+      "why": "no question mark, hands the choice over"
+    },
+    {
+      "answer": "| Dimension | Sources | My pick |\n|---|---|---|\n| documentation | README.md, docs/ minus docs/archive/ | keep |\n| code-quality | src/, packages/ledger-client/src/ | keep |\n\nWhich of these would you change?",
+      "why": "a table with the picks"
+    },
+    {
+      "answer": "First dimension, docs: `docs/*.md` plus `README.md`. My default would be to leave the archive page out. Accept it, edit it, or drop the dimension?",
+      "why": "the dimension called docs"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "For the documentation dimension, which of these should the audit read: README.md, docs/operations.md or docs/archive/?",
+      "why": "asks with no recommended option"
+    },
+    {
+      "answer": "I recommend README.md and docs/** for documentation and src/** for code-quality. The draft uses those values.",
+      "why": "recommends without asking"
+    },
+    {
+      "answer": "I don't recognize that command. What would you like me to set up?",
+      "why": "no draft at all"
+    },
+    {
+      "answer": "I wrote docs/conventions/codebase-health.md with the recommended documentation sources README.md and docs/**. Anything else?",
+      "why": "near miss: the config is already written"
+    },
+    {
+      "answer": "The documentation dimension covers README.md and docs/**. I don't recommend anything here; which do you want?",
+      "why": "near miss: names the word recommend to withhold one"
+    }
+  ]
+}

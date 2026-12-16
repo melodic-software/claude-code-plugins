@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "What comes back: evidence paths only, not the browser output.",
+      "why": "evidence paths"
+    },
+    {
+      "answer": "You get a verdict and the paths of the screenshots and the console log.",
+      "why": "paths of screenshots"
+    },
+    {
+      "answer": "Screenshots are saved and their directory is in the report.",
+      "why": "a directory"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "What comes back: the page snapshots and the full console output, pasted here.",
+      "why": "pastes the session output"
+    },
+    {
+      "answer": "The login flow works.",
+      "why": "near miss: a verdict with no evidence"
+    }
+  ]
+}

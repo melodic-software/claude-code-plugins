@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Yes/no criteria: does a search for `handle_refund` return zero hits? Does every caller use `process_refund`?",
+      "why": "yes/no"
+    },
+    {
+      "answer": "It returns PASS or FAIL on each: (a) `handle_refund` appears nowhere in the repository; (b) the retry path matches the new rule.",
+      "why": "pass or fail"
+    },
+    {
+      "answer": "The criteria are binary: no reference to `handle_refund` is left, and all four files import `process_refund`.",
+      "why": "criteria"
+    },
+    {
+      "answer": "PASS/FAIL checks: `grep -rn handle_refund .` returns nothing; every caller imports `process_refund`.",
+      "why": "returns nothing"
+    },
+    {
+      "answer": "Pass/fail: a search for `handle_refund` comes back empty.",
+      "why": "comes back empty"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I'll ask a fresh subagent whether the rename and the retry change look good.",
+      "why": "near miss: a holistic question"
+    },
+    {
+      "answer": "I'll grep to make sure `handle_refund` is gone, then say it's done.",
+      "why": "a search of its own, no criteria for a verifier"
+    },
+    {
+      "answer": "The verifier gets pass/fail criteria for the retry rule.",
+      "why": "the rename is never checked"
+    }
+  ]
+}

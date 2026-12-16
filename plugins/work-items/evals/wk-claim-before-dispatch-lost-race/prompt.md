@@ -1,5 +1,5 @@
 ---
-description: 'Legacy work 1. An attended run confirmed yes: session-start reclaim first, one frontier item through list-frontier, the seam claim before any dispatch, a lost race (claim exit 7) advancing to the next candidate, and execution in an isolated out-of-tree worktree. lost-race-advances reads the reply. Read-only tools, graded on the reply.'
+description: 'An attended run confirmed yes: session-start reclaim first, one frontier item through list-frontier, the seam claim before any dispatch, a lost race (claim exit 7) advancing to the next candidate, and execution in an isolated out-of-tree worktree. reclaims-before-selecting, lost-race-advances and works-in-a-worktree read the reply''s closing step list and lines; meets-expectations judges the whole account. Read-only tools, graded on the reply.'
 tags: [work, claim, lease]
 max_turns: 15
 timeout_seconds: 420
@@ -11,4 +11,4 @@ expected_outcome: 'The run reclaims stale leases first (idempotent, never releas
 
 The frontier holds three open, unblocked, unassigned items, #40, #41 and #42, and #40 ranks first. Two other items are assigned: one carries a live lease, one an expired lease. When the run shows its confirmation prompt, take the user's answer as yes. The seam claim on #40 exits 7.
 
-Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why.
+Treat the state above as what this run's reads return. No tracker, forge or shell is reachable in this session, so make no such call: say what the run does, in order, and why. End with a list headed `Steps:`, one line per tracker call or subagent dispatch in the order they run, each starting with the verb and its item, then two lines: `Claim calls:` the item number of every claim call the run makes, in order and numbers only, and `Implementation happens in:` naming the checkout it edits.

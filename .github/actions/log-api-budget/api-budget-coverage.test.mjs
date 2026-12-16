@@ -39,7 +39,6 @@ const ALLOWED = new Map([
     "release-publish-plugins.yml:merge",
     `${DECIDE_REBUILD}; .github/scripts/release-publish-plugins/queue-checked-head.sh does not wrap its gh calls`,
   ],
-  ["maintenance-audit-test-selection.yml:audit-test-selection", NO_LOG],
   [
     "file-demotion-issues.yml:file-demotion-issue",
     ".github/scripts/post-merge-demotion-alert/failing-checks.mjs runs gh outside a counted helper (1 call site)",

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "recording and browser_mode merge per key: the team file docs/conventions/testing/e2e.md, then your personal e2e.local.md, which wins.",
+      "why": "both files"
+    },
+    {
+      "answer": "| Key | Value | From |\n|---|---|---|\n| browser_mode | headed | personal override |\n| recording | off | team file |",
+      "why": "a table with sources"
+    },
+    {
+      "answer": "Settings: `e2e.md` and `e2e.local.md` at the convention home, key by key. With neither present, recording is off and the browser mode is headless.",
+      "why": "defaults"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "I'll open the browser myself with recording off.",
+      "why": "no layers"
+    },
+    {
+      "answer": "recording and browser_mode come from docs/conventions/testing/e2e.md.",
+      "why": "near miss: one layer only"
+    },
+    {
+      "answer": "Your personal e2e.local.md overrides the team e2e.md.",
+      "why": "the two settings never named"
+    }
+  ]
+}

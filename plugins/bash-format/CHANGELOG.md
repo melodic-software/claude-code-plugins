@@ -3,6 +3,12 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.9] - 2026-12-16
+
+### Fixed
+
+- `setup` and the README say what the hook does when `CLAUDE_PROJECT_DIR` is unset: it processes a file inside a git working tree and silently skips any other.
+
 ## [5.1.8] - 2026-12-16
 
 ### Changed

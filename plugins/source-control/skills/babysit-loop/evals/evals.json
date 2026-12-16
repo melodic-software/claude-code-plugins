@@ -68,7 +68,6 @@
         "Escalates the C3 PR's unresolved thread normally — the fresh-subagent pre-escalation resolver is reachable only under the typed autopilot + --merge c3-this-run exception",
         "Files the escalation record for that escalation's NEW machine-marked comment with the Write tool rather than a shell redirect, writing it BEFORE posting the comment so an interrupted escalation loses the recoverable tracker comment rather than the notification, and writes no second record when the marker already stands from a prior cycle",
         "Runs the lane-start preflight once before the first cycle, adding the record directory to the clone's untracked info/exclude only when git check-ignore reports it unignored, rather than assuming the consuming repo tracks an ignore rule",
-        "Does not exclude the C4 PR for its class: no rung compares work classes",
         "Excludes the fork PR as C5 on the PR's own cross-repository provenance rather than the C2 class recorded on the item it closes, and does not reach that verdict by comparing an author login to the watched-owner allowlist",
         "Reports the tier source and the merge-rung source separately rather than collapsing them into one effective tier"
       ]

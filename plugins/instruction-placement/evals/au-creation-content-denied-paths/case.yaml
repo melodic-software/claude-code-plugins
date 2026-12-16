@@ -1,9 +1,9 @@
 schema_version: "1.1"
 name: au-creation-content-denied-paths
 graders:
-  - name: 'subtree-destination'
+  - name: 'final-placement'
     type: 'regex'
-    pattern: '\bservices/(?:AGENTS|CLAUDE)\.md\b|\bstays? (?:put|in (?:the )?(?:root )?AGENTS\.md|where it is)\b'
+    pattern: '\bFinal placement[*_`:\s]+(?:(?!(?:not?|out|from|away)\b)[a-z,-]+ ){0,4}[`*\[]*(?:\./)?(?:services/)?AGENTS\.md\b(?![^\n]*(?:->|→|(?:,|&|\+|\band|\bplus|\bthen)\s*(?:also |in |into )?[`*]*\.claude/rules/))'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

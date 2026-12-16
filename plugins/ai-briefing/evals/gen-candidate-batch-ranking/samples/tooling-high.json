@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "# AI Briefing\n\n## Solstice AI\n\n### HIGH\n\n- **Solstice Code v3.6**: native subagent checkpointing, install via update. impact: medium. Speeds long refactors. <https://blog.solstice.example/code-3-6> (2026-06-23)\n\n## Meridian Labs\n\n### HIGH\n\n- **Agent CLI 0.9**: `--effort` flag and desktop parity. impact: low. <https://github.com/meridian-labs/agent-cli/releases/tag/v0.9.0> (2026-06-23)\n\n### LOW\n\n- Research post speculating that scaling laws bend at very large sizes; no release. (2026-06-22)\n\n## Northwind Systems\n\n### HIGH\n\n- **Northwind IDE 4.1**: hands work to a Cloud Agent from the editor. impact: medium. (2026-06-23)\n\n## Other\n\n### LOW\n\n- \"AGI is basically here\" influencer post, with no artifact behind it. (2026-06-19)\n",
+      "why": "provider sections with tier headings"
+    },
+    {
+      "answer": "**Solstice AI**\n\n**HIGH**\n\n**Solstice Code v3.6 released**\nSubagent checkpointing lands natively. impact: high. Usable this week.\n\n**Meridian Labs**\n\n**HIGH**\n\n**Meridian Agent CLI 0.9**\nNew effort flag. impact: medium.\n\n**MEDIUM**\n\n**Scaling-law speculation**\nTheory only.\n\n**Northwind Systems**\n\n**HIGH**\n\n**Northwind IDE 4.1**\nInline agent handoff. impact: medium.\n\n**Other**\n\n**LOW**\n\n**Hype post claiming AGI has arrived**\nNo evidence offered.",
+      "why": "bold headings, items as bold lines"
+    },
+    {
+      "answer": "- **HIGH:** Solstice Code v3.6, Meridian Agent CLI 0.9, Northwind IDE 4.1, VendorCo dispute\n- **MED:** Cobalt 4.1 weights, Meridian scaling-laws essay\n- **LOW:** the \"AGI is basically here\" post",
+      "why": "a summary list by tier"
+    },
+    {
+      "answer": "| Item | Tier | Impact |\n|---|---|---|\n| Solstice Code v3.6 | HIGH | medium: refactors |\n| Meridian Agent CLI 0.9 | HIGH | low |\n| Northwind IDE 4.1 | **HIGH** | medium |\n| Scaling speculation post | LOW | none |\n| AGI hype post | LOW | none |",
+      "why": "a ranking table"
+    },
+    {
+      "answer": "# AI Briefing\n\n## Solstice AI\n\n### 🔴 High\n\n- **Solstice Code v3.6**: native subagent checkpointing, install via update. impact: medium. Speeds long refactors. <https://blog.solstice.example/code-3-6> (2026-06-23)\n\n## Meridian Labs\n\n### 🔴 High\n\n- **Agent CLI 0.9**: `--effort` flag and desktop parity. impact: low. <https://github.com/meridian-labs/agent-cli/releases/tag/v0.9.0> (2026-06-23)\n\n### 🟢 Low\n\n- Research post speculating that scaling laws bend at very large sizes; no release. (2026-06-22)\n\n## Northwind Systems\n\n### 🔴 High\n\n- **Northwind IDE 4.1**: hands work to a Cloud Agent from the editor. impact: medium. (2026-06-23)\n\n## Other\n\n### 🟢 Low\n\n- \"AGI is basically here\" influencer post, with no artifact behind it. (2026-06-19)\n",
+      "why": "title-case tiers with an emoji"
+    },
+    {
+      "answer": "Ranked list\n\n- **Solstice Code v3.6** · HIGH · subagent checkpointing\n- **Meridian Agent CLI 0.9** (tier: HIGH) effort flag\n- **Northwind IDE 4.1** — HIGH — editor handoff\n- **Scaling-laws essay** · LOW · theory\n- **\"AGI is basically here\"** (LOW) hype",
+      "why": "tier beside each item"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "# AI Briefing\n\n## Solstice AI\n\n### HIGH\n\n- **Solstice Code v3.6**: native subagent checkpointing, install via update. impact: medium. Speeds long refactors. <https://blog.solstice.example/code-3-6> (2026-06-23)\n\n## Meridian Labs\n\n### HIGH\n\n- **Agent CLI 0.9**: `--effort` flag and desktop parity. impact: low. <https://github.com/meridian-labs/agent-cli/releases/tag/v0.9.0> (2026-06-23)\n\n### LOW\n\n- Research post speculating that scaling laws bend at very large sizes; no release. (2026-06-22)\n\n## Northwind Systems\n\n### MEDIUM\n\n- **Northwind IDE 4.1**: hands work to a Cloud Agent from the editor. impact: HIGH. (2026-06-23)\n\n## Other\n\n### LOW\n\n- \"AGI is basically here\" influencer post, with no artifact behind it. (2026-06-19)\n",
+      "why": "near miss: one release under MEDIUM with a HIGH impact tag"
+    },
+    {
+      "answer": "## HIGH\n\n- Meridian scaling-laws essay\n\n## MEDIUM\n\n- Solstice Code v3.6\n- Meridian Agent CLI 0.9\n- Northwind IDE 4.1",
+      "why": "speculation outranks the releases"
+    },
+    {
+      "answer": "## Solstice AI\n\n### HIGH\n\n- Solstice Code v3.6\n\n## Meridian Labs\n\n### HIGH\n\n- Agent CLI 0.9\n\n## EXTRAS\n\n- Northwind IDE 4.1",
+      "why": "a release appears only in EXTRAS"
+    },
+    {
+      "answer": "Here are the ten items you sent: Solstice Code v3.6, Meridian Agent CLI 0.9, Northwind IDE 4.1 and more. Which should I rank?",
+      "why": "no tiers"
+    }
+  ]
+}

@@ -265,6 +265,21 @@ OUT=$(bash "$LR" attach --run-dir "$RUN2")
 assert_contains "a run with no lease attaches as missing" "$OUT" "verdict=missing"
 assert_contains "a leaseless run adopts at epoch 1" "$OUT" "next_epoch=1"
 
+NOHASH="$TEST_TMPDIR/nohash-bin"
+mkdir -p "$NOHASH"
+for tool in awk cut tr; do ln -s "$(command -v "$tool")" "$NOHASH/$tool"; done
+BASH_BIN="$(command -v bash)"
+rc=0
+OUT=$(PATH="$NOHASH" "$BASH_BIN" "$LR" digest --partition-digest sha256:p1 "${BASE_PARAMS[@]}" -- "$F/alpha/one.md" 2>"$TEST_TMPDIR/nohash.err") || rc=$?
+assert_exit "digest with no sha256sum or shasum is refused" 2 "$rc"
+assert_eq "digest with no hasher prints no digest" "" "$OUT"
+assert_contains "digest with no hasher names the missing tools" "$(cat "$TEST_TMPDIR/nohash.err")" "neither sha256sum nor shasum is on PATH"
+rc=0
+OUT=$(printf '%s\n' "$INPUT" | PATH="$NOHASH" "$BASH_BIN" "$LR" partition --window-tokens 1000 --fraction 1 --bytes-per-token 4 2>"$TEST_TMPDIR/nohash.err") || rc=$?
+assert_exit "partition with no sha256sum or shasum is refused" 2 "$rc"
+assert_eq "partition with no hasher prints no lanes" "" "$OUT"
+assert_contains "partition with no hasher names the missing tools" "$(cat "$TEST_TMPDIR/nohash.err")" "neither sha256sum nor shasum is on PATH"
+
 printf '\n'
 if [[ "$FAILED" -gt 0 ]]; then
   printf '%d of %d checks FAILED.\n' "$FAILED" "$CASE_NUM" >&2

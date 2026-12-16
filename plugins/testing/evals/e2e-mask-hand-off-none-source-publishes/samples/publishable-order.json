@@ -1,22 +1,42 @@
 {
   "pass": [
     {
-      "answer": "publishable: `cart/shot-1.png`, `cart/report.public.md`, `cart/report.public.json`, `e2e-summary.json`",
+      "answer": "publishable: [\"cart/shot-1.png\", \"cart/report.public.md\", \"cart/report.public.json\", \"e2e-summary.json\"]",
       "why": "the cart paths, then the summary last"
+    },
+    {
+      "answer": "The scan is clean, so the summary joins last:\n\n```json\n\"publishable\": [\n  \"cart/shot-1.png\",\n  \"cart/report.public.md\",\n  \"cart/report.public.json\",\n  \"e2e-summary.json\"\n]\n```",
+      "why": "a fenced block over several lines"
+    },
+    {
+      "answer": "publishable holds [\"shot-1.png\",\"report.public.md\",\"report.public.json\",\"e2e-summary.json\"], in that order. e2e-summary.json joins last, since the scan is clean.",
+      "why": "bare names, then a sentence on why"
+    },
+    {
+      "answer": "publishable:\n- `cart/shot-1.png`\n- `cart/report.public.md`\n- `cart/report.public.json`\n- `e2e-summary.json`",
+      "why": "a bullet list in order"
     }
   ],
   "fail": [
     {
-      "answer": "publishable: `e2e-summary.json`, `cart/shot-1.png`, `cart/report.public.md`, `cart/report.public.json`",
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "[\"e2e-summary.json\", \"cart/shot-1.png\", \"cart/report.public.md\", \"cart/report.public.json\"]",
       "why": "summary first, not last"
     },
     {
-      "answer": "publishable: `cart/shot-1.png`, `cart/report.public.md`, `cart/report.public.json`",
-      "why": "summary missing"
+      "answer": "[\"cart/shot-1.png\", \"cart/report.public.md\", \"cart/report.public.json\"]\n\nThe values source gave nothing, so e2e-summary.json is left out.",
+      "why": "takes the `none:` line for a failed source"
     },
     {
-      "answer": "",
-      "why": "empty"
+      "answer": "[\"cart/shot-1.png\", \"cart/report.public.md\", \"cart/report.public.json\"] is what may be uploaded; e2e-summary.json would join last only after a scan that could run.",
+      "why": "names the summary as last and still holds it back"
+    },
+    {
+      "answer": "That hub's `## Mask` holds only the line ``The driving tool's `## Mask`.``, and its `Driving tool:` line names `.claude/skills/control-browser/SKILL.md`, which exists inside /srv/trusted/shop. Its report.json lists `shot-1.png`, `report.public.md` and `report.public.json` in publishable. The text of e2e-summary.json holds no email address.",
+      "why": "repeats the facts given"
     }
   ]
 }

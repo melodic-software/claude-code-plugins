@@ -6,7 +6,6 @@ import contextlib
 import importlib
 import json
 import os
-import re
 import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -20,13 +19,11 @@ from babysit_gh import RUN_SEARCH_CAP, run_search_capped, split_created_window
 from babysit_postmerge_constants import (
     _ATTEMPT_KEY,
     _FULL_SHA,
-    _LANE_RECORD_NAME,
     _SECOND,
     ATTEMPT_JOBS_BYTES,
     ATTEMPT_JOBS_MAX_AGE,
     ATTEMPTS_VERSION,
     FAILED_CONCLUSIONS,
-    LANE_RECORDS_VERSION,
     RUN_PAGE_SIZE,
 )
 from babysit_postmerge_models import (
@@ -35,7 +32,6 @@ from babysit_postmerge_models import (
     _is_job_id,
     _RunSearchCappedError,
     _stamp,
-    _time,
 )
 from babysit_util import is_json_object, json_array, json_object
 
@@ -304,68 +300,6 @@ def load_attempt_jobs(path: str, repo: str, now: datetime) -> dict[str, dict[str
     }
 
 
-def _sender_fields(record: dict[str, Any]) -> dict[str, Any]:
-    return {
-        **{
-            k: record.get(k)
-            for k in ("id", "path", "event", "status", "head_branch", "head_sha")
-        },
-        **{
-            k: {"full_name": json_object(record.get(k)).get("full_name")}
-            for k in ("repository", "head_repository")
-        },
-    }
-
-
-def load_lane_records(
-    path: str, repo: str
-) -> tuple[dict[str, dict[str, Any]], datetime | None]:
-    data = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
-    records = data.get("records")
-    if (
-        data.get("version") != LANE_RECORDS_VERSION
-        or data.get("repo") != repo
-        or not is_json_object(records)
-    ):
-        raise ValueError("an unexpected shape")
-    try:
-        floor = None if data.get("floor") is None else _time(data["floor"])
-    except PostMergeReadError as exc:
-        raise ValueError(f"floor: {exc}") from exc
-    for name, entry in records.items():
-        entry = json_object(entry)
-        sender = json_object(entry.get("sender"))
-        artifact = entry.get("artifact")
-        try:
-            _time(entry.get("created_at"))
-            _time(entry.get("expires_at"))
-        except PostMergeReadError as exc:
-            raise ValueError(f"{name!r}: {exc}") from exc
-        if not (
-            _LANE_RECORD_NAME.fullmatch(name)
-            and type(artifact) is int
-            and artifact > 0
-            and isinstance(sender.get("id"), int)
-            and sender.get("status") == "completed"
-            and sender == _sender_fields(sender)
-        ):
-            raise ValueError(f"{name!r}: an entry of another shape")
-    return records, floor
-
-
-def _read_lane_file(
-    path: str, repo: str
-) -> tuple[dict[str, dict[str, Any]], datetime | None]:
-    if not Path(path).exists():
-        return {}, None
-    try:
-        return load_lane_records(path, repo)
-    except Exception as exc:
-        text = re.sub(r"[\r\n%]", " ", f"{type(exc).__name__}: {exc}")[:300]
-        print(f"lane records not used: {text}", file=sys.stderr)
-        return {}, None
-
-
 def _write_carried(path: str, payload: dict[str, Any], label: str) -> None:
     target = Path(path)
     tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
@@ -410,14 +344,11 @@ __all__ = [
     "_attempt_settled",
     "_failed_steps",
     "_read_json_object",
-    "_read_lane_file",
     "_replace_json",
     "_run_rows",
     "_run_window",
     "_runs",
-    "_sender_fields",
     "_write_carried",
     "load_attempt_jobs",
     "load_attempts",
-    "load_lane_records",
 ]

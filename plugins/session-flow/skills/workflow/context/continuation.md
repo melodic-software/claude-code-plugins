@@ -183,7 +183,7 @@ boundary.
      [what survives compaction](https://code.claude.com/docs/en/context-window#what-survives-compaction)
      so the focus names only what the summary would otherwise lose; for the loss of early
      constraints under compaction, measured on language models rather than on Claude Code, see
-     <https://arxiv.org/abs/2608.11242> and <https://neurips.cc/virtual/2026/176246>; for the cost
+     <https://arxiv.org/abs/2608.11242> and <https://openreview.net/forum?id=Ity9e4MX8v>; for the cost
      of compacting a long session, see
      [keep cost and context down](https://code.claude.com/docs/en/best-practices#keep-cost-and-context-down)
      and [why usage climbs in a long session](https://code.claude.com/docs/en/costs#why-usage-climbs-in-a-long-session).
