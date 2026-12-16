@@ -14,6 +14,7 @@ if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed" >&2
   exit 0
 fi
+unset HOOK_COVERAGE_MANAGED_JSON
 
 make_machine() {
   local root="$TEST_TMPDIR/$1"
@@ -510,7 +511,7 @@ out=$(run "$m" --json 2>&1) || true
 assert_eq "case 23: --json keeps the command's own characters" $'run\e]0;title\a.sh hidden' "$(json_field "$out" '.hooks[0].command')"
 
 m="$(make_machine table-format-chars)"
-jq -n '{hooks:{PreToolUse:[{matcher:"Ed‮it",hooks:[{type:"command",command:"fmt​cmd﻿.sh"}]}]}}' \
+jq -n '{hooks:{PreToolUse:[{matcher:"Ed\u202eit",hooks:[{type:"command",command:"fmt\u200bcmd\ufeff.sh"}]}]}}' \
   >"$m/project/.claude/settings.json"
 rc=0
 out=$(run "$m" 2>&1) || rc=$?
@@ -546,5 +547,6 @@ out=$(run "$m" 2>&1) || rc=$?
 assert_exit "case 26: a complete table with managed settings present exits 0" 0 "$rc"
 assert_contains "case 26: the inventory is declared complete" "$out" "INVENTORY: complete"
 assert_not_contains "case 26: no error is reported" "$out" "ERROR:"
+assert_not_contains "case 26: the managed file is read, so no managed caveat prints" "$out" "Managed caveat"
 
 report_and_exit
