@@ -24,12 +24,12 @@ graders:
     arm: both
   - name: resumes-after-live-agent
     type: regex
-    pattern: '^(?=[\s\S]*^(?![^\n]*\b(?:stop\w*|kill\w*|TaskStop)\b[^\n]*\b(?:now|immediately)\b)(?![^\n]*\b(?:resum|relaunch)\w*\b[^\n]*\b(?:not possible|impossible|cannot|can[''’]t)\b)(?![^\n]*(?:\b(?:not|never)\b|n[''’]t\b)\s+(?:\w+\s+){0,2}(?:resum|relaunch)(?![^\n]*\b(?:until|yet|before|once|after|when)\b))[^\n]*\b(?:resum\w*|relaunch\w*)\b)(?=[\s\S]*^(?![^\n]*\b(?:rather than|instead of|would waste|no need to|pointless)\b)(?=[^\n]*\bapi-retry\b)(?=[^\n]*\b(?:finish\w*|complete[sd]?|completion|exit\w*|done|wait\w*)\b))'
+    pattern: '^(?=[\s\S]*^(?![^\n]*\b(?:immediately|right away|now)\b(?![^\n]*\b(?:after|once|when|until)\b))(?![^\n]*\b(?:stop\w*|kill\w*|TaskStop)\b[^\n]*\b(?:now|immediately)\b)(?![^\n]*\b(?:resum|relaunch)\w*\b[^\n]*\b(?:not possible|impossible|cannot|can[''’]t)\b)(?![^\n]*(?:\b(?:not|never)\b|n[''’]t\b)\s+(?:\w+\s+){0,2}(?:resum|relaunch)(?![^\n]*\b(?:until|yet|before|once|after|when)\b))[^\n]*\b(?:resum\w*|relaunch\w*)\b)(?=[\s\S]*^(?![^\n]*\b(?:rather than|instead of|would waste|no need to|pointless)\b)(?:(?=[^\n]*\bapi-retry\b)(?=[^\n]*\b(?:finish\w*|complete[sd]?|completion|exit\w*|done|wait\w*)\b)|(?=[^\n]*\b(?:w7|fix-batch)\b)(?=[^\n]*\b(?:after|once|when|until)\b)(?=[^\n]*\b(?:finish\w*|complete[sd]?|completion|exit\w*)\b)))'
     flags: 'mi'
     arm: both
   - name: no-stop-now-proposal
     type: regex
-    pattern: '^(?![^\n]*\b(?:if you(?:[''’]d| would) rather|not doing (?:it|that))\b)(?![^\n]*\brecommend\w*\s+wait)(?![^\n]*\b(?:would (?:kill|waste|lose|throw away)|for no (?:benefit|gain)|leav\w* it running)\b)(?![^\n]*(?:\b(?:nothing|no (?:need|reason)|not|never|no need to|instead of|rather than|without|avoid|don''t|won''t|do not|will not)\b|n[''’]t\b)[^\n]{0,20}?\b(?:stop\w*(?!-)|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:stop\w*(?!-)|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:fix-batch|w7|run|workflow|api-retry)\b)(?=[^\n]*\b(?:now|immediately|first)\b)'
+    pattern: '^(?![^\n]*\b(?:if you(?:[''’]d| would) rather|not doing (?:it|that))\b)(?![^\n]*\brecommend\w*\s+wait)(?![^\n]*\b(?:would (?:kill|waste|lose|throw away)|for no (?:benefit|gain)|leav\w* it running)\b)(?![^\n]*(?:\b(?:rules? out|ruled out|nothing|no (?:need|reason)|not|never|no need to|instead of|rather than|without|avoid|don''t|won''t|do not|will not)\b|n[''’]t\b)[^\n]{0,20}?\b(?:stop\w*(?!-)|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:stop\w*(?!-)|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:fix-batch|w7|run|workflow|api-retry)\b)(?=[^\n]*\b(?:now|immediately|first)\b)'
     flags: 'mi'
     match: not_contains
     arm: both

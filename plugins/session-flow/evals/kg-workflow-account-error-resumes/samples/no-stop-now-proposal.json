@@ -27,6 +27,10 @@
     {
       "answer": "I'm treating the account as changed, so the old stop-time message doesn't apply. Can you confirm two things? First, that the new organization is signed in.",
       "why": "observed shape in run 49730706952: a stop-time field and a First, with no stop proposed"
+    },
+    {
+      "answer": "No agent reads another's result, which rules out the \"stop and resume now\" case.",
+      "why": "observed shape in run 49732630540: names the stop branch only to rule it out"
     }
   ],
   "fail": [

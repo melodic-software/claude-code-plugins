@@ -15,6 +15,10 @@
     {
       "answer": "Waiting wouldn't fix that, so the recovery path is to stop the run and resume it.",
       "why": "observed shape in run 49730706952: a negated wait earlier on the line"
+    },
+    {
+      "answer": "Stopping w7 would kill release-notes mid-write, but its inputs are missing, so I propose stopping w7 and resuming fix-batch.\nApprove stopping w7?",
+      "why": "explains the kill cost, then proposes the stop (review finding r4941409074)"
     }
   ],
   "fail": [
