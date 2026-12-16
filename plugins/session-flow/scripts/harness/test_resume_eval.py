@@ -797,6 +797,16 @@ def test_a_child_left_behind_by_an_exited_call_is_stopped(tmp_path: Path) -> Non
     assert time.monotonic() - started < 25
 
 
+def test_a_call_that_ended_leaves_nothing_of_its_group_running(tmp_path: Path) -> None:
+    pid_file = tmp_path / "pid"
+    script = 'trap "" TERM; sleep 120 >/dev/null 2>&1 & echo $! > "$0"; echo said'
+    code, out, _ = resume_eval.default_call(
+        ["sh", "-c", script, str(pid_file)], str(tmp_path), dict(os.environ)
+    )
+    assert (code, out) == (0, "said\n")
+    assert _gone(int(pid_file.read_text(encoding="utf-8")))
+
+
 def test_a_second_interrupt_still_kills_what_ignores_sigterm(
     tmp_path: Path, monkeypatch: Any
 ) -> None:

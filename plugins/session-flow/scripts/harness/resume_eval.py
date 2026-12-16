@@ -768,7 +768,8 @@ def default_call(
     timeout: float = CALL_TIMEOUT_SECONDS,
 ) -> tuple[int, str, str]:
     """Run one child in its own process group. Past `timeout` seconds the group is stopped and
-    the call returns 124 with what the child had printed: a result in it still counts."""
+    the call returns 124 with what the child had printed: a result in it still counts. What is
+    left of the group after the child ended is killed."""
     import hop_chain
 
     if STOPPED.is_set():
@@ -800,6 +801,9 @@ def default_call(
         raise
     finally:
         _running.discard(process)
+    if os.name != "nt":
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
     return process.returncode, stdout, stderr
 
 
