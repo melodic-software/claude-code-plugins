@@ -500,6 +500,13 @@ expect "a macOS user path beside /Users/Shared on the same line still blocks" \
   "1|notes.md:2: machine-specific path (macOS user path detected)
 $HINT" "$(check "$REPO")"
 new_repo
+mkdir -p "$REPO/scripts/linux" "$REPO/scripts/macos"
+printf 'line one\ncd '\''%s'\''\n' "$FAKE_LINUX" >"$REPO/scripts/linux/setup.sh"
+printf 'line one\ncd '\''%s'\''\n' "$FAKE_MAC" >"$REPO/scripts/macos/setup.sh"
+printf 'line one\ncd '\''%s'\''\ncd '\''%s'\''\n' "${SL}home${SL}runner" "$FAKE_MAC_SHARED" >"$REPO/notes.md"
+git -C "$REPO" add scripts/linux/setup.sh scripts/macos/setup.sh notes.md
+expect "root-relative OS script directories and quoted runner/Shared paths pass" "0|" "$(check "$REPO")"
+new_repo
 printf 'line one\ntoken=%s # gitleaks:allow\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "gitleaks:allow comments do not bypass detection" \

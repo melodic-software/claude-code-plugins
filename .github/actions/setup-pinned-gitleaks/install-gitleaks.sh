@@ -30,10 +30,18 @@ url="https://github.com/gitleaks/gitleaks/releases/download/v${version}/${asset}
 mkdir -p "$bin"
 
 extract_archive() {
-  local archive="$1" dest="$2"
+  local archive="$1" dest="$2" py=""
   echo "$sum  $archive" | sha256sum -c -
   if [[ "$RUNNER_OS" == Windows ]]; then
-    unzip -o -j "$archive" "$name" -d "$dest" >/dev/null
+    if command -v unzip >/dev/null 2>&1; then
+      unzip -o -j "$archive" "$name" -d "$dest" >/dev/null
+    elif py="$(command -v python3 2>/dev/null || command -v python 2>/dev/null)"; then
+      "$py" -c 'import shutil, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z, z.open(sys.argv[2]) as src, open(sys.argv[3], "wb") as dst:
+    shutil.copyfileobj(src, dst)' "$(cygpath -w "$archive")" "$name" "$(cygpath -w "$dest/$name")"
+    else
+      powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath '$(cygpath -w "$archive")' -DestinationPath '$(cygpath -w "$dest")' -Force"
+    fi
   else
     tar -xzf "$archive" -C "$dest" "$name"
   fi

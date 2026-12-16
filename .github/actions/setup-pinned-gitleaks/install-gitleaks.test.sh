@@ -2,11 +2,11 @@
 # test-scope: .github/actions/setup-pinned-gitleaks/action.yml .github/actions/setup-pinned-gitleaks/install-gitleaks.sh
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 ACTION="$ROOT/.github/actions/setup-pinned-gitleaks/action.yml"
 SCRIPT="$ROOT/.github/actions/setup-pinned-gitleaks/install-gitleaks.sh"
 
-# shellcheck source=../../../scripts/lib/test-harness.sh
+# shellcheck disable=SC1091 # resolved via repo toplevel to avoid deep parent traversal
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP_ROOT="$(mktemp -d)"
