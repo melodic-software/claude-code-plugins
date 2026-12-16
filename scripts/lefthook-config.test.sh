@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lefthook.yml .claude/settings.json scripts/pre-push-branch-checks.sh
+# test-scope: lefthook.yml .claude/settings.json scripts/pre-push-branch-checks.sh .lefthook/remote-entry.sh .lefthook/commit-msg/guardrails-commit-msg-convention.sh .lefthook/pre-push/guardrails-pre-push-content.sh .lefthook/pre-commit/code-tidying-comment-lint.sh .lefthook/pre-commit/guardrails-pre-commit-content.sh .lefthook/pre-commit/instruction-placement-glob-check.sh .lefthook/pre-commit/instruction-placement-index-check.sh plugins/guardrails/git-hooks/** plugins/guardrails/hooks/** plugins/guardrails/lib/** plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/lefthook-remote.yml
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -63,12 +63,24 @@ if command -v lefthook >/dev/null 2>&1; then
   fi
 
   src="$tmp/src"
-  mkdir -p "$src/plugins"
-  cp -R "$REPO_ROOT/plugins/guardrails" "$src/plugins/guardrails"
-  cp -R "$REPO_ROOT/plugins/code-tidying" "$src/plugins/code-tidying"
-  cp -R "$REPO_ROOT/plugins/instruction-placement" "$src/plugins/instruction-placement"
-  cp -R "$REPO_ROOT/.lefthook" "$src/.lefthook"
-  cp "$REPO_ROOT/lefthook-remote.yml" "$src/lefthook-remote.yml"
+  mkdir -p \
+    "$src/plugins/guardrails" \
+    "$src/plugins/code-tidying/git-hooks" \
+    "$src/plugins/instruction-placement/git-hooks" \
+    "$src/.lefthook/pre-commit" \
+    "$src/.lefthook/pre-push" \
+    "$src/.lefthook/commit-msg"
+  cp -R "$REPO_ROOT/plugins/guardrails/git-hooks" "$src/plugins/guardrails/git-hooks"
+  cp -R "$REPO_ROOT/plugins/guardrails/hooks" "$src/plugins/guardrails/hooks"
+  cp -R "$REPO_ROOT/plugins/guardrails/lib" "$src/plugins/guardrails/lib"
+  cp "$REPO_ROOT/plugins/code-tidying/git-hooks/lefthook-remote.yml" "$src/plugins/code-tidying/git-hooks/"
+  cp "$REPO_ROOT/plugins/instruction-placement/git-hooks/lefthook-remote.yml" "$src/plugins/instruction-placement/git-hooks/"
+  cp "$REPO_ROOT/.lefthook/remote-entry.sh" "$src/.lefthook/"
+  cp "$REPO_ROOT/.lefthook/pre-push/guardrails-pre-push-content.sh" "$src/.lefthook/pre-push/"
+  cp "$REPO_ROOT/.lefthook/commit-msg/guardrails-commit-msg-convention.sh" "$src/.lefthook/commit-msg/"
+  for shim in code-tidying-comment-lint.sh guardrails-pre-commit-content.sh instruction-placement-glob-check.sh instruction-placement-index-check.sh; do
+    cp "$REPO_ROOT/.lefthook/pre-commit/$shim" "$src/.lefthook/pre-commit/"
+  done
   git init -q -b main "$src" || exit 2
   git -C "$src" add -A || exit 2
   git -C "$src" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m src --no-verify || exit 2
