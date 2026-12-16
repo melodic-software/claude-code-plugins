@@ -14,7 +14,10 @@ FLAG_FIRST="$CAPTURED/merge-guard-flag-first.cases.jsonl"
 CHECKS_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
 GATE="gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true"
 
-cases_valid() { jq -es 'length > 0 and all(.[]; (.set | type) == "string" and (.command | type) == "string")' "$1" >/dev/null 2>&1; }
+cases_valid() {
+  jq -es 'length > 0 and all(.[]; (.set | type) == "string" and (.command | type) == "string"
+    and (.set != "refused" or ((.reason | type) == "string" and .reason != "")))' "$1" >/dev/null 2>&1
+}
 cases_valid "$FLAG_FIRST" || {
   echo "merge-guard-d: a line of the flag-first fixture is not a case" >&2
   exit 1
@@ -26,6 +29,11 @@ assert_exit "a flag-first fixture whose last line is cut short is not valid" 1 "
 printf '%s\n%s\n' "$fixture_text" '{"set":"quiet"}' >"$TEST_TMPDIR/no-command.jsonl"
 cases_valid "$TEST_TMPDIR/no-command.jsonl"
 assert_exit "a flag-first fixture line with no command is not valid" 1 "$(($? != 0))"
+for l in '{"set":"refused","command":"x"}' '{"set":"refused","command":"x","reason":""}' '{"set":"refused","command":"x","reasons":"y"}'; do
+  printf '%s\n%s\n' "$fixture_text" "$l" >"$TEST_TMPDIR/no-reason.jsonl"
+  cases_valid "$TEST_TMPDIR/no-reason.jsonl"
+  assert_exit "a refused flag-first fixture line with no reason is not valid: $l" 1 "$(($? != 0))"
+done
 
 cases_of() {
   local c l r
@@ -220,7 +228,20 @@ for c in 'gh pr merge https://www.github.com/acme/widgets/pull/42' 'gh pr merge 
   scenario unresolved none green green
   run "another spelling of github.com: $c" "$c" 2
   assert_contains "another spelling of github.com: $c -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
-  assert_absent "another spelling of github.com: $c -> read on github.com" "$(calls)" "host "
+  assert_eq "another spelling of github.com: $c -> read on github.com" "host github.com" "$(calls | grep '^host' | sort -u)"
+done
+refused "an uppercase www. on another host is its own host, as gh reads it" 'gh pr merge 42 -R WWW.ghe.example.com/acme/widgets' "gh is not signed in to www.ghe.example.com"
+for o in www.github.com/acme WWW.GitHub.com/acme github.com/acme; do
+  scenario unresolved none green green
+  invoke "$(jq -n --arg o "$o" '{tool_name:"mcp__github__merge_pull_request",tool_input:{owner:$o,repo:"widgets",pullNumber:42}}')"
+  assert_exit "an MCP merge whose owner holds a host: $o" 2 "$RC"
+  assert_contains "an MCP merge whose owner holds a host: $o -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
+  assert_eq "an MCP merge whose owner holds a host: $o -> read on github.com" "host github.com" "$(calls | grep '^host' | sort -u)"
+done
+for c in 'gh pr merge 42 -R garage.github.com/acme/widgets' 'gh issue edit 7 -R garage.github.com/acme/widgets --remove-label needs-human' \
+  'gh issue edit 7 -R https://WWW.garage.github.com/acme/widgets --remove-label needs-human'; do
+  refused "a host gh keeps apart from github.com: $c" "$c" "gh is not signed in to garage.github.com"
+  assert_eq "a host gh keeps apart from github.com: $c -> no request" "" "$(calls)"
 done
 for c in 'GH_HOST=ghe.example.com gh pr merge 42 -R acme/widgets' 'gh api --hostname ghe.example.com -X PUT repos/acme/widgets/pulls/42/merge' 'gh api -X PUT repos/acme/widgets/pulls/42/merge --hostname=ghe.example.com'; do
   refused "a merge whose host is named apart from its repository: $c" "$c" "names GH_HOST or --hostname"
@@ -460,7 +481,10 @@ named_issue 'gh issue edit 7 --repo=acme/widgets --remove-label needs-session'
 named_issue 'gh issue edit 7 -R github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R GitHub.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R www.github.com/acme/widgets --remove-label needs-human' github.com
-named_issue 'gh issue edit 7 -R WWW.GitHub.com/acme/widgets --remove-label needs-human' www.github.com
+named_issue 'gh issue edit 7 -R WWW.GitHub.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R foo.github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R mygarage.github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R https://api.github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R https://github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R https://github.com/acme/widgets/ --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R https://github.com/acme/widgets.git --remove-label needs-human' github.com
