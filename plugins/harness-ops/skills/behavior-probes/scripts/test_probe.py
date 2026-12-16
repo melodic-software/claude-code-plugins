@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from argparse import Namespace
 from pathlib import Path
@@ -1665,7 +1666,7 @@ class StopTests(unittest.TestCase):
         "if not cleans: signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
         "child = subprocess.Popen(\n"
         "    [sys.executable, '-c', 'import time; time.sleep(120)'],\n"
-        "    start_new_session=cleans)\n"
+        "    start_new_session=cleans, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
         "def end(*_): os.write(1, b'x' * 200_000); child.kill(); sys.exit(143)\n"
         "if cleans: signal.signal(signal.SIGTERM, end)\n"
         "print(child.pid, flush=True)\n"
@@ -1692,9 +1693,27 @@ class StopTests(unittest.TestCase):
                     left = False
                 except subprocess.TimeoutExpired:
                     left = True
-                    os.kill(command, signal.SIGKILL)
                     process.kill()
+                running = not self.gone(command)
+                if running:
+                    os.kill(command, signal.SIGKILL)
                 self.assertFalse(left)
+                self.assertFalse(
+                    running, "the command in its own session outlived the run"
+                )
+
+    @staticmethod
+    def gone(pid: int) -> bool:
+        """True once `pid` has exited (a zombie counts), within five seconds."""
+        for _ in range(100):
+            try:
+                stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+            except FileNotFoundError:
+                return True
+            if stat.rsplit(")", 1)[1].split()[0] == "Z":
+                return True
+            time.sleep(0.05)
+        return False
 
 
 class PlantEnvTests(unittest.TestCase):
