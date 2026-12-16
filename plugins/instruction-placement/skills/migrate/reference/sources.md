@@ -207,39 +207,47 @@ nested `AGENTS.md` adds one more line, the nested write-trigger loss recorded un
 [The nested write trigger](#the-nested-write-trigger), and repeats it with the probe's result after
 `cutover-check` runs.
 
-Removing the shims costs the hook-visible load. Without a shim, the `InstructionsLoaded` hook no
-longer reports the `AGENTS.md` load, so `verify-load.sh` and any hook-based audit stop seeing it
-(our 2026-09-20 measurement below observed exactly that); with a shim, the load arrives as an
-import and the hook reports it. The operator's way to confirm the file loaded moves to `/memory`.
-We count two further differences between a direct read and a shimmed one in the price: directories
-added with `--add-dir`, and external `@path` imports inside the file. Each is read live at the
-pointer, never restated here.
+Removing the shims costs the hook-visible load on Claude Code versions before v2.1.346: without a
+shim on those builds, the `InstructionsLoaded` hook does not report the `AGENTS.md` load, so
+`verify-load.sh` and any hook-based audit stop seeing it (our 2026-09-20 measurement on 2.1.278
+below observed exactly that), and confirming the load moves to `/memory`; with a shim, the load
+arrives as an import and the hook reports it. On v2.1.346 or later, `InstructionsLoaded` also fires
+when Claude reads `AGENTS.md` directly (the `InstructionsLoaded` row is gone from the memory
+difference table). Two further differences between a direct read and a shimmed one remain across
+versions: directories added with `--add-dir`, and external `@path` imports inside the file. Each is
+read live at the pointer, never restated here.
 
-- **Pointer**: for the hook, see <https://code.claude.com/docs/en/hooks#instructionsloaded>; for
-  the differences between a direct read and a `CLAUDE.md` load, and the `/memory` listing, see
+- **Pointer**: for the hook and its v2.1.346 floor for directly read `AGENTS.md`, see
+  <https://code.claude.com/docs/en/hooks#instructionsloaded>; for the differences between a direct
+  read and a `CLAUDE.md` load, and the `/memory` listing, see
   <https://code.claude.com/docs/en/memory#where-agents-md-differs-from-claude-md> and
-  <https://code.claude.com/docs/en/memory#my-agents-md-isn%E2%80%99t-loading>. Both pages fetched by
-  the rung-1 route on 2026-09-29, both slugs present in `llms.txt`. `scripts/remove-shims.sh`
-  prints the paragraph above this line and this pointer, and stops where this bullet ends.
+  <https://code.claude.com/docs/en/memory#my-agents-md-isn%E2%80%99t-loading>. Both pages re-fetched
+  on 2026-12-16, both slugs present in `llms.txt`. `scripts/remove-shims.sh` prints the paragraph
+  above this line and this pointer, and stops where this bullet ends.
 
 ## What the loss means for measuring the cutover
 
-`scripts/verify-load.sh` detects a load through an `InstructionsLoaded` hook, so it **cannot
-measure a directly read `AGENTS.md`**. Our measurement, in a scratch directory under home holding
-only a non-empty `AGENTS.md` and a `README.md`: `verify-load.sh --trigger README.md --expect
-AGENTS.md` printed one `LOADED` row for the user-scope `~/.claude/CLAUDE.md` and then
-`EXPECTED AGENTS.md MISSING` / `VERDICT FAIL`, exit 1, while a headless `claude -p` run from the
-same directory with `--allowedTools Read`, reading `README.md` and asked to quote back the lines of
-its project instructions carrying the token, returned the token. So the file loaded and the
-instrument could not see it. `verify-load.sh` stays the right instrument for a **shimmed** surface,
-where the load arrives as an import and the hook fires with `load_reason` `include`.
+`scripts/verify-load.sh` detects a load through an `InstructionsLoaded` hook, so on Claude Code
+versions before v2.1.346 it **cannot measure a directly read `AGENTS.md`**. Our measurement on
+2.1.278, in a scratch directory under home holding only a non-empty `AGENTS.md` and a `README.md`:
+`verify-load.sh --trigger README.md --expect AGENTS.md` printed one `LOADED` row for the user-scope
+`~/.claude/CLAUDE.md` and then `EXPECTED AGENTS.md MISSING` / `VERDICT FAIL`, exit 1, while a
+headless `claude -p` run from the same directory with `--allowedTools Read`, reading `README.md`
+and asked to quote back the lines of its project instructions carrying the token, returned the
+token. So on 2.1.278 the file loaded and the instrument could not see it. On v2.1.346 or later,
+`hooks#instructionsloaded` documents that `InstructionsLoaded` also fires when Claude reads
+`AGENTS.md` directly (and changelog `2.1.346-020` fixed subfolder `AGENTS.md` firing on file reads).
+`cutover-check` keeps its token canary for Condition 3 until a live `verify-load.sh` rerun on
+v2.1.346+ confirms both root and nested direct loads and no pre-v2.1.346 builds remain in scope.
+`verify-load.sh` stays the right instrument for every **shimmed** surface, where the load arrives as
+an import and the hook fires with `load_reason` `include`.
 
-- **Pointer**: the run above on Claude Code 2.1.278, Windows, 2026-09-20; for the hook's firing
-  rule, see <https://code.claude.com/docs/en/hooks#instructionsloaded>.
-- **As of**: 2026-09-20
-- **Recheck trigger**: `InstructionsLoaded` starts firing for a directly read `AGENTS.md`, or
-  `verify-load.sh` gains a detection path that does not depend on that hook. Either one puts the
-  two instruments back together.
+- **Pointer**: the 2.1.278 run above on Windows, 2026-09-20; for the hook's firing rule and v2.1.346
+  floor, see <https://code.claude.com/docs/en/hooks#instructionsloaded>.
+- **As of**: 2026-12-16
+- **Recheck trigger**: a live `verify-load.sh` rerun on v2.1.346+ confirms both root and nested
+  direct `AGENTS.md` loads (putting the two instruments back together once pre-v2.1.346 builds leave
+  scope), or `hooks#instructionsloaded` changes its `AGENTS.md` firing rule.
 
 ## The built-in agents-md plugin
 
@@ -269,8 +277,10 @@ The record behind the skill body's `## Boundary` section for `cc-plugin-agents-m
   lists, as bullets and in the version note after them, and about the `--add-dir` row of the
   difference table,
   [memory § Where AGENTS.md differs from CLAUDE.md](https://code.claude.com/docs/en/memory#where-agents-md-differs-from-claude-md),
-  whose external-import row governs condition E and whose `InstructionsLoaded` row governs
-  condition F. Condition D's first question follows
+  whose external-import row governs condition E; condition F rests on
+  [hooks § InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded) for
+  sessions before v2.1.346 (from v2.1.346 on, `InstructionsLoaded` also fires for directly read
+  `AGENTS.md` and that row is gone from the memory difference table). Condition D's first question follows
   [memory § Share one file with other coding tools](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools).
   That section's settings-panel signal covers only its bulleted sessions, not the version note after
   them, so the skill does not attach the signal to the note. The page does not mention the Agent SDK, cloud or web sessions, or `claude-code-action`, so

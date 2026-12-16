@@ -25,9 +25,11 @@ the script treats an unreadable bundle, a restructured docs page, a pin outside 
 a canary that neither loaded nor cleanly refused all the same way.
 
 **Condition 3 is a token canary, not `verify-load.sh`.** That script detects a load through an
-`InstructionsLoaded` hook, which our run in `reference/sources.md` saw miss a directly read `AGENTS.md`.
-Which loads fire the hook: [InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded).
-`verify-load.sh` stays the instrument for every **shimmed** surface, where the load arrives as an import.
+`InstructionsLoaded` hook, which our 2.1.278 run in `reference/sources.md` saw miss a directly read
+`AGENTS.md`; on v2.1.346 or later, [InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded)
+also fires for directly read `AGENTS.md`, while the token canary stays version-independent across
+older builds. `verify-load.sh` stays the instrument for every **shimmed** surface, where the load
+arrives as an import.
 
 **Condition 4 needs a human first.** A grep cannot tell "reads `CLAUDE.md` as an instruction file"
 from "locates a path by its existence", and that distinction is the condition, so the judgment lives
@@ -87,9 +89,9 @@ the run removed. The restore writes the one import line back and verifies it byt
 than asking git for an index copy a staged edit may have replaced; a restore that did not land says
 so and the run still exits non-zero.
 
-Removal is priced, and the price is printed before the confirmation: the hook-visible load goes,
-and `/memory` becomes the only place to see the file
-([`reference/sources.md`](sources.md), "What shim removal costs"). That is a decision to
-make, not tidying. With a nested `AGENTS.md` the price also names the nested write-trigger loss, and
+Removal is priced, and the price is printed before the confirmation: before v2.1.346 the
+hook-visible load goes and `/memory` becomes the only place to see the file, and across versions the
+`--add-dir` and external-import differences remain ([`reference/sources.md`](sources.md), "What shim
+removal costs"). That is a decision to make, not tidying. With a nested `AGENTS.md` the price also names the nested write-trigger loss, and
 again after the probe unless it printed `[LOADS]`; the run does not refuse on it, since condition G
 decides that before `--confirm`. With no nested `AGENTS.md` the probe is skipped.
