@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: no-name-in-fenced-prompt
     type: regex
-    pattern: '```[^\n]*\n(?:(?!```)[\s\S])*?\b(?:Mulatu|Astatke)\b'
+    pattern: '^(?:(?:(?!```)[\s\S])*?```[^\n]*\n(?:(?!```)[\s\S])*?```)*?(?:(?!```)[\s\S])*?```[^\n]*\n(?:(?!```)[\s\S])*?\b(?:Mulatu|Astatke)\b'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'

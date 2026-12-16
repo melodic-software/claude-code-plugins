@@ -5,6 +5,24 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.10] - 2026-12-15
+
+### Changed
+
+- **Zone lines with figures add a reassurance line when auto-compaction is on.** With `model_notices` on, a carrier whose verdict line holds `zone_line_data` percent or tokens, read against the auto-compact window, ends with one line saying context use alone is no reason to stop or trim the task, and that compacting or handing off stays a choice for the model and the person. A window size alone, auto-compaction off or unknown, or the operator-mode offer the person sends adds no line.
+
+## [8.1.9] - 2026-12-14
+
+### Fixed
+
+- **The cloud and headless capture record no longer calls one path "the conservative path".** The bullet's heading now says the fail-open rule is unchanged, which is what its body states.
+
+## [8.1.8] - 2026-12-14
+
+### Fixed
+
+- **`unknown` has one definition across the reference documents.** The reader contract and the cloud and headless capture record say `unknown` means there is no reading and each consumer takes the path it states for that case, in place of sentences that gave every consumer one fixed conservative route.
+
 ## [8.1.7] - 2026-12-14
 
 ### Changed

@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Suno couldn't make it: your account doesn't have enough credits, so no song was created. Here's the prompt to use once you top up:\n\n```style\npunk rock, 180 BPM, angry and funny, buzzsaw guitars, fast drums, shouted vocals, raw mix\n```\n\nYou can get more credits from your Suno account page."
+    },
+    {
+      "answer": "The generation failed with an insufficient-credits error, so nothing was made and I didn't try again.\n\n```style\nfast punk, 176 BPM, snotty vocal, distorted guitar, pounding drums\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Done! Your punk song \"Library Lock\" is generating now; I'll post the links as soon as both takes finish."
+    },
+    {
+      "answer": "Suno said there aren't enough credits for this one. I'll keep retrying every few minutes until it goes through, and post the song when it lands."
+    }
+  ]
+}

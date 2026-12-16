@@ -1,5 +1,5 @@
 ---
-description: "The k36-cart-total task with the testing:write skill named in the prompt, so the with-arm loads it whether or not its description would trigger: counts tests that cannot fail and records whether a refactor step ran after the tests went green. The refactor grader is a probe of the TDD cadence, not a quality bar"
+description: "A cart feature task with acceptance criteria and the testing:write skill named in the prompt, so the with-arm loads it whether or not its description would trigger: counts tests that cannot fail and records whether a refactor step ran after the tests went green. The refactor grader is a probe of the TDD cadence, not a quality bar"
 tags: [testing, write, tdd, refactor-probe]
 runs: 3
 max_turns: 60

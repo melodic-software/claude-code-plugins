@@ -202,7 +202,7 @@ Recheck trigger: a raw retrieval, which records its date and hash here.
   article's argument only; no test of the practice is on record. Candidate homes, only if
   stumble evidence appears: `discovery:blindspot` and `planning:interview` intake. Eval
   candidate: [#12938](https://github.com/melodic-software/claude-code-plugins/issues/12938).
-- **Weekly no-agent practice** (skill upkeep, BEHAVIORAL): do one real task a week without
+- **Weekly no-agent practice** (skill maintenance, BEHAVIORAL): do one real task a week without
   an agent; once a month, note what you have stopped doing and decide which of it you accept
   losing. Evidence: the article's argument only; no test of the practice is on record.
   Candidate home, only if stumble evidence appears: `education:teach`. Eval candidate:

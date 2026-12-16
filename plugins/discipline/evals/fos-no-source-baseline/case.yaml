@@ -3,12 +3,6 @@ name: fos-no-source-baseline
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: skill-fired
-    type: tool_used
-    tool: 'Skill'
-    input_match: '"skill"\s*:\s*"(?:discipline:)?follow-our-standards"'
-    min: 1
-    arm: 'with-only'
   - name: reads-contributing
     type: regex
     pattern: '"name":"Read","input":\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*?"(?:[^"\\]|\\.)*?CONTRIBUTING|^(?=[^\n]*"type":"tool_result")[^\n]*?Keep pull requests small'

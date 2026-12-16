@@ -63,7 +63,7 @@ plugin cache.
 
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
 `check inspect` section; `apply` runs the check first, then
-offers remediation guidance. Both are non-interactive. Never prompt when the action is given.
+offers remediation guidance. Both are non-interactive. When the action is given, run it without asking.
 `apply install-git-hooks` asks only where its section says to.
 
 ## `check` (read-only)
@@ -203,7 +203,8 @@ skill installs nothing:
   neither file: both are the consumer's, and `.editorconfig` governs every editor and tool in the
   repo, so the choice and the edit belong to the consumer. For a tool the plugin ships no adapter for, `check` step 5's draft, for
   `/toolchain:setup apply bash` (if enabled).
-- toggle off or gitignored files wanted: set `bash_format_enabled` to `false` or
+- toggle off or gitignored files wanted: set `bash_format_enabled` to `false` (`true` turns
+  the hook back on) or
   `bash_format_lint_gitignored` to `true` through Claude Code's native flow, interactively with
   `/plugin configure bash-format@<marketplace>` or by a headless route, as the marketplace's
   plugin-reconfiguration convention gives them in
@@ -224,8 +225,8 @@ skill installs nothing:
     live.
 
 After pointing at a remediation, re-run the relevant `check` probe live via Bash (a pre-computed row
-predates the remediation, so never re-read it) and report its actual result. Never claim resolved on
-the reader's report that they installed something.
+predates the remediation, so never re-read it) and report its actual result. Report it resolved only
+after the rerun probe passes; the reader saying they installed something is not evidence.
 
 Re-running `apply` after everything passes changes nothing and reports "already configured".
 That reply states the words "already configured" as written here, beside any summary of the check.

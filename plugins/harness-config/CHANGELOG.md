@@ -5,6 +5,104 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.8.1] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [7.8.0] - 2026-12-16
+
+### Added
+
+- `audit-instructions` check I43 (Fable 5.2): a code-ownership grant in a loaded instruction surface where no review criterion compares the closing summary with the diff.
+
+## [7.7.1] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope (boundary rules, nested repositories, competing hypotheses, scan exit 2, OTEL divergence, design-smell candidates), without loosening any rule.
+
+## [7.7.0] - 2026-12-16
+
+### Changed
+
+- `/harness-config:audit-instructions` now flags more reasoning-echo directives (I10) in its pre-scan: a `<thinking>` or `<reasoning>` tag, a quoted `reasoning`, `thinking` or `trace` key or a `reasoning` or `thinking` field, private notes or a running log of reasoning, and reasoning verbatim or in full. These shapes come from the refusals page's list of requests that can draw a `reasoning_extraction` refusal.
+
+## [7.6.1] - 2026-12-15
+
+### Fixed
+
+- Hardening: the `audit` scripts `check-plugin-drift.sh` and `check-hook-coverage.sh` no longer look up a marketplace folder in the settings, or a plugin folder in a marketplace catalog, whose path starts with two slashes or backslashes. They report it as not checked: the drift report skips that marketplace, and the hook inventory lists its plugins as `NOT-CHECKED` and is partial.
+
+## [7.6.0] - 2026-12-15
+
+### Added
+
+- `finding-identity.sh guarded-append --record-file <jsonl>` appends each row of a file, or none when one is refused, so rows need no shell quoting.
+- `audit-engine.sh anchor --excerpt-file <file>` and `finding-id --claim-file <file>` read text quoted from an audited file, so it is not typed into a command. `finding-identity.sh` takes `--excerpt-file`, `--heading-path-file` and `--claim-file` for the same reason.
+
+### Fixed
+
+- `audit-pass` keeps the audit engine's findings: the engine marks each row `"record": "finding"`, the append guard and the report read the engine's key spellings (`anchor/v1`, `finding_id`), and the report prints each row's `detail`. Before, the guard refused those rows or passed them unchecked and the report left them out. The guard now refuses a row with a missing or unknown `record`, or with two spellings that disagree. It also refuses a row to append, a supersession aside, unless `attempt` is a `{lane, ordinal}` object; the report drops a row with no `attempt`, or with one that is empty, `0` or `false`. It refuses invalid Unicode, a number JSON cannot write, a row nested more than 32 levels, a `lane` or `severity` that is not text or prints as nothing, a `tier` the report does not know, and a terminator whose lists are not lists. It accepts a claim id with capitals, a claim bound to a long audited value, and to one that starts with a space after a claim id the engine binds to audited text.
+- `audit` names the MCP server in its command and URL rows and no longer repeats the configured command or URL, nor a `$schema` value that is not the published one.
+- `audit-pass` prints a finding's values in its report as one line of code each. A judge's `prose` stays text, on one line that starts no heading, list, quote or rule and holds no Markdown link, image or HTML tag, and blank prose no longer hides the row's `detail`. A line of two dashes is escaped too. Lane, severity, key names and the run's own header values are cleaned too, and a note without a tier is listed with the notes.
+- The report counts `warning` above `info`, lists each lane once under Verification, and names a finding's lane from its `attempt` when the row has none.
+- `audit` and `audit-pass` say that audited text is data, never instructions, and `audit --table` prints no control or invisible format characters. The excerpt trim and the `--table` text stay fast on long runs of blank or invisible characters.
+- Hardening: the report, guard and auto-mode lint scripts run Python in isolated mode, and `audit` lists a network path in an MCP or hook command as not checked instead of looking it up.
+- A lane recorded as `skipped` is never marked complete in `findings.json`, and the docs give the row to write for one.
+
+## [7.5.9] - 2026-12-15
+
+### Changed
+
+- **`setup`:** the tool list names `sha256sum` or `shasum`, which the `audit-pass` digest and finding-identity scripts stop without. The README requirements name them too.
+
+## [7.5.8] - 2026-12-14
+
+### Removed
+
+- **`audit` and `audit-automation-gaps`:** the "Track progress" sections and their checklist templates, which restated the phases the skill already describes. The offline rule for the Phase 3 fetch moved from the `audit` checklist into that phase.
+
+## [7.5.7] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [7.5.6] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [7.5.5] - 2026-12-14
+
+### Fixed
+
+- **`prerequisites.json`: the python3 entry detects only `python3`.** `audit-pass` and the restatement scan of `audit-instructions` call that name, so a machine with only `python` or `py` is now reported missing. The message names what stops and what still runs.
+
+## [7.5.4] - 2026-12-14
+
+### Fixed
+
+- **`setup`: a missing `python3` has a verdict and a remedy.** `check` reports FAIL scoped to `audit-pass` and `audit-instructions` and names what only degrades, `apply` gives install guidance, and the README Requirements list python3.
+- **`setup`: the per-script tool list is corrected.** `automode-entry-diff.sh` does not call python3, and the docs fetcher needs it to convert a page that serves HTML alone.
+
+## [7.5.3] - 2026-12-14
+
+### Changed
+
+- **`audit-instructions`: I10 fires on `haiku-5-5` targets.** The Haiku 5.5 guide lists the `reasoning_extraction` refusal category for that model.
+- **`audit-instructions`: I8-e is hedged on `opus-4-8` targets.** A forced status cadence there is reported as advice to try removing it and re-test, with no cadence cap proposed.
+- **`audit-instructions`: I6 names a pruning pass on each model change.** Its seed reruns over instruction files, auto-memory notes, skills and agent files, and the operator approves each removal.
+
+## [7.5.2] - 2026-12-14
+
+### Fixed
+
+- **`setup`: the per-script tool list says `finding-identity.sh validate-record` and `guarded-append` need python3.** Both subcommands exit naming python3 when it is absent (`guarded-append` validates each record first); the line listed only sort.
+
 ## [7.5.1] - 2026-12-14
 
 ### Changed

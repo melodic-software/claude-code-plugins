@@ -30,8 +30,7 @@ purpose.
 
 ### Tinted neutral: `tinted-neutral`
 
-A gray with a slight hue bias. Pure `#808080` looks like a placeholder. A tinted neutral feels
-chosen.
+A gray with a slight hue bias, usually toward the accent hue. A pure gray is also a valid choice.
 
 **Versus:** a pure neutral has no hue at all; a tinted neutral leans slightly toward one.
 

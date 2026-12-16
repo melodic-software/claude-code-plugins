@@ -10,6 +10,8 @@ import { STORE_KEY } from './saved.js'
  */
 export { STORE_KEY }
 
+export const fixturePath = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
+
 /** A viewBox point as fractions of a window of this shape (the inverse of toViewBox). */
 export function inWindow(x: number, y: number, aspect: number): { x: number; y: number } {
   const width = Math.min(1600, 1000 * aspect)

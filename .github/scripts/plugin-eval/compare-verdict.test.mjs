@@ -105,6 +105,43 @@ test("two cases with one name are void, so a lost case cannot hide behind its na
   assert.equal(result.verdict, "VOID");
 });
 
+const two = (a, b) => ({ cases: [...arm(a, { name: "measurable-criterion" }).cases, ...arm(b).cases] });
+const SCOPED = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "scoped-validity.txt"), "utf8");
+
+test("a case-scoped denial voids only its case, and the record covers the rest", () => {
+  for (const [beforeValidity, afterValidity] of [[SCOPED, VALID], [VALID, SCOPED], [SCOPED, SCOPED]]) {
+    const result = judge({ before: two({ g1: 3 }, { g1: 3 }), after: two({ g1: 0 }, { g1: 3 }), beforeValidity, afterValidity });
+    assert.equal(result.verdict, "PASS");
+    assert.deepEqual(result.cases.map((c) => [c.name, c.verdict]), [["measurable-criterion", "VOID"], ["p1-rules", "PASS"]]);
+    assert.equal(gradedLine(result.cases), "<!-- eval-pair-cases names=p1-rules -->");
+  }
+  const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
+  const body = comment(judge({ before: two({ g1: 3 }, { g1: 3 }), after: two({ g1: 3 }, { g1: 3 }), beforeValidity: SCOPED, afterValidity: VALID }), where);
+  assert.ok(body.includes("Passed: none of the 1 graded case(s) loses two runs' worth of mean score or grader pass rate; 1 case(s) a permission denial in their own runs voided are not covered, so dispatch them again."), body);
+  assert.ok(body.includes("| `measurable-criterion` | - | - | VOID: a permission denial in its own runs |"), body);
+});
+
+test("a case-scoped arm still loses on another case, and voids when every case is scoped", () => {
+  assert.equal(judge({ before: two({ g1: 3 }, { g1: 3 }), after: two({ g1: 3 }, { g1: 0 }), beforeValidity: SCOPED, afterValidity: VALID }).verdict, "LOSS");
+  const only = arm({ g1: 3 }, { name: "measurable-criterion" });
+  const all = judge({ before: only, after: only, beforeValidity: SCOPED, afterValidity: VALID });
+  assert.equal(all.verdict, "VOID");
+  assert.deepEqual(all.reasons, ["a permission denial in its own runs voided every case"]);
+});
+
+test("only a trailing case list after the reasons scopes an arm; any other INVALID voids the run", () => {
+  const ok = two({ g1: 3 }, { g1: 3 });
+  for (const validity of [
+    "verdict: INVALID (x; 1 permission denial in the traces: with-arm Bash `echo ) case-scoped: p1-rules`)",
+    "verdict: INVALID (x) case-scoped: ",
+    "verdict: INVALID (x) case-scoped: bad name!",
+    "verdict: INVALID x case-scoped: denied-case",
+    "verdict: INVALID (x) case-scoped: denied-case\nverdict: INVALID (y)",
+  ]) {
+    assert.equal(judge({ before: ok, after: ok, beforeValidity: validity, afterValidity: VALID }).verdict, "VOID", validity);
+  }
+});
+
 test("gradedLine names only the plain-named cases that passed", () => {
   assert.equal(gradedLine([{ name: "a", verdict: "PASS" }, { name: "b.c-1", verdict: "PASS" }, { name: "v", verdict: "VOID" }, { name: "x y", verdict: "PASS" }]), "<!-- eval-pair-cases names=a b.c-1 -->");
 });
@@ -264,6 +301,10 @@ test("main exits 0 with the record on PASS, 1 without it on LOSS, and 2 on bad i
     const out = join(DIR, "pass.md");
     assert.equal(main(args(writeArm("b1", arm({ g1: 3 })), writeArm("a1", arm({ g1: 3 })), out)), 0);
     assert.ok(readFileSync(out, "utf8").includes(recordLines(HEAD, "77")[1]));
+    const probesOut = join(DIR, "probes.md");
+    assert.equal(main([...args(writeArm("b4", arm({ g1: 3 })), writeArm("a4", arm({ g1: 3 })), probesOut), "--no-record"]), 0);
+    assert.match(readFileSync(probesOut, "utf8"), /^Passed: /m);
+    assert.ok(!readFileSync(probesOut, "utf8").includes("eval-pair"), "--no-record leaves the record lines out of a PASS");
     const lossOut = join(DIR, "loss.md");
     assert.equal(main(args(writeArm("b2", arm({ g1: 3 })), writeArm("a2", arm({ g1: 0 })), lossOut)), 1);
     assert.ok(!readFileSync(lossOut, "utf8").includes("eval-pair"));

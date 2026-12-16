@@ -79,10 +79,11 @@ degrade_type() {
 }
 
 requested_labels="$labels"
-status_field="" status_value="" status_named=0
-hold_states="$(jq -r '.[]' <<<"${WIT_HOLD_STATES_JSON:-$(jq -n -c '$ARGS.positional' --args "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}")}")" ||
-  exit "$EX_INTERNAL"
-status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}" agent-ready needs-triage confirmed ready deferred)"
+status_field="" status_value="" status_named=0 hold_label="" keep_hold=0 unsecured_hold=""
+hold_states="$(wit_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
+default_hold_states="$(wit_default_hold_states_json | jq -r '.[]')" || exit "$EX_INTERNAL"
+status_names="$(printf '%s\n' ${hold_states:+"$hold_states"} "$default_hold_states" \
+  ${WIT_HUMAN_GATED_LABEL:+"$WIT_HUMAN_GATED_LABEL"} ${WIT_OWNER_DECISION_LABEL:+"$WIT_OWNER_DECISION_LABEL"} agent-ready needs-triage confirmed ready deferred)"
 IFS=',' read -ra requested <<<"$labels"
 for label in "${requested[@]+"${requested[@]}"}"; do
   if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then
@@ -106,7 +107,16 @@ if ((status_named)); then
     IFS=',' read -ra requested <<<"$labels"
     for label in "${requested[@]+"${requested[@]}"}"; do
       state="${label#status: }"
-      if grep -qxF -- "$state" <<<"$options"; then
+      roles="$(wit_hold_role_names "$label")"
+      [[ "$roles" != "$label" ]] || roles="$(wit_hold_role_names "$state")"
+      if [[ "$roles" == "$state" ]]; then
+        match="$(grep -xF -m1 -- "$state" <<<"$options")"
+      else
+        match="$(grep -xF -- "$options" <<<"$(printf '%s\n' "$state" "$roles")")"
+        match="$(grep -xF -m1 -- "$hold_states" <<<"$match")"
+      fi
+      if [[ -n "$match" ]]; then
+        state="$match"
         [[ -n "$picked" ]] || picked="$state"
         dropped="${dropped:+$dropped,}$label"
         if [[ -z "$held" ]] && grep -qxF -- "$state" <<<"$hold_states"; then
@@ -117,6 +127,15 @@ if ((status_named)); then
       fi
     done
     status_value="${held:-$picked}"
+    if [[ -n "$held" ]]; then
+      gated="${WIT_HUMAN_GATED_LABEL:-$WIT_DEFAULT_HUMAN_GATED_LABEL}"
+      if ! grep -qixF -- "$gated" <<<"${kept//,/$'\n'}"; then
+        hold_label="$gated"
+        kept="${kept:+$kept,}$gated"
+        wit_gh_load_status_trust
+        [[ -z "$WIT_GH_STATUS_TRUST" ]] || keep_hold=1
+      fi
+    fi
     labels="$kept"
   fi
 fi
@@ -156,15 +175,25 @@ if ((native)) && [[ -n "$parent" ]]; then
   fi
 fi
 
-if ((native)); then
-  args=(issue create -R "$target_repo" --title "$title" --body "$body")
-  [[ -z "$type" ]] || args+=(--type "$type")
-  IFS=',' read -ra label_list <<<"$labels"
-  for label in ${label_list[@]+"${label_list[@]}"}; do
-    args+=(--label "$label")
-  done
-  [[ -z "$parent" ]] || args+=(--parent "$parent_url")
+ensure_hold_label() {
+  local encoded err failed=read held_by="held by its Work status"
+  encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
+  wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
+  err="$WIT_GH_ERR"
+  if [[ "$err" == *"HTTP 404"* ]]; then
+    wit_gh_capture write api --method POST "repos/$target_repo/labels" -f "name=$hold_label" && return 0
+    err="$WIT_GH_ERR" failed=make
+    wit_gh_capture read api "repos/$target_repo/labels/$encoded" && return 0
+  fi
+  ((! keep_hold)) || held_by="and applying it after the create, since under status_trust its Work status holds only for a trusted actor"
+  printf 'create-item: could not %s %s (%s); creating the item without it, %s\n' \
+    "$failed" "$hold_label" "${err:0:300}" "$held_by" >&2
+  labels="$(tr ',' '\n' <<<"$labels" | grep -vxF -- "$hold_label" | paste -sd, -)"
+  unsecured_hold="$hold_label"
+  hold_label=""
+}
 
+if ((native)); then
   if [[ -n "$blocked_by" ]]; then
     blocker_urls=""
     IFS=',' read -ra blocker_list <<<"$blocked_by"
@@ -172,13 +201,27 @@ if ((native)); then
       wit_require_github_id "$blocker" || wit_usage_error "malformed or non-github --blocked-by id: $blocker"
       blocker_urls+="${blocker_urls:+,}$(wit_issue_url "$WIT_ID_OWNER" "$WIT_ID_REPO" "$WIT_ID_NUMBER")"
     done
-    args+=(--blocked-by "$blocker_urls")
   fi
+  [[ -z "$hold_label" ]] || ensure_hold_label
+
+  args=(issue create -R "$target_repo" --title "$title" --body "$body")
+  [[ -z "$type" ]] || args+=(--type "$type")
+  IFS=',' read -ra label_list <<<"$labels"
+  for label in ${label_list[@]+"${label_list[@]}"}; do
+    args+=(--label "$label")
+  done
+  [[ -z "$parent" ]] || args+=(--parent "$parent_url")
+  [[ -z "$blocked_by" ]] || args+=(--blocked-by "$blocker_urls")
 
   wit_run_gh_native write "${args[@]}"
   if (($? == 10)); then
     native=0
     [[ -z "$type" ]] || degrade_type
+    if [[ -n "$unsecured_hold" ]]; then
+      hold_label="$unsecured_hold" unsecured_hold=""
+      labels="${labels:+$labels,}$hold_label"
+      printf 'create-item: falling back to the REST create, which carries %s\n' "$hold_label" >&2
+    fi
   else
     created_url="${WIT_GH_OUT##*$'\n'}"
     number="${created_url##*/}"
@@ -212,18 +255,52 @@ if [[ -n "$status_value" ]]; then
     exit "$EX_INTERNAL"
   if ! wit_gh_capture write api -X POST -H "X-GitHub-Api-Version: 2026-03-10" \
     "repos/$target_repo/issues/$number/issue-field-values" --input - <<<"$field_body"; then
+    applied="$dropped"
+    if [[ -n "$unsecured_hold" ]] && ! grep -qixF -- "$unsecured_hold" <<<"${dropped//,/$'\n'}"; then
+      applied="${applied:+$applied,}$unsecured_hold"
+    fi
     printf 'create-item: created %s#%s but could not set its Work status to %s (%s); applying %s as labels\n' \
-      "$target_repo" "$number" "$status_value" "${WIT_GH_ERR:0:300}" "$dropped" >&2
+      "$target_repo" "$number" "$status_value" "${WIT_GH_ERR:0:300}" "$applied" >&2
     label_args=()
     IFS=',' read -ra dropped_list <<<"$dropped"
     for label in "${dropped_list[@]}"; do
       label_args+=(-f "labels[]=$label")
     done
+    unlabeled=0
     if ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" "${label_args[@]}"; then
       printf 'create-item: could not apply %s as labels either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
         "$dropped" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+      unlabeled=1
+    fi
+    if [[ -n "$unsecured_hold" ]] &&
+      ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" -f "labels[]=$unsecured_hold"; then
+      printf 'create-item: could not apply %s as a label either (%s); set the Work status of %s#%s by hand and do not retry the create\n' \
+        "$unsecured_hold" "${WIT_GH_ERR:0:300}" "$target_repo" "$number" >&2
+      unlabeled=1
+    fi
+    if ((unlabeled)); then
       wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
       exit "$EX_INTERNAL"
+    fi
+    if [[ -n "$held" ]]; then
+      printf 'create-item: %s#%s has no Work status, and %s is a hold state; set it by hand and do not retry the create\n' \
+        "$target_repo" "$number" "$held" >&2
+      wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
+      exit "$EX_INTERNAL"
+    fi
+  elif [[ -n "$unsecured_hold" ]] && ((keep_hold)); then
+    if ! wit_gh_capture write api --method POST "repos/$target_repo/issues/$number/labels" -f "labels[]=$unsecured_hold"; then
+      printf 'create-item: %s#%s is unheld: under status_trust its Work status holds only for a trusted actor, and %s could not be applied (%s); apply it by hand and do not retry the create\n' \
+        "$target_repo" "$number" "$unsecured_hold" "${WIT_GH_ERR:0:300}" >&2
+      wit_emit_item "${target_repo%%/*}" "${target_repo##*/}" "$number"
+      exit "$EX_INTERNAL"
+    fi
+  elif [[ -n "$hold_label" ]] && ((! keep_hold)); then
+    encoded="$(jq -rn --arg label "$hold_label" '$label | @uri')" || exit "$EX_INTERNAL"
+    if ! wit_gh_capture write api --method DELETE "repos/$target_repo/issues/$number/labels/$encoded" &&
+      [[ "$WIT_GH_ERR" != *"HTTP 404"* ]]; then
+      printf 'create-item: set the Work status of %s#%s to %s but could not remove %s, the label it was created with to hold it (%s)\n' \
+        "$target_repo" "$number" "$status_value" "$hold_label" "${WIT_GH_ERR:0:300}" >&2
     fi
   fi
 fi

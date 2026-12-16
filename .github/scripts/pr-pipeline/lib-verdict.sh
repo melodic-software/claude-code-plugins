@@ -1,0 +1,94 @@
+# shellcheck shell=bash
+
+resolve_verdict_from_run() {
+  local repo="$1" run_id="$2" run_attempt="$3" suite_id="$4" pr_number="$5" wr_conclusion="$6"
+  local jobs_json verdict_job_conclusion artifacts_json artifact_id tmp_dir telemetry_jsonl
+
+  [[ "$wr_conclusion" == "success" ]] || {
+    printf 'fail\n'
+    return 0
+  }
+  [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'hold\n'
+    return 0
+  }
+
+  jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
+  verdict_job_conclusion="$(jq -rs '
+    [ .[] | .jobs // [] | .[] | select(.name == "Review Pull Request / Publish Pipeline Verdict" and .status == "completed") ]
+    | sort_by(.id) | last | .conclusion // "missing"' <<<"$jobs_json")"
+  if [[ "$verdict_job_conclusion" != "success" ]]; then
+    printf 'fail\n'
+    return 0
+  fi
+
+  if [[ "$suite_id" =~ ^[1-9][0-9]*$ ]]; then
+    local checks_json check_conclusion
+    checks_json="$(gh api "repos/$repo/check-suites/$suite_id/check-runs?check_name=Review%20Pull%20Request%20%2F%20Publish%20Pipeline%20Verdict&per_page=20")"
+    check_conclusion="$(jq -r '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .status == "completed")] | sort_by(.id) | last | .conclusion // "missing"' <<<"$checks_json")"
+    if [[ "$check_conclusion" != "success" ]]; then
+      printf 'fail\n'
+      return 0
+    fi
+  fi
+
+  artifacts_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts?per_page=100")"
+  artifact_id="$(jq -rs \
+    --arg name "automation-otel-review-${pr_number}-${run_id}-${run_attempt}" \
+    --argjson run_id "$run_id" '
+    [ .[] | .artifacts // [] | .[]
+      | select(.name == $name and .expired == false and ((.workflow_run.id // 0) == $run_id)) ]
+    | sort_by(.id) | last | .id // empty' <<<"$artifacts_json")"
+  [[ "$artifact_id" =~ ^[1-9][0-9]*$ ]] || {
+    printf 'hold\n'
+    return 0
+  }
+
+  tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/verdict-artifact.XXXXXX")"
+  if ! gh api "repos/$repo/actions/artifacts/$artifact_id/zip" >"$tmp_dir/artifact.zip" 2>/dev/null; then
+    rm -rf "$tmp_dir"
+    printf 'hold\n'
+    return 0
+  fi
+  if ! telemetry_jsonl="$(unzip -p "$tmp_dir/artifact.zip" telemetry.jsonl 2>/dev/null)" || [[ -z "$telemetry_jsonl" ]]; then
+    rm -rf "$tmp_dir"
+    printf 'hold\n'
+    return 0
+  fi
+  rm -rf "$tmp_dir"
+
+  local verified
+  # shellcheck disable=SC2016
+  verified="$(jq -rs \
+    --arg run_id "$run_id" \
+    --arg attempt "$run_attempt" \
+    --arg pr "$pr_number" '
+    (any(.[];
+      .schemaVersion == 1
+      and .eventType == "stage.completed"
+      and .stage == "review"
+      and .status == "completed"
+      and ((.workItemRef.id // "") | tostring) == $pr
+      and ((.runRef.id // "") | tostring) == $run_id
+      and ((.runRef.attempt // "") | tostring) == $attempt
+      and .dispatchMetadata.capability == "pull-request-review"
+      and .dispatchMetadata.outcome == "success"
+      and .dispatchMetadata.entityKind == "pr"
+      and ((.dispatchMetadata.entityId // "") | tostring) == $pr
+      and ((.dispatchMetadata.runId // "") | tostring) == $run_id
+      and ((.dispatchMetadata.runAttempt // "") | tostring) == $attempt)
+    and any(.[];
+      (.resourceSpans[0].scopeSpans[0].spans[0].attributes // []) as $attrs
+      | (($attrs[] | select(.key == "automation.stage") | .value.stringValue) == "review")
+      and (($attrs[] | select(.key == "automation.capability") | .value.stringValue) == "pull-request-review")
+      and (($attrs[] | select(.key == "automation.status") | .value.stringValue) == "pass")
+      and (($attrs[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) == $run_id)
+      and ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 1)))
+    | tostring' <<<"$telemetry_jsonl" 2>/dev/null || printf 'false\n')"
+
+  if [[ "$verified" == "true" ]]; then
+    printf 'pass\n'
+  else
+    printf 'hold\n'
+  fi
+}

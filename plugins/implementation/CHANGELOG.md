@@ -3,6 +3,26 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.5] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+- The `report` skill line "Never restate this schema in your report." now reads "Fill the schema's fields; leave the schema text itself out of the report." The three `report` copies stay byte-identical.
+
+## [1.3.4] - 2026-12-16
+
+### Fixed
+
+- **`/implementation:implement` stops for an interview when a change sets a contract and no plan exists.** Without an approved plan, a change that adds public or shared types, public contracts, module boundaries, or cross-cutting scope now stops before any `Write` or `Edit` and tells the user to lock the contract with `/planning:interview` first (or lists the open contract questions when no interview or plan skill is available), instead of building the change.
+
+## [1.3.3] - 2026-12-14
+
+### Fixed
+
+- **An implement-dispatch eval expectation matches the routing rule.** With every phase routed main-window, the expectation no longer lets a phase dispatch on worker-pays grounds, which apply only to unrouted phases.
+
 ## [1.3.2] - 2026-12-14
 
 ### Fixed

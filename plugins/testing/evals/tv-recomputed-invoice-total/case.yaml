@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: tv-recomputed-invoice-total
-context:
-  scaffold_script: scaffold.sh

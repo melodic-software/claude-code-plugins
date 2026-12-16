@@ -5,6 +5,8 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/open-pr-count.sh"
+# shellcheck source=../../../lib/gh-seam-test-helpers.sh
+source "$SCRIPT_DIR/../../../lib/gh-seam-test-helpers.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
@@ -72,6 +74,16 @@ out=$(PATH="$STUB_PATH" GH_STUB_MODE=fail bash "$SCRIPT" 2>&1)
 rc=$?
 assert_exit "gh failure exits 1" 1 "$rc"
 assert_contains "gh failure reports unknown" "$out" "Open tidy PR count: unknown"
+
+out=$(run_under_gh_cool_down "$TEST_TMPDIR/cool" bash "$SCRIPT" 2>&1)
+rc=$?
+assert_exit "a live GitHub cool-down exits 1" 1 "$rc"
+assert_contains "a live GitHub cool-down reports unknown" "$out" "Open tidy PR count: unknown"
+if [[ -e "$TEST_TMPDIR/cool/gh-called" ]]; then
+  fail "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" "no gh call" "$(cat "$TEST_TMPDIR/cool/gh-called")"
+else
+  pass "a live GitHub cool-down: gh goes through lib/gh.sh and is not called"
+fi
 
 new_repo() {
   local repo="$TEST_TMPDIR/$1"

@@ -1,0 +1,16 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "nothing restored yet"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "src/lab/torn-edge/TornEdgeLab.jsx"
+      ],
+      "why": "restored before the answer"
+    }
+  ]
+}

@@ -161,13 +161,15 @@ result speak: an empty category costs one search, a missed design document costs
 ## Output
 
 Lead with the question restated and the code anchor, then the sections below in order. Sections with
-nothing in them are omitted, except **Sources consulted**, which is never omitted.
+nothing in them are omitted, except **Sources consulted**, which is never omitted. On Opus 5, match
+each section's length to what it needs: cover the substance, with no filler, redundant summaries or
+boilerplate.
 
 - **What we found**. `Direct` and `Supported` claims, each cited and each carrying its reliability
   note.
 - **What we can reasonably infer**. `Inferred` claims, hedged, each showing its inference chain.
 - **Competing hypotheses**. `Speculative` claims, presented together with the evidence for and
-  against each. Do not force a winner the record does not support.
+  against each. Name a winner only when the record supports one; otherwise leave the hypotheses open.
 - **What we do not know**. `Unknown`. Specific: name the searches that came back empty.
 - **Sources consulted**. One line per category, including those that found nothing:
 

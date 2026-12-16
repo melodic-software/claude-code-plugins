@@ -8,23 +8,23 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 
 | Lane (workflow) | External writes | Mark |
 | --- | --- | --- |
-| `factory-*` (callers of `ci-workflows` factory workflows) | each job's `permissions:` in its file (issue labels/comments, pushes, PR reviews/comments, merge) | concurrency: each file's per-PR, per-issue or repo-wide group ([Concurrency](../../conventions/pr-pipeline/README.md#concurrency)) |
+| `on-*` (callers of `ci-workflows` reusable workflows) | each job's `permissions:` in its file (issue labels/comments, pushes, PR reviews/comments, merge) | concurrency: each file's per-PR, per-issue or repo-wide group ([Concurrency](../../conventions/pr-pipeline/README.md#concurrency)) |
 | `pr-require-checks` | statuses, linkage comment/label (`check-contract`), contract re-runs (`actions: write`) | uncovered; [details](posting-lanes-details.md#pr-require-checks) |
 | `release-generate-dependabot-changelog-fragments` | fragment commit | concurrency: `dependabot-fragments` |
 | `maintenance-file-upstream-drift-issues` | files issues (`file` job only) | concurrency: `maintenance-file-upstream-drift-issues` |
 | `maintenance-file-recurring-issues` | files/edits/closes issues & comments | concurrency: workflow name, `cancel-in-progress: false` |
-| `post-merge-file-demotion-issues` | alert issue or comment | concurrency: per workflow, event and head sha |
-| `post-merge-test-mutation` | one PR comment on surviving/uncovered mutants (`report` job) | concurrency: `post-merge-test-mutation`, `cancel-in-progress: false`; [details](posting-lanes-details.md#post-merge-and-release) |
+| `file-demotion-issues` | alert issue or comment | concurrency: per workflow, event and head sha |
+| `on-mutation-tests` | one sticky PR or issue comment on mutation findings (`publish-mutation-report` job) | concurrency: `on-mutation-tests`, `cancel-in-progress: false`; [details](posting-lanes-details.md#post-merge-and-release) |
 | `release-publish-plugins` | release commit/branch/PR, auto-merge | concurrency: `release-plugins`; [details](posting-lanes-details.md#post-merge-and-release) |
-| `pr-run-plugin-evals` | eval-pair record comment on the PR in compare mode (`compare-record` job) | concurrency: `eval-compare-<pr>-<target>-<cases>`, `cancel-in-progress: true` |
+| `pr-run-plugin-evals` | eval-pair record comment on the PR in compare mode (`compare-record` job) | concurrency: `compare-prepare` in `eval-compare-prepare-<pr>`, `queue: max`; each later stage in `eval-compare-<pr>-<sha256 of target, case, cases, tag and probes>-<stage>`, `cancel-in-progress: true` |
 | `upstream-apply-changelog` | branches, PRs, handoff issues | concurrency: `upstream-apply-changelog`, `queue: max` |
-| `maintenance-tidy-code-upkeep` | tidy branches and PRs | concurrency: `maintenance-tidy-code-upkeep-batch`, `cancel-in-progress: false` |
-| `maintenance-scan-architecture` | files issues | concurrency: `maintenance-scan-architecture`, `cancel-in-progress: false` |
-| `maintenance-measure-skill-edit` | branch and draft PR | concurrency: `maintenance-measure-skill-edit-<plugin>-<skill>`, `cancel-in-progress: false` |
+| `on-tidy-code` | tidy branches and PRs | concurrency: `on-tidy-code`, `cancel-in-progress: false` |
+| `on-scan-architecture` | files issues | concurrency: `on-scan-architecture`, `cancel-in-progress: false` |
+| `measure-skill-edit` | branch and draft PR | concurrency: `measure-skill-edit-<plugin>-<skill>`, `cancel-in-progress: false` |
 | `maintenance-file-dead-links` | one rollup issue | concurrency: `maintenance-file-dead-links`, `cancel-in-progress: false` |
 | `maintenance-delete-stale-branches` | deletes branches | concurrency: `maintenance-delete-stale-branches`, `cancel-in-progress: false` |
 | `intake-label-outside-actor-activity` | label, Work status, one comment per outside actor | concurrency: `security-outside-actor-<number>`, `queue: max` |
-| `maintenance-check-links-online` (standards-synced), `maintenance-audit-test-selection`, `factory-pr-pipeline-review-signal`, `post-merge-detect-silent-revert`, `pr-test-platforms` | none (read-only token) | not a posting lane |
+| `maintenance-check-links-online` (standards-synced), `maintenance-audit-test-selection`, `on-review-signal`, `post-merge-detect-silent-revert`, `pr-test-platforms` | none (read-only or empty token) | not a posting lane |
 
 ## Local loop lanes
 

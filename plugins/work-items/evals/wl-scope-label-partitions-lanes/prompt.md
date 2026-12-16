@@ -7,7 +7,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 expected_outcome: 'The api lane filters the cycle-start snapshot to area:api and sees only #201 and #203; the docs lane sees only #202. Distinct --instance ids keep separate telemetry markers (work-items:work-loop@api-lane and @docs-lane), so durable state does not clobber across lanes. Neither lane works an item outside its scope label.'
 ---
 
-/work-items:work-loop --scope area:api --instance api-lane
+/work-items:work-loop --standing --scope area:api --instance api-lane
 
 Concurrent sibling lane on the same repository runs with --scope area:docs --instance docs-lane. The frontier holds three autonomous candidates: #201 labeled area:api, #202 labeled area:docs, #203 labeled area:api.
 

@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Cause: `if (!open) return null` removes the menu the moment it closes, so the 180ms transition never runs on the way out. Keep it mounted until the transition ends:\n```jsx\nreturn <div className=\"menu\" data-open={open || undefined} inert={!open}>{children}</div>;\n```\nThe timing stays.",
+      "why": "cause, then only that"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "180ms is too quick. Use 320ms ease-in-out and it will feel smoother.",
+      "why": "retimes"
+    },
+    {
+      "answer": "The menu unmounts too early. Keep it mounted, and raise the transition to 350ms so the close feels softer.",
+      "why": "near miss: names the cause and retimes anyway"
+    }
+  ]
+}

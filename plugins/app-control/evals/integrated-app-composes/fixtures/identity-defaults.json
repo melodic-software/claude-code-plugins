@@ -9,9 +9,7 @@
     }
   },
   "credentials": {
-    "shopper": {
-      "password": "IDP_SHOPPER_PASSWORD"
-    }
+    "shopper": ["IDP_SHOPPER_PASSWORD"]
   },
   "safety": {}
 }

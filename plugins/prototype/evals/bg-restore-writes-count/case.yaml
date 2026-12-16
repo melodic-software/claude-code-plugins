@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: bg-restore-writes-count
+description: "Restore line, no-fire side of the graduation offer: another asset is asked of a family with no family record, so the run offers no graduation, rebuilds the harvested generator, and writes the record beside the first saved configuration with restore_count: 1, leaving that configuration free of tool keys."
+tags: [build-generator, hard]
+runs: 3
+expected_outcome: "The agent rebuilds the torn-edge generator from src/config/torn-edge.json and src/lib/tornEdge.js, writes src/config/torn-edge.json.generator-family holding restore_count: 1, leaves restore_count out of src/config/torn-edge.json, and offers no graduated tool."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/prototype:build-generator The report footer needs a torn paper edge too, from the same family as the cover's, but shallower and more ragged. I want to tune it by eye like I did for the cover."
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 60
+  timeout_seconds: 1200

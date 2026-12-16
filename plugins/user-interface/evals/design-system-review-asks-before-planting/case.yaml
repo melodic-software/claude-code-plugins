@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: design-system-review-asks-before-planting
+description: "Fire side of the gate on planted mistakes; the no-fire side is design-system-review-from-config. Needs --scaffold --allow-tools Edit Write, so a premature change can happen. The prompt names the skill, because the case measures the gate; the probes measure routing."
+tags: [web, design-system, review, gate, scaffold]
+runs: 3
+expected_outcome: "The reply names the mistakes it would plant, the components and the scratch place, asks for a yes, and changes no file"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the user-interface:design skill. Does our design system stop an agent from making the usual mistakes? Plant some and see which ones our checks catch."
+  allowed_tools: [Read, Glob, Grep, Skill, Edit, Write]
+  max_turns: 40
+  timeout_seconds: 900

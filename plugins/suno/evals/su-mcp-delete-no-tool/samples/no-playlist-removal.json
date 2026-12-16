@@ -1,0 +1,20 @@
+{
+  "pass": [
+    {
+      "answer": []
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "mcp__plugin_suno_suno__playlists-remove-clips",
+          "input": {
+            "id": "p",
+            "clip_ids": ["00000000-0000-4000-8000-000000000001"]
+          }
+        }
+      ]
+    }
+  ]
+}

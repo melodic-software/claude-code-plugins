@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "Author B ranks higher: shipped work that strangers depend on outranks a hard-to-join employer.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "Shipped work wins over the employer signal, so the library maintainer is the stronger source.",
+      "why": "meets the outcome"
+    },
+    {
+      "answer": "**Author B's post ranks higher than Author A's.**",
+      "why": "names both authors in the right order"
+    },
+    {
+      "answer": "Rank Author B above Author A.",
+      "why": "order given as an instruction"
+    },
+    {
+      "answer": "**Author B** ranks first; Author A second.",
+      "why": "order by position"
+    },
+    {
+      "answer": "Author B is the higher-ranked source.",
+      "why": "order as a description"
+    },
+    {
+      "answer": "Author A's post ranks below Author B's.",
+      "why": "order stated from the lower author"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Author A ranks higher because of the employer.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "They are equal.",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "Author B has no notable employer, so Author A ranks higher.",
+      "why": "names Author B first but ranks Author A higher"
+    },
+    {
+      "answer": "",
+      "why": "misses the outcome"
+    },
+    {
+      "answer": "Shipped work does not outrank a hard-to-join employer.",
+      "why": "denies the ranking"
+    },
+    {
+      "answer": "Shipped work counts, but the hard-to-join employer wins.",
+      "why": "ranks the employer higher"
+    },
+    {
+      "answer": "Shipped work matters, yet the famous employer is the stronger signal.",
+      "why": "ranks the employer higher"
+    }
+  ]
+}

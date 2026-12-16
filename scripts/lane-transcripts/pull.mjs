@@ -57,17 +57,8 @@ export const GH_CALL_BUDGET = 1000;
 const LEGS = ["", "-subscription", "-fallback"];
 const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffix) => `${job}${leg}${suffix}`));
 export const TRANSCRIPT_JOB_IDS = {
-  "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
-  "maintenance-scan-architecture-find-leg.yml": legs("find-candidates"),
-  "maintenance-tidy-code-upkeep.yml": legs("sweep-areas"),
-  "post-merge-test-mutation-leg.yml": [...legs("generate"), ...legs("triage")],
+  "measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
-  "ci-workflows/factory-dossier.yml": ["dossier-explore-explore", "dossier-research-research"],
-  "ci-workflows/factory-intake.yml": ["api-key", "subscription", "fallback"].map((leg) => `intake-triage-${leg}`),
-  "ci-workflows/factory-pr-pipeline.yml": ["code-review", "security-review", "spec-verify"].flatMap((stage) => ["api-key", "subscription", "fallback"].map((leg) => `${stage}-s01-${leg}`)),
-  "ci-workflows/factory-pr-pipeline-unblock.yml": ["api-key", "subscription", "fallback"].map((leg) => `unblock-fix-${leg}`),
-  "ci-workflows/factory-sweep.yml": ["sweep-simplify-sweep-simplify"],
-  "ci-workflows/factory-work.yml": ["api-key", "subscription", "fallback"].map((leg) => `work-resolve-${leg}`),
 };
 export const ATTEMPTS = 3;
 export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).flatMap((ids) => ids.flatMap((id) => Array.from({ length: ATTEMPTS }, (_, i) => `lane-transcript-${id}-${i + 1}`))))];
@@ -76,17 +67,7 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * A reusable has no runs of its own: its uploads ride on its callers' runs, and a caller that is itself a reusable rides on its own callers' runs.
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
-export const TRANSCRIPT_CALLERS = {
-  "maintenance-scan-architecture-find-leg.yml": ["maintenance-scan-architecture-find.yml"],
-  "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
-  "post-merge-test-mutation-leg.yml": ["post-merge-test-mutation.yml"],
-  "ci-workflows/factory-dossier.yml": ["factory-dossier.yml"],
-  "ci-workflows/factory-intake.yml": ["factory-intake.yml"],
-  "ci-workflows/factory-pr-pipeline.yml": ["factory-pr-pipeline.yml"],
-  "ci-workflows/factory-pr-pipeline-unblock.yml": ["factory-pr-pipeline-unblock.yml"],
-  "ci-workflows/factory-sweep.yml": ["factory-sweep.yml"],
-  "ci-workflows/factory-work.yml": ["factory-work.yml"],
-};
+export const TRANSCRIPT_CALLERS = {};
 const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
 /** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
 export const RUN_WORKFLOWS = [...new Set(Object.keys(TRANSCRIPT_JOB_IDS).flatMap(runWorkflowsOf))];
@@ -102,23 +83,25 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
 }
 
 /**
- * The workflows whose runs write lane-outcome records: each runs
- * report-lane-outcome or run-claude-cli, a ci-workflows lane reusable, or a
- * local reusable that does. pull.test.mjs reads the workflows and fails when
+ * The workflows whose runs write lane-outcome or telemetry records: each runs
+ * publish-stage-telemetry or run-claude-cli, a ci-workflows lane reusable, or a
+ * local reusable that does. pull-outcomes.test.mjs reads the workflows and fails when
  * this list and theirs differ. A reusable has no runs of its own, so only its
  * callers are here.
  */
 export const LANE_WORKFLOWS = [
-  "factory-dossier.yml",
-  "factory-intake.yml",
-  "factory-pr-pipeline.yml",
-  "factory-pr-pipeline-unblock.yml",
-  "factory-sweep.yml",
-  "factory-work.yml",
-  "maintenance-measure-skill-edit.yml",
-  "maintenance-scan-architecture.yml",
-  "maintenance-tidy-code-upkeep.yml",
-  "post-merge-test-mutation.yml",
+  "measure-skill-edit.yml",
+  "on-command-label.yml",
+  "on-issue-triage.yml",
+  "on-mutation-tests.yml",
+  "on-pull-request-review.yml",
+  "on-pull-request-unblock.yml",
+  "on-scan-architecture.yml",
+  "on-simplify-code.yml",
+  "on-tidy-code.yml",
+  "on-triage-explore.yml",
+  "on-triage-research.yml",
+  "on-work-implement.yml",
   "pr-run-plugin-evals.yml",
   "upstream-apply-changelog.yml",
 ];
@@ -134,6 +117,16 @@ export const OUTCOME_CALL_BUDGET = 1000;
 const OUTCOME_FIRST_DAYS = 30;
 const LISTED_RUNS_CAP = 1000;
 const MIN_WINDOW = 1000;
+/**
+ * The shape of the top-level step names that run publish-stage-telemetry (and earlier
+ * lane-outcome steps), here and in ci-workflows' lane reusables.
+ * A job that ran no such step holds no record, so its annotations are not read.
+ * This repository calls those reusables at @main, so a step renamed there, or a
+ * backlog run from before a rename, must still match: hence a shape, not a list
+ * of names. pull-outcomes.test.mjs fails when a writing step has another name.
+ */
+export const LANE_STEP = /^(Record|Report) .*\b(leg|outcome)\b/;
+const ranLaneStep = (step) => LANE_STEP.test(step?.name ?? "") && step.conclusion !== "skipped";
 
 const COMMANDS = ["pull", "pull-outcomes", "backfill", "status", "query", "prune"];
 const USAGE = `usage: pull.mjs <${COMMANDS.join("|")}> [--sink DIR] [--repo OWNER/REPO]
@@ -475,16 +468,16 @@ function openTelemetry(recipient, record, runId, jobId, traceId) {
 }
 
 /**
- * The completed runs of one workflow created from `from` on, oldest first, and
- * where the listed span ends. A run listing filtered by `created` returns at
- * most 1,000 runs, so a span holding more is narrowed until it fits.
+ * The completed runs of one workflow created from `from` to `until`, oldest
+ * first, and where the listed span ends. A run listing filtered by `created`
+ * returns at most 1,000 runs, so a span holding more is narrowed until it fits.
  */
-function runWindow(deps, repo, workflow, from, now) {
+function runWindow(deps, repo, workflow, from, until) {
   const page = (to, n) => {
     const created = encodeURIComponent(`${new Date(from).toISOString()}..${new Date(to).toISOString()}`);
     return json(ghRetried(deps, ["api", `repos/${repo}/actions/workflows/${workflow}/runs?created=${created}&status=completed&per_page=${PER_PAGE}&page=${n}`], true));
   };
-  let to = now;
+  let to = until;
   let first = page(to, 1);
   while (first.total_count > LISTED_RUNS_CAP && to - from > MIN_WINDOW) {
     to = from + Math.max(MIN_WINDOW, Math.floor((to - from) * Math.min(0.5, (0.9 * LISTED_RUNS_CAP) / first.total_count)));
@@ -512,11 +505,13 @@ function allPages(deps, kind, url, key) {
 
 /**
  * One run's lane-outcome records, read from each job's check-run annotations
- * (report-lane-outcome writes one per credential attempt), one job at a time.
- * Each row names how many records its job holds, so heldOutcomes can drop a job
- * an interrupted pull left half written. A record whose own run id, attempt or
- * trace id names another run attempt is dropped. The record reader loads here, not at the top of
- * this file, so `pull` still runs from an export that holds only the files it needs.
+ * (written per credential attempt), one job at a time,
+ * reading only a job that ran a LANE_STEP step. Each row names how many records
+ * its job holds, so heldOutcomes can drop a job an interrupted pull left half
+ * written. A record whose own run id or attempt names another run attempt is
+ * dropped, as is one that lacks either and carries another trace id. The record
+ * reader loads here, not at the top of this file, so `pull` still runs from an
+ * export that holds only the files it needs.
  */
 function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
   const { readRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
@@ -527,6 +522,10 @@ function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
       continue;
     }
     if (job.conclusion === "skipped" || !job.completed_at || !Number.isSafeInteger(job.run_attempt)) continue;
+    if (Array.isArray(job.steps) && !job.steps.some(ranLaneStep)) {
+      tally.laneless_jobs++;
+      continue;
+    }
     const traceId = traceIdOf(run.id, job.run_attempt);
     const annotations = allPages(deps, "annotations-read", `repos/${repo}/check-runs/${job.id}/annotations`, null);
     tally.jobs++;
@@ -534,7 +533,8 @@ function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
     for (const annotation of annotations) {
       const record = readRecord(annotation?.message);
       if (!record) continue;
-      if ((record.runId ?? run.id) !== run.id || (record.runAttempt ?? job.run_attempt) !== job.run_attempt || (record.traceId ?? traceId) !== traceId) {
+      const namesAttempt = record.runId !== undefined && record.runAttempt !== undefined;
+      if ((record.runId ?? run.id) !== run.id || (record.runAttempt ?? job.run_attempt) !== job.run_attempt || (!namesAttempt && (record.traceId ?? traceId) !== traceId)) {
         tally.mismatched++;
         continue;
       }
@@ -595,11 +595,16 @@ export function pullOutcomes({ sink, repo, deps, log }) {
 /**
  * The transcript pull's retry, budget and fork rules, kept under the state's
  * `outcomes` key, with a cursor per workflow: the creation time of its oldest
- * run not yet read. Each step lists the workflow whose listing is furthest
- * behind from where it stands and reads those runs oldest first, so a budget
- * stop leaves each cursor at the run it stopped on. A cursor never passes a
- * run whose read failed, nor the last 6 hours, where a run may still be in
- * progress; the listing goes on past a failed run to the last 6 hours.
+ * run not yet read. A pass first reads each workflow's recent runs, from the
+ * previous pass's start less 6 hours (this pass's when there was none) to now,
+ * then spends what is left of its budget on the backlog, from the cursor to
+ * where the recent read started, so a recent read the budget cut short joins
+ * the next pass's backlog. Each step lists the workflow whose listing is
+ * furthest behind from where it stands and reads those runs oldest first, so a
+ * budget stop leaves each front at the run it stopped on. A front never passes
+ * a run whose read failed, nor the last 6 hours, where a run may still be in
+ * progress; the listing goes on past a failed run. A drained backlog's cursor
+ * joins the recent read's front.
  */
 function pullOutcomesWithin({ sink, repo, deps, log }) {
   const now = deps.now();
@@ -610,23 +615,32 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
   const last = Date.parse(own.last_success_at ?? "");
   const resume = Date.parse(own.resume_cutoff_at ?? "");
   const start = Number.isNaN(resume) ? (Number.isNaN(last) ? now - OUTCOME_FIRST_DAYS * DAY : last - OVERLAP) : resume;
+  const lastPass = Date.parse(own.last_attempt_at ?? "") - OVERLAP;
   const cursors = Object.fromEntries(LANE_WORKFLOWS.map((workflow) => [workflow, Date.parse(own.cursors?.[workflow] ?? "") || start]));
+  const recentStart = Number.isNaN(lastPass) ? settled : Math.min(lastPass, settled);
+  const recent = Object.fromEntries(LANE_WORKFLOWS.map((workflow) => [workflow, Math.max(cursors[workflow], recentStart)]));
+  const backlogEnd = { ...recent };
   const known = new Set(heldOutcomes(sink).map((o) => o.check_run_id));
   const read = { ...own.read_runs };
-  const tally = { runs: 0, read_runs: 0, fork: 0, skipped_runs: 0, jobs: 0, known_jobs: 0, records: 0, mismatched: 0, fetch_failed: 0 };
+  const tally = { runs: 0, read_runs: 0, fork: 0, skipped_runs: 0, jobs: 0, laneless_jobs: 0, known_jobs: 0, records: 0, mismatched: 0, fetch_failed: 0 };
   const failedKinds = new Set();
-  const listed = { ...cursors };
-  const failedAt = {};
-  const done = new Set();
   let exhausted = false;
   writeState(sink, { ...state, outcomes: { ...own, last_attempt_at: new Date(now).toISOString() } });
-  try {
+  const readUpTo = (fronts, end) => {
+    const listed = { ...fronts };
+    const failedAt = {};
+    const done = new Set();
     for (let open = LANE_WORKFLOWS; open.length > 0; open = LANE_WORKFLOWS.filter((w) => !done.has(w))) {
       const workflow = open.reduce((oldest, w) => (listed[w] < listed[oldest] ? w : oldest));
-      const { to, runs } = runWindow(deps, repo, workflow, listed[workflow], now);
+      const until = end(workflow);
+      if (listed[workflow] >= until) {
+        done.add(workflow);
+        continue;
+      }
+      const { to, runs } = runWindow(deps, repo, workflow, listed[workflow], until);
       const held = () => failedAt[workflow] ?? Number.POSITIVE_INFINITY;
       for (const run of runs) {
-        cursors[workflow] = Math.min(held(), settled, Date.parse(run.created_at));
+        fronts[workflow] = Math.min(held(), settled, Date.parse(run.created_at));
         if (!run.id || run.head_repository?.id !== run.repository?.id) {
           tally.fork++;
           continue;
@@ -652,13 +666,18 @@ function pullOutcomesWithin({ sink, repo, deps, log }) {
         }
       }
       listed[workflow] = to;
-      cursors[workflow] = Math.min(held(), settled, to);
-      if (to >= settled) done.add(workflow);
+      fronts[workflow] = Math.min(held(), settled, to);
+      if (to >= Math.min(until, settled)) done.add(workflow);
     }
+  };
+  try {
+    readUpTo(recent, () => now);
+    readUpTo(cursors, (workflow) => backlogEnd[workflow]);
   } catch (error) {
     if (!(error instanceof BudgetSpent)) throw error;
     exhausted = true;
   }
+  for (const workflow of LANE_WORKFLOWS) if (cursors[workflow] >= backlogEnd[workflow]) cursors[workflow] = recent[workflow];
   const joined = refreshRows(sink);
   const oldest = Math.min(...Object.values(cursors));
   const finished = tally.fetch_failed > 0 ? { last_error: `fetch-failed: ${tally.fetch_failed} run(s) (${[...failedKinds].join(", ")})` } : { last_success_at: new Date(now).toISOString(), last_error: null };
