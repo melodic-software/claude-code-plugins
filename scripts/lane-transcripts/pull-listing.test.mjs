@@ -229,7 +229,7 @@ test("every caller of a transcript reusable is in TRANSCRIPT_CALLERS, every reus
   const files = new Set(readdirSync(WORKFLOWS));
   const callers = {};
   for (const [file, lines] of workflowLines()) {
-    lines.forEach((line, i) => {
+    lines.forEach((line) => {
       const local = /^\s+uses:\s*\.\/\.github\/workflows\/([^\s#]+)/.exec(line)?.[1];
       if (local && (TRANSCRIPT_JOB_IDS[local] || TRANSCRIPT_CALLERS[local])) (callers[local] ??= new Set()).add(file);
       const reusable = /^\s+uses:\s*melodic-software\/ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(line)?.[1];
