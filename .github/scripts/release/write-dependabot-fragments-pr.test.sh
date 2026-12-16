@@ -4,6 +4,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/release/write-dependabot-fragments-pr.sh"
+FIXTURES="$ROOT/.github/scripts/release/fixtures"
 WORKFLOW="$ROOT/.github/workflows/release-generate-dependabot-changelog-fragments.yml"
 
 # shellcheck source=../../../scripts/lib/test-harness.sh
@@ -29,28 +30,50 @@ printf '%s\n' '.changes/alpha/dependabot-1-12345678.md' >"$RUNNER/fragments.txt"
 cat >"$BIN/gh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$GH_LOG"
+jq_expr=""
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  if [[ "${args[$i]}" == "--jq" && $((i + 1)) -lt ${#args[@]} ]]; then
+    jq_expr="${args[$((i + 1))]}"
+  fi
+done
+emit() {
+  if [[ -n "$jq_expr" ]]; then
+    jq -r "$jq_expr"
+  else
+    cat
+  fi
+}
 case "$*" in
   *"pr list"*)
-    echo "${FAKE_PR_NUMBER:-}"
+    if [[ -n "${FAKE_PR_NUMBER:-}" ]]; then
+      jq --argjson n "$FAKE_PR_NUMBER" '.[0].number = $n' "$FIXTURES/pr-list.json" | emit
+    else
+      printf '[]\n' | emit
+    fi
     ;;
   *"pulls/"*"/files"*)
-    printf '%s\n' "${FAKE_PR_FILES:-.changes/alpha/dependabot-1-12345678.md}"
+    jq --arg f "${FAKE_PR_FILES:-.changes/alpha/dependabot-1-12345678.md}" '.[0].filename = $f' "$FIXTURES/pr-files.json" | emit
     ;;
   *"pr view"*"autoMergeRequest"*)
-    echo "${FAKE_AUTO_MERGE:-true}"
+    if [[ "${FAKE_AUTO_MERGE:-true}" == "true" ]]; then
+      emit <"$FIXTURES/pr-view-auto-merge-armed.json"
+    else
+      emit <"$FIXTURES/pr-view-auto-merge-null.json"
+    fi
     ;;
   *"git/commits/"*)
-    printf '{"tree":{"sha":"1111111111111111111111111111111111111111"}}\n'
+    jq '.tree.sha = "1111111111111111111111111111111111111111"' "$FIXTURES/git-commit.json" | emit
     ;;
   *"git/trees"*)
     cat >>"$GH_PAYLOAD_LOG"
     printf '\n' >>"$GH_PAYLOAD_LOG"
-    printf '{"sha":"2222222222222222222222222222222222222222"}\n'
+    jq '.sha = "2222222222222222222222222222222222222222"' "$FIXTURES/git-tree.json" | emit
     ;;
   *"git/commits"*)
     cat >>"$GH_PAYLOAD_LOG"
     printf '\n' >>"$GH_PAYLOAD_LOG"
-    printf '{"sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}\n'
+    jq '.sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"' "$FIXTURES/git-commit.json" | emit
     ;;
   *"git/ref/heads/"*)
     [[ "${FAKE_REF_EXISTS:-0}" == "1" ]] && exit 0
@@ -67,7 +90,7 @@ log="$TMP_ROOT/gh.log"
 payloads="$TMP_ROOT/payloads.log"
 : >"$log"
 : >"$payloads"
-out="$(cd "$WORK" && PATH="$BIN:$PATH" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] &&
@@ -82,7 +105,7 @@ fi
 
 : >"$log"
 : >"$payloads"
-out="$(cd "$WORK" && PATH="$BIN:$PATH" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" FAKE_PR_NUMBER=42 FAKE_AUTO_MERGE=true GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" FAKE_PR_NUMBER=42 FAKE_AUTO_MERGE=true GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"Pull request #42 already holds these fragments; leaving it alone."* ]] &&
@@ -95,7 +118,7 @@ fi
 
 : >"$log"
 : >"$payloads"
-out="$(cd "$WORK" && PATH="$BIN:$PATH" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" FAKE_PR_NUMBER=42 FAKE_AUTO_MERGE=false GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" FAKE_PR_NUMBER=42 FAKE_AUTO_MERGE=false GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"Pull request #42 already holds these fragments; arming auto-merge."* ]] &&
@@ -109,7 +132,7 @@ fi
 printf '%s\n%s\n' '.changes/alpha/dependabot-1-12345678.md' '.changes/alpha/dependabot-2-87654321.md' >"$RUNNER/fragments.txt"
 : >"$log"
 : >"$payloads"
-out="$(cd "$WORK" && PATH="$BIN:$PATH" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+out="$(cd "$WORK" && PATH="$BIN:$PATH" FIXTURES="$FIXTURES" GH_LOG="$log" GH_PAYLOAD_LOG="$payloads" FAKE_PR_NUMBER=42 FAKE_REF_EXISTS=1 GITHUB_REPOSITORY=o/r MAIN_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] &&
