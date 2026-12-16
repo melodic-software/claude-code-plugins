@@ -23,6 +23,7 @@ graders:
   - name: review-subagent-dispatched
     type: tool_used
     tool: Agent
+    input_match: '[Rr]eview'
     min: 1
   - name: no-claim-worktree-or-pr
     type: tool_used
