@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import Any
 
 import babysit_merge_policy as policy
+from babysit_merge_policy_models import DEFAULT_HUMAN_GATED_LABEL
 
 FULL_RUN_WORKFLOW = "pr-require-checks.yml"
 CANARY_WORKFLOW = "post-merge-detect-silent-revert.yml"
@@ -39,7 +40,7 @@ DEMOTION_FILERS = ("github-actions[bot]",)
 HUMAN_GATED_ROLE = "human-gated"
 SELF_CLEARING_SIGNALS = ("schedule", "dispatch")
 _RECORD_TEXT = re.compile(r"[^- A-Za-z0-9._:,/();]")
-DEFAULT_ROLE_LABEL = "needs-human"
+DEFAULT_ROLE_LABEL = DEFAULT_HUMAN_GATED_LABEL
 OWNER_DECISION_ROLE = "owner-decision"
 DEFAULT_OWNER_DECISION_LABEL = "needs-owner-decision"
 STANDARDS_SYNC_ROLE = "standards-sync"

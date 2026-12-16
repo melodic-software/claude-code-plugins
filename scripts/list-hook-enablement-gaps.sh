@@ -21,8 +21,13 @@ EXEMPT_HOOKS='[
 
 # shellcheck disable=SC2016
 HAS_HOOK='
+  def argv:
+    if (.args? | type) == "array" then .args
+    elif (.command? | type) == "string" and (.command | contains("| exec node "))
+    then .command | split("| exec node ") | last | gsub("\""; "") | split(" ")
+    else [] end;
   def is_exempt($plugin; $exempt):
-    (if (.args? | type) == "array" then .args else [] end) as $a
+    argv as $a
     | any($exempt[]; .plugin == $plugin and (.args | length) <= ($a | length) and $a[0:(.args | length)] == .args);
   ([(.hooks? // {}) | .[]? | .[]? | (.hooks? // [])[]? | select(is_exempt($plugin; $exempt) | not)] | length)
     + ((.modules? // []) | length) > 0

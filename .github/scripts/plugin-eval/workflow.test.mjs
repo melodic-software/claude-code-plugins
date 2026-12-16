@@ -562,8 +562,8 @@ test("both legs of a compare pass upload each run's final reply under the manife
         assert.deepEqual(
           readFileSync(kept, "utf8").trim().split("\n").map((line) => JSON.parse(line)),
           [
-            { case: "una-author-elevated", arm: "with", run: 1, last_message: reply },
-            { case: "una-author-elevated", arm: "without", run: 1, last_message: null },
+            { case: "una-author-elevated", arm: "with", run: 1, last_message: reply, tool_calls: { Read: 1 } },
+            { case: "una-author-elevated", arm: "without", run: 1, last_message: null, tool_calls: null },
           ],
           "keeps the reply",
         );

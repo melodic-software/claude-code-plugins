@@ -374,13 +374,31 @@ def _hold_states(owner: str, name: str) -> tuple[str, ...]:
     """The tracker binding's `config.hold_states` on the default branch
     (`_role_label`'s read), or () when it lists none. A failed read other
     than a 404 raises `PostMergeReadError`."""
+    return _binding_list(owner, name, _pm().tracker_binding.hold_states)
+
+
+def _hold_labels(owner: str, name: str) -> tuple[str, ...]:
+    """The tracker binding's `config.hold_labels` on the default branch
+    (`_role_label`'s read), or () when it lists none. A failed read other
+    than a 404 raises `PostMergeReadError`."""
+    return _binding_list(owner, name, _pm().tracker_binding.hold_labels)
+
+
+def _binding_list(
+    owner: str,
+    name: str,
+    reader: Callable[
+        [Callable[[str], str | None], Callable[[str], Mapping[str, str]]],
+        tuple[str, ...],
+    ],
+) -> tuple[str, ...]:
     pm = _pm()
 
     def read(path: str) -> str | None:
         return pm._default_branch_text(owner, name, path)
 
     try:
-        return pm.tracker_binding.hold_states(read, pm.policy.yaml_records)
+        return reader(read, pm.policy.yaml_records)
     except (pm.policy.PolicyReadError, pm.tracker_binding.BindingError) as exc:
         raise PostMergeReadError(f"tracker binding: {exc}") from exc
 
@@ -450,6 +468,7 @@ __all__ = [
     "_default_branch_text",
     "_default_branches",
     "_graphql",
+    "_hold_labels",
     "_hold_roles",
     "_hold_states",
     "_immediate_enqueue",

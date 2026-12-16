@@ -498,6 +498,21 @@ run_field_frontier field config --autonomous
 assert_eq "a status read refused for its trust configuration fails closed with exit 3" "3" "$RC"
 assert_eq "a status read refused for its trust configuration prints no envelope" "" "$OUT"
 
+BAD_DIR="$TEST_TMPDIR/adapters/badlabels"
+mkdir -p "$BAD_DIR"
+printf '%s\n' '{"schema_version":"1.0","provider":"badlabels","verbs":{"list-items":true,"capabilities":true}}' >"$BAD_DIR/capabilities.json"
+cat >"$BAD_DIR/list-items.sh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' '{"schema_version":"1.0","items":[{"id":"badlabels:o/r#1","state":"open","assignees":[],"labels":"needs-human","blocked_by_count":0}],"truncated":false}'
+EOF
+printf '%s\n' '{"schema_version":"1.0","provider":"badlabels","config":{"lease_ttl_hours":24}}' >"$TEST_TMPDIR/badlabels.json"
+for args in "" --autonomous; do
+  OUT="$(WORK_ITEM_TRACKER_BINDING="$TEST_TMPDIR/badlabels.json" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" \
+    bash "$DISPATCHER" list-frontier ${args:+"$args"} 2>"$TEST_TMPDIR/bad.err")"
+  assert_eq "labels that are no list → exit 1 and no envelope (${args:-plain})" "1|" "$?|$OUT"
+  assert_contains "labels that are no list name the item (${args:-plain})" "$(<"$TEST_TMPDIR/bad.err")" "badlabels:o/r#1: labels is not a list"
+done
+
 run_field_frontier field '{"fieldfake:o/r#1":null,"fieldfake:o/r#2":"needs-owner-decision","fieldfake:o/r#3":null,"fieldfake:o/r#4":null,"fieldfake:o/r#5":"ready"}' --autonomous
 assert_eq "a hold state on the field drops the item, and an unset field leaves its labels to hold it" "#5" "$(ids)"
 

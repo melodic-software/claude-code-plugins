@@ -107,10 +107,10 @@ plugin keyed "$HOOK" '{"name":"keyed","userConfig":{"keyed_enabled":{"type":"boo
 # shellcheck disable=SC2016
 plugin multi-agent '{"hooks":{"PreToolUse":[{"matcher":"WebFetch","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/drift-checker-fetch-gate.mjs"]}]},{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs","multi-agent:docs-fetcher","code.claude.com"]}]},{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs","multi-agent:registry-fetcher","arena.ai"]}]}]}}' '{"name":"multi-agent"}'
 # shellcheck disable=SC2016
-plugin discovery '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs","discovery:docs-fetcher"]}]}]}}' '{"name":"discovery"}'
+plugin discovery '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","shell":"bash","command":"case $p in *discovery:docs-fetcher*) ;; *) exit 0 ;; esac; printf %s \"$p\" | exec node \"${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs\" discovery:docs-fetcher"}]}]}}' '{"name":"discovery"}'
 run_list "$f"
 if ((RC == 0)) && [[ -z "$OUT" && "$ERR" == *"0 of 1 plugin(s)"* ]]; then
-  ok "exempt subagent-confining gates alone do not place a plugin on the gap list"
+  ok "exempt subagent-confining gates alone, in exec form or behind a shell-form front check, do not place a plugin on the gap list"
 else
   fail "wanted exit 0 and an empty list for exempt-only plugins (rc=$RC, stdout='$OUT', stderr='$ERR')"
 fi

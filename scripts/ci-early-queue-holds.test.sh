@@ -125,6 +125,9 @@ expect "an unheld label passes" 0 "$(pull '[{"name":"bug"}]')" "[]"
 echo '{"config":{"role_labels":{"human-gated":"hitl"}}}' >"$RULES/tracker.json"
 expect "the base tracker's human-gated label holds" 1 "$(pull '[{"name":"hitl"}]')" "[]" "::error::#7 carries 'hitl'"
 expect "with the tracker's own label, needs-human is not a hold" 0 "$(pull '[{"name":"needs-human"}]')" "[]"
+echo '{"config":{"role_labels":{"human-gated":" "}}}' >"$RULES/tracker.json"
+expect "a tracker label that is no label holds before the lanes, naming the setting" 1 "$(pull)" "[]" \
+  "::error::#7 is held: docs/conventions/work-items.yaml: tracker.config.role_labels.human-gated is not a label."
 rm "$RULES/tracker.json"
 expect "a pr-unblock stop on the head does not hold" 0 "$(pull)" "[$(status pr-unblock/fix-ci failure)]"
 ENABLED=false expect "the lanes App's pull request fails while the kill switch is on" 1 "$(pull '[]' '{"id":99,"type":"Bot"}')" "[]" \
