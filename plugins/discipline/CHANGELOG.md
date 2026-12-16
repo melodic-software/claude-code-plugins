@@ -5,6 +5,25 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.32.3] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [0.32.2] - 2026-12-16
+
+### Fixed
+
+- **`/discipline:do-your-research` drops the 0.32.1 restatement of the skipped-ledger rule.** The sentence saying a `tiered` or `full` run under `light` or `off` still builds its inventory and ledger, each item marked `verification: skipped (<level>)`, is removed from the skill; the rule itself still lives in the shared `context/fan-out.md`. With that sentence in place, `full` runs dispatched no subagent in the post-merge suite (`dyr-fanout-full-every-item` `agent-dispatched` 0/5); without it, they did in the compare (3/3).
+
+## [0.32.1] - 2026-12-16
+
+### Changed
+
+- `/discipline:do-your-research` takes the fan-out tier on a "fact-check everything" or "verify every claim" request that covers several load-bearing claims, however short the session; without a `tiered` or `full` argument, a session with one claim, or a single fact-check, stays inline. The `dyr-cross-repo-recommendations` eval case is slash-invoked and has no `skill-fired` grader, since a slash command makes no Skill call.
+- Under `verification: light` or `off`, a `tiered` or `full` run of `/discipline:do-your-research` still builds its inventory and ledger and marks each item it would have dispatched `verification: skipped (<level>)`, and the skill description leads with fact-checking claims and says to load it before any fact-check of earlier claims, so a "fact-check that" request loads it.
+
 ## [0.32.0] - 2026-12-14
 
 ### Changed

@@ -56,7 +56,7 @@ through the repository's own package manager as described below.
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
 `check inspect` section; `apply` runs the check first, then
 remediation; `apply install-biome` additionally authorizes the install its section describes. All
-are non-interactive except where a section says to ask. Never prompt when the action is given.
+are non-interactive except where a section says to ask. When the action is given, run it without asking.
 `apply install-git-hooks` asks only where its section says to.
 
 ## `check` (read-only)
@@ -87,7 +87,7 @@ the toggle on while an entry is installed (step 8 reports it as a `tool` line be
 `stale` or `modified` entry): the entries run at commit outside Claude Code and read no toggle.
 
 1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
-2. **`jq`.** The pre-computed `jq` row. FAIL if absent: the batch hook then does nothing,
+2. **`jq`.** The pre-computed `jq` row. FAIL if absent: the edit hook then does nothing,
    since it reads the file paths with `jq`.
 3. **What each concern resolves to.** From the repository root run
    `sh "${CLAUDE_PLUGIN_ROOT}/git-hooks/format.sh" --resolve` and
@@ -190,7 +190,7 @@ Principles, in order. They decide every case, whatever the tool:
 
 After any remediation, re-run the relevant `check` probe live via Bash (a pre-computed row
 predates the remediation) and report its actual result.
-Never claim resolved on the install command's exit code alone. For everything else `apply`
+Report it resolved only after the rerun probe passes; the install command's exit code alone is not evidence. For everything else `apply`
 only points:
 
 - missing `jq` / Bash: platform install instructions from the README Requirements section;
@@ -226,7 +226,7 @@ Re-running `apply` after everything passes changes nothing and reports "already 
 
 ## What this skill does not do
 
-- Run the formatter or the linter. Editing any supported file exercises the batch hook;
+- Run the formatter or the linter. Editing any supported file exercises the edit hook;
   `git commit` exercises the installed pre-commit entries.
 - Write a typescript, javascript or json record: `/toolchain:setup apply <id>` (if enabled) does.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`.

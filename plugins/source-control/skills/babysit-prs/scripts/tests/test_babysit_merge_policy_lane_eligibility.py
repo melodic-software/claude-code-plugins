@@ -45,6 +45,7 @@ from babysit_merge_policy_issue_status import (  # noqa: E402
     IssueStatusReader,
     issue_hold_labels,
     issue_hold_refusal,
+    seam_unset_holds,
     with_hold_roles,
 )
 from babysit_merge_policy_models import HOLD_STATES, IssueStatusConfig  # noqa: E402
@@ -342,27 +343,30 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
 class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
     """#7783: the labels a lane pull request's linked issue holds it on are
     resolve-issue's `labels-absent`, read through the merge config reader,
-    else the tracker's human-gated role label."""
+    the hold role names and the tracker seam's hold labels."""
 
-    def test_the_configured_list_is_the_hold_set(self) -> None:
+    def test_the_configured_list_joins_the_hold_set(self) -> None:
         text = (
             LANE_PIPELINE
             + "activities:\n  resolve-issue:\n    applies-when:\n"
             + "      labels-absent: [needs-human, needs-owner-decision, needs-reporter-info]\n"
         )
         config_fake(self, text)
-        config = policy.read_config_at(REPO, SHA)
+        config = read_config_at(REPO, SHA)
         self.assertEqual(config.issue_holds, ISSUE_HOLDS)
-        self.assertEqual(policy.issue_hold_labels(config, "awaiting"), ISSUE_HOLDS)
+        self.assertEqual(
+            issue_hold_labels(config, ("awaiting",), ()),
+            (*ISSUE_HOLDS, "awaiting", "needs-spec"),
+        )
 
     ROLES = ("awaiting", "needs-human", "decide", "needs-owner-decision")
 
     def test_without_the_list_the_hold_role_names_hold(self) -> None:
         config_fake(self, LANE_PIPELINE)
-        config = policy.read_config_at(REPO, SHA)
+        config = read_config_at(REPO, SHA)
         self.assertEqual(config.issue_holds, ())
-        self.assertEqual(issue_hold_labels(config, self.ROLES), self.ROLES)
-        holds = issue_hold_labels(config, self.ROLES)
+        holds = issue_hold_labels(config, self.ROLES, ())
+        self.assertEqual(holds, (*self.ROLES, "needs-reporter-info", "needs-spec"))
         for label in ("Awaiting", "needs-human", "Decide", "needs-owner-decision"):
             with self.subTest(label):
                 self.assertEqual(
@@ -382,14 +386,75 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
         ):
             config_fake(self, text)
             config = read_config_at(REPO, SHA)
-            for roles in (None, ()):
-                with self.subTest(text=text[-30:], roles=roles):
-                    holds = issue_hold_labels(config, roles)
+            for roles, labels in ((None, ()), ((), ()), (self.ROLES, None)):
+                with self.subTest(text=text[-30:], roles=roles, labels=labels):
+                    holds = issue_hold_labels(config, roles, labels)
                     self.assertEqual(holds, ())
                     self.assertEqual(
                         issue_hold_refusal(self.issue_node(labels=[]), holds),
                         "closing-issue-holds-unresolved",
                     )
+
+    def test_a_listed_labels_absent_holds_the_binding_hold_labels_too(self) -> None:
+        config_fake(
+            self,
+            LANE_PIPELINE
+            + "activities:\n  resolve-issue:\n    applies-when:\n"
+            + "      labels-absent: [blocked]\n",
+        )
+        config = read_config_at(REPO, SHA)
+
+        def refusal(labels: tuple[str, ...], label: str) -> str | None:
+            holds = issue_hold_labels(config, self.ROLES, labels)
+            return issue_hold_refusal(self.issue_node(labels=[label]), holds)
+
+        self.assertEqual(refusal(("on hold",), "On Hold"), "closing-issue-held:on hold")
+        self.assertEqual(refusal(("on hold",), "blocked"), "closing-issue-held:blocked")
+        self.assertIsNone(refusal(("on hold",), "needs-spec"))
+        self.assertEqual(refusal((), "needs-spec"), "closing-issue-held:needs-spec")
+        self.assertIsNone(refusal((), "needs-review"))
+
+    def test_a_binding_hold_label_holds_only_while_the_work_status_is_unset(
+        self,
+    ) -> None:
+        config_fake(
+            self,
+            LANE_PIPELINE
+            + "activities:\n  resolve-issue:\n    applies-when:\n"
+            + "      labels-absent: [blocked]\n",
+        )
+        pipeline = read_config_at(REPO, SHA)
+        status = IssueStatusConfig(
+            field_id=48484079,
+            options=(("1", "agent-ready"),),
+            labels=(("agent-ready", ("agent-ready",)),),
+            order=("agent-ready",),
+        )
+        widened = with_hold_roles(
+            status, self.ROLES, (), seam_unset_holds(pipeline, self.ROLES, ())
+        )
+        assert widened is not None
+        states = {41: "agent-ready", 42: None}
+
+        class FieldReads(IssueStatusReader):
+            def __call__(self, number: int) -> str | None:
+                return states[number]
+
+        reader = FieldReads(REPO, widened)
+        holds = issue_hold_labels(pipeline, self.ROLES, ())
+
+        def refusal(label: str, number: int) -> str | None:
+            issue = {**self.issue_node(labels=[label]), "number": number}
+            return issue_hold_refusal(issue, holds, reader)
+
+        self.assertIsNone(refusal("needs-spec", 41))
+        self.assertEqual(refusal("needs-spec", 42), "closing-issue-held:needs-spec")
+        self.assertEqual(refusal("blocked", 41), "closing-issue-held:blocked")
+        self.assertEqual(refusal("Decide", 41), "closing-issue-held:decide")
+        self.assertEqual(
+            refusal("needs-owner-decision", 41),
+            "closing-issue-held:needs-owner-decision",
+        )
 
     def test_a_remapped_owner_decision_work_status_holds(self) -> None:
         config = IssueStatusConfig(
@@ -403,6 +468,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
             order=("decide", "needs-spec", "agent-ready"),
         )
         widened = with_hold_roles(config, self.ROLES, ())
+        assert widened is not None
         self.assertEqual(widened.hold_states, (*HOLD_STATES, "awaiting", "decide"))
         states = {41: "decide", 42: "agent-ready", 43: "needs-spec"}
 
@@ -435,6 +501,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
         widened = with_hold_roles(
             config, ("needs-human", "Needs-Owner-Decision", "needs-owner-decision"), ()
         )
+        assert widened is not None
         self.assertIn("Needs-Owner-Decision", widened.hold_states)
         states = {41: "Needs-Owner-Decision", 42: "agent-ready"}
 
@@ -465,7 +532,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
         hold_states=("needs-human", "needs-owner-decision", "needs-spec"),
     )
 
-    def refusals(self, config: IssueStatusConfig | None) -> dict[str, str | None]:
+    def refusals(self, config: IssueStatusConfig) -> dict[str, str | None]:
         states = dict(enumerate(("decide", "parked", "needs-spec", "agent-ready")))
 
         class FieldReads(IssueStatusReader):
@@ -481,6 +548,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
 
     def test_a_listed_block_holds_the_seam_default_role_states_too(self) -> None:
         widened = with_hold_roles(self.LISTED, self.ROLES, ())
+        assert widened is not None
         self.assertEqual(
             self.refusals(widened),
             {
@@ -494,6 +562,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
 
     def test_binding_hold_states_replace_the_seam_defaults(self) -> None:
         widened = with_hold_roles(self.LISTED, self.ROLES, ("parked",))
+        assert widened is not None
         self.assertEqual(
             self.refusals(widened),
             {

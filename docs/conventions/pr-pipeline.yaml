@@ -73,7 +73,7 @@ models:
       ready:
         - "status: ready"
       deferred:
-        - admission-deferred
+        - "status: deferred"
       needs-human:
         - needs-human
       needs-prototype:
@@ -165,7 +165,7 @@ merge:
         class: trust
       - glob: ".github/scripts/lib/lane-config.mjs"
         class: trust
-      - glob: ".github/lane-config.json"
+      - glob: ".github/automation-lanes.json"
         class: trust
       - glob: ".github/actions/check-kill-switch/**"
         class: trust

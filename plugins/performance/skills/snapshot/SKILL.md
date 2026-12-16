@@ -126,7 +126,7 @@ Report **no** percentile the sample count cannot support; report the raw samples
 `${CLAUDE_PLUGIN_ROOT}/scripts/summarize.py` enforces that floor and is what `ab.sh` summarizes
 with, so a duration taken through `ab.sh` below already carries it.
 
-Never a single sample. Never a bare mean.
+Report the samples with their spread; give a mean only beside them.
 
 Run every size the goal's `Scaling:` line records, and capture the event-level metric its `Event:`
 line names as well as the unit metric; carry the per-size results into the report, so
