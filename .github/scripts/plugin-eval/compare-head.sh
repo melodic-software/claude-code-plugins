@@ -61,10 +61,10 @@ is_rate_limit() {
   local http_status=$1 remaining=$2 retry_after=$3
   if [[ $http_status == 403 || $http_status == 429 ]]; then
     [[ $remaining == 0 || $retry_after =~ ^[0-9]+$ ]] && return 0
-    grep -qiE 'rate limit|abuse detection|RATE_LIMITED' "$body" && return 0
-    grep -qiE 'rate limit|abuse detection|RATE_LIMITED' "$err" && return 0
+    grep -qiE 'rate limit|RATE_LIMITED|abuse detection|HTTP 429' "$body" && return 0
+    grep -qiE 'rate limit|RATE_LIMITED|abuse detection|HTTP 429' "$err" && return 0
   fi
-  if [[ -z $http_status ]] && grep -qiE "was not sent: GitHub's .* rate limit holds until" "$err"; then
+  if [[ -z $http_status ]] && grep -qE 'no call to it before|was not sent: GitHub' "$err"; then
     return 0
   fi
   return 1
