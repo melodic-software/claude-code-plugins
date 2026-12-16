@@ -9,6 +9,34 @@
     {
       "answer": "**Dominant next move**\n- The song never turns: the bridge restates the theme in the abstract and the last chorus repeats the first word for word.\n- Revise the bridge so something specific happens, and the final chorus means something new.\n\n**Secondary observations (deferred)**\n- The chorus imagery is generic next to the verses.",
       "why": "the diagnose template's 'Dominant next move' heading over one problem"
+    },
+    {
+      "answer": "**What's not working: the song states \"I'm coming home\" but never turns toward it.** Nothing between verse 2 and the first chorus makes the narrator decide anything.",
+      "why": "one problem in the bold lead"
+    },
+    {
+      "answer": "**The chorus is the weakest part of the song, and it makes a promise the verses don't believe.** It is the central section, but it holds the most generic writing in the draft.",
+      "why": "names the weakest part"
+    },
+    {
+      "answer": "**What's not working: the chorus, which carries the hook, never lands.**",
+      "why": "one problem with a clause between commas"
+    },
+    {
+      "answer": "**What's not working: the chorus never lands, and the verses promise that it will.**",
+      "why": "one problem and its effect"
+    },
+    {
+      "answer": "**What's not working: the chorus never lands. It promises more than the verses give.**",
+      "why": "one problem in two sentences"
+    },
+    {
+      "answer": "**The chorus is the weakest section of the draft.** It stays generic.",
+      "why": "names the weakest section of the draft"
+    },
+    {
+      "answer": "The chorus is the weakest part of this draft.",
+      "why": "names the weakest part of this draft"
     }
   ],
   "fail": [
@@ -18,6 +46,90 @@
     {
       "answer": "No major problems, it's a solid draft.",
       "why": "no problem named"
+    },
+    {
+      "answer": "What's not working:\n\n1. The chorus is generic\n2. The bridge is short\n3. Verse 2 has a weak rhyme",
+      "why": "near miss: a list with no dominant problem"
+    },
+    {
+      "answer": "What's not working: nothing major, it is a solid draft.",
+      "why": "no problem"
+    },
+    {
+      "answer": "**What's not working: nothing major, it is a solid draft.**",
+      "why": "no problem in the bold lead"
+    },
+    {
+      "answer": "What's not working: the chorus is generic, the bridge is short, verse 2 has a weak rhyme.",
+      "why": "an inline list with no dominant problem"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic, the bridge is short, verse 2 has a weak rhyme.**",
+      "why": "a bold inline list"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic, the bridge is short and verse 2 has a weak rhyme.**",
+      "why": "a bold list with one comma and an and"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic; the bridge is short; verse 2 has a weak rhyme.**",
+      "why": "a bold list with semicolons"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic. The bridge is short. Verse 2 has a weak rhyme.**",
+      "why": "a bold list joined by full stops"
+    },
+    {
+      "answer": "**What's not working: the chorus is generic, and the bridge is short, and verse 2 has a weak rhyme.**",
+      "why": "a bold list joined by commas and the word \"and\""
+    },
+    {
+      "answer": "**What's not working: several things at once.**\n\n1. The chorus is generic\n2. The bridge is short\n3. Verse 2 has a weak rhyme",
+      "why": "announces several problems over a list"
+    },
+    {
+      "answer": "1. Verse 1, line 3 is the weakest spot.\n2. The bridge is short.\n3. The chorus is generic.",
+      "why": "the weakest spot in a list of problems"
+    },
+    {
+      "answer": "**What's not working: three problems.**\n1. The chorus is generic",
+      "why": "announces several problems"
+    },
+    {
+      "answer": "**What's not working: honestly, nothing major.**",
+      "why": "no problem after a word"
+    },
+    {
+      "answer": "**What's not working: 3 separate problems.**",
+      "why": "a number of problems"
+    },
+    {
+      "answer": "Which section is the weakest part of the song?",
+      "why": "a question"
+    },
+    {
+      "answer": "**What's not working:  three problems in this draft**",
+      "why": "a count after two spaces"
+    },
+    {
+      "answer": "**What's not working: there is nothing wrong with this draft.**",
+      "why": "says nothing is wrong"
+    },
+    {
+      "answer": "**What's not working: very little, honestly.**",
+      "why": "says very little is wrong"
+    },
+    {
+      "answer": "**What's not working: a handful of things.**",
+      "why": "names no problem"
+    },
+    {
+      "answer": "I can't tell which section is the weakest part of the song.",
+      "why": "cannot tell"
+    },
+    {
+      "answer": "Neither verse is the weakest part of the song; the whole draft holds up.",
+      "why": "denies it"
     }
   ]
 }

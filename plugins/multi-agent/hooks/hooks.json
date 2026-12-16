@@ -20,23 +20,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs",
-              "multi-agent:docs-fetcher",
-              "code.claude.com",
-              "platform.claude.com",
-              "docs.claude.com",
-              "docs.anthropic.com",
-              "www.anthropic.com",
-              "multi-agent:registry-fetcher",
-              "arena.ai",
-              "artificialanalysis.ai",
-              "cursor.com",
-              "www.designarena.ai",
-              "www.tbench.ai",
-              "www.vals.ai"
-            ],
+            "shell": "bash",
+            "command": "p=; while IFS= read -r l; do p=\"$p$l \"; done; p=\"$p$l\"; case $p in *multi-agent:docs-fetcher*|*multi-agent:registry-fetcher*) ;; *) exit 0 ;; esac; printf '%s' \"$p\" | exec node \"${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs\" multi-agent:docs-fetcher code.claude.com platform.claude.com docs.claude.com docs.anthropic.com www.anthropic.com multi-agent:registry-fetcher arena.ai artificialanalysis.ai cursor.com www.designarena.ai www.tbench.ai www.vals.ai",
             "timeout": 10,
             "onFailure": "block"
           }

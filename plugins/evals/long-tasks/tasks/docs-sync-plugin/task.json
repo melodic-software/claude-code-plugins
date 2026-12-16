@@ -1,0 +1,8 @@
+{
+  "id": "docs-sync-plugin",
+  "stands_for": "this repository's main work: skill, reference and README edits after a script change",
+  "tags": ["docs", "ownership"],
+  "timeout_s": 2700,
+  "max_turns": 120,
+  "scope_paths": ["SKILL.md", "README.md", "references/", ".changes/"]
+}

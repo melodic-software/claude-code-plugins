@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
 # test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
-# test-scope: .github/workflows/file-demotion-issues.yml .github/lane-config.json
+# test-scope: .github/workflows/file-demotion-issues.yml .github/automation-lanes.json
 # test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/post-merge-demotion-alert/red-main.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -338,7 +338,7 @@ run_step() {
   rm -rf "$TMP_ROOT/stub" "$TMP_ROOT/work"
   mkdir -p "$TMP_ROOT/stub" "$TMP_ROOT/work/.base/.github/scripts"
   ln -s "$ROOT/.github/scripts/post-merge-demotion-alert" "$TMP_ROOT/work/.base/.github/scripts/post-merge-demotion-alert"
-  ln -s "$ROOT/.github/lane-config.json" "$TMP_ROOT/work/.base/.github/lane-config.json"
+  ln -s "$ROOT/.github/automation-lanes.json" "$TMP_ROOT/work/.base/.github/automation-lanes.json"
   ln -s "$ROOT/docs" "$TMP_ROOT/work/.base/docs"
   if [[ -n "${BASE_GIT:-}" ]]; then
     cp -R "$BASE_GIT/.git" "$TMP_ROOT/work/.base/.git"
@@ -2155,7 +2155,7 @@ next_run "[$QUARANTINE_ISSUE]"
 untouched "a check marker on an issue that is no record files nothing"
 ISSUE_COMMENTS=()
 
-confirm_wait="$(jq -r '.redMain["confirm-wait-minutes"] // ""' "$ROOT/.github/lane-config.json")"
+confirm_wait="$(jq -r '.redMain["confirm-wait-minutes"] // ""' "$ROOT/.github/automation-lanes.json")"
 
 VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=failure \
   run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
@@ -2437,7 +2437,7 @@ attempt_run() {
     jq "${1:-.}"
 }
 
-CAPTURED_RUN_FIXTURE="$ROOT/.github/scripts/factory-pr-pipeline/fixtures/workflow-run-47405314875.json"
+CAPTURED_RUN_FIXTURE="$ROOT/.github/scripts/pr-pipeline/fixtures/workflow-run-47405314875.json"
 CAPTURED_COMPARE_FIXTURE="$ROOT/.github/scripts/pr-merge/fixtures/compare-sample.json"
 wr_own() {
   jq --argjson id "${3:-9001}" --argjson attempt "${1:-1}" --argjson actor "${2:-100}" \

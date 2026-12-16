@@ -1,4 +1,4 @@
-// test-scope: .github/lane-config.json scripts/ci-deps/package.json .github/workflows/*.yml
+// test-scope: .github/automation-lanes.json scripts/ci-deps/package.json .github/workflows/*.yml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +15,7 @@ import { forge, run } from "./forge.fixtures.mjs";
 
 const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
-const CONFIG = JSON.parse(readFileSync(path.join(REPO, ".github/lane-config.json"), "utf8"));
+const CONFIG = JSON.parse(readFileSync(path.join(REPO, ".github/automation-lanes.json"), "utf8"));
 const WORKFLOWS = path.join(REPO, ".github/workflows");
 const NOW = Date.parse("2026-11-26T07:41:00Z");
 const DAY = 86_400_000;
@@ -31,7 +31,7 @@ async function runLane(lane, { block = {}, config, env = {}, fake = forge() } = 
       doc.lanes[lane] = { ...doc.lanes[lane], ...block };
     }
     mkdirSync(path.join(dir, ".github"), { recursive: true });
-    writeFileSync(path.join(dir, ".github/lane-config.json"), config ?? JSON.stringify(doc, null, 2));
+    writeFileSync(path.join(dir, ".github/automation-lanes.json"), config ?? JSON.stringify(doc, null, 2));
     const output = path.join(dir, "output");
     writeFileSync(output, "");
     const lines = [];
@@ -62,7 +62,7 @@ test("the gate run as its action runs it, with a lane, reads the block and exits
     const doc = structuredClone(CONFIG);
     doc.lanes["pr-run-plugin-evals"].enabled = false;
     mkdirSync(path.join(dir, ".github"), { recursive: true });
-    writeFileSync(path.join(dir, ".github/lane-config.json"), JSON.stringify(doc, null, 2));
+    writeFileSync(path.join(dir, ".github/automation-lanes.json"), JSON.stringify(doc, null, 2));
     const output = path.join(dir, "output");
     writeFileSync(output, "");
     const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...OFF, LANE: "pr-run-plugin-evals", BASE_PATH: dir };
@@ -143,7 +143,7 @@ test("a gate with no lane reads no block and writes no lane outputs", async () =
 
 const workflow = (file) => parse(readFileSync(path.join(WORKFLOWS, file), "utf8"));
 
-const LANE_PATHS = [".github/lane-config.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/github-client.mjs"];
+const LANE_PATHS = [".github/automation-lanes.json", ".github/scripts/lib/lane-config.mjs", ".github/scripts/lib/github-client.mjs"];
 const REST_CLIENT_PATHS = [".github/scripts/lib/github-rest.mjs", ".github/actions/log-api-budget/rate-guard.mjs"];
 
 test("every job whose gate reads a lane block checks out what it reads", () => {
@@ -193,7 +193,7 @@ test("every lane with a workflow here has a gate that reads its block, or a reco
   }
 });
 
-test("the shipped lanes: every block is on, and parked needs-human items do not cap pr-unblock or post-merge-test-mutation; the scan caps per scan entry in its own gate", () => {
+test("the shipped lanes: every block is on, and parked needs-human items do not cap pr-unblock or on-mutation-tests; the scan caps per scan entry in its own gate", () => {
   const capped = {};
   for (const lane of Object.keys(CONFIG.lanes)) {
     const settings = laneSettings(CONFIG, lane);
@@ -251,7 +251,7 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
   const mainRun = { head_branch: "main", repository_id: 1, head_repository_id: 1 };
   const byName = new Map([
     [
-      `maintenance-scan-architecture-failed-${sha1}`,
+      `on-scan-architecture-failed-${sha1}`,
       [
         { expired: true, workflow_run: mainRun },
         { expired: false, workflow_run: { ...mainRun, head_branch: "feat/x" } },
@@ -259,14 +259,14 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
       ],
     ],
     [
-      `maintenance-scan-architecture-failed-${sha3}`,
+      `on-scan-architecture-failed-${sha3}`,
       [
         { expired: true, workflow_run: mainRun },
         { expired: false, workflow_run: { ...mainRun, head_branch: "feat/x" } },
       ],
     ],
     [
-      `post-merge-test-mutation-failed-${sha2}`,
+      `on-mutation-tests-failed-${sha2}`,
       [{ expired: false, workflow_run: { ...mainRun, head_repository_id: 9 } }],
     ],
   ]);
@@ -280,27 +280,27 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
     return baseFake.call(method, url);
   };
 
-  const settings = laneSettings({ lanes: { "maintenance-scan-architecture": { enabled: true, "every-days": 1 } } }, "maintenance-scan-architecture");
+  const settings = laneSettings({ lanes: { "on-scan-architecture": { enabled: true, "every-days": 1 } } }, "on-scan-architecture");
   const blocked = await laneGate({
     settings,
     force: false,
     call,
     repository: "o/r",
-    workflow: "maintenance-scan-architecture.yml",
+    workflow: "on-scan-architecture.yml",
     doneJob: "Scan",
     now: NOW,
     failedHeadSha: sha1,
   });
   assert.equal(blocked.cause, "not-due");
   assert.equal(blocked.failedSha, sha1);
-  assert.match(stopNotice(blocked.cause, "maintenance-scan-architecture", settings, blocked), /already failed on a{40}; scheduled runs skip this head until main advances or manual workflow_dispatch overrides/);
+  assert.match(stopNotice(blocked.cause, "on-scan-architecture", settings, blocked), /already failed on a{40}; scheduled runs skip this head until main advances or manual workflow_dispatch overrides/);
 
   const ignored = await laneGate({
     settings,
     force: false,
     call,
     repository: "o/r",
-    workflow: "maintenance-scan-architecture.yml",
+    workflow: "on-scan-architecture.yml",
     doneJob: "Scan",
     now: NOW,
     failedHeadSha: sha3,
@@ -308,11 +308,11 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
   assert.equal(ignored.cause, null);
 
   const forkOnly = await laneGate({
-    settings: laneSettings({ lanes: { "post-merge-test-mutation": { enabled: true } } }, "post-merge-test-mutation"),
+    settings: laneSettings({ lanes: { "on-mutation-tests": { enabled: true } } }, "on-mutation-tests"),
     force: false,
     call,
     repository: "o/r",
-    workflow: "post-merge-test-mutation.yml",
+    workflow: "on-mutation-tests.yml",
     doneJob: "Audit Complete",
     now: NOW,
     failedHeadSha: sha2,
@@ -324,7 +324,7 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
     force: false,
     call,
     repository: "o/r",
-    workflow: "maintenance-scan-architecture.yml",
+    workflow: "on-scan-architecture.yml",
     doneJob: "Scan",
     now: NOW,
     failedHeadSha: sha2,
@@ -336,7 +336,7 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
     force: false,
     call,
     repository: "o/r",
-    workflow: "maintenance-scan-architecture.yml",
+    workflow: "on-scan-architecture.yml",
     doneJob: "Scan",
     now: NOW,
     failedHeadSha: "",
@@ -348,7 +348,7 @@ test("laneGate stops a scheduled lane on a recorded failed head SHA until main a
     force: true,
     call,
     repository: "o/r",
-    workflow: "maintenance-scan-architecture.yml",
+    workflow: "on-scan-architecture.yml",
     doneJob: "Scan",
     now: NOW,
     failedHeadSha: sha1,

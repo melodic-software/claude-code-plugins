@@ -213,4 +213,28 @@ else
   fail "sibling suite: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
 fi
 
+for mode in true:true:yes true:false:no false:true:no; do
+  IFS=: read -r dispatch probes want <<<"$mode"
+  rm -f "$args_file"
+  out="$(run_dispatch env DISPATCH="$dispatch" PROBES="$probes" CASE="demo-*")"
+  rc=$?
+  got=no
+  if grep -qF -- '--disallow-tools' "$args_file"; then got=partly; fi
+  if grep -qF -- '--disallow-tools Read Glob Grep Agent --case demo-*' "$args_file"; then got=yes; fi
+  if [[ $rc -eq 0 && "$got" == "$want" ]]; then
+    ok "dispatch=$dispatch probes=$probes removes the search and subagent tools: $want"
+  else
+    fail "probes tools, $mode: rc=$rc got=$got out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+  fi
+done
+
+rm -f "$args_file"
+out="$(run_dispatch env PROBES=true MAX_COST=13)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::max-cost-usd must be a whole number from 1 to 12"* && ! -e "$args_file" ]]; then
+  ok "a probes run keeps the cost ceiling"
+else
+  fail "probes max-cost: rc=$rc out='$out'"
+fi
+
 test_harness::report

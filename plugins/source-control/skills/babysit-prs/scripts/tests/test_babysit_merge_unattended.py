@@ -16,6 +16,7 @@ Network is stubbed at the gh seams and the readers; no real gh process runs.
 from __future__ import annotations
 
 import contextlib
+import copy
 import dataclasses
 import io
 import json
@@ -53,8 +54,18 @@ from test_babysit_merge import (
 import test_babysit_merge_async as async_fixtures
 from diff_risk import ChangedFile, LaneEvidence
 from repo_config_fake import RepoConfigFake
-from babysit_merge_constants import HOLD_ROLES_SECTION
-from babysit_merge_primitives import hold_role_labels
+from babysit_merge_constants import (
+    HOLD_LABELS_SECTION,
+    HOLD_ROLES_SECTION,
+    HOLD_STATES_SECTION,
+    HUMAN_GATED_SECTION,
+)
+from babysit_merge_primitives import (
+    hold_labels,
+    hold_role_labels,
+    hold_states,
+    human_gated_label,
+)
 from babysit_postmerge_models import PostMergeReadError
 
 HEAD = fixtures.HEAD
@@ -233,7 +244,9 @@ class RemappedHumanGatedLabel(unittest.TestCase):
         self.assertEqual(
             prefilter.hold({"labels": ["Human-Review"]}, self.LABEL), self.LABEL
         )
-        default_pr = fixtures._pr(labels=[{"name": "needs-human"}])
+        default_pr = fixtures.open_pr(labels=[{"name": "needs-human"}])
+        free_pr = copy.deepcopy(default_pr)
+        free_pr["labels"] = [{"name": "needs-review"}]
         default = _evaluate(default_pr, HEAD, None, permits)
         self.assertTrue(
             any("'needs-human' label" in b for b in default["blockers"]),
@@ -242,9 +255,7 @@ class RemappedHumanGatedLabel(unittest.TestCase):
         self.assertEqual(
             prefilter.hold({"labels": ["needs-human"]}, self.LABEL), "needs-human"
         )
-        free = _evaluate(
-            {**default_pr, "labels": [{"name": "needs-review"}]}, HEAD, None, permits
-        )
+        free = _evaluate(free_pr, HEAD, None, permits)
         self.assertEqual(free["blockers"], [])
         self.assertIsNone(prefilter.hold({"labels": ["needs-review"]}, self.LABEL))
 
@@ -321,6 +332,79 @@ class HoldRoleLabels(unittest.TestCase):
         ):
             hold_role_labels("owner/repo")
         self.assertIsNone(run_cache.get(HOLD_ROLES_SECTION, "owner/repo", None))
+
+    def test_the_names_are_as_old_as_the_shared_label_they_use(self) -> None:
+        at = run_cache.now() - timedelta(seconds=90)
+        run_cache.put(HUMAN_GATED_SECTION, "owner/repo", "held", at)
+        with (
+            mock.patch.object(postmerge, "_hold_roles", return_value=("held", "wait")),
+            run_cache.track() as taken,
+        ):
+            hold_role_labels("owner/repo")
+            hold_role_labels("owner/repo")
+        self.assertEqual(set(taken), {at})
+        dated = run_cache.get_dated(HOLD_ROLES_SECTION, "owner/repo", None)
+        assert dated is not None
+        self.assertEqual(dated[1], at)
+
+
+class SharedHoldStates(unittest.TestCase):
+    """`hold_states`: the binding's `config.hold_states`, read once per run
+    even when it lists none; a failed read raises and is never shared."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict(
+            "os.environ", {run_cache.ENV: str(pathlib.Path(tmp.name, "run.json"))}
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_states_are_read_once_per_run(self) -> None:
+        for repo, states in (
+            ("owner/listed", ("parked", "decide")),
+            ("owner/unlisted", ()),
+        ):
+            with (
+                self.subTest(repo),
+                mock.patch.object(
+                    postmerge, "_hold_states", return_value=states
+                ) as read,
+            ):
+                self.assertEqual(hold_states(repo), states)
+                self.assertEqual(hold_states(repo), states)
+                self.assertEqual(read.call_count, 1)
+
+    def test_each_answer_notes_when_it_was_read(self) -> None:
+        for shared, section, reader, value in (
+            (hold_states, HOLD_STATES_SECTION, "_hold_states", ("parked",)),
+            (hold_labels, HOLD_LABELS_SECTION, "_merge_hold_labels", ("on hold",)),
+            (human_gated_label, HUMAN_GATED_SECTION, "_role_label", "held"),
+        ):
+            with (
+                self.subTest(section),
+                mock.patch.object(postmerge, reader, return_value=value) as read,
+                run_cache.track() as taken,
+            ):
+                shared("owner/repo")
+                shared("owner/repo")
+                dated = run_cache.get_dated(section, "owner/repo", None)
+                assert dated is not None
+                self.assertEqual(taken, [dated[1], dated[1]])
+                self.assertEqual(read.call_count, 1)
+
+    def test_a_failed_read_raises_and_shares_nothing(self) -> None:
+        with (
+            mock.patch.object(
+                postmerge,
+                "_hold_states",
+                side_effect=PostMergeReadError("tracker: HTTP 502"),
+            ),
+            self.assertRaises(PostMergeReadError),
+        ):
+            hold_states("owner/repo")
+        self.assertIsNone(run_cache.get(HOLD_STATES_SECTION, "owner/repo", None))
 
 
 class UnreadableHumanGatedLabel(unittest.TestCase):
@@ -1460,7 +1544,15 @@ class LaneMode(Unattended):
         self.assertEqual(len(self.lane_recheck_kwargs), 1)
         self.assertEqual(
             self.lane_recheck_kwargs[0],
-            {"issue": 41, "holds": ("needs-human", "needs-owner-decision")},
+            {
+                "issue": 41,
+                "holds": (
+                    "needs-human",
+                    "needs-owner-decision",
+                    "needs-reporter-info",
+                    "needs-spec",
+                ),
+            },
         )
 
     def test_unresolved_hold_roles_refuse_the_lane_merge(self) -> None:
@@ -1491,6 +1583,30 @@ class LaneMode(Unattended):
             out["blockers"],
         )
 
+    def test_unreadable_binding_hold_labels_refuse_the_lane_merge(self) -> None:
+        self.closing_issue_now([])
+        with mock.patch.object(
+            postmerge,
+            "_hold_labels",
+            side_effect=PostMergeReadError("tracker: HTTP 502"),
+        ):
+            code, out = self.lane()
+        self.assert_no_merge(code)
+        self.assertTrue(
+            any("closing-issue-holds-unresolved" in b for b in out["blockers"]),
+            out["blockers"],
+        )
+
+    def test_a_binding_hold_label_on_the_closing_issue_refuses(self) -> None:
+        self.closing_issue_now(["On Hold"])
+        with mock.patch.object(postmerge, "_hold_labels", return_value=("on hold",)):
+            code, out = self.lane()
+        self.assert_no_merge(code)
+        self.assertTrue(
+            any("closing-issue-held:on hold" in b.lower() for b in out["blockers"]),
+            out["blockers"],
+        )
+
     def test_a_remapped_owner_decision_label_on_the_closing_issue_refuses(
         self,
     ) -> None:
@@ -1517,7 +1633,10 @@ class LaneMode(Unattended):
         holds = ("needs-human", "needs-reporter-info")
         self.config = dataclasses.replace(self.config, issue_holds=holds)
         self.lane()
-        self.assertEqual(self.lane_recheck_kwargs[0], {"issue": 41, "holds": holds})
+        self.assertEqual(
+            self.lane_recheck_kwargs[0],
+            {"issue": 41, "holds": (*holds, "needs-owner-decision", "needs-spec")},
+        )
 
     def test_a_base_retargeted_before_the_enqueue_refuses(self) -> None:
         self.closing_issue_now([])

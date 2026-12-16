@@ -252,6 +252,16 @@ out="$(ip_discover_nested_instructions "$tfixt")"
 assert_has "a nested file outside a tests/fixtures tree is discovered" "$out" "svc/AGENTS.md"
 assert_lacks "a nested file inside a tests/fixtures tree is excluded" "$out" "plugins/demo/tests/fixtures/home/AGENTS.md"
 
+sfixt="$(mktemp -d "$TMP/x.XXXX")"
+git -C "$sfixt" init -q .
+mkdir -p "$sfixt/plugins/demo/tasks/one/fixture" "$sfixt/svc"
+printf '# Task fixture\n' >"$sfixt/plugins/demo/tasks/one/fixture/AGENTS.md"
+printf '# Service\n' >"$sfixt/svc/AGENTS.md"
+commit_all "$sfixt"
+out="$(ip_discover_nested_instructions "$sfixt")"
+assert_has "a nested file outside a fixture tree is discovered" "$out" "svc/AGENTS.md"
+assert_lacks "a nested file inside a fixture tree is excluded" "$out" "plugins/demo/tasks/one/fixture/AGENTS.md"
+
 if host_makes_symlinks; then
   falias="$(mktemp -d "$TMP/x.XXXX")"
   git -C "$falias" init -q .
@@ -465,6 +475,29 @@ $walk/CLAUDE.md" "$out"
 assert_has "an intermediate CLAUDE.local.md above a nested AGENTS.md is a blocker on its path" \
   "$out" "$walk/svc/CLAUDE.local.md"
 assert_lacks "a sibling directory's CLAUDE.local.md is off the path" "$out" "$walk/other/CLAUDE.local.md"
+
+ign="$(mktemp -d "$TMP/x.XXXX")"
+git -C "$ign" init -q .
+printf 'scratch-area/\n' >"$ign/.gitignore"
+rule_file "$ign/.claude/rules/kept.md" '**/*.cs' 'Kept rule'
+rule_file "$ign/scratch-area/clone/.claude/rules/leak.md" '**/*.cs' 'Ignored rule'
+rule_file "$ign/scratch-area/clone/pkg/.claude/rules/deep/leak2.md" '**/*.cs' 'Ignored deep rule'
+rule_file "$ign/untracked/.claude/rules/new.md" '**/*.cs' 'Untracked rule'
+mkdir -p "$ign/sibling"
+git -C "$ign/sibling" init -q .
+rule_file "$ign/sibling/.claude/rules/foreign.md" '**/*.cs' 'Nested clone rule'
+git -C "$ign" -c user.email=t@t -c user.name=t add .gitignore .claude >/dev/null 2>&1
+git -C "$ign" -c user.email=t@t -c user.name=t commit -qm t >/dev/null 2>&1
+out="$(ip_discover_rules "$ign")"
+assert_lists "a gitignored tree and a nested clone leak no rules into discovery" \
+  ".claude/rules/kept.md
+untracked/.claude/rules/new.md" "$out"
+
+noign="$(mktemp -d "$TMP/x.XXXX")"
+rule_file "$noign/.claude/rules/kept.md" '**/*.cs' 'Kept rule'
+rule_file "$noign/.git/modules/x/.claude/rules/leak.md" '**/*.cs' 'Git-internal rule'
+out="$(GIT_CEILING_DIRECTORIES="$TMP" ip_discover_rules "$noign")"
+assert_lists "outside a git repository the walk prunes .git" ".claude/rules/kept.md" "$out"
 
 a="$(ip_discover_rules "$repo")"
 b="$(ip_discover_rules "$repo")"
