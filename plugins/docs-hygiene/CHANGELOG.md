@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.1.2] - 2026-12-16
+
+### Fixed
+
+- **compress reports `lint=unresolved` for a whole-repo lint failure that names no file, even when the failure count is unchanged or the failing file can be inferred.** `lint=PASS` with pre-existing failures applies only to failures the lint output names.
+
 ## [5.1.1] - 2026-12-15
 
 ### Changed
