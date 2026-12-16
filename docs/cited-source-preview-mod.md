@@ -6,6 +6,7 @@ Design record for a Claude Code hooks module ("mod") that previews cited source 
 - **Owner decisions recorded:**
   - 2026-11-25 (~8:21 AM EST, [#18928 comment 3](https://github.com/melodic-software/claude-code-plugins/issues/18928#issuecomment-7163805358)): v1 uses a **command trigger**, renders in the **terminal**, and shows the **exact cited lines**; hover/click triggers, the desktop pane, and curated summaries come later; this issue stops at the agreed design.
   - 2026-11-28 (7:58 AM EST, [#18928 comment 5](https://github.com/melodic-software/claude-code-plugins/issues/18928#issuecomment-7239617320)): record the proof of concept and full v1 mod implementation as deferred follow-ups inside this document rather than filing separate issues until open issues reach zero.
+  - 2026-12-10 (6:08 PM EST, [#20811 comment 5](https://github.com/melodic-software/claude-code-plugins/issues/20811#issuecomment-7603598604)): delete nothing from the record; note Claude Code 2.1.335+'s native click-to-view as the zero-code path for single `path:line` citations in fullscreen while narrowing v1 to line ranges, multi-file views, and non-fullscreen previews.
 
 ## Problem
 
