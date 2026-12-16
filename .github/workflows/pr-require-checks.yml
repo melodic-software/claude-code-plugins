@@ -510,8 +510,8 @@ jobs:
       - name: Report ai-slop findings on changed markdown
         id: ai_slop_report
         env:
-          BASE_REF: ${{ github.base_ref }}
-        run: scripts/ai-slop-report.sh "origin/$BASE_REF"
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
+        run: scripts/ai-slop-report.sh "$DIFF_BASE"
 
       - name: Install locked root Biome and CI helper toolchains
         timeout-minutes: 3
@@ -534,10 +534,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 16
         env:
-          BASE_REF: ${{ github.base_ref }}
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
           GITHUB_TOKEN: ${{ github.token }}
-          GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         shell: bash scripts/run-hygiene-gate.sh repo-hygiene {0}
@@ -811,7 +809,7 @@ jobs:
         id: shell_portability
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.base_ref }}
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         shell: bash scripts/run-hygiene-gate.sh shell-portability-lint {0}
         run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh --notice "changed shell files against" scripts/check-shell-portability.sh
 
@@ -929,12 +927,10 @@ jobs:
         id: plugins_hygiene
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.base_ref }}
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
           CHANGELOG_HEAD_REF: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.head_ref || github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
           CHANGELOG_PR_AUTHOR: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.author || github.event.pull_request.user.login }}
           CHANGELOG_PR_HEAD: ${{ steps.queued_pr.outputs.head_sha }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           GH_TOKEN: ${{ github.token }}
           QUEUED_PR: ${{ steps.queued_pr.outcome }}
         shell: bash scripts/run-hygiene-gate.sh plugins-hygiene {0}
@@ -969,12 +965,12 @@ jobs:
       - name: Verify carrying plugins bumped when a generated copy's canonical changed
         if: needs.select-tests.outputs.run_tests == 'true'
         env:
-          BASE_REF: ${{ github.base_ref }}
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/sync-shared-copies.sh --check-bump
       - name: Verify contract, changelog, and carrying plugins bumped together
         if: needs.select-tests.outputs.run_tests == 'true'
         env:
-          BASE_REF: ${{ github.base_ref }}
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/check-standards-contract-bump.sh
 
       - name: Check for unregistered or drifted cross-plugin source clusters
@@ -1019,6 +1015,8 @@ jobs:
       - name: Verify every git hook stays within its time budget
         id: git_hook_time_budget
         continue-on-error: true
+        env:
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
         run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
       - name: Check out the standards commit the hooks' tool configs come from
@@ -1042,8 +1040,10 @@ jobs:
       - name: Run the pre-commit jobs lefthook.yml leaves to CI
         if: needs.select-tests.outputs.run_tests == 'true'
         env:
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        run: scripts/check-excluded-hook-jobs.sh HEAD 'HEAD^1'
+        # HEAD^1 checks only the tip commit when lane_base is empty on schedule/workflow_dispatch (https://github.com/melodic-software/claude-code-plugins/issues/20032).
+        run: scripts/check-excluded-hook-jobs.sh HEAD "${DIFF_BASE:-HEAD^1}"
       - name: Check performance counter ceilings
         if: needs.select-tests.outputs.run_tests == 'true'
         run: bash .github/scripts/pr-require-checks/check-performance-ceilings.sh
@@ -1130,7 +1130,6 @@ jobs:
       - name: Validate plugin and catalog manifests
         if: needs.select-tests.outputs.run_tests == 'true'
         env:
-          VALIDATE_CONTRACTS_BASE_REF: origin/${{ github.base_ref || 'main' }}
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         run: bash .github/scripts/pr-require-checks/validate-touched-plugins.sh scripts/validate-plugins.sh
 
@@ -1231,7 +1230,6 @@ jobs:
         id: skills_hygiene
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.base_ref }}
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         shell: bash scripts/run-hygiene-gate.sh skills-hygiene {0}
         run: bash scripts/run-check-skills-hygiene.sh
@@ -1269,7 +1267,7 @@ jobs:
         id: portability
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.base_ref }}
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         shell: bash scripts/run-hygiene-gate.sh portability-lint {0}
         run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh --notice "changed skill files against" scripts/check-skill-portability.sh
 
@@ -1805,6 +1803,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # Runs in parallel with select-tests; HEAD^1 diffs the synthetic merge commit without waiting on lane_base (https://github.com/melodic-software/claude-code-plugins/issues/20032).
       - name: Decide whether the git-hook time budget applies
         id: hook_budget_scope
         run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh --scope-only

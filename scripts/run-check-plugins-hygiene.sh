@@ -52,9 +52,10 @@ gate_changelog_parity_bump() {
       echo "::error::The queued pull request could not be resolved; refusing to pass the bump gate without knowing whether it is the release."
       return 1
     fi
+    # HEAD^1 checks only this single queued PR's changes in a multi-PR merge group (https://github.com/melodic-software/claude-code-plugins/issues/20032).
     scripts/check-changelog-parity.sh --check-bump 'HEAD^1'
-  elif [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
-    CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump "origin/${BASE_REF:?BASE_REF is required}"
+  elif [[ -n "${DIFF_BASE:-}" ]]; then
+    CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump "$DIFF_BASE"
   else
     echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff against."
   fi
@@ -65,7 +66,11 @@ gate_changelog_parity_preserved() {
     echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no fork point to compare against."
     return 0
   fi
-  scripts/check-changelog-parity.sh --check-preserved "origin/${BASE_REF:?BASE_REF is required}"
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff against."
+    return 0
+  fi
+  scripts/check-changelog-parity.sh --check-preserved "$DIFF_BASE"
 }
 
 gate_changelog_fragments_required() {
@@ -74,9 +79,10 @@ gate_changelog_fragments_required() {
       echo "::error::The queued pull request could not be resolved; refusing to pass the fragment gate without knowing its author and branch."
       return 1
     fi
+    # HEAD^1 checks only this single queued PR's changed plugins in a multi-PR merge group (https://github.com/melodic-software/claude-code-plugins/issues/20032).
     scripts/check-changelog-fragments.sh --check-required 'HEAD^1'
-  elif [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
-    scripts/check-changelog-fragments.sh --check-required "origin/${BASE_REF:?BASE_REF is required}"
+  elif [[ -n "${DIFF_BASE:-}" ]]; then
+    scripts/check-changelog-fragments.sh --check-required "$DIFF_BASE"
   else
     echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff against."
   fi
@@ -92,13 +98,17 @@ gate_changelog_fragments_release() {
       echo "::notice::Declined: the queued pull request is not the release."
       return 0
     fi
-    if [[ -z "${MERGE_GROUP_BASE_SHA:-}" ]]; then
-      echo "::error::The merge group carries no base_sha; refusing to judge the release without the commit it lands on."
+    if [[ -z "${DIFF_BASE:-}" ]]; then
+      echo "::error::The merge group has no usable diff base; refusing to judge the release without the commit it lands on."
       return 1
     fi
-    scripts/check-changelog-fragments.sh --check-release "$MERGE_GROUP_BASE_SHA"
+    scripts/check-changelog-fragments.sh --check-release "$DIFF_BASE"
   elif [[ "${GITHUB_EVENT_NAME:-}" == pull_request && "${CHANGELOG_HEAD_REF:-}" == release/plugins ]]; then
-    scripts/check-changelog-fragments.sh --check-release "origin/${BASE_REF:?BASE_REF is required}"
+    if [[ -z "${DIFF_BASE:-}" ]]; then
+      echo "::error::The release pull request has no usable diff base; refusing to judge the release without the commit it lands on."
+      return 1
+    fi
+    scripts/check-changelog-fragments.sh --check-release "$DIFF_BASE"
   else
     echo "::notice::Declined: only the release pull request and the merge queue release plugins."
   fi
@@ -110,9 +120,10 @@ gate_vendor_version_bump() {
       echo "::error::The queued pull request could not be resolved; refusing to pass the vendor gate without knowing its author."
       return 1
     fi
+    # HEAD^1 checks only this single queued PR's vendor edits in a multi-PR merge group (https://github.com/melodic-software/claude-code-plugins/issues/20032).
     scripts/check-vendor-version-bump.sh --check-bump 'HEAD^1'
-  elif [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
-    scripts/check-vendor-version-bump.sh --check-bump "origin/${BASE_REF:?BASE_REF is required}"
+  elif [[ -n "${DIFF_BASE:-}" ]]; then
+    scripts/check-vendor-version-bump.sh --check-bump "$DIFF_BASE"
   else
     echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff against."
   fi
