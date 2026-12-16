@@ -99,8 +99,7 @@ const kindOf = (h) => (KIND.test(h.kind ?? "") ? h.kind : "handoff");
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 const PLACEHOLDER = /<[a-z][a-z0-9 _-]*>/giy;
 const findClosingTicks = (text, from, count) => {
-  let i = from;
-  while (i < text.length) {
+  for (let i = from; i < text.length; ) {
     const start = text.indexOf("`", i);
     if (start === -1) return -1;
     let end = start;
@@ -110,36 +109,32 @@ const findClosingTicks = (text, from, count) => {
   }
   return -1;
 };
+const skipBacktickSpan = (text, start) => {
+  let end = start;
+  while (text[end] === "`") end += 1;
+  const closing = findClosingTicks(text, end, end - start);
+  return closing === -1 ? end : closing;
+};
+const nextPlaceholderToken = (text, i) => {
+  if (text[i] === "\\" && i + 1 < text.length) return [text.slice(i, i + 2), i + 2];
+  if (text[i] === "`") {
+    const next = skipBacktickSpan(text, i);
+    return [text.slice(i, next), next];
+  }
+  if (text[i] === "<") {
+    PLACEHOLDER.lastIndex = i;
+    const match = PLACEHOLDER.exec(text);
+    if (match) return [`\`${match[0]}\``, i + match[0].length];
+  }
+  return [text[i], i + 1];
+};
 /** GitHub hides a placeholder like `<name>` as a tag unless it is in backticks. */
 const quotePlaceholders = (text) => {
   let out = "";
-  let i = 0;
-  while (i < text.length) {
-    if (text[i] === "\\" && i + 1 < text.length) {
-      out += text.slice(i, i + 2);
-      i += 2;
-      continue;
-    }
-    if (text[i] === "`") {
-      let end = i;
-      while (text[end] === "`") end += 1;
-      const closing = findClosingTicks(text, end, end - i);
-      const next = closing === -1 ? end : closing;
-      out += text.slice(i, next);
-      i = next;
-      continue;
-    }
-    if (text[i] === "<") {
-      PLACEHOLDER.lastIndex = i;
-      const match = PLACEHOLDER.exec(text);
-      if (match) {
-        out += `\`${match[0]}\``;
-        i += match[0].length;
-        continue;
-      }
-    }
-    out += text[i];
-    i += 1;
+  for (let i = 0; i < text.length; ) {
+    const [piece, next] = nextPlaceholderToken(text, i);
+    out += piece;
+    i = next;
   }
   return out;
 };
