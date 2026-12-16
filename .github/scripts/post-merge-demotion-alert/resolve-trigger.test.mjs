@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { evaluateDemotionTrigger } from "./resolve.mjs";
+import { evaluateDemotionTrigger } from "./resolve-trigger.mjs";
 
 const CAPTURED_RUN = JSON.parse(
   readFileSync(new URL("./fixtures/workflow-run-sample.json", import.meta.url), "utf8"),

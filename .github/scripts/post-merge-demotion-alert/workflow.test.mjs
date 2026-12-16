@@ -6,7 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
-import { evaluateDemotionTrigger } from "../../actions/resolve-demotion-trigger/resolve.mjs";
+import { evaluateDemotionTrigger } from "./resolve-trigger.mjs";
 
 const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
 const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8");

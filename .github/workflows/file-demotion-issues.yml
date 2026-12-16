@@ -31,7 +31,8 @@ jobs:
     name: Resolve Demotion Trigger
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read
     outputs:
       verify: ${{ steps.resolve.outputs.verify }}
       run-demotion: ${{ steps.resolve.outputs.run-demotion }}
@@ -41,15 +42,29 @@ jobs:
       trusted-events: ${{ steps.resolve.outputs.trusted-events }}
       bot-sender-ids: ${{ steps.resolve.outputs.bot-sender-ids }}
     steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out demotion trigger resolver
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/scripts/post-merge-demotion-alert/
+          sparse-checkout-cone-mode: false
       - name: Evaluate demotion trigger
         id: resolve
-        uses: $/.github/actions/resolve-demotion-trigger
-        with:
-          event-name: ${{ github.event_name }}
-          ref: ${{ github.ref }}
-          repository: ${{ github.repository }}
-          close-cleared: ${{ inputs.close-cleared }}
-          workflow-run-json: ${{ github.event_name == 'workflow_run' && toJSON(github.event.workflow_run) || '' }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+          REPOSITORY: ${{ github.repository }}
+          CLOSE_CLEARED: ${{ inputs.close-cleared }}
+          WORKFLOW_RUN_JSON: ${{ github.event_name == 'workflow_run' && toJSON(github.event.workflow_run) || '' }}
+        run: node .base/.github/scripts/post-merge-demotion-alert/resolve-trigger.mjs
 
   verify-trigger:
     name: Verify Trigger
