@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # MG_OUT and MG_ERR are read by merge-readiness.sh
+# shellcheck disable=SC2034,SC2154  # MG_* globals are set and read by merge-readiness.sh
 
 # --include puts the status on stdout, so a 404 reads with no stderr file: https://cli.github.com/manual/gh_api
 _mg_binding_holds() {
