@@ -684,10 +684,74 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     assert.match(skill, /on that path the `url` is yours, not the forge's, so keep the page as a file and do not publish it/);
     assert.match(skill, /--publish-gate --facts <dir>\/facts\.json \[--explicit\] < <dir>\/pr\.diff/);
     assert.doesNotMatch(skill, /--publish-gate --repo/);
+    assert.match(skill, /<dir>\/issue-<owner>--<repo>-<number>\.json/);
+    assert.doesNotMatch(skill, /gh pr view|closingIssuesReferences/);
     assert.match(skill, /publishing as a private Artifact on claude\.ai/);
     assert.match(skill, /`offer`:.*`medium\.where`/);
     assert.match(skill, /its `opt_in` as it stands/);
     assert.match(skill, /exits non-zero or its result is unclear, keep the page as a file/);
+  });
+});
+
+describe("cross-repo linked-issue visibility: private or unverified incorporated issues keep digests private", () => {
+  const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
+  const clean = "diff --git a/a b/a\n--- a/a\n+++ b/a\n+ok\n";
+  const fakeGh = join(scratch, "xrepo-bin");
+  mkdirSync(fakeGh, { recursive: true });
+  writeFileSync(
+    join(fakeGh, "gh"),
+    `#!/usr/bin/env node
+const argv = process.argv.slice(2);
+const byRepo = JSON.parse(process.env.FAKE_GH_BY_REPO || "{}");
+const repo = (argv.find((a) => a.startsWith("repos/")) || "").slice(6);
+process.stdout.write((byRepo[repo] || "unknown") + "\\n");
+process.exitCode = byRepo[repo] ? 0 : 1;
+`,
+  );
+  chmodSync(join(fakeGh, "gh"), 0o755);
+  writeFileSync(
+    join(fakeGh, "pages-publish"),
+    `#!/usr/bin/env node
+const vis = process.argv.includes("private") ? "private" : "public";
+const id = "P".repeat(22);
+process.stdout.write(JSON.stringify({ id, visibility: vis, url: \`https://\${vis}.pages.example/\${id}/\` }) + "\\n");
+`,
+  );
+  chmodSync(join(fakeGh, "pages-publish"), 0o755);
+  const runsFake = { skip: process.platform === "win32" && "the fake scripts require POSIX shebang execution" };
+
+  test("a public PR linking a private cross-repo issue stays file under --publish-gate and private under publish-hosted", runsFake, () => {
+    const dir = mkdtempSync(join(scratch, "xrepo-dir-"));
+    const facts = join(dir, "facts.json");
+    writeFileSync(facts, JSON.stringify({ number: 7, url: "https://github.com/acme/public-ui/pull/7", body: "Fixes acme/secret-core#42" }));
+    writeFileSync(join(dir, "issue-acme--secret-core-42.json"), JSON.stringify({ url: "https://github.com/acme/secret-core/issues/42", repository: "acme/secret-core" }));
+    const env = { ...process.env, PATH: `${fakeGh}${delimiter}${process.env.PATH}`, FAKE_GH_BY_REPO: JSON.stringify({ "acme/public-ui": "public", "acme/secret-core": "private" }) };
+
+    const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts], { input: clean, encoding: "utf8", env });
+    assert.equal(gated.status, 0, gated.stderr);
+    const gateRes = JSON.parse(gated.stdout);
+    assert.equal(gateRes.medium, "file");
+    assert.match(gateRes.reason, /PRIVATE/);
+
+    const page = join(dir, "page.html");
+    const data = join(dir, "data");
+    writeFileSync(page, buildDigest({ title: "t", change: "c", why: "w", before: "b", after: "a", risks: [], focus: [], files: [] }));
+    const hosted = spawnSync(process.execPath, [PUBLISH, page, "--facts", facts, "--data-dir", data], { encoding: "utf8", env });
+    assert.equal(hosted.status, 0, hosted.stderr);
+    const hostRes = JSON.parse(hosted.stdout);
+    assert.equal(hostRes.medium, "hosted");
+    assert.equal(hostRes.visibility, "private");
+  });
+
+  test("an unverified cross-repo source via --source-repo keeps a public PR private", runsFake, () => {
+    const dir = mkdtempSync(join(scratch, "xrepo-unknown-"));
+    const facts = join(dir, "facts.json");
+    writeFileSync(facts, JSON.stringify({ number: 8, url: "https://github.com/acme/public-ui/pull/8", body: "Minor fix" }));
+    const env = { ...process.env, PATH: `${fakeGh}${delimiter}${process.env.PATH}`, FAKE_GH_BY_REPO: JSON.stringify({ "acme/public-ui": "public" }) };
+
+    const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts, "--source-repo", "acme/missing-repo"], { input: clean, encoding: "utf8", env });
+    assert.equal(gated.status, 0, gated.stderr);
+    assert.equal(JSON.parse(gated.stdout).medium, "file");
   });
 });
 
