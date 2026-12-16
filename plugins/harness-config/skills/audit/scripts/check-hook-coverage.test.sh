@@ -537,7 +537,7 @@ if command -v cygpath >/dev/null 2>&1; then stub_path="$(cygpath -u "$stub")"; f
 out=$(PATH="$stub_path:$PATH" run "$m" 2>&1) || rc=$?
 assert_exit "case 25: a failed table exits fatal" 2 "$rc"
 assert_not_contains "case 25: a failed table does not report complete" "$out" "INVENTORY: complete"
-assert_contains "case 25: a failed table says so" "$out" "ERROR:"
+assert_contains "case 25: a failed table says so" "$out" "ERROR: the hook inventory table could not be printed"
 
 m="$(make_machine table-managed)"
 hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
@@ -557,6 +557,8 @@ assert_eq "case 27: the table uses audit-engine.sh's printable rule" "$engine_ru
 m="$(make_machine table-reader-closes)"
 jq -n '{hooks:{PreToolUse:[range(0; 3000) | {matcher:"Bash",hooks:[{type:"command",command:("long-command-" * 8 + (. | tostring) + ".sh")}]}]}}' \
   >"$m/project/.claude/settings.json"
+assert_eq "case 28: the table is far larger than a pipe buffer, so the reader stops it early" "1" \
+  "$(($(run "$m" 2>/dev/null | wc -c) > 262144))"
 run "$m" 2>/dev/null | head -n 1 >/dev/null
 rc=${PIPESTATUS[0]}
 assert_exit "case 28: a reader that stops early leaves the complete exit code" 0 "$rc"
@@ -570,7 +572,7 @@ rc=0
 out=$(BASH_ENV="$crash_env" run "$m" 2>&1) || rc=$?
 assert_exit "case 29: a crash while building the table exits fatal" 2 "$rc"
 assert_not_contains "case 29: a cut-off table does not report complete" "$out" "INVENTORY: complete"
-assert_contains "case 29: a cut-off table says so" "$out" "ERROR:"
+assert_contains "case 29: a cut-off table says so" "$out" "ERROR: the hook inventory table could not be printed"
 
 m="$(make_machine table-managed-absent)"
 hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
