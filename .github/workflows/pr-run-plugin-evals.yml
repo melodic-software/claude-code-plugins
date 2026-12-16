@@ -284,7 +284,7 @@ jobs:
           node-version-file: .base/.node-version
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
           value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
@@ -367,7 +367,7 @@ jobs:
         run: bash .base/.github/scripts/plugin-eval/compare-head.sh
       - name: Check the pull request author
         id: author
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-trusted-trigger
         with:
           standards-path: ${{ steps.standards.outputs.path }}
           pr-number: ${{ inputs.pr }}
@@ -516,7 +516,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
 
@@ -681,7 +681,7 @@ jobs:
           node-version-file: .base/.node-version
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
           value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
@@ -727,6 +727,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token

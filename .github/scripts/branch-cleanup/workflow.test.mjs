@@ -28,7 +28,7 @@ test("each job checks the kill switch before every step that reads or deletes", 
     ["delete", ["Download the candidate list", "Delete stale branches", "Upload the ledger"]],
   ]) {
     const body = job(name);
-    assert.match(body, /uses: \.\/\.base\/\.github\/actions\/check-kill-switch/, name);
+    assert.match(body, /uses: \$\/\.github\/actions\/check-kill-switch/, name);
     for (const s of steps) assert.match(step(name, s), /steps\.kill\.outputs\.proceed == 'true'/, `${name}: ${s}`);
   }
 });
