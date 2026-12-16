@@ -383,8 +383,6 @@ def child_env(
     return env
 
 
-# git run in a run's repository, by the harness, a child or Claude Code outside the sandbox,
-# never looks for a repository in the run folder, which the sandbox can write:
 # https://git-scm.com/docs/git#Documentation/git.txt-GITCEILINGDIRECTORIES
 GIT_CEILING = "GIT_CEILING_DIRECTORIES"
 PROGRAMS = ("claude", "codex", "git")
