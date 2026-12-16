@@ -141,6 +141,20 @@ class RunnerInputs(unittest.TestCase):
                 )
                 self.assertIn("${{ vars.BIG }}", found)
 
+    def test_a_quoted_json_runner_list_in_a_flow_input_is_read_whole(self):
+        uses = "o/r/.github/workflows/build.yml@v1"
+        call = (
+            '  call:\n    uses: {}\n    with: {{runner: \'["ubuntu-24.04", "{}"]\'}}\n'
+        )
+        base = call.format(uses, "windows-latest")
+        self.assertIn(COST_CODE, self._change(base, call.format(uses, "big-runner")))
+
+    def test_a_long_flow_word_without_a_colon_is_read_in_linear_time(self):
+        started = time.process_time()
+        for body in ("x" * 20000, 'a: "\\' * 10000):
+            _risk._yaml_entries("jobs:\n  a:\n    with: {" + body + "}\n")
+        self.assertLess(time.process_time() - started, 2)
+
     def test_many_unclosed_flow_expressions_are_read_in_linear_time(self):
         line = "{" + ", ".join(f"k{n}: ${{{{" for n in range(4000)) + "}"
         started = time.process_time()
