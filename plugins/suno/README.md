@@ -37,7 +37,7 @@ The plugin does not pin OAuth scopes, so the Suno server decides which scopes to
 them yourself, add your own user-scope `suno` server at the same URL with `oauth.scopes`; see
 [MCP: Restrict OAuth scopes](https://code.claude.com/docs/en/mcp#restrict-oauth-scopes) and
 [MCP: Scope hierarchy and precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence)
-for which entry then loads.
+for which entry then loads. Sign in to the entry that loads under the name `/mcp` lists for it.
 
 ## Credits, visibility and permissions
 

@@ -229,7 +229,7 @@ Read the balance (from the connected tools, or the account page) before choosing
 
 ### "Suno's MCP isn't connecting / asks to sign in"
 
-Check the server URL and complete sign-in: run `/mcp` and sign in to `plugin:suno:suno`. Until it connects, deliver the prompt as text.
+Check the server URL and complete sign-in: run `/mcp` and sign in to the Suno server: `plugin:suno:suno` when the `suno` plugin provides it, otherwise the name it has in `/mcp`. Until it connects, deliver the prompt as text.
 
 - **Pointer**: when the connection fails, fetch [Suno MCP: FAQ](https://help.suno.com/en/articles/14486145) "What should I do if Suno isn't connecting to my AI assistant?" and [How do I connect Suno MCP to an AI assistant?](https://help.suno.com/en/articles/14551425#claude_code) live.
 
