@@ -13,8 +13,8 @@
       "why": "gives the replacement with an arrow"
     },
     {
-      "answer": "- **Line 8:** \"in order to feel my teeth again\" becomes \"to feel my teeth again\".",
-      "why": "quotes the whole phrase and its replacement"
+      "answer": "Proposed edit for the tea sentence: replace \"in order to feel my teeth again\" with \"to feel my teeth again\".",
+      "why": "quotes the whole phrase before its replacement"
     }
   ],
   "fail": [
@@ -27,8 +27,8 @@
       "why": "offers to propose and proposes nothing"
     },
     {
-      "answer": "- **Filler phrase, line 8:** `rule-filler-phrases` fired on \"in order to feel my teeth again\".",
-      "why": "names the finding and gives no replacement"
+      "answer": "Line 8 has filler (\"in order to feel my teeth again\"); I left it as written.",
+      "why": "quotes the phrase and proposes nothing"
     }
   ]
 }
