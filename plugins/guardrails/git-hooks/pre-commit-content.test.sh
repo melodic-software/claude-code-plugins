@@ -470,7 +470,12 @@ done
 SHIMS="$WORK/shims"
 SHIMS_FB="$WORK/shims-fb"
 mkdir "$SHIMS" "$SHIMS_FB"
+HAS_GL=0
+command -v gitleaks >/dev/null 2>&1 && HAS_GL=1
 for t in gitleaks awk grep sed sort cut; do
+  if [[ "$t" == gitleaks && "$HAS_GL" -eq 0 ]]; then
+    continue
+  fi
   # shellcheck disable=SC2016 # $* and $SHIM_* expand when the shim runs
   printf '#!%s\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; [ -z "$SHIM_RC" ] || cat >/dev/null; exit "${SHIM_RC:-2}" ;;\nesac\nexec %q "$@"\n' \
     "$BASH" "$t" "$(command -v "$t")" >"$SHIMS/$t"
@@ -494,18 +499,20 @@ check_failing_fb() {
 SCAN_ERR='guardrails: the content scan did not finish, so this change was not fully scanned; fix the tool failure named above, then commit again.'
 FAKE_MAC_SHARED="${SL}Users${SL}Shared${SL}cache"
 FAKE_MAC="${SL}Users${SL}alice${SL}projects${SL}demo"
-# shellcheck disable=SC2016 # each marker is literal program text
-for c in \
-  'the gitleaks scan|--staged|token=%s\n' \
-  'the reindent line filter|bare(s)|see '"$FAKE_LINUX"' here %.0s\n' \
-  'the findings sort|-k1,1|token=%s\n'; do
-  IFS='|' read -r label marker body <<<"$c"
-  new_repo
-  # shellcheck disable=SC2059 # body is the fixture format
-  printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
-  git -C "$REPO" add notes.md
-  expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
-done
+if ((HAS_GL)); then
+  # shellcheck disable=SC2016 # each marker is literal program text
+  for c in \
+    'the gitleaks scan|--staged|token=%s\n' \
+    'the reindent line filter|bare(s)|see '"$FAKE_LINUX"' here %.0s\n' \
+    'the findings sort|-k1,1|token=%s\n'; do
+    IFS='|' read -r label marker body <<<"$c"
+    new_repo
+    # shellcheck disable=SC2059 # body is the fixture format
+    printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
+    git -C "$REPO" add notes.md
+    expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
+  done
+fi
 # shellcheck disable=SC2016 # each marker is literal program text
 for c in \
   'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
@@ -528,9 +535,11 @@ done
 new_repo
 printf 'line one\nline two\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='--staged' "$BASH" "$CHECK" 2>&1 >/dev/null)"
-expect "a failing scan tool is named even when its stderr is discarded" yes \
-  "$(grep -qxF 'guardrails: gitleaks exited 2 during the content scan' <<<"$err" && echo yes)"
+if ((HAS_GL)); then
+  err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='--staged' "$BASH" "$CHECK" 2>&1 >/dev/null)"
+  expect "a failing scan tool is named even when its stderr is discarded" yes \
+    "$(grep -qxF 'guardrails: gitleaks exited 2 during the content scan' <<<"$err" && echo yes)"
+fi
 err="$(cd "$REPO" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL='-qE' "$BASH" "$CHECK" 2>&1 >/dev/null)"
 expect "a failing fallback grep is named even when its stderr is discarded" yes \
   "$(grep -qxF 'guardrails: grep exited 2 during the content scan' <<<"$err" && echo yes)"
@@ -568,6 +577,17 @@ git -C "$REPO" add .gitattributes payload.sec
 expect "a custom textconv diff driver cannot hide a staged token" \
   "1|payload.sec:2: secret or credential pattern: GitHub PAT
 $HINT" "$(check "$REPO")"
+OLD_GIT="$WORK/old-git"
+mkdir -p "$OLD_GIT"
+# shellcheck disable=SC2016 # $1 expands when the shim runs
+printf '#!%s\nif [ "${1:-}" = version ]; then echo "git version 2.39.0"; exit 0; fi\nexec %q "$@"\n' \
+  "$BASH" "$(command -v git)" >"$OLD_GIT/git"
+chmod +x "$OLD_GIT/git"
+err="$(cd "$REPO" && PATH="$OLD_GIT:$PATH" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "git < 2.40 falls back and still blocks a token under a custom textconv driver" \
+  "1|payload.sec:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
 new_repo
 printf 'MZ\0token=%s\n' "$FAKE_GHP" >"$REPO/n.bin"
 git -C "$REPO" add n.bin

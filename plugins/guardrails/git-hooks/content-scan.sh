@@ -548,8 +548,29 @@ scan_raw() {
 }
 
 commits_log() {
-  git -c core.quotePath=false log --no-walk=unsorted --stdin --root --no-show-signature --no-color --no-ext-diff \
+  git -c core.quotePath=false log --no-walk=unsorted --stdin --root --no-show-signature --no-color --no-ext-diff --no-textconv \
     --diff-filter=ACMRT "$@" <"$CHECKS_TMP/scan-ids" 2>/dev/null
+}
+
+checks_diff() {
+  case "$CHECKS_MODE" in
+    pre-commit) git -c core.quotePath=false diff --cached --no-color --no-ext-diff --no-textconv "$@" -- ;;
+    worktree)
+      local base=HEAD
+      git rev-parse --verify --quiet HEAD >/dev/null 2>&1 || base="$CHECKS_EMPTY_TREE"
+      git -c core.quotePath=false diff "$base" --no-color --no-ext-diff --no-textconv "$@" --
+      ;;
+    pre-push)
+      local b l s rc=0
+      while read -r b l; do
+        git -c core.quotePath=false diff "$b" "$l" --no-color --no-ext-diff --no-textconv "$@" --
+        s=$?
+        ((rc)) || rc=$s
+      done <"$CHECKS_TMP/push-ranges"
+      return "$rc"
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 commits_ranges() {
@@ -623,9 +644,9 @@ parent_diff() {
   shift
   if [[ "$CHECKS_MODE" == pre-push ]]; then
     read -r _ tip <"$CHECKS_TMP/push-ranges"
-    git -c core.quotePath=false diff --no-ext-diff "$p" "$tip" "$@"
+    git -c core.quotePath=false diff --no-ext-diff --no-textconv "$p" "$tip" "$@"
   else
-    git -c core.quotePath=false diff --no-ext-diff --cached "$p" "$@"
+    git -c core.quotePath=false diff --no-ext-diff --no-textconv --cached "$p" "$@"
   fi
 }
 

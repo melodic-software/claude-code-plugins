@@ -9,6 +9,18 @@ gl_toml_re2_literal() {
 }
 
 gl_write_config() {
+  local gl_ver
+  gl_ver="$(git version 2>/dev/null)" || return 1
+  if [[ "$gl_ver" =~ ([0-9]+)\.([0-9]+) ]]; then
+    if ((BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] < 40))); then
+      return 1
+    fi
+  else
+    return 1
+  fi
+  if git config --get-regexp '^diff\..*\.(textconv|command|binary)$' >/dev/null 2>&1; then
+    return 1
+  fi
   local cfg="$CHECKS_TMP/gitleaks.toml"
   [[ -f "$gitleaks_cfg_base" ]] || {
     printf 'guardrails: gitleaks config missing at %s\n' "$gitleaks_cfg_base" >>"$scan_error"
