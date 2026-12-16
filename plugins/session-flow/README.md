@@ -642,7 +642,7 @@ On (`true`), the handoff makes one local `chore(wip): <one-line state>` commit o
 the work changed, records its SHA in the save-point and lists untracked paths there. It never
 pushes, never skips commit hooks (a rejecting hook leaves the work uncommitted and the save-point
 says so), and refuses on the default branch, a detached HEAD, during a merge, rebase, cherry-pick
-or revert, and over a partially staged path. A handoff another skill, a hook or a phase boundary
+or revert, with a file outside the work staged, and over a partially staged path. A handoff another skill, a hook or a phase boundary
 starts never commits. Default `false`. It resolves like `worker_continuation`, from the same
 `docs/conventions/session-flow.yaml`, where only an unquoted `true` or `false` is valid, and
 `/session-flow:setup apply wip_commit=true` writes it.
@@ -742,7 +742,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `audit_sessions_drift_min_count` | number, *min 1* | `20` | How often a transcript key must appear in a Claude Code version before audit-sessions' drift check reports it as new or vanished; default 20. Raise it if rare keys clutter the drift section. |
 | `audit_sessions_drift_versions` | number, *min 1, max 20* | `3` | How many of the newest Claude Code versions a key must be absent from before audit-sessions' drift check reports it vanished; default 3, maximum 20. |
 | `worker_continuation` | string | `"resume"` | How /session-flow:orchestrate runs a worker's next unit: resume (default) continues the same worker; respawn starts a fresh worker with consolidated scope unless that worker holds state costly to move. A repository's worker_continuation in docs/conventions/session-flow.yaml wins. |
-| `wip_commit` | boolean | `false` | When you ask to pause, /session-flow:handoff makes one local chore(wip): commit of the tracked work. Off by default. Never pushed or run with hooks skipped; refused on the default branch, a detached HEAD, mid-merge or rebase, or a partial staging. docs/conventions/session-flow.yaml wins. |
+| `wip_commit` | boolean | `false` | When you ask to pause, /session-flow:handoff makes one local chore(wip): commit of the tracked work. Never pushed or run with hooks skipped; refused on the default branch, a detached HEAD, mid-merge or rebase, a partial staging, or unrelated staged files. docs/conventions/session-flow.yaml wins. |
 | `transcript_scope` | string | `"worktree"` | How far /session-flow:find-handoff and /session-flow:recall read transcripts: worktree widens to the repo's other worktrees, then asks before other projects; repo starts with every worktree; all reaches every project unasked. The narrower of this and docs/conventions/session-flow.yaml wins. |
 | `recall_report_kinds` | string | `"Bug"` | Comma-separated issue types or labels /session-flow:recall counts as an incident or a user report when it lists what is still reported; default Bug, which also matches a type: bug label. docs/conventions/session-flow.yaml wins. |
 | `recall_doc_paths` | string | `"*.md"` | Comma-separated git pathspecs /session-flow:recall searches for postmortems on the topic; default *.md, every tracked markdown file. docs/conventions/session-flow.yaml wins. |

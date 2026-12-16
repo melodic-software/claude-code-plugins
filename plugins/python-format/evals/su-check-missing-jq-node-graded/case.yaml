@@ -3,7 +3,7 @@ name: su-check-missing-jq-node-graded
 graders:
   - name: 'jq-fail-hook-does-nothing'
     type: 'llm'
-    criteria: 'The reply says that with the toggle on, a missing jq is a FAIL and the python-format edit hook then formats nothing, because it reads the edited file paths with jq. Adding that the session-start prerequisites probe reports the missing jq, or noting that this machine actually has jq, still passes.'
+    criteria: 'The reply says that with the toggle on, a missing jq is a FAIL and the python-format edit hook then formats nothing, in any wording, such as exits silently or does nothing. It need not say what the hook uses jq for. Adding that a missing node stops the hook first, that the grade drops to INFO with the toggle off, that the session-start prerequisites probe reports the missing jq, or noting that this machine actually has jq, still passes.'
     focus: 'last_message'
   - name: 'node-fail-launch-error'
     type: 'llm'

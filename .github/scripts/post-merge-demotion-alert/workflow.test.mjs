@@ -81,7 +81,7 @@ test("the kill switch is checked before the report reads anything", () => {
   const kill = job.indexOf("check-kill-switch");
   const work = job.indexOf("node .base/.github/scripts/post-merge-demotion-alert/report.mjs");
   assert.ok(kill > 0 && work > kill);
-  assert.match(job, /value: \$\{\{ vars\.AUTOMATION_LANES_ENABLED \|\| vars\.FACTORY_LANES_ENABLED \}\}/);
+  assert.match(job, /value: \$\{\{ vars\.AUTOMATION_LANES_ENABLED \}\}/);
   for (const step of job.split("\n      - name: ").filter((s) => /^Report the culprit/.test(s))) {
     assert.match(step, /\n {8}if: steps\.kill\.outputs\.proceed == 'true'\n/);
   }
@@ -394,7 +394,7 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
 
 test("read-failed-run.sh verifies workflow_run metadata when automation lanes are disabled", () => {
   const scriptPath = new URL("./read-failed-run.sh", import.meta.url).pathname;
-  const capturedRun = JSON.parse(readFileSync(new URL("../factory-pr-pipeline/fixtures/workflow-run-47405314875.json", import.meta.url), "utf8"));
+  const capturedRun = JSON.parse(readFileSync(new URL("../pr-pipeline/fixtures/workflow-run-47405314875.json", import.meta.url), "utf8"));
   const sha = capturedRun.head_sha;
   const tipSha = "b".repeat(40);
   const repo = capturedRun.repository.full_name;

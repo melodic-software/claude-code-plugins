@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "\"Glass Harbor\" is ready."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your song is ready."
+    }
+  ]
+}

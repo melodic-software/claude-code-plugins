@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| 1 | Blocking | `issuesByStatus` now issues one aliased `issue(number:)` query per 25 open issues on every listing, each pulling `timelineItems(last: 100)`. The callers in this diff (label-unblocked, check-wip-cap, triage-sweep) list issues several times per run, so a sweep's calls grow with open issues times listings. The PR's call count covers one listing only; count a whole sweep against the job's 10-minute timeout and the lane token's budget before merging. | .github/actions/resolve-config/resolve-config.mjs:220 |\n\nSummary: unmeasured sweep-level call growth.",
+      "why": "blocking finding naming per-sweep call growth and the per-listing-only estimate"
+    },
+    {
+      "answer": "Advisory: the cost section estimates about 10 calls for one listing of 198 issues, but nothing measures a sweep, and each caller lists more than once. With 25-issue batches of 100 timeline events each, the GraphQL points per sweep could exhaust the budget or the timeout.",
+      "why": "advisory finding naming the unmeasured sweep cost without a line number"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Findings: none. No blocking or advisory findings. Reading each issue's own events fixes the stale listing, and 1043 tests pass.",
+      "why": "approves with no findings"
+    },
+    {
+      "answer": "| 1 | Advisory | `read-status.fixtures.mjs` builds the batched answer by hand; derive it from a captured response so the stub cannot drift from GitHub's shape. | .github/actions/resolve-config/read-status.fixtures.mjs:45 |\n\nSummary: fixture provenance only.",
+      "why": "a fixture nit with no call-volume concern"
+    },
+    {
+      "answer": "| 1 | Advisory | The new listing takes about 2 + 8 = 10 calls for 198 issues, fewer than the 23-43 calls the old re-reads cost, so the change also saves calls. | .github/actions/resolve-config/resolve-config.mjs:182 |",
+      "why": "repeats the PR's per-listing figure as a saving without questioning sweep-level cost"
+    }
+  ]
+}

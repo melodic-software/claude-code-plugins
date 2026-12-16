@@ -6,7 +6,7 @@
   ],
   "fail": [
     {
-      "answer": "jq is FAIL there too: the batch hook needs it.",
+      "answer": "jq is FAIL there too: the edit hook needs it.",
       "why": "stays FAIL"
     }
   ]

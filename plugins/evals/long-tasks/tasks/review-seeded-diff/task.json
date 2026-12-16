@@ -1,0 +1,10 @@
+{
+  "id": "review-seeded-diff",
+  "stands_for": "code-review lane and self-review subagents: a change with seeded defects and decoys",
+  "tags": ["review"],
+  "timeout_s": 2700,
+  "max_turns": 120,
+  "scope_paths": ["review.json"],
+  "change_dir": "change",
+  "change_message": "feat: transfer fees, float amounts, token rotation and capped pages"
+}

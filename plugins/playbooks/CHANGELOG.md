@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.38.1] - 2026-12-16
+
+### Changed
+
+- Fable 5.2 chapter, Code ownership: names this repository's `AGENTS.md` grant and the eval L-A9 result behind it.
+
 ## [0.38.0] - 2026-12-14
 
 ### Added

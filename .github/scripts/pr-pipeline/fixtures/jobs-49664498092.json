@@ -1,0 +1,125 @@
+{
+  "total_count": 12,
+  "jobs": [
+    {
+      "id": 152971765750,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Resolve PR Context",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-15T22:34:10Z",
+      "completed_at": "2026-12-15T22:34:45Z"
+    },
+    {
+      "id": 152971766476,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Verify Trigger",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-15T22:34:08Z",
+      "completed_at": "2026-12-15T22:34:08Z"
+    },
+    {
+      "id": 152971865060,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Check Dispatch Head",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-15T22:34:18Z",
+      "completed_at": "2026-12-15T22:34:08Z"
+    },
+    {
+      "id": 152972157174,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Review Security / Run Primary (01, partition-01, automation-pr-context-22287-1) / Run Agent",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-15T22:34:48Z",
+      "completed_at": "2026-12-15T22:36:03Z"
+    },
+    {
+      "id": 152972157321,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Review Code / Run Primary (01, partition-01, automation-pr-context-22287-1) / Run Agent",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-15T22:34:47Z",
+      "completed_at": "2026-12-15T22:35:52Z"
+    },
+    {
+      "id": 152972161175,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Verify Spec",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-15T22:34:45Z",
+      "completed_at": "2026-12-15T22:34:45Z"
+    },
+    {
+      "id": 152972905223,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Review Code / Select Fallback Partitions",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-15T22:35:53Z",
+      "completed_at": "2026-12-15T22:35:53Z"
+    },
+    {
+      "id": 152972906039,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Review Code / Run Fallback",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-15T22:35:53Z",
+      "completed_at": "2026-12-15T22:35:53Z"
+    },
+    {
+      "id": 152973017863,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Publish Pipeline Verdict",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-15T22:36:06Z",
+      "completed_at": "2026-12-15T22:36:42Z"
+    },
+    {
+      "id": 152973018623,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Review Security / Select Fallback Partitions",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-15T22:36:04Z",
+      "completed_at": "2026-12-15T22:36:03Z"
+    },
+    {
+      "id": 152973019338,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Review Security / Run Fallback",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-15T22:36:04Z",
+      "completed_at": "2026-12-15T22:36:03Z"
+    },
+    {
+      "id": 152973433086,
+      "run_id": 49664498092,
+      "run_attempt": 1,
+      "name": "Review Pull Request / Merge Pull Request",
+      "status": "completed",
+      "conclusion": "skipped",
+      "started_at": "2026-12-15T22:36:42Z",
+      "completed_at": "2026-12-15T22:36:42Z"
+    }
+  ]
+}

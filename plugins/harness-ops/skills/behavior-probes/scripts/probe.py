@@ -79,12 +79,14 @@ Exit: 0 every case passed (validate: valid; recheck: listed, even when none);
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -878,18 +880,31 @@ def child_env(extra: dict) -> dict:
     return env
 
 
+TERM_GRACE_SECONDS = 10
+
+
 def kill_tree(process: subprocess.Popen) -> None:
+    """End a run that leads its own process group, and what it started.
+
+    A group SIGKILL misses Bash commands, which run in process groups of their own. Claude
+    Code ends them itself on SIGTERM
+    (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so SIGKILL follows
+    only after a grace period. The pipes are read meanwhile, so a full one can't block it."""
     if os.name == "nt":
         subprocess.run(
             ["taskkill", "/T", "/F", "/PID", str(process.pid)],
             capture_output=True,
             check=False,
         )
-    else:
-        try:
-            os.killpg(os.getpgid(process.pid), 9)
-        except OSError:
-            process.kill()
+        return
+    try:
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.communicate(timeout=TERM_GRACE_SECONDS)
+    finally:
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
 
 
 def build_argv(
@@ -962,6 +977,9 @@ def live_runner(model: str, timeout: int, raw_dir: Path):
                 stdout, _ = process.communicate(timeout=30)
             except subprocess.TimeoutExpired:
                 stdout = ""
+        except BaseException:
+            kill_tree(process)
+            raise
         stdout = stdout or ""
         if timed_out:
             stdout += (

@@ -183,7 +183,11 @@ expect "a rewrite prints nothing to the model or the user, exit 0" "0|" "$RC|$OU
 
 printf '# T\n\ntext\n' >"$REPO/clean.md"
 OUT=$(run_edit "$REPO/clean.md")
-expect "a clean file: silent exit 0 and unchanged" "0||$(printf '# T\n\ntext')" "$?|$OUT|$(cat "$REPO/clean.md")"
+RC=$?
+expect "a clean file: silent exit 0 and unchanged, to the last byte" "0||$(printf '# T\n\ntext\nx')" "$RC|$OUT|$(
+  cat "$REPO/clean.md"
+  printf x
+)"
 
 printf '# T\n\n<b>x</b>\n' >"$REPO/html.md"
 OUT=$(run_edit "$REPO/html.md")

@@ -183,8 +183,11 @@ def briefed_issue(issue: Any, app_id: int | None, holds: Iterable[str] = ()) -> 
     names its current title and body by sha256 (a malformed App record counts
     neither), its labels read whole hold no `HOLD_STATES` state, none of
     `holds` (the hold role names, `hold_roles`) and not
-    `UNTRUSTED_PROVENANCE_LABEL`, and its body has no `hold:` line
-    (`BRIEF_HOLD_RE`). Pure."""
+    `UNTRUSTED_PROVENANCE_LABEL`, each matched in any letter case, and its
+    body has no `hold:` line (`BRIEF_HOLD_RE`). The role labels hold whatever the issue's
+    Work status is, unlike the merge check (`issue_hold_refusal`), where a
+    set Work status alone decides for a label `models.issue-status` maps.
+    Pure."""
     ve = _ve()
     issue = json_object(issue)
     author = json_object(issue.get("author"))
@@ -199,12 +202,12 @@ def briefed_issue(issue: Any, app_id: int | None, holds: Iterable[str] = ()) -> 
     ):
         return False
     held = {
-        name.lower()
+        name.casefold()
         for name in (*ve.merge_policy.HOLD_STATES, *holds, UNTRUSTED_PROVENANCE_LABEL)
     }
     body = issue.get("body") if isinstance(issue.get("body"), str) else ""
     title = issue.get("title") if isinstance(issue.get("title"), str) else ""
-    if any(str(json_object(n).get("name")).lower() in held for n in nodes) or (
+    if any(str(json_object(n).get("name")).casefold() in held for n in nodes) or (
         BRIEF_HOLD_RE.search(body) is not None
     ):
         return False

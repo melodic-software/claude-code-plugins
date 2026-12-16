@@ -225,9 +225,12 @@ session.
 List an item's comments (bare `gh`):
 
 ```bash
+set -o pipefail
 gh api --paginate "repos/{owner}/{repo}/issues/<N>/comments?per_page=100" \
   | jq -s '[.[][] | {id, user: .user.login, created_at, body}] | sort_by(.id)' | tr -d '\r'
 ```
+
+A non-zero exit means the list may be empty or partial: report the read as failed, whatever it printed.
 
 `--paginate` is required: an unpaginated read stops at the first page, and this repo already has
 long-running telemetry items past one page. Page size and how a response signals further pages
