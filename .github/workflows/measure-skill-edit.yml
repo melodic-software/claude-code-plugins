@@ -97,7 +97,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
-        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: melodic-software/ci-workflows/.github/actions/check-upstream-status@main
 
       - name: Report a budget stop
         if: steps.kill.outputs.cause == 'budget'

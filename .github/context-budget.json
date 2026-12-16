@@ -25,10 +25,6 @@
       "maxLines": 735,
       "reason": "Legacy >500L workflow pending #20855."
     },
-    ".github/workflows/pr-test-platforms.yml": {
-      "maxLines": 658,
-      "reason": "Legacy >500L workflow pending #20855."
-    },
     ".github/workflows/upstream-apply-changelog.yml": {
       "maxLines": 2240,
       "reason": "Legacy >500L workflow pending #20855."
