@@ -401,6 +401,8 @@ every other cut keeps the detection control.
 
 Trust an `llm` grader's scores only after its judge, the model the suite uses, agrees with labeled answers on at least 90% of runs, and report any judge grader that is not calibrated as uncalibrated, never trusted silently. Before the first full run of a suite with a judge grader (`llm` or `baseline`), read [`${CLAUDE_SKILL_DIR}/reference/calibrating-a-judge.md`](reference/calibrating-a-judge.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
+When a model-routing catalog (`standards/components/model-routing/catalog.json`) promotes a new judge model, run `${CLAUDE_SKILL_DIR}/scripts/judge-promotion-hook.sh` (or `recalibrate-judge.py`) over labeled holdout pairs to verify Cohen's kappa, sensitivity, specificity, and `{modelSnapshot, rubricHash}` metadata before adopting the promoted judge.
+
 ## CI
 
 For a CI job, read [reference/ci.md](reference/ci.md): pin both models to full IDs and pass `--trust-plugin`.

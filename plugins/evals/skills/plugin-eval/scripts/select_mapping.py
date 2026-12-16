@@ -62,9 +62,9 @@ DESCRIPTION_KEYS = ("description", "when_to_use")
 
 GLOSSARY_PATHS = ("docs/glossary.md", "GLOSSARY.md")
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-VALIDATE_CASES_PY = os.path.normpath(
-    os.path.join(HERE, os.pardir, os.pardir, "validate", "scripts", "validate-cases.py")
+HERE = Path(__file__).resolve().parent
+VALIDATE_CASES_PY = str(
+    HERE.parent.parent / "validate" / "scripts" / "validate-cases.py"
 )
 
 
@@ -79,11 +79,11 @@ def _load_module(name, path):
 
 
 validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
-no_run_text = _load_module("evals_no_run_text", os.path.join(HERE, "no_run_text.py"))
-suite_refs = _load_module("evals_suite_refs", os.path.join(HERE, "suite_refs.py"))
+no_run_text = _load_module("evals_no_run_text", str(HERE / "no_run_text.py"))
+suite_refs = _load_module("evals_suite_refs", str(HERE / "suite_refs.py"))
 case_covers: Any = _load_module(
     "evals_case_covers",
-    str(Path(HERE).resolve().parents[2] / "scripts" / "case_covers.py"),
+    str(HERE.parents[2] / "scripts" / "case_covers.py"),
 )
 DIRNAME_INNER_RE = suite_refs.DIRNAME_INNER_RE
 HIDDEN_SCRIPT_EXTS = suite_refs.HIDDEN_SCRIPT_EXTS
@@ -91,6 +91,7 @@ _parse_case_yaml_text = suite_refs._parse_case_yaml_text
 _read_text_safe = suite_refs._read_text_safe
 _extract_relative_paths = suite_refs._extract_relative_paths
 _case_suite_files = suite_refs._case_suite_files
+_norm_path = suite_refs._norm_path
 cases_citing_suite_file = suite_refs.cases_citing_suite_file
 
 
@@ -110,7 +111,7 @@ def resolve_repo_root(repo_dir):
     if done.returncode != 0:
         return None
     root = done.stdout.rstrip("\r\n")
-    return os.path.abspath(root) if root else None
+    return str(Path(root).resolve()) if root else None
 
 
 def resolve_merge_base(repo_root, diff_base):
@@ -500,7 +501,7 @@ def is_no_run_file_change(repo_root, merge_base, old_path, new_path, hidden=Fals
     (path and content) and whole-comment-line deletions; under `evals/`, comment deletions count
     only when `hidden`."""
     pairs = decided_term_pairs(repo_root, merge_base)
-    if os.path.splitext(new_path)[1].lower() in SCRIPT_EXTENSIONS:
+    if Path(new_path).suffix.lower() in SCRIPT_EXTENSIONS:
         pairs = ()
     old_id, new_id = old_path.split("/")[:4], new_path.split("/")[:4]
     if old_id != new_id and old_id[2:3] in (["skills"], ["agents"], ["commands"]):
@@ -600,8 +601,12 @@ def classify_skill_md(repo_root, diff_base, merge_base, rel_path):
     head_fm = _parse_frontmatter_loose(head_fm_raw)
 
     pairs = decided_term_pairs(repo_root, merge_base)
-    plugin_dir = os.path.join(repo_root, "plugins")
-    plugins = frozenset(os.listdir(plugin_dir) if os.path.isdir(plugin_dir) else ())
+    plugin_dir = Path(repo_root) / "plugins"
+    plugins = (
+        frozenset(p.name for p in plugin_dir.iterdir())
+        if plugin_dir.is_dir()
+        else frozenset()
+    )
     desc_class = _classify_description_change(base_fm, head_fm, pairs, plugins)
     other_fm_class = _classify_other_frontmatter(base_fm, head_fm, pairs)
 
@@ -680,18 +685,23 @@ def is_description_only_case_edit(repo_root, merge_base, rel_path, filename):
 
 
 def _iter_skill_files(repo_root, plugin_filter=None):
-    plugins_dir = os.path.join(repo_root, "plugins")
-    if not os.path.isdir(plugins_dir):
+    plugins_dir = Path(repo_root) / "plugins"
+    if not plugins_dir.is_dir():
         return
-    plugins = [plugin_filter] if plugin_filter else sorted(os.listdir(plugins_dir))
+    plugins = (
+        [plugin_filter]
+        if plugin_filter
+        else sorted(p.name for p in plugins_dir.iterdir())
+    )
     for plugin in plugins:
-        skills_dir = os.path.join(plugins_dir, plugin, "skills")
-        if not os.path.isdir(skills_dir):
+        skills_dir = plugins_dir / plugin / "skills"
+        if not skills_dir.is_dir():
             continue
-        for skill in sorted(os.listdir(skills_dir)):
-            skill_dir = os.path.join(skills_dir, skill)
-            if not os.path.isdir(skill_dir) or skill.startswith("."):
+        for skill_path in sorted(skills_dir.iterdir(), key=lambda p: p.name):
+            skill = skill_path.name
+            if not skill_path.is_dir() or skill.startswith("."):
                 continue
+            skill_dir = str(skill_path)
             for dirpath, dirnames, filenames in os.walk(skill_dir):
                 dirnames[:] = sorted(
                     d
@@ -702,7 +712,7 @@ def _iter_skill_files(repo_root, plugin_filter=None):
                 for filename in sorted(filenames):
                     if filename.startswith("."):
                         continue
-                    yield plugin, skill, skill_dir, os.path.join(dirpath, filename)
+                    yield plugin, skill, skill_dir, str(Path(dirpath) / filename)
 
 
 def _build_file_citation_patterns(plugin, rel_in_plugin):
@@ -735,22 +745,20 @@ def _text_cites_plugin_file(
         return True
     if p_name == target_plugin and plugin_root_re.search(text):
         return True
-    base_dir = os.path.dirname(fpath)
+    base_dir = Path(fpath).parent
     for token in _extract_relative_paths(text):
-        if os.path.normpath(os.path.join(base_dir, token)) == target_abs:
+        if _norm_path(str(base_dir / token)) == target_abs:
             return True
     if p_name == target_plugin and bare_re.search(text):
-        local_shadow = os.path.join(skill_dir, *rel_in_plugin.split("/"))
-        if not os.path.exists(local_shadow):
+        local_shadow = Path(skill_dir).joinpath(*rel_in_plugin.split("/"))
+        if not local_shadow.exists():
             return True
     return False
 
 
 def skills_citing_plugin_file(repo_root, plugin, rel_in_plugin):
     """Skills across all plugins whose files cite `plugins/<plugin>/<rel_in_plugin>`."""
-    target_abs = os.path.normpath(
-        os.path.join(repo_root, "plugins", plugin, *rel_in_plugin.split("/"))
-    )
+    target_abs = _norm_path(str(Path(repo_root) / "plugins" / plugin / rel_in_plugin))
     patterns = _build_file_citation_patterns(plugin, rel_in_plugin)
     matched = set()
     for p_name, skill, skill_dir, fpath in _iter_skill_files(repo_root):
@@ -779,8 +787,8 @@ def skills_for_workflow(repo_root, wf_plugin, wf_stem):
         r"(?<![\w:-])" + re.escape("%s:%s" % (wf_plugin, wf_stem)) + r"(?![\w-])"
     )
     rel_in_plugin = "workflows/%s.js" % wf_stem
-    target_abs = os.path.normpath(
-        os.path.join(repo_root, "plugins", wf_plugin, "workflows", wf_stem + ".js")
+    target_abs = _norm_path(
+        str(Path(repo_root) / "plugins" / wf_plugin / "workflows" / (wf_stem + ".js"))
     )
     patterns = _build_file_citation_patterns(wf_plugin, rel_in_plugin)
     matched = set()
@@ -816,19 +824,21 @@ def skills_for_agent(repo_root, plugin, agent_name):
         if token_re.search(_read_text_safe(fpath)):
             matched.add((p_name, skill))
 
-    plugins_dir = os.path.join(repo_root, "plugins")
-    if os.path.isdir(plugins_dir):
-        for wf_plugin in sorted(os.listdir(plugins_dir)):
-            wf_dir = os.path.join(plugins_dir, wf_plugin, "workflows")
-            if not os.path.isdir(wf_dir):
+    plugins_dir = Path(repo_root) / "plugins"
+    if plugins_dir.is_dir():
+        for wf_plugin_dir in sorted(plugins_dir.iterdir(), key=lambda p: p.name):
+            wf_dir = wf_plugin_dir / "workflows"
+            if not wf_dir.is_dir():
                 continue
-            for filename in sorted(os.listdir(wf_dir)):
+            for wf_path in sorted(wf_dir.iterdir(), key=lambda p: p.name):
+                filename = wf_path.name
                 if not filename.endswith(".js"):
                     continue
-                wf_path = os.path.join(wf_dir, filename)
-                if token_re.search(_read_text_safe(wf_path)):
+                if token_re.search(_read_text_safe(str(wf_path))):
                     matched.update(
-                        skills_for_workflow(repo_root, wf_plugin, filename[:-3])
+                        skills_for_workflow(
+                            repo_root, wf_plugin_dir.name, filename[:-3]
+                        )
                     )
     return matched
 
@@ -836,7 +846,7 @@ def skills_for_agent(repo_root, plugin, agent_name):
 def _is_script_path(parts):
     if "scripts" in parts[:-1]:
         return True
-    _, ext = os.path.splitext(parts[-1].lower())
+    ext = Path(parts[-1]).suffix.lower()
     return ext in SCRIPT_EXTENSIONS
 
 
