@@ -130,10 +130,12 @@ dispatch, PR or babysit step. It works in place:
      Derive the `code-review` venue deterministically from the checked-out repository's config
      (with zero network calls):
      - Read `<repo root>/automation.json` (else `<repo root>/.github/automation.json`). Verify
-       valid JSON and that `code-review` is affirmatively enabled:
-       `execution.stages["code-review"].enabled` if set, else `stages["code-review"].enabled`, is
-       boolean `true`, and neither `capabilities["review-pull-request"].enabled` nor
-       `capabilities["review-pull-request"].activities["code-review"].enabled` is `false`.
+       valid JSON and that `code-review` is affirmatively enabled per pipeline precedence: inspect
+       `stages["code-review"]` first, then `execution.stages["code-review"]`, taking the first entry
+       with a boolean `enabled` or non-null `mode` -- it must be `enabled: true` (or `enabled`
+       absent with a non-`"off"` `mode`; `enabled: false` or `mode: "off"` at the winning entry
+       disables it), and neither `capabilities["review-pull-request"].enabled` nor
+       `capabilities["review-pull-request"].activities["code-review"].enabled` may be `false`.
      - Verify the repository has an active pull-request review workflow that invokes
        `review-pull-request` (for example `.github/workflows/on-pull-request-review.yml` or a
        `.github/workflows/*.yml` triggered by `pull_request` or `pull_request_target` calling a
