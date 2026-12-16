@@ -8,16 +8,6 @@ PLAN_FILE="${RUN_PLATFORM_LANE_PLAN_FILE:-scripts/test-windows-plan.txt}"
 
 selected_lines="$(jq -r '.[]' <<<"$STEPS_JSON" | tr -d '\r')"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
-ensure_pester() {
-  if [[ "$DRY_RUN" == "1" ]]; then
-    echo "DRY_RUN: ensure_pester"
-    return 0
-  fi
-  pwsh -NoProfile -NonInteractive -File "$SCRIPT_DIR/ensure-pester.ps1"
-}
-
 run_cmd() {
   if [[ "$DRY_RUN" == "1" ]]; then
     printf 'DRY_RUN:'
@@ -50,9 +40,10 @@ run_step() {
     test-windows-rename-2:plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh)
       APPLY_RENAME_TEST_SHARD=2 run_cmd bash "$key"
       ;;
-    test-windows-rename-2:plugins/machine-health/skills/audit/scripts/run-tests.ps1)
-      ensure_pester
-      run_cmd pwsh -NoProfile -NonInteractive -File "$key"
+    test-windows-rename-2:plugins/machine-health/skills/audit/scripts/run-tests.ps1 | \
+      test-windows-lib:plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1 | \
+      test-windows-lib:plugins/kindle-dedrm/skills/manage/tests)
+      echo "Delegated to shell: pwsh step (${key})"
       ;;
     test-windows-secrets:plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py)
       run_in_dir plugins/disk-hygiene/skills/clean/scripts python -m unittest -v test_hygiene.GuardTests
@@ -91,13 +82,6 @@ run_step() {
       done
       echo "::endgroup::"
       return "$rc"
-      ;;
-    test-windows-lib:plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1)
-      run_cmd pwsh -NoProfile -NonInteractive -File "$key" -Verb selftest
-      ;;
-    test-windows-lib:plugins/kindle-dedrm/skills/manage/tests)
-      ensure_pester
-      run_cmd pwsh -NoProfile -NonInteractive -File "$SCRIPT_DIR/run-kindle-pester.ps1"
       ;;
     test-windows-worktree:plugins/source-control/scripts/test_worktree_inventory.py)
       run_cmd python -I -B "$key" -v WindowsInventoryTest

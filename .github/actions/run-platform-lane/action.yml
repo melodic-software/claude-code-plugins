@@ -53,3 +53,11 @@ runs:
         LANE: ${{ inputs.lane }}
         STEPS_JSON: ${{ inputs.steps-json }}
       run: bash "$GITHUB_ACTION_PATH/run.sh"
+
+    - name: Execute Windows PowerShell suites
+      if: ${{ inputs.mode == 'run' && runner.os == 'Windows' }}
+      shell: pwsh
+      env:
+        LANE: ${{ inputs.lane }}
+        STEPS_JSON: ${{ inputs.steps-json }}
+      run: '& "$env:GITHUB_ACTION_PATH/run-pwsh.ps1"'
