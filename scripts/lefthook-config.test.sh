@@ -85,10 +85,20 @@ if command -v lefthook >/dev/null 2>&1; then
   git -C "$src" add -A || exit 2
   git -C "$src" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m src --no-verify || exit 2
 
+  std="$tmp/std"
+  mkdir -p "$std/components/lefthook"
+  for cfg in security format lint; do
+    printf 'pre-commit:\n  jobs: []\n' >"$std/components/lefthook/$cfg.yaml"
+  done
+  git init -q -b main "$std" || exit 2
+  git -C "$std" add -A || exit 2
+  git -C "$std" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m std --no-verify || exit 2
+
   (
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG LEFTHOOK
     export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
     git config --global "url.file://$src.insteadOf" "https://github.com/melodic-software/claude-code-plugins"
+    git config --global "url.file://$std.insteadOf" "https://github.com/melodic-software/standards"
     git config --global user.name t
     git config --global user.email t@example.invalid
     git config --global commit.gpgsign false
