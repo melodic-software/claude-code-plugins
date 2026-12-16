@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pathlib
+import random
 import sys
 import time
 import unittest
@@ -10,6 +11,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import diff_risk
+import diff_risk_reference as reference
 from diff_risk import (
     AGENT_SURFACE_CODE,
     COST_CODE,
@@ -647,22 +649,48 @@ class ReviewFindings(_Finding):
         changed = self._change(note.format("uses"), note.format("runs"))
         self.assertNotIn(AGENT_SURFACE_CODE, _codes(changed))
 
+    def test_a_model_step_after_a_nested_uses_key_holds(self):
+        line = "      - {name: uses:a,uses: anthropics/claude-code-action@v1}"
+        self.assertEqual(
+            diff_risk._new_model_legs([line], []),
+            ["new model leg anthropics/claude-code-action"],
+        )
+        self.assertSecurityHold(self._change("", line + "\n"), AGENT_SURFACE_CODE)
+
+    def test_an_over_long_retention_value_holds_with_its_reason(self):
+        line = "        retention-days: " + "9" * 5000
+        self.assertEqual(
+            diff_risk._raised_retention([line], []),
+            ["retention raised to a 5000-digit value"],
+        )
+        self.assertIn(COST_CODE, _codes(self._change("", line + "\n", False)))
+
+    def test_leading_zeros_do_not_lengthen_a_retention_value(self):
+        line = "        retention-days: " + "0" * 5000 + "7"
+        self.assertEqual(diff_risk._raised_retention([line], []), [])
+
     def test_long_hostile_lines_are_read_in_linear_time(self):
-        for line in (
-            "{runs-on:${{" * 17_000,
-            " " * 200_000 + "x",
-            '!"" ' * 50_000,
-            '"key":"value",' * 14_300,
-            "x: " + '""' * 100_000,
-            "uses:" * 8000,
-            '"uses":' * 5800,
+        for line, runners in (
+            ("{runs-on:${{" * 17_000, ["$"]),
+            (" " * 200_000 + "x", []),
+            ('!"" ' * 50_000, []),
+            ('"key":"value",' * 14_300, []),
+            ("x: " + '""' * 100_000, []),
+            ("uses:" * 8000, []),
+            ('"uses":' * 5800, []),
+            ('"x"' * 20_000 + " !" + "'b'a" * 10_000, []),
+            ('"k"' + " " * 100_000 + ": !" + '""' * 50_000, []),
         ):
             with self.subTest(line=line[:12]):
                 started = time.process_time()
-                diff_risk._new_runners(None, [line], True)
-                diff_risk._raised_retention([line], [line])
-                diff_risk._new_model_legs([line], [line])
+                found = (
+                    diff_risk._new_runners(None, [line], True),
+                    diff_risk._raised_retention([line], []),
+                    diff_risk._new_model_legs([line], []),
+                    diff_risk._uncommented(line, ""),
+                )
                 self.assertLess(time.process_time() - started, 2)
+                self.assertEqual(found, (runners, [], [], (line, "")))
 
     def test_free_standard_runners_do_not_hold_on_a_public_repository(self):
         for value in (
@@ -1612,7 +1640,9 @@ class NodePropertyReadingIsLinear(unittest.TestCase):
     scalar openers in one pass, so a long line of them is read in linear time."""
 
     def test_node_properties_are_stripped_from_the_end_only(self):
-        strip = diff_risk._strip_node_properties
+        def strip(text: str) -> str:
+            return text[: diff_risk._node_properties_start(text, len(text))]
+
         self.assertEqual(strip("key: &a !!str "), "key: ")
         self.assertEqual(strip("- !t"), "- ")
         self.assertEqual(strip("key: &a value "), "key: &a value ")
@@ -1654,6 +1684,83 @@ class NodePropertyReadingIsLinear(unittest.TestCase):
                 )
             )
             self.assertLess(time.perf_counter() - start, 2)
+
+
+class FastReadersMatchTheReference(unittest.TestCase):
+    """Generated workflow lines (nested keys, quotes, anchors, tags, flow maps,
+    comments): the linear-time readers return exactly what the reference
+    readers return, so they hold everything the reference holds."""
+
+    TOKENS = (
+        "uses",
+        "uses:",
+        "uses: ",
+        '"uses":',
+        "'uses':",
+        "Uses:",
+        ":",
+        ": ",
+        " ",
+        "  ",
+        "\t",
+        "'",
+        '"',
+        "''",
+        '\\"',
+        "{",
+        "}",
+        ",",
+        "[",
+        "]",
+        "#",
+        " #",
+        "&a",
+        "&a ",
+        "!t ",
+        "!!str ",
+        "- ",
+        "-",
+        "? ",
+        "|",
+        ">-",
+        "anthropics/claude-code-action",
+        "run-claude-cli",
+        "claude-code-x",
+        "a",
+        "x/y",
+        "@v1",
+        "retention-days",
+        "name: ",
+    )
+
+    def _lines(self) -> list[str]:
+        rng = random.Random(22458)
+        return [
+            "".join(rng.choice(self.TOKENS) for _ in range(rng.randint(1, 14)))
+            for _ in range(4000)
+        ]
+
+    def test_quotes_and_comments_are_read_as_the_reference_reads_them(self):
+        for line in self._lines():
+            for quote in ("", "'", '"'):
+                self.assertEqual(
+                    diff_risk._uncommented(line, quote),
+                    reference._uncommented(line, quote),
+                    (line, quote),
+                )
+
+    def test_block_scalar_parents_match_the_reference(self):
+        for line in self._lines():
+            self.assertEqual(
+                diff_risk._scalar_parent(line), reference._scalar_parent(line), line
+            )
+
+    def test_model_steps_match_the_reference(self):
+        for line in self._lines():
+            for fast, slow in zip(
+                diff_risk._MODEL_ACTIONS, reference.MODEL_ACTIONS, strict=True
+            ):
+                self.assertEqual(fast(line), slow(line), line)
 
 
 if __name__ == "__main__":
