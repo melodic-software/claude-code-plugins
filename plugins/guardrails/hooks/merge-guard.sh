@@ -191,8 +191,6 @@ _bupm_graphql() {
     [[ "$a" == --input || "$a" == --input=* || "$a" == *=@* ]] && document_unseen=1
     _bupm_literal "$a" || var=1
   done
-  # A GraphQL document runs a mutation only under the `mutation` keyword, so a literal document
-  # without it is a read-only query whatever label mutation names its other arguments hold.
   if ((has_mutation || document_unseen || var)); then
     [[ -n "$clear" ]] && BUPM_LABELS_CLEAR="$clear"
   else
