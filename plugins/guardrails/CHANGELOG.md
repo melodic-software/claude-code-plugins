@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.5] - 2026-12-16
+
+### Fixed
+
+- Block attempts to follow `/dev/null` as a timer in Bash and Monitor. A timed read can leave each follower running after the reader exits.
+
 ## [7.2.4] - 2026-12-16
 
 ### Fixed
