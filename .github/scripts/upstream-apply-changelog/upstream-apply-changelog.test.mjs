@@ -1249,6 +1249,19 @@ test("a placeholder in an item's text is quoted, since GitHub hides it as a tag"
   for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("\nRun x.sh --page `<page>` now."));
 });
 
+test("an HTML comment in an item's title or reason is posted as visible text", () => {
+  const h = handoff(1, {
+    title: "Fix <!-- note --> it",
+    reason: "see <!-- why --> and `<!-- kept -->` and <!-- cut off",
+  });
+  const { body } = batchIssue(REL, [h]);
+  assert.ok(body.includes("— Fix `<!--` note --> it\n"));
+  const reason = "see `<!--` why --> and `<!-- kept -->` and `<!--` cut off\n";
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes(`Handoff reason (\`adopt\`): ${reason}`));
+  assert.equal(rowIssue(h).title, h.title);
+  assert.ok(publishText({ branches: [], handoffs: [{ ...h, kind: "docs-lag" }], stop_reason: null }, REL).includes("Fix `<!--` note --> it"));
+});
+
 test("a stopped plan with no handoffs files one stop notice naming its stop_reason, with no label", async () => {
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "hold-path", api: f.api });
