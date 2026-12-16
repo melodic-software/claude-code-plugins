@@ -81,6 +81,22 @@ input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3p
 <div><h3>After</h3><p data-rv-text="after"></p></div>
 </div>
 </section>
+<div class="optional" data-rv-each="intent"><section>
+<h2 id="intent">Intent vs behavioral diff</h2>
+<p class="muted" data-rv-text="source"></p>
+<div class="optional" data-rv-each="criteria"><table>
+<thead><tr><th>Criterion</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody data-rv-each="rows"><tr><td data-rv-text="criterion"></td><td><strong data-rv-text="status"></strong></td><td data-rv-text="evidence"></td></tr></tbody>
+</table></div>
+<div class="optional" data-rv-each="gaps"><div>
+<h3>Gaps</h3>
+<ul data-rv-each="items"><li data-rv-text="item"></li></ul>
+</div></div>
+<div class="optional" data-rv-each="outside"><div>
+<h3>Outside stated intent</h3>
+<ul data-rv-each="items"><li data-rv-text="item"></li></ul>
+</div></div>
+</section></div>
 <section>
 <h2 id="risk-map">Risk map</h2>
 <p class="muted">A second agent rated the risks from the diff alone, without the reasoning behind this digest. Rows it disputed stay in the map, marked.</p>

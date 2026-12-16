@@ -30,7 +30,7 @@ const REPO = join(PLUGIN, "../..");
 const { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatcher, parseYamlLayer, publishGate } = await import(
   pathToFileURL(POLICY).href
 );
-const { buildDigest, shapeDigest } = await import(pathToFileURL(BUILDER).href);
+const { buildDigest, INTENT_STATUSES, shapeDigest } = await import(pathToFileURL(BUILDER).href);
 const { validateView } = await import(pathToFileURL(join(PLUGIN, "lib/view-builder.mjs")).href);
 const { MEDIUMS } = await import(pathToFileURL(join(PLUGIN, "lib/view-registry.mjs")).href);
 
@@ -1038,6 +1038,12 @@ describe("builder", () => {
     after: "&lt;already",
     risks: [{ area: "<b>", level: "HIGH", why: "' onmouseover='x", check: "<i>", checker: "<a href=javascript:alert(1)>" }],
     focus: ["<svg onload=alert(1)>"],
+    intent: {
+      source: "<script>issue(1)</script>",
+      criteria: [{ criterion: "<b>must</b>", status: "<bad>", evidence: "' onmouseover='y" }],
+      gaps: ["<img src=y onerror=alert(1)>"],
+      outside: ["<form action=z>"],
+    },
     recording: { path: "javascript:alert(1)//r.webm", head: "<u>" },
     files: [{ path: "a.js", status: "modified", note: "n", hunks: [{ at: "L1", code: "</pre><script>x()</script>", note: "h" }] }],
     quiz: [{ question: "<form action=x>", choices: ["<input autofocus onfocus=alert(1)>"], answer: "</details><script>x()</script>" }],
@@ -1068,18 +1074,41 @@ describe("builder", () => {
   test("fields the template does not bind never reach the page", () => {
     assert.ok(!page.includes("iframe"));
   });
-  test("a check outside the four values reads as unchecked; a known one is kept", () => {
+  test("a check or intent status outside the known values falls back cleanly", () => {
+    assert.deepEqual(INTENT_STATUSES, ["met", "partial", "missing", "unverified"]);
     assert.equal(shapeDigest(hostile).risks[0].check, "unchecked");
     assert.equal(shapeDigest({ risks: [{ area: "a", check: "disputed", checker: "LOW" }] }).risks[0].check, "disputed");
     assert.equal(shapeDigest({ risks: [{ area: "a" }] }).risks[0].check, "unchecked");
+    assert.equal(shapeDigest(hostile).intent[0].criteria[0].rows[0].status, "unverified");
+    assert.equal(
+      shapeDigest({ intent: { criteria: [{ criterion: "Reject 401", status: "met", evidence: "auth.ts:12" }] } }).intent[0].criteria[0].rows[0].status,
+      "met",
+    );
   });
-  test("the quiz and the recording are sections only when the input carries them", () => {
+  test("the intent, quiz, and recording are sections only when the input carries them", () => {
     const bare = shapeDigest({ title: "t" });
+    assert.deepEqual(bare.intent, []);
     assert.deepEqual(bare.quiz, []);
     assert.deepEqual(bare.recording, []);
+    assert.deepEqual(shapeDigest({ intent: { source: "", criteria: [{ criterion: "" }], gaps: [""], outside: [""] } }).intent, []);
     assert.deepEqual(shapeDigest({ quiz: [{ question: "" }, "x"], recording: { path: "" } }).quiz, []);
     assert.deepEqual(shapeDigest({ recording: { head: "abc" } }).recording, []);
-    const full = shapeDigest({ quiz: [{ question: "Why?", choices: ["a", "", 2], answer: "a" }], recording: { path: "r.webm", head: "abc" } });
+    const full = shapeDigest({
+      intent: {
+        source: "Closes #42",
+        criteria: [{ criterion: "Reject 401", status: "partial", evidence: "auth.ts" }],
+        gaps: ["No audit log"],
+        outside: ["Extended TTL"],
+      },
+      quiz: [{ question: "Why?", choices: ["a", "", 2], answer: "a" }],
+      recording: { path: "r.webm", head: "abc" },
+    });
+    assert.deepEqual(full.intent, [{
+      source: "Closes #42",
+      criteria: [{ rows: [{ criterion: "Reject 401", status: "partial", evidence: "auth.ts" }] }],
+      gaps: [{ items: ["No audit log"] }],
+      outside: [{ items: ["Extended TTL"] }],
+    }]);
     assert.deepEqual(full.quiz, [{ questions: [{ question: "Why?", choices: ["a", "2"], answer: "a" }] }]);
     assert.deepEqual(full.recording, [{ path: "r.webm", head: "abc" }]);
     for (const path of ["/home/kyle/r.webm", "~/r.webm", "C:\\Users\\kyle\\r.webm", "\\\\host\\r.webm"]) {
@@ -1087,13 +1116,16 @@ describe("builder", () => {
     }
     assert.deepEqual(validateView(buildDigest({ title: "t" })), { ok: true, failures: [] });
   });
-  test("the quiz and recording headings sit inside their list containers, so an empty list renders neither", () => {
+  test("the intent, quiz, and recording headings sit inside their list containers, so an empty list renders neither", () => {
     const template = readFileSync(join(SKILL, "templates/digest.html"), "utf8");
-    for (const key of ["quiz", "recording"]) {
+    for (const key of ["intent", "quiz", "recording"]) {
       const block = new RegExp(`<div class="optional" data-rv-each="${key}"><section>([\\s\\S]*?)</section></div>`).exec(template);
       assert.ok(block, key);
       assert.match(block[1], new RegExp(`<h2 id="${key}">`));
       assert.equal(template.split(`id="${key}"`).length, 2, `${key} heading appears once`);
+    }
+    for (const inner of ["criteria", "gaps", "outside"]) {
+      assert.match(template, new RegExp(`<div class="optional" data-rv-each="${inner}">`), inner);
     }
   });
   const build = (args, tmp) =>
@@ -1244,6 +1276,25 @@ describe("connected page: the author Q&A over session-bridge", () => {
     assert.ok(shown.includes('class="rv-ready"'));
     assert.ok(shown.includes("No session is connected."));
     assert.ok(shown.includes('data-rv-copy="explain-change"'));
+    assert.ok(!shown.includes("Intent vs behavioral diff"));
+
+    const withIntent = join(mkdtempSync(join(scratch, "intent-")), "digest.html");
+    writeFileSync(
+      withIntent,
+      buildDigest({
+        ...data,
+        intent: {
+          source: "Closes #42",
+          criteria: [{ criterion: "Reject expired tokens", status: "met", evidence: "auth.ts:12" }],
+          gaps: ["Audit log entry missing"],
+          outside: ["Session TTL extended to 24h"],
+        },
+      }),
+    );
+    const rendered = spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", `file://${withIntent}`], { encoding: "utf8", timeout: 60000 }).stdout;
+    for (const expected of ["Intent vs behavioral diff", "Closes #42", "Reject expired tokens", "met", "auth.ts:12", "Audit log entry missing", "Session TTL extended to 24h"]) {
+      assert.ok(rendered.includes(expected), expected);
+    }
   });
 
   const tools = ["python3", "curl", "bash"].every((tool) => spawnSync(tool, ["--version"]).status === 0);
