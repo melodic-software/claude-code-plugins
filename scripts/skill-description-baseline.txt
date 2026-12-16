@@ -83,7 +83,7 @@ plugins/docs-hygiene/skills/audit-derivability/SKILL.md 402
 plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md 469
 plugins/docs-hygiene/skills/audit-noise/SKILL.md 411
 plugins/docs-hygiene/skills/audit-progressive-disclosure/SKILL.md 414
-plugins/docs-hygiene/skills/compress/SKILL.md 343
+plugins/docs-hygiene/skills/compress/SKILL.md 340
 plugins/docs-hygiene/skills/extract-ssot/SKILL.md 535
 plugins/docs-hygiene/skills/rename-references/SKILL.md 342
 plugins/docs-hygiene/skills/write-for-agents/SKILL.md 630
