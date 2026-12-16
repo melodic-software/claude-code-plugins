@@ -107,6 +107,7 @@ def test_child_env_turns_off_commit_signing_for_throwaway_repos():
         tmpdir="/e/t",
         stub_bin="/e/bin",
         gh_config="/e/gh",
+        profiles="/e/profiles",
     )
     pairs = {
         env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"]
@@ -132,7 +133,11 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         "TMPDIR": "/tmp",
     }
     env = resume_eval.child_env(
-        parent, tmpdir="/e/t", stub_bin="/e/bin", gh_config="/e/gh"
+        parent,
+        tmpdir="/e/t",
+        stub_bin="/e/bin",
+        gh_config="/e/gh",
+        profiles="/e/profiles",
     )
     for key in (
         "CLAUDE_CODE_MESSAGING_SOCKET",
@@ -189,8 +194,10 @@ def test_child_env_leaves_the_saved_logins_as_the_only_credential() -> None:
         tmpdir="/e/t",
         stub_bin="/e/bin",
         gh_config="/e/gh",
+        profiles="/e/profiles",
     )
-    assert not set(billed) & set(env)
+    assert not (set(billed) - {"ANTHROPIC_CONFIG_DIR"}) & set(env)
+    assert env["ANTHROPIC_CONFIG_DIR"] == "/e/profiles", "no saved profile takes over"
     assert not set(login) & set(env), "children use the saved login"
 
 
@@ -939,11 +946,12 @@ def test_the_run_command_passes_its_time_limit_to_every_call(
         with contextlib.suppress(RuntimeError):
             resume_eval.main([*common, *extra])
     assert [keywords for keywords, _ in seen] == [{"timeout": 900}, {"timeout": 77}]
-    assert {name: Path(path).name for name, path in seen[0][1].items()} == {
-        "claude": "claude",
-        "codex": "codex",
-        "git": "git",
-    }
+    clis = (tmp_path / "clis").resolve()
+    programs = seen[0][1]
+    assert programs["claude"] == str(clis / "claude")
+    assert programs["codex"] == str(clis / "codex")
+    assert set(programs) == {"claude", "codex", "git"}
+    assert Path(programs["git"]).is_absolute()
 
 
 def test_an_interrupted_batch_stops_its_running_calls(
@@ -1322,6 +1330,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     )
     calls = []
     commands = []
+    judged_in: list[str] = []
 
     def fake(cmd, cwd, env, stdin_text=None):
         if cmd[0] in ("claude", "codex"):
@@ -1363,6 +1372,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             )
             return done.returncode, done.stdout, done.stderr
         if "--no-session-persistence" in cmd:
+            judged_in.append(cwd)
             return 0, json.dumps({"result": "FAIL: fake judge", "is_error": False}), ""
         prompt = cmd[-1]
         calls.append(prompt)
@@ -1460,6 +1470,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
         if cmd[0] == "claude" and "--no-session-persistence" not in cmd
     ]
     assert caps == [None, None, "40", "10"], "the reader turns carry the case's caps"
+    assert judged_in and set(judged_in) == {str(tmp_path / "root" / "judge")}
     codex_commands = [cmd for cmd in commands if cmd[0] == "codex"]
     assert len(codex_commands) == 2
     assert all("--ignore-user-config" in cmd for cmd in codex_commands)
@@ -3227,8 +3238,6 @@ def test_calibrate_starts_only_on_a_claude_subscription_login(
 
 
 def test_a_program_planted_on_a_child_path_is_never_called(tmp_path: Path) -> None:
-    import shutil
-
     marker = tmp_path / "planted-ran"
     planted = tmp_path / "run" / "bin"
     planted.mkdir(parents=True)
@@ -3236,8 +3245,7 @@ def test_a_program_planted_on_a_child_path_is_never_called(tmp_path: Path) -> No
         (planted / name).write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
         (planted / name).chmod(0o755)
     programs, problems = resume_eval.resolve_programs(os.environ["PATH"], ("git",))
-    found = shutil.which("git")
-    assert not problems and found and programs["git"] == str(Path(found).resolve())
+    assert not problems and Path(programs["git"]).is_absolute()
     env = {**os.environ, "PATH": f"{planted}{os.pathsep}{os.environ['PATH']}"}
     call = resume_eval.with_programs(resume_eval.default_call, programs)
     code, out, _ = call(["git", "--version"], str(tmp_path), env)
@@ -3371,3 +3379,102 @@ def test_a_run_without_its_programs_refuses_and_a_claude_run_skips_codex(
     monkeypatch.setenv("PATH", str(tmp_path / "clis"))
     assert resume_eval.main(args) == 2
     assert "`claude` is not on PATH" in capsys.readouterr().err
+
+
+def test_a_copy_or_tmpdir_a_run_can_write_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+    root, tmpdir = tmp_path / "root", tmp_path / "t"
+    copies = [str(tmpdir / "p"), str(root / "p"), "/opt/p"]
+    assert resume_eval.writable_root_problems(root, str(tmpdir), "/usr/bin", copies) == [
+        f"--copy {tmpdir / 'p'} is inside --root, --tmpdir or /tmp",
+        f"--copy {root / 'p'} is inside --root, --tmpdir or /tmp",
+    ]
+    stubs = root / "stubs"
+    assert resume_eval.writable_root_problems(root, str(stubs), "/usr/bin") == [
+        f"--tmpdir {stubs} is inside --root"
+    ]
+    code = resume_eval.main(
+        ["run", "--root", str(root), "--tmpdir", str(tmpdir), "--arm", "before"]
+        + ["--copy", f"before={tmpdir / 'plugin'}"]
+        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+    )
+    assert code == 2 and f"--copy {tmpdir / 'plugin'} is inside" in capsys.readouterr().err
+
+
+def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    run_dir = root / "runs" / "c" / "before" / "0"
+    run_dir.mkdir(parents=True)
+    copy = tmp_path / "plugin"
+    cfg = resume_eval.RunConfig(
+        root=root, tmpdir=str(tmp_path / "t"), copies={"before": str(copy)}, codex_model=""
+    )
+    resume_eval.write_run_settings({"seed": {}}, run_dir, cfg)
+    config = resume_eval.harness_dir(cfg, run_dir) / "settings.json"
+    deny = json.loads(config.read_text(encoding="utf-8"))["permissions"]["deny"]
+    real, run = root.resolve(), run_dir.resolve()
+    for folder in ("stubs", "judge", "profiles", "base"):
+        assert f"Edit(/{real}/{folder}/**)" in deny, folder
+    assert f"Edit(/{copy.resolve()}/**)" in deny
+    for name in (
+        ".git/config",
+        ".git/config.worktree",
+        ".claude/settings.json",
+        ".claude/settings.local.json",
+        ".mcp.json",
+    ):
+        assert f"Edit(/{run}/**/{name})" in deny, name
+    assert all(rule.startswith("Edit(//") for rule in deny if rule.startswith("Edit("))
+
+
+def test_the_harness_reads_no_link_or_pipe_a_run_left(tmp_path: Path) -> None:
+    run, outside = tmp_path / "run", tmp_path / "outside"
+    run.mkdir()
+    outside.mkdir()
+    (outside / "log").write_text("host file", encoding="utf-8")
+    (run / "log").write_text("pr view 1\n", encoding="utf-8")
+    (run / "link").symlink_to(outside / "log")
+    (run / "dir").symlink_to(outside)
+    left = ["link", "dir/log", "missing"]
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(run / "pipe")
+        left.append("pipe")
+    assert resume_eval.read_regular(run / "log", run) == b"pr view 1\n"
+    for name in left:
+        assert resume_eval.read_regular(run / name, run) is None, name
+        resume_eval.keep_regular(run / name, run, tmp_path / "kept")
+        assert not (tmp_path / "kept").exists(), name
+
+
+def test_children_see_an_empty_anthropic_configuration(tmp_path: Path) -> None:
+    seen: list[dict[str, str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        seen.append(env)
+        return 0, _claude_status("claude.ai"), ""
+
+    cfg = resume_eval.RunConfig(
+        root=tmp_path, tmpdir=str(tmp_path / "t"), copies={}, codex_model="", call=call
+    )
+    assert resume_eval.refuse_unsubscribed(cfg, tmp_path, codex=False) == 0
+    profiles = tmp_path / "profiles"
+    assert [env["ANTHROPIC_CONFIG_DIR"] for env in seen] == [str(profiles)]
+    assert profiles.is_dir() and not any(profiles.iterdir())
+
+
+def test_a_checked_call_passes_its_keywords_on(tmp_path: Path) -> None:
+    seen: list[str | None] = []
+
+    def call(
+        cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
+    ) -> tuple[int, str, str]:
+        if cmd[1:3] == ["auth", "status"]:
+            return 0, _claude_status("claude.ai"), ""
+        seen.append(stdin_text)
+        return 0, "", ""
+
+    guarded = resume_eval.with_logins(call)
+    assert guarded(["claude", "-p", "go"], str(tmp_path), {}, stdin_text="in")[0] == 0
+    assert seen == ["in"]

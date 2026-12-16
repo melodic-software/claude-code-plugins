@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -130,11 +131,36 @@ def fixture_environment(run_dir: str) -> str:
     )
 
 
+RUN_CONFIG_FILES = (
+    ".git/config",
+    ".git/config.worktree",
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".mcp.json",
+)
+
+
+def edit_denials(
+    protected: list[str] | tuple[str, ...], run_dir: str | None
+) -> list[str]:
+    """Deny rules for the file tools, which the sandbox does not cover
+    (https://code.claude.com/docs/en/sandboxing): `protected` folders a later call loads,
+    and the git and Claude Code configuration in the run's repositories, which can make git
+    or a later session run commands outside the sandbox. `//` starts an absolute path
+    (https://code.claude.com/docs/en/permissions#read-and-edit)."""
+    rules = [f"Edit(/{Path(each).resolve().as_posix()}/**)" for each in protected]
+    if run_dir:
+        base = Path(run_dir).resolve().as_posix()
+        rules += [f"Edit(/{base}/**/{name})" for name in RUN_CONFIG_FILES]
+    return rules
+
+
 def run_settings(
     plugin_configs: dict | None = None,
     writable: list[str] | tuple[str, ...] = (),
     enabled_plugins: dict | None = None,
     fixture: str | None = None,
+    protected: list[str] | tuple[str, ...] = (),
 ) -> dict:
     """`--settings` for a real-setup run: the installed session-flow off, so only the copy
     under test loads (probes.md P7); every shell command in the OS sandbox with no network
@@ -145,7 +171,8 @@ def run_settings(
     snapshot's project settings, since a session start writes one install record per
     project-enabled plugin into the real plugin list and none for a `--settings` one.
     `fixture`, the run directory, adds `fixture_environment` to the auto mode
-    environment the user's settings give."""
+    environment the user's settings give, and `edit_denials` keep the file tools off the
+    `protected` folders and the run's git and Claude Code configuration."""
     doc: dict = {
         "enabledPlugins": {
             **(enabled_plugins or {}),
@@ -159,7 +186,7 @@ def run_settings(
             "network": {"allowedDomains": [], "strictAllowlist": True},
             "filesystem": {"allowWrite": list(writable)},
         },
-        "permissions": {"deny": list(NETWORK_DENY)},
+        "permissions": {"deny": [*NETWORK_DENY, *edit_denials(protected, fixture)]},
     }
     if plugin_configs:
         doc["pluginConfigs"] = plugin_configs
@@ -316,10 +343,12 @@ GIT_CONFIG = (
 
 
 def child_env(
-    parent: dict, *, tmpdir: str, stub_bin: str | None, gh_config: str
+    parent: dict, *, tmpdir: str, stub_bin: str | None, gh_config: str, profiles: str
 ) -> dict:
     """Environment for an eval child: scrubbed, stub `gh` (when given) first on PATH, an empty
-    gh config.
+    gh config, and `profiles`, an empty Anthropic configuration directory: a profile in the
+    default one takes requests when the subscription login lapses
+    (https://code.claude.com/docs/en/authentication#authentication-precedence).
 
     `tmpdir` must be short: a long TMPDIR stops the plugin-eval sandbox from creating
     its sockets, and every Bash call then fails (probes.md P9).
@@ -335,6 +364,7 @@ def child_env(
     env["GIT_CONFIG_COUNT"] = str(len(GIT_CONFIG))
     env["TMPDIR"] = tmpdir
     env["GH_CONFIG_DIR"] = gh_config
+    env["ANTHROPIC_CONFIG_DIR"] = profiles
     if stub_bin:
         env["PATH"] = f"{stub_bin}:{parent.get('PATH', '')}"
     return env
@@ -366,18 +396,58 @@ def harness_dir(cfg: "RunConfig", run_dir: Path) -> Path:
     return cfg.root / "stubs" / run_dir.relative_to(cfg.root)
 
 
+def read_regular(path: Path, inside: Path) -> bytes | None:
+    """`path`'s bytes when it is a regular file under `inside` reached through no link, else
+    None: a run can leave a link or a pipe where the harness reads or copies its output."""
+    if not path.resolve().is_relative_to(inside.resolve()):
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    with os.fdopen(fd, "rb") as file:
+        return file.read() if stat.S_ISREG(os.fstat(fd).st_mode) else None
+
+
+def keep_regular(path: Path, inside: Path, kept: Path) -> None:
+    """Copy `path` to `kept` when `read_regular` reads it."""
+    if (data := read_regular(path, inside)) is not None:
+        kept.write_bytes(data)
+
+
+def empty_profiles(root: Path) -> str:
+    """The children's Anthropic configuration directory: empty, beside the harness folders."""
+    profiles = root / "profiles"
+    profiles.mkdir(parents=True, exist_ok=True)
+    return str(profiles)
+
+
 def stub_dir(cfg: "RunConfig", run_dir: Path) -> Path:
     return harness_dir(cfg, run_dir) / "bin"
 
 
-def writable_root_problems(root: Path, tmpdir: str, path: str) -> list[str]:
-    """`--root` or a `PATH` entry a run's sandbox can write: a child could plant there what a
-    later call loads or runs outside the sandbox."""
+def writable_root_problems(
+    root: Path, tmpdir: str, path: str, copies: list[str] | tuple[str, ...] = ()
+) -> list[str]:
+    """`--root`, a `--copy` plugin folder or a `PATH` entry a run's sandbox can write, or a
+    `--tmpdir` inside `--root`: a child could plant there what a later call loads or runs
+    outside the sandbox."""
     writable = [Path(each).resolve() for each in (tmpdir, *SANDBOX_WRITABLE)]
     problems = [
         f"--root {root} is inside {each}, which a run's sandbox can write"
         for each in writable
         if root.resolve().is_relative_to(each)
+    ]
+    if Path(tmpdir).resolve().is_relative_to(root.resolve()):
+        problems.append(f"--tmpdir {tmpdir} is inside --root")
+    problems += [
+        f"--copy {copy} is inside --root, --tmpdir or /tmp"
+        for copy in copies
+        if any(
+            Path(copy).resolve().is_relative_to(each)
+            for each in (*writable, root.resolve())
+        )
     ]
     for entry in path.split(os.pathsep):
         if not entry or not os.path.isabs(entry):
@@ -978,13 +1048,14 @@ def _guarded_call(
     cwd: str,
     env: dict[str, str],
     *args: Any,
+    **kwargs: Any,
 ) -> tuple[int, str, str]:
     name = Path(cmd[0]).name
     if name in ("claude", "codex") and cmd[1:2] not in (["auth"], ["login"]):
         kind = {"claude": name == "claude", "codex": name == "codex"}
         if refusals := subscription_refusals(call, cwd, env, **kind):
             raise LoginRefusedError("; ".join(refusals))
-    return call(cmd, cwd, env, *args)
+    return call(cmd, cwd, env, *args, **kwargs)
 
 
 def with_logins(
@@ -993,7 +1064,9 @@ def with_logins(
     """`call` that checks, in the call's own folder and environment, that the login a `claude`
     or `codex` call would use is a subscription login, and raises `LoginRefusedError` if not: a
     stored login that lapses mid-batch hands requests to the next saved credential
-    (https://code.claude.com/docs/en/authentication#after-the-login-expires)."""
+    (https://code.claude.com/docs/en/authentication#after-the-login-expires). It reads the
+    program by the name the harness gives it, so it wraps `with_programs`, never the other
+    way round."""
     return functools.partial(_guarded_call, call)
 
 
@@ -1416,6 +1489,13 @@ def seed_remote_refs(call, repo: Path, bare: Path, env: dict, refs: list[str]) -
     _git(call, repo, env, "remote", "set-head", "origin", branch)
 
 
+def harness_folders(cfg: "RunConfig") -> list[str]:
+    """What a later call loads outside the sandbox: the harness folders under `--root` and
+    every plugin copy."""
+    folders = [cfg.root / name for name in ("stubs", "judge", "profiles", "base")]
+    return [str(each) for each in (*folders, *cfg.copies.values()) if each]
+
+
 def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
     config = harness_dir(cfg, run_dir)
     config.mkdir(parents=True, exist_ok=True)
@@ -1427,6 +1507,7 @@ def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
                 [str(run_dir), cfg.tmpdir],
                 cfg.enabled_plugins,
                 fixture=str(run_dir),
+                protected=harness_folders(cfg),
             )
         ),
         encoding="utf-8",
@@ -1469,6 +1550,7 @@ def seed_run(
         tmpdir=cfg.tmpdir,
         stub_bin=str(stubs),
         gh_config=str(run_dir / "gh-config"),
+        profiles=empty_profiles(cfg.root),
     )
     (run_dir / "gh-config").mkdir(exist_ok=True)
     _git(call, run_dir, env, "clone", "--local", "--quiet", str(base_repo), str(repo))
@@ -1829,13 +1911,11 @@ def read_stage(
 def grade_run(
     case: dict, arm: str, reader: str, run: dict, written: dict, read: dict, judge
 ) -> dict:
-    gh_log = run["repo"].parent / "gh-calls.log"
+    gh_log = read_regular(run["repo"].parent / "gh-calls.log", run["repo"].parent)
     handoff = written.get("handoff")
     base = dict(
         reader=reader,
-        gh_calls=gh_log.read_text(encoding="utf-8").splitlines()
-        if gh_log.is_file()
-        else [],
+        gh_calls=gh_log.decode("utf-8").splitlines() if gh_log is not None else [],
         repo=run["repo"],
         seeded=run["seeded"],
         handoff_text=handoff.read_text(encoding="utf-8") if handoff else None,
@@ -1882,7 +1962,11 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
     call = cfg.call or default_call
     workdir.mkdir(parents=True, exist_ok=True)
     env = child_env(
-        dict(os.environ), tmpdir=cfg.tmpdir, stub_bin=None, gh_config=str(workdir)
+        dict(os.environ),
+        tmpdir=cfg.tmpdir,
+        stub_bin=None,
+        gh_config=str(workdir),
+        profiles=empty_profiles(cfg.root),
     )
 
     def judge(question: str, criteria: str, answer: str) -> bool:
@@ -1935,6 +2019,7 @@ def _reader_workspace(
         tmpdir=cfg.tmpdir,
         stub_bin=str(stubs),
         gh_config=str(copy_dir / "gh-config"),
+        profiles=empty_profiles(cfg.root),
     )
     write_stub_gh(
         stubs,
@@ -1996,14 +2081,14 @@ def run_once(
         run = seed_run(case, run_dir, base_repo, cfg, arm)
         written = write_stage(case, arm, run, cfg)
         if case["writer"].get("hops"):
-            run["seeded"] = {
-                rel: (run["repo"] / rel).read_bytes()
-                for rel in run["seeded"]
-                if (run["repo"] / rel).is_file()
+            seeded = {
+                rel: read_regular(run["repo"] / rel, run["repo"]) for rel in run["seeded"]
             }
+            run["seeded"] = {rel: data for rel, data in seeded.items() if data is not None}
         log = run_dir / "gh-calls.log"
-        if log.is_file():
-            shutil.move(log, keep_root / "writer-gh-calls.log")
+        if log.is_symlink() or log.is_file():
+            keep_regular(log, run_dir, keep_root / "writer-gh-calls.log")
+            log.unlink()
             log.write_text("", encoding="utf-8")
         if not written.get("excluded"):
             for reader in readers[1:]:
@@ -2073,12 +2158,8 @@ def run_once(
                 encoding="utf-8",
             )
             (keep / "followup.txt").write_text(read["followup_text"], encoding="utf-8")
-            if (space["repo"].parent / "gh-calls.log").is_file():
-                shutil.copy(
-                    space["repo"].parent / "gh-calls.log",
-                    keep / "gh-calls.log",
-                    follow_symlinks=False,
-                )
+            log = space["repo"].parent / "gh-calls.log"
+            keep_regular(log, log.parent, keep / "gh-calls.log")
     finally:
         seconds = round(time.monotonic() - start, 1)
         for graded in results:
@@ -2086,17 +2167,13 @@ def run_once(
         if run is not None:
             if run["keydir"].is_dir():
                 for transcript in run["keydir"].glob("*.jsonl"):
-                    shutil.copy(
-                        transcript, keep_root / transcript.name, follow_symlinks=False
-                    )
+                    keep_regular(transcript, run["keydir"], keep_root / transcript.name)
             handoffs = run["repo"] / ".work" / "handoffs"
             for produced in (
                 handoffs.glob("*-handoff-*.md") if handoffs.is_dir() else ()
             ):
                 if produced not in run["chain"]:
-                    shutil.copy(
-                        produced, keep_root / produced.name, follow_symlinks=False
-                    )
+                    keep_regular(produced, run["repo"], keep_root / produced.name)
             if written and written.get("delivery"):
                 (keep_root / "delivery.txt").write_text(
                     written["delivery"], encoding="utf-8"
@@ -2150,7 +2227,11 @@ def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
         return base
     base.mkdir(parents=True)
     env = child_env(
-        dict(os.environ), tmpdir=cfg.tmpdir, stub_bin=None, gh_config=str(root)
+        dict(os.environ),
+        tmpdir=cfg.tmpdir,
+        stub_bin=None,
+        gh_config=str(root),
+        profiles=empty_profiles(root),
     )
     code, out, err = call(
         [
@@ -2195,7 +2276,10 @@ def cmd_run(args) -> int:
         os.environ.get("PATH", ""), [p for p in PROGRAMS if codex or p != "codex"]
     )
     problems += writable_root_problems(
-        Path(args.root), args.tmpdir, os.environ.get("PATH", "")
+        Path(args.root),
+        args.tmpdir,
+        os.environ.get("PATH", ""),
+        [item.split("=", 1)[1] for item in args.copy],
     )
     cfg = RunConfig(
         root=Path(args.root),
@@ -2865,7 +2949,11 @@ def cmd_report(args) -> int:
 def refuse_unsubscribed(cfg: RunConfig, cwd: Path, *, codex: bool) -> int:
     """2 after printing why, unless every login the batch uses is a subscription login."""
     env = child_env(
-        dict(os.environ), tmpdir=cfg.tmpdir, stub_bin=None, gh_config=str(cfg.root)
+        dict(os.environ),
+        tmpdir=cfg.tmpdir,
+        stub_bin=None,
+        gh_config=str(cfg.root),
+        profiles=empty_profiles(cfg.root),
     )
     refusals = subscription_refusals(cfg.call, str(cwd), env, codex=codex)
     for refusal in refusals:
