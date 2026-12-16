@@ -1,9 +1,26 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { CONTRACT_FILES, contractFiles, loadContract } from "../plugin-eval/eval-handoff.mjs";
+export const CONTRACT = ".github/actions/run-claude-cli/contract.cjs";
+export const CONTRACT_FILES = ".github/actions/run-claude-cli/contract-files.txt";
+export const contractFiles = (manifest) => manifest.split("\n").map((line) => line.trim()).filter(Boolean);
+
+export function loadContract(root) {
+  const dir = mkdtempSync(join(tmpdir(), "eval-handoff-contract-"));
+  try {
+    writeFileSync(join(dir, "package.json"), '{"type":"commonjs"}\n');
+    for (const path of contractFiles(readFileSync(join(root, CONTRACT_FILES), "utf8"))) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      copyFileSync(join(root, path), join(dir, path));
+    }
+    return createRequire(join(dir, "package.json"))(`./${CONTRACT}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 const REMOTE = "https://github.com/melodic-software/ci-workflows.git";
 const CACHE = join(tmpdir(), "ci-workflows-at-pin");

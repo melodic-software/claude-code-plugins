@@ -657,7 +657,7 @@ test("dispatcher: the window closes ten minutes after the dispatcher run started
 });
 
 for (const [label, overrides] of [
-  ["this run's path is another workflow", { self: { path: ".github/workflows/pr-refine.yml" } }],
+  ["this run's path is another workflow", { self: { path: ".github/workflows/on-pull-request-unblock.yml" } }],
   ["this run's event is not workflow_dispatch", { self: { event: "push" } }],
   ["the tip ref resolves to another ref", {
     tip: { ...TIP_REF, ref: "refs/heads/main-old" },
@@ -1863,7 +1863,7 @@ test("app-field-name: resolves Work status and option ids from trusted pr-pipeli
   });
   assert.deepEqual(missingConfig, STOPPED("list-unreadable"));
 
-  const laneConfigPath = path.resolve(HERE, "../../lane-config.json");
+  const laneConfigPath = path.resolve(HERE, "../../automation-lanes.json");
   const jsonGithub = fakeGitHub({});
   const jsonOutputs = await gate({
     eventName: "issues",
@@ -3085,7 +3085,7 @@ test("workflow_run dispatcher: a relay re-run by github-actions[bot] stays refus
   assert.ok(!github.calls.includes(upstreamRecordRouteAt(2)));
 });
 
-const REFINE_WORKFLOW = ".github/workflows/pr-refine.yml";
+const REFINE_WORKFLOW = ".github/workflows/on-pull-request-unblock.yml";
 const PR_HEAD_COMPARE = `GET /repos/${REPOSITORY}/compare/${HEAD_SHA}...${TIP_SHA}`;
 const prEntry = (overrides = {}) => ({
   id: 3001,
@@ -3107,14 +3107,14 @@ const targetRecord = (name = `pr-unblock-target-dispatched-${DISPATCHER_HEAD}-${
 const targetRoutes = ({ dispatcher = {}, artifacts = targetRecord(), ...rest } = {}) =>
   dispatcherRoutes({
     dispatcher: { ...TARGET_DISPATCHER, ...dispatcher },
-    self: { path: REFINE_WORKFLOW, name: "pr-refine" },
+    self: { path: REFINE_WORKFLOW, name: "on-pull-request-unblock" },
     artifacts,
     ...rest,
   });
 const targetDispatched = (options) =>
   dispatched({ dispatchedWorkflow: REFINE_WORKFLOW, lanesAppId: String(LANES_BOT.id), ...options });
 
-test("pull_request_target dispatcher: a pr-refine.yml run proceeds, and only the recorded commit is compared", async () => {
+test("pull_request_target dispatcher: a on-pull-request-unblock.yml run proceeds, and only the recorded commit is compared", async () => {
   const github = fakeGitHub(targetRoutes());
   assert.deepEqual(await targetDispatched({ github }), PROCEED);
   assert.ok(github.calls.includes(compareRoute), "the recorded commit is compared with the tip");

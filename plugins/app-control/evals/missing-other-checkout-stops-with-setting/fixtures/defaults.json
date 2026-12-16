@@ -12,9 +12,7 @@
     }
   },
   "credentials": {
-    "shopper": {
-      "password": "SHOP_SHOPPER_PASSWORD"
-    }
+    "shopper": ["SHOP_SHOPPER_PASSWORD"]
   },
   "safety": {}
 }

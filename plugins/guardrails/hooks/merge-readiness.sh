@@ -12,6 +12,8 @@ _MG_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_MG_DIR" == "${BASH_SOURCE[0]}" ]] && _MG_DIR=.
 # shellcheck source=merge-readiness-threads.sh
 source "$_MG_DIR/merge-readiness-threads.sh" || return 3 2>/dev/null || exit 3
+# shellcheck source=merge-readiness-target.sh
+source "$_MG_DIR/merge-readiness-target.sh" || return 3 2>/dev/null || exit 3
 
 MG_OUT=""
 MG_ERR=""
@@ -49,6 +51,7 @@ _mg_limited() {
 }
 _mg_api() {
   local errf rc=0 left
+  _mg_host_known "${MG_HOST:-}" || return 1
   left=$((MG_BUDGET_S - (SECONDS - MG_T0)))
   if ((left <= 0)); then
     MG_ERR="the guard's ${MG_BUDGET_S} s budget for reading the PR ran out"
@@ -827,7 +830,7 @@ merge_readiness::check() {
   fi
   [[ "$_mg_state" == open ]] ||
     _mg_refuse_merge closed "${MG_REPO}#${MG_NUM} is ${_mg_state:-not open}, not open."
-  [[ -n "$_mg_full" && "$_mg_full" != null ]] && MG_REPO="$_mg_full"
+  _mg_repo_ok "$_mg_full" && MG_REPO="$_mg_full"
   [[ -z "${MG_HEAD:-}" || "$MG_HEAD" == "$_mg_sha" ]] ||
     _mg_refuse_merge head-moved "BLOCKED: ${MG_REPO}#${MG_NUM}'s head is ${_mg_sha}, not the pinned ${MG_HEAD}."
   [[ -z "$_mg_holds" ]] ||

@@ -250,6 +250,12 @@ exits 4, and nothing is written:
   then a bound parameter that starts right after the `:` and may hold spaces. So
   `missing-pattern:Bash(git push --force *)` passes, and one-word-lead prose such as
   `Note: some prose` or `note: some prose` is refused.
+- The audit engine copies an audited value as written, so a claim has three allowances. The id may
+  hold capitals after its first character, as `effortLevel` does. The id is at most 200 characters,
+  and so is a claim with no bound parameter, but a bound parameter, in any lane's claim, has no limit of its own
+  and may be blank. And the parameter may start with whitespace after a claim id listed in the script's `VALUE_CLAIM_IDS`, or when
+  `check` is `harness-config/audit/H/enum-value`, whose claim id is the setting's own key. The guard
+  does not check that the id is a real setting. It reads `claim` and `check` for this, not `lane`, and does not verify which lane wrote the row.
 - `sites` is a non-empty array of `(surface, anchor)` objects. **Three or more sites is a hard
   error**, because past two there is no relation the pairwise exemption could be about, only
   independently correctable occurrences the emitter was supposed to split.
@@ -260,6 +266,22 @@ exits 4, and nothing is written:
   hex, a colon, and 8 lowercase hex. A prefix test alone admits `e:garbage`, whose id then derives
   from a string no anchor version can produce, leaving an invalid unstable identity in an
   append-only artifact.
+- `record` is `start`, `finding`, `note`, `supersession` or `terminator`. Assembly skips any other
+  row, so one is refused instead of going missing from the report.
+- A row to append carries `attempt` as an object, `{"lane": <lane id>, "ordinal": <integer>}`, except
+  a `supersession`, which names its own lane. Assembly keeps one attempt per lane and drops a row
+  with no `attempt`, or with one that is empty, `0` or `false`. It also reads a `[lane, ordinal]` pair,
+  and gives any other value that is not an object the row's `lane` and ordinal 0, but no writer emits
+  those shapes and the guard refuses them.
+- `lane` and `severity`, when a finding or note has them, are non-empty strings that print as something, since the
+  report groups and counts by them. A finding's `tier`, when present, is `derived`, `judged` or `delegated`,
+  and a terminator's `skipped`, `suppressed` and `inventory` are lists.
+- The record is one line of valid Unicode text. Its numbers are finite, and it nests at most 32
+  levels, since assembly indents every level it writes. A row of a `--record-file` holds at most 130,000
+  bytes, since it travels as one command argument; with a longer one `guarded-append` exits 2 and
+  writes nothing.
+- The anchor may be spelled `anchor/v1` or `anchor`, and the id `finding_id/v1` or `finding_id`, as
+  the audit engine's rows spell it. A record holding both spellings with different values is refused.
 - `finding_id/v1` is present and equals the value derived from `check`, `claim`, and the sorted
   sites. A record whose stored id disagrees with its own constituents is refused, since a
   suppression keyed to the stored id would then never match the finding it names.
@@ -267,6 +289,34 @@ exits 4, and nothing is written:
 The guard validates; it does not repair. Splitting a multi-site return, binding a claim id, and
 choosing the granularity are the lane's work, and a guard that silently fixed them would hide the
 delegate that needs the fix.
+
+### Appending rows from a file
+
+A row that quotes audited text, every engine row included, is never typed into the command, because a
+quote in it would end the shell string. Write a judged row to the file with the Write tool, never
+with `echo` or a heredoc. Derive its ids the same way: write the quoted text to a file and pass it with
+`anchor --excerpt-file` and `--heading-path-file`, and with `finding-id --claim-file` or `group-id
+--claim-file` when the claim holds audited text. `--record-file` checks every line first and appends all of them, or none
+when one is refused; the refusal names the row.
+
+```bash
+jq -c '.findings[] + {attempt: {lane: "config", ordinal: <n>}}' "<findings.json>" >"<run-dir>/config-rows.<held>.<n>.jsonl" &&
+  bash "$FI" guarded-append --run-dir "<run-dir>" --record-file "<run-dir>/config-rows.<held>.<n>.jsonl" --epoch "<held>"
+```
+
+- **Exit 2:** a usage error, a row over 130,000 bytes, or an append that failed. When stderr says some
+  rows landed, or the command was killed, whatever it printed, rerun the lane under the next
+  ordinal. If the same command is killed twice, or a row is over 130,000 bytes, which fails again on a
+  rerun, record the lane as skipped.
+- **Exit 3 (`FENCED`):** as for one record. Stderr says so when later rows did not land.
+- **Exit 4:** a row breaks one of the rules above. Nothing was written; fix the lane.
+
+To record a lane as skipped, append this row under the lane's next unused ordinal, with the
+reason in plain words. The report lists the reason, and `--resume` runs the lane again:
+
+```json
+{"record": "terminator", "attempt": {"lane": "<lane>", "ordinal": <n>}, "state": "open", "verification": "skipped", "skipped": [{"lane": "<lane>", "reason": "<reason>"}]}
+```
 
 | # | Assertion |
 |---|---|
@@ -285,3 +335,4 @@ delegate that needs the fix.
 | 1.11 | A delegate returning one non-pairwise claim at *n* sites yields *n* findings, each with one site and its own `finding_id`, all carrying one `group`. Fixing one site removes exactly that finding and leaves the other *n*-1 ids and their suppressions unchanged. |
 | 1.12 | `group` is unchanged by adding, removing, or fixing any site, and changing or dropping `group` leaves every `finding_id` unchanged. |
 | 1.13 | A record with `identity` absent or `null`, with three or more sites, with two sites and no pairwise-claim declaration, with an anchor outside the `s:` / `e:<12hex>:<8hex>` grammar, or with a `finding_id/v1` that disagrees with its own constituents, is refused by the emitter guard and never reaches the partial artifact. The guard sits **on** the append path, so refusal is the only way such a record fails to be written. |
+| 1.13a | A record whose `record` is missing or is not one of the five kinds, or that spells one key two ways with different values, or that is appended without a `{lane, ordinal}` `attempt` and is not a `supersession`, is refused the same way. |

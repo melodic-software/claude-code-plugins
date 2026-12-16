@@ -57,7 +57,7 @@ export const GH_CALL_BUDGET = 1000;
 const LEGS = ["", "-subscription", "-fallback"];
 const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffix) => `${job}${leg}${suffix}`));
 export const TRANSCRIPT_JOB_IDS = {
-  "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
+  "measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
 };
 export const ATTEMPTS = 3;
@@ -83,14 +83,14 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
 }
 
 /**
- * The workflows whose runs write lane-outcome records: each runs
- * report-lane-outcome or run-claude-cli, a ci-workflows lane reusable, or a
+ * The workflows whose runs write lane-outcome or telemetry records: each runs
+ * publish-stage-telemetry or run-claude-cli, a ci-workflows lane reusable, or a
  * local reusable that does. pull-outcomes.test.mjs reads the workflows and fails when
  * this list and theirs differ. A reusable has no runs of its own, so only its
  * callers are here.
  */
 export const LANE_WORKFLOWS = [
-  "maintenance-measure-skill-edit.yml",
+  "measure-skill-edit.yml",
   "on-command-label.yml",
   "on-issue-triage.yml",
   "on-mutation-tests.yml",
@@ -118,8 +118,8 @@ const OUTCOME_FIRST_DAYS = 30;
 const LISTED_RUNS_CAP = 1000;
 const MIN_WINDOW = 1000;
 /**
- * The shape of the top-level step names that run report-lane-outcome, the only
- * writer of lane-outcome annotations, here and in ci-workflows' lane reusables.
+ * The shape of the top-level step names that run publish-stage-telemetry (and earlier
+ * lane-outcome steps), here and in ci-workflows' lane reusables.
  * A job that ran no such step holds no record, so its annotations are not read.
  * This repository calls those reusables at @main, so a step renamed there, or a
  * backlog run from before a rename, must still match: hence a shape, not a list
@@ -505,12 +505,13 @@ function allPages(deps, kind, url, key) {
 
 /**
  * One run's lane-outcome records, read from each job's check-run annotations
- * (report-lane-outcome writes one per credential attempt), one job at a time,
+ * (written per credential attempt), one job at a time,
  * reading only a job that ran a LANE_STEP step. Each row names how many records
  * its job holds, so heldOutcomes can drop a job an interrupted pull left half
- * written. A record whose own run id, attempt or trace id names another run
- * attempt is dropped. The record reader loads here, not at the top of this
- * file, so `pull` still runs from an export that holds only the files it needs.
+ * written. A record whose own run id or attempt names another run attempt is
+ * dropped, as is one that lacks either and carries another trace id. The record
+ * reader loads here, not at the top of this file, so `pull` still runs from an
+ * export that holds only the files it needs.
  */
 function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
   const { readRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
@@ -532,7 +533,8 @@ function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
     for (const annotation of annotations) {
       const record = readRecord(annotation?.message);
       if (!record) continue;
-      if ((record.runId ?? run.id) !== run.id || (record.runAttempt ?? job.run_attempt) !== job.run_attempt || (record.traceId ?? traceId) !== traceId) {
+      const namesAttempt = record.runId !== undefined && record.runAttempt !== undefined;
+      if ((record.runId ?? run.id) !== run.id || (record.runAttempt ?? job.run_attempt) !== job.run_attempt || (!namesAttempt && (record.traceId ?? traceId) !== traceId)) {
         tally.mismatched++;
         continue;
       }
