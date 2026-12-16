@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.10] - 2026-12-16
+
+### Fixed
+
+- The merge readiness check never hands `gh` a repository name it could read as a file, and sends nothing to a host `gh` is not signed in to.
+
 ## [19.8.9] - 2026-12-16
 
 ### Changed
