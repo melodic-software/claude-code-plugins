@@ -1043,7 +1043,6 @@ jobs:
           OUT: ${{ runner.temp }}/upstream-apply-changelog-out
           ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
         run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
-
       - name: Scan unpacked bundle objects for credentials
         id: stage-objects-scan
         if: always() && steps.stage.outputs.has-bundle == 'true'
@@ -1051,7 +1050,6 @@ jobs:
         with:
           gate-path: .lane-trusted/lib/publish-gate.mjs
           path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
-
       - name: Scan staged output for credentials
         id: stage-scan
         if: always() && steps.stage.outputs.has-output == 'true' && (steps.stage.outputs.has-bundle != 'true' || steps.stage-objects-scan.outputs.clean == 'true')
@@ -1059,7 +1057,6 @@ jobs:
         with:
           gate-path: .lane-trusted/lib/publish-gate.mjs
           path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
-
       - name: Upload the staged plan and branches
         id: stage-upload
         if: (always() && steps.stage.outputs.has-output == 'true' && (steps.stage.outputs.has-bundle != 'true' || steps.stage-objects-scan.outputs.clean == 'true')) && steps.stage-scan.outputs.clean == 'true'
