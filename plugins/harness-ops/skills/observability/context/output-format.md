@@ -64,6 +64,26 @@ Per hook (transcripts, the `hooks` action; Stop complete, other events sampled):
 |---|---|---:|---:|---|---|
 | PostToolUse | Formatting shell scripts... | 67 | 120 | sampled | INFO |
 
+## Refusals by category (last <window>)
+
+Source: <transcripts | OTEL>
+
+| Category | Refusals | Note |
+|---|---:|---|
+| cyber | 2 | |
+| cryptanalysis | 0 | |
+| … one row per `cc_refusal_categories()` row, in its order … | | |
+
+Fallback hops (retried server-side, not shown): <n | not collected: no OTEL store>.
+Query: otel-queries.md § "Refusals by category".
+
+Render every row, zeros included, so the whole union stays visible; render `_no refusals_` only
+when every row and the hop count are 0. From transcripts, omit `withheld`. From OTEL, carry the
+query's note column and add one line stating which categories Claude Code sends, read at report
+time from [monitoring: API refusal event](https://code.claude.com/docs/en/monitoring-usage#api-refusal-event)
+(otel-queries.md § "Refusals by category"). Severity INFO; `uncategorized` above 0 is a MEDIUM drift candidate (the recheck
+trigger in otel-queries.md).
+
 ## Hallucination-guard catches
 
 `not collected: cli-flag-verify runs in guardrails' reference-verify pre-PR check`

@@ -47,25 +47,29 @@ clear_git_env()
 import babysit_merge_policy as policy  # noqa: E402
 import babysit_postmerge  # noqa: E402
 
-_MODULE_PATCH_STACK: list[tuple[mock._patch[Any], mock._patch[Any]]] = []
+_MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
 
 
 def start_policy_module() -> None:
-    role_patcher = mock.patch.object(
-        babysit_postmerge, "_role_label", return_value="needs-human"
+    patches = contextlib.ExitStack()
+    patches.enter_context(
+        mock.patch.object(babysit_postmerge, "_role_label", return_value="needs-human")
     )
-    hold_patcher = mock.patch.object(
-        babysit_postmerge, "_merge_hold_labels", return_value=policy.MERGE_HOLD_LABELS
+    patches.enter_context(
+        mock.patch.object(
+            babysit_postmerge,
+            "_merge_hold_labels",
+            return_value=policy.MERGE_HOLD_LABELS,
+        )
     )
-    role_patcher.start()
-    hold_patcher.start()
-    _MODULE_PATCH_STACK.append((role_patcher, hold_patcher))
+    patches.enter_context(
+        mock.patch.object(babysit_postmerge, "_hold_states", return_value=())
+    )
+    _MODULE_PATCH_STACK.append(patches)
 
 
 def stop_policy_module() -> None:
-    role_patcher, hold_patcher = _MODULE_PATCH_STACK.pop()
-    hold_patcher.stop()
-    role_patcher.stop()
+    _MODULE_PATCH_STACK.pop().close()
 
 
 REPO = "owner/repo"
@@ -621,10 +625,10 @@ class AssessMixin:
         variables = f"repos/{REPO}/actions/variables"
         gh.rest[f"{variables}?per_page=1"] = {"variables": []}
         gh.rest[f"repos/{REPO}/actions/organization-variables?per_page=100"] = {
-            "variables": [{"name": "FACTORY_LANES_ENABLED", "value": "true"}]
+            "variables": [{"name": "AUTOMATION_LANES_ENABLED", "value": "true"}]
         }
-        gh.rest[f"{variables}/FACTORY_LANES_REPO_ENABLED"] = {"value": "true"}
-        gh.rest[f"{variables}/FACTORY_LANES_ENABLED"] = 404
+        gh.rest[f"{variables}/AUTOMATION_LANES_REPO_ENABLED"] = {"value": "true"}
+        gh.rest[f"{variables}/AUTOMATION_LANES_ENABLED"] = 404
         gh.rest[f"{variables}/CLAUDE_LANES_MERGE_RUNG_CAP"] = 404
         empty = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
         gh.graphql["PolicyIssuesByAuthor"] = {"repository": {"issues": empty}}

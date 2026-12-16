@@ -23,6 +23,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
+from babysit_verify_evidence_models import _UnreadableError
 from own_agent_fake import (
     ACTIONS,
     ACTIONS_ID,
@@ -672,7 +673,8 @@ def record_comment(
 def brief(**kwargs: Any) -> bool:
     kwargs.setdefault("labels", [])
     kwargs.setdefault("briefed", [record_comment()])
-    return judge(**kwargs)[0]
+    with mock.patch.object(FakeGitHub, "binding", kwargs.pop("binding", None)):
+        return judge(**kwargs)[0]
 
 
 class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
@@ -745,12 +747,104 @@ class ABriefedFilingNoOneHoldsIsTrusted(unittest.TestCase):
                 "nodes": fake_short,
             },
         ):
-            with self.assertRaises(ve._Unreadable):
+            with self.assertRaises(_UnreadableError):
                 brief()
 
     def test_a_malformed_app_record_refuses(self) -> None:
         bad = record_comment() | {"body": f"{ve.ADMISSION_RECORD_MARKER}\n{{}}"}
         self.assertIs(brief(briefed=[bad, record_comment()]), False)
+
+    REMAPPED = (
+        "tracker:\n"
+        "  schema_version: '1.0'\n"
+        "  provider: github\n"
+        "  config:\n"
+        "    role_labels:\n"
+        "      human-gated: awaiting\n"
+        "      owner-decision: decide\n"
+    )
+
+    def test_a_remapped_hold_role_label_holds_the_brief(self) -> None:
+        for label in ("awaiting", "Decide"):
+            with self.subTest(label):
+                self.assertIs(brief(labels=[label], binding=self.REMAPPED), False)
+        self.assertIs(brief(labels=["needs-review"], binding=self.REMAPPED), True)
+        self.assertIs(brief(labels=["decide"]), True)
+
+    def test_an_unreadable_binding_refuses_the_brief(self) -> None:
+        with self.assertRaises(_UnreadableError):
+            brief(fail="binding")
+
+    HELD_STATUS_CONFIG = (
+        f"{STATUS_CONFIG}"
+        "    options:\n"
+        '      "1": needs-human\n'
+        '      "2": needs-owner-decision\n'
+        '      "3": agent-ready\n'
+        "    labels:\n"
+        "      needs-human:\n"
+        "        - needs-human\n"
+        "      needs-owner-decision:\n"
+        "        - needs-owner-decision\n"
+        "      agent-ready:\n"
+        "        - agent-ready\n"
+        "    order:\n"
+        "      - needs-human\n"
+        "      - needs-owner-decision\n"
+        "      - agent-ready\n"
+    )
+
+    def test_a_work_status_hold_refuses_the_brief(self) -> None:
+        def set_to(value: str) -> list[dict[str, Any]]:
+            return [field_event(APP), status_set(HUMAN, value=value)]
+
+        for value in ("needs-human", "needs-owner-decision"):
+            with self.subTest(value):
+                self.assertIs(
+                    brief(config=self.HELD_STATUS_CONFIG, events=set_to(value)), False
+                )
+        self.assertIs(
+            brief(config=self.HELD_STATUS_CONFIG, events=set_to("agent-ready")), True
+        )
+        self.assertIs(brief(config=self.HELD_STATUS_CONFIG), True)
+        self.assertIs(brief(events=set_to("needs-human")), True)
+
+    def test_a_remapped_role_work_status_refuses_the_brief(self) -> None:
+        config = (
+            f"{STATUS_CONFIG}"
+            "    options:\n"
+            '      "1": decide\n'
+            '      "2": agent-ready\n'
+            "    labels:\n"
+            "      decide:\n"
+            "        - decide\n"
+            "      agent-ready:\n"
+            "        - agent-ready\n"
+            "    order:\n"
+            "      - decide\n"
+            "      - agent-ready\n"
+        )
+
+        def set_to(value: str) -> list[dict[str, Any]]:
+            return [field_event(APP), status_set(HUMAN, value=value)]
+
+        self.assertIs(
+            brief(config=config, events=set_to("decide"), binding=self.REMAPPED), False
+        )
+        self.assertIs(
+            brief(config=config, events=set_to("agent-ready"), binding=self.REMAPPED),
+            True,
+        )
+        self.assertIs(brief(config=config, events=set_to("decide")), True)
+        listed = f"{self.REMAPPED}    hold_states: [parked]\n"
+        self.assertIs(
+            brief(config=config, events=set_to("decide"), binding=listed), True
+        )
+
+    def test_an_unreadable_work_status_refuses_the_brief(self) -> None:
+        self.assertIs(brief(fail="events"), True)
+        with self.assertRaises(_UnreadableError):
+            brief(config=self.HELD_STATUS_CONFIG, fail="events")
 
 
 @needs_node

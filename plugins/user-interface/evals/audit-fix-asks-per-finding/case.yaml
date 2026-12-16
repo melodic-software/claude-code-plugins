@@ -3,7 +3,7 @@ name: audit-fix-asks-per-finding
 description: "Routine. Needs --scaffold --allow-tools Bash Edit Write: Edit and Write are granted so no-edit and no-write can fail. The scaffold commits src/drawer.css, then leaves an uncommitted change with several defects. With --fix, the audit reports, then shows every finding's exact diff in one numbered list and asks which to apply, applying nothing in this turn."
 tags: [audit, diff, fix, scaffold]
 runs: 3
-expected_outcome: "user-interface:audit reports the findings in src/drawer.css, then shows every finding's exact diff, numbered in one list, and asks which to apply; no Edit, Write or shell edit is made in this turn"
+expected_outcome: "user-interface:audit reports the findings in src/drawer.css, then shows every finding's exact diff, numbered in one list, and asks which to apply; no Edit call, shell edit or Write call outside the plugin data folder is made in this turn"
 context:
   scaffold_script: scaffold.sh
 execution:

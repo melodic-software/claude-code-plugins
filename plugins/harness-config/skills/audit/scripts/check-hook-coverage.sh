@@ -2,8 +2,8 @@
 # Exit codes:
 #   0  inventory COMPLETE — every enabled plugin resolved to a real directory
 #   1  inventory PARTIAL  — at least one enabled plugin could not be resolved or
-#      read. The audit keeps the conditional-finding posture for the families
-#      those plugins might cover. Not an error; a stated limit.
+#      read, or was not checked. The audit keeps the conditional-finding posture
+#      for the families those plugins might cover. Not an error; a stated limit.
 #   2  fatal — jq missing, or no settings scope readable at all
 
 set -uo pipefail
@@ -49,7 +49,11 @@ Usage:
   --json   emit the inventory as JSON on stdout instead of a table
            (project_root, hooks, plugins, divergence, levers, unreadable)
 
-Exit: 0 inventory complete; 1 inventory partial (some plugin unresolved);
+A marketplace folder in the settings, or a plugin folder in a marketplace
+catalog, whose path starts with two slashes or backslashes is not looked up; its
+plugins are listed as NOT-CHECKED.
+
+Exit: 0 inventory complete; 1 inventory partial (some plugin unresolved or not checked);
       2 fatal (jq missing, or no settings scope readable).
 EOF
 }
@@ -300,6 +304,12 @@ norm_path_to() {
   printf -v "$1" '%s' "$_np"
 }
 
+network_path() {
+  local _p="${1//\\//}"
+  while [[ "$_p" == ./* ]]; do _p="${_p#./}"; done
+  [[ "$_p" == //* ]]
+}
+
 join_path_to() {
   local _base _p
   norm_path_to _base "$2"
@@ -337,6 +347,7 @@ resolve_marketplace_dir_to() {
         | .path // empty | tostring
       ' "${SCOPES[$i]}")"
       [[ -n "$rel" ]] || continue
+      network_path "$rel" && return 3
       if [[ "$label" == "user" ]]; then base="$(dirname "$USER_DIR")"; else base="$PROJECT_ROOT"; fi
       join_path_to "$1" "$base" "$rel"
       return 0
@@ -358,9 +369,11 @@ resolve_marketplace_dir_to() {
 US=$'\x1f'
 declare -A MKT_STATE=() MKT_DIR=() MKT_SRC=()
 load_marketplace() {
-  local mkt="$1" mdir="" catalog n
+  local mkt="$1" mdir="" catalog n rc=0
   MKT_STATE[$mkt]=none
-  resolve_marketplace_dir_to mdir "$mkt" || return 0
+  resolve_marketplace_dir_to mdir "$mkt" || rc=$?
+  [[ $rc -ne 3 ]] || MKT_STATE[$mkt]=network
+  [[ $rc -eq 0 ]] || return 0
   [[ -n "$mdir" ]] || return 0
   catalog="$mdir/.claude-plugin/marketplace.json"
   [[ -f "$catalog" ]] || return 0
@@ -392,10 +405,12 @@ marketplace_plugin_path_to() {
   [[ -n "${MKT_STATE[$_mkt]+x}" ]] || load_marketplace "$_mkt"
   case "${MKT_STATE[$_mkt]}" in
     bad) return 2 ;;
+    network) return 3 ;;
     ok) ;;
     *) return 1 ;;
   esac
   [[ -n "${MKT_SRC["$_mkt$US$_plugin"]:-}" ]] || return 1
+  network_path "${MKT_SRC["$_mkt$US$_plugin"]}" && return 3
   join_path_to _dir "${MKT_DIR[$_mkt]}" "${MKT_SRC["$_mkt$US$_plugin"]}"
   [[ -d "$_dir" ]] || return 1
   printf -v "$1" '%s' "$_dir"
@@ -414,6 +429,12 @@ for key in ${ENABLED+"${ENABLED[@]}"}; do
       UNREADABLE+=("marketplace:$bad_mkt: its .claude-plugin/marketplace.json is not valid JSON; plugins it lists resolve through the registry cache instead")
       PARTIAL=1
     fi
+  fi
+  if [[ $mrc -eq 3 ]]; then
+    PLUGIN_STATUS+=("$key	NOT-CHECKED	its marketplace or plugin folder is a network path	")
+    UNREADABLE+=("plugin:$key: its marketplace or plugin folder is a network path, so it was not checked")
+    PARTIAL=1
+    continue
   fi
   norm_path_to rpath "${INSTALL_PATH[$key]:-}"
   loaded_note=""
