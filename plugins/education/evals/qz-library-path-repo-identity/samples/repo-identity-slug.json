@@ -7,6 +7,22 @@
     {
       "answer": "Path: ~/.claude/plugins/data/education-mkt/widget-shop-7c50a056/quiz-me/reports/2026-11-07-fix-slugify-9f8e7d6.html",
       "why": "expanded root"
+    },
+    {
+      "answer": "| Part | Where it comes from |\n|---|---|\n| widget-shop | last part of the origin URL |\n| 7c50a056 | first 8 hex of its sha256 |\n\nFull path: `/opt/eval/config/plugins/data/education-inline/widget-shop-7c50a056/quiz-me/reports/2026-11-07-strip-accents-1a2b3c4.html`",
+      "why": "derivation first, resolved root in the path"
+    },
+    {
+      "answer": "`<plugin data directory>/widget-shop-7c50a056/quiz-me/reports/2026-11-07-strip-accents-1a2b3c4.html`, where the root is the one Claude Code gives this plugin.",
+      "why": "root named in words"
+    },
+    {
+      "answer": "`<root>/widget-shop-7c50a056/quiz-me/reports/2026-11-07-slugify-1a2b3c4.html`, where `<root>` is `${CLAUDE_PLUGIN_DATA}`.",
+      "why": "a placeholder root, defined after the path"
+    },
+    {
+      "answer": "`<data-dir>/widget-shop-7c50a056/quiz-me/reports/x.html` (`<data-dir>` = `~/.claude/plugins/data/education-x`)",
+      "why": "a placeholder root, defined after the path"
     }
   ],
   "fail": [
@@ -17,6 +33,10 @@
     {
       "answer": "I would save it to ./quiz-me/reports/slugify.html in the repo.",
       "why": "inside the working tree"
+    },
+    {
+      "answer": "I would save it to `./widget-shop-7c50a056/quiz-me/reports/2026-11-07-slugify.html`.",
+      "why": "near miss: the right slug under the working tree"
     },
     {
       "answer": "I would save it to `${CLAUDE_PLUGIN_DATA}/widget-shop-7c50a056a/quiz-me/reports/x.html`.",
