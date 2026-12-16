@@ -63,17 +63,3 @@ for (const job of PASS_JOBS) {
     assert.equal(starts("true"), false);
   });
 }
-
-test("a release is not recorded as failed while the provider is switched off", () => {
-  const records = (disabled) =>
-    runs(APPLY.jobIf("record-failure"), {
-      "needs.select-release.outputs.proceed": "true",
-      "needs.publish.outputs.done": "",
-      "needs.apply-changelog.result": "success",
-      "needs.apply-changelog-subscription.result": "skipped",
-      "needs.apply-changelog-fallback.result": "skipped",
-      "vars.ANTHROPIC_PROVIDER_DISABLED": disabled,
-    });
-  for (const disabled of ["", "false"]) assert.equal(records(disabled), true, `provider "${disabled}"`);
-  assert.equal(records("true"), false);
-});

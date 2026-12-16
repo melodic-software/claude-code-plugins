@@ -2213,7 +2213,7 @@ jobs:
   record-failure:
     name: Record Failure
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback, scan, publish]
-    if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true' && needs.publish.outputs.done != 'true' && vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && (needs.apply-changelog.result != 'skipped' || needs.apply-changelog-subscription.result != 'skipped' || needs.apply-changelog-fallback.result != 'skipped')
+    if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true' && needs.publish.outputs.done != 'true' && (needs.apply-changelog.result != 'skipped' || needs.apply-changelog-subscription.result != 'skipped' || needs.apply-changelog-fallback.result != 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
