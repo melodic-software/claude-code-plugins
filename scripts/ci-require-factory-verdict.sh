@@ -210,6 +210,21 @@ check_review_base() {
     | if . then "current" else "earlier" end
   ' <<<"$timeline" 2>/dev/null || echo unreadable
 }
+# A review counts only when its run left the review record named for this pull request.
+check_review_pr() {
+  local run_id="$1" run_attempt="$2" artifacts
+  [[ "$run_id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || {
+    echo unreadable
+    return 0
+  }
+  artifacts=$(gh_read "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" --paginate) || {
+    echo unreadable
+    return 0
+  }
+  jq -rs --arg name "automation-otel-review-$pr-$run_id-$run_attempt" --argjson run_id "$run_id" '
+    if any(.[] | .artifacts // [] | .[]; .name == $name and (.workflow_run.id // 0) == $run_id) then "this" else "other" end
+  ' <<<"$artifacts" 2>/dev/null || echo unreadable
+}
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=100"
 max_attempts=3
 attempt=0
@@ -253,6 +268,14 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
+        review_pr=$(check_review_pr "$(jq -r '.id // ""' <<<"$latest")" "$(jq -r '.run_attempt // ""' <<<"$latest")")
+        if [[ "$review_pr" == other ]]; then
+          echo "::error::$head_sha: On Pull Request Review run ($url) did not review #$pr; refusing merge until a review of #$pr passes."
+          exit 1
+        elif [[ "$review_pr" != this ]]; then
+          echo "::error::$head_sha: could not read the review record of On Pull Request Review run ($url); re-run this run."
+          exit 1
+        fi
         review_base=$(check_review_base "$(jq -r '.created_at // ""' <<<"$latest")")
         if [[ "$review_base" == earlier && "$attempt" -lt "$max_attempts" ]]; then
           echo "Attempt $attempt/$max_attempts: waiting 5s for a review of #$pr's current base branch on $head_sha."
