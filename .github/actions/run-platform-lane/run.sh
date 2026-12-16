@@ -66,7 +66,11 @@ run_step() {
     test-windows-lib:lib/hook-bash-parse.test.sh)
       local rc=0 suite
       for suite in lib/hook-*.test.sh; do
-        run_cmd bash "$suite" || rc=1
+        if [[ "$DRY_RUN" == "1" ]]; then
+          printf 'DRY_RUN: bash %q\n' "$suite"
+        elif ! bash "$suite"; then
+          rc=1
+        fi
       done
       echo "::endgroup::"
       return "$rc"
@@ -79,7 +83,11 @@ run_step() {
       for suite in \
         plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh \
         plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh; do
-        run_cmd bash "$suite" || rc=1
+        if [[ "$DRY_RUN" == "1" ]]; then
+          printf 'DRY_RUN: bash %q\n' "$suite"
+        elif ! bash "$suite"; then
+          rc=1
+        fi
       done
       echo "::endgroup::"
       return "$rc"
