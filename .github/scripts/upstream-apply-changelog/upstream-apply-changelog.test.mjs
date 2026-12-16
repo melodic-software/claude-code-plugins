@@ -1,7 +1,8 @@
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -553,7 +554,7 @@ test("the apply-changelog job uploads the gate's marker only after the leg's cre
   assert.equal(ifOf(write), `always() && needs.select-release.outputs.credit-marker == '${MARKER}' && steps.run.outputs.handoff-reason == 'credit-stop'`);
   assert.match(write, /echo "\$GITHUB_RUN_ID" >"\$RUNNER_TEMP\/key-credit-stop\/run-id"/);
   assert.ok(indexIn("apply-changelog", "Run the changelog apply") < indexIn("apply-changelog", "Write the key's credit-stop marker"));
-  assert.ok(indexIn("apply-changelog", "Check out the base for the sealer") < indexIn("apply-changelog", "Write the key's credit-stop marker"));
+  assert.ok(indexIn("apply-changelog", "Check out trusted base after model step") < indexIn("apply-changelog", "Write the key's credit-stop marker"));
   const scan = stepIn("apply-changelog", "Scan the key's credit-stop marker for credentials");
   assert.match(scan, /^ {8}id: credit-marker-scan$/m);
   assert.equal(ifOf(scan), "always() && steps.credit-marker.outcome == 'success'");
@@ -614,7 +615,7 @@ test("a setup failure before the leg still writes a start record, so the cap bou
       assert.equal(evalIf(write, leg({ ...noLeg, "steps.models.outcome": models })), true, `${job} resolve ${models}, no leg`);
     }
     assert.equal(evalIf(write, leg({ ...noLeg, "steps.models.outcome": "skipped" })), false, `${job} kill switch`);
-    for (const step of ["Clear the trusted checkout path", "Check out the base for the sealer"]) {
+    for (const step of ["Clear the trusted checkout path", "Check out trusted base after model step"]) {
       assert.equal(ifOf(stepIn(job, step)), "always() && steps.models.outcome != 'skipped'", `${job} ${step}`);
     }
   }
@@ -647,7 +648,7 @@ test("each leg writes, scans and uploads the start record after the leg", () => 
     assert.equal(ifOf(upload), "(always() && steps.start.outcome == 'success') && steps.start-scan.outputs.clean == 'true'");
     assert.match(upload, /^ {10}name: upstream-apply-changelog-started$/m);
     assert.doesNotMatch(upload, /continue-on-error/);
-    for (const before of ["Run the changelog apply", "Check out the base for the sealer"]) {
+    for (const before of ["Run the changelog apply", "Check out trusted base after model step"]) {
       assert.ok(indexIn(job, before) < indexIn(job, "Record the start"), `${job} ${before}`);
     }
     assert.ok(indexIn(job, "Record the start") < indexIn(job, "Scan the start record for credentials"));
@@ -690,8 +691,15 @@ test("the subscription leg runs after a key handoff, an empty key or a credit-ga
   assert.match(run("apply-changelog"), /^ {10}api-key: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
   assert.match(run("apply-changelog-subscription"), /^ {10}subscription-token: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {10}fallback-ready: \$\{\{ steps\.credential\.outputs\.fallback-ready \}\}$/m);
   assert.match(run("apply-changelog-fallback"), /^ {10}fallback-token: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
-  for (const job of LEGS) assert.match(stepIn(job, "Seal the plan and the branches"), new RegExp(`^ {10}JOB_ID: ${job}$`, "m"), job);
-  assert.match(stepIn("scan", "Open the apply-changelog job's sealed payloads"), /job-id: \$\{\{ needs\.apply-changelog-fallback\.result != 'skipped' && 'apply-changelog-fallback' \|\| needs\.apply-changelog-subscription\.result != 'skipped' && 'apply-changelog-subscription' \|\| 'apply-changelog' \}\}/);
+  for (const job of LEGS) {
+    assert.match(stepIn(job, "Stage the plan and the branches"), /stage-output\.sh/, job);
+    assert.match(stepIn(job, "Scan staged output for credentials"), /scan-upload@main/, job);
+    assert.match(stepIn(job, "Upload the staged plan and branches"), /upstream-apply-changelog-staged-\$\{\{ github\.job \}\}-\$\{\{ github\.run_attempt \}\}/, job);
+  }
+  assert.match(stepIn("scan", "Resolve staged artifact name"), /needs\.apply-changelog-fallback\.result != 'skipped' && needs\.apply-changelog-fallback\.outputs\.staged-manifest/);
+  assert.match(stepIn("scan", "Download the staged plan and branches"), /name: \$\{\{ steps\.staged\.outputs\.artifact \}\}/);
+  assert.match(stepIn("scan", "Verify staged payload hashes"), /verify-staged\.sh/);
+  assert.doesNotMatch(WORKFLOW, /pr-pipeline-scan-carrier|SCAN_CARRIER_PRIVATE_KEY|scan-carrier\.pub|seal-lane-output|open-lane-output|setup-maintenance-scan/);
   for (const job of ["apply-changelog-subscription", "apply-changelog-fallback"]) assert.doesNotMatch(jobOf(job), /key-credit-stop/, job);
 });
 
@@ -1585,4 +1593,220 @@ test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-
   assert.match(gate, /^ {4}needs: \[check-latest-release, verify-trigger\]$/m);
   assert.match(gate, /^ {6}&& needs\.verify-trigger\.outputs\.proceed == 'true' \}\}$/m);
   assert.doesNotMatch(gate, /check-trusted-trigger/);
+});
+
+test("stage-output isolates bundle inspection from poisoned .git/config and validates before staging", (t) => {
+  const work = mkdtempSync(join(tmpdir(), "uac-stage-"));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const repo = join(work, "repo");
+  const trusted = join(work, "trusted");
+  mkdirSync(repo, { recursive: true });
+  const env = {
+    PATH: process.env.PATH,
+    HOME: work,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@t",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@t",
+  };
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { env, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  mkdirSync(join(repo, "plugins", "demo"), { recursive: true });
+  writeFileSync(join(repo, "plugins", "demo", "base.txt"), "base\n");
+  git("add", "plugins/demo/base.txt");
+  git("commit", "-qm", "base");
+  const base = git("rev-parse", "HEAD");
+  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${repo}`, trusted], { env });
+  git("checkout", "-q", "-b", "changelog/demo/v2.1.300");
+  const secretMarker = "synthetic-intermediate-token-marker-987654321";
+  writeFileSync(join(repo, "plugins", "demo", "leak.txt"), `${secretMarker}\n`);
+  git("add", "plugins/demo/leak.txt");
+  git("commit", "-qm", "commit secret");
+  rmSync(join(repo, "plugins", "demo", "leak.txt"));
+  writeFileSync(join(repo, "plugins", "demo", "note.txt"), "clean\n");
+  git("add", "-A", "plugins/demo");
+  git("commit", "-qm", "delete secret");
+  const head = git("rev-parse", "HEAD");
+  const stageScript = fileURLToPath(new URL("./stage-output.sh", import.meta.url));
+  const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
+
+  const missingPlanOut = join(work, "staged-no-plan");
+  const missingPlanGh = join(work, "gh-no-plan");
+  writeFileSync(missingPlanGh, "");
+  const noPlan = spawnSync("bash", [stageScript], {
+    cwd: repo,
+    env: { ...env, OUT: missingPlanOut, RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: missingPlanGh, ARTIFACT_NAME: "staged-demo" },
+    encoding: "utf8",
+  });
+  assert.notEqual(noPlan.status, 0, "bundle without ci-plan.json must fail validation before upload");
+  assert.equal(readFileSync(missingPlanGh, "utf8"), "");
+
+  const planDir = join(repo, ".work", "claude-code-changelog", "2.1.300..2.1.300");
+  mkdirSync(planDir, { recursive: true });
+  writeFileSync(
+    join(planDir, "ci-plan.json"),
+    `${JSON.stringify(
+      plan({
+        base_sha: base,
+        branches: [
+          {
+            plugin: "demo",
+            branch: "changelog/demo/v2.1.300",
+            base_sha: base,
+            head_sha: head,
+            pr: { title: "chore(demo): address Claude Code v2.1.300 changelog", body: "Refs: #7407" },
+          },
+        ],
+        handoffs: [],
+      }),
+    )}\n`,
+  );
+
+  const pwnMarker = join(work, "pwned");
+  const fakeMonitor = join(work, "evil-fsmonitor.sh");
+  writeFileSync(fakeMonitor, `#!/usr/bin/env bash\ntouch "${pwnMarker}"\n`, { mode: 0o755 });
+  const fakeHooks = join(work, "evil-hooks");
+  mkdirSync(fakeHooks, { recursive: true });
+  git("config", "core.fsmonitor", fakeMonitor);
+  git("config", "core.hooksPath", fakeHooks);
+  git("config", "diff.external", `touch ${pwnMarker}`);
+  git("config", "gpg.program", `touch ${pwnMarker}`);
+  git("config", "log.showSignature", "true");
+  const out = join(work, "staged-out");
+  const ghOut = join(work, "gh-out");
+  writeFileSync(ghOut, "");
+  execFileSync("bash", [stageScript], {
+    cwd: repo,
+    env: { ...env, OUT: out, RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+  });
+  assert.equal(existsSync(pwnMarker), false, "poisoned .git/config must not execute");
+  const artifactDir = join(out, "artifact");
+  const dumped = readFileSync(join(out, "scan-only", "staged-objects.txt"), "utf8");
+  assert.ok(dumped.includes(secretMarker), "intermediate deleted blob must be dumped for scan-upload");
+  assert.equal(existsSync(join(out, "scan-only", "diffs.txt")), true, "check-plan diffs must be staged for scan-upload");
+  assert.equal(existsSync(join(out, "scan-only", "publish.txt")), true, "check-plan publish text must be staged for scan-upload");
+  assert.equal(existsSync(join(artifactDir, "staged-objects.txt")), false, "scan-only dump must not live in artifact dir");
+  const manifest = /^manifest=(.+)$/m.exec(readFileSync(ghOut, "utf8"))?.[1] ?? "";
+  assert.match(manifest, /^staged-demo\|[0-9a-f]{64}\|[0-9a-f]{64}$/);
+  execFileSync("bash", [verifyScript], { env: { ...env, IN: artifactDir, STAGED_MANIFEST: manifest } });
+
+  const runVerify = (inDir, m) =>
+    spawnSync("bash", [verifyScript], { env: { ...env, IN: inDir, STAGED_MANIFEST: m }, encoding: "utf8" });
+
+  writeFileSync(join(artifactDir, "rogue.txt"), "unexpected");
+  const extraRogue = runVerify(artifactDir, manifest);
+  assert.notEqual(extraRogue.status, 0);
+  assert.match(extraRogue.stdout + extraRogue.stderr, /::error::unexpected staged entry rogue\.txt/);
+  rmSync(join(artifactDir, "rogue.txt"));
+
+  const [name, , bundleHash] = manifest.split("|");
+  const extraPlan = runVerify(artifactDir, `${name}||${bundleHash}`);
+  assert.notEqual(extraPlan.status, 0);
+  assert.match(extraPlan.stdout + extraPlan.stderr, /::error::/);
+
+  const bundleBytes = readFileSync(join(artifactDir, "branches.bundle"));
+  writeFileSync(join(artifactDir, "branches.bundle"), "tampered");
+  const tampered = runVerify(artifactDir, manifest);
+  assert.notEqual(tampered.status, 0);
+  assert.match(tampered.stdout + tampered.stderr, /::error::/);
+
+  rmSync(join(artifactDir, "branches.bundle"));
+  const missing = runVerify(artifactDir, manifest);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stdout + missing.stderr, /::error::/);
+
+  const target = join(work, "real.bundle");
+  writeFileSync(target, bundleBytes);
+  symlinkSync(target, join(artifactDir, "branches.bundle"));
+  const symlinked = runVerify(artifactDir, manifest);
+  assert.notEqual(symlinked.status, 0);
+  assert.match(symlinked.stdout + symlinked.stderr, /::error::/);
+
+  writeFileSync(join(planDir, "ci-plan.json"), "x".repeat(262145));
+  const oversized = spawnSync("bash", [stageScript], {
+    cwd: repo,
+    env: { ...env, OUT: join(work, "staged-big"), RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+    encoding: "utf8",
+  });
+  assert.notEqual(oversized.status, 0);
+  assert.match(oversized.stdout + oversized.stderr, /over cap 262144/);
+});
+
+test("stage-output and verify-staged share identical size caps and enforce verify-side caps and bundle cap", (t) => {
+  const stageScript = fileURLToPath(new URL("./stage-output.sh", import.meta.url));
+  const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
+  const readCaps = (file) => {
+    const text = readFileSync(file, "utf8");
+    return {
+      plan: /^MAX_PLAN_BYTES=(\d+)$/m.exec(text)?.[1],
+      bundle: /^MAX_BUNDLE_BYTES=(\d+)$/m.exec(text)?.[1],
+    };
+  };
+  assert.deepEqual(readCaps(stageScript), { plan: "262144", bundle: "393216" });
+  assert.deepEqual(readCaps(verifyScript), readCaps(stageScript));
+
+  const work = mkdtempSync(join(tmpdir(), "stage-caps-"));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const repo = join(work, "repo");
+  const trusted = join(work, "trusted");
+  mkdirSync(repo, { recursive: true });
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { env, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.com");
+  mkdirSync(join(repo, "plugins", "demo"), { recursive: true });
+  writeFileSync(join(repo, "plugins", "demo", "base.txt"), "base\n");
+  git("add", "plugins/demo/base.txt");
+  git("commit", "-qm", "base");
+  const base = git("rev-parse", "HEAD");
+  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${repo}`, trusted], { env });
+  git("checkout", "-q", "-b", "changelog/demo/v2.1.300");
+
+  const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+  const runVerify = (inDir, m) =>
+    spawnSync("bash", [verifyScript], { env: { ...env, IN: inDir, STAGED_MANIFEST: m }, encoding: "utf8" });
+
+  const overPlanDir = join(work, "verify-over-plan");
+  mkdirSync(overPlanDir, { recursive: true });
+  const bigPlan = Buffer.alloc(262145, 0x61);
+  writeFileSync(join(overPlanDir, "plan.json"), bigPlan);
+  const overPlanRes = runVerify(overPlanDir, `staged-demo|${sha256(bigPlan)}|`);
+  assert.notEqual(overPlanRes.status, 0);
+  assert.match(overPlanRes.stdout + overPlanRes.stderr, /over cap 262144/);
+
+  const overBundleDir = join(work, "verify-over-bundle");
+  mkdirSync(overBundleDir, { recursive: true });
+  const bigBundle = Buffer.alloc(393217, 0x62);
+  writeFileSync(join(overBundleDir, "branches.bundle"), bigBundle);
+  const overBundleRes = runVerify(overBundleDir, `staged-demo||${sha256(bigBundle)}`);
+  assert.notEqual(overBundleRes.status, 0);
+  assert.match(overBundleRes.stdout + overBundleRes.stderr, /over cap 393216/);
+
+  const validDir = join(work, "verify-valid");
+  mkdirSync(validDir, { recursive: true });
+  const smallPlan = Buffer.from("{}\n");
+  writeFileSync(join(validDir, "plan.json"), smallPlan);
+  const extraField = runVerify(validDir, `staged-demo|${sha256(smallPlan)}||extra`);
+  assert.notEqual(extraField.status, 0);
+  assert.match(extraField.stdout + extraField.stderr, /malformed staged manifest/);
+
+  const badHash = runVerify(validDir, "staged-demo|not-a-hash|");
+  assert.notEqual(badHash.status, 0);
+  assert.match(badHash.stdout + badHash.stderr, /invalid expected hash/);
+
+  writeFileSync(join(repo, "plugins", "demo", "blob.bin"), randomBytes(420000));
+  git("add", "plugins/demo/blob.bin");
+  git("commit", "-qm", "large binary");
+  const ghOut = join(work, "gh-out");
+  writeFileSync(ghOut, "");
+  const overStageBundle = spawnSync("bash", [stageScript], {
+    cwd: repo,
+    env: { ...env, OUT: join(work, "staged-big-bundle"), RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+    encoding: "utf8",
+  });
+  assert.notEqual(overStageBundle.status, 0);
+  assert.match(overStageBundle.stdout + overStageBundle.stderr, /over cap 393216/);
 });

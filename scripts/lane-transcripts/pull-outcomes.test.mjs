@@ -1,5 +1,5 @@
 // test-scope: .github/workflows/*.yml
-// test-scope: scripts/lane-transcripts/* .github/actions/open-lane-output/* .github/actions/seal-lane-output/*
+// test-scope: scripts/lane-transcripts/*
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";

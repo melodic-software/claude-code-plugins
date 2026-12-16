@@ -173,7 +173,9 @@ merge:
         class: trust
       - glob: ".github/actions/setup-maintenance-write/**"
         class: trust
-      - glob: ".github/actions/setup-maintenance-scan/**"
+      - glob: ".github/scripts/upstream-apply-changelog/stage-output.sh"
+        class: trust
+      - glob: ".github/scripts/upstream-apply-changelog/verify-staged.sh"
         class: trust
       - glob: ".github/source-control-settings.json"
         class: trust
