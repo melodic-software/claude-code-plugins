@@ -88,7 +88,7 @@ gl_write_config() {
     gl_tmp_native="$CHECKS_TMP"
   fi
   local attr_esc="${gl_tmp_native//\'/\'\\\'\'}/gl-empty-attr"
-  gl_git_cfg="'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.external=' 'color.ui=false' 'core.attributesFile=${attr_esc}' 'attr.tree=${CHECKS_EMPTY_TREE}'"
+  gl_git_cfg="'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.external=' 'color.ui=false' 'log.abbrevCommit=false' 'log.showSignature=false' 'format.pretty=medium' 'log.decorate=false' 'core.attributesFile=${attr_esc}' 'attr.tree=${CHECKS_EMPTY_TREE}'"
 }
 
 gl_run_gitleaks() {
@@ -385,7 +385,15 @@ gl_content_scan() {
           gc=""
           gtag=""
         else
-          [[ "$commit_tags" == *" $gc="* ]] || continue
+          if [[ "$commit_tags" != *" $gc="* ]]; then
+            case "$grid" in
+              secret-* | path-*)
+                printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$gfile" "$grid" >>"$scan_error"
+                ;;
+              *) ;;
+            esac
+            continue
+          fi
           gtag="${commit_tags#*" $gc="}"
           gtag="${gtag%% *}"
         fi

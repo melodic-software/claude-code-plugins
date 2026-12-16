@@ -455,5 +455,13 @@ expect "pre-push blocks a planted token even under an index-only textconv driver
   "1|hidden.sec:1: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
   "$(head -1 <<<"$(new_push)")"
 
+new_repo
+git -C "$REPO" config log.abbrevCommit true
+git -C "$REPO" config format.pretty oneline
+commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "abbrev pretty"
+expect "pre-push blocks a planted token even with log.abbrevCommit=true and format.pretty=oneline" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
+  "$(head -1 <<<"$(new_push)")"
+
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))
