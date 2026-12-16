@@ -55,11 +55,11 @@ export function runLines(m: FakeMixer, text: string, at: number): void {
 /** Reads the next piece of the fake mixer's output: its ready line, its answers, a beat dot, or its exit. */
 export async function readMixer(m: FakeMixer, now: () => number, beat: (wake: () => void) => void): Promise<ChildPiece> {
   if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
-  if (m.readySent !== true) {
+  if (!m.readySent) {
     m.readySent = true
     return { stream: 'stdout', text: '..ready\n' }
   }
-  while (m.mute === true && !m.ended) {
+  while (m.mute && !m.ended) {
     await new Promise<void>(resolve => {
       m.wake = resolve
     })
@@ -153,7 +153,7 @@ export async function stand(start = EVENING): Promise<Stand> {
         if (next === undefined || next.at > until) break
         timers.shift()
         now = next.at
-        if (next.isCancelled !== true) next.fn()
+        if (!next.isCancelled) next.fn()
       }
       now = until
       await settle()
@@ -189,7 +189,7 @@ export async function stand(start = EVENING): Promise<Stand> {
       result,
       next: async () => {
         const step = await stream.next()
-        if (step.done === true) resolve(step.value)
+        if (step.done) resolve(step.value)
         return step
       },
       return: async (value: unknown) => {
@@ -274,7 +274,7 @@ export async function stand(start = EVENING): Promise<Stand> {
         s.clips.push({ asset: clip.asset, gain: options?.gain, shouldLoop: options?.shouldLoop })
         await new Promise<void>(resolve => {
           options?.signal?.addEventListener('abort', () => resolve())
-          if (options?.shouldLoop !== true) later(lengthOf(clip.asset.replace('sounds/bedroom/', '')), resolve)
+          if (!options?.shouldLoop) later(lengthOf(clip.asset.replace('sounds/bedroom/', '')), resolve)
         })
       },
     },
