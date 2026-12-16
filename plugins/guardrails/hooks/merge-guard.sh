@@ -65,16 +65,17 @@ BUPM_ADMIN_VAR=""
 BUPM_LABELS_CLEAR=""
 BUPM_LIFTS=()
 
+BUPM_SEG_LEN=()
+BUPM_SEG_WORDS=()
+
 # gh reads every *.github.com host but garage.github.com as github.com:
 # https://github.com/cli/go-gh/blob/v2.17.1/pkg/auth/auth.go (NormalizeHostname)
 _bupm_norm_host() {
   _bupm_rhost="${_bupm_rhost#www.}"
   _bupm_rhost="${_bupm_rhost,,}"
-  [[ "$_bupm_rhost" == *.github.com && "$_bupm_rhost" != garage.github.com ]] && _bupm_rhost=github.com
+  [[ "$_bupm_rhost" == *.github.com && "$_bupm_rhost" != *garage.github.com ]] && _bupm_rhost=github.com
   return 0
 }
-BUPM_SEG_LEN=()
-BUPM_SEG_WORDS=()
 
 # shellcheck disable=SC2329  # reached from the recorders below
 _bupm_literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }

@@ -230,13 +230,16 @@ for c in 'gh pr merge https://www.github.com/acme/widgets/pull/42' 'gh pr merge 
   assert_contains "another spelling of github.com: $c -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
   assert_eq "another spelling of github.com: $c -> read on github.com" "host github.com" "$(calls | grep '^host' | sort -u)"
 done
+refused "an uppercase www. on another host is its own host, as gh reads it" 'gh pr merge 42 -R WWW.ghe.example.com/acme/widgets' "gh is not signed in to www.ghe.example.com"
 for o in www.github.com/acme WWW.GitHub.com/acme github.com/acme; do
   scenario unresolved none green green
   invoke "$(jq -n --arg o "$o" '{tool_name:"mcp__github__merge_pull_request",tool_input:{owner:$o,repo:"widgets",pullNumber:42}}')"
   assert_exit "an MCP merge whose owner holds a host: $o" 2 "$RC"
   assert_contains "an MCP merge whose owner holds a host: $o -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
+  assert_eq "an MCP merge whose owner holds a host: $o -> read on github.com" "host github.com" "$(calls | grep '^host' | sort -u)"
 done
-for c in 'gh pr merge 42 -R garage.github.com/acme/widgets' 'gh issue edit 7 -R garage.github.com/acme/widgets --remove-label needs-human'; do
+for c in 'gh pr merge 42 -R garage.github.com/acme/widgets' 'gh issue edit 7 -R garage.github.com/acme/widgets --remove-label needs-human' \
+  'gh issue edit 7 -R https://WWW.garage.github.com/acme/widgets --remove-label needs-human'; do
   refused "a host gh keeps apart from github.com: $c" "$c" "gh is not signed in to garage.github.com"
   assert_eq "a host gh keeps apart from github.com: $c -> no request" "" "$(calls)"
 done
