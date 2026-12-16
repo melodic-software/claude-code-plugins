@@ -53,4 +53,58 @@ else
   fail "the script's own tree should run the contract validator, got rc=$rc: $out"
 fi
 
+probe="$TMP_ROOT/probe"
+mkdir -p "$probe/scripts/lib" "$TMP_ROOT/checked/plugins/"{one,two}
+cp "$SCRIPT" "$probe/scripts/"
+: >"$probe/scripts/lib/python-probe.sh"
+: >"$probe/scripts/check-publisher-token-alignment.sh"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP_ROOT/node"
+cat >"$TMP_ROOT/claude" <<'STUB'
+#!/usr/bin/env bash
+echo start >>"$LOG"
+sleep 0.1
+echo done >>"$LOG"
+echo '{}'
+STUB
+chmod +x "$TMP_ROOT/claude"
+rc=0
+out="$(PATH="$TMP_ROOT:$PATH" CHECK_DATA_ROOT="$TMP_ROOT/checked" CHECK_AFFECTED_JOBS=1 LOG="$TMP_ROOT/calls" \
+  bash "$probe/scripts/validate-plugins.sh" --only "one two" 2>&1)" || rc=$?
+if [[ $rc == 0 && "$(cat "$TMP_ROOT/calls")" == $'start\ndone\nstart\ndone\nstart\ndone' ]]; then
+  ok "one job serializes two manifests and the catalog"
+else
+  fail "one job must validate all three in sequence, got rc=$rc: $out"
+fi
+
+mkdir -p "$probe/plugins/"{one,two} "$probe/plugins/harness-ops/skills/audit-native-overlap/scripts"
+echo 'MIN_PYTHON = (3, 8)' >"$probe/plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.py"
+cat >"$probe/scripts/lib/python-probe.sh" <<'STUB'
+python_probe::find_to() { printf -v "$1" "%s" true; }
+STUB
+cat >"$probe/scripts/test-plugin-mods.sh" <<'STUB'
+echo "mods: $MOD_TEST_JOBS" >>"$LOG"
+echo "module failure"
+exit 1
+STUB
+printf '#!/usr/bin/env bash\necho 8\n' >"$TMP_ROOT/nproc"
+chmod +x "$TMP_ROOT/nproc"
+for limit in 1 3; do
+  : >"$TMP_ROOT/calls"
+  rc=0
+  out="$(PATH="$TMP_ROOT:$PATH" CHECK_DATA_ROOT="$probe" CHECK_AFFECTED_JOBS="$limit" MOD_TEST_JOBS=8 LOG="$TMP_ROOT/calls" \
+    bash "$probe/scripts/validate-plugins.sh" --only "one two" 2>&1)" || rc=$?
+  expected=2
+  if ((limit == 1)); then
+    expected=1
+    [[ $(tail -n 1 "$TMP_ROOT/calls") == "mods: 1" ]] || fail "serial modules must follow the catalog"
+  fi
+  if [[ $rc == 1 && "$out" == *"catalog manifest)"*"module failure"* ]] &&
+    grep -qx "mods: $expected" "$TMP_ROOT/calls" &&
+    [[ $(grep -c '^done$' "$TMP_ROOT/calls") == 3 ]]; then
+    ok "$limit jobs bound module tests and surface their failure after the catalog"
+  else
+    fail "module limit or failure reporting broke for $limit jobs: $out"
+  fi
+done
+
 test_harness::report
