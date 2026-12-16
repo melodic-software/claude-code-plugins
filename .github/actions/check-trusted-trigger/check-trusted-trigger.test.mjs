@@ -548,11 +548,17 @@ test("workflow_dispatch: a github-actions[bot] sender is refused by the sender c
   const event = fixture("event-workflow-dispatch.json");
   event.sender = ACTIONS_BOT;
   const github = fakeGitHub({ [pullRoute]: fixture("api-pull-42.json") });
-  assert.deepEqual(
-    await gate({ eventName: "workflow_dispatch", event, github, prNumber: "42", triggeringActor: "github-actions[bot]" }),
-    STOPPED("untrusted-actor"),
-  );
+  assert.deepEqual(await gate({ eventName: "workflow_dispatch", event, github, prNumber: "42" }), STOPPED("untrusted-actor"));
   assert.deepEqual(github.calls, [pullRoute, HEAD_REF_ROUTE]);
+});
+
+test("workflow_run: an upstream attempt 2 that github-actions[bot] started is refused by the actor check", async () => {
+  const event = fixture("event-workflow-run.json");
+  event.workflow_run.run_attempt = 2;
+  event.workflow_run.triggering_actor = ACTIONS_BOT;
+  const github = fakeGitHub({ [commitPulls]: [fixture("api-pull-42.json")] });
+  assert.deepEqual(await gate({ eventName: "workflow_run", event, github }), STOPPED("untrusted-actor"));
+  assert.ok(!github.calls.includes(OWN_ROUTE), "refused before the re-runner read");
 });
 
 const TIP_SHA = "5555555555555555555555555555555555555555";

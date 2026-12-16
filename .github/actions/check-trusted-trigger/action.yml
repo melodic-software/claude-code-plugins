@@ -48,13 +48,6 @@ inputs:
       triggering actor has one, even if listed.
     required: false
     default: ""
-  triggering-actor:
-    description: >
-      The login that started this run attempt. Accepted for callers that pass
-      it; the check does not read it, since every re-runner is checked by the
-      id in this run's own record.
-    required: false
-    default: ${{ github.triggering_actor }}
   lanes-app-id:
     description: >
       The lanes App bot's numeric user id, for app-label, app-field and

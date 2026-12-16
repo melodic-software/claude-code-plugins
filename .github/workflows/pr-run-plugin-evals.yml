@@ -371,7 +371,6 @@ jobs:
         with:
           standards-path: ${{ steps.standards.outputs.path }}
           pr-number: ${{ inputs.pr }}
-          triggering-actor: ${{ github.triggering_actor }}
       - name: Note an untrusted pull request author
         if: steps.author.outputs.proceed != 'true'
         env:
