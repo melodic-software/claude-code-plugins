@@ -1647,13 +1647,13 @@ class StopTests(unittest.TestCase):
     """A stopped run leaves nothing behind, whether or not it ends on SIGTERM."""
 
     RUN = (
-        "import signal, subprocess, sys, time\n"
+        "import os, signal, subprocess, sys, time\n"
         "cleans = sys.argv[1] == 'cleans'\n"
         "if not cleans: signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
         "child = subprocess.Popen(\n"
         "    [sys.executable, '-c', 'import time; time.sleep(120)'],\n"
         "    start_new_session=cleans)\n"
-        "def end(*_): print('x' * 200_000, flush=True); child.kill(); sys.exit(143)\n"
+        "def end(*_): os.write(1, b'x' * 200_000); child.kill(); sys.exit(143)\n"
         "if cleans: signal.signal(signal.SIGTERM, end)\n"
         "print(child.pid, flush=True)\n"
         "time.sleep(120)"
