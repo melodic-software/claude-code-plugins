@@ -129,6 +129,10 @@ test('enablement: repo false with sound true keeps piece hooks silent on detach/
     processes.push(e.argv.join(' '))
     return { value: { code: 0, signal: null } }
   })
+  on('process.open', (_, e) => {
+    processes.push(e.argv.join(' '))
+    return { value: {} }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.detach', (_, e) => ({ clientId: e.clientId }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
