@@ -1,0 +1,21 @@
+{
+  "sha": "0c37c656a961814be73b749da727b9fd90ecf23b",
+  "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/git/trees/0c37c656a961814be73b749da727b9fd90ecf23b",
+  "tree": [
+    {
+      "path": ".changes",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "54b20b202d30f4e576198b0bc27b04819177822a",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/git/trees/54b20b202d30f4e576198b0bc27b04819177822a"
+    },
+    {
+      "path": ".claude-plugin",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "780e10fa86abb3f73f609382513eb9f8c5ef08dd",
+      "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/git/trees/780e10fa86abb3f73f609382513eb9f8c5ef08dd"
+    }
+  ],
+  "truncated": false
+}
