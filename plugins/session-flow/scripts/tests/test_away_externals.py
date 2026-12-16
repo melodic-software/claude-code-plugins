@@ -4,14 +4,17 @@ transcripts are read."""
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import away  # noqa: E402
@@ -19,6 +22,7 @@ import away_report  # noqa: E402
 from test_away import (  # noqa: E402
     CLASSIFIER_TEXT,
     MAIN_TRANSCRIPT,
+    SESSION,
     Away,
     block,
     refreshed,
@@ -252,6 +256,32 @@ class ReportTests(unittest.TestCase):
         ]
         assert stamps == sorted(stamps), "every agent's actions share one time order"
 
+    def test_a_scan_past_its_budget_names_what_it_did_not_read(self) -> None:
+        target = self.ctx.install_transcript()
+        self.ctx.start()
+        self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
+        ticks = itertools.chain([0.0], itertools.repeat(1e9))
+        with mock.patch.object(away_report.time, "monotonic", lambda: next(ticks)):
+            scan = away_report.scan_transcripts(
+                target, datetime(2000, 1, 1, tzinfo=timezone.utc), 20.0
+            )
+        assert scan.uses == []
+        assert scan.unread[0] == "main" and "subagent" in scan.unread[1]
+        env = {"CLAUDE_PLUGIN_DATA": str(self.ctx.data), "HOME": str(self.ctx.home)}
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(away_report, "scan_transcripts", return_value=scan),
+        ):
+            assert away.main(["refresh", "--session", SESSION]) == 0
+        text = self.ctx.report().read_text(encoding="utf-8")
+        stopped = "incomplete. Not read to the end: main; subagent"
+        for name in ("externals", "refused"):
+            assert stopped in block(text, name)
+
+    def test_the_transcript_budget_leaves_room_in_the_stop_hook(self) -> None:
+        waits = away.LOCK_WAIT_SECONDS + 2 * away.GIT_TIMEOUT_SECONDS
+        assert away.TRANSCRIPT_BUDGET_SECONDS + waits < 60
+
     def test_externals_say_they_come_from_known_patterns(self) -> None:
         write_jsonl(self.ctx.root / "t.jsonl", [MAIN_TRANSCRIPT[3]])
         self.ctx.start()
@@ -302,3 +332,22 @@ class CommandTests(unittest.TestCase):
         command = "curl -s https://example.invalid && git push -u origin topic"
         shown = away.describe_tool("Bash", {"command": command})
         assert shown == command.replace("origin", "<redacted:flag-credential>")
+
+    def test_a_long_hostile_command_is_read_quickly(self) -> None:
+        command = "curl \\\n" * 9400
+        assert len(command) > 64 * 1024
+        use = away_report.ToolUse("main", "", "t", "Bash", {"command": command})
+        started = time.process_time()
+        away_report.is_external(use)
+        away.describe_tool("Bash", {"command": command})
+        assert time.process_time() - started < 1
+
+    def test_text_past_the_read_limit_is_withheld(self) -> None:
+        for command in (
+            "echo" + " " * 8192 + "zqzq",
+            "curl -u alice:zqzq" + " " * 8192 + "tail",
+        ):
+            with self.subTest(command[:18]):
+                shown = away.describe_tool("Bash", {"command": command})
+                assert "zqzq" not in shown and "tail" not in shown
+                assert "withheld" in shown

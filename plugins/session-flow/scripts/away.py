@@ -56,6 +56,8 @@ DETAIL_LIMIT = 300
 FIELD_LIMIT = 200
 LIST_LIMIT = 10
 SCAN_BUDGET_SECONDS = 60.0
+TRANSCRIPT_BUDGET_SECONDS = 20.0
+COMMAND_READ_LIMIT = 4096
 EXPIRES_AFTER = timedelta(days=1)
 
 KINDS = ("bed", "break", "trip", "until")
@@ -415,7 +417,10 @@ def _hide_credentials(command: str) -> str:
     mention to the end, whatever runs after it: finding where a command ends means parsing shell
     quotes, and a wrong guess prints a password where this only hides a harmless value. All are
     found before any is hidden, so one value never hides the start of the next. The command is
-    also read with its lines joined, where a tool or flag name split over two lines is whole."""
+    also read with its lines joined, where a tool or flag name split over two lines is whole.
+    Only the first `COMMAND_READ_LIMIT` characters are read, and the rest is withheld."""
+    withheld = len(command) - COMMAND_READ_LIMIT
+    command = command[:COMMAND_READ_LIMIT]
     dropped = {
         at
         for match in _CONTINUED.finditer(command)
@@ -436,7 +441,8 @@ def _hide_credentials(command: str) -> str:
         if start >= at:
             shown += [command[at:start], "<redacted:flag-credential>"]
         at = max(at, end)
-    return "".join([*shown, command[at:]])
+    tail = [f" <withheld: {withheld} more characters>"] if withheld > 0 else []
+    return "".join([*shown, command[at:], *tail])
 
 
 def describe_tool(name: object, tool_input: object) -> str:

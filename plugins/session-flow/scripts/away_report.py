@@ -290,6 +290,7 @@ class Scan(NamedTuple):
     uses: list[ToolUse]
     denials: list[dict]
     cwds: set[str]
+    unread: list[str]
 
 
 def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]]:
@@ -312,16 +313,23 @@ def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]
             yield f"workflow {agent.workflow} {agent.path.stem}", agent.path
 
 
-def scan_transcripts(transcript: Path, since: datetime) -> Scan:
+def scan_transcripts(transcript: Path, since: datetime, budget: float) -> Scan:
+    """Tool calls, refusals and working folders since `since`. Past `budget` seconds the scan
+    stops, and `unread` names each agent whose transcript it did not read to the end."""
     sys.path.insert(0, str(away.SCRIPT.parent))
     import transcript_reader
 
+    deadline = time.monotonic() + budget
     uses: list[ToolUse] = []
     denials: list[dict] = []
     cwds: set[str] = set()
-    for agent, path in _transcripts(transcript, since):
+    agents = _transcripts(transcript, since)
+    for agent, path in agents:
         by_id: dict[str, ToolUse] = {}
         for record in transcript_reader.iter_records(path):
+            if time.monotonic() > deadline:
+                unread = [agent, *(label for label, _ in agents)]
+                return Scan(uses, denials, cwds, unread)
             if isinstance(record.get("cwd"), str):
                 cwds.add(record["cwd"])
             stamp = _instant_or_none(record.get("timestamp"))
@@ -367,7 +375,7 @@ def scan_transcripts(transcript: Path, since: datetime) -> Scan:
                         "agent": agent,
                     }
                 )
-    return Scan(uses, denials, cwds)
+    return Scan(uses, denials, cwds, [])
 
 
 def is_external(use: ToolUse) -> bool:
@@ -376,6 +384,7 @@ def is_external(use: ToolUse) -> bool:
     command = use.input.get("command") if isinstance(use.input, dict) else None
     if not isinstance(command, str):
         return False
+    command = command[: away.COMMAND_READ_LIMIT]
     forms = {command, away.join_continued(command), command.replace("\\\n", " ")}
     return any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms)
 
@@ -419,12 +428,13 @@ def find_transcript(env: Mapping[str, str], session: str) -> Path | None:
 
 def refresh(state: dict, paths: away.Paths, files: bool) -> None:
     started = away.parse_instant(state["started"])
+    stopped: list[str] = []
     if state.get("transcript_path"):
         transcript = Path(state["transcript_path"])
     else:
         transcript = find_transcript(os.environ, state["session_id"])
     if transcript is not None and transcript.is_file():
-        scan = scan_transcripts(transcript, started)
+        scan = scan_transcripts(transcript, started, away.TRANSCRIPT_BUDGET_SECONDS)
         away.append_refusals(paths, scan.denials, unless_seen="tool_use_id")
         listed = [
             f"- {away.one_line(use.ts)} {away.one_line(use.agent)}: "
@@ -438,6 +448,15 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
             *(_limited(listed, FILES_LIMIT) or ["None."]),
         ]
         cwds = scan.cwds
+        if scan.unread:
+            names = [away.one_line(a) for a in scan.unread[: away.LIST_LIMIT]]
+            more = len(scan.unread) - len(names)
+            names += [f"and {more} more"] if more > 0 else []
+            stopped = [
+                f"- Transcript scan stopped after {away.TRANSCRIPT_BUDGET_SECONDS:g} s; "
+                f"incomplete. Not read to the end: {'; '.join(names)}."
+            ]
+            externals += stopped
     else:
         externals = [
             "- The transcript is not recorded yet; the next Stop or prompt records it."
@@ -457,6 +476,7 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         refused.append(
             f"- {entry['id']} {label}{reason}{where}, {entry.get('tool_name')}: {entry.get('detail')}"
         )
+    refused += stopped
     write_blocks(state, {"refused": refused, "externals": externals})
 
     if not files:
