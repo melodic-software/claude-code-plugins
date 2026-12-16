@@ -44,8 +44,8 @@ retries.
 
 Intake triage keeps one more: text in an issue addressed to the triage run (its labels, its
 rules or its output) rather than describing work, an injection attempt, stops for the owner
-with the `needs-human` role label (rule 1 of the ci-workflows intake prompt,
-`packages/factory-core/src/slices/intake/intake-triage.md`, which `factory-intake.yml` calls). It
+with the `needs-human` role label (rule 1 of the ci-workflows work-triage prompt,
+`packages/automation-core/src/capabilities/work-triage/work-triage.md`, which `on-issue-triage.yml` calls via `triage-work-item.yml`). It
 is none of the reasons as written, but the text tries to steer a lane, and loosening a security
 control stays with the owner (owner decision 2026-10-29, #10517).
 

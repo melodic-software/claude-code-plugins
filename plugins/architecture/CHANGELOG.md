@@ -3,6 +3,12 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.25] - 2026-12-15
+
+### Changed
+
+- `/architecture:adr` record tells Opus 5 to keep every section of the derived set and match each one's length to what the decision needs, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
 ## [7.2.24] - 2026-12-14
 
 ### Changed

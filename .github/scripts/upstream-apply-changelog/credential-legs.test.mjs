@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
+import { keySwitch, launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const TEXT = readFileSync(new URL("../../workflows/upstream-apply-changelog.yml", import.meta.url), "utf8");
@@ -12,6 +12,8 @@ const S = await loadSelect(selectPin(TEXT));
 const KEY = "ISSUE_LANE_CLAUDE_API_KEY";
 const TOKEN = "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
+
+const KEY_OFF = Object.fromEntries(["true", ""].map((set) => [set, keySwitch(wf.step("apply-changelog", "key-switch"), set)]));
 
 const CHAINS = [
   { legs: ["apply-changelog", "apply-changelog-subscription", "apply-changelog-fallback"], launcher: "run", record: true },
@@ -91,8 +93,7 @@ function newChain(chain, s) {
     [`secrets.${KEY}`]: s.key ? "set" : "",
     [`secrets.${TOKEN}`]: s.sub ? "set" : "",
     [`secrets.${FALLBACK}`]: s.fallback ? "set" : "",
-    "vars.METERED_API_KEYS_ENABLED": s.meteredEnabled ?? "true",
-    "vars.CLAUDE_API_KEYS_DISABLED": "",
+    "steps.key-switch.outputs.key-off": KEY_OFF[s.meteredEnabled ?? "true"],
   };
   const out = { started: [], legs: {} };
   const [key, sub, fb] = chain.legs;

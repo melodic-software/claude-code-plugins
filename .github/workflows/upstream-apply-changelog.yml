@@ -89,7 +89,6 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main'
       && needs.check-latest-release.outputs.proceed == 'true'
-      && (github.event_name == 'workflow_dispatch' || github.run_attempt != '1')
     permissions:
       actions: read
       contents: read
@@ -97,6 +96,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
+      allow-schedule: ${{ github.run_attempt == '1' }}
 
   select-release:
     name: Select Release
@@ -106,7 +106,7 @@ jobs:
       && needs.check-latest-release.result == 'success'
       && github.ref == 'refs/heads/main'
       && needs.check-latest-release.outputs.proceed == 'true'
-      && ((github.event_name == 'schedule' && github.run_attempt == '1') || needs.verify-trigger.outputs.proceed == 'true') }}
+      && needs.verify-trigger.outputs.proceed == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -146,10 +146,10 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           budget: "true"
-          stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or written"
+          stop-notice: "{why} this run (reason {reason}, cause {cause}; a switched-off Anthropic provider counts as the kill switch); nothing read or written"
           lane: upstream-apply-changelog
           standards-path: ${{ steps.standards.outputs.path }}
 
@@ -167,7 +167,7 @@ jobs:
             bash plugins/harness-ops/skills/changelog/scripts/changelog-status.sh --ledger docs/upstream/claude-code.md \
               --cap-releases 1000 --cap-items 1000000 >"$STATUS_FILE"
           fi
-          DAILY_CAP=$(jq -r '.lanes["upstream-apply-changelog"]["daily-cap"] // 3' .github/lane-config.json)
+          DAILY_CAP=$(jq -r '.lanes["upstream-apply-changelog"]["daily-cap"] // 3' .github/automation-lanes.json)
           export DAILY_CAP
           node .github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs gate
 
@@ -200,14 +200,8 @@ jobs:
       - name: Report the skipped key leg
         if: steps.credit.outputs.next-leg == 'subscription'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
-        with:
-          outcome: skipped
-          lane: upstream-apply-changelog
-          lane-id: upstream-apply-changelog
-          credential: ISSUE_LANE_CLAUDE_API_KEY
-          known-failure-class: credit-stop
-          handoff: "true"
+        uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
+        with: { core-engine: automation, pipeline-name: upstream-apply-changelog, task-name: upstream-apply-changelog, stage: upstream-apply-changelog, lane: upstream-apply-changelog, capability: upstream-apply-changelog, leg-id: key, task-result: skipped, failure-class: credit-stop, handoff: "true", handoff-reason: "${{ steps.credit.outputs.next-reason || 'credit-stop' }}", entity-kind: repo, entity-id: "${{ github.repository }}", provider: anthropic, provider-system: anthropic, harness: claude-code, credential: ISSUE_LANE_CLAUDE_API_KEY, artifact-name: "automation-otel-upstream-apply-changelog-skipped-${{ github.run_id }}-${{ github.run_attempt }}", file-stem: "upstream-apply-changelog-skipped-${{ github.run_id }}-${{ github.run_attempt }}", write-summary: "false", retention-days: "7" }
 
       - name: Log the API budget at the end
         if: always()
@@ -258,13 +252,23 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
         run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
+
+      - name: Check the key switch
+        id: key-switch
+        if: steps.models.outcome == 'success'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
 
       - name: Check the credential
         id: credential
@@ -274,7 +278,7 @@ jobs:
           leg: key
           role: issue-lane
           credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' || vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
 
       - name: Stage the base plugins
         if: steps.models.outcome == 'success'
@@ -576,8 +580,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
@@ -859,8 +863,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
@@ -1105,13 +1109,23 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
         run: node .base/.github/scripts/lib/lane-config.mjs model-route verify-env-scrub
+
+      - name: Check the key switch
+        id: key-switch
+        if: steps.models.outcome == 'success'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
 
       - name: Check the credential
         id: credential
@@ -1121,7 +1135,7 @@ jobs:
           leg: key
           role: issue-lane
           credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' || vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
 
       - name: Apply the Claude managed settings
         if: steps.models.outcome == 'success'
@@ -1313,8 +1327,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
@@ -1520,8 +1534,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
@@ -1714,8 +1728,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Install the release's CLI outside the checkout and verify its registry signatures
         if: steps.kill.outputs.proceed == 'true'
@@ -1774,8 +1788,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Install the release's CLI outside the checkout and verify its registry signatures
         if: steps.kill.outputs.proceed == 'true'
@@ -1839,8 +1853,8 @@ jobs:
         with:
           lane: upstream-apply-changelog
           activity: push-native-baseline-branch
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
@@ -1895,8 +1909,8 @@ jobs:
         with:
           lane: upstream-apply-changelog
           activity: publish-native-baseline-pr
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
@@ -2074,8 +2088,8 @@ jobs:
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog-branches
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
@@ -2147,8 +2161,8 @@ jobs:
         with:
           lane: upstream-apply-changelog
           activity: publish-changelog-intake
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}

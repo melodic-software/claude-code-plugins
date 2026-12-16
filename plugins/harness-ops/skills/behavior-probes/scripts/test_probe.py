@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -1626,6 +1627,19 @@ class TimeoutTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "inconclusive")
         self.assertIn("7 s timeout", row["note"])
 
+    def test_an_interrupt_stops_the_run_and_is_raised(self):
+        process = mock.Mock()
+        process.communicate.side_effect = KeyboardInterrupt
+        with (
+            mock.patch.object(probe.shutil, "which", return_value="claude"),
+            mock.patch.object(probe.subprocess, "Popen", return_value=process),
+            mock.patch.object(probe, "kill_tree") as kill_tree,
+        ):
+            run = probe.live_runner("sonnet", 7, self.tmp / "raw")
+            with self.assertRaises(KeyboardInterrupt):
+                run(case(outcome="deny"), self.tmp, self.tmp / "s.json", "p")
+        kill_tree.assert_called_once_with(process)
+
     def test_a_timed_out_run_is_inconclusive_on_rejudge_from_its_saved_stream(self):
         c = case(outcome="deny")
         self.live_run(c, stream(INIT, use("t1"), result("t1", "pushed")))
@@ -1639,6 +1653,48 @@ class TimeoutTests(unittest.TestCase):
         saved = (self.tmp / "raw" / probe.raw_name("area/name")).read_text("utf-8")
         self.assertNotIn(probe.TIMEOUT_EVENT, saved)
         self.assertEqual(probe.verdict(c, probe.parse_stream(out))["verdict"], "fail")
+
+
+@unittest.skipIf(os.name == "nt", "process groups and SIGTERM are POSIX")
+class StopTests(unittest.TestCase):
+    """A stopped run leaves nothing behind, whether or not it ends on SIGTERM."""
+
+    RUN = (
+        "import os, signal, subprocess, sys, time\n"
+        "cleans = sys.argv[1] == 'cleans'\n"
+        "if not cleans: signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "child = subprocess.Popen(\n"
+        "    [sys.executable, '-c', 'import time; time.sleep(120)'],\n"
+        "    start_new_session=cleans)\n"
+        "def end(*_): os.write(1, b'x' * 200_000); child.kill(); sys.exit(143)\n"
+        "if cleans: signal.signal(signal.SIGTERM, end)\n"
+        "print(child.pid, flush=True)\n"
+        "time.sleep(120)"
+    )
+
+    def test_a_stopped_run_takes_its_commands_with_it(self):
+        for mode, grace in (("cleans", 10), ("ignores", 0.2)):
+            with (
+                self.subTest(mode=mode),
+                mock.patch.object(probe, "TERM_GRACE_SECONDS", grace),
+                subprocess.Popen(  # noqa: S603 - argv list, no shell
+                    [sys.executable, "-c", self.RUN, mode],
+                    stdout=subprocess.PIPE,
+                    text=True,
+                    start_new_session=True,
+                ) as process,
+            ):
+                assert process.stdout is not None
+                command = int(process.stdout.readline())
+                probe.kill_tree(process)
+                try:
+                    process.communicate(timeout=10)
+                    left = False
+                except subprocess.TimeoutExpired:
+                    left = True
+                    os.kill(command, signal.SIGKILL)
+                    process.kill()
+                self.assertFalse(left)
 
 
 class PlantEnvTests(unittest.TestCase):

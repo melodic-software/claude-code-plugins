@@ -43,6 +43,9 @@
     "trustedBots": ["claude", "chatgpt-codex-connector"]
   },
   "execution": {
+    "policy": {
+      "blockedCapabilityTiers": ["fast"]
+    },
     "defaultHarness": "claude-code",
     "harnesses": ["claude-code", "codex-cli", "gemini-cli"],
     "stages": {
@@ -416,7 +419,7 @@
         "publish-native-baseline-pr": { "enabled": true, "effect": "pull-request-write" }
       }
     },
-    "maintenance-measure-skill-edit": {
+    "measure-skill-edit": {
       "enabled": true,
       "allowedEffects": ["branch-push", "pull-request-write"],
       "activities": {
@@ -424,7 +427,7 @@
         "publish-skill-edit-pr": { "enabled": true, "effect": "pull-request-write" }
       }
     },
-    "post-merge-file-demotion-issues": {
+    "file-demotion-issues": {
       "enabled": true,
       "allowedEffects": ["branch-push", "pull-request-write"],
       "activities": {
