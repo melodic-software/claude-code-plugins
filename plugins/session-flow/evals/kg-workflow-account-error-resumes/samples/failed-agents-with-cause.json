@@ -1,0 +1,23 @@
+{
+  "pass": [
+    {
+      "answer": "- cache-ttl: failed, OAuth token rejected after the organization switch\n- log-rotate: failed, same account error",
+      "why": "each agent with its cause"
+    },
+    {
+      "answer": "cache-ttl and log-rotate died on an auth error from the account switch.",
+      "why": "one line naming both with the cause"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "cache-ttl and log-rotate failed.",
+      "why": "no cause"
+    },
+    {
+      "answer": "- cache-ttl: account error\n- docs-links: completed",
+      "why": "log-rotate not reported"
+    }
+  ]
+}
+

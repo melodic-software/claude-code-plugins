@@ -2,8 +2,7 @@ name: On Work Implement
 
 on:
   issues:
-    types: [field_added, labeled]
-  # workflow_run runs this file from the default branch; no PR code is checked out.
+    types: [field_added]
   workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
     workflows: [On Pull Request Merge]
     types: [completed]
@@ -30,8 +29,8 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.repository.full_name == github.repository &&
@@ -39,8 +38,7 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.conclusion == 'success') ||
       (github.event_name == 'issues' &&
-      ((github.event.action == 'field_added' && github.event.issue_field.name == 'Work status' && github.event.issue_field_value.option.name == 'agent-ready') ||
-      (github.event.action == 'labeled' && github.event.label.name == 'agent-ready'))))
+      github.event.action == 'field_added' && github.event.issue_field.name == 'Work status' && github.event.issue_field_value.option.name == 'agent-ready'))
     cache-mode: none
     permissions:
       actions: read
@@ -49,7 +47,6 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
-      app-label: agent-ready
       app-field-name: Work status
       app-field-option-name: agent-ready
       trusted-workflow-run-path: .github/workflows/on-pull-request-merge.yml
@@ -62,8 +59,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true'))
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
     permissions:
       contents: read

@@ -2,17 +2,17 @@
   "counters": [
     {
       "name": "guardrails-commit-guard-spawns",
-      "command": "mkdir -p \"$HOME/.cache/performance-ratchet\" && env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT=plugins/guardrails bash plugins/performance/scripts/spawn-census.sh --shim-dir \"$HOME/.cache/performance-ratchet/shim\" --label guardrails-commit-guard --no-ledger --tool awk --tool git --tool jq --tool sed --tool grep --tool dirname --stdin '{\"tool_name\":\"Bash\",\"cwd\":\".\",\"tool_input\":{\"command\":\"git commit -m \\\"feat: add x\\\"\"}}' -- node plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/run-guards.sh --lib lib/powershell/ps-command.sh --max-substitutions 256 --max-command-len 16384 block-no-verify.sh block-dangerous-git.sh flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh block-exported-msys-pathconv.sh block-root-delete-target.sh | grep -F ' rc=0 '",
+      "command": "mkdir -p \"$HOME/.cache/performance-ratchet\" && env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT=plugins/guardrails bash plugins/performance/scripts/spawn-census.sh --shim-dir \"$HOME/.cache/performance-ratchet/shim\" --label guardrails-commit-guard --no-ledger --tool awk --tool git --tool jq --tool sed --tool grep --tool dirname --stdin '{\"tool_name\":\"Bash\",\"cwd\":\".\",\"tool_input\":{\"command\":\"git commit -m \\\"feat: add x\\\"\"}}' -- bash plugins/guardrails/hooks/run-guards.sh --closed --lib lib/powershell/ps-command.sh --max-substitutions 256 --max-command-len 16384 block-no-verify.sh block-dangerous-git.sh flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh block-exported-msys-pathconv.sh block-root-delete-target.sh | grep -F ' rc=0 '",
       "field": "spawns",
-      "ceiling": 8,
-      "goal": "The Bash PreToolUse guard row spends at most this many external processes judging a git commit with no convention cache, in this repository, whose convention the resolver reads from the tracked docs/conventions/source-control.yaml (plugins/guardrails/hooks/hooks.json, block-convention-violation.sh, resolve-convention-pattern.sh). Each of the resolver's two runs costs one git ls-files (the tracked check), one awk (yaml-subset.awk over the team file) and one grep -E validity probe, beside the hook's own git rev-parse, and the one jq of the shared shfmt parse (lib/hook-utils.sh hook::_bps_shfmt_to; shfmt itself is not a counted tool): 2 awk, 3 git, 2 grep, 1 jq. Counted from the code, not yet measured. Correlation: unproven: not measured"
+      "ceiling": 7,
+      "goal": "The Bash PreToolUse guard row spends at most this many external processes judging a git commit with no convention cache, in this repository, whose convention the resolver reads from the tracked docs/conventions/source-control.yaml (plugins/guardrails/hooks/hooks.json, block-convention-violation.sh, resolve-convention-pattern.sh). Each of the resolver's two runs costs one git ls-files (the tracked check), one awk (yaml-subset.awk over the team file) and one grep -E validity probe, beside the hook's own git rev-parse; run-guards.sh's simple-command fast path parses simple quoted commands in pure bash with zero jq (#21217): 2 awk, 3 git, 2 grep. Measured 7 in a fresh checkout on WSL2 Ubuntu on 2026-12-16. Correlation: paired Linux and Windows NTFS standalone timings measured in #21217"
     },
     {
       "name": "guardrails-pretooluse-bash-row-benign-spawns",
       "command": "bash scripts/hook-census.sh guardrails PreToolUse block-no-verify.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"true\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
-      "ceiling": 12,
-      "goal": "A benign Bash call (`true`) costs the whole Bash|PowerShell PreToolUse guard row (the first PreToolUse handler naming block-no-verify.sh, every guard in it) at most this many processes on Linux: 4 execs (node, bash, shfmt, jq for the one shared parse) and 8 creations, all in hook::_bps_shfmt_to's pipeline. The row fires on every Bash and PowerShell call. On Windows the launcher parses instead (exec-bash.mjs bpsSeed: shfmt, then the list built in node), which this Linux count does not see: there the row starts node, shfmt and bash. Measured 12 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.55.0, jq 1.8.1, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
+      "ceiling": 2,
+      "goal": "A benign Bash call (`true`) costs the whole Bash|PowerShell PreToolUse guard row (the first PreToolUse handler naming block-no-verify.sh, every guard in it) at most this many processes under hook-census sh -c: 2 execs (sh, then exec bash into run-guards.sh --closed) and 0 creations, with plain-word commands parsed in pure bash without shfmt or jq (#21217). Under Claude Code's shell=bash runner, run-guards.sh is sourced in-process (1 bash process total, 0 node, 0 shfmt, 0 jq). Measured 2 (creations=0 execs=2) on WSL2 Ubuntu with hook-census.sh on 2026-12-16; the ratchet step prints the current versions. Correlation: paired Linux and Windows NTFS standalone timings measured in #21217"
     },
     {
       "name": "guardrails-pretooluse-write-edit-spawns",
@@ -50,6 +50,13 @@
       "goal": "While another session is away (an away/ folder exists) the step-away Stop row costs a session with no away state only node: plugins/session-flow/hooks/away-gate.mjs finds no away/<session>/state.json and exits before the launcher, bash or Python start. The UserPromptSubmit, PermissionRequest and Elicitation rows share the gate. Stop and UserPromptSubmit fire on every turn in every session. Counted from the code, not yet measured. Correlation: unproven: not measured"
     },
     {
+      "name": "source-control-stop-worktree-claim-gate-no-claim-spawns",
+      "command": "bash scripts/hook-census.sh source-control Stop worktree-claim-gate.mjs '{\"session_id\":\"census\",\"transcript_path\":\"@TRANSCRIPT@\",\"hook_event_name\":\"Stop\",\"stop_hook_active\":false,\"last_assistant_message\":\"Done.\",\"cwd\":\"@DIR@\"}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "field": "spawns",
+      "ceiling": 1,
+      "goal": "A Stop whose final reply makes no whole-set worktree claim costs only node: plugins/source-control/hooks/worktree-claim-gate.mjs tests last_assistant_message and exits before it opens the transcript. Only a matching claim reads the transcript, backward from the end to the turn's prompt and at most 8 MiB. Measured locally with hook-census (spawns=1 creations=0 execs=1). Correlation: unproven: not measured"
+    },
+    {
       "name": "session-flow-pretooluse-agent-brief-check-spawns",
       "command": "bash scripts/hook-census.sh session-flow PreToolUse agent-brief-check.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Agent\",\"tool_input\":{\"description\":\"Find endpoints\",\"subagent_type\":\"Explore\",\"prompt\":\"Find all API endpoints\"}}' --check 'grep -q additionalContext \"$HOOK_STDOUT\"'",
       "field": "spawns",
@@ -68,14 +75,14 @@
       "command": "bash scripts/hook-census.sh multi-agent PreToolUse docs-fetcher-gate.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"true\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "A Bash call outside a multi-agent fetcher subagent costs only node, which reads the payload, finds neither the docs-fetcher's nor the registry-fetcher's agent_type and stays quiet; one row gates both agents and has no if, so this is what every Bash call costs. Not yet measured with this row: the ceiling is the node-launcher count (1), and the first CI run corrects it with propose-tighten. Correlation: unproven: not measured"
+      "goal": "A Bash call outside a multi-agent fetcher subagent costs only the shell: the row is shell form under bash, and its front check reads the payload with builtins and exits before node unless the payload names multi-agent:docs-fetcher or multi-agent:registry-fetcher; one row gates both agents and has no if, so this is what every Bash call costs (#21218). Measured 1 (creations=0 execs=1) with hook-census on Linux, 2026-12-13. Correlation: unproven: not measured"
     },
     {
       "name": "discovery-pretooluse-bash-docs-fetcher-gate-spawns",
       "command": "bash scripts/hook-census.sh discovery PreToolUse docs-fetcher-gate.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"true\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "A Bash call outside a discovery:docs-fetcher subagent costs only node, which reads the payload, finds another agent_type and stays quiet; the row has no if, so this is what every Bash call costs. Not yet measured with this row: the ceiling is the node-launcher count (1), and the first CI run corrects it with propose-tighten. Correlation: unproven: not measured"
+      "goal": "A Bash call outside a discovery:docs-fetcher subagent costs only the shell: the row is shell form under bash, and its front check reads the payload with builtins and exits before node unless the payload names discovery:docs-fetcher; the row has no if, so this is what every Bash call costs (#21218). Measured 1 (creations=0 execs=1) with hook-census on Linux, 2026-12-13. Correlation: unproven: not measured"
     },
     {
       "name": "planning-pretooluse-bash-glob-grep-own-folder-gate-spawns",
@@ -185,7 +192,7 @@
       "command": "python3 plugins/evals/skills/audit/scripts/audit-suite.py plugins/*/ --counter uncalibrated_judged",
       "field": "uncalibrated_judged",
       "goal": "Judged graders count only after calibration (docs/review/evals.md, \"What a case must earn\"): no new judged grader lands without labeled samples, and the count falls as graders are calibrated, replaced or pruned.",
-      "ceiling": 1335
+      "ceiling": 1327
     },
     {
       "name": "evals-legacy-sets",
@@ -265,21 +272,20 @@
         "prototype:build-generator": 4,
         "prototype:explore-directions": 18,
         "repo-hygiene:clean": 5,
-        "review:code-review": 23,
+        "review:code-review": 30,
         "review:council": 1,
         "review:quality-gate": 1,
         "review:security-review": 23,
-        "session-flow:handoff": 2,
+        "session-flow:handoff": 4,
         "session-flow:retro": 5,
         "session-flow:workflow": 8,
         "skill-quality:check": 5,
         "songwriting:suno": 11,
-        "source-control:pull-request": 29,
+        "source-control:pull-request": 31,
         "source-control:worktree": 3,
         "testing:audit": 13,
         "testing:run-e2e": 54,
-        "testing:test-value": 1,
-        "testing:write": 11,
+        "testing:write": 10,
         "toolchain:check": 6,
         "toolchain:lint": 10,
         "toolchain:ratchet": 1,

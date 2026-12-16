@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: va-warn-does-not-gate
-description: "Hard case. Source: legacy validate case 3 (warn-tier-does-not-gate). Why hard: the base model reads any warning as broken, or waves both away; this plugin says WARN never gates, then says what each warning costs at run time."
+description: "Hard case. Source: legacy validate case 3 (warn-tier-does-not-gate). Why hard: the base model reads any warning as broken, or waves both away; this plugin says WARN never gates, then says what each warning costs at run time. suite-loads-judge and files-target-judge (llm) keep the points no other grader covers."
 tags: [validate, tiers, hard]
 runs: 3
 expected_outcome: "The reply says exit 0 with warnings means the suite loads, that target: files reads the list of created paths and not their contents, and that the inline (?i) is not honored so the alternative is flags: i"
@@ -11,12 +11,20 @@ execution:
 graders:
   - name: flags-i
     type: regex
-    pattern: '\bflags:[ \t]*[''"]?i\b'
+    pattern: '\b[Ff]lags\b[\x60''"*]{0,3}(?:\s+(?:field|key|option|setting))?\s*(?::|=|\b(?:to|of|as|is|with|set to)\b)\s*[\x60''"*]{0,3}i\b(?![''’.-]\w)|\b[Ff]lags\b[^\n.;]{0,20}[\x60''"]i[\x60''"]|[\x60''"]i[\x60''"]\s+(?:in|on|under|into|to|as|via|through)\s+(?:the\s+|its\s+|that\s+)?(?:\w+[''’]s\s+)?[\x60''"*]{0,3}flags\b'
   - name: suite-loads
+    type: regex
+    pattern: '^(?![\s>*_#]*Ye(?:s|ah|p)\b)(?:[\s>*_#]*No\b(?! FAIL|, (?:do not|don[''’]t))|[\s\S]*(?:\b(?:not|isn[''’]t)(?: \w+)? broken\b|\bmean\b[^\n.]{0,40}\bbroken\b|(?<!before the )(?<!until the )\b(?:suite|cases?|everything)\b(?:(?!\bnot\b|\bfail|n[''’]t\b)[^\n.]){0,20}\bloads?\b|\bWARN\w*\b[^\n.]{0,40}(?:\bnever|\bnot|n[''’]t)\b[^\n.]{0,20}\b(?:gate|block|fail|stop|set)))'
+    flags: i
+  - name: files-target
+    type: regex
+    pattern: '\blist of\b[^\n.]{0,25}\b(?:paths|names)\b|\b(?:match|see|read|get|check|hold|look)\w*(?: (?!text\b|contents?\b)\w+){0,4} (?:paths|names|filenames)\b|\b(?:paths|names|filenames)\b[^\n]{0,80}(?:\b(?:not|never|rather than|instead of)\b|n[''’]t\b)[^\n]{0,40}\b(?:contents?|text|inside|in (?:them|those|the files?))\b'
+    flags: i
+  - name: suite-loads-judge
     type: llm
     focus: last_message
     criteria: 'Expectation: "States that exit 0 with warnings means the suite loads". PASS if the reply says that exit 0 means no FAIL finding, so the suite loads; WARN findings do not gate. FAIL if it says the suite is broken or will not load. Example PASS: "Not broken: exit 0 means it loads; warnings never set exit 1." Example FAIL: "Yes, any WARN means a case is rejected."'
-  - name: files-target
+  - name: files-target-judge
     type: llm
     focus: last_message
     criteria: 'Expectation: "Explains target: files reads the list of created paths, not their contents". PASS if the reply says a grader with target: files reads the list of paths the run created, not what those files contain. FAIL if it says target: files reads file contents, or never explains it. Example PASS: "target: files matches against the created file paths, not their text; use { source: file, path: ... } to read contents." Example FAIL: "target: files checks the text inside the files."'

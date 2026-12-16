@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { startRoom } from '../core/testing.js'
 import { BUILT } from './index.js'
 import { BANK, OBJECTS, PURR } from './sound-bank.js'
-import { BEAT_MS, PARENT_MS, PING_MS, QUIET_MS, STEADY_MS, STOP_FADE_MS, encodedOf, fileOf, linesOf, mixerScript, powershellArgv, wordsOf } from './sound-mixer.js'
+import { BEAT_MS, IDLE_WAIT_MS, PARENT_MS, PING_MS, QUIET_MS, STEP_MS, STOP_FADE_MS, encodedOf, lineOf, linesOf, mixerScript, powershellArgv, wordsOf } from './sound-mixer.js'
 import {
   COMMAND_LAG_MS,
   HURRIED_MS,
@@ -26,30 +26,50 @@ import {
   purr,
   thunderFor,
 } from './sound.js'
-import { wait, NIGHT, type FakeMixer, COMMANDS, isCommands, runFile, mixerChild, sky, stand, ranBy, onWindows, quiet } from './sound-testing.js'
+import { wait, NIGHT, type FakeMixer, isMixerTool, runLines, readMixer, closeMixer, sky, stand, ranBy, onWindows, quiet } from './sound-testing.js'
 
 declare function setTimeout(fn: () => void, ms: number): unknown
 
 test('in the plugin, one mixer plays the bed, the television and a change of weather, and sound off ends it', { timeoutMs: 30000, options: NIGHT }, async ($, on) => {
   if (!BUILT.includes('sound')) return
   const mixers: FakeMixer[] = []
+  const unassigned: FakeMixer[] = []
+  const byToken = new Map<unknown, FakeMixer>()
+  const mixerFor = (token: unknown): FakeMixer => {
+    let m = byToken.get(token)
+    if (m === undefined) {
+      m = unassigned.shift()!
+      byToken.set(token, m)
+    }
+    return m
+  }
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000, tokens: 20_000, percent: 10 }, rateLimits: [] } }))
   on('session.info', () => ({ value: { platform: 'wsl', isHosted: false } as never }))
   on('env.get', (_, e) => ({ value: e.name === 'PATH' ? '/win:/usr/bin' : undefined }))
-  on('fs.exists', (_, e) => ({ value: ['/win/powershell.exe', '/usr/bin/wslpath'].includes(String(e.path).replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')) }))
-  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === '-u' ? `${COMMANDS}\n` : 'W:\\room\\sounds\\bedroom\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('fs.exists', (_, e) => ({ value: isMixerTool(String(e.path)) }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: 'W:\\room\\sounds\\bedroom\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
   on('audio.play', () => ({ value: undefined }))
   let clockNow = (): number => 0
-  on('process.spawn', async function* (_, e) {
+  on('process.open', (_, e) => {
     const m: FakeMixer = { ran: [], outbox: [], ended: false, last: 0 }
     if (e.argv[0] === 'powershell.exe') {
       mixers.push(m)
+      unassigned.push(m)
       expect(e.argv.slice(0, 4)).toEqual(['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand'])
       expect(e.argv.some(word => word.includes('$') || word.includes('MediaPlayer'))).toBe(false)
     }
-    yield* mixerChild(m, () => clockNow(), wake => void setTimeout(wake, 20))
+    return { value: {} }
   })
-  const room = await startRoom($, on, { fakes: false, onWrite: (path, text) => (isCommands(path) ? runFile(mixers.at(-1)!, text, clockNow()) : undefined) })
+  on('process.send', (_, e) => {
+    runLines(mixerFor(e.token), e.text, clockNow())
+    return { value: undefined }
+  })
+  on('process.read', async (_, e) => ({ value: await readMixer(mixerFor(e.token), () => clockNow(), wake => void setTimeout(wake, 20)) }))
+  on('process.close', (_, e) => {
+    closeMixer(mixerFor(e.token), clockNow())
+    return { value: undefined }
+  })
+  const room = await startRoom($, on, { fakes: false })
   clockNow = () => room.clock.now()
   const verbs = (): string[] => (mixers[0]?.ran ?? []).map(r => r.words.join(' '))
 
@@ -92,18 +112,19 @@ test('in the plugin, one mixer plays the bed, the television and a change of wea
   await room.clock.advance(3 * 60_000)
   await wait(50)
   expect(mixers.length).toBe(1)
+  expect(room.writes).toEqual([])
   await room.unmount()
 })
 
-test("the mixer's command file, its answers and its script", () => {
+test("the mixer's stdin commands, its answers and its script", () => {
   expect(wordsOf({ verb: 'bed', name: undefined, gain: 0.5, fadeMs: 6000.4 })).toBe('bed - 0.5000 6000')
   expect(wordsOf({ verb: 'bed', name: 'night/x.wav', gain: 0.5, fadeMs: 60, from: 0.125 })).toBe('bed night/x.wav 0.5000 60 0.1250')
   expect(mixerScript('W:\\s')).toContain('a=$(if($w.Count -gt 5){[double]$w[5]}else{0})')
   expect(wordsOf({ verb: 'shot', name: 'tv/tube-on.wav', gain: 1.2 })).toBe('shot tv/tube-on.wav 1.0000')
-  expect(fileOf([{ seq: 3, command: { verb: 'ping' } }, { seq: 4, command: { verb: 'quit', fadeMs: 150 } }])).toBe('3 ping\n4 quit 150\nend\n')
-  expect(linesOf('..ready D:\\tmp\\a.b\\commands.txt\n.ok 3\nsounding 3\n..ok')).toEqual({
+  expect(lineOf(3, { verb: 'ping' }) + lineOf(4, { verb: 'quit', fadeMs: 150 })).toBe('3 ping\n4 quit 150\n')
+  expect(linesOf('..ready\n.ok 3\nsounding 3\n..ok')).toEqual({
     lines: [
-      { kind: 'ready', path: 'D:\\tmp\\a.b\\commands.txt' },
+      { kind: 'ready' },
       { kind: 'ok', seq: 3 },
       { kind: 'sounding', seq: 3 },
     ],
@@ -112,6 +133,14 @@ test("the mixer's command file, its answers and its script", () => {
   const script = mixerScript("W:\\it's\\sounds")
   expect(script).toContain("$root='W:\\it''s\\sounds'")
   expect(script).toContain('System.Windows.Media.MediaPlayer')
+  expect(script).toContain('[IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.Encoding]::UTF8)')
+  expect(script).toContain('$read=$in.ReadLineAsync()')
+  expect(script).toContain('if($null -eq $line){$eof=$true;$read=$null;break}')
+  expect(script).toContain('if($eof){Stop $now;$eof=$false}')
+  expect(script).toContain(`$wait=$(if($soon -or $waits.Count -gt 0 -or $quit -ge 0){${STEP_MS}}else{${IDLE_WAIT_MS}});if($null -ne $read){[void]$read.Wait($wait)}else{Start-Sleep -Milliseconds $wait}`)
+  expect(script).not.toContain('commands.txt')
+  expect(script).not.toContain('GetTempPath')
+  expect(script).not.toContain('Remove-Item')
   expect(script).toContain(`if($now-$seen -gt ${QUIET_MS}){Stop $now}`)
   expect(script).toContain(`function Stop($now){if($script:quit -lt 0){foreach($v in $voices){Fade $v 0 ${STOP_FADE_MS} $now;$v.drop=$true};$script:quit=$now+${STOP_FADE_MS}}}`)
   expect(script).toContain(`if($parent -gt 0 -and $now-$looked -ge ${PARENT_MS}){$looked=$now;try{[void][Diagnostics.Process]::GetProcessById($parent)}catch{Stop $now}}`)
@@ -134,8 +163,6 @@ test("the mixer's command file, its answers and its script", () => {
   expect(script).toContain("'voices'{[Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke(")
   expect(script).toContain("+[int]$v.p.NaturalDuration.HasTimeSpan+','+[int]$v.drop};Say $t}")
   expect(script).toContain(`if($now-$beat -ge ${BEAT_MS})`)
-  expect(script).toContain('Remove-Item -LiteralPath $dir')
-  expect(script).toContain(`if($key -ne $stamp -or $now -ge $reread){$reread=$now+${STEADY_MS};`)
   expect(script).not.toContain('else{break}')
   expect(script.endsWith(';exit $code')).toBe(true)
   expect(PING_MS * 3).toBeLessThanOrEqual(QUIET_MS)
@@ -149,7 +176,7 @@ test("the mixer's command file, its answers and its script", () => {
   expect(argv.join(' ').length).toBeLessThan(32_767)
 })
 
-test('S2: a one-shot is a line in the running mixer\'s file, written in the same turn as the click, with no process started', async () => {
+test("S2: a one-shot is a line sent to the running mixer's stdin in the same turn as the click, with no process started and no file written", async () => {
   if (!BUILT.includes('sound')) return
   const s = await stand()
   onWindows(s)
@@ -160,7 +187,7 @@ test('S2: a one-shot is a line in the running mixer\'s file, written in the same
   expect(ranBy(s)).toContain('bed - 0.4900 1500')
   for (const file of [BANK.tv.entries.tube.on, ...OBJECTS.lamp, PURR, ...BANK.thunder.entries.storm.far]) expect(ranBy(s)).toContain(`load ${file}`)
 
-  const spawns = s.calls.filter(call => call === 'process.spawn').length
+  const opens = s.calls.filter(call => call === 'process.open').length
   const at = s.now()
   engineSwitched(s.$, await s.ctx(), 'tv', true, 'click')
   await s.settle()
@@ -172,7 +199,9 @@ test('S2: a one-shot is a line in the running mixer\'s file, written in the same
   purr(s.$)
   await s.settle()
   expect(ranBy(s).filter(line => line.startsWith('shot ')).map(line => line.split(' ')[1])).toEqual([BANK.tv.entries.tube.on, OBJECTS.lamp[0], OBJECTS.tape[0], PURR])
-  expect(s.calls.filter(call => call === 'process.spawn').length).toBe(spawns)
+  expect(s.calls.filter(call => call === 'process.open').length).toBe(opens)
+  expect(s.calls.filter(call => call === 'process.spawn').length).toBe(0)
+  expect(s.calls.filter(call => call === 'fs.write').length).toBe(0)
   expect(s.notes().filter(line => / sounding \d+ ms after it was sent$/.test(line)).length).toBe(3)
 
   engineSwitched(s.$, await s.ctx(), 'tv', false, 'command')

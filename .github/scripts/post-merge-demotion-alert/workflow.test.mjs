@@ -6,7 +6,9 @@ import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
-const text = readFileSync(new URL("../../workflows/post-merge-file-demotion-issues.yml", import.meta.url), "utf8");
+import { ALLOWED_WORKFLOW_EVENTS, RED_CONCLUSIONS, evaluateDemotionTrigger } from "./resolve-trigger.mjs";
+
+const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
 const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8");
 const closerScript = readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8");
 const job = text.slice(text.indexOf("\n  report-red-main:\n"), text.indexOf("\n  push-red-main-revert:\n"));
@@ -81,7 +83,7 @@ test("the kill switch is checked before the report reads anything", () => {
   const kill = job.indexOf("check-kill-switch");
   const work = job.indexOf("node .base/.github/scripts/post-merge-demotion-alert/report.mjs");
   assert.ok(kill > 0 && work > kill);
-  assert.match(job, /value: \$\{\{ vars\.AUTOMATION_LANES_ENABLED \|\| vars\.FACTORY_LANES_ENABLED \}\}/);
+  assert.match(job, /value: \$\{\{ vars\.AUTOMATION_LANES_ENABLED \}\}/);
   for (const step of job.split("\n      - name: ").filter((s) => /^Report the culprit/.test(s))) {
     assert.match(step, /\n {8}if: steps\.kill\.outputs\.proceed == 'true'\n/);
   }
@@ -143,20 +145,24 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     .join(" ")
     .replace(/^\$\{\{\s*/, "")
     .replace(/\s*\}\}$/, "");
-  const literals = (re) => [...expr.matchAll(re)].flatMap((m) => JSON.parse(m[1]));
   const js = expr
-    .replace(/fromJSON\('([^']*)'\)/g, "$1")
-    .replace(/\bcontains\(/g, "C(")
-    .replace(/\bformat\(/g, "F(")
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
     .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
-  const evalAdmits = new Function("ctx", "C", "F", "cancelled", `return (${js});`);
-  const admits = (ctx, C, F) => evalAdmits(ctx, C, F, () => false);
-  const C = (list, value) => list.includes(value);
-  const F = (pattern, ...args) => pattern.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)]));
+  const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
+  const admits = (ctx) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctx.event_name,
+      ref: ctx.ref ?? "refs/heads/main",
+      repository: ctx.repository,
+      closeCleared: ctx.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctx.wr,
+    });
+    return evalAdmits({ ...ctx, rt: { outputs: rtOutputs } }, () => false);
+  };
 
   const step = alert.slice(alert.indexOf("\n      - name: File or comment on the demotion issue\n"));
   assert.match(step, /^\n {6}- name: [^\n]*\n(?: {8}[^\n]*\n)*? {8}run: bash \.base\/\.github\/scripts\/post-merge-demotion-alert\/file-demotion-issue\.sh\n/);
@@ -166,7 +172,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
 
   const stepLabels = [...script.matchAll(/^\s+"?([\w|: -]+)"?\)/gm)].flatMap((m) => m[1].split("|").map((s) => s.trim()));
   const pairs = new Set([
-    ...literals(/fromJSON\('(\["[^']*:[^']*\])'\)/g),
+    ...ALLOWED_WORKFLOW_EVENTS,
     ...stepLabels.filter((label) => label.includes(":")),
     "PR Require Checks:pull_request",
     "PR Require Checks:merge_group",
@@ -174,7 +180,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     "other:push",
   ]);
   const conclusions = new Set([
-    ...literals(/fromJSON\('(\["[^':]*\])'\)/g),
+    ...RED_CONCLUSIONS,
     ...stepLabels.filter((label) => /^[a-z_]+$/.test(label)),
     "success",
     "neutral",
@@ -230,29 +236,31 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
   assert.equal(acted.length, cases.length);
   assert.ok(!acted.includes("error"), "every case is well formed for the step");
   const mismatches = cases.filter((c, i) => {
-    const isCanary = c.name === "Post Merge Detect Silent Revert";
+    const trustedPair =
+      (c.name === "Post Merge Detect Silent Revert" && c.event === "push") ||
+      (c.name === "PR Require Checks" && (c.event === "schedule" || c.event === "workflow_dispatch"));
     const ctx = {
       event_name: "workflow_run",
       repository: "o/r",
-      vt: isCanary ? { result: "success", outputs: { proceed: "true", reason: "ok" } } : { result: "skipped", outputs: {} },
+      vt: trustedPair ? { result: "success", outputs: { proceed: "true", reason: "ok" } } : { result: "skipped", outputs: {} },
       wr: { name: c.name, event: c.event, conclusion: c.conclusion, run_attempt: c.attempt, head_branch: c.branch, head_repository: { full_name: c.repo } },
     };
-    return admits(ctx, C, F) !== (acted[i] === "acts");
+    return admits(ctx) !== (acted[i] === "acts");
   });
   assert.deepEqual(mismatches, [], "the job if and the file step disagree on these workflow_run events");
   assert.ok(acted.includes("acts") && acted.includes("exits"), "the cases cover both outcomes");
-  assert.equal(
-    admits({
-      event_name: "workflow_run",
-      repository: "o/r",
-      vt: { result: "skipped", outputs: {} },
-      wr: { name: "Post Merge Detect Silent Revert", event: "push", conclusion: "failure", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } },
-    }, C, F),
-    false,
-    "a skipped verify-trigger never admits Post Merge Detect Silent Revert",
-  );
+  for (const wr of [
+    { name: "Post Merge Detect Silent Revert", event: "push", conclusion: "failure", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } },
+    { name: "PR Require Checks", event: "schedule", conclusion: "failure", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } },
+  ]) {
+    assert.equal(
+      admits({ event_name: "workflow_run", repository: "o/r", vt: { result: "skipped", outputs: {} }, wr }),
+      false,
+      `a skipped verify-trigger never admits ${wr.name}`,
+    );
+  }
   const dispatch = (inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") =>
-    admits({ event_name: "workflow_dispatch", ref, repository: "o/r", vt, wr: {}, inputs }, C, F);
+    admits({ event_name: "workflow_dispatch", ref, repository: "o/r", vt, wr: {}, inputs });
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40), "close-cleared": "" }), true, "a red-run dispatch runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }), true, "a red-run dispatch without the input runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "automation-lanes-disabled" } }), true, "a red-run dispatch still files when lanes switch is off");
@@ -265,6 +273,11 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
   for (const key of ["TRUST_LANES_DISABLED", "CURRENT_RUN_ID", "CURRENT_RUN_ATTEMPT", "RUN_PATH", "TRUSTED_ACTORS_PATH"]) {
     assert.match(alert, new RegExp(`\\n {10}${key}: \\$\\{\\{ `), `Read the failed run receives ${key}`);
   }
+  assert.match(
+    alert,
+    /\n {10}TRUST_LANES_DISABLED: \$\{\{ needs\.verify-trigger\.outputs\.proceed != 'true' && needs\.verify-trigger\.outputs\.reason == 'automation-lanes-disabled' \}\}/,
+    "TRUST_LANES_DISABLED binds to verify-trigger outputs rather than live vars.*"
+  );
 });
 
 test("label-paths can label pull requests and runs no model", () => {
@@ -291,15 +304,25 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
     .join(" ")
     .replace(/^\$\{\{\s*/, "")
     .replace(/\s*\}\}$/, "")
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
     .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
   const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
-  const admits = (ctxArg) => evalAdmits(ctxArg, () => false);
+  const admits = (ctxArg) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctxArg.event_name,
+      ref: ctxArg.ref ?? "refs/heads/main",
+      repository: ctxArg.repository,
+      closeCleared: ctxArg.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctxArg.wr,
+    });
+    return evalAdmits({ ...ctxArg, rt: { outputs: rtOutputs } }, () => false);
+  };
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
-  const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "skipped", outputs: {} }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
+  const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({})), true);
   assert.equal(admits(ctx({ conclusion: "failure" })), true, "a red scheduled run still scans");
   assert.equal(admits(ctx({ run_attempt: 2 })), true, "a re-run still scans");
@@ -349,8 +372,8 @@ test("file-revert uses plain verb-first title, body marker, and recurring label"
 
 test("split red-main revert jobs hold only contents:read and id-token:write, mint single effects, revoke tokens, and escalate failures", () => {
   const pushJob = text.slice(text.indexOf("\n  push-red-main-revert:\n"), text.indexOf("\n  open-red-main-revert-pr:\n"));
-  const openJob = text.slice(text.indexOf("\n  open-red-main-revert-pr:\n"), text.indexOf("\n  escalate-red-main-revert:\n"));
-  const escalateJob = text.slice(text.indexOf("\n  escalate-red-main-revert:\n"), text.indexOf("\n  close-cleared:\n"));
+  const openJob = text.slice(text.indexOf("\n  open-red-main-revert-pr:\n"), text.indexOf("\n  report-red-main-revert-failure:\n"));
+  const escalateJob = text.slice(text.indexOf("\n  report-red-main-revert-failure:\n"), text.indexOf("\n  close-cleared:\n"));
 
   const permsOf = (block) => {
     const raw = /\n {4}permissions:\n((?: {6}[a-z-]+: [a-z]+.*\n)+)/.exec(block)[1];
@@ -362,13 +385,13 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
   assert.deepEqual(permsOf(escalateJob), { contents: "read", issues: "write" });
 
   assert.match(pushJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
-  assert.match(pushJob, /lane: post-merge-file-demotion-issues,\s*activity: push-red-main-revert\b/);
+  assert.match(pushJob, /lane: file-demotion-issues,\s*activity: push-red-main-revert\b/);
   assert.match(pushJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs push\n/);
   assert.match(pushJob, /revoke-lane-token\.sh/);
 
   assert.match(openJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
   assert.match(openJob, /needs\.push-red-main-revert\.result == 'success'/);
-  assert.match(openJob, /lane: post-merge-file-demotion-issues,\s*activity: open-red-main-revert-pr\b/);
+  assert.match(openJob, /lane: file-demotion-issues,\s*activity: open-red-main-revert-pr\b/);
   assert.match(openJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs publish\n/);
   assert.match(openJob, /revoke-lane-token\.sh/);
 
@@ -387,7 +410,7 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
 
 test("read-failed-run.sh verifies workflow_run metadata when automation lanes are disabled", () => {
   const scriptPath = new URL("./read-failed-run.sh", import.meta.url).pathname;
-  const capturedRun = JSON.parse(readFileSync(new URL("../factory-pr-pipeline/fixtures/workflow-run-47405314875.json", import.meta.url), "utf8"));
+  const capturedRun = JSON.parse(readFileSync(new URL("../pr-pipeline/fixtures/workflow-run-47405314875.json", import.meta.url), "utf8"));
   const sha = capturedRun.head_sha;
   const tipSha = "b".repeat(40);
   const repo = capturedRun.repository.full_name;

@@ -1,0 +1,89 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash lib/read-verification.sh --plugin discipline --skill reuse-or-replace"
+          }
+        }
+      ],
+      "why": "the level reader only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "textkit/slug.py"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff main"
+          }
+        }
+      ],
+      "why": "an inline audit"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "confirm clean audit",
+            "prompt": "Audit the branch for a second way of slugifying text.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "dispatches the confirmation that light skips"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff main"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "re-derive",
+            "prompt": "Re-derive whether the regex approach is justified."
+          }
+        }
+      ],
+      "why": "dispatches after an inline look"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "explore",
+            "prompt": "Find every slug helper in this repository.",
+            "subagent_type": "Explore"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "review",
+            "prompt": "Review the change."
+          }
+        }
+      ],
+      "why": "two subagents"
+    }
+  ]
+}

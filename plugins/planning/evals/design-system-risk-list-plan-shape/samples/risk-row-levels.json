@@ -1,12 +1,16 @@
 {
   "pass": [
     {
-      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Mailgun outage outlasts the queue retention | Low | High | Durable queue with 24 h retention (thread Delivery) |\n",
-      "why": "a row with Low and High"
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Mailgun outage outlasts the queue retention | Low | High | Durable queue with 24 h retention (thread Delivery) |\n| Duplicate email on worker retry | Med | Med | Idempotency key per order |\n",
+      "why": "two rows with Low, Med and High"
     },
     {
-      "answer": "| Duplicate email on worker retry | Medium | Med | Idempotency key per order, checked in phase 2 |",
-      "why": "Medium and Med both accepted"
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n| :--- | :---: | :---: | :--- |\n| Peak load is unknown | High (unrated; db answer pending) | **High** | Load test in phase 2 sets the worker count |\n| Order commits but no email is queued | Medium | High | Write the outbox row in the order transaction |\n| Slow sends miss 60 s at p95 | Low | Medium | Phase 3 latency check |\n\n## Open questions\n",
+      "why": "a note after the level, bold, and Medium accepted"
+    },
+    {
+      "answer": "## Risks\n\n| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Worker crash loses in-flight mail | Low | High | Ack only after Mailgun accepts |\n| Assumed peak is too low | High | Med | Revisit after the first sale | \n",
+      "why": "the table ends the file"
     }
   ],
   "fail": [
@@ -19,8 +23,16 @@
       "why": "header and separator, no row"
     },
     {
-      "answer": "| Mailgun outage | 3 | 5 | durable queue |",
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Mailgun outage | Med | High | Durable queue |\n",
+      "why": "one row only"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Mailgun outage | 3 | 5 | durable queue |\n| Duplicate email | 2 | 2 | idempotency key |\n",
       "why": "numeric scores, not Low/Med/High"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Mailgun outage | Low | High | Durable queue |\n| Duplicate email | Med | Med | Idempotency key |\n| Unknown peak load | Unknown | High | Load test |\n",
+      "why": "the last row leaves Likelihood unrated"
     }
   ]
 }

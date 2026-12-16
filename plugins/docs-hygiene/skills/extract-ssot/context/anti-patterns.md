@@ -244,7 +244,7 @@ the premature abstraction Rule of Three guards against.
 ## Cross-references
 
 - `decision-framework.md`: when to extract (avoiding patterns 6-9 up front); "Pre-extraction Tier 0 checklist" formalizes #11/#12/#13
-- `citation-form.md`: anti-patterns 1, 4, 5 mitigation contract for markdown call sites; for code/config see SKILL.md "Output type"
+- `citation-form.md`: anti-patterns 1, 4, 5 mitigation contract for markdown call sites; for code and config see the advisory rows of `decision-framework.md` "Output type: rule file vs skill"
 - `/docs-hygiene:audit-encapsulation`: anti-pattern 10 detection + remediation matrix (separate skill)
 - `execution-checklist.md`: per-phase sanity checks that catch each anti-pattern
 - `lessons.md`: empirical batch-derived patterns; #11 ↔ Lesson 8, #12 ↔ Lesson 6, #13 ↔ Lesson 9

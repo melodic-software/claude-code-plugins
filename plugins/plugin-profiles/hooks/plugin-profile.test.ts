@@ -46,6 +46,7 @@ const resetPreview = (folders: ResetRow[] = [{ file: '/p/.claude/settings.local.
 })
 
 const REPO_FILE = '/p/docs/conventions/plugin-profiles.yaml'
+const isRepoFile = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/') === REPO_FILE
 
 const world = (
   on: any,
@@ -130,13 +131,13 @@ const world = (
         : {},
   }))
   on('fs.stat', ($: unknown, e: { path: string }) => {
-    if (e.path === REPO_FILE && cli.repoYaml !== undefined) {
+    if (isRepoFile(e.path) && cli.repoYaml !== undefined) {
       return { value: { kind: 'file', size: cli.repoYaml.length, mtimeMs: 0, isLink: false } }
     }
     return { deny: `ENOENT: ${e.path}` }
   })
   on('fs.read', ($: unknown, e: { path: string }) => {
-    if (e.path === REPO_FILE && cli.repoYaml !== undefined) return { value: cli.repoYaml }
+    if (isRepoFile(e.path) && cli.repoYaml !== undefined) return { value: cli.repoYaml }
     return { deny: `ENOENT: ${e.path}` }
   })
   return w

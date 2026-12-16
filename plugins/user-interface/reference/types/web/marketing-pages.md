@@ -364,7 +364,7 @@ redact a key to its prefix and last four characters (`sk_live_…wxyz`), never t
 key, "state both values" above means the redacted forms. Rotating an exposed key is the user's
 call: report it at the top and ask.
 
-- **Pointer**: Stripe, API keys, "Protect your keys", <https://docs.stripe.com/keys#safe-keys>
+- **Pointer**: Stripe, API keys, "Protect your keys", <https://docs.stripe.com/keys#protect-your-keys>
 - **As of**: 2026-10-29
 - **Recheck trigger**: Stripe changes which key types are safe to expose, or its key prefixes.
 

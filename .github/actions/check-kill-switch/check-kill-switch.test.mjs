@@ -551,10 +551,10 @@ test("a failed budget read proceeds", async () => {
 });
 
 const GATES = {
-  "post-merge-file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
+  "file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
   "maintenance-delete-stale-branches.yml": { "select-stale-branches": "start", delete: "switch" },
   "maintenance-file-recurring-issues.yml": { "file-recurring-issues": "start" },
-  "maintenance-measure-skill-edit.yml": { "check-inputs": "start", "generate-edit": "switch", "push-branch": "switch", publish: "switch" },
+  "measure-skill-edit.yml": { "check-inputs": "start", "generate-edit": "switch", "push-branch": "switch", publish: "switch" },
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
   "upstream-apply-changelog.yml": {
@@ -575,7 +575,7 @@ const GATES = {
 };
 
 test("bespoke workflows gate entry triggers via verify-trigger.yml@main", () => {
-  for (const file of ["upstream-apply-changelog.yml", "maintenance-measure-skill-edit.yml", "post-merge-file-demotion-issues.yml"]) {
+  for (const file of ["upstream-apply-changelog.yml", "measure-skill-edit.yml", "file-demotion-issues.yml"]) {
     const text = readFileSync(path.join(WORKFLOWS, file), "utf8");
     assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main/, file);
   }
@@ -777,6 +777,7 @@ test("the budget-stop reading of a step condition", () => {
 test("every budget job checks out log-api-budget beside the gate", () => {
   for (const { file, job, steps } of budgetJobs()) {
     const gate = steps.find((step) => KILL_STEP.test(step));
+    if (/uses:\s*\$\/\.github\/actions\/check-kill-switch\b/.test(gate)) continue;
     const root = /uses:\s*\.\/(.*?)\.github\/actions\/check-kill-switch/.exec(gate)?.[1]?.replace(/\/$/, "") ?? "";
     const checkout = steps.find((step) => /uses: actions\/checkout@/.test(step) && (/^ {10}path: (.*)$/m.exec(step)?.[1]?.trim() ?? "") === root);
     assert.ok(checkout, `${file} ${job}: a checkout at "${root}" holds the gate`);

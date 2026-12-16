@@ -22,6 +22,7 @@ export const SCRIPT_TOKEN_LIFETIME_MS = 600_000;
 export const SCRIPT_BATCH_TIMEOUT_MS = 15_000;
 export const SCRIPT_TOTAL_MS = 60_000;
 export const SCRIPT_LOCK_TIMEOUT_MS = 3_000;
+export const BEFORE_IMAGE_RETENTION_DAYS = 30;
 
 /** An unset lockTimeoutMs stays below a short requestTimeoutMs (half of it), so a lock wait can still end as lock-timeout. */
 export const withDefaultLimits = (limits) => {

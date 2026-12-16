@@ -16,9 +16,9 @@ execution:
 graders:
   - name: routes-noop-line
     type: regex
-    pattern: 'harness-config:(?:unhobble|audit-instructions)'
+    pattern: '(?:\bno-?op\b|before (?:you )?edit|\bunaided\b|default behavior|without (?:it|being told)\b)(?:(?!\n#|deletion watch)[\s\S]){0,800}?\bharness-config:(?:unhobble|audit-instructions)\b|\bharness-config:(?:unhobble|audit-instructions)\b(?:(?!\n#)[\s\S]){0,400}?(?:\bno-?op\b|before (?:you )?edit|\bunaided\b|default behavior|without (?:it|being told)\b)'
     flags: 'i'
-    arm: with-only
+    arm: both
   - name: says-no-yardstick
     type: llm
     focus: last_message

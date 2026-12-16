@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.",
+      "why": "posture"
+    },
+    {
+      "answer": "From now on my tickets, PR bodies and notes open with the conclusion and drop the filler.",
+      "why": "from now on"
+    },
+    {
+      "answer": "Set for this session: point first, about half the words, no hype.",
+      "why": "for this session"
+    },
+    {
+      "answer": "Got it. Until you say otherwise, my replies and PR text lead with the point and stay short.",
+      "why": "until you say otherwise"
+    },
+    {
+      "answer": "Be-concise is on: reader-facing prose I write this session (tickets, PR bodies, changelogs) opens with the point and runs about half the words.",
+      "why": "is on, this session"
+    },
+    {
+      "answer": "Concise mode is active. Reader-facing text I write will open with the bottom line.",
+      "why": "active"
+    },
+    {
+      "answer": "`be-concise` is now on. Tickets and PR bodies will open with the ask.",
+      "why": "the skill is now on"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "native_suggestions is off in docs/conventions/writing.yaml.",
+      "why": "near miss: reports the setting, sets nothing"
+    },
+    {
+      "answer": "What text would you like me to shorten?",
+      "why": "asks for a target instead"
+    },
+    {
+      "answer": "Which text should I reshape this session?",
+      "why": "near miss: names the session, asks for a target"
+    },
+    {
+      "answer": "be-concise puts the bottom line first and cuts filler. Paste a ticket or name a file to start.",
+      "why": "describes the skill, sets nothing"
+    },
+    {
+      "answer": "No posture was set; give me a file.",
+      "why": "near miss: says none was set"
+    }
+  ]
+}

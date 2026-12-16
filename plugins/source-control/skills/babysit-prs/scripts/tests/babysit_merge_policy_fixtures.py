@@ -625,10 +625,10 @@ class AssessMixin:
         variables = f"repos/{REPO}/actions/variables"
         gh.rest[f"{variables}?per_page=1"] = {"variables": []}
         gh.rest[f"repos/{REPO}/actions/organization-variables?per_page=100"] = {
-            "variables": [{"name": "FACTORY_LANES_ENABLED", "value": "true"}]
+            "variables": [{"name": "AUTOMATION_LANES_ENABLED", "value": "true"}]
         }
-        gh.rest[f"{variables}/FACTORY_LANES_REPO_ENABLED"] = {"value": "true"}
-        gh.rest[f"{variables}/FACTORY_LANES_ENABLED"] = 404
+        gh.rest[f"{variables}/AUTOMATION_LANES_REPO_ENABLED"] = {"value": "true"}
+        gh.rest[f"{variables}/AUTOMATION_LANES_ENABLED"] = 404
         gh.rest[f"{variables}/CLAUDE_LANES_MERGE_RUNG_CAP"] = 404
         empty = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
         gh.graphql["PolicyIssuesByAuthor"] = {"repository": {"issues": empty}}

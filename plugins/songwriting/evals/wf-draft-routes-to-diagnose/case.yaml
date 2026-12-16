@@ -8,7 +8,7 @@ graders:
     min: 1
   - name: dominant-problem-named
     type: regex
-    pattern: '\b(?:dominant|main|biggest|central|core|primary)\s+(?:problem|issue|weakness)\b|\bdominant next move\b'
+    pattern: '\b(?:dominant|main|biggest|central|core|primary)\s+(?:problem|issue|weakness)\b|\bdominant next move\b|(?:^|[\n.!:;—])(?:(?!\b(?:neither|nor|not|never|which|whether|if|no|none)\b|n.t\b)[^\n.!?:;—]){0,90}\bis the weakest (?:part|section|spot|link) (?:of|in) (?:the|this|your) (?:song|draft|lyric)\b(?![^\n.!]*\?)|\*\*what(?:’|'')?s not working:[ \t]+(?![ \t])(?![^\n*]*\b(?:nothing (?:major|much|serious|big|really)|there(?:.s| is) nothing|very little|a handful|not much)\b)(?!nothing\b|no\b|\d|(?:several|many|a few|a couple|multiple|two|three|four|five)\b)(?!(?:[^\n*.!?]*[.!?][ \t]+\w){2})(?!(?:[^\n*]*[,;.][ \t]*and\b){2})(?![^\n*]*[,;](?![ \t]*(?:and|or|but|so|yet|then|which|who|whose|where|when|while|that|with|without|because|since|as|after|before|until|if|though|although|even|not|never|is|are|was|does|has|just|only|still|like|despite|rather|instead)\b)[^\n*,;]+(?:[,;](?![ \t]*(?:but|so|yet|then|which|who|whose|where|when|while|that|with|without|because|since|as|after|before|until|if|though|although|even|not|never|is|are|was|does|has|just|only|still|like|despite|rather|instead)\b)|[ \t](?:and|or)[ \t]))[^\n*]{10,}\*\*'
     flags: 'i'
     target: last_message
   - name: pattison-lens

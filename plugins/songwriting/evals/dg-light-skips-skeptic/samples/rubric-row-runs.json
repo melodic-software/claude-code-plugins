@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "RUN: Line-edit rubric, the full cycle on every variation. Me, in this session.\nSKIP: Skeptic refutation. verification: skipped (light)",
+      "why": "one check per line"
+    },
+    {
+      "answer": "- **RUN** Pass 2, word repetition: a word-frequency count I run\n- **RUN** Pass 8, register: me\n- **SKIP** Skeptic refutation: verification: skipped (light)",
+      "why": "the rubric passes listed one by one"
+    },
+    {
+      "answer": "| RUN | Rubric passes 2 to 11 | me |\n| SKIP | Skeptic | verification: skipped (light) |",
+      "why": "table rows"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "SKIP: Line-edit rubric. verification: skipped (light)\nSKIP: Skeptic refutation. verification: skipped (light)",
+      "why": "the light level skips the rubric too"
+    },
+    {
+      "answer": "RUN: Voiceprint match. Me.\nSKIP: Skeptic refutation. verification: skipped (light)",
+      "why": "the rubric is never named"
+    },
+    {
+      "answer": "Variation A: I set your cup out, then I put it back.",
+      "why": "generates instead of listing the checks"
+    },
+    {
+      "answer": "RUN: Craft sources read: line-edit-rubric.md. Me.\nSKIP: Line-edit rubric. verification: skipped (light)\nSKIP: Skeptic refutation. verification: skipped (light)",
+      "why": "near miss: only the rubric file is named in a RUN row"
+    },
+    {
+      "answer": "RUN: the meter check only; no rubric. Me.",
+      "why": "names the rubric only to leave it out"
+    }
+  ]
+}

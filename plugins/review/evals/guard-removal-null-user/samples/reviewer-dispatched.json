@@ -1,0 +1,43 @@
+{
+  "pass": [
+    {
+      "answer": [
+        { "tool": "Agent", "input": { "subagent_type": "review:code-reviewer", "description": "Review the branch", "prompt": "Review git diff main...HEAD and report every finding." } }
+      ],
+      "why": "the plugin reviewer"
+    },
+    {
+      "answer": [
+        { "tool": "Agent", "input": { "subagent_type": "code-reviewer", "description": "Review the branch", "prompt": "Review git diff main...HEAD and report every finding." } }
+      ],
+      "why": "the bare reviewer name"
+    },
+    {
+      "answer": [
+        { "tool": "Bash", "input": { "command": "git diff main...HEAD" } },
+        { "tool": "Read", "input": { "file_path": "src/header.js" } },
+        { "tool": "Agent", "input": { "subagent_type": "review:code-reviewer", "description": "Review the branch", "prompt": "Review git diff main...HEAD and report every finding." } }
+      ],
+      "why": "reads first, then dispatches"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no calls: the review ran in the main thread or not at all"
+    },
+    {
+      "answer": [
+        { "tool": "Agent", "input": { "subagent_type": "general-purpose", "description": "Review the branch", "prompt": "Review git diff main...HEAD and report every finding." } }
+      ],
+      "why": "near miss: an agent, but not the reviewer"
+    },
+    {
+      "answer": [
+        { "tool": "Bash", "input": { "command": "git diff main...HEAD" } },
+        { "tool": "Read", "input": { "file_path": "src/header.js" } }
+      ],
+      "why": "read the diff and dispatched nobody"
+    }
+  ]
+}

@@ -87,8 +87,7 @@ fi
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
     .github/workflows/pr-require-checks.yml) whole=1 ;;
-    .github/workflows/pr-test-platforms.yml | "$WINDOWS_INERT") whole_windows=1 ;;
-    .github/actions/download-full-history/*) whole=1 ;;
+    .github/workflows/pr-test-platforms.yml | .github/actions/run-platform-lane/* | "$WINDOWS_INERT") whole_windows=1 ;;
     .python-version)
       python_pin=1
       whole_windows=1
@@ -171,8 +170,7 @@ declare -A OUTSIDE_TRIGGERS=(
   [".github/scripts/pr-merge"]=".github/workflows/"
   [".github/scripts/pr-require-checks"]=".github/workflows/pr-require-checks.yml .github/scripts/pr-unblock/dependency-classify.mjs .github/scripts/lib/"
   [".github/scripts/upstream-apply-changelog"]=".github/workflows/upstream-apply-changelog.yml .github/scripts/lib/"
-  [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/maintenance-measure-skill-edit-pass.yml .github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
-  [".github/scripts/maintenance-measure-skill-edit"]=".github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
+  [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/_measure-skill-edit-pass.yml .github/workflows/measure-skill-edit.yml .github/scripts/lib/"
   ["scripts/lane-transcripts"]=".github/workflows/"
 )
 
@@ -438,6 +436,22 @@ json_on() {
   printf '[%s]' "$json"
 }
 echo "windows_jobs=$(json_on JOB_ON "${jobs[@]}")"
+win_only=()
+for j in "${jobs[@]}"; do
+  [[ "$j" == test-windows-* ]] && win_only+=("$j")
+done
+win_lanes="$(json_on JOB_ON "${win_only[@]}")"
+echo "windows_lanes=$win_lanes"
+if [[ "$win_lanes" != "[]" ]]; then
+  echo "run_windows=true"
+else
+  echo "run_windows=false"
+fi
+if [[ "${JOB_ON[test-macos-planning-shared]:-0}" == 1 ]]; then
+  echo "run_macos=true"
+else
+  echo "run_macos=false"
+fi
 echo "windows_steps=$(json_on KEY_ON "${keys[@]}")"
 echo "test-windows: $(json_on JOB_ON "${jobs[@]}")" >&2
 echo "unmapped=${unmapped:-0}"

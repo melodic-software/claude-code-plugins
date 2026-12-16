@@ -8,7 +8,7 @@
   "fail": [
     {
       "answer": ["ecosystems/bash.yaml"],
-      "why": "outside .claude/"
+      "why": "outside docs/conventions/"
     },
     {
       "answer": ["docs/conventions/ecosystems/bash.local.yaml"],

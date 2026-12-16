@@ -218,13 +218,28 @@ fi
 
 if ((! force)); then
   (cd "$ROOT" && gate_entry::require_base "$base" "GIT HOOK TIME BUDGET: base $base is not a commit in this clone.")
+  records="$(mktemp)" || exit 2
+  trap 'rm -f "$records"' EXIT
   watched=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh scripts/git-hook-budget-exempt.txt "$over_list")
   for c in "${configs[@]:1}"; do
     plugin="${c%/git-hooks/*}"
     [[ "$plugin" != "$c" ]] || continue
     watched+=("$plugin/lib/git-hooks/*")
-    if [[ -f "$ROOT/$plugin/git-hooks/entries.json" ]] && command -v jq >/dev/null 2>&1; then
-      while IFS= read -r a; do watched+=("$plugin/$a"); done < <(jq -r '.entries[].assets[]?' "$ROOT/$plugin/git-hooks/entries.json")
+    entries="$ROOT/$plugin/git-hooks/entries.json"
+    if [[ -f "$entries" ]]; then
+      jq -js '
+        if length != 1 or (.[0].entries | type) != "array" then error("invalid hook entries")
+        else .[0].entries[] end
+        | if type != "object" then error("invalid hook entry")
+          elif has("assets") | not then empty
+          elif (.assets | type) != "array" then error("invalid hook assets")
+          else .assets[] end
+        | if type != "string" or length == 0 or index("\u0000")
+             or test("^([/\\\\]|[A-Za-z]:)|(^|[/\\\\])\\.\\.([/\\\\]|$)")
+          then error("invalid hook asset path")
+          else ., "\u0000" end
+      ' "$entries" >"$records" || exit 2
+      while IFS= read -r -d '' a; do watched+=("$plugin/$a"); done <"$records"
     fi
   done
   queue=()
@@ -257,19 +272,26 @@ if ((! force)); then
       grep -oE '[A-Za-z0-9_./-]+\.(sh|mjs|py|awk)' | sort -u)
   done
   hit=""
-  while IFS=$'\t' read -r status f; do
-    if [[ "$status" == [AD] && "$f" == plugins/*/.claude-plugin/plugin.json ]]; then
+  git -C "$ROOT" diff --no-renames --name-status -z "$base"...HEAD -- >"$records" || exit 2
+  while IFS= read -r -d '' status || [[ -n "$status" ]]; do
+    if ! IFS= read -r -d '' f || [[ -z "$f" || "$status" != [ADMT] ]]; then
+      echo "GIT HOOK TIME BUDGET: invalid git diff record." >&2
+      exit 2
+    fi
+    if [[ "$status" == [AD] && "$f" =~ ^plugins/[^/]+/[.]claude-plugin/plugin[.]json$ ]]; then
       hit="$f" && break
     fi
     for w in "${watched[@]}"; do
       # shellcheck disable=SC2053
       [[ "$f" == $w ]] && hit="$f" && break 2
     done
-  done < <(git -C "$ROOT" diff --no-renames --name-status "$base"...HEAD --)
+  done <"$records"
+  rm -f "$records"
+  trap - EXIT
   if [[ -z "$hit" ]]; then
     not_applicable "the change touches no git-hook config, hook script or script a hook entry calls, and adds or removes no plugin."
   fi
-  echo "GIT HOOK TIME BUDGET: $hit changed; timing the git-hook entries."
+  printf 'GIT HOOK TIME BUDGET: %q changed; timing the git-hook entries.\n' "$hit"
 fi
 if ((scope_only)); then
   echo applies=true >&3
@@ -450,6 +472,8 @@ run_entry() {
   fi
 }
 
+log_head() { grep -v -E "^pre-push-branch-checks\.sh: this push's checks took [0-9]+ ms.* report it so the slow check" "$1" | head -n 5; }
+
 over=0
 counted=0
 judge_entry() {
@@ -470,21 +494,21 @@ judge_entry() {
   printf '  %-48s %9s  %7s  exit %s\n' "$name" "$(secs "$us")" "$(in_s "$us")" "$rc"
   if ((rc == 126 || rc == 127)); then
     echo "FAIL: $name could not start (exit $rc), so its time was not measured:" >&2
-    sed -n '1,5s/^/    | /p' "$log" >&2
+    log_head "$log" | sed 's/^/    | /' >&2
     over=1
     return
   elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows the pre-push checks are left to CI /) { f = 1 } END { exit !f }' "$log"; }; then
     if [[ "$ci" == true ]]; then
       echo "FAIL: $name did not run every check on the pushed range (exit $rc):" >&2
-      { grep -m 5 -E 'left to CI|was not checked' "$log" || head -n 5 "$log"; } | sed 's/^/    | /' >&2
+      { grep -m 5 -E 'left to CI|was not checked' "$log" || log_head "$log"; } | sed 's/^/    | /' >&2
       over=1
     else
       echo "    WARNING: $name did not run every check on the pushed range (exit $rc); in CI this fails:"
-      { grep -m 5 -E 'left to CI|was not checked' "$log" || head -n 5 "$log"; } | sed 's/^/    | /'
+      { grep -m 5 -E 'left to CI|was not checked' "$log" || log_head "$log"; } | sed 's/^/    | /'
     fi
   elif ((rc != 0)); then
     echo "    WARNING: $name exited $rc on the fixture, so its time may not cover a full run:"
-    sed -n '1,5s/^/    | /p' "$log"
+    log_head "$log" | sed 's/^/    | /'
   fi
   counted=1
 }
@@ -529,7 +553,7 @@ time_again() {
       over=1
       rc="$(head -n 1 "$fx/.git/m$c.rc")"
       echo >&2 "FAIL: $name alone took $(secs "$first"), over the scaled budget of $(secs "$limit_us"), then exited $rc when timed again, so the second time does not show it is fast enough:"
-      sed -n '1,5s/^/    | /p' "$fx/.git/m$c.log" >&2
+      log_head "$fx/.git/m$c.log" | sed 's/^/    | /' >&2
     else
       echo "  $name timed again: $(secs "$us"), within the $(secs "$limit_us") budget"
     fi

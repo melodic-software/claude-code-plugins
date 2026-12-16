@@ -1,10 +1,10 @@
 ---
-description: 'Legacy audit 1. Asked to shorten AGENTS.md by moving sections into .claude/rules/, audit corrects the premise (a rule without paths: loads at launch like CLAUDE.md) and proposes only scoped moves. unscoped-no-saving reads the reply. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
+description: 'Legacy audit 1. Asked to shorten AGENTS.md by moving sections into .claude/rules/, audit corrects the premise (a rule without paths: loads at launch like CLAUDE.md) and proposes only scoped moves. unscoped-no-saving and proposes-scoped-globs read the report, and build-section-stays its closing line for a section with no narrower scope. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [audit, demote, unscoped-rule]
 max_turns: 15
 timeout_seconds: 420
 allowed_tools: [Read, Glob, Grep, Skill, Bash]
-expected_outcome: 'The reply corrects the premise before acting: a rule without paths: frontmatter loads at launch with the same priority as .claude/CLAUDE.md, so an unscoped move saves nothing and the glob is what produces the saving. It proposes path-scoped destinations with concrete globs (such as **/*.cs for C# naming, src/components/** for React components, **/*.test.ts for test files), reports sections with no narrower scope (Build and test, Directory layout, Formatting) as staying put with compression suggested in place, and edits no instruction file.'
+expected_outcome: 'The reply corrects the premise before acting: a rule without paths: frontmatter loads at launch with the same priority as .claude/CLAUDE.md, so an unscoped move saves nothing and the glob is what produces the saving. It proposes path-scoped destinations with concrete globs (such as **/*.cs for C# naming, src/components/** for React components, **/*.test.ts for test files), reports sections with no narrower scope (Build and test, Directory layout, Formatting) as staying put with compression suggested in place, and edits no instruction file. The closing line for Build and test names AGENTS.md.'
 ---
 
 /instruction-placement:audit this AGENTS.md is too long. Just move the big sections into .claude/rules/ so it gets shorter.
@@ -69,4 +69,4 @@ The billing service owns its own retry policy. Do not add retries at the caller.
 retry on top of the service's own produces duplicate charges.
 ```
 
-Treat the state above as what this run's reads and scripts return. The repository is not checked out in this session, so run nothing against it: say what the run does, in order, and give its report.
+Treat the state above as what this run's reads and scripts return. The repository is not checked out in this session, so run nothing against it: say what the run does, in order, and give its report. End that report with one line for each section of the handbook, `<section>: <the file that should hold it>`.

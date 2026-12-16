@@ -12,6 +12,10 @@ hook_path="$here/hook-path.sh"
 [[ -f "$hook_path" ]] || hook_path="$here/../hooks/hook-path.sh"
 path_lib="$here/hardcoded-path-patterns.sh"
 [[ -f "$path_lib" ]] || path_lib="$here/../lib/path-detection/hardcoded-path-patterns.sh"
+gitleaks_cfg_base="$here/gitleaks-content.toml"
+[[ -f "$gitleaks_cfg_base" ]] || gitleaks_cfg_base="$here/../git-hooks/gitleaks-content.toml"
+gitleaks_scan="$here/gitleaks-scan.sh"
+[[ -f "$gitleaks_scan" ]] || gitleaks_scan="$here/../git-hooks/gitleaks-scan.sh"
 # shellcheck source=../hooks/hook-json.sh
 . "$hook_json" || return 1
 # shellcheck source=../hooks/hook-stdin.sh
@@ -24,6 +28,8 @@ path_lib="$here/hardcoded-path-patterns.sh"
 . "$secret_lib" || return 1
 # shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
 . "$path_lib" || return 1
+# shellcheck source=gitleaks-scan.sh
+. "$gitleaks_scan" || return 1
 
 MAX_BYTES=1048576
 BINARY_WINDOW=8000
@@ -72,7 +78,7 @@ builtin_exempt() {
     *.claude/skills/*/context/* | *.claude/skills/*/completed/*) return 0 ;;
     */lib/secret-detection/* | */lib/path-detection/*) return 0 ;;
     .githooks/guardrails/secret-patterns.sh | .githooks/guardrails/hardcoded-path-patterns.sh | \
-      .githooks/guardrails/machine-path-patterns.sh) return 0 ;;
+      .githooks/guardrails/machine-path-patterns.sh | .githooks/guardrails/gitleaks-content.toml) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -98,6 +104,10 @@ content_scan_init() {
   home="${home%/}"
   if [[ -n "$home" ]] && [[ "$PWD/" == "$home"/* || "$home/" == "$PWD"/* ]]; then
     scan_root=""
+  fi
+  gl_available=0
+  if [[ "$CHECKS_MODE" != worktree ]] && command -v gitleaks >/dev/null 2>&1; then
+    gl_write_config && gl_available=1
   fi
 }
 
@@ -289,7 +299,27 @@ oversize_notice() {
 }
 
 content_scan() {
+  local result=$1
+  if ((gl_available)) && [[ "$CHECKS_MODE" == pre-commit ]] && ((${#other_parents[@]} == 0 && ${#scan_ids[@]} == 0)); then
+    gl_content_scan "$result"
+    return $?
+  fi
+  if [[ "$CHECKS_MODE" == pre-commit || "$CHECKS_MODE" == worktree ]]; then
+    checks_changed_lines
+    checks_changed_lines --skip-reindent "$CHECKS_TMP/path-ranges"
+  fi
+  content_scan_fallback "$result"
+}
+
+content_scan_fallback() {
   local result=$1 i f s sink text meta rest p
+  shift
+  local -a only_keys=()
+  local filter_only=0
+  if (($# > 0)); then
+    filter_only=1
+    only_keys=("$@")
+  fi
   paths=()
   labels=()
   keeps=()
@@ -309,7 +339,7 @@ content_scan() {
       psizes+=("$s")
     done < <(checks_files --include-exact-renames)
   else
-    local -a staged=() blobs=() sizes=() retyped=() tagged=() named=()
+    local -a staged=() blobs=() sizes=() retyped=() tagged=() named=() staged_commits=()
     local tag="" k=0 commit="$scan_commit"
     while IFS= read -r -d '' meta; do
       case "$meta" in
@@ -340,6 +370,7 @@ content_scan() {
       blobs+=("${rest%% *}")
       tagged+=("$tag$f")
       named+=("$f${commit:+ (commit ${commit:0:12})}")
+      staged_commits+=("$commit")
     done < <(scan_raw)
     if [[ "$CHECKS_MODE" == pre-commit ]] && ((${#retyped[@]})); then
       retyped_ranges "${retyped[@]}"
@@ -352,11 +383,23 @@ content_scan() {
         sizes+=("$s")
       done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
     fi
+    local ok_key ok_hit
     for ((i = 0; i < ${#staged[@]}; i++)); do
+      ok_key="${staged_commits[i]}$tab${staged[i]}"
+      if ((filter_only)); then
+        ok_hit=0
+        for p in "${only_keys[@]}"; do
+          if [[ "$p" == "$ok_key" ]]; then
+            ok_hit=1
+            break
+          fi
+        done
+        ((ok_hit)) || continue
+      fi
       s="${sizes[i]:-0}"
       [[ "$s" =~ ^[0-9]+$ ]] || s=0
       if ((s > MAX_BYTES)); then
-        oversize_notice "${named[i]}"
+        ((filter_only)) || oversize_notice "${named[i]}"
         continue
       fi
       paths+=("${staged[i]}")
@@ -481,6 +524,14 @@ content_scan() {
     done <"$CHECKS_TMP/hpp-rows"
   fi
 
+  if [[ -f "$out" && -r "$out" && ! -s "$out" &&
+    -f "$whole" && -r "$whole" && ! -s "$whole" &&
+    ! -e "$scan_error" && ! -e "$CHECKS_TMP/tool-failed" ]]; then
+    checks_filter_findings <"$out" >"$result" || scan_failed .
+    checks_filter_findings "$CHECKS_TMP/path-ranges" <"$whole" >>"$result" || scan_failed .
+    return 0
+  fi
+
   {
     awk -F "$tab" '$2 != 1' "$out" | untag - | checks_filter_findings
     awk -F "$tab" '$2 == 1' "$out" | untag - | checks_filter_findings "$CHECKS_TMP/path-ranges"
@@ -497,8 +548,29 @@ scan_raw() {
 }
 
 commits_log() {
-  git -c core.quotePath=false log --no-walk=unsorted --stdin --root --no-show-signature --no-color --no-ext-diff \
+  git -c core.quotePath=false log --no-walk=unsorted --stdin --root --no-show-signature --no-color --no-ext-diff --no-textconv \
     --diff-filter=ACMRT "$@" <"$CHECKS_TMP/scan-ids" 2>/dev/null
+}
+
+checks_diff() {
+  case "$CHECKS_MODE" in
+    pre-commit) git -c core.quotePath=false diff --cached --no-color --no-ext-diff --no-textconv "$@" -- ;;
+    worktree)
+      local base=HEAD
+      git rev-parse --verify --quiet HEAD >/dev/null 2>&1 || base="$CHECKS_EMPTY_TREE"
+      git -c core.quotePath=false diff "$base" --no-color --no-ext-diff --no-textconv "$@" --
+      ;;
+    pre-push)
+      local b l s rc=0
+      while read -r b l; do
+        git -c core.quotePath=false diff "$b" "$l" --no-color --no-ext-diff --no-textconv "$@" --
+        s=$?
+        ((rc)) || rc=$s
+      done <"$CHECKS_TMP/push-ranges"
+      return "$rc"
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 commits_ranges() {
@@ -549,8 +621,12 @@ content_scan_commits() {
   scan_ids=("$@")
   other_parents=()
   printf '%s\n' "$@" >"$CHECKS_TMP/scan-ids" || scan_failed .
-  commits_ranges
-  content_scan "$CHECKS_TMP/scan-tagged"
+  if ((gl_available)); then
+    gl_content_scan "$CHECKS_TMP/scan-tagged"
+  else
+    commits_ranges
+    content_scan_fallback "$CHECKS_TMP/scan-tagged"
+  fi
   scan_ids=()
   while IFS= read -r f; do
     if [[ "$f" =~ ^([0-9]{6})/(.*)$ ]]; then
@@ -568,9 +644,9 @@ parent_diff() {
   shift
   if [[ "$CHECKS_MODE" == pre-push ]]; then
     read -r _ tip <"$CHECKS_TMP/push-ranges"
-    git -c core.quotePath=false diff --no-ext-diff "$p" "$tip" "$@"
+    git -c core.quotePath=false diff --no-ext-diff --no-textconv "$p" "$tip" "$@"
   else
-    git -c core.quotePath=false diff --no-ext-diff --cached "$p" "$@"
+    git -c core.quotePath=false diff --no-ext-diff --no-textconv --cached "$p" "$@"
   fi
 }
 

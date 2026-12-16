@@ -198,6 +198,6 @@ evidence is checked.
 - With the Bash sandbox on, run `start`, `end` and `deliver` outside it while the person is here;
   during the absence the Stop hook keeps the report's script-owned blocks current.
   Pointer: when checking where sandboxed commands may write, fetch
-  <https://code.claude.com/docs/en/sandboxing#filesystem-isolation>.
+  <https://code.claude.com/docs/en/sandbox-reference#filesystem-isolation>.
 - A second `/session-flow:step-away` during an active absence reconciles with it and keeps its
   report; one after the absence ended starts a new absence with a new report.

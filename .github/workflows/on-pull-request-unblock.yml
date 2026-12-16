@@ -1,7 +1,6 @@
 name: On Pull Request Unblock
 
 on:
-  # workflow_run runs this file from the default branch; no PR code is checked out.
   workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run resolver with no fork checkout
     workflows: [On Pull Request Review, PR Require Checks, On Review Signal]
     types: [completed]
@@ -29,8 +28,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
-      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true'))
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
     permissions:
       actions: read
@@ -46,8 +45,8 @@ jobs:
     needs: [verify-trigger]
     if: >-
       !cancelled() &&
-      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
       ((github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.proceed == 'true') ||
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.repository.full_name == github.repository &&
@@ -84,7 +83,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.github/actions/log-api-budget/
-            /.github/scripts/factory-pr-pipeline/
+            /.github/scripts/pr-pipeline/
             /docs/conventions/pr-pipeline.yaml
           sparse-checkout-cone-mode: false
       - name: Download standards
@@ -105,7 +104,7 @@ jobs:
           WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           TRUSTED_ACTORS_FILE: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
-        run: bash .base/.github/scripts/factory-pr-pipeline/resolve-unblock.sh
+        run: bash .base/.github/scripts/pr-pipeline/resolve-unblock.sh
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -120,8 +119,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.resolve-unblock.outputs.proceed == 'true' &&
-      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
       needs.resolve-unblock.outputs['pr-number'] != ''
     cache-mode: none
     permissions:

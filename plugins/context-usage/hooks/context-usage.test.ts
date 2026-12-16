@@ -64,7 +64,9 @@ type World = {
   box: string
   shown: boolean
   isError: boolean
-  files: Record<string, { text: string; mtimeMs: number }>
+  files: Record<string, { text: string; mtimeMs: number; isLink?: boolean; kind?: 'file' | 'dir' | 'other' }>
+  writes: { target: string; from: string; text: string }[]
+  fsOps: string[]
   runs: { argv: readonly string[]; stdin?: string }[]
   suggested: string[]
   suggestCalls: number
@@ -72,7 +74,8 @@ type World = {
   toasts: string[]
   below: string[]
   ran: string[]
-  exits: (number | 'throw')[]
+  renameOutcomes: ('ok' | 'fail')[]
+  writeFail?: boolean
   toolMs: number
   gate?: Promise<void>
   onToast?: () => void
@@ -86,7 +89,7 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
     tokens: undefined,
     output: 0,
     window: 200_000,
-    version: '2.1.288',
+    version: '2.1.346',
     sid: 'sess-1',
     surfaces: ['terminal'],
     turns: 0,
@@ -94,6 +97,8 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
     shown: true,
     isError: false,
     files: {},
+    writes: [],
+    fsOps: [],
     runs: [],
     suggested: [],
     suggestCalls: 0,
@@ -101,11 +106,20 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
     toasts: [],
     below: [],
     ran: [],
-    exits: [],
+    renameOutcomes: [],
     toolMs: 0,
     ...init,
   }
-  const clock = mock.clock(stub, { now: T0 })
+  let nowMs = T0
+  let versionSeq = 0
+  const rawClock = mock.clock(stub, { now: T0 })
+  const clock = {
+    ...rawClock,
+    advance: async (ms: number) => {
+      nowMs += ms
+      return rawClock.advance(ms)
+    },
+  }
   mock.env(stub, env)
   on('session.usage', () => {
     const known = w.percent !== undefined
@@ -151,14 +165,55 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
   on('fs.stat', ($: unknown, e: { path: string }) => {
     const file = w.files[key(e.path)]
     if (file === undefined) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file', size: file.text.length, mtimeMs: file.mtimeMs, isLink: false } }
+    return { value: { kind: file.kind ?? 'file', size: file.text.length, mtimeMs: file.mtimeMs, isLink: file.isLink ?? false } }
+  })
+  on('fs.list', ($: unknown, e: { path: string }) => {
+    const dir = key(e.path).replace(/\/+$/, '')
+    const prefix = `${dir}/`
+    const entries = Object.entries(w.files)
+      .filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
+      .map(([k, f]) => ({ name: k.slice(prefix.length), kind: f.kind ?? 'file', size: f.text.length, mtimeMs: f.mtimeMs, isLink: f.isLink ?? false }))
+    return { value: entries }
+  })
+  on('fs.write', async ($: unknown, e: { path: string; text?: string; content?: string; data?: string; init?: { ifVersion?: number }; ifVersion?: number }) => {
+    const k = key(e.path)
+    w.fsOps.push(`write:${k}`)
+    if (w.gate) await w.gate
+    if (w.writeFail) throw new Error('EACCES: permission denied')
+    const ifVersion = e.ifVersion ?? e.init?.ifVersion
+    if (ifVersion === 0 && w.files[k] !== undefined) {
+      return { value: { isSet: false, version: versionSeq } }
+    }
+    const text = String(e.text ?? e.content ?? e.data ?? '')
+    w.files[k] = { text, mtimeMs: nowMs }
+    versionSeq += 1
+    return { value: { isSet: true, version: versionSeq } }
+  })
+  on('fs.rename', ($: unknown, e: { from?: string; to?: string; oldPath?: string; newPath?: string; path?: string; dest?: string }) => {
+    const fromRaw = e.from ?? e.oldPath ?? e.path ?? ''
+    const toRaw = e.to ?? e.newPath ?? e.dest ?? ''
+    const from = key(fromRaw)
+    const to = key(toRaw)
+    w.fsOps.push(`rename:${from}->${to}`)
+    const outcome = w.renameOutcomes.shift() ?? 'ok'
+    if (outcome === 'fail') throw new Error('EPERM: rename failed')
+    const file = w.files[from]
+    if (file === undefined) throw new Error(`ENOENT: ${fromRaw}`)
+    delete w.files[from]
+    w.files[to] = { ...file, mtimeMs: nowMs }
+    w.writes.push({ target: toRaw, from: fromRaw, text: file.text })
+    return { value: undefined }
+  })
+  on('fs.remove', ($: unknown, e: { path: string }) => {
+    const k = key(e.path)
+    w.fsOps.push(`remove:${k}`)
+    if (w.files[k] === undefined) throw new Error(`ENOENT: ${e.path}`)
+    delete w.files[k]
+    return { value: undefined }
   })
   on('process.run', async ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
     w.runs.push({ argv: e.argv, stdin: e.init?.stdin })
-    await w.gate
-    const exit = e.argv[0] === 'node' ? (w.exits.shift() ?? 0) : 0
-    if (exit === 'throw') throw new Error('spawn failed')
-    return { value: { exitCode: exit, stdout: '', stderr: exit === 0 ? '' : 'write-snapshot: rename failed' } }
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
   })
   on('ui.invalidate', () => ({ value: undefined }))
   on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
@@ -201,6 +256,7 @@ const write = ($: any, file_path = '/work/a.ts', agentId?: string) =>
 const prompt = ($: any, kind = 'sdk', extra: object = {}) => $.prompt.submit({ text: 'go', wait: false, origin: { kind }, ...extra })
 const OPTIONS =
   'context-usage: options: record decisions and pending items in a durable file, then continue, /compact, or hand off with /session-flow:handoff, as you and the user choose; /context shows what fills the window. A zone never calls for terser output, fewer agents, or lower quality.'
+const REASSURANCE = 'context-usage: auto-compaction is on, so context use alone is no reason to stop or to trim the task itself; compacting or handing off stays a choice for you and the user.'
 const own = (context: readonly string[] | undefined) => (context ?? []).filter(c => c.startsWith('context-usage') && c !== OPTIONS)
 const options = (context: readonly string[] | undefined) => (context ?? []).filter(c => c === OPTIONS)
 const walk = async ($: any, w: World, steps: (number | undefined)[]) => {
@@ -788,12 +844,50 @@ test('line data: percent, tokens and window are carried when configured', { opti
   const { w } = world(on)
   expect((await walk($, w, [30, 60])).flat()).toEqual([
     `context-usage: moderate zone (2 of 3), 60% of the window used, 120000 tokens in context, a 200000-token window.`,
+    REASSURANCE,
   ])
 })
 
 test('line data: a percentage of a lowered window says it is of the auto-compact window', { options: { zone_line_data: 'percent, tokens' } }, async ($, on) => {
   const { w } = world(on, { compactWindow: 100_000 })
-  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the auto-compact window used, 60000 tokens in context.`])
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the auto-compact window used, 60000 tokens in context.`, REASSURANCE])
+})
+
+test('line data: the reassurance line follows the options line, once per carrier', { options: { zone_line_data: 'percent' } }, async ($, on) => {
+  const { w } = world(on)
+  w.percent = 30
+  await bash($)
+  w.percent = 60
+  expect((await bash($)).context).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used.`, OPTIONS, REASSURANCE])
+})
+
+test('line data: with auto-compaction off, a line with figures gets no reassurance line', { options: { zone_line_data: 'percent, tokens' } }, async ($, on) => {
+  const { w } = world(on, { autoCompactOff: true })
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used, 120000 tokens in context.`])
+})
+
+test('line data: tokens alone is a count, so it gets the reassurance line', { options: { zone_line_data: 'tokens' } }, async ($, on) => {
+  const { w } = world(on)
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 120000 tokens in context.`, REASSURANCE])
+})
+
+test('line data: with no breakdown the auto-compaction state is unknown, so a line with figures gets no reassurance line', { options: { zone_line_data: 'percent' } }, async ($, on) => {
+  const { w } = world(on, { noBreakdown: true })
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), 60% of the window used.`])
+})
+
+test('line data: the operator offer the person sends leaves the reassurance line out', { options: { zone_report_mode: 'operator', zone_line_data: 'percent' } }, async ($, on) => {
+  const { w } = world(on)
+  await prompt($, 'composer')
+  w.percent = 60
+  await bash($)
+  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  expect(w.suggested).toEqual([`FYI, context-usage: moderate zone (2 of 3), 60% of the window used. ${OPTIONS.replace('context-usage: ', '')}`])
+})
+
+test('line data: a window size alone is no count, so it gets no reassurance line', { options: { zone_line_data: 'window' } }, async ($, on) => {
+  const { w } = world(on)
+  expect((await walk($, w, [30, 60])).flat()).toEqual([`context-usage: moderate zone (2 of 3), a 200000-token window.`])
 })
 
 for (const data of ['', 'bogus', 'zone']) {
@@ -1257,7 +1351,7 @@ test('menu: a slow snapshot write does not delay the crossing toast, and the wri
   const { w } = world(on)
   await bash($)
   w.percent = 60
-  const before = w.runs.length
+  const before = w.writes.length
   let release = () => {}
   w.gate = new Promise<void>(resolve => (release = resolve))
   const toasted = new Promise<void>(resolve => (w.onToast = resolve))
@@ -1272,9 +1366,11 @@ test('menu: a slow snapshot write does not delay the crossing toast, and the wri
     clearTimeout(timer)
   }
   expect(w.toasts).toEqual([TOAST('light', 'moderate')])
+  w.gate = undefined
   release()
   await done
-  expect(w.runs.length).toBe(before + 1)
+  expect(w.writes.length).toBe(before + 1)
+  expect(w.runs).toEqual([])
 })
 
 test('menu: a failing toast step still runs the snapshot write', OPERATOR, async ($, on) => {
@@ -1282,10 +1378,10 @@ test('menu: a failing toast step still runs the snapshot write', OPERATOR, async
   await prompt($, 'composer')
   await bash($)
   w.percent = 60
-  const before = w.runs.length
+  const before = w.writes.length
   w.surfacesFail = true
   await measure($, 60).catch(() => {})
-  expect(w.runs.length).toBe(before + 1)
+  expect(w.writes.length).toBe(before + 1)
 })
 
 test('menu: a crossing read after a pending restatement reaches the person at once and gives Claude the current verdict', async ($, on) => {
@@ -1608,7 +1704,8 @@ test('status tool: a refused registration is logged once, and lines, band and wr
   expect(debug.filter(l => l.includes('status tool'))).toHaveLength(1)
   expect(debug.filter(l => l.includes('status tool'))[0]).toMatch(/^context-usage: the status tool could not register: /)
   expect((await walk($, w, [30, 80])).flat()).toEqual([crossing('heavy')])
-  expect(w.runs.length).toBeGreaterThan(0)
+  expect(w.writes.length).toBeGreaterThan(0)
+  expect(w.runs).toEqual([])
   expect((await bandRow($)).row).toBe('context-usage: heavy 80%')
 })
 
@@ -1732,13 +1829,13 @@ test('telemetry: @session-telemetry sends nothing, even with a leftover launcher
   const { w } = world(on, {}, { HOME, HOOK_TELEMETRY_SINK: '@session-telemetry' })
   w.files[`${HOME}/.claude/plugins/data/session-telemetry-mkt/hook-telemetry-sink.sh`] = { text: '#!/usr/bin/env bash\n', mtimeMs: 0 }
   await walk($, w, [30, 60])
-  expect(w.runs.every(r => r.argv[0] === 'node')).toBe(true)
+  expect(w.runs).toEqual([])
 })
 
 test('telemetry: an unknown @ value is reserved and sends nothing', async ($, on) => {
   const { w } = world(on, {}, { HOME, HOOK_TELEMETRY_SINK: '@other' })
   await walk($, w, [30, 60])
-  expect(w.runs.every(r => r.argv[0] === 'node')).toBe(true)
+  expect(w.runs).toEqual([])
 })
 
 test('telemetry: an operator-mode suggestion offered is recorded once', OPERATOR, async ($, on) => {
@@ -1757,24 +1854,29 @@ test('telemetry: no sink set, nothing dispatched', async ($, on) => {
   const { w } = world(on, { percent: 80 })
   await prompt($, 'composer')
   await walk($, w, [30, 60])
-  expect(w.runs.every(r => r.argv[0] === 'node')).toBe(true)
+  expect(w.runs).toEqual([])
 })
 
 
 const TARGET = `${CTX}/sess-1.json`
-const bodies = (w: World) => w.runs.map(r => JSON.parse(String(r.stdin)))
+const bodies = (w: World) => w.writes.map(r => JSON.parse(r.text))
 
-test('snapshot: the snapshot body the helper reads on stdin, the per-session target and --prune in argv', async ($, on) => {
+test('snapshot: writes the snapshot body atomically via temp file + rename with zero child processes', async ($, on) => {
   const { w } = world(on)
   await bash($)
-  expect(w.runs.map(r => r.argv)).toEqual([['node', expect.stringMatching(/\/lib\/write-snapshot\.mjs$/), TARGET, '--prune']])
-  expect(w.runs[0]?.stdin).toBe(
-    JSON.stringify({
+  expect(w.runs).toEqual([])
+  expect(w.writes).toHaveLength(1)
+  expect(w.writes[0]?.target).toBe(TARGET)
+  expect(w.writes[0]?.from).toMatch(/\/\.sess-1\.json\.tmp\.m\d+-[0-9a-f]{8}$/)
+  expect(w.writes[0]?.text.endsWith('\n')).toBe(true)
+  expect(w.files[`${CTX}/.sess-1.json.lock`]).toBeUndefined()
+  expect(w.files[TARGET]?.text).toBe(
+    `${JSON.stringify({
       schema_version: 2,
       captured_at: '2026-10-03T18:00:00Z',
       valid_until: isoAt(T0 + ZONE_DEFAULTS.staleness_seconds * 1000),
       session_id: 'sess-1',
-      cli_version: '2.1.288',
+      cli_version: '2.1.346',
       context_window: {
         total_input_tokens: 60_000,
         total_output_tokens: 0,
@@ -1788,7 +1890,7 @@ test('snapshot: the snapshot body the helper reads on stdin, the per-session tar
       zone: 'light',
       evidence_degraded: false,
       bands: shippedBands(SMALL_ROW.window),
-    }),
+    })}\n`,
   )
 })
 
@@ -1827,31 +1929,52 @@ test('floor: an unchanged body is not rewritten within 60 s, then is, floor-boun
   await bash($)
   await clock.advance(59_000)
   await bash($)
-  expect(w.runs).toHaveLength(1)
+  expect(w.writes).toHaveLength(1)
   await clock.advance(1_000)
   await bash($)
-  expect(w.runs[1]?.argv.slice(-3)).toEqual(['--prune', '--floor', '60'])
+  expect(w.writes).toHaveLength(2)
   w.percent = 31
   await bash($)
-  expect(w.runs).toHaveLength(3)
-  expect(w.runs[2]?.argv).not.toContain('--floor')
+  expect(w.writes).toHaveLength(3)
+  expect(w.runs).toEqual([])
 })
 
-test('budget: no process on calls that write nothing, one per write', async ($, on) => {
+test('budget: zero child processes on snapshot writes and on calls that write nothing', async ($, on) => {
   const { w } = world(on, { percent: 80 })
   await prompt($, 'composer')
-  expect(w.runs).toHaveLength(0)
+  expect(w.writes).toHaveLength(0)
+  expect(w.runs).toEqual([])
   await bash($)
-  expect(w.runs).toHaveLength(1)
+  expect(w.writes).toHaveLength(1)
   for (let i = 0; i < 20; i += 1) await bash($)
   for (let i = 0; i < 7; i += 1) await write($)
-  expect(w.runs).toHaveLength(1)
+  expect(w.writes).toHaveLength(1)
+  w.percent = 85
+  await bash($)
+  expect(w.writes).toHaveLength(2)
+  expect(w.runs).toEqual([])
+})
+
+test('budget: one active 60-second session (10 responses, 20 tool calls, plus idle floor) starts zero child processes', async ($, on) => {
+  const { w, clock } = world(on, { percent: 20 })
+  await $.turn.start({ text: 'work', turnId: 'turn-1' })
+  for (let i = 0; i < 10; i += 1) {
+    w.percent = 20 + i
+    await bash($)
+    await clock.advance(3_000)
+    await bash($)
+    await clock.advance(3_000)
+  }
+  await clock.advance(60_000)
+  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  expect(w.writes).toHaveLength(11)
+  expect(w.runs).toEqual([])
 })
 
 test('snapshot: a subagent tool call and session.measure write too', async ($, on) => {
   const { w } = world(on)
   await bash($, 'agent-1')
-  expect(w.runs).toHaveLength(1)
+  expect(w.writes).toHaveLength(1)
   w.percent = 40
   await $.session.measure({ context: { window: 200_000, percent: 40, tokens: 80_000 }, rateLimits: [], changed: ['context'] } as any)
   expect(bodies(w).map(b => b.context_window.used_percentage)).toEqual([30, 40])
@@ -1862,26 +1985,122 @@ test('snapshot: session.end writes what the floor held back', async ($, on) => {
   await bash($)
   await clock.advance(61_000)
   await $.session.end({ reason: 'other', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
-  expect(w.runs).toHaveLength(2)
+  expect(w.writes).toHaveLength(2)
 })
 
-for (const exit of [1, 'throw'] as const) {
-  test(`snapshot: a write that failed (${exit}) is retried at the next carrier with the same body, session.end included`, async ($, on) => {
-    const { w, clock } = world(on, { exits: [exit] })
-    await bash($)
-    await clock.advance(1_000)
-    await $.session.end({ reason: 'other', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
-    expect(w.runs).toHaveLength(2)
-    expect(w.runs[1]?.argv).not.toContain('--floor')
-  })
-}
+test('snapshot: a failed rename retries up to 3 times and succeeds once the lock clears', async ($, on) => {
+  const { w, clock } = world(on, { renameOutcomes: ['fail', 'fail', 'ok'] })
+  const pending = bash($)
+  await Promise.resolve()
+  await clock.advance(100)
+  await Promise.resolve()
+  await clock.advance(100)
+  await pending
+  expect(w.writes).toHaveLength(1)
+  expect(Object.keys(w.files).filter(f => f.includes('.tmp.'))).toEqual([])
+  expect(w.files[`${CTX}/.sess-1.json.lock`]).toBeUndefined()
+})
 
-test('snapshot: a write the helper skipped by rule (exit 3) dedupes like a written one', async ($, on) => {
-  const { w, clock } = world(on, { exits: [3] })
+test('snapshot: a write that failed rename after 3 tries cleans up temp, logs once, and retries at the next carrier', async ($, on) => {
+  const debug: string[] = []
+  const { w, clock } = world(on, { renameOutcomes: ['fail', 'fail', 'fail', 'ok'] }, { HOME }, ['ui.log'])
+  on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
+    if (e.to === 'debug') debug.push(e.text)
+    return { value: undefined }
+  })
+  const first = bash($)
+  await Promise.resolve()
+  await clock.advance(100)
+  await Promise.resolve()
+  await clock.advance(100)
+  await first
+  expect(w.writes).toHaveLength(0)
+  expect(Object.keys(w.files).filter(f => f.includes('.tmp.'))).toEqual([])
+  expect(w.files[`${CTX}/.sess-1.json.lock`]).toBeUndefined()
+  expect(debug.filter(l => l.includes('snapshot'))).toEqual([expect.stringMatching(/^context-usage: snapshot write failed: rename failed after 3 tries: /)])
+  await clock.advance(1_000)
+  await $.session.end({ reason: 'other', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  expect(w.writes).toHaveLength(1)
+})
+
+test('snapshot: a write that threw is retried at the next carrier with the same body, session.end included', async ($, on) => {
+  const { w, clock } = world(on, { writeFail: true })
   await bash($)
+  expect(w.writes).toHaveLength(0)
+  w.writeFail = false
+  await clock.advance(1_000)
+  await $.session.end({ reason: 'other', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  expect(w.writes).toHaveLength(1)
+})
+
+test('snapshot: a write skipped by regression guard dedupes like a written one and logs no error', async ($, on) => {
+  const debug: string[] = []
+  const { w, clock } = world(on, {}, { HOME }, ['ui.log'])
+  on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
+    if (e.to === 'debug') debug.push(e.text)
+    return { value: undefined }
+  })
+  w.files[TARGET] = { text: JSON.stringify({ captured_at: isoAt(T0 + 120_000), session_id: 'sess-1' }), mtimeMs: T0 }
+  await bash($)
+  expect(w.writes).toHaveLength(0)
+  expect(debug.filter(l => l.includes('snapshot'))).toEqual([])
   await clock.advance(1_000)
   await bash($)
-  expect(w.runs).toHaveLength(1)
+  expect(w.writes).toHaveLength(0)
+})
+
+test('snapshot: steals a stale lock (>60 s) and leaves a contended live lock owned by another writer intact', async ($, on) => {
+  const { w, clock } = world(on)
+  const lockPath = `${CTX}/.sess-1.json.lock`
+  w.files[lockPath] = { text: '', mtimeMs: T0 - 61_000 }
+  await bash($)
+  expect(w.writes).toHaveLength(1)
+  expect(w.files[lockPath]).toBeUndefined()
+
+  w.files[lockPath] = { text: 'other', mtimeMs: T0 }
+  w.percent = 45
+  const pending = bash($)
+  await Promise.resolve()
+  await clock.advance(100)
+  await Promise.resolve()
+  await clock.advance(100)
+  await pending
+  expect(w.writes).toHaveLength(2)
+  expect(w.files[lockPath]?.text).toBe('other')
+})
+
+test('snapshot: hourly prune removes stale temps (>60 s) and aged siblings (>14 d), skips symlinks, and throttles via .prune-stamp', async ($, on) => {
+  const { w, clock } = world(on)
+  const aged = T0 - 15 * 86_400_000
+  w.files[`${CTX}/.sess-1.json.tmp.old`] = { text: 'x', mtimeMs: T0 - 61_000 }
+  w.files[`${CTX}/.other.json.tmp.old`] = { text: 'x', mtimeMs: T0 - 61_000 }
+  w.files[`${CTX}/.other.json.tmp.fresh`] = { text: 'x', mtimeMs: T0 - 5_000 }
+  w.files[`${CTX}/stale.json`] = { text: '{}', mtimeMs: aged }
+  w.files[`${CTX}/.stale.json.last`] = { text: '1', mtimeMs: aged }
+  w.files[`${CTX}/.stale.json.lock`] = { text: '', mtimeMs: aged }
+  w.files[`${CTX}/fresh.json`] = { text: '{}', mtimeMs: T0 - 86_400_000 }
+  w.files[`${CTX}/link.json`] = { text: '{}', mtimeMs: aged, isLink: true }
+  await bash($)
+  expect(w.files[`${CTX}/.sess-1.json.tmp.old`]).toBeUndefined()
+  expect(w.files[`${CTX}/.other.json.tmp.old`]).toBeUndefined()
+  expect(w.files[`${CTX}/.other.json.tmp.fresh`]).toBeDefined()
+  expect(w.files[`${CTX}/stale.json`]).toBeUndefined()
+  expect(w.files[`${CTX}/.stale.json.last`]).toBeUndefined()
+  expect(w.files[`${CTX}/.stale.json.lock`]).toBeUndefined()
+  expect(w.files[`${CTX}/fresh.json`]).toBeDefined()
+  expect(w.files[`${CTX}/link.json`]).toBeDefined()
+  expect(w.files[`${CTX}/.prune-stamp`]?.text).toBe(`${Math.floor(T0 / 1000)}\n`)
+
+  w.files[`${CTX}/aged-later.json`] = { text: '{}', mtimeMs: aged }
+  w.percent = 35
+  await clock.advance(1800_000)
+  await bash($)
+  expect(w.files[`${CTX}/aged-later.json`]).toBeDefined()
+
+  await clock.advance(1801_000)
+  w.percent = 36
+  await bash($)
+  expect(w.files[`${CTX}/aged-later.json`]).toBeUndefined()
 })
 
 const end = ($: any, reason: string, sessionId = 'sess-1') => $.session.end({ reason, sessionId, resume: { id: sessionId } } as any)
@@ -1892,7 +2111,7 @@ test('snapshot: session.end with no usage left writes the last populated body, n
   await clock.advance(61_000)
   w.percent = undefined
   await end($, 'other')
-  expect(w.runs).toHaveLength(2)
+  expect(w.writes).toHaveLength(2)
   expect(bodies(w).map(b => b.context_window.used_percentage)).toEqual([30, 30])
 })
 
@@ -1909,20 +2128,13 @@ test('snapshot: a reading that comes back empty never replaces a populated body'
 test('snapshot: a session that never read its usage writes nothing at session.end', async ($, on) => {
   const { w } = world(on)
   await end($, 'other')
-  expect(w.runs).toEqual([])
+  expect(w.writes).toEqual([])
 })
-
-const landed = (w: World, target = TARGET) => {
-  const last = w.runs.at(-1)
-  if (last === undefined) throw new Error('no snapshot write to land')
-  w.files[target] = { text: String(last.stdin), mtimeMs: T0 }
-}
 
 for (const reason of ['clear', 'resume', 'logout', 'prompt_input_exit', 'bypass_permissions_disabled', 'other']) {
   test(`snapshot: after session.end (${reason}) an empty reading for the same session leaves the populated file`, async ($, on) => {
     const { w } = world(on)
     await bash($)
-    landed(w)
     await end($, reason)
     w.percent = undefined
     await bash($)
@@ -1935,7 +2147,7 @@ test('snapshot: a fresh module whose first reading is empty writes nothing over 
   w.files[TARGET] = { text: JSON.stringify({ session_id: 'sess-1', zone: 'light', valid_until: isoAt(T0 + 1000), context_window: { used_percentage: 42 } }), mtimeMs: T0 }
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   await bash($)
-  expect(w.runs).toEqual([])
+  expect(w.writes).toEqual([])
 })
 
 test('snapshot: an expired populated file is overwritten by an empty reading', async ($, on) => {
@@ -1988,7 +2200,7 @@ test('snapshot: after /clear the new session writes its own populated body at it
   w.sid = 'sess-2'
   w.percent = 5
   await bash($)
-  expect(w.runs.map(r => r.argv[2])).toEqual([TARGET, `${CTX}/sess-2.json`])
+  expect(w.writes.map(r => r.target)).toEqual([TARGET, `${CTX}/sess-2.json`])
   expect(bodies(w).map(b => [b.session_id, b.context_window.used_percentage])).toEqual([
     ['sess-1', 30],
     ['sess-2', 5],
@@ -1999,15 +2211,15 @@ test('timer: rewrites every 60 s inside a turn, never outside one', async ($, on
   const { w, clock } = world(on)
   await bash($)
   await clock.advance(600_000)
-  expect(w.runs).toHaveLength(1)
+  expect(w.writes).toHaveLength(1)
   await $.turn.start({ text: 'go', turnId: 'turn-1' })
   await clock.advance(60_000)
-  expect(w.runs).toHaveLength(2)
+  expect(w.writes).toHaveLength(2)
   await clock.advance(60_000)
-  expect(w.runs).toHaveLength(3)
+  expect(w.writes).toHaveLength(3)
   await $.turn.complete({ text: 'done', reason: 'answer' } as any)
   await clock.advance(600_000)
-  expect(w.runs).toHaveLength(3)
+  expect(w.writes).toHaveLength(3)
 })
 
 test('timer: an unchanged reading over a long call is written every 60 s, never sooner, with no gap past 60 s plus the timer interval', async ($, on) => {
@@ -2016,11 +2228,11 @@ test('timer: an unchanged reading over a long call is written every 60 s, never 
   await clock.advance(10_000)
   await bash($)
   const stamps: number[] = [10]
-  let seen = w.runs.length
+  let seen = w.writes.length
   for (let t = 10; t < 610; t += 5) {
     await clock.advance(5_000)
-    if (w.runs.length > seen) {
-      seen = w.runs.length
+    if (w.writes.length > seen) {
+      seen = w.writes.length
       stamps.push(t + 5)
     }
   }
@@ -2035,35 +2247,32 @@ test('switch: writes continue with the zone lines and the hooks switch off', { o
   await bash($)
   w.percent = 60
   await bash($)
-  expect(w.runs).toHaveLength(2)
+  expect(w.writes).toHaveLength(2)
 })
 
 for (const sid of ['a.b', '../x', 'a b', '']) {
   test(`snapshot: a session id outside [A-Za-z0-9_-] (${JSON.stringify(sid)}) is never written`, async ($, on) => {
     const { w } = world(on, { sid })
     await bash($)
-    expect(w.runs).toEqual([])
+    expect(w.writes).toEqual([])
   })
 }
 
 test('snapshot: falls back to USERPROFILE when HOME is unset, and writes nothing with neither', async ($, on) => {
-  const { w } = world(on, {}, { USERPROFILE: 'C:/profiles/u' })
+  const { w } = world(on, {}, { USERPROFILE: '/profiles/u' })
   await bash($)
-  expect(w.runs[0]?.argv[2]).toBe('C:/profiles/u/.claude/context-usage/context/sess-1.json')
+  expect(w.writes[0]?.target).toBe('/profiles/u/.claude/context-usage/context/sess-1.json')
 })
 
 test('snapshot: no home directory, no write, and the lines still arrive', async ($, on) => {
   const { w } = world(on, {}, {})
   expect((await walk($, w, [30, 60])).flat()).toEqual([crossing('moderate')])
-  expect(w.runs).toEqual([])
+  expect(w.writes).toEqual([])
 })
 
-test('fallback: where $.process.run is unavailable, nothing is written, it is logged once, and the line and result stand', async ($, on) => {
+test('fallback: where $.fs.write fails, nothing is written, it is logged once, and the line and result stand', async ($, on) => {
   const debug: string[] = []
-  const { w } = world(on, {}, { HOME }, ['process.run', 'ui.log'])
-  on('process.run', () => {
-    throw new Error('process.run is CLI only')
-  })
+  const { w } = world(on, { writeFail: true }, { HOME }, ['ui.log'])
   on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
     ;(e.to === 'debug' ? debug : w.logs).push(e.text)
     return { value: undefined }
@@ -2077,22 +2286,27 @@ test('fallback: where $.process.run is unavailable, nothing is written, it is lo
   expect(debug.find(l => l.includes('snapshot'))).toMatch(/^context-usage: snapshot write did not run: /)
 })
 
-test('snapshot: a failed write is logged once; a skip by rule is not', async ($, on) => {
+test('snapshot: a failed write is logged once across repeated failures; a skip by rule is not', async ($, on) => {
   const debug: string[] = []
-  let exit = 3
-  const { w } = world(on, {}, { HOME }, ['process.run', 'ui.log'])
-  on('process.run', () => ({ value: { exitCode: exit, stdout: exit === 3 ? 'skip floor' : '', stderr: exit === 1 ? 'write-snapshot: rename failed' : '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  const { w, clock } = world(on, { renameOutcomes: ['fail', 'fail', 'fail', 'fail', 'fail', 'fail'] }, { HOME }, ['ui.log'])
   on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
     if (e.to === 'debug') debug.push(e.text)
     return { value: undefined }
   })
+  w.files[TARGET] = { text: JSON.stringify({ captured_at: isoAt(T0 + 120_000), session_id: 'sess-1' }), mtimeMs: T0 }
   await bash($)
-  exit = 1
+  expect(debug.filter(l => l.includes('snapshot'))).toEqual([])
+  delete w.files[TARGET]
   for (const p of [31, 32]) {
     w.percent = p
-    await bash($)
+    const pending = bash($)
+    await Promise.resolve()
+    await clock.advance(100)
+    await Promise.resolve()
+    await clock.advance(100)
+    await pending
   }
-  expect(debug.filter(l => l.includes('snapshot'))).toEqual(['context-usage: snapshot write failed (exit 1): write-snapshot: rename failed'])
+  expect(debug.filter(l => l.includes('snapshot'))).toEqual([expect.stringMatching(/^context-usage: snapshot write failed: rename failed after 3 tries: /)])
 })
 
 test('fail open: a throw after the tool ran leaves its result and the context beneath, and the tool runs once', async ($, on) => {

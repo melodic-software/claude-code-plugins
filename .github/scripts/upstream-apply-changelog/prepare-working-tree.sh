@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154 # the step env sets MODEL, RELEASE and STAGE, and the runner RUNNER_TEMP
 set -eo pipefail
+: "${MODEL:=}" "${RELEASE:=}" "${STAGE:=}" "${RUNNER_TEMP:=}"
 
 [[ -n "$MODEL" ]] || {
   echo "::error::the apply-changelog slot resolved no model, which run-claude-cli cannot pass"

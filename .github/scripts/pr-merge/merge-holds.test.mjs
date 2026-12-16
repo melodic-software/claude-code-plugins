@@ -854,7 +854,9 @@ test("laneChangeIn reads a compare past its 300-file list as the review-lane wor
     };
     return { read, paths };
   };
-  const same = reader({ [BASE]: LISTING.workflows, [AT]: relisted(LISTING.workflows, { "pr-merge.yml": "d".repeat(40) }) });
+  const headListing = relisted(LISTING.workflows, { "pr-dispatch-feedback.yml": "d".repeat(40) });
+  assert.notDeepEqual(headListing, LISTING.workflows, "fixture change must alter a non-lane workflow entry");
+  const same = reader({ [BASE]: LISTING.workflows, [AT]: headListing });
   assert.equal(await laneChangeIn(same.read, "o/r", many, AT), null, "another workflow's change is not a lane change");
   assert.equal(same.paths.length, 2, "one listing at each end");
   const edited = reader({ [BASE]: LISTING.workflows, [AT]: relisted(LISTING.workflows, { "pr-review-security-hosted.yml": "e".repeat(40) }) });
@@ -870,7 +872,9 @@ test("laneChangeIn reads a compare past its 300-file list as the review-lane wor
 test("a cost decision carries to a lane run on a 300-file head whose review-lane workflows match at its merge base", async () => {
   const BASE = "3".repeat(40);
   const compares = { [HEAD]: { ...net(TF, ...MANY), merge_base_commit: { sha: BASE } } };
-  const unchanged = { [BASE]: LISTING.workflows, [HEAD]: relisted(LISTING.workflows, { "pr-merge.yml": "d".repeat(40) }) };
+  const headListing = relisted(LISTING.workflows, { "pr-dispatch-feedback.yml": "d".repeat(40) });
+  assert.notDeepEqual(headListing, LISTING.workflows, "fixture change must alter a non-lane workflow entry");
+  const unchanged = { [BASE]: LISTING.workflows, [HEAD]: headListing };
   const carried = await decide(undefined, { compares, listings: unchanged });
   assert.equal(carried.link, LINK, "the vetted head carries the decision");
   assert.ok(carried.reads.includes(`listing ${BASE}`) && carried.reads.includes(`listing ${HEAD}`), carried.reads.join(", "));
@@ -1851,14 +1855,33 @@ test("security: outside-actor is a hold label of its own, beside the human-gated
   assert.equal(LABEL, holdsModule.OUTSIDE_ACTOR_LABEL);
 });
 
-test("queueHolds: the human-gated label is the tracker's, trimmed, else needs-human", () => {
+test("queueHolds: the human-gated label is the tracker's, trimmed, or needs-human when absent or null", () => {
   const tracker = { config: { role_labels: { "human-gated": "  hitl " } } };
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "needs-human" }] }), tracker }), []);
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "hitl" }] }), tracker }), [
     "#7 carries 'hitl'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.",
   ]);
-  for (const blank of [{ config: { role_labels: { "human-gated": " " } } }, { config: {} }, [], "x", null]) {
-    assert.equal(holdsModule.humanGatedLabel(blank), "needs-human", JSON.stringify(blank));
+  for (const unset of [{ config: { role_labels: { "human-gated": null } } }, { config: { role_labels: null } }, { config: {} }, { config: null }, {}, null, undefined]) {
+    assert.equal(holdsModule.humanGatedLabel(unset), "needs-human", JSON.stringify(unset));
+  }
+  for (const pad of ["\uFEFF", "\u00A0", "\u2028", "\u2029", "\u3000"]) {
+    assert.equal(holdsModule.humanGatedLabel({ config: { role_labels: { "human-gated": `${pad}hitl${pad}` } } }), "hitl", JSON.stringify(pad));
+  }
+});
+
+test("queueHolds: a human-gated setting that is no label holds every pull request and names the setting", () => {
+  const role = (label) => ({ config: { role_labels: { "human-gated": label } } });
+  const label = "tracker.config.role_labels.human-gated is not a label";
+  for (const [tracker, why] of [
+    ...["", " ", "a,b", 'a"b', "a\tb", "a\n", ".", " .. ", 7, true, false, ["a"], [], { name: "a" }].map((value) => [role(value), label]),
+    ...[["human-gated"], "x", false].map((value) => [{ config: { role_labels: value } }, "tracker.config.role_labels is not a mapping"]),
+    ...[[], "x"].map((value) => [{ config: value }, "tracker.config is not a mapping"]),
+    ...[[], "x"].map((value) => [value, "tracker is not a mapping"]),
+  ]) {
+    const held = `#7 is held: docs/conventions/work-items.yaml: ${why}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
+    assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [] }), tracker }), [held], JSON.stringify(tracker));
+    const both = holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "do-not-merge" }] }), tracker });
+    assert.deepEqual([both.length, both[0]], [2, held], JSON.stringify(tracker));
   }
 });
 
@@ -1898,7 +1921,7 @@ test("trackerBindingText: a .yaml file's tracker mapping as JSON, null when it b
 test("queueHolds: the kill switch holds only the lanes App's pull request, until both read true", () => {
   const app = { user: { id: 99, type: "Bot" } };
   const text =
-    "#7: the lanes kill switch is on (FACTORY_LANES_ENABLED or FACTORY_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
+    "#7: the lanes kill switch is on (AUTOMATION_LANES_ENABLED or AUTOMATION_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
   for (const [name, lanes] of [
     ["off", { ...ON, enabled: "false" }],
     ["repo off", { ...ON, repoEnabled: "1" }],
@@ -2177,15 +2200,37 @@ test("labelHolds holds a hold label whatever its case, as the arm and the guard 
 });
 
 test("labelHolds adds the tracker binding's merge_hold_labels to the built-in three, which no binding removes", () => {
-  const tracker = { config: { merge_hold_labels: ["  On Hold ", "do-not-merge", "", 7] } };
+  const tracker = { config: { merge_hold_labels: ["  On Hold ", "do-not-merge"] } };
   assert.deepEqual(holdsModule.mergeHoldLabels(tracker), [...holdsModule.MERGE_HOLD_LABELS, "On Hold"]);
   assert.deepEqual(holdsModule.mergeHoldLabels({ config: { merge_hold_labels: [] } }), [...holdsModule.MERGE_HOLD_LABELS]);
-  assert.deepEqual(holdsModule.mergeHoldLabels(null), [...holdsModule.MERGE_HOLD_LABELS]);
+  for (const unset of [null, {}, { config: null }, { config: { merge_hold_labels: null } }]) {
+    assert.deepEqual(holdsModule.mergeHoldLabels(unset), [...holdsModule.MERGE_HOLD_LABELS], JSON.stringify(unset));
+  }
   assert.deepEqual(holdsModule.labelHolds([{ name: "on hold" }], tracker, 7), [
     "#7 carries 'On Hold', a hold label of the tracker binding (config.merge_hold_labels); the merge queue removes it. Remove the label and re-queue to merge.",
   ]);
   assert.equal(holdsModule.labelHolds([{ name: "do-not-merge" }], { config: { merge_hold_labels: ["other"] } }, 7).length, 1, "a binding that lists other labels still holds do-not-merge");
   assert.deepEqual(holdsModule.labelHolds([{ name: "on hold" }], null, 7), [], "no binding, no extra label");
+  for (const pad of [0xfeff, 0xa0, 0x2028, 0x2029, 0x3000].map((code) => String.fromCodePoint(code))) {
+    assert.equal(holdsModule.labelHolds(["on hold"], { config: { merge_hold_labels: [`${pad}on hold${pad}`] } }, 7).length, 1, JSON.stringify(pad));
+  }
+});
+
+test("labelHolds: a merge_hold_labels that is no list of labels holds every pull request, names the setting once and keeps the other holds", () => {
+  const list = "tracker.config.merge_hold_labels is not a list of labels";
+  const cases = [
+    ...["on hold", "", 7, false, {}, { 0: "on hold" }, ["on hold", ""], [" "], [7], [null], ["~"], [" NULL "], ["\uFEFF"], ["a\tb"], ["on hold\n"], [["a"]]].map((value) => [{ config: { merge_hold_labels: value } }, list]),
+    ...["x", ["x"]].map((value) => [{ config: value }, "tracker.config is not a mapping"]),
+    ...["x", ["x"]].map((value) => [value, "tracker is not a mapping"]),
+  ];
+  for (const [tracker, why] of cases) {
+    const reason = `#7 is held: docs/conventions/work-items.yaml: ${why}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
+    assert.throws(() => holdsModule.mergeHoldLabels(tracker), { message: `docs/conventions/work-items.yaml: ${why}` }, JSON.stringify(tracker));
+    assert.deepEqual(holdsModule.labelHolds([], tracker, 7), [reason], JSON.stringify(tracker));
+    const held = holdsModule.labelHolds(["needs-human", "Do-Not-Merge"], tracker, 7);
+    assert.equal(held[0], reason);
+    assert.equal(held.length, why === list ? 3 : 2, "a readable human-gated label still holds beside the built-in ones");
+  }
 });
 
 test("this repository's tracker binding lists the built-in merge hold labels", () => {

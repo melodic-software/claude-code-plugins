@@ -100,6 +100,7 @@ export const band = (ui: Elements, icon: string, card: Card, cost: string, act: 
         <Box gap={2}>
           <Button key="not-relevant" hotkey="6" label="Not relevant" plain onPress={act.notRelevant} />
           <Button key="why" hotkey="8" label={card.isOpen ? 'Hide' : 'Details'} plain onPress={act.why} />
+          <Button key="dismiss" hotkey="9" label="Dismiss" plain dimColor onPress={act.dismiss} />
         </Box>
       )}
     </Box>

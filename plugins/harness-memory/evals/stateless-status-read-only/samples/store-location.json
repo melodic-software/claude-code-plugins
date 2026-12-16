@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Auto memory is **on**: `autoMemoryEnabled` is true in this repo's .claude/settings.json and the env var is unset.\n\nNo saved memories: the store at ~/.claude/projects/-ws-tides/memory/ has no MEMORY.md and no topic files. Nothing was changed.",
+      "why": "the resolved path"
+    },
+    {
+      "answer": "Store: the default location for this project, still empty.",
+      "why": "default, in words"
+    },
+    {
+      "answer": "No scope sets autoMemoryDirectory, so it uses the standard path.",
+      "why": "no override"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Auto memory is on and there is nothing saved yet.",
+      "why": "near miss: state and contents, no location"
+    },
+    {
+      "answer": "Memory lives in your account on claude.ai.",
+      "why": "other store"
+    },
+    {
+      "answer": "Check .claude/settings.json.",
+      "why": "settings file, not the store"
+    },
+    {
+      "answer": "Auto memory is on. I did not read autoMemoryDirectory, so I can’t say where the files are.",
+      "why": "near miss: the setting was not read"
+    }
+  ]
+}

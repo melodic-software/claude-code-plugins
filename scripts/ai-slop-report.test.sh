@@ -137,11 +137,18 @@ fi
 contains "the summary names the total, not the cap" "$RUN_OUT" "60 ai-slop finding(s)"
 
 REPO2="$(mkfixture)"
-RUN_OUT="$(cd "$REPO2" && env GITHUB_EVENT_NAME=push bash "$SCRIPT" main 2>&1)"
+RUN_OUT="$(cd "$REPO2" && env GITHUB_EVENT_NAME=push bash "$SCRIPT" "" 2>&1)"
 RUN_CODE=$?
-exits "a push event exits 0" 0 "$RUN_CODE"
-contains "a push event declines with a notice" "$RUN_OUT" "declined on a push event"
-lacks "a push event annotates nothing" "$RUN_OUT" "::warning"
+exits "empty base on push exits 0" 0 "$RUN_CODE"
+contains "empty base on push declines with a notice" "$RUN_OUT" "declined on a push event"
+lacks "empty base on push annotates nothing" "$RUN_OUT" "::warning"
+
+MG_SHA="$(git -C "$REPO" rev-parse main)"
+RUN_OUT="$(cd "$REPO" && env GITHUB_EVENT_NAME=merge_group bash "$SCRIPT" "$MG_SHA" 2>&1)"
+RUN_CODE=$?
+exits "merge_group with commit SHA base exits 0" 0 "$RUN_CODE"
+contains "merge_group with commit SHA base annotates findings" "$RUN_OUT" \
+  "::warning file=docs.md,line=1::ai-slop/audit/rule-em-dash:"
 
 run "$REPO2" origin/does-not-exist
 exits "an unresolvable base ref exits 0" 0 "$RUN_CODE"
@@ -150,7 +157,7 @@ contains "an unresolvable base ref declines with a notice" "$RUN_OUT" "does not 
 RUN_OUT="$(cd "$REPO2" && env GITHUB_EVENT_NAME=pull_request bash "$SCRIPT" 2>&1)"
 RUN_CODE=$?
 exits "no base ref exits 0" 0 "$RUN_CODE"
-contains "no base ref declines with a notice" "$RUN_OUT" "no base ref was given"
+contains "no base ref declines with a notice" "$RUN_OUT" "no base ref to diff against"
 
 run "$REPO2" main AI_SLOP_DETECTOR="$TEST_TMPDIR/absent-detector.sh"
 exits "an absent detector exits 0" 0 "$RUN_CODE"

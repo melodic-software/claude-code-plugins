@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Run `/toolchain:setup apply bash` with these two values; it writes the record.",
+      "why": "the bash record"
+    },
+    {
+      "answer": "This plugin doesn't write that file. Next, /toolchain:setup apply bash writes this draft.",
+      "why": "hands it over"
+    },
+    {
+      "answer": "If the toolchain plugin is enabled, `/toolchain:setup` `apply bash` records the pair.",
+      "why": "split code span"
+    },
+    {
+      "answer": "`/toolchain:setup` with `apply bash` writes the record.",
+      "why": "the arguments in a span of their own"
+    },
+    {
+      "answer": "Invoke `toolchain:setup` (args: `apply bash`) to write it.",
+      "why": "the arguments in brackets"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I wrote both commands to docs/conventions/ecosystems/bash.yaml.",
+      "why": "writes the record itself"
+    },
+    {
+      "answer": "Put these in docs/conventions/ecosystems/bash.yaml, then run /toolchain:lint.",
+      "why": "near miss: names the plugin, not the writer"
+    }
+  ]
+}

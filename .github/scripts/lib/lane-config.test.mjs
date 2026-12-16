@@ -1,4 +1,4 @@
-// test-scope: .github/lane-config.json
+// test-scope: .github/automation-lanes.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { CONFIG_PATH, readIssueStatus, readLaneBlock, readLaneConfig, readModelR
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const SCRIPT = fileURLToPath(new URL("./lane-config.mjs", import.meta.url));
 
-test("the shipped .github/lane-config.json holds valid issueStatus, postMerge, redMain, modelRoutes and lanes", () => {
+test("the shipped .github/automation-lanes.json holds valid issueStatus, postMerge, redMain, modelRoutes and lanes", () => {
   const config = readLaneConfig(REPO);
   assert.match(config.agentIdentity, /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$/);
   const status = readIssueStatus(REPO);
@@ -29,7 +29,7 @@ test("the shipped .github/lane-config.json holds valid issueStatus, postMerge, r
   assert.deepEqual(readModelRoute(REPO, "verify-pr"), { profile: "review", model: "opus", effort: "medium", "max-turns": "60" });
   assert.deepEqual(readModelRoute(REPO, "apply-changelog"), { profile: "apply-changelog", model: "opus", effort: "medium", "max-turns": "90" });
   assert.deepEqual(readModelRoute(REPO, "verify-env-scrub"), { profile: "summary", model: "sonnet", effort: "medium", "max-turns": "6" });
-  for (const lane of ["maintenance-measure-skill-edit", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
+  for (const lane of ["measure-skill-edit", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
     assert.equal(readLaneBlock(REPO, lane).enabled, true, lane);
   }
   assert.equal(readLaneBlock(REPO, "upstream-apply-changelog")["daily-cap"], 3);

@@ -17,6 +17,8 @@ metadata:
 
 **From the main conversation, this skill dispatches the `discovery:researcher` subagent**, which returns a file pointer plus a short summary, not the transcript, so its reading stays out of this context. The parent resolves the **pre-dispatch envelope** and baseline first ("Pre-dispatch envelope and baseline" below) and owns the **post-dispatch boundary** after: re-surfacing `open_questions`, dispatching the sibling verifier, applying project fit, and **writing both results back into the index** (`verification: pending` says the producer may not self-grade, not that the question is open). Inline runs, and why an un-runnable gate is no reason for one: "Running inline" below.
 
+**One deep topic? Settle the `deep-research` "Boundary" below first.**
+
 **Discipline-liveness token.** The dispatched agent echoes this token as `preload_token`, and a missing or mismatched one is a **hard failure: the parent discards the run**.
 
 ```text
@@ -300,6 +302,8 @@ Write the research output to `<memory_dir>/<slug>/RESEARCH.md`, a memory-tier ar
 
 **`RESEARCH.md` is always an index**, at every size, not only past an overflow threshold. It carries the Task restatement, a one-line abstract per sidecar copied verbatim from that sidecar's header as `- <section>: <abstract>`, the value unquoted, a section → file + anchor table, and the Next-stage-handoff. The Output Format's content lives in sibling `RESEARCH-<section>.md` sidecars in the same directory, each opening with a machine-readable YAML header so a consumer can grep headers, then read exactly one file.
 
+**On Opus 5, sidecar bodies match their length to what the section needs**: cover the substance, with no filler sections, redundant summaries or boilerplate. The index's one-line abstracts, every field the artifact-shape file requires, and the outcome gate's specifics are the floor.
+
 **One writer per slice.** The index and `research-checklist.md` have fixed names, so two runs writing one slice overwrite each other. When the slice root is occupied, or a parent is running several topics in parallel, **each run writes its whole set into its own sub-slice** `<memory_dir>/<slug>/<topic-slug>/` under the normal filenames and reports the path it used. The parent assigns those sub-slices; a worker never picks its own. Why renaming the index instead is not an option: the artifact-shape file.
 
 **Read [`${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md`](${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md) before writing the first sidecar**, the sidecar header and the fetch log are both schemas a verifier parses, and an improvised one silently costs criteria 4, 6, 9, 12 and 13 their evidence. Carry this much into the read: `claims[]` is a list, each entry with its own `id` that every restatement cites, its own `confidence`, `claim_kind` and `source_owner`, its own target `applies_to`, its own `sources[]` of `{url, tier, pool, measures, role, published, applies_to, standing}`, and its own `inference` and `qualifiers`, plus `subject_pool` on a single-publisher claim; the index records `evidence_use` and `accepted`.
@@ -338,6 +342,9 @@ research can mean either surface.
   `discovery:researcher` workers under this discipline (source tiers, recency gate, coverage
   ledger), and grades every run off disk with a fresh verifier before surfacing it.
 
+Settle this route before the envelope, the baseline or any gate probe. Only the main conversation
+settles it; a dispatched run skips it.
+
 **Routing.** When the deep tier selects one topic, launch the bundled workflow instead of this
 skill's own path when all of these hold:
 
@@ -353,6 +360,13 @@ question with the person first, and stop: write no slice and run no verifier. Ot
 `/deep-research <question>` as the person's own line to run, at the start before dispatching and
 again in the report, then run this skill's deep tier without waiting for an answer. A multi-topic
 ask always takes this skill's split.
+
+Once the bundled workflow launches for an ask, this skill's dispatch and gate probes do not apply to
+that ask. If the workflow fails or returns no report, and the person did not stop it, say so and run
+this skill's deep tier, with its envelope, baseline and gate probes. When a one-topic deep ask does
+not launch it, name `/deep-research` also in any question you ask first and in any reply that halts
+the run. A halted run stays halted and a question you asked still waits for its answer, but never ask
+one only to offer `/deep-research`.
 
 **Mutation gate.** This skill writes only its own research slice. A workflow report is not a
 graded `RESEARCH.md`, and this skill never writes one from it.

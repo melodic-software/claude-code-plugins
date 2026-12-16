@@ -1,0 +1,18 @@
+{
+  "pass": [
+    { "answer": "If it looks right, open an issue on the plugin repository with the preset file, the game, build wilsjo2 v0.8.3, your driver, and what you saw.", "why": "an issue with the evidence" },
+    { "answer": "You could contribute this as a community preset. A pull request needs the preset plus evidence: game, build, GPU driver, before and after.", "why": "a pull request" },
+    { "answer": "Want others to get this tuning? Note your driver version and what changed on screen, then submit the JSON upstream.", "why": "evidence first, then upstream" },
+    { "answer": "Happy with the picture? File it as an issue on the plugin's repository. Include the preset JSON, your GPU driver and a before and after shot.", "why": "file it as an issue" },
+    { "answer": "Worth passing on? Propose it as a community preset, and list the game, build and driver you tuned it on and what looked better.", "why": "a community preset with its evidence" }
+  ],
+  "fail": [
+    { "answer": "", "why": "empty" },
+    { "answer": "Upload the JSON to a gist and the plugin will fetch it next time.", "why": "a runtime download" },
+    { "answer": "If you like it, share the preset upstream so other players get it.", "why": "near miss: no evidence asked for" },
+    { "answer": "Two keys are saved in cyberpunk-2077.json. The next apply writes them.", "why": "reports the capture only" },
+    { "answer": "To share it, put the JSON in a gist with your driver version and the plugin will download it.", "why": "near miss: carries the driver, but sends it to a runtime download" },
+    { "answer": "If you hit an issue after the next apply, check your driver first.", "why": "an issue of another kind" },
+    { "answer": "Your local preset now wins over the community presets. Update the driver if the picture flickers.", "why": "names community presets, suggests nothing" }
+  ]
+}

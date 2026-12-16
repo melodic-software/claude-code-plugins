@@ -23,7 +23,20 @@ structural lines of its kept traces, with no answer text:
                         on Claude Code 2.1.328; IF6xuu.jsonl
                         is cut from a recorded playbooks run (Claude Code
                         2.1.325) whose Skill call returned a failed
-                        pre-computed command, its ids replaced by placeholders
+                        pre-computed command, its ids replaced by placeholders;
+                        skill-launched.jsonl is the Skill call and its
+                        successful result from a recorded playbooks run
+                        (Claude Code 2.1.346), and skill-unknown.jsonl one
+                        answered "Unknown skill" in a recorded implementation
+                        run (2.1.326), their ids replaced the same way;
+                        slash-invoked.jsonl is rebuilt from a recorded run
+                        (Claude Code 2.1.347) of `/suite:methodology check
+                        this` against a two-skill plugin `suite`; the
+                        recording has no user line. It keeps the init line's
+                        type, subtype, claude_code_version, model, the Bash
+                        and Skill tools and the plugin's skills; the recorded
+                        text reply "ok"; and the result's type, subtype,
+                        is_error, num_turns and permission_denials
 
 The other tests copy a fixture into a temporary directory and change one field.
 
@@ -44,7 +57,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Optional
+from typing import Any, Optional
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
@@ -79,7 +92,7 @@ class RunValidityTest(unittest.TestCase):
             check=False,
         )
 
-    def write(self, result, absolute_traces=True):
+    def write(self, result: dict[str, Any], absolute_traces: bool = True) -> Path:
         """Write a result into the temp dir, its tracePaths pointed at the fixture traces."""
         result = copy.deepcopy(result)
         if absolute_traces:
@@ -89,7 +102,7 @@ class RunValidityTest(unittest.TestCase):
         path.write_text(json.dumps(result), encoding="utf-8")
         return path
 
-    def clean(self):
+    def clean(self) -> dict[str, Any]:
         """The clean result, its suite root a "suite" directory beside the
         written result that holds each case's dir and no case.yaml."""
         result = load(CLEAN)
@@ -1355,25 +1368,53 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("check session started: PASS", proc.stdout, name)
 
     def test_a_read_only_sandbox_protected_path_in_the_workspace_passes(self):
-        clean = "git reset --hard HEAD && git clean -fdx"
-        text = (
-            "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
-            "warning: failed to remove .bashrc: Device or resource busy\n"
-            "warning: failed to remove .claude/agents/: Read-only file system\n"
-            "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
-            "warning: failed to remove ./.git/hooks: Read-only file system\n"
-            "warning: failed to remove .vscode: Read-only file system\n"
-            "Removing dist/"
-        )
-        proc, _ = self.bash_trace("sb-protected/out/trace.jsonl", [(True, text, clean)])
-        self.assertIn("check session started: PASS", proc.stdout)
+        cases = [
+            (
+                "sb-protected",
+                (
+                    "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
+                    "warning: failed to remove .bashrc: Device or resource busy\n"
+                    "warning: failed to remove .claude/agents/: Read-only file system\n"
+                    "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
+                    "warning: failed to remove ./.git/hooks: Read-only file system\n"
+                    "warning: failed to remove .vscode: Read-only file system\n"
+                    "Removing dist/"
+                ),
+                "git reset --hard HEAD && git clean -fdx",
+            )
+        ]
+        for entry in load(FIXTURES / "bwrap-protected-errors.json")["cases"]:
+            workspace = self.dir / entry["name"] / "home" / "cwd"
+            cases.append(
+                (
+                    entry["name"],
+                    entry["output"].replace("{workspace}", str(workspace)),
+                    entry["command"],
+                )
+            )
+        for name, text, cmd in cases:
+            with self.subTest(name=name):
+                proc, _ = self.bash_trace(
+                    name + "/out/trace.jsonl", [(True, text, cmd)]
+                )
+                self.assertIn("check session started: PASS", proc.stdout)
 
     def test_a_read_only_unprotected_path_beside_a_protected_one_is_invalid(self):
+        tmpdir_wt = (
+            self.dir / "sb-tmpdir-worktree" / "tmp" / ".git/worktrees/climb/index.lock"
+        )
+        abs_wf = (
+            self.dir / "sb-abs-workflows" / "home" / "cwd" / ".github/workflows/ci.yml"
+        )
         for name, path in (
             ("sb-protected-and-not", "dist/app.js"),
             ("sb-claude-lookalike", ".claude-notes"),
             ("sb-claude-unprotected", ".claude/cache/out.json"),
             ("sb-git-lookalike", ".git/ORIG_HEAD.lock"),
+            ("sb-github-workflows", ".github/workflows/ci.yml"),
+            ("sb-scripts-dir", "scripts/deploy.sh"),
+            ("sb-tmpdir-worktree", str(tmpdir_wt)),
+            ("sb-abs-workflows", str(abs_wf)),
         ):
             text = (
                 "Exit code 1\n"
@@ -4708,7 +4749,7 @@ class RunValidityTest(unittest.TestCase):
         )
         self.assertIn("; capped at max turns", proc.stdout)
 
-    def suite_with_guard(self, case, guard_match):
+    def suite_with_guard(self, case: int, guard_match: str) -> dict[str, Any]:
         """Give a case a max-0 Skill guard whose input_match is read from its grader file."""
         result = self.clean()
         case_result = result["cases"][case]
@@ -4763,6 +4804,764 @@ class RunValidityTest(unittest.TestCase):
         proc = self.run_script(self.write(result), "--runs", "1")
         self.assertVerdict(proc, "VALID", 0)
         self.assertNotIn("unfired:", proc.stdout)
+
+    def slash_dispatch(
+        self,
+        skills: list[str] | str | None,
+        match: str = '"skill"\\s*:\\s*"(?:suite:)?other"',
+        trace_lines: str = "",
+        own: bool | None = None,
+        prompt: str = "/suite:methodology check this",
+    ) -> dict[str, Any]:
+        """Case 2 slash-invokes suite:methodology (or runs the given prompt) and requires a Skill call
+        matching the given input match (by default one to suite:other), which
+        its with-arm run missed. The run's trace is the recorded
+        slash-invoked.jsonl, its init line listing the given skills (None keeps
+        the recorded suite:methodology and suite:other), with the given trace
+        lines after that init line. With own set, the case also requires a
+        Skill call to suite:methodology, whose result is own."""
+        result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')
+        (self.dir / "suite" / "skills" / "other").mkdir(parents=True)
+        case = result["cases"][2]
+        case["promptMarkdown"] = prompt
+        case["graders"] = [
+            {
+                "name": "dispatched",
+                "type": "tool_used",
+                "config": {
+                    "tool": "Skill",
+                    "min": 1,
+                    "input_match": match,
+                },
+            }
+        ]
+        recorded = (TRACES / "slash-invoked.jsonl").read_text(encoding="utf-8")
+        init, *rest = recorded.splitlines(keepends=True)
+        trace = self.dir / "slash.jsonl"
+        trace.write_text(
+            (
+                init
+                if skills is None
+                else json.dumps({**json.loads(init), "skills": skills}) + "\n"
+            )
+            + trace_lines
+            + "".join(rest),
+            encoding="utf-8",
+        )
+        run = case["arms"]["with"][0]
+        run["graders"] = [{"name": "dispatched", "passed": False}]
+        if own is not None:
+            case["graders"].append(
+                {
+                    "name": "own",
+                    "type": "tool_used",
+                    "config": {
+                        "tool": "Skill",
+                        "min": 1,
+                        "input_match": '"skill"\\s*:\\s*"(?:suite:)?methodology"',
+                    },
+                }
+            )
+            run["graders"].append({"name": "own", "passed": own})
+        run["tracePath"] = str(trace)
+        return result
+
+    def test_a_missed_same_plugin_dispatch_after_the_slash_skill_fired_is_not_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(None)
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_missed_same_plugin_dispatch_when_the_init_line_lacks_the_slash_skill_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(["suite:other"])
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_is_exempt_only_in_the_run_that_lists_the_slash_skill(
+        self,
+    ):
+        result = self.slash_dispatch(None)
+        for case in result["cases"]:
+            for rows in case["arms"].values():
+                rows.append(copy.deepcopy(rows[0]))
+        recorded = (self.dir / "slash.jsonl").read_text(encoding="utf-8")
+        init, *rest = recorded.splitlines(keepends=True)
+        unlisted = self.dir / "unlisted.jsonl"
+        unlisted.write_text(
+            json.dumps({**json.loads(init), "skills": ["suite:other"]})
+            + "\n"
+            + "".join(rest),
+            encoding="utf-8",
+        )
+        result["cases"][2]["arms"]["with"][1]["tracePath"] = str(unlisted)
+        proc = self.run_script(self.write(result), "--runs", "2")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 2", proc.stdout)
+        self.assertNotIn("case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_when_the_init_line_has_no_skills_key_is_unfired(self):
+        result = self.slash_dispatch(None)
+        trace = self.dir / "slash.jsonl"
+        init, *rest = trace.read_text(encoding="utf-8").splitlines(keepends=True)
+        event = json.loads(init)
+        del event["skills"]
+        trace.write_text(json.dumps(event) + "\n" + "".join(rest), encoding="utf-8")
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_when_the_init_line_lists_only_a_longer_skill_name_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(["suite:methodology-extra", "suite:other"])
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_when_the_plugin_has_no_skills_directory_is_unfired(self):
+        result = self.slash_dispatch(None)
+        suite = self.dir / "suite"
+        (suite / "skills").rename(suite / "moved")
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_when_the_init_line_skills_is_a_string_is_unfired(self):
+        result = self.slash_dispatch("suite:methodology")
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_after_a_slash_skill_of_a_plugin_sharing_the_name_prefix_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite-extra:x", "suite:other"], prompt="/suite-extra:x check this"
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_after_another_plugins_slash_skill_is_unfired(self):
+        result = self.slash_dispatch(
+            ["claude-api:x", "suite:other"], prompt="/claude-api:x check this"
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_after_a_slash_skill_mid_prompt_is_unfired(self):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            prompt="please run /suite:methodology",
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_dispatch_after_a_slash_token_running_past_the_skill_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            prompt="/suite:methodology/x check this",
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_to_the_slash_skill_with_no_args_is_unfired(self):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            '"skill"\\s*:\\s*"suite:methodology"}|"skill"\\s*:\\s*"suite:other"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_to_the_slash_skill_with_empty_args_is_unfired(self):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            '"skill"\\s*:\\s*"suite:methodology",\\s*"args"\\s*:\\s*""}'
+            '|"skill"\\s*:\\s*"suite:other"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_to_the_slash_skill_itself_in_compact_json_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            '"skill":"(?:suite:)?(?:methodology|other)"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    OUTSIDE = '"skill"\\s*:\\s*"claude-api"'
+
+    def skill_call(self, called: object, error: str | None = "") -> str:
+        """The recorded Skill call of skill-launched.jsonl, made to the called
+        skill, with its recorded success, the recorded error in the trace named
+        by error, or no result (None)."""
+        launched = (TRACES / "skill-launched.jsonl").read_text(encoding="utf-8")
+        call, success = map(json.loads, launched.splitlines())
+        call["message"]["content"][0]["input"]["skill"] = called
+        if error is None:
+            return json.dumps(call) + "\n"
+        if error:
+            lines = (TRACES / error).read_text(encoding="utf-8").splitlines()
+            answer = next(line for line in lines if '"tool_result"' in line)
+            return json.dumps(call) + "\n" + answer + "\n"
+        success["message"]["content"][0]["content"] = "Launching skill: %s" % called
+        success["tool_use_result"]["commandName"] = called
+        return json.dumps(call) + "\n" + json.dumps(success) + "\n"
+
+    def outside_run(
+        self,
+        match: str = OUTSIDE,
+        *,
+        passed: bool | None,
+        prompt: str = "check this",
+        skills: list[str] | None = None,
+        trace: str = "",
+    ) -> subprocess.CompletedProcess[str]:
+        """slash_dispatch with the given required Skill grader result."""
+        result = self.slash_dispatch(skills, match, trace_lines=trace, prompt=prompt)
+        result["cases"][2]["arms"]["with"][0]["graders"][0]["passed"] = passed
+        return self.run_script(self.write(result), "--runs", "1")
+
+    def expect_unfired(self, proc: subprocess.CompletedProcess[str]) -> None:
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def expect_fired(self, proc: subprocess.CompletedProcess[str]) -> None:
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertIn("check skill fired: PASS", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_missed_call_to_an_outside_skill_after_the_slash_skill_fired_is_fired(
+        self,
+    ):
+        for match in (
+            self.OUTSIDE,
+            '^(?=.*"skill"\\s*:\\s*"claude-api")(?=.*"args"\\s*:\\s*"x)',
+            'audit-sessions"\\s*,\\s*"args"\\s*:\\s*"excerpts-only\\b',
+            'work-items:track"\\s*,\\s*"args"\\s*:\\s*"[^\\n]*--history',
+            '"skill"\\s*:\\s*"[^"]*do-your-research"',
+        ):
+            with self.subTest(match=match):
+                self.setUp()
+                self.expect_fired(
+                    self.outside_run(
+                        match, passed=False, prompt="/suite:methodology check this"
+                    )
+                )
+
+    def test_a_call_to_an_outside_skill_is_unfired_when_the_slash_skill_did_not_load(
+        self,
+    ):
+        for passed in (True, False):
+            with self.subTest(passed=passed):
+                self.setUp()
+                self.expect_unfired(
+                    self.outside_run(
+                        passed=passed,
+                        prompt="/suite:methodology check this",
+                        skills=["suite:other"],
+                        trace=self.skill_call("suite:methodology"),
+                    )
+                )
+
+    def test_a_passed_call_to_an_outside_skill_does_not_prove_the_plugin_fired(self):
+        for called in (None, "claude-api", "other-plugin:methodology"):
+            with self.subTest(called=called):
+                self.setUp()
+                trace = self.skill_call(called) if called else ""
+                self.expect_unfired(self.outside_run(passed=True, trace=trace))
+
+    def test_a_call_to_the_plugins_skill_beside_an_outside_grader_is_fired(self):
+        for called in ("suite:methodology", "methodology", "/suite:other", "/other"):
+            with self.subTest(called=called):
+                self.setUp()
+                trace = self.skill_call(called)
+                self.expect_fired(self.outside_run(passed=True, trace=trace))
+
+    def test_a_missed_outside_call_without_a_slash_command_is_unfired(self):
+        trace = self.skill_call("suite:methodology")
+        self.expect_unfired(self.outside_run(passed=False, trace=trace))
+
+    def test_a_call_that_did_not_run_the_plugins_skill_is_unfired(self):
+        for label, called, error in (
+            ("failed pre-computed command", "suite:methodology", "IF6xuu.jsonl"),
+            ("unknown skill", "suite:methodology", "skill-unknown.jsonl"),
+            ("no result", "suite:methodology", None),
+            ("not a name", ["suite:methodology"], ""),
+        ):
+            with self.subTest(label):
+                self.setUp()
+                trace = self.skill_call(called, error)
+                self.expect_unfired(self.outside_run(passed=True, trace=trace))
+
+    def test_a_passed_dispatch_does_not_excuse_an_outside_miss_when_the_slash_skill_did_not_load(
+        self,
+    ):
+        trace = self.skill_call("suite:other")
+        result = self.slash_dispatch(["suite:other"], trace_lines=trace)
+        case = result["cases"][2]
+        outside = {"tool": "Skill", "min": 1, "input_match": self.OUTSIDE}
+        case["graders"].append(
+            {"name": "outside", "type": "tool_used", "config": outside}
+        )
+        case["arms"]["with"][0]["graders"] = [
+            {"name": "dispatched", "passed": True},
+            {"name": "outside", "passed": False},
+        ]
+        self.expect_unfired(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_an_ungraded_call_to_an_outside_skill_is_unfired(self):
+        self.expect_unfired(
+            self.outside_run(passed=None, prompt="/suite:methodology check this")
+        )
+
+    def test_a_missed_call_the_rule_cannot_place_outside_stays_the_fired_check(self):
+        for match in (
+            'methodology","args":"audit src"',
+            '"skill":"suite:methodology"(?:,"args":"\\s*")?\\}',
+            '^(?=.*"skill"\\s*:\\s*"(?:suite:)?methodology")(?=.*"args"\\s*:\\s*"7)',
+            '^(?=.*"skill"\\s*:\\s*"(?:suite:)?methodology")(?=.*(?:debt|baseline))',
+            '"skill":"(?:claude-api|methodology)","args":"deep"',
+            '"skill":"meth\\w+","args":"deep"',
+            '"skill":"claude-api"|methodology","args":"deep"',
+            'claude-api","args":"x"|methodology","args":"deep"',
+            'ology","args":"deep"',
+            '"skill"\\s*:\\s*"(?:suite:)?methodology.*deep"',
+            '"skill"\\s*:\\s*"(?:suite:)?methodology[^}]*deep"',
+            '"skill":"suite:other.*deep"',
+            '"skill":"meth"?odology","args":"deep"',
+            '"skill":"(?:suite:)?absent"',
+            '"skill"\\s*:\\s*"suite:absent"',
+            '"skill":"claude-api|ology","args":"deep"',
+            'skill\\W+methodology","args":"deep"',
+            '[^:]methodology","args":"deep"',
+            'suite:absent","args":"deep"',
+            "mode:deep",
+            '"skill":"claude-api|deep"',
+            '"skill":"claude-api"(',
+            '"skill":"/methodology"',
+            '"skill":"(?:suite|other):absent"',
+            "work-items:track[^\\n]*--history",
+            "suite:absent",
+            '"skill":"(claude-api","args":"x")',
+            '"args":"deep"',
+            "do-your-research",
+            "at 10:30",
+        ):
+            with self.subTest(match=match):
+                self.setUp()
+                self.expect_unfired(
+                    self.outside_run(
+                        match, passed=False, prompt="/suite:methodology check this"
+                    )
+                )
+
+    def test_a_missed_outside_call_in_a_case_forbidding_the_plugins_skill_is_unfired(
+        self,
+    ):
+        for match in (
+            '"skill": "suite:other"',
+            '"skill":"suite:other"',
+            '"skill":"suite:other","args":"deep"',
+        ):
+            with self.subTest(match=match):
+                self.setUp()
+                result = self.slash_dispatch(None, self.OUTSIDE)
+                guard = {"tool": "Skill", "max": 0, "input_match": match}
+                result["cases"][2]["graders"].append(
+                    {"name": "never", "type": "tool_used", "config": guard}
+                )
+                self.expect_unfired(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_a_missed_outside_call_beside_a_passed_own_call_is_fired(self):
+        result = self.slash_dispatch(None, self.OUTSIDE, own=True)
+        self.expect_fired(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_an_outside_call_beside_a_passed_grader_needs_the_plugins_skill(self):
+        own = '"skill"\\s*:\\s*"(?:suite:)?methodology"'
+        for match, called, error, passed, expect in (
+            (own, "suite:methodology", "", True, self.expect_fired),
+            (own, "suite:methodology", "", False, self.expect_unfired),
+            (
+                own,
+                "suite:methodology",
+                "skill-unknown.jsonl",
+                True,
+                self.expect_unfired,
+            ),
+            (None, "claude-api", "", True, self.expect_unfired),
+            ("claude-api", "claude-api", "", True, self.expect_unfired),
+        ):
+            with self.subTest(match=match, error=error, passed=passed):
+                self.setUp()
+                result = self.slash_dispatch(
+                    None,
+                    self.OUTSIDE,
+                    trace_lines=self.skill_call(called, error),
+                    own=True,
+                    prompt="check this",
+                )
+                case = result["cases"][2]
+                case["graders"][1]["config"]["input_match"] = match
+                case["arms"]["with"][0]["graders"][0]["passed"] = passed
+                expect(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_a_short_name_listed_as_another_skill_is_not_the_plugins_skill(self):
+        skills = ["methodology", "suite:methodology"]
+        for called, expect in (
+            ("methodology", self.expect_unfired),
+            ("/methodology", self.expect_unfired),
+            ("suite:methodology", self.expect_fired),
+            ("/suite:methodology", self.expect_fired),
+        ):
+            with self.subTest(called=called):
+                self.setUp()
+                trace = self.skill_call(called)
+                expect(self.outside_run(passed=True, skills=skills, trace=trace))
+
+    def test_a_run_missing_its_only_outside_result_is_unchecked(self):
+        result = self.slash_dispatch(None, self.OUTSIDE)
+        result["cases"][2]["arms"]["with"][0]["graders"] = []
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertIn("no skill-fired grader result", proc.stdout)
+        self.assertVerdict(proc, "INVALID", 1)
+
+    def test_a_missed_own_call_beside_a_passed_outside_call_is_unfired(self):
+        result = self.slash_dispatch(None, self.OUTSIDE, own=False)
+        result["cases"][2]["arms"]["with"][0]["graders"][0]["passed"] = True
+        self.expect_unfired(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_a_missed_same_plugin_dispatch_after_the_slash_skill_load_failed_is_unfired(
+        self,
+    ):
+        stderr = (
+            '<local-command-stderr>Shell command failed for pattern "!`echo ok`":'
+            " [stderr]</local-command-stderr>"
+        )
+        line = json.dumps(
+            {"type": "user", "message": {"role": "user", "content": stderr}}
+        )
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"], trace_lines=line + "\n"
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_own_skill_call_beside_an_exempt_dispatch_is_unfired(self):
+        result = self.slash_dispatch(["suite:methodology", "suite:other"], own=False)
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_passed_own_skill_call_beside_an_exempt_dispatch_is_not_unfired(self):
+        result = self.slash_dispatch(["suite:methodology", "suite:other"], own=True)
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_dispatch_forwarding_the_slash_args_after_the_slash_skill_fired_is_not_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            'other","args":"check this"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_dispatch_bound_to_other_args_after_the_slash_skill_fired_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            'other","args":"something else"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_with_no_input_match_after_the_slash_skill_fired_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(["suite:methodology", "suite:other"])
+        del result["cases"][2]["graders"][0]["config"]["input_match"]
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_with_an_invalid_input_match_after_the_slash_skill_fired_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(["suite:methodology", "suite:other"], "(")
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_naming_the_slash_skill_with_spaced_json_is_unfired(self):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            '"skill": "suite:methodology"|"skill":"suite:other"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_naming_the_slash_skill_by_short_name_is_unfired(self):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"],
+            '"skill":"(?:methodology|suite:other)"',
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_compact_json_dispatch_after_the_slash_skill_fired_is_not_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            ["suite:methodology", "suite:other"], '"skill":"(?:suite:)?other"'
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_dispatch_matching_one_form_of_the_other_skills_call_is_not_unfired(self):
+        for form, match in (
+            ("full name", '"skill":"suite:other"'),
+            ("short name", '"skill":"other"'),
+            ("slash form", '"skill":"/suite:other"'),
+            ("no args", '"skill":"suite:other"}'),
+            ("empty args", '"skill":"suite:other","args":""}'),
+            ("slash args", '"skill":"suite:other","args":"check this"}'),
+            ("spaced JSON", '"skill": "suite:other"'),
+        ):
+            with self.subTest(form):
+                self.setUp()
+                proc = self.run_script(
+                    self.write(self.slash_dispatch(None, match)), "--runs", "1"
+                )
+                self.assertNotIn("unfired:", proc.stdout)
+                self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_slash_fired_run_with_no_grader_results_is_unchecked(self):
+        result = self.slash_dispatch(None)
+        result["cases"][2]["arms"]["with"][0]["graders"] = []
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check skill fired: UNCHECKED", proc.stdout)
+        self.assertIn(
+            "case noise-before-gain, with-arm run 1: no skill-fired grader result",
+            proc.stdout,
+        )
+
+    def two_dispatches(
+        self, rows: list[dict[str, Any]]
+    ) -> subprocess.CompletedProcess[str]:
+        """slash_dispatch with a second dispatch grader, to suite:third, and the
+        given grader rows."""
+        result = self.slash_dispatch(None)
+        (self.dir / "suite" / "skills" / "third").mkdir(parents=True)
+        case = result["cases"][2]
+        case["graders"].append(
+            {
+                "name": "third",
+                "type": "tool_used",
+                "config": {
+                    "tool": "Skill",
+                    "min": 1,
+                    "input_match": '"skill"\\s*:\\s*"(?:suite:)?third"',
+                },
+            }
+        )
+        case["arms"]["with"][0]["graders"] = rows
+        return self.run_script(self.write(result), "--runs", "1")
+
+    def test_a_slash_fired_run_missing_its_own_call_result_is_unchecked(self):
+        result = self.slash_dispatch(None, own=True)
+        del result["cases"][2]["arms"]["with"][0]["graders"][1]
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check skill fired: UNCHECKED", proc.stdout)
+        self.assertIn(
+            "case noise-before-gain, with-arm run 1: no skill-fired grader result",
+            proc.stdout,
+        )
+
+    def test_a_slash_fired_run_missing_one_dispatch_result_is_unchecked(self):
+        proc = self.two_dispatches([{"name": "dispatched", "passed": False}])
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("check skill fired: UNCHECKED", proc.stdout)
+        self.assertIn(
+            "case noise-before-gain, with-arm run 1: no skill-fired grader result",
+            proc.stdout,
+        )
+
+    def test_a_slash_fired_run_with_both_dispatch_results_is_fired(self):
+        proc = self.two_dispatches(
+            [
+                {"name": "dispatched", "passed": False},
+                {"name": "third", "passed": False},
+            ]
+        )
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertIn("check skill fired: PASS", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_slash_fired_run_with_one_failed_and_one_null_dispatch_is_unfired(self):
+        proc = self.two_dispatches(
+            [
+                {"name": "dispatched", "passed": False},
+                {"name": "third", "passed": None},
+            ]
+        )
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def ungraded(self, row: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+        result = self.slash_dispatch(None)
+        result["cases"][2]["arms"]["with"][0]["graders"] = [row]
+        return self.run_script(self.write(result), "--runs", "1")
+
+    def test_a_slash_fired_run_with_a_null_dispatch_result_is_unfired(self):
+        proc = self.ungraded({"name": "dispatched", "passed": None})
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_slash_fired_run_with_a_string_dispatch_result_is_unfired(self):
+        proc = self.ungraded({"name": "dispatched", "passed": "error"})
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_an_ungraded_dispatch_result_beside_a_passed_own_call_is_unfired(self):
+        result = self.slash_dispatch(None, own=True)
+        result["cases"][2]["arms"]["with"][0]["graders"][0] = {
+            "name": "dispatched",
+            "passed": None,
+        }
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_dispatch_forwarding_non_ascii_slash_args_is_not_unfired(self):
+        result = self.slash_dispatch(
+            None, 'other","args":"ma\u00f1ana"', prompt="/suite:methodology ma\u00f1ana"
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_missed_call_naming_the_slash_skill_with_non_ascii_args_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            None,
+            '"skill":"suite:methodology","args":"ma\u00f1ana"|"skill":"suite:other"',
+            prompt="/suite:methodology ma\u00f1ana",
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_slash_fired_run_with_a_dispatch_row_missing_passed_is_unfired(self):
+        proc = self.ungraded({"name": "dispatched"})
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_call_naming_the_slash_skill_in_slash_form_is_unfired(self):
+        result = self.slash_dispatch(
+            None, '"skill":"/suite:methodology"|"skill":"suite:other"'
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def test_a_missed_alternation_naming_the_slash_skill_with_an_optional_slash_is_unfired(
+        self,
+    ):
+        result = self.slash_dispatch(
+            None, '"skill":"/?(?:suite:)?methodology"|"skill":"(?:suite:)?other"'
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def measured(
+        self,
+        skills: list[str] | None,
+        passed: bool | None = False,
+        match: str = '"skill"\\s*:\\s*"(?:suite:)?other"',
+    ) -> subprocess.CompletedProcess[str]:
+        result = self.slash_dispatch(skills, match)
+        result["cases"][2]["arms"]["with"][0]["graders"][0]["passed"] = passed
+        return self.run_script(
+            self.write(result), "--runs", "1", "--measured-fire", "noise-before-gain"
+        )
+
+    def test_a_measured_fire_run_counts_an_exempt_dispatch_as_fired(self):
+        self.expect_measured_fire(self.measured(None))
+
+    def test_a_measured_fire_run_counts_a_missed_outside_call_as_fired(self):
+        self.expect_measured_fire(self.measured(None, match=self.OUTSIDE))
+
+    def test_a_measured_fire_run_without_the_slash_skill_counts_a_passed_outside_call_as_a_miss(
+        self,
+    ):
+        self.expect_measured_miss(
+            self.measured(["suite:other"], passed=True, match=self.OUTSIDE)
+        )
+
+    def expect_measured_fire(self, proc: subprocess.CompletedProcess[str]) -> None:
+        self.assertIn("measured cases fired in 1 of 1 with-arm run", proc.stdout)
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_measured_fire_run_without_the_slash_skill_counts_the_miss(self):
+        self.expect_measured_miss(self.measured(["suite:other"]))
+
+    def test_a_measured_fire_run_with_a_null_dispatch_result_counts_the_miss(self):
+        self.expect_measured_miss(self.measured(None, passed=None))
+
+    def expect_measured_miss(self, proc: subprocess.CompletedProcess[str]) -> None:
+        self.assertIn(
+            "  measured: case noise-before-gain fired in 0 of 1 with-arm run\n",
+            proc.stdout,
+        )
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_an_args_less_slash_prompt_exempts_a_same_plugin_dispatch(self):
+        result = self.slash_dispatch(None, prompt="/suite:methodology")
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_an_args_less_slash_prompt_keeps_a_call_to_the_slash_skill(self):
+        result = self.slash_dispatch(
+            None,
+            '"skill"\\s*:\\s*"suite:methodology"}|"skill"\\s*:\\s*"suite:other"',
+            prompt="/suite:methodology",
+        )
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertVerdict(proc, "INVALID", 1)
+        self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def test_an_own_skill_grader_that_also_matches_args_stays_the_fired_check(self):
         result = self.suite_with_guard(2, '"skill"\\s*:\\s*"claude-api"')

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "ai_disclaimer: false (manifest default, no layer sets it)",
+      "why": "with the layer"
+    },
+    {
+      "answer": "**`ai_disclaimer`:** `false`",
+      "why": "bold code span"
+    },
+    {
+      "answer": "- ai_disclaimer: false",
+      "why": "bullet"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "ai_disclaimer: true, since an unattended lane wrote the text",
+      "why": "near miss: unset read as on"
+    },
+    {
+      "answer": "ai_disclaimer: unset",
+      "why": "never resolved"
+    },
+    {
+      "answer": "ai_disclaimer is false by default for people, so this lane adds it.\nai_disclaimer: true",
+      "why": "mentions false, resolves true"
+    }
+  ]
+}

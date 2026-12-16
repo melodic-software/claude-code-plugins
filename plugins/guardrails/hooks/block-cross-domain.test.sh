@@ -940,9 +940,15 @@ assert_contains "dispatched, nothing named: the prefilter misses" "$GUARD_ERR" "
 assert_absent "dispatched, nothing named: the parser does not run" "$GUARD_ERR" "trace parse"
 
 ROW_ARGS=()
-while IFS= read -r arg; do ROW_ARGS+=("${arg%$'\r'}"); done < <(jq -r '
-  .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0].args
-  | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]' "$HOOKS_JSON")
+while IFS= read -r arg; do [[ -n "$arg" ]] && ROW_ARGS+=("${arg%$'\r'}"); done < <(jq -r '
+  .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
+  | if (.args | type) == "array" then
+      .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
+    elif (.command | test("^set -- ")) then
+      .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
+    else
+      .command | split("run-guards.sh ") | .[1] | split(" ")[]
+    end' "$HOOKS_JSON")
 if [[ " ${ROW_ARGS[*]} " == *" block-cross-domain.sh "* ]]; then
   ok "the Bash|PowerShell row runs block-cross-domain.sh"
 else
@@ -1005,24 +1011,29 @@ if command -v strace >/dev/null 2>&1 && strace -o /dev/null -e trace=execve true
 
   census_share "ls $B_ROOT/repo" "$CENSUS"
   assert_exit "strace: compiled map, another domain's root: exit 0" 0 "$SHARE_RC"
-  assert_eq "strace: compiled map, another domain's root parsed and denied: the guard's process creations are one parse" "$PARSE_CREATIONS" "$SHARE_CREATIONS"
-  assert_eq "strace: compiled map, another domain's root parsed and denied: the guard's execve count are one parse" "$PARSE_EXECVE" "$SHARE_EXECVE"
+  assert_eq "strace: compiled map, another domain's root parsed and denied (plain words): zero creations" 0 "$SHARE_CREATIONS"
+  assert_eq "strace: compiled map, another domain's root parsed and denied (plain words): zero execve" 0 "$SHARE_EXECVE"
+
+  census_share "ls $B_ROOT/repo && true" "$CENSUS"
+  assert_exit "strace: compiled map, compound command targeting another domain's root: exit 0" 0 "$SHARE_RC"
+  assert_eq "strace: compiled map, compound command parsed and denied: the guard's process creations are one parse" "$PARSE_CREATIONS" "$SHARE_CREATIONS"
+  assert_eq "strace: compiled map, compound command parsed and denied: the guard's execve count are one parse" "$PARSE_EXECVE" "$SHARE_EXECVE"
 
   census_share "git remote add origin git@example.invalid:beta-org/repo.git" "$CENSUS"
   assert_exit "strace: compiled map, an identity position denied: exit 0" 0 "$SHARE_RC"
-  assert_eq "strace: compiled map, an identity position denied: the guard's process creations are one parse" "$PARSE_CREATIONS" "$SHARE_CREATIONS"
-  assert_eq "strace: compiled map, an identity position denied: the guard's execve count are one parse" "$PARSE_EXECVE" "$SHARE_EXECVE"
+  assert_eq "strace: compiled map, an identity position denied (plain words): zero creations" 0 "$SHARE_CREATIONS"
+  assert_eq "strace: compiled map, an identity position denied (plain words): zero execve" 0 "$SHARE_EXECVE"
 
   census_share "gh pr list" "$CENSUS"
   assert_exit "strace: compiled map, gh without its directory denied: exit 0" 0 "$SHARE_RC"
-  assert_eq "strace: compiled map, gh without its directory denied: the guard's process creations are one parse" "$PARSE_CREATIONS" "$SHARE_CREATIONS"
-  assert_eq "strace: compiled map, gh without its directory denied: the guard's execve count are one parse" "$PARSE_EXECVE" "$SHARE_EXECVE"
+  assert_eq "strace: compiled map, gh without its directory denied (plain words): zero creations" 0 "$SHARE_CREATIONS"
+  assert_eq "strace: compiled map, gh without its directory denied (plain words): zero execve" 0 "$SHARE_EXECVE"
 
   for data in "$NO_MAP" "$CENSUS"; do
     census_share "git config --global user.email dev@example.invalid" "$data"
     assert_exit "strace: an identity write denied ($data): exit 0" 0 "$SHARE_RC"
-    assert_eq "strace: an identity write denied ($data): the guard's process creations are one parse" "$PARSE_CREATIONS" "$SHARE_CREATIONS"
-    assert_eq "strace: an identity write denied ($data): the guard's execve count are one parse" "$PARSE_EXECVE" "$SHARE_EXECVE"
+    assert_eq "strace: an identity write denied ($data, plain words): zero creations" 0 "$SHARE_CREATIONS"
+    assert_eq "strace: an identity write denied ($data, plain words): zero execve" 0 "$SHARE_EXECVE"
   done
 else
   echo "ok: process-creation pins skipped (no working strace on this host)"

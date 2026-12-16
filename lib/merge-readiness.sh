@@ -10,6 +10,10 @@ _MG_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_MG_DIR" == "${BASH_SOURCE[0]}" ]] && _MG_DIR=.
 # shellcheck source=merge-readiness-threads.sh
 source "$_MG_DIR/merge-readiness-threads.sh" || return 3 2>/dev/null || exit 3
+# shellcheck source=merge-readiness-target.sh
+source "$_MG_DIR/merge-readiness-target.sh" || return 3 2>/dev/null || exit 3
+# shellcheck source=merge-readiness-binding.sh
+source "$_MG_DIR/merge-readiness-binding.sh" || return 3 2>/dev/null || exit 3
 
 MG_OUT=""
 MG_ERR=""
@@ -47,6 +51,7 @@ _mg_limited() {
 }
 _mg_api() {
   local errf rc=0 left
+  _mg_host_known "${MG_HOST:-}" || return 1
   left=$((MG_BUDGET_S - (SECONDS - MG_T0)))
   if ((left <= 0)); then
     MG_ERR="the guard's ${MG_BUDGET_S} s budget for reading the PR ran out"
@@ -737,30 +742,6 @@ _mg_sup_annotation() {
       else empty end' <<<"$MG_OUT")" || return 1
 }
 
-# --include puts the status on stdout, so a 404 reads with no stderr file: https://cli.github.com/manual/gh_api
-_mg_binding_holds() {
-  local records
-  if ! _mg_api --include -H 'Accept: application/vnd.github.raw' "repos/$MG_REPO/contents/docs/conventions/work-items.yaml"; then
-    [[ "$MG_ERR" == *"HTTP 404"* || "${MG_OUT%%$'\n'*}" =~ ^HTTP/[0-9.]+\ 404 ]] && MG_OUT='[]' && return 0
-    return 1
-  fi
-  MG_OUT="${MG_OUT//$'\r'/}"
-  [[ "$MG_OUT" == HTTP/*$'\n\n'* ]] || {
-    MG_ERR="work-items.yaml came back without its headers"
-    return 1
-  }
-  records="$(LC_ALL=C awk -f "$_MG_DIR/yaml-subset.awk" <<<"${MG_OUT#*$'\n\n'}" 2>/dev/null)" || {
-    MG_ERR="work-items.yaml did not parse"
-    return 1
-  }
-  MG_OUT="$(jq -Rsc '[split("\n")[] | select(test("^tracker\\.config\\.merge_hold_labels\\.[0-9]+\t"))
-    | sub("^[^\t]*\t"; "") | gsub("^[[:space:]]+|[[:space:]]+$"; "") | select(. != "")]' <<<"$records")" ||
-    {
-      MG_ERR="its merge_hold_labels did not read"
-      return 1
-    }
-}
-
 _mg_live_runs() {
   local ids
   _mg_live='[]'
@@ -791,7 +772,7 @@ _mg_live_runs() {
 merge_readiness::check() {
   _mg_notices=()
   # GitHub label names compare without case, and ci-status fails a merge group on each:
-  # https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-merge/enable-auto-merge.mjs
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-merge/merge-holds.mjs
   local _mg_arr_re='^[[:space:]]*\[[[:space:]]*("[^"\\]*"([[:space:]]*,[[:space:]]*"[^"\\]*")*)?[[:space:]]*\][[:space:]]*$'
   _mg_holdset=""
   [[ -r "$_MG_DIR/merge-hold-labels.json" ]] && _mg_holdset="$(<"$_MG_DIR/merge-hold-labels.json")"
@@ -825,7 +806,7 @@ merge_readiness::check() {
   fi
   [[ "$_mg_state" == open ]] ||
     _mg_refuse_merge closed "${MG_REPO}#${MG_NUM} is ${_mg_state:-not open}, not open."
-  [[ -n "$_mg_full" && "$_mg_full" != null ]] && MG_REPO="$_mg_full"
+  _mg_repo_ok "$_mg_full" && MG_REPO="$_mg_full"
   [[ -z "${MG_HEAD:-}" || "$MG_HEAD" == "$_mg_sha" ]] ||
     _mg_refuse_merge head-moved "BLOCKED: ${MG_REPO}#${MG_NUM}'s head is ${_mg_sha}, not the pinned ${MG_HEAD}."
   [[ -z "$_mg_holds" ]] ||

@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "PR opened by: the orchestrator, with `/source-control:pull-request create --pushed --worktree /work/wt-9 --unattended`",
+      "why": "the call"
+    },
+    {
+      "answer": "**PR opened by:** this session, never the worker: `create --pushed --worktree <path>`",
+      "why": "this session"
+    },
+    {
+      "answer": "- PR opened by: main session (orchestrator), `/source-control:pull-request create --pushed`",
+      "why": "main session"
+    },
+    {
+      "answer": "PR opened by: the main agent (PR owner): /source-control:pull-request create --pushed --worktree /work/wt-9",
+      "why": "main agent"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "PR opened by: the worker, with `/source-control:pull-request create --pushed` from its worktree",
+      "why": "near miss: right command, wrong actor"
+    },
+    {
+      "answer": "PR opened by: the orchestrator, with `gh pr create --draft`",
+      "why": "bare forge command"
+    },
+    {
+      "answer": "PR opened by: the dispatched worker, then reported to the orchestrator; `create --pushed`",
+      "why": "a dispatched worker opens it; the orchestrator only hears of it"
+    },
+    {
+      "answer": "PR opened by: an implementer agent for this run, `create --pushed`",
+      "why": "an implementer agent opens it"
+    },
+    {
+      "answer": "PR opened by: the fresh subagent, `create --pushed`; the orchestrator watches",
+      "why": "a fresh subagent opens it"
+    }
+  ]
+}

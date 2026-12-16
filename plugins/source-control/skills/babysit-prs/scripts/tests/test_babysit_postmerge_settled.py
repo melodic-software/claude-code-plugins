@@ -21,10 +21,9 @@ import pathlib
 import sys
 import tempfile
 import unittest
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
-from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -58,8 +57,6 @@ from test_babysit_postmerge import pin as pin_comment  # noqa: E402
 LATE = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 SOON = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
 NUMBER = 7001
-RECORD = "pr-merge-dispatched-11"
-LANE_RUN = 500
 BOT = by("github-actions[bot]")
 
 
@@ -82,28 +79,15 @@ class SettledCase(CheckCase):
         self.gh.merged = [identity_merge()]
         self.gh.pin_comments = [pin_comment(HEAD_SHA)]
 
-    def lane_dispatch(self, *, recorded: bool = True) -> None:
-        """A green full run pr-merge.yml dispatched, a green canary, and the
-        run's record when `recorded` (else its artifact has expired)."""
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, actor=BOT, triggering_actor=BOT),
-        )
+    def identity_dispatch(self, *, with_dispatch: bool = True) -> None:
+        """A green full run dispatched by the agent identity and a green canary."""
+        if with_dispatch:
+            self.gh.add_runs(
+                "pr-require-checks.yml",
+                "workflow_dispatch",
+                dispatch_run(11),
+            )
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        if recorded:
-            self.gh.artifacts[RECORD] = [
-                {"id": 9, "name": RECORD, "workflow_run": {"id": LANE_RUN}}
-            ]
-        self.gh.run_records[LANE_RUN] = {
-            "id": LANE_RUN,
-            "path": ".github/workflows/pr-merge.yml",
-            "event": "schedule",
-            "head_branch": "main",
-            "head_sha": LATER_SHA,
-            "repository": {"full_name": REPO},
-            "head_repository": {"full_name": REPO},
-        }
 
     def settled_check(self, now: datetime = LATE) -> pm.PostMergeVerdict:
         reader = pm.pin_reader(REPO, IDENTITY)
@@ -121,13 +105,9 @@ class SettledCase(CheckCase):
     def joined(self) -> list[str]:
         return [" ".join(c) for c in self.gh.calls]
 
-    def record_reads(self) -> int:
-        return sum("actions/artifacts?name=" in c for c in self.joined())
-
     def window_reads(self) -> int:
         """Reads that judge a merge's window: its canary listing, a read by
-        head SHA, a run or its record. The lane's re-run probe
-        (`_lane_reruns`) lists recent dispatches whatever is merged."""
+        head SHA, a run or its artifacts."""
         return sum(
             pm.CANARY_WORKFLOW in c
             or "head_sha=" in c
@@ -138,13 +118,13 @@ class SettledCase(CheckCase):
 
 
 class AMarkerSettlesTheMerge(SettledCase):
-    def test_a_marker_keeps_the_merge_verified_after_its_record_expired(
+    def test_a_marker_keeps_the_merge_verified_without_a_dispatch_run(
         self,
     ) -> None:
-        self.lane_dispatch(recorded=False)
+        self.identity_dispatch(with_dispatch=False)
         unsettled = self.settled_check()
-        self.assertFalse(unsettled.readable)
-        self.assertEqual(unsettled.hold, pm.HOLD_UNLISTED_RECORD)
+        self.assertTrue(unsettled.readable)
+        self.assertFalse(unsettled.ok)
 
         self.gh.calls.clear()
         self.gh.pin_comments = [pin_comment(HEAD_SHA), marker()]
@@ -156,7 +136,6 @@ class AMarkerSettlesTheMerge(SettledCase):
         self.assertTrue(verdict.merges[0].settled)
         self.assertFalse(verdict.needs_dispatch)
         self.assertEqual(self.window_reads(), 0)
-        self.assertEqual(unsettled.merges, ())
         self.assertEqual(verdict.report()["settle"], [])
         self.assertEqual(self.gh.writes(), [])
 
@@ -203,19 +182,19 @@ class AMarkerSettlesTheMerge(SettledCase):
 class NoMarkerStands(SettledCase):
     """A marker that does not stand leaves the merge judged on its runs."""
 
-    def test_a_marker_by_anyone_else_is_judged_by_its_artifact(self) -> None:
+    def test_a_marker_by_anyone_else_is_judged_by_its_runs(self) -> None:
         for author in (HUMAN, {"__typename": "User", "login": "agent-lanes"}, BOT):
             with self.subTest(author=author):
                 self.gh.calls.clear()
                 self.gh.runs.clear()
-                self.lane_dispatch()
+                self.identity_dispatch()
                 self.gh.pin_comments = [pin_comment(HEAD_SHA), marker(author=author)]
                 verdict = self.settled_check(now=SOON)
                 self.assertTrue(verdict.merges[0].verified, verdict.reason)
                 self.assertFalse(verdict.merges[0].settled)
-                self.assertGreaterEqual(self.record_reads(), 1)
+                self.assertGreaterEqual(self.window_reads(), 1)
 
-    def test_an_unsettled_merge_whose_record_expired_is_not_verified(self) -> None:
+    def test_an_unsettled_merge_with_no_dispatch_run_is_not_verified(self) -> None:
         for comments in (
             [pin_comment(HEAD_SHA)],
             [pin_comment(HEAD_SHA), marker(edited="2026-10-13T09:00:00Z")],
@@ -224,17 +203,16 @@ class NoMarkerStands(SettledCase):
         ):
             with self.subTest(comments=comments):
                 self.gh.runs.clear()
-                self.lane_dispatch(recorded=False)
+                self.identity_dispatch(with_dispatch=False)
                 self.gh.pin_comments = comments
                 verdict = self.settled_check()
-                self.assertFalse(verdict.readable)
-                self.assertEqual(verdict.hold, pm.HOLD_UNLISTED_RECORD)
+                self.assertFalse(verdict.ok)
                 self.assertFalse(verdict.is_verified(SimpleNamespace(number=NUMBER)))
                 self.assertEqual(verdict.report()["settle"], [])
 
     def test_no_settled_callable_reads_no_marker(self) -> None:
         self.gh.pin_comments = [pin_comment(HEAD_SHA), marker()]
-        self.lane_dispatch(recorded=False)
+        self.identity_dispatch(with_dispatch=False)
         verdict = pm.check(
             REPO,
             agent_identity=IDENTITY,
@@ -244,12 +222,12 @@ class NoMarkerStands(SettledCase):
             pinned_sha=pm.pin_reader(REPO, IDENTITY),
             lane_merges_only=True,
         )
-        self.assertEqual(verdict.hold, pm.HOLD_UNLISTED_RECORD)
+        self.assertFalse(verdict.ok)
 
 
 class WhatGetsSettled(SettledCase):
     def test_a_merge_verified_from_a_complete_read_is_listed(self) -> None:
-        self.lane_dispatch()
+        self.identity_dispatch()
         verdict = self.settled_check(now=SOON)
         self.assertTrue(verdict.merges[0].verified)
         self.assertEqual(
@@ -258,7 +236,7 @@ class WhatGetsSettled(SettledCase):
         self.assertEqual(self.gh.writes(), [])
 
     def test_a_merge_with_a_canary_still_running_is_not_listed(self) -> None:
-        self.lane_dispatch()
+        self.identity_dispatch()
         self.gh.add_runs(
             "post-merge-detect-silent-revert.yml",
             "push",
@@ -273,26 +251,6 @@ class WhatGetsSettled(SettledCase):
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
         verdict = self.settled_check(now=SOON)
         self.assertFalse(verdict.merges[0].verified)
-        self.assertEqual(verdict.report()["settle"], [])
-
-    def test_a_merge_verified_past_an_empty_record_listing_is_not_listed(
-        self,
-    ) -> None:
-        self.lane_dispatch(recorded=False)
-        late = dispatch_run(
-            12, actor=BOT, triggering_actor=BOT, created_at="2026-10-12T17:00:00Z"
-        )
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", late)
-        self.gh.artifacts["pr-merge-dispatched-12"] = [
-            {
-                "id": 10,
-                "name": "pr-merge-dispatched-12",
-                "workflow_run": {"id": LANE_RUN},
-            }
-        ]
-        verdict = self.settled_check(now=datetime(2026, 10, 12, 18, 0, tzinfo=UTC))
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertTrue(verdict.merges[0].verified, verdict.merges[0].pending)
         self.assertEqual(verdict.report()["settle"], [])
 
     def green_canary(self) -> None:
@@ -434,7 +392,7 @@ class WhatGetsSettled(SettledCase):
     ) -> None:
         self.gh.merged = [merged_pr()]
         self.gh.pin_comments = [marker()]
-        self.lane_dispatch()
+        self.identity_dispatch()
         reader = pm.pin_reader(REPO, IDENTITY)
         verdict = pm.check(
             REPO,
@@ -448,95 +406,6 @@ class WhatGetsSettled(SettledCase):
         self.assertTrue(verdict.merges[0].verified)
         self.assertFalse(verdict.merges[0].settled)
         self.assertEqual(verdict.report()["settle"], [])
-
-
-class SettledForTheAnchor(SettledCase):
-    """#7336: a settled merge the anchor needs is judged again from its runs,
-    for `final_by_runs` alone; the marker still verifies it."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.gh.pin_comments = [pin_comment(HEAD_SHA), marker()]
-
-    def rejudged(
-        self, anchor: pm.Anchor | None = None, now: datetime = SOON
-    ) -> pm.PostMergeVerdict:
-        reader = pm.pin_reader(REPO, IDENTITY)
-        return pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=now,
-            pinned_sha=reader,
-            lane_merges_only=True,
-            settled=reader.settled,
-            rejudge=pm.anchor_needs(anchor),
-        )
-
-    def test_a_settled_merge_final_from_its_runs_seeds_the_anchor(self) -> None:
-        self.lane_dispatch()
-        plain = self.settled_check(now=SOON)
-        verdict = self.rejudged()
-        state = verdict.merges[0]
-        self.assertTrue(state.settled and state.final_by_runs)
-        self.assertGreater(self.window_reads(), 0)
-        self.assertEqual(verdict.report(), plain.report())
-        self.assertFalse(plain.merges[0].final_by_runs)
-        merged_at = pm._time(state.merge.merged_at)
-        self.assertEqual(pm.advance_anchor(verdict, None), pm.Anchor(merged_at))
-        self.assertIsNone(pm.advance_anchor(plain, None))
-        self.assertEqual(self.gh.writes(), [])
-
-    def test_unreadable_runs_hold_it_and_leave_the_verdict_readable(self) -> None:
-        self.lane_dispatch(recorded=False)
-        verdict = self.rejudged(now=LATE)
-        self.assertTrue(verdict.ok, verdict.reason)
-        self.assertTrue(verdict.merges[0].settled)
-        self.assertFalse(verdict.merges[0].final_by_runs)
-        self.assertIsNone(pm.advance_anchor(verdict, None))
-
-    def test_runs_that_do_not_show_it_final_hold_it(self) -> None:
-        self.lane_dispatch()
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(22, conclusion=None, status="in_progress"),
-        )
-        verdict = self.rejudged()
-        self.assertTrue(verdict.ok, verdict.reason)
-        self.assertFalse(verdict.merges[0].final_by_runs)
-        self.assertIsNone(pm.advance_anchor(verdict, None))
-
-    def test_the_merges_after_the_first_not_final_are_not_judged(self) -> None:
-        merges = [
-            pm.AutoMerge(n, MERGE_SHA, HEAD_SHA, "2026-10-12T10:00:00+00:00")
-            for n in (1, 2, 3)
-        ]
-        ctx = pm._Context("o", "r", IDENTITY, branch="main", now=SOON)
-        settleable = {1: True, 2: False, 3: True}
-        with (
-            mock.patch.object(pm, "_listed_runs", return_value=([], [])),
-            mock.patch.object(
-                pm,
-                "_judge",
-                side_effect=lambda m, *a, **k: pm.MergeState(
-                    m, True, (), True, settleable=settleable[m.number]
-                ),
-            ) as judge,
-        ):
-            final = pm._final_by_runs(ctx, merges, pins={}, pin_required=(), now=SOON)
-        self.assertEqual(final, frozenset({1}))
-        self.assertEqual(judge.call_count, 2)
-
-    def test_a_merge_the_anchor_carries_reads_no_runs(self) -> None:
-        self.lane_dispatch()
-        anchor = pm.Anchor(SINCE, frozenset({NUMBER}))
-        verdict = self.rejudged(anchor)
-        self.assertFalse(verdict.merges[0].final_by_runs)
-        self.assertEqual(self.window_reads(), 0)
-        merged_at = pm._time(verdict.merges[0].merge.merged_at)
-        self.assertEqual(pm.advance_anchor(verdict, anchor), pm.Anchor(merged_at))
 
 
 class Settle(SettledCase):
@@ -598,25 +467,21 @@ class Settle(SettledCase):
         self.assertEqual((posted, len(warnings)), ([], 1))
         self.assertEqual(self.gh.writes(), [])
 
-    def run_settle_from(
-        self, report: Any, anchor: Any = "covers"
-    ) -> tuple[int, dict[str, Any]]:
-        if anchor == "covers":
-            anchor = pm.Anchor(datetime(2026, 1, 1, tzinfo=UTC), frozenset({NUMBER}))
+    def run_settle_from(self, report: Any) -> tuple[int, dict[str, Any]]:
         with tempfile.TemporaryDirectory(prefix="settle-") as tmp:
             path = pathlib.Path(tmp) / "post-merge.json"
             path.write_text(json.dumps(report), encoding="utf-8")
             out = io.StringIO()
-            with (
-                contextlib.redirect_stdout(out),
-                mock.patch.object(pm, "read_anchor", return_value=anchor),
-            ):
+            with contextlib.redirect_stdout(out):
                 code = pm.main(
                     [
                         "--repo",
                         REPO,
                         "--agent-identity",
                         IDENTITY,
+                        "--since",
+                        SINCE.isoformat(),
+                        "--lane-merges-only",
                         "--settle-from",
                         str(path),
                     ]
@@ -624,37 +489,36 @@ class Settle(SettledCase):
         return code, json.loads(out.getvalue())
 
     def test_settle_from_posts_each_listed_merge_and_exits_0(self) -> None:
-        self.lane_dispatch()
+        self.identity_dispatch()
         report = self.settled_check(now=SOON).report()
         code, out = self.run_settle_from(report)
         self.assertEqual((code, out["settled"], out["warnings"]), (0, [NUMBER], []))
         self.assertEqual(len(self.comment_posts()), 1)
 
-    def test_settle_from_marks_only_merges_the_anchor_passed(self) -> None:
-        self.lane_dispatch()
-        report = self.settled_check(now=SOON).report()
-        merged_at = datetime.fromisoformat(report["autoMerges"][0]["mergedAt"])
-        for name, anchor, settled in (
-            ("no anchor", None, []),
-            (
-                "anchor before the merge",
-                pm.Anchor(merged_at - timedelta(seconds=1)),
-                [],
-            ),
-            ("anchor at the merge", pm.Anchor(merged_at), [NUMBER]),
-        ):
-            with self.subTest(name):
-                code, out = self.run_settle_from(report, anchor)
-                self.assertEqual((code, out["settled"]), (0, settled))
-                self.assertEqual(len(self.comment_posts()), len(settled))
-
     def test_settle_from_warns_and_exits_0_when_the_post_fails(self) -> None:
+        self.identity_dispatch()
         self.gh.fail_reads = {f"issues/{NUMBER}/comments"}
         code, out = self.run_settle_from(
             {"readable": True, "settle": [{"number": NUMBER, "mergeCommit": MERGE_SHA}]}
         )
         self.assertEqual((code, out["settled"]), (0, []))
         self.assertTrue(out["warnings"][0].startswith("settle-unposted:"))
+
+    def test_settle_from_refuses_unverified_or_mismatched_report_entries(self) -> None:
+        code, out = self.run_settle_from(
+            {"readable": True, "settle": [{"number": NUMBER, "mergeCommit": MERGE_SHA}]}
+        )
+        self.assertEqual((code, out["settled"]), (0, []))
+        self.assertTrue(out["warnings"][0].startswith("settle-unverified:"))
+        self.assertEqual(self.gh.writes(), [])
+
+        self.identity_dispatch()
+        code, out = self.run_settle_from(
+            {"readable": True, "settle": [{"number": NUMBER, "mergeCommit": OTHER_SHA}]}
+        )
+        self.assertEqual((code, out["settled"]), (0, []))
+        self.assertTrue(out["warnings"][0].startswith("settle-unverified:"))
+        self.assertEqual(self.gh.writes(), [])
 
     def test_settle_from_an_unreadable_report_posts_nothing(self) -> None:
         code, out = self.run_settle_from(

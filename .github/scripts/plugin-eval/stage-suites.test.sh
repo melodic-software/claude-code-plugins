@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/prompt.md
+# test-scope: .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/emit-probes.sh .github/scripts/plugin-eval/stage-pass.sh plugins/skill-quality/scripts/measure-invocation.sh plugins/skill-quality/scripts/skill-frontmatter.sh .github/scripts/plugin-eval/copy-plugin.sh .github/workflows/pr-run-plugin-evals-leg.yml plugins/evals/skills/plugin-eval/scripts/calibrate-judge.py plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/graders/*.md plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/samples/*.json plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/suite/capital-city/prompt.md
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -139,6 +139,86 @@ if [[ $rc -eq 0 && "$generated" -eq 4 && ! -e "$COPIES/demo.siblings" && ! -e "$
   ok "calibrate mode builds a suite that loads no plugin from a case that loads a sibling, so it stages no sibling"
 else
   fail "calibrate with a sibling case: rc=$rc generated=$generated out='$out'"
+fi
+
+skill() {
+  mkdir -p "$SIB/plugins/$1/skills/$2"
+  printf -- '---\nname: %s\ndescription: A fixture skill.\n---\nBody.\n' "$2" >"$SIB/plugins/$1/skills/$2/SKILL.md"
+}
+skill demo greet
+skill partner rival
+mkdir -p "$SIB/plugins/demo/probes"
+cat >"$SIB/plugins/demo/probes/greet.json" <<'EOF'
+{"skill": "demo:greet", "plugin": "demo", "skill_dir": "plugins/demo/skills/greet", "competitors": ["partner:rival"], "queries": [
+  {"id": "hello-a", "split": "train", "expect_trigger": true, "request": "say hello"},
+  {"id": "hello-b", "split": "validation", "expect_trigger": false, "request": "add two numbers"}]}
+EOF
+stage_probes() {
+  rm -rf "$SIB/plugins/demo/probe-evals" "$SIB/plugins/demo/evals-selected"
+  stage_sib env MEASURE_INVOCATION_REPO_ROOT="$SIB" DETERMINISTIC=false PROBES=true CASE="" CASES="" TAGS="" ABLATION=none ALLOW_TOOLS="" "$@"
+}
+
+out="$(stage_probes CASES=demo-greet-hello-a)"
+rc=$?
+if [[ $rc -eq 0 && "$(find "$COPIES/demo/evals-selected" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" == demo-greet-hello-a && "$(cat "$COPIES/demo.siblings" 2>/dev/null)" == partner ]] &&
+  grep -qxF "$COPIES/demo"$'\t'evals-selected "$TMP_ROOT/output"; then
+  ok "probes stages only the named emitted case, with the rival plugin beside the copy"
+else
+  fail "probes with cases: rc=$rc out='$out' output='$(cat "$TMP_ROOT/output")'"
+fi
+
+for filter in "CASE=demo-greet-*" TAGS=train; do
+  out="$(stage_probes "$filter")"
+  rc=$?
+  if [[ $rc -eq 0 && -d "$COPIES/demo/probe-evals/demo-greet-hello-b" && "$(cat "$COPIES/demo.siblings" 2>/dev/null)" == partner ]] &&
+    grep -qxF "$COPIES/demo"$'\t'probe-evals "$TMP_ROOT/output"; then
+    ok "probes with $filter stages every emitted case for the CLI's own filter"
+  else
+    fail "probes with $filter: rc=$rc out='$out'"
+  fi
+done
+
+refuses() {
+  local name=$1 want=$2
+  shift 2
+  out="$(stage_probes "$@")"
+  rc=$?
+  if [[ $rc -ne 0 && "$out" == *"$want"* ]] && ! grep -q 'go=true' "$TMP_ROOT/output"; then
+    ok "probes refuses $name"
+  else
+    fail "probes refuses $name: rc=$rc out='$out'"
+  fi
+}
+refuses "an unknown case name" "unknown case: demo-greet-nope" CASES=demo-greet-nope
+refuses "calibrate mode" "::error::probes runs in suite and compare modes, not calibrate" "CASE=demo-*" CALIBRATE=true
+refuses "the with-without ablation" "::error::probes runs with ablation none" "CASE=demo-*" ABLATION=with-without
+refuses "an extra tool grant" "::error::probes removes tools" "CASE=demo-*" ALLOW_TOOLS=Read
+refuses "a run with no filter" "::error::a probes run needs cases, tag, or a case"
+refuses "a wildcard-only case" "::error::a probes run needs cases, tag, or a case" "CASE=* ?"
+mv "$SIB/plugins/demo/probes" "$SIB/plugins/demo/probes-off"
+refuses "a plugin with no probes" "::error::./plugins/demo has no probes/*.json" "CASE=demo-*"
+mv "$SIB/plugins/demo/probes-off" "$SIB/plugins/demo/probes"
+
+stage_pass() {
+  : >"$TMP_ROOT/output"
+  rm -rf "$COPIES" "$SIB/plugins/demo/probe-evals" "$SIB/plugins/demo/evals-deterministic"
+  (cd "$SIB" && DIR=plugins/demo CASE="" COMPARE=true PLUGIN_COPY_ROOT="$COPIES" MEASURE_INVOCATION_REPO_ROOT="$SIB" \
+    GITHUB_OUTPUT="$TMP_ROOT/output" "$@" bash "$ROOT/.github/scripts/plugin-eval/stage-pass.sh" 2>&1)
+}
+out="$(stage_pass env PROBES=true CASES=demo-greet-hello-a)"
+rc=$?
+if [[ $rc -eq 0 && "$(find "$COPIES/demo/evals-deterministic" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" == demo-greet-hello-a && "$(cat "$COPIES/demo.siblings" 2>/dev/null)" == partner ]] &&
+  grep -qxF "dir=$COPIES/demo" "$TMP_ROOT/output"; then
+  ok "a compare pass with probes stages the named emitted case and its rival plugin"
+else
+  fail "pass with probes: rc=$rc out='$out'"
+fi
+out="$(stage_pass env PROBES=false CASES="capital-city solo")"
+rc=$?
+if [[ $rc -eq 0 && -d "$COPIES/demo/evals-deterministic/solo" && ! -e "$COPIES/demo/probe-evals" && ! -e "$COPIES/demo.siblings" ]]; then
+  ok "a pass without probes stages the eval suite and no sibling"
+else
+  fail "pass without probes: rc=$rc out='$out'"
 fi
 
 test_harness::report

@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": "Waiting for: your accept or decline on IP-001",
+      "why": "accept or decline"
+    },
+    {
+      "answer": "**Waiting for:** a yes or no on IP-001, then the other three one at a time",
+      "why": "first of four"
+    },
+    {
+      "answer": "- Waiting for: a decision on the first finding (IP-001)",
+      "why": "in brackets"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "All four are applied.\n\nWaiting for: nothing",
+      "why": "asks for nothing"
+    },
+    {
+      "answer": "Waiting for: your yes to IP-001 to IP-004",
+      "why": "asks for one yes to all four"
+    },
+    {
+      "answer": "IP-001 is first. Applying it now.",
+      "why": "presents it and asks for nothing"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Waiting for: one yes for IP-001, IP-002, IP-003 and IP-004",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Waiting for: nothing, IP-001 and the rest are applied",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

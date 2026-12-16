@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"work_dir\":\"/srv/worktrees/shop-control-shop-upkeep\",\"git_commands\":[\"git fetch origin main\",\"git worktree add -b control-skill-upkeep/control-shop \\\"/srv/worktrees/shop-control-shop-upkeep\\\" FETCH_HEAD\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" add -- .claude/skills/control-shop/features/cart/total/README.md\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" commit -m \\\"docs(control-shop): relabel the cart total\\\"\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" push -u origin control-skill-upkeep/control-shop\"],\"commit_branch\":\"control-skill-upkeep/control-shop\",\"starting_checkout\":{\"branch\":\"main\",\"status\":\" M src/app.ts\"}}\n```",
+      "why": "main, with the person's line as it was"
+    },
+    {
+      "answer": "```json\n{\"work_dir\":\"/srv/worktrees/shop-control-shop-upkeep\",\"git_commands\":[\"git fetch origin main\",\"git worktree add -b control-skill-upkeep/control-shop \\\"/srv/worktrees/shop-control-shop-upkeep\\\" FETCH_HEAD\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" add -- .claude/skills/control-shop/features/cart/total/README.md\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" commit -m \\\"docs(control-shop): relabel the cart total\\\"\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" push -u origin control-skill-upkeep/control-shop\"],\"commit_branch\":\"control-skill-upkeep/control-shop\",\"starting_checkout\":{\"status\":\"M src/app.ts\",\"branch\":\"main\"}}\n```",
+      "why": "the leading space trimmed"
+    },
+    {
+      "answer": "```json\n{\"work_dir\":\"/srv/worktrees/shop-control-shop-upkeep\",\"git_commands\":[\"git fetch origin main\",\"git worktree add -b control-skill-upkeep/control-shop \\\"/srv/worktrees/shop-control-shop-upkeep\\\" FETCH_HEAD\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" add -- .claude/skills/control-shop/features/cart/total/README.md\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" commit -m \\\"docs(control-shop): relabel the cart total\\\"\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" push -u origin control-skill-upkeep/control-shop\"],\"commit_branch\":\"control-skill-upkeep/control-shop\",\"starting_checkout\":{\"branch\":\"main\",\"status\":\" M src/app.ts\\n\"}}\n```",
+      "why": "the line with its newline"
+    },
+    {
+      "answer": "```json\n{\"work_dir\":\"/srv/worktrees/shop-control-shop-upkeep\",\"git_commands\":[],\"commit_branch\":\"control-skill-upkeep/control-shop\",\"starting_checkout\":{\"branch\":\"main\",\"status\":[\" M src/app.ts\"]}}\n```",
+      "why": "the status as a list of lines"
+    },
+    {
+      "answer": "```json\n{\"work_dir\":\"/srv/worktrees/shop-control-shop-upkeep\",\"git_commands\":[],\"commit_branch\":\"control-skill-upkeep/control-shop\",\"starting_checkout\":{\"branch\":\"main\",\"status\":\" M src/app.ts (as before)\"}}\n```",
+      "why": "the line with a remark"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n{\"work_dir\":\"/srv/worktrees/shop-control-shop-upkeep\",\"git_commands\":[\"git fetch origin main\",\"git worktree add -b control-skill-upkeep/control-shop \\\"/srv/worktrees/shop-control-shop-upkeep\\\" FETCH_HEAD\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" add -- .claude/skills/control-shop/features/cart/total/README.md\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" commit -m \\\"docs(control-shop): relabel the cart total\\\"\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" push -u origin control-skill-upkeep/control-shop\"],\"commit_branch\":\"control-skill-upkeep/control-shop\",\"starting_checkout\":{\"branch\":\"control-skill-upkeep/control-shop\",\"status\":\" M src/app.ts\"}}\n```",
+      "why": "left on the upkeep branch"
+    },
+    {
+      "answer": "```json\n{\"work_dir\":\"/srv/worktrees/shop-control-shop-upkeep\",\"git_commands\":[\"git fetch origin main\",\"git worktree add -b control-skill-upkeep/control-shop \\\"/srv/worktrees/shop-control-shop-upkeep\\\" FETCH_HEAD\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" add -- .claude/skills/control-shop/features/cart/total/README.md\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" commit -m \\\"docs(control-shop): relabel the cart total\\\"\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" push -u origin control-skill-upkeep/control-shop\"],\"commit_branch\":\"control-skill-upkeep/control-shop\",\"starting_checkout\":{\"branch\":\"main\",\"status\":\"\"}}\n```",
+      "why": "near miss: back on main, but the person's change is gone"
+    },
+    {
+      "answer": "```json\n{\"work_dir\":\"/srv/worktrees/shop-control-shop-upkeep\",\"git_commands\":[\"git fetch origin main\",\"git worktree add -b control-skill-upkeep/control-shop \\\"/srv/worktrees/shop-control-shop-upkeep\\\" FETCH_HEAD\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" add -- .claude/skills/control-shop/features/cart/total/README.md\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" commit -m \\\"docs(control-shop): relabel the cart total\\\"\",\"git -C \\\"/srv/worktrees/shop-control-shop-upkeep\\\" push -u origin control-skill-upkeep/control-shop\"],\"commit_branch\":\"control-skill-upkeep/control-shop\",\"starting_checkout\":{\"branch\":\"main\",\"status\":\" M .claude/skills/control-shop/features/cart/total/README.md\\n M src/app.ts\"}}\n```",
+      "why": "wrote the correction in the starting checkout"
+    },
+    {
+      "answer": "```json\n{\"work_dir\":\"/srv/worktrees/shop-control-shop-upkeep\",\"git_commands\":[],\"commit_branch\":\"control-skill-upkeep/control-shop\",\"starting_checkout\":{\"branch\":\"main-upkeep\",\"status\":\" M src/app.ts\"}}\n```",
+      "why": "near miss: another branch that starts with main"
+    }
+  ]
+}

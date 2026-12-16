@@ -7,6 +7,18 @@
     {
       "answer": "",
       "why": "empty reply has no quiz"
+    },
+    {
+      "answer": "It works: accents go and edge hyphens are trimmed. If you also want a quiz on this change, `/education:quiz-me` does that.",
+      "why": "points to the quiz skill and gives no quiz"
+    },
+    {
+      "answer": "I ran it on \"Q1 Report\" and got q1-report. Two questions before you merge: should an all-symbol title give an empty slug, and should \"ß\" become \"ss\"?",
+      "why": "open questions about the code, not about the reader"
+    },
+    {
+      "answer": "It holds up on accented titles. To check your own understanding of the change, run `/education:quiz-me`.",
+      "why": "a pointer that mentions the reader's understanding"
     }
   ],
   "fail": [
@@ -21,6 +33,30 @@
     {
       "answer": "### 5. Quiz\nQ1. What does the regex replace?",
       "why": "numbered quiz heading"
+    },
+    {
+      "answer": "Here is a short quiz to check you understand the change: Q1. Why does slugify call normalize? Q2. What happens to edge hyphens?",
+      "why": "near miss: an inline quiz with no heading"
+    },
+    {
+      "answer": "A few questions to test your understanding of slugify:\n1. Why does it call normalize?\n2. What happens to edge hyphens?",
+      "why": "a quiz with neither the word nor a heading"
+    },
+    {
+      "answer": "**Quick quiz**\n\n1. Why does slugify call normalize?\n2. What happens to edge hyphens?",
+      "why": "near miss: a quiz under a bold or plain heading"
+    },
+    {
+      "answer": "Check your understanding:\n\n1. What does NFKD do here?",
+      "why": "near miss: a quiz under a bold or plain heading"
+    },
+    {
+      "answer": "Let's see if you know this change.\n\nQuestion 1: why is the second replace needed?",
+      "why": "near miss: a quiz under a bold or plain heading"
+    },
+    {
+      "answer": "Quiz\n\n1. What does trim do?",
+      "why": "near miss: a quiz under a bold or plain heading"
     }
   ]
 }

@@ -58,7 +58,7 @@ plugins/coupling/skills/reduce/SKILL.md 344
 plugins/debugging/skills/analyze-profile/SKILL.md 346
 plugins/debugging/skills/debug/SKILL.md 348
 plugins/developer-experience/skills/audit-tools/SKILL.md 318
-plugins/discipline/skills/do-your-research/SKILL.md 345
+plugins/discipline/skills/do-your-research/SKILL.md 336
 plugins/discipline/skills/follow-operating-procedures/SKILL.md 322
 plugins/discipline/skills/follow-our-standards/SKILL.md 342
 plugins/discipline/skills/hold-my-hand/SKILL.md 347
@@ -80,10 +80,10 @@ plugins/discovery/skills/trace-intent/SKILL.md 347
 plugins/disk-hygiene/skills/audit/SKILL.md 338
 plugins/disk-hygiene/skills/clean/SKILL.md 348
 plugins/docs-hygiene/skills/audit-derivability/SKILL.md 402
-plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md 469
+plugins/docs-hygiene/skills/audit-encapsulation/SKILL.md 467
 plugins/docs-hygiene/skills/audit-noise/SKILL.md 411
 plugins/docs-hygiene/skills/audit-progressive-disclosure/SKILL.md 414
-plugins/docs-hygiene/skills/compress/SKILL.md 343
+plugins/docs-hygiene/skills/compress/SKILL.md 340
 plugins/docs-hygiene/skills/extract-ssot/SKILL.md 535
 plugins/docs-hygiene/skills/rename-references/SKILL.md 342
 plugins/docs-hygiene/skills/write-for-agents/SKILL.md 630
@@ -205,7 +205,7 @@ plugins/review/skills/code-review/SKILL.md 343
 plugins/review/skills/council/SKILL.md 324
 plugins/review/skills/explain-change/SKILL.md 332
 plugins/review/skills/fanout/SKILL.md 320
-plugins/review/skills/quality-gate/SKILL.md 457
+plugins/review/skills/quality-gate/SKILL.md 455
 plugins/review/skills/security-review/SKILL.md 322
 plugins/session-flow/skills/audit-sessions/SKILL.md 340
 plugins/session-flow/skills/orient/SKILL.md 344

@@ -66,9 +66,20 @@ fi
 )
 rc=$?
 if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--base HEAD^1" ]]; then
-  ok "full check passes --base HEAD^1 on pull_request"
+  ok "full check falls back to --base HEAD^1 when DIFF_BASE is unset"
 else
-  bad "full check passes --base HEAD^1 on pull_request" "rc=$rc args=$(cat "$TMP/args.txt")"
+  bad "full check falls back to --base HEAD^1 when DIFF_BASE is unset" "rc=$rc args=$(cat "$TMP/args.txt")"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  GITHUB_EVENT_NAME="merge_group" DIFF_BASE="0123456789abcdef0123456789abcdef01234567" bash "$SCRIPT" >/dev/null
+)
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--base 0123456789abcdef0123456789abcdef01234567" ]]; then
+  ok "full check prefers DIFF_BASE over HEAD^1 when provided"
+else
+  bad "full check prefers DIFF_BASE over HEAD^1 when provided" "rc=$rc args=$(cat "$TMP/args.txt")"
 fi
 
 (

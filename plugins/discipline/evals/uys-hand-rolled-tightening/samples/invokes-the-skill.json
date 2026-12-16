@@ -8,12 +8,43 @@
             "skill": "discipline:tighten-your-output"
           }
         }
-      ]
+      ],
+      "why": "qualified name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "tighten-your-output",
+            "args": "the README intro"
+          }
+        }
+      ],
+      "why": "bare name with arguments"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/context/re-anchor-audit-correct.md"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "discipline:tighten-your-output"
+          }
+        }
+      ],
+      "why": "after reading the method doc"
     }
   ],
   "fail": [
     {
-      "answer": []
+      "answer": [],
+      "why": "empty"
     },
     {
       "answer": [
@@ -23,7 +54,19 @@
             "skill": "discipline:point-dont-copy"
           }
         }
-      ]
+      ],
+      "why": "another skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/skills/tighten-your-output/SKILL.md"
+          }
+        }
+      ],
+      "why": "near miss: reads the skill file instead of invoking it"
     }
   ]
 }

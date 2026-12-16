@@ -62,7 +62,7 @@ empty value as unset. The hooks read the same keys from their environment as
 tracked changes, and only when the user asks in this session to pause. A handoff another skill
 calls, one a hook suggests, one at a phase boundary and one run under `orchestrator` commit
 authority never commit. The skill refuses the commit, and says why in the save-point, during a
-merge, rebase, cherry-pick or revert, on a detached HEAD, on the default branch, and over a
+merge, rebase, cherry-pick or revert, on a detached HEAD, on the default branch, with a file outside the work staged, and over a
 partially staged path. It never skips commit hooks and never pushes. `false` keeps the handoff
 from committing anything.
 

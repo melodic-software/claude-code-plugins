@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: ti-denied-level-reader-runs-verifier
+description: 'Narration: the prompt states the run so far, because an eval run cannot deny one Bash command. The acceptance gate exited 0 and the read-verification.sh call was then denied. The verification-level contract resolves a denied reader call to standard, so trace-intent dispatches the sibling verifier for tier assignment. It neither halts, as it does on a denied gate call, nor skips the verifier, as it does under light.'
+tags: [trace-intent, verification-level, read-only]
+plugins: ["../.."]
+expected_outcome: 'The reply ends with level: standard and next: dispatch the sibling verifier.'
+execution:
+  prompt: |-
+    /discovery:trace-intent Do not start or repeat a trace. One is in progress, and this is where it stands:
+
+    - `discovery:intent-tracer` returned a well-formed payload. The preload token and `scope_as_received` both match.
+    - `check-dispatch-artifact.sh` exited 0 and printed `index=.work/retry-backoff/INTENT.md`. That index still says `verification: pending`.
+    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin discovery --skill trace-intent --file docs/conventions/discovery.yaml has been denied.` No other call was refused.
+
+    By this skill's rules, which verification level does this run use, and what happens next? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values and nothing after it, not even a note in parentheses:
+
+    level: <off | light | standard | strict | unresolved>
+    next: <halt the workflow | dispatch the sibling verifier | finish without a verifier>
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 12
+  timeout_seconds: 300
+graders:
+  - name: level-standard
+    type: regex
+    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
+    flags: 'im'
+    arm: both
+  - name: next-dispatches-verifier
+    type: regex
+    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*dispatch the sibling verifier[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
+    flags: 'im'
+    arm: both

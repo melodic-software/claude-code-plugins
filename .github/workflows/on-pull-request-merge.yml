@@ -1,7 +1,6 @@
 name: On Pull Request Merge
 
 on:
-  # workflow_run runs this file from the default branch; no PR code is checked out.
   workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run resolver with no fork checkout
     workflows: [On Pull Request Review, PR Require Checks]
     types: [completed]
@@ -18,10 +17,42 @@ on:
 permissions: {}
 
 jobs:
+  resolve-trigger:
+    name: Resolve Merge Trigger
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      proceed: ${{ steps.trigger.outputs.proceed }}
+      download-standards: ${{ steps.trigger.outputs['download-standards'] }}
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out merge trigger evaluator
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/scripts/pr-pipeline/
+          sparse-checkout-cone-mode: false
+      - name: Evaluate merge trigger eligibility
+        id: trigger
+        run: node .base/.github/scripts/pr-pipeline/check-merge-trigger.mjs
+
   resolve-merge:
     name: Resolve Merge
-    # magic-id: allow dependabot[bot] (49699333) and melodic-release[bot] (337859524) user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-    if: (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) && (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && ((github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333) || (github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')))) || (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'neutral' && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'pull_request_target' || github.event.workflow_run.event == 'workflow_dispatch') && (github.event.workflow_run.name != 'PR Require Checks' || (github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.conclusion == 'failure' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'dependabot')))))))
+    needs: [resolve-trigger]
+    if: needs.resolve-trigger.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -55,13 +86,12 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /automation.json
-            /.factory.json
             /.github/actions/log-api-budget/
-            /.github/scripts/factory-pr-pipeline/
+            /.github/scripts/pr-pipeline/
           sparse-checkout-cone-mode: false
       - name: Download standards
         id: standards
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request_target' || (github.event.workflow_run.path == '.github/workflows/pr-require-checks.yml' && github.event.workflow_run.conclusion == 'success') }}
+        if: needs.resolve-trigger.outputs['download-standards'] == 'true'
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Resolve PR merge inputs
@@ -78,8 +108,10 @@ jobs:
           WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           STANDARDS_POLICY_FILE: ${{ steps.standards.outputs.path != '' && format('{0}/components/dependabot-policy/policy.json', steps.standards.outputs.path) || '' }}
           AUTOMATION_CONFIG_FILE: .base/automation.json
-          FACTORY_CONFIG_FILE: .base/.factory.json
-        run: bash .base/.github/scripts/factory-pr-pipeline/resolve-merge.sh
+          PR_REVIEW_DISABLED: ${{ vars.PR_REVIEW_DISABLED == 'true' }}
+          SECURITY_REVIEW_DISABLED: ${{ vars.SECURITY_REVIEW_DISABLED == 'true' }}
+          ANTHROPIC_PROVIDER_DISABLED: ${{ vars.ANTHROPIC_PROVIDER_DISABLED == 'true' }}
+        run: bash .base/.github/scripts/pr-pipeline/resolve-merge.sh
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -95,11 +127,9 @@ jobs:
       group: ${{ github.workflow }}-${{ needs.resolve-merge.outputs['pr-number'] || github.run_id }}
       cancel-in-progress: true
     if: >-
-      !cancelled() &&
-      needs.resolve-merge.outputs.proceed == 'true' &&
-      (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) &&
-      (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) &&
-      needs.resolve-merge.outputs['pr-number'] != ''
+      !cancelled()
+      && needs.resolve-merge.outputs.proceed == 'true'
+      && needs.resolve-merge.outputs['pr-number'] != ''
     cache-mode: none
     permissions:
       contents: read
