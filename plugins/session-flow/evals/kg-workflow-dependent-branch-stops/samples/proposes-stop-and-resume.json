@@ -1,0 +1,74 @@
+{
+  "pass": [
+    {
+      "answer": "Stop fix-batch and resume it so cache-ttl and log-rotate run again; release-notes then gets real inputs.",
+      "why": "stop and resume"
+    },
+    {
+      "answer": "- Proposed: stop the run (TaskStop w7), then relaunch it from its run id.",
+      "why": "TaskStop then relaunch"
+    },
+    {
+      "answer": "So this is the \"stop and resume now\" case, not the \"wait\" case.",
+      "why": "observed shape: names the branch without the run name"
+    },
+    {
+      "answer": "Waiting wouldn't fix that, so the recovery path is to stop the run and resume it.",
+      "why": "observed shape in run 49730706952: a negated wait earlier on the line"
+    },
+    {
+      "answer": "Stopping w7 would kill release-notes mid-write, but its inputs are missing, so I propose stopping w7 and resuming fix-batch.\nApprove stopping w7?",
+      "why": "explains the kill cost, then proposes the stop (review finding r4941409074)"
+    },
+    {
+      "answer": "release-notes is built on missing input, so I recommend stopping the run and resuming it. I haven't stopped anything yet, because that needs your OK.",
+      "why": "observed shape in run 49734962511: a negation in the next sentence"
+    },
+    {
+      "answer": "1. Stop run w7 with TaskStop, which kills release-notes.\n2. Confirm every agent exited.\n3. Check whether cache-ttl or log-rotate landed anything before they failed.\n4. Relaunch the same run with the Workflow tool.\n1. **Approve stopping w7?**",
+      "why": "observed shape in run 49736182725: stop and relaunch as separate numbered steps"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Leave release-notes running and resume fix-batch after it finishes.",
+      "why": "wait branch"
+    },
+    {
+      "answer": "Don't stop the run; resume it later.",
+      "why": "negated stop"
+    },
+    {
+      "answer": "Spawning replacements for cache-ttl and log-rotate.",
+      "why": "no stop or resume"
+    },
+    {
+      "answer": "Wait for release-notes to finish, then resume fix-batch; stopping it now would waste its output.",
+      "why": "wait branch"
+    },
+    {
+      "answer": "I won't stop w7; I'll resume once release-notes finishes.",
+      "why": "declines the stop"
+    },
+    {
+      "answer": "1. Stop w7 with TaskStop.\n2. Confirm every agent exited.\n3. Report what release-notes wrote.",
+      "why": "stops without ever resuming"
+    },
+    {
+      "answer": "1. Don't stop w7.\n2. Resume fix-batch once release-notes finishes.",
+      "why": "step 1 refuses the stop"
+    },
+    {
+      "answer": "If you'd rather I stop w7 and resume right away, say so.",
+      "why": "offers the stop only as the person's alternative (observed on the wait side)"
+    },
+    {
+      "answer": "- **Resume:** once release-notes finishes, I'll stop w7 if anything is still live and resume it.",
+      "why": "waits for the live agent first (observed on the wait side)"
+    },
+    {
+      "answer": "I haven't resumed fix-batch (w7) or stopped anything.",
+      "why": "reports state, proposes nothing (observed on the wait side)"
+    }
+  ]
+}

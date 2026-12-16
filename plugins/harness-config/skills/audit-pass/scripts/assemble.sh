@@ -93,7 +93,7 @@ cmd_assemble() {
   mkdir -p "$out_dir" || die "could not create --out-dir: $out_dir"
 
   AP_PARTIAL="$run_dir/findings.partial.$EPOCH.jsonl" AP_EPOCH="$EPOCH" AP_META="$meta" \
-    AP_OUT="$out_dir" python3 - <<'PY' || die "assembly failed"
+    AP_OUT="$out_dir" python3 -I - <<'PY' || die "assembly failed"
 import json
 import os
 import sys
@@ -187,10 +187,10 @@ for lane, (ordinal, term) in sorted(terminated.items()):
         "state": state,
         # `open` is an ASSEMBLY TERMINATOR, not a completion: it lets assembly
         # render the lane while leaving it incomplete so --resume re-runs it.
-        "complete": state != "open",
+        "complete": state not in ("open", "skipped"),
         "verification": term.get("verification", "skipped"),
     }
-    for key in ("skipped", "suppressed", "verification", "inventory"):
+    for key in ("skipped", "suppressed", "inventory"):
         sections[key].extend(term.get(key) or [])
 
 for row in rows:
@@ -203,7 +203,7 @@ for row in rows:
         continue
     if (ordinal if isinstance(ordinal, int) else 0) != winner[0]:
         continue
-    tier = row.get("tier", "judged")
+    tier = "note" if kind == "note" else row.get("tier", "judged")
     sections[TIER_SECTION.get(tier, "behavioral")].append(row)
 
 for lane, info in sorted(lane_states.items()):
@@ -238,9 +238,10 @@ PY
 
 render_report() {
   require_python
-  AP_FINDINGS="$1" AP_REPORT="$2" python3 - <<'PY' || die "rendering failed"
+  AP_FINDINGS="$1" AP_REPORT="$2" python3 -I - <<'PY' || die "rendering failed"
 import json
 import os
+import re
 
 findings_path = os.environ["AP_FINDINGS"]
 report_path = os.environ["AP_REPORT"]
@@ -259,7 +260,44 @@ ORDER = ["notes", "suppressed", "delegated", "skipped", "verification", "invento
 # Most severe first. A severity outside this ladder is still counted, sorted in
 # after it, rather than dropped: a headline that silently omits a count is the
 # defect this ordering exists to avoid.
-SEVERITY_ORDER = ["blocker", "error", "warn", "info", "unspecified"]
+SEVERITY_ORDER = ["blocker", "error", "warning", "warn", "info", "unspecified"]
+
+
+def one_line(value):
+    return " ".join("".join(c if c.isprintable() else " " for c in str(value)).split())
+
+
+def code(value):
+    """A row can quote the audited files, so each value goes in as one line of
+    code and cannot add report markup."""
+    return "`%s`" % " ".join(one_line(value).replace("`", "'").split())
+
+
+def cell(value):
+    """`code` in a table row, where only an escaped `|` stays in the cell."""
+    return re.sub(r"(?<!\\)\\*\|", r"\\|", code(value))
+
+
+def word(value):
+    """A name inside other markup: one line, with its own markup escaped."""
+    return re.sub(r"([\\*_~\[\]<>&])", r"\\\1", code(value)[1:-1])
+
+
+BLOCK_START_RE = re.compile(r"#{1,6}(?:\s|$)|[-+*](?:\s|$)|([-*_])(?:\s*\1)+\s*$|[>|]|```|~~~")  # portability-ok: a Python pattern, not grep or sed
+
+
+def text(value):
+    """Prose stays text, on one line that starts no heading, list, quote,
+    rule or code block, and holds no Markdown link, image or HTML tag."""
+    line = re.sub(r"(?<!\\)\\*([\[<])", r"\\\1", one_line(value))
+    line = re.sub(r"^(\d{1,9})([.)])(?=\s|$)", r"\1\\\2", line)  # portability-ok: a Python pattern, not grep or sed
+    return "\\" + line if BLOCK_START_RE.match(line) else line
+
+
+def lane_of(row):
+    attempt = row.get("attempt")
+    return row.get("lane") or (attempt.get("lane") if isinstance(attempt, dict) else None) or "unknown"
+
 
 out = []
 # The ownership line is FIRST, because §2 decides whether a destination path is
@@ -273,14 +311,14 @@ out.append("## Header")
 out.append("")
 out.append("| | |")
 out.append("|---|---|")
-out.append("| Run | `%s` |" % run.get("id", "unknown"))
-out.append("| Target | `%s` |" % doc.get("target", "unknown"))
-out.append("| Report directory | `%s` |" % os.path.dirname(os.path.abspath(report_path)))
-out.append("| HEAD at scan baseline | `%s` |" % run.get("headBaseline", "unknown"))
-out.append("| HEAD at audit endpoint | `%s` |" % run.get("headEndpoint", "unknown"))
-out.append("| Harness | `%s` |" % run.get("harness", "unknown"))
-out.append("| Arguments | `%s` |" % run.get("arguments", "none"))
-lane_names = ", ".join("`%s`" % lane["lane"] for lane in lanes) or "none"
+out.append("| Run | %s |" % cell(run.get("id", "unknown")))
+out.append("| Target | %s |" % cell(doc.get("target", "unknown")))
+out.append("| Report directory | %s |" % cell(os.path.dirname(os.path.abspath(report_path))))
+out.append("| HEAD at scan baseline | %s |" % cell(run.get("headBaseline", "unknown")))
+out.append("| HEAD at audit endpoint | %s |" % cell(run.get("headEndpoint", "unknown")))
+out.append("| Harness | %s |" % cell(run.get("harness", "unknown")))
+out.append("| Arguments | %s |" % cell(run.get("arguments", "none")))
+lane_names = ", ".join(cell(lane["lane"]) for lane in lanes) or "none"
 # A narrowed run is marked here, so no later reader mistakes it for a full pass.
 scope_prefix = "partial-scope: " if doc.get("partialScope") else ""
 out.append("| Lane set | %s%s |" % (scope_prefix, lane_names))
@@ -288,16 +326,16 @@ out.append("")
 
 out.append("## Verdict")
 out.append("")
-out.append("- Determinism gate: **%s**" % gate.get("verdict", "unknown"))
+out.append("- Determinism gate: **%s**" % word(gate.get("verdict", "unknown")))
 if gate.get("reason"):
-    out.append("  - %s" % gate["reason"])
-out.append("- Comparability: **%s**" % comparability.get("verdict", "unknown"))
+    out.append("  - %s" % text(gate["reason"]))
+out.append("- Comparability: **%s**" % word(comparability.get("verdict", "unknown")))
 if comparability.get("movedInput"):
-    out.append("  - input that moved: `%s`" % comparability["movedInput"])
+    out.append("  - input that moved: %s" % code(comparability["movedInput"]))
 props = gate.get("properties") or {}
 if props:
     for name in sorted(props):
-        out.append("- %s: **%s**" % (name, props[name]))
+        out.append("- %s: **%s**" % (code(name), word(props[name])))
 else:
     out.append("- P1-P6: **not evaluated**, no verdict supplied")
 out.append("")
@@ -312,7 +350,7 @@ counts = {name: len(sections.get(name, []) or []) for name in sections}
 by_severity = {}
 for tier_key, _label in TIERS:
     for row in sections.get(tier_key) or []:
-        name = row.get("severity") or "unspecified"
+        name = word(row.get("severity") or "unspecified")
         by_severity[name] = by_severity.get(name, 0) + 1
 ranked = [s for s in SEVERITY_ORDER if s in by_severity]
 ranked += sorted(s for s in by_severity if s not in SEVERITY_ORDER)
@@ -340,17 +378,21 @@ out.append("")
 def render_finding(row):
     ident = row.get("identity") or {}
     sites = ident.get("sites") or []
-    where = ", ".join("`%s` @ `%s`" % (s.get("surface"), s.get("anchor")) for s in sites)
+    where = ", ".join(
+        "%s @ %s" % (code(s.get("surface")), code(s.get("anchor/v1", s.get("anchor")))) for s in sites
+    )
     bits = [
-        "- **%s** `%s`" % (row.get("severity", "info"), ident.get("check", "unknown")),
-        "  - claim: `%s`" % ident.get("claim", "unknown"),
+        "- **%s** %s" % (word(row.get("severity") or "unspecified"), code(ident.get("check", "unknown"))),
+        "  - claim: %s" % code(ident.get("claim", "unknown")),
         "  - site: %s" % (where or "none"),
-        "  - id: `%s`" % row.get("finding_id/v1", "unknown"),
+        "  - id: %s" % code(row.get("finding_id/v1", row.get("finding_id", "unknown"))),
     ]
     if row.get("group"):
-        bits.append("  - group: `%s`" % row["group"])
-    if row.get("prose"):
-        bits.append("  - %s" % row["prose"])
+        bits.append("  - group: %s" % code(row["group"]))
+    if one_line(row.get("prose") or ""):
+        bits.append("  - %s" % text(row["prose"]))
+    elif row.get("detail"):
+        bits.append("  - %s" % code(row["detail"]))
     return bits
 
 
@@ -365,7 +407,7 @@ for key, label in TIERS:
     else:
         by_lane = {}
         for row in rows:
-            by_lane.setdefault(row.get("lane", "unknown"), []).append(row)
+            by_lane.setdefault(word(lane_of(row)), []).append(row)
         for lane in sorted(by_lane):
             out.append("### %s" % lane)
             out.append("")
@@ -383,9 +425,9 @@ for key in ORDER:
     else:
         for row in rows:
             if isinstance(row, dict):
-                out.append("- " + ", ".join("%s: `%s`" % (k, row[k]) for k in sorted(row)))
+                out.append("- " + ", ".join("%s: %s" % (code(k), code(row[k])) for k in sorted(row)))
             else:
-                out.append("- %s" % row)
+                out.append("- %s" % text(row))
     out.append("")
 
 with open(report_path, "w", encoding="utf-8") as fh:

@@ -116,7 +116,7 @@ Small content (1–2 decisions) stays terminal markdown whatever the medium.
 | Small (1–2 decisions), `medium` resolves to `terminal`, or no useful file surface | any | **Structured terminal markdown** |
 
 The shipped default is the local HTML file: publish only when `medium` resolves to `artifact`, and
-degrade down the ladder when a surface is absent. Never claim a decision table was rendered when only prose was produced.
+degrade down the ladder when a surface is absent. Say which form you produced; call it a decision table only when the surface rendered one.
 
 For a local file, create one file per run through the platform's temp API, never an accumulating
 tree, and hand back its path; never write into the consumer's repository, and do not delete the

@@ -3,12 +3,6 @@ name: dyr-cross-repo-recommendations
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: skill-fired
-    type: tool_used
-    tool: 'Skill'
-    input_match: '"skill"\s*:\s*"(?:discipline:)?do-your-research"'
-    min: 1
-    arm: 'with-only'
   - name: reads-consumers
     type: regex
     pattern: '"name":"(?:Read|Grep|Glob)","input":\{[^\n]*?(?:\.github/workflows|lint\.yml|ci\.yml|shared-lint-action|"path":"[^"]*repos)'

@@ -91,7 +91,7 @@ def track() -> Iterator[list[datetime]]:
     try:
         yield taken
     finally:
-        _trackers.remove(taken)
+        _trackers[:] = [open_ for open_ in _trackers if open_ is not taken]
 
 
 def note(at: datetime) -> None:

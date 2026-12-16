@@ -37,7 +37,8 @@ checked here. *(Plugin-authored, not Pat Pattison's.)*
 The `diagnose`, `demo` and `audit` actions report and change nothing: they name problems and
 stop. Only `variations` and `rewrite` produce changed lines. Reporting only never skips the
 countable passes: `audit` still runs them as commands on the lines it audits (syllables via
-`datamuse.sh syllables <word>`, repeats from a word-frequency count), per Handlers.
+`datamuse.sh syllables <word>`, or a labeled hand count when it exits 3 or 4; repeats from a
+word-frequency count), per Handlers.
 
 Method content is Pat Pattison's, under the plugin-root `../../context/pat-pattison/`; a future
 author's method plugs in at `context/<author>/` without changing this skill, the author seam per
@@ -64,7 +65,7 @@ No action → route on completion stage (partway draft → `demo`; near-complete
   writer may skip any box, but a skip names a reason; silent skips are not OK.
 - The rubric's passes are **not** skippable: they are the writer's standing rule for every
   candidate, not choice points offered to him. Run the countable passes as commands, per the rubric
-  row of [line-emission-gate](../../context/line-emission-gate.md) (syllables from `${CLAUDE_PLUGIN_ROOT}/context/pat-pattison/scripts/datamuse.sh syllables <word>`, repeats from a
+  row of [line-emission-gate](../../context/line-emission-gate.md) (syllables from `${CLAUDE_PLUGIN_ROOT}/context/pat-pattison/scripts/datamuse.sh syllables <word>`, falling back to the gate's labeled hand count on exit 3 or 4; repeats from a
   word-frequency count), and let that gate's skeptic row test the judgment passes from a fresh
   context, at the level
   `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin songwriting --skill revise`

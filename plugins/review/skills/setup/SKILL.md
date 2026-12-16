@@ -91,9 +91,9 @@ a regular file). `apply` is the fix.
    `native_suggestions`: `on`, the default, unless the team wants no line suggesting a Claude Code
    command only the person can run;
    `loosened_check_decision_record`: unset, the default, unless the team keeps a record of the
-   decisions that allow a loosened check, in which case its https URL prefix ending in `/`). Never
-   invent a key the schema
-   does not list. `downstream_probe` and `loosened_check_decision_record` are read from the default
+   decisions that allow a loosened check, in which case its https URL prefix ending in `/`). Propose and write
+   only keys the schema
+   lists. `downstream_probe` and `loosened_check_decision_record` are read from the default
    branch, so a value written here takes effect once it is merged there.
 2. **Write.** One call with every value:
 
@@ -128,7 +128,7 @@ its "Baseline" and "Further candidates" sections, the baseline ones marked as sh
 what the operator picks:
 
 1. **Ask** which entries to keep, and where the file goes (recommend `<standards_dir>/design-smells.md`,
-   with the root resolved as the `apply` task below does). Never pre-select the further candidates.
+   with the root resolved as the `apply` task below does). List the further candidates unselected for the operator to pick.
 2. **Show, then write.** Show the file text, the chosen entries copied in the catalog's
    `- Name: sign → remedy` shape, and write it on an explicit yes. An existing file is shown as a
    diff and never overwritten without a yes.

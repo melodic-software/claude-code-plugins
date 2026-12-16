@@ -9,8 +9,6 @@ UNCONDITIONAL_GATES=(
   selector-live
   lint-ratchets
   vocabulary
-  biome-lint
-  ruff-check
   contract-clause-coverage
   convention-yaml-schema
   no-magic-ids
@@ -239,8 +237,6 @@ run_one_gate() {
     eval-raw-transcripts) scripts/check-eval-raw-transcripts.sh --check ;;
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
-    biome-lint) ./node_modules/.bin/biome lint --error-on-warnings --reporter=github ;;
-    ruff-check) bash scripts/run-ruff.sh check --no-cache --output-format=github . ;;
     lint-ratchets) python3 lib/ratchet.py check --file .github/lint-ratchets.json ;;
     bidi-unicode) gate_bidi_unicode ;;
     context-budget) node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root . ;;

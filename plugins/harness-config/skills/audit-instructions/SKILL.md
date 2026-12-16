@@ -13,9 +13,9 @@ metadata:
 
 ## Purpose
 
-Report-only audit of locally-owned Claude Code instruction surfaces against **current** model capability (scar tissue, over-prescription, bare prohibitions, reasoning-echo directives, cross-surface conflicts). Catalog `I1–I42` (tiers, authority, applicability, `OPINION` policy): [reference/criteria.md](reference/criteria.md); pairwise conflict catalog (Phase B2): [reference/conflict-criteria.md](reference/conflict-criteria.md); deterministic pre-scan: `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`.
+Report-only audit of locally-owned Claude Code instruction surfaces against **current** model capability (scar tissue, over-prescription, bare prohibitions, reasoning-echo directives, cross-surface conflicts). Catalog `I1–I43` (tiers, authority, applicability, `OPINION` policy): [reference/criteria.md](reference/criteria.md); pairwise conflict catalog (Phase B2): [reference/conflict-criteria.md](reference/conflict-criteria.md); deterministic pre-scan: `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`.
 
-Every `context/`, `reference/`, and `scripts/` path below lives under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open plugin files by exact `${CLAUDE_PLUGIN_ROOT}` path with one Read each (never `cat`/`sed`/`head`, never Glob/Grep on the plugin dir: sandboxes deny plugin-dir Globs and abandoned recursive greps pin CPUs on Windows).
+Relative `context/`, `reference/`, and `scripts/` paths live under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open plugin files by exact `${CLAUDE_PLUGIN_ROOT}` path with one Read each (never `cat`/`sed`/`head`, never Glob/Grep on the plugin dir: sandboxes deny plugin-dir Globs and recursive greps pin Windows CPUs).
 
 ## Read-only contract
 
@@ -25,7 +25,7 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 
 - Missing posture guidance -> `harness-config:audit-prompting-postures` (additive lane; neither finds the other's defects).
 - Structural skill lint -> `skill-quality:check`; token brevity -> `docs-hygiene:compress`; config mechanics -> `harness-config:audit`; grant portability -> `harness-config:audit-permission-grants`; empirical bare-baseline experiment -> `harness-config:unhobble`.
-- **Memory-layer surfaces** (`CLAUDE.md`, natively read `AGENTS.md`, `CLAUDE.local.md`, `.claude/rules/`, user `rules/`): run only model-era checks `I6–I39`. Never run or report `I1–I5` hygiene checks here; route to `harness-memory:audit` (if enabled), else emit a one-line pointer to official CLAUDE.md include/exclude guidance (in [reference/criteria.md](reference/criteria.md)). On **non-memory surfaces** (skills, agents, hooks, output styles), the catalog applies bounded by each row's own surface declaration (`I13`, `I14`, `I29`, `I31–I34` never widen; `I15` runs pairwise in Phase B2).
+- **Memory-layer surfaces** (`CLAUDE.md`, natively read `AGENTS.md`, `CLAUDE.local.md`, `.claude/rules/`, user `rules/`): run only model-era checks `I6–I39` and `I43`. Never run or report `I1–I5` hygiene checks here; route to `harness-memory:audit` (if enabled), else emit a one-line pointer to official CLAUDE.md include/exclude guidance (in [reference/criteria.md](reference/criteria.md)). On **non-memory surfaces** (skills, agents, hooks, output styles), the catalog applies bounded by each row's own surface declaration (`I13`, `I14`, `I29`, `I31–I34`, `I40–I43` never widen; `I15` runs pairwise in Phase B2).
 - **`I15` conflict routing:** pairs where both halves sit in `harness-memory:audit` C6's `discover-instruction-surfaces` population (root project or user `CLAUDE.md`, `CLAUDE.local.md`, natively read `AGENTS.md`/`.claude/AGENTS.md`, rules, including user-vs-project pairs) route to `harness-memory:audit` C6; nested `CLAUDE.md`/`CLAUDE.local.md`, auto-memory, or any other instruction file stays here ([reference/conflict-criteria.md](reference/conflict-criteria.md)).
 - **Upstream-owned surfaces** (installed plugin cache, managed materializations declared in a repo sync manifest): excluded from editable set; emit routing recommendations to the owning repo's tracker, never in-place diffs.
 
@@ -80,7 +80,7 @@ Seed lanes once via a **central pre-scan** (extended Bash timeout/background on 
 bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh" <file>...
 ```
 
-Emits `file:line:check-id` candidates for `I6`, `I8` (`I8-a`, `I8-b`, `I8-c` minus tag-naming, `I8-f`, `I8-g`; base `I8`, `I8-d`, `I8-e`, `I8-h` are lane-only), `I10`, `I23`, `I25`, `I27`, `I28` (`I28-a` case-sensitive, `I28-b`; `I28-c` lane-only), `I38`, `I40` (`agents/*.md` only). Concatenate `python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/restatement-scan.py" <file>...` output with `instruction-scan.sh` (`--count` for row count) for `I29-a`/`I29-b`. All pre-scan rows are advisory; lanes refine against catalog fences and target model. `I33`, `I39`, `I41`, `I42` are lane-only.
+Emits `file:line:check-id` candidates for `I6`, `I8` (`I8-a`, `I8-b`, `I8-c` minus tag-naming, `I8-f`, `I8-g`; base `I8`, `I8-d`, `I8-e`, `I8-h` are lane-only), `I10`, `I23`, `I25`, `I27`, `I28` (`I28-a` case-sensitive, `I28-b`; `I28-c` lane-only), `I38`, `I40` (`agents/*.md` only). Concatenate `python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/restatement-scan.py" <file>...` output with `instruction-scan.sh` (`--count` for row count) for `I29-a`/`I29-b`. All pre-scan rows are advisory; lanes refine against catalog fences and target model. `I33`, `I39`, `I41`, `I42`, `I43` are lane-only.
 
 ### Lane sizing, run files, and resume
 
@@ -92,9 +92,10 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/lane-runs.sh" part
   --window-tokens <lane model window> --fraction 0.25 --bytes-per-token 2.7 <rows
 ```
 
-Whole plugins stay atomic unless exceeding budget (then split by skill, printing `split=<plugin>:<n>` and `over_budget=` for the Phase D cost line). Cap concurrency at 3–5 lanes. Confirm with the user before total dispatches (lanes + Phase C verifiers) exceed ~20 (`--unattended` proceeds and discloses planned/actual counts on Phase D's cost line).
+Plugins stay atomic unless over budget (split by skill; print `split=<plugin>:<n>` and `over_budget=` on Phase D cost line). Cap concurrency at 3–5 lanes. Confirm before >~20 total dispatches (lanes + Phase C verifiers; `--unattended` proceeds and discloses counts).
 
 - **Run directory & lease:** `${CLAUDE_PLUGIN_DATA}/audit-instructions/runs/<state-key>/<run-id>/` (UTC `YYYYMMDDTHHMMSSZ`), lane reports in `lanes/<lane-id>.md` written via Write tool (never shell redirect/inline Python, which skips Write content guards). Lease via `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/run-state.sh --plugin-data ${CLAUDE_PLUGIN_DATA}/audit-instructions` (`paths`, `lease acquire`, `lease heartbeat` per lane, `lease release`; read-only so lease only, no lock).
+- **Lane inputs:** after `lease acquire`, pipe partition to `lane-runs.sh inputs --run-dir <run-dir> --bytes-per-token 2.7` with `--catalog` per Purpose catalog; writes only `lane-inputs.tsv`.
 - **Input digest & completion marker:** `lane-runs.sh digest` hashes ordered files, partition digest, and required `--param` keys: `catalog_version`, `conflict_criteria_version`, `prompt_digest`, `harness_version` (`claude --version`), `target_model`, `scope`, `opinion`, `no_stopping_condition`. Each lane must end its report with the exact line from `lane-runs.sh marker --lane <id> --digest <digest>` (else incomplete).
 - **Resume (`--resume`):** `lane-runs.sh latest --runs-dir <plugin-data>/audit-instructions/runs/<state-key>` -> `lane-runs.sh attach --run-dir <run-dir>`. Exit 4 = live lease: stop, report `heartbeat_at` and `stale_after_s`, never attach. Else adopt via `lease acquire --epoch <next_epoch>`, recompute digests, feed `<lane-id>\t<digest>` to `lane-runs.sh plan --run-dir <run-dir>`, dispatch only `rerun` lanes, and read `reuse` lanes from disk.
 
@@ -159,4 +160,4 @@ Tier is `mechanical` or `behavioral`. Each actionable finding includes a fenced 
 
 ## What this skill does not do
 
-- Never edits instruction files or files tracker items; never owns token brevity, structural lint, memory-layer `I1–I5`, or `I15` conflicts whose both sides sit in `harness-memory:audit` C6's `discover-instruction-surfaces` population.
+- Never edits files or files issues; never owns brevity, structural lint, memory-layer `I1–I5`, or `harness-memory:audit` C6 `I15` pairs.

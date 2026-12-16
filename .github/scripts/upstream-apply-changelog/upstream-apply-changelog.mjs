@@ -97,7 +97,51 @@ const ROUTE = {
 const lensOf = (key) => key.split(":")[2];
 const kindOf = (h) => (KIND.test(h.kind ?? "") ? h.kind : "handoff");
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
-const reasonOf = (h) => (typeof h.reason === "string" && oneLine(h.reason) ? oneLine(h.reason).slice(0, REASON_MAX) : "none given");
+const PLACEHOLDER = /<[a-z][a-z0-9 _-]*>/giy;
+const findClosingTicks = (text, from, count) => {
+  for (let i = from; i < text.length; ) {
+    const start = text.indexOf("`", i);
+    if (start === -1) return -1;
+    let end = start;
+    while (text[end] === "`") end += 1;
+    if (end - start === count) return end;
+    i = end;
+  }
+  return -1;
+};
+const skipBacktickSpan = (text, start) => {
+  let end = start;
+  while (text[end] === "`") end += 1;
+  const closing = findClosingTicks(text, end, end - start);
+  return closing === -1 ? end : closing;
+};
+const nextPlaceholderToken = (text, i) => {
+  if (text[i] === "\\" && i + 1 < text.length) return [text.slice(i, i + 2), i + 2];
+  if (text[i] === "`") {
+    const next = skipBacktickSpan(text, i);
+    return [text.slice(i, next), next];
+  }
+  if (text[i] === "<") {
+    PLACEHOLDER.lastIndex = i;
+    const match = PLACEHOLDER.exec(text);
+    if (match) return [`\`${match[0]}\``, i + match[0].length];
+  }
+  return [text[i], i + 1];
+};
+/** GitHub hides a placeholder like `<name>` as a tag unless it is in backticks. */
+const quotePlaceholders = (text) => {
+  let out = "";
+  for (let i = 0; i < text.length; ) {
+    const [piece, next] = nextPlaceholderToken(text, i);
+    out += piece;
+    i = next;
+  }
+  return out;
+};
+/** A comment can't start with `<\!`, in code or outside it. GitHub shows the backslash only in code. */
+const quoteLine = (line) => quotePlaceholders(line).replace(/<(?=[!?])/g, "<\\");
+const reasonOf = (h) =>
+  typeof h.reason === "string" && oneLine(h.reason) ? quoteLine(oneLine(h.reason).slice(0, REASON_MAX)) : "none given";
 const BROKEN = "broken:";
 const brokenLine = (text) => `broken task or environment, reported by the run: ${text}`;
 
@@ -135,7 +179,7 @@ export function rowIssue(h) {
     ROUTE[route],
     "",
   ];
-  return { title: h.title, type: ISSUE_TYPE, body: `${head.join("\n")}\n${h.body}` };
+  return { title: h.title, type: ISSUE_TYPE, body: `${head.join("\n")}\n${quotePlaceholders(h.body)}` };
 }
 
 export function batchIssue(release, rows, broken = []) {
@@ -155,13 +199,13 @@ export function batchIssue(release, rows, broken = []) {
   const sections = rows.map((h) => {
     const route = routeOf(h);
     const lines = [
-      `- [ ] \`${lensOf(h.key)}\` — ${h.title}`,
+      `- [ ] \`${lensOf(h.key)}\` — ${quoteLine(h.title)}`,
       `  ${handoffMarker(h.key)}`,
       `  Lens: \`${lensOf(h.key)}\``,
       `  Handoff reason (\`${kindOf(h)}\`): ${reasonOf(h)}`,
       `  ${ROUTE[route]}`,
     ];
-    if (h.body) lines.push("", h.body);
+    if (h.body) lines.push("", quotePlaceholders(h.body));
     return lines.join("\n");
   });
   return {
@@ -171,7 +215,7 @@ export function batchIssue(release, rows, broken = []) {
   };
 }
 
-const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${h.title}`;
+const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${quoteLine(h.title)}`;
 
 export const stopIssue = (release, stop) => ({
   title: `Resolve stopped Claude Code v${release} changelog plan (${stop})`,
@@ -250,7 +294,7 @@ function checkFiled(filed) {
 
 function fieldIdFromLaneConfig() {
   try {
-    const configPath = new URL("../../lane-config.json", import.meta.url);
+    const configPath = new URL("../../automation-lanes.json", import.meta.url);
     const doc = JSON.parse(readFileSync(configPath, "utf8"));
     const id = doc?.issueStatus?.["field-id"];
     return Number.isInteger(id) && id > 0 ? id : null;
