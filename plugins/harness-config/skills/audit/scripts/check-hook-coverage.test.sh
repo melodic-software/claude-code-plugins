@@ -530,7 +530,9 @@ mkdir -p "$stub"
 printf '#!/usr/bin/env bash\n[[ "${1:-}" == -Rr ]] && exit 1\nexec %q "$@"\n' "$(command -v jq)" >"$stub/jq"
 chmod +x "$stub/jq"
 rc=0
-out=$(PATH="$stub:$PATH" run "$m" 2>&1) || rc=$?
+stub_path="$stub"
+if command -v cygpath >/dev/null 2>&1; then stub_path="$(cygpath -u "$stub")"; fi
+out=$(PATH="$stub_path:$PATH" run "$m" 2>&1) || rc=$?
 assert_exit "case 25: a failed table exits fatal" 2 "$rc"
 assert_not_contains "case 25: a failed table does not report complete" "$out" "INVENTORY: complete"
 assert_contains "case 25: a failed table says so" "$out" "ERROR:"
