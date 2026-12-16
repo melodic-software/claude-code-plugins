@@ -260,8 +260,46 @@ bccw::real_to() {
     [[ -e "$__rl_acc" ]] || break
   done
   ((__rl_link)) || return 1
-  __rl_out=$(realpath -m -- "$__rl_p" 2>/dev/null) || return 1
-  bccw::norm_to "$1" "$__rl_out"
+  if __rl_out=$(realpath -m -- "$__rl_p" 2>/dev/null) && [[ -n "$__rl_out" ]]; then
+    bccw::norm_to "$1" "$__rl_out"
+    return 0
+  fi
+  bccw::walk_to "$1" "$__rl_p" || return 2
+}
+
+bccw::walk_to() {
+  local __wk_cur="" __wk_rest="$2" __wk_part __wk_next __wk_link
+  local -a __wk_q=() __wk_lp=()
+  local -i __wk_i=0 __wk_hops=0
+  if [[ "$__wk_rest" =~ ^([a-zA-Z]:)(.*)$ ]]; then
+    __wk_cur="${BASH_REMATCH[1]}"
+    __wk_rest="${BASH_REMATCH[2]}"
+  fi
+  IFS=/ read -r -a __wk_q <<<"$__wk_rest"
+  while ((__wk_i < ${#__wk_q[@]})); do
+    __wk_part="${__wk_q[__wk_i]}"
+    __wk_i+=1
+    case "$__wk_part" in
+      '' | .) continue ;;
+      ..)
+        __wk_cur="${__wk_cur%/*}"
+        continue
+        ;;
+      *) ;;
+    esac
+    __wk_next="$__wk_cur/$__wk_part"
+    if [[ -L "$__wk_next" ]]; then
+      ((++__wk_hops > 40)) && return 1
+      __wk_link=$(readlink -- "$__wk_next") || return 1
+      [[ "$__wk_link" == /* ]] && __wk_cur=""
+      IFS=/ read -r -a __wk_lp <<<"$__wk_link"
+      __wk_q=(${__wk_lp[@]+"${__wk_lp[@]}"} "${__wk_q[@]:__wk_i}")
+      __wk_i=0
+    else
+      __wk_cur="$__wk_next"
+    fi
+  done
+  bccw::norm_to "$1" "${__wk_cur:-/}"
 }
 
 bccw::lookup_to() {
@@ -366,8 +404,14 @@ bccw::check_target() {
     fi
     if bccw::path_hit "$p" "$2"; then
       bccw::hit "$p"
-    elif bccw::real_to r "$BCCW_RAW_ABS" && bccw::path_hit "$r" "$2"; then
-      bccw::hit "$r"
+    else
+      r=""
+      bccw::real_to r "$BCCW_RAW_ABS"
+      case "$?" in
+        0) bccw::path_hit "$r" "$2" && bccw::hit "$r" ;;
+        2) bccw::hit "$p" ;;
+        *) ;;
+      esac
     fi
   elif [[ "${p,,}" =~ $BCCW_RE_W ]] || [[ "$2" == r && "${p,,}" =~ $BCCW_RE_R ]] ||
     { [[ "${3-}" != loose ]] && ((BCCW_NAMED)); }; then

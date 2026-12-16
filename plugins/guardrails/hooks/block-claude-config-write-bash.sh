@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2034,SC2004  # the BCCW_* globals are declared and read in block-claude-config-write.sh
+# shellcheck shell=bash disable=SC2034,SC2004,SC2154  # the BCCW_* globals are declared and read in block-claude-config-write.sh
 
 bccw::split_opts() {
   local verb="$1" valopts="" w c rest
@@ -128,21 +128,17 @@ bccw::default_ops() {
   done
 }
 
+BCCW_READERS=' cat tac nl less more head tail jq yq gojq grep egrep fgrep rg ag ack ls exa eza lsd tree stat
+ file wc diff cmp comm md5sum sha1sum sha224sum sha256sum sha384sum sha512sum b2sum cksum sum test [ [[ ]] echo
+ printf readlink realpath dirname basename du df od xxd hexdump strings column bat batcat source . which type
+ whereis true false : sleep date shellcheck chezmoi case select let ) } fi done esac get-content gc get-childitem
+ gci dir get-item gi test-path select-string sls resolve-path rvpa split-path join-path get-filehash write-output
+ write-host out-host measure-object convertfrom-json convertto-json get-acl get-itemproperty gp format-list fl
+ format-table ft select-object where-object foreach-object % ? '
+BCCW_READERS="${BCCW_READERS//$'\n'/ }"
+
 bccw::is_reader() {
-  case "$1" in
-    cat | tac | nl | less | more | head | tail | jq | yq | gojq | grep | egrep | fgrep | rg | ag | ack | ls | exa | eza | \
-      lsd | tree | stat | file | wc | diff | cmp | comm | md5sum | sha1sum | sha224sum | sha256sum | sha384sum | \
-      sha512sum | b2sum | cksum | sum | test | '[' | '[[' | ']]' | echo | printf | readlink | realpath | dirname | \
-      basename | du | df | od | xxd | hexdump | strings | column | bat | batcat | source | . | which | type | whereis | \
-      true | false | : | sleep | date | shellcheck | chezmoi | case | select | let | ')' | '}' | 'fi' | 'done' | 'esac' | \
-      get-content | gc | get-childitem | gci | dir | get-item | gi | test-path | select-string | sls | \
-      resolve-path | rvpa | split-path | join-path | get-filehash | write-output | write-host | out-host | \
-      measure-object | convertfrom-json | convertto-json | get-acl | get-itemproperty | gp | format-list | fl | \
-      format-table | ft | select-object | where-object | foreach-object | '%' | '?')
-      return 0
-      ;;
-    *) return 1 ;;
-  esac
+  [[ -n "$1" && "$BCCW_READERS" == *" $1 "* ]]
 }
 
 bccw::downloader() {

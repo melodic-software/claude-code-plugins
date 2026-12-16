@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2034,SC2004  # the BCCW_* globals are declared and read in block-claude-config-write.sh
+# shellcheck shell=bash disable=SC2034,SC2004,SC2154  # the BCCW_* globals are declared and read in block-claude-config-write.sh
 
 bccw::ps_split_to() {
   local -n __st="$1"

@@ -263,6 +263,11 @@ git init -q "$WORK/hp2"
 git -C "$WORK/hp2" config core.hooksPath ../shared-hooks
 deny_tools "a core.hooksPath outside the repository, from its cwd" "$WORK/shared-hooks/pre-commit" "$WORK/hp2"
 
+mkdir -p "$FAKEHOME/.config/git"
+printf '[core]\n\thooksPath = ~/xdg-hooks\n' >"$FAKEHOME/.config/git/config"
+deny_tools "the hooksPath from ~/.gitconfig when the XDG file also sets one" "$FAKEHOME/global-hooks/pre-push" "$REPO" "GIT_CONFIG_GLOBAL="
+deny_tools "the hooksPath from the XDG git config" "$FAKEHOME/xdg-hooks/pre-push" "$REPO" "GIT_CONFIG_GLOBAL="
+deny_tools "a repository hooksPath beside a global one" "$WORK/hp/tools/git-hooks/pre-commit" "$WORK/hp" "GIT_CONFIG_GLOBAL="
 git init -q "$WORK/hp3"
 printf '[core]\n\thooksPath = tools/hooks # shared hooks\n' >>"$WORK/hp3/.git/config"
 deny_tools "a core.hooksPath with an inline # comment" "$WORK/hp3/tools/hooks/pre-commit" "$WORK/hp3"

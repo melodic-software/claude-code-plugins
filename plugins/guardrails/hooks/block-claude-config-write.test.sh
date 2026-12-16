@@ -145,6 +145,18 @@ mkdir -p "$FAKEHOME/.claude/hooks/sub"
 ln -s "$FAKEHOME/.claude/hooks/sub" "$TEST_TMPDIR/alias"
 deny "a dot-dot after a symlink resolves through the link first" "cp /tmp/x $TEST_TMPDIR/alias/../gate.sh"
 deny "a variable target built from a protected prefix" 'D="$(dirname ~/.claude/hooks/x)"; cp /tmp/x "$D/gate.sh"'
+mkdir -p "$TEST_TMPDIR/norealpath"
+printf '#!/bin/sh\nexit 1\n' >"$TEST_TMPDIR/norealpath/realpath"
+chmod +x "$TEST_TMPDIR/norealpath/realpath"
+ENVS+=(PATH="$TEST_TMPDIR/norealpath:$PATH")
+deny "a write through a symlink without realpath -m" "cp /tmp/x $TEST_TMPDIR/link/settings.json"
+deny "a dot-dot after a symlink without realpath -m" "cp /tmp/x $TEST_TMPDIR/alias/../gate.sh"
+ENVS=(HOME="$FAKEHOME" USERPROFILE="$FAKEHOME")
+ln -s "$TEST_TMPDIR/loopb" "$TEST_TMPDIR/loopa"
+ln -s "$TEST_TMPDIR/loopa" "$TEST_TMPDIR/loopb"
+ENVS+=(PATH="$TEST_TMPDIR/norealpath:$PATH")
+deny "a symlink loop it cannot resolve fails closed" "cp /tmp/x $TEST_TMPDIR/loopa/gate.sh"
+ENVS=(HOME="$FAKEHOME" USERPROFILE="$FAKEHOME")
 allow "a write to an unknown variable when claude is only mentioned" 'echo "ask claude" > "$OUT"'
 allow "a tool named claude writing to an unknown variable" 'claude --version > "$OUT"'
 allow "a plain tar extract in the project" 'tar -xf /tmp/x.tar'

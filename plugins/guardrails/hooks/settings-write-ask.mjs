@@ -139,14 +139,7 @@ function hooksPathOf(configText) {
   return value;
 }
 
-function lastHooksPath(files) {
-  let value = null;
-  for (const f of files) {
-    const v = hooksPathOf(read(f));
-    if (v !== null) value = v;
-  }
-  return value;
-}
+const hooksPaths = (files) => files.map((f) => hooksPathOf(read(f))).filter((v) => v);
 
 function resolveHooksPath(value, base, home) {
   if (!value) return '';
@@ -194,15 +187,14 @@ function gitFile(target, home, cwd) {
     }
   }
 
-  const globalHooks = resolveHooksPath(lastHooksPath(configFiles), '', home);
-  if (globalHooks && under(target, globalHooks)) return true;
+  const globalValues = hooksPaths(configFiles);
+  if (globalValues.some((v) => under(target, resolveHooksPath(v, '', home)))) return true;
 
   for (const repo of [repoOf(parent(target)), cwd ? repoOf(cwd) : null]) {
     if (!repo) continue;
     if (under(target, `${repo.commonDir}/hooks`) || lower(target) === lower(`${repo.commonDir}/config`)) return true;
-    const local = lastHooksPath([...configFiles, `${repo.commonDir}/config`, `${repo.gitDir}/config.worktree`]);
-    const hooks = resolveHooksPath(local, repo.top, home);
-    if (hooks && under(target, hooks)) return true;
+    const values = [...globalValues, ...hooksPaths([`${repo.commonDir}/config`, `${repo.gitDir}/config.worktree`])];
+    if (values.some((v) => under(target, resolveHooksPath(v, repo.top, home)))) return true;
   }
   return false;
 }
