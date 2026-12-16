@@ -669,6 +669,26 @@ class ReviewFindings(_Finding):
         line = "        retention-days: " + "0" * 5000 + "7"
         self.assertEqual(diff_risk._raised_retention([line], []), [])
 
+    def test_a_longer_retention_value_holds_past_a_removed_long_one(self):
+        key = "        retention-days: "
+        for removed, added, reason in (
+            ("1" + "0" * 21, "9" * 23, "retention raised to " + "9" * 23),
+            ("9" * 5000, "9" * 5001, "retention raised to a 5001-digit value"),
+            (
+                "0" * 5000 + "1" + "0" * 21,
+                "0" * 10 + "9" * 23,
+                "retention raised to " + "9" * 23,
+            ),
+        ):
+            with self.subTest(removed=len(removed), added=len(added)):
+                self.assertEqual(
+                    diff_risk._raised_retention([key + added], [key + removed]),
+                    [reason],
+                )
+                self.assertEqual(
+                    diff_risk._raised_retention([key + removed], [key + added]), []
+                )
+
     def test_long_hostile_lines_are_read_in_linear_time(self):
         for line, runners in (
             ("{runs-on:${{" * 17_000, ["$"]),

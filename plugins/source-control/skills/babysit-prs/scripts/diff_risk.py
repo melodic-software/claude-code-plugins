@@ -1661,39 +1661,36 @@ def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
     held against the free quota. A removed value under a quoted key or in a
     flow mapping never excuses an added one under a plain key."""
     raised: list[str] = []
-    old: list[float] = []
+    old: list[tuple[int, str]] = []
     sides = [
         [code for line in lines for code in _code_lines([line])]
         for lines in (added, removed)
     ]
     for pattern in _RETENTIONS:
         new, gone = (
-            [_digits(n) for code in lines for n in pattern.findall(code)]
+            [_magnitude(n) for code in lines for n in pattern.findall(code)]
             for lines in sides
         )
-        old += [_whole_number(n) for n in gone]
-        top = max(old, default=DEFAULT_ARTIFACT_RETENTION_DAYS)
+        old += gone
+        top = max(old, default=_magnitude(str(DEFAULT_ARTIFACT_RETENTION_DAYS)))
         raised += [
-            f"retention raised to {n if len(n) <= _MAX_DIGITS else f'a {len(n)}-digit value'}"
-            for n in new
-            if _whole_number(n) > top
+            f"retention raised to {digits if size <= _SHOWN_DIGITS else f'a {size}-digit value'}"
+            for size, digits in new
+            if (size, digits) > top
         ]
     return raised
 
 
-# Python refuses to read an integer of more than 4,300 digits:
-# https://docs.python.org/3/library/stdtypes.html#int-max-str-digits
-_MAX_DIGITS = 18
+_SHOWN_DIGITS = 40
 
 
-def _digits(text: str) -> str:
-    return text.lstrip("0") or "0"
-
-
-def _whole_number(text: str) -> float:
-    """`text`'s digits as a number, or infinity past `_MAX_DIGITS` digits."""
-    digits = _digits(text)
-    return int(digits) if len(digits) <= _MAX_DIGITS else math.inf
+def _magnitude(text: str) -> tuple[int, str]:
+    """A whole number's digits, ordered by length and then by digit, so any
+    length compares exactly; Python refuses to read one of more than 4,300
+    digits as an integer:
+    https://docs.python.org/3/library/stdtypes.html#int-max-str-digits"""
+    digits = text.lstrip("0") or "0"
+    return len(digits), digits
 
 
 PERMISSION_WIDENING_CODE = "permission-widening-review"
