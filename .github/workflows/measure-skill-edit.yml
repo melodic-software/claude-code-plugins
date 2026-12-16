@@ -137,7 +137,6 @@ jobs:
             echo "::error::$1"
             exit 1
           }
-          # Lowercase kebab-case, as the chore/hill-climb-* branch name needs.
           name='^[a-z0-9]+(-[a-z0-9]+)*$'
           [[ $PLUGIN =~ $name ]] || stop "plugin must be a lowercase kebab-case plugin directory name"
           [[ $SKILL =~ $name ]] || stop "skill must be a lowercase kebab-case skill directory name"

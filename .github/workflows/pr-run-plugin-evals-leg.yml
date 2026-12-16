@@ -457,8 +457,6 @@ jobs:
           contains(steps.plugins.outputs.list, 'plugins/knowledge'))
         timeout-minutes: 3
         run: bash .base/.github/scripts/lib/install-pinned-ffmpeg.sh /opt/tools/bin
-      # Each plugin's prerequisites.json shfmt entry:
-      # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/repo-hygiene/prerequisites.json
       - name: Install pinned shfmt for shell-reading plugins
         if: >-
           inputs.mode == 'suite' && steps.stage.outputs.go == 'true' &&
@@ -599,9 +597,6 @@ jobs:
           bash_ran=$(printf '%s\n' "$validity" | tail -n 2 | head -n 1 | grep -xE 'bash ran: (n/a|[a-z-]+ (n/a|[0-9]+ of [0-9]+)(, [a-z-]+ (n/a|[0-9]+ of [0-9]+))*(, unknown [0-9]+)?)(, absent tool [0-9]+)?' || true)
           printf '%s\n' ${bash_ran:+"$bash_ran"} "$(printf '%s\n' "$validity" | tail -n 1)" >"$STAGE/validity.txt"
           cat "$STAGE/validity.txt"
-          # Only a compare pass keeps final replies: the hill-climb proposer reads its pass
-          # artifacts as data and is promised no session output. last-messages.mjs writes
-          # the file only when the leak scan blocks nothing in it, and prints no reply.
           if [ "$LANE" = eval-compare ]; then
             node .base/.github/scripts/plugin-eval/last-messages.mjs "$OUT/results.json" "$STAGE/last-messages.jsonl" ||
               echo "::warning::last-messages.mjs could not read the $PASS result, so the artifact carries no replies for it"
