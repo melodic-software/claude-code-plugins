@@ -5,6 +5,7 @@ import sys
 import time
 import unittest
 from typing import Any
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -93,6 +94,28 @@ class RunnerInputs(unittest.TestCase):
         base = call + job.format("ubuntu-24.04")
         head = call + job.format("ubuntu-24.04, big-runner")
         self.assertIn(COST_CODE, self._change(base, head))
+
+    def test_a_block_scalar_runner_input_is_read_by_its_text(self):
+        uses = "o/r/.github/workflows/build.yml@v1"
+        block = "  call:\n    uses: {}\n    with:\n      runner: >-\n        {}\n"
+        free = block.format(uses, "ubuntu-24.04")
+        self.assertNotIn(COST_CODE, self._change("", free))
+        self.assertIn(COST_CODE, self._change(free, block.format(uses, "big-runner")))
+
+    def test_many_expression_inputs_read_the_caller_once(self):
+        text = "jobs:\n" + "".join(
+            _call(
+                "o/r/.github/workflows/b.yml@v1", "runner", "${{ matrix.os }}"
+            ).replace("  call:", f"  call{n}:")
+            for n in range(50)
+        )
+        text += "  m:\n    strategy:\n      matrix:\n        os: [big-runner]\n"
+        with mock.patch.object(
+            _risk, "_yaml_entries", wraps=_risk._yaml_entries
+        ) as read:
+            found = _risk._runner_input_values(text, {})
+        self.assertLessEqual(read.call_count, 2)
+        self.assertIn("big-runner", [label for _, _, label in found])
 
     def test_a_runner_named_setting_that_is_not_a_runner_does_not_hold(self):
         uses = "o/r/.github/workflows/build.yml@v1"

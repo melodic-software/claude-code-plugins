@@ -1092,7 +1092,11 @@ def _join_flow(content: str, lines: list[str], i: int) -> tuple[str, int]:
     return content, i
 
 
-def _yaml_entries(text: str) -> list[tuple[tuple[str, ...], str]]:
+def _yaml_entries(
+    text: str, scalars: bool = False
+) -> list[tuple[tuple[str, ...], str]]:
+    """Each key's path and value. With `scalars`, a block scalar's value is
+    its text, folded to one line, and not its `|` or `>` marker."""
     entries: list[tuple[tuple[str, ...], str]] = []
     stack: list[tuple[int, str]] = []
     items: Counter[tuple[str, ...]] = Counter()
@@ -1140,9 +1144,26 @@ def _yaml_entries(text: str) -> list[tuple[tuple[str, ...], str]]:
             stack.append((indent, key))
             if value:
                 scalar_at = indent
+                entries[-1] = (
+                    path + (key,),
+                    _block_text(lines, i, indent) if scalars else value,
+                )
         elif value.startswith("{"):
             entries += _flow_pairs(path + (key,), value)
     return entries
+
+
+def _block_text(lines: list[str], start: int, indent: int) -> str:
+    """A block scalar's text from line `start` on, folded to one line: each
+    line indented more than `indent`, up to the first that is not."""
+    text: list[str] = []
+    for line in lines[start:]:
+        stripped = line.strip()
+        if stripped and len(line) - len(line.lstrip()) <= indent:
+            break
+        if stripped:
+            text.append(stripped)
+    return " ".join(text)
 
 
 def _flow_pairs(path: tuple[str, ...], text: str) -> list[tuple[tuple[str, ...], str]]:
@@ -1247,7 +1268,8 @@ def _call_inputs(text: str) -> list[tuple[str, str, str]]:
     `uses:` target, input name and value. An inline job's `with:` mapping reads
     flat, so its other keys count as inputs too."""
     entries = [
-        (tuple(p.casefold() for p in path), path, v) for path, v in _yaml_entries(text)
+        (tuple(p.casefold() for p in path), path, v)
+        for path, v in _yaml_entries(text, scalars=True)
     ]
     uses = {
         path[1]: value
@@ -1289,8 +1311,9 @@ def _runner_input_values(
 ) -> list[tuple[str, str, str]]:
     """Each runner a call to a reusable workflow passes in `text`: the value of
     an input that names a runner, or that the called workflow's `runs-on` reads
-    when `heads` holds its text, with the labels an expression value names.
-    A call is named without its ref, so a repin changes nothing."""
+    when `heads` holds its text, and the labels the expression values name,
+    read in one pass of `text` under an empty call and key. A call is named
+    without its ref, so a repin changes nothing."""
     read: dict[str, set[str]] = {}
     found: list[tuple[str, str, str]] = []
     for uses, key, value in _call_inputs(text):
@@ -1301,10 +1324,9 @@ def _runner_input_values(
             _RUNNER_INPUT.search(key) or key.casefold() in read[called]
         ):
             continue
-        found.extend(
-            (called, key, label)
-            for label in [value, *_referenced_runners(text, [value])]
-        )
+        found.append((called, key, value))
+    values = [value for _, _, value in found]
+    found += [("", "", label) for label in _referenced_runners(text, values)]
     return found
 
 
