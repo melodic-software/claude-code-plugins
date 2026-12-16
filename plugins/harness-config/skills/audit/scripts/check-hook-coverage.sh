@@ -643,15 +643,19 @@ else
     fi
     if [[ $PARTIAL -eq 0 ]]; then
       echo "INVENTORY: complete — every enabled plugin resolved and every hook source parsed in the scopes read (${SCOPE_LABELS[*]})."
-      [[ -n "$MANAGED_NOTE" ]] && echo "  Managed caveat: $MANAGED_NOTE"
+      if [[ -n "$MANAGED_NOTE" ]]; then echo "  Managed caveat: $MANAGED_NOTE"; fi
     else
       echo "INVENTORY: partial — see 'Not enumerated' above. Narrowing 3 stays conditional for anything those sources could cover."
     fi
   } | printable
-  if [[ ${PIPESTATUS[1]} -ne 0 ]]; then
-    echo "ERROR: the hook inventory table could not be printed" >&2
-    exit 2
-  fi
+  table_status=("${PIPESTATUS[@]}")
+  reader_stopped=141
+  for st in "${table_status[@]}"; do
+    if [[ $st -ne 0 && $st -ne $reader_stopped ]]; then
+      echo "ERROR: the hook inventory table could not be printed" >&2
+      exit 2
+    fi
+  done
 fi
 
 exit $PARTIAL
