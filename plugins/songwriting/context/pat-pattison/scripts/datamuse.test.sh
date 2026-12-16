@@ -178,6 +178,16 @@ assert_contains "unknown mode names the mode" "$ERR" "unknown mode: bogus"
 assert_contains "unknown mode also prints the usage banner" "$ERR" "datamuse.sh rhyme"
 assert_eq "unknown mode issues no request" "0" "$(request_count)"
 
+reset_stub
+STUB_TODAY=20270201
+run_datamuse bogus lonely
+assert_eq "unknown mode stays exit 1 when the key is missing" "1" "$RC"
+
+reset_stub
+run_datamuse_limit "5&max=1000" rhyme lonely
+assert_eq "a non-numeric LIMIT -> exit 1" "1" "$RC"
+assert_eq "a non-numeric LIMIT issues no request" "0" "$(request_count)"
+
 RHYME_JSON='[
   {"word":"only","score":1097,"numSyllables":2,"tags":["adv","adj"]},
   {"word":"solely","score":1074,"numSyllables":2,"tags":["adv"]},
@@ -391,6 +401,30 @@ reset_stub "$RHYME_JSON"
 set_key "$(printf 'x%.0s' {1..257})"
 run_datamuse rhyme lonely
 assert_eq "a key over 256 characters exits 3" "3" "$RC"
+
+reset_stub "$RHYME_JSON"
+set_key "$(printf 'x%.0s' {1..256})"
+run_datamuse rhyme lonely
+assert_eq "a 256-character key is accepted" "0" "$RC"
+
+reset_stub
+run_datamuse rhyme 'a&b#c{1,2}'
+assert_contains "query delimiters in the word are percent-encoded" "$(requests)" "rel_rhy=a%26b%23c%7B1%2C2%7D&md=s"
+assert_contains "curl runs with URL globbing off" "$(requests)" "-fsSg"
+
+NO_TOOL_BIN="$TEST_TMPDIR/no-tool-bin"
+mkdir -p "$NO_TOOL_BIN"
+ln -s "$STUB_BIN/curl" "$NO_TOOL_BIN/curl"
+RC=0
+PATH="$NO_TOOL_BIN" DATAMUSE_STUB_DATA="$STUB_DATA" "$BASH" "$SCRIPT" rhyme lonely >"$STDOUT_FILE" 2>"$STDERR_FILE" || RC=$?
+assert_eq "jq missing exits 4" "4" "$RC"
+assert_contains "jq missing names jq" "$(cat "$STDERR_FILE")" "jq is not installed"
+rm "$NO_TOOL_BIN/curl"
+ln -s "$(command -v jq)" "$NO_TOOL_BIN/jq"
+RC=0
+PATH="$NO_TOOL_BIN" "$BASH" "$SCRIPT" rhyme lonely >"$STDOUT_FILE" 2>"$STDERR_FILE" || RC=$?
+assert_eq "curl missing exits 4" "4" "$RC"
+assert_contains "curl missing names curl" "$(cat "$STDERR_FILE")" "curl is not installed"
 
 reset_stub
 set_body near '[{"word":"danger","score":500,"numSyllables":2,"tags":["n"]}]'

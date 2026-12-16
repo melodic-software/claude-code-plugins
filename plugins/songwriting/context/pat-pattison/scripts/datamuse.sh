@@ -2,6 +2,7 @@
 # Datamuse API helper for /songwriting:rhyme (Pat Pattison method).
 # https://www.datamuse.com/api/ requires an API key in every request from 2027-02-01.
 
+{ set +x; } 2>/dev/null
 set -euo pipefail
 
 MODE="${1:-}"
@@ -57,14 +58,14 @@ TSV_FILTER='.[] | [.word, (.score // 0), (.numSyllables // 0), ((.tags // []) | 
 check_key() {
   local key="${DATAMUSE_API_KEY:-}"
   if [[ -n "$key" ]]; then
-    [[ "$key" =~ ^[[:alnum:]._~+/=-]{1,256}$ ]] ||
+    [[ ${#key} -le 256 && "$key" =~ ^[A-Za-z0-9._~+/=-]+$ ]] ||
       die "$EXIT_KEY" "DATAMUSE_API_KEY is malformed (expected 1-256 URL-safe characters, no spaces)"
     return 0
   fi
   local today
   today="$(date -u +%Y%m%d)"
   if [[ "$today" =~ ^[0-9]{8}$ && "$today" -ge "$KEY_REQUIRED_FROM" ]]; then
-    die "$EXIT_KEY" "DATAMUSE_API_KEY is not set; Datamuse requires an API key from 2027-02-01"
+    die "$EXIT_KEY" "DATAMUSE_API_KEY is not set; Datamuse requires an API key from ${KEY_REQUIRED_FROM:0:4}-${KEY_REQUIRED_FROM:4:2}-${KEY_REQUIRED_FROM:6:2}"
   fi
 }
 
@@ -72,7 +73,7 @@ check_key() {
 # does, pass the key through stdin or a file (curl --config -), never as a command-line argument.
 fetch() {
   local rc=0
-  FETCHED="$(curl -fsS "https://api.datamuse.com/words?$1&md=s&max=$max" 2>/dev/null)" || rc=$?
+  FETCHED="$(curl -fsSg "https://api.datamuse.com/words?$1&md=s&max=$max" 2>/dev/null)" || rc=$?
   [[ $rc -eq 0 ]] || die "$EXIT_REQUEST" "request failed (curl exit $rc)"
 }
 
@@ -93,12 +94,27 @@ if [[ -z "$MODE" || -z "$ARG" ]]; then
   exit 1
 fi
 
+case "$MODE" in
+  rhyme | near | cons | syn | ant | trg | jja | jjb | means | sounds | pattern | syllables | family) ;;
+  *)
+    echo "unknown mode: $MODE" >&2
+    usage
+    exit 1
+    ;;
+esac
+
+max="${LIMIT:-25}"
+if [[ ! "$max" =~ ^[0-9]{1,4}$ ]]; then
+  echo "LIMIT must be a whole number of at most four digits" >&2
+  exit 1
+fi
+
 command -v curl >/dev/null 2>&1 || die "$EXIT_REQUEST" "curl is not installed"
 command -v jq >/dev/null 2>&1 || die "$EXIT_REQUEST" "jq is not installed"
 check_key
 
-word="${ARG// /+}"
-max="${LIMIT:-25}"
+word="$(jq -rn --arg w "$ARG" '$w | @uri')"
+word="${word//%20/+}"
 
 case "$MODE" in
   rhyme) query="rel_rhy=$word" ;;
@@ -122,11 +138,7 @@ case "$MODE" in
     to_tsv "$merged"
     exit 0
     ;;
-  *)
-    echo "unknown mode: $MODE" >&2
-    usage
-    exit 1
-    ;;
+  *) ;;
 esac
 
 fetch "$query"
