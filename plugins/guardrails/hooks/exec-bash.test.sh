@@ -174,8 +174,10 @@ while IFS= read -r row; do
     matcher=$(jq -r '._matcher' <<<"$row")
     if [[ "$matcher" == "Bash|PowerShell" ]]; then
       [[ "$cmd" == *' --closed '* ]] || fail "Bash|PowerShell shell row lacks --closed: $cmd"
+      [[ "$cmd" == *'RUN_GUARDS_VERDICT'* ]] || fail "Bash|PowerShell shell row lacks RUN_GUARDS_VERDICT check: $cmd"
       jq -e '.onFailure == "block"' <<<"$row" >/dev/null || fail "Bash|PowerShell shell row lacks onFailure=block"
     elif [[ "$matcher" == "Bash|Monitor" ]]; then
+      [[ "$cmd" == *' --closed '* ]] || fail "Bash|Monitor shell row lacks --closed: $cmd"
       [[ "$cmd" == *' block-foreground-wait.sh'* ]] || fail "Bash|Monitor shell row does not run block-foreground-wait.sh: $cmd"
     else
       fail "unexpected shell-form row matcher: $matcher"
@@ -213,7 +215,7 @@ while IFS= read -r row; do
     [[ "$third" == "--require-verdict" ]] || fail "guard row does not pass --require-verdict: $third"
     fourth=$(jq -r '.args[3]' <<<"$row")
     [[ "$fourth" == *"/hooks/run-guards.sh" ]] || fail "args[3] is not run-guards.sh: $fourth"
-    jq -e '(.args | index("--bps-seeded")) == null' <<<"$row" >/dev/null || fail "--bps-seeded without --bps-seed"
+    jq -e '(.args | index("--bps-seeded")) == null' <<<"$row" >/dev/null || fail "exec-form row unexpectedly passes --bps-seeded"
     dispatcher=$((dispatcher + 1))
   fi
 done <<<"$rows"

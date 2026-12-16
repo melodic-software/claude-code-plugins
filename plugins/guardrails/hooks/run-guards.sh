@@ -41,7 +41,7 @@ fi
 # Abort posture: open with a notice, closed under --require-verdict or --closed, labeled PreToolUse:
 # https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control
 guard::abort_boundary run-guards PreToolUse open 0 2
-[[ -z "${EXEC_BASH_VERDICT_FILE-}" && "${1-}" != --closed ]] || guard::abort_boundary run-guards PreToolUse closed 0 2
+[[ -z "${EXEC_BASH_VERDICT_FILE-}" && "${1-}" != --closed ]] || guard::abort_boundary run-guards PreToolUse closed 2
 # shellcheck source=hook-json.sh
 source "$_RG_DIR/hook-json.sh" || exit 70
 # shellcheck source=hook-path.sh
@@ -131,7 +131,12 @@ if ((RUN_GUARDS_SEEDED)) && [[ -n "${HOOK_BPS_SEED_KEY+x}" && -n "${HOOK_BPS_SEE
 fi
 unset HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL
 
+# shellcheck disable=SC2034  # checked by hooks.json shell-form rows after sourcing
+RUN_GUARDS_VERDICT=0
 run_guards::verdict() {
+  # shellcheck disable=SC2034  # checked by hooks.json shell-form rows after sourcing
+  RUN_GUARDS_VERDICT=1
+  guard::abort_boundary_release
   ((RUN_GUARDS_REPORT)) || [[ -z "${EXEC_BASH_VERDICT_FILE-}" ]] || : >"$EXEC_BASH_VERDICT_FILE"
 }
 
@@ -834,13 +839,18 @@ run_guards::finish() {
       printf '%s\x1e' "$__rg_doc"
     done
     printf 'RC=%d' "$RC"
+    guard::abort_boundary_release
     builtin exit 0
   fi
   run_guards::settle_rewrite
   local __rg_posture=open
   ((RC == 2)) && __rg_posture=closed
   [[ -n "${EXEC_BASH_VERDICT_FILE-}" || "$RUN_GUARDS_CLOSED" == 1 ]] && __rg_posture=closed
-  guard::abort_boundary run-guards PreToolUse "$__rg_posture" 0 2
+  if [[ "$__rg_posture" == closed ]]; then
+    guard::abort_boundary run-guards PreToolUse closed 2
+  else
+    guard::abort_boundary run-guards PreToolUse open 0 2
+  fi
   if ((RC == 2 && ${#OUTS[@]})); then
     local __rg_keep=() __rg_d __rg_re_ask='"permissionDecision"[[:space:]]*:[[:space:]]*"ask"'
     for __rg_d in "${OUTS[@]}"; do

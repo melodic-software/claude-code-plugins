@@ -1434,6 +1434,17 @@ closed_rc=0
 bash "$DISPATCH" --closed --max-substitutions 0 "$TEST_TMPDIR/allow.sh" <<<"$PAYLOAD" >/dev/null 2>"$TEST_TMPDIR/closed.err" || closed_rc=$?
 assert_exit "--closed aborts closed (exit 2) on a dispatcher failure without EXEC_BASH_VERDICT_FILE" 2 "$closed_rc"
 
+early_dir="$TEST_TMPDIR/early-zero"
+mkdir -p "$early_dir"
+cp "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-json.sh" "$HOOK_DIR/hook-path.sh" \
+  "$HOOK_DIR/hook-git.sh" "$HOOK_DIR/hook-shell-words.sh" "$HOOK_DIR/hook-bash-parse.sh" \
+  "$HOOK_DIR/hook-stdin.sh" "$HOOK_DIR/hook-file-path.sh" "$HOOK_DIR/hook-output.sh" \
+  "$HOOK_DIR/hook-telemetry.sh" "$HOOK_DIR/hook-git-parse.sh" "$early_dir/"
+sed 's/^RUN_GUARDS_PRIMED=0$/exit 0/' "$HOOK_DIR/run-guards.sh" >"$early_dir/run-guards.sh"
+early_rc=0
+bash "$early_dir/run-guards.sh" --closed "$TEST_TMPDIR/allow.sh" <<<"$PAYLOAD" >/dev/null 2>&1 || early_rc=$?
+assert_exit "--closed turns a premature silent exit 0 before verdict into exit 2" 2 "$early_rc"
+
 if [[ -x "$SHIM/jq" ]]; then
   : >"$SPAWN_LOG"
   pw_rc=0
