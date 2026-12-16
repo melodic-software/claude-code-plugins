@@ -4,8 +4,8 @@ description: >
   the event actor, the PR author and the re-runner must be on the
   trusted-actor list, matched by numeric user id. Handles pull_request,
   workflow_dispatch (with a PR number) and workflow_run. A workflow_dispatch
-  sent by github-actions[bot] proceeds only through a checked dispatcher run.
-  With require-pr false it checks the actors only and reads no PR. Always
+  sent by github-actions[bot] stops with untrusted-actor, as the bot is not
+  listed. With require-pr false it checks the actors only and reads no PR. Always
   exits 0 with proceed and reason; any read, parse or API failure emits
   proceed=false.
 
@@ -34,12 +34,11 @@ inputs:
   github-token:
     description: >
       Token that can read the PR and this run's own record. It reads the
-      re-runner's id from this run on every path, fetches the PR on
-      workflow_dispatch and workflow_run, and on a dispatcher-sent run or a
-      reconciler re-run reads the run records and artifacts and compares
-      commits. A token that cannot read this run stops the lane with
-      untrusted-rerunner. On workflow_dispatch it also reads the PR's branch
-      ref.
+      re-runner's id from this run on every path and fetches the PR on
+      workflow_dispatch and workflow_run. A token that cannot read this run
+      stops the lane with untrusted-rerunner. On workflow_dispatch it also
+      reads the PR's branch ref; with trusted-workflow-run-path it reads the
+      upstream run and compares commits.
     required: false
     default: ${{ github.token }}
   denied-actor-ids:
@@ -51,92 +50,15 @@ inputs:
     default: ""
   triggering-actor:
     description: >
-      The login that started this run attempt. Only `github-actions[bot]`
-      with reconciler-workflow set routes to the reconciler check; every other
-      re-runner is checked by the id in this run's own record.
+      The login that started this run attempt. Accepted for callers that pass
+      it; the check does not read it, since every re-runner is checked by the
+      id in this run's own record.
     required: false
     default: ${{ github.triggering_actor }}
-  dispatcher-run-id:
-    description: >
-      On a workflow_dispatch sent by github-actions[bot], the
-      id of the dispatcher run that sent it. Empty keeps the bot unlisted, so
-      such a dispatch stops with untrusted-actor.
-    required: false
-    default: ""
-  dispatcher-workflow:
-    description: >
-      The workflow path the dispatcher run must have, such as
-      .github/workflows/<name>.yml. Empty stops every dispatcher-sent run.
-    required: false
-    default: ""
-  run-dispatcher-workflow:
-    description: >
-      The workflow path a dispatcher run started by workflow_run must have.
-      Such a run is trusted through the upstream run its record names, not
-      its actor. Empty stops every workflow_run dispatcher.
-    required: false
-    default: ""
-  run-dispatcher-upstreams:
-    description: >
-      Space-separated workflow paths the upstream run of a workflow_run
-      dispatcher may have. It must also be a pull_request run of this
-      repository, started (and any re-run) by the lanes App or a listed
-      human, at the PR's current head. Empty stops every such dispatcher.
-    required: false
-    default: ""
-  run-dispatcher-relay:
-    description: >
-      The workflow path of a review-comment relay a workflow_run dispatcher's
-      upstream may have instead. It must be a pull_request_review_comment run
-      of this repository naming the PR in its pull_requests, started (and any
-      re-run) by a listed human, never the lanes App, at the PR's current
-      head. Empty accepts no relay.
-    required: false
-    default: ""
-  expected-upstream-head:
-    description: >
-      For a job after pr-unblock's model job, the head that job was gated on.
-      With a workflow_run dispatcher the upstream must have reviewed it, and
-      the PR must be at it or at pushed-commit. Empty keeps the current-head
-      rule; set on any other path, it stops the run.
-    required: false
-    default: ""
-  pushed-commit:
-    description: >
-      With expected-upstream-head, the commit apply-feedback-patch pushed onto
-      it, the one other head the PR may be at; empty when it pushed none. Set
-      without expected-upstream-head, or not a lowercase SHA, it stops the run.
-    required: false
-    default: ""
   lanes-app-id:
     description: >
-      The lanes App bot's numeric user id: an upstream review it started
-      vouches.
-    required: false
-    default: ""
-  dispatched-workflow:
-    description: >
-      The workflow path this run must have when a dispatcher run sent it, and
-      it must be a workflow_dispatch run on the default branch. Empty stops
-      every dispatcher-sent run.
-    required: false
-    default: ""
-  reconciler-workflow:
-    description: >
-      The workflow path of the lost-run reconciler. A re-run github-actions[bot]
-      started proceeds only as that workflow's recorded re-run, at attempt 2
-      or 3 with a record naming that attempt (the README's reconciler
-      section). Empty keeps every
-      github-actions[bot] re-run stopped with untrusted-rerunner.
-    required: false
-    default: ""
-  ci-status-rerun-workflow:
-    description: >
-      The workflow path of the job that re-runs ci-status once the review
-      lanes finish. On workflow_run, an upstream attempt 2 or later
-      github-actions[bot] started proceeds only through that workflow's
-      record of it (the README's reconciler section). Empty keeps every such
-      attempt past the reconciler's stopped with untrusted-actor.
+      The lanes App bot's numeric user id, for app-label, app-field and
+      trusted-workflow-run-path.
     required: false
     default: ""
   require-kind:
@@ -278,18 +200,7 @@ runs:
         PR_NUMBER: ${{ inputs.pr-number }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         DENIED_ACTOR_IDS: ${{ inputs.denied-actor-ids }}
-        TRIGGERING_ACTOR: ${{ inputs.triggering-actor }}
-        DISPATCHER_RUN_ID: ${{ inputs.dispatcher-run-id }}
-        DISPATCHER_WORKFLOW: ${{ inputs.dispatcher-workflow }}
-        RUN_DISPATCHER_WORKFLOW: ${{ inputs.run-dispatcher-workflow }}
-        RUN_DISPATCHER_UPSTREAMS: ${{ inputs.run-dispatcher-upstreams }}
-        RUN_DISPATCHER_RELAY: ${{ inputs.run-dispatcher-relay }}
-        EXPECTED_UPSTREAM_HEAD: ${{ inputs.expected-upstream-head }}
-        PUSHED_COMMIT: ${{ inputs.pushed-commit }}
         LANES_APP_ID: ${{ inputs.lanes-app-id }}
-        DISPATCHED_WORKFLOW: ${{ inputs.dispatched-workflow }}
-        RECONCILER_WORKFLOW: ${{ inputs.reconciler-workflow }}
-        CI_STATUS_RERUN_WORKFLOW: ${{ inputs.ci-status-rerun-workflow }}
         REQUIRE_KIND: ${{ inputs.require-kind }}
         APP_LABEL: ${{ inputs.app-label }}
         APP_FIELD_ID: ${{ inputs.app-field-id }}

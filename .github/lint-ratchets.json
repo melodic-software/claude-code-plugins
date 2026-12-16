@@ -584,7 +584,6 @@
         ".github/actions/check-kill-switch/lane-gate.test.mjs": 1,
         ".github/actions/check-trusted-trigger/check-trusted-trigger.mjs": 9,
         ".github/actions/check-trusted-trigger/check-trusted-trigger.test.mjs": 10,
-        ".github/actions/check-trusted-trigger/reconciler-record.mjs": 1,
         ".github/actions/log-api-budget/log-api-budget.test.mjs": 7,
         ".github/actions/log-api-budget/pace.mjs": 1,
         ".github/actions/log-api-budget/rate-guard.mjs": 10,
