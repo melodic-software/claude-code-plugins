@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.9.2] - 2026-12-16
+
+### Fixed
+
+- Update Claude Code sandboxing doc pointers in `audit/reference/required-permissions.md` to the split `sandbox-reference` and `sandbox-admin-config` anchors.
+
 ## [7.9.1] - 2026-12-16
 
 ### Fixed
