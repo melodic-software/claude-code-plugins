@@ -3,6 +3,12 @@
 All notable changes to the `suno` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.1] - 2026-12-16
+
+### Fixed
+
+- The README's sign-in and sign-out steps name the server as `plugin:suno:suno`, the name Claude Code's `/mcp` menu lists for it.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added
