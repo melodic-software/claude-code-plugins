@@ -1,5 +1,5 @@
 ---
-description: "Fact-check claims and re-anchor research discipline: audit/correct work and pending recommendation (research properly, grounded, cite, evidence not vibes, stop assuming, guessing, training-data recall, re-check what you recommended), or deep pass auditing all claims. Use when 'do your research', 'fact-check that', 'verify every claim', or at start."
+description: "Fact-check claims and re-anchor research discipline: audit/correct work and pending recommendation (research properly, grounded, cite, evidence not vibes, stop assuming, guessing, training-data recall, re-check what you recommended), or deep pass auditing all claims. Use when 'do your research', 'fact-check that', 'verify every claim', or at start. Load it before answering any fact-check of earlier claims, even two quick ones."
 argument-hint: "[tiered|full]"
 user-invocable: true
 disable-model-invocation: false
