@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.2] - 2026-12-16
+
+### Fixed
+
+- The merge guard keeps only `garage.github.com` and `www.garage.github.com` apart from github.com. A host whose name merely ends that way, such as `mygarage.github.com`, is read as github.com, as `gh` reads it.
+
 ## [7.2.1] - 2026-12-16
 
 ### Fixed
