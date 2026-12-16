@@ -155,8 +155,8 @@ gl_has_non_ascii() {
 
 gl_content_scan() {
   local result="$1"
-  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
-  local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' oversize_set=$'\x1e' commit_tags=" "
+  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=() drv_tags=()
+  local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' skip_set=$'\x1e' commit_tags=" "
   local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0 has_fb=0
 
   if ((${#scan_ids[@]})); then
@@ -192,7 +192,10 @@ gl_content_scan() {
     rest="${meta#* }"
     case "${rest%% *}" in
       100644 | 100755) ;;
-      *) continue ;;
+      *)
+        skip_set+="$commit$tab$f$rs"
+        continue
+        ;;
     esac
     rest="${rest#* }"
     rest="${rest#* }"
@@ -227,12 +230,13 @@ gl_content_scan() {
     commit="${commits[i]}"
     if ((s > MAX_BYTES)); then
       oversize_notice "${named[i]}"
-      oversize_set+="$commit$tab$f$rs"
+      skip_set+="$commit$tab$f$rs"
       continue
     fi
     ok_idx+=("$i")
     if ((fb_flags[i])); then
       fb_keep_keys+=("$commit$tab$f")
+      fb_key_set+="$commit$tab$f$rs"
       has_fb=1
     else
       reg_ok_set+="$commit$tab$f$rs"
@@ -250,12 +254,14 @@ gl_content_scan() {
 
   if ((${#attr_paths[@]})); then
     local drv_paths=$'\x1e' ca_path ca_val
+    local -a ca_opts=(diff --stdin -z)
+    ((${#scan_ids[@]})) || ca_opts=(--cached diff --stdin -z)
     while IFS= read -r -d '' ca_path && IFS= read -r -d '' _ && IFS= read -r -d '' ca_val; do
       case "$ca_val" in
         unspecified | unset | set) ;;
         *) drv_paths+="$ca_path$rs" ;;
       esac
-    done < <(printf '%s\0' "${attr_paths[@]}" | git check-attr diff --stdin -z 2>/dev/null)
+    done < <(printf '%s\0' "${attr_paths[@]}" | git check-attr "${ca_opts[@]}" 2>/dev/null)
     if [[ "$drv_paths" != "$rs" ]]; then
       local drv_key
       for i in "${ok_idx[@]}"; do
@@ -266,6 +272,7 @@ gl_content_scan() {
         if [[ "$fb_key_set" != *"$rs$drv_key$rs"* ]]; then
           fb_key_set+="$drv_key$rs"
           fb_keep_keys+=("$drv_key")
+          drv_tags+=("${tags[i]}$f")
           has_fb=1
         fi
       done
@@ -388,8 +395,16 @@ gl_content_scan() {
           gtag="${gtag%% *}"
         fi
         gkey="$gc$tab$gfile"
-        [[ "$fb_key_set" != *"$rs$gkey$rs"* && "$oversize_set" != *"$rs$gkey$rs"* ]] || continue
+        [[ "$fb_key_set" != *"$rs$gkey$rs"* && "$skip_set" != *"$rs$gkey$rs"* ]] || continue
         if [[ "$reg_ok_set" != *"$rs$gkey$rs"* ]]; then
+          local fb_i fb_hit=0
+          for ((fb_i = 0; fb_i < ${#fb_keep_keys[@]}; fb_i++)); do
+            if [[ "${fb_keep_keys[fb_i]}" == "$gkey" ]]; then
+              fb_hit=1
+              break
+            fi
+          done
+          ((fb_hit)) && continue
           case "$grid" in
             secret-* | path-*)
               printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$gfile" "$grid" >>"$scan_error"
@@ -451,6 +466,13 @@ gl_content_scan() {
     else
       checks_changed_lines
       checks_changed_lines --skip-reindent "$CHECKS_TMP/path-ranges"
+    fi
+    if ((${#drv_tags[@]})); then
+      local drv_t
+      for drv_t in "${drv_tags[@]}"; do
+        printf '%s\t1\t2147483647\n' "$drv_t" >>"$CHECKS_TMP/ranges" || scan_failed "$drv_t"
+        printf '%s\t1\t2147483647\n' "$drv_t" >>"$CHECKS_TMP/path-ranges" || scan_failed "$drv_t"
+      done
     fi
     content_scan_fallback "$fb_findings" "${fb_keep_keys[@]}"
   fi
