@@ -245,8 +245,8 @@ with another tool.
 
 | Situation | What the skill does |
 |---|---|
-| No Suno tools in the session | The finished prompt as text, plus one line: enable the `suno` plugin and run `/mcp` to sign in to `suno`; in another tool, connect Suno's MCP server ([setup](https://help.suno.com/en/articles/14551425)) |
-| Server present, signed out (401, sign-in error) | The text, plus one line: run `/mcp` and sign in to `suno` |
+| No Suno tools in the session | The finished prompt as text, plus one line: enable the `suno` plugin and run `/mcp` to sign in to `plugin:suno:suno`; in another tool, connect Suno's MCP server ([setup](https://help.suno.com/en/articles/14551425)) |
+| Server present, signed out (401, sign-in error) | The text, plus one line: run `/mcp` and sign in to `plugin:suno:suno` |
 | Out of credits, or a generation fails | Say so, keep the prompt as text, no retry loop. When the error names a fixable prompt problem (moderation), fix that element and resubmit once; never repeat an identical request |
 
 ## Confidence flags
