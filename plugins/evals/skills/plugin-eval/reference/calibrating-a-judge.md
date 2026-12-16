@@ -27,7 +27,7 @@ the prompt before reading the grader's score. What `build` writes and skips, and
 When `standards/components/model-routing/catalog.json` promotes a new judge model, re-check inter-rater agreement offline over existing labeled holdout pairs (`$0` API spend, no live eval run required) before trusting the promoted judge:
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/scripts/judge-promotion-hook.sh" \
+bash "<plugin-root>/skills/plugin-eval/scripts/judge-promotion-hook.sh" \
   --before-catalog <before/catalog.json> \
   --after-catalog <after/catalog.json> \
   --holdout <holdout-pairs.json> \

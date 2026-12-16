@@ -95,9 +95,7 @@ def _run_cli(argv: list[str]) -> tuple[int, str, str]:
 
 class RecalibrateJudgeTests(unittest.TestCase):
     def test_confusion_kappa_sensitivity_specificity_wikipedia_vector(self) -> None:
-        # Standard vector: tp=20, fp=5, fn=10, tn=15 => n=50
-        # po = 35/50 = 0.70, pe = 0.30 + 0.20 = 0.50, kappa = 0.40
-        # sensitivity = 20 / 30 = 0.666667; specificity = 15 / 20 = 0.75
+        """Standard vector: tp=20, fp=5, fn=10, tn=15 => n=50, po=0.70, pe=0.50, kappa=0.40, sensitivity=20/30, specificity=0.75."""
         raw = _make_pairs(tp=20, fp=5, tn=15, fn=10, abstain=2)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "holdout.json"
@@ -147,17 +145,19 @@ class RecalibrateJudgeTests(unittest.TestCase):
         self.assertTrue(passed, reasons)
 
     def test_gate_blocks_low_sensitivity_despite_high_agreement(self) -> None:
-        # Skewed classes: 91 TN, 1 TP, 1 FP, 2 FN => agreement = 92/95 = 0.968,
-        # sensitivity = 1/3 = 0.333 (fails 0.85 sensitivity gate).
+        """Skewed classes: agreement=92/95 (0.968), sensitivity=1/3 (below 0.85)."""
         raw = _make_pairs(tp=1, fp=1, tn=91, fn=2)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "skewed.json"
             path.write_text(json.dumps(raw), encoding="utf-8")
             pairs, _ = MOD.load_holdout_pairs(path)
         metrics = MOD.compute_metrics(MOD.compute_confusion(pairs))
-        passed, reasons = MOD.evaluate_gate(metrics, MOD.GateThresholds())
+        passed, reasons = MOD.evaluate_gate(
+            metrics, MOD.GateThresholds(min_kappa=0.0, min_specificity=0.0)
+        )
         self.assertFalse(passed)
-        self.assertTrue(any("sensitivity=" in r for r in reasons))
+        self.assertEqual(len(reasons), 1)
+        self.assertTrue(reasons[0].startswith("sensitivity="))
 
     def test_catalog_diff_detects_promotion_and_respects_filter(self) -> None:
         before = _catalog("preview", "judge-v1")
@@ -247,6 +247,145 @@ class RecalibrateJudgeTests(unittest.TestCase):
             self.assertEqual(
                 out["recalibration_metadata"]["promotedModels"], ["judge-v2"]
             )
+
+    def test_cli_rejects_mismatched_holdout_model_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            holdout = tmp / "holdout.json"
+            holdout.write_text(
+                json.dumps(
+                    {
+                        "modelSnapshot": "old-judge",
+                        "pairs": _make_pairs(tp=19, fp=1, tn=19, fn=1),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            code, _, stderr = _run_cli(
+                [
+                    "--before-model",
+                    "old-judge",
+                    "--after-model",
+                    "new-judge",
+                    "--holdout",
+                    str(holdout),
+                    "--json",
+                ]
+            )
+            self.assertEqual(code, 2, stderr)
+            self.assertIn("does not match", stderr)
+
+    def test_cli_branches_and_consistent_crlf_rubric_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            cat_a = tmp / "before.json"
+            cat_b = tmp / "after.json"
+            rubric = tmp / "rubric.md"
+            holdout = tmp / "holdout.json"
+            cat_a.write_text(
+                json.dumps(_catalog("active", "judge-v1")), encoding="utf-8"
+            )
+            cat_b.write_text(
+                json.dumps(_catalog("active", "judge-v2")), encoding="utf-8"
+            )
+            rubric.write_bytes(b"line one\r\nline two\r\n")
+            holdout.write_text(
+                json.dumps(
+                    {
+                        "modelSnapshot": "judge-v2",
+                        "pairs": _make_pairs(tp=19, fp=1, tn=19, fn=1),
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            code_det, out_det, _ = _run_cli(
+                [
+                    "--before-catalog",
+                    str(cat_a),
+                    "--after-catalog",
+                    str(cat_b),
+                    "--rubric",
+                    str(rubric),
+                    "--detect-only",
+                    "--json",
+                ]
+            )
+            self.assertEqual(code_det, 0)
+
+            code_unchanged, out_unchanged, _ = _run_cli(
+                [
+                    "--before-catalog",
+                    str(cat_a),
+                    "--after-catalog",
+                    str(cat_a),
+                    "--rubric",
+                    str(rubric),
+                    "--json",
+                ]
+            )
+            self.assertEqual(code_unchanged, 0)
+            unchanged = json.loads(out_unchanged)
+            self.assertTrue(unchanged["passed"])
+            self.assertFalse(unchanged["recalibration_metadata"]["promotionDetected"])
+
+            code_gated, out_gated, _ = _run_cli(
+                [
+                    "--before-catalog",
+                    str(cat_a),
+                    "--after-catalog",
+                    str(cat_b),
+                    "--holdout",
+                    str(holdout),
+                    "--rubric",
+                    str(rubric),
+                    "--json",
+                ]
+            )
+            self.assertEqual(code_gated, 0)
+            expected_hash = json.loads(out_gated)["recalibration_metadata"][
+                "rubricHash"
+            ]
+            self.assertEqual(
+                json.loads(out_det)["recalibration_metadata"]["rubricHash"],
+                expected_hash,
+            )
+            self.assertEqual(
+                unchanged["recalibration_metadata"]["rubricHash"], expected_hash
+            )
+
+            code_same_model, out_same_model, _ = _run_cli(
+                [
+                    "--before-model",
+                    "judge-v1",
+                    "--after-model",
+                    "judge-v1",
+                    "--json",
+                ]
+            )
+            self.assertEqual(code_same_model, 0)
+            self.assertFalse(
+                json.loads(out_same_model)["recalibration_metadata"][
+                    "promotionDetected"
+                ]
+            )
+
+            code_mismatch, _, _ = _run_cli(["--before-catalog", str(cat_a)])
+            self.assertEqual(code_mismatch, 2)
+
+            code_text, out_text, _ = _run_cli(
+                [
+                    "--before-catalog",
+                    str(cat_a),
+                    "--after-catalog",
+                    str(cat_b),
+                    "--holdout",
+                    str(holdout),
+                ]
+            )
+            self.assertEqual(code_text, 0)
+            self.assertIn("recalibrate-judge: PASS", out_text)
+            self.assertIn("metrics: kappa=", out_text)
 
 
 if __name__ == "__main__":

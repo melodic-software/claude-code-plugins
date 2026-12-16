@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # test-scope: plugins/evals/skills/plugin-eval/scripts/recalibrate-judge.py plugins/evals/skills/plugin-eval/scripts/judge-promotion-hook.sh
 set -uo pipefail
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$SCRIPT_DIR/recalibrate-judge.py"
 HOOK="$SCRIPT_DIR/judge-promotion-hook.sh"
 SUITE="$SCRIPT_DIR/test_recalibrate_judge.py"
 
-# shellcheck source=../../../lib/test-helpers.sh
-source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
+EVALS_DIR="${SCRIPT_DIR%/skills/plugin-eval/scripts}"
+# shellcheck source=plugins/evals/lib/test-helpers.sh
+source "$EVALS_DIR/lib/test-helpers.sh"
 find_python "$ENGINE" "recalibrate-judge.py"
 
 PASS=0
@@ -78,7 +80,6 @@ else
   fail "--detect-only should exit 0"
 fi
 
-# Verify git-ref inspection against standards/components/model-routing/catalog.json
 git_cfg="$tmp/gitconfig"
 : >"$git_cfg"
 repo="$tmp/repo"

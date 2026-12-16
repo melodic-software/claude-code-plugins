@@ -1592,7 +1592,7 @@ def rooted(path):
     drive, so Python 3.13+ isabs calls it relative, yet it names one place on the
     current drive."""
     cls: type[PurePath] = PureWindowsPath if _is_windows() else Path
-    return cls(path or "").root in (os.sep, os.altsep)
+    return cls(path or "").root[:1] in (os.sep, os.altsep)
 
 
 def shell_tokens(command):

@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Detect judge-model promotions in standards/components/model-routing/catalog.json
-# and gate them on offline holdout recalibration (Cohen's kappa, sensitivity,
-# specificity) via recalibrate-judge.py. Zero live model/API calls.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -166,4 +163,4 @@ else
   git -C "$repo" show "${head_ref}:${CATALOG_REL}" >"$tmp/after-catalog.json" || exit 2
 fi
 
-exec "$PYTHON" "$RECALIBRATE" --before-catalog "$tmp/before-catalog.json" --after-catalog "$tmp/after-catalog.json" ${passthru[@]+"${passthru[@]}"}
+"$PYTHON" "$RECALIBRATE" --before-catalog "$tmp/before-catalog.json" --after-catalog "$tmp/after-catalog.json" ${passthru[@]+"${passthru[@]}"}

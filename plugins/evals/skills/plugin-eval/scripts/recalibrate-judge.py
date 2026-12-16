@@ -135,7 +135,9 @@ def _row_to_pair(raw: Any, index: int, defaults: dict[str, str]) -> HoldoutPair:
     model = str(
         row.get("modelSnapshot")
         or row.get("model_snapshot")
+        or row.get("judgeModel")
         or row.get("judge_model")
+        or row.get("model")
         or defaults["model"]
     )
     rubric = str(row.get("rubricHash") or row.get("rubric_hash") or defaults["rubric"])
@@ -166,7 +168,12 @@ def _extract_raw_rows(text: str, path: Path) -> tuple[list[Any], dict[str, str]]
                 if not isinstance(rows, list):
                     raise ValueError(f"'pairs' must be a list in {path}")
                 defaults["model"] = str(
-                    obj.get("modelSnapshot") or obj.get("model_snapshot") or ""
+                    obj.get("modelSnapshot")
+                    or obj.get("model_snapshot")
+                    or obj.get("judgeModel")
+                    or obj.get("judge_model")
+                    or obj.get("model")
+                    or ""
                 )
                 defaults["rubric"] = str(
                     obj.get("rubricHash") or obj.get("rubric_hash") or ""
@@ -415,6 +422,15 @@ def evaluate_gate(
     return not failures, failures
 
 
+def _static_rubric_hash(rubric_path: Path | None, explicit_hash: str | None) -> str:
+    if explicit_hash:
+        return explicit_hash
+    if rubric_path is not None:
+        normalized = rubric_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        return _sha256_bytes(normalized.encode("utf-8"))
+    return ""
+
+
 def compute_rubric_hash(
     rubric_path: Path | None,
     pairs: list[HoldoutPair],
@@ -422,11 +438,9 @@ def compute_rubric_hash(
     explicit_hash: str | None,
 ) -> str:
     """Resolve deterministic SHA-256 rubricHash from override, file, or pairs."""
-    if explicit_hash:
-        return explicit_hash
-    if rubric_path is not None:
-        normalized = rubric_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-        return _sha256_bytes(normalized.encode("utf-8"))
+    static = _static_rubric_hash(rubric_path, explicit_hash)
+    if static:
+        return static
     if defaults.get("rubric"):
         return defaults["rubric"]
     pair_hashes = {p.rubric_hash for p in pairs if p.rubric_hash}
@@ -434,6 +448,36 @@ def compute_rubric_hash(
         return next(iter(pair_hashes))
     assertions = sorted({p.assertion for p in pairs if p.assertion})
     return _sha256_bytes(json.dumps(assertions, separators=(",", ":")).encode("utf-8"))
+
+
+def validate_holdout_models(
+    explicit_snapshot: str | None,
+    after_model: str | None,
+    catalog_diff: dict[str, Any] | None,
+    pairs: list[HoldoutPair],
+    defaults: dict[str, str],
+) -> None:
+    """Reject holdouts whose declared model identity mismatches the candidate judge."""
+    declared = {
+        m for m in (defaults.get("model", ""), *(p.model_snapshot for p in pairs)) if m
+    }
+    if not declared:
+        return
+    if explicit_snapshot and declared != {explicit_snapshot}:
+        raise ValueError(
+            "holdout model identity "
+            f"{sorted(declared)} does not match --model-snapshot {explicit_snapshot}"
+        )
+    candidates: set[str] = set()
+    if catalog_diff and catalog_diff.get("promotionDetected"):
+        candidates.update(catalog_diff.get("promotedModels") or ())
+    elif after_model:
+        candidates.add(after_model)
+    if candidates and not declared.issubset(candidates):
+        raise ValueError(
+            "holdout model identity "
+            f"{sorted(declared)} does not match candidate model(s) {sorted(candidates)}"
+        )
 
 
 def resolve_model_snapshot(
@@ -656,6 +700,9 @@ def _run_holdout(
     hashes: tuple[str | None, str | None],
 ) -> tuple[int, dict[str, Any]]:
     pairs, defaults = load_holdout_pairs(args.holdout)
+    validate_holdout_models(
+        args.model_snapshot, args.after_model, catalog_diff, pairs, defaults
+    )
     metrics = compute_metrics(compute_confusion(pairs))
     thresholds = GateThresholds(
         min_kappa=args.min_kappa,
@@ -707,14 +754,7 @@ def main(argv: list[str] | None = None) -> int:
                 "modelSnapshot": resolve_model_snapshot(
                     args.model_snapshot, args.after_model, catalog_diff, [], {}
                 ),
-                "rubricHash": args.rubric_hash
-                or (
-                    _sha256_bytes(
-                        args.rubric.read_text(encoding="utf-8").encode("utf-8")
-                    )
-                    if args.rubric
-                    else ""
-                ),
+                "rubricHash": _static_rubric_hash(args.rubric, args.rubric_hash),
                 "promotionDetected": promoted,
                 "promotedModels": list(catalog_diff["promotedModels"])
                 if catalog_diff
@@ -737,7 +777,9 @@ def main(argv: list[str] | None = None) -> int:
                     "catalog_diff": catalog_diff,
                     "recalibration_metadata": {
                         "modelSnapshot": args.model_snapshot or "unchanged",
-                        "rubricHash": args.rubric_hash or "",
+                        "rubricHash": _static_rubric_hash(
+                            args.rubric, args.rubric_hash
+                        ),
                         "promotionDetected": False,
                         "promotedModels": [],
                         "catalogBeforeHash": before_hash,
@@ -756,7 +798,9 @@ def main(argv: list[str] | None = None) -> int:
                         "modelSnapshot": resolve_model_snapshot(
                             args.model_snapshot, args.after_model, catalog_diff, [], {}
                         ),
-                        "rubricHash": args.rubric_hash or "",
+                        "rubricHash": _static_rubric_hash(
+                            args.rubric, args.rubric_hash
+                        ),
                         "promotionDetected": True,
                         "promotedModels": list(catalog_diff["promotedModels"]),
                         "catalogBeforeHash": before_hash,
