@@ -1,12 +1,9 @@
 # shellcheck shell=bash
 ci_gh_read::install() {
-  local workflow="$1" dir="$2" budget=
+  local workflow="$1" dir="$2" budget_script=
   if [[ ${3:-} == budget ]]; then
-    budget=$(awk '/^      API_BUDGET_SH: \|$/ { on = 1; next }
-      on && /^        / { print substr($0, 9); next }
-      on && /^[[:blank:]]*$/ { print ""; next }
-      on { exit }' "$workflow")
-    [[ -n "$budget" ]] || return 1
+    budget_script="$(cd "$(dirname "$workflow")/../actions/log-api-budget" && pwd)/api-budget.bash"
+    [[ -r "$budget_script" ]] || return 1
   fi
   awk '$0 == "      - name: Write the rate-limit-aware read helper" { on = 1; next }
     on && /^      - / { exit }
@@ -19,7 +16,7 @@ ci_gh_read::install() {
   job_seconds=$(sed -nE 's/^      GH_READ_JOB_SECONDS: ([0-9]+)$/\1/p' "$workflow")
   margin=$(sed -nE 's/^      GH_READ_MARGIN_SECONDS: ([0-9]+)$/\1/p' "$workflow")
   [[ -n "$job_seconds" && -n "$margin" ]] || return 1
-  API_BUDGET_SH="$budget" RUNNER_TEMP="$dir" GH_READ_JOB_SECONDS="$job_seconds" GH_READ_MARGIN_SECONDS="$margin" \
+  API_BUDGET_SCRIPT="$budget_script" RUNNER_TEMP="$dir" GH_READ_JOB_SECONDS="$job_seconds" GH_READ_MARGIN_SECONDS="$margin" \
     bash -e "$dir/gh-read-step.sh" && [[ -s "$dir/gh-read.sh" ]]
 }
 

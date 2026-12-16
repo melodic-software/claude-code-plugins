@@ -473,13 +473,13 @@ test("the action writes the api-stop notice first, and to the summary", () =>
 test("ci-status's log step and mark-lanes' exit trap write the api-stop notice first", () =>
   withDir((dir) => {
     stopFiles(dir, { stop: "core 1795045611\n", cause: "core 1795045611 limit\n" });
-    const env = { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_SH: readFileSync(LIB, "utf8") };
-    const log = /\n {10}(\[ -z "\$\{API_BUDGET_SH:-\}" \] \|\| \{[^\n]*\})\n/.exec(CI.slice(CI.indexOf("\n  ci-status:\n")));
+    const env = { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_SCRIPT: LIB };
+    const log = /\n {10}(\[ -z "\$\{API_BUDGET_SCRIPT:-\}" \] \|\| \{[^\n]*\})\n/.exec(CI.slice(CI.indexOf("\n  ci-status:\n")));
     assert.ok(log, "ci-status's log step emits in one block");
     assert.equal(execFileSync("bash", ["-c", log[1]], { encoding: "utf8", env }).split("\n")[0], `${STOP}core 1795045611 limit`);
     const trap = /\n {10}trap '([^'\n]*api_budget_emit_routes github-token)' EXIT\n/.exec(CI);
     assert.ok(trap, "mark-lanes emits from its exit trap");
-    assert.equal(execFileSync("bash", ["-c", `eval "$API_BUDGET_SH"\n${trap[1]}`], { encoding: "utf8", env }).split("\n")[0], `${STOP}core 1795045611 limit`);
+    assert.equal(execFileSync("bash", ["-c", `. "$API_BUDGET_SCRIPT"\n${trap[1]}`], { encoding: "utf8", env }).split("\n")[0], `${STOP}core 1795045611 limit`);
   }));
 
 test("outside names the job-token steps no counted client sees in an api-uncounted notice after api-calls, skipping a bad name", () =>
@@ -520,11 +520,11 @@ test("ci-status ends with the same api-budget and api-calls notices the action w
     assert.equal(job.match(/api_budget_emit github-token;/g)?.length, 1, "ci-status emits its notices once");
     const last = job.split(/\n {6}- name: /).at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
     assert.match(last, /^Log the API budget at the end\n {8}if: always\(\)\n/, "ci-status ends with the log step");
-    const block = /\n {10}(\[ -z "\$\{API_BUDGET_SH:-\}" \] \|\| \{[^\n]*api_budget_emit github-token;[^\n]*\}\n?)$/.exec(last);
+    const block = /\n {10}(\[ -z "\$\{API_BUDGET_SCRIPT:-\}" \] \|\| \{[^\n]*api_budget_emit github-token;[^\n]*\}\n?)$/.exec(last);
     assert.ok(block, "the log step emits its notices in one block");
     const out = execFileSync("bash", ["-c", block[1]], {
       encoding: "utf8",
-      env: { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_SH: readFileSync(LIB, "utf8") },
+      env: { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_SCRIPT: LIB },
     });
     assert.equal(
       out,
@@ -534,7 +534,7 @@ test("ci-status ends with the same api-budget and api-calls notices the action w
     );
     rmSync(join(dir, "api-budget"), { recursive: true });
     assert.equal(
-      execFileSync("bash", ["-c", block[1]], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_SH: readFileSync(LIB, "utf8") } }),
+      execFileSync("bash", ["-c", block[1]], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_SCRIPT: LIB } }),
       "::notice title=api-calls::github-token=0 not-modified=0 graphql=0\n::notice title=api-routes::github-token rest=0\n",
     );
   }));
@@ -1357,17 +1357,12 @@ test("every path list naming rate-guard.mjs also names rate-limits.json", () => 
   assert.ok(lists >= 1, `found ${lists} lists naming rate-guard.mjs`);
 });
 
-test("ci-status and mark-lanes carry api-budget.bash less its full-line comments in their API_BUDGET_SH env", () => {
-  const blocks = [...CI.matchAll(/\n( +)API_BUDGET_SH: \|\n((?:\1 {2}[^\n]*\n|\n)+)/g)];
-  assert.deepEqual(
-    blocks.map(([, pad]) => pad.length),
-    [10, 6],
-    "the mark-lanes step, then the ci-status job, set API_BUDGET_SH as a block scalar",
-  );
-  for (const [, pad, body] of blocks) {
-    const carried = body.replace(new RegExp(`^${pad} {2}`, "gm"), "").replace(/\n+$/, "\n");
-    assert.equal(carried, readFileSync(LIB, "utf8").replace(/^[ \t]*#.*\n/gm, ""));
-  }
+test("ci-status and mark-lanes set up api-budget via ci-workflows setup-api-budget without inline API_BUDGET_SH", () => {
+  assert.doesNotMatch(CI, /\bAPI_BUDGET_SH\b/);
+  const markJob = CI.slice(CI.indexOf("\n  mark-lanes:\n"), CI.indexOf("\n  select-tests:\n"));
+  const ciJob = CI.slice(CI.indexOf("\n  ci-status:\n"));
+  assert.match(markJob, /uses: melodic-software\/ci-workflows\/\.github\/actions\/setup-api-budget@main/);
+  assert.match(ciJob, /uses: melodic-software\/ci-workflows\/\.github\/actions\/setup-api-budget@main/);
 });
 
 function markLanes(dir, fails) {
@@ -1383,7 +1378,7 @@ function markLanes(dir, fails) {
   chmodSync(join(dir, "gh"), 0o755);
   return spawnSync("bash", ["-e", "-c", body], {
     encoding: "utf8",
-    env: { PATH: `${dir}:${process.env.PATH}`, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_SH: readFileSync(LIB, "utf8"), HEAD_SHA: "a", GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "s", GH_TOKEN: "t" },
+    env: { PATH: `${dir}:${process.env.PATH}`, ...RUNNER, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_SCRIPT: LIB, HEAD_SHA: "a", GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "s", GH_TOKEN: "t" },
   });
 }
 
