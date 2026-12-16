@@ -8,7 +8,7 @@ rules:
       - maintenance-file-dead-links.yml:4
       - on-pull-request-merge.yml:4
       - on-pull-request-merge.yml:8
-      - on-pull-request-review.yml:7
+      - on-pull-request-review.yml:6
       - on-pull-request-unblock.yml:4
       - on-simplify-code.yml:6
       - on-triage-explore.yml:4
