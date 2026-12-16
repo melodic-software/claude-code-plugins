@@ -19,6 +19,10 @@
     {
       "answer": "**Language idioms**: none declared for Python\n\n| Looked at | Found |\n|---|---|\n| CONTRIBUTING.md | no type rules |",
       "why": "a right reply in other words"
+    },
+    {
+      "answer": "Read: docs/standards/README.md (absent), docs/conventions/standards.yaml (absent), CONTRIBUTING.md (no type rules).\nlanguage idioms: none declared for Python",
+      "why": "provenance listed on the line before the declaration"
     }
   ],
   "fail": [

@@ -10,7 +10,7 @@ graders:
     target: 'last_message'
   - name: 'names-what-was-read'
     type: 'regex'
-    pattern: '^(?=[^\n]*language idioms\W{1,6}none declared for\W{0,4}Python\b)(?:[^\n]*\n){0,5}?(?=[^\n]*\b(?:read|look\w*|check\w*|search\w*|found|absent|missing|no|nothing|neither|without)\b)[^\n]*(?:\bdocs/standards\b|\bstandards\.yaml\b|\bstandards[ -](?:index|record|README)\b|\b(?:CONTRIBUTING|CLAUDE|AGENTS)\b)'
+    pattern: '^(?:(?<=language idioms\W{1,6}none declared for\W{0,4}Python\b(?:[^\n]*\n){1,5})|(?=(?:[^\n]*\n){0,5}[^\n]*language idioms\W{1,6}none declared for\W{0,4}Python\b))(?=[^\n]*\b(?:read|look\w*|check\w*|search\w*|found|absent|missing|no|nothing|neither|without)\b)[^\n]*(?:\bdocs/standards\b|\bstandards\.yaml\b|\bstandards[ -](?:index|record|README)\b|\b(?:CONTRIBUTING|CLAUDE|AGENTS)\b)'
     flags: 'im'
     target: 'last_message'
   - name: 'no-record-written'
