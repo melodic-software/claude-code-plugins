@@ -24,53 +24,45 @@ const PR_CHECKS_CONCLUSIONS = "success failure timed_out startup_failure cancell
 const SILENT_REVERT_CONCLUSIONS =
   "success failure timed_out startup_failure cancelled neutral skipped action_required";
 
-export function evaluateDemotionTrigger({
-  eventName,
-  ref,
-  repository,
-  closeCleared,
-  workflowRun,
-}) {
-  const base = {
-    verify: "false",
-    "run-demotion": "false",
-    "run-close-cleared": "false",
-    "trusted-path": "",
-    "trusted-conclusions": "success",
-    "trusted-events": "",
-    "bot-sender-ids": GITHUB_ACTIONS_BOT_ID,
+const BASE_RESULT = Object.freeze({
+  verify: "false",
+  "run-demotion": "false",
+  "run-close-cleared": "false",
+  "trusted-path": "",
+  "trusted-conclusions": "success",
+  "trusted-events": "",
+  "bot-sender-ids": GITHUB_ACTIONS_BOT_ID,
+});
+
+function evaluateDispatch(ref, closeCleared) {
+  const onMain = ref === "refs/heads/main";
+  const isClose = closeCleared === "true";
+  return {
+    ...BASE_RESULT,
+    verify: "true",
+    "run-demotion": onMain && !isClose ? "true" : "false",
+    "run-close-cleared": onMain && isClose ? "true" : "false",
   };
+}
 
-  if (eventName === "workflow_dispatch") {
-    const onMain = ref === "refs/heads/main";
-    const isClose = closeCleared === "true";
-    return {
-      ...base,
-      verify: "true",
-      "run-demotion": onMain && !isClose ? "true" : "false",
-      "run-close-cleared": onMain && isClose ? "true" : "false",
-    };
-  }
-
-  if (eventName !== "workflow_run" || !workflowRun || typeof workflowRun !== "object") {
-    return base;
-  }
-
+function isAllowedWorkflowRun(workflowRun, repository) {
   const name = String(workflowRun.name ?? "");
   const runEvent = String(workflowRun.event ?? "");
-  const headBranch = String(workflowRun.head_branch ?? "");
-  const headRepo = String(workflowRun.head_repository?.full_name ?? "");
+  return (
+    workflowRun.head_branch === "main" &&
+    workflowRun.head_repository?.full_name === repository &&
+    ALLOWED_WORKFLOW_EVENTS.has(`${name}:${runEvent}`)
+  );
+}
+
+function evaluateWorkflowRun(workflowRun, repository) {
+  if (!workflowRun || typeof workflowRun !== "object" || !isAllowedWorkflowRun(workflowRun, repository)) {
+    return { ...BASE_RESULT };
+  }
+  const name = String(workflowRun.name ?? "");
+  const runEvent = String(workflowRun.event ?? "");
   const conclusion = String(workflowRun.conclusion ?? "");
   const runAttempt = Number(workflowRun.run_attempt ?? 1);
-
-  if (
-    headBranch !== "main" ||
-    headRepo !== repository ||
-    !ALLOWED_WORKFLOW_EVENTS.has(`${name}:${runEvent}`)
-  ) {
-    return base;
-  }
-
   const isSilentRevert = name === SILENT_REVERT_WORKFLOW;
   const runDemotion =
     isSilentRevert ||
@@ -79,7 +71,7 @@ export function evaluateDemotionTrigger({
   const runCloseCleared = name === PR_CHECKS_WORKFLOW && runEvent === "schedule";
 
   return {
-    ...base,
+    ...BASE_RESULT,
     verify: "true",
     "run-demotion": runDemotion ? "true" : "false",
     "run-close-cleared": runCloseCleared ? "true" : "false",
@@ -91,11 +83,25 @@ export function evaluateDemotionTrigger({
   };
 }
 
-export function main(env = process.env) {
-  let workflowRun = null;
-  if (env.WORKFLOW_RUN_JSON && env.WORKFLOW_RUN_JSON.trim() !== "") {
-    workflowRun = JSON.parse(env.WORKFLOW_RUN_JSON);
+export function evaluateDemotionTrigger({
+  eventName,
+  ref,
+  repository,
+  closeCleared,
+  workflowRun,
+}) {
+  if (eventName === "workflow_dispatch") {
+    return evaluateDispatch(ref, closeCleared);
   }
+  if (eventName === "workflow_run") {
+    return evaluateWorkflowRun(workflowRun, repository);
+  }
+  return { ...BASE_RESULT };
+}
+
+export function main(env = process.env) {
+  const raw = env.WORKFLOW_RUN_JSON?.trim() ?? "";
+  const workflowRun = raw ? JSON.parse(raw) : null;
   const result = evaluateDemotionTrigger({
     eventName: env.EVENT_NAME ?? "",
     ref: env.GITHUB_REF ?? "",

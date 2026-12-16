@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { evaluateDemotionTrigger } from "./resolve.mjs";
 
-const REPO = "melodic-software/claude-code-plugins";
+const CAPTURED_RUN = JSON.parse(
+  readFileSync(new URL("./fixtures/workflow-run-sample.json", import.meta.url), "utf8"),
+);
+const REPO = CAPTURED_RUN.repository.full_name;
+
+function workflowRunWith(overrides) {
+  return {
+    ...structuredClone(CAPTURED_RUN),
+    ...overrides,
+  };
+}
 
 test("workflow_dispatch on main routes to demotion or close-cleared", () => {
   const demote = evaluateDemotionTrigger({
@@ -45,14 +56,13 @@ test("workflow_run admits red PR Require Checks schedule/dispatch and attempt >=
     ref: "refs/heads/main",
     repository: REPO,
     closeCleared: "",
-    workflowRun: {
+    workflowRun: workflowRunWith({
       name: "PR Require Checks",
       event: "schedule",
       head_branch: "main",
-      head_repository: { full_name: REPO },
       conclusion: "failure",
       run_attempt: 1,
-    },
+    }),
   });
   assert.equal(red.verify, "true");
   assert.equal(red["run-demotion"], "true");
@@ -64,14 +74,13 @@ test("workflow_run admits red PR Require Checks schedule/dispatch and attempt >=
     ref: "refs/heads/main",
     repository: REPO,
     closeCleared: "",
-    workflowRun: {
+    workflowRun: workflowRunWith({
       name: "PR Require Checks",
       event: "schedule",
       head_branch: "main",
-      head_repository: { full_name: REPO },
       conclusion: "success",
       run_attempt: 1,
-    },
+    }),
   });
   assert.equal(greenAttempt1["run-demotion"], "false");
   assert.equal(greenAttempt1["run-close-cleared"], "true");
@@ -81,14 +90,13 @@ test("workflow_run admits red PR Require Checks schedule/dispatch and attempt >=
     ref: "refs/heads/main",
     repository: REPO,
     closeCleared: "",
-    workflowRun: {
+    workflowRun: workflowRunWith({
       name: "PR Require Checks",
       event: "workflow_dispatch",
       head_branch: "main",
-      head_repository: { full_name: REPO },
       conclusion: "success",
       run_attempt: 2,
-    },
+    }),
   });
   assert.equal(greenAttempt2["run-demotion"], "true");
   assert.equal(greenAttempt2["run-close-cleared"], "false");
@@ -100,14 +108,13 @@ test("workflow_run admits Post Merge Detect Silent Revert push and rejects forks
     ref: "refs/heads/main",
     repository: REPO,
     closeCleared: "",
-    workflowRun: {
+    workflowRun: workflowRunWith({
       name: "Post Merge Detect Silent Revert",
       event: "push",
       head_branch: "main",
-      head_repository: { full_name: REPO },
       conclusion: "success",
       run_attempt: 1,
-    },
+    }),
   });
   assert.equal(canary.verify, "true");
   assert.equal(canary["run-demotion"], "true");
@@ -120,14 +127,14 @@ test("workflow_run admits Post Merge Detect Silent Revert push and rejects forks
     ref: "refs/heads/main",
     repository: REPO,
     closeCleared: "",
-    workflowRun: {
+    workflowRun: workflowRunWith({
       name: "PR Require Checks",
       event: "schedule",
       head_branch: "main",
-      head_repository: { full_name: "attacker/claude-code-plugins" },
+      head_repository: { ...CAPTURED_RUN.head_repository, full_name: "attacker/claude-code-plugins" },
       conclusion: "failure",
       run_attempt: 1,
-    },
+    }),
   });
   assert.equal(fork.verify, "false");
   assert.equal(fork["run-demotion"], "false");
