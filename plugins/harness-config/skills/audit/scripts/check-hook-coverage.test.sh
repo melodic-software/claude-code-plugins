@@ -62,6 +62,7 @@ run() {
   HOOK_COVERAGE_FIXTURE_DIR="$1/project" \
     HOOK_COVERAGE_USER_DIR="$1/user" \
     HOOK_COVERAGE_INSTALLED_JSON="$1/registry.json" \
+    HOOK_COVERAGE_MANAGED_JSON="${HOOK_COVERAGE_MANAGED_JSON:-$1/managed-settings.json}" \
     bash "$SCRIPT" "${@:2}"
 }
 
@@ -536,5 +537,14 @@ out=$(PATH="$stub_path:$PATH" run "$m" 2>&1) || rc=$?
 assert_exit "case 25: a failed table exits fatal" 2 "$rc"
 assert_not_contains "case 25: a failed table does not report complete" "$out" "INVENTORY: complete"
 assert_contains "case 25: a failed table says so" "$out" "ERROR:"
+
+m="$(make_machine table-managed)"
+hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
+printf '{}\n' >"$m/managed-settings.json"
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 26: a complete table with managed settings present exits 0" 0 "$rc"
+assert_contains "case 26: the inventory is declared complete" "$out" "INVENTORY: complete"
+assert_not_contains "case 26: no error is reported" "$out" "ERROR:"
 
 report_and_exit
