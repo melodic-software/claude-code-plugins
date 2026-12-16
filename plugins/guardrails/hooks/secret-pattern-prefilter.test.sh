@@ -160,6 +160,15 @@ dead_run "$DEAD_COMBINED" "$(write_json "$ROOT_DIR/sub/x.md" "${NEEDLE_SAMPLES[1
   CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ALLOWED_ROOTS="$ROOT_DIR"
 assert_exit "Write under an allowed root: the combined grep dies → exit 0" 0 "$RC"
 assert_silent "Write under an allowed root: the combined grep dies → no notice" "$OUT"
+closed_reader() {
+  env PATH="$TEST_TMPDIR/stub:$PATH" DEAD_FAIL="$1" bash -c \
+    'trap "" PIPE; source "$0"; secrets::'"$2"' "$1$(head -c 262144 /dev/zero | tr "\0" b)"' \
+    "$HOOK_DIR/../lib/secret-detection/secret-patterns.sh" "$3" 2>&1
+}
+assert_absent "a combined grep that exits before reading leaves no broken-pipe text" \
+  "$(closed_reader "$DEAD_COMBINED" any_match "${NEEDLE_SAMPLES[12]}")" "Broken pipe"
+assert_absent "a scan grep that exits before reading leaves no broken-pipe text" \
+  "$(closed_reader 'grep -m 3 *' scan_text "k = '$GH_PAT' ")" "Broken pipe"
 DEAD_PUSH=$(mcp_push_json "a.py" "${NEEDLE_SAMPLES[12]}" "b.py" "k = '$GH_PAT'")
 dead_run "$DEAD_COMBINED" "$DEAD_PUSH"
 assert_exit "MCP push_files: the combined grep dies → exit 0" 0 "$RC"
