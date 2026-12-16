@@ -118,6 +118,11 @@ Categorize findings:
 3. **Missing**: code exists that documentation doesn't cover (add docs)
 4. **Aspirational**: documentation describes planned features as if implemented (clarify status)
 
+Stale needs a documentation statement (a doc page or a code comment) that the code, or the target
+it references, no longer bears out, the Stale patterns above included. An identifier whose name
+reads imprecisely beside an accurate comment is a naming point for the code reviewer, not drift:
+leave it out of this report.
+
 Severity baseline when the caller needs tiers: `${CLAUDE_PLUGIN_ROOT}/context/severity.md`. Deletion-candidate and Stale map to IMPORTANT. Missing and Aspirational map to SUGGESTION.
 
 **Bundled files.** The `review` keys a repository sets in `docs/conventions/review.yaml` (`fanout_diversity` and the rest) are defined in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`: `Read` that file, never search the plugin directory with `Glob`, `Grep` or `ls`, since it sits outside the repository under review.

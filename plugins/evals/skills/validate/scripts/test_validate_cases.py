@@ -93,7 +93,13 @@ class ValidatorTestCase(unittest.TestCase):
         self.eval_dir = Path(self._tmp) / "evals"
         self.eval_dir.mkdir()
 
-    def case(self, name, prompt=None, case_yaml=None, graders=None):
+    def case(
+        self,
+        name: str,
+        prompt: "str | None" = None,
+        case_yaml: "str | None" = None,
+        graders: "dict[str, str] | None" = None,
+    ) -> Path:
         case_dir = self.eval_dir / name
         case_dir.mkdir(parents=True, exist_ok=True)
         if prompt is not None:
@@ -116,7 +122,7 @@ class ValidatorTestCase(unittest.TestCase):
     def validate(self, *args):
         return run_validator(str(self.eval_dir), *args)
 
-    def validate_without_node(self):
+    def validate_without_node(self) -> "subprocess.CompletedProcess[str]":
         """Run with an empty PATH, so only the offline Python check grades."""
         return subprocess.run(
             [sys.executable, str(SCRIPT), str(self.eval_dir)],
@@ -124,6 +130,16 @@ class ValidatorTestCase(unittest.TestCase):
             text=True,
             env={"PATH": ""},
         )
+
+    def plugins_case(self, plugins: str) -> "subprocess.CompletedProcess[str]":
+        self.case(
+            "two-plugins",
+            prompt=CLEAN_PROMPT,
+            case_yaml='schema_version: "1.1"\nname: two-plugins\nplugins: %s\n'
+            % plugins,
+            graders={"names-conftest": REGEX_GRADER},
+        )
+        return self.validate_without_node()
 
     def engine_dir(self, **scripts):
         """A PATH directory holding one /bin/sh executable per keyword."""
@@ -143,7 +159,9 @@ class ValidatorTestCase(unittest.TestCase):
             env=dict(os.environ, PATH=str(directory)),
         )
 
-    def assert_fail(self, result, *substrings):
+    def assert_fail(
+        self, result: "subprocess.CompletedProcess[str]", *substrings: str
+    ) -> None:
         self.assertEqual(
             1, result.returncode, "expected exit 1\n" + result.stdout + result.stderr
         )
@@ -151,7 +169,7 @@ class ValidatorTestCase(unittest.TestCase):
         for substring in substrings:
             self.assertIn(substring, result.stdout)
 
-    def assert_clean(self, result):
+    def assert_clean(self, result: "subprocess.CompletedProcess[str]") -> None:
         self.assertEqual(
             0, result.returncode, "expected exit 0\n" + result.stdout + result.stderr
         )
@@ -1280,16 +1298,6 @@ class SkillBashGrant(ValidatorTestCase):
 class PluginsContainment(ValidatorTestCase):
     """The fixture's plugin directory is the temporary root above evals/."""
 
-    def plugins_case(self, plugins):
-        self.case(
-            "two-plugins",
-            prompt=CLEAN_PROMPT,
-            case_yaml='schema_version: "1.1"\nname: two-plugins\nplugins: %s\n'
-            % plugins,
-            graders={"names-conftest": REGEX_GRADER},
-        )
-        return self.validate_without_node()
-
     def test_entry_outside_the_plugin_fails(self):
         result = self.plugins_case('["../..", "../../../elsewhere"]')
         self.assert_fail(
@@ -1356,6 +1364,234 @@ class PluginsContainment(ValidatorTestCase):
         self.eval_dir = Path(self._tmp) / "evals" / "nested"
         self.eval_dir.mkdir()
         self.assert_clean(self.plugins_case('["../../.."]'))
+
+
+class SiblingPlugins(ValidatorTestCase):
+    """The suite sits at plugins/demo/evals beside plugins/partner, a plugin."""
+
+    def setUp(self):
+        super().setUp()
+        self.plugins = Path(self._tmp) / "plugins"
+        write(
+            self.plugins / "demo" / ".claude-plugin" / "plugin.json", '{"name": "demo"}'
+        )
+        write(
+            self.plugins / "partner" / ".claude-plugin" / "plugin.json",
+            '{"name": "partner"}',
+        )
+        write(
+            self.plugins / "partner" / "skills" / "s" / "SKILL.md",
+            "---\nname: s\n---\n",
+        )
+        (self.plugins / "bare").mkdir()
+        write(Path(self._tmp) / "outside" / ".claude-plugin" / "plugin.json", "{}")
+        self.eval_dir = self.plugins / "demo" / "evals"
+        self.eval_dir.mkdir()
+
+    def sibling_paths(self) -> "list[str]":
+        spec = importlib.util.spec_from_file_location("validate_cases", SCRIPT)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.sibling_plugins(str(self.eval_dir))
+
+    def siblings(self) -> "list[str]":
+        return [Path(path).name for path in self.sibling_paths()]
+
+    def test_sibling_plugin_passes_and_is_listed(self):
+        self.assert_clean(self.plugins_case('["../..", "../../../partner"]'))
+        self.assertEqual(
+            [str((self.plugins / "partner").resolve())], self.sibling_paths()
+        )
+
+    def test_prompt_md_sibling_is_listed(self):
+        self.case(
+            "two-plugins",
+            prompt='---\nplugins: ["../..", "../../../partner"]\n---\n\nHi.\n',
+            graders={"names-conftest": REGEX_GRADER},
+        )
+        self.assertEqual(["partner"], self.siblings())
+
+    def test_prompt_md_plugins_win_over_case_yaml(self):
+        write(
+            self.plugins / "other" / ".claude-plugin" / "plugin.json",
+            '{"name": "other"}',
+        )
+        case_yaml = 'schema_version: "1.1"\nname: c\nplugins: %s\n'
+        prompt = "---\nplugins: %s\n---\n\nHi.\n"
+        self.case(
+            "prompt-adds",
+            prompt=prompt % '["../..", "../../../partner"]',
+            case_yaml=case_yaml % '["../.."]',
+        )
+        self.case(
+            "prompt-drops",
+            prompt=prompt % '["../.."]',
+            case_yaml=case_yaml % '["../..", "../../../other"]',
+        )
+        self.assertEqual(["partner"], self.siblings())
+
+    def test_sibling_without_a_manifest_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../bare"]'),
+            'plugins entry "../../../bare" is not loadable: it resolves outside',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_directory_inside_a_sibling_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../partner/skills"]'),
+            'plugins entry "../../../partner/skills" is not loadable',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_plugin_outside_the_plugins_directory_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../../outside"]'),
+            'plugins entry "../../../../outside" is not loadable',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_suite_without_siblings_lists_none(self):
+        self.plugins_case('["../.."]')
+        self.assertEqual([], self.siblings())
+
+    def test_case_yaml_after_a_document_marker_lists_its_sibling(self):
+        self.case(
+            "marked",
+            prompt=CLEAN_PROMPT,
+            case_yaml='---\nschema_version: "1.1"\nname: marked\n'
+            'plugins: ["../..", "../../../partner"]\n',
+            graders={"names-conftest": REGEX_GRADER},
+        )
+        self.assert_clean(self.validate_without_node())
+        self.assertEqual(["partner"], self.siblings())
+
+    def test_the_plugin_named_through_the_parent_is_no_sibling(self):
+        self.assert_clean(self.plugins_case('["../../../demo"]'))
+        self.assertEqual([], self.siblings())
+
+    @unittest.skipIf(os.name == "nt", "a directory symlink needs a privilege")
+    def test_sibling_reached_through_a_symlink_fails(self):
+        os.symlink("partner", str(self.plugins / "alias"), target_is_directory=True)
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../alias"]'),
+            'plugins entry "../../../alias" is not loadable: it resolves outside',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_absolute_sibling_entry_fails(self):
+        entry = (self.plugins / "partner").as_posix()
+        self.assert_fail(
+            self.plugins_case('["../..", "%s"]' % entry),
+            'plugins entry "%s" is not loadable: it resolves outside' % entry,
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_absolute_entry_inside_the_plugin_fails(self):
+        for target in (self.plugins / "demo", self.plugins / "demo" / "nested"):
+            with self.subTest(target=target.name):
+                entry = target.as_posix()
+                self.assert_fail(
+                    self.plugins_case('["%s"]' % entry),
+                    'plugins entry "%s" is not loadable: it is an absolute path'
+                    % entry,
+                )
+
+    def test_climb_through_the_parent_s_own_name_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../../plugins/partner"]'),
+            'plugins entry "../../../../plugins/partner" is not loadable',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_sibling_whose_name_is_not_plain_fails(self):
+        write(
+            self.plugins / "bad name" / ".claude-plugin" / "plugin.json",
+            '{"name": "bad"}',
+        )
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../bad name"]'),
+            'plugins entry "../../../bad name" is not loadable: it resolves outside',
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_sibling_whose_name_has_a_dot_fails(self):
+        write(
+            self.plugins / "demo.checkout" / ".claude-plugin" / "plugin.json",
+            '{"name": "demo-checkout"}',
+        )
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../demo.checkout"]'),
+            'plugins entry "../../../demo.checkout" is not loadable: it resolves',
+        )
+        self.assertEqual([], self.siblings())
+
+    @unittest.skipIf(os.name == "nt", "a directory symlink needs a privilege")
+    def test_sibling_whose_manifest_directory_is_a_symlink_fails(self):
+        (self.plugins / "linked").mkdir()
+        os.symlink(
+            str(Path("..") / "partner" / ".claude-plugin"),
+            str(self.plugins / "linked" / ".claude-plugin"),
+            target_is_directory=True,
+        )
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../linked"]'),
+            'plugins entry "../../../linked" is not loadable: it resolves outside',
+        )
+        self.assertEqual([], self.siblings())
+
+    @unittest.skipIf(os.name == "nt", "a symlink needs a privilege")
+    def test_sibling_whose_manifest_is_a_symlink_fails(self):
+        (self.plugins / "linked" / ".claude-plugin").mkdir(parents=True)
+        os.symlink(
+            str(Path(self._tmp) / "outside" / ".claude-plugin" / "plugin.json"),
+            str(self.plugins / "linked" / ".claude-plugin" / "plugin.json"),
+        )
+        self.assert_fail(
+            self.plugins_case('["../..", "../../../linked"]'),
+            'plugins entry "../../../linked" is not loadable: it resolves outside',
+        )
+        self.assertEqual([], self.siblings())
+
+    @unittest.skipIf(os.name == "nt", "a directory symlink needs a privilege")
+    def test_entry_through_a_symlink_that_lands_elsewhere_fails(self):
+        (self.eval_dir / "two-plugins").mkdir()
+        os.symlink(
+            str(self.plugins),
+            str(self.eval_dir / "two-plugins" / "hop"),
+            target_is_directory=True,
+        )
+        entry = "hop/../../../../partner"
+        self.assert_fail(
+            self.plugins_case('["../..", "%s"]' % entry),
+            'plugins entry "%s" is not loadable: it resolves outside' % entry,
+        )
+        self.assertEqual([], self.siblings())
+
+    @unittest.skipIf(os.name == "nt", "a directory symlink needs a privilege")
+    def test_entry_through_a_symlink_that_lands_on_the_sibling_fails(self):
+        deep = self.eval_dir / "two-plugins" / "deep"
+        deep.mkdir(parents=True)
+        os.symlink(str(deep), str(deep.parent / "hop"), target_is_directory=True)
+        entry = "hop/../../../../partner"
+        self.assert_fail(
+            self.plugins_case('["../..", "%s"]' % entry),
+            'plugins entry "%s" is not loadable: it resolves outside' % entry,
+        )
+        self.assertEqual([], self.siblings())
+
+    def test_suite_holding_its_own_manifest_loads_no_sibling(self):
+        write(self.eval_dir / "plugin.json", '{"name": "suite"}')
+        write(
+            self.plugins / "demo" / "nested" / ".claude-plugin" / "plugin.json",
+            '{"name": "nested"}',
+        )
+        self.assert_fail(
+            self.plugins_case('["../../nested"]'),
+            'plugins entry "../../nested" is not loadable: it resolves outside',
+        )
+        self.assertEqual([], self.siblings())
 
 
 class OutputContract(ValidatorTestCase):

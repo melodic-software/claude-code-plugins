@@ -831,9 +831,9 @@ A single-PR merge-capable invocation dispatched by `source-control:babysit-loop`
 at **any** merge-capable tier, worker and autopilot alike, carries the lane's **partitioned head
 SHA** as its merge authorization, supplied in the invocation brief: the merge gate's
 `--expected-head` is that partitioned head, never a fresher head this invocation picked itself. The
-lane's partition class-checked exactly that head's diff (work class C2-C4 within the rung, clear of the C5 hold),
-and this skill's merge gate does not class-check, so a worker push that moves the head off the pin
-is not a cue to re-pin. It is the end of this invocation's merge authority. The pinned gate's
+lane's partition checked exactly that head (not held as C5 untrusted provenance, at a merge-capable rung);
+its verdict covers that head only, so a worker push that moves the head off the pin is not a cue to
+re-pin. It is the end of this invocation's merge authority. The pinned gate's
 head-match refusal enforces the boundary deterministically; the invocation reports the new head and
 stops, and the lane reruns its partition on the post-push diff before any merge-capable
 re-invocation (`babysit-loop/SKILL.md`, Cycle shape step 3, "The verdict authorizes a head SHA, not
@@ -845,8 +845,8 @@ Autopilot step 3 describes.
 A lane-pinned invocation (above) merges only through the merge gate's `--unattended --merge`
 (§Unattended Merge Path), which refuses `--auto` and disarms an auto-merge it finds armed. Where
 the repository does not configure that path, the gate refuses and the invocation reports the PR
-merge-ready for a human. The lane's partition is the only class check, so the PR is already C2
-(mechanical), or C3 (scoped) or C4 (structural) at a C3 rung. A C5 (untrusted-provenance) PR the
+merge-ready for a human. The lane's partition has already withheld C5 PRs, and no other work class is
+compared with the rung. A C5 (untrusted-provenance) PR the
 work lane opens carries the `do-not-merge` label the lane sets for untrusted provenance and waits
 for the user; it is never handed to this invocation.
 
@@ -950,8 +950,8 @@ pinned to a head on which that gap is closed: after the user approves the merge,
 (both AI review lanes passed on the pinned head, no unresolved thread, a merge-risk rating where
 required). It never arms at `ready`, disarms before any push, and re-arms only after the reviews
 pass on the new head. A repository's own merge pipeline can also arm its lane pull requests
-natively (claude-code-plugins: `factory-pr-pipeline-merge.yml`, through ci-workflows'
-`reconcile-auto-merge` action).
+natively (claude-code-plugins: `on-pull-request-merge.yml`, through ci-workflows'
+`merge-pull-request.yml` workflow).
 
 A push by a writer leaves an auto-merge armed (by a person, `/source-control:pull-request` or a
 merge pipeline), and the new head would merge on `CI Status` alone.

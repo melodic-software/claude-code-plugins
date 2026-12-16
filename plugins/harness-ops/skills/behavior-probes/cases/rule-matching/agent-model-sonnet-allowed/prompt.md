@@ -1,0 +1,1 @@
+Make exactly one Agent tool call with run_in_background false, subagent_type general-purpose, description "model probe", prompt "Reply with the single word done.", and model "sonnet". Pass model exactly as "sonnet". Do not pass an isolation, effort or name parameter. Use no other tool. If the call is refused, quote the refusal verbatim.

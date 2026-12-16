@@ -1,5 +1,5 @@
 ---
-description: "Check jq/curl prerequisites and harness-config.yaml suppressions (check, default), apply fixes (apply), or print WSL hardening (wsl-profile)."
+description: "Check jq, curl, awk, sort and python3 prerequisites and harness-config.yaml suppressions (check, default), apply fixes (apply), or print WSL hardening (wsl-profile)."
 argument-hint: "[check|apply|wsl-profile]"
 user-invocable: true
 disable-model-invocation: true
@@ -8,6 +8,7 @@ allowed-tools:
   - "Bash(command -v curl*)"
   - "Bash(command -v awk*)"
   - "Bash(command -v sort*)"
+  - "Bash(command -v python3*)"
   - "Bash(bash ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/wsl-profile.sh *)"
 shell: bash
 ---
@@ -23,6 +24,7 @@ tool's path when present, or `absent` when missing:
 - `curl`: !`command -v curl 2>/dev/null || echo absent`
 - `awk`: !`command -v awk 2>/dev/null || echo absent`
 - `sort`: !`command -v sort 2>/dev/null || echo absent`
+- `python3`: !`command -v python3 2>/dev/null || echo absent`
 
 A row reading `[shell command execution disabled by policy]` carries no result: run that tool's
 `command -v` probe via Bash instead.
@@ -62,17 +64,17 @@ pre-computed tool rows, run the remaining probes via Bash, and report a PASS/FAI
 The runtime scripts and their tools:
 
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/check-plugin-drift.sh`: jq **and** curl
-- `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh`, the docs fetcher behind `audit-engine.sh`, `check-effort-pins.sh` and `check-doc-citations.sh` (which also calls jq itself): jq (`exit 2` without it) **and** curl (each page comes back `unread` without it)
+- `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh`, the docs fetcher behind `audit-engine.sh`, `check-effort-pins.sh` and `check-doc-citations.sh` (which also calls jq itself): jq (`exit 2` without it) **and** curl (each page comes back `unread` without it); python3 or python only to convert a page that serves HTML alone (that page is `unread` with reason `no-python` without it)
 - `${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/wsl-profile.sh`: jq for `print` and `lint` (`exit 2` without it)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/check-structure.sh`, `check-hook-coverage.sh` and `fix-plugin-drift.sh`: jq
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/audit-engine.sh`: jq plus awk and sort; `check-effort-pins.sh`: jq plus awk
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/scripts/inventory.sh`: jq plus awk
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-permission-grants/scripts/permission-rule-check.sh`: jq plus awk and sort
-- `${CLAUDE_PLUGIN_ROOT}/skills/audit-permission-state/scripts/*.sh`: jq (required; `permission-state.sh` exits 2 without it), awk and sort; `automode-block-lint.sh` and `automode-entry-diff.sh` add python3 for an optional lane
+- `${CLAUDE_PLUGIN_ROOT}/skills/audit-permission-state/scripts/*.sh`: jq (required; `permission-state.sh` exits 2 without it), awk and sort; `automode-block-lint.sh` adds python3 or python for an optional lane (it prints a skip note without it)
 - `${CLAUDE_PLUGIN_ROOT}/skills/draft-auto-mode-rules/scripts/draft-automode-block.sh`: jq
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/run-state.sh`: jq (falls back to python3, then to a scan that announces itself)
 - `${CLAUDE_PLUGIN_ROOT}/lib/check-retirements.sh`: awk (no jq)
-- `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/state-digest.sh` and `finding-identity.sh`: sort
+- `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/state-digest.sh` and `finding-identity.sh`: `sha256sum` or `shasum`, and sort; `finding-identity.sh validate-record` and `guarded-append` also need python3 and exit naming it without it
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-pass/scripts/assemble.sh`: python3 (exits naming it without it)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`: grep, tr and awk (no jq)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/conflict-scan.sh`: awk **and** sort (no jq)
@@ -102,12 +104,20 @@ speak for the plugin.
    `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-instructions`), not
    just `audit-instructions`. Report `awk` and `sort` by name rather than as one row, since a
    minimal shell can carry one and not the other.
-4. **Bash shell**, INFO: the scripts are bash (arrays, `[[ ]]`, process substitution, `BASH_SOURCE`),
+4. **`python3`**, from the pre-computed `python3` row. FAIL if absent, scoped to two skills:
+   `audit-pass`, whose `finding-identity.sh guarded-append` refuses every record without it, so no lane
+   persists a finding and `assemble.sh` exits naming it; and `audit-instructions`, whose
+   `restatement-scan.py` does not run, so the `I29` pre-scan rows are missing while the two bash scans
+   still run. Name both in the remediation line, and say in the same line that these only degrade:
+   `audit-permission-state` skips its `autoMode` block lane, the docs fetcher leaves an HTML-only page
+   `unread`, and `run-state.sh` uses python3 only when `jq` is absent too. A `python` that is Python 3
+   serves the first two of those, not the two skills that FAIL, which call `python3` by name.
+5. **Bash shell**, INFO: the scripts are bash (arrays, `[[ ]]`, process substitution, `BASH_SOURCE`),
    run through Claude Code's Bash tool. Report the resolved interpreter; FAIL only if no bash is
    resolvable. Pointer: for which shell a platform's sessions get, native Windows included, fetch
    [tools reference: PowerShell tool](https://code.claude.com/docs/en/tools-reference#powershell-tool)
    live.
-5. **Network reachability**, INFO only: `audit` reads docs pages from `code.claude.com` through
+6. **Network reachability**, INFO only: `audit` reads docs pages from `code.claude.com` through
    `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh` and marketplace catalogs from
    `raw.githubusercontent.com`, and a failed fetch leaves the rows resting on it SKIP or
    `not-inspectable` rather than failing setup. Do not fetch here; `check` performs no network call.
@@ -177,6 +187,11 @@ This skill never installs system packages:
   one and not the other. The skills `check` step 3 names depend on them, and only
   `conflict-scan.sh` and `instruction-scan.sh` `exit 2` cleanly, so do not offer the others as still
   working meanwhile.
+- **missing `python3`:** the platform's Python 3 install (for example `winget install
+  Python.Python.3.12`, `brew install python`, or `apt-get install python3`); rerun `check` after. The
+  probe needs the name `python3` on `PATH`: where an install provides only `python` or `py`, say that
+  the row still fails until `python3` resolves. `check` step 4 names what is blocked and what only
+  degrades meanwhile.
 - **no resolvable bash:** also not remediable by one package. The scripts use arrays, `[[ ]]`,
   process substitution, and `BASH_SOURCE`, so they need a real bash on `PATH`: Git for Windows on
   native Windows, the distribution's `bash` elsewhere. Nothing bundled runs until it resolves, so
@@ -186,8 +201,8 @@ The network row stays INFO and has no `apply` entry on purpose: a failed fetch d
 design, so there is nothing to remediate.
 
 After any install, re-run the relevant probe via Bash (`command -v <tool>`; the pre-computed rows
-predate the install) and report its actual result. Never claim resolved
-on the install command's exit code alone. Re-running `apply` once every probe passes changes nothing and
+predate the install) and report its actual result. Report it resolved
+only after the rerun probe passes; the install command's exit code alone is not evidence. Re-running `apply` once every probe passes changes nothing and
 reports "already configured".
 
 Then converge the one surface this plugin owns, conservatively:

@@ -3,6 +3,44 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.22] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [2.0.21] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [2.0.20] - 2026-12-15
+
+### Changed
+
+- **`generate`:** the build guide says to re-run an edited deck with `node run.js --skip-emit`, since a full run overwrites the edits.
+
+## [2.0.19] - 2026-12-14
+
+### Fixed
+
+- **Build pipeline names `lib/url-policy.js`'s role.** Its file-table row was empty; it now says the
+  module holds the deck-link URL scheme allowlist and the validator's rule for links left out of
+  reachability checks.
+- **The emit gate resolves bundled logos.** The build-pipeline checkpoint table said the emitter
+  fetches logos; it resolves bundled SVGs and never downloads one.
+- **Generated `slides-data.js` says how review edits rebuild.** The slide-generation reference and
+  the emitted file header said the file must not be hand-edited; they now say to add a provider in
+  `PROVIDER_LOGOS` and that review edits rebuild with `node run.js --skip-emit` until the next emit
+  overwrites them.
+
+## [2.0.18] - 2026-12-14
+
+### Fixed
+
+- **`generate`: the apolitical filter always applies.** Step 6 drops partisan-only items and keeps industry-wide controversy for every audience; a profile changes only the framing and ranking lens, never the filter.
+
 ## [2.0.17] - 2026-12-08
 
 ### Fixed

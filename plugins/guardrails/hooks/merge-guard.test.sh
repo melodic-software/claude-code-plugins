@@ -790,7 +790,7 @@ quiet "gh pr -R repo view is not a merge" 'gh pr -R acme/widgets view 42'
 
 SHORT="$TEST_TMPDIR/short-budget"
 mkdir -p "$SHORT"
-ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK" "$SHORT/"
+ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/merge-readiness-target.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/merge-guard-holds.sh" "$HOOK" "$SHORT/"
 sed 's/^MG_BUDGET_S=35$/MG_BUDGET_S=2/' "$HOOK_DIR/merge-readiness.sh" >"$SHORT/merge-readiness.sh"
 assert_eq "the short-budget copy rewrote the budget line" "1" \
   "$(grep -c '^MG_BUDGET_S=2$' "$SHORT/merge-readiness.sh")"
@@ -906,6 +906,28 @@ scenario none none green green
 env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$HOOK_DIR/run-guards.sh" merge-guard.sh \
   <<<"$(command_json 'gh pr merge 42')" >/dev/null 2>&1
 assert_exit "dispatched: clean PR passes" 0 "$?"
+
+LISTEN_MERGE='gh event listen --resource https://github.com/acme/widgets/pull/42 --event com.github.pull_request.state.changed.v1; gh pr merge 42 -R acme/widgets --squash'
+LISTEN_MERGE_PAYLOAD=$(jq -cn --arg c "$LISTEN_MERGE" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c}}')
+scenario unresolved none green green
+L_OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" CLAUDE_CODE_SESSION_ATTENDED=1 bash "$HOOK_DIR/run-guards.sh" \
+  merge-guard.sh block-pr-poller.sh <<<"$LISTEN_MERGE_PAYLOAD" 2>"$TEST_TMPDIR/l.err")
+L_RC=$?
+L_ERR=$(cat "$TEST_TMPDIR/l.err")
+if ((L_RC == 2)); then
+  ok "partial listen beside a refused merge, attended: blocked (exit 2)"
+else
+  assert_contains "partial listen beside a refused merge, attended: merge-guard's ask survives" "$L_OUT" '"ask"'
+fi
+assert_absent "partial listen beside a refused merge: the rewrite is not returned" "$L_OUT" "updatedInput"
+assert_contains "partial listen beside a refused merge: merge-guard's reason" "$L_ERR" "src/app.py:12"
+assert_contains "partial listen beside a refused merge: block-pr-poller's reason" "$L_ERR" "does not pass the full event set"
+scenario resolved none green green
+L_OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" CLAUDE_CODE_SESSION_ATTENDED=1 bash "$HOOK_DIR/run-guards.sh" \
+  merge-guard.sh block-pr-poller.sh <<<"$LISTEN_MERGE_PAYLOAD" 2>/dev/null)
+assert_exit "partial listen beside a clean merge: runs" 0 "$?"
+assert_contains "partial listen beside a clean merge: with the full event set" \
+  "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$L_OUT")" "com.github.pull_request.check_suite.status.changed.v1"
 
 echo
 echo "merge-guard: $PASS passed, $FAIL failed"

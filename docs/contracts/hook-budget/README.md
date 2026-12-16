@@ -109,8 +109,8 @@ call that is not an edit of that type starts no process (k = 0) and a matching e
 `node` launcher per plugin; eol-normalizer carries one `PostToolUse` row on exactly
 `Write|Edit|MultiEdit`, since its file set is every file, and its `--skip-unless-eol-work` gate
 stops at that launcher when the written file already has the endings its `eol=` rules ask for, so
-such an edit starts one process and no bash; powershell-format runs only from its
-`Stop` row. `scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler admits,
+such an edit starts one process and no bash; powershell-format ships no Claude Code
+hook. `scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler admits,
 since the census below fires a command directly and cannot see `if`.
 
 | Surface (benign payload) | Before (`main` 2026-09-02 morning, S = 33 ms) | After (`main` at `5e3d749cb`, 2026-09-03, S = 18 ms, quiet host) | After at S = 80 ms |
@@ -174,7 +174,7 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   [Which rows set `onFailure: "block"`](#which-rows-set-onfailure-block)). With node present and bash
   unresolvable, the launcher exits 1: a non-blocking hook error and not a guard block, and the guard
   script does not run ([The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher)).
-- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `plugin-diagnostics`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them).
+- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `plugin-diagnostics`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them); and the discovery and multi-agent docs-fetcher `Bash` gate rows, `"shell": "bash"` with a front check that starts `node` only for a payload naming a fetcher agent, so a `Bash` call outside those agents starts no `node` ([#21218](https://github.com/melodic-software/claude-code-plugins/issues/21218); `lib/docs-fetcher-gate.test.mjs` pins both rows).
   Neither check script inspects a shell-form row; `scripts/node-notice-rows.test.sh` pins the node-notice
   row (and the matcher that skips it on compaction) and the hook test of `plugin-diagnostics` pins its Stop row, so a sweep back to `node` fails them. A plugin hook config carries no
   `${user_config.*}` token (the [philosophy Hooks row](../../plugin-philosophy.md#component-stances)),
@@ -323,8 +323,11 @@ them, and `plugins/guardrails/hooks/onfailure-rows.test.sh` fails when a row gai
 
 The docs-fetcher, registry-fetcher and drift-checker gates match every `Bash` or `WebFetch` call in every session,
 and outside their agent they allow every call. With `block`, a gate that cannot start or times out
-(10 s) denies the main thread's call too. A host with no `node` loses its guardrails `Bash` the
-same way. With plugin-diagnostics enabled, its `SessionStart` node notice says `node` is missing and names
+(10 s) denies the main thread's call too. The two docs-fetcher `Bash` rows are shell form under
+`"shell": "bash"`: a front check reads the payload with shell builtins and starts `node` only when
+the payload names one of the row's fetcher agents, so outside those agents a missing `node` no
+longer denies the call, while a missing bash or a stalled payload still does. A host with no `node`
+loses its guardrails `Bash` either way. With plugin-diagnostics enabled, its `SessionStart` node notice says `node` is missing and names
 `/harness-ops:prerequisites`. That skill's own `Bash` call is denied too, and the denial names the missing
 `node`.
 
@@ -389,6 +392,11 @@ call. A control call counts as run when its marker or its tool output appears.
 | discovery | `Bash`, docs-fetcher gate | `Bash` `touch` | Denied: `Executable not found in $PATH: "node"`, then the blocking message | Marker written |
 | multi-agent | `Bash`, docs-fetcher gate | `Bash` `touch` | Denied, same message | Marker written |
 | multi-agent | `WebFetch`, drift-checker gate | `WebFetch` of `example.com` | Denied, same message | Page fetched |
+
+The two docs-fetcher `Bash` rows were exec form when these probes ran. They are now shell form
+behind a front check ([#21218](https://github.com/melodic-software/claude-code-plugins/issues/21218)),
+so with no `node` a main-thread `touch` runs, and only a call that names a fetcher agent is denied.
+These probes have not been rerun on the new rows.
 
 The disk-hygiene `PowerShell` row ran on the same host's Windows side (2026-11-02, Claude Code
 2.1.316), from an empty working directory with `--setting-sources project,local`, so no installed

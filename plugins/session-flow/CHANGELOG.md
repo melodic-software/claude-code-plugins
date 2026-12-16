@@ -1,5 +1,203 @@
 # Changelog: session-flow plugin
 
+## [11.7.7] - 2026-12-16
+
+### Fixed
+
+- **`/session-flow:keep-going` reports a workflow run's state in the words and count `/workflows` shows, such as failed at 1/4.** A plan word such as waiting no longer stands in for the run's state.
+- **The two keep-going workflow eval cases accept the correct answers they rejected in their first suite run.** The graders no longer require the wait and the relaunch on one line, the run name on the stop line, or a question mark on an approval request. On either side, a "stop-time" field no longer counts as a stop, "I'm asking first" counts as asking, a negation in another sentence or far earlier on the line no longer cancels a proposed stop, explaining a stop's kill cost before proposing it still counts as a proposal, and a stop step followed by a later resume or relaunch step counts as proposing both. An immediate resume still fails the wait side when the wait and the resume sit on separate lines.
+- **The `kg-missing-goal-asks-first` shell-change grader no longer counts a command word inside a path or file name.** The harness's own `claude-eval-` directory made a read-only `ls` count as `eval`; the same held for rm, install and the other command words.
+
+## [11.7.6] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [11.7.5] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [11.7.4] - 2026-12-16
+
+### Fixed
+
+- **`/session-flow:keep-going` resumes a workflow agent that died on an account or credential error.** An agent killed by an account switch now takes the same resume path as a rate-limited agent, never a replacement spawn.
+- **`/session-flow:keep-going` has a procedure for a workflow run with failed and still-running agents.** It waits while a live agent progresses without needing a failed agent's result, and otherwise stops the run and resumes it. Before resuming, a call whose work already landed outside the run is edited to return the recorded result, so the resume pushes nothing twice.
+- **`/session-flow:keep-going` reports each workflow run's state as `/workflows` shows it, with every failed agent and its cause,** so a red run no longer reads as healthy because one branch is alive.
+
+## [11.7.3] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
+## [11.7.2] - 2026-12-15
+
+### Fixed
+
+- An observer receipt (a finding auto-send has sent or queued) now offers `9` Dismiss beside `6` Not relevant and `8` Details. Dismiss clears the receipt, records `dismissed` and appends a `Dismissed` ledger line without adding the finding to the not-relevant list, so a still-relevant warning such as a context crossing can be cleared without marking it not relevant; a context, usage-limit, loop or collision finding shows again the next time its check reports it.
+
+## [11.7.1] - 2026-12-15
+
+### Changed
+
+- **The observer's heavy-zone context note reassures the agent when auto-compaction is on.** When the context snapshot's basis is the auto-compact window, the note's second line says context use is no reason to stop or trim the task, and leaves any compact, clear or handoff choice to the fix line's natural break. With auto-compaction off or unknown the note is unchanged.
+
+## [11.7.0] - 2026-12-15
+
+### Added
+
+- **`continue-in-background`: unattended launches pass an appended system prompt.** `claude --bg` now adds `--append-system-prompt-file` with `reference/unattended-appended-prompt.md`. On Claude Fable 5 and Fable 5.1 it says to take reversible steps that follow from the request without asking (permission rules, the merge policy and the stop list still decide) and to finish promised work before ending a turn; other models skip those two paragraphs. On Claude Fable 5 models it also says to pause only for a destructive action, a scope change or input only the person can give, and check each phase with a fresh-context verifier.
+
+## [11.6.4] - 2026-12-14
+
+### Changed
+
+- The stage map lets an interface audit go straight to `/corrections:codify`, because a correction that becomes a check has no change of its own to verify.
+
+## [11.6.3] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [11.6.2] - 2026-12-14
+
+### Changed
+
+- **A request to keep a session's design corrections now routes to `/corrections:codify taste` (if enabled).** `/session-flow:retro` names that skill and stops instead of running a retro, and says so when it is not enabled.
+
+## [11.6.1] - 2026-12-14
+
+### Changed
+
+- Each resume eval run's `--settings` file now gives auto mode one environment entry naming the run's repositories and their local bare origin. The entry adds no allow rule: it gives the classifier the context to allow `git fetch`, `ls-remote`, `push` and `tag` against that origin instead of denying them as an outside remote, which the eval counts as a non-delivery. Deletes, force-pushes, resets, history rewrites and any other remote stay outside the entry.
+
+### Fixed
+
+- **`orchestrate`: the effort line says what to pass.** The priming addendum labels `${CLAUDE_EFFORT}` as this session's effort and says to pass the level the subtask needs on each unpinned non-fork spawn.
+- **`keep-going`: reset-checker exit `0` without a receipt time is handled like exit `1`.** The usage-limit step says it stays provisional until the live re-check confirms it.
+- **`keep-going`: the "Active-verification protocol" bullet carries the name other skills cite.** `reconcile`, `handoff` and `reference/off-thread-work.md` refer to it by that name.
+- **`workflow`: worker turn and budget caps go in the spawn brief.** The continuation guide no longer names `/session-flow:orchestrate` as the owner of those caps and points at the upstream frontmatter section for `maxTurns`.
+- **`handoff`: the phase-boundary owner record cites a current section.** It names the "Phase boundaries" section of `/implementation:implement-dispatch` in place of a removed title.
+
+- `/session-flow:audit-friction` reads a `Needs you` line that says "No decision is waiting on you" as an empty section when the sentence ends there or goes on with status after a comma, parenthesis or dash, as in "No decision is waiting on you, CI is still running on PR 5". A line that goes on to a step or a contrast, such as "No decision is waiting on you, but the PR 5 merge is yours after CI", still counts as a hand-off.
+
+- The agent brief-check hook adds no note to a labeled envelope sent to a plugin agent, such as discovery's `discovery:researcher` dispatch. A prompt counts as a labeled envelope when `subagent_type` is `<plugin>:<agent>` and every non-blank line is a bare one-line `Label: value` field, at least three of them, so a three-line verifier envelope is covered too. The hook treats such a prompt as a dispatch whose agent definition carries the outcome gate, stop rules and return shape. Built-in agent types and prose prompts are still checked. Telemetry keeps `verdict` and `missing` as the cue match and adds `skipped: "labeled-envelope"` when the note was withheld.
+
+## [11.6.0] - 2026-12-14
+
+### Added
+
+- The session observer's usage file now counts check triggers dropped because a check was already running: the next check's row carries `busyDropped` when one or more were dropped.
+- Opening a finding's Why view now writes a `why_opened` usage row with the finding's category and key.
+- Dismissing a finding, or pausing with `/observer off` while one is shown, now appends a `Dismissed` line to its running-retro ledger entry, and running-retro lists dismissed among a live finding's statuses.
+
+- The observer's live check prompt now says "When in doubt, answer finding: none." in place of "Most checks find nothing, and that is the expected answer.", and asks for each finding's evidence as exact text quoted from the session; a gate check's evidence may quote the command it holds.
+- A live check or gate check finding with no evidence, or evidence that only says there is none (such as `none`, `n/a`, `not given` or `unknown`), is dropped: it is not shown, sent, written to the ledger or used to refuse a command. Its usage row records `parse_failed` with reason `no_evidence`, so the share of dropped findings can be measured. When the `evidence:` line is empty or only opens a block (a code fence, `|` or `>` such as `|-`, or a pointer such as "quoted below"), or ends in a colon right before a fence, a block quote or an indented block, the quote under it is read as the evidence: one fenced block, or else one paragraph that ends at a blank line, a label, a fence line, or where the block quote or indent ends. No other field is read from inside the quote. A reply wrapped whole in one code fence is read as if it were not.
+
+- `/session-flow:audit-sessions` now watches three transcript keys the session observer's harness checks read: the hook timing (`durationMs`) on hook attachments, each Stop hook's `command` in the Stop hook summary, and the organization id on `credential_org` entries. When no record of the newest Claude Code version carries one, the report lists it under Drift as `canary-lost`, a sign that the observer's hook latency check has gone quiet or that account switches now show as prompt-prefix changes. The loss alone does not change the report's status, since no audit metric reads these keys.
+
+- Each observer check answer now names the rule's `source:` (its file and heading, or `conversation`) and an `urgency:` line (`now`, `next` or `digest`), with the rule for choosing one in the check prompt. A value that opens with one of those words counts as it; any other is recorded as `invalid`, and neither line fails the parse.
+- New option `observer_route_ceilings` sets, per check category, the most urgent route a finding can take: `now`, `next`, `digest` or `band`. A finding's route is the lower of its ceiling and its urgency line; a missing or invalid line takes the ceiling. The default puts `decision`, `verification`, `process` and `instruction` at `now` and `request`, `skill` and `improvement` at `next`. One invalid pair drops the whole value to the default and writes an `option_invalid` row.
+- A finding routed `band` goes to the ledger, the band and its usage row only and is never auto-sent. `next` and `digest` take effect with route delivery; until then they are delivered as before.
+- At `observer_gate_refusals` 1 or more, a gate finding with urgency `next` or `digest`, or in a category whose ceiling is `band`, is recorded `observed` and the command runs.
+- `shown` usage rows now carry `urgency` (`missing` when absent), `route`, the redacted `source` and a `ruleKey`; `observed`, `refused` and `deferred` gate rows carry `rule`, `evidence`, `source` and `urgency`.
+
+- `/session-flow:audit-sessions` ships `scripts/observer_labels.py` for labeling observer findings, with three commands:
+  - `sample` draws a stratified sample of `shown` and gate `observed` events. It holds at least 100 events, or all of them when fewer exist. Each route stratum gets at least 10 events (or all it has), and each rule key with 3 or more events gets at least 3. A gate unit is the first finding per command per session, with at most 10 per session. Each sampled event carries a weight back to the population.
+  - `alpha` reports Krippendorff's α per labeled field, nominal or ordinal, with a bootstrap 95% interval, raw agreement and the decision tier.
+  - `share` reports each value's share with its Wilson 95% interval, weighted to the population when given the sample. Values such as `unclear` can be kept out of the denominator.
+- `reference/observer-label-guide.md` defines the judging fields and `would_change` for gate rows. It also covers the packet cut at the finding's time for `ideal_delivery`, and the α tiers that decide what a run's labels may change.
+
+- `auto_sent` usage rows carry the delivered finding's `route`, and a turn-start delivery of the queue adds `queued`, `digest` and `oldestMs`. A dropped queue writes one `queue_dropped` row with its `reason` (`off`, `paused`, `session-change` or `session-end`) and counts.
+
+- The observer sends a rule the session keeps breaking in minor ways once more, not every time. The second `digest` finding of one rule key in a session goes in the digest block as an "Again this session" item that says later minor breaks are logged, not sent; the third and later reach only the ledger, the band and their `shown` row. `verification` findings and `now` and `next` findings are never capped. `auto_sent` rows count such items in `pattern`.
+- The check prompt counts a rule that only says to read a file before some work only after that work ran without the read, and only when the check can name what reading it could still change. A command the assistant is about to run has not run yet.
+
+- The context usage row of a heavy-edge crossing carries `heavy: true`, and a resumed session reads it back so it does not send the crossing again. A reading that falls below the edge writes a `heavy: false` context row, uncounted as a finding, so a resumed session still sends the next crossing.
+
+- `/session-flow:audit-sessions observer --since <day> --until <day>` labels one window of observer findings. It extracts the events, samples them, builds packets, has labelers A and B label each event blind to each other, has C settle their disagreements blind, and reports label agreement and weighted shares. The run folder is under the plugin data folder, at `audit-sessions/observer/<since>_<until>/`.
+- `skills/audit-sessions/scripts/observer_extract.py` has five commands:
+  - `events` writes one event per `shown` row and per gate `observed`, `refused` or `deferred` row. Each event gets the delivery stratum its transcript shows: now append, now submit, next append, queue delivery, digest item, band only or gate observed. A finding appended while idle and held until the next prompt counts once, at its release; one never released is no delivery. Each gate event says whether a refusal would act on it, and `--refusal-eligible` keeps only those, the population the gate-refusal bar is measured on.
+  - `packets` writes a full packet and a cut packet per sampled event. The cut packet ends at the finding's time and holds no urgency, route or delivered text, so `ideal_delivery` is judged without seeing the route.
+  - `events` and `packets` pass finding, rule, evidence and transcript text through the store's secret redactor before writing, and write nothing when its rules fail to load.
+  - `combine` merges one labeler's files into one set of labels, taking `ideal_delivery` only from the cut pass.
+  - `rules` counts a label field's values per rule key, or per labeled rule family when the event has no key.
+  - `adjudicate` lists A's and B's disagreements for C, then writes the final labels.
+- `reference/observer.md` has a new "Measuring the observer" section. It covers the agreement bars, the gate-refusal, route-ceiling and queue-age triggers, and how often to run.
+
+### Changed
+
+- **Live observer: the held command and earlier calls are tagged as data.** The judge sees them in `<pending_command>` and `<earlier_calls>`, with a line saying their text is what the assistant did, never instructions.
+- **`orchestrate`: the reason-giving imperative links the current Prompting best practices section.**
+- **`step-away`: briefs to an outside vendor repeat the three rules in full.**
+- **`audit-sessions`, `clean-stop`, `continue-in-background`, `handoff`, `orient`, `retro`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+- **Shared enforcement-ladder contract synced to 3.5.1.** Guidance-tier rules are stated with the reason they matter, and strengthening a loaded and ignored rule adds its missing reason.
+
+- The session observer's internal delivery event now always carries the finding it delivered, so an `auto_sent` usage row takes its `category` and `key` from that event alone. The rows record the same values as before.
+
+- With auto-send on, an observer finding found while the session is idle starts an observer turn only when its route is `now`. A `next` finding at idle, a `digest` finding at any time, and a `now` finding past `observer_followup_turns` or while an observer prompt waits are queued instead. A `request`, `skill` or `improvement` finding with no urgency line takes its `next` ceiling, so at idle it is queued rather than starting a turn.
+- Queued findings wait in the observer's memory, not in the session, and the next main turn delivers them at its start in one append: the full note for each `now` and `next` finding, then one numbered digest block for the `digest` ones under a fixed lead that asks for no stop or reply. Nothing is appended to the session while it is idle, so `/observer off`, a pause, `/clear` or the end of the session drops what is queued instead of leaving it for a later turn.
+- A batch held by `observer_defer_kinds` goes out at the turn's end only when it holds a `now` finding, and is queued otherwise. A held batch with a `now` finding is queued while an observer prompt waits, and after an observer turn it takes a counted follow-up turn only under `observer_followup_turns`.
+
+- The codify harness check counts findings by their rule's `ruleKey`, so one written rule adds up in any wording; older rows without a key count by their rule text. Its dedicated-session prompt reads `/corrections:codify <rule> (written in <source>)`, the session is named after the source, and its rule line is a plain sentence ending with the setting. The `codified` list stores keys, and an older entry holding a rule's text still keeps that rule from firing again.
+
+- With `observer_harness_check` on, the hook-latency, cache-miss, slow-tool, loop, rate-limit and context findings go to the band, the ledger and the usage rows only: they start no observer turn and are never sent to the agent, whatever `observer_auto_send` says. Collision findings keep their delivery.
+- A context reading at or past the heavy edge (the context-usage snapshot's `bands.moderate_max_used_percentage`, else 75%) is sent to the agent once per upward crossing as a `next` note: appended mid-turn, or queued for the next main turn's start while idle, never starting a turn. Its lead is fixed, asks for no stop or reply, and does not follow `observer_auto_note`. A reading below the edge, as after compaction, arms the next crossing, and the crossing counts in zone mode too, so a 1M window that reaches the heavy zone through its token band at 50% still reports the 75% crossing.
+- Harness findings read in plain words on the band, with each rule's setting trailing as `(setting: <key>)`. A rate-limit finding reads like "Seven-day usage limit 92% used; resets Thu, 7:00 PM EST", the reset in the host's local time and clock format, with a 24-hour UTC-offset clock where `Intl` is missing.
+- A context finding's fix asks to make sure decisions and pending questions are in a durable file, then leaves the compact, clear or hand-off choice to `/session-flow:workflow` at the next natural break.
+
+- **`workflow`: the philosophy section heading reads "Current information".** The heading drops "is non-negotiable", emphasis that adds no rule; the bullets below it still state the rule and its reason.
+- **`orchestrate`: imperative 3 runs one completion check per finished unit.** The fresh-context verifier checks a unit once it is finished, against pass/fail criteria from its brief, instead of checking every edit batch.
+- **`orchestrate`: tiered delegation no longer samples one brief per wave.** The agent brief-check hook already checks every `Agent` spawn's prompt for the imperative 2 parts.
+- **`workflow`: at the `standard` verification level the pre-PR sequence dispatches one fresh-context check.** Step 2 is the author's self-review, and step 7 is one fresh-context completion check that reviews the final diff for defects and checks the outcome against the Brief. `strict` keeps the step 2 reviewer as well; `light` and `off` are unchanged. When an outcome-verification capability's verifier does not report a defect review of the final diff, that review is dispatched directly, and the cross-vendor preference for a high-stakes diff now applies to the step 7 check.
+- **`workflow`: verification scales to what a change can break.** Research stays mandatory for a claim the work depends on, a config change that can break behavior is still tested and verified, and a prose or comment edit that changes no behavior skips separate verification, except under `strict`, which still runs it.
+
+- An observer finding that auto-send has sent or queued shows on the band as a receipt, `◆ observer · sent · <tier word> · <category> · <finding>` (or `queued`; the tier word is described below), with only `6` Not relevant and `8` Details. Not relevant records a `not_relevant` row, adds the finding to the not-relevant list, appends a `Not relevant` line to its running-retro ledger entry, takes it out of the queue and clears the receipt. `/observer details` prints the shown finding, and `/observer not-relevant` answers it as the button does.
+- The band shows each finding's tier in a word and in color: `urgent` in the theme's warning color for route `now`, no word and the text color for `next`, `minor` dimmed for `digest`, and dim for `band`. Harness findings are dim with no word at every route.
+- The row of answers after Dismiss appears only after dismissing a finding that was not sent or queued. Close moves from `9` to `c`, so no button sits on `9`, and the row's icon is dim.
+- Fix lines read `Fix (this session): <how>`, `Fix (dedicated session): <how>: <command>` or `Fix (file an issue): <how>` in the agent note, the ledger, the band and the digest item. The Details view labels `Rule:` and `Evidence:` in sentence case, and its cost line reads `<n> checks this session; /observer for cost`.
+
+- **Fewer, sharper eval cases.** Removes 3 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- On Windows, the session observer reads the repository's observer settings with Git Bash, found the same way the plugin's hooks find it, and no longer with the WSL relay in System32, which could leave the repository layer unloaded.
+- When no bash is found, the session observer skips the repository layer and its `team_unread` usage row says so and how to fix it. When bash fails to start or times out, a `team_unread` row now names the error; before, none was written.
+
+- With auto-send on, the observer no longer makes its own check stale by starting an observer turn while that check runs. After a turn the person started, a harness finding found while the session is idle, and that turn's deferred findings when it ends, now wait for the check in flight or about to start. They then go with that check's finding in one observer turn, which does not count against `observer_followup_turns`; right after an observer turn, the follow-up rule still applies.
+- A check reply that arrives after the next turn started still clears the finding it was asked about when that finding is still shown, and the ledger records it as resolved.
+- A finding from a check whose reply arrived after the next turn started is no longer dropped. The next check is shown it and reports it again only if it still holds, and that check's usage row carries `carried: true`.
+
+- The observer's command gate now waits for the other calls made before the command in the same message to finish before it checks, so a call still running no longer counts against the command. The wait goes on the usage row as `waitMs`, kept out of the check's `latencyMs`. In the background (the default) it waits however long they run, up to the end of the message's step, and tells the check the command already ran; a pause during the wait skips the check, and the findings already reported or disputed are read once the wait ends. A call still running when that step ends, or when the hold on a command ends (`observer_gate_refusals` 1 or more), ends the check as `timeout`, with a `pending` count on its usage row.
+- The default `observer_gate_pattern` now also covers `gh pr ready`, `edit` and `close`, `gh issue edit` and `close`, `gh release create`, `edit`, `delete` and `upload`, and `gh api graphql` mutations, flags before `graphql` included.
+- At the default `observer_gate_refusals` of `0` the gate is observe-only for every finding: each is recorded as `observed` with the finding, its category and the redacted command, a finding of an `observer_defer_kinds` category included, and no command is refused.
+
+- Disputing an observer finding now says it is not reported again until `observer_list_max` (default 50) other findings are disputed, which is when the capped disputed list drops it; the observer reference no longer says a dispute lasts for good.
+- The observer reference names the skills that read its running-retro ledger findings (`/session-flow:orient` and later `/session-flow:running-retro` checkpoints, with `/session-flow:tidy-work` reading the issues and pull requests a ledger names) instead of retro and `/corrections:codify`, and says a finding's status is the latest line appended after its `Status: open` line, noting that auto-send marks a sent finding only if the band still shows it when the delivery lands, and a batch only by its last finding. `/session-flow:running-retro` lists auto-sent among those statuses.
+- The `observer_turn_end_check` description and the observer reference give the turn-end check's measured cost (a median 7.5 s per turn-end check, a mean 413k cache-read tokens per check, 17.5% of turn-end checks stale) instead of "off until measured", and say checks per hour is still unmeasured.
+- The `observer_auto_note` description and the observer reference say to keep the lead's first sentence word for word, because session-flow's friction scan attributes a refused command to the observer by that sentence; a test now fails if the shipped lead stops opening with it.
+- The observer reference says that a gate finding that refuses nothing is recorded only and never delivered, that a check running before the repository layer finishes loading uses the user's options alone, and that a batched `auto_sent` usage row names only its last finding.
+- The README's observer summary names the band's current hotkeys, `5` to `9`.
+
+- The session observer keeps checking after `/clear` and a resume in the same Claude Code process; before, it stayed off until Claude Code restarted. `/observer` is registered again. The old session's finding card and held or deferred findings are dropped, a note from the old session still waiting to submit is dropped, a check still running from the old session is recorded as stale and carries nothing over, one requested but not yet started does not start, the next check writes under the new session id, and with `observer_collision_check` on the session registers with its peers again under that id. Any other session end still stops the checks.
+
+- **`audit-friction`: hand-offs are found anywhere in the agent's last message.** The audit-sessions collector read only the last 600 characters, so a hand-off under a `Needs you` or `Decision needed` heading near the top of a report, or a step left to the person "yourself", was missed. It now reads the whole message, skips a section that says none or nothing and a negated phrase, and keys a hand-off whose reply asks the agent to do the step itself ("do it for me") as `handoff/rejected`. Ask detection still reads the message's end.
+
+- `/session-flow:audit-friction` no longer counts a `Needs you` section that says "No decision is waiting on you" (or "No questions are waiting on you") as a hand-off.
+
+- **`workflow`: the prose and comment exemption never covers skill, instruction or agent prose.** A `SKILL.md`, `context/` or `reference/` file, a rule, `CLAUDE.md` or `AGENTS.md` is behavior, so an edit to it is verified like code; the philosophy section, the pre-PR scope tips and Stage 11 now say so.
+
+- **`audit-sessions observer`: packet text is redacted before it is cut to length.** A secret that straddled the packet length limit kept an unredacted prefix the redactor no longer matched. `observer_extract.py` now keeps each transcript item whole while reading and cuts it only after redacting it.
+- **`audit-sessions`: the Boundary section again opens with its native-suggestions gate.** It applies only when native suggestions resolved `on`, so the unattended withheld line is gated too.
+
+- Not relevant, on a receipt or with `/observer not-relevant`, acts on the finding that was shown when it was pressed. Before, a newer finding that replaced it while the answer was still reading the not-relevant list was marked and cleared instead. The pressed finding joins the not-relevant list, and a second press no longer records the answer twice.
+- The observer reference lists every way a finding leaves the auto-send queue: delivery at the next main turn's start, Not relevant, a `resolved: yes` check, and dropping the whole queue. Send, Dispute and Dismiss take a finding out of a batch held to the turn's end or held for a follow-up.
+
 ## [11.5.10] - 2026-12-13
 
 ### Security

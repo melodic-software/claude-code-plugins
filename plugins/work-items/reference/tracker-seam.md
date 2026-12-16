@@ -200,7 +200,8 @@ purpose). Keep
 those resolved strings for that invocation and
 use them in every adapter query and core-side label comparison. Never put a default literal such as
 `recurring` into a provider query after the role has been remapped. A present binding with invalid
-JSON, a non-string role value, or an empty role value is a configuration error: stop and report it
+JSON, a non-string role value, or an empty, whitespace-only or control-character role value, or one that is `.`, `..`
+or contains a comma, is a configuration error: stop and report it
 rather than silently querying the default.
 
 ## Reading an item's status
@@ -220,12 +221,19 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    A status label places nothing: a `needs-triage` label on an item whose value is `confirmed`
    lists as `confirmed`, and an `agent-ready` label on an item with no value lists as
    `needs-triage`.
-4. **Held for a person.** An item is held when its status is in `WIT_HUMAN_FLOOR_STATUS_STATES`
+4. **Held for a person.** An item is held when its status is in the binding's `config.hold_states`,
+   or, when that is absent or empty, in the default `WIT_HUMAN_FLOOR_STATUS_STATES`
    (in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)).
-   A hold label holds nothing on field storage; to hold an item, set its Work status. Those states
+   On field storage a hold label holds nothing once the Work status is set; to hold an item, set its Work status. Those states
    are Work status option names and take no `config.role_labels` remap. On `labels` storage the
    human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
    above) or a `hold_labels` label holds it.
+   When `config.hold_states` is absent or empty, an option named for the human-gated or
+   owner-decision role label is a hold state as well. A list set in `config.hold_states` is read as written. On `labels` storage the label `needs-human`
+   holds too when the human-gated role is remapped.
+   A `null` `config.hold_states` counts as absent.
+   For the autonomous frontier, an item whose Work status is unset is held by its labels, as on
+   `labels` storage.
 5. **Who set the value.** Decision readers (the autonomous frontier, the work-loop's drain-terminal
    test) take setter trust from `get-statuses`, which counts only trusted setters when the binding
    configures it (GitHub: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`

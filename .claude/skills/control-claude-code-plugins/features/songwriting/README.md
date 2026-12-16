@@ -13,7 +13,7 @@ The skills of `plugins/songwriting`. Each one is driven with `<plugin-dir>` set 
 - `rhyme`: Find and stress-test rhymes with Pat Pattison's discipline.
 - `setup`: Configure the songwriting plugin for this repository. No plain-words entry.
 - `song-form`: Song structure with Pat Pattison's methods.
-- `suno`: Suno AI music prompts (v5.5): style prompts, tagged lyrics, genre templates, troubleshooting, tips, features and genre research.
+- `suno`: Suno prompt craft for the style and lyrics fields, genre templates, troubleshooting, tips, features and genre research; when Suno's MCP server is connected, it also makes, edits and manages songs in Suno.
 - `workflow`: Start-here situation router for songwriting with Pat Pattison's methods.
 
 ## Sub-features

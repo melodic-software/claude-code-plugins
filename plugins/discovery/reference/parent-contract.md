@@ -98,7 +98,7 @@ so the gathering a `low` row allows fits well inside it. Other `Budget:` words l
 the parent, up to that default.
 
 **Research adds three more labeled lines.** `Source breadth:` because source breadth is the
-caller's level and the researcher lane is pinned `high` for reasoning; `Evidence use:` because
+caller's level, which the worker cannot read reliably; `Evidence use:` because
 only the caller knows whether the answer will be quoted outside the session; `Research config:`
 because the caller resolved the research skill's "Tunable defaults":
 
@@ -513,8 +513,8 @@ way.
 
 ### The built-in Explore agent cannot hold this plugin's contract
 
-*What we rely on.* Built-in Explore is a read-only locator: it cannot write or edit, it preloads no
-skill, it skips the CLAUDE.md hierarchy and the parent's git status, and it is one-shot with no
+*What we rely on.* Built-in Explore is a locator: it has no Write or Edit tool (it does hold
+Bash), it preloads no skill, it skips the CLAUDE.md hierarchy and the parent's git status, and it is one-shot with no
 agent ID to resume. A caller passes it a thoroughness level. *Pointer:* for its tools, the skip, and the thoroughness level, see
 [subagents: built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents);
 for preloading and resume, see
@@ -906,7 +906,8 @@ with the failed rows named, and the result is presented with that caveat (`skill
 **The verification level.** Before the post-dispatch boundary, each family's SKILL.md resolves
 the plugin's `verification` level with its copy of `lib/read-verification.sh --plugin discovery
 --skill <research|explore|trace-intent> --file docs/conventions/discovery.yaml`, and the parent reports its line
-([levels](../../../docs/contracts/verification-level/README.md)). `standard` is this section. Under
+([levels](../../../docs/contracts/verification-level/README.md)). A refused or denied reader call
+halts nothing: it resolves `standard`, with the denial as its reason. `standard` is this section. Under
 `light`, and `off`, which acts as `light` here, dispatch no verifier and never grade its criterion
 yourself in its place: write `verification: skipped (<level>)` over `pending` and tell the user the
 handoff is unverified. A skipped value is terminal, like `skipped (cost)`: a resuming session reads

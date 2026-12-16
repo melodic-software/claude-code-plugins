@@ -5,6 +5,48 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.32.3] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [0.32.2] - 2026-12-16
+
+### Fixed
+
+- **`/discipline:do-your-research` drops the 0.32.1 restatement of the skipped-ledger rule.** The sentence saying a `tiered` or `full` run under `light` or `off` still builds its inventory and ledger, each item marked `verification: skipped (<level>)`, is removed from the skill; the rule itself still lives in the shared `context/fan-out.md`. With that sentence in place, `full` runs dispatched no subagent in the post-merge suite (`dyr-fanout-full-every-item` `agent-dispatched` 0/5); without it, they did in the compare (3/3).
+
+## [0.32.1] - 2026-12-16
+
+### Changed
+
+- `/discipline:do-your-research` takes the fan-out tier on a "fact-check everything" or "verify every claim" request that covers several load-bearing claims, however short the session; without a `tiered` or `full` argument, a session with one claim, or a single fact-check, stays inline. The `dyr-cross-repo-recommendations` eval case is slash-invoked and has no `skill-fired` grader, since a slash command makes no Skill call.
+- Under `verification: light` or `off`, a `tiered` or `full` run of `/discipline:do-your-research` still builds its inventory and ledger and marks each item it would have dispatched `verification: skipped (<level>)`, and the skill description leads with fact-checking claims and says to load it before any fact-check of earlier claims, so a "fact-check that" request loads it.
+
+## [0.32.0] - 2026-12-14
+
+### Changed
+
+- `/discipline:pick-for-the-problem` sizes exit cost by its cheapest exit (patch or fork in place against a rewrite), still within the five named coupling costs, and routes interface-component choices (dialog, menu, date picker) to `/user-interface:design` (if enabled). Its invocation probes add the component-choice rival and two no-fire queries.
+
+## [0.31.30] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [0.31.29] - 2026-12-14
+
+### Changed
+
+- **Fan-out briefs name the return shape.** Every fan-out brief lists the per-item fields to return, and a return missing a requested field goes back once. The `do-your-research` brief asks for the verdict, every source, how many agreed and the date or version each reflects; the `recheck-against-upstream` brief asks for the category and the upstream URL that settled it.
+
+- **`reuse-or-replace` and `scrutinize-dont-coast`: headings drop the "(mandatory)" suffix.** The misconstrual-guard and fresh-context-pass headings no longer carry emphasis; each section body still states its rule unchanged.
+- **Correctors no longer confirm every clean self-audit with a subagent.** The shared method's step 2 now confirms a clean self-audit of depended-on work with a fresh-context subagent only when the self-audit was shallow or the stakes are high (about to merge, ship, or be handed on); otherwise the corrector reports clean. The step-3 fresh-context re-derivation of a suspected own-judgment drift is unchanged. Each corrector that restated the old default, and `sweep-all`'s batched pass, follow the new wording.
+
+- **Fewer, sharper eval cases.** Removes 5 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.31.28] - 2026-12-13
 
 ### Fixed

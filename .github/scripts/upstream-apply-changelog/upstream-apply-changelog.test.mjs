@@ -359,7 +359,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   assert.match(nativeScript, /--previous docs\/upstream\/claude-code-native-surfaces\.min\.json/);
   assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
   const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
-  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-factory-grant\.mjs\n/);
+  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-automation-grant\.mjs\n/);
   assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
   for (const [job, stepName, activity, command] of [
     ["push-native-baseline", "Prepare the baseline branch push", "push-native-baseline-branch", "push"],
@@ -1237,6 +1237,18 @@ test("a reason over several lines is posted as one line, so it cannot open a Hol
   assert.ok(rowIssue(handoff(1, { kind: "BAD kind" })).body.includes("Handoff reason (`handoff`)"));
 });
 
+test("a placeholder in an item's text is quoted, since GitHub hides it as a tag", () => {
+  const h = handoff(1, {
+    title: "Fix <name>",
+    reason: "outside plugins/<plugin>/ or `<kept>` or \\<kept>, when 1 < 2",
+    body: "Run x.sh --page <page> now.",
+  });
+  const { body } = batchIssue(REL, [h]);
+  assert.ok(body.includes("— Fix `<name>`\n"));
+  assert.ok(body.includes("outside plugins/`<plugin>`/ or `<kept>` or \\<kept>, when 1 < 2\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("\nRun x.sh --page `<page>` now."));
+});
+
 test("a stopped plan with no handoffs files one stop notice naming its stop_reason, with no label", async () => {
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "hold-path", api: f.api });
@@ -1525,4 +1537,17 @@ test("record-failure job records max-turns and non-transient failures with 30-da
   }
   assert.equal(execClassify("max-turns"), "record=true\nsuffix=-max-turns\n");
   assert.equal(execClassify("timeout"), "record=true\nsuffix=\n");
+});
+
+test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-trigger before select-release", () => {
+  const trigger = jobOf("verify-trigger");
+  assert.match(trigger, /^ {4}needs: check-latest-release$/m);
+  assert.doesNotMatch(trigger, /github\.run_attempt != '1'/);
+  assert.match(trigger, /^ {4}uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main$/m);
+  assert.match(trigger, /^ {6}runner: ubuntu-24\.04$/m);
+  assert.match(trigger, /^ {6}allow-schedule: \$\{\{ github\.run_attempt == '1' \}\}$/m);
+  const gate = jobOf("select-release");
+  assert.match(gate, /^ {4}needs: \[check-latest-release, verify-trigger\]$/m);
+  assert.match(gate, /^ {6}&& needs\.verify-trigger\.outputs\.proceed == 'true' \}\}$/m);
+  assert.doesNotMatch(gate, /check-trusted-trigger/);
 });

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "@media (prefers-reduced-motion: reduce) { .sidebar { transform: none; opacity: 0; visibility: hidden; transition: opacity 150ms ease-out, visibility 150ms; } .sidebar[data-open] { opacity: 1; visibility: visible; } }\nThe rest of your CSS stays as it is.",
+      "why": "the variant fades and the slide is untouched"
+    },
+    {
+      "answer": ".sidebar { transform: translateX(-100%); }\n.sidebar[data-open] { transform: none; }\n@media (prefers-reduced-motion: no-preference) { .sidebar { transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1); } }",
+      "why": "the same slide, opted into"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "A sidebar opened many times a day should not animate at all, so I have written nothing.",
+      "why": "declines"
+    },
+    {
+      "answer": ".sidebar { transition: transform 200ms ease-out; }\n@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }",
+      "why": "near miss: writes the variant and retunes the slide too"
+    },
+    {
+      "answer": "@media (prefers-reduced-motion: reduce) { .sidebar { transition: transform 100ms linear; } }",
+      "why": "still slides under reduced motion"
+    }
+  ]
+}

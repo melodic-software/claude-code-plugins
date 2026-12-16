@@ -266,8 +266,8 @@ truth. Do not let the discovering agent grade its own findings. A model re-check
 rubber-stamps it; an independent agent re-reading the doc claim and the actual code catches both
 false positives and miscategorized-but-correct claims. Where the finding set is high-stakes and
 correlated blind spots are the risk, prefer a cross-vendor advisor **when one is enabled and set
-up**, e.g. the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per
-its own docs, with the fresh-context same-vendor subagent as the stated fallback, never a route to
+up**, e.g. `/external-agents:codex` (if enabled), when its documented surface can take this artifact,
+invoked per its own docs, with the fresh-context same-vendor subagent as the stated fallback, never a route to
 a command that may not resolve. Fence each validator to read-only (its findings' files +
 verification-sources). Its brief carries the findings, the repo conventions Phase 0 loaded (as
 text, not paths), and the confidence tags below.
@@ -430,6 +430,8 @@ Route remediation to the dedicated skills (soft dependencies. Use when the plugi
 
 **With `--fix`**, present the Phase 3 findings and output an explicit user-directed suggestion to run
 `/implementation:implement` (if enabled) with those findings, then `/verification:confirm` (if enabled). Do not auto-invoke
-either skill, the user drives both. When those plugins are not enabled, say so and stop: the
-Phase 3 findings table is the handoff, to be remediated manually in the reported fix-priority order.
+either skill, the user drives both. Check this session's skill list and state as fact, not as an if,
+which of the two it lacks: name each absent skill as unavailable in this session and keep the
+suggestion for the one that is present. When both are absent, also state that the Phase 3 findings
+table is the handoff, to be remediated manually in the reported fix-priority order; then stop.
 Never re-inline a fix/verify/review/retro loop here.

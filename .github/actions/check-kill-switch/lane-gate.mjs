@@ -15,7 +15,7 @@ const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
 
 export function laneSettings(doc, lane) {
   const section = doc?.lanes?.[lane];
-  if (section === null || typeof section !== "object" || Array.isArray(section)) throw new Error(`lane-config.json has no lanes.${lane} block`);
+  if (section === null || typeof section !== "object" || Array.isArray(section)) throw new Error(`automation-lanes.json has no lanes.${lane} block`);
   if (section.enabled !== undefined && typeof section.enabled !== "boolean") throw new Error(`lanes.${lane}.enabled must be a boolean`);
   if (section["every-days"] !== undefined && (!Number.isSafeInteger(section["every-days"]) || section["every-days"] < 1)) {
     throw new Error(`lanes.${lane}.every-days must be a positive integer`);

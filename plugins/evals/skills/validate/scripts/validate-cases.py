@@ -187,8 +187,8 @@ import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
-from typing import Any, FrozenSet, List, Optional
+from pathlib import Path, PurePath
+from typing import Any, FrozenSet, List, Optional, Set, cast
 
 MIN_PYTHON = (3, 8)
 
@@ -289,6 +289,7 @@ REMOVED_TOOLS = frozenset(["TaskOutput"])
 PRECOMPUTED = re.compile(r"(?:^|(?<=\s))!`[^`\n]+`|^[ \t]*```!", re.MULTILINE)
 SLASH_SKILL = re.compile(r"^\s*/(?:[\w.-]+:)?([\w-]+(?:\.[\w-]+)*)(?=[\s:,.;]|$)")
 SKILL_NAME = re.compile(r"^[\w-][\w.-]*$")
+PLUGIN_DIR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 BOUNDS = (("runs", 1, 50), ("max_turns", 1, 200), ("timeout_seconds", 1, 3600))
 
@@ -858,6 +859,14 @@ def read_text(path):
         return handle.read()
 
 
+def read_case_yaml(path):
+    """case.yaml's keys, read past a leading `---` document marker."""
+    text = read_text(path)
+    if text.lstrip().startswith("---"):
+        text = text.lstrip()[3:]
+    return parse_yaml(text)
+
+
 def check_bounds(fields, case, findings):
     """Bounds the binary enforces on the effective (merged) run fields."""
     for key, low, high in BOUNDS:
@@ -1022,11 +1031,110 @@ def _within(parent, path):
     return os.path.commonpath([parent, path]) == parent
 
 
+def case_plugins(yaml_data, prompt_fm):
+    """A case's effective `plugins` field and the file it comes from, prompt.md
+    frontmatter over case.yaml, or None when neither sets it."""
+    for data, path in ((prompt_fm, "prompt.md"), (yaml_data, "case.yaml")):
+        if isinstance(data, dict) and "plugins" in data:
+            return data["plugins"], path
+    return None
+
+
+def sibling_root(eval_dir):
+    """The plugin a suite's sibling entries climb out of, or None: the suite's
+    parent directory, when it is also the suite's containment root. A copy of
+    the suite's plugin gets its siblings beside it, so a suite under any other
+    root, such as one holding its own plugin.json, loads no sibling."""
+    suite = Path(eval_dir).resolve()
+    if Path(containment_root(str(suite))).resolve() != suite.parent:
+        return None
+    return suite.parent
+
+
+def sibling_plugin(root, case_dir, entry):
+    """The resolved directory of the sibling plugin a `plugins` entry names, or
+    None. The binary loads a plugin beside the root (sibling_root) only when
+    the suite runs from their shared parent: claude plugin eval <parent>
+    --eval-dir <plugin>/<eval dir>. That parent often holds copies of the two
+    side by side, so the entry must still name the sibling there: a relative
+    path that, read from the case's directory, climbs to the parent and no
+    further through no symlink, ending in a plain directory name (letters,
+    digits, '_', '-') that holds .claude-plugin/plugin.json and reaches it
+    through no symlink. An absolute entry, a symlink, or a climb through the
+    parent's own name names the sibling only in this checkout."""
+    if root is None or PurePath(entry).anchor:
+        return None
+    real_root, real_case = Path(root).resolve(), Path(case_dir).resolve()
+    if real_root not in real_case.parents:
+        return None
+    path = []
+    for part in real_case.relative_to(real_root).parts + PurePath(entry).parts:
+        if part == ".." and path and path[-1] != "..":
+            path.pop()
+        else:
+            path.append(part)
+    if len(path) != 2 or path[0] != ".." or not PLUGIN_DIR_NAME.fullmatch(path[1]):
+        return None
+    step = real_case
+    for part in PurePath(entry).parts:
+        step /= part
+        if step.is_symlink():
+            return None
+    sibling = real_root.parent / path[1]
+    manifest = sibling / ".claude-plugin" / "plugin.json"
+    if (
+        not manifest.is_file()
+        or manifest.resolve() != manifest
+        or sibling.samefile(real_root)
+    ):
+        return None
+    return sibling
+
+
+def case_siblings(root: Optional[Path], case_dir: str) -> Set[Path]:
+    """The resolved directories of the sibling plugins one case loads beside
+    the plugin at root (sibling_root). A file that does not parse sets no
+    `plugins` field."""
+    yaml_data = prompt_fm = None
+    yaml_path = Path(case_dir) / "case.yaml"
+    prompt_path = Path(case_dir) / "prompt.md"
+    try:
+        if yaml_path.is_file():
+            yaml_data = read_case_yaml(yaml_path)
+    except (ParseError, OSError):
+        pass
+    try:
+        if prompt_path.is_file():
+            block = split_frontmatter(read_text(prompt_path))
+            prompt_fm = None if block is None else parse_yaml(block)
+    except (ParseError, OSError):
+        pass
+    plugins = case_plugins(yaml_data, prompt_fm)
+    value: object = plugins[0] if plugins else None
+    found: Set[Path] = set()
+    for entry in cast(List[object], value) if isinstance(value, list) else ():
+        sibling = isinstance(entry, str) and sibling_plugin(root, case_dir, entry)
+        if sibling:
+            found.add(sibling)
+    return found
+
+
+def sibling_plugins(eval_dir: str) -> List[str]:
+    """The resolved directories of the sibling plugins the suite's cases load,
+    sorted."""
+    root = sibling_root(eval_dir)
+    found: Set[str] = set()
+    for case_dir in cast(List[str], discover_cases(eval_dir)):
+        found.update(str(sibling) for sibling in case_siblings(root, case_dir))
+    return sorted(found)
+
+
 def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
     """FAIL a `plugins` entry the binary refuses at load: one outside the
-    containment root, or one inside the eval directory or covering the case
-    that is neither the root itself nor a subdirectory of the case. An entry
-    elsewhere under the root, such as a sibling plugin, loads. Containment
+    containment root that is not a sibling plugin (sibling_plugin), or one
+    inside the eval directory or covering the case that is neither the root
+    itself nor a subdirectory of the case. An entry elsewhere under the root,
+    such as a nested plugin, loads. Containment
     rule source: the "Run the plugin eval" step log of
     https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524
     (as of 2026-11-04), and the case loader of Claude Code 2.1.332, which
@@ -1043,9 +1151,21 @@ def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
             continue
         target = os.path.realpath(os.path.join(case_dir, entry))
         if not _within(real_root, target):
+            if sibling_plugin(sibling_root(eval_dir), case_dir, entry):
+                continue
             message = (
-                "it resolves outside the plugin under evaluation, and only "
-                "plugins under it load from a case"
+                "it resolves outside the plugin under evaluation, and outside it "
+                "only a sibling plugin loads: a directory beside it, when it is "
+                "the suite's parent, that has a plain name (letters, digits, "
+                "'_', '-') and reaches .claude-plugin/plugin.json through no "
+                "symlink, named by a relative path that climbs to their shared "
+                "parent and no further through no symlink"
+            )
+        elif PurePath(entry).anchor:
+            message = (
+                "it is an absolute path, which names the plugin in this checkout "
+                "only, so it does not resolve in CI's copy of the plugin; name it "
+                "relative to the case's directory"
             )
         elif target == real_root or (
             target != real_case and _within(real_case, target)
@@ -2126,7 +2246,7 @@ def analyze_case(
     fields = {}
     tags = None
     tag_sources = []
-    yaml_data = None
+    yaml_data = prompt_fm = None
     yaml_path = os.path.join(case_dir, "case.yaml")
     prompt_path = os.path.join(case_dir, "prompt.md")
     identity = {}
@@ -2135,10 +2255,7 @@ def analyze_case(
 
     if os.path.isfile(yaml_path):
         try:
-            text = read_text(yaml_path)
-            if text.lstrip().startswith("---"):
-                text = text.lstrip()[3:]
-            yaml_data = parse_yaml(text)
+            yaml_data = read_case_yaml(yaml_path)
         except ParseError as error:
             unread = True
             findings.append(unparsed(case, "case.yaml", error))
@@ -2151,9 +2268,8 @@ def analyze_case(
             for key in ("schema_version", "name"):
                 if key in yaml_data:
                     identity[key] = (yaml_data[key], "case.yaml")
-            for key in ("runs", "plugins"):
-                if key in yaml_data:
-                    fields[key] = (yaml_data[key], "case.yaml")
+            if "runs" in yaml_data:
+                fields["runs"] = (yaml_data["runs"], "case.yaml")
             tags = yaml_data.get("tags")
             if isinstance(tags, list):
                 tag_sources.append((tags, "case.yaml"))
@@ -2220,7 +2336,7 @@ def analyze_case(
                 for key in ("schema_version", "name"):
                     if key in prompt_fm:
                         identity[key] = (prompt_fm[key], "prompt.md")
-                for key in ("runs", "plugins") + EXECUTION_KEYS:
+                for key in ("runs",) + EXECUTION_KEYS:
                     if key in prompt_fm:
                         fields[key] = (prompt_fm[key], "prompt.md")
                 prompt_tags = prompt_fm.get("tags")
@@ -2236,8 +2352,9 @@ def analyze_case(
     if plugin_root is not None:
         home = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
         check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings)
-    if containment is not None and "plugins" in fields:
-        value, path = fields["plugins"]
+    plugins = case_plugins(yaml_data, prompt_fm)
+    if containment is not None and plugins is not None:
+        value, path = plugins
         check_plugins(case_dir, containment, eval_dir, value, case, path, findings)
 
     graders = collect_graders(case_dir, case, yaml_data, findings)

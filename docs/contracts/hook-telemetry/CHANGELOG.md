@@ -5,6 +5,13 @@ Notable changes to the hook-telemetry envelope contract. The envelope is version
 compatibility"). Removal, rename, or type-change of a field is a major `schema_version` bump; a field is
 marked deprecated here for one minor cycle before removal.
 
+## Published `data` shapes scoped to listed producers, envelope unchanged at 1.1 - 2026-12-14
+
+Wording only; no envelope field or schema changes.
+
+- "Per-hook data" says the producers listed under Implementers publish a `data` schema, and that a
+  sink treats any other producer's `data` as an unknown hook's.
+
 ## Reserved sink values retired, envelope unchanged at 1.1 - 2026-12-01
 
 Not an envelope field, so no `schema_version` change (README "Versioning").

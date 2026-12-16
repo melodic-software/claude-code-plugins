@@ -878,6 +878,20 @@
       "defaultEnabled": false
     },
     {
+      "name": "suno",
+      "source": "./plugins/suno",
+      "category": "audio",
+      "tags": [
+        "suno",
+        "mcp",
+        "music",
+        "music-generation",
+        "songwriting",
+        "audio"
+      ],
+      "defaultEnabled": false
+    },
+    {
       "name": "retro-audio",
       "source": "./plugins/retro-audio",
       "category": "audio",

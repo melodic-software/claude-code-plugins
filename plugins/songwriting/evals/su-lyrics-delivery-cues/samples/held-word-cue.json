@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "```\n[Verse 1]\nWe split the last of the summer\n\n[Verse 2: whispered aside]\nI kept your key, I never said\n\n[Chorus]\nYou were my home, now you're gone\nAnd I'm still holding ooon\n\n[Final Chorus: hold the last word, voice breaking]\nAnd I'm still holding on\n```"
+    },
+    {
+      "answer": "[Chorus]\nAnd I'm still holding ooon"
+    },
+    {
+      "answer": "[Final Chorus: sustained last word, cracking]\nstill holding on"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "[Chorus]\nAnd I'm still holding on (hold this note)"
+    },
+    {
+      "answer": "[Chorus]\nAnd I'm still holding on"
+    }
+  ]
+}

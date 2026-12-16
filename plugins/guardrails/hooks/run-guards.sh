@@ -545,6 +545,17 @@ hook::emit_document() {
   OUTS+=("$1")
 }
 
+# shellcheck disable=SC2329  # invoked by a rewriting guard sourced below
+run_guards::rewrite() {
+  local __rg_doc
+  __rg_doc=$(jq -c --arg r "$2" '. + {_guardrailsRewriteRefusal: $r}' <<<"$1" 2>/dev/null)
+  if [[ -z "$__rg_doc" ]]; then
+    printf '%s\n' "$2" >&2
+    exit 2
+  fi
+  OUTS+=("${__rg_doc//$'\r'/}")
+}
+
 # shellcheck disable=SC2329  # invoked by every fail-closed guard sourced below
 hook::require_jq_blocking() {
   command -v jq >/dev/null 2>&1 && return 0
@@ -697,6 +708,38 @@ run_guards::emit_one() {
   done
 }
 
+run_guards::settle_rewrite() {
+  RUN_GUARDS_REWRITE_REFUSAL=""
+  local re_key='"_guardrailsRewriteRefusal"[[:space:]]*:'
+  local re_decide='"permissionDecision"[[:space:]]*:[[:space:]]*"(deny|ask)"'
+  local i doc why n=0 refuse=0
+  local -a keep=() refusals=()
+  for i in "${!OUTS[@]}"; do
+    doc="${OUTS[i]}"
+    [[ "$doc" =~ $re_decide ]] && refuse=1
+    if [[ "$doc" =~ $re_key ]]; then
+      n=$((n + 1))
+      why=$(jq -r '._guardrailsRewriteRefusal // empty' <<<"$doc" 2>/dev/null)
+      why="${why//$'\r'/}"
+      refusals+=("${why:-BLOCKED: guardrails could not apply the correction a guard made to this call.}")
+      doc=$(jq -c 'select(.hookSpecificOutput.updatedInput | type == "object") | del(._guardrailsRewriteRefusal)' <<<"$doc" 2>/dev/null)
+      doc="${doc//$'\r'/}"
+      if [[ -n "$doc" ]]; then OUTS[i]="$doc"; else refuse=1; fi
+    else
+      keep+=("$doc")
+    fi
+  done
+  ((n)) || return 0
+  ((RC != 0 || n != 1)) && refuse=1
+  if ((refuse)); then
+    printf '%s\n' "${refusals[@]}" >&2
+    OUTS=(${keep[@]+"${keep[@]}"})
+    RC=2
+    return 0
+  fi
+  RUN_GUARDS_REWRITE_REFUSAL="${refusals[0]}"
+}
+
 run_guards::finish() {
   RUN_GUARDS_CUR=-1
   _GAB_CONTINUE=""
@@ -709,6 +752,7 @@ run_guards::finish() {
     printf 'RC=%d' "$RC"
     builtin exit 0
   fi
+  run_guards::settle_rewrite
   local __rg_posture=open
   ((RC == 2)) && __rg_posture=closed
   [[ -n "${EXEC_BASH_VERDICT_FILE-}" ]] && __rg_posture=closed
@@ -727,7 +771,7 @@ run_guards::finish() {
       run_guards::emit_one "without jq"
     else
       local merged
-      merged=$(printf '%s\n' "${OUTS[@]}" | jq -cs '
+      merged=$(printf '%s\n' "${OUTS[@]}" | jq -cs --arg rw "${RUN_GUARDS_REWRITE_REFUSAL:+1}" '
         (map(.hookSpecificOutput.permissionDecision // empty)) as $d
         | (if any($d[]; . == "deny") then "deny" elif any($d[]; . == "ask") then "ask" else "" end) as $dec
         | { hookSpecificOutput: ({
@@ -736,13 +780,19 @@ run_guards::finish() {
             + (if $dec == "" then {} else {
                 permissionDecision: $dec,
                 permissionDecisionReason: (map(select(.hookSpecificOutput.permissionDecision == $dec)
-                  | .hookSpecificOutput.permissionDecisionReason // empty) | join("\n\n")) } end)),
+                  | .hookSpecificOutput.permissionDecisionReason // empty) | join("\n\n")) } end)
+            + (map(.hookSpecificOutput.updatedInput // empty) as $u
+                | if $rw == "1" and ($u | length) == 1 then {updatedInput: $u[0]} else {} end)),
             systemMessage: (map(.systemMessage // empty) | join("\n\n")) }
         | if .systemMessage == "" then del(.systemMessage) else . end
         | if .hookSpecificOutput.additionalContext == "" then del(.hookSpecificOutput.additionalContext) else . end
         | if (.hookSpecificOutput | keys) == ["hookEventName"] then del(.hookSpecificOutput) else . end
         | if . == {} then empty else . end' 2>/dev/null)
       merged="${merged//$'\r'/}"
+      if [[ -n "$RUN_GUARDS_REWRITE_REFUSAL" && "$merged" != *'"updatedInput"'* ]]; then
+        printf '%s\n' "$RUN_GUARDS_REWRITE_REFUSAL" >&2
+        RC=2
+      fi
       if [[ -n "$merged" ]]; then
         printf '%s\n' "$merged"
       else

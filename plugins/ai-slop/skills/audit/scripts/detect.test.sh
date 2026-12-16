@@ -20,7 +20,7 @@ make_repo() {
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=307
+EXPECTED_CASES=348
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -31,6 +31,7 @@ CHECKMARK=$'\xe2\x9c\x85'
 WARNSIGN=$'\xe2\x9a\xa0'
 LQUO=$'\xe2\x80\x9c'
 RQUO=$'\xe2\x80\x9d'
+APOS=$'\xe2\x80\x99'
 
 SLOP="$TEST_TMPDIR/slop.md"
 cat >"$SLOP" <<EOF
@@ -191,6 +192,148 @@ assert_not_contains "roster: rule-of-three is rubric-demoted, no finding" "$out"
 
 out="$(bash "$DETECT" "$MIDEMOJI" 2>&1)"
 assert_not_contains "emoji negative: content-position emoji does not fire the formatting rule" "$out" "Finding: rule=ai-slop/audit/rule-emoji-formatting"
+
+CURLYAPOS="$TEST_TMPDIR/curly-apostrophe.md"
+cat >"$CURLYAPOS" <<EOF
+# Curly apostrophes
+
+The parser isn${APOS}t a rewrite, it${APOS}s a patch.
+You${APOS}re absolutely right about the timeout.
+It${APOS}s worth noting that the job retries twice.
+Caching the parse: that${APOS}s the unlock.
+He said "it${APOS}s worth noting that" and moved on.
+EOF
+out="$(bash "$DETECT" "$CURLYAPOS" 2>&1)"
+for slug in rule-negative-parallelism rule-chatbot-artifacts rule-model-era-phrases; do
+  assert_contains "curly apostrophe: $slug fires" "$out" "rule=ai-slop/audit/$slug findings=1 declined=0"
+done
+assert_contains "curly apostrophe: a wording rule fires unquoted and declines quoted" "$out" "rule=ai-slop/audit/rule-filler-phrases findings=1 declined=1 declined_marker=0 declined_quote=1"
+assert_contains "curly apostrophe: the typography rule still reads the original bytes" "$out" "rule=ai-slop/audit/rule-curly-artifacts findings=5"
+assert_contains "curly apostrophe: a wording excerpt keeps the file's apostrophes" "$out" \
+  "rule-negative-parallelism file=$CURLYAPOS line=3 fired=construction match excerpt=The parser isn${APOS}t a rewrite, it${APOS}s a patch."
+assert_contains "curly apostrophe: a filler-phrase excerpt keeps the file's apostrophe" "$out" \
+  "rule-filler-phrases file=$CURLYAPOS line=5 fired=filler phrase excerpt=It${APOS}s worth noting that the job retries twice."
+assert_not_contains "curly apostrophe: no excerpt swaps in a straight apostrophe" "$out" "excerpt=It's worth noting"
+
+CURLYHEAD="$TEST_TMPDIR/curly-heading.md"
+printf '# What%ss New in the Release\n\nIt%ss worth noting that "we don%st ship" on Fridays.\n' "$APOS" "$APOS" "$APOS" >"$CURLYHEAD"
+out="$(bash "$DETECT" "$CURLYHEAD" 2>&1)"
+assert_contains "curly apostrophe: a heading excerpt keeps the file's apostrophe" "$out" \
+  "line=1 fired=title-case heading excerpt=# What${APOS}s New in the Release"
+assert_contains "curly apostrophe: an excerpt still leaves out the quoted span, apostrophes kept" "$out" \
+  "line=3 fired=filler phrase excerpt=It${APOS}s worth noting that  on Fridays."
+
+APOSREPO="$TEST_TMPDIR/apos-repo"
+mkdir -p "$APOSREPO/docs/conventions"
+make_repo "$APOSREPO"
+printf 'phrase_add: ["chef.s kiss"]\n' >"$APOSREPO/docs/conventions/ai-slop.yaml"
+printf '# Notes\n\nThe layout is a chef%ss kiss.\n' "$APOS" >"$APOSREPO/notes.md"
+out="$(CLAUDE_PROJECT_DIR="$APOSREPO" bash "$DETECT" "$APOSREPO/notes.md" 2>&1)"
+assert_contains "curly apostrophe: a phrase_add fragment spelled with . fires" "$out" "rule=ai-slop/audit/rule-model-era-phrases findings=1"
+
+NOTJUST="$TEST_TMPDIR/not-just.md"
+cat >"$NOTJUST" <<'EOF'
+# Parallelism arms
+
+It is not just a tool, it's a platform.
+This is not merely a cache; it's a store.
+The flag affects not only new runs. It's read at startup.
+Pass it not only in CI, where the runner sets it.
+If the value is not just a path, it should be quoted.
+When this is not only a warning, it stops the run.
+When the flag isn't set, it starts empty.
+EOF
+out="$(bash "$DETECT" "$NOTJUST" 2>&1)"
+assert_contains "negative parallelism: not just X, it's Y fires with a comma and a semicolon" "$out" "rule=ai-slop/audit/rule-negative-parallelism findings=2"
+assert_not_contains "negative parallelism: the halves in two sentences do not fire" "$out" "line=5"
+assert_not_contains "negative parallelism: not only with no it's and no but does not fire" "$out" "line=6"
+for line in 7 8 9; do
+  assert_not_contains "negative parallelism: a conditional with it plus an s- verb does not fire (line $line)" "$out" "line=$line"
+done
+
+TITLECASE="$TEST_TMPDIR/title-case.md"
+cat >"$TITLECASE" <<'EOF'
+# Deployment Guide
+
+## Key Features and Benefits
+
+### Step 2: Choosing a Rollout Plan
+EOF
+out="$(bash "$DETECT" "$TITLECASE" 2>&1)"
+assert_contains "title case: every title-cased heading fires" "$out" "rule=ai-slop/audit/rule-title-case findings=3"
+assert_contains "title case: the finding names the heading line" "$out" "line=3 fired=title-case heading excerpt=## Key Features and Benefits"
+
+SENTCASE="$TEST_TMPDIR/sentence-case.md"
+cat >"$SENTCASE" <<'EOF'
+# Release notes
+
+## Reading the `Retry Policy`
+## The HTTP API
+## Deploying with GitHub Actions
+## Installing Postgres
+## Phase 2
+## Phase 2: Build the parser
+## 3.1 Overview
+## Overview (Optional)
+## Running in Docker on staging
+## Rollback?
+## The "Key Features"
+
+The job runs on GitHub Actions, and the report goes to Postgres at night.
+A Paragraph In Title Case is not a heading.
+
+```markdown
+## Key Features and Benefits
+```
+
+> ## Quoted Heading Text
+EOF
+out="$(bash "$DETECT" "$SENTCASE" 2>&1)"
+assert_not_contains "title case negative: sentence case, code spans, acronyms, names and labels stay quiet" "$out" "Finding: rule=ai-slop/audit/rule-title-case"
+
+NAMEUNKNOWN="$TEST_TMPDIR/name-unknown.md"
+printf '# Notes\n\n## Installing Postgres\n\nPostgres runs at night.\n' >"$NAMEUNKNOWN"
+out="$(bash "$DETECT" "$NAMEUNKNOWN" 2>&1)"
+assert_contains "title case: a sentence start is not evidence of a name" "$out" "rule=ai-slop/audit/rule-title-case findings=1"
+
+TCMARK="$TEST_TMPDIR/title-case-marked.md"
+printf '# Notes\n\n## Key Features <!-- ai-slop-ignore: product page heading -->\n\nPlain text.\n' >"$TCMARK"
+out="$(bash "$DETECT" "$TCMARK" 2>&1)"
+assert_contains "title case: a line marker declines the heading" "$out" "rule=ai-slop/audit/rule-title-case findings=0 declined=1 declined_marker=1"
+
+TCREPO="$TEST_TMPDIR/title-case-repo"
+mkdir -p "$TCREPO/docs/conventions"
+make_repo "$TCREPO"
+cp "$TITLECASE" "$TCREPO/docs/guide.md"
+printf 'disabled_rules: ["rule-title-case"]\n' >"$TCREPO/docs/conventions/ai-slop.yaml"
+out="$(CLAUDE_PROJECT_DIR="$TCREPO" bash "$DETECT" "$TCREPO/docs/guide.md" 2>&1)"
+assert_contains "title case: disabled_rules turns it off" "$out" "rule=ai-slop/audit/rule-title-case findings=0 declined=0 declined_marker=0 declined_quote=0 declined_config=0 disabled=1"
+printf 'rule_allowed_paths:\n  rule-title-case: ["docs/**"]\n' >"$TCREPO/docs/conventions/ai-slop.yaml"
+out="$(CLAUDE_PROJECT_DIR="$TCREPO" bash "$DETECT" "$TCREPO/docs/guide.md" 2>&1)"
+assert_contains "title case: rule_allowed_paths declines the file" "$out" "rule=ai-slop/audit/rule-title-case findings=0 declined=1 declined_marker=0 declined_quote=0 declined_config=1"
+
+EXTREPO="$TEST_TMPDIR/ext-repo"
+mkdir -p "$EXTREPO/docs/conventions"
+make_repo "$EXTREPO"
+printf 'Written in order to ship.\n' | tee "$EXTREPO/a.md" "$EXTREPO/b.mdx" "$EXTREPO/c.txt" >/dev/null
+git -C "$EXTREPO" add a.md b.mdx c.txt
+out="$(CLAUDE_PROJECT_DIR="$EXTREPO" bash "$DETECT" --show-config 2>&1)"
+assert_contains "prose_extensions: show-config names the default" "$out" "Effective: prose_extensions=md [layer: default]"
+out="$(CLAUDE_PROJECT_DIR="$EXTREPO" bash "$DETECT" 2>&1)"
+assert_contains "prose_extensions: the default scans markdown only" "$out" "across 1 files scanned"
+printf 'prose_extensions: ["md", "mdx"]\n' >"$EXTREPO/docs/conventions/ai-slop.yaml"
+out="$(CLAUDE_PROJECT_DIR="$EXTREPO" bash "$DETECT" --show-config 2>&1)"
+assert_contains "prose_extensions: show-config names the layer" "$out" "Effective: prose_extensions=md mdx [layer: $EXTREPO/docs/conventions/ai-slop.yaml]"
+out="$(CLAUDE_PROJECT_DIR="$EXTREPO" bash "$DETECT" 2>&1)"
+assert_contains "prose_extensions: the bare scan reads every listed extension" "$out" "across 2 files scanned"
+assert_contains "prose_extensions: the added file is reported" "$out" "file=b.mdx"
+printf 'prose_extensions: [".md", "m*", "txt"]\n' >"$EXTREPO/docs/conventions/ai-slop.yaml"
+out="$(CLAUDE_PROJECT_DIR="$EXTREPO" bash "$DETECT" 2>&1)"
+assert_contains "prose_extensions: an entry that is not a bare extension is skipped with a note" "$out" "Note: prose_extensions entry is not a bare extension, skipped: 'm*'"
+assert_contains "prose_extensions: the valid entries still apply" "$out" "across 1 files scanned"
+printf 'prose_extensions: []\n' >"$EXTREPO/docs/conventions/ai-slop.yaml"
+out="$(CLAUDE_PROJECT_DIR="$EXTREPO" bash "$DETECT" 2>&1)"
+assert_contains "prose_extensions: an empty list keeps the default" "$out" "across 1 files scanned"
 
 BQEMOJI="$TEST_TMPDIR/bqemoji.md"
 cat >"$BQEMOJI" <<EOF
@@ -1163,14 +1306,14 @@ assert_branch_line '@with"quote' 'branch: "@with\"quote"' \
   "emit: a quote character inside an indicator branch is escaped"
 
 EXPECTED_IMPORTANT="rule-knowledge-cutoff-disclaimer rule-llm-citation-artifacts rule-chatbot-artifacts"
-EXPECTED_SUGGESTION="rule-em-dash rule-emoji-formatting rule-curly-artifacts rule-significance-inflation rule-negative-parallelism rule-challenges-conclusion rule-utm-params rule-filler-phrases rule-stacked-hedging rule-model-era-phrases rule-ai-vocabulary rule-copulative-avoidance"
+EXPECTED_SUGGESTION="rule-em-dash rule-emoji-formatting rule-curly-artifacts rule-significance-inflation rule-negative-parallelism rule-challenges-conclusion rule-utm-params rule-filler-phrases rule-stacked-hedging rule-model-era-phrases rule-title-case rule-ai-vocabulary rule-copulative-avoidance"
 
 ROSTER="$(bash "$DETECT" "$CLEAN" 2>&1 | LC_ALL=C sed -n 's|^Summary rule=ai-slop/audit/\([a-z-]*\) .*|\1|p' | sort)"
 EXPECTED_ROSTER="$(printf '%s %s' "$EXPECTED_IMPORTANT" "$EXPECTED_SUGGESTION" | tr ' ' '\n' | sort)"
 if [[ "$ROSTER" == "$EXPECTED_ROSTER" ]]; then
-  pass "roster agreement: detect.sh ships exactly the 15 tabled rules"
+  pass "roster agreement: detect.sh ships exactly the 16 tabled rules"
 else
-  fail "roster agreement: detect.sh ships exactly the 15 tabled rules" \
+  fail "roster agreement: detect.sh ships exactly the 16 tabled rules" \
     "the tabled set" "$(diff <(echo "$EXPECTED_ROSTER") <(echo "$ROSTER") | tr '\n' ' ')"
 fi
 
@@ -1199,6 +1342,8 @@ for slug in $EXPECTED_SUGGESTION; do assert_tier "$slug" SUGGESTION; done
 assert_not_contains "frontmatter: no uncomputed tier: field" "$tier_content" "tier:"
 assert_contains "action: filler-phrases carries its substitution, not the generic judgment string" \
   "$(LC_ALL=C grep -m1 'rule-filler-phrases' "$TIEROUT")" 'in order to'
+assert_contains "action: title-case names the sentence-case repair" \
+  "$(LC_ALL=C grep -m1 'rule-title-case' "$TIEROUT")" "sentence case"
 assert_contains "action: stacked-hedging names the one-hedge repair" \
   "$(LC_ALL=C grep -m1 'rule-stacked-hedging' "$TIEROUT")" "states the real uncertainty"
 
@@ -1412,6 +1557,49 @@ ro_out="$(cd "$HOTHER" && bash "$DETECT" --repo "$HREPO" --json --unattended 2>/
 assert_handoff_valid "--unattended: the envelope validates" "$ro_out"
 assert_eq "--unattended: no file in the target repo is created or modified" "$before" "$(tree_snapshot "$HREPO")"
 assert_eq "--unattended: the work tree stays clean" "" "$(git -C "$HREPO" status --porcelain)"
+
+SYMLINK_CASES=(
+  "symlink: a tracked link out of the repository is named on stderr"
+  "symlink: the file it leads to is not scanned"
+  "symlink: --list-targets leaves the link out"
+  "symlink: --json reports the skipped link as a gap of a partial scan"
+  "symlink: --json with only a skipped link is a gap that names it"
+  "symlink: a link under excluded_paths is declined as excluded"
+  "symlink: a link under excluded_paths is not named as skipped"
+)
+if ln -s /dev/null "$TEST_TMPDIR/symlink-probe" 2>/dev/null && [[ -L "$TEST_TMPDIR/symlink-probe" ]] &&
+  command -v realpath >/dev/null 2>&1; then
+  SLREPO="$TEST_TMPDIR/symlink-repo"
+  SLOUT="$TEST_TMPDIR/symlink-outside"
+  mkdir -p "$SLREPO" "$SLOUT"
+  printf '# Outside\n\nIt is worth noting that this file is not in the repository.\n' >"$SLOUT/notes.md"
+  cp "$CLEAN" "$SLREPO/clean.md"
+  ln -s "$SLOUT/notes.md" "$SLREPO/linked.md"
+  make_repo "$SLREPO"
+  git -C "$SLREPO" add clean.md linked.md
+  SLREPO_P="$(cd "$SLREPO" && pwd -P)"
+  out="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" 2>&1)"
+  assert_contains "${SYMLINK_CASES[0]}" "$out" \
+    "detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $SLREPO_P/linked.md -> $(realpath -- "$SLOUT/notes.md")"
+  assert_contains "${SYMLINK_CASES[1]}" "$out" "Summary total: 0 findings across 1 files scanned"
+  listed="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" --list-targets 2>/dev/null)"
+  assert_eq "${SYMLINK_CASES[2]}" "$listed" "clean.md"$'\t'"$SLREPO_P/clean.md"
+  out="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" --json --unattended 2>/dev/null)"
+  assert_eq "${SYMLINK_CASES[3]}" "$(jq -r '.status + " " + (.gaps | map(.code + ":" + .surface) | join(","))' <<<"$out")" \
+    "partial symlink-skipped:linked.md"
+  out="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" --json --unattended linked.md 2>/dev/null)"
+  assert_eq "${SYMLINK_CASES[4]}" "$(jq -r '.status + " " + (.gaps | map(.code + ":" + .surface) | join(","))' <<<"$out")" \
+    "gap symlink-skipped:linked.md"
+  mkdir -p "$SLREPO/docs/conventions"
+  printf 'excluded_paths: ["linked.md"]\n' >"$SLREPO/docs/conventions/ai-slop.yaml"
+  out="$(cd "$HOTHER" && bash "$DETECT" --repo "$SLREPO" 2>&1)"
+  assert_contains "${SYMLINK_CASES[5]}" "$out" "Declined: file=linked.md cause=excluded-glob"
+  assert_not_contains "${SYMLINK_CASES[6]}" "$out" "skipped a symlinked path"
+else
+  for name in "${SYMLINK_CASES[@]}"; do
+    skip "$name" 'no symlinks or no realpath here'
+  done
+fi
 
 echo
 TOTAL=$((CASE_NUM + SKIPPED))

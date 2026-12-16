@@ -1,0 +1,2 @@
+git -C /tmp/a status --porcelain
+git -C /tmp/b status --porcelain

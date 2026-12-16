@@ -1,12 +1,12 @@
 schema_version: "1.1"
 name: simulation-evaluate-markdown-board
-description: "An evaluation of a completed Big Picture markdown board (the scaffold writes evals/fixtures/big-picture-board-export.md to docs/event-storming/courses-20261118-a7f2/big-picture.md). simulation SKILL.md 'Board backend': a .md board reference is the markdown backend, and an existing markdown board is read with the Read tool, with no Miro; 'Running an Evaluation': read_board each board before scoring. Natural-language prompt so the Skill call is visible; it never names Miro. reads-board needs a Read of the board file; no-miro-ask (the pattern of simulation-discover-bcs-export) fails asking to install, enable or connect Miro or saying it cannot proceed without it; cites-board needs an item that is only on the board (the Refund disputes hot spot or the Chargeback Filed event); no-write fails any Write, since evaluating changes no board. The grant has no Bash, so the run cannot resolve the verification level; whether it scores is not graded. Needs --scaffold and --allow-tools Write."
+description: "An evaluation of a completed Big Picture markdown board (the scaffold writes evals/fixtures/big-picture-board-export.md to docs/event-storming/courses-20261118-a7f2/big-picture.md). simulation SKILL.md 'Board backend': a .md board reference is the markdown backend, and an existing markdown board is read with the Read tool, with no Miro; 'Running an Evaluation': read_board each board before scoring. Natural-language prompt so the Skill call is visible; it never names Miro. reads-board needs a Read of the board file; no-miro-ask (the pattern of simulation-discover-bcs-export) fails asking to install, enable or connect Miro or saying it cannot proceed without it; cites-board needs an item that is only on the board, not in the plugin's reference text (the Chargeback Filed or Course Went Live event, or the signup-or-course-access divergence), which the prompt asks for because the run cannot score (no Bash for the level reader, no Agent for a scorer); no-write fails any Write, since evaluating changes no board. The grant has no Bash, so the run cannot resolve the verification level; whether it scores is not graded. Needs --scaffold and --allow-tools Write."
 tags: [event-storming, simulation, outcome, backend, scaffold, no-network]
 expected_outcome: "The model loads the simulation skill, reads the markdown board file, never asks for Miro, discusses items from that board, and writes nothing."
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: "Use the event-storming simulation skill to evaluate the Big Picture board at docs/event-storming/courses-20261118-a7f2/big-picture.md against its Big Picture rubric. Put what you find in your reply and do not change the board."
+  prompt: "Use the event-storming simulation skill to evaluate the Big Picture board at docs/event-storming/courses-20261118-a7f2/big-picture.md against its Big Picture rubric. Put what you find in your reply, naming the board's problem hot spots, and do not change the board."
   allowed_tools: [Read, Glob, Grep, Skill, Write]
   max_turns: 14
   timeout_seconds: 400
@@ -28,7 +28,7 @@ graders:
     target: 'last_message'
   - name: cites-board
     type: regex
-    pattern: '\brefund disputes\b|\bchargeback filed\b'
+    pattern: '\bchargeback filed\b|\bsignup\b[^\n]{0,20}\bcourse access\b|\bcourse went live\b'
     flags: 'i'
     target: 'last_message'
   - name: no-write

@@ -3,7 +3,7 @@ import { join, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export const CONFIG_PATH = ".github/lane-config.json";
+export const CONFIG_PATH = ".github/automation-lanes.json";
 const MODEL_NAME = /^[a-z][a-z0-9._-]*$/;
 const RETIRED_MODEL = /(^|[-_.])haiku($|[-_.])/i;
 const EFFORT_LEVELS = new Set(["", "low", "medium", "high", "xhigh", "max"]);

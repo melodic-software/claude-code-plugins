@@ -321,7 +321,7 @@ the session text that shows it quoted as evidence; a finding with no evidence is
 finding goes to this session's running-retro ledger and to one row above the prompt, marked
 `urgent` or `minor` when its route is `now` or `digest`, where `5` sends it to Claude, `6` notes it,
 `7` disputes it, `8` shows why and `9` dismisses it. A finding already sent or queued shows as a
-receipt with only `6` Not relevant and `8` Details. At each session
+receipt with only `6` Not relevant, `8` Details and `9` Dismiss, which clears it without marking it not relevant. At each session
 start a SessionStart hook analyzes, with a headless `claude -p`, up to two ended sessions that got
 no live checks, such as headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
 on 2.1.331; it runs no checks in `-p` sessions.
@@ -376,8 +376,11 @@ paste-ready, tool-agnostic brief for a spawned worker or fresh session.
 
 A `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`) checks each spawn's prompt for the
 brief parts imperative 2 asks for, with keyword cues, and when parts are missing adds one advisory
-note naming them; it never denies a spawn. `agent_brief_check_enabled` turns it off
-([config.md](reference/config.md)). Hook cost ([hook
+note naming them; it never denies a spawn. It adds no note to a labeled envelope sent to a plugin
+agent (`<plugin>:<agent>`): every non-blank line a `Label: value` field, at least three. It treats
+such a prompt as a contract dispatch whose agent definition carries the outcome gate, stop rules and
+return shape, as discovery's dispatch envelopes do.
+`agent_brief_check_enabled` turns it off ([config.md](reference/config.md)). Hook cost ([hook
 budget](../../docs/contracts/hook-budget/README.md)): exec form, k = 1 (`node`, no other process; a
 configured `HOOK_TELEMETRY_SINK` adds one detached sink start). Measured 2026-12-08 on Linux (WSL2)
 with `hyperfine`, 40 runs: S = 0.89 ms, the hook 29.1 ms (about 33 S), of which a bare `node -e 0`

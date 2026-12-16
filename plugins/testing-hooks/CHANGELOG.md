@@ -3,6 +3,12 @@
 All notable changes to the `testing-hooks` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.3] - 2026-12-14
+
+### Changed
+
+- **`test-weaken` advisory names the next step.** When an edit weakens tests without adding a `test-change:` marker, it says to add the marker with the reason if the change is deliberate, or else to restore the tests and fix the code.
+
 ## [0.1.2] - 2026-12-12
 
 ### Changed

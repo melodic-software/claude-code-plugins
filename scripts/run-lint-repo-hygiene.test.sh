@@ -13,10 +13,10 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
 count="$(printf '%s\n' "$gates" | grep -c '[^[:space:]]')"
-if [[ "$count" -eq 46 ]]; then
-  ok "--list-gates prints all 46 consolidated lint-repo hygiene gates"
+if [[ "$count" -eq 45 ]]; then
+  ok "--list-gates prints all 45 consolidated lint-repo hygiene gates"
 else
-  bad "--list-gates prints all 46 consolidated lint-repo hygiene gates" "got count=$count"
+  bad "--list-gates prints all 45 consolidated lint-repo hygiene gates" "got count=$count"
 fi
 
 if grep -qx 'adr-numbers' <<<"$gates" && grep -qx 'runner-policy' <<<"$gates" && grep -qx 'concurrency-policy' <<<"$gates" && grep -qx 'literal-ban-policy' <<<"$gates" && grep -qx 'dead-code-diff' <<<"$gates" && grep -qx 'lint-ratchets' <<<"$gates" && grep -qx 'vocabulary' <<<"$gates" && grep -qx 'test-plan-corpus' <<<"$gates" && grep -qx 'skill-prose-rules' <<<"$gates" && grep -qx 'eval-raw-transcripts' <<<"$gates"; then

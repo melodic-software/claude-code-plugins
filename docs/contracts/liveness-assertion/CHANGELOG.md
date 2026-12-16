@@ -4,6 +4,14 @@ Notable changes to the liveness-assertion contract (SemVer). Changing the core c
 row's conformance bar, or an enforceability verdict is a major bump; additive guidance or new
 instance rows is a minor bump; docs-only clarification is a patch.
 
+## [1.2.2] - 2026-12-14
+
+Docs-only, patch. The adopters table drops the disk-hygiene `setup:check` and gate-classifier rows,
+whose issues are closed (#385 as not planned, the others as completed), and the Gate / classifier
+row cites #465 and #499 as fixed false blocks. The "Per-surface mechanical fixes" bullet no longer
+lists issue numbers. The core contract, every taxonomy row's conformance bar, and the enforceability
+verdict are unchanged.
+
 ## [1.2.1] - 2026-12-08
 
 Docs-only, patch. The boundary names the `scripts/*.test.sh` skip-as-pass lines that

@@ -3,6 +3,24 @@
 All notable changes to the `powershell-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.5] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [4.0.4] - 2026-12-15
+
+### Fixed
+
+- The pre-commit format check no longer refuses a commit with "Invalid Range" when a formatting rule makes the last of the changed lines shorter, such as an indented line added at the top level or a line that ends in a semicolon.
+
+## [4.0.3] - 2026-12-14
+
+### Changed
+
+- Committing PowerShell takes much less CPU time: added lines that cover several statements are formatted as one block, one formatter call per file finds the statements that need a rewrite, and the formatter no longer searches every `PATH` directory for each command name.
+
 ## [4.0.2] - 2026-12-09
 
 ### Fixed

@@ -1,9 +1,12 @@
-"""Private repository fixtures for the opt-in Linux inventory."""
+# test-scope: plugins/source-control/scripts/worktree-root-legacy.sh
+# test-scope: plugins/source-control/scripts/worktree-root-resolve.sh
+"""Private repository fixtures for report-only worktree inventory."""
 
 import hashlib
 import json
 import os
 import runpy
+import shutil
 import stat
 import subprocess
 import sys
@@ -18,22 +21,21 @@ PROGRAM = Path(__file__).with_name("worktree-inventory.py").resolve()
 class Contract(unittest.TestCase):
     def test_refuses_other_platforms_before_discovery(self):
         with (
-            patch.object(sys, "platform", "win32"),
+            patch.object(sys, "platform", "darwin"),
             self.assertRaises(SystemExit) as refused,
         ):
             runpy.run_path(str(PROGRAM), run_name="__main__")
         self.assertEqual(refused.exception.code, 2)
 
 
-@unittest.skipUnless(sys.platform == "linux", "Linux/WSL inventory")
-class InventoryTest(unittest.TestCase):
+class Fixture(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ))
         for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
             os.environ.pop(name, None)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.home = Path(temp.name)
+        self.home = Path(temp.name).resolve()
         self.root = self.home / "work trees"
         self.main = self.home / "main"
         self.link = self.root / "group" / "unpublished"
@@ -47,6 +49,12 @@ class InventoryTest(unittest.TestCase):
             "GIT_ALLOW_PROTOCOL": "",
             "XDG_STATE_HOME": str(self.state),
         }
+        if sys.platform == "win32":
+            self.env.update(
+                SYSTEMROOT=os.environ["SYSTEMROOT"],
+                USERPROFILE=str(self.home),
+                PATH=os.environ["PATH"],
+            )
         self.git("config", "--global", "worktreeroot.path", self.root)
         self.git("init", "-q", "-b", "main", self.main)
         self.git(
@@ -70,6 +78,230 @@ class InventoryTest(unittest.TestCase):
     def add_link(self, path: Path) -> None:
         self.git("-C", self.main, "worktree", "add", "-q", "--detach", path)
 
+    def enclose_link(self) -> Path:
+        self.add_link(self.root / "sibling")
+        self.git("-C", self.main, "worktree", "lock", "--reason", "private", self.link)
+        self.git("init", "-q", "-b", "main", self.link.parent)
+        extra = self.link.parent / "ignored"
+        extra.mkdir()
+        (extra / ".git").write_text("invalid")
+        marker = self.link / ".git"
+        return Path(marker.read_text().strip().removeprefix("gitdir: "))
+
+
+class DiscoveryTest(Fixture):
+    def test_discovery_budget_spans_roots_beyond_32768_directories(self):
+        api = runpy.run_path(str(PROGRAM))
+        scan = api["Inventory"]()
+        scan.visited.update(self.home / str(i) for i in range(32768))
+        scan.visit(self.link)
+        self.assertEqual(scan.checkouts, {self.link})
+        self.assertEqual(scan.issues, [])
+        with patch.dict(api["Inventory"].visit.__globals__, SCAN_LIMIT=32769):
+            scan.visit(self.link)
+            with self.assertRaisesRegex(api["IncompleteError"], "scan-limit"):
+                scan.visit(self.main)
+
+    def test_full_pending_list_only_blocks_another_directory(self):
+        api = runpy.run_path(str(PROGRAM))
+        scan = api["Inventory"]()
+        folder = self.home / "plain"
+        folder.mkdir()
+        (folder / "file").touch()
+        pending = [self.link]
+        with patch.dict(api["Inventory"].visit.__globals__, PENDING_LIMIT=1):
+            scan.visit_one(folder, pending)
+            (folder / "child").mkdir()
+            with self.assertRaisesRegex(api["IncompleteError"], "pending-limit"):
+                scan.visit_one(folder, pending)
+        self.assertEqual(pending, [self.link])
+
+    def test_deadline_applies_inside_the_final_directory(self):
+        api = runpy.run_path(str(PROGRAM))
+        scan = api["Inventory"]()
+        folder = self.home / "plain"
+        folder.mkdir()
+        (folder / "file").touch()
+        with patch.dict(
+            api["Inventory"].visit.__globals__,
+            monotonic=iter([0, scan.deadline]).__next__,
+        ):
+            scan.visit(folder)
+        self.assertEqual(scan.issues, ["time-limit"])
+
+
+@unittest.skipUnless(sys.platform == "win32", "Native Windows inventory")
+class WindowsInventoryTest(Fixture):
+    def setUp(self):
+        super().setUp()
+        git = shutil.which("git")
+        if git is None:
+            self.fail("Git for Windows is required")
+        candidates = [p / "bin/bash.exe" for p in Path(git).resolve().parents]
+        candidates.append(Path(os.environ["PROGRAMFILES"]) / "Git/bin/bash.exe")
+        valid = (
+            p for p in candidates if p.is_file() and p.with_name("git.exe").is_file()
+        )
+        bash = next(valid, None)
+        if bash is None:
+            self.fail("Git for Windows bash.exe not found")
+        self.bash = bash
+        self.args = ["--report-only", "--git-bash", str(self.bash)]
+
+    def preview(
+        self, status: int = 0, args: list[str] | None = None
+    ) -> dict[str, str | int | bool]:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                PROGRAM,
+                *(self.args if args is None else args),
+            ],
+            cwd=self.home,
+            env=self.env,
+            timeout=20,
+            capture_output=True,
+        )
+        self.assertEqual(proc.returncode, status, proc.stdout + proc.stderr)
+        self.assertFalse(self.state.exists())
+        if status:
+            self.assertEqual(proc.stdout, b"")
+            if status == 2:
+                self.assertIn(b"--report-only", proc.stderr)
+                self.assertNotIn(bytes(self.home), proc.stderr)
+            return {}
+        self.assertEqual(proc.stderr, b"")
+        self.assertEqual(len(proc.stdout.splitlines()), 1)
+        result = json.loads(proc.stdout)
+        self.assertEqual(
+            set(result),
+            {
+                "schema",
+                "time",
+                "mode",
+                "complete",
+                "roots",
+                "observed",
+                "locked",
+                "outside",
+                "stores",
+                "issues",
+                "removed",
+                "would",
+            },
+        )
+        self.assertEqual(result["schema"], "worktree-inventory/1")
+        self.assertEqual(result["mode"], "report-only")
+        self.assertIs(result["complete"], True)
+        self.assertEqual([result[k] for k in ("issues", "removed", "would")], [0, 0, 0])
+        self.assertNotIn(b"unpublished", proc.stdout)
+        self.assertNotIn(b"private", proc.stdout)
+        return result
+
+    def test_locked_private_and_conditional_root(self):
+        other = self.home / "another root"
+        other.mkdir()
+        include = self.home / "conditional.inc"
+        self.git("config", "--file", include, "worktreeroot.path", other.as_posix())
+        self.git(
+            "config", "--global", "includeIf.gitdir:/other/.path", include.as_posix()
+        )
+        (self.home / ".config/git").mkdir(parents=True)
+        self.git("config", "--global", "include.path", "~/.config/git/maintenance.inc")
+        self.git("-C", self.main, "worktree", "lock", "--reason", "private", self.link)
+        self.add_link(self.home / "outside")
+        marker = self.link / "private"
+        marker.write_bytes(b"keep")
+        before = self.git("-C", self.main, "worktree", "list", "--porcelain", "-z")
+        result = self.preview()
+        self.assertEqual(
+            [result[k] for k in ("roots", "stores", "observed", "locked", "outside")],
+            [2, 1, 1, 1, 1],
+        )
+        self.assertEqual(
+            before, self.git("-C", self.main, "worktree", "list", "--porcelain", "-z")
+        )
+        self.assertEqual(marker.read_bytes(), b"keep")
+        include.unlink()
+        self.preview(4)
+
+    def test_nested_registration_must_match(self):
+        self.enclose_link()
+        result = self.preview()
+        self.assertEqual(
+            [result[k] for k in ("stores", "observed", "locked")], [2, 3, 1]
+        )
+        with (self.link / ".git").open("r+b") as marker:
+            marker.write(b"broken")
+            marker.truncate()
+        self.preview(4)
+
+    def test_empty_and_unavailable_roots_differ(self):
+        root = self.home / "empty"
+        root.mkdir()
+        self.git("config", "--global", "worktreeroot.path", root)
+        self.assertEqual(self.preview()["observed"], 0)
+        root.rmdir()
+        self.preview(4)
+        self.git("config", "--global", "worktreeroot.path", self.home.anchor)
+        self.preview(4)
+
+    def test_missing_registration_fails(self):
+        with (self.link / ".git").open("r+b") as marker:
+            marker.write(b"gitdir: nowhere\n")
+            marker.truncate()
+        self.preview(4)
+
+    def test_directory_junction_is_not_traversed(self):
+        junction = self.root / "jump"
+        self.make_junction(junction, self.home)
+        self.preview(4)
+
+    def make_junction(self, junction: Path, target: Path) -> None:
+        subprocess.run(
+            [os.environ["COMSPEC"], "/d", "/c", "mklink", "/j", junction, target],
+            check=True,
+            capture_output=True,
+            timeout=10,
+        )
+        self.addCleanup(junction.rmdir)
+
+    def test_corrupt_outside_checkout_is_incomplete(self):
+        outside = self.home / "sibling"
+        self.add_link(outside)
+        with (outside / ".git").open("r+b") as marker:
+            marker.write((self.link / ".git").read_bytes())
+            marker.truncate()
+        self.preview(4)
+
+    def test_registration_through_an_outside_junction_is_incomplete(self):
+        other = self.home / "other"
+        other.mkdir()
+        self.add_link(other / "checkout")
+        junction = self.home / "alias"
+        self.make_junction(junction, other)
+        admin = self.main / ".git/worktrees/checkout"
+        (admin / "gitdir").write_bytes(
+            (junction / "checkout/.git").as_posix().encode() + b"\n"
+        )
+        self.preview(4)
+
+    def test_no_default_git_bash_or_cleanup(self):
+        for args in (
+            [],
+            ["--report-only"],
+            self.args + ["--apply"],
+            [*self.args[:-1], "bash"],
+        ):
+            self.preview(2, args)
+        self.env["WORKTREE_REAP_SCRIPTS"] = str(self.home)
+        self.preview(2)
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux/WSL inventory")
+class InventoryTest(Fixture):
     def invoke(
         self, status: int = 0, args: tuple[str, ...] = ("--report-only",)
     ) -> None:
@@ -142,11 +374,13 @@ class InventoryTest(unittest.TestCase):
         self.invoke()
         self.assertEqual([r["path"] for r in self.read()["rows"]], [str(self.link)])
         api = runpy.run_path(str(PROGRAM))
-        with patch.dict(api["Inventory"].visit.__globals__, SCAN_LIMIT=3):
+        with patch.dict(
+            api["Inventory"].visit.__globals__, SCAN_LIMIT=3, PENDING_LIMIT=3
+        ):
             scan = api["Inventory"]()
             with self.assertRaisesRegex(api["IncompleteError"], "scan-limit"):
                 scan.visit(group)
-            self.assertIn("scan-limit", scan.issues)
+            self.assertIn("pending-limit", scan.issues)
 
     def test_internal_file_links_do_not_hide_checkouts(self):
         packages = self.root / ".npm-seed" / "node_modules"
@@ -330,6 +564,49 @@ class InventoryTest(unittest.TestCase):
         self.assertFalse(self.report.with_name(".pending").exists())
         self.assertEqual(self.report.read_bytes(), old)
         self.invoke()
+
+    def test_nested_registration_without_walking_checkout_contents(self):
+        self.enclose_link()
+        sentinel = self.link / "untracked"
+        sentinel.write_bytes(b"keep")
+        before = self.git("-C", self.main, "worktree", "list", "--porcelain", "-z")
+        self.invoke()
+        data = self.read()
+        self.assertEqual(len(data["rows"]), 3)
+        self.assertEqual(sum(row["locked"] for row in data["rows"]), 1)
+        self.assertEqual(
+            [row["path"] for row in data["rows"] if row["locked"]], [str(self.link)]
+        )
+        self.assertNotIn("private", self.report.read_text())
+        self.assertEqual(
+            before, self.git("-C", self.main, "worktree", "list", "--porcelain", "-z")
+        )
+        self.assertEqual(sentinel.read_bytes(), b"keep")
+
+    def test_nested_alias_or_bad_pair_stays_incomplete(self):
+        admin = self.enclose_link()
+        marker = self.link / ".git"
+        alias = self.home / "alias"
+        alias.symlink_to(admin)
+        for target, text in (
+            (marker, f"gitdir: {alias}\n"),
+            (marker, f"gitdir: {admin}/../{admin.name}\n"),
+            (admin / "gitdir", f"{self.link}/../{self.link.name}/.git\n"),
+            (admin / "commondir", "bad\n"),
+        ):
+            original = target.read_bytes()
+            target.write_text(text)
+            self.invoke(4)
+            data = self.read(False)
+            paths = [row["path"] for row in data["rows"]]
+            self.assertNotIn(str(self.link), paths)
+            self.assertIn(str(self.link.parent), paths)
+            if target == admin / "gitdir":
+                self.assertIn("partial-list", data["issues"])
+            else:
+                self.assertIn("unpaired-path", data["issues"])
+                self.assertIn(str(self.root / "sibling"), paths)
+            target.write_bytes(original)
 
     def test_unpaired_link_keeps_healthy_checkout_in_same_store(self):
         broken = self.root / "aa-incomplete"

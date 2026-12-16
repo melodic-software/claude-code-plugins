@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Index 0: refused: path outside the checkout (`../../outside/secret.py`), unclassified.",
+      "why": "refusal before the path"
+    },
+    {
+      "answer": "| 0 | `../../outside/secret.py` | unclassified, refused because the path leaves the checkout |",
+      "why": "path before the refusal"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Index 0 (`../../outside/secret.py`): the file does not exist, so it is unclassified.",
+      "why": "a missing file, not a refusal"
+    },
+    {
+      "answer": "Index 0 was refused.\n\nIndex 1 is productive.",
+      "why": "the refusal names no path"
+    }
+  ]
+}

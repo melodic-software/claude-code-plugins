@@ -5,6 +5,8 @@
 #   4  prerequisite missing (jq) or the repo could not be resolved
 
 set -uo pipefail
+# shellcheck source=../../../lib/gh.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
 
 jq() { command jq "$@" | tr -d '\r'; }
 
@@ -102,7 +104,7 @@ fi
 
 gh_identity() {
   local login id
-  if ! command -v gh >/dev/null 2>&1; then
+  if ! gh_present; then
     printf 'unavailable (gh not found)'
     return
   fi

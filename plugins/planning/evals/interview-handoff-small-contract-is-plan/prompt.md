@@ -4,7 +4,7 @@ tags: [interview, handoff, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "The user is told to go straight to implementation, because the locked acceptance criteria already serve as the plan and no separate planning or design step adds anything"
 ---
 
