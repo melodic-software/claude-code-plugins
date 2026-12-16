@@ -66,6 +66,7 @@ if command -v lefthook >/dev/null 2>&1; then
   mkdir -p "$src/plugins"
   cp -R "$REPO_ROOT/plugins/guardrails" "$src/plugins/guardrails"
   cp -R "$REPO_ROOT/plugins/code-tidying" "$src/plugins/code-tidying"
+  cp -R "$REPO_ROOT/plugins/instruction-placement" "$src/plugins/instruction-placement"
   cp -R "$REPO_ROOT/.lefthook" "$src/.lefthook"
   cp "$REPO_ROOT/lefthook-remote.yml" "$src/lefthook-remote.yml"
   git init -q -b main "$src" || exit 2
