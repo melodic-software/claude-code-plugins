@@ -1818,7 +1818,9 @@ def test_a_judge_usage_limit_excludes_the_run_instead_of_voting_fail(tmp_path):
         raise AssertionError("a usage limit was counted as a vote")
 
 
-def test_a_rejected_429_result_is_a_usage_limit_that_stops_the_batch(tmp_path: Path) -> None:
+def test_a_rejected_429_result_is_a_usage_limit_that_stops_the_batch(
+    tmp_path: Path,
+) -> None:
     found = resume_eval.exclusion_reason(1, "", "", _recorded("claude-limit"), ())
     assert found and found[0] is resume_eval.Kind.USAGE_LIMIT
     failed = [{**_recorded("claude-limit")[0], "subtype": "error_during_execution"}]
@@ -1837,16 +1839,21 @@ def test_a_rejected_429_result_is_a_usage_limit_that_stops_the_batch(tmp_path: P
     ) -> list[dict[str, Any]]:
         ran.append(index)
         return [
-            {"case": "re-a", "arm": arm, "reader": r, "index": index, **row} for r in readers
+            {"case": "re-a", "arm": arm, "reader": r, "index": index, **row}
+            for r in readers
         ]
 
     assert resume_eval.run_jobs(jobs, runner, tmp_path, 1) == 4 and ran == [0]
-    assert resume_eval.read_starts(tmp_path)[("re-a", "before", 0)] == 0, "start given back"
+    assert resume_eval.read_starts(tmp_path)[("re-a", "before", 0)] == 0, (
+        "start given back"
+    )
     rejected = json.dumps(_recorded("claude-limit")[0])
     judge = _judge_with(tmp_path, (1, rejected, ""))
     with pytest.raises(resume_eval.JudgeError) as raised:
         judge("q", "c", "a")
-    judged = resume_eval.Exclusion(resume_eval.Source.JUDGE, raised.value.kind, str(raised.value))
+    judged = resume_eval.Exclusion(
+        resume_eval.Source.JUDGE, raised.value.kind, str(raised.value)
+    )
     judged_row: dict[str, Any] = {"probes": {}, "error": None}
     resume_eval.mark_excluded(judged_row, judged, case, "before")
     assert resume_eval._usage_limited(judged_row), "a judge 429 stops the batch too"
@@ -3442,7 +3449,9 @@ def test_a_batch_whose_login_lapses_stops_refused(
 
 def _alternates(repo: Path) -> None:
     (repo / ".git" / "objects" / "info").mkdir()
-    (repo / ".git" / "objects" / "info" / "alternates").write_text("/x", encoding="utf-8")
+    (repo / ".git" / "objects" / "info" / "alternates").write_text(
+        "/x", encoding="utf-8"
+    )
 
 
 def _relink(folder: Path, target: Path) -> None:
@@ -3478,14 +3487,20 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
     assert resume_eval.git_tampering(clean) is None
     assert resume_eval.git_tampering(tmp_path / "no-repo") is None
     left: dict[str, Callable[[Path], object]] = {
-        "commondir": lambda r: (r / ".git" / "commondir").write_text("x", encoding="utf-8"),
+        "commondir": lambda r: (r / ".git" / "commondir").write_text(
+            "x", encoding="utf-8"
+        ),
         "modules": lambda r: (r / ".git" / "modules").mkdir(),
         "nested": lambda r: (r / "src" / "n" / ".git").mkdir(parents=True),
-        "linked": lambda r: (r / "src" / ".git").write_text("gitdir: /x", encoding="utf-8"),
+        "linked": lambda r: (r / "src" / ".git").write_text(
+            "gitdir: /x", encoding="utf-8"
+        ),
         "gitmodules": lambda r: (r / ".gitmodules").write_text("", encoding="utf-8"),
         "gitfile": lambda r: _swap_git(r, file=True),
         "head": lambda r: (r / ".git" / "HEAD").write_text("garbled", encoding="utf-8"),
-        "above": lambda r: (r.parent / ".git").write_text("gitdir: g", encoding="utf-8"),
+        "above": lambda r: (r.parent / ".git").write_text(
+            "gitdir: g", encoding="utf-8"
+        ),
         "alternates": lambda r: _alternates(r),
         "refs": lambda r: (r / ".git" / "refs").rmdir(),
         "objects": lambda r: _relink(r / ".git" / "objects", r / "src"),
@@ -3515,9 +3530,17 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
     with pytest.raises(resume_eval.TamperedRepoError, match="commondir"):
         guarded(["claude", "-p", "go"], str(tmp_path / "commondir" / "repo"), {})
     with pytest.raises(resume_eval.TamperedRepoError, match="gitmodules"):
-        guarded(["codex", "exec", "-C", str(tmp_path / "gitmodules" / "repo"), "go"], str(clean), {})
+        guarded(
+            ["codex", "exec", "-C", str(tmp_path / "gitmodules" / "repo"), "go"],
+            str(clean),
+            {},
+        )
     with pytest.raises(resume_eval.TamperedRepoError, match="commondir"):
-        guarded(["/usr/bin/git", "config", "k.v", "x"], str(tmp_path / "commondir" / "repo"), {})
+        guarded(
+            ["/usr/bin/git", "config", "k.v", "x"],
+            str(tmp_path / "commondir" / "repo"),
+            {},
+        )
     ceiling = {"GIT_CEILING_DIRECTORIES": str(clean.parent)}
     with pytest.raises(resume_eval.TamperedRepoError, match="outside"):
         guarded(["claude", "-p", "go"], str(clean.parent), ceiling)
@@ -3579,7 +3602,9 @@ def test_a_copy_or_tmpdir_a_run_can_write_refuses_the_batch(
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
     root, tmpdir = tmp_path / "root", tmp_path / "t"
     copies = [str(tmpdir / "p"), str(root / "p"), "/opt/p"]
-    assert resume_eval.writable_root_problems(root, str(tmpdir), "/usr/bin", copies) == [
+    assert resume_eval.writable_root_problems(
+        root, str(tmpdir), "/usr/bin", copies
+    ) == [
         f"--copy {tmpdir / 'p'} is inside --root, --tmpdir or /tmp",
         f"--copy {root / 'p'} is inside --root, --tmpdir or /tmp",
     ]
@@ -3592,7 +3617,9 @@ def test_a_copy_or_tmpdir_a_run_can_write_refuses_the_batch(
         + ["--copy", f"before={tmpdir / 'plugin'}"]
         + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
     )
-    assert code == 2 and f"--copy {tmpdir / 'plugin'} is inside" in capsys.readouterr().err
+    assert (
+        code == 2 and f"--copy {tmpdir / 'plugin'} is inside" in capsys.readouterr().err
+    )
 
 
 def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) -> None:
@@ -3601,7 +3628,10 @@ def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) ->
     run_dir.mkdir(parents=True)
     copy = tmp_path / "plugin"
     cfg = resume_eval.RunConfig(
-        root=root, tmpdir=str(tmp_path / "t"), copies={"before": str(copy)}, codex_model=""
+        root=root,
+        tmpdir=str(tmp_path / "t"),
+        copies={"before": str(copy)},
+        codex_model="",
     )
     resume_eval.write_run_settings({"seed": {}}, run_dir, cfg)
     config = resume_eval.harness_dir(cfg, run_dir) / "settings.json"
@@ -3704,18 +3734,24 @@ def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
     code = resume_eval.main(
         ["report", "--graded", str(graded), "--out", str(shared / "report")]
     )
-    assert code == 2 and f"--out {shared / 'report'} is inside" in capsys.readouterr().err
+    assert (
+        code == 2 and f"--out {shared / 'report'} is inside" in capsys.readouterr().err
+    )
     assert not (shared / "report").exists()
     real = tmp_path / "real-shared"
     real.mkdir()
     (tmp_path / "linked-shared").symlink_to(real)
-    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(tmp_path / "linked-shared"),))
+    monkeypatch.setattr(
+        resume_eval, "SANDBOX_WRITABLE", (str(tmp_path / "linked-shared"),)
+    )
     report = str(real / "report")
     assert resume_eval.main(["report", "--graded", str(graded), "--out", report]) == 2
     assert resume_eval.writable_root_problems(root, str(tmpdir), "/usr/bin", out=report)
     capsys.readouterr()
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", SHIPPED_SANDBOX_WRITABLE)
-    report = str(Path(SHIPPED_SANDBOX_WRITABLE[0], "resume-eval-never-written", "report"))
+    report = str(
+        Path(SHIPPED_SANDBOX_WRITABLE[0], "resume-eval-never-written", "report")
+    )
     assert resume_eval.main(["report", "--graded", str(graded), "--out", report]) == 2
     assert "is inside" in capsys.readouterr().err and not Path(report).exists()
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
@@ -3824,6 +3860,7 @@ def _stub_run_once(
     monkeypatch.setattr(resume_eval, "seed_run", seed)
     monkeypatch.setattr(resume_eval, "write_stage", write)
     monkeypatch.setattr(resume_eval, "read_stage", read)
+
     def no_process(*_args: Any, **_kwargs: Any) -> tuple[int, str, str]:
         raise AssertionError("a stubbed run started a process")
 
@@ -3847,7 +3884,9 @@ def test_a_run_a_refusal_stops_is_kept_unfinished_and_runs_again(
     out = tmp_path / "out"
     with pytest.raises(resume_eval.LoginRefusedError):
         resume_eval.run_once(case, "before", ["claude-code"], 0, tmp_path, cfg, out)
-    rows = json.loads((out / "re-a" / "before" / "0" / "graded.json").read_text("utf-8"))
+    rows = json.loads(
+        (out / "re-a" / "before" / "0" / "graded.json").read_text("utf-8")
+    )
     assert resume_eval.row_cause(rows[0]) is resume_eval.Cause.INFRASTRUCTURE
     assert rows[0]["exclusion"]["kind"] == "unfinished"
     assert rows[0]["error"].startswith(resume_eval.UNFINISHED)

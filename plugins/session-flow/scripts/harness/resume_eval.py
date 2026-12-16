@@ -170,7 +170,11 @@ def run_write_denials(run_dir: str) -> list[str]:
     """
     resolved = Path(run_dir).resolve()
     origin = resolved / RUN_ORIGIN
-    return [str(origin / "config"), str(origin / "hooks"), str(resolved / RUN_REPO / ".claude")]
+    return [
+        str(origin / "config"),
+        str(origin / "hooks"),
+        str(resolved / RUN_REPO / ".claude"),
+    ]
 
 
 def run_settings(
@@ -209,7 +213,9 @@ def run_settings(
             "filesystem": {"allowWrite": list(writable)},
         },
         "permissions": {"deny": [*NETWORK_DENY, *denials]},
-        "hooks": {"WorktreeCreate": [{"hooks": [{"type": "command", "command": "exit 1"}]}]},
+        "hooks": {
+            "WorktreeCreate": [{"hooks": [{"type": "command", "command": "exit 1"}]}]
+        },
         "disableAllHooks": False,
     }
     if plugin_configs:
@@ -589,7 +595,9 @@ def _a_repository(git: Path) -> bool:
     if head is None:
         return False
     text = head.decode("utf-8", "replace").strip()
-    named = text.startswith("ref: refs/") or re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", text)
+    named = text.startswith("ref: refs/") or re.fullmatch(
+        r"[0-9a-f]{40}|[0-9a-f]{64}", text
+    )
     return bool(named) and all(
         (git / name).is_dir()
         and not (git / name).is_symlink()
@@ -1181,7 +1189,10 @@ def _guarded_call(
     name = Path(cmd[0]).name
     checked = cmd[1:2] not in (["auth"], ["login"])
     if name in ("claude", "codex", "git") and checked:
-        folders = [cwd, *(cmd[cmd.index("-C") + 1 : cmd.index("-C") + 2] if "-C" in cmd else [])]
+        folders = [
+            cwd,
+            *(cmd[cmd.index("-C") + 1 : cmd.index("-C") + 2] if "-C" in cmd else []),
+        ]
         for folder in folders:
             if reason := git_tampering(Path(folder)):
                 raise TamperedRepoError(reason)
@@ -2259,9 +2270,12 @@ def run_once(
         written = write_stage(case, arm, run, cfg)
         if case["writer"].get("hops"):
             seeded = {
-                rel: read_regular(run["repo"] / rel, run["repo"]) for rel in run["seeded"]
+                rel: read_regular(run["repo"] / rel, run["repo"])
+                for rel in run["seeded"]
             }
-            run["seeded"] = {rel: data for rel, data in seeded.items() if data is not None}
+            run["seeded"] = {
+                rel: data for rel, data in seeded.items() if data is not None
+            }
         reset_log(run_dir / RUN_GH_LOG, keep_root / "writer-gh-calls.log")
         if not written.get("excluded"):
             for reader in readers[1:]:
@@ -2343,7 +2357,10 @@ def run_once(
             graded["seconds"] = seconds
             if not finished and not graded["error"] and not graded.get("exclusion"):
                 mark_excluded(
-                    graded, Exclusion(Source.READER, Kind.UNFINISHED, stopped), case, arm
+                    graded,
+                    Exclusion(Source.READER, Kind.UNFINISHED, stopped),
+                    case,
+                    arm,
                 )
         if run is not None:
             if run["keydir"].is_dir():
@@ -2987,7 +3004,9 @@ def cmd_report(args) -> int:
     rate, and hook-blocked runs as a rate of their own. Exits 1 on any `left out`,
     `case drop:`, `pass-to-fail:`, `non-delivery rise:`, `hook-blocked rise:`, `token rise:`, `untagged:` or `seed mismatch:` line, 2 on an unknown baseline."""
     if shared := [
-        each for each in sandbox_writable() if Path(args.out).resolve().is_relative_to(each)
+        each
+        for each in sandbox_writable()
+        if Path(args.out).resolve().is_relative_to(each)
     ]:
         print(f"report: --out {args.out} is inside {shared[0]}", file=sys.stderr)
         return 2
