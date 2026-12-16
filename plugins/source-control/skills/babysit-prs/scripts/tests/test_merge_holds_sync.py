@@ -946,6 +946,9 @@ LISTING = json.loads(
 
 
 def _relisted(changes: dict[str, str]) -> list[dict[str, Any]]:
+    known = {entry["name"] for entry in LISTING}
+    missing = set(changes) - known
+    assert not missing, f"unknown listing entries: {sorted(missing)}"
     return [
         entry | {"sha": changes[entry["name"]]} if entry["name"] in changes else entry
         for entry in LISTING
@@ -985,7 +988,10 @@ CARRIES = {
     },
     "a notice at a 300-file head whose lane workflows match its merge base": {
         "compares": {HEAD: _many_at(MAIN)},
-        "workflows": {MAIN: LISTING, HEAD: _relisted({"pr-merge.yml": "d" * 40})},
+        "workflows": {
+            MAIN: LISTING,
+            HEAD: _relisted({"pr-dispatch-feedback.yml": "d" * 40}),
+        },
     },
     "a notice at a 300-file head that changes a lane workflow since its merge base": {
         "compares": {HEAD: _many_at(MAIN)},

@@ -652,10 +652,10 @@ class TheInFlightCapIsTheDefaultBranchHeads(
 
 
 class OneRunSharesItsCredentialReads(fixtures.AssessMixin, unittest.TestCase):
-    """pr-merge.yml runs one gate process per candidate and names a file in
-    `BABYSIT_RUN_CACHE`: the acting login, a credential pass and permissions
-    are read once for the run, never across other credentials, and a refusal
-    or failed read is never shared."""
+    """A caller running one gate process per candidate and naming a file in
+    `BABYSIT_RUN_CACHE` (currently unused by workflows): the acting login, a
+    credential pass and permissions are read once for the run, never across
+    other credentials, and a refusal or failed read is never shared."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

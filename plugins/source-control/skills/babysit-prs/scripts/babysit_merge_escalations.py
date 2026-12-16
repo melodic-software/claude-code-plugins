@@ -153,7 +153,7 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
     a queued entry (`merge_policy.entry_hold`: a hold label, or off the
     pr-merge lane a member's blocking comment; an unreadable one holds) keeps
     it open first,
-    as enable-auto-merge.mjs decide() does. An unreadable hold role label,
+    as the merge lane's decision gate does. An unreadable hold role label,
     binding `hold_labels` or binding `hold_states` raises
     `PostMergeReadError`: a default could miss the mapped one."""
     req = _CloseCappedRequest(*args, **kwargs)

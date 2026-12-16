@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import contextlib
 import importlib
 import sys
-from collections.abc import Callable, Collection, Mapping
-from dataclasses import KW_ONLY, dataclass, replace
+from collections.abc import Callable
+from dataclasses import KW_ONLY, dataclass
 from datetime import UTC, datetime
 from types import ModuleType
 from typing import Any
@@ -20,12 +19,10 @@ from babysit_postmerge_constants import (
 )
 from babysit_postmerge_context import _Context
 from babysit_postmerge_models import (
-    MergeState,
     PostMergeReadError,
     PostMergeVerdict,
     Run,
     UncoveredMergeStopError,
-    UnlistedRecordHoldError,
     _login_key,
     _settled_state,
     _split_repo,
@@ -39,44 +36,6 @@ def _pm() -> ModuleType:
     return sys.modules.get("babysit_postmerge") or importlib.import_module(
         "babysit_postmerge"
     )
-
-
-def _final_by_runs(
-    ctx: _Context,
-    merges: list[AutoMerge],
-    *,
-    pins: Mapping[int, str | None],
-    pin_required: Collection[int],
-    now: datetime,
-) -> frozenset[int]:
-    pm = _pm()
-    final: set[int] = set()
-    saved = dict(ctx.quarantines), ctx.excuses_expire_at
-    try:
-        full_runs, canary_runs = pm._listed_runs(
-            ctx, min(_time(m.merged_at) for m in merges), now
-        )
-        for merge in merges:
-            state = None
-            with contextlib.suppress(PostMergeReadError, pm.policy.PolicyReadError):
-                state = pm._judge(
-                    merge,
-                    ctx,
-                    full_runs=full_runs,
-                    canary_runs=canary_runs,
-                    pinned=pins.get(merge.number),
-                    pin_required=merge.number in pin_required,
-                    now=now,
-                    tally=_Tally(),
-                )
-            if state is None or not state.settleable:
-                break
-            final.add(merge.number)
-    except (PostMergeReadError, pm.policy.PolicyReadError, ValueError) as exc:
-        print(f"settled merges not judged from their runs: {exc}", file=sys.stderr)
-    finally:
-        ctx.quarantines, ctx.excuses_expire_at = saved
-    return frozenset(final)
 
 
 def _stop_uncovered(judged: list[AutoMerge], listed: list[Run]) -> None:
@@ -147,7 +106,6 @@ class _CheckRequest:
     lane_merges_only: bool = False
     quarantine_days: int | None = None
     settled: Callable[[AutoMerge], bool] | None = None
-    rejudge: Callable[[AutoMerge], bool] | None = None
     stop_uncovered: bool = False
     pin_hold: bool | Callable[[], bool] = True
 
@@ -272,35 +230,11 @@ def _evaluate_check_merges(
     pm = _pm()
     tally = _Tally()
     judged = [m for m in inputs.merges if m.number not in inputs.done]
-    targets = [
-        m
-        for m in inputs.merges
-        if m.number in inputs.done and req.rejudge and req.rejudge(m)
-    ]
-
-    def rejudged(states: tuple[MergeState, ...]) -> tuple[MergeState, ...]:
-        if not targets:
-            return states
-        final = pm._final_by_runs(
-            ctx,
-            targets,
-            pins=inputs.pins,
-            pin_required=inputs.pinned_merges,
-            now=inputs.now,
-        )
-        return tuple(
-            replace(s, final_by_runs=True) if s.merge.number in final else s
-            for s in states
-        )
 
     if not judged:
-        if req.lane_merges_only:
-            inputs.warnings.extend(
-                pm._lane_reruns(ctx, inputs.now, tally, list_schedule=bool(inputs.done))
-            )
         return PostMergeVerdict(
             True,
-            merges=rejudged(tuple(_settled_state(m) for m in inputs.merges)),
+            merges=tuple(_settled_state(m) for m in inputs.merges),
             reruns=tuple(tally.reruns.values()),
             warnings=tuple(inputs.warnings),
             branch=inputs.branch,
@@ -338,9 +272,6 @@ def _evaluate_check_merges(
         )
         for merge in inputs.merges
     )
-    if req.lane_merges_only:
-        inputs.warnings.extend(pm._lane_reruns(ctx, inputs.now, tally))
-    states = rejudged(states)
     return PostMergeVerdict(
         True,
         merges=states,
@@ -371,9 +302,7 @@ def check(*args: Any, **kwargs: Any) -> PostMergeVerdict:
     whose pin or settled marker is read (`PinReader`). `settled` says whether
     the identity's settled marker stands for one of the identity's merges
     (`PinReader.settled`); such a merge is verified with none of its runs
-    read. `rejudge` names the settled merges whose runs are read anyway, for
-    `MergeState.final_by_runs` alone (`_final_by_runs`, `anchor_needs`).
-    Any read failure makes the verdict unreadable, which is never ok.
+    read. Any read failure makes the verdict unreadable, which is never ok.
 
     `stop_uncovered` raises `UncoveredMergeStop`, once the dispatch runs are
     listed and before any other run is, for a judged merge with no listed
@@ -402,21 +331,13 @@ def check(*args: Any, **kwargs: Any) -> PostMergeVerdict:
         )
         return _evaluate_check_merges(req, inputs, ctx)
     except (PostMergeReadError, pm.policy.PolicyReadError) as exc:
-        held = exc if isinstance(exc, UnlistedRecordHoldError) else None
-        return PostMergeVerdict(
-            False,
-            f"unreadable: {exc}",
-            hold=held.hold if held else None,
-            recover_dispatch=bool(held and held.dispatch),
-        )
+        return PostMergeVerdict(False, f"unreadable: {exc}")
     finally:
         if ctx is not None and req.merged_since is not None:
-            ctx.save_lane_records(req.merged_since)
             ctx.save_attempts()
 
 
 __all__ = [
-    "_final_by_runs",
     "_stop_uncovered",
     "check",
     "newest_dispatch_lacks",

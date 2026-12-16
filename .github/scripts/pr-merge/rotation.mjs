@@ -6,10 +6,8 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createGitHub } from "../lib/github-client.mjs";
-import { PR_MERGE_TITLE } from "../lib/run-title.mjs";
 
 export const CURSOR_ARTIFACT = "pr-merge-gate-cursor";
-const WORKFLOW_PATH = ".github/workflows/pr-merge.yml";
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const MAX_PAGES = 2;
 const MAX_RUNS = 10;
@@ -22,10 +20,11 @@ export function rotate(candidates, last) {
   return start <= 0 ? sorted : [...sorted.slice(start), ...sorted.slice(0, start)];
 }
 
-export const WAKE_TITLE = PR_MERGE_TITLE;
+export const WAKE_TITLE = /^PR Merge: arm #(.*)$/s;
 
-export function trustedRun(run, path = WORKFLOW_PATH) {
+export function trustedRun(run, path = "") {
   return (
+    Boolean(path) &&
     run?.path === path &&
     (run.event === "schedule" || (run.event === "workflow_dispatch" && !WAKE_TITLE.test(String(run.display_title ?? "")))) &&
     run.head_branch === "main"
@@ -138,7 +137,10 @@ export async function newestTrustedRun(options) {
   return (await newestTrustedArtifact(options))?.runId;
 }
 
-export async function newestTrustedArtifact({ repo, runId, actions, name, accept = async () => true, workflow = WORKFLOW_PATH, trusted = (run) => trustedRun(run, workflow), event }) {
+export async function newestTrustedArtifact({ repo, runId, actions, name, accept = async () => true, workflow = "", trusted = (run) => trustedRun(run, workflow), event }) {
+  if (!workflow) {
+    return undefined;
+  }
   const file = workflow.slice(workflow.lastIndexOf("/") + 1);
   const only = event === undefined ? "" : `&event=${event}`;
   let asked = 0;
@@ -172,8 +174,8 @@ export async function newestTrustedArtifact({ repo, runId, actions, name, accept
   return undefined;
 }
 
-export async function readCursor({ repo, runId, actions, download, shared }) {
-  const id = await newestTrustedRun({ repo, runId, actions: sharedReads(actions, shared), name: CURSOR_ARTIFACT });
+export async function readCursor({ repo, runId, actions, download, shared, workflow = "" }) {
+  const id = await newestTrustedRun({ repo, runId, actions: sharedReads(actions, shared), name: CURSOR_ARTIFACT, workflow });
   if (id === undefined) {
     return undefined;
   }
@@ -198,7 +200,14 @@ export async function main({ env = process.env, actions, download } = {}) {
     }
     actions ??= createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
     download ??= ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, shared: env.PR_MERGE_READS_PATH });
-    const cursor = await readCursor({ repo, runId: String(env.GITHUB_RUN_ID), actions, download, shared: env.PR_MERGE_READS_PATH });
+    const cursor = await readCursor({
+      repo,
+      runId: String(env.GITHUB_RUN_ID),
+      actions,
+      download,
+      shared: env.PR_MERGE_READS_PATH,
+      workflow: env.CARRY_WORKFLOW_PATH ?? "",
+    });
     const deferred = cursor?.deferred;
     const ordered = rotate(candidates, deferred === undefined ? cursor?.last : deferred - 1).map((c) =>
       c.number === deferred ? { ...c, deferred: true } : c,
