@@ -79,16 +79,35 @@ discover_registrations_under() {
   if [[ "${WORKTREE_CLEANUP_SIMULATE_CONTROL_MISS:-0}" == "1" ]]; then
     return 0
   fi
-  local gd
+  local gd wt_dir common repo_dir wt_gitfile wt_dir_canon back_gd back_canon common_parent
   while IFS= read -r -d '' gd; do
-    local wt_dir="${gd%/gitdir}"
-    local common="${wt_dir%/worktrees/*}"
-    local repo_dir="$common"
-    [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
-    if [[ -d "$common" && -f "$common/HEAD" && -d "$common/objects" ]]; then
-      printf '%s\t%s\n' "$repo_dir" "$gd"
+    [[ -f "$gd" && ! -L "$gd" ]] || continue
+    wt_dir="${gd%/gitdir}"
+    common="${wt_dir%/worktrees/*}"
+    [[ -d "$common" && ! -L "$common" && -f "$common/HEAD" && -d "$common/objects" && -d "$common/refs" ]] || continue
+    if [[ "$common" != */.git ]]; then
+      common_parent="${common%/*}"
+      if [[ -n "$common_parent" && "$common_parent" != "$common" ]] &&
+        [[ "$(git -C "$common_parent" rev-parse --is-inside-work-tree 2>/dev/null)" == "true" ]]; then
+        continue
+      fi
     fi
-  done < <(find -P "$scan_dir" \( -name node_modules -o -name .venv \) -prune -o -path '*/worktrees/*/gitdir' -type f -print0 2>/dev/null)
+    wt_gitfile="$(<"$gd")"
+    wt_gitfile="${wt_gitfile%$'\r'}"
+    [[ -n "$wt_gitfile" ]] || continue
+    [[ "$wt_gitfile" == /* || "$wt_gitfile" =~ ^[A-Za-z]:[/\\] ]] || wt_gitfile="$wt_dir/$wt_gitfile"
+    [[ -f "$wt_gitfile" && ! -L "$wt_gitfile" && "${wt_gitfile##*/}" == ".git" ]] || continue
+    back_gd="$(sed -n 's/^gitdir: //p' "$wt_gitfile")"
+    back_gd="${back_gd%$'\r'}"
+    [[ -n "$back_gd" ]] || continue
+    [[ "$back_gd" == /* || "$back_gd" =~ ^[A-Za-z]:[/\\] ]] || back_gd="${wt_gitfile%/.git}/$back_gd"
+    wt_dir_canon="$(canon_dir "$wt_dir")" || continue
+    back_canon="$(canon_dir "$back_gd")" || continue
+    [[ "$back_canon" == "$wt_dir_canon" ]] || continue
+    repo_dir="$common"
+    [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
+    printf '%s\t%s\n' "$repo_dir" "$gd"
+  done < <(find -P "$scan_dir" -maxdepth 6 \( -name node_modules -o -name .venv \) -prune -o -path '*/worktrees/*/gitdir' -type f -print0 2>/dev/null)
 }
 
 verify_discovery_control() {

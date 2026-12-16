@@ -14,6 +14,7 @@ from typing import Any, cast
 
 PATH_RE = re.compile(r'(?:[A-Za-z]:[/\\]|/)[^\s"\'`<>|;,()\[\]{}]{2,}')
 INOTIFY_RE = re.compile(r"inotify\s+wd:\d+\s+ino:([0-9a-fA-F]+)\s+sdev:([0-9a-fA-F]+)")
+MSYS_DRIVE_RE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$")
 
 
 def _source_ok(paths: set[str]) -> dict[str, object]:
@@ -31,6 +32,24 @@ def _norm_slash(raw: str) -> str:
     return p
 
 
+def _to_win_drive(p: str) -> str:
+    if sys.platform != "win32":
+        return p
+    m = MSYS_DRIVE_RE.match(p)
+    if not m:
+        return p
+    drive = m.group(1).upper()
+    rest = m.group(2) or ""
+    return f"{drive}:/{rest}" if rest else f"{drive}:/"
+
+
+def _norm_match(raw: str) -> str:
+    p = _to_win_drive(_norm_slash(raw))
+    if sys.platform == "win32":
+        return p.lower()
+    return p
+
+
 def norm_path(raw: str) -> str:
     p = raw.strip().strip("\r\n")
     if not p:
@@ -40,7 +59,7 @@ def norm_path(raw: str) -> str:
         p = urllib.parse.unquote(parsed.path or "")
         if re.match(r"^/[A-Za-z]:", p):
             p = p[1:]
-    p = _norm_slash(p)
+    p = _to_win_drive(_norm_slash(p))
     if p.startswith("/") or re.match(r"^[A-Za-z]:/", p):
         try:
             path_obj = Path(p)
@@ -701,20 +720,21 @@ def _extract_source_paths(report: dict[str, object]) -> list[tuple[str, list[str
             raw_pl = cast("dict[str, object]", raw_entry).get("paths")
             if isinstance(raw_pl, list):
                 plist = [
-                    _norm_slash(str(raw)) for raw in cast("list[object]", raw_pl) if raw
+                    _norm_match(str(raw)) for raw in cast("list[object]", raw_pl) if raw
                 ]
         out.append((name, plist))
     return out
 
 
 def _target_candidates(target: str) -> tuple[set[str], str]:
-    cands = {_norm_slash(target)}
+    norm_t = _to_win_drive(_norm_slash(target))
+    cands = {_norm_match(target), _norm_match(norm_t)}
     dev_ino = ""
-    path_obj = Path(target)
+    path_obj = Path(norm_t)
     if path_obj.exists():
         try:
             real_path = path_obj.resolve()
-            cands.add(_norm_slash(str(real_path)))
+            cands.add(_norm_match(str(real_path)))
             st = real_path.stat()
             if hasattr(os, "major") and hasattr(os, "minor"):
                 dev_ino = f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}:{st.st_ino}"
@@ -785,7 +805,7 @@ def cmd_match(argv: list[str]) -> int:
     source_paths = _extract_source_paths(d)
     raw_extra = d.get("in_use")
     extra_in_use = (
-        [_norm_slash(str(raw)) for raw in cast("list[object]", raw_extra) if raw]
+        [_norm_match(str(raw)) for raw in cast("list[object]", raw_extra) if raw]
         if isinstance(raw_extra, list)
         else []
     )
@@ -801,7 +821,7 @@ def cmd_match(argv: list[str]) -> int:
     )
     raw_agy_roots = d.get("antigravity_conv_roots")
     agy_conv_roots = (
-        [_norm_slash(str(raw)) for raw in cast("list[object]", raw_agy_roots) if raw]
+        [_norm_match(str(raw)) for raw in cast("list[object]", raw_agy_roots) if raw]
         if isinstance(raw_agy_roots, list)
         else []
     )

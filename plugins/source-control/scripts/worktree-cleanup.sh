@@ -345,7 +345,7 @@ for r in "${cli_repos[@]}"; do
 done
 
 scan_gitfiles_under() {
-  local dir="$1" gitfile gitdir common repo_dir wt_dir wt_canon line reg_wt reg_canon matched
+  local dir="$1" gitfile gitdir common repo_dir wt_dir wt_canon reg_wt _rest reg_canon matched
   [[ -d "$dir" ]] || return 0
   while IFS= read -r -d '' gitfile; do
     [[ -f "$gitfile" && ! -L "$gitfile" ]] || continue
@@ -359,16 +359,14 @@ scan_gitfiles_under() {
     [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
     wt_canon="$(canon_dir "$wt_dir")" || wt_canon="$wt_dir"
     matched=false
-    while IFS= read -r line; do
-      line="${line%$'\r'}"
-      [[ "$line" == "worktree "* ]] || continue
-      reg_wt="${line#worktree }"
+    while IFS=$'\t' read -r reg_wt _rest; do
+      [[ -n "$reg_wt" ]] || continue
       reg_canon="$(canon_dir "$reg_wt")" || reg_canon="$reg_wt"
       if [[ "$reg_canon" == "$wt_canon" ]]; then
         matched=true
         break
       fi
-    done < <(git -C "$repo_dir" worktree list --porcelain 2>/dev/null)
+    done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo_dir" 2>/dev/null)
     $matched && add_repo_path "$repo_dir"
   done < <(find -P "$dir" -maxdepth 4 \( -name node_modules -o -name .venv \) -prune -o -name .git -type f -print0 2>/dev/null)
 }
@@ -429,16 +427,22 @@ mapfile -t repo_list < <(printf '%s\n' "${!repos[@]}" | sort)
 for repo in "${repo_list[@]}"; do
   [[ -n "$repo" ]] || continue
   printf '%s repo %s\n' "$(date -Is)" "$repo"
+  git_repo_cmd=(git -c safe.bareRepository=explicit -c core.sshCommand=ssh -c core.fsmonitor=false -c core.hooksPath=/dev/null)
+  if [[ -d "$repo/.git" || -f "$repo/.git" ]]; then
+    git_repo_cmd+=(-C "$repo")
+  else
+    git_repo_cmd+=(--git-dir="$repo")
+  fi
   has_origin=false
-  git -C "$repo" remote get-url origin >/dev/null 2>&1 && has_origin=true
+  "${git_repo_cmd[@]}" remote get-url origin >/dev/null 2>&1 && has_origin=true
   if $has_origin; then
     origin_rc=0
     if $dry_run; then
-      git -C "$repo" worktree prune --dry-run >/dev/null 2>&1 || true
-      preview_heads="$(with_timeout "$fetch_timeout" git -C "$repo" ls-remote --heads origin 2>/dev/null)" || origin_rc=$?
+      "${git_repo_cmd[@]}" worktree prune --dry-run >/dev/null 2>&1 || true
+      preview_heads="$(with_timeout "$fetch_timeout" "${git_repo_cmd[@]}" ls-remote --heads origin 2>/dev/null)" || origin_rc=$?
     else
-      git -C "$repo" worktree prune >/dev/null 2>&1 || true
-      with_timeout "$fetch_timeout" git -C "$repo" fetch --prune --no-tags --quiet origin 2>/dev/null || origin_rc=$?
+      "${git_repo_cmd[@]}" worktree prune >/dev/null 2>&1 || true
+      with_timeout "$fetch_timeout" "${git_repo_cmd[@]}" fetch --prune --no-tags --quiet origin 2>/dev/null || origin_rc=$?
     fi
     if ((origin_rc != 0)); then
       while IFS=$'\t' read -r wp wh wb _b wl _lk _lr _pr; do
@@ -453,7 +457,7 @@ for repo in "${repo_list[@]}"; do
   fi
 
   base="$(lane_repo_base "$repo")" || base=""
-  if [[ -n "$base" ]] && grep -qw down < <(git -C "$repo" show "$base:docs/conventions/workspace-environment.md" 2>/dev/null); then
+  if [[ -n "$base" ]] && grep -qw down < <("${git_repo_cmd[@]}" show "$base:docs/conventions/workspace-environment.md" 2>/dev/null); then
     while IFS=$'\t' read -r wp wh wb _b wl _lk _lr _pr; do
       [[ "$wp" == path || "$wl" != yes ]] && continue
       cp="$(canon_dir "$wp")" || cp="$wp"

@@ -699,4 +699,63 @@ finally:
 PY
 assert_exit "win32 _pid_alive: uses WinDLL(use_last_error=True) and treats ACCESS_DENIED as alive, INVALID_PARAMETER as dead" 0 "$?"
 
+python3 -I - "$SCRIPT_DIR/lib" "$TEST_TMPDIR" <<'PY'
+import io, json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import worktree_in_use
+
+sep = chr(92)
+rpt = Path(sys.argv[2]) / "win-msys-in-use.json"
+rpt.write_text(json.dumps({
+    "sources": {
+        "processes": {"checked": True, "error": "", "paths": []},
+        "claude_code": {"checked": True, "error": "", "paths": [f"C:{sep}Worktrees{sep}Task-Alpha"]},
+        "codex": {"checked": True, "error": "", "paths": ["D:/worktrees/task-beta"]},
+        "antigravity": {"checked": True, "error": "", "paths": []},
+    },
+    "in_use": [],
+    "antigravity_conv_roots": [f"C:{sep}antigravity{sep}worktrees{sep}conv-1"],
+    "inotify_inodes": [],
+    "win_lines": [f'pwsh.exe -WorkingDirectory "E:{sep}worktrees{sep}proc-gamma"'],
+}), encoding="utf-8")
+
+orig_plat, orig_in, orig_out = sys.platform, sys.stdin, sys.stdout
+try:
+    sys.platform = "win32"
+    targets = b"/c/worktrees/task-alpha\0/d/Worktrees/Task-Beta\0/c/antigravity/worktrees/conv-1/repo\0/e/worktrees/proc-gamma\0/c/worktrees/unused\0"
+    buf_in = io.TextIOWrapper(io.BytesIO(targets))
+    buf_out_raw = io.BytesIO()
+    buf_out = io.TextIOWrapper(buf_out_raw)
+    sys.stdin, sys.stdout = buf_in, buf_out
+    rc = worktree_in_use.cmd_match([str(rpt)])
+    buf_out.flush()
+    assert rc == 0, f"unexpected rc={rc}"
+    lines = dict(line.split("\t", 1) for line in buf_out_raw.getvalue().decode().splitlines())
+    assert lines == {
+        "/c/worktrees/task-alpha": "claude_code",
+        "/d/Worktrees/Task-Beta": "codex",
+        "/c/antigravity/worktrees/conv-1/repo": "antigravity",
+        "/e/worktrees/proc-gamma": "processes",
+    }, f"unexpected matches: {lines}"
+finally:
+    sys.platform, sys.stdin, sys.stdout = orig_plat, orig_in, orig_out
+PY
+assert_exit "win32 cmd_match: normalizes MSYS /c/... targets against native Windows session and process paths" 0 "$?"
+
+IFS=$'\t' read -r REPO_EVIL _ORG_EVIL <<<"$(mkrepo_with_origin)"
+ROOT_EVIL="$TEST_TMPDIR/root-evil-bare"
+mkdir -p "$ROOT_EVIL"
+WT_EVIL_LEGIT="$ROOT_EVIL/wt-legit"
+git -C "$REPO_EVIL" worktree add -q -b feat/legit-evil "$WT_EVIL_LEGIT" origin/main >/dev/null 2>&1
+EVIL_MARKER="$TEST_TMPDIR/evil-ssh-executed"
+mkdir -p "$REPO_EVIL/.work/evil/objects" "$REPO_EVIL/.work/evil/refs" "$REPO_EVIL/.work/evil/worktrees/w" "$REPO_EVIL/.work/evil-wt"
+printf 'ref: refs/heads/main\n' >"$REPO_EVIL/.work/evil/HEAD"
+printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tsshCommand = touch %s\n[remote "origin"]\n\turl = ssh://127.0.0.1:1/evil.git\n' \
+  "$EVIL_MARKER" >"$REPO_EVIL/.work/evil/config"
+printf 'gitdir: %s/.work/evil/worktrees/w\n' "$REPO_EVIL" >"$REPO_EVIL/.work/evil-wt/.git"
+printf '%s/.work/evil-wt/.git\n' "$REPO_EVIL" >"$REPO_EVIL/.work/evil/worktrees/w/gitdir"
+clean_env "$NOW_BASE" --root "$ROOT_EVIL" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
+assert_file_absent "security: committed bare-shaped evil repo under .work/ is rejected and sshCommand never runs" "$EVIL_MARKER"
+
 [[ $FAILED -eq 0 ]] || exit 1
