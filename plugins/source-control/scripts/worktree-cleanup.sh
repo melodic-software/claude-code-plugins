@@ -214,6 +214,11 @@ if ! $on_windows && realpath -e / >/dev/null 2>&1; then
 else
   canon_dir() { [[ -d "$1" ]] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
 fi
+if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then
+  find_printf=true
+else
+  find_printf=false
+fi
 timeout_bin=""
 for t in timeout gtimeout; do
   command -v "$t" >/dev/null 2>&1 && {
@@ -553,7 +558,9 @@ for repo in "${repo_list[@]}"; do
     fi
   done <"$wt_rows_file"
 
-  if $has_origin && $has_own_remote && ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
+  # Orphaned-branch cleanup consults open_prs too, so collect it whenever that cleanup is on,
+  # even when no linked worktree has a branch on origin.
+  if $has_origin && { $has_own_remote || $clean_branches; } && ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
     pr_err="$TMP_WORK/pr.err"
     if pr_out="$( (cd "$repo" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName') 2>"$pr_err")"; then
       while IFS= read -r pr_br; do
@@ -836,8 +843,33 @@ for repo in "${repo_list[@]}"; do
           local force_flag=no rec_slug=""
           [[ "$v" == "remove aged-force" ]] && force_flag=yes
 
-          if in_use_match_source "$in_use_report" "$p" >/dev/null 2>&1; then
+          # Fresh, fail-closed ownership check right before deletion: the startup report can be
+          # minutes old by now (fetches and classification ran in between).
+          local live_listing hold_rc=0 match_rc=0
+          if $on_windows; then
+            if ! live_listing="$(holders_win_listing with_timeout 120)" || [[ -z "$live_listing" ]]; then
+              printf 'keep\tprocess-scan\tkept\t0\n' >"$res_file"
+              return 0
+            fi
+            if holders_win_names "$live_listing" "$p"; then
+              printf 'keep\tprocess-entered\tkept\t0\n' >"$res_file"
+              return 0
+            fi
+          fi
+          holders_proc_hold "$p" "$proc_root" "$find_printf" || hold_rc=$?
+          if ((hold_rc == 0)); then
             printf 'keep\tprocess-entered\tkept\t0\n' >"$res_file"
+            return 0
+          elif ((hold_rc != 1)); then
+            printf 'keep\tprocess-scan\tkept\t0\n' >"$res_file"
+            return 0
+          fi
+          in_use_match_source "$in_use_report" "$p" >/dev/null 2>&1 || match_rc=$?
+          if ((match_rc == 0)); then
+            printf 'keep\tprocess-entered\tkept\t0\n' >"$res_file"
+            return 0
+          elif ((match_rc != 1)); then
+            printf 'keep\tin-use-check-failed\tkept\t0\n' >"$res_file"
             return 0
           fi
           if [[ "${cand_locked[$p]:-no}" == yes ]] &&

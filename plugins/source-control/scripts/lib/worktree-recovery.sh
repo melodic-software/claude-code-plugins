@@ -111,6 +111,20 @@ recovery_list_files() {
       printf '%s\0' "$item" >>"$out"
     fi
   done <"$raw"
+  # Tracked files with working-tree or staged edits vs HEAD: `git worktree remove --force`
+  # discards them, so their current contents go into the archive alongside untracked files.
+  if ((list_rc == 0)); then
+    if git -C "$wt" diff --name-only -z --no-renames --ignore-submodules=all --diff-filter=d HEAD -- >"$raw" 2>/dev/null; then
+      while IFS= read -r -d '' item; do
+        [[ -n "$item" ]] || continue
+        if [[ -L "$wt/$item" || (-f "$wt/$item") ]]; then
+          printf '%s\0' "$item" >>"$out"
+        fi
+      done <"$raw"
+    else
+      list_rc=1
+    fi
+  fi
   rm -f -- "$raw"
   return "$list_rc"
 }
@@ -132,13 +146,24 @@ recovery_bytes() {
 }
 
 recovery_archive() {
-  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries
+  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries extra=0
+  local -a meta=(MANIFEST.txt)
   tmp="$(mktemp -d)" || return 1
   list="$tmp/list"
+  # TRACKED.patch (working tree vs HEAD, including deletions) and INDEX.patch (staged state)
+  # preserve tracked edits that the file list alone cannot express; written only when non-empty.
+  if ! git -C "$wt" diff --binary --no-renames --ignore-submodules=all HEAD -- >"$tmp/TRACKED.patch" 2>/dev/null ||
+    ! git -C "$wt" diff --cached --binary --no-renames --ignore-submodules=all HEAD -- >"$tmp/INDEX.patch" 2>/dev/null; then
+    rm -rf -- "$tmp"
+    return 1
+  fi
+  [[ -s "$tmp/TRACKED.patch" ]] && meta+=(TRACKED.patch)
+  [[ -s "$tmp/INDEX.patch" ]] && meta+=(INDEX.patch)
+  extra=$((${#meta[@]} - 1))
   if ! recovery_list_files "$wt" "$list" "${@:5}" ||
     ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
       (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
-    ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$wt" --null -T "$list" 2>/dev/null ||
+    ! tar -czf "$archive" -C "$tmp" "${meta[@]}" -C "$wt" --null -T "$list" 2>/dev/null ||
     ! gzip -t -- "$archive" 2>/dev/null; then
     rm -rf -- "$tmp"
     rm -f -- "$archive"
@@ -147,7 +172,7 @@ recovery_archive() {
   n="$(tr -cd '\0' <"$list" | wc -c)"
   entries="$(tar -tzf "$archive" 2>/dev/null | awk '!/\/$/ { c++ } END { print c + 0 }')"
   rm -rf -- "$tmp"
-  ((entries == n + 1)) || {
+  ((entries == n + 1 + extra)) || {
     rm -f -- "$archive"
     return 1
   }

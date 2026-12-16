@@ -238,8 +238,8 @@ def _scan_codex_sqlite(db_path: Path, cutoff: int, paths: set[str]) -> str | Non
                     add_path(paths, cwd)
         finally:
             con.close()
-    except sqlite3.Error:
-        pass
+    except sqlite3.Error as exc:
+        return f"sqlite scan failed: {db_path}: {exc}"
     return None
 
 
@@ -319,8 +319,8 @@ def _scan_agy_db(
                 _record_agy_summary_row(row_map, wt_base, cutoff, paths)
         finally:
             con.close()
-    except sqlite3.Error:
-        pass
+    except sqlite3.Error as exc:
+        return f"sqlite scan failed: {db_path}: {exc}"
     return None
 
 
