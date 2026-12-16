@@ -1653,17 +1653,17 @@ class StopTests(unittest.TestCase):
         "child = subprocess.Popen(\n"
         "    [sys.executable, '-c', 'import time; time.sleep(120)'],\n"
         "    start_new_session=cleans)\n"
-        "def end(*_): child.kill(); child.wait(); sys.exit(143)\n"
+        "def end(*_): print('x' * 200_000, flush=True); child.kill(); sys.exit(143)\n"
         "if cleans: signal.signal(signal.SIGTERM, end)\n"
         "print(child.pid, flush=True)\n"
         "time.sleep(120)"
     )
 
     def test_a_stopped_run_takes_its_commands_with_it(self):
-        for mode in ("cleans", "ignores"):
+        for mode, grace in (("cleans", 10), ("ignores", 0.2)):
             with (
                 self.subTest(mode=mode),
-                mock.patch.object(probe, "TERM_GRACE_SECONDS", 2, create=True),
+                mock.patch.object(probe, "TERM_GRACE_SECONDS", grace),
                 subprocess.Popen(  # noqa: S603 - argv list, no shell
                     [sys.executable, "-c", self.RUN, mode],
                     stdout=subprocess.PIPE,
@@ -1680,6 +1680,7 @@ class StopTests(unittest.TestCase):
                 except subprocess.TimeoutExpired:
                     left = True
                     os.kill(command, signal.SIGKILL)
+                    process.kill()
                 self.assertFalse(left)
 
 

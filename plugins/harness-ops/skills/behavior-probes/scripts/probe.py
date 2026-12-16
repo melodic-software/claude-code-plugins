@@ -886,9 +886,10 @@ TERM_GRACE_SECONDS = 10
 def kill_tree(process: subprocess.Popen) -> None:
     """End a run that leads its own process group, and what it started.
 
-    Claude Code runs each Bash command in a process group of its own and ends it on SIGTERM
+    A group SIGKILL misses Bash commands, which run in process groups of their own. Claude
+    Code ends them itself on SIGTERM
     (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so SIGKILL follows
-    only after a grace period."""
+    only after a grace period. The pipes are read meanwhile, so a full one can't block it."""
     if os.name == "nt":
         subprocess.run(
             ["taskkill", "/T", "/F", "/PID", str(process.pid)],
@@ -900,7 +901,7 @@ def kill_tree(process: subprocess.Popen) -> None:
         with contextlib.suppress(OSError):
             os.killpg(process.pid, signal.SIGTERM)
         with contextlib.suppress(subprocess.TimeoutExpired):
-            process.wait(timeout=TERM_GRACE_SECONDS)
+            process.communicate(timeout=TERM_GRACE_SECONDS)
     finally:
         with contextlib.suppress(OSError):
             os.killpg(process.pid, signal.SIGKILL)
