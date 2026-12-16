@@ -603,7 +603,7 @@
         "escalation-freeze-on-comment": {
           "type": "boolean",
           "default": false,
-          "description": "true keeps a needs-human label the lanes App added when anyone commented, reviewed or labeled after it went on (on-pull-request-merge.yml and clear-escalations.mjs). Absent or false: a comment after the label keeps nothing, and both paths log each one that would have; every other lift rule still applies."
+          "description": "true keeps a needs-human label the lanes App added when anyone commented, reviewed or labeled after it went on (clear-escalations.mjs verdict and threadsSettled). Absent or false: a comment after the label keeps nothing, and clear-escalations.mjs logs each one that would have; every other lift rule still applies."
         },
         "escalation-trusted-push": {
           "type": "boolean",

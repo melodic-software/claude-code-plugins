@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-Updates the comment link in `merge-readiness.sh` from retired `enable-auto-merge.mjs` to `merge-holds.mjs`; shipped behavior is unchanged.
+### Changed
+
+- Shared `merge-readiness.sh` synced where this plugin carries it; no other change to this plugin.

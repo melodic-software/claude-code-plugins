@@ -1686,8 +1686,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
         mutation=MUTATING,
         mutates_what="a pull request's draft state",
         gate=(
-            "`babysit_whole_review.py` CLI (`recover`, `request` and `toggle`), "
-            "invoked with the lane token, live mode only"
+            "no automated workflow invokes `recover`, `request`, or `toggle`; "
+            "manual CLI invocation with a write token only, live mode only"
         ),
         claim=(
             "`recover` reads each listed draft's comments and newest "
