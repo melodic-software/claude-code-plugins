@@ -97,13 +97,12 @@ const ROUTE = {
 const lensOf = (key) => key.split(":")[2];
 const kindOf = (h) => (KIND.test(h.kind ?? "") ? h.kind : "handoff");
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
-const quoted = (pattern) => (text) => text.replace(pattern, (part) => (part.startsWith("<") ? `\`${part}\`` : part));
 /** GitHub hides a placeholder like `<name>` as a tag unless it is in backticks. */
-const quotePlaceholders = quoted(/\\.|`[^`]*`|<[a-z][a-z0-9 _-]*>/gi);
-/** For text on one line: a quoted `<!--` starts no comment, so what follows it stays visible. */
-const quoteLine = quoted(/\\.|`[^`]*`|<!--|<[a-z][a-z0-9 _-]*>/gi);
+const quotePlaceholders = (text) => text.replace(/\\.|`[^`]*`|<[a-z][a-z0-9 _-]*>/gi, (part) => (part.startsWith("<") ? `\`${part}\`` : part));
+/** Shows tags and comments in one line of text. Added backticks could pair with a backtick in the text, so it escapes `<` outside code. */
+const showTags = (line) => line.replace(/\\.|(`+)(?!`).*?(?<!`)\1(?!`)|`+|<(?=[a-z/!?])/gi, (part) => (part === "<" ? "&lt;" : part));
 const reasonOf = (h) =>
-  typeof h.reason === "string" && oneLine(h.reason) ? quoteLine(oneLine(h.reason).slice(0, REASON_MAX)) : "none given";
+  typeof h.reason === "string" && oneLine(h.reason) ? showTags(oneLine(h.reason).slice(0, REASON_MAX)) : "none given";
 const BROKEN = "broken:";
 const brokenLine = (text) => `broken task or environment, reported by the run: ${text}`;
 
@@ -161,7 +160,7 @@ export function batchIssue(release, rows, broken = []) {
   const sections = rows.map((h) => {
     const route = routeOf(h);
     const lines = [
-      `- [ ] \`${lensOf(h.key)}\` — ${quoteLine(h.title)}`,
+      `- [ ] \`${lensOf(h.key)}\` — ${showTags(h.title)}`,
       `  ${handoffMarker(h.key)}`,
       `  Lens: \`${lensOf(h.key)}\``,
       `  Handoff reason (\`${kindOf(h)}\`): ${reasonOf(h)}`,
@@ -177,7 +176,7 @@ export function batchIssue(release, rows, broken = []) {
   };
 }
 
-const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${quoteLine(h.title)}`;
+const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${showTags(h.title)}`;
 
 export const stopIssue = (release, stop) => ({
   title: `Resolve stopped Claude Code v${release} changelog plan (${stop})`,
