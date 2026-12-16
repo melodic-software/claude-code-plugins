@@ -2029,6 +2029,16 @@ def _usage_limited(row: dict[str, Any]) -> bool:
 
 Job = tuple[dict[str, Any], str, list[str], int]
 RunKey = tuple[str, str, str, int]
+STARTS = "starts.jsonl"
+
+
+def read_starts(out_dir: Path) -> Counter[tuple[str, str, int]]:
+    """How often each (case, arm, index) in a batch's `out_dir` was started."""
+    starts: Counter[tuple[str, str, int]] = Counter()
+    path = out_dir / STARTS
+    for row in _read_rows(path) if path.is_file() else []:
+        starts[row["case"], row["arm"], row["index"]] += row["starts"]
+    return starts
 
 
 def run_jobs(
@@ -2072,10 +2082,8 @@ def run_jobs(
         last = last_recorded.get(run_key(row))
         return last is None or row_cause(last) is Cause.INFRASTRUCTURE
 
-    starts_file = out_dir / "starts.jsonl"
-    starts: Counter[tuple[str, str, int]] = Counter()
-    for row in _read_rows(starts_file) if starts_file.is_file() else []:
-        starts[row["case"], row["arm"], row["index"]] += row["starts"]
+    starts_file = out_dir / STARTS
+    starts = read_starts(out_dir)
 
     def count_start(case: str, arm: str, index: int, by: int) -> None:
         starts[case, arm, index] += by
@@ -2516,6 +2524,15 @@ def cmd_report(args) -> int:
                 f"seed mismatch: case {case} arm {arm} was seeded {len(found)} ways",
                 fail=True,
             )
+    for path in map(Path, args.graded):
+        rows = {(r["case"], r["arm"], r["index"]) for r in _read_rows(path)}
+        for case, arm, index in sorted((+read_starts(path.parent)).keys() - rows):
+            relation = (specs.get(case) or {}).get("task_relation")
+            if not args.subset or relation == args.subset:
+                lines.say(
+                    f"left out: case {case} in {arm}: run {index} was started and has no row",
+                    fail=True,
+                )
     threshold = 1.0 if args.threshold is None else args.threshold
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

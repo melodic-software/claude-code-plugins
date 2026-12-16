@@ -160,7 +160,7 @@ infrastructure exclusions remain (re-run the same command), and 7 when runs are 
 no other exclusion remains. A run left without a grade is started again at most `--max-reruns` times
 (default 3). Each start is written to `starts.jsonl` first, so a crash or an interrupt counts; a usage
 limit does not, because it stops the batch. `run` prints how many runs are at the cap, and `report`
-fails on each one excluded.
+fails on each one excluded and on each started run that wrote no row.
 
 Each child call is stopped, with what it started, after `--timeout-seconds` (default 900): SIGTERM
 first, then SIGKILL. SIGTERM, SIGHUP or Ctrl-C to the harness stops every running child the same

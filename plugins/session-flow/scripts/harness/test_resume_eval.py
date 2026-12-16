@@ -2061,6 +2061,7 @@ def test_a_behavior_failure_scores_0_and_an_infrastructure_one_is_re_run():
         (S.READER, 1, "", _recorded("claude-api-error"), C.BEHAVIOR),
         (S.READER, 1, "", _recorded("claude-limit"), C.INFRASTRUCTURE),
         (S.READER, 1, "", _recorded("claude-login"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-no-login"), C.INFRASTRUCTURE),
         (S.READER, 1, "", _recorded("claude-forbidden"), C.INFRASTRUCTURE),
         (S.READER, 1, "", _recorded("claude-dropped"), C.INFRASTRUCTURE),
         (S.READER, 1, "", _recorded("claude-refused"), C.INFRASTRUCTURE),
@@ -2358,6 +2359,28 @@ def test_report_fails_on_an_excluded_or_missing_run(tmp_path, capsys):
         in out
     )
     assert "left out: case re-b in before.claude-code: run 2 has no row" in out
+
+
+def test_report_fails_on_a_started_run_that_wrote_no_row(
+    tmp_path: Path, capsys: Any
+) -> None:
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", SINGLE_ARM)
+
+    def started(*starts: tuple[str, int, int]) -> None:
+        rows = [
+            {"case": case, "arm": "before", "index": index, "starts": by}
+            for case, index, by in starts
+        ]
+        _graded_file(tmp_path / "out" / "starts.jsonl", rows)
+
+    started(("re-a", 0, 1), ("re-a", 7, 1), ("re-a", 7, -1))
+    code, out = _report(tmp_path, capsys, [graded])
+    assert code == 0 and "left out" not in out
+    started(("re-a", 0, 1), ("re-a", 7, 1), ("re-c", 0, 1))
+    code, out = _report(tmp_path, capsys, [graded])
+    assert code == 1
+    assert "left out: case re-a in before: run 7 was started and has no row" in out
+    assert "left out: case re-c in before: run 0 was started and has no row" in out
 
 
 PAIR_SPECS = [
