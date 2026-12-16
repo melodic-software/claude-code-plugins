@@ -427,9 +427,16 @@ assert_eq "curl missing exits 4" "4" "$RC"
 assert_contains "curl missing names curl" "$(cat "$STDERR_FILE")" "curl is not installed"
 
 reset_stub
-set_body near '[{"word":"danger","score":500,"numSyllables":2,"tags":["n"]}]'
+cp "$SCRIPT_DIR/fixtures/datamuse-near-orange.json" "$STUB_DATA/near.json"
+set_body cons '[]'
+run_datamuse family orange
+assert_eq "the captured near-rhyme reply parses on its own" "0" "$RC"
+assert_eq "and yields one row per captured entry" "25" "$(row_count)"
+
+reset_stub
+cp "$SCRIPT_DIR/fixtures/datamuse-near-orange.json" "$STUB_DATA/near.json"
 set_body cons 'not json'
-run_datamuse family stranger
+run_datamuse family orange
 assert_eq "family with an unparsable second reply exits 4" "4" "$RC"
 assert_eq "and family emits no rows" "0" "$(row_count)"
 assert_eq "and prints exactly one stderr line" "1" "$(stderr_lines)"
