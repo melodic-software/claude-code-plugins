@@ -68,6 +68,8 @@ jobs:
           rcfile: .shellcheckrc
       - name: Install pinned shfmt
         uses: $/.github/actions/setup-pinned-shfmt
+      - name: Install pinned gitleaks
+        uses: $/.github/actions/setup-pinned-gitleaks
       - name: Install locked test toolchains
         timeout-minutes: 5
         run: |

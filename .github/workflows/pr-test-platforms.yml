@@ -69,6 +69,8 @@ jobs:
           python-version-file: .python-version
       - name: Install pinned shfmt
         uses: $/.github/actions/setup-pinned-shfmt
+      - name: Install pinned gitleaks
+        uses: $/.github/actions/setup-pinned-gitleaks
       - name: Run selected Windows lane steps
         uses: $/.github/actions/run-platform-lane
         with:
