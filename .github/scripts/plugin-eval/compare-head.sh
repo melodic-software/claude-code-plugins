@@ -3,9 +3,9 @@
 #   0  it stands
 #   1  it does not, or it did not read
 # REQUIRE_HOLD=true also requires the do-not-merge label, so no lane merges the pull request while a compare run's arms run.
-# shellcheck disable=SC2154 # the step env sets PR, HEAD_SHA and DEFAULT_BRANCH, and the runner GITHUB_REPOSITORY
 set -euo pipefail
-[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
+: "${PR:=}" "${HEAD_SHA:=}" "${DEFAULT_BRANCH:=}" "${GITHUB_REPOSITORY:=}"
+[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 [[ $PR =~ ^[1-9][0-9]{0,9}$ && $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || {
   echo "::error::PR and HEAD_SHA must be a number and a full SHA"
   exit 1

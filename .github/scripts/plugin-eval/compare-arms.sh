@@ -9,8 +9,8 @@
 #      does not grant; the workflow records compare-tool-not-granted
 #   5  every case the dispatch selected needs such a tool and the suite has
 #      others; the workflow records compare-selection-not-granted
-# shellcheck disable=SC2154 # the step env sets REPO, MAIN_SHA, HEAD_SHA, PLUGIN, OUT and PROBES, and the runner GITHUB_OUTPUT
 set -euo pipefail
+: "${REPO:=}" "${MAIN_SHA:=}" "${HEAD_SHA:=}" "${PLUGIN:=}" "${OUT:=}" "${PROBES:=}" "${GITHUB_OUTPUT:=}"
 [[ $MAIN_SHA =~ ^[0-9a-f]{40}$ && $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || {
   echo "::error::MAIN_SHA and HEAD_SHA must be full SHAs"
   exit 1

@@ -13,7 +13,6 @@ on:
         description: "Space-separated suite paths to trace instead of a shard"
         required: false
         default: ""
-  # Runs only for pr-require-checks runs on main, checks out main, and holds a read-only token and no secret.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [PR Require Checks]
     types: [completed]
