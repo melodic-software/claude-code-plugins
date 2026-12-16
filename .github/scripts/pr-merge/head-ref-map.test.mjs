@@ -15,7 +15,7 @@ const dir = tempDir("head-ref-map-");
 after(() => rmSync(dir, { recursive: true, force: true }));
 const mapOf = (refs, extra = {}) => JSON.stringify({ version: 1, repo: REPO, head_refs: refs, ...extra });
 const sha = (id) => String(id).padStart(40, "a");
-const wf = (id, event, branch = "main", path = ".github/workflows/pr-merge.yml", head_sha = sha(id)) => ({
+const wf = (id, event, branch = "main", path = ".github/workflows/on-pull-request-merge.yml", head_sha = sha(id)) => ({
   id,
   event,
   head_branch: branch,
@@ -33,7 +33,7 @@ async function readRun({ pages = [[]], maps = {}, offMain = [], fail } = {}) {
   const actions = async (method, url) => {
     calls.push(url);
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/pr-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
+    const page = /\/actions\/workflows\/on-pull-request-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const onMain = mainCall(url, { offMain });
     if (onMain !== undefined) return onMain;

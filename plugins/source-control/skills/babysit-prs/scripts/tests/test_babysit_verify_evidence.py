@@ -3865,7 +3865,7 @@ def name_reads(fake: FakeGitHub) -> int:
 
 
 class TheListingIsReadOncePerRun(unittest.TestCase):
-    """pr-merge.yml runs one gate, so one `Reader`, per candidate and names a
+    """on-pull-request-merge.yml runs one gate, so one `Reader`, per candidate and names a
     file in `BABYSIT_VERIFY_LISTING`: the run pages the artifact listing once,
     and a saved listing never allows on its own."""
 
@@ -4507,7 +4507,7 @@ def restore(directory: pathlib.Path, sections: dict[str, Any]) -> None:
 class APoisonedCarriedCacheNeverRemovesARefusal(unittest.TestCase):
     """pr-merge starts its run cache from the pr-merge-run-cache and
     pr-merge-verify-run-cache artifacts of the newest scheduled or
-    hand-started run of main's pr-merge.yml whose head is on main
+    hand-started run of main's on-pull-request-merge.yml whose head is on main
     (carry-run-cache.mjs `read`), never from actions/cache. Whatever a carried
     entry holds, carry-run-cache.mjs and this reader together may only add
     refusals: a carried read that would turn a FAIL away is read again from
@@ -8049,7 +8049,7 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
 
 class EvidenceCommandTest(unittest.TestCase):
     """`evidence <number> <head>` prints the gate's judgment for
-    enable-auto-merge.mjs, which arms only on a null refusal."""
+    the merge lane, which arms only on a null refusal."""
 
     def setUp(self) -> None:
         config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
@@ -8259,7 +8259,7 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
 
 
 class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
-    """`evidence --lane-link`, which enable-auto-merge.mjs runs: the issue
+    """`evidence --lane-link`, which the merge lane runs: the issue
     link the pr-merge lane takes from its own pull request, by the rule in
     docs/conventions/pr-pipeline/README.md ("Eligibility"): one closing issue
     here, or, with none, the one issue plain `Refs: #<n>` lines name; two

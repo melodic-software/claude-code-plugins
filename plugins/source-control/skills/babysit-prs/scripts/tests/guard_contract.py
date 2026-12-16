@@ -1686,9 +1686,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
         mutation=MUTATING,
         mutates_what="a pull request's draft state",
         gate=(
-            "pr-merge.yml's merge job runs `recover`, and enable-auto-merge.mjs "
-            "runs `recover`, `request` and `toggle`, with the lane token, live "
-            "mode only"
+            "`babysit_whole_review.py` CLI (`recover`, `request` and `toggle`), "
+            "invoked with the lane token, live mode only"
         ),
         claim=(
             "`recover` reads each listed draft's comments and newest "

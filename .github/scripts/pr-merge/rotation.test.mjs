@@ -56,7 +56,7 @@ async function run({ pages = [[]], cursors = {}, fail } = {}) {
   const actions = async (method, path) => {
     calls.push(path);
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/pr-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(path)?.[1];
+    const page = /\/actions\/workflows\/on-pull-request-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(path)?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const id = /\/actions\/runs\/(\d+)\/artifacts\?per_page=100$/.exec(path)?.[1];
     assert.ok(id, `unexpected call ${path}`);
@@ -79,7 +79,7 @@ async function run({ pages = [[]], cursors = {}, fail } = {}) {
   return { order: numbers(written), deferred: numbers(written.filter((c) => c.deferred === true)), calls, downloads, lines };
 }
 
-const wf = (id, event, branch = "main", path = ".github/workflows/pr-merge.yml") => ({ id, event, head_branch: branch, path });
+const wf = (id, event, branch = "main", path = ".github/workflows/on-pull-request-merge.yml") => ({ id, event, head_branch: branch, path });
 const filler = (from, count) => Array.from({ length: count }, (_, i) => wf(from + i, "push"));
 
 test("main reads the newest trusted run's cursor and rewrites the candidates in rotated order", async () => {
@@ -186,7 +186,7 @@ async function job({ shared, total } = {}) {
   };
   const actions = async (method, path) => {
     calls.push(path);
-    if (/\/actions\/workflows\/pr-merge\.yml\/runs\?/.test(path)) {
+    if (/\/actions\/workflows\/on-pull-request-merge\.yml\/runs\?/.test(path)) {
       return { workflow_runs: [999, 8, 7].map((id) => ({ ...wf(id, "schedule"), head_sha: sha(id) })) };
     }
     const onMain = mainCall(path);

@@ -598,12 +598,12 @@
         "lane-source-hold": {
           "type": "boolean",
           "default": true,
-          "description": "true, absent, unreadable or any value but false leaves a trusted person's pull request that changes a lane source pr-review-main reviews (babysit_review_evidence.lane_source) unarmed for a person to merge (enable-auto-merge.mjs decideTrusted), because no reader gates pr-review-main's findings. false: the change arms like any other once pr-verify passes, and enable-auto-merge logs each lane source that would have held it."
+          "description": "true, absent, unreadable or any value but false leaves a trusted person's pull request that changes a lane source pr-review-main reviews (babysit_review_evidence.lane_source) unarmed for a person to merge, because no reader gates pr-review-main's findings. false: the change arms like any other once review passes, and the merge lane logs each lane source that would have held it."
         },
         "escalation-freeze-on-comment": {
           "type": "boolean",
           "default": false,
-          "description": "true keeps a needs-human label the lanes App added when anyone commented, reviewed or labeled after it went on (enable-auto-merge.mjs liftBlocker, clear-escalations.mjs verdict and threadsSettled). Absent or false: a comment after the label keeps nothing, and both scripts log each one that would have; every other lift rule still applies."
+          "description": "true keeps a needs-human label the lanes App added when anyone commented, reviewed or labeled after it went on (on-pull-request-merge.yml and clear-escalations.mjs). Absent or false: a comment after the label keeps nothing, and both paths log each one that would have; every other lift rule still applies."
         },
         "escalation-trusted-push": {
           "type": "boolean",

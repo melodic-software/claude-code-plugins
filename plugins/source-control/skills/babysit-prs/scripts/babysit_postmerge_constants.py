@@ -13,7 +13,7 @@ from babysit_merge_policy_models import DEFAULT_HUMAN_GATED_LABEL
 FULL_RUN_WORKFLOW = "pr-require-checks.yml"
 CANARY_WORKFLOW = "post-merge-detect-silent-revert.yml"
 CANARY_PATH = f".github/workflows/{CANARY_WORKFLOW}"
-LANE_DISPATCH_WORKFLOW = ".github/workflows/pr-merge.yml"
+LANE_DISPATCH_WORKFLOW = ".github/workflows/on-pull-request-merge.yml"
 LANE_DISPATCH_ARTIFACT = "pr-merge-dispatched-"
 LANE_DISPATCH_ACTOR = "github-actions[bot]"
 LANE_RERUN_ARTIFACT = "pr-merge-rerun-"

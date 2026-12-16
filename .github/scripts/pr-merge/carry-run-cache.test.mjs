@@ -251,7 +251,7 @@ const wf = (id, event, headSha = String(id).padStart(40, "a")) => ({
   id,
   event,
   head_branch: "main",
-  path: ".github/workflows/pr-merge.yml",
+  path: ".github/workflows/on-pull-request-merge.yml",
   head_sha: headSha,
 });
 
@@ -264,7 +264,7 @@ async function readRun(t, { pages = [[]], files = {}, verify = {}, offMain = [],
   const downloads = [];
   const actions = async (method, url) => {
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/pr-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
+    const page = /\/actions\/workflows\/on-pull-request-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const onMain = mainCall(url, { offMain, mainTag });
     if (onMain !== undefined) return onMain;

@@ -2,7 +2,7 @@
 """The attempt answers the post-merge check carries in its attempts file.
 
 A completed attempt's job list cannot change, so `_Context.failing_checks`
-keeps its answer in the file pr-merge.yml names in `BABYSIT_POSTMERGE_ATTEMPTS`
+keeps its answer in the file on-pull-request-merge.yml names in `BABYSIT_POSTMERGE_ATTEMPTS`
 and dispatch-post-merge-runs hands from run to run. Job and annotation shapes
 follow the jobs API as `test_babysit_postmerge` fakes it; the expected checks
 are worked by hand from `failing_checks`' rule that a failed job with no failure

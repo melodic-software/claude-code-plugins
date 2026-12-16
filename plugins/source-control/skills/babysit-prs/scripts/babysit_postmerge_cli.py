@@ -128,7 +128,7 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         metavar="RUN_ID",
         help=(
-            "with --branch: exit 0 when pr-merge.yml's dispatch-post-merge-runs on the "
+            "with --branch: exit 0 when the merge workflow's post-merge dispatch on the "
             "branch already sent full run RUN_ID to file-demotion-issues.yml "
             "(its pr-merge-alerted-<id> record, from a sender `_lane_sender` "
             "accepts), 4 when not, 3 unreadable; read-only"

@@ -83,7 +83,7 @@ class SettledCase(CheckCase):
         self.gh.pin_comments = [pin_comment(HEAD_SHA)]
 
     def lane_dispatch(self, *, recorded: bool = True) -> None:
-        """A green full run pr-merge.yml dispatched, a green canary, and the
+        """A green full run on-pull-request-merge.yml dispatched, a green canary, and the
         run's record when `recorded` (else its artifact has expired)."""
         self.gh.add_runs(
             "pr-require-checks.yml",
@@ -97,7 +97,7 @@ class SettledCase(CheckCase):
             ]
         self.gh.run_records[LANE_RUN] = {
             "id": LANE_RUN,
-            "path": ".github/workflows/pr-merge.yml",
+            "path": ".github/workflows/on-pull-request-merge.yml",
             "event": "schedule",
             "head_branch": "main",
             "head_sha": LATER_SHA,

@@ -33,7 +33,7 @@ test("each prefix is letters, spaces and dashes, so it reads as itself inside a 
   for (const workflow of UNBLOCK_SPLIT) assert.deepEqual(PREFIXES[workflow], ["PR Unblock"], workflow);
 });
 
-test("pr-merge.yml: the capture is the input as given, and a near miss reads as no dispatch", () => {
+test("on-pull-request-merge.yml: the capture is the input as given, and a near miss reads as no dispatch", () => {
   assert.equal(PR_MERGE_TITLE.exec("pr-merge: arm #42"), null);
   assert.equal(PR_MERGE_TITLE.exec("PR Merge: arm #42")?.[1], "42");
   assert.equal(PR_MERGE_TITLE.exec("PR Merge: arm #4\n2")?.[1], "4\n2");

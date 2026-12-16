@@ -652,7 +652,7 @@ class TheInFlightCapIsTheDefaultBranchHeads(
 
 
 class OneRunSharesItsCredentialReads(fixtures.AssessMixin, unittest.TestCase):
-    """pr-merge.yml runs one gate process per candidate and names a file in
+    """on-pull-request-merge.yml runs one gate process per candidate and names a file in
     `BABYSIT_RUN_CACHE`: the acting login, a credential pass and permissions
     are read once for the run, never across other credentials, and a refusal
     or failed read is never shared."""

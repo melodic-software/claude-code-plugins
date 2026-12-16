@@ -711,7 +711,7 @@ class LaneRerunOutsideAWindow(AffectedBase):
     NOW = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
 
     def lane_red(self, log: str, **run: Any) -> None:
-        """Run 11, dispatched by pr-merge.yml on main, red on attempt 1 in
+        """Run 11, dispatched by on-pull-request-merge.yml on main, red on attempt 1 in
         one test-bash leg (job 112) whose log is `log`."""
         self.gh.add_runs(
             "pr-require-checks.yml",
@@ -732,7 +732,7 @@ class LaneRerunOutsideAWindow(AffectedBase):
         ]
         self.gh.run_records[500] = {
             "id": 500,
-            "path": ".github/workflows/pr-merge.yml",
+            "path": ".github/workflows/on-pull-request-merge.yml",
             "event": "push",
             "head_branch": "main",
             "head_sha": LATER_SHA,

@@ -1034,7 +1034,7 @@ def auto_merge_event(
 
 
 class NativeAutoMerge(CheckCase):
-    """`enable-auto-merge.mjs` arms the lanes App's pull request with the App
+    """the merge lane arms the lanes App's pull request with the App
     token, so GitHub enqueues it under the identity with no pin comment: the
     merge is the identity's and verifies on the dispatch and canary runs."""
 
@@ -1466,7 +1466,7 @@ class DroppedDispatchListing(CheckCase):
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
 
     def unlisted_lane_dispatch(self) -> None:
-        """A green run pr-merge.yml dispatched at the merge commit, with its
+        """A green run on-pull-request-merge.yml dispatched at the merge commit, with its
         record, which the dispatch listing drops."""
         bot = by("github-actions[bot]")
         self.gh.unlisted[("pr-require-checks.yml", "workflow_dispatch")] = [
@@ -1477,7 +1477,7 @@ class DroppedDispatchListing(CheckCase):
         ]
         self.gh.run_records[500] = {
             "id": 500,
-            "path": ".github/workflows/pr-merge.yml",
+            "path": ".github/workflows/on-pull-request-merge.yml",
             "event": "schedule",
             "head_branch": "main",
             "head_sha": LATER_SHA,
@@ -1864,7 +1864,7 @@ class DroppedDispatchListing(CheckCase):
 
 class LaneDispatch(CheckCase):
     """The owner's rule (pr-merge lane plan, Phase 2): a full-run dispatch by
-    github-actions[bot] counts as the identity's when pr-merge.yml on main sent
+    github-actions[bot] counts as the identity's when on-pull-request-merge.yml on main sent
     it, proven by that run's `pr-merge-dispatched-<id>` artifact. One from
     another workflow, another branch or another actor does not."""
 
@@ -1887,7 +1887,7 @@ class LaneDispatch(CheckCase):
         ]
         record = {
             "id": self.LANE_RUN,
-            "path": ".github/workflows/pr-merge.yml",
+            "path": ".github/workflows/on-pull-request-merge.yml",
             "event": "schedule",
             "head_branch": "main",
             "head_sha": LATER_SHA,
@@ -1980,7 +1980,7 @@ class LaneDispatch(CheckCase):
 
 
 class LaneAlerted(CheckCase):
-    """pr-merge.yml's alert step skips a red full run only when its own
+    """on-pull-request-merge.yml's alert step skips a red full run only when its own
     dispatch-post-merge-runs on main recorded the send (`pr-merge-alerted-<id>`):
     the same sender rule as the dispatch and re-run records. A same-name
     artifact any other run uploaded is no record (review finding on #10491)."""
@@ -1997,7 +1997,7 @@ class LaneAlerted(CheckCase):
         ]
         record = {
             "id": self.SENDER,
-            "path": ".github/workflows/pr-merge.yml",
+            "path": ".github/workflows/on-pull-request-merge.yml",
             "event": "schedule",
             "head_branch": "main",
             "head_sha": LATER_SHA,
@@ -2329,7 +2329,7 @@ class UnlistedRecordRecovery(CheckCase):
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
         self.gh.run_records[self.LANE_RUN] = {
             "id": self.LANE_RUN,
-            "path": ".github/workflows/pr-merge.yml",
+            "path": ".github/workflows/on-pull-request-merge.yml",
             "event": "schedule",
             "head_branch": "main",
             "head_sha": LATER_SHA,
@@ -2343,11 +2343,11 @@ class UnlistedRecordRecovery(CheckCase):
 
 
 class LaneRerun(LaneDispatch):
-    """The owner's decision on #8399 (option B): pr-merge.yml's
+    """The owner's decision on #8399 (option B): on-pull-request-merge.yml's
     dispatch-post-merge-runs job starts the one re-run of a red lane-dispatched full
     run under GITHUB_TOKEN and records it as `pr-merge-rerun-<id>-attempt-2`.
     That github-actions[bot] attempt 2 counts only with the record, uploaded by
-    a pr-merge.yml run on main; a person's attempt 2 still reads red."""
+    a on-pull-request-merge.yml run on main; a person's attempt 2 still reads red."""
 
     BOT = by("github-actions[bot]")
     RERUN_RUN = 600
@@ -2380,7 +2380,7 @@ class LaneRerun(LaneDispatch):
         ]
         rerunner = {
             "id": self.RERUN_RUN,
-            "path": ".github/workflows/pr-merge.yml",
+            "path": ".github/workflows/on-pull-request-merge.yml",
             "event": "schedule",
             "head_branch": "main",
             "head_sha": LATER_SHA,

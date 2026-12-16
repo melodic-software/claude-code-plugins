@@ -3475,7 +3475,7 @@ class OneUnattendedMergeInFlight(Unattended):
 
 
 class TheQueueSweepIsSharedPerRun(Unattended):
-    """pr-merge.yml runs one gate process per candidate and names a file in
+    """on-pull-request-merge.yml runs one gate process per candidate and names a file in
     `BABYSIT_RUN_CACHE`: another queued entry one process judged and kept is
     not judged again by the next within the bound, and nothing else is
     shared. Each `run_main` here is one candidate's gate process."""

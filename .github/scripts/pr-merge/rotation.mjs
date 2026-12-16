@@ -9,7 +9,7 @@ import { createGitHub } from "../lib/github-client.mjs";
 import { PR_MERGE_TITLE } from "../lib/run-title.mjs";
 
 export const CURSOR_ARTIFACT = "pr-merge-gate-cursor";
-const WORKFLOW_PATH = ".github/workflows/pr-merge.yml";
+const WORKFLOW_PATH = ".github/workflows/on-pull-request-merge.yml";
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const MAX_PAGES = 2;
 const MAX_RUNS = 10;

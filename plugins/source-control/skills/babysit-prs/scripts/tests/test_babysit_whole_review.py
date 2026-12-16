@@ -263,7 +263,7 @@ class RequestForARetargetedReview(RequestForAnUnboundRerun):
 
 
 class RequestCommand(unittest.TestCase):
-    """`request` and `toggle`, which enable-auto-merge.mjs runs for a lanes
+    """`request` and `toggle`, which the merge lane runs for a lanes
     App pull request: the gate's caps on the prior reasons comment read from
     stdin, then the draft toggle once the record is written."""
 

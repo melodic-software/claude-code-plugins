@@ -32,9 +32,9 @@ def _pm() -> ModuleType:
 
 class _ContextLaneMixin:
     def lane_dispatched(self, run: Run) -> bool:
-        """Whether the pr-merge lane sent this github-actions[bot] dispatch:
+        """Whether the merge workflow sent this github-actions[bot] dispatch:
         its `pr-merge-dispatched-<id>` artifact was uploaded by a run of
-        pr-merge.yml in this repository on the branch."""
+        `LANE_DISPATCH_WORKFLOW` in this repository on the branch."""
         return run.actor == LANE_DISPATCH_ACTOR and self._lane_record(
             run, f"{LANE_DISPATCH_ARTIFACT}{run.id}", LANE_DISPATCH_EVENTS, reread=True
         )
@@ -49,7 +49,7 @@ class _ContextLaneMixin:
         )
 
     def lane_rerun(self, run: Run) -> bool:
-        """Whether pr-merge.yml started attempt 2 of this lane-dispatched run:
+        """Whether `LANE_DISPATCH_WORKFLOW` started attempt 2 of this lane-dispatched run:
         its dispatch-post-merge-runs job uploads `pr-merge-rerun-<id>-attempt-2`
         only after its own `rerun-failed-jobs` call made that attempt."""
         return self.lane_dispatched(run) and self._lane_record(
@@ -59,7 +59,7 @@ class _ContextLaneMixin:
     def _lane_record(
         self, run: Run, artifact: str, events: frozenset[str], *, reread: bool = False
     ) -> bool:
-        """Whether a run of the branch's own pr-merge.yml (`_lane_sender`)
+        """Whether a run of the branch's own `LANE_DISPATCH_WORKFLOW` (`_lane_sender`)
         uploaded an artifact named `artifact`, recorded for full run `run`.
         Only steps of a run can upload its artifacts. A record the lane
         records file holds, unexpired, whose sender passes `_lane_sender`
@@ -216,7 +216,7 @@ class _ContextLaneMixin:
         pm._write_carried(path, payload, "lane records")
 
     def _lane_sender(self, record: dict[str, Any], events: frozenset[str]) -> bool:
-        """Whether workflow run `record` ran this repository's own pr-merge.yml
+        """Whether workflow run `record` ran this repository's own `LANE_DISPATCH_WORKFLOW`
         from the branch, on an event of the job that writes the record. A fork's
         `pull_request` run carries the base repository as `repository` and its
         own branch name, which can be the branch's, as `head_branch`, so the

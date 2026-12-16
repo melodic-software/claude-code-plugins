@@ -986,7 +986,10 @@ CARRIES = {
     },
     "a notice at a 300-file head whose lane workflows match its merge base": {
         "compares": {HEAD: _many_at(MAIN)},
-        "workflows": {MAIN: LISTING, HEAD: _relisted({"pr-merge.yml": "d" * 40})},
+        "workflows": {
+            MAIN: LISTING,
+            HEAD: _relisted({"on-pull-request-merge.yml": "d" * 40}),
+        },
     },
     "a notice at a 300-file head that changes a lane workflow since its merge base": {
         "compares": {HEAD: _many_at(MAIN)},

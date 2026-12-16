@@ -18,7 +18,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 const sha = (id) => String(id).padStart(40, "a");
 const sender = (changes = {}) => ({
   id: 500,
-  path: ".github/workflows/pr-merge.yml",
+  path: ".github/workflows/on-pull-request-merge.yml",
   event: "schedule",
   status: "completed",
   head_branch: "main",
@@ -35,7 +35,7 @@ const entry = (artifact, changes = {}) => ({
   ...changes,
 });
 const fileOf = (records, extra = {}) => JSON.stringify({ version: 1, repo: REPO, records, ...extra });
-const wf = (id, event, branch = "main", path = ".github/workflows/pr-merge.yml", head_sha = sha(id)) => ({
+const wf = (id, event, branch = "main", path = ".github/workflows/on-pull-request-merge.yml", head_sha = sha(id)) => ({
   id,
   event,
   head_branch: branch,
@@ -54,7 +54,7 @@ async function readRun({ pages = [[]], files = {}, offMain = [], fail, planted }
   const actions = async (method, url) => {
     calls.push(url);
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/pr-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
+    const page = /\/actions\/workflows\/on-pull-request-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const onMain = mainCall(url, { offMain });
     if (onMain !== undefined) return onMain;

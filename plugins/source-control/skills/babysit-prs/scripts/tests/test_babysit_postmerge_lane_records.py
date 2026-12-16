@@ -4,7 +4,7 @@
 Expected values come from the carry's rules: a `pr-merge-dispatched-<id>` or
 `pr-merge-rerun-<id>-attempt-2` record a check proved (one name-filtered
 artifact listing and one read of the uploading run, per record) is answered
-from the file pr-merge.yml names in `BABYSIT_POSTMERGE_LANE_RECORDS` with
+from the file on-pull-request-merge.yml names in `BABYSIT_POSTMERGE_LANE_RECORDS` with
 neither read, decides as the reads would, and is written back only when it is
 final: the uploading run completed and the artifact listed unexpired. Any
 failure to read or parse the file means the reads of today, and the written
@@ -58,7 +58,7 @@ RUN_READS = "default GET repos/{}/{}/actions/runs/{}"
 def sender_record(run_id: int, **changes: Any) -> dict[str, Any]:
     record = {
         "id": run_id,
-        "path": ".github/workflows/pr-merge.yml",
+        "path": ".github/workflows/on-pull-request-merge.yml",
         "event": "schedule",
         "status": "completed",
         "head_branch": "main",
@@ -71,7 +71,7 @@ def sender_record(run_id: int, **changes: Any) -> dict[str, Any]:
 
 
 class LaneRecordCase(unittest.TestCase):
-    """A merge covered by `count` green full runs pr-merge.yml dispatched,
+    """A merge covered by `count` green full runs on-pull-request-merge.yml dispatched,
     each with its record, and a green canary run; gh is reached through
     `babysit_gh.run_command`, so every call is counted."""
 

@@ -131,7 +131,7 @@ def native_auto_merge(
     lane_prs_at: Callable[[str], str | None] | None = None,
 ) -> bool:
     """Whether the identity's merge landed through GitHub's native auto-merge
-    (`enable-auto-merge.mjs` arms it), which posts no pin. The identity opened
+    (the merge lane arms it), which posts no pin. The identity opened
     the pull request from a branch of this repository, as that script
     requires, and either:
 
@@ -161,7 +161,7 @@ def native_auto_merge(
     read-back, and so does an arm in the same second as the enqueue: event
     times have one-second resolution, so the comparison is at or before.
     In the case with no auto-merge event, `check` still reads an unedited
-    identity pin back when one stands (`enable-auto-merge.mjs` pins the head
+    identity pin back when one stands (the merge lane pins the head
     before it arms): a match verifies and a mismatch is a read-back failure.
     Only a merge with no unedited pin skips the read-back, which pin-before-
     arm leaves to merges armed before it shipped, such as #9554, and to a

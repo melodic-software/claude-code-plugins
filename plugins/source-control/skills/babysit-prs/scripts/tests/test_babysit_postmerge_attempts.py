@@ -3,7 +3,7 @@
 """The attempt carry of the post-merge check (`babysit_postmerge`).
 
 A completed attempt of a workflow run never changes, so a check answers an
-earlier attempt of a re-run full run from the file pr-merge.yml names in
+earlier attempt of a re-run full run from the file on-pull-request-merge.yml names in
 `BABYSIT_POSTMERGE_ATTEMPTS` with no read, for the same run, attempt and head
 SHA, and writes back the completed attempts it used. The reports are pins:
 the check with no file (the code before the carry) is the source, and a

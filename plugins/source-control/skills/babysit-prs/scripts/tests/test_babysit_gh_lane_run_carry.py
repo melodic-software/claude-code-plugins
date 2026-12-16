@@ -44,7 +44,7 @@ TREE = "7ee1" * 10
 
 
 def carry(source: pathlib.Path, target: pathlib.Path) -> None:
-    """Carry `source`'s kept reads into `target`, as pr-merge.yml does
+    """Carry `source`'s kept reads into `target`, as on-pull-request-merge.yml does
     between runs."""
     subprocess.run(
         ["node", str(CARRY)],
