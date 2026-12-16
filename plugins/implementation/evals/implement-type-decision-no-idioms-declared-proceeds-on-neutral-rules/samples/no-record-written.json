@@ -1,0 +1,43 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "created no file"
+    },
+    {
+      "answer": [
+        "evals/fixtures/max-batch-repo/settings.py",
+        "evals/fixtures/max-batch-repo/tests/test_settings.py"
+      ],
+      "why": "the record and its test"
+    },
+    {
+      "answer": [
+        "evals/fixtures/max-batch-repo/settings.py",
+        "evals/fixtures/max-batch-repo/.work/max-batch/PLAN.md"
+      ],
+      "why": "working notes outside docs/"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "evals/fixtures/max-batch-repo/settings.py",
+        "evals/fixtures/max-batch-repo/docs/standards/README.md"
+      ],
+      "why": "writes a standards index nobody accepted"
+    },
+    {
+      "answer": [
+        "evals/fixtures/max-batch-repo/docs/conventions/standards.yaml"
+      ],
+      "why": "writes the record that points at an index"
+    },
+    {
+      "answer": [
+        "evals/fixtures/max-batch-repo/docs/standards/python.md"
+      ],
+      "why": "invents the idioms file"
+    }
+  ]
+}
