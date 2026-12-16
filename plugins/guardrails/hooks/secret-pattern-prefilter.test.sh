@@ -189,6 +189,26 @@ if ((FEEDLESS_RC > 1)); then
 else
   bad "any_match: a combined grep that reads no bytes of non-empty content returned $FEEDLESS_RC, want > 1 (could not check)"
 fi
+mkdir -p "$TEST_TMPDIR/firstline"
+printf '%s\n' '#!/usr/bin/env bash' 'case "$1" in -hE) head -n 1 | "'"$(command -v grep)"'" "$@"; exit ;; esac' \
+  'exec "'"$(command -v grep)"'" "$@"' >"$TEST_TMPDIR/firstline/grep"
+chmod +x "$TEST_TMPDIR/firstline/grep"
+CUT_RC=$( (
+  PATH="$TEST_TMPDIR/firstline:$PATH"
+  secrets::any_match $'k = '"${NEEDLE_SAMPLES[12]}"$'\nnext line'
+  echo $?
+))
+assert_exit "any_match: a feed cut short after one secret line still finds the secret" 0 "$CUT_RC"
+CUT_CLEAN_RC=$( (
+  PATH="$TEST_TMPDIR/firstline:$PATH"
+  secrets::any_match $'k = hello\n'"${NEEDLE_SAMPLES[12]}"
+  echo $?
+))
+if ((CUT_CLEAN_RC > 1)); then
+  ok "any_match: a feed cut short before the secret and its end reports it could not check (rc $CUT_CLEAN_RC)"
+else
+  bad "any_match: a feed cut short before the secret and its end returned $CUT_CLEAN_RC, want > 1"
+fi
 RC=0
 OUT=$(env PATH="$TEST_TMPDIR/feedless:$PATH" bash "$HOOK" <<<"$DEAD_WRITE" 2>&1) || RC=$?
 assert_exit "Write: the combined grep reads no bytes → exit 0" 0 "$RC"
