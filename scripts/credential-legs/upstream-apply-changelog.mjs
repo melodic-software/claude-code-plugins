@@ -44,7 +44,7 @@ const APPLY_COMMENTS = {
   "Check out main with history": true,
   "Clear the trusted checkout path": true,
   "Record the leg": true,
-  "Seal the plan and the branches": true,
+  "Stage the plan and the branches": true,
   "Log the API budget at the end": true,
 };
 const KEY_SWITCH = "Check the key switch";
@@ -84,7 +84,6 @@ const applyChangelog = {
           echo "::notice::$line"`,
             1,
           ],
-          ["          JOB_ID: apply-changelog\n", "          JOB_ID: apply-changelog-subscription\n", 1],
         ],
       },
     ),
@@ -100,7 +99,6 @@ const applyChangelog = {
           [NEXT_OUTPUTS, "", 1],
           ...APPLY_SHARED,
           [" && steps.run.outputs.handoff != 'true' && steps.credential.outputs.present != 'false'", " && steps.credential.outputs.present != 'false'", 1],
-          ["          JOB_ID: apply-changelog\n", "          JOB_ID: apply-changelog-fallback\n", 1],
         ],
       },
     ),

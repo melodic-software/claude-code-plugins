@@ -25,9 +25,7 @@ model" criteria read one. The owner's words, verbatim with date and source, are 
   credentialed lane:
   [`check-trusted-trigger`](../../.github/actions/check-trusted-trigger/),
   [`check-kill-switch`](../../.github/actions/check-kill-switch/),
-  [`request-lane-token`](../../.github/actions/request-lane-token/),
-  [`open-lane-output`](../../.github/actions/open-lane-output/),
-  [`seal-lane-output`](../../.github/actions/seal-lane-output/) and
+  [`request-lane-token`](../../.github/actions/request-lane-token/) and
   [`setup-runner-isolation`](../../.github/actions/setup-runner-isolation/) under
   `.github/actions/`; the
   trusted-actor list's reader [`trusted-actors.mjs`](../../.github/scripts/lib/trusted-actors.mjs)

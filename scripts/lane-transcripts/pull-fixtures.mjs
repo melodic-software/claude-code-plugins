@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { parsePublicKey, sealRecord } from "../../.github/actions/seal-lane-output/seal.mjs";
+import { parsePublicKey, sealRecord } from "./envelope.mjs";
 import { tempDir } from "../../lib/test-tmp.mjs";
 import { ENTRY, main, PAYLOAD } from "./pull.mjs";
 import { paths } from "./store.mjs";

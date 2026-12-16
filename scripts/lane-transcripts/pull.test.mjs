@@ -1,5 +1,5 @@
 // test-scope: .github/workflows/*.yml
-// test-scope: scripts/lane-transcripts/* .github/actions/open-lane-output/* .github/actions/seal-lane-output/*
+// test-scope: scripts/lane-transcripts/*
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync, mkdirSync } from "node:fs";
@@ -7,8 +7,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 
-import { generate } from "../../.github/actions/open-lane-output/keygen.mjs";
-import { parsePublicKey, sealRecord } from "../../.github/actions/seal-lane-output/seal.mjs";
+import { parsePublicKey, sealRecord } from "./envelope.mjs";
+import { generate } from "./keygen.mjs";
 import { tempDir } from "../../lib/test-tmp.mjs";
 import { ENTRY, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS } from "./pull.mjs";
 import { artifact, fakeDeps, FOREVER, iso, MARKER, MESSAGES, NOW, run, sealed, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
@@ -702,7 +702,7 @@ test("a pulled row carries its run attempt's trace id, and no failure class whil
 test("the puller starts from an export of only its own directory and the two lane-output actions", () => {
   const root = tempDir("lane-transcripts-export-");
   const repoRoot = path.join(import.meta.dirname, "..", "..");
-  for (const dir of ["scripts/lane-transcripts", ".github/actions/open-lane-output", ".github/actions/seal-lane-output"]) {
+  for (const dir of ["scripts/lane-transcripts"]) {
     cpSync(path.join(repoRoot, dir), path.join(root, dir), { recursive: true });
   }
   const out = execFileSync(process.execPath, [path.join(root, "scripts/lane-transcripts/pull.mjs"), "query", "--sink", path.join(root, "sink")], { encoding: "utf8" });

@@ -690,8 +690,14 @@ test("the subscription leg runs after a key handoff, an empty key or a credit-ga
   assert.match(run("apply-changelog"), /^ {10}api-key: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_API_KEY \}\}$/m);
   assert.match(run("apply-changelog-subscription"), /^ {10}subscription-token: \$\{\{ secrets\.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN \}\}\n {10}fallback-ready: \$\{\{ steps\.credential\.outputs\.fallback-ready \}\}$/m);
   assert.match(run("apply-changelog-fallback"), /^ {10}fallback-token: \$\{\{ secrets\.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN \}\}$/m);
-  for (const job of LEGS) assert.match(stepIn(job, "Seal the plan and the branches"), new RegExp(`^ {10}JOB_ID: ${job}$`, "m"), job);
-  assert.match(stepIn("scan", "Open the apply-changelog job's sealed payloads"), /job-id: \$\{\{ needs\.apply-changelog-fallback\.result != 'skipped' && 'apply-changelog-fallback' \|\| needs\.apply-changelog-subscription\.result != 'skipped' && 'apply-changelog-subscription' \|\| 'apply-changelog' \}\}/);
+  for (const job of LEGS) {
+    assert.match(stepIn(job, "Stage the plan and the branches"), /stage-output\.sh/, job);
+    assert.match(stepIn(job, "Scan staged output for credentials"), /scan-upload@main/, job);
+    assert.match(stepIn(job, "Upload the staged plan and branches"), /upstream-apply-changelog-staged-\$\{\{ github\.job \}\}-\$\{\{ github\.run_attempt \}\}/, job);
+  }
+  assert.match(stepIn("scan", "Download the staged plan and branches"), /needs\.apply-changelog-fallback\.outputs\.staged-artifact \|\| needs\.apply-changelog-subscription\.outputs\.staged-artifact \|\| needs\.apply-changelog\.outputs\.staged-artifact/);
+  assert.match(stepIn("scan", "Verify staged payload hashes"), /verify-staged\.sh/);
+  assert.doesNotMatch(WORKFLOW, /pr-pipeline-scan-carrier|SCAN_CARRIER_PRIVATE_KEY|scan-carrier\.pub|seal-lane-output|open-lane-output|setup-maintenance-scan/);
   for (const job of ["apply-changelog-subscription", "apply-changelog-fallback"]) assert.doesNotMatch(jobOf(job), /key-credit-stop/, job);
 });
 

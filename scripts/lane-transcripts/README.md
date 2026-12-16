@@ -265,7 +265,7 @@ A file no row names ages by its modification time.
 
 ## Key setup
 
-The pair is X25519 in the [`seal-lane-output`](../../.github/actions/seal-lane-output/README.md#format)
+The pair is X25519 sealed with [`envelope.mjs`](envelope.mjs)
 format. The private key lives in Key Vault `kv-melo-github-prod` as `lane-transcript-private-key`,
 which `vault-exec` reads once the dotfiles map `.chezmoidata/vault-secrets.yaml` lists it there.
 
@@ -273,7 +273,7 @@ From the repository root, on WSL (`az` is the Windows binary, so it reads the ke
 `\\wsl.localhost` path; `$XDG_RUNTIME_DIR` is memory-backed):
 
 ```bash
-umask 077 && node .github/actions/open-lane-output/keygen.mjs --private-key-fd 3 3>"$XDG_RUNTIME_DIR/lane-transcript.key" >"$XDG_RUNTIME_DIR/lane-transcript.pub" && az keyvault secret set --vault-name kv-melo-github-prod --name lane-transcript-private-key --file "$(wslpath -w "$XDG_RUNTIME_DIR/lane-transcript.key")" -o none && gh variable set LANE_TRANSCRIPT_PUBLIC_KEY -R melodic-software/claude-code-plugins <"$XDG_RUNTIME_DIR/lane-transcript.pub"; rm -f "$XDG_RUNTIME_DIR/lane-transcript.key" "$XDG_RUNTIME_DIR/lane-transcript.pub"
+umask 077 && node scripts/lane-transcripts/keygen.mjs --private-key-fd 3 3>"$XDG_RUNTIME_DIR/lane-transcript.key" >"$XDG_RUNTIME_DIR/lane-transcript.pub" && az keyvault secret set --vault-name kv-melo-github-prod --name lane-transcript-private-key --file "$(wslpath -w "$XDG_RUNTIME_DIR/lane-transcript.key")" -o none && gh variable set LANE_TRANSCRIPT_PUBLIC_KEY -R melodic-software/claude-code-plugins <"$XDG_RUNTIME_DIR/lane-transcript.pub"; rm -f "$XDG_RUNTIME_DIR/lane-transcript.key" "$XDG_RUNTIME_DIR/lane-transcript.pub"
 ```
 
 The variable is set only after the private key is stored, so CI never seals to a key nobody holds.

@@ -126,6 +126,14 @@
       "reason": "The cap counts runs started in the last 24 hours, so a record must outlive one day; 2 days keeps the newest day whole. The apply-changelog job writes it after the leg, so it is rewritten and scanned before upload, as the credit-stop marker is.",
       "scan": "upload"
     },
+    "upstream-apply-changelog-staged-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/upstream-apply-changelog.yml scan job downloads it by name and verifies SHA-256 hashes, same run"
+      ],
+      "reason": "Read by the scan job in its own run; 1 day is the minimum. Scanned by scan-upload before upload and hash-verified before plan validation.",
+      "scan": "upload"
+    },
     "upstream-apply-changelog-plan-*": {
       "retention-days": 1,
       "readers": [

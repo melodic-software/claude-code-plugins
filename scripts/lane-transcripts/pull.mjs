@@ -7,7 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
-import { OpenError, openRecord, parsePrivateKey } from "../../.github/actions/open-lane-output/open.mjs";
+import { OpenError, openRecord, parsePrivateKey } from "./envelope.mjs";
 import {
   appendOutcome,
   appendRow,
