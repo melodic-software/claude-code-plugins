@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/actions/setup-pinned-gitleaks/action.yml .github/actions/setup-pinned-gitleaks/install-gitleaks.sh
 set -uo pipefail
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 ACTION="$ROOT/.github/actions/setup-pinned-gitleaks/action.yml"

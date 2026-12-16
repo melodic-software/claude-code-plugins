@@ -1,0 +1,376 @@
+# shellcheck shell=bash disable=SC2154 # CHECKS_TMP, HPP_UPPER, HPP_LOWER, MAX_BYTES, scan_root, scan_error, scan_commit, scan_ids, tab, gitleaks_cfg_base come from content-scan.sh
+
+gl_toml_re2_literal() {
+  local s="$1"
+  s="${s//\\E/\\E\\\\E\\Q}"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  printf '%s' "$s"
+}
+
+gl_write_config() {
+  local cfg="$CHECKS_TMP/gitleaks.toml"
+  [[ -f "$gitleaks_cfg_base" ]] || {
+    printf 'guardrails: gitleaks config missing at %s\n' "$gitleaks_cfg_base" >>"$scan_error"
+    return 1
+  }
+  cp "$gitleaks_cfg_base" "$cfg" 2>/dev/null || scan_failed "$cfg"
+  if [[ -n "$scan_root" ]]; then
+    local candidate parts="" esc base base_esc i
+    hpp::_root_candidates "$scan_root"
+    for candidate in ${HPP_ROOT_CANDIDATES[@]+"${HPP_ROOT_CANDIDATES[@]}"}; do
+      esc="$(gl_toml_re2_literal "$candidate")"
+      [[ -z "$parts" ]] || parts+="|"
+      parts+="\\\\Q${esc}\\\\E"
+    done
+    if [[ -n "$parts" ]]; then
+      base="${scan_root//\\//}"
+      base="${base%/}"
+      base="${base##*/}"
+      {
+        printf '\n[[rules]]\n'
+        printf 'id = "path-machine-repo"\n'
+        printf 'description = "Machine-specific repo path detected"\n'
+        printf 'regex = "(?i)(?:%s)"\n' "$parts"
+        if [[ -n "$base" && "$base" != *[$'\n\r\"\\']* ]]; then
+          base_esc="$base"
+          [[ $base_esc == *[[:upper:]]* ]] && for ((i = 0; i < 26; i++)); do
+            base_esc=${base_esc//${HPP_UPPER:i:1}/${HPP_LOWER:i:1}}
+          done
+          printf 'keywords = ["%s"]\n' "$base_esc"
+        fi
+      } >>"$cfg" || scan_failed "$cfg"
+    fi
+  fi
+  printf '%s' '{{- range .}}{{.Commit}}{{"\x1f"}}{{.RuleID}}{{"\x1f"}}{{.Description}}{{"\x1f"}}{{.StartLine}}{{"\x1f"}}{{.File}}{{"\x00"}}{{end}}' \
+    >"$CHECKS_TMP/gl.tmpl" || scan_failed .
+  mkdir -p "$CHECKS_TMP/gl-empty" || scan_failed .
+  gl_git_dir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || scan_failed .
+  gl_index_file="${GIT_INDEX_FILE:-}"
+  if [[ -n "$gl_index_file" ]]; then
+    case "$gl_index_file" in
+      /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+      *) gl_index_file="$PWD/$gl_index_file" ;;
+    esac
+  fi
+  gl_work_tree="${GIT_WORK_TREE:-}"
+  if [[ -n "$gl_work_tree" ]]; then
+    case "$gl_work_tree" in
+      /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+      *) gl_work_tree="$PWD/$gl_work_tree" ;;
+    esac
+  fi
+  if command -v cygpath >/dev/null 2>&1; then
+    gl_tmp_native="$(cygpath -m "$CHECKS_TMP")"
+    gl_git_dir="$(cygpath -m "$gl_git_dir")"
+    [[ -z "$gl_index_file" ]] || gl_index_file="$(cygpath -m "$gl_index_file")"
+    [[ -z "$gl_work_tree" ]] || gl_work_tree="$(cygpath -m "$gl_work_tree")"
+  else
+    gl_tmp_native="$CHECKS_TMP"
+  fi
+}
+
+gl_run_gitleaks() {
+  if [[ -n "$gl_index_file" && -n "$gl_work_tree" ]]; then
+    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" GIT_WORK_TREE="$gl_work_tree" command gitleaks "$@"
+  elif [[ -n "$gl_index_file" ]]; then
+    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" command gitleaks "$@"
+  elif [[ -n "$gl_work_tree" ]]; then
+    GIT_DIR="$gl_git_dir" GIT_WORK_TREE="$gl_work_tree" command gitleaks "$@"
+  else
+    GIT_DIR="$gl_git_dir" command gitleaks "$@"
+  fi
+}
+
+gl_non_reindent_ranges() {
+  local commit="$1" file="$2"
+  {
+    if [[ -n "$commit" ]]; then
+      GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false show --format= --root --no-show-signature \
+        --no-color --no-ext-diff -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 \
+        "$commit" -- "$file" 2>/dev/null
+    else
+      GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false diff --cached --no-color --no-ext-diff \
+        -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 -- "$file" 2>/dev/null
+    fi
+  } | LC_ALL=C awk '
+    function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+    function flush(i, lo, hi) {
+      for (i = 1; i <= na; i++) {
+        if (gone[key[i]] > 0) { gone[key[i]]--; continue }
+        if (lo && at[i] == hi + 1) { hi++; continue }
+        if (lo) print lo, hi
+        lo = at[i]; hi = lo
+      }
+      if (lo) print lo, hi
+      na = 0; split("", gone)
+    }
+    left > 0 || right > 0 {
+      c = substr($0, 1, 1)
+      if (c == " ") { left--; right--; line++; next }
+      if (c == "-") { left--; gone[bare($0)]++; next }
+      if (c == "+") { right--; na++; at[na] = line; key[na] = bare($0); line++; next }
+      if (c == "\\") next
+    }
+    /^@@ / {
+      flush()
+      split($2, o, ","); left = (o[2] == "") ? 1 : o[2] + 0
+      split($3, n, ","); line = substr(n[1], 2) + 0; right = (n[2] == "") ? 1 : n[2] + 0
+    }
+    END { flush() }'
+}
+
+gl_line_in_ranges() {
+  local line="$1" ranges="$2" lo hi
+  while read -r lo hi; do
+    [[ -n "$lo" ]] || continue
+    ((line >= lo && line <= hi)) && return 0
+  done <<<"$ranges"
+  return 1
+}
+
+gl_has_non_ascii() {
+  local LC_ALL=C
+  [[ "$1" == *[^$'\x01'-$'\x7f']* ]]
+}
+
+gl_content_scan() {
+  local result="$1"
+  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=()
+  local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' commit_tags=" "
+  local meta rest f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0 has_fb=0
+
+  if ((${#scan_ids[@]})); then
+    local ctag
+    for ((i = 0; i < ${#scan_ids[@]}; i++)); do
+      printf -v ctag '%06d/' "$((i + 1))"
+      commit_tags+="${scan_ids[i]}=$ctag "
+    done
+  fi
+
+  while IFS= read -r -d '' meta; do
+    case "$meta" in
+      :* | $'\n':*) meta="${meta#$'\n'}" ;;
+      '' | $'\n') continue ;;
+      *)
+        while ((k < ${#scan_ids[@]})) && [[ "${scan_ids[k]}" != "$meta" ]]; do k=$((k + 1)); done
+        ((k < ${#scan_ids[@]})) || checks_tool_failed git 1 'matching a listed commit to the pushed commits'
+        printf -v tag '%06d/' "$((k + 1))"
+        commit="$meta"
+        continue
+        ;;
+    esac
+    IFS= read -r -d '' f || break
+    st_code="${meta##* }"
+    case "$st_code" in
+      R* | C*) IFS= read -r -d '' f || break ;;
+      *) ;;
+    esac
+    rest="${meta#* }"
+    case "${rest%% *}" in
+      100644 | 100755) ;;
+      *) continue ;;
+    esac
+    rest="${rest#* }"
+    rest="${rest#* }"
+    staged+=("$f")
+    blobs+=("${rest%% *}")
+    commits+=("$commit")
+    tags+=("$tag")
+    named+=("$f${commit:+ (commit ${commit:0:12})}")
+    if [[ "$st_code" == T || "$f" == *[$'\x01'-$'\x1f']* ]] || gl_has_non_ascii "$f"; then
+      fb_flags+=(1)
+    else
+      fb_flags+=(0)
+    fi
+  done < <(scan_raw)
+
+  if ((${#blobs[@]})); then
+    while read -r s; do
+      sizes+=("$s")
+    done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
+  fi
+
+  local -a ok_idx=()
+  for ((i = 0; i < ${#staged[@]}; i++)); do
+    s="${sizes[i]:-0}"
+    [[ "$s" =~ ^[0-9]+$ ]] || s=0
+    if ((s > MAX_BYTES)); then
+      oversize_notice "${named[i]}"
+      continue
+    fi
+    f="${staged[i]}"
+    commit="${commits[i]}"
+    ok_idx+=("$i")
+    if ((fb_flags[i])); then
+      fb_keep_keys+=("$commit$tab$f")
+      has_fb=1
+    else
+      reg_ok_set+="$commit$tab$f$rs"
+    fi
+  done
+
+  if ((${#ok_idx[@]} == 0)); then
+    : >"$result"
+    return 0
+  fi
+
+  local ns_rec ns_commit="$scan_commit" ns_path ns_key
+  while IFS= read -r -d '' ns_rec; do
+    while [[ "$ns_rec" == $'\n'* ]]; do ns_rec="${ns_rec#$'\n'}"; done
+    [[ -n "$ns_rec" ]] || continue
+    if [[ "$ns_rec" == $'\x01'* ]]; then
+      ns_commit="${ns_rec#$'\x01'}"
+      continue
+    fi
+    if [[ "$ns_rec" == "-$tab-$tab" ]]; then
+      IFS= read -r -d '' _ || break
+      IFS= read -r -d '' ns_path || break
+      ns_key="$ns_commit$tab$ns_path"
+      if [[ "$reg_ok_set" == *"$rs$ns_key$rs"* && "$fb_key_set" != *"$rs$ns_key$rs"* ]]; then
+        fb_key_set+="$ns_key$rs"
+        fb_keep_keys+=("$ns_key")
+        has_fb=1
+      fi
+    elif [[ "$ns_rec" == "-$tab-$tab"* ]]; then
+      ns_path="${ns_rec#-"$tab"-"$tab"}"
+      ns_key="$ns_commit$tab$ns_path"
+      if [[ "$reg_ok_set" == *"$rs$ns_key$rs"* && "$fb_key_set" != *"$rs$ns_key$rs"* ]]; then
+        fb_key_set+="$ns_key$rs"
+        fb_keep_keys+=("$ns_key")
+        has_fb=1
+      fi
+    elif [[ "$ns_rec" == *"$tab"* ]]; then
+      local tail="${ns_rec#*"$tab"}"
+      if [[ "$tail" == *"$tab" ]]; then
+        IFS= read -r -d '' _ || break
+        IFS= read -r -d '' _ || break
+      fi
+    fi
+  done < <(
+    if ((${#scan_ids[@]})); then
+      commits_log --format=%x01%H --numstat -z
+    else
+      checks_diff --numstat -z --diff-filter=ACMRT
+    fi
+  )
+
+  for i in "${ok_idx[@]}"; do
+    ((fb_flags[i])) && continue
+    f="${staged[i]}"
+    commit="${commits[i]}"
+    if [[ "$fb_key_set" != *"$rs$commit$tab$f$rs"* ]]; then
+      has_gl_work=1
+      break
+    fi
+  done
+
+  local gl_out="$CHECKS_TMP/gl.out" gl_err="$CHECKS_TMP/gl.err"
+  local raw_findings="$CHECKS_TMP/gl-findings" fb_findings="$CHECKS_TMP/fb-findings"
+  : >"$raw_findings"
+  : >"$fb_findings"
+
+  if ((has_gl_work)); then
+    local gl_rc=0
+    : >"$gl_out"
+    : >"$gl_err"
+    if ((${#scan_ids[@]})); then
+      gl_run_gitleaks git --log-opts="--no-walk=unsorted --root ${scan_ids[*]} --" \
+        --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0 \
+        -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml" -f template \
+        --report-template "$gl_tmp_native/gl.tmpl" -r "$gl_tmp_native/gl.out" \
+        "$gl_tmp_native/gl-empty" >/dev/null 2>"$gl_err" || gl_rc=$?
+    else
+      gl_run_gitleaks git --staged \
+        --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0 \
+        -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml" -f template \
+        --report-template "$gl_tmp_native/gl.tmpl" -r "$gl_tmp_native/gl.out" \
+        "$gl_tmp_native/gl-empty" >/dev/null 2>"$gl_err" || gl_rc=$?
+    fi
+
+    if ((gl_rc != 0 && gl_rc != 99)); then
+      printf 'guardrails: gitleaks exited %s during the content scan\n' "$gl_rc" >>"$scan_error"
+      [[ ! -s "$gl_err" ]] || cat "$gl_err" >>"$scan_error"
+    elif ((gl_rc == 99)); then
+      local -a rc_keys=() rc_vals=()
+      local gl_buckets="$CHECKS_TMP/gl-buckets"
+      : >"$gl_buckets"
+      local rec gc grid gdesc gline gfile gkey gkind gtag rc_hit rc_i
+      while IFS= read -r -d '' rec; do
+        [[ -n "$rec" ]] || continue
+        gc="${rec%%"$us"*}"
+        rec="${rec#*"$us"}"
+        grid="${rec%%"$us"*}"
+        rec="${rec#*"$us"}"
+        gdesc="${rec%%"$us"*}"
+        rec="${rec#*"$us"}"
+        gline="${rec%%"$us"*}"
+        gfile="${rec#*"$us"}"
+        if ((! ${#scan_ids[@]})); then
+          gc=""
+          gtag=""
+        else
+          [[ "$commit_tags" == *" $gc="* ]] || continue
+          gtag="${commit_tags#*" $gc="}"
+          gtag="${gtag%% *}"
+        fi
+        gkey="$gc$tab$gfile"
+        [[ "$reg_ok_set" == *"$rs$gkey$rs"* ]] || continue
+        [[ "$fb_key_set" != *"$rs$gkey$rs"* ]] || continue
+        case "$grid" in
+          secret-*)
+            secret_exempt "$gfile" && continue
+            gkind=0
+            ;;
+          path-*)
+            path_exempt "$gfile" && continue
+            rc_hit=-1
+            for ((rc_i = 0; rc_i < ${#rc_keys[@]}; rc_i++)); do
+              if [[ "${rc_keys[rc_i]}" == "$gkey" ]]; then
+                rc_hit=$rc_i
+                break
+              fi
+            done
+            if ((rc_hit < 0)); then
+              rc_hit=${#rc_keys[@]}
+              rc_keys[rc_hit]="$gkey"
+              rc_vals[rc_hit]="$(gl_non_reindent_ranges "$gc" "$gfile")"
+            fi
+            gl_line_in_ranges "$gline" "${rc_vals[rc_hit]}" || continue
+            gkind=1
+            ;;
+          *) continue ;;
+        esac
+        printf '%s%s%s%s%s%s%s%s%s\n' "$gtag" "$us" "$gkind" "$us" "$gdesc" "$us" "$gfile" "$us" "$gline" >>"$gl_buckets"
+      done <"$gl_out"
+
+      if [[ -s "$gl_buckets" ]]; then
+        LC_ALL=C sort -t "$us" -k1,1 -k2,2 -k3,3 -k4,4 -k5,5n -u "$gl_buckets" |
+          LC_ALL=C awk -F "$us" '
+            {
+              k = $1 FS $2 FS $3 FS $4
+              if (++c[k] > 3) next
+              if ($2 == 0) printf "%s%s:%s: secret or credential pattern: %s\n", $1, $4, $5, $3
+              else printf "%s%s:%s: machine-specific path (%s)\n", $1, $4, $5, $3
+            }' >>"$raw_findings"
+      fi
+    fi
+  fi
+
+  if ((has_fb)); then
+    if ((${#scan_ids[@]})); then
+      commits_ranges
+    else
+      checks_changed_lines
+      checks_changed_lines --skip-reindent "$CHECKS_TMP/path-ranges"
+    fi
+    content_scan_fallback "$fb_findings" "${fb_keep_keys[@]}"
+  fi
+
+  if [[ ! -s "$raw_findings" && ! -s "$fb_findings" && ! -e "$scan_error" && ! -e "$CHECKS_TMP/tool-failed" ]]; then
+    : >"$result"
+    return 0
+  fi
+
+  cat "$raw_findings" "$fb_findings" | sort -t: -k1,1 -k2,2n | scan_tool uniq >"$result"
+}

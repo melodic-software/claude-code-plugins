@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/hooks/yaml-subset.awk plugins/guardrails/lib/verification/*.sh
-# test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/gitleaks-content.toml plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/check-lib.sh plugins/guardrails/lib/git-hooks/install.mjs
+# test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/gitleaks-scan.sh plugins/guardrails/git-hooks/gitleaks-content.toml plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/check-lib.sh plugins/guardrails/lib/git-hooks/install.mjs
 # test-scope: plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/git-hooks/pre-commit-content.sh plugins/guardrails/git-hooks/reference-verify.sh plugins/guardrails/git-hooks/commit-msg-convention.sh
 set -uo pipefail
@@ -364,7 +364,7 @@ expect "the 28-file push runs within check-placement's 3 s pre-push budget" yes 
 new_repo
 status="$(node "$INSTALL" copy --scope local --entry pre-push-content --repo "$REPO")"
 expect "the vendored installer installs the entry" '[{"entry":"pre-push-content","status":"installed"}]' "$status"
-for a in content-scan.sh secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do
+for a in content-scan.sh gitleaks-scan.sh gitleaks-content.toml secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do
   expect "the $a asset is installed beside the copy" yes \
     "$(test -f "$REPO/.git/hooks/guardrails/$a" && echo yes)"
 done
@@ -390,6 +390,14 @@ rc=$?
 expect "git push fails when one commit adds the token and a later one removes it" yes "$( ((rc != 0)) && echo yes)"
 expect "verify reports the entry ok" "ok	pre-push-content" \
   "$(node "$INSTALL" verify --repo "$REPO" | grep 'pre-push-content')"
+
+new_repo
+commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "plant"
+sha="$(git -C "$REPO" rev-parse HEAD)"
+printf '%s:notes.md:secret-github-pat:2\nnotes.md:secret-github-pat:2\n' "$sha" >"$REPO/.gitleaksignore"
+expect ".gitleaksignore does not bypass pre-push detection" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
+  "$(head -1 <<<"$(new_push)")"
 
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))
