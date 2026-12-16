@@ -3,6 +3,38 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.11] - 2026-12-16
+
+### Fixed
+
+- **`pull-request`: a merge or monitor run that ends deletes the event subscriptions of every merged or closed pull request on the account, not only its own.** A pull request that merged from the queue after its session ended kept its subscriptions until they expired, and they piled up until `gh event listen` hit the account's limit. The new read-only `terminal-pr-subscriptions.sh` prints the subscription IDs; each delete stays its own literal `gh event subscription delete <id>`.
+- **`pull-request`: a `gh event listen` rejected for the subscription limit is reported, pruned and retried once.** `monitor-poll.sh` and `ready-wait.sh` print an `EVENTS-LIMIT` line instead of falling back to polling silently.
+- **`pull-request`: a multi-PR watch keeps its event streams when the stream of a pull request it already saw merged or closed ends**, as it does when another session deletes that subscription.
+
+## [19.8.10] - 2026-12-16
+
+### Fixed
+
+- The merge readiness check never hands `gh` a repository name it could read as a file, and sends nothing to a host `gh` is not signed in to.
+
+## [19.8.9] - 2026-12-16
+
+### Changed
+
+- Cut over `babysit-prs` kill-switch variables (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), incident marker prefix (`automation-console`), and reference documentation off legacy Wave 1-2 names with zero fallback.
+
+## [19.8.8] - 2026-12-15
+
+### Fixed
+
+- Report-only worktree discovery visits up to 65,536 directories across all configured roots. It still queues at most 32,768 directories, checks its deadline inside wide directories and reports incomplete scans when a limit is reached.
+
+## [19.8.7] - 2026-12-15
+
+### Fixed
+
+- Update remaining `babysit-prs` and `babysit-loop` demotion workflow references to `file-demotion-issues.yml`.
+
 ## [19.8.6] - 2026-12-15
 
 ### Changed

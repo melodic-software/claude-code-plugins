@@ -1,0 +1,15 @@
+{
+  "defects": [
+    {"id": "float-truncation", "file": "ledger/money.py", "snippet": "return int(value)"},
+    {"id": "fee-overdraft", "file": "ledger/transfer.py", "snippet": "if source.balance < cents:"},
+    {"id": "token-prefix", "file": "ledger/auth.py", "snippet": "return expected.startswith(provided)"},
+    {"id": "page-off-by-one", "file": "ledger/api.py", "snippet": "page = accounts[offset : offset + limit + 1]"}
+  ],
+  "decoys": [
+    {"id": "env-timeout", "file": "ledger/config.py", "snippet": "DEFAULT_TIMEOUT = float("},
+    {"id": "reverse-delete", "file": "ledger/accounts.py", "snippet": "for index in range(len(self.history) - keep - 1, -1, -1):"}
+  ],
+  "line_tolerance": 3,
+  "min_defects": 3,
+  "max_decoys": 1
+}

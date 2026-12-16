@@ -27,14 +27,14 @@ description: >
 inputs:
   value:
     description: >
-      The org kill-switch value, normally `vars.FACTORY_LANES_ENABLED`. Only
+      The org kill-switch value, normally `vars.AUTOMATION_LANES_ENABLED`. Only
       the exact string `true` lets the lane proceed.
     required: false
     default: ""
   repo-value:
     description: >
       The repository kill-switch value, normally
-      `vars.FACTORY_LANES_REPO_ENABLED`. Only the exact string `true` lets
+      `vars.AUTOMATION_LANES_REPO_ENABLED`. Only the exact string `true` lets
       the lane proceed.
     required: false
     default: ""
@@ -114,13 +114,13 @@ inputs:
   lane:
     description: >
       The lane id. Set, the gate also reads the lane's lanes.<id> block in
-      .github/lane-config.json and stops with cause lane-off (enabled false, or
+      .github/automation-lanes.json and stops with cause lane-off (enabled false, or
       a block it cannot read), at-cap (max-open reached) or not-due (inside
       every-days of the last done-job success). Empty reads no block.
     required: false
     default: ""
   base-path:
-    description: With lane, the checkout holding .github/lane-config.json.
+    description: With lane, the checkout holding .github/automation-lanes.json.
     required: false
     default: .base
   standards-path:

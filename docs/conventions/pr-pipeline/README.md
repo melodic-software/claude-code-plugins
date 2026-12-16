@@ -1,18 +1,18 @@
 # PR pipeline
 
-Vertical-slice pointer hub for CI and factory lanes (`#20855`, `#20856`, `control-hub#39`).
+Vertical-slice pointer hub for CI and automation lanes (`#20855`, `#20856`, `control-hub#39`).
 
 ## Canonical sources
 
 - **ADR:** [ADR 0148](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md)
 - **Config:** [`automation.json`](../../../automation.json) (runners, stages, routing, CONWIP `10/25`, OTel)
-- **Glossary:** [`factory-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md)
-- **`ci-workflows` slices:** [slices](https://github.com/melodic-software/ci-workflows/tree/main/packages/factory-core/src/slices) and [`shared/README.md`](https://github.com/melodic-software/ci-workflows/blob/main/packages/factory-core/src/shared/README.md)
+- **Glossary:** [`automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md)
+- **`ci-workflows` modules:** [`capabilities`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/capabilities) and [`shared`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/shared) ([capability map](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-capability-map.md))
 - **Local (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json), [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Lanes
 
-Automation callers (`on-*.yml`) invoke reusable workflows in `melodic-software/ci-workflows` configured by `automation.json`. Surviving local config-backed lanes (`.github/lane-config.json`):
+Automation callers (`on-*.yml`) invoke reusable workflows in `melodic-software/ci-workflows` configured by `automation.json`. Surviving local config-backed lanes (`.github/automation-lanes.json`):
 
 | Lane | Starts on |
 |---|---|
@@ -47,11 +47,11 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Models
 
-[`automation.json`](../../../automation.json) (`execution.stages`) and `standards/components/model-routing/catalog.json` for `on-*.yml` callers; `.github/lane-config.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
+[`automation.json`](../../../automation.json) (`execution.stages`) and `standards/components/model-routing/catalog.json` for `on-*.yml` callers; `.github/automation-lanes.json` (`modelRoutes`) for local lanes above that call `lane-config.mjs model-route` (all but `pr-require-checks` and `pr-run-plugin-evals`).
 
 ### Funding
 
-`.github/lane-funding.json`; `ci-workflows` `slices/config`.
+`.github/lane-funding.json`; `ci-workflows` `shared/configuration`.
 
 ### Trust-root paths
 
@@ -127,7 +127,7 @@ Retired in Slice 4b-1; pin/relock checks remain in `pr-require-checks.yml`.
 
 ### The monitoring lane
 
-`ci-workflows` `slices/observability`.
+`ci-workflows` `capabilities/telemetry-analysis` and `shared/telemetry`.
 
 ### Changing this config
 
@@ -147,7 +147,7 @@ Tracked in `control-hub#39`.
 
 ### Classifier gaps
 
-`ci-workflows` `slices/pr-pipeline`.
+`ci-workflows` `capabilities/pull-request-review` and `shared/agent-execution`.
 
 ### Outside this repository
 
@@ -155,7 +155,7 @@ Tracked in `control-hub#39`.
 
 ### Registry provenance
 
-`.github/scripts/lib/`; `ci-workflows` `slices/config`.
+`.github/scripts/lib/`; `ci-workflows` `shared/configuration`.
 
 ### Merge authority
 

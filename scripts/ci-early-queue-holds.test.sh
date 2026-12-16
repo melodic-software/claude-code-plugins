@@ -84,7 +84,7 @@ expect() {
   rm -rf "$TMP_ROOT/api-budget"
   out="$(cd "$ROOT" && PATH="$TMP_ROOT/bin:$PATH" STUB_LOG="$TMP_ROOT/log" STUB_PULL="$3" STUB_STATUSES="$4" \
     GITHUB_REPOSITORY=o/r GITHUB_REF="${GROUP_REF-$REF}" RULES="${RULES_DIR-$RULES}" RUNNER_TEMP="$TMP_ROOT" \
-    LANES_APP_SENDER_ID="${SENDER_ID:-99}" STUB_COMMENTS="${STUB_COMMENTS:-[]}" STUB_REVIEWS="${STUB_REVIEWS:-[]}" STUB_EDITED="${STUB_EDITED:-}" FACTORY_LANES_ENABLED="${ENABLED-true}" FACTORY_LANES_REPO_ENABLED=true bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
+    LANES_APP_SENDER_ID="${SENDER_ID:-99}" STUB_COMMENTS="${STUB_COMMENTS:-[]}" STUB_REVIEWS="${STUB_REVIEWS:-[]}" STUB_EDITED="${STUB_EDITED:-}" AUTOMATION_LANES_ENABLED="${ENABLED-true}" AUTOMATION_LANES_REPO_ENABLED=true bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
   elif [[ -n "${5:-}" && "$out" != *"$5"* ]]; then
@@ -136,7 +136,7 @@ expect "every hold is named, and a pr-unblock stop is none" 1 "$(pull '[{"name":
   "the lanes kill switch is on" "'pr-unblock/conflict' is error"
 n=$(grep -c "^::error::" <<<"$(cd "$ROOT" && PATH="$TMP_ROOT/bin:$PATH" STUB_LOG="$TMP_ROOT/log" STUB_PULL="$(pull '[{"name":"do-not-merge"}]' '{"id":99,"type":"Bot"}')" \
 STUB_STATUSES="[$(status pr-unblock/conflict error)]" GITHUB_REPOSITORY=o/r GITHUB_REF="$REF" RULES="$RULES" RUNNER_TEMP="$TMP_ROOT" \
-LANES_APP_SENDER_ID=99 FACTORY_LANES_ENABLED=false FACTORY_LANES_REPO_ENABLED=true bash -e "$TMP_ROOT/body.sh" 2>&1)")
+LANES_APP_SENDER_ID=99 AUTOMATION_LANES_ENABLED=false AUTOMATION_LANES_REPO_ENABLED=true bash -e "$TMP_ROOT/body.sh" 2>&1)")
 if [[ "$n" -eq 2 ]]; then ok "two holds give two errors"; else fail "two holds gave $n errors"; fi
 unset ENABLED
 
