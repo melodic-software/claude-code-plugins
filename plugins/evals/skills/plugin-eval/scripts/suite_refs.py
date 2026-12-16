@@ -10,17 +10,21 @@ import sys
 from pathlib import Path
 
 
-def _norm_path(raw: str) -> str:
+def norm_path(raw: str) -> str:
     p = Path(raw)
     parts: list[str] = []
     for part in p.parts:
         if part in ("", "."):
             continue
-        if part == ".." and parts and parts[-1] not in ("..", p.anchor):
-            parts.pop()
+        if part == ".." and parts and parts[-1] != "..":
+            if parts[-1] != p.anchor:
+                parts.pop()
         else:
             parts.append(part)
     return str(Path(*parts)) if parts else "."
+
+
+_norm_path = norm_path
 
 
 DELIM_REL_PATH_RES = (

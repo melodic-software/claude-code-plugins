@@ -795,5 +795,16 @@ class SelectCasesMappingTest(unittest.TestCase):
         self.assertEqual("one-basic", blocks_trailing["plugins/alpha"]["cases"])
 
 
+class NormPathTest(unittest.TestCase):
+    def test_norm_path_root_parent_dot_and_dot_segments(self):
+        import suite_refs
+
+        self.assertEqual(str(Path("/")), suite_refs.norm_path("/.."))
+        self.assertEqual(str(Path("../a")), suite_refs.norm_path("../a"))
+        self.assertEqual(str(Path("a/b")), suite_refs.norm_path("a/./b"))
+        self.assertEqual("b", suite_refs.norm_path("a/../b"))
+        self.assertEqual(".", suite_refs.norm_path("a/.."))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,19 +11,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
-def _norm_path(raw: str) -> str:
-    p = Path(raw)
-    parts: list[str] = []
-    for part in p.parts:
-        if part in ("", "."):
-            continue
-        if part == ".." and parts and parts[-1] not in ("..", p.anchor):
-            parts.pop()
-        else:
-            parts.append(part)
-    return str(Path(*parts)) if parts else "."
-
-
 def _load_module(name, path):
     if name in sys.modules:
         return sys.modules[name]
@@ -37,6 +24,7 @@ def _load_module(name, path):
 select_mapping = _load_module("evals_select_mapping", str(HERE / "select_mapping.py"))
 suite_refs = select_mapping.suite_refs
 no_run_text = select_mapping.no_run_text
+_norm_path = suite_refs.norm_path
 
 WILD_PATH_RE = re.compile(r"[*?[$`{]")
 QUOTED_TOKEN_RE = re.compile(r"""(['"])([^'"\n]+)\1""")
