@@ -448,8 +448,8 @@ else.
 `.claude/settings.local.json`, matching Claude Code's own refusal of values a cloned repository
 could supply. In every one of those sources the value nests under `options`:
 `{"pluginConfigs":{"<id>@<marketplace>":{"options":{"<key>":"<value>"}}}}`. A key placed directly
-under the plugin id is silently ignored, so the render falls back as if the key were
-unset—substituting the manifest `default` when declared or leaving the literal placeholder when no
+under the plugin id is silently ignored, so the render falls back as if the key were unset:
+substituting the manifest `default` when declared, or leaving the literal placeholder when no
 `default` is declared (re-verified 2026-12-16 on **Claude Code 2.1.348**). The restriction is
 specific to `pluginConfigs`.
 
@@ -507,7 +507,7 @@ its placeholder token `${user_config.<key>}` stays literal while set sibling key
 `default`, and `${CLAUDE_PLUGIN_ROOT}` substitute in the same render. `sync-run.sh` receives the
 substituted defaults for this skill's keys (`ask` for `--install-new` and `--source-pull`, empty
 string `""` for `--quiet-auto-update`) and retains the literal-token fallback (`${user_config.<key>}`)
-so older Claude Code releases (such as 2.1.263–2.1.312, where unset keys with a `default` stayed
+so older Claude Code releases (such as 2.1.263 to 2.1.312, where unset keys with a `default` stayed
 literal) and unrendered tokens continue to resolve to the same defaults. Our probe settles a point
 the plugins reference leaves open: the reference does not say whether the `default` substitutes into
 skill content, so the two do not conflict.
