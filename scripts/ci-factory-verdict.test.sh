@@ -388,6 +388,7 @@ exempt_case() {
       ;;
   esac
 }
+FAILED_THEN_OTHER_BASE="$(jq -cs '{workflow_runs: [.[].workflow_runs[0]] | (.[0].id = 1)}' <<<"$(created "$FAILED_RUN" -600)$(created "$GOOD_RUN" -60)")"
 for author in dependabot release; do
   for event in pull_request merge_group; do
     for status in queued in_progress; do
@@ -406,14 +407,20 @@ for author in dependabot release; do
     done
     exempt_case "$author" "a newer review that passed replaces a failed one on $event" 0 "$event" "$(newer_run "$FAILED_RUN" completed '"success"')" \
       "Publish Pipeline Verdict passed"
+    CASE_TIMELINE="$TIMELINE" exempt_case "$author" "a review of another base does not replace a failed one on $event" 1 "$event" "$(newer_run "$FAILED_THEN_OTHER_BASE" in_progress null)" "$EARLIER_BASE"
+    CASE_TIMELINE="$TIMELINE" exempt_case "$author" "a passing review of an earlier base does not count on $event" 1 "$event" "$RUN_OLD_BASE" "$EARLIER_BASE"
+    CASE_TIMELINE="$TIMELINE" exempt_case "$author" "a passing review of the current base counts on $event" 0 "$event" "$RUN_NEW_BASE" \
+      "Publish Pipeline Verdict passed"
+    CASE_FAIL=timeline exempt_case "$author" "a passing review does not count on $event when the base history is unreadable" 1 "$event" "$RUN_NEW_BASE" \
+      "could not read"
+    CASE_FAIL=timeline exempt_case "$author" "a skipped review passes on $event whatever the base history" 0 "$event" "$SKIPPED_RUN" \
+      "accepting skipped"
   done
 done
 MANY_SKIPPED="$(jq -c '.workflow_runs = [range(100; 220) as $id | .workflow_runs[0] | .id = $id]' <<<"$SKIPPED_RUN")"
 CASE_CHECKS="$FAILED_CHECKS" exempt_case dependabot "a failed review on a later page still counts" 1 pull_request "$MANY_SKIPPED"$'\n'"$FAILED_RUN" \
   "conclusion='failure'"
 run_case "a passing review on a later page counts" 0 pull_request "$MANY_SKIPPED"$'\n'"$GOOD_RUN" \
-  "Publish Pipeline Verdict passed"
-CASE_FAIL=timeline CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes whatever its base history" 0 pull_request "$RUN_OLD_BASE" \
   "Publish Pipeline Verdict passed"
 CASE_HEAD="not-a-sha" run_case "non-40-hex head SHA fails closed" 1 pull_request "$GOOD_RUN" \
   "is not a 40-hex commit SHA"

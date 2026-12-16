@@ -521,8 +521,17 @@ for event in review workflow_dispatch; do
     assert_only "$res" "proceed=false" "an unreadable base history only skips on $event (${unreadable##*/})"
   done
 done
-res="$(review_tier review "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_TIMELINE_FAIL=1)"
-assert_has "$res" "pipeline-outcome=pass" "auto-tier Dependabot PR follows the policy whatever its base history"
+res="$(review_tier review "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_TIMELINE_FILE="$BASE_AFTER")"
+assert_has "$res" "pipeline-outcome=hold" "auto-tier Dependabot PR is on hold after a review of an earlier base, as in CI Status"
+RUNS_NEWER_REVIEW="$(jq '.workflow_runs += [.workflow_runs[0] | .id += 1]' "$RUNS_DISPATCH" | write_json runs-newer-review.json)"
+for conclusion in success failure; do
+  RUNS_NEWER="$(jq --arg conclusion "$conclusion" '.workflow_runs[1].conclusion = $conclusion' "$RUNS_NEWER_REVIEW" | write_json "runs-newer-$conclusion.json")"
+  res="$(person_review review MOCK_TIMELINE_FILE="$BASE_AFTER" MOCK_RUNS_FILE="$RUNS_NEWER")"
+  assert_only "$res" "proceed=false" "a review of an earlier base that ends late leaves a newer $conclusion review's result alone"
+done
+RUNS_NEWER_RUNNING="$(jq '.workflow_runs[1] |= (.status = "in_progress" | .conclusion = null)' "$RUNS_NEWER_REVIEW" | write_json runs-newer-running.json)"
+res="$(person_review review MOCK_TIMELINE_FILE="$BASE_AFTER" MOCK_RUNS_FILE="$RUNS_NEWER_RUNNING")"
+assert_has "$res" "pipeline-outcome=hold" "a review of an earlier base holds while the newer review still runs"
 
 PR_DEP_REVIEW_ONLY="$(jq '.user = {"login":"dependabot[bot]","id":49699333} | .title = "chore(deps): Bump tedious from 18.0.0 to 18.0.1 in /plugins/sql-server" | .body = "" | .head.ref = "dependabot/npm_and_yarn/plugins/sql-server/tedious-18.0.1" | .commits = 1 | .changed_files = 1' "$PR_VALID" | write_json pr-dep-review-only.json)"
 COMMITS_DEP_REVIEW_ONLY="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump tedious from 18.0.0 to 18.0.1\n\nBumps [tedious](https://example.invalid/tedious) from 18.0.0 to 18.0.1.\n\n---\nupdated-dependencies:\n- dependency-name: tedious\n  dependency-version: 18.0.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-dep-review-only.json)"
@@ -802,28 +811,6 @@ assert_has "$res" "proceed=false" "merge pull_request_target rejects melodic-rel
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT_BAD_REF" MOCK_PR_COMMITS_FILE="$COMMITS_RELEASE_BOT" MOCK_PR_FILES_FILE="$FILES_RELEASE_BOT" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge pull_request_target rejects melodic-release[bot] PR outside release/* branch"
-
-release_review() {
-  local event="$1" pr="$2" commits="$3" files="$4"
-  shift 4
-  person_review "$event" MOCK_PR_FILE="$pr" MOCK_PR_COMMITS_FILE="$commits" MOCK_PR_FILES_FILE="$files" "$@"
-}
-COMMITS_RELEASE_BOT_UNSIGNED="$(jq '.[0].commit.verification.verified = false' "$COMMITS_RELEASE_BOT" | write_json commits-release-bot-unsigned.json)"
-PR_RELEASE_BOT_OTHER_ID="$(jq '.user.id = 1' "$PR_RELEASE_BOT" | write_json pr-release-bot-other-id.json)"
-for event in review workflow_dispatch; do
-  for history in MOCK_TIMELINE_FILE="$BASE_AFTER" MOCK_TIMELINE_FAIL=1; do
-    res="$(release_review "$event" "$PR_RELEASE_BOT" "$COMMITS_RELEASE_BOT" "$FILES_RELEASE_BOT" "$history")"
-    assert_has "$res" "pipeline-outcome=pass" "a verified release PR passes on $event whatever its base history, as in CI Status (${history##*/})"
-  done
-  res="$(release_review "$event" "$PR_RELEASE_BOT" "$COMMITS_RELEASE_BOT" "$FILES_RELEASE_BOT_BAD" MOCK_TIMELINE_FILE="$BASE_AFTER")"
-  assert_has "$res" "pipeline-outcome=hold" "a release PR with other files is on hold on $event until the current base is reviewed"
-  res="$(release_review "$event" "$PR_RELEASE_BOT_BAD_REF" "$COMMITS_RELEASE_BOT" "$FILES_RELEASE_BOT" MOCK_TIMELINE_FILE="$BASE_AFTER")"
-  assert_has "$res" "pipeline-outcome=hold" "a release PR from another branch is on hold on $event until the current base is reviewed"
-  res="$(release_review "$event" "$PR_RELEASE_BOT" "$COMMITS_RELEASE_BOT_UNSIGNED" "$FILES_RELEASE_BOT" MOCK_TIMELINE_FILE="$BASE_AFTER")"
-  assert_has "$res" "pipeline-outcome=hold" "a release PR with an unverified commit is on hold on $event until the current base is reviewed"
-  res="$(release_review "$event" "$PR_RELEASE_BOT_OTHER_ID" "$COMMITS_RELEASE_BOT" "$FILES_RELEASE_BOT" MOCK_TIMELINE_FILE="$BASE_AFTER")"
-  assert_has "$res" "pipeline-outcome=hold" "a release PR by another account is on hold on $event until the current base is reviewed"
-done
 
 RUNS_SKIPPED_PAGE="$(jq '.workflow_runs = [range(100) as $n | .workflow_runs[0] | .id += 1 + $n | .status = "completed" | .conclusion = "skipped"]' "$RUNS_DISPATCH" | write_json runs-skipped-page.json)"
 RUNS_PASS_LATER_PAGE="$(cat "$RUNS_SKIPPED_PAGE" "$RUNS_DISPATCH" | write_json runs-pass-later-page.json)"

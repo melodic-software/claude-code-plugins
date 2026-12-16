@@ -253,10 +253,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
-        review_base=current
-        if [[ "$ai_review_exempt" != true ]]; then
-          review_base=$(check_review_base "$(jq -r '.created_at // ""' <<<"$latest")")
-        fi
+        review_base=$(check_review_base "$(jq -r '.created_at // ""' <<<"$latest")")
         if [[ "$review_base" == earlier && "$attempt" -lt "$max_attempts" ]]; then
           echo "Attempt $attempt/$max_attempts: waiting 5s for a review of #$pr's current base branch on $head_sha."
           sleep 5

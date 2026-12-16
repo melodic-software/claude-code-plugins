@@ -76,8 +76,9 @@ Review Pull Request verdict (`Review Pull Request / Publish Pipeline Verdict` fr
 `.github/workflows/on-pull-request-review.yml`) on the head, in its `Require review pull request
 verdict on this head` step, through `scripts/ci-require-factory-verdict.sh`, which it runs from main's tip. The
 script fails closed for a fork head and accepts no verdict from another head.
-The only exemption is a Dependabot pull request that the Dependabot policy
-classifies as auto-tier.
+A Dependabot pull request that the Dependabot policy classifies as auto-tier and a
+verified release pull request need no review, but their newest finished one still counts. A review
+counts only when its run was created after the pull request's base branch last changed.
 
 Workflow, job and step names follow the org naming lint
 ([github-actions-conventions](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md)),

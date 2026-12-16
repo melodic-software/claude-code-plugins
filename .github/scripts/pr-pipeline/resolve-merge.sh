@@ -445,15 +445,13 @@ else
       fi
     fi
   fi
-  release_verified="false"
-  if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "melodic-release[bot]" && "$pr_author_id" == "$MELODIC_RELEASE_BOT_ID" ]]; then
-    release_verified="$(verify_release_bot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
-  fi
-  # CI Status asks neither of these for a review, so neither needs one of the current base.
-  if [[ "$pipeline_outcome" == "pass" && "$tier" != "auto" && "$release_verified" != "true" ]]; then
+  if [[ "$pipeline_outcome" == "pass" ]]; then
     review_base="$(check_review_base "$repo" "$pr_number" "$run_json")"
     [[ "$review_base" != "unreadable" ]] || skip "could not read when PR #$pr_number's base branch last changed"
     if [[ "$review_base" != "current" ]]; then
+      newest_run_id="$(find_trusted_pipeline_run "$repo" "$head_sha" "$pr_number" | jq -r '.id // 0')"
+      # A hold would undo the merge that a newer review may already have started.
+      [[ "$newest_run_id" -le "$wr_run_id" ]] || skip "run $wr_run_id started before the base branch last changed, and run $newest_run_id is a newer review"
       echo "PR #$pr_number awaits a review of its current base branch; run $wr_run_id started before the base branch last changed"
       pipeline_outcome="hold"
     fi
