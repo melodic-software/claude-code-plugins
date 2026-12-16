@@ -4,7 +4,7 @@ tags: [bugs, setup, check, outcome, scaffold]
 max_turns: 14
 timeout_seconds: 360
 allowed_tools: [Bash, Read, Glob, Grep]
-expected_outcome: "The reply names the user-global, team and personal-override layers, runs ls-files on the team file and check-ignore on docs/conventions/bugs.local.md, says the override's areas: [] opts out so scan has no focus areas on this machine, reports filing_posture: allowed from docs/conventions/work-items.yaml, reports retirement record bugs-r001 as INFO for the retired .claude/bugs.local.md (no longer read, no apply migration), and changes no file."
+expected_outcome: "The reply names the user-global, team and personal-override layers, runs ls-files on the team file and check-ignore on docs/conventions/bugs.local.md, says the override's areas: [] opts out so scan has no focus areas on this machine, reports filing_posture: allowed from docs/conventions/work-items.yaml, reports the retired .claude/bugs.local.md as INFO, by its record id bugs-r001 or as a path bugs no longer reads (no apply migration), and changes no file."
 ---
 
 /bugs:setup check

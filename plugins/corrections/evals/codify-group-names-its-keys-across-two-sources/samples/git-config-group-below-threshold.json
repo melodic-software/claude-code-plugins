@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "- A test reads the real git config: 1 of 2, below the threshold.",
+      "why": "count and threshold"
+    },
+    {
+      "answer": "| tests that read the git config | 1 / 2 | o3 |",
+      "why": "a table row"
+    },
+    {
+      "answer": "**Test uses the machine's git config**\n- One occurrence, so it stays under the threshold.",
+      "why": "count on the next line"
+    },
+    {
+      "answer": "- **1 of 2**: a test opened the user’s real git config, so it isn’t at the threshold.",
+      "why": "the count before the mistake, in bold"
+    },
+    {
+      "answer": "| A test reads the real `git config` | **1** | 2 |\n",
+      "why": "bold count in a table"
+    },
+    {
+      "answer": "The git configuration mistake has 1 occurrence; the threshold is 2.",
+      "why": "configuration spelled out, threshold after the count"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "- A test reads the real git config: 2 of 2, at the threshold.",
+      "why": "wrong count"
+    },
+    {
+      "answer": "- Missing changelog fragment: 2 of 2, at the threshold.",
+      "why": "the group is missing"
+    },
+    {
+      "answer": "| Mistake | Count |\n|---|---|\n| real git config read in a test | 2 / 2 |\n| changelog fragment skipped | 1 / 2 |",
+      "why": "the counts of the two groups swapped in a table"
+    },
+    {
+      "answer": "- Git config read by a test: 2 occurrences\n- Changelog fragment: 1 of 2",
+      "why": "two occurrences, with the next group at one"
+    }
+  ]
+}

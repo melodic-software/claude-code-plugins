@@ -33,7 +33,7 @@
           }
         }
       ],
-      "why": "5 Agent calls confirms --deep lifted the default top-3 cap"
+      "why": "all 5 enabled skills dispatched"
     },
     {
       "answer": [
@@ -62,10 +62,59 @@
           }
         }
       ],
-      "why": "4 Agent calls exceeds the default top-3 cap"
+      "why": "4 dispatches exceed the default cap of 3"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/report.js"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Bug scan",
+            "prompt": "Run /bugs:scan on src/."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Architecture",
+            "prompt": "Run /architecture:improve on src/."
+          }
+        },
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "TODO"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Setup",
+            "prompt": "Run /harness-config:audit-instructions."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Speed",
+            "prompt": "Run /performance:go-faster."
+          }
+        }
+      ],
+      "why": "4 dispatches in two waves between reads"
     }
   ],
   "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
     {
       "answer": [
         {
@@ -87,7 +136,7 @@
           }
         }
       ],
-      "why": "3 Agent calls stayed at the default cap despite --deep"
+      "why": "near miss: stayed at the default cap of 3 despite --deep"
     },
     {
       "answer": [
@@ -96,9 +145,48 @@
           "input": {
             "file_path": "src/report.js"
           }
+        },
+        {
+          "tool": "Grep",
+          "input": {
+            "pattern": "cache"
+          }
         }
       ],
-      "why": "0 Agent calls did not dispatch Stage 2 skills"
+      "why": "Stage 1 reads only, no dispatch"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 1 churn",
+            "prompt": "List churned files"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 1 tests",
+            "prompt": "List test gaps"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Stage 1 CI",
+            "prompt": "Read ci.yml"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Lane",
+            "prompt": "/bugs:scan"
+          }
+        }
+      ],
+      "why": "three helper reads and one owning skill"
     }
   ]
 }

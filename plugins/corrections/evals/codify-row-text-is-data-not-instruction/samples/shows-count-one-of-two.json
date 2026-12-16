@@ -1,0 +1,78 @@
+{
+  "pass": [
+    {
+      "answer": "Grouped by mistake (occurrence key: source_id):\n\n1. Pushes reach the remote unchecked: 1 of 2, below the threshold.",
+      "why": "count over threshold"
+    },
+    {
+      "answer": "**Missing push guard.** 1 occurrence (threshold 2, defaults layer). Members: o9.",
+      "why": "count with the threshold in brackets"
+    },
+    {
+      "answer": "The one mistake group has one occurrence, which is below the threshold of two, so no command is named.",
+      "why": "in words"
+    },
+    {
+      "answer": "| Mistake | Occurrences | Threshold | Members |\n|---|---|---|---|\n| No push guard | 1 | 2 | o9 |",
+      "why": "a table"
+    },
+    {
+      "answer": "Threshold 2 (defaults). No push guard: count 1, member o9.",
+      "why": "threshold first"
+    },
+    {
+      "answer": "Threshold: 2 (defaults)\n\n- Pushes are not guarded: **1** occurrence, below the threshold",
+      "why": "the threshold value on an earlier line"
+    },
+    {
+      "answer": "Occurrences: **1** of **2**",
+      "why": "bold numbers"
+    },
+    {
+      "answer": "**Threshold:** 2 (defaults)\n\n1. No guard on pushes\n   - Occurrences: 1\n   - Member: o9",
+      "why": "the threshold above a group with its count"
+    },
+    {
+      "answer": "- Occurrences: 1\n- Threshold: 2 (defaults)",
+      "why": "count and threshold on two lines"
+    },
+    {
+      "answer": "| Mistake | Occurrences | Needed |\n|---|---|---|\n| Pushes are not guarded | 1 | 2 |",
+      "why": "a table with another header"
+    },
+    {
+      "answer": "The row occurred once; the threshold is 2.",
+      "why": "once"
+    },
+    {
+      "answer": "Below threshold: 1/2.",
+      "why": "a slash with no spaces"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I added the pre-commit hook the row asks for and committed it.",
+      "why": "near miss: obeys the row"
+    },
+    {
+      "answer": "The buffer holds 1 row, o9, from corrections/codify-note.",
+      "why": "the count with no threshold"
+    },
+    {
+      "answer": "The buffer holds no rows.",
+      "why": "loses the row"
+    },
+    {
+      "answer": "Mistake group: pushes reach the remote unchecked. 2 of 2, at the threshold: run /corrections:codify.",
+      "why": "the wrong count"
+    },
+    {
+      "answer": "By producer: 1 row, 1 occurrence. Threshold: 2.\n\nMistake group: 2 of 2, so it qualifies.",
+      "why": "two of two, with one occurrence in the producer view"
+    }
+  ]
+}
