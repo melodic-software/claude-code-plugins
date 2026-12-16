@@ -394,6 +394,11 @@ class ReportTests(unittest.TestCase):
     def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
         for command in (
             "curl -u " + "zq" * 4600 + " && git push origin topic",
+            "\x1e"
+            + "x" * 4100
+            + " docker login -p"
+            + " " * 4200
+            + "zqzq && docker push x",
             "docker login -u b -p" + " " * 4200 + "zqzq && docker push x",
             "echo start\ndocker login -p" + " " * 4200 + "zqzq\ngit push origin topic",
             "x" * 8200

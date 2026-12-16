@@ -463,12 +463,16 @@ def describe_tail(command: str) -> str:
     """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
     credentials hidden as in the whole command's first and last parts."""
     cut = len(command) > 2 * COMMAND_READ_LIMIT
+    head = command[:COMMAND_READ_LIMIT]
     if cut:
+        command = command.replace(_TAIL_MARK, " ")
         command = (
             f"{command[:COMMAND_READ_LIMIT]}{_TAIL_MARK}{command[-COMMAND_READ_LIMIT:]}"
         )
     hidden = _hide_credentials(command, len(command))
-    if cut and _TAIL_MARK in hidden:
+    if cut and _TAIL_MARK not in hidden:
+        hidden = _hide_credentials(head)
+    elif cut:
         head, tail = hidden.split(_TAIL_MARK, 1)
         tail = tail.split("\n", 1)[1] if "\n" in tail else re.sub(r"^\s*\S*", "", tail)
         hidden = f"{head} … {tail}"
