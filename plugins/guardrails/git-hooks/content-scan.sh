@@ -107,8 +107,7 @@ content_scan_init() {
   fi
   gl_available=0
   if [[ "$CHECKS_MODE" != worktree ]] && command -v gitleaks >/dev/null 2>&1; then
-    gl_available=1
-    gl_write_config
+    gl_write_config && gl_available=1
   fi
 }
 

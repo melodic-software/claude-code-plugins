@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154 # CHECKS_TMP, HPP_UPPER, HPP_LOWER, MAX_BYTES, scan_root, scan_error, scan_commit, scan_ids, tab, gitleaks_cfg_base come from content-scan.sh
+# shellcheck shell=bash disable=SC2154 # CHECKS_TMP, CHECKS_EMPTY_TREE, HPP_UPPER, HPP_LOWER, MAX_BYTES, scan_root, scan_error, scan_commit, scan_ids, tab, gitleaks_cfg_base come from content-scan.sh
 
 gl_toml_re2_literal() {
   local s="$1"
@@ -45,7 +45,17 @@ gl_write_config() {
   printf '%s' '{{- range .}}{{.Commit}}{{"\x1f"}}{{.RuleID}}{{"\x1f"}}{{.Description}}{{"\x1f"}}{{.StartLine}}{{"\x1f"}}{{.File}}{{"\x00"}}{{end}}' \
     >"$CHECKS_TMP/gl.tmpl" || scan_failed .
   mkdir -p "$CHECKS_TMP/gl-empty" || scan_failed .
-  gl_git_dir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || scan_failed .
+  : >"$CHECKS_TMP/gl-empty-attr" || scan_failed .
+  local gl_d
+  local -a gl_dirs=()
+  while IFS= read -r gl_d; do
+    gl_dirs+=("$gl_d")
+  done < <(git rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)
+  ((${#gl_dirs[@]} >= 2)) || scan_failed .
+  gl_git_dir="${gl_dirs[0]}"
+  if [[ -s "${gl_dirs[1]}/info/attributes" ]] && grep -q '^[[:space:]]*[^#[:space:]]' "${gl_dirs[1]}/info/attributes" 2>/dev/null; then
+    return 1
+  fi
   gl_index_file="${GIT_INDEX_FILE:-}"
   if [[ -n "$gl_index_file" ]]; then
     case "$gl_index_file" in
@@ -68,18 +78,24 @@ gl_write_config() {
   else
     gl_tmp_native="$CHECKS_TMP"
   fi
+  local attr_esc="${gl_tmp_native//\'/\'\\\'\'}/gl-empty-attr"
+  gl_git_cfg="'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.external=' 'color.ui=false' 'core.attributesFile=${attr_esc}' 'attr.tree=${CHECKS_EMPTY_TREE}'"
 }
 
 gl_run_gitleaks() {
-  local gl_cfg="${GIT_CONFIG_PARAMETERS:+${GIT_CONFIG_PARAMETERS} }'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.external=' 'color.ui=false'"
+  local gl_cfg="${GIT_CONFIG_PARAMETERS:+${GIT_CONFIG_PARAMETERS} }${gl_git_cfg}"
   if [[ -n "$gl_index_file" && -n "$gl_work_tree" ]]; then
-    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" GIT_WORK_TREE="$gl_work_tree" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
+    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" GIT_WORK_TREE="$gl_work_tree" \
+      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
   elif [[ -n "$gl_index_file" ]]; then
-    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
+    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" \
+      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
   elif [[ -n "$gl_work_tree" ]]; then
-    GIT_DIR="$gl_git_dir" GIT_WORK_TREE="$gl_work_tree" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
+    GIT_DIR="$gl_git_dir" GIT_WORK_TREE="$gl_work_tree" \
+      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
   else
-    GIT_DIR="$gl_git_dir" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
+    GIT_DIR="$gl_git_dir" \
+      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
   fi
 }
 
@@ -89,11 +105,13 @@ gl_non_reindent_ranges() {
   [[ -z "$old_file" ]] || pspecs=("$old_file" "$file")
   {
     if [[ -n "$commit" ]]; then
-      GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false show --format= --root --no-show-signature \
-        --no-color --no-ext-diff -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 \
+      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false \
+        -c "core.attributesFile=$gl_tmp_native/gl-empty-attr" show --format= --root --no-show-signature \
+        --no-color --no-ext-diff --no-textconv -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 \
         "$commit" -- "${pspecs[@]}" 2>/dev/null
     else
-      GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false diff --cached --no-color --no-ext-diff \
+      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false \
+        -c "core.attributesFile=$gl_tmp_native/gl-empty-attr" diff --cached --no-color --no-ext-diff --no-textconv \
         -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 -- "${pspecs[@]}" 2>/dev/null
     fi
   } | GL_WANT="b/$file" LC_ALL=C awk '
@@ -155,7 +173,7 @@ gl_has_non_ascii() {
 
 gl_content_scan() {
   local result="$1"
-  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=() drv_tags=()
+  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
   local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' skip_set=$'\x1e' commit_tags=" "
   local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0 has_fb=0
 
@@ -221,8 +239,7 @@ gl_content_scan() {
     done < <(printf '%s\n' "${blobs[@]}" | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
   fi
 
-  local -a ok_idx=() attr_paths=()
-  local attr_seen=$'\x1e'
+  local -a ok_idx=()
   for ((i = 0; i < ${#staged[@]}; i++)); do
     s="${sizes[i]:-0}"
     [[ "$s" =~ ^[0-9]+$ ]] || s=0
@@ -240,10 +257,6 @@ gl_content_scan() {
       has_fb=1
     else
       reg_ok_set+="$commit$tab$f$rs"
-      if [[ "$attr_seen" != *"$rs$f$rs"* ]]; then
-        attr_seen+="$f$rs"
-        attr_paths+=("$f")
-      fi
     fi
   done
 
@@ -252,34 +265,8 @@ gl_content_scan() {
     return 0
   fi
 
-  if ((${#attr_paths[@]})); then
-    local drv_paths=$'\x1e' ca_path ca_val
-    local -a ca_opts=(diff --stdin -z)
-    ((${#scan_ids[@]})) || ca_opts=(--cached diff --stdin -z)
-    while IFS= read -r -d '' ca_path && IFS= read -r -d '' _ && IFS= read -r -d '' ca_val; do
-      case "$ca_val" in
-        unspecified | unset | set) ;;
-        *) drv_paths+="$ca_path$rs" ;;
-      esac
-    done < <(printf '%s\0' "${attr_paths[@]}" | git check-attr "${ca_opts[@]}" 2>/dev/null)
-    if [[ "$drv_paths" != "$rs" ]]; then
-      local drv_key
-      for i in "${ok_idx[@]}"; do
-        ((fb_flags[i])) && continue
-        f="${staged[i]}"
-        [[ "$drv_paths" == *"$rs$f$rs"* ]] || continue
-        drv_key="${commits[i]}$tab$f"
-        if [[ "$fb_key_set" != *"$rs$drv_key$rs"* ]]; then
-          fb_key_set+="$drv_key$rs"
-          fb_keep_keys+=("$drv_key")
-          drv_tags+=("${tags[i]}$f")
-          has_fb=1
-        fi
-      done
-    fi
-  fi
-
   local ns_rec ns_commit="$scan_commit" ns_path ns_key
+  local ns_cfg="${GIT_CONFIG_PARAMETERS:+${GIT_CONFIG_PARAMETERS} }${gl_git_cfg}"
   while IFS= read -r -d '' ns_rec; do
     while [[ "$ns_rec" == $'\n'* ]]; do ns_rec="${ns_rec#$'\n'}"; done
     [[ -n "$ns_rec" ]] || continue
@@ -313,9 +300,9 @@ gl_content_scan() {
     fi
   done < <(
     if ((${#scan_ids[@]})); then
-      commits_log --format=%x01%H --numstat -z
+      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$ns_cfg" commits_log --format=%x01%H --numstat --no-textconv -z
     else
-      checks_diff --numstat -z --diff-filter=ACMRT
+      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$ns_cfg" checks_diff --numstat --no-textconv -z --diff-filter=ACMRT
     fi
   )
 
@@ -345,7 +332,7 @@ gl_content_scan() {
         gl_batch=("${scan_ids[@]:gl_off:100}")
         gl_chunk_rc=0
         : >"$CHECKS_TMP/gl.chunk"
-        gl_run_gitleaks git --log-opts="--no-walk=unsorted --root ${gl_batch[*]} --" \
+        gl_run_gitleaks git --log-opts="--no-textconv --no-ext-diff --no-walk=unsorted --root ${gl_batch[*]} --" \
           --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0 \
           -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml" -f template \
           --report-template "$gl_tmp_native/gl.tmpl" -r "$gl_tmp_native/gl.chunk" \
@@ -466,13 +453,6 @@ gl_content_scan() {
     else
       checks_changed_lines
       checks_changed_lines --skip-reindent "$CHECKS_TMP/path-ranges"
-    fi
-    if ((${#drv_tags[@]})); then
-      local drv_t
-      for drv_t in "${drv_tags[@]}"; do
-        printf '%s\t1\t2147483647\n' "$drv_t" >>"$CHECKS_TMP/ranges" || scan_failed "$drv_t"
-        printf '%s\t1\t2147483647\n' "$drv_t" >>"$CHECKS_TMP/path-ranges" || scan_failed "$drv_t"
-      done
     fi
     content_scan_fallback "$fb_findings" "${fb_keep_keys[@]}"
   fi

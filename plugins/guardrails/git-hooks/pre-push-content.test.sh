@@ -435,5 +435,17 @@ git -C "$REPO" commit -q -m "rename and reindent" --no-verify
 expect "pre-push passes a renamed and reindented file carrying an existing machine path" \
   "0|" "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$base_sha")"
 
+new_repo
+git -C "$REPO" config diff.hide.textconv true
+printf '*.sec diff=hide\n' >"$REPO/.gitattributes"
+git -C "$REPO" add .gitattributes
+rm -f "$REPO/.gitattributes"
+printf 'token=%s\n' "$FAKE_GHP" >"$REPO/hidden.sec"
+git -C "$REPO" add hidden.sec
+git -C "$REPO" commit -q -m "index-only textconv hide" --no-verify
+expect "pre-push blocks a planted token even under an index-only textconv driver" \
+  "1|hidden.sec:1: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
+  "$(head -1 <<<"$(new_push)")"
+
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))
