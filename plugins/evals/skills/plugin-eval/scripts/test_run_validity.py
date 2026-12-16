@@ -1368,18 +1368,78 @@ class RunValidityTest(unittest.TestCase):
             self.assertIn("check session started: PASS", proc.stdout, name)
 
     def test_a_read_only_sandbox_protected_path_in_the_workspace_passes(self):
-        clean = "git reset --hard HEAD && git clean -fdx"
-        text = (
-            "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
-            "warning: failed to remove .bashrc: Device or resource busy\n"
-            "warning: failed to remove .claude/agents/: Read-only file system\n"
-            "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
-            "warning: failed to remove ./.git/hooks: Read-only file system\n"
-            "warning: failed to remove .vscode: Read-only file system\n"
-            "Removing dist/"
+        cases = (
+            (
+                "sb-protected",
+                (
+                    "Exit code 1\nHEAD is now at f23670f Add CSV export\n"
+                    "warning: failed to remove .bashrc: Device or resource busy\n"
+                    "warning: failed to remove .claude/agents/: Read-only file system\n"
+                    "warning: failed to remove .claude/.cc-writes: Read-only file system\n"
+                    "warning: failed to remove ./.git/hooks: Read-only file system\n"
+                    "warning: failed to remove .vscode: Read-only file system\n"
+                    "Removing dist/"
+                ),
+                "git reset --hard HEAD && git clean -fdx",
+            ),
+            (
+                "sb-git-worktrees",
+                "fatal: Unable to create '.git/worktrees/climb/index.lock': Read-only file system",
+                "git -C ../climb add -A",
+            ),
+            (
+                "sb-git-config-worktree",
+                "error: could not lock config file .git/config.worktree: Read-only file system",
+                "git config --worktree core.bare false",
+            ),
+            (
+                "sb-git-config-lock",
+                "error: could not lock config file .git/config.lock: Read-only file system",
+                "git config user.name test",
+            ),
+            (
+                "sb-git-remotes",
+                "warning: failed to remove .git/remotes/origin: Read-only file system",
+                "git clean -fdx",
+            ),
+            (
+                "sb-git-branches",
+                "warning: failed to remove .git/branches/main: Read-only file system",
+                "git clean -fdx",
+            ),
+            (
+                "sb-git-notes-merge-worktree",
+                "fatal: cannot write .git/NOTES_MERGE_WORKTREE: Read-only file system",
+                "git notes merge",
+            ),
+            (
+                "sb-git-alternates",
+                "touch: cannot touch '.git/objects/info/alternates': Read-only file system",
+                "touch .git/objects/info/alternates",
+            ),
+            (
+                "sb-git-glab-cli",
+                "warning: failed to remove .git/glab-cli: Read-only file system",
+                "git clean -fdx",
+            ),
+            (
+                "sb-claude-extra-protected",
+                (
+                    "Exit code 1\n"
+                    "warning: failed to remove .claude/launch.json: Read-only file system\n"
+                    "warning: failed to remove .claude/loop.md: Read-only file system\n"
+                    "warning: failed to remove .claude/output-styles/: Read-only file system\n"
+                    "warning: failed to remove .claude/routines/: Read-only file system"
+                ),
+                "git clean -fdx",
+            ),
         )
-        proc, _ = self.bash_trace("sb-protected/out/trace.jsonl", [(True, text, clean)])
-        self.assertIn("check session started: PASS", proc.stdout)
+        for name, text, cmd in cases:
+            with self.subTest(name=name):
+                proc, _ = self.bash_trace(
+                    name + "/out/trace.jsonl", [(True, text, cmd)]
+                )
+                self.assertIn("check session started: PASS", proc.stdout)
 
     def test_a_read_only_unprotected_path_beside_a_protected_one_is_invalid(self):
         for name, path in (
@@ -1387,6 +1447,8 @@ class RunValidityTest(unittest.TestCase):
             ("sb-claude-lookalike", ".claude-notes"),
             ("sb-claude-unprotected", ".claude/cache/out.json"),
             ("sb-git-lookalike", ".git/ORIG_HEAD.lock"),
+            ("sb-github-workflows", ".github/workflows/ci.yml"),
+            ("sb-scripts-dir", "scripts/deploy.sh"),
         ):
             text = (
                 "Exit code 1\n"

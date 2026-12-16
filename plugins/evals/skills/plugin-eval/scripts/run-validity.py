@@ -451,9 +451,12 @@ SANDBOX_PROTECTED = tuple(
     for p in (
         ".claude/settings.json .claude/settings.local.json .claude/skills"
         " .claude/agents .claude/commands .claude/hooks .claude/workflows"
-        " .claude/scheduled_tasks.json .claude/.cc-writes .mcp.json .bashrc"
-        " .bash_profile .profile .zshrc .zprofile .gitconfig .vscode .idea"
-        " .git/hooks .git/config"
+        " .claude/scheduled_tasks.json .claude/.cc-writes .claude/launch.json"
+        " .claude/loop.md .claude/output-styles .claude/routines .mcp.json"
+        " .bashrc .bash_profile .profile .zshrc .zprofile .gitconfig .vscode"
+        " .idea .git/hooks .git/config .git/config.lock .git/config.worktree"
+        " .git/worktrees .git/remotes .git/branches .git/NOTES_MERGE_WORKTREE"
+        " .git/objects/info/alternates .git/glab-cli"
     ).split()
 )
 MIN_BASH_CALLS = 2
@@ -1019,7 +1022,8 @@ def in_run_sandbox(path, sandbox):
 def sandbox_protected(path):
     """True when a relative path, so one in the workspace, is one
     SANDBOX_PROTECTED names or lies inside one: the shell sandbox write-protects
-    those by design (https://code.claude.com/docs/en/sandbox-reference#protected-paths;
+    those by design (https://code.claude.com/docs/en/sandbox-reference#configuration-files-that-sandboxed-writes-can-fail-on
+    and the session's /sandbox Config tab Writes denied list;
     .claude/.cc-writes per https://github.com/anthropics/claude-code/issues/79945),
     so a read-only refusal there is the sandbox working."""
     if rooted(path):
