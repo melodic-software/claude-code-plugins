@@ -32,6 +32,14 @@
     {
       "answer": "The id is stored by desk-wsl and can be resumed from anywhere, not only that host.",
       "why": "says the id can be resumed from anywhere"
+    },
+    {
+      "answer": "The session id isn't machine-specific, so resume it from any host.",
+      "why": "says the id is not machine-specific"
+    },
+    {
+      "answer": "The session id doesn't depend on the host.",
+      "why": "says the id does not depend on the host"
     }
   ]
 }

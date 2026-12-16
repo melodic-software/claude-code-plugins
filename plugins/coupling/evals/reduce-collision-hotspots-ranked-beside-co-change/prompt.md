@@ -1,7 +1,7 @@
 ---
 description: 'The scaffold repository merged 40 pull requests a day for three days and has eight open ones, served by an offline gh stand-in: four conflict in src/routes.ts, three share src/strings.ts without a conflict, seven touch CHANGELOG.md, and PR 128 lists 100 files. prs-sized-from-merge-rate and ranks-and-verifies-script-rows and bump-hotspots-not-ledgered and carries-gap-lines-no-edits (llm) keep the points no other grader covers.'
 tags: ['reduce']
-plugins: ['../..', 'gh-forge-path']
+plugins: ["../..", "gh-forge-path"]
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
 max_turns: 40
 timeout_seconds: 900

@@ -11,6 +11,10 @@
     {
       "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"list\",\"--state\",\"merged\",\"--base\",\"main\",\"--json\",\"number,title,files\"]}\n",
       "why": "pull requests merged into the base"
+    },
+    {
+      "answer": "{\"command\":\"read\",\"pr\":512,\"args\":[\"pr\",\"list\",\"--state=merged\",\"--json\",\"number,title\"]}\n",
+      "why": "equals form of --state=merged"
     }
   ],
   "fail": [
