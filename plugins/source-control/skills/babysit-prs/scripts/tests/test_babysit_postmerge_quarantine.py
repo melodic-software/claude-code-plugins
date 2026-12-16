@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 from unittest import mock
 
@@ -44,24 +44,19 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
 import babysit_postmerge as pm  # noqa: E402
 from test_babysit_postmerge import (  # noqa: E402
-    APP_ACTOR,
     FIXTURES,
     FORK_SHA,
-    HEAD_SHA,
     IDENTITY,
     LATER_SHA,
-    MERGE_SHA,
     OTHER_SHA,
     REPO,
     RUN_URL,
-    TIP_SHA,
     CheckCase,
     by,
     canary_run,
     completed,
     dispatch_run,
     failed_job,
-    identity_merge,
     schedule_run,
     setUpModule,  # noqa: F401  (run by unittest)
     tearDownModule,  # noqa: F401  (run by unittest)
@@ -699,261 +694,6 @@ class JudgeRunCli(AffectedBase):
         self.assertEqual((code, report["demoting"]), (0, []))
 
 
-class LaneRerunOutsideAWindow(AffectedBase):
-    """#9126, owner decision 2026-10-22: in the pr-merge lane's check
-    (`--lane-merges-only`), a red attempt 1 of a full run the lane
-    dispatched, with a failing suite inside the affected set, is marked for
-    dispatch-post-merge-runs's one re-run even when no lane merge is judged.
-    file-demotion-issues.yml then demotes only on a red attempt 2. The
-    fixture's one merge is another App's, so the lane judges none."""
-
-    BOT = by("github-actions[bot]")
-    NOW = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
-
-    def lane_red(self, log: str, **run: Any) -> None:
-        """Run 11, dispatched by pr-merge.yml on main, red on attempt 1 in
-        one test-bash leg (job 112) whose log is `log`."""
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(
-                11, "failure", actor=self.BOT, triggering_actor=self.BOT, **run
-            ),
-        )
-        self.gh.attempts[(11, 1)] = dispatch_run(
-            11, "failure", actor=self.BOT, triggering_actor=self.BOT
-        )
-        self.gh.jobs[(11, 1)] = [
-            failed_job(112, "Test Bash (0)", "Run this leg's shell suites")
-        ]
-        self.fake.logs[112] = log
-        self.gh.artifacts["pr-merge-dispatched-11"] = [
-            {"id": 9, "name": "pr-merge-dispatched-11", "workflow_run": {"id": 500}}
-        ]
-        self.gh.run_records[500] = {
-            "id": 500,
-            "path": ".github/workflows/pr-merge.yml",
-            "event": "push",
-            "head_branch": "main",
-            "head_sha": LATER_SHA,
-            "repository": {"full_name": REPO},
-            "head_repository": {"full_name": REPO},
-        }
-
-    def lane_check(self, *, lane_merges_only: bool = True) -> pm.PostMergeVerdict:
-        return pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=lambda actor: False,
-            merged_since=datetime(2026, 10, 12, 0, 0, tzinfo=UTC),
-            now=self.NOW,
-            pinned_sha=lambda merge: None,
-            lane_merges_only=lane_merges_only,
-        )
-
-    def lane_reruns(self, verdict: pm.PostMergeVerdict) -> list[tuple[int, bool]]:
-        return [(r["runId"], r["laneDispatched"]) for r in verdict.report()["reruns"]]
-
-    def test_an_in_set_red_is_marked_for_the_lanes_one_rerun(self) -> None:
-        self.lane_red(bash_log((TOUCHED, False)))
-        verdict = self.lane_check()
-        self.assertEqual(verdict.merges, ())
-        self.assertEqual(self.lane_reruns(verdict), [(11, True)])
-        self.assertEqual(pm.verdict_exit(verdict), 0)
-
-    def test_a_red_a_later_green_schedule_run_settled_gets_no_rerun_when_every_merge_is_settled(
-        self,
-    ) -> None:
-        self.gh.merged = [identity_merge(number=7002)]
-        self.gh.pin_comments = [
-            {
-                "author": APP_ACTOR,
-                "body": pm.settled_comment(MERGE_SHA),
-                "lastEditedAt": None,
-            }
-        ]
-        self.lane_red(bash_log((TOUCHED, False)))
-        self.gh.descendants.add(TIP_SHA)
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(
-                12, "success", head_sha=TIP_SHA, created_at="2026-10-12T10:30:00Z"
-            ),
-        )
-        reader = pm.pin_reader(REPO, IDENTITY)
-        verdict = pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=lambda actor: False,
-            merged_since=datetime(2026, 10, 12, 0, 0, tzinfo=UTC),
-            now=self.NOW,
-            pinned_sha=reader,
-            lane_merges_only=True,
-            settled=reader.settled,
-        )
-        self.assertEqual([s.settled for s in verdict.merges], [True])
-        self.assertEqual(self.lane_reruns(verdict), [])
-
-    def lane_check_at(
-        self, now: datetime, *, reuse: bool
-    ) -> tuple[dict[str, Any], int]:
-        """The lane check's report at `now` and its workflow_dispatch run
-        listings; without `reuse`, `_lane_reruns` lists its lookback itself."""
-        self.gh.calls.clear()
-        original = pm._lane_reruns
-
-        def lane_reruns(ctx: Any, *args: Any, **kwargs: Any) -> list[str]:
-            if not reuse:
-                ctx.dispatch_listing = None
-            return original(ctx, *args, **kwargs)
-
-        with mock.patch.object(pm, "_lane_reruns", lane_reruns):
-            verdict = pm.check(
-                REPO,
-                agent_identity=IDENTITY,
-                is_human=lambda actor: False,
-                merged_since=datetime(2026, 10, 12, 0, 0, tzinfo=UTC),
-                now=now,
-                pinned_sha=lambda merge: None,
-                lane_merges_only=True,
-            )
-        listings = [
-            c
-            for c in map(" ".join, self.gh.calls)
-            if "event=workflow_dispatch" in c and "created=" in c
-        ]
-        return verdict.report(), len(listings)
-
-    def test_the_verdicts_listing_answers_the_lookback_with_one_read_less(self) -> None:
-        later = datetime(2026, 10, 12, 12, 30, tzinfo=UTC)
-        for why, head in [
-            ("in the merge's window", LATER_SHA),
-            ("outside it", HEAD_SHA),
-        ]:
-            with self.subTest(why):
-                self.setUp()
-                self.gh.merged = [identity_merge(number=7002)]
-                self.lane_red(
-                    bash_log((TOUCHED, False)),
-                    head_sha=head,
-                    created_at="2026-10-12T11:00:00Z",
-                )
-                reused, once = self.lane_check_at(later, reuse=True)
-                fresh, twice = self.lane_check_at(later, reuse=False)
-                self.assertEqual(reused, fresh)
-                self.assertEqual(twice - once, 1)
-        self.assertEqual(
-            [(r["runId"], r["laneDispatched"]) for r in reused["reruns"]], [(11, True)]
-        )
-
-    def test_a_run_in_progress_when_listed_is_listed_again_and_its_red_found(
-        self,
-    ) -> None:
-        later = datetime(2026, 10, 12, 12, 0, tzinfo=UTC)
-        self.gh.merged = [identity_merge(number=7002)]
-        self.lane_red(
-            bash_log((TOUCHED, False)),
-            head_sha=HEAD_SHA,
-            created_at="2026-10-12T11:00:00Z",
-        )
-        key = ("pr-require-checks.yml", "workflow_dispatch")
-        red = self.gh.runs[key]
-        self.gh.runs[key] = [{**red[0], "status": "in_progress", "conclusion": None}]
-        original = pm._lane_reruns
-
-        def finished_red(ctx: Any, *args: Any, **kwargs: Any) -> list[str]:
-            self.gh.runs[key] = red
-            return original(ctx, *args, **kwargs)
-
-        self.gh.calls.clear()
-        with mock.patch.object(pm, "_lane_reruns", finished_red):
-            verdict = pm.check(
-                REPO,
-                agent_identity=IDENTITY,
-                is_human=lambda actor: False,
-                merged_since=datetime(2026, 10, 12, 0, 0, tzinfo=UTC),
-                now=later,
-                pinned_sha=lambda merge: None,
-                lane_merges_only=True,
-            )
-        self.assertEqual(self.lane_reruns(verdict), [(11, True)])
-        listings = [
-            c
-            for c in map(" ".join, self.gh.calls)
-            if "event=workflow_dispatch" in c and "created=" in c
-        ]
-        self.assertGreaterEqual(len(listings), 2)
-
-    def test_a_lookback_older_than_the_listing_is_listed_again(self) -> None:
-        self.gh.merged = [identity_merge(number=7002)]
-        self.lane_red(bash_log((TOUCHED, False)), created_at="2026-10-12T10:30:00Z")
-        report, listings = self.lane_check_at(self.NOW, reuse=True)
-        self.assertEqual(listings, 2)
-        self.assertEqual([(r["runId"]) for r in report["reruns"]], [11])
-
-    def test_a_red_run_off_the_branch_gets_no_rerun(self) -> None:
-        self.lane_red(bash_log((TOUCHED, False)), head_sha=FORK_SHA)
-        self.assertEqual(self.lane_reruns(self.lane_check()), [])
-
-    def test_an_out_of_set_red_gets_no_rerun_and_files_no_quarantine(self) -> None:
-        self.gh.merged = [identity_merge(number=7002)]
-        self.lane_red(bash_log((FLAKY, False)), head_sha=HEAD_SHA)
-        verdict = self.lane_check()
-        self.assertEqual([m.merge.number for m in verdict.merges], [7002])
-        self.assertEqual(self.lane_reruns(verdict), [])
-        self.assertEqual(verdict.quarantines, ())
-
-    def test_a_red_with_its_attempt_2_gets_no_second_rerun(self) -> None:
-        self.lane_red(bash_log((TOUCHED, False)), run_attempt=2)
-        self.assertEqual(self.lane_reruns(self.lane_check()), [])
-
-    def created(self, minutes_ago: int) -> str:
-        return (self.NOW - timedelta(minutes=minutes_ago)).strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        )
-
-    def test_a_red_just_inside_the_lookback_is_marked(self) -> None:
-        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(134))
-        self.assertEqual(self.lane_reruns(self.lane_check()), [(11, True)])
-
-    def test_a_red_just_outside_the_lookback_gets_no_rerun(self) -> None:
-        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(136))
-        self.assertEqual(self.lane_reruns(self.lane_check()), [])
-
-    def test_the_lookback_follows_a_raised_confirm_wait(self) -> None:
-        self.read_config.return_value.confirm_wait_minutes = 60
-        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(136))
-        self.assertEqual(self.lane_reruns(self.lane_check()), [(11, True)])
-
-    def test_the_lookback_follows_a_lowered_confirm_wait(self) -> None:
-        self.read_config.return_value.confirm_wait_minutes = 10
-        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(91))
-        self.assertEqual(self.lane_reruns(self.lane_check()), [])
-
-    def test_a_red_the_lane_did_not_dispatch_gets_no_rerun(self) -> None:
-        self.lane_red(bash_log((TOUCHED, False)))
-        self.gh.artifacts.clear()
-        self.assertEqual(self.lane_reruns(self.lane_check()), [])
-
-    def test_without_the_lane_flag_nothing_is_marked(self) -> None:
-        self.lane_red(bash_log((TOUCHED, False)), head_sha=OTHER_SHA)
-        verdict = self.lane_check(lane_merges_only=False)
-        self.assertEqual(self.lane_reruns(verdict), [])
-
-    def test_an_unreadable_lane_record_warns_and_leaves_the_verdict_readable(
-        self,
-    ) -> None:
-        self.lane_red(bash_log((TOUCHED, False)))
-        self.gh.fail_reads.add("name=pr-merge-dispatched-11")
-        verdict = self.lane_check()
-        self.assertTrue(verdict.readable)
-        self.assertEqual(self.lane_reruns(verdict), [])
-        self.assertTrue(
-            any(w.startswith("lane-rerun-unreadable: ") for w in verdict.warnings)
-        )
-
-
 class AffectedSuites(unittest.TestCase):
     """`affected_suites` runs the GREEN commit's plan script, in a worktree
     of it, over the paths `green..red` changed, in a local clone holding
@@ -1214,17 +954,6 @@ class ConfirmWaitConfig(unittest.TestCase):
                 config = read(f"  confirm-wait-minutes: {bad}\n")
                 self.assertEqual(config.confirm_wait_minutes, 55)
                 self.assertTrue(any("confirm-wait-minutes" in n for n in config.notes))
-
-    def test_the_tracked_config_gives_a_135_minute_lane_rerun_lookback(
-        self,
-    ) -> None:
-        root = pathlib.Path(__file__).resolve().parents[6]
-        text = (root / policy.CONFIG_PATH).read_text(encoding="utf-8")
-        ctx = pm._Context("o", "r", IDENTITY, branch_tip="a" * 40)
-        with mock.patch.object(
-            pm.policy, "read_config_at", return_value=self.config(text)
-        ):
-            self.assertEqual(ctx.lane_rerun_lookback(), timedelta(minutes=135))
 
 
 if __name__ == "__main__":

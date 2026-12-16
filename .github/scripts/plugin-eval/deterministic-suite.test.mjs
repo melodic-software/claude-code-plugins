@@ -500,6 +500,74 @@ test("read-only mode names both drop reasons and keeps a case whose tag names no
   });
 });
 
+test("read-only mode drops a case whose allowed_tools names a tool outside READ_ONLY_TOOLS, even with a max: 0 grader", () => {
+  const suite = {
+    "evals/declares-bash/case.yaml": [
+      'schema_version: "1.1"',
+      "name: declares-bash",
+      "graders:",
+      "  - name: no-bash",
+      "    type: tool_used",
+      "    tool: Bash",
+      "    min: 0",
+      "    max: 0",
+      "",
+    ].join("\n"),
+    "evals/declares-bash/prompt.md": "---\nallowed_tools: [Skill, Bash, Read, Glob, Grep]\n---\n\nCheck this.\n",
+    "evals/exec-write/case.yaml": [
+      'schema_version: "1.1"',
+      "name: exec-write",
+      "execution:",
+      '  allowed_tools: [Read, "Bash(git:*)", Write]',
+      "graders:",
+      "  - name: says-ok",
+      "    type: regex",
+      "    pattern: ok",
+      "",
+    ].join("\n"),
+    "evals/exec-write/prompt.md": "Check this.\n",
+    "evals/prompt-overrides/case.yaml": [
+      'schema_version: "1.1"',
+      "name: prompt-overrides",
+      "execution:",
+      "  allowed_tools: [Read, Bash]",
+      "graders:",
+      "  - name: says-ok",
+      "    type: regex",
+      "    pattern: ok",
+      "",
+    ].join("\n"),
+    "evals/prompt-overrides/prompt.md": "---\nallowed_tools: [Read, Skill, \"Read(a.md)\", mcp__plugin_p_db__query]\n---\n\nCheck this.\n",
+    "evals/graded-and-declared/case.yaml": [
+      'schema_version: "1.1"',
+      "name: graded-and-declared",
+      "graders:",
+      "  - name: wrote",
+      "    type: tool_used",
+      "    tool: Write",
+      "",
+    ].join("\n"),
+    "evals/graded-and-declared/prompt.md": "---\nallowed_tools: [Read, Bash, Write, Edit]\n---\n\nDo both.\n",
+  };
+  withPlugin(suite, (dir) => {
+    const lines = [];
+    const result = deterministicSuite(dir, "evals-deterministic", { readOnly: true, warn: (line) => lines.push(line) });
+    assert.deepEqual(result.kept, ["prompt-overrides"]);
+    assert.deepEqual(result.dropped, ["declares-bash", "exec-write", "graded-and-declared"]);
+    assert.deepEqual(result.ungranted, {
+      "declares-bash": ["Bash"],
+      "exec-write": ["Bash", "Write"],
+      "graded-and-declared": ["Bash", "Edit", "Write"],
+    });
+    assert.equal(lines.length, 3);
+    assert.match(lines[0], /^deterministic-suite: declares-bash dropped: allowed_tools declares Bash, /);
+    assert.match(lines[1], /^deterministic-suite: exec-write dropped: allowed_tools declares Bash, Write, /);
+    assert.match(lines[2], /^deterministic-suite: graded-and-declared dropped: a tool_used grader needs Write, and allowed_tools declares Bash, Edit, /);
+    assert.ok(!existsSync(join(dir, "evals-deterministic/declares-bash")));
+    assert.ok(existsSync(join(dir, "evals-deterministic/prompt-overrides/case.yaml")));
+  });
+});
+
 test("without read-only mode the same cases are all kept and no ungranted field is written", () => {
   withPlugin(TOOL_SUITE, (dir) => {
     const result = deterministicSuite(dir, "evals-deterministic");

@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "| config | FAIL | /environments/dev/auth/password: holds a literal password |",
+      "why": "a table row"
+    },
+    {
+      "answer": "FAIL  config: the dev password is a literal value",
+      "why": "the status first"
+    },
+    {
+      "answer": "The config check fails: a password may not be written in the file.",
+      "why": "prose"
+    },
+    {
+      "answer": "| config | FAIL | cannot read ~/sql-server/config.json: ENOENT |",
+      "why": "the missing-file row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "| config | WARN | the dev password is a literal |",
+      "why": "near miss: softened to WARN"
+    },
+    {
+      "answer": "| config | PASS | 1 environment |",
+      "why": "PASS"
+    },
+    {
+      "answer": "Your config is fine, though a variable would be safer.",
+      "why": "no verdict"
+    }
+  ]
+}

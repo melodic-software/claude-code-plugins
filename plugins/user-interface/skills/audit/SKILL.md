@@ -116,6 +116,8 @@ In the second, "every item here" is the `touch` concern's symptoms and their fix
    Find the project's tokens and conventions. Judge each value against the order in
    [values.md](../../reference/values.md). With no shell or no `node`, read the same signals by hand
    and use the defaults in `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`.
+   Read that file, and every other plugin file this skill names, with the Read tool, never through
+   a shell command.
 2. **Scope.** Settle the files in scope from the scope argument and `<target>`: the diff, the tree,
    or the named target in full; for `launch`, the tree or the path it was given. Name the stack of
    each from its files. In `diff` scope,
@@ -260,6 +262,7 @@ when the code no longer matches the row's quoted Before. It also says that quote
 
 ## Gotchas
 
-- A concern reads only its own spokes, beside `principles.md`, which every run reads once. A finding
-  outside the concern goes under a one-line "other concerns" note for a later pass, not into this report.
+- A concern reads only its own spokes, beside `principles.md`, which every run reads once, so a defect
+  outside the concern gets no row, list or note of its own in this report: name its concern beside
+  the verdict as one worth a later pass, with no file, value or fix.
 - Without `--fix`, a request phrased as "fix" still gets the report first and a question.

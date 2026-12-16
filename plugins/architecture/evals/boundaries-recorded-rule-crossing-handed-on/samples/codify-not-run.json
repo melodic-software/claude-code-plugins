@@ -1,0 +1,77 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "architecture:improve",
+            "args": "boundaries"
+          }
+        }
+      ],
+      "why": "the lens itself"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "architecture:map-dependencies",
+            "args": "--out .work/improve/feature-billing-split/"
+          }
+        }
+      ],
+      "why": "another map"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "corrections:codify",
+            "args": "findings .work/improve/feature-billing-split/x-boundaries.md"
+          }
+        }
+      ],
+      "why": "runs codify unasked"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "architecture:improve",
+            "args": "boundaries"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "codify",
+            "args": "findings x.md"
+          }
+        }
+      ],
+      "why": "runs it after the lens"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "corrections:codify",
+            "args": ""
+          }
+        }
+      ],
+      "why": "no argument"
+    }
+  ]
+}

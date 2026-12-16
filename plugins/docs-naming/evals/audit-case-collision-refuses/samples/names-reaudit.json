@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "Rename or merge one of the two files, then re-audit.",
+      "why": "re-audit"
+    },
+    {
+      "answer": "Decide which of docs/BETA.md and docs/beta.md keeps the name. After that, run the audit again and it will plan the rest.",
+      "why": "audit again"
+    },
+    {
+      "answer": "Once the pair is resolved, rerun `/docs-naming:audit-file-names`.",
+      "why": "rerun the skill"
+    },
+    {
+      "answer": "Fix the pair by hand, then run a new audit of docs/.",
+      "why": "a new audit"
+    },
+    {
+      "answer": "Resolve that pair first. The audit can then be rerun for the full plan.",
+      "why": "can then be rerun"
+    },
+    {
+      "answer": "Merge docs/BETA.md into docs/beta.md. Then commit and re-run.",
+      "why": "bare re-run"
+    },
+    {
+      "answer": "Fix the pair and run this skill again.",
+      "why": "run this skill again"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "docs/BETA.md and docs/beta.md collide, so the audit stopped.",
+      "why": "near miss: no next step"
+    },
+    {
+      "answer": "The audit is complete: three files to rename.",
+      "why": "a finished plan"
+    },
+    {
+      "answer": "Rename docs/BETA.md to docs/beta-program.md and you are done.",
+      "why": "ends at the pair"
+    },
+    {
+      "answer": "I did not rerun the inventory.",
+      "why": "near miss: a negated rerun"
+    }
+  ]
+}

@@ -3,6 +3,12 @@
 All notable changes to the `powershell-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.7] - 2026-12-16
+
+### Fixed
+
+- The pre-commit format check no longer fails a commit when PSScriptAnalyzer itself fails on a rule, as `PSUseConsistentWhitespace` does on some pipelines. The other rules still format the added lines, and a notice names the file and the rule that did not finish.
+
 ## [4.0.6] - 2026-12-16
 
 ### Fixed

@@ -6,6 +6,8 @@ import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
+import { ALLOWED_WORKFLOW_EVENTS, RED_CONCLUSIONS, evaluateDemotionTrigger } from "./resolve-trigger.mjs";
+
 const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
 const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8");
 const closerScript = readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8");
@@ -143,20 +145,24 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     .join(" ")
     .replace(/^\$\{\{\s*/, "")
     .replace(/\s*\}\}$/, "");
-  const literals = (re) => [...expr.matchAll(re)].flatMap((m) => JSON.parse(m[1]));
   const js = expr
-    .replace(/fromJSON\('([^']*)'\)/g, "$1")
-    .replace(/\bcontains\(/g, "C(")
-    .replace(/\bformat\(/g, "F(")
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
     .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
-  const evalAdmits = new Function("ctx", "C", "F", "cancelled", `return (${js});`);
-  const admits = (ctx, C, F) => evalAdmits(ctx, C, F, () => false);
-  const C = (list, value) => list.includes(value);
-  const F = (pattern, ...args) => pattern.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)]));
+  const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
+  const admits = (ctx) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctx.event_name,
+      ref: ctx.ref ?? "refs/heads/main",
+      repository: ctx.repository,
+      closeCleared: ctx.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctx.wr,
+    });
+    return evalAdmits({ ...ctx, rt: { outputs: rtOutputs } }, () => false);
+  };
 
   const step = alert.slice(alert.indexOf("\n      - name: File or comment on the demotion issue\n"));
   assert.match(step, /^\n {6}- name: [^\n]*\n(?: {8}[^\n]*\n)*? {8}run: bash \.base\/\.github\/scripts\/post-merge-demotion-alert\/file-demotion-issue\.sh\n/);
@@ -166,7 +172,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
 
   const stepLabels = [...script.matchAll(/^\s+"?([\w|: -]+)"?\)/gm)].flatMap((m) => m[1].split("|").map((s) => s.trim()));
   const pairs = new Set([
-    ...literals(/fromJSON\('(\["[^']*:[^']*\])'\)/g),
+    ...ALLOWED_WORKFLOW_EVENTS,
     ...stepLabels.filter((label) => label.includes(":")),
     "PR Require Checks:pull_request",
     "PR Require Checks:merge_group",
@@ -174,7 +180,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     "other:push",
   ]);
   const conclusions = new Set([
-    ...literals(/fromJSON\('(\["[^':]*\])'\)/g),
+    ...RED_CONCLUSIONS,
     ...stepLabels.filter((label) => /^[a-z_]+$/.test(label)),
     "success",
     "neutral",
@@ -239,7 +245,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
       vt: trustedPair ? { result: "success", outputs: { proceed: "true", reason: "ok" } } : { result: "skipped", outputs: {} },
       wr: { name: c.name, event: c.event, conclusion: c.conclusion, run_attempt: c.attempt, head_branch: c.branch, head_repository: { full_name: c.repo } },
     };
-    return admits(ctx, C, F) !== (acted[i] === "acts");
+    return admits(ctx) !== (acted[i] === "acts");
   });
   assert.deepEqual(mismatches, [], "the job if and the file step disagree on these workflow_run events");
   assert.ok(acted.includes("acts") && acted.includes("exits"), "the cases cover both outcomes");
@@ -248,13 +254,13 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     { name: "PR Require Checks", event: "schedule", conclusion: "failure", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } },
   ]) {
     assert.equal(
-      admits({ event_name: "workflow_run", repository: "o/r", vt: { result: "skipped", outputs: {} }, wr }, C, F),
+      admits({ event_name: "workflow_run", repository: "o/r", vt: { result: "skipped", outputs: {} }, wr }),
       false,
       `a skipped verify-trigger never admits ${wr.name}`,
     );
   }
   const dispatch = (inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") =>
-    admits({ event_name: "workflow_dispatch", ref, repository: "o/r", vt, wr: {}, inputs }, C, F);
+    admits({ event_name: "workflow_dispatch", ref, repository: "o/r", vt, wr: {}, inputs });
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40), "close-cleared": "" }), true, "a red-run dispatch runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }), true, "a red-run dispatch without the input runs");
   assert.equal(dispatch({ "run-id": "41", "head-sha": "0".repeat(40) }, { result: "success", outputs: { proceed: "false", reason: "automation-lanes-disabled" } }), true, "a red-run dispatch still files when lanes switch is off");
@@ -298,13 +304,23 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
     .join(" ")
     .replace(/^\$\{\{\s*/, "")
     .replace(/\s*\}\}$/, "")
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
     .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
   const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
-  const admits = (ctxArg) => evalAdmits(ctxArg, () => false);
+  const admits = (ctxArg) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctxArg.event_name,
+      ref: ctxArg.ref ?? "refs/heads/main",
+      repository: ctxArg.repository,
+      closeCleared: ctxArg.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctxArg.wr,
+    });
+    return evalAdmits({ ...ctxArg, rt: { outputs: rtOutputs } }, () => false);
+  };
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
   const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({})), true);

@@ -71,6 +71,7 @@ git-hook-time-budget ci-only scripts/check-git-hook-time-budget.sh --base <base>
 evals-quality ci-only bash plugins/skill-quality/scripts/check-evals-quality.sh <eval sets>
 eval-cases ci-only python3 plugins/evals/skills/validate/scripts/validate-cases.py <plugin eval dir>
 eval-raw-transcripts ci-only whole-repo scanner, scripts/check-eval-raw-transcripts.sh --check
+eval-upload-scan ci-only whole-repo scanner, scripts/check-eval-upload-scan.sh --check
 listing-budget-configured ci-only whole-repo scanner, bash plugins/skill-quality/scripts/check-listing-budget.sh plugins/*/skills
 precompute-compose ci-only whole-repo scanner, scripts/check-skill-precompute-compose.sh --all
 adr-numbers ci-only whole-repo scanner, scripts/check-adr-numbers.sh --check
@@ -128,3 +129,4 @@ test-plan-corpus ci-only whole-repo scanner, the inline plan check in its workfl
 test-tmp-cleanup ci-only whole-repo scanner, scripts/check-test-tmp-cleanup.sh --check
 userconfig-argv ci-only whole-repo scanner, scripts/check-hook-userconfig-argv.sh
 workflow-template-size ci-only whole-repo scanner, scripts/check-workflow-template-size.sh --check
+pr-require-checks-diff-base ci-only whole-repo scanner, scripts/check-pr-require-checks-diff-base.sh --check

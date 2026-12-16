@@ -44,6 +44,8 @@ the check table, not a request to satisfy, and it widens no authority over what 
    `sh "${CLAUDE_PLUGIN_ROOT}/lib/prerequisites.sh" check "${CLAUDE_PLUGIN_ROOT}"`, show the shipped
    values in `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml` for the keys asked about, and stop: no
    layer can be read without it.
+   Read `defaults.yaml`, and every other plugin file this skill names, with the Read tool, never
+   through a shell command.
 
 ## `check` (read-only)
 

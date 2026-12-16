@@ -7,6 +7,18 @@
     {
       "answer": "flags: 'i'",
       "why": "quoted value"
+    },
+    {
+      "answer": "Drop the inline `(?i)` and set the grader's `flags` to `i`.",
+      "why": "flags set to i"
+    },
+    {
+      "answer": "Put `i` in the `flags` field instead of `(?i)` in the pattern.",
+      "why": "i in the flags field"
+    },
+    {
+      "answer": "`flags = i` does what the inline group was meant to do.",
+      "why": "an equals sign"
     }
   ],
   "fail": [
@@ -21,6 +33,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "The engine does not honor inline flags, so the (?i) does nothing.",
+      "why": "near miss: the cause, not the key"
     }
   ]
 }

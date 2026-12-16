@@ -1248,15 +1248,36 @@ test('the status screen keeps its labels and loses the account, session, cwd and
   for (const hidden of ['user@example.com', 'Example Org', '00000000-0000', '/home/<user>/project', '42%', 'Jan 7', 'Claude Max account']) {
     assert.ok(!text.includes(hidden), `${hidden} is masked`);
   }
-  for (const kept of ['Version:           2.1.316', 'Email:             ****************', 'Organization:      *******', 'Esc to cancel']) {
+  for (const kept of ['Version:           2.1.348', 'Email:             ****************', 'Organization:      *******', '←/→ to switch · esc to close']) {
     assert.ok(text.includes(kept), `${kept} stays`);
   }
 });
 
-test('the usage screen loses its cost, token counts, meter and reset time', () => {
+test('the usage screen loses its cost, token counts, meter across the pace marker, and reset time', () => {
   const { text } = driver.maskCells(toCells(fixture('usage-screen.txt')), MASKS, []);
-  for (const hidden of ['$1.2345', '120 input', '42% used', '███', 'Jan 7']) assert.ok(!text.includes(hidden), `${hidden} is masked`);
-  for (const kept of ['Total cost:', 'Current week (all models)', 'Total duration (wall): 14s']) assert.ok(text.includes(kept), `${kept} stays`);
+  for (const hidden of ['$1.2345', '120 input', '42% used', '0% used', '███', 'Jan 7']) assert.ok(!text.includes(hidden), `${hidden} is masked`);
+  for (const kept of ['Estimated cost:', 'Current week (all models)', 'Total duration (wall):  14s']) assert.ok(text.includes(kept), `${kept} stays`);
+  assert.ok(text.includes('┃'), 'the pace marker box character stays while both sides mask');
+});
+
+test('notices prefixed with ∷, spend amounts, and automatic-continue reset times mask cleanly', () => {
+  const notice = " ∷ You've used 85% of your monthly spend limit ($42.50 / $50.00 spent) · resets Jan 7, 9am";
+  const maskedNotice = maskRow(notice, [], 0);
+  for (const hidden of ['85%', '$42.50', '$50.00', 'Jan 7']) assert.ok(!maskedNotice.includes(hidden), `${hidden} is masked`);
+  assert.ok(maskedNotice.startsWith(" ∷ You've used "), 'the ∷ prefix stays before the masked segment');
+
+  for (const [row, hidden, kept] of [
+    ['Spend limit: $50.00', '$50.00', 'Spend limit: '],
+    ['Extra usage: $42.50 / $50.00', '$42.50', 'Extra usage: '],
+    ['Monthly: $42.50 / $50.00 spent · resets Jan 7', '$42.50', 'Monthly: '],
+    ['Monthly: $12.50 spent', '$12.50', 'Monthly: '],
+    ['  2. Wait here, then continue automatically at Jan 7, 7pm', 'Jan 7, 7pm', '  2. Wait here, then '],
+    ['Total cost: $1.2345', '$1.2345', 'Total cost: '],
+  ]) {
+    const out = maskRow(row, [], 0);
+    assert.ok(!out.includes(hidden), `${row} hides ${hidden}`);
+    assert.ok(out.startsWith(kept), `${row} keeps ${kept}`);
+  }
 });
 
 test('the startup banner keeps the model and loses the plan tier', () => {
@@ -1272,7 +1293,7 @@ test('the banner loses any plan name after "· Claude", through its segment end,
   assert.equal(mask('Sonnet 5.5 · Claude Max'), 'Sonnet 5.5 · **********');
   assert.equal(mask('Haiku 5.5 ·  Claude Pro   '), 'Haiku 5.5 ·  *************');
   assert.equal(mask('│ Opus 5.5 · Claude Ultra │ Tips │'), '│ Opus 5.5 · *************│ Tips │');
-  for (const kept of ['Opus 5.5 · API Usage Billing', 'Default (Opus 5.5 · Best for everyday, complex tasks)', 'keep using Claude Code']) {
+  for (const kept of ['Opus 5.5 · API Usage Billing', 'Default (Opus 5.5 · For complex work and everyday tasks)', 'keep using Claude Code']) {
     assert.equal(mask(kept), kept);
   }
 });
@@ -1283,10 +1304,10 @@ test('the key-auth status screen has no account to hide and still loses its sess
     assert.ok(!text.includes(absent), `${absent} is not on the masked screen`);
   }
   for (const kept of [
-    `Session ID:                 ${'*'.repeat(36)}`,
-    `cwd:                        ${'*'.repeat(20)}`,
-    'Auth token:                 none',
-    'API key:                    ANTHROPIC_API_KEY',
+    `Session ID:           ${'*'.repeat(36)}`,
+    `cwd:                  ${'*'.repeat(20)}`,
+    'Auth token:           none',
+    'API key:              ANTHROPIC_API_KEY',
     'Opus 5.5 · API Usage Billing',
   ]) {
     assert.ok(text.includes(kept), `${kept} stays`);

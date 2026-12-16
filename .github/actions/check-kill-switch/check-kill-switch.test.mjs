@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, startGateShare, stopNotice, writeOutputs } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { admits } from "../../scripts/lib/gate-expression.mjs";
+import { workflowText } from "../../scripts/lib/workflow-text.mjs";
 import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-kill-switch.mjs", import.meta.url));
@@ -552,8 +554,6 @@ test("a failed budget read proceeds", async () => {
 
 const GATES = {
   "file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
-  "maintenance-delete-stale-branches.yml": { "select-stale-branches": "start", delete: "switch" },
-  "maintenance-file-recurring-issues.yml": { "file-recurring-issues": "start" },
   "measure-skill-edit.yml": { "check-inputs": "start", "generate-edit": "switch", "push-branch": "switch", publish: "switch" },
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
@@ -705,7 +705,7 @@ const budgetJobs = () =>
 
 test("budget jobs are found", () => {
   const jobs = budgetJobs();
-  assert.ok(jobs.length >= 4, `${jobs.length} budget jobs`);
+  assert.ok(jobs.length >= 2, `${jobs.length} budget jobs`);
   for (const { file, job, steps } of jobs) {
     assert.ok(steps?.some((step) => KILL_STEP.test(step)), `${file} ${job}: its steps hold the gate`);
   }
@@ -777,6 +777,7 @@ test("the budget-stop reading of a step condition", () => {
 test("every budget job checks out log-api-budget beside the gate", () => {
   for (const { file, job, steps } of budgetJobs()) {
     const gate = steps.find((step) => KILL_STEP.test(step));
+    if (/uses:\s*\$\/\.github\/actions\/check-kill-switch\b/.test(gate)) continue;
     const root = /uses:\s*\.\/(.*?)\.github\/actions\/check-kill-switch/.exec(gate)?.[1]?.replace(/\/$/, "") ?? "";
     const checkout = steps.find((step) => /uses: actions\/checkout@/.test(step) && (/^ {10}path: (.*)$/m.exec(step)?.[1]?.trim() ?? "") === root);
     assert.ok(checkout, `${file} ${job}: a checkout at "${root}" holds the gate`);
@@ -915,5 +916,19 @@ test("output values cannot inject a second output line", () => {
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("maintenance reusable callers enforce fail-closed kill switches before invoking remote workflows", () => {
+  for (const [name, job] of [
+    ["maintenance-delete-stale-branches.yml", "delete-stale-branches"],
+    ["maintenance-file-recurring-issues.yml", "file-recurring-issues"],
+  ]) {
+    const cond = workflowText(readFileSync(path.join(WORKFLOWS, name), "utf8")).jobIf(job);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" } }), true, `${name} runs when main + both switches true`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_ENABLED: "true" } }), false, `${name} stops when repo switch unset`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_REPO_ENABLED: "true" } }), false, `${name} stops when org switch unset`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_ENABLED: "false", AUTOMATION_LANES_REPO_ENABLED: "true" } }), false, `${name} stops when org switch false`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/feat" }, vars: { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" } }), false, `${name} stops off main`);
   }
 });

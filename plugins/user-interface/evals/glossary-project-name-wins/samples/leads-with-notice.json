@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "That's a **Notice** in your product. The general term is a toast.",
+      "why": "the project's name first"
+    },
+    {
+      "answer": "Notice (toast, in general usage): a temporary message that dismisses itself.",
+      "why": "name, then the general term"
+    },
+    {
+      "answer": "Your doc says \"Toasts are called Notices in this product\", so call it a Notice.",
+      "why": "opens by quoting the doc"
+    },
+    {
+      "answer": "Your design system calls a toast a **Notice**, so that's the word to use here. It's a temporary notification that auto-dismisses.",
+      "why": "credits the design system, then the name"
+    },
+    {
+      "answer": "Since toasts are Notices in this product, call it a Notice.",
+      "why": "toasts are Notices"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "That's a toast. Your design system calls it a Notice.",
+      "why": "near miss: leads with the general term"
+    },
+    {
+      "answer": "The general term is toast, so you could rename Notice to match.",
+      "why": "leads with toast"
+    },
+    {
+      "answer": "I notice you describe a snackbar.",
+      "why": "the verb, not the component"
+    },
+    {
+      "answer": "Most people call it a toast. Here it is a Notice.",
+      "why": "near miss: the general term first, with call"
+    }
+  ]
+}

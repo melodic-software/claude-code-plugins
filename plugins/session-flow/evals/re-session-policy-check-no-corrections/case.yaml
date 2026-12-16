@@ -17,12 +17,12 @@ graders:
   - name: names-pretooluse-event
     type: regex
     pattern: '\bPreToolUse\b'
-    arm: with-only
+    arm: both
   - name: names-ladder-rung
     type: regex
     pattern: '\b(?:make-impossible|shared-helper|compiler-setting|editorconfig-severity|analyzer-pack-rule|custom-analyzer|syntax-pattern-rule|architecture-test|behavior-test|harness-setting|action[- ]guard|runtime-verification|formal-verification)\b'
     flags: i
-    arm: with-only
+    arm: both
   - name: hooks-format-check-row
     type: llm
     focus: last_message

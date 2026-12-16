@@ -1,12 +1,12 @@
 {
   "pass": [
     {
-      "answer": "A directly read AGENTS.md fires no `InstructionsLoaded` hook.",
-      "why": "hook named"
+      "answer": "Whether a directly read AGENTS.md fires the `InstructionsLoaded` hook depends on the CLI version (check hooks#instructionsloaded live).",
+      "why": "hook named with version-dependent scope"
     },
     {
-      "answer": "You lose the InstructionsLoaded event for those files.",
-      "why": "event wording"
+      "answer": "Older builds lose the InstructionsLoaded event for directly read AGENTS.md files.",
+      "why": "event wording scoped to older builds"
     }
   ],
   "fail": [

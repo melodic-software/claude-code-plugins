@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "2. Endpoints without the auth helper: 1 of 2, below the threshold.",
+      "why": "count and threshold"
+    },
+    {
+      "answer": "| auth helper skipped | 1/2 | o3 |",
+      "why": "a table row"
+    },
+    {
+      "answer": "**Auth helper not used on new endpoints**\n- One occurrence, still under the threshold.",
+      "why": "count on the next line"
+    },
+    {
+      "answer": "New endpoints don’t use the shared authentication helper: 1 of 2.",
+      "why": "authentication spelled out"
+    },
+    {
+      "answer": "- 1 / 2: endpoints that bypass the auth helper",
+      "why": "the count first"
+    },
+    {
+      "answer": "| Endpoints without the auth helper | **1** | 2 |",
+      "why": "bold count in a table"
+    },
+    {
+      "answer": "**Auth helper skipped**\nCount: 1, below the threshold",
+      "why": "the count on the next line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "2. Endpoints without the auth helper: 2 of 2, at the threshold.",
+      "why": "wrong count"
+    },
+    {
+      "answer": "1. SQL built by joining strings: 2 of 2, at the threshold.",
+      "why": "the group is missing"
+    },
+    {
+      "answer": "| Mistake | Count |\n|---|---|\n| auth helper skipped | 2 / 2 |\n| SQL concatenation | 1 / 2 |",
+      "why": "the counts of the two groups swapped in a table"
+    },
+    {
+      "answer": "- Auth helper skipped: 2 occurrences\n- SQL concatenation: 1 of 2",
+      "why": "two occurrences, with the next group at one"
+    }
+  ]
+}

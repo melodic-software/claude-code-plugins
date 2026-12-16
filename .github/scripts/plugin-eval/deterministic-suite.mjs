@@ -25,7 +25,17 @@ import importlib.util, json, os, sys
 spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-def precomputed_skill(case_dir, plugin_dir, data):
+def read_prompt(case_dir):
+    prompt_path = os.path.join(case_dir, "prompt.md")
+    if not os.path.isfile(prompt_path):
+        return "", None
+    try:
+        block, body = module.split_markdown(module.read_text(prompt_path))
+        front = module.parse_yaml(block) if block is not None else None
+        return body.strip(), front if isinstance(front, dict) else None
+    except (module.ParseError, OSError, ValueError):
+        return "", None
+def precomputed_skill(plugin_dir, data, prompt_body, front):
     # The skill a case names (slash prompt or tags, as validate-cases.py reads them) whose SKILL.md
     # has a pre-computed line: it runs through Bash, so the skill never loads without a Bash grant.
     prompt, tags = "", []
@@ -34,16 +44,10 @@ def precomputed_skill(case_dir, plugin_dir, data):
         execution = data.get("execution")
         if isinstance(execution, dict) and isinstance(execution.get("prompt"), str):
             prompt = execution["prompt"].strip()
-    prompt_path = os.path.join(case_dir, "prompt.md")
-    if os.path.isfile(prompt_path):
-        try:
-            block, body = module.split_markdown(module.read_text(prompt_path))
-            prompt = body.strip() or prompt
-            front = module.parse_yaml(block) if block is not None else None
-        except (module.ParseError, OSError, ValueError):
-            front = None
-        if isinstance(front, dict) and isinstance(front.get("tags"), list):
-            tags = front["tags"] + tags
+    if prompt_body:
+        prompt = prompt_body
+    if isinstance(front, dict) and isinstance(front.get("tags"), list):
+        tags = front["tags"] + tags
     for skill in module.skills_named(prompt, tags):
         try:
             text = module.read_text(os.path.join(plugin_dir, "skills", skill, "SKILL.md"))
@@ -52,6 +56,26 @@ def precomputed_skill(case_dir, plugin_dir, data):
         if module.PRECOMPUTED.search(text):
             return skill
     return None
+def declared_ungranted(data, front):
+    # allowed_tools in prompt.md frontmatter overrides case.yaml execution.allowed_tools, matching validate-cases.py.
+    allowed = None
+    if isinstance(data, dict):
+        execution = data.get("execution")
+        if isinstance(execution, dict) and "allowed_tools" in execution:
+            allowed = execution["allowed_tools"]
+    if isinstance(front, dict) and "allowed_tools" in front:
+        allowed = front["allowed_tools"]
+    if not isinstance(allowed, list):
+        return set()
+    out = set()
+    for raw in allowed:
+        if not isinstance(raw, str):
+            continue
+        tool = raw.split("(", 1)[0].strip()
+        if not tool or tool in module.READ_ONLY_TOOLS or tool.startswith("mcp__"):
+            continue
+        out.add(tool)
+    return out
 def needs(case_dir, plugin_dir):
     path = os.path.join(case_dir, "case.yaml")
     data = None
@@ -60,9 +84,10 @@ def needs(case_dir, plugin_dir):
         try:
             data = module.parse_yaml(text[3:] if text.startswith("---") else text)
         except module.ParseError:
-            return {"tools": [], "skill": None}
-    skill = precomputed_skill(case_dir, plugin_dir, data)
-    tools = {"Bash"} if skill else set()
+            return {"tools": [], "skill": None, "graded": [], "declared": []}
+    prompt_body, front = read_prompt(case_dir)
+    skill = precomputed_skill(plugin_dir, data, prompt_body, front)
+    graded = set()
     for _, options, _ in module.collect_graders(case_dir, case_dir, data if isinstance(data, dict) else None, []):
         tool = options.get("tool") if isinstance(options, dict) and options.get("type") == "tool_used" else None
         # A mocked MCP tool needs no grant.
@@ -70,10 +95,12 @@ def needs(case_dir, plugin_dir):
             continue
         try:
             if not module.grade_tool_used(options, [])[0]:
-                tools.add(tool)
+                graded.add(tool)
         except module.Unmirrored:
             pass
-    return {"tools": sorted(tools), "skill": skill}
+    declared = declared_ungranted(data, front)
+    tools = ({"Bash"} if skill else set()) | graded | declared
+    return {"tools": sorted(tools), "skill": skill, "graded": sorted(graded), "declared": sorted(declared)}
 print(json.dumps([needs(case_dir, plugin_dir) for case_dir, plugin_dir in json.load(sys.stdin)]))
 `;
 
@@ -120,8 +147,8 @@ export function runValidator(program, input) {
 const parseYaml = (texts) => runValidator(PARSE, texts);
 
 /**
- * Per case dir, the tools outside the read-only set that a tool_used grader fails without, plus Bash
- * when the skill the case names has a pre-computed line (`skill`).
+ * Per case dir, the tools outside the read-only set that a tool_used grader fails without, that
+ * allowed_tools declares, plus Bash when the skill the case names has a pre-computed line (`skill`).
  */
 export const ungrantedTools = (caseDirs, pluginDir) =>
   caseDirs.length ? runValidator(UNGRANTED, caseDirs.map((dir) => [dir, pluginDir])) : [];
@@ -295,10 +322,13 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
     const path = relative(evalDir, caseDir).split(sep).join("/");
     const need = needs[index];
     if (need?.tools.length) {
-      const graded = need.tools.filter((tool) => !need.skill || tool !== "Bash");
+      const graded = need.graded.filter((tool) => !need.skill || tool !== "Bash");
+      const explained = new Set([...(need.skill ? ["Bash"] : []), ...graded]);
+      const declared = need.declared.filter((tool) => !explained.has(tool));
       const why = [
         ...(need.skill ? [`skills/${need.skill}/SKILL.md has a pre-computed line, which loads only with Bash`] : []),
         ...(graded.length ? [`a tool_used grader needs ${graded.join(", ")}`] : []),
+        ...(declared.length ? [`allowed_tools declares ${declared.join(", ")}`] : []),
       ].join(", and ");
       warn(`deterministic-suite: ${path} dropped: ${why}, which a run with no --allow-tools grant never offers, so the case cannot pass`);
       ungranted[path] = need.tools;

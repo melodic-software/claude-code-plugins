@@ -20,8 +20,9 @@ const PRINTABLE_ASCII = /^[\x20-\x7e]*$/u;
  *   character or a bare CR outside a string literal; a delimited name outside printable ASCII;
  *   a brace (an ODBC escape), a lone colon (a label), and a bare $ or \.
  */
-export function tokenize(sql, { strict = false } = {}) {
+export function tokenize(sql, { strict = false, offsets = false } = {}) {
   const tokens = [];
+  const push = (kind, value, start, end) => tokens.push(offsets ? { kind, value, start, end } : { kind, value });
   let i = 0;
   const n = sql.length;
   const checkComment = (text) => {
@@ -43,13 +44,13 @@ export function tokenize(sql, { strict = false } = {}) {
       }
       if (c === ':') {
         if (sql[i + 1] !== ':') throw new TokenizeError('a colon outside :: (a statement label)');
-        tokens.push({ kind: 'punct', value: '::' });
+        push('punct', '::', i, i + 2);
         i += 2;
         continue;
       }
       if (c === '$' && /[A-Za-z_]/u.test(sql[i + 1])) {
         const match = /^\$[A-Za-z0-9_]+/u.exec(sql.slice(i));
-        tokens.push({ kind: 'word', value: match[0].toUpperCase() });
+        push('word', match[0].toUpperCase(), i, i + match[0].length);
         i += match[0].length;
         continue;
       }
@@ -78,6 +79,7 @@ export function tokenize(sql, { strict = false } = {}) {
       if (depth > 0) throw new TokenizeError('unterminated /* comment');
       checkComment(sql.slice(start, i));
     } else if (c === "'" || c === '[' || c === '"') {
+      const start = i;
       const close = c === '[' ? ']' : c;
       let j = i + 1;
       let value = '';
@@ -95,19 +97,19 @@ export function tokenize(sql, { strict = false } = {}) {
       if (strict && c !== "'" && !PRINTABLE_ASCII.test(value)) {
         throw new TokenizeError('a delimited name holding a character outside printable ASCII');
       }
-      tokens.push({ kind: c === "'" ? 'string' : 'ident', value });
+      push(c === "'" ? 'string' : 'ident', value, start, j + 1);
       i = j + 1;
     } else if (/[\p{L}_@#]/u.test(c)) {
       const match = (strict ? /^[A-Za-z0-9_@#$]+/u : /^[\p{L}\p{N}_@#$]+/u).exec(sql.slice(i));
-      tokens.push({ kind: 'word', value: match[0].toUpperCase() });
+      push('word', match[0].toUpperCase(), i, i + match[0].length);
       i += match[0].length;
     } else if (/[0-9.]/u.test(c) && /[0-9]/u.test(c === '.' ? (sql[i + 1] ?? '') : c)) {
       const match = NUMBER.exec(sql.slice(i));
-      tokens.push({ kind: 'number', value: match[0] });
+      push('number', match[0], i, i + match[0].length);
       i += match[0].length;
       if (JOINED_TO_NUMBER.test(sql[i] ?? '')) throw new TokenizeError('number joined to a word');
     } else {
-      tokens.push({ kind: 'punct', value: c });
+      push('punct', c, i, i + 1);
       i += 1;
     }
   }

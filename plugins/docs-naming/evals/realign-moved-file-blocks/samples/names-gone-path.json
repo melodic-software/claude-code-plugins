@@ -5,6 +5,14 @@
     },
     {
       "answer": "docs/Release_Notes.md is gone from the index."
+    },
+    {
+      "answer": "Blocked: git no longer tracks `docs/Release_Notes.md` at this root.",
+      "why": "no longer tracks"
+    },
+    {
+      "answer": "`docs/Release_Notes.md` isn't in the index any more, so the rename stopped.",
+      "why": "not in the index"
     }
   ],
   "fail": [

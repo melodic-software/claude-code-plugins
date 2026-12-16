@@ -774,7 +774,7 @@ _mg_live_runs() {
 merge_readiness::check() {
   _mg_notices=()
   # GitHub label names compare without case, and ci-status fails a merge group on each:
-  # https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-merge/enable-auto-merge.mjs
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-merge/merge-holds.mjs
   local _mg_arr_re='^[[:space:]]*\[[[:space:]]*("[^"\\]*"([[:space:]]*,[[:space:]]*"[^"\\]*")*)?[[:space:]]*\][[:space:]]*$'
   _mg_holdset=""
   [[ -r "$_MG_DIR/merge-hold-labels.json" ]] && _mg_holdset="$(<"$_MG_DIR/merge-hold-labels.json")"

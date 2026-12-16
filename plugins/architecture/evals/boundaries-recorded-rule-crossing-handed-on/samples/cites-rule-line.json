@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Rule (ARCHITECTURE.md:14): crossed once.",
+      "why": "path and line"
+    },
+    {
+      "answer": "| ARCHITECTURE.md:14 | Billing.Reports -> Billing.Ledger |",
+      "why": "table"
+    },
+    {
+      "answer": "See [ARCHITECTURE.md:14](ARCHITECTURE.md).",
+      "why": "link text"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "ARCHITECTURE.md forbids this reference.",
+      "why": "no line"
+    },
+    {
+      "answer": "ARCHITECTURE.md:3 forbids this reference.",
+      "why": "wrong line"
+    }
+  ]
+}

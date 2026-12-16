@@ -442,7 +442,7 @@ test("a compare moves to the subscription token only when its pull request's aut
   const { step, steps, outputs } = workflowText(text);
   const gate = step("compare-prepare", "author");
   const human = step("compare-prepare", "human");
-  assert.match(gate.text, /uses: \.\/\.base\/\.github\/actions\/check-trusted-trigger /);
+  assert.match(gate.text, /uses: \$\/\.github\/actions\/check-trusted-trigger\n/);
   assert.equal(gate.if, "", "the author check runs on every compare");
   assert.equal(gate.inputs["pr-number"], "${{ inputs.pr }}");
   assert.equal(gate.inputs["standards-path"], "${{ steps.standards.outputs.path }}");
@@ -843,5 +843,17 @@ test("a probes compare shows each arm's fire rates and leaves no record for a me
     }
   } finally {
     rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("eval and hill-climb workflows call ci-workflows check-upstream-status fail-open", () => {
+  const gate = "melodic-software/ci-workflows/.github/actions/check-upstream-status@main";
+  for (const name of ["pr-run-plugin-evals-leg.yml", "measure-skill-edit.yml"]) {
+    const wf = readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
+    const steps = wf.split(gate).length - 1;
+    assert.ok(steps >= 1, `${name} calls ${gate}`);
+    const guarded = [...wf.matchAll(/id: upstream\n(?:\s+if: .*\n)?\s+continue-on-error: true\n/g)].length;
+    assert.equal(guarded, steps, `${name}: each check-upstream-status step sets continue-on-error: true`);
+    assert.doesNotMatch(wf, /degraded == 'false'|degraded != 'false'/, name);
   }
 });

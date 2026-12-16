@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/pr-merge/merge-holds.mjs .github/source-control-settings.json plugins/source-control/.claude-plugin/plugin.json
-# test-scope: .github/scripts/lib/admission-comment.mjs .github/scripts/lib/admission-record.mjs .github/scripts/lib/done-evidence.mjs .github/scripts/lib/lane-hold-marker.mjs .github/scripts/lib/retry-fetch.mjs .github/scripts/lib/run-title.mjs .github/scripts/lib/stop-reason.mjs .github/scripts/lib/github-rest.mjs .github/scripts/lib/lane-branch.mjs .github/scripts/recurring-schedule/file-due.mjs .github/scripts/lib/lane-vocabulary.mjs
+# test-scope: .github/scripts/lib/admission-comment.mjs .github/scripts/lib/admission-record.mjs .github/scripts/lib/done-evidence.mjs .github/scripts/lib/lane-hold-marker.mjs .github/scripts/lib/retry-fetch.mjs .github/scripts/lib/run-title.mjs .github/scripts/lib/stop-reason.mjs .github/scripts/lib/github-rest.mjs .github/scripts/lib/lane-branch.mjs .github/scripts/lib/lane-vocabulary.mjs
 # test-scope: .github/actions/check-kill-switch/budget-policy.mjs .github/actions/check-kill-switch/stop-record.mjs .github/scripts/pr-merge/fixtures/compare-sample.diff .github/scripts/pr-merge/fixtures/compare-sample.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/field-events-issue-20051.json
 # test-scope: .github/actions/check-kill-switch/projection.mjs .github/scripts/lib/issue-status-events.mjs
 # test-scope: plugins/source-control/*.md plugins/source-control/scripts/babysit-*.sh
@@ -11,5 +11,5 @@
 # test-scope: plugins/source-control/scripts/branch-update-method.sh .github/verify-legacy-fails.json scripts/check-silent-revert.sh scripts/lib/changed-files.sh scripts/lib/changelog-fragments.sh .github/scripts/post-merge-demotion-alert/demotion-record.vectors.json
 # test-scope: scripts/fixtures/verify-pass-out/*.json
 # test-scope: .github/actions/check-trusted-trigger/close-trust.mjs .github/scripts/lib/cdn-paths.mjs .github/scripts/lib/fixtures/standards-list-commits.json .github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs .github/scripts/pr-unblock/dependency-classify.mjs lib/publish-gate.mjs
-# test-scope: .github/actions/check-trusted-trigger/trusted-workflow-run.mjs lib/fixtures/gh-reads-checks/*/*.json lib/fixtures/gh-reads/200.txt plugins/source-control/lib/check-rollup.jq
+# test-scope: .github/actions/check-trusted-trigger/trusted-workflow-run.mjs lib/fixtures/gh-reads-checks/*/*.json lib/fixtures/gh-reads/200.txt plugins/source-control/lib/check-rollup.jq plugins/work-items/skills/triage/scripts/yaml-subset.awk plugins/work-items/tools/work-item-tracker/lib/binding.sh plugins/work-items/tools/work-item-tracker/lib/labels.sh
 exec bash "$(dirname "${BASH_SOURCE[0]}")/engine-run.sh" d

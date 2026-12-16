@@ -1,0 +1,2 @@
+# reader: captured gh api -i headers keep CRLF header lines as gh prints them (compare-head.test.mjs)
+captured-pull-200.headers -text

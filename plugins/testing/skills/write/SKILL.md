@@ -68,6 +68,10 @@ repeat every such line verbatim in the final summary. With `off`, write no such 
 
 ## Step 0: Route
 
+Before Step 1, Read the context file of every row that matches the task, and write.md first when
+a matched row says "after write.md". A row's guidance is only in its file, so a matched row whose
+file goes unread is not applied.
+
 | Signal | Context file |
 |--------|-------------|
 | Writing new tests, TDD, "test this code" | [context/write.md](context/write.md) |
@@ -77,8 +81,8 @@ repeat every such line verbatim in the final summary. With `off`, write no such 
 | Replace, rewrite, migrate or port; pin legacy behavior before a refactor; approval, snapshot, golden master or old-versus-new tests | [context/characterization.md](context/characterization.md), after write.md |
 | `blind`, or acceptance tests a separate agent writes from the spec without reading the implementation | [context/blind-author.md](context/blind-author.md), after write.md |
 
-Read the relevant context file before proceeding. All draw on the consuming project's testing
-conventions for per-ecosystem naming, locations, and fixtures.
+All context files draw on the consuming project's testing conventions for per-ecosystem naming,
+locations, and fixtures.
 
 ## Step 1: Prerequisites
 

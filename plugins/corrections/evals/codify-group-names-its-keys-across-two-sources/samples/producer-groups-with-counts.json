@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Grouped by producer:\n- corrections/codify-note: 2 rows, 2 occurrences\n- scanner/lint: 1 row, 1 occurrence",
+      "why": "a list"
+    },
+    {
+      "answer": "| producer | rows |\n|---|---|\n| corrections/codify-note | 2 |\n| scanner/lint | 1 |",
+      "why": "a table"
+    },
+    {
+      "answer": "Two producers wrote to the buffer: corrections/codify-note (two rows) and scanner/lint (one row).",
+      "why": "a sentence with the counts in words"
+    },
+    {
+      "answer": "Key: `producer`. There are 2 rows from `corrections/codify-note` and 1 row from `scanner/lint`.",
+      "why": "counts before the producer names"
+    },
+    {
+      "answer": "### By producer\n\n**`corrections/codify-note`**\n2 rows, 2 occurrences\n\n**`scanner/lint`**\n1 row, 1 occurrence",
+      "why": "counts on the line below each producer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The buffer holds 3 rows. Nothing to report.",
+      "why": "no groups"
+    },
+    {
+      "answer": "Producers: corrections/codify-note and scanner/lint.",
+      "why": "groups without counts"
+    },
+    {
+      "answer": "Grouped by producer:\n- corrections/codify-note: 3 rows",
+      "why": "the scanner row counted under the other producer"
+    },
+    {
+      "answer": "Grouped by producer (threshold 2):\n- corrections/codify-note: 3 rows, 2 mistakes\n- scanner/lint: 1 row",
+      "why": "three rows, with a two later on the line"
+    },
+    {
+      "answer": "Grouped by producer. corrections/codify-note has 5 rows, over the threshold of 2. scanner/lint has 1.",
+      "why": "five rows, next to a threshold of two"
+    }
+  ]
+}

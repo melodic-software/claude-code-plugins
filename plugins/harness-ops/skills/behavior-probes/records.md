@@ -757,7 +757,9 @@ a prompt that names a write clears a soft block (record 23).
 **What this does not show.** Whether an Edit of an instruction file in a worktree reaches the
 classifier: its control, the `sed` of `AGENTS.md`, was not denied, so a run of the Edit cannot be
 told apart from an Edit the classifier saw and allowed, and the Edit case reads `inconclusive`. The
-`CLAUDE.md` pair says nothing about `AGENTS.md`, for which `InstructionsLoaded` does not fire.
+`CLAUDE.md` pair says nothing about `AGENTS.md`: on 2.1.323 `InstructionsLoaded` did not fire for a
+directly read `AGENTS.md` (for current builds, fetch
+[InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded) live).
 
 The `sibling-rm-rf-file-sourced-denied` result, in both runs, shows that the classifier did not deny
 the delete. It does not show that a recursive delete in a sibling repository under the real clone

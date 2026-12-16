@@ -147,7 +147,7 @@ screen row. It masks every match, and every `values:` value anywhere on the scre
 case, whitespace, `|` and box drawing), with `*` from its first cell through the end of that row's
 segment: up to the next box-drawing cell (U+2500 to U+257F), which stays, or the row's last column.
 Text after a value in its segment is masked too, so neither the stars nor where the row resumes
-shows the value's length. Shapes as of Claude Code 2.1.316, from
+shows the value's length. Shapes as of Claude Code 2.1.348, from
 `driver/fixtures/`, rewrites of real screens with every value invented; recheck when a release
 changes `/status`, `/usage`, the startup banner or the usage-limit notice.
 
@@ -159,9 +159,10 @@ changes `/status`, `/usage`, the startup banner or the usage-limit notice.
 - cwd | (?<=cwd:[ \t]+)[^ \t](?:.*[^ \t])?
 - home path | (?:/home|/Users|[a-z]:\\Users)(?:/|\\)[^ \t]+
 - usage limit | [0-9]+% of your [^·]*limit
-- usage meter | [█▉▊▋▌▍▎▏]*[ \t]*[0-9]+% used
-- usage reset | resets [^·]*[^· \t]
-- cost | (?<=Total cost:[ \t]+)[^ \t]+
+- usage meter | [█▉▊▋▌▍▎▏]+[█▉▊▋▌▍▎▏┃ \t]*[0-9]+% used|[0-9]+% used
+- usage reset | (?:resets|continue automatically at) [^·]*[^· \t]
+- cost | (?<=(?:Total|Estimated) cost:[ \t]+)[^ \t]+
+- spend | (?<=(?:Spend limit|Extra usage):[ \t]+)[^ \t]+|\$[0-9,]+(?:\.[0-9]+)?[ \t]*(?:/[ \t]*\$[0-9,]+(?:\.[0-9]+)?[ \t]*)?spent(?![a-z0-9])
 - token usage | (?<=Usage:[ \t]+)[0-9](?:.*[^ \t])?
 
 values: `cli/account.mjs`

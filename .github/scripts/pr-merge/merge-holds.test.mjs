@@ -854,7 +854,9 @@ test("laneChangeIn reads a compare past its 300-file list as the review-lane wor
     };
     return { read, paths };
   };
-  const same = reader({ [BASE]: LISTING.workflows, [AT]: relisted(LISTING.workflows, { "pr-merge.yml": "d".repeat(40) }) });
+  const headListing = relisted(LISTING.workflows, { "pr-dispatch-feedback.yml": "d".repeat(40) });
+  assert.notDeepEqual(headListing, LISTING.workflows, "fixture change must alter a non-lane workflow entry");
+  const same = reader({ [BASE]: LISTING.workflows, [AT]: headListing });
   assert.equal(await laneChangeIn(same.read, "o/r", many, AT), null, "another workflow's change is not a lane change");
   assert.equal(same.paths.length, 2, "one listing at each end");
   const edited = reader({ [BASE]: LISTING.workflows, [AT]: relisted(LISTING.workflows, { "pr-review-security-hosted.yml": "e".repeat(40) }) });
@@ -870,7 +872,9 @@ test("laneChangeIn reads a compare past its 300-file list as the review-lane wor
 test("a cost decision carries to a lane run on a 300-file head whose review-lane workflows match at its merge base", async () => {
   const BASE = "3".repeat(40);
   const compares = { [HEAD]: { ...net(TF, ...MANY), merge_base_commit: { sha: BASE } } };
-  const unchanged = { [BASE]: LISTING.workflows, [HEAD]: relisted(LISTING.workflows, { "pr-merge.yml": "d".repeat(40) }) };
+  const headListing = relisted(LISTING.workflows, { "pr-dispatch-feedback.yml": "d".repeat(40) });
+  assert.notDeepEqual(headListing, LISTING.workflows, "fixture change must alter a non-lane workflow entry");
+  const unchanged = { [BASE]: LISTING.workflows, [HEAD]: headListing };
   const carried = await decide(undefined, { compares, listings: unchanged });
   assert.equal(carried.link, LINK, "the vetted head carries the decision");
   assert.ok(carried.reads.includes(`listing ${BASE}`) && carried.reads.includes(`listing ${HEAD}`), carried.reads.join(", "));
@@ -1844,11 +1848,17 @@ test("queueHolds: each hold label holds with ci-status's text", () => {
   assert.equal(holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "do-not-merge" }, { name: "needs-human" }] }) }).length, 2);
 });
 
-test("security: outside-actor is a hold label of its own, beside the human-gated one", async () => {
+test("security: outside-actor is a hold label of its own, beside the human-gated one", () => {
   assert.equal(holdsModule.OUTSIDE_ACTOR_LABEL, "security: outside-actor");
   assert.ok(holdsModule.MERGE_HOLD_LABELS.includes(holdsModule.OUTSIDE_ACTOR_LABEL), holdsModule.MERGE_HOLD_LABELS.join(", "));
-  const { LABEL } = await import("../security-outside-actor/flag.mjs");
-  assert.equal(LABEL, holdsModule.OUTSIDE_ACTOR_LABEL);
+  const wf = readFileSync(new URL("../../workflows/intake-label-outside-actor-activity.yml", import.meta.url), "utf8");
+  assert.match(wf, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@main/);
+  assert.ok(wf.includes(`label-name: '${holdsModule.OUTSIDE_ACTOR_LABEL}'`), "caller must pass OUTSIDE_ACTOR_LABEL explicitly");
+  assert.match(wf, /^permissions: \{\}$/m);
+  assert.doesNotMatch(wf, /contents:\s*write/);
+  assert.match(wf, /cache-mode:\s*none/);
+  assert.ok(wf.includes(`github.event.label.name == '${holdsModule.OUTSIDE_ACTOR_LABEL}'`), "unlabeled filter must target OUTSIDE_ACTOR_LABEL");
+  assert.match(wf, /github\.event\.pull_request\.head\.repo\.full_name != github\.repository/, "same-repo Bot pull_request_target events must not run");
 });
 
 test("queueHolds: the human-gated label is the tracker's, trimmed, or needs-human when absent or null", () => {

@@ -886,7 +886,6 @@ scripts/vendor-gitleaks-rules.test.sh 2
 # counts the runs that did. A package not listed counts the mean of these rows.
 .github/actions/check-kill-switch 1
 .github/actions/check-trusted-trigger 4
-.github/actions/check-upstream-status 1
 .github/actions/log-api-budget 6
 .github/actions/open-lane-output 2
 .github/actions/request-lane-token 4
@@ -899,7 +898,6 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/scripts/post-merge-demotion-alert 1
 .github/scripts/pr-merge 42
 .github/scripts/pr-unblock 51
-.github/scripts/recurring-schedule 1
 .github/scripts/security-outside-actor 3
 .github/scripts/upstream-apply-changelog 4
 plugins/ai-briefing/skills/generate/output/build 2

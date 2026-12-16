@@ -524,8 +524,6 @@ class FakeGh:
 
 class CheckCase(unittest.TestCase):
     def setUp(self) -> None:
-        pm._anchor_cache.clear()
-        self.addCleanup(pm._anchor_cache.clear)
         pm._default_branches.clear()
         self.addCleanup(pm._default_branches.clear)
         self.gh = FakeGh()
@@ -965,7 +963,7 @@ class Verification(CheckCase):
             {"11": "2026-10-12T10:20:00Z", "21": "2026-10-12T10:02:00Z"},
         )
 
-    def test_a_run_listed_running_and_finished_later_in_the_check_is_not_recorded(
+    def test_a_run_listed_running_is_not_recorded_in_judged_runs(
         self,
     ) -> None:
         self.gh.merged = [identity_merge()]
@@ -980,30 +978,15 @@ class Verification(CheckCase):
                 updated_at="2026-10-12T10:06:00Z",
             ),
         )
-        listings: list[str] = []
-        listed = pm._runs
-
-        def runs(*args: Any) -> list[pm.Run]:
-            listings.append(args[3])
-            if args[3] == "workflow_dispatch" and listings.count(args[3]) == 2:
-                self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")] = [
-                    dispatch_run(
-                        11, conclusion="failure", updated_at="2026-10-12T10:30:00Z"
-                    )
-                ]
-            return listed(*args)
-
-        with mock.patch.object(pm, "_runs", side_effect=runs):
-            verdict = pm.check(
-                REPO,
-                agent_identity=IDENTITY,
-                is_human=human,
-                merged_since=SINCE,
-                now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-                pinned_sha=lambda merge: HEAD_SHA,
-                lane_merges_only=True,
-            )
-        self.assertEqual(listings.count("workflow_dispatch"), 2, "listed twice")
+        verdict = pm.check(
+            REPO,
+            agent_identity=IDENTITY,
+            is_human=human,
+            merged_since=SINCE,
+            now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
+            pinned_sha=lambda merge: HEAD_SHA,
+            lane_merges_only=True,
+        )
         self.assertTrue(verdict.readable)
         self.assertNotIn("11", verdict.report()["judgedRuns"])
 
@@ -1034,7 +1017,7 @@ def auto_merge_event(
 
 
 class NativeAutoMerge(CheckCase):
-    """`enable-auto-merge.mjs` arms the lanes App's pull request with the App
+    """Native auto-merge arms a pull request with the App
     token, so GitHub enqueues it under the identity with no pin comment: the
     merge is the identity's and verifies on the dispatch and canary runs."""
 
@@ -1466,24 +1449,11 @@ class DroppedDispatchListing(CheckCase):
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
 
     def unlisted_lane_dispatch(self) -> None:
-        """A green run pr-merge.yml dispatched at the merge commit, with its
-        record, which the dispatch listing drops."""
-        bot = by("github-actions[bot]")
+        """A green run dispatched by the agent identity at the merge commit,
+        which the dispatch listing drops."""
         self.gh.unlisted[("pr-require-checks.yml", "workflow_dispatch")] = [
-            dispatch_run(11, head_sha=MERGE_SHA, actor=bot, triggering_actor=bot)
+            dispatch_run(11, head_sha=MERGE_SHA)
         ]
-        self.gh.artifacts["pr-merge-dispatched-11"] = [
-            {"id": 9, "name": "pr-merge-dispatched-11", "workflow_run": {"id": 500}}
-        ]
-        self.gh.run_records[500] = {
-            "id": 500,
-            "path": ".github/workflows/pr-merge.yml",
-            "event": "schedule",
-            "head_branch": "main",
-            "head_sha": LATER_SHA,
-            "repository": {"full_name": REPO},
-            "head_repository": {"full_name": REPO},
-        }
 
     def test_a_run_the_listing_dropped_makes_the_verdict_unreadable(self) -> None:
         self.unlisted_lane_dispatch()
@@ -1860,661 +1830,6 @@ class DroppedDispatchListing(CheckCase):
         verdict = self.check()
         self.assertTrue(verdict.readable)
         self.assertTrue(verdict.merges[0].verified)
-
-
-class LaneDispatch(CheckCase):
-    """The owner's rule (pr-merge lane plan, Phase 2): a full-run dispatch by
-    github-actions[bot] counts as the identity's when pr-merge.yml on main sent
-    it, proven by that run's `pr-merge-dispatched-<id>` artifact. One from
-    another workflow, another branch or another actor does not."""
-
-    LANE_RUN = 500
-
-    def lane_dispatch(self, **sender: Any) -> None:
-        bot = by("github-actions[bot]")
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, actor=bot, triggering_actor=bot),
-        )
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.artifacts["pr-merge-dispatched-11"] = [
-            {
-                "id": 9,
-                "name": "pr-merge-dispatched-11",
-                "workflow_run": {"id": self.LANE_RUN},
-            }
-        ]
-        record = {
-            "id": self.LANE_RUN,
-            "path": ".github/workflows/pr-merge.yml",
-            "event": "schedule",
-            "head_branch": "main",
-            "head_sha": LATER_SHA,
-            "repository": {"full_name": REPO},
-            "head_repository": {"full_name": REPO},
-        }
-        record.update(sender)
-        self.gh.run_records[self.LANE_RUN] = record
-
-    def test_dispatch_from_pr_merge_on_main_verifies(self) -> None:
-        self.lane_dispatch()
-        verdict = self.check(pinned=None)
-        self.assertTrue(verdict.merges[0].verified)
-        self.assertFalse(verdict.needs_dispatch)
-
-    def test_dispatch_from_another_workflow_does_not_verify(self) -> None:
-        self.lane_dispatch(path=".github/workflows/pr-unblock-dispatch.yml")
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-    def test_dispatch_from_pr_merge_on_another_branch_does_not_verify(self) -> None:
-        self.lane_dispatch(head_branch="feature")
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-    def test_dispatch_from_a_pull_request_target_run_does_not_verify(self) -> None:
-        self.lane_dispatch(event="pull_request_target")
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-    def test_dispatch_from_another_repository_does_not_verify(self) -> None:
-        self.lane_dispatch(repository={"full_name": "example-org/other"})
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-    def test_dispatch_from_the_push_job_on_main_verifies(self) -> None:
-        self.lane_dispatch(event="push")
-        self.assertTrue(self.check(pinned=None).merges[0].verified)
-
-    def test_dispatch_from_a_fork_pull_request_run_does_not_verify(self) -> None:
-        self.lane_dispatch(
-            event="pull_request",
-            head_sha=FORK_SHA,
-            head_repository={"full_name": "outsider/example-repo"},
-        )
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-    def test_dispatch_from_a_tag_push_does_not_verify(self) -> None:
-        self.lane_dispatch(event="push", head_sha=OTHER_SHA)
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-    def test_dispatch_from_another_head_repository_does_not_verify(self) -> None:
-        self.lane_dispatch(head_repository={"full_name": "outsider/example-repo"})
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-    def test_dispatch_from_a_same_repository_pull_request_run_does_not_verify(
-        self,
-    ) -> None:
-        self.lane_dispatch(event="pull_request")
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-    def test_a_tag_named_like_the_branch_does_not_verify(self) -> None:
-        self.gh.bare_main = {OTHER_SHA}
-        self.lane_dispatch(event="push", head_sha=OTHER_SHA)
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-    def test_an_unreadable_branch_tip_fails_closed(self) -> None:
-        self.lane_dispatch()
-        self.gh.fail_reads.add("git/ref/heads/main")
-        verdict = self.check(pinned=None)
-        self.assertFalse(verdict.readable)
-        self.assertEqual(pm.verdict_exit(verdict), pm.EXIT_UNREADABLE)
-
-    def test_an_unreadable_sender_compare_fails_closed(self) -> None:
-        self.lane_dispatch()
-        self.gh.fail_reads.add(f"compare/{LATER_SHA}...{TIP_SHA}")
-        verdict = self.check(pinned=None)
-        self.assertFalse(verdict.readable)
-        self.assertEqual(pm.verdict_exit(verdict), pm.EXIT_UNREADABLE)
-
-    def test_github_actions_dispatch_without_the_record_does_not_verify(self) -> None:
-        self.lane_dispatch()
-        self.gh.artifacts.clear()
-        verdict = self.check(pinned=None)
-        self.assertFalse(verdict.merges[0].verified)
-        self.assertTrue(verdict.needs_dispatch)
-
-    def test_record_for_another_actors_dispatch_does_not_verify(self) -> None:
-        self.lane_dispatch()
-        self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")] = [
-            dispatch_run(11, actor=by("maintainer"), triggering_actor=by("maintainer"))
-        ]
-        self.assertFalse(self.check(pinned=None).merges[0].verified)
-
-
-class LaneAlerted(CheckCase):
-    """pr-merge.yml's alert step skips a red full run only when its own
-    dispatch-post-merge-runs on main recorded the send (`pr-merge-alerted-<id>`):
-    the same sender rule as the dispatch and re-run records. A same-name
-    artifact any other run uploaded is no record (review finding on #10491)."""
-
-    SENDER = 600
-
-    def alerted(self, **sender: Any) -> None:
-        self.gh.artifacts["pr-merge-alerted-11"] = [
-            {
-                "id": 7,
-                "name": "pr-merge-alerted-11",
-                "workflow_run": {"id": self.SENDER},
-            }
-        ]
-        record = {
-            "id": self.SENDER,
-            "path": ".github/workflows/pr-merge.yml",
-            "event": "schedule",
-            "head_branch": "main",
-            "head_sha": LATER_SHA,
-            "repository": {"full_name": REPO},
-            "head_repository": {"full_name": REPO},
-        }
-        record.update(sender)
-        self.gh.run_records[self.SENDER] = record
-
-    def cli(self) -> int:
-        with contextlib.redirect_stderr(io.StringIO()):
-            return pm.main(["--repo", REPO, "--branch", "main", "--lane-alerted", "11"])
-
-    def test_a_record_from_dispatch_post_merge_runs_on_main_counts(self) -> None:
-        for event in ("schedule", "workflow_dispatch"):
-            self.alerted(event=event)
-            self.assertEqual(self.cli(), 0, event)
-        self.assertEqual(self.gh.writes(), [])
-
-    def test_a_same_name_record_from_any_other_run_does_not_count(self) -> None:
-        for sender in (
-            {"event": "pull_request"},
-            {"event": "pull_request_target"},
-            {"event": "push"},
-            {"path": ".github/workflows/ci.yml"},
-            {"head_branch": "feature"},
-            {"repository": {"full_name": "example-org/other"}},
-            {"head_repository": {"full_name": "outsider/example-repo"}},
-            {"head_sha": OTHER_SHA},
-        ):
-            self.alerted(**sender)
-            self.assertEqual(self.cli(), pm.EXIT_NOT_ALERTED, sender)
-
-    def test_no_record_does_not_count(self) -> None:
-        self.assertEqual(self.cli(), pm.EXIT_NOT_ALERTED)
-
-    def test_an_unreadable_record_or_sender_exits_3(self) -> None:
-        self.alerted()
-        self.gh.fail_reads.add(f"actions/runs/{self.SENDER}")
-        self.assertEqual(self.cli(), 3)
-        self.gh.fail_reads = {"artifacts?name=pr-merge-alerted-11"}
-        self.assertEqual(self.cli(), 3)
-
-    def test_not_recorded_is_a_code_no_crash_or_refusal_produces(self) -> None:
-        self.assertNotIn(pm.EXIT_NOT_ALERTED, (0, 1, 2, pm.EXIT_UNREADABLE, 75))
-
-    def test_it_needs_a_branch(self) -> None:
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            pm.main(["--repo", REPO, "--lane-alerted", "11"])
-
-
-class EmptyLaneRecordListing(CheckCase):
-    """An artifact listing that answers empty for a run the lane dispatched
-    (a degraded API) must not read as "not the lane's run": the listing is
-    read once more, and a second empty read past the deadline leaves the
-    verdict unreadable instead of a dispatch failure."""
-
-    LATE = datetime(2026, 10, 12, 16, 1, tzinfo=UTC)
-    RECORD = "pr-merge-dispatched-11"
-    LANE_RUN = LaneDispatch.LANE_RUN
-    lane_dispatch = LaneDispatch.lane_dispatch
-
-    def record_reads(self) -> int:
-        return sum(
-            f"actions/artifacts?name={self.RECORD}&" in " ".join(c)
-            for c in self.gh.calls
-        )
-
-    def test_an_empty_listing_on_both_reads_makes_the_verdict_unreadable(
-        self,
-    ) -> None:
-        self.lane_dispatch()
-        self.gh.artifacts.clear()
-        verdict = self.check(pinned=None, now=self.LATE)
-        self.assertFalse(verdict.readable)
-        self.assertTrue(verdict.reason.startswith("unreadable:"), verdict.reason)
-        self.assertIn("run 11", verdict.reason)
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(self.record_reads(), 2)
-
-    def test_a_record_on_the_second_read_counts_the_run_as_the_lanes(
-        self,
-    ) -> None:
-        self.lane_dispatch()
-        self.gh.artifact_pages[self.RECORD] = [[]]
-        verdict = self.check(pinned=None, now=self.LATE)
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertEqual(verdict.failures, ())
-        self.assertTrue(verdict.merges[0].verified)
-        self.assertEqual(self.record_reads(), 2)
-
-    def test_another_actors_dispatch_still_fails_at_the_deadline(self) -> None:
-        self.lane_dispatch()
-        self.gh.artifacts.clear()
-        self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")] = [
-            dispatch_run(11, actor=by("maintainer"), triggering_actor=by("maintainer"))
-        ]
-        verdict = self.check(pinned=None, now=self.LATE)
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertEqual([f.signal for f in verdict.failures], ["dispatch"])
-
-    def test_a_record_from_another_workflow_still_fails_at_the_deadline(
-        self,
-    ) -> None:
-        self.lane_dispatch(path=".github/workflows/pr-unblock-dispatch.yml")
-        verdict = self.check(pinned=None, now=self.LATE)
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertEqual([f.signal for f in verdict.failures], ["dispatch"])
-        self.assertEqual(self.record_reads(), 1)
-
-
-class UnlistedRecordRecovery(CheckCase):
-    """Owner decision Q676, under Security & Cost's conditions: an unlisted
-    record hold (the lane's dispatch by the deadline whose record listing read
-    empty twice) asks pr-merge for a fresh full run, and clears only on a
-    recorded github-actions[bot] run on main, created after the deadline,
-    that contains the merge and passes. Every other later run leaves the
-    verdict unreadable."""
-
-    AFTER = datetime(2026, 10, 12, 17, 30, tzinfo=UTC)
-    BOT = by("github-actions[bot]")
-    LATE_RUN = 12
-    lane_dispatch = LaneDispatch.lane_dispatch
-    LANE_RUN = LaneDispatch.LANE_RUN
-
-    def unlisted_hold(self) -> None:
-        """Run 11, dispatched by the bot in time, whose record never lists."""
-        self.lane_dispatch()
-        self.gh.artifacts.clear()
-
-    def late_run(
-        self, conclusion: str = "success", *, recorded: bool = True, **fields: Any
-    ) -> None:
-        """Run 12, created after the deadline (16:00) on main at LATER_SHA."""
-        overrides: dict[str, Any] = {
-            "created_at": "2026-10-12T16:30:00Z",
-            "actor": self.BOT,
-            "triggering_actor": self.BOT,
-        }
-        overrides.update(fields)
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(self.LATE_RUN, conclusion, **overrides),
-        )
-        if recorded:
-            name = f"pr-merge-dispatched-{self.LATE_RUN}"
-            self.gh.artifacts[name] = [
-                {"id": 13, "name": name, "workflow_run": {"id": self.LANE_RUN}}
-            ]
-
-    def test_the_hold_alone_is_unreadable_and_asks_for_a_dispatch(self) -> None:
-        self.unlisted_hold()
-        verdict = self.check(pinned=None, now=self.AFTER)
-        self.assertFalse(verdict.readable)
-        self.assertIn("run 11", verdict.reason)
-        self.assertTrue(verdict.needs_dispatch)
-        self.assertIs(verdict.report()["needsDispatch"], True)
-
-    def test_the_hold_reaches_pr_merge_as_exit_3_with_needs_dispatch(self) -> None:
-        self.unlisted_hold()
-        out = io.StringIO()
-        with (
-            contextlib.redirect_stdout(out),
-            mock.patch.object(pm, "_default_is_human", return_value=human),
-        ):
-            code = pm.main(
-                [
-                    "--repo",
-                    REPO,
-                    "--agent-identity",
-                    IDENTITY,
-                    "--since",
-                    SINCE.isoformat(),
-                ]
-            )
-        self.assertEqual(code, 3)
-        self.assertIs(json.loads(out.getvalue())["needsDispatch"], True)
-        self.assertEqual(self.gh.writes(), [])
-
-    def test_a_later_recorded_green_bot_run_on_main_clears_the_hold(self) -> None:
-        self.unlisted_hold()
-        self.late_run()
-        verdict = self.check(pinned=None, now=self.AFTER)
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertEqual(verdict.failures, ())
-        self.assertTrue(verdict.merges[0].verified)
-        self.assertFalse(verdict.needs_dispatch)
-
-    def test_a_later_run_failing_a_condition_leaves_the_hold(self) -> None:
-        maintainer = by("maintainer")
-        cases = {
-            "unrecorded": ({"recorded": False}, (False, "recovery-unrecorded")),
-            "another actor": (
-                {"actor": maintainer, "triggering_actor": maintainer},
-                (True, "unlisted-record"),
-            ),
-            "the agent identity, not the lane": (
-                {"actor": by(IDENTITY), "triggering_actor": by(IDENTITY)},
-                (True, "unlisted-record"),
-            ),
-            "not containing the merge": (
-                {"head_sha": OTHER_SHA},
-                (True, "unlisted-record"),
-            ),
-        }
-        for name, (fields, (dispatch, hold)) in cases.items():
-            with self.subTest(name):
-                self.setUp()
-                self.unlisted_hold()
-                self.late_run(**fields)
-                verdict = self.check(pinned=None, now=self.AFTER)
-                self.assertFalse(verdict.readable)
-                self.assertIn("run 11", verdict.reason)
-                self.assertEqual(verdict.failures, ())
-                self.assertIs(verdict.needs_dispatch, dispatch)
-                self.assertEqual(verdict.report()["hold"], hold)
-
-    def test_failing_record_uploads_spend_one_recovery_dispatch(self) -> None:
-        self.unlisted_hold()
-        dispatched = 0
-        holds = []
-        for sweep in range(6):
-            minute = 30 + sweep * 5
-            verdict = self.check(
-                pinned=None, now=datetime(2026, 10, 12, 17, minute, tzinfo=UTC)
-            )
-            self.assertFalse(verdict.readable)
-            holds.append(verdict.report()["hold"])
-            if verdict.needs_dispatch:
-                dispatched += 1
-                self.gh.add_runs(
-                    "pr-require-checks.yml",
-                    "workflow_dispatch",
-                    dispatch_run(
-                        100 + sweep,
-                        created_at=f"2026-10-12T17:{minute}:30Z",
-                        actor=self.BOT,
-                        triggering_actor=self.BOT,
-                    ),
-                )
-        self.assertEqual(dispatched, 1)
-        self.assertEqual(holds, ["unlisted-record"] + ["recovery-unrecorded"] * 5)
-
-    def test_a_readable_verdict_carries_no_hold(self) -> None:
-        self.unlisted_hold()
-        self.late_run()
-        self.assertIsNone(self.check(pinned=None, now=self.AFTER).report()["hold"])
-
-    def red_late_rerun(self) -> None:
-        """Run 12, red on attempt 1 and on the lane's recorded attempt 2."""
-        self.late_run("failure", run_attempt=2)
-        self.gh.attempts[(self.LATE_RUN, 1)] = dispatch_run(
-            self.LATE_RUN,
-            "failure",
-            created_at="2026-10-12T16:30:00Z",
-            actor=self.BOT,
-            triggering_actor=self.BOT,
-        )
-        name = f"pr-merge-rerun-{self.LATE_RUN}-attempt-2"
-        self.gh.artifacts[name] = [
-            {"id": 14, "name": name, "workflow_run": {"id": self.LANE_RUN}}
-        ]
-
-    def test_a_later_recorded_red_run_with_regressions_is_a_failure(self) -> None:
-        self.unlisted_hold()
-        self.red_late_rerun()
-        verdict = self.check(pinned=None, now=self.AFTER)
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertEqual(
-            [(f.signal, f.run_url) for f in verdict.failures],
-            [("dispatch", f"{RUN_URL}/{self.LATE_RUN}/attempts/2")],
-        )
-        self.assertIn("newly failing: Test Bash", verdict.failures[0].detail)
-        self.assertFalse(verdict.needs_dispatch)
-
-    def test_a_later_recorded_red_run_without_regressions_clears_the_hold(
-        self,
-    ) -> None:
-        maintainer = by("maintainer")
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(
-                10,
-                "failure",
-                head_sha=HEAD_SHA,
-                created_at="2026-10-12T09:30:00Z",
-                actor=maintainer,
-                triggering_actor=maintainer,
-            ),
-        )
-        self.gh.jobs[(10, 1)] = [failed_job(101, "Test Bash", "Run the bash tests")]
-        self.unlisted_hold()
-        self.red_late_rerun()
-        verdict = self.check(pinned=None, now=self.AFTER)
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertEqual(verdict.failures, ())
-        self.assertFalse(verdict.needs_dispatch)
-
-    def test_a_later_recorded_red_attempt_1_awaits_the_lanes_rerun(self) -> None:
-        self.unlisted_hold()
-        self.late_run("failure")
-        verdict = self.check(pinned=None, now=self.AFTER)
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(pm.verdict_exit(verdict), pm.EXIT_UNVERIFIED)
-        self.assertEqual(
-            [(r.run_id, r.lane) for r in verdict.reruns], [(self.LATE_RUN, True)]
-        )
-        self.assertFalse(verdict.needs_dispatch)
-
-    def test_a_recorded_later_run_still_running_asks_for_no_second_dispatch(
-        self,
-    ) -> None:
-        self.unlisted_hold()
-        self.late_run(status="in_progress", conclusion=None)
-        verdict = self.check(pinned=None, now=self.AFTER)
-        self.assertFalse(verdict.readable)
-        self.assertFalse(verdict.needs_dispatch)
-
-    def test_no_dispatch_at_all_still_fails_at_the_deadline(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        verdict = self.check(pinned=None, now=self.AFTER)
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertEqual([f.signal for f in verdict.failures], ["dispatch"])
-
-    def test_a_later_recorded_green_run_without_the_hold_still_fails(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.run_records[self.LANE_RUN] = {
-            "id": self.LANE_RUN,
-            "path": ".github/workflows/pr-merge.yml",
-            "event": "schedule",
-            "head_branch": "main",
-            "head_sha": LATER_SHA,
-            "repository": {"full_name": REPO},
-            "head_repository": {"full_name": REPO},
-        }
-        self.late_run()
-        verdict = self.check(pinned=None, now=self.AFTER)
-        self.assertTrue(verdict.readable, verdict.reason)
-        self.assertEqual([f.signal for f in verdict.failures], ["dispatch"])
-
-
-class LaneRerun(LaneDispatch):
-    """The owner's decision on #8399 (option B): pr-merge.yml's
-    dispatch-post-merge-runs job starts the one re-run of a red lane-dispatched full
-    run under GITHUB_TOKEN and records it as `pr-merge-rerun-<id>-attempt-2`.
-    That github-actions[bot] attempt 2 counts only with the record, uploaded by
-    a pr-merge.yml run on main; a person's attempt 2 still reads red."""
-
-    BOT = by("github-actions[bot]")
-    RERUN_RUN = 600
-
-    def lane_rerun(
-        self,
-        conclusion: str,
-        *,
-        triggered_by: dict[str, Any] | None = None,
-        record: str | None = "pr-merge-rerun-11-attempt-2",
-        **sender: Any,
-    ) -> None:
-        self.lane_dispatch()
-        self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")] = [
-            dispatch_run(
-                11,
-                conclusion,
-                run_attempt=2,
-                actor=self.BOT,
-                triggering_actor=triggered_by or self.BOT,
-            )
-        ]
-        self.gh.attempts[(11, 1)] = dispatch_run(
-            11, "failure", actor=self.BOT, triggering_actor=self.BOT
-        )
-        if record is None:
-            return
-        self.gh.artifacts[record] = [
-            {"id": 10, "name": record, "workflow_run": {"id": self.RERUN_RUN}}
-        ]
-        rerunner = {
-            "id": self.RERUN_RUN,
-            "path": ".github/workflows/pr-merge.yml",
-            "event": "schedule",
-            "head_branch": "main",
-            "head_sha": LATER_SHA,
-            "repository": {"full_name": REPO},
-            "head_repository": {"full_name": REPO},
-        }
-        rerunner.update(sender)
-        self.gh.run_records[self.RERUN_RUN] = rerunner
-
-    def test_a_recorded_bot_rerun_that_passes_is_a_flake(self) -> None:
-        self.lane_rerun("success")
-        verdict = self.check(pinned=None)
-        self.assertEqual(verdict.failures, ())
-        self.assertEqual(verdict.flakes, (f"{RUN_URL}/11",))
-        self.assertTrue(verdict.merges[0].verified)
-
-    def test_a_recorded_bot_rerun_that_fails_is_red(self) -> None:
-        self.lane_rerun("failure")
-        verdict = self.check(pinned=None)
-        self.assertEqual(
-            [(f.signal, f.run_url) for f in verdict.failures],
-            [("dispatch", f"{RUN_URL}/11/attempts/2")],
-        )
-
-    def test_a_bot_rerun_without_the_record_is_red(self) -> None:
-        self.lane_rerun("success", record=None)
-        self.assertEqual(
-            [f.signal for f in self.check(pinned=None).failures], ["dispatch"]
-        )
-
-    def test_a_bot_rerun_still_running_before_its_record_is_pending(self) -> None:
-        self.lane_rerun("success", record=None)
-        self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")] = [
-            dispatch_run(
-                11,
-                status="in_progress",
-                conclusion=None,
-                run_attempt=2,
-                actor=self.BOT,
-                triggering_actor=self.BOT,
-            )
-        ]
-        verdict = self.check(pinned=None)
-        self.assertEqual(verdict.failures, ())
-        self.assertFalse(verdict.merges[0].verified)
-        self.assertTrue(verdict.merges[0].pending)
-
-    def test_a_human_rerun_still_running_is_red(self) -> None:
-        self.lane_rerun("success", triggered_by=by("maintainer"))
-        self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")] = [
-            dispatch_run(
-                11,
-                status="in_progress",
-                conclusion=None,
-                run_attempt=2,
-                actor=self.BOT,
-                triggering_actor=by("maintainer"),
-            )
-        ]
-        self.assertEqual(
-            [f.signal for f in self.check(pinned=None).failures], ["dispatch"]
-        )
-
-    def test_a_record_for_another_run_or_attempt_is_red(self) -> None:
-        for record in ("pr-merge-rerun-12-attempt-2", "pr-merge-rerun-11-attempt-3"):
-            with self.subTest(record=record):
-                self.setUp()
-                self.lane_rerun("success", record=record)
-                self.assertEqual(
-                    [f.signal for f in self.check(pinned=None).failures], ["dispatch"]
-                )
-
-    def test_a_record_not_uploaded_by_pr_merge_on_main_is_red(self) -> None:
-        fork = {"full_name": "outsider/example-repo"}
-        for sender in (
-            {"path": ".github/workflows/on-tidy-code.yml"},
-            {"head_branch": "feature"},
-            {"event": "pull_request_target"},
-            {"repository": {"full_name": "example-org/other"}},
-            {"event": "pull_request", "head_sha": FORK_SHA, "head_repository": fork},
-            {"event": "push"},
-            {"head_sha": OTHER_SHA},
-            {"head_repository": fork},
-        ):
-            with self.subTest(sender=sender):
-                self.setUp()
-                self.lane_rerun("success", **sender)
-                self.assertEqual(
-                    [f.signal for f in self.check(pinned=None).failures], ["dispatch"]
-                )
-
-    def test_a_human_rerun_is_red_even_with_the_record(self) -> None:
-        self.lane_rerun("success", triggered_by=by("maintainer"))
-        verdict = self.check(pinned=None)
-        self.assertEqual([f.signal for f in verdict.failures], ["dispatch"])
-        self.assertIn("not triggered by the agent identity", verdict.failures[0].detail)
-
-    def test_an_unreadable_rerun_record_fails_closed(self) -> None:
-        self.lane_rerun("success")
-        self.gh.fail_reads.add("name=pr-merge-rerun-11-attempt-2")
-        verdict = self.check(pinned=None)
-        self.assertFalse(verdict.readable)
-        self.assertFalse(verdict.ok)
-        self.assertEqual(pm.verdict_exit(verdict), pm.EXIT_UNREADABLE)
-
-    def test_a_red_lane_dispatch_awaiting_its_rerun_is_marked_for_the_lane(
-        self,
-    ) -> None:
-        self.lane_dispatch()
-        self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")] = [
-            dispatch_run(11, "failure", actor=self.BOT, triggering_actor=self.BOT)
-        ]
-        report = self.check(pinned=None).report()
-        self.assertEqual(
-            report["reruns"],
-            [
-                {
-                    "runId": 11,
-                    "url": f"{RUN_URL}/11",
-                    "signal": "dispatch",
-                    "laneDispatched": True,
-                }
-            ],
-        )
-
-    def test_a_red_identity_dispatch_is_not_marked_for_the_lane(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml", "workflow_dispatch", dispatch_run(11, "failure")
-        )
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        report = self.check(pinned=None).report()
-        self.assertEqual(
-            [(r["runId"], r["laneDispatched"]) for r in report["reruns"]], [(11, False)]
-        )
 
 
 class Attribution(CheckCase):
@@ -5227,6 +4542,120 @@ class SharedAnswer(CheckCase):
             },
         )
 
+    def test_a_shared_answer_keeps_the_policy_floor_it_was_computed_from(
+        self,
+    ) -> None:
+        later_floor = datetime(2026, 10, 12, 9, 30, tzinfo=UTC)
+        gate = pm.gate_from_report({"readable": False, "reason": "unreadable: x"})
+        shared = pm.policy.SharedPostMerge(
+            main_sha=TIP_SHA,
+            config_sha=HEAD_SHA,
+            identity=IDENTITY,
+            self_logins=frozenset(),
+            lane_merges_only=True,
+            computed_at=datetime.now(UTC),
+            demotion=pm.policy.Demotion(False, None, (), None, None),
+            floor=later_floor,
+            gate=gate,
+            policy_floor=SINCE,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(pathlib.Path(tmp) / "post-merge.json")
+            self.assertTrue(pm.write_shared(path, shared))
+            data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+            data["readable"] = True
+            pathlib.Path(path).write_text(json.dumps(data), encoding="utf-8")
+            read = pm.read_shared(path)
+            assert read is not None
+            self.assertEqual((read.floor, read.policy_floor), (later_floor, SINCE))
+            data["readable"] = False
+            pathlib.Path(path).write_text(json.dumps(data), encoding="utf-8")
+            for floor, found in ((SINCE, True), (later_floor, False)):
+                known = pm._unreadable_at(path, TIP_SHA, floor, IDENTITY, True)
+                self.assertEqual(known is not None, found, floor)
+
+    def test_a_long_history_past_the_page_limit_is_unreadable(self) -> None:
+        self.all_green()
+        recent = identity_merge()
+        older = merged_pr(
+            number=6001,
+            mergedAt="2026-10-11T09:00:00Z",
+            updatedAt="2026-10-12T08:00:00Z",
+        )
+        endless = {
+            "pageInfo": {"hasNextPage": True, "endCursor": "c"},
+            "nodes": [older],
+        }
+        first = {
+            "pageInfo": {"hasNextPage": True, "endCursor": "c"},
+            "nodes": [recent, older],
+        }
+        old_floor = datetime(2026, 10, 1, tzinfo=UTC)
+        later_floor = datetime(2026, 10, 12, 9, 30, tzinfo=UTC)
+        check_now = datetime(2026, 10, 12, 10, 30, tzinfo=UTC)
+        for since, pages, readable in (
+            (old_floor, [first] + [endless] * pm.MERGED_PAGE_LIMIT, False),
+            (later_floor, [first, first], True),
+        ):
+            with self.subTest(since=since):
+                self.gh.merged_pages = list(pages)
+                verdict = pm.check(
+                    REPO,
+                    agent_identity=IDENTITY,
+                    is_human=human,
+                    merged_since=since,
+                    now=check_now,
+                    pinned_sha=lambda merge: HEAD_SHA,
+                    lane_merges_only=True,
+                )
+                self.assertEqual(verdict.readable, readable, verdict.reason)
+                if not readable:
+                    self.assertIn("longer than the read limit", verdict.reason or "")
+
+    def test_a_tag_named_like_the_branch_does_not_count_a_canary_as_on_branch(
+        self,
+    ) -> None:
+        self.gh.merged = [merged_pr()]
+        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.add_runs(
+            "post-merge-detect-silent-revert.yml",
+            "push",
+            canary_run(21, head_sha=OTHER_SHA),
+        )
+        self.gh.descendants.add(OTHER_SHA)
+        self.gh.bare_main = {OTHER_SHA}
+        self.assertFalse(self.check(pinned=None).merges[0].verified)
+
+    def test_an_unreadable_branch_tip_fails_closed_for_canary_on_branch(self) -> None:
+        self.gh.merged = [merged_pr()]
+        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.add_runs(
+            "post-merge-detect-silent-revert.yml",
+            "push",
+            canary_run(21, head_sha=LATER_SHA),
+        )
+        self.gh.descendants.add(LATER_SHA)
+        self.gh.fail_reads.add("git/ref/heads/main")
+        verdict = self.check(pinned=None)
+        self.assertFalse(verdict.readable)
+        self.assertEqual(pm.verdict_exit(verdict), pm.EXIT_UNREADABLE)
+
+    def test_an_unreadable_branch_compare_fails_closed_for_canary_on_branch(
+        self,
+    ) -> None:
+        self.gh.merged = [merged_pr()]
+        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.add_runs(
+            "post-merge-detect-silent-revert.yml",
+            "push",
+            canary_run(21, head_sha=LATER_SHA),
+        )
+        self.gh.descendants.add(LATER_SHA)
+        self.gh.fail_reads.add(f"compare/{LATER_SHA}...{TIP_SHA}")
+        verdict = self.check(pinned=None)
+        self.assertFalse(verdict.readable)
+        self.assertEqual(pm.verdict_exit(verdict), pm.EXIT_UNREADABLE)
+
 
 class SharedHumanTest(unittest.TestCase):
     def test_the_cli_judges_actors_with_the_shared_human_test(self) -> None:
@@ -5484,424 +4913,6 @@ class SeveralInFlight(CheckCase):
         report = pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         self.assertEqual(report["telemetry"], {"demotion_events": 1})
         self.assertEqual(report["errors"], [])
-
-
-ANCHOR_AT = datetime(2026, 10, 12, 9, 0, tzinfo=UTC)
-ANCHOR_NOW = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
-
-
-def anchor_zip(**overrides: Any) -> bytes:
-    """An anchor artifact's zip as dispatch-post-merge-runs uploads it."""
-    data: dict[str, Any] = {
-        "version": 1,
-        "repo": REPO,
-        "branch": "main",
-        "identity": IDENTITY,
-        "laneMergesOnly": True,
-        "anchor": ANCHOR_AT.isoformat(),
-        "passed": [],
-    }
-    data.update(overrides)
-    raw = io.BytesIO()
-    with pm.zipfile.ZipFile(raw, "w") as archive:
-        archive.writestr(pm.ANCHOR_FILE, json.dumps(data))
-    return raw.getvalue()
-
-
-def anchor_run(run_id: int, **overrides: Any) -> dict[str, Any]:
-    record: dict[str, Any] = {
-        "id": run_id,
-        "path": pm.LANE_DISPATCH_WORKFLOW,
-        "event": "schedule",
-        "status": "completed",
-        "head_branch": "main",
-        "head_sha": TIP_SHA,
-        "repository": {"full_name": REPO},
-        "head_repository": {"full_name": REPO},
-    }
-    record.update(overrides)
-    return record
-
-
-def merge_state(
-    number: int,
-    merged_at: datetime,
-    *,
-    settleable: bool = True,
-    settled: bool = False,
-    final_by_runs: bool = False,
-) -> pm.MergeState:
-    merge = pm.AutoMerge(number, MERGE_SHA, HEAD_SHA, merged_at.isoformat())
-    return pm.MergeState(
-        merge,
-        settleable or settled,
-        (),
-        dispatch_covered=True,
-        settled=settled,
-        settleable=settleable,
-        final_by_runs=final_by_runs,
-    )
-
-
-def lane_verdict(*states: pm.MergeState) -> pm.PostMergeVerdict:
-    return pm.PostMergeVerdict(True, merges=states, branch="main")
-
-
-class LaneFloorAnchor(CheckCase):
-    """#7336: the lane check's floor moves past merges a trusted run judged
-    final, read back from an artifact only main's dispatch-post-merge-runs uploads."""
-
-    def publish(
-        self,
-        artifact_id: int = 501,
-        run_id: int = 9001,
-        *,
-        artifact: dict[str, Any] | None = None,
-        **zipped: Any,
-    ) -> None:
-        item = {
-            "id": artifact_id,
-            "name": pm.ANCHOR_ARTIFACT,
-            "expired": False,
-            "expires_at": "2099-01-01T00:00:00Z",
-            "workflow_run": {"id": run_id},
-        }
-        item.update(artifact or {})
-        self.gh.artifacts.setdefault(pm.ANCHOR_ARTIFACT, []).append(item)
-        self.gh.run_records.setdefault(run_id, anchor_run(run_id))
-        self.gh.zips[artifact_id] = anchor_zip(**zipped)
-
-    def read(self) -> pm.Anchor | None:
-        pm._anchor_cache.clear()
-        return pm.read_anchor(REPO, IDENTITY, now=ANCHOR_NOW)
-
-    def anchor_reads(self) -> list[list[str]]:
-        return [c for c in self.gh.calls if not any("graphql" == a for a in c)]
-
-    def test_an_anchor_from_dispatch_post_merge_runs_moves_the_lane_floor(self) -> None:
-        self.publish(passed=[7002])
-        self.assertEqual(self.read(), pm.Anchor(ANCHOR_AT, frozenset({7002})))
-        pm._anchor_cache.clear()
-        floor, _ = pm.lane_floor(REPO, IDENTITY, SINCE)
-        self.assertEqual(floor, ANCHOR_AT)
-        pm._anchor_cache.clear()
-        later = ANCHOR_AT + timedelta(hours=1)
-        self.assertEqual(pm.lane_floor(REPO, IDENTITY, later)[0], later)
-
-    def test_the_actions_reads_use_the_job_token_when_one_is_set(self) -> None:
-        self.publish(passed=[7002])
-        for token in ("job-tok", None):
-            with self.subTest(token=token):
-                self.gh.calls.clear()
-                self.gh.tokens.clear()
-                env = {pm.policy.ACTIONS_TOKEN_ENV: token} if token else {}
-                with mock.patch.dict("os.environ", env, clear=False):
-                    if not token:
-                        os.environ.pop(pm.policy.ACTIONS_TOKEN_ENV, None)
-                    self.assertIsNotNone(self.read())
-                sent = {
-                    " ".join(c): t
-                    for c, t in zip(self.gh.calls, self.gh.tokens, strict=True)
-                    if "/actions/" in " ".join(c)
-                }
-                self.assertEqual(len(sent), 3)
-                self.assertEqual(set(sent.values()), {token})
-
-    def test_each_refused_sender_or_key_leaves_the_policy_floor(self) -> None:
-        refusals: dict[str, tuple[dict[str, Any], dict[str, Any], dict[str, Any]]] = {
-            "another workflow": ({"path": ".github/workflows/other.yml"}, {}, {}),
-            "pull_request": ({"event": "pull_request"}, {}, {}),
-            "pull_request_target": ({"event": "pull_request_target"}, {}, {}),
-            "push": ({"event": "push"}, {}, {}),
-            "another branch": ({"head_branch": "feature"}, {}, {}),
-            "a fork": ({"head_repository": {"full_name": "fork/example-repo"}}, {}, {}),
-            "a head not on main": ({"head_sha": FORK_SHA}, {}, {}),
-            "another identity": ({}, {}, {"identity": "other[bot]"}),
-            "a full check's key": ({}, {}, {"laneMergesOnly": False}),
-            "another repository": ({}, {}, {"repo": "example-org/other"}),
-            "another branch key": ({}, {}, {"branch": "trunk"}),
-            "expired": ({}, {"expired": True}, {}),
-            "past its expiry": ({}, {"expires_at": "2026-10-12T10:00:00Z"}, {}),
-            "no anchor time": ({}, {}, {"anchor": "soon"}),
-        }
-        for name, (run_fields, artifact, zipped) in refusals.items():
-            with self.subTest(name):
-                self.gh = FakeGh()
-                for module in (pm, pm.policy):
-                    patcher = mock.patch.object(module, "gh_capture", self.gh)
-                    patcher.start()
-                    self.addCleanup(patcher.stop)
-                self.gh.run_records[9001] = anchor_run(9001, **run_fields)
-                self.publish(artifact=artifact, **zipped)
-                self.assertIsNone(self.read())
-                pm._anchor_cache.clear()
-                self.assertEqual(pm.lane_floor(REPO, IDENTITY, SINCE), (SINCE, None))
-
-    def test_a_missing_or_unreadable_artifact_leaves_the_policy_floor(self) -> None:
-        self.assertIsNone(self.read())
-        self.publish()
-        self.gh.zips[501] = b"not a zip"
-        self.assertIsNone(self.read())
-        self.gh.fail_reads.add("/actions/artifacts?")
-        self.assertIsNone(self.read())
-
-    def test_the_read_stops_at_its_request_cap(self) -> None:
-        for i in range(10):
-            self.publish(600 + i, 9100 + i)
-            self.gh.run_records[9100 + i] = anchor_run(9100 + i, path="x.yml")
-        self.publish(501, 9001)
-        self.assertIsNone(self.read())
-        self.assertLessEqual(len(self.anchor_reads()), pm.ANCHOR_READ_LIMIT)
-        self.assertFalse(any(c[-1].endswith("/zip") for c in self.gh.calls))
-
-    def test_a_full_check_and_an_explicit_since_never_read_the_anchor(self) -> None:
-        self.publish()
-        verdict = lane_verdict()
-        for argv, floor in (
-            ([], SINCE),
-            (["--since", SINCE.isoformat()], SINCE),
-            (["--lane-merges-only", "--since", SINCE.isoformat()], SINCE),
-            (["--lane-merges-only"], ANCHOR_AT),
-        ):
-            with self.subTest(argv=argv):
-                pm._anchor_cache.clear()
-                self.gh.calls.clear()
-                out = io.StringIO()
-                with (
-                    contextlib.redirect_stdout(out),
-                    mock.patch.object(pm, "_default_is_human", return_value=human),
-                    mock.patch.object(pm, "default_floor", return_value=(SINCE, {})),
-                    mock.patch.object(pm, "check", return_value=verdict) as check,
-                ):
-                    pm.main(["--repo", REPO, "--agent-identity", IDENTITY, *argv])
-                self.assertEqual(check.call_args.kwargs["merged_since"], floor)
-                read = any(pm.ANCHOR_ARTIFACT in " ".join(c) for c in self.gh.calls)
-                self.assertEqual(read, floor == ANCHOR_AT)
-
-    def test_the_lane_check_writes_the_advanced_anchor(self) -> None:
-        later = ANCHOR_AT + timedelta(minutes=30)
-        verdict = lane_verdict(merge_state(7002, later))
-        with tempfile.TemporaryDirectory() as tmp:
-            path = pathlib.Path(tmp) / "anchor.json"
-            for env, written in (({}, False), ({pm.ANCHOR_ENV: str(path)}, True)):
-                with (
-                    self.subTest(env=bool(env)),
-                    mock.patch.dict(pm.os.environ, env),
-                    contextlib.redirect_stdout(io.StringIO()),
-                    mock.patch.object(pm, "_default_is_human", return_value=human),
-                    mock.patch.object(pm, "default_floor", return_value=(SINCE, {})),
-                    mock.patch.object(pm, "check", return_value=verdict),
-                ):
-                    pm.main(
-                        [
-                            "--repo",
-                            REPO,
-                            "--agent-identity",
-                            IDENTITY,
-                            "--lane-merges-only",
-                        ]
-                    )
-                    self.assertEqual(path.exists(), written)
-            data = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(data["anchor"], later.isoformat())
-        self.assertEqual(data["laneMergesOnly"], True)
-        self.assertEqual((data["repo"], data["branch"]), (REPO, "main"))
-
-    def test_only_the_anchor_writing_check_judges_settled_merges_again(self) -> None:
-        settled = pm.AutoMerge(7002, MERGE_SHA, HEAD_SHA, ANCHOR_AT.isoformat())
-        for env, rejudged in (({}, False), ({pm.ANCHOR_ENV: "anchor.json"}, True)):
-            with (
-                self.subTest(env=bool(env)),
-                mock.patch.dict(pm.os.environ, env),
-                contextlib.redirect_stdout(io.StringIO()),
-                mock.patch.object(pm, "_default_is_human", return_value=human),
-                mock.patch.object(pm, "default_floor", return_value=(SINCE, {})),
-                mock.patch.object(pm, "lane_floor", return_value=(SINCE, None)),
-                mock.patch.object(pm, "advance_anchor", return_value=None),
-                mock.patch.object(pm, "check", return_value=lane_verdict()) as check,
-            ):
-                pm.main(
-                    ["--repo", REPO, "--agent-identity", IDENTITY, "--lane-merges-only"]
-                )
-                rejudge = check.call_args.kwargs["rejudge"]
-                self.assertEqual(rejudge is not None, rejudged)
-                if rejudge:
-                    self.assertTrue(rejudge(settled))
-
-    def test_a_shared_answer_keeps_the_policy_floor_it_was_anchored_from(
-        self,
-    ) -> None:
-        gate = pm.gate_from_report({"readable": False, "reason": "unreadable: x"})
-        shared = pm.policy.SharedPostMerge(
-            main_sha=TIP_SHA,
-            config_sha=HEAD_SHA,
-            identity=IDENTITY,
-            self_logins=frozenset(),
-            lane_merges_only=True,
-            computed_at=datetime.now(UTC),
-            demotion=pm.policy.Demotion(False, None, (), None, None),
-            floor=ANCHOR_AT,
-            gate=gate,
-            policy_floor=SINCE,
-        )
-        with tempfile.TemporaryDirectory() as tmp:
-            path = str(pathlib.Path(tmp) / "post-merge.json")
-            self.assertTrue(pm.write_shared(path, shared))
-            data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-            data["readable"] = True
-            pathlib.Path(path).write_text(json.dumps(data), encoding="utf-8")
-            read = pm.read_shared(path)
-            assert read is not None
-            self.assertEqual((read.floor, read.policy_floor), (ANCHOR_AT, SINCE))
-            data["readable"] = False
-            pathlib.Path(path).write_text(json.dumps(data), encoding="utf-8")
-            for floor, found in ((SINCE, True), (ANCHOR_AT, False)):
-                known = pm._unreadable_at(path, TIP_SHA, floor, IDENTITY, True)
-                self.assertEqual(known is not None, found, floor)
-
-    def test_a_gate_uses_the_anchored_floor(self) -> None:
-        self.publish()
-        with mock.patch.object(pm, "_default_is_human", return_value=human):
-            gate = pm.gate_reader(REPO, (), lane_merges_only=True)(SINCE, IDENTITY)
-            self.assertEqual(gate.floor, ANCHOR_AT)
-            self.assertEqual(gate.floor_from(SINCE), ANCHOR_AT)
-            full = pm.gate_reader(REPO, (), lane_merges_only=False)(SINCE, IDENTITY)
-        self.assertEqual(full.floor, SINCE)
-
-    def test_a_long_verified_history_before_the_old_floor_stays_readable(self) -> None:
-        self.all_green()
-        recent = identity_merge()
-        older = merged_pr(
-            number=6001,
-            mergedAt="2026-10-11T09:00:00Z",
-            updatedAt="2026-10-12T08:00:00Z",
-        )
-        endless = {
-            "pageInfo": {"hasNextPage": True, "endCursor": "c"},
-            "nodes": [older],
-        }
-        first = {
-            "pageInfo": {"hasNextPage": True, "endCursor": "c"},
-            "nodes": [recent, older],
-        }
-        old_floor = datetime(2026, 10, 1, tzinfo=UTC)
-        for since, pages, readable in (
-            (old_floor, [first] + [endless] * pm.MERGED_PAGE_LIMIT, False),
-            (ANCHOR_AT, [first, first], True),
-        ):
-            with self.subTest(since=since):
-                self.gh.merged_pages = list(pages)
-                verdict = pm.check(
-                    REPO,
-                    agent_identity=IDENTITY,
-                    is_human=human,
-                    merged_since=since,
-                    now=ANCHOR_NOW,
-                    pinned_sha=lambda merge: HEAD_SHA,
-                    lane_merges_only=True,
-                )
-                self.assertEqual(verdict.readable, readable, verdict.reason)
-                if not readable:
-                    self.assertIn("longer than the read limit", verdict.reason or "")
-
-
-class AnchorAdvance(unittest.TestCase):
-    """`advance_anchor`: the floor moves only over merges that passed."""
-
-    def at(self, minutes: int) -> datetime:
-        return ANCHOR_AT + timedelta(minutes=minutes)
-
-    def test_it_advances_over_merges_final_from_their_runs(self) -> None:
-        verdict = lane_verdict(merge_state(1, self.at(10)), merge_state(2, self.at(20)))
-        self.assertEqual(pm.advance_anchor(verdict, None), pm.Anchor(self.at(20)))
-
-    def test_an_unverified_merge_holds_it_before_a_newer_verified_one(self) -> None:
-        verdict = lane_verdict(
-            merge_state(1, self.at(10)),
-            merge_state(2, self.at(20), settleable=False),
-            merge_state(3, self.at(30)),
-        )
-        anchor = pm.advance_anchor(verdict, None)
-        self.assertEqual(anchor, pm.Anchor(self.at(10), frozenset({3})))
-        self.assertLess(anchor.at, self.at(20))
-        held = pm.Anchor(self.at(5))
-        first = lane_verdict(
-            merge_state(2, self.at(20), settleable=False), merge_state(3, self.at(30))
-        )
-        self.assertEqual(pm.advance_anchor(first, held).at, self.at(5))
-
-    def test_a_settled_marker_alone_holds_it(self) -> None:
-        verdict = lane_verdict(
-            merge_state(1, self.at(10), settleable=False, settled=True),
-            merge_state(2, self.at(20)),
-        )
-        self.assertIsNone(pm.advance_anchor(verdict, None))
-        previous = pm.Anchor(self.at(5))
-        self.assertEqual(pm.advance_anchor(verdict, previous).at, self.at(5))
-        marked = lane_verdict(
-            merge_state(1, self.at(10), settled=True), merge_state(2, self.at(20))
-        )
-        self.assertIsNone(pm.advance_anchor(marked, None))
-
-    def test_a_settled_merge_final_from_its_runs_seeds_it(self) -> None:
-        final = {"settleable": False, "settled": True, "final_by_runs": True}
-        verdict = lane_verdict(
-            merge_state(1, self.at(10), **final), merge_state(2, self.at(20), **final)
-        )
-        self.assertEqual(pm.advance_anchor(verdict, None), pm.Anchor(self.at(20)))
-
-    def test_a_settled_merge_its_runs_do_not_show_final_holds_it(self) -> None:
-        final = {"settleable": False, "settled": True, "final_by_runs": True}
-        verdict = lane_verdict(
-            merge_state(1, self.at(10), **final),
-            merge_state(2, self.at(20), settleable=False, settled=True),
-            merge_state(3, self.at(30)),
-        )
-        self.assertEqual(
-            pm.advance_anchor(verdict, None), pm.Anchor(self.at(10), frozenset({3}))
-        )
-
-    def test_the_merge_at_the_anchor_is_read_again_without_holding_it(self) -> None:
-        previous = pm.Anchor(self.at(10))
-        verdict = lane_verdict(
-            merge_state(1, self.at(10), settleable=False, settled=True),
-            merge_state(2, self.at(20)),
-        )
-        self.assertEqual(pm.advance_anchor(verdict, previous), pm.Anchor(self.at(20)))
-
-    def test_a_tie_moves_it_only_when_every_merge_at_that_second_passed(self) -> None:
-        verdict = lane_verdict(
-            merge_state(1, self.at(10)),
-            merge_state(2, self.at(20)),
-            merge_state(3, self.at(20), settleable=False),
-        )
-        self.assertEqual(pm.advance_anchor(verdict, None).at, self.at(10))
-
-    def test_a_merge_settled_after_it_passed_does_not_hold_it(self) -> None:
-        run1 = lane_verdict(
-            merge_state(1, self.at(10), settleable=False), merge_state(2, self.at(20))
-        )
-        first = pm.advance_anchor(run1, pm.Anchor(self.at(5)))
-        self.assertEqual(first, pm.Anchor(self.at(5), frozenset({2})))
-        run2 = lane_verdict(
-            merge_state(1, self.at(10)),
-            merge_state(2, self.at(20), settleable=False, settled=True),
-        )
-        self.assertEqual(pm.advance_anchor(run2, first), pm.Anchor(self.at(20)))
-
-    def test_an_unreadable_or_failed_check_keeps_the_previous_anchor(self) -> None:
-        previous = pm.Anchor(self.at(5))
-        merge = merge_state(1, self.at(10))
-        for verdict in (
-            pm.PostMergeVerdict(False, "unreadable: x"),
-            pm.PostMergeVerdict(
-                True,
-                merges=(merge,),
-                failures=(pm.Failure("canary", merge.merge, None, "red"),),
-            ),
-        ):
-            with self.subTest(verdict.reason):
-                self.assertIs(pm.advance_anchor(verdict, previous), previous)
 
 
 if __name__ == "__main__":
