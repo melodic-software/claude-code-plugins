@@ -28,8 +28,9 @@ meaning when the module is on. `/bedroom off` clears the theme for the session.
 - The Claude Code desktop app. The room and `/bedroom` start only once a desktop window shows the
   session; a session no desktop window shows (a terminal, VS Code, mobile or `claude -p`) lists no
   `/bedroom` and runs none of the room's work. A desktop window that attaches later starts it then.
-- Claude Code 2.1.326 or later, the first version that keeps `/bedroom` answers from the model.
-  `claude plugin validate` and `claude plugin test` pass on 2.1.331.
+- Claude Code 2.1.336 or later, the first version that provides `$.process.open` for the Windows
+  sound mixer (and keeps `/bedroom` answers from the model). `claude plugin validate` and
+  `claude plugin test` pass on 2.1.347.
 
 ## Bedroom
 
@@ -136,8 +137,8 @@ bottom-left corner of the front of the dresser.
     reload of the plugin the old one fades out before the new one starts. If it stops by itself
     while sound is on, or goes silent, the mod starts another; if it fails after it was playing,
     another starts 10 seconds later, and `/bedroom sound` says when sound is on but nothing
-    plays, and why, with the mixer's process id. It takes its commands through a file in the
-    Windows temporary folder. On macOS the app plays the
+    plays, and why, with the mixer's process id. It takes its commands directly over standard input.
+    On macOS the app plays the
     sounds. Elsewhere the mod runs a player it finds on `PATH` (`ffplay`, `paplay` or `aplay`) once
     for each sound: there a bed changes with a cut, not a fade.
   - The `soundPlayer` setting, when it is not empty, is used in place of all of these, on every
