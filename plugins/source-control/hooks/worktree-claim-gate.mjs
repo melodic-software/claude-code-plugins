@@ -29,8 +29,8 @@ export function claims(message) {
   const text = message.replace(FENCE, '')
   for (const pattern of CLAIMS) {
     for (const match of text.matchAll(pattern)) {
-      const sentence = text.slice(0, match.index).split(/[.\n]/).pop()
-      if (!NEGATED.test(sentence)) return true
+      const clause = text.slice(0, match.index).split(/[.,;:\n]/).pop()
+      if (!NEGATED.test(clause)) return true
     }
   }
   return false

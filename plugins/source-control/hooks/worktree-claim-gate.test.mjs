@@ -135,6 +135,15 @@ test('a quantifier after the noun is still a whole-set claim', () => {
   assert.ok(blocks(fire('Worktrees: all merged.', turn(['git status']))))
 })
 
+test('a negation in an earlier clause does not cancel the claim', () => {
+  for (const message of [
+    "I didn't rerun the tests, but every worktree is clean and pushed.",
+    'I did not touch main; all worktrees are clean.',
+  ]) {
+    assert.ok(blocks(fire(message, turn(['git status']))), message)
+  }
+})
+
 test('a negated whole-set sentence is not a claim', () => {
   assert.equal(fire("I did not audit all worktrees, so I can't say they are clean.", turn(['git status'])), null)
 })

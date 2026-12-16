@@ -199,7 +199,7 @@ class Audit(unittest.TestCase):
         for key in ("dirty", "open", "local"):
             self.assertIn(str(paths[key]), out)
         for key in ("squashed", "scratch", "behind", "detached"):
-            self.assertNotIn(str(paths[key]) + "\t", out)
+            self.assertNotIn(str(paths[key]), out)
         self.assertIn("6 worktrees under 2 roots", out)
         self.assertIn("3 need attention", out)
         self.assertIn("1 detached skipped", out)
@@ -286,8 +286,10 @@ class Audit(unittest.TestCase):
         p = self.worktree(self.root1, "forked", "feat/forked")
         head = self.commit(p, "k")
         fork = {"headRepositoryOwner": {"login": "someone"}}
+        deleted_fork = {"headRepositoryOwner": None}
         self.prs["feat/forked"] = [
-            {**fork, "number": 11, "state": "MERGED", "headRefOid": head}
+            {**fork, "number": 11, "state": "MERGED", "headRefOid": head},
+            {**deleted_fork, "number": 12, "state": "CLOSED", "headRefOid": head},
         ]
         result = self.run_audit("--json")
         self.assertEqual(result.returncode, 0, result.stderr)

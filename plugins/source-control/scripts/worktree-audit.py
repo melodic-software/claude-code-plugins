@@ -169,13 +169,10 @@ def parse_pull_request(raw: str, owner: str) -> PullRequest | Unknown | None:
             else None
         )
         if not (
-            isinstance(number, int)
-            and isinstance(state, str)
-            and isinstance(head, str)
-            and isinstance(login, str)
+            isinstance(number, int) and isinstance(state, str) and isinstance(head, str)
         ):
             return "unknown"
-        if login.lower() == owner.lower():
+        if isinstance(login, str) and login.lower() == owner.lower():
             return PullRequest(number=number, state=state, headRefOid=head)
     return None
 
