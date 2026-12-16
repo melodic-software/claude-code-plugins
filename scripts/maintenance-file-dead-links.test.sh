@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/workflows/maintenance-file-dead-links.yml
 # test-scope: .github/workflows/maintenance-check-links-online*.yml
+# test-scope: docs/contracts/link-dispositions/README.md
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -79,6 +80,12 @@ if grep -q 'runner: ubuntu-24\.04$' "$WORKFLOW"; then
   ok "the caller passes an explicit scalar runner"
 else
   fail "the caller does not pass runner: ubuntu-24.04"
+fi
+
+if grep -q 'demotion-doc-url: .*/docs/contracts/link-dispositions/README\.md#the-demotion-path-when-a-pointer-later-dies$' "$WORKFLOW" && [[ -f "$ROOT/docs/contracts/link-dispositions/README.md" ]]; then
+  ok "the caller points demotion-doc-url to docs/contracts/link-dispositions/README.md"
+else
+  fail "the caller does not point demotion-doc-url to docs/contracts/link-dispositions/README.md"
 fi
 
 job_perms="$(awk '

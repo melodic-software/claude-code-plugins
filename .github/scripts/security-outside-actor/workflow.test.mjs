@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { fetchAtPin } from "../lib/ci-workflows-at-pin.mjs";
 import { admits } from "../lib/gate-expression.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 import { OUTSIDE_ACTOR_LABEL } from "../pr-merge/merge-holds.mjs";
@@ -80,4 +81,17 @@ test("intake-label-outside-actor-activity delegates to ci-workflows reusable wit
   assert.equal(text.split(forkRead).length, 2, "the fork test appears once");
   assert.ok(labelCondition.includes(forkRead), "the fork test sits in label-outside-actor's if");
   assert.doesNotMatch(text.replace(forkRead, ""), /pull_request\.head|github\.head_ref/);
+});
+
+test("upstream ci-workflows reusable preserves per-item concurrency, no PR checkout, and fail-closed trusted-actor enforcement", async () => {
+  const [reusableText, flagText] = await Promise.all([
+    fetchAtPin("main", ".github/workflows/intake-label-outside-actor-activity.yml"),
+    fetchAtPin("main", ".github/actions/label-outside-actor/flag.mjs"),
+  ]);
+  assert.match(reusableText, /group: security-outside-actor-\$\{\{ github\.event\.issue\.number \|\| github\.event\.pull_request\.number \}\}/);
+  assert.match(reusableText, /cancel-in-progress: false/);
+  assert.doesNotMatch(reusableText, /actions\/checkout/);
+  assert.match(flagText, /TRUSTED_ASSOCIATIONS = new Set\(\["OWNER", "MEMBER"\]\)/);
+  assert.match(flagText, /function loadTrustedList\b/);
+  assert.match(flagText, /payload\.action === "unlabeled"/);
 });

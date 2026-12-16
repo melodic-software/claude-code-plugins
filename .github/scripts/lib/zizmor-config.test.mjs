@@ -1,6 +1,6 @@
 // test-scope: .github/zizmor.yaml .github/workflows/*.yml
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -29,29 +29,32 @@ function parseDangerousTriggerIgnores(yamlText) {
     .filter((entry) => entry !== undefined);
 }
 
-function assertTriggerPin(entry) {
-  const match = /^([a-zA-Z0-9._-]+\.yml):(\d+)$/.exec(entry);
-  assert.ok(match, `expected file.yml:LINE format, got: ${entry}`);
-  const [, fileName, rawLine] = match;
-  const lineNumber = Number.parseInt(rawLine, 10);
+function findWorkflowDangerousTriggers(fileName) {
   const lines = readFileSync(join(WORKFLOWS_DIR, fileName), "utf8").split("\n");
-  const targetLine = lines[lineNumber - 1] ?? "";
-  assert.match(
-    targetLine,
-    DANGEROUS_TRIGGER_KEY,
-    `${entry} points to ${JSON.stringify(targetLine)} instead of a dangerous trigger key`,
-  );
   const onIndex = lines.findIndex((line) => /^on:\s*$/.test(line));
+  if (onIndex < 0) {
+    return [];
+  }
   const jobsIndex = lines.findIndex((line) => /^jobs:\s*$/.test(line));
-  assert.ok(onIndex >= 0 && lineNumber - 1 > onIndex, `${entry} must be inside on:`);
-  assert.ok(jobsIndex < 0 || lineNumber - 1 < jobsIndex, `${entry} must precede jobs:`);
+  const end = jobsIndex < 0 ? lines.length : jobsIndex;
+  const found = [];
+  for (let idx = onIndex + 1; idx < end; idx += 1) {
+    if (DANGEROUS_TRIGGER_KEY.test(lines[idx])) {
+      found.push(`${fileName}:${idx + 1}`);
+    }
+  }
+  return found;
 }
 
-test("every dangerous-triggers ignore in .github/zizmor.yaml pins an exact trigger key line", () => {
-  const entries = parseDangerousTriggerIgnores(readFileSync(ZIZMOR_CONFIG_PATH, "utf8"));
-  assert.ok(entries.length > 0, "expected at least one dangerous-triggers ignore entry");
-  assert.equal(new Set(entries).size, entries.length, "duplicate entries in .github/zizmor.yaml");
-  for (const entry of entries) {
-    assertTriggerPin(entry);
-  }
+test("every dangerous-triggers ignore in .github/zizmor.yaml matches the exact set of workflow trigger lines", () => {
+  const configured = parseDangerousTriggerIgnores(readFileSync(ZIZMOR_CONFIG_PATH, "utf8"));
+  assert.ok(configured.length > 0, "expected at least one dangerous-triggers ignore entry");
+  assert.equal(new Set(configured).size, configured.length, "duplicate entries in .github/zizmor.yaml");
+
+  const actual = readdirSync(WORKFLOWS_DIR)
+    .filter((name) => name.endsWith(".yml"))
+    .sort()
+    .flatMap(findWorkflowDangerousTriggers);
+
+  assert.deepEqual([...configured].sort(), actual.sort());
 });
