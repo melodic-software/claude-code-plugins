@@ -326,6 +326,29 @@ class Audit(unittest.TestCase):
             (row["pr"], row["attention"]), ({"number": 14, "state": "MERGED"}, False)
         )
 
+    @unittest.skipIf(
+        hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a mode-000 directory"
+    )
+    def test_unreadable_directory_is_its_own_row_and_exits_4(self):
+        p = self.worktree(self.root1, "locked", "feat/locked")
+        self.commit(p, "u")
+        p.chmod(0)
+        self.addCleanup(p.chmod, 0o755)
+        result = self.run_audit()
+        self.assertEqual(result.returncode, 4, result.stderr)
+        (row,) = [line for line in result.stdout.splitlines() if "\t" in line]
+        path, state, error = row.split("\t")
+        self.assertEqual((path, state), (str(p), "UNREADABLE"))
+        self.assertIn("Permission denied", error)
+        self.assertIn("1 unreadable", result.stdout)
+        result = self.run_audit("--json")
+        self.assertEqual(result.returncode, 4, result.stderr)
+        (row,) = json.loads(result.stdout)["rows"]
+        self.assertEqual(
+            (row["path"], row["head"], row["unresolved"]),
+            (str(p), "UNREADABLE", True),
+        )
+
     def test_root_flag_overrides_configured_roots(self):
         paths = self.build()
         result = self.run_audit("--json", "--root", str(self.root2))

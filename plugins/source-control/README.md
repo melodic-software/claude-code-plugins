@@ -151,7 +151,9 @@ remote branch was deleted still reads as merged), else `NOT-ON-REMOTE`. It reads
 `git ls-remote` and changes nothing. It runs git with the repository's fsmonitor and hooks
 turned off, and runs `ls-remote` on the origin URL from outside every repository, so no
 checkout's own `core.sshCommand`, credential helper or askpass runs. A checkout git cannot read, or a PR head that is not in the local object store, is
-listed as unresolved; the script then exits 4. It exits 3 when no root resolves.
+listed as unresolved; the script then exits 4. A directory under a root that cannot be read is
+never skipped: it is reported as its own row with state `UNREADABLE`, its path and the error,
+and the script exits 4. It exits 3 when no root resolves.
 
 ### `/source-control:setup`
 

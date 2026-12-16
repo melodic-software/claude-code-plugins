@@ -8,7 +8,8 @@ deleted still reads as merged), else NOT-ON-REMOTE. Detached HEADs are skipped.
 Read-only: it removes, fetches and writes nothing.
 
 Exit codes: 0 audit complete; 2 usage or no bash; 3 no worktree root resolved;
-4 a row could not be resolved (it is listed as needing attention).
+4 a row could not be resolved or a directory could not be read (each is listed as
+needing attention; an unreadable one as UNREADABLE with its error).
 """
 
 import argparse
@@ -72,6 +73,7 @@ class Row(TypedDict):
     pr: PullRequestSummary | Unknown | None
     attention: bool
     unresolved: bool
+    error: str | None
 
 
 def run(args: list[str], cwd: str | None = None, timeout: int = 30) -> tuple[int, str]:
@@ -122,9 +124,24 @@ def configured_roots(bash: str) -> list[Path]:
     return [Path(line) for line in dict.fromkeys(out.splitlines()) if line.strip()]
 
 
-def checkouts(root: Path) -> list[Path]:
+def unreadable_row(error: OSError) -> Row:
+    return Row(
+        path=str(error.filename),
+        branch=None,
+        dirty=None,
+        head="UNREADABLE",
+        pr=None,
+        attention=True,
+        unresolved=True,
+        error=error.strerror or str(error),
+    )
+
+
+def checkouts(root: Path, unreadable: list[Row]) -> list[Path]:
     found: list[Path] = []
-    for here, dirs, files in os.walk(root):
+    for here, dirs, files in os.walk(
+        root, onerror=lambda e: unreadable.append(unreadable_row(e))
+    ):
         if ".git" in dirs or ".git" in files:
             found.append(Path(here))
             dirs[:] = []
@@ -304,6 +321,7 @@ class Audit:
             pr=summary,
             attention=unresolved or not (settled and facts["dirty"] is False),
             unresolved=unresolved,
+            error=None,
         )
 
 
@@ -356,7 +374,8 @@ def main() -> int:
         )
         return 3
 
-    paths = [p for root in roots for p in checkouts(root)]
+    unreadable: list[Row] = []
+    paths = [p for root in roots for p in checkouts(root, unreadable)]
     audit = Audit()
     with ThreadPoolExecutor(max_workers=8) as pool:
         facts = list(pool.map(Audit.facts, paths))
@@ -364,6 +383,8 @@ def main() -> int:
         list(pool.map(audit.remote_heads, {f["url"] for f in live if f["url"]}))
         rows = list(pool.map(audit.verdict, live))
     detached = len(facts) - len(live)
+    worktrees = len(rows)
+    rows += sorted(unreadable, key=lambda r: r["path"])
 
     listed = [r for r in rows if r["attention"]]
     unresolved = sum(r["unresolved"] for r in rows)
@@ -381,6 +402,9 @@ def main() -> int:
         )
     else:
         for r in listed:
+            if r["head"] == "UNREADABLE":
+                print(f"{r['path']}\tUNREADABLE\t{r['error']}")
+                continue
             state = (
                 "dirty"
                 if r["dirty"]
@@ -392,9 +416,10 @@ def main() -> int:
                 f"{r['path']}\t{r['branch'] or 'branch unknown'}\t{state}\t{r['head']}\t{pr_text(r['pr'])}"
             )
         print(
-            f"worktree-audit: {len(rows)} worktrees under {len(roots)} roots "
+            f"worktree-audit: {worktrees} worktrees under {len(roots)} roots "
             f"({', '.join(map(str, roots))}); {len(listed)} need attention; "
-            f"{detached} detached skipped; {unresolved} unresolved"
+            f"{detached} detached skipped; {len(unreadable)} unreadable; "
+            f"{unresolved} unresolved"
         )
     return 4 if unresolved else 0
 
