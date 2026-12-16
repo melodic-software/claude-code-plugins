@@ -5744,6 +5744,10 @@ class WindowsPathTest(unittest.TestCase):
         for path in ("C:tmp\\x", "tmp/x"):
             self.assertTrue(self.inside(path, "C:\\eval\\plugins\\evals"), path)
 
+    def test_a_double_slash_rooted_path_is_classified(self):
+        self.assertFalse(self.module.inside("//tmp/claude-eval-x", [self.ROOT]))
+        self.assertTrue(self.module.inside("//tmp/eval-r2", [self.ROOT]))
+
 
 class BashPathsTest(unittest.TestCase):
     """bash_paths on same-command shell variables: a $NAME it resolves is judged
