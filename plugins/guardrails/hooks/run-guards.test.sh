@@ -1459,13 +1459,16 @@ fi
 
 NOSHFMT_BIN="$TEST_TMPDIR/no-shfmt"
 mkdir -p "$NOSHFMT_BIN"
-for _t in jq bash sh cat grep sed awk tr; do
+for _t in jq cat grep sed awk tr; do
   _p="$(type -P "$_t" 2>/dev/null || true)"
-  [[ -n "$_p" ]] && ln -sf "$_p" "$NOSHFMT_BIN/$_t" 2>/dev/null || true
+  if [[ -n "$_p" ]]; then
+    printf '#!%s\nexec %q "$@"\n' "$BASH" "$_p" >"$NOSHFMT_BIN/$_t"
+    chmod +x "$NOSHFMT_BIN/$_t"
+  fi
 done
 if ! PATH="$NOSHFMT_BIN" HOME="$TEST_TMPDIR/empty-home" type -P shfmt >/dev/null 2>&1; then
   ns_rc=0
-  ns_err=$(PATH="$NOSHFMT_BIN" HOME="$TEST_TMPDIR/empty-home" bash "$DISPATCH" --closed "$HOOK_DIR/block-no-verify.sh" \
+  ns_err=$(PATH="$NOSHFMT_BIN" HOME="$TEST_TMPDIR/empty-home" "$BASH" "$DISPATCH" --closed "$HOOK_DIR/block-no-verify.sh" \
     <<<"$(tool_payload Bash 'git status --short')" 2>&1 >/dev/null) || ns_rc=$?
   assert_exit "plain-word fast path: missing shfmt still fails closed" 2 "$ns_rc"
   assert_contains "plain-word fast path: missing shfmt reports shfmt missing" "$ns_err" "shfmt is not on PATH"

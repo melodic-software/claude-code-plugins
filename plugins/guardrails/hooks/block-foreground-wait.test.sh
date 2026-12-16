@@ -281,4 +281,37 @@ for bm_sh in sh bash; do
   assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on /dev/null" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
 done
 
+if command -v timeout >/dev/null 2>&1; then
+  BM_FIFO="$TEST_TMPDIR/open-pipe.fifo"
+  if mkfifo "$BM_FIFO" 2>/dev/null; then
+    : >"$TEST_TMPDIR/bm.log"
+    (
+      printf '%s\n' "$(pre_payload 'true')"
+      sleep 5
+    ) >"$BM_FIFO" &
+    bm_writer=$!
+    rc=0
+    CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+      timeout 3 bash -c "$BM_CMD" <"$BM_FIFO" >/dev/null 2>&1 || rc=$?
+    kill "$bm_writer" 2>/dev/null || true
+    wait "$bm_writer" 2>/dev/null || true
+    assert_exit "Bash|Monitor front check finishes on open pipe (benign payload)" 0 "$rc"
+    assert_eq "Bash|Monitor front check skips run-guards.sh on open pipe benign payload" "0" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+
+    : >"$TEST_TMPDIR/bm.log"
+    (
+      printf '%s\n' "$(pre_payload 'until test -f x; do sleep 1; done')"
+      sleep 5
+    ) >"$BM_FIFO" &
+    bm_writer=$!
+    rc=0
+    CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+      timeout 3 bash -c "$BM_CMD" <"$BM_FIFO" >/dev/null 2>&1 || rc=$?
+    kill "$bm_writer" 2>/dev/null || true
+    wait "$bm_writer" 2>/dev/null || true
+    assert_exit "Bash|Monitor front check finishes on open pipe (matching until payload)" 0 "$rc"
+    assert_eq "Bash|Monitor front check forwards open pipe matching until payload" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+  fi
+fi
+
 report

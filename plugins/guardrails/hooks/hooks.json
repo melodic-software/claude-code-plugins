@@ -111,7 +111,7 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "if [ \"${CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED:-true}\" != true ]; then exit 0; fi; p=; if [ -n \"${BASH_VERSION:-}\" ]; then IFS= read -r -d '' p; else while IFS= read -r l; do p=\"$p$l \"; done; p=\"$p$l\"; fi; case \"$p\" in *until*|*--watch*|*/dev/null*) ;; *) exit 0 ;; esac; printf '%s' \"$p\" | exec bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" --parse-timeout-cap 6 block-foreground-wait.sh",
+            "command": "if [ \"${CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED:-true}\" != true ]; then exit 0; fi; p=; if [ -n \"${BASH_VERSION:-}\" ]; then n=0; while [ \"$n\" -lt 4 ]; do c=; r=0; IFS= read -r -t 0.5 -N 65536 c || r=$?; p=\"$p$c\"; if [ \"$r\" -eq 0 ]; then [ -n \"$c\" ] || break; n=0; elif [ \"$r\" -gt 128 ]; then t=\"${p#\"${p%%[![:space:]]*}\"}\"; t=\"${t%\"${t##*[![:space:]]}\"}\"; case \"$t\" in \"{\"*\"}\") break ;; esac; n=$((n + 1)); else break; fi; done; else while IFS= read -r l; do p=\"$p$l \"; done; p=\"$p$l\"; fi; case \"$p\" in *until*|*--watch*|*/dev/null*) ;; *) exit 0 ;; esac; printf '%s' \"$p\" | exec bash \"${CLAUDE_PLUGIN_ROOT}/hooks/run-guards.sh\" --parse-timeout-cap 6 block-foreground-wait.sh",
             "timeout": 10,
             "statusMessage": "Checking the command for a foreground wait..."
           }
