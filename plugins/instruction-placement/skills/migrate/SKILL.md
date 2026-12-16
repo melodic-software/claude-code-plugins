@@ -280,12 +280,12 @@ twice. A CI canary observed the shadowing (`reference/sources.md`, "The CI canar
   <https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable> and
   <https://code.claude.com/docs/en/memory#remove-an-earlier-agents-md-workaround>.
 
-It is priced, not free. Before Claude Code v2.1.346, a load through a shim keeps the
-`InstructionsLoaded` hook, which this plugin's load verification depends on, while a direct read
-loses it (from v2.1.346 on, `InstructionsLoaded` also fires when Claude reads `AGENTS.md` directly;
-only recent versions list a directly read `AGENTS.md` in `/memory`). That is a reason the shim is
-worth its tokens for mixed-version teams, and a reason removing it later is a decision rather than
-tidying. The price, with its pointers, is in `reference/sources.md`, "What shim removal costs".
+It is priced, not free. A load through a shim guarantees the `InstructionsLoaded` hook on every
+build; whether a directly read `AGENTS.md` fires that hook (check
+[InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded) live) or appears in
+`/memory` depends on the Claude Code version. That is a reason the shim is worth its tokens for
+mixed-version teams, and a reason removing it later is a decision rather than tidying. The price,
+with its pointers, is in `reference/sources.md`, "What shim removal costs".
 
 Every upstream fact the cutover turns on lives as a dated pointer record in
 [`reference/sources.md`](reference/sources.md): the remote flag and how its code default is read,
@@ -295,8 +295,10 @@ parses the floor, the release map and the canary run out of that file rather tha
 copy, and exits 2 on a record it cannot read: a fact it cannot parse is one it must not silently
 skip checking. Read it before arguing about the shim from memory. One record there bears on
 verification across mixed CLI versions: `verify-load.sh` detects a load through the
-`InstructionsLoaded` hook, so it measures a **shimmed** surface on every build, whereas a directly
-read `AGENTS.md` fires that hook only from v2.1.346 on.
+`InstructionsLoaded` hook, so it measures a **shimmed** surface on every build, whereas whether it
+can observe a directly read `AGENTS.md` depends on the CLI version at
+[InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded); `cutover-check`
+keeps the version-independent token canary for direct reads.
 
 **One setting changes the reading, and no repository can ship it.** For an operator who sets
 `instructionFiles: claude-md-and-agents-md`, the memory page does not say when a subdirectory's

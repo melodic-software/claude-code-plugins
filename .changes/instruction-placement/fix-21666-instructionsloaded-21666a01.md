@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- `migrate`: update `SKILL.md` and `reference/{sources,cutover,shim-droppable}.md` for Claude Code v2.1.346 (`2.1.346-020`), scoping the `InstructionsLoaded` hook loss for directly read `AGENTS.md` to builds before v2.1.346 and refreshing the `hooks#instructionsloaded` and `memory#where-agents-md-differs-from-claude-md` pointer records (#21666).
+- `migrate`, `check`, `setup`: replace unconditional claims that directly read `AGENTS.md` never fires `InstructionsLoaded` with live pointers to `hooks#instructionsloaded`, keeping the version-independent token canary and Condition F's hook-dependency scan until a live `verify-load.sh` rerun confirms direct reads (#21666).
