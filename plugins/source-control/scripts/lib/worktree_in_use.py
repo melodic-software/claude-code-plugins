@@ -183,9 +183,7 @@ def _scan_claude_sessions(
 def _extract_jsonl_cwds(fpath: Path, paths: set[str]) -> None:
     try:
         with fpath.open(encoding="utf-8", errors="replace") as fh:
-            for i, line in enumerate(fh):
-                if i >= 200:
-                    break
+            for line in fh:
                 if '"cwd"' not in line:
                     continue
                 try:

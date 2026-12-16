@@ -29,7 +29,7 @@ worktree_newest_file_epoch() {
   local path="$1" ts=""
   [[ -d "$path" ]] || return 1
   if find -P "$path" -maxdepth 0 -printf '' >/dev/null 2>&1; then
-    ts="$(find -P "$path" \( -name .git -o -name node_modules -o -name .venv \) -prune -o -type f -printf '%T@\n' 2>/dev/null |
+    ts="$(find -P "$path" \( -name .git -o -name node_modules -o -name .venv \) -prune -o \( -type f -o -type d \) -printf '%T@\n' 2>/dev/null |
       awk 'BEGIN { max = -1 } { v = int($1); if (v > max) max = v } END { if (max >= 0) print max }')"
   elif command -v perl >/dev/null 2>&1; then
     ts="$(perl -MFile::Find -e '
@@ -42,7 +42,7 @@ worktree_newest_file_epoch() {
             $File::Find::prune = 1;
             return;
           }
-          return if -l $_ || ! -f $_;
+          return if -l $_ || (! -f $_ && ! -d $_);
           my $m = (lstat($_))[9];
           $max = $m if defined($m) && $m > $max;
         }
@@ -50,7 +50,7 @@ worktree_newest_file_epoch() {
       print "$max\n" if $max >= 0;
     ' "$path" 2>/dev/null)"
   else
-    ts="$(find -P "$path" \( -name .git -o -name node_modules -o -name .venv \) -prune -o -type f -exec stat -f '%m' {} + 2>/dev/null |
+    ts="$(find -P "$path" \( -name .git -o -name node_modules -o -name .venv \) -prune -o \( -type f -o -type d \) -exec stat -f '%m' {} + 2>/dev/null |
       awk 'BEGIN { max = -1 } { if ($1 + 0 > max) max = $1 + 0 } END { if (max >= 0) print max }')"
   fi
   ts="${ts%$'\r'}"

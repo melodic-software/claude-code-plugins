@@ -98,17 +98,22 @@ recovery_list_files() {
     if [[ "$item" == */ ]]; then
       sub="${item%/}"
       if [[ -d "$wt/$sub" && ! -L "$wt/$sub" ]]; then
+        local sub_rel="./${sub#./}" sub_f=""
         if ((${#prune[@]} > 0)); then
-          (cd -- "$wt" && find -P "$sub" \( "${prune[@]}" \) -prune -o ! -type d -print0) >>"$out" 2>/dev/null || {
+          (cd -- "$wt" && find -P "$sub_rel" \( "${prune[@]}" \) -prune -o ! -type d -print0) >"$raw.sub" 2>/dev/null || {
             list_rc=1
             break
           }
         else
-          (cd -- "$wt" && find -P "$sub" ! -type d -print0) >>"$out" 2>/dev/null || {
+          (cd -- "$wt" && find -P "$sub_rel" ! -type d -print0) >"$raw.sub" 2>/dev/null || {
             list_rc=1
             break
           }
         fi
+        while IFS= read -r -d '' sub_f; do
+          printf '%s\0' "${sub_f#./}" >>"$out"
+        done <"$raw.sub"
+        rm -f -- "$raw.sub"
       fi
     else
       printf '%s\0' "$item" >>"$out"

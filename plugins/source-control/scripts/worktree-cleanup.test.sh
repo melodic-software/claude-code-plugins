@@ -58,6 +58,7 @@ set_branch_reflog_ts() {
 age_all_files() {
   local dir="$1" ts="$2"
   find -P "$dir" -exec touch -d "@$ts" {} + 2>/dev/null || true
+  touch -d "@$ts" "$dir" 2>/dev/null || true
 }
 
 NOW_BASE=$(date +%s)
@@ -78,6 +79,7 @@ assert_eq "age: rewritten logs/HEAD with today's mtime but 20d-old entry counts 
   "$(worktree_age_days "$EP_REWRITTEN" "$NOW_BASE")"
 
 mkdir -p "$WT_REWRITTEN/node_modules/pkg" "$WT_REWRITTEN/.venv/lib"
+touch -d "@$AGE_OLD" "$WT_REWRITTEN"
 printf 'dep\n' >"$WT_REWRITTEN/node_modules/pkg/index.js"
 printf 'venv\n' >"$WT_REWRITTEN/.venv/lib/x.py"
 EP_SKIP_CACHE="$(worktree_last_touch_epoch "$WT_REWRITTEN")"
@@ -949,5 +951,30 @@ finally:
     sys.platform, sys.stdin, sys.stdout = orig_plat, orig_in, orig_out
 PY
 assert_exit "descendant inotify watch and MSYS on_win flag protect worktrees cleanly" 0 "$?"
+
+IFS=$'\t' read -r REPO_DEL _ORG_DEL <<<"$(mkrepo_with_origin)"
+WT_DEL="$TEST_TMPDIR/wt-recent-delete"
+git -C "$REPO_DEL" worktree add -q -b feat/recent-delete "$WT_DEL" origin/main >/dev/null 2>&1
+age_all_files "$WT_DEL" "$AGE_OLD"
+set_reflog_ts "$WT_DEL" "$AGE_OLD"
+rm -f -- "$WT_DEL/README.md"
+EP_DEL="$(worktree_last_touch_epoch "$WT_DEL")"
+assert_eq "age: deleting a tracked file resets worktree age via directory mtime" "0" \
+  "$(worktree_age_days "$EP_DEL" "$NOW_BASE")"
+
+CC_LONG="$TEST_TMPDIR/cc-long-transcript"
+mkdir -p "$CC_LONG/projects/-proj" "$CC_LONG/sessions"
+python3 -I - "$CC_LONG/projects/-proj/long-sess.jsonl" "$WT_DEL" <<'PY'
+import json, sys
+from pathlib import Path
+lines = [json.dumps({"cwd": "/tmp/other", "i": i}) for i in range(249)]
+lines.append(json.dumps({"cwd": sys.argv[2], "i": 250}))
+Path(sys.argv[1]).write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+LONG_RPT="$TEST_TMPDIR/long-transcript-in-use.json"
+WORKTREE_IN_USE_CLAUDE_DIR="$CC_LONG" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
+  in_use_collect_report "$LONG_RPT" 120 "" "$PROC_OK" "$NOW_BASE"
+assert_eq "claude_code transcript >200 lines: detects worktree cwd at line 250" "claude_code" \
+  "$(in_use_match_source "$LONG_RPT" "$WT_DEL")"
 
 [[ $FAILED -eq 0 ]] || exit 1

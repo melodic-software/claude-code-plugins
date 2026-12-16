@@ -133,20 +133,24 @@ cleanup_removal_guard() {
 
 cleanup_recheck_before_remove() {
   local p="$1" br="$2" expected_v="$3" inc_out="" inc_rc=0 inc_st="" h_out="" h_rc=0 h_new="" h_aged=no
-  [[ "$br" != "(detached)" && "$br" != "-" && "${FACT["$p|stale_aged"]:-no}" != yes ]] || return 0
-  inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
-  ((inc_rc == 1)) && inc_st="$(cut -f1 <<<"${inc_out%%$'\n'*}")"
-  if ((inc_rc == 0 || inc_rc == 1)); then
-    h_out="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
-    h_new="$(printf '%s\n' "$h_out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
-    if [[ "$h_rc" == 1 && -n "$h_new" ]] && (((now - h_new) / 86400 >= release_days)); then
-      h_aged=yes
+  if [[ "$br" != "(detached)" && "$br" != "-" ]] &&
+    [[ "${FACT["$p|stale_aged"]:-no}" != yes ||
+      (("${FACT["$p|risk"]:-}" == landed || "${FACT["$p|risk"]:-}" == ok) &&
+      "${FACT["$p|inprogress"]:-none}" == none && "${FACT["$p|changes"]:-0000}" == 0000) ]]; then
+    inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
+    ((inc_rc == 1)) && inc_st="$(cut -f1 <<<"${inc_out%%$'\n'*}")"
+    if ((inc_rc == 0 || inc_rc == 1)); then
+      h_out="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
+      h_new="$(printf '%s\n' "$h_out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
+      if [[ "$h_rc" == 1 && -n "$h_new" ]] && (((now - h_new) / 86400 >= release_days)); then
+        h_aged=yes
+      fi
     fi
+    FACT["$p|carried_rc"]="$inc_rc"
+    FACT["$p|carried_status"]="$inc_st"
+    FACT["$p|held_files_rc"]="$h_rc"
+    FACT["$p|aged"]="$h_aged"
   fi
-  FACT["$p|carried_rc"]="$inc_rc"
-  FACT["$p|carried_status"]="$inc_st"
-  FACT["$p|held_files_rc"]="$h_rc"
-  FACT["$p|aged"]="$h_aged"
   decide "$p" 1
   if [[ "$DECISION" != "$expected_v" ]]; then
     guard_reason="${DECISION#* }"

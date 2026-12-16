@@ -800,6 +800,19 @@ for repo in "${repo_list[@]}"; do
       done
 
       if ((${#to_remove[@]} > 0)); then
+        if [[ -z "${WORKTREE_IN_USE_REPORT:-}" ]]; then
+          if ! in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" ||
+            ! in_use_verify_report "$in_use_report"; then
+            printf '%s: failed to refresh in-use report before removal; keeping batch\n' "$PROG" >&2
+            for p in "${to_remove[@]}"; do
+              outcome_emit "$p" "$repo" "${cand_branch[$p]}" "${cand_head[$p]}" keep in-use-check-failed kept
+            done
+            failed=$((failed + 1))
+            to_remove=()
+          fi
+        fi
+      fi
+      if ((${#to_remove[@]} > 0)); then
         rm_res_dir="$TMP_WORK/rm-res"
         rm -rf -- "$rm_res_dir"
         mkdir -p "$rm_res_dir"
