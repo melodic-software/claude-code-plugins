@@ -30,8 +30,11 @@ const REPO = join(PLUGIN, "../..");
 const { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatcher, parseYamlLayer, publishGate } = await import(
   pathToFileURL(POLICY).href
 );
-const { buildDigest, shapeDigest } = await import(pathToFileURL(BUILDER).href);
+const { buildDigest, INTENT_STATUSES, shapeDigest } = await import(pathToFileURL(BUILDER).href);
 const { validateView } = await import(pathToFileURL(join(PLUGIN, "lib/view-builder.mjs")).href);
+const { collectSourceRepos, effectiveVisibility } = await import(
+  pathToFileURL(join(SKILL, "scripts/repo-visibility.mjs")).href
+);
 const { MEDIUMS } = await import(pathToFileURL(join(PLUGIN, "lib/view-registry.mjs")).href);
 
 const scratch = mkdtempSync(join(tmpdir(), "explain-change-test-"));
@@ -682,12 +685,159 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     assert.match(skill, /`\/source-control:pull-request view <n> \[--repo <owner\/repo>\] --out <dir>\/facts\.json`/);
     assert.match(skill, /`\/source-control:pull-request view <url> --diff --out <dir>\/pr\.diff` \(if enabled\), where `<url>` is the `url` in `facts\.json`/);
     assert.match(skill, /on that path the `url` is yours, not the forge's, so keep the page as a file and do not publish it/);
-    assert.match(skill, /--publish-gate --facts <dir>\/facts\.json \[--explicit\] < <dir>\/pr\.diff/);
+    assert.match(skill, /--publish-gate --facts <dir>\/facts\.json \[--explicit\] \[--source-repo <owner\/repo>\]\.\.\. < <dir>\/pr\.diff/);
     assert.doesNotMatch(skill, /--publish-gate --repo/);
+    assert.match(skill, /<dir>\/issue-<owner>--<repo>-<number>\.json/);
+    assert.doesNotMatch(skill, /gh pr view|closingIssuesReferences/);
     assert.match(skill, /publishing as a private Artifact on claude\.ai/);
     assert.match(skill, /`offer`:.*`medium\.where`/);
     assert.match(skill, /its `opt_in` as it stands/);
     assert.match(skill, /exits non-zero or its result is unclear, keep the page as a file/);
+  });
+});
+
+describe("cross-repo linked-issue visibility: private or unverified incorporated issues keep digests private", () => {
+  const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
+  const clean = "diff --git a/a b/a\n--- a/a\n+++ b/a\n+ok\n";
+  const fakeGh = join(scratch, "xrepo-bin");
+  mkdirSync(fakeGh, { recursive: true });
+  writeFileSync(
+    join(fakeGh, "gh"),
+    `#!/usr/bin/env node
+const argv = process.argv.slice(2);
+const byRepo = JSON.parse(process.env.FAKE_GH_BY_REPO || "{}");
+const repo = (argv.find((a) => a.startsWith("repos/")) || "").slice(6);
+process.stdout.write((byRepo[repo] || "unknown") + "\\n");
+process.exitCode = byRepo[repo] ? 0 : 1;
+`,
+  );
+  chmodSync(join(fakeGh, "gh"), 0o755);
+  writeFileSync(
+    join(fakeGh, "pages-publish"),
+    `#!/usr/bin/env node
+const vis = process.argv.includes("private") ? "private" : "public";
+const id = "P".repeat(22);
+process.stdout.write(JSON.stringify({ id, visibility: vis, url: \`https://\${vis}.pages.example/\${id}/\` }) + "\\n");
+`,
+  );
+  chmodSync(join(fakeGh, "pages-publish"), 0o755);
+  const runsFake = { skip: process.platform === "win32" && "the fake scripts require POSIX shebang execution" };
+
+  test("a public PR linking a private cross-repo issue stays file under --publish-gate and private under publish-hosted", runsFake, () => {
+    const dir = mkdtempSync(join(scratch, "xrepo-dir-"));
+    const facts = join(dir, "facts.json");
+    writeFileSync(facts, JSON.stringify({ number: 7, url: "https://github.com/acme/public-ui/pull/7", body: "Fixes acme/secret-core#42" }));
+    writeFileSync(join(dir, "issue-acme--secret-core-42.json"), JSON.stringify({ url: "https://github.com/acme/secret-core/issues/42", repository: "acme/secret-core" }));
+    const env = { ...process.env, PATH: `${fakeGh}${delimiter}${process.env.PATH}`, FAKE_GH_BY_REPO: JSON.stringify({ "acme/public-ui": "public", "acme/secret-core": "private" }) };
+
+    const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts], { input: clean, encoding: "utf8", env });
+    assert.equal(gated.status, 0, gated.stderr);
+    const gateRes = JSON.parse(gated.stdout);
+    assert.equal(gateRes.medium, "file");
+    assert.match(gateRes.reason, /PRIVATE/);
+
+    const page = join(dir, "page.html");
+    const data = join(dir, "data");
+    writeFileSync(page, buildDigest({ title: "t", change: "c", why: "w", before: "b", after: "a", risks: [], focus: [], files: [] }));
+    const hosted = spawnSync(process.execPath, [PUBLISH, page, "--facts", facts, "--data-dir", data], { encoding: "utf8", env });
+    assert.equal(hosted.status, 0, hosted.stderr);
+    const hostRes = JSON.parse(hosted.stdout);
+    assert.equal(hostRes.medium, "hosted");
+    assert.equal(hostRes.visibility, "private");
+  });
+
+  test("an unverified cross-repo source via --source-repo keeps a public PR private", runsFake, () => {
+    const dir = mkdtempSync(join(scratch, "xrepo-unknown-"));
+    const facts = join(dir, "facts.json");
+    writeFileSync(facts, JSON.stringify({ number: 8, url: "https://github.com/acme/public-ui/pull/8", body: "Minor fix" }));
+    const env = { ...process.env, PATH: `${fakeGh}${delimiter}${process.env.PATH}`, FAKE_GH_BY_REPO: JSON.stringify({ "acme/public-ui": "public" }) };
+
+    const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts, "--source-repo", "acme/missing-repo"], { input: clean, encoding: "utf8", env });
+    assert.equal(gated.status, 0, gated.stderr);
+    assert.equal(JSON.parse(gated.stdout).medium, "file");
+  });
+
+  test("sibling issue-*.json without body cross-repo refs keeps a public PR private, and malformed/failed/unsafe sibling files refuse public artifact", runsFake, () => {
+    const publicEnv = (byRepo) => ({
+      ...process.env,
+      PATH: `${fakeGh}${delimiter}${process.env.PATH}`,
+      FAKE_GH_BY_REPO: JSON.stringify(byRepo),
+    });
+
+    const siblingOnlyDir = mkdtempSync(join(scratch, "xrepo-sibling-only-"));
+    const siblingFacts = join(siblingOnlyDir, "facts.json");
+    writeFileSync(siblingFacts, JSON.stringify({ number: 9, url: "https://github.com/acme/public-ui/pull/9", body: "Minor UI fix" }));
+    writeFileSync(join(siblingOnlyDir, "issue-acme--secret-core-42.json"), JSON.stringify({ title: "Private issue" }));
+    const siblingGate = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", siblingFacts], {
+      input: clean,
+      encoding: "utf8",
+      env: publicEnv({ "acme/public-ui": "public", "acme/secret-core": "private" }),
+    });
+    assert.equal(siblingGate.status, 0, siblingGate.stderr);
+    const siblingGateRes = JSON.parse(siblingGate.stdout);
+    assert.equal(siblingGateRes.medium, "file");
+    assert.match(siblingGateRes.reason, /PRIVATE/);
+
+    const page = join(siblingOnlyDir, "page.html");
+    const data = join(siblingOnlyDir, "data");
+    writeFileSync(page, buildDigest({ title: "t", change: "c", why: "w", before: "b", after: "a", risks: [], focus: [], files: [] }));
+    const hosted = spawnSync(process.execPath, [PUBLISH, page, "--facts", siblingFacts, "--data-dir", data], {
+      encoding: "utf8",
+      env: publicEnv({ "acme/public-ui": "public", "acme/secret-core": "private" }),
+    });
+    assert.equal(hosted.status, 0, hosted.stderr);
+    assert.equal(JSON.parse(hosted.stdout).visibility, "private");
+
+    for (const [label, file, content] of [
+      ["malformed json", "issue-acme--public-lib-1.json", "{not json"],
+      ["failed fetch flag", "issue-acme--public-lib-2.json", JSON.stringify({ failed: true })],
+      ["unsafe repo field", "issue-acme--public-lib-3.json", JSON.stringify({ repository: "../bad" })],
+    ]) {
+      const dir = mkdtempSync(join(scratch, "xrepo-bad-"));
+      const facts = join(dir, "facts.json");
+      writeFileSync(facts, JSON.stringify({ number: 10, url: "https://github.com/acme/public-ui/pull/10", body: "" }));
+      writeFileSync(join(dir, file), content);
+      const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts], {
+        input: clean,
+        encoding: "utf8",
+        env: publicEnv({ "acme/public-ui": "public", "acme/public-lib": "public" }),
+      });
+      assert.equal(gated.status, 0, gated.stderr);
+      assert.equal(JSON.parse(gated.stdout).medium, "file", label);
+    }
+  });
+
+  test("collectSourceRepos and effectiveVisibility scope URLs to closing context and propagate unresolved states", () => {
+    const dir = mkdtempSync(join(scratch, "xrepo-unit-"));
+    const facts = join(dir, "facts.json");
+    const target = { host: "github.com", repo: "acme/public-ui", pr: "11" };
+    writeFileSync(
+      facts,
+      JSON.stringify({
+        url: "https://github.com/acme/public-ui/pull/11",
+        body: "See https://other.example/acme/doc/issues/2 for context.\nFixes https://ghe.example.com/acme/sec/issues/5",
+      }),
+    );
+    const collected = collectSourceRepos(target, facts);
+    assert.deepEqual(collected, { sources: [{ host: "ghe.example.com", repo: "acme/sec" }], unresolved: false });
+    const vis = effectiveVisibility(target, facts, {
+      lookup: (host, repo) => (host === "ghe.example.com" && repo === "acme/sec" ? "INTERNAL" : "PUBLIC"),
+    });
+    assert.equal(vis, "INTERNAL");
+
+    const mentionOnly = join(dir, "mention-facts.json");
+    writeFileSync(
+      mentionOnly,
+      JSON.stringify({
+        url: "https://github.com/acme/public-ui/pull/11",
+        body: "See https://other.example/acme/doc/issues/2 for background.",
+      }),
+    );
+    assert.equal(effectiveVisibility(target, mentionOnly, { lookup: () => "PUBLIC" }), "PUBLIC");
+    assert.equal(
+      effectiveVisibility(target, mentionOnly, { extraRepos: ["../unsafe"], lookup: () => "PUBLIC" }),
+      "UNKNOWN",
+    );
   });
 });
 
@@ -1038,6 +1188,12 @@ describe("builder", () => {
     after: "&lt;already",
     risks: [{ area: "<b>", level: "HIGH", why: "' onmouseover='x", check: "<i>", checker: "<a href=javascript:alert(1)>" }],
     focus: ["<svg onload=alert(1)>"],
+    intent: {
+      source: "<script>issue(1)</script>",
+      criteria: [{ criterion: "<b>must</b>", status: "<bad>", evidence: "' onmouseover='y" }],
+      gaps: ["<img src=y onerror=alert(1)>"],
+      outside: ["<form action=z>"],
+    },
     recording: { path: "javascript:alert(1)//r.webm", head: "<u>" },
     files: [{ path: "a.js", status: "modified", note: "n", hunks: [{ at: "L1", code: "</pre><script>x()</script>", note: "h" }] }],
     quiz: [{ question: "<form action=x>", choices: ["<input autofocus onfocus=alert(1)>"], answer: "</details><script>x()</script>" }],
@@ -1068,18 +1224,41 @@ describe("builder", () => {
   test("fields the template does not bind never reach the page", () => {
     assert.ok(!page.includes("iframe"));
   });
-  test("a check outside the four values reads as unchecked; a known one is kept", () => {
+  test("a check or intent status outside the known values falls back cleanly", () => {
+    assert.deepEqual(INTENT_STATUSES, ["met", "partial", "missing", "unverified"]);
     assert.equal(shapeDigest(hostile).risks[0].check, "unchecked");
     assert.equal(shapeDigest({ risks: [{ area: "a", check: "disputed", checker: "LOW" }] }).risks[0].check, "disputed");
     assert.equal(shapeDigest({ risks: [{ area: "a" }] }).risks[0].check, "unchecked");
+    assert.equal(shapeDigest(hostile).intent[0].criteria[0].rows[0].status, "unverified");
+    assert.equal(
+      shapeDigest({ intent: { criteria: [{ criterion: "Reject 401", status: "met", evidence: "auth.ts:12" }] } }).intent[0].criteria[0].rows[0].status,
+      "met",
+    );
   });
-  test("the quiz and the recording are sections only when the input carries them", () => {
+  test("the intent, quiz, and recording are sections only when the input carries them", () => {
     const bare = shapeDigest({ title: "t" });
+    assert.deepEqual(bare.intent, []);
     assert.deepEqual(bare.quiz, []);
     assert.deepEqual(bare.recording, []);
+    assert.deepEqual(shapeDigest({ intent: { source: "", criteria: [{ criterion: "" }], gaps: [""], outside: [""] } }).intent, []);
     assert.deepEqual(shapeDigest({ quiz: [{ question: "" }, "x"], recording: { path: "" } }).quiz, []);
     assert.deepEqual(shapeDigest({ recording: { head: "abc" } }).recording, []);
-    const full = shapeDigest({ quiz: [{ question: "Why?", choices: ["a", "", 2], answer: "a" }], recording: { path: "r.webm", head: "abc" } });
+    const full = shapeDigest({
+      intent: {
+        source: "Closes #42",
+        criteria: [{ criterion: "Reject 401", status: "partial", evidence: "auth.ts" }],
+        gaps: ["No audit log"],
+        outside: ["Extended TTL"],
+      },
+      quiz: [{ question: "Why?", choices: ["a", "", 2], answer: "a" }],
+      recording: { path: "r.webm", head: "abc" },
+    });
+    assert.deepEqual(full.intent, [{
+      source: "Closes #42",
+      criteria: [{ rows: [{ criterion: "Reject 401", status: "partial", evidence: "auth.ts" }] }],
+      gaps: [{ items: ["No audit log"] }],
+      outside: [{ items: ["Extended TTL"] }],
+    }]);
     assert.deepEqual(full.quiz, [{ questions: [{ question: "Why?", choices: ["a", "2"], answer: "a" }] }]);
     assert.deepEqual(full.recording, [{ path: "r.webm", head: "abc" }]);
     for (const path of ["/home/kyle/r.webm", "~/r.webm", "C:\\Users\\kyle\\r.webm", "\\\\host\\r.webm"]) {
@@ -1087,13 +1266,16 @@ describe("builder", () => {
     }
     assert.deepEqual(validateView(buildDigest({ title: "t" })), { ok: true, failures: [] });
   });
-  test("the quiz and recording headings sit inside their list containers, so an empty list renders neither", () => {
+  test("the intent, quiz, and recording headings sit inside their list containers, so an empty list renders neither", () => {
     const template = readFileSync(join(SKILL, "templates/digest.html"), "utf8");
-    for (const key of ["quiz", "recording"]) {
+    for (const key of ["intent", "quiz", "recording"]) {
       const block = new RegExp(`<div class="optional" data-rv-each="${key}"><section>([\\s\\S]*?)</section></div>`).exec(template);
       assert.ok(block, key);
       assert.match(block[1], new RegExp(`<h2 id="${key}">`));
       assert.equal(template.split(`id="${key}"`).length, 2, `${key} heading appears once`);
+    }
+    for (const inner of ["criteria", "gaps", "outside"]) {
+      assert.match(template, new RegExp(`<div class="optional" data-rv-each="${inner}">`), inner);
     }
   });
   const build = (args, tmp) =>
@@ -1244,6 +1426,33 @@ describe("connected page: the author Q&A over session-bridge", () => {
     assert.ok(shown.includes('class="rv-ready"'));
     assert.ok(shown.includes("No session is connected."));
     assert.ok(shown.includes('data-rv-copy="explain-change"'));
+    assert.ok(!shown.includes("Intent vs behavioral diff"));
+
+    const withIntent = join(mkdtempSync(join(scratch, "intent-")), "digest.html");
+    writeFileSync(
+      withIntent,
+      buildDigest({
+        ...data,
+        intent: {
+          source: "Closes #42",
+          criteria: [{ criterion: "Reject expired tokens", status: "met", evidence: "auth.ts:12" }],
+          gaps: ["Audit log entry missing"],
+          outside: ["Session TTL extended to 24h"],
+        },
+      }),
+    );
+    const rendered = spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", `file://${withIntent}`], { encoding: "utf8", timeout: 60000 }).stdout;
+    for (const expected of [
+      "Intent vs behavioral diff",
+      '<p class="muted" data-rv-text="source">Closes #42</p>',
+      '<td data-rv-text="criterion">Reject expired tokens</td>',
+      '<strong data-rv-text="status">met</strong>',
+      '<td data-rv-text="evidence">auth.ts:12</td>',
+      '<li data-rv-text="item" id="intent-1-gaps-1-items-1">Audit log entry missing</li>',
+      '<li data-rv-text="item" id="intent-1-outside-1-items-1">Session TTL extended to 24h</li>',
+    ]) {
+      assert.ok(rendered.includes(expected), expected);
+    }
   });
 
   const tools = ["python3", "curl", "bash"].every((tool) => spawnSync(tool, ["--version"]).status === 0);
