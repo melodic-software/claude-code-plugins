@@ -85,6 +85,22 @@ list_missing_reviews() {
   ' <<<"$jobs_json" || printf 'unreadable job list\n'
 }
 
+# A review counts only when its run was created after the base branch last changed.
+check_review_base() {
+  local repo="$1" pr_number="$2" run_json="$3" timeline created
+  timeline="$(gh api --paginate "repos/$repo/issues/$pr_number/timeline?per_page=100")" || {
+    printf 'unreadable\n'
+    return 0
+  }
+  created="$(jq -r '.created_at // ""' <<<"$run_json")"
+  jq -rs --arg created "$created" '
+    if length == 0 then error("no events") else . end
+    | [.[][] | select(.event == "base_ref_changed" or .event == "automatic_base_change_succeeded") | .created_at | fromdateiso8601] as $changes
+    | $changes == [] or ($created | fromdateiso8601) > ($changes | max)
+    | if . then "current" else "earlier" end
+  ' <<<"$timeline" 2>/dev/null || printf 'unreadable\n'
+}
+
 verify_release_bot_pr() {
   local repo="$1" pr_number="$2" head_sha="$3" pr_json="$4"
   local changed_files commits_pages commits_json files_pages files_json
@@ -272,6 +288,8 @@ if [[ "$event" == "pull_request_target" ]]; then
       if [[ "$fp_outcome" != "pass" ]]; then
         skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
       fi
+      review_base="$(check_review_base "$repo" "$pr_number" "$run_json")"
+      [[ "$review_base" == "current" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting a review of the current base branch (run $fp_run_id: $review_base)"
       missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
       [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
     fi
@@ -318,8 +336,9 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     if [[ -n "$fp_run_id" ]]; then
       fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
       if [[ "$fp_outcome" == "pass" ]]; then
+        review_base="$(check_review_base "$repo" "$pr_number" "$run_json")"
         # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
-        maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
+        [[ "$review_base" != "current" ]] || maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
       fi
     fi
   fi
@@ -360,6 +379,8 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     if [[ "$fp_outcome" != "pass" ]]; then
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
+    review_base="$(check_review_base "$repo" "$pr_number" "$run_json")"
+    [[ "$review_base" == "current" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting a review of the current base branch (run $fp_run_id: $review_base)"
     missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
     [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
   fi
@@ -406,6 +427,7 @@ if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dep
   fi
 else
   pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+  tier="review"
   if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
     tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
     tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
@@ -421,6 +443,14 @@ else
         echo "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"
         pipeline_outcome="hold"
       fi
+    fi
+  fi
+  if [[ "$pipeline_outcome" == "pass" && "$tier" != "auto" ]]; then
+    review_base="$(check_review_base "$repo" "$pr_number" "$run_json")"
+    [[ "$review_base" != "unreadable" ]] || skip "could not read when PR #$pr_number's base branch last changed"
+    if [[ "$review_base" != "current" ]]; then
+      echo "PR #$pr_number awaits a review of its current base branch; run $wr_run_id started before the base branch last changed"
+      pipeline_outcome="hold"
     fi
   fi
 fi

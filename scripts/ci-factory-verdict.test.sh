@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-factory-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-factory-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-factory-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-factory-verdict/check-runs-review-publish-verdict.json
+# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-factory-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-factory-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-factory-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-factory-verdict/check-runs-review-publish-verdict.json .github/scripts/pr-pipeline/fixtures/timeline-22249.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -60,7 +60,15 @@ gh_read() {
       ;;
     repos/*/actions/workflows/on-pull-request-review.yml/runs*)
       [[ "${STUB_FAIL:-}" != runs ]] || return 1
-      printf '%s\n' "$STUB_RUNS"
+      if [[ -n "${STUB_RUNS_LATER:-}" && "$(grep -c 'on-pull-request-review.yml/runs' "$STUB_LOG")" -gt 1 ]]; then
+        printf '%s\n' "$STUB_RUNS_LATER"
+      else
+        printf '%s\n' "$STUB_RUNS"
+      fi
+      ;;
+    repos/*/issues/*/timeline*)
+      [[ "${STUB_FAIL:-}" != timeline && "$*" == *--paginate* ]] || return 1
+      printf '%s\n' "$STUB_TIMELINE"
       ;;
     repos/*/check-suites/*/check-runs*)
       [[ "${STUB_FAIL:-}" != checks ]] || return 1
@@ -147,7 +155,7 @@ run_case() {
     STUB_PULL_SHA="${CASE_PULL_SHA-$HEAD}" STUB_PULL_REPO="${CASE_PULL_REPO-o/r}" \
     STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_PULL_CHANGED="${CASE_CHANGED-1}" STUB_FILES="${CASE_FILES-[]}" \
     STUB_PR_DETAIL="${CASE_PR_DETAIL-$DEP_PR_AUTO}" STUB_COMMITS="${CASE_COMMITS-$DEP_COMMITS_AUTO}" \
-    STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
+    STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_RUNS_LATER="${CASE_RUNS_LATER:-}" STUB_TIMELINE="${CASE_TIMELINE-[]}" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
@@ -325,6 +333,47 @@ if [[ "$(wc -l <"$TMP_ROOT/sleep.log" | tr -d ' ')" -le 2 ]] && ! grep -qx '30' 
 else
   fail "expected short bounded retry for missing run, got sleeps: $(tr '\n' ' ' <"$TMP_ROOT/sleep.log")"
 fi
+TIMELINE="$(<"$ROOT/.github/scripts/pr-pipeline/fixtures/timeline-22249.json")"
+BASE_CHANGED_AT="$(jq -r '.[] | select(.event == "automatic_base_change_succeeded") | .created_at' <<<"$TIMELINE")"
+TIMELINE_BY_HAND="$(jq -c '(.[] | select(.event == "automatic_base_change_succeeded") | .event) = "base_ref_changed"' <<<"$TIMELINE")"
+TIMELINE_NO_TIME="$(jq -c '(.[] | select(.event == "base_ref_changed") | .created_at) = null' <<<"$TIMELINE_BY_HAND")"
+TIMELINE_EARLIER="$(jq -c '(.[] | select(.event == "automatic_base_change_succeeded") | .created_at) |= (fromdateiso8601 - 3600 | todate)' <<<"$TIMELINE")"
+created() {
+  jq -c --arg at "$BASE_CHANGED_AT" --argjson offset "$2" '.workflow_runs[].created_at = ($at | fromdateiso8601 + $offset | todate)' <<<"$1"
+}
+RUN_OLD_BASE="$(created "$GOOD_RUN" -60)"
+RUN_SAME_SECOND="$(created "$GOOD_RUN" 0)"
+RUN_NEW_BASE="$(created "$GOOD_RUN" 2)"
+EARLIER_BASE="started before #42's base branch last changed"
+for event in pull_request merge_group; do
+  for timeline in "$TIMELINE" "$TIMELINE_BY_HAND" "$TIMELINE_EARLIER"$'\n'"$TIMELINE"; do
+    CASE_TIMELINE="$timeline" run_case "$event passes with a review of the current base" 0 "$event" "$RUN_NEW_BASE" \
+      "Publish Pipeline Verdict passed"
+    CASE_TIMELINE="$timeline" run_case "$event waits for a review of the current base" 1 "$event" "$RUN_OLD_BASE" "$EARLIER_BASE"
+    CASE_TIMELINE="$timeline" run_case "$event does not count a review from the second of the base change" 1 "$event" "$RUN_SAME_SECOND" "$EARLIER_BASE"
+  done
+  CASE_TIMELINE="$TIMELINE" run_case "$event does not count a review without a start time" 1 "$event" "$GOOD_RUN" \
+    "could not read"
+  CASE_TIMELINE="$TIMELINE_NO_TIME" run_case "$event does not count a review when a base change has no time" 1 "$event" "$RUN_NEW_BASE" \
+    "could not read"
+  CASE_FAIL=timeline run_case "$event does not count a review when the base history is unreadable" 1 "$event" "$RUN_NEW_BASE" \
+    "could not read"
+  CASE_TIMELINE="" run_case "$event does not count a review when the base history is empty" 1 "$event" "$RUN_NEW_BASE" \
+    "could not read"
+  CASE_TIMELINE="$TIMELINE" CASE_RUNS_LATER="$RUN_NEW_BASE" run_case "$event reads again when the review of the current base registers late" 0 "$event" "$RUN_OLD_BASE" \
+    "Publish Pipeline Verdict passed"
+  QUEUED_NEWER="$(jq -c '.workflow_runs += [.workflow_runs[0] | .id = 30 | .status = "queued" | .conclusion = null]' <<<"$GOOD_RUN")"
+  SKIPPED_NEWER="$(jq -c '(.workflow_runs[] | select(.id == 30)) |= (.status = "completed" | .conclusion = "skipped")' <<<"$QUEUED_NEWER")"
+  CASE_RUNS_LATER="$SKIPPED_NEWER" run_case "$event waits out a run that ends up skipped" 0 "$event" "$QUEUED_NEWER" \
+    "Publish Pipeline Verdict passed"
+  run_case "$event still refuses while a newer review is queued" 1 "$event" "$QUEUED_NEWER" \
+    "did not complete with success"
+done
+FAILED_OLD_BASE="$(created "$FAILED_RUN" -60)"
+CASE_TIMELINE="$TIMELINE" CASE_CHECKS="$FAILED_CHECKS" CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR still fails on a failed review of an earlier base" 1 pull_request "$FAILED_OLD_BASE" \
+  "conclusion='failure'"
+CASE_FAIL=timeline CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes whatever its base history" 0 pull_request "$RUN_OLD_BASE" \
+  "Publish Pipeline Verdict passed"
 CASE_HEAD="not-a-sha" run_case "non-40-hex head SHA fails closed" 1 pull_request "$GOOD_RUN" \
   "is not a 40-hex commit SHA"
 CASE_REF="refs/heads/main" run_case "unparsable merge_group ref fails closed" 1 merge_group "$GOOD_RUN" \

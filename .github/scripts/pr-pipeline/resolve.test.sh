@@ -47,6 +47,10 @@ case "$endpoint" in
   repos/*/pulls/*/commits*) cat "$MOCK_PR_COMMITS_FILE" ;;
   repos/*/pulls/*/files*) cat "$MOCK_PR_FILES_FILE" ;;
   repos/*/pulls/*) cat "$MOCK_PR_FILE" ;;
+  repos/*/issues/*/timeline*)
+    [[ -z "${MOCK_TIMELINE_FAIL:-}" ]] || exit 1
+    if [[ -n "${MOCK_TIMELINE_FILE:-}" ]]; then cat "$MOCK_TIMELINE_FILE"; else echo '[]'; fi
+    ;;
   repos/*/actions/runs/*/rerun-failed-jobs)
     printf '%s %s\n' "$method" "$endpoint" >>"${MOCK_RERUN_LOG:-/dev/null}"
     [[ -z "${MOCK_RERUN_FAIL:-}" ]] || exit 1
@@ -459,6 +463,61 @@ assert_only "$res" "proceed=false" "switching off one review does not excuse the
 res="$(review_tier review "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO")"
 assert_has "$res" "pipeline-outcome=pass" "auto-tier Dependabot PR follows the policy after its Review Pull Request run"
 
+REVIEWED_AT="$(jq -r '.created_at' "$RUN_PASS")"
+base_change() {
+  local name="$1" event="$2" offset="$3"
+  jq --arg event "$event" --arg run "$REVIEWED_AT" --argjson offset "$offset" '
+    (.[] | select(.event == "automatic_base_change_succeeded")) |= (.event = $event | .created_at = ($run | fromdateiso8601 + $offset | todate))
+  ' "$FIX_DIR/timeline-22249.json" | write_json "$name"
+}
+BASE_BEFORE="$(base_change base-before.json automatic_base_change_succeeded -2)"
+BASE_SAME_SECOND="$(base_change base-same-second.json automatic_base_change_succeeded 0)"
+BASE_AFTER="$(base_change base-after.json automatic_base_change_succeeded 60)"
+BASE_AFTER_BY_HAND="$(base_change base-after-by-hand.json base_ref_changed 60)"
+BASE_FAILED="$(base_change base-failed.json automatic_base_change_failed 60)"
+BASE_SECOND_PAGE="$(cat "$BASE_BEFORE" "$BASE_AFTER" | write_json base-second-page.json)"
+BASE_NO_TIME="$(jq 'map(if .event == "base_ref_changed" then .created_at = null else . end)' "$BASE_AFTER_BY_HAND" | write_json base-no-time.json)"
+
+for event in checks pull_request_target review workflow_dispatch; do
+  for timeline in "$BASE_BEFORE" "$BASE_FAILED"; do
+    res="$(review_tier "$event" "$JOBS_REVIEWED" "$CFG_REVIEWS_ON" MOCK_TIMELINE_FILE="$timeline")"
+    assert_has "$res" "pipeline-outcome=pass" "a review of the current base counts on $event (${timeline##*/})"
+  done
+done
+for event in checks pull_request_target; do
+  for timeline in "$BASE_AFTER" "$BASE_AFTER_BY_HAND" "$BASE_SAME_SECOND" "$BASE_SECOND_PAGE" "$BASE_NO_TIME"; do
+    res="$(review_tier "$event" "$JOBS_REVIEWED" "$CFG_REVIEWS_ON" MOCK_TIMELINE_FILE="$timeline")"
+    assert_only "$res" "proceed=false" "review-tier Dependabot PR waits on $event for a review of the current base (${timeline##*/})"
+  done
+  res="$(review_tier "$event" "$JOBS_REVIEWED" "$CFG_REVIEWS_ON" MOCK_TIMELINE_FAIL=1)"
+  assert_only "$res" "proceed=false" "review-tier Dependabot PR waits on $event while the base history is unreadable"
+done
+
+person_review() {
+  local -a trigger=(EVENT_NAME=workflow_dispatch INPUT_PR=21065)
+  [[ "$1" == workflow_dispatch ]] || trigger=(EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)
+  shift
+  run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_RUNS_FILE="$RUNS_DISPATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" \
+    MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" "${trigger[@]}" "$@"
+}
+for event in review workflow_dispatch; do
+  for timeline in "$BASE_BEFORE" "$BASE_FAILED"; do
+    res="$(person_review "$event" MOCK_TIMELINE_FILE="$timeline")"
+    assert_has "$res" "pipeline-outcome=pass" "a person's PR passes on $event with a review of the current base (${timeline##*/})"
+  done
+  for timeline in "$BASE_AFTER" "$BASE_AFTER_BY_HAND" "$BASE_SAME_SECOND" "$BASE_SECOND_PAGE"; do
+    res="$(person_review "$event" MOCK_TIMELINE_FILE="$timeline")"
+    assert_has "$res" "pipeline-outcome=hold" "a person's PR is on hold on $event until the current base is reviewed (${timeline##*/})"
+    assert_has "$res" "verify-hold=true" "a person's PR sets verify-hold on $event until the current base is reviewed (${timeline##*/})"
+  done
+  for unreadable in MOCK_TIMELINE_FAIL=1 MOCK_TIMELINE_FILE="$BASE_NO_TIME"; do
+    res="$(person_review "$event" "$unreadable")"
+    assert_only "$res" "proceed=false" "an unreadable base history only skips on $event (${unreadable%%=*})"
+  done
+done
+res="$(review_tier review "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_TIMELINE_FAIL=1)"
+assert_has "$res" "pipeline-outcome=pass" "auto-tier Dependabot PR follows the policy whatever its base history"
+
 PR_DEP_REVIEW_ONLY="$(jq '.user = {"login":"dependabot[bot]","id":49699333} | .title = "chore(deps): Bump tedious from 18.0.0 to 18.0.1 in /plugins/sql-server" | .body = "" | .head.ref = "dependabot/npm_and_yarn/plugins/sql-server/tedious-18.0.1" | .commits = 1 | .changed_files = 1' "$PR_VALID" | write_json pr-dep-review-only.json)"
 COMMITS_DEP_REVIEW_ONLY="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump tedious from 18.0.0 to 18.0.1\n\nBumps [tedious](https://example.invalid/tedious) from 18.0.0 to 18.0.1.\n\n---\nupdated-dependencies:\n- dependency-name: tedious\n  dependency-version: 18.0.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-dep-review-only.json)"
 FILES_DEP_REVIEW_ONLY="$(write_json files-dep-review-only.json <<<'[{"filename":"plugins/sql-server/package-lock.json"}]')"
@@ -510,6 +569,17 @@ PRC_JOBS_UNPARSABLE="$(printf '%s<html>\n' "$(<"$PRC_JOBS_ONLY_CI")" | write_jso
 RUNS_IN_PROGRESS="$(jq '.workflow_runs[0].status = "in_progress" | .workflow_runs[0].conclusion = null' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-in-progress.json)"
 
 RERUN_LOG="$TMP_ROOT/reruns.log"
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$PRC_RUN_FAILED_ATT1" MOCK_RUNS_FILE="$RUNS_DISPATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" MOCK_TIMELINE_FILE="$BASE_AFTER" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=failure)"
+assert_only "$res" "proceed=false" "failed PR Require Checks skips merge when the review is of an earlier base"
+if [[ ! -s "$RERUN_LOG" ]]; then
+  ok "failed PR Require Checks does not rerun CI Status for a review of an earlier base"
+else
+  fail "unexpected rerun-failed-jobs for a review of an earlier base: $(cat "$RERUN_LOG")"
+fi
+
 : >"$RERUN_LOG"
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT1" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \

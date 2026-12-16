@@ -196,11 +196,22 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
     echo "#$pr by melodic-release[bot] failed verified release-branch provenance or file allowlist check; requiring Review Pull Request verdict."
   fi
 fi
+# A review counts only when its run was created after the base branch last changed.
+check_review_base() {
+  local created="$1" timeline
+  timeline=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$pr/timeline?per_page=100" --paginate) || {
+    echo unreadable
+    return 0
+  }
+  jq -rs --arg created "$created" '
+    if length == 0 then error("no events") else . end
+    | [.[][] | select(.event == "base_ref_changed" or .event == "automatic_base_change_succeeded") | .created_at | fromdateiso8601] as $changes
+    | $changes == [] or ($created | fromdateiso8601) > ($changes | max)
+    | if . then "current" else "earlier" end
+  ' <<<"$timeline" 2>/dev/null || echo unreadable
+}
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
-max_attempts=1
-if [[ "$EVENT_NAME" == pull_request && "$ai_review_exempt" != true ]]; then
-  max_attempts=3
-fi
+max_attempts=3
 attempt=0
 while [[ "$attempt" -lt "$max_attempts" ]]; do
   attempt=$((attempt + 1))
@@ -236,6 +247,21 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict_status=$(jq -r '.status // ""' <<<"$verdict")
       verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
+        review_base=current
+        if [[ "$ai_review_exempt" != true ]]; then
+          review_base=$(check_review_base "$(jq -r '.created_at // ""' <<<"$latest")")
+        fi
+        if [[ "$review_base" == earlier && "$attempt" -lt "$max_attempts" ]]; then
+          echo "Attempt $attempt/$max_attempts: waiting 5s for a review of #$pr's current base branch on $head_sha."
+          sleep 5
+          continue
+        elif [[ "$review_base" == earlier ]]; then
+          echo "::error::$head_sha: On Pull Request Review run ($url) started before #$pr's base branch last changed; refusing merge until a review of the current base branch passes."
+          exit 1
+        elif [[ "$review_base" != current ]]; then
+          echo "::error::$head_sha: could not read when #$pr's base branch last changed, or when On Pull Request Review run ($url) started; re-run this run."
+          exit 1
+        fi
         echo "$head_sha: .github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed ($url)."
         exit 0
       fi
@@ -253,6 +279,11 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
     if [[ "$ai_review_exempt" == true ]]; then
       echo "$head_sha: #$pr is verified $exempt_label; not blocking on in-progress .github/workflows/on-pull-request-review.yml ($url)."
       exit 0
+    fi
+    if [[ "$attempt" -lt "$max_attempts" ]] && jq -e 'any(.[]; .status == "completed" and .conclusion != "skipped")' <<<"$matched" >/dev/null; then
+      echo "Attempt $attempt/$max_attempts: waiting 5s for the $status On Pull Request Review run ($url) to start a review or end as skipped."
+      sleep 5
+      continue
     fi
     echo "::error::$head_sha: .github/workflows/on-pull-request-review.yml is $status ($url) and did not complete with success yet; On Pull Request Merge re-runs CI Status only when that run concludes 'success', lists this pull request and passes its verdict checks, so if CI Status is still red after the run completes, re-run CI Status on this head."
     exit 1

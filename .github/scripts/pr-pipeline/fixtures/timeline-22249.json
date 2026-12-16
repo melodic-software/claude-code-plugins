@@ -1,0 +1,32 @@
+[
+  {
+    "id": 39476019906,
+    "event": "automatic_base_change_succeeded",
+    "created_at": "2026-12-15T17:55:13Z",
+    "actor": {
+      "login": "melodic-automation-lanes[bot]",
+      "id": 337595936,
+      "type": "Bot"
+    }
+  },
+  {
+    "id": 39478675014,
+    "event": "ready_for_review",
+    "created_at": "2026-12-15T18:19:22Z",
+    "actor": {
+      "login": "kyle-sexton",
+      "id": 153232337,
+      "type": "User"
+    }
+  },
+  {
+    "id": 39479906295,
+    "event": "merged",
+    "created_at": "2026-12-15T18:30:48Z",
+    "actor": {
+      "login": "melodic-automation-lanes[bot]",
+      "id": 337595936,
+      "type": "Bot"
+    }
+  }
+]
