@@ -5,21 +5,6 @@
 #   2  fatal: jq or git missing, no temporary file, a usage error, a named
 #      marketplace fleet-state.sh cannot read (not in known_marketplaces.json,
 #      or no readable catalog), or fleet-state.sh failing on a state file
-#
-# Stat cache (repeat-run speedup; keeps plugin cache directories read-only):
-#   On hosts whose `find` supports `-printf` (Linux, Windows Git Bash), repeat
-#   runs skip re-hashing regular files whose `(size, mtime, ctime, inode, mode)`
-#   are unchanged since a verified run and whose `mtime` and `ctime` seconds are
-#   strictly older than that prior scan's start second (racy-git protection).
-#   The disposable cache lives outside the plugin cache under
-#   `CACHE_CONTENT_STAT_CACHE_DIR` (or `CLAUDE_PLUGIN_DATA`, `XDG_CACHE_HOME`,
-#   `LOCALAPPDATA`, or `HOME/.cache`; set `CACHE_CONTENT_STAT_CACHE_DIR=off` to
-#   disable). Every file is re-hashed on the first run per install
-#   `(installPath, version, gitCommitSha, source_dir)` and on the first run
-#   after each catalog refresh (`known_marketplaces.json` `lastUpdated` or
-#   clone HEAD change). Blind-spot bound: matching `git status`, an in-place
-#   content rewrite that preserves every stat field goes undetected until the
-#   next install version or catalog refresh triggers a full re-hash.
 
 set -uo pipefail
 
@@ -504,6 +489,9 @@ check_marketplace() {
         function check_ctrl(s) {
           if (index(s, "\001") > 0) exit 42
         }
+        function check_delim(s) {
+          if (index(s, "\037") > 0 || index(s, "\036") > 0) exit 42
+        }
         FILENAME == f_meta {
           k = $2; sha[k] = $3; sdir[k] = $4; root[k] = $5; ver[k] = $6
           ikey[k] = $5 "\037" $6 "\037" $3 "\037" $4
@@ -553,6 +541,7 @@ check_marketplace() {
           meta = substr($0, 1, tb - 1)
           if (index(meta, " blob ") == 0) next
           path_rel = substr($0, tb + 1)
+          check_delim(path_rel)
           nparts = split(meta, mp_arr, " ")
           blob = mp_arr[nparts]
           n_own = 0
@@ -575,7 +564,6 @@ check_marketplace() {
           check_ctrl($0)
           if ($0 == "") next
           if (use_stat) {
-            # Split at the LAST \037 so filenames containing \037 stay intact.
             n_f = NF
             sig = $n_f
             f = substr($0, 1, length($0) - length(sig) - 1)
@@ -583,6 +571,7 @@ check_marketplace() {
             f = $0
             sig = ""
           }
+          check_delim(f)
           # Find deepest matching root ancestor of f.
           sl = f
           fr = ""
@@ -608,7 +597,7 @@ check_marketplace() {
               print "LINK\037" k "\037" rel "\037" f "\037" tblob[tk]
               continue
             }
-            if (use_stat && want_cache && index(rel, "\037") == 0 && index(rel, "\r") == 0) {
+            if (use_stat && want_cache && index(rel, "\r") == 0) {
               ik = ikey[k]
               wsec = loaded_wsec[ik]
               if (wsec > 0 && cached_sig[ik "\037" rel] == sig) {

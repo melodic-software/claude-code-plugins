@@ -639,6 +639,28 @@ fi
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
+if ! seed_odd_names_case "$case_dir" $'us\x1fsep.txt' $'rs\x1esep.txt' 'plain.sh'; then
+  printf 'SKIP: US/RS path case — this host cannot track those filenames as spelled\n' >&2
+else
+  cache="$case_dir/cache/alpha/1.0.0"
+  ODD_SHA=$(git -C "$case_dir/market" rev-parse HEAD)
+  out=$(run_check "$case_dir" --marketplace market1)
+  rc=$?
+  assert_exit "US/RS path: exit 0" 0 "$rc"
+  assert_eq "US/RS path: unchanged files are a match" \
+    "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  assert_eq "US/RS path: nothing missing, extra or differing" "0 0 0" \
+    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+  printf '%s' 'edited' >"$cache/"$'us\x1fsep.txt'
+  out=$(run_check "$case_dir" --marketplace market1)
+  assert_eq "US/RS path: an edited US file is one differing file, not missing+extra" "0 0 1" \
+    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+  assert_eq "US/RS path: the differing file is named whole" \
+    $'differs: us\x1fsep.txt' "$(jq -r '.installs[0].paths[0]' <<<"$out" 2>/dev/null)"
+fi
+
+CASE_NUM=$((CASE_NUM + 1))
+case_dir=$(new_case_dir)
 repo="$case_dir/market"
 init_fixture_repo "$repo"
 write "$repo/.claude-plugin/marketplace.json" \
@@ -885,9 +907,6 @@ assert_eq "fleet-state records: and skips the ones fleet-state reports absent" \
 assert_eq "fleet-state records: the fixture holds two present and two absent records" "2 2" \
   "$(jq -r '"\(.checked) \(.skipped_absent_project_paths)"' <<<"$out")"
 
-# Stat-cache behavior: skip re-hashing unchanged files across repeat runs,
-# re-hash selectively on stat change, protect against racy-git same-second edits,
-# and force a full re-hash on version/catalog-refresh changes.
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
@@ -922,7 +941,6 @@ run_spy_check() {
 if [[ "${OSTYPE:-}" == darwin* ]]; then
   printf 'SKIP: stat cache cases — BSD find on macOS lacks -printf; script falls back to full hashing\n' >&2
 else
-  # Wait across a 1-second boundary so file mtime/ctime are strictly older than scan_start_sec.
   sleep 1
   out1=$(run_spy_check)
   hashed1=$(grep -c . "$case_dir/hashed.log" || true)
@@ -936,7 +954,6 @@ else
   assert_eq "stat cache: repeat run matches without re-hashing" "match" "$(jq -r '.installs[0].verdict' <<<"$out2" 2>/dev/null)"
   assert_eq "stat cache: repeat run hashes 0 files" "0" "$hashed2"
 
-  # Edit one file: only that file is sent to git hash-object --stdin-paths.
   write "$cache/hooks/run.sh" 'echo XX'
   out3=$(run_spy_check)
   hashed3=$(grep -c . "$case_dir/hashed.log" || true)
@@ -944,16 +961,13 @@ else
   assert_eq "stat cache: only the edited file is re-hashed" "1" "$hashed3"
   assert_contains "stat cache: the hashed path is the edited file" "$(cat "$case_dir/hashed.log")" "hooks/run.sh"
 
-  # Restore file and verify same-second racy-git edit is still re-hashed.
   git -C "$case_dir/market" show "$SHA2:plugins/alpha/hooks/run.sh" >"$cache/hooks/run.sh"
   out4=$(run_spy_check)
   assert_eq "stat cache: restored file returns to match" "match" "$(jq -r '.installs[0].verdict' <<<"$out4" 2>/dev/null)"
-  # Immediately overwrite with identical byte length ('echo v2' -> 'echo v9') in the racy window.
   write "$cache/hooks/run.sh" 'echo v9'
   out5=$(run_spy_check)
   assert_eq "stat cache: racy same-second same-size edit is still caught" "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out5" 2>/dev/null)"
 
-  # Restore, let racy window pass, repopulate cache, then simulate catalog refresh (lastUpdated change).
   git -C "$case_dir/market" show "$SHA2:plugins/alpha/hooks/run.sh" >"$cache/hooks/run.sh"
   sleep 1
   run_spy_check >/dev/null
@@ -967,7 +981,6 @@ else
   assert_eq "stat cache: catalog refresh still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out7" 2>/dev/null)"
   assert_eq "stat cache: catalog refresh forces full re-hash of all 3 files" "3" "$hashed7"
 
-  # Install version bump invalidates cache even when files and sha are unchanged.
   write "$case_dir/installed_plugins.json" "{
     \"version\": 1,
     \"plugins\": {
@@ -981,14 +994,12 @@ else
   assert_eq "stat cache: version change forces full re-hash of all 3 files" "3" "$hashed8"
   assert_eq "stat cache: version change still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out8" 2>/dev/null)"
 
-  # Corrupt cache file degrades cleanly to full re-hash.
   printf 'CORRUPT-HEADER\nbad line\n' >"$case_dir/stat-cache/market1.stat-v1.tsv"
   out9=$(run_spy_check)
   hashed9=$(grep -c . "$case_dir/hashed.log" || true)
   assert_eq "stat cache: corrupt cache file falls back to full re-hash" "3" "$hashed9"
   assert_eq "stat cache: corrupt cache fallback still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out9" 2>/dev/null)"
 
-  # CACHE_CONTENT_STAT_CACHE_DIR=off disables caching and hashes every run.
   out10=$(run_spy_check off)
   hashed10=$(grep -c . "$case_dir/hashed.log" || true)
   assert_eq "stat cache: off mode hashes all 3 files" "3" "$hashed10"
