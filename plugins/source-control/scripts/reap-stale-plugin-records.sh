@@ -61,14 +61,15 @@ done
   printf '%s: --installed is required\n' "$PROG" >&2
   exit 2
 }
-[[ -f "$installed" && -r "$installed" ]] || exit 0
-
 if $list_paths; then
+  [[ -e "$installed" ]] || exit 0
+  [[ -f "$installed" && -r "$installed" ]] || exit 1
   if command -v jq >/dev/null 2>&1; then
     jq -r '.plugins // {} | .[]? | .[]?
       | select((.scope == "project" or .scope == "local")
         and (.projectPath | type == "string") and (.projectPath | length > 0))
       | "\(.scope)\t\(.projectPath)"' "$installed" 2>/dev/null | tr -d '\r'
+    exit "${PIPESTATUS[0]}"
   elif command -v python3 >/dev/null 2>&1; then
     python3 -I -c '
 import json, sys
@@ -78,9 +79,11 @@ for entries in (d.get("plugins") or {}).values():
         if e.get("scope") in ("project", "local") and e.get("projectPath"):
             print(e["scope"] + "\t" + e["projectPath"])
 ' "$installed" 2>/dev/null | tr -d '\r'
+    exit "${PIPESTATUS[0]}"
   fi
-  exit 0
+  exit 1
 fi
+[[ -f "$installed" && -r "$installed" ]] || exit 0
 
 ((${#roots[@]})) || exit 0
 command -v jq >/dev/null 2>&1 || exit 0

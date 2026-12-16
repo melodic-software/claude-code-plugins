@@ -16,12 +16,12 @@ EMPTY_AGY="$TEST_TMPDIR/agy-empty"
 mkdir -p "$EMPTY_CODEX" "$EMPTY_AGY"
 
 clean_env() {
-  CLAUDE_CONFIG_DIR="$CFG" \
+  CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$CFG}" \
     WORKTREE_IN_USE_CLAUDE_DIR="$CFG" \
     WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" \
     WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
     HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+    WORKTREE_REAP_PROC_ROOT="${WORKTREE_REAP_PROC_ROOT:-$PROC_OK}" \
     WORKTREE_REAP_NOW="$1" \
     bash "$CLEANUP" "${@:2}"
 }
@@ -801,19 +801,13 @@ worktree_in_use._scan_proc_inotify(tmp / "proc-hex" / "42", inodes)
 assert "8:1:4779" in inodes, f"hex wd:a missed: {inodes}"
 
 class _VanishingFdDir:
-    def is_dir(self):
-        return True
-    def iterdir(self):
-        raise FileNotFoundError(errno.ENOENT, "vanished")
-    def __fspath__(self):
-        return str(tmp / "proc-hex" / "42")
-
+    is_dir = lambda self: True
+    __fspath__ = lambda self: str(tmp / "proc-hex" / "42")
+    def iterdir(self): raise FileNotFoundError(errno.ENOENT, "vanished")
 class _VanishingEntry:
     name = "99999"
-    def __truediv__(self, other):
-        return _VanishingFdDir()
-    def is_dir(self):
-        return False
+    __truediv__ = lambda self, _o: _VanishingFdDir()
+    is_dir = lambda self: False
 
 orig_access = worktree_in_use.os.access
 try:
@@ -1006,5 +1000,28 @@ BAD_MAN_RC=0
 clean_env "$NOW_BASE" --root "$ROOT_CG" --no-log --no-pr-proof --manifest "$TEST_TMPDIR/no-such-dir/m.jsonl" >/dev/null 2>&1 || BAD_MAN_RC=$?
 assert_eq "unwritable manifest: fails closed with exit 2" "2" "$BAD_MAN_RC"
 assert_dir_exists "unwritable manifest: preserves worktree when manifest cannot be created" "$WT_CG"
+
+ROOT_UNREG_LIVE="$TEST_TMPDIR/root-unreg-live"
+PROC_UNREG_LIVE="$TEST_TMPDIR/proc-unreg-live"
+mkdir -p "$ROOT_UNREG_LIVE/aged-unreg" "$PROC_UNREG_LIVE/7777/fd"
+printf 'precious\n' >"$ROOT_UNREG_LIVE/aged-unreg/data.txt"
+age_all_files "$ROOT_UNREG_LIVE/aged-unreg" "$AGE_OLD"
+ln -s "$ROOT_UNREG_LIVE/aged-unreg" "$PROC_UNREG_LIVE/7777/cwd"
+EMPTY_CACHED_RPT="$TEST_TMPDIR/empty-cached-in-use.json"
+printf '{"on_win":false,"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":true,"error":"","paths":[]},"antigravity":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"antigravity_conv_roots":[],"inotify_inodes":[],"win_lines":[]}\n' >"$EMPTY_CACHED_RPT"
+UNREG_LIVE_OUT="$(WORKTREE_IN_USE_REPORT="$EMPTY_CACHED_RPT" WORKTREE_REAP_PROC_ROOT="$PROC_UNREG_LIVE" \
+  clean_env "$NOW_BASE" --root "$ROOT_UNREG_LIVE" --no-log --no-pr-proof 2>&1 || true)"
+assert_contains "unregistered live guard: logs live ownership keep" "$UNREG_LIVE_OUT" "kept unregistered entry"
+assert_dir_exists "unregistered live guard: preserves aged folder when a process holds cwd after initial report" "$ROOT_UNREG_LIVE/aged-unreg"
+
+BAD_PLUGINS_DIR="$TEST_TMPDIR/bad-claude-cfg/plugins"
+BAD_PLG_MAN="$TEST_TMPDIR/bad-plugins-manifest.jsonl"
+mkdir -p "$BAD_PLUGINS_DIR"
+printf '{not-json\n' >"$BAD_PLUGINS_DIR/installed_plugins.json"
+age_all_files "$WT_CG" "$AGE_OLD"
+set_reflog_ts "$WT_CG" "$AGE_OLD"
+CLAUDE_CONFIG_DIR="$TEST_TMPDIR/bad-claude-cfg" clean_env "$NOW_BASE" --root "$ROOT_CG" --no-log --no-pr-proof --manifest "$BAD_PLG_MAN" >/dev/null 2>&1 || true
+assert_contains "corrupt installed_plugins.json: records plugin-records-unreadable reason" "$(cat "$BAD_PLG_MAN")" "plugin-records-unreadable"
+assert_dir_exists "corrupt installed_plugins.json: fails closed and preserves worktree" "$WT_CG"
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 set -uo pipefail
 export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
-export GIT_CONFIG_COUNT=3 \
+export GIT_CONFIG_COUNT=10 \
   GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false \
   GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \
-  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2=ssh
+  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2=ssh \
+  GIT_CONFIG_KEY_3=protocol.allow GIT_CONFIG_VALUE_3=never \
+  GIT_CONFIG_KEY_4=protocol.file.allow GIT_CONFIG_VALUE_4=always \
+  GIT_CONFIG_KEY_5=protocol.https.allow GIT_CONFIG_VALUE_5=always \
+  GIT_CONFIG_KEY_6=protocol.ssh.allow GIT_CONFIG_VALUE_6=always \
+  GIT_CONFIG_KEY_7=protocol.ext.allow GIT_CONFIG_VALUE_7=never \
+  GIT_CONFIG_KEY_8=core.gitProxy GIT_CONFIG_VALUE_8="" \
+  GIT_CONFIG_KEY_9=remote.origin.uploadpack GIT_CONFIG_VALUE_9=git-upload-pack
 
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -357,32 +364,6 @@ for r in "${cli_repos[@]}"; do
 done
 
 declare -A _scan_repo_listed=() _scan_repo_wts=()
-scan_gitfiles_under() {
-  local dir="$1" gitfile gitdir common repo_dir wt_dir wt_canon reg_wt _rest reg_canon repo_canon
-  [[ -d "$dir" ]] || return 0
-  while IFS= read -r -d '' gitfile; do
-    [[ -f "$gitfile" && ! -L "$gitfile" ]] || continue
-    wt_dir="${gitfile%/.git}"
-    gitdir="$(sed -n 's/^gitdir: //p' "$gitfile")"
-    gitdir="${gitdir%$'\r'}"
-    [[ "$gitdir" == /* || "$gitdir" =~ ^[A-Za-z]:[/\\] ]] || gitdir="$wt_dir/$gitdir"
-    common="${gitdir%/worktrees/*}"
-    [[ -d "$common" && -f "$common/HEAD" && -d "$common/objects" ]] || continue
-    repo_dir="$common"
-    [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
-    repo_canon="$(canon_dir "$repo_dir")" || repo_canon="$repo_dir"
-    if [[ -z "${_scan_repo_listed[$repo_canon]+x}" ]]; then
-      _scan_repo_listed["$repo_canon"]=1
-      while IFS=$'\t' read -r reg_wt _rest; do
-        [[ -n "$reg_wt" ]] || continue
-        reg_canon="$(canon_dir "$reg_wt")" || reg_canon="$reg_wt"
-        _scan_repo_wts["$repo_canon|$reg_canon"]=1
-      done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo_canon" 2>/dev/null)
-    fi
-    wt_canon="$(canon_dir "$wt_dir")" || wt_canon="$wt_dir"
-    [[ -n "${_scan_repo_wts["$repo_canon|$wt_canon"]+x}" ]] && add_repo_path "$repo_canon"
-  done < <(find -P "$dir" -maxdepth 4 \( -name node_modules -o -name .venv \) -prune -o -name .git -type f -print0 2>/dev/null)
-}
 
 for r in "${roots[@]}"; do
   scan_gitfiles_under "$r"
@@ -414,16 +395,22 @@ branch_ok() { [[ "$1" =~ ^[A-Za-z0-9._/-]+$ && "$1" != -* && "$1" != *..* ]]; }
 
 declare -A plugin_records=() local_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
-while IFS=$'\t' read -r p_scope p; do
-  p="${p%$'\r'}"
-  [[ -n "$p" ]] || continue
-  p_canon="$(canon_dir "$p")" || p_canon="$p"
-  if [[ "$p_scope" == local ]]; then
-    local_records["$p_canon"]=$((${local_records["$p_canon"]:-0} + 1))
-  else
-    plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
-  fi
-done < <(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "$installed_plugins")
+plugin_records_unreadable=false
+plugin_paths_out=""
+if plugin_paths_out="$(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "$installed_plugins" 2>/dev/null)"; then
+  while IFS=$'\t' read -r p_scope p; do
+    p="${p%$'\r'}"
+    [[ -n "$p" ]] || continue
+    p_canon="$(canon_dir "$p")" || p_canon="$p"
+    if [[ "$p_scope" == local ]]; then
+      local_records["$p_canon"]=$((${local_records["$p_canon"]:-0} + 1))
+    else
+      plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
+    fi
+  done <<<"$plugin_paths_out"
+else
+  plugin_records_unreadable=true
+fi
 
 declare -A FACT=() REGISTERED_PATHS=()
 set_fact() { FACT["$1|$2"]="$3"; }
@@ -795,8 +782,12 @@ for repo in "${repo_list[@]}"; do
         br="${cand_branch[$p]}"
         hd="${cand_head[$p]}"
         decide "$p" 1
-        if [[ "$DECISION" == "remove "* ]] && ((${local_records[$p]:-0} > 0)); then
-          DECISION="keep local-plugin-records"
+        if [[ "$DECISION" == "remove "* ]]; then
+          if $plugin_records_unreadable; then
+            DECISION="keep plugin-records-unreadable"
+          elif ((${local_records[$p]:-0} > 0)); then
+            DECISION="keep local-plugin-records"
+          fi
         fi
         manifest_emit "$p" "$repo" "$br" "$hd" "${cand_uncomm[$p]:-0}" "${cand_unpushed[$p]:-0}" "${cand_age[$p]:-0}" "${DECISION%% *}" "${DECISION#* }" ""
         if [[ "$DECISION" != "remove "* ]]; then
