@@ -12,13 +12,11 @@ from typing import Any
 
 from babysit_postmerge_constants import (
     _FULL_SHA,
-    ANCHOR_ENV,
     EXIT_UNCOVERED,
     EXIT_UNREADABLE,
     EXIT_WRITE_FAILED,
 )
 from babysit_postmerge_models import (
-    Anchor,
     PostMergeVerdict,
     PostMergeWriteError,
     UncoveredMergeStopError,
@@ -124,17 +122,6 @@ def _build_parser() -> argparse.ArgumentParser:
         help="with --judge-run: file or comment on each excused suite's quarantine issue",
     )
     mode.add_argument(
-        "--lane-alerted",
-        type=int,
-        metavar="RUN_ID",
-        help=(
-            "with --branch: exit 0 when the merge workflow's post-merge dispatch on the "
-            "branch already sent full run RUN_ID to file-demotion-issues.yml "
-            "(its pr-merge-alerted-<id> record, from a sender `_lane_sender` "
-            "accepts), 4 when not, 3 unreadable; read-only"
-        ),
-    )
-    mode.add_argument(
         "--uncovered-at",
         type=_full_sha,
         metavar="LANE_SHA",
@@ -174,14 +161,11 @@ def _validate_early_flags(
         or args.preflight
         or args.settle_from
         or args.judge_run is not None
-        or args.lane_alerted is not None
         or args.uncovered_at is not None
     ):
         parser.error("--stop-uncovered is for a read-only check alone")
     if args.uncovered_at is not None and not args.branch:
         parser.error("--uncovered-at needs --branch")
-    if args.lane_alerted is not None and not args.branch:
-        parser.error("--lane-alerted needs --branch")
     if args.file_quarantine and args.judge_run is None:
         parser.error("--file-quarantine needs --judge-run")
     if args.judge_run is not None and not args.checks_file:
@@ -197,8 +181,6 @@ def _dispatch_early_mode(
         return pm._uncovered_at(args.repo, args.branch, args.uncovered_at)
     if args.preflight:
         return pm._preflight(args.repo, args.agent_identity, args.self_login)
-    if args.lane_alerted is not None:
-        return pm._lane_alerted(args.repo, args.branch, args.lane_alerted)
     if args.judge_run is not None:
         return pm._judge_run(args)
     if args.agent_identity is None:
@@ -210,13 +192,12 @@ def _dispatch_early_mode(
 
 def _resolve_check_floor(
     args: argparse.Namespace,
-) -> tuple[datetime, dict[str, Any] | None, bool, Anchor | None] | int:
+) -> tuple[datetime, dict[str, Any] | None] | int:
     pm = _pm()
     since = args.since
     shared: dict[str, Any] | None = None
-    anchored, anchor = False, None
     if since is not None:
-        return since, shared, anchored, anchor
+        return since, shared
     computed_at = pm.datetime.now(UTC)
     try:
         since, read_from = pm.default_floor(
@@ -234,10 +215,7 @@ def _resolve_check_floor(
     except pm.policy.PolicyReadError as exc:
         pm._print_json({"ok": False, "error": f"floor unreadable: {exc}"}, indent=None)
         return EXIT_UNREADABLE
-    anchored = args.lane_merges_only and args.branch is None
-    if anchored:
-        since, anchor = pm.lane_floor(args.repo, args.agent_identity, since)
-    return since, shared, anchored, anchor
+    return since, shared
 
 
 def _run_remediation(
@@ -295,8 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     floor_state = _resolve_check_floor(args)
     if isinstance(floor_state, int):
         return floor_state
-    since, shared, anchored, anchor = floor_state
-    out = pm.os.environ.get(ANCHOR_ENV)
+    since, shared = floor_state
     try:
         verdict = pm.check(
             args.repo,
@@ -307,7 +284,6 @@ def main(argv: list[str] | None = None) -> int:
             pinned_sha=(reader := pm.pin_reader(args.repo, args.agent_identity)),
             lane_merges_only=args.lane_merges_only,
             settled=reader.settled,
-            rejudge=pm.anchor_needs(anchor) if anchored and out else None,
             stop_uncovered=args.stop_uncovered,
             pin_hold=partial(pm.policy.pin_holds, args.repo),
         )
@@ -326,13 +302,6 @@ def main(argv: list[str] | None = None) -> int:
     report["since"] = since.isoformat()
     if shared is not None:
         report["shared"] = shared
-    if anchored and out and verdict.branch:
-        advanced = pm.advance_anchor(verdict, anchor)
-        if advanced is not None:
-            pm.write_anchor(
-                out, advanced, args.repo, verdict.branch, args.agent_identity
-            )
-            report["anchor"] = advanced.at.isoformat()
     code = pm._finish_check_verdict(args, verdict, report)
     pm._print_json(report)
     return code

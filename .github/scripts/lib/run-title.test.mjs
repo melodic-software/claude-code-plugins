@@ -5,10 +5,8 @@ import {
   isMergeRiskTitle,
   isPrUnblockTitle,
   mergeRiskTitle,
-  PR_MERGE_TITLE,
   PR_UNBLOCK_TITLE,
   PREFIXES,
-  prMergeTitle,
   prUnblockTitle,
 } from "./run-title.mjs";
 
@@ -30,17 +28,8 @@ test("each prefix is letters, spaces and dashes, so it reads as itself inside a 
   for (const prefix of Object.values(PREFIXES).flat()) assert.match(prefix, /^[A-Za-z][A-Za-z -]*[A-Za-z]$/);
   assert.equal(new Set(all).size, all.length);
   assert.equal(PREFIXES["pr-unblock.yml"], undefined, "the retired pr-unblock.yml has no prefix");
+  assert.equal(PREFIXES["on-pull-request-merge.yml"], undefined, "on-pull-request-merge.yml sets no custom run-name prefix");
   for (const workflow of UNBLOCK_SPLIT) assert.deepEqual(PREFIXES[workflow], ["PR Unblock"], workflow);
-});
-
-test("on-pull-request-merge.yml: the capture is the input as given, and a near miss reads as no dispatch", () => {
-  assert.equal(PR_MERGE_TITLE.exec("pr-merge: arm #42"), null);
-  assert.equal(PR_MERGE_TITLE.exec("PR Merge: arm #42")?.[1], "42");
-  assert.equal(PR_MERGE_TITLE.exec("PR Merge: arm #4\n2")?.[1], "4\n2");
-  for (const near of ["PR Merge", "pr-merge", "Pr Merge: arm #42", "pr merge: arm #42", "PR MERGE: arm #42", "PR Unblock: arm #42", "PR Merge: arm 42", "x PR Merge: arm #42"]) {
-    assert.equal(PR_MERGE_TITLE.exec(near), null, near);
-  }
-  assert.equal(prMergeTitle(PR_MERGE_TITLE.exec(prMergeTitle(42))[1]), prMergeTitle(42));
 });
 
 test("pr-rate-merge-risk.yml: the title matches its PR and head, and nothing else", () => {

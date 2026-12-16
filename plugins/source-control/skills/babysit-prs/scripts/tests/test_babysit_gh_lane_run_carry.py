@@ -44,8 +44,8 @@ TREE = "7ee1" * 10
 
 
 def carry(source: pathlib.Path, target: pathlib.Path) -> None:
-    """Carry `source`'s kept reads into `target`, as on-pull-request-merge.yml does
-    between runs."""
+    """Carry `source`'s kept reads into `target` via `carry-run-cache.mjs`
+    (the carry path is currently unused by workflows)."""
     subprocess.run(
         ["node", str(CARRY)],
         env={

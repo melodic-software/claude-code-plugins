@@ -2,6 +2,6 @@
 bump: patch
 ---
 
-### Fixed
+### Changed
 
-- Point `babysit-prs` lane dispatch, main-path filter, guard-contract, and `merge-readiness.sh` references from retired `pr-merge.yml` and `enable-auto-merge.mjs` to `on-pull-request-merge.yml` and `merge-holds.mjs`.
+- Retire `_lane_sender`, the dead `pr-merge.yml` lane-record and post-merge anchor carry paths (`babysit_postmerge_ctx_lane.py`, `babysit_postmerge_anchor.py`, `--lane-alerted`), and their tests, and update `guard-contract.md`, `merge-readiness.sh`, and `babysit-prs` references away from retired `pr-merge.yml` and `enable-auto-merge.mjs`.

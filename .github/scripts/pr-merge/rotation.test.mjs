@@ -14,6 +14,7 @@ import { ghDownload, ghDownloadArtifact, main, newestTrustedArtifact, newestTrus
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
+const TEST_WORKFLOW = ".github/workflows/example-merge.yml";
 const dir = tempDir("rotation-");
 after(() => rmSync(dir, { recursive: true, force: true }));
 const prs = (...numbers) => numbers.map((number) => ({ number, head: `h${number}`, updatedAt: "u" }));
@@ -56,7 +57,7 @@ async function run({ pages = [[]], cursors = {}, fail } = {}) {
   const actions = async (method, path) => {
     calls.push(path);
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/on-pull-request-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(path)?.[1];
+    const page = /\/actions\/workflows\/example-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(path)?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const id = /\/actions\/runs\/(\d+)\/artifacts\?per_page=100$/.exec(path)?.[1];
     assert.ok(id, `unexpected call ${path}`);
@@ -71,7 +72,7 @@ async function run({ pages = [[]], cursors = {}, fail } = {}) {
   const log = console.log;
   console.log = (line) => lines.push(String(line));
   try {
-    await main({ env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", CANDIDATES_PATH: candidates }, actions, download });
+    await main({ env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", CANDIDATES_PATH: candidates, CARRY_WORKFLOW_PATH: TEST_WORKFLOW }, actions, download });
   } finally {
     console.log = log;
   }
@@ -79,7 +80,7 @@ async function run({ pages = [[]], cursors = {}, fail } = {}) {
   return { order: numbers(written), deferred: numbers(written.filter((c) => c.deferred === true)), calls, downloads, lines };
 }
 
-const wf = (id, event, branch = "main", path = ".github/workflows/on-pull-request-merge.yml") => ({ id, event, head_branch: branch, path });
+const wf = (id, event, branch = "main", path = TEST_WORKFLOW) => ({ id, event, head_branch: branch, path });
 const filler = (from, count) => Array.from({ length: count }, (_, i) => wf(from + i, "push"));
 
 test("main reads the newest trusted run's cursor and rewrites the candidates in rotated order", async () => {
@@ -123,8 +124,9 @@ test("a PR-scoped dispatch's files are never read, and a hand-started sweep's ar
 
 test("a PR-scoped dispatch under the run-name prefix is not a sweep, and the workflow's own name is", () => {
   const dispatch = (title) => ({ ...wf(1, "workflow_dispatch"), display_title: title });
-  assert.equal(trustedRun(dispatch("PR Merge: arm #42")), false);
-  assert.equal(trustedRun(dispatch("PR Merge")), true, "a sweep's default title");
+  assert.equal(trustedRun(dispatch("PR Merge: arm #42"), TEST_WORKFLOW), false);
+  assert.equal(trustedRun(dispatch("PR Merge"), TEST_WORKFLOW), true, "a sweep's default title");
+  assert.equal(trustedRun(dispatch("PR Merge")), false, "an unset workflow path fails closed");
 });
 
 test("the lookup pages through main's runs, then stops at its bounds", async () => {
@@ -186,7 +188,7 @@ async function job({ shared, total } = {}) {
   };
   const actions = async (method, path) => {
     calls.push(path);
-    if (/\/actions\/workflows\/on-pull-request-merge\.yml\/runs\?/.test(path)) {
+    if (/\/actions\/workflows\/example-merge\.yml\/runs\?/.test(path)) {
       return { workflow_runs: [999, 8, 7].map((id) => ({ ...wf(id, "schedule"), head_sha: sha(id) })) };
     }
     const onMain = mainCall(path);
@@ -200,7 +202,7 @@ async function job({ shared, total } = {}) {
     assert.equal(id, 7);
     return kept[name];
   };
-  const env = { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", PR_MERGE_READS_PATH: paths.reads };
+  const env = { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", PR_MERGE_READS_PATH: paths.reads, CARRY_WORKFLOW_PATH: TEST_WORKFLOW };
   const log = console.log;
   console.log = () => {};
   try {
@@ -428,9 +430,10 @@ test("newestTrustedArtifact names the newest unexpired artifact of the run newes
     const list = artifacts[/\/runs\/(\d+)\/artifacts/.exec(path)[1]];
     return { total_count: list.length, artifacts: list };
   };
-  const options = { repo: REPO, runId: "999", actions, name: "pr-merge-gate-cursor" };
+  const options = { repo: REPO, runId: "999", actions, name: "pr-merge-gate-cursor", workflow: TEST_WORKFLOW };
   assert.deepEqual(await newestTrustedArtifact(options), { runId: 7, artifactId: 73 });
   assert.equal(await newestTrustedRun(options), 7);
+  assert.equal(await newestTrustedArtifact({ ...options, workflow: "" }), undefined, "unset workflow fails closed");
   artifacts[7] = [{ name: "pr-merge-gate-cursor", expired: false }];
   assert.deepEqual(await newestTrustedArtifact(options), { runId: 7, artifactId: undefined });
   assert.equal(await newestTrustedRun(options), 7, "a listing without ids still finds the run");

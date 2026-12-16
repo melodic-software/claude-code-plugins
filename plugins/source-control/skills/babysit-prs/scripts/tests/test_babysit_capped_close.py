@@ -702,7 +702,7 @@ def role_label(
 
 
 class TheCommand(unittest.TestCase):
-    """`capped-close`, which the merge lane pythonClose runs."""
+    """`capped-close` CLI command (invoked manually; no automated workflow calls it)."""
 
     def main(self, *extra: str) -> tuple[int, dict[str, Any]]:
         out = io.StringIO()

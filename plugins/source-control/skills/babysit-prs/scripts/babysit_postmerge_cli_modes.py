@@ -1,4 +1,4 @@
-"""Secondary CLI mode handlers: preflight, lane-alerted, uncovered-at, judge-run, and settle-from."""
+"""Secondary CLI mode handlers: preflight, uncovered-at, judge-run, and settle-from."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ from typing import Any
 
 from babysit_postmerge_constants import (
     EXIT_FAILURE,
-    EXIT_NOT_ALERTED,
     EXIT_UNCOVERED,
     EXIT_UNREADABLE,
 )
@@ -23,6 +22,7 @@ from babysit_postmerge_models import (
     _login_key,
     _split_repo,
 )
+from babysit_util import json_array
 
 
 def _pm() -> ModuleType:
@@ -69,20 +69,6 @@ def _preflight(repo: str, identity: str | None, self_logins: Collection[str]) ->
         else {"ok": True, "identity": resolved.login}
     )
     return 2 if refusal else 0
-
-
-def _lane_alerted(repo: str, branch: str, run_id: int) -> int:
-    """`--lane-alerted`: 0 when `_Context.lane_alerted`, EXIT_NOT_ALERTED (4)
-    when not, 3 when a read failed. A rate limit exits 75 through babysit_gh,
-    and an uncaught exception exits 1: neither is 4, so neither sends."""
-    pm = _pm()
-    try:
-        owner, name = _split_repo(repo)
-        alerted = pm._Context(owner, name, "", branch=branch).lane_alerted(run_id)
-    except PostMergeReadError as exc:
-        print(f"lane-alerted {run_id}: {exc}", file=sys.stderr)
-        return EXIT_UNREADABLE
-    return 0 if alerted else EXIT_NOT_ALERTED
 
 
 def _uncovered_at(repo: str, branch: str, lane_sha: str) -> int:
@@ -180,7 +166,7 @@ def _settle_from(repo: str, path: str, identity: str) -> int:
         report = {"error": f"{type(exc).__name__}: {exc}"}
     if report.get("readable") is True:
         posted, warnings = pm.settle(
-            repo, pm.anchor_covered(repo, identity, report), identity
+            repo, json_array(report.get("settle")), identity
         )
     else:
         posted, warnings = [], [f"settle-unposted: no readable report at {path}"]
@@ -192,7 +178,6 @@ __all__ = [
     "_acting_login",
     "_check_lines",
     "_judge_run",
-    "_lane_alerted",
     "_preflight",
     "_print_json",
     "_settle_from",

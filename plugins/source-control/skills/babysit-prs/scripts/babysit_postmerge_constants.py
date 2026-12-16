@@ -13,19 +13,7 @@ from babysit_merge_policy_models import DEFAULT_HUMAN_GATED_LABEL
 FULL_RUN_WORKFLOW = "pr-require-checks.yml"
 CANARY_WORKFLOW = "post-merge-detect-silent-revert.yml"
 CANARY_PATH = f".github/workflows/{CANARY_WORKFLOW}"
-LANE_DISPATCH_WORKFLOW = ".github/workflows/on-pull-request-merge.yml"
-LANE_DISPATCH_ARTIFACT = "pr-merge-dispatched-"
 LANE_DISPATCH_ACTOR = "github-actions[bot]"
-LANE_RERUN_ARTIFACT = "pr-merge-rerun-"
-LANE_DISPATCH_EVENTS = frozenset({"schedule", "workflow_dispatch", "push"})
-LANE_RERUN_EVENTS = frozenset({"schedule", "workflow_dispatch"})
-LANE_ALERT_ARTIFACT = "pr-merge-alerted-"
-LANE_ALERT_EVENTS = LANE_RERUN_EVENTS
-LANE_RECORDS_ENV = "BABYSIT_POSTMERGE_LANE_RECORDS"
-LANE_RECORDS_VERSION = 1
-_LANE_RECORD_NAME = re.compile(
-    r"pr-merge-(?:dispatched-[1-9][0-9]{0,15}|rerun-[1-9][0-9]{0,15}-attempt-2)"
-)
 ATTEMPTS_ENV = "BABYSIT_POSTMERGE_ATTEMPTS"
 ATTEMPTS_VERSION = 1
 ATTEMPT_JOBS_VERSION = 1
@@ -120,11 +108,7 @@ SETTLE_COMPARE_CAP = 5
 SETTLE_COMPARE_BUDGET = 20
 
 EXIT_FAILURE, EXIT_UNREADABLE, EXIT_WRITE_FAILED, EXIT_UNVERIFIED = 1, 3, 4, 5
-EXIT_NOT_ALERTED = 4
 EXIT_UNCOVERED = 6
-
-HOLD_UNLISTED_RECORD = "unlisted-record"
-HOLD_RECOVERY_UNRECORDED = "recovery-unrecorded"
 
 IsHuman = Callable[[Any], bool]
 AutoMerge = policy.AutoMerge
@@ -189,15 +173,6 @@ _QUARANTINE_RE = re.compile(r"<!-- post-merge-quarantine suite=(\S+) -->")
 _UNREAD = object()
 NEEDS_HUMAN_STATE = "needs-human"
 
-ANCHOR_ARTIFACT = "pr-merge-post-merge-anchor"
-ANCHOR_FILE = "anchor.json"
-ANCHOR_ENV = "BABYSIT_POSTMERGE_ANCHOR"
-ANCHOR_VERSION = 1
-ANCHOR_EVENTS = LANE_RERUN_EVENTS
-ANCHOR_LISTING_PAGES = 2
-ANCHOR_READ_LIMIT = 8
-_SENDER_READS = 3
-
 VERIFYING_WORKFLOWS = frozenset(
     f".github/workflows/{w}" for w in (FULL_RUN_WORKFLOW, CANARY_WORKFLOW)
 )
@@ -206,13 +181,6 @@ QUARANTINE_MARKER = "<!-- post-merge-quarantine "
 UNREADABLE_KEY = "unreadableRecompute"
 
 __all__ = [
-    "ANCHOR_ARTIFACT",
-    "ANCHOR_ENV",
-    "ANCHOR_EVENTS",
-    "ANCHOR_FILE",
-    "ANCHOR_LISTING_PAGES",
-    "ANCHOR_READ_LIMIT",
-    "ANCHOR_VERSION",
     "ARMED_PAGE_LIMIT",
     "ARMED_QUERY",
     "ATTEMPTS_ENV",
@@ -235,7 +203,6 @@ __all__ = [
     "DISPATCH_DEADLINE",
     "ENQUEUE_EVENTS",
     "EXIT_FAILURE",
-    "EXIT_NOT_ALERTED",
     "EXIT_UNCOVERED",
     "EXIT_UNREADABLE",
     "EXIT_UNVERIFIED",
@@ -248,23 +215,12 @@ __all__ = [
     "FULL_RUN_WORKFLOW",
     "GATE_SUITE_PREFIXES",
     "GREEN",
-    "HOLD_RECOVERY_UNRECORDED",
-    "HOLD_UNLISTED_RECORD",
     "HUMAN_GATED_ROLE",
     "OWNER_DECISION_ROLE",
     "HYGIENE_AGGREGATE_STEP",
     "IDLE_HEADROOM",
     "IsHuman",
-    "LANE_ALERT_ARTIFACT",
-    "LANE_ALERT_EVENTS",
     "LANE_DISPATCH_ACTOR",
-    "LANE_DISPATCH_ARTIFACT",
-    "LANE_DISPATCH_EVENTS",
-    "LANE_DISPATCH_WORKFLOW",
-    "LANE_RECORDS_ENV",
-    "LANE_RECORDS_VERSION",
-    "LANE_RERUN_ARTIFACT",
-    "LANE_RERUN_EVENTS",
     "MERGED_PAGE_LIMIT",
     "MERGED_PAGE_SIZE",
     "MERGED_QUERY",
@@ -310,14 +266,12 @@ __all__ = [
     "_BASH_PASS",
     "_BASH_START",
     "_FULL_SHA",
-    "_LANE_RECORD_NAME",
     "_LOG_STAMP",
     "_PYTEST_CALL",
     "_PYTEST_EXIT",
     "_QUARANTINE_RE",
     "_RECORD_TEXT",
     "_SECOND",
-    "_SENDER_READS",
     "_SUITE_RE",
     "_UNREAD",
 ]

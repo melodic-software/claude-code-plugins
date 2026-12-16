@@ -247,11 +247,13 @@ test("carries file to file, and writes nothing when the file is missing or unrea
   assert.equal(readFileSync(output, "utf8"), "carried=true\nkept=true\n");
 });
 
+const TEST_WORKFLOW = ".github/workflows/example-merge.yml";
+
 const wf = (id, event, headSha = String(id).padStart(40, "a")) => ({
   id,
   event,
   head_branch: "main",
-  path: ".github/workflows/on-pull-request-merge.yml",
+  path: TEST_WORKFLOW,
   head_sha: headSha,
 });
 
@@ -264,7 +266,7 @@ async function readRun(t, { pages = [[]], files = {}, verify = {}, offMain = [],
   const downloads = [];
   const actions = async (method, url) => {
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/on-pull-request-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
+    const page = /\/actions\/workflows\/example-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const onMain = mainCall(url, { offMain, mainTag });
     if (onMain !== undefined) return onMain;
@@ -287,7 +289,7 @@ async function readRun(t, { pages = [[]], files = {}, verify = {}, offMain = [],
   };
   const logs = [];
   t.mock.method(console, "log", (line) => logs.push(String(line)));
-  await read({ env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", CARRY_TO: to }, actions, download });
+  await read({ env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", CARRY_TO: to, CARRY_WORKFLOW_PATH: TEST_WORKFLOW }, actions, download });
   t.mock.restoreAll();
   return { written: existsSync(to) ? readFileSync(to, "utf8") : undefined, downloads, logs };
 }
