@@ -3,7 +3,6 @@
 # `node --test` versus vitest. #3703
 .github/actions/check-kill-switch
 .github/actions/check-trusted-trigger
-.github/actions/check-upstream-status
 .github/actions/log-api-budget
 .github/actions/report-lane-otel
 .github/actions/request-lane-token

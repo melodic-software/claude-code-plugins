@@ -886,7 +886,6 @@ scripts/vendor-gitleaks-rules.test.sh 2
 # counts the runs that did. A package not listed counts the mean of these rows.
 .github/actions/check-kill-switch 1
 .github/actions/check-trusted-trigger 4
-.github/actions/check-upstream-status 1
 .github/actions/log-api-budget 6
 .github/actions/request-lane-token 4
 .github/actions/setup-runner-isolation 5
