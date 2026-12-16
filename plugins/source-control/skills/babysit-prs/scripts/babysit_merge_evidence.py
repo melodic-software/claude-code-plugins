@@ -174,11 +174,14 @@ def _lane_evidence(
 
 
 def _retargeted_at(timeline: Sequence[Mapping[str, Any]]) -> str | None:
-    """The `created_at` of the newest `base_ref_changed` event, or None when
-    the pull request was never retargeted. An event without a readable time
-    gives "", which `bind()` reads as unbound evidence."""
+    """The `created_at` of the newest base change, by a person or by GitHub when
+    the base branch was deleted, or None when the pull request was never
+    retargeted. An event without a readable time gives "", which `bind()` reads
+    as unbound evidence."""
     times = [
-        e.get("created_at") for e in timeline if e.get("event") == "base_ref_changed"
+        e.get("created_at")
+        for e in timeline
+        if e.get("event") in ("base_ref_changed", "automatic_base_change_succeeded")
     ]
     if not times:
         return None
