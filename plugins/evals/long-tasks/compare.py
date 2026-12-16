@@ -2,13 +2,15 @@
 """Compare two arms of the long-task set, paired by (task, rep), with a stated noise margin.
 
     compare.py <arm-a dir> <arm-b dir> [--min-effect METRIC=VALUE ...] [--json]
-               [--allow-load-mismatch]
+               [--grade-metric NAME ...] [--allow-load-mismatch]
 
 For each metric, every (task, rep) present with status ok in both arms is one
 pair. Token, cost and time metrics compare the log ratio B/A and print it back
 as a ratio; counts compare the raw difference B - A. Each line gives the mean,
 the 95% normal interval (the same normal_interval /evals:plugin-eval's
-noise-report.py uses), and its half-width as the noise margin, then a verdict:
+noise-report.py uses), and its half-width as the noise margin, then a verdict.
+--grade-metric NAME adds grade.NAME, a numeric field of check.py's grade (a
+list counts its items), compared as B - A:
 
     n too small to call   fewer than 3 pairs, or every pair has the same value
     within noise          the interval contains no change
@@ -61,6 +63,7 @@ COUNT_METRICS = (
     "tool_calls",
     "subagents_started",
 )
+GRADE_PREFIX = "grade."
 
 
 def _noise_report() -> ModuleType:
@@ -100,6 +103,10 @@ def load_rows(arm_dir: str | Path) -> dict[Key, Json]:
 def metric_value(row: Json, metric: str) -> float | None:
     if metric in ("input_tokens", "output_tokens"):
         value = cast(Json, row.get("usage") or {}).get(metric)
+    elif metric.startswith(GRADE_PREFIX):
+        value = cast(Json, row.get("grade") or {}).get(metric[len(GRADE_PREFIX) :])
+        if isinstance(value, list):
+            value = len(cast("list[Any]", value))
     else:
         value = row.get(metric)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -282,7 +289,12 @@ def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | No
     return {"fields": fields, "runs_per_set": list(groups.values())}
 
 
-def report(a_dir: str | Path, b_dir: str | Path, min_effects: dict[str, float]) -> Json:
+def report(
+    a_dir: str | Path,
+    b_dir: str | Path,
+    min_effects: dict[str, float],
+    grade_metrics: tuple[str, ...] = (),
+) -> Json:
     a_rows, b_rows = load_rows(a_dir), load_rows(b_dir)
     paired, excluded = pairs(a_rows, b_rows)
     tried = attempts(a_rows, b_rows)
@@ -298,7 +310,9 @@ def report(a_dir: str | Path, b_dir: str | Path, min_effects: dict[str, float]) 
         ],
         "metrics": [
             compare_metric(paired, m, min_effects.get(m))
-            for m in RATIO_METRICS + COUNT_METRICS
+            for m in RATIO_METRICS
+            + COUNT_METRICS
+            + tuple(GRADE_PREFIX + g for g in grade_metrics)
         ],
         "pass_rate": pass_rates(tried),
         "load_mismatch": load_mismatch(a_rows, b_rows),
@@ -326,7 +340,8 @@ def _metric_line(row: Json) -> str:
             row["verdict"],
         )
     if row.get("dropped"):
-        text += " (%d pairs dropped: no value or 0)" % row["dropped"]
+        reason = "no value or 0" if row["scale"].startswith("ratio") else "no value"
+        text += " (%d pairs dropped: %s)" % (row["dropped"], reason)
     if "clears_min_effect" in row:
         text += " (%s min effect %s)" % (
             "clears" if row["clears_min_effect"] else "below",
@@ -370,11 +385,14 @@ def render(result: Json) -> str:
     return "\n".join(lines)
 
 
-def parse_effects(items: list[str] | None) -> dict[str, float]:
+def parse_effects(
+    items: list[str] | None, grade_metrics: tuple[str, ...] = ()
+) -> dict[str, float]:
     effects: dict[str, float] = {}
+    graded = tuple(GRADE_PREFIX + g for g in grade_metrics)
     for item in items or []:
         name, _, value = item.partition("=")
-        if name not in RATIO_METRICS + COUNT_METRICS or not value:
+        if name not in RATIO_METRICS + COUNT_METRICS + graded or not value:
             raise ValueError(
                 "--min-effect wants METRIC=VALUE with a known metric, got %r" % item
             )
@@ -393,6 +411,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--json", action="store_true")
     parser.add_argument(
+        "--grade-metric",
+        action="append",
+        default=[],
+        help="NAME of a numeric check.py grade field to compare as B - A",
+    )
+    parser.add_argument(
         "--allow-load-mismatch",
         action="store_true",
         help="exit 0 even when the runs did not all load the same set",
@@ -403,11 +427,20 @@ def main(argv: list[str] | None = None) -> int:
             "compare: Python %d.%d or later is required" % MIN_PYTHON, file=sys.stderr
         )
         return 2
+    grades = tuple(cast("list[str]", args.grade_metric))
+    bad = [g for g in grades if not g or g.startswith(GRADE_PREFIX)]
+    if bad:
+        print(
+            "compare: --grade-metric takes the bare grade field name, got %r" % bad[0],
+            file=sys.stderr,
+        )
+        return 2
     try:
         result = report(
             str(args.arm_a),
             str(args.arm_b),
-            parse_effects(cast("list[str] | None", args.min_effect)),
+            parse_effects(cast("list[str] | None", args.min_effect), grades),
+            grades,
         )
     except (ValueError, OSError) as exc:
         print("compare: %s" % exc, file=sys.stderr)
