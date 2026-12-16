@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.36.2] - 2026-12-16
+
+### Fixed
+
+- Update Claude Code sandboxing doc pointers in `plugin-eval` (`SKILL.md`, `reference/reading-results.md`, `reference/records.md`, and `scripts/run-validity.py`) to the split `sandbox-setup`, `sandbox-reference`, and `sandbox-troubleshooting` anchors.
+
 ## [0.36.1] - 2026-12-16
 
 ### Fixed
