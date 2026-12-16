@@ -5299,11 +5299,18 @@ class RoleLabelRead(unittest.TestCase):
         files = {pm.tracker_binding.YAML_PATH: yaml}
         self.assertEqual(self._read_files(files, strict=True), "by-yaml")
 
-    def test_a_yaml_file_that_does_not_parse_raises_when_strict(self) -> None:
-        files = {pm.tracker_binding.YAML_PATH: "tracker: {provider: github}\n"}
-        with self.assertRaises(pm.PostMergeReadError):
-            self._read_files(files, strict=True)
-        self.assertEqual(self._read_files(files), pm.DEFAULT_ROLE_LABEL)
+    def test_a_yaml_file_the_seam_refuses_raises_when_strict(self) -> None:
+        roles = "tracker:\n  config:\n    role_labels:\n      human-gated: "
+        for text in (
+            "tracker: {provider: github}\n",
+            f"{roles}''\n",
+            f"{roles}'a,b'\n",
+        ):
+            files = {pm.tracker_binding.YAML_PATH: text}
+            with self.subTest(text):
+                with self.assertRaises(pm.PostMergeReadError):
+                    self._read_files(files, strict=True)
+                self.assertEqual(self._read_files(files), pm.DEFAULT_ROLE_LABEL)
 
     def test_an_absent_config_is_the_default_even_strict(self) -> None:
         proc = completed(returncode=1, stderr="gh: Not Found (HTTP 404)")
