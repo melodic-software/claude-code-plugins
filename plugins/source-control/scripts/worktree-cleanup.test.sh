@@ -1015,5 +1015,9 @@ set_reflog_ts "$WT_CG" "$AGE_OLD"
   clean_env "$NOW_BASE" --root "$ROOT_CG" --no-log --no-pr-proof >/dev/null 2>&1 8>&-
 )
 assert_dir_exists "claim-guard serialization: held worktree-claim.guard keeps worktree as claim-busy" "$WT_CG"
+FP_BEFORE="$(bash -c 'source "$1"; source "$2"; worktree_content_fingerprint "$3"' _ "$SCRIPT_DIR/lib/worktree-age.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$WT_CG")"
+printf 'post-archive edit\n' >>"$WT_CG/README.md"
+FP_AFTER="$(bash -c 'source "$1"; source "$2"; worktree_content_fingerprint "$3"' _ "$SCRIPT_DIR/lib/worktree-age.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$WT_CG")"
+assert_not_contains "post-archive fingerprint: tracked edit changes fingerprint" "$FP_AFTER" "$FP_BEFORE"
 
 [[ $FAILED -eq 0 ]] || exit 1

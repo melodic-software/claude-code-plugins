@@ -69,7 +69,7 @@ removal_guard() {
 }
 
 remove_if_unchanged() {
-  local head="$1" rec_slug="$2" force_flag=no
+  local head="$1" rec_slug="$2" pre_fp="${3:-}" force_flag=no cur_touch=""
   [[ "$verdict" == "remove aged-force" ]] && force_flag=yes
   if ! worktree_claim_guard "$repo"; then
     emit_record "$path" "$repo" "$branch" "$head" keep claim-busy kept
@@ -99,6 +99,17 @@ remove_if_unchanged() {
   fi
   if ! recovery_valid "$repo" "$rec_slug" "$head" "$now"; then
     emit_record "$path" "$repo" "$branch" "$head" keep recovery-changed kept
+    return 1
+  fi
+  if [[ "${FACT["$path|stale_aged"]:-no}" == yes ]]; then
+    cur_touch="$(worktree_last_touch_epoch "$path" 2>/dev/null || true)"
+    if [[ ! "$cur_touch" =~ ^[0-9]+$ ]] || ((now < cur_touch || (now - cur_touch) / 86400 < stale_days)); then
+      emit_record "$path" "$repo" "$branch" "$head" keep tree-touched-after-scan kept
+      return 1
+    fi
+  fi
+  if [[ -n "$pre_fp" && "$(worktree_content_fingerprint "$path")" != "$pre_fp" ]]; then
+    emit_record "$path" "$repo" "$branch" "$head" keep tree-changed-after-archive kept
     return 1
   fi
   if [[ "${cand_locked[$path]:-no}" == "yes" ]]; then

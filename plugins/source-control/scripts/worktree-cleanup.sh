@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -uo pipefail
 export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
+export GIT_CONFIG_COUNT=3 \
+  GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false \
+  GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \
+  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2=ssh
 
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -259,6 +263,9 @@ if $use_lock; then
       exit 0
     fi
   fi
+elif $use_log; then
+  mkdir -p -- "$state_dir" || exit 2
+  exec >>"$log" 2>&1 || exit 2
 fi
 
 scripts="${WORKTREE_REAP_SCRIPTS:-$SCRIPT_DIR}"
@@ -821,12 +828,13 @@ for repo in "${repo_list[@]}"; do
           local idx="$1" p="${to_remove[$1]}"
           local br="${cand_branch[$p]}" hd="${cand_head[$p]}" v="${rm_verdict[$p]}"
           local res_file="$rm_res_dir/r.$idx"
-          local force_flag=no rec_slug="" guard_reason=""
+          local force_flag=no rec_slug="" guard_reason="" pre_fp=""
           [[ "$v" == "remove aged-force" ]] && force_flag=yes
           if ! cleanup_removal_guard "$p" "$br" "$hd" "$force_flag"; then
             printf 'keep\t%s\tkept\t0\n' "${guard_reason:-process-scan}" >"$res_file"
             return 0
           fi
+          pre_fp="$(worktree_content_fingerprint "$p")"
           rec_slug="$(recovery_branch_slug "$br" "$hd" "$p")"
           if ! recovery_write "$repo" "$p" "$rec_slug" "$hd" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent" "${regen_names[@]}"; then
             printf 'keep\t%s\tkept\t0\n' "${RECOVERY_REASON:-recovery-failed}" >"$res_file"
@@ -834,6 +842,7 @@ for repo in "${repo_list[@]}"; do
           fi
           {
             printf 'rec_slug=%q\n' "$rec_slug"
+            printf 'pre_fp=%q\n' "$pre_fp"
             printf 'RECOVERY_ARCHIVE=%q\n' "$RECOVERY_ARCHIVE"
             printf 'RECOVERY_ARCHIVE_ID=%q\n' "$RECOVERY_ARCHIVE_ID"
             printf 'RECOVERY_REPO=%q\n' "$RECOVERY_REPO"
@@ -845,7 +854,7 @@ for repo in "${repo_list[@]}"; do
           local idx="$1" p="${to_remove[$1]}"
           local br="${cand_branch[$p]}" hd="${cand_head[$p]}" v="${rm_verdict[$p]}"
           local res_file="$rm_res_dir/r.$idx"
-          local force_flag=no rec_slug="" guard_reason=""
+          local force_flag=no rec_slug="" pre_fp="" guard_reason="" cur_touch=""
           [[ "$v" == "remove aged-force" ]] && force_flag=yes
           [[ -f "$res_file" ]] && return 0
           # shellcheck disable=SC1090
@@ -872,6 +881,17 @@ for repo in "${repo_list[@]}"; do
           fi
           if ! recovery_valid "$repo" "$rec_slug" "$hd" "$now"; then
             printf 'keep\trecovery-changed\tkept\t0\n' >"$res_file"
+            return 0
+          fi
+          if [[ "${FACT["$p|stale_aged"]:-no}" == yes ]]; then
+            cur_touch="$(worktree_last_touch_epoch "$p" 2>/dev/null || true)"
+            if [[ ! "$cur_touch" =~ ^[0-9]+$ ]] || ((now < cur_touch || (now - cur_touch) / 86400 < stale_days)); then
+              printf 'keep\ttree-touched-after-scan\tkept\t0\n' >"$res_file"
+              return 0
+            fi
+          fi
+          if [[ "$(worktree_content_fingerprint "$p")" != "$pre_fp" ]]; then
+            printf 'keep\ttree-changed-after-archive\tkept\t0\n' >"$res_file"
             return 0
           fi
           if [[ "${cand_locked[$p]:-no}" == yes ]]; then

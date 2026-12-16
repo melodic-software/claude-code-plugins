@@ -382,3 +382,14 @@ worktree_delete_branch_at_tip() {
   git -C "$repo" config --remove-section "branch.$br" >/dev/null 2>&1 || true
   return 0
 }
+
+worktree_content_fingerprint() {
+  local wt="$1"
+  {
+    git -C "$wt" rev-parse HEAD 2>/dev/null
+    git -C "$wt" status --porcelain=v1 -z -uall 2>/dev/null
+    git -C "$wt" diff --binary --no-renames --ignore-submodules=all HEAD -- 2>/dev/null
+    git -C "$wt" diff --cached --binary --no-renames --ignore-submodules=all HEAD -- 2>/dev/null
+    worktree_last_touch_epoch "$wt" 2>/dev/null
+  } | cksum
+}

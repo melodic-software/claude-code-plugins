@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -uo pipefail
+export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
+export GIT_CONFIG_COUNT=3 \
+  GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false \
+  GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \
+  GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2=ssh
 
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -942,6 +947,7 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" "${verdict%% *}" "${verdict#* }" kept
       continue
     fi
+    pre_fp="$(worktree_content_fingerprint "$path")"
     rec_slug="$(recovery_branch_slug "$branch" "$head" "$path")"
     if ! recovery_write "$repo" "$path" "$rec_slug" "$head" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent" "${regen_names[@]}"; then
       DETAIL["$path"]="no recovery archive under $recovery_dir"
@@ -951,7 +957,7 @@ for repo in "${repo_list[@]}"; do
     set_fact "$path" worktree-reap recovery_ref "refs/reaped/$(recovery_stamp "$now")/$rec_slug"
     set_fact "$path" worktree-reap recovery_archive "$RECOVERY_ARCHIVE"
 
-    remove_if_unchanged "$head" "$rec_slug" || continue
+    remove_if_unchanged "$head" "$rec_slug" "$pre_fp" || continue
     [[ -z "${REL_FOR[$path]+x}" ]] || rm -f -- "$(lane_verdict_file "$state_dir" "$path")"
     printf '  removed %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
     worktree_sweep_empty_parents "$path"

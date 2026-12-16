@@ -233,7 +233,7 @@ cleanup_orphaned_branches() {
         fi
       fi
     fi
-  done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(objectname)%09%(committerdate:unix)' refs/heads)
+  done < <(git -C "$repo" for-each-ref --format='%(refname:lstrip=2)%09%(objectname)%09%(committerdate:unix)' refs/heads)
 }
 
 _gitfile_is_verified_husk() {
