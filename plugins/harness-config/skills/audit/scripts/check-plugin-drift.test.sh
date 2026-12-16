@@ -398,6 +398,24 @@ assert_contains "case-11: reason names resolved path" "$out" \
   "directory catalog not found at $project_dir/missing/.claude-plugin/marketplace.json"
 assert_exit "case-11: skip alone does not fail (exit 0)" 0 "$exit_code"
 
+for prefix in "/" ".//" "\\\\"; do
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir=$(make_fixture_dir)
+  project_dir=$(make_project_dir "$case_dir")
+  write_settings "$project_dir/.claude/settings.json" "$(jq -n --arg p "$prefix$project_dir" '{
+    enabledPlugins: {"gone@local-market": true},
+    extraKnownMarketplaces: {"local-market": {source: {source: "directory", path: $p}}}
+  }')"
+  write_directory_catalog "$project_dir" '{"name": "local-market", "plugins": [{"name": "alpha"}]}'
+  exit_code=0
+  OUTPUT_JSON_PATH="$case_dir/findings.json"
+  out=$(SETTINGS_AUDIT_OUTPUT_JSON="$OUTPUT_JSON_PATH" run_check_dir "$project_dir") || exit_code=$?
+  assert_contains "case-11b: a network path is skipped: $prefix" "$out" "the directory is a network path, so it was not checked"
+  assert_exit "case-11b: and its catalog is not read: $prefix" 0 "$exit_code"
+  assert_jq "case-11b: the findings file says why: $prefix" "$OUTPUT_JSON_PATH" \
+    '.[0].skip_reason == "network path, not checked"'
+done
+
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(make_fixture_dir)
 project_dir=$(make_project_dir "$case_dir")

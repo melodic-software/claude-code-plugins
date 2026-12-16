@@ -33,6 +33,50 @@ GITHUB_OUTPUT="${GITHUB_OUTPUT:-}"
 
 ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
+verify_on_main() {
+  local sha="$1" tag_err tip_sha
+  if tag_err="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/main" 2>&1 >/dev/null)"; then
+    echo "::error::untrusted-actor: tags/main shadows refs/heads/main"
+    exit 1
+  elif [[ "$tag_err" != *"HTTP 404"* ]]; then
+    echo "::error::untrusted-actor: could not verify tags/main absence"
+    exit 1
+  fi
+  tip_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq 'select(.ref == "refs/heads/main") | .object.sha' 2>/dev/null || true)"
+  if [[ ! "$tip_sha" =~ ^[0-9a-f]{40}$ ]] || ! gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$tip_sha" |
+    jq -e '.status == "ahead" or .status == "identical"' >/dev/null; then
+    echo "::error::untrusted-actor: upstream head $sha is not on main"
+    exit 1
+  fi
+}
+
+verify_rerunner() {
+  local allow_any_first="$1" own rerunner_id
+  own="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CURRENT_RUN_ID")" || {
+    echo "::error::untrusted-rerunner: could not read current run $CURRENT_RUN_ID"
+    exit 1
+  }
+  rerunner_id="$(jq -r 'select(.id == ($cur_id | tonumber) and .run_attempt == ($cur_attempt | tonumber)) | .triggering_actor.id // empty' \
+    --arg cur_id "$CURRENT_RUN_ID" --arg cur_attempt "$CURRENT_RUN_ATTEMPT" <<<"$own" 2>/dev/null || true)"
+  if [[ ! "$rerunner_id" =~ ^[1-9][0-9]*$ ]]; then
+    echo "::error::untrusted-rerunner: current run rerunner could not be resolved"
+    exit 1
+  fi
+  if ! jq -e --argjson id "$rerunner_id" --argjson app "$APP_SENDER_ID" --argjson actions_bot_id "$ACTIONS_BOT_ID" \
+    --argjson attempt "$CURRENT_RUN_ATTEMPT" --arg allow_any_first "$allow_any_first" '
+      def human: .kind == "human" and .id != $app;
+      .version == 1
+      and (if $attempt == 1 then
+             ($id == $actions_bot_id
+               or (if $allow_any_first == "true" then any(.actors[]; .id == $id)
+                   else any(.actors[]; .id == $id and human) end))
+           else any(.actors[]; .id == $id and human) end)
+    ' "$TRUSTED_ACTORS_PATH" >/dev/null; then
+    echo "::error::untrusted-rerunner: actor $rerunner_id is not trusted to run this attempt"
+    exit 1
+  fi
+}
+
 if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
   if [[ ! "$INPUT_RUN_ID" =~ ^[1-9][0-9]{0,14}$ ]]; then
     echo "::error::run-id must be a run id (digits only)"
@@ -40,6 +84,10 @@ if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
   fi
   if [[ ! "$INPUT_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
     echo "::error::head-sha must be a commit SHA (40 lowercase hex digits)"
+    exit 1
+  fi
+  if [[ ! "$CURRENT_RUN_ID" =~ ^[1-9][0-9]{0,19}$ || ! "$CURRENT_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,4}$ ]]; then
+    echo "::error::untrusted-rerunner: current run identifiers are malformed"
     exit 1
   fi
   if [[ ! "$APP_SENDER_ID" =~ ^[1-9][0-9]*$ ]]; then
@@ -50,11 +98,12 @@ if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
     echo "::error::untrusted-actor: the lanes App cannot send a run here"
     exit 1
   fi
-  if ! jq -e --argjson id "$ACTOR_ID" --argjson app "$APP_SENDER_ID" --argjson actions_bot_id "$ACTIONS_BOT_ID" --arg login "$TRIGGERING_ACTOR" '
+  if ! jq -e --argjson id "$ACTOR_ID" --argjson app "$APP_SENDER_ID" --argjson actions_bot_id "$ACTIONS_BOT_ID" \
+    --arg login "$TRIGGERING_ACTOR" --argjson attempt "$CURRENT_RUN_ATTEMPT" '
       def human: .kind == "human" and .id != $app;
       .version == 1
       and ($id == $actions_bot_id or any(.actors[]; .id == $id and human))
-      and ($login == "github-actions[bot]"
+      and (($attempt == 1 and $login == "github-actions[bot]")
         or any(.actors[]; (.login | ascii_downcase) == ($login | ascii_downcase) and human))
     ' "$TRUSTED_ACTORS_PATH" >/dev/null; then
     echo "::error::untrusted-actor: the sender or re-runner is neither github-actions[bot] nor a listed human"
@@ -80,6 +129,8 @@ if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
     echo "::error::head-sha $INPUT_HEAD_SHA is not the head SHA of run $INPUT_RUN_ID"
     exit 1
   fi
+  verify_on_main "$INPUT_HEAD_SHA"
+  verify_rerunner false
   IFS=$'\t' read -r RUN_WORKFLOW RUN_EVENT RUN_CONCLUSION RUN_BRANCH RUN_REPO RUN_SHA RUN_URL RUN_ID \
     RUN_WORKFLOW_ID RUN_CREATED RUN_ATTEMPT RUN_TRIGGERING_ACTOR < <(jq -r '[.name, .event, .conclusion,
       .head_branch, .head_repository.full_name, .head_sha, .html_url, .id, .workflow_id, .created_at,
@@ -141,37 +192,8 @@ elif [[ "$EVENT_NAME" == workflow_run && "$TRUST_LANES_DISABLED" == true ]]; the
     echo "::error::untrusted-actor: upstream run $RUN_ID does not match its declared workflow_run metadata"
     exit 1
   fi
-  if tag_err="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/main" 2>&1 >/dev/null)"; then
-    echo "::error::untrusted-actor: tags/main shadows refs/heads/main"
-    exit 1
-  elif [[ "$tag_err" != *"404"* && "$tag_err" != *"Not Found"* ]]; then
-    echo "::error::untrusted-actor: could not verify tags/main absence"
-    exit 1
-  fi
-  tip_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq 'select(.ref == "refs/heads/main") | .object.sha' 2>/dev/null || true)"
-  if [[ ! "$tip_sha" =~ ^[0-9a-f]{40}$ ]] || ! gh api "repos/$GITHUB_REPOSITORY/compare/$RUN_SHA...$tip_sha" |
-    jq -e '.status == "ahead" or .status == "identical"' >/dev/null; then
-    echo "::error::untrusted-actor: upstream head $RUN_SHA is not on main"
-    exit 1
-  fi
-  own="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CURRENT_RUN_ID")" || {
-    echo "::error::untrusted-rerunner: could not read current run $CURRENT_RUN_ID"
-    exit 1
-  }
-  rerunner_id="$(jq -r 'select(.id == ($cur_id | tonumber) and .run_attempt == ($cur_attempt | tonumber)) | .triggering_actor.id // empty' \
-    --arg cur_id "$CURRENT_RUN_ID" --arg cur_attempt "$CURRENT_RUN_ATTEMPT" <<<"$own" 2>/dev/null || true)"
-  if [[ ! "$rerunner_id" =~ ^[1-9][0-9]*$ ]]; then
-    echo "::error::untrusted-rerunner: current run rerunner could not be resolved"
-    exit 1
-  fi
-  if ! jq -e --argjson id "$rerunner_id" --argjson app "$APP_SENDER_ID" --argjson actions_bot_id "$ACTIONS_BOT_ID" --argjson attempt "$CURRENT_RUN_ATTEMPT" '
-      .version == 1
-      and (if $attempt == 1 then ($id == $actions_bot_id or any(.actors[]; .id == $id))
-           else any(.actors[]; .id == $id and .kind == "human" and .id != $app) end)
-    ' "$TRUSTED_ACTORS_PATH" >/dev/null; then
-    echo "::error::untrusted-rerunner: actor $rerunner_id is not trusted to run this attempt while automation lanes are disabled"
-    exit 1
-  fi
+  verify_on_main "$RUN_SHA"
+  verify_rerunner true
 fi
 delimiter="EOF_$(openssl rand -hex 16)"
 {

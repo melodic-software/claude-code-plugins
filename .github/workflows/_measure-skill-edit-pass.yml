@@ -38,6 +38,11 @@ on:
         required: false
         type: string
         default: ""
+      probes:
+        description: Run the plugin's probes/*.json as emitted invocation-probe cases instead of its eval suite.
+        required: false
+        type: boolean
+        default: false
       lane:
         description: The lane name in the pass's lane-outcome records.
         required: false
@@ -112,14 +117,28 @@ jobs:
       - name: Report the skipped key leg
         if: steps.credit.outputs.next-leg == 'subscription'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
         with:
-          outcome: skipped
+          core-engine: automation
+          pipeline-name: ${{ inputs.lane }}
+          task-name: ${{ inputs.lane }}
+          stage: ${{ inputs.lane }}
           lane: ${{ inputs.lane }}
-          lane-id: ${{ inputs.lane }}
-          credential: EVALS_CLAUDE_API_KEY
-          known-failure-class: credit-stop
+          capability: ${{ inputs.lane }}
+          leg-id: key
+          task-result: skipped
+          failure-class: credit-stop
           handoff: "false"
+          entity-kind: repo
+          entity-id: ${{ github.repository }}
+          provider: anthropic
+          provider-system: anthropic
+          harness: claude-code
+          credential: EVALS_CLAUDE_API_KEY
+          artifact-name: automation-otel-${{ inputs.lane }}-${{ inputs.pass }}-skipped-${{ github.run_id }}-${{ github.run_attempt }}
+          file-stem: ${{ inputs.lane }}-${{ inputs.pass }}-skipped-${{ github.run_id }}-${{ github.run_attempt }}
+          write-summary: "false"
+          retention-days: "7"
 
   run-eval:
     name: Run Eval
@@ -146,6 +165,7 @@ jobs:
       tags: ${{ inputs.tags }}
       max-cost-usd: ${{ inputs.max-cost-usd }}
       ablation: ${{ inputs.ablation }}
+      probes: ${{ inputs.probes }}
       edit-artifact-id: ${{ inputs.edit-artifact-id }}
       edit-sha256: ${{ inputs.edit-sha256 }}
     secrets:
@@ -175,6 +195,7 @@ jobs:
       tags: ${{ inputs.tags }}
       max-cost-usd: ${{ inputs.max-cost-usd }}
       ablation: ${{ inputs.ablation }}
+      probes: ${{ inputs.probes }}
       edit-artifact-id: ${{ inputs.edit-artifact-id }}
       edit-sha256: ${{ inputs.edit-sha256 }}
     secrets:

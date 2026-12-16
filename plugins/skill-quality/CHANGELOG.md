@@ -3,6 +3,12 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.3] - 2026-12-15
+
+### Changed
+
+- The invocation-probes reference says how to run emitted probe cases in the marketplace repository's CI, and what the fire rates in the job summary count.
+
 ## [1.5.2] - 2026-12-14
 
 ### Changed

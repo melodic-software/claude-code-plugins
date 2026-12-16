@@ -14,7 +14,7 @@ const STEP = workflowText(readFileSync(WORKFLOW, "utf8")).stepNamed(
 );
 const SCRIPT = /\n {8}run: \|\n([\s\S]+)$/.exec(STEP.text)[1].replace(/^ {10}/gm, "");
 const captured = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
-const PULL = captured("factory-pr-pipeline/fixtures/pr-21065.json");
+const PULL = captured("pr-pipeline/fixtures/pr-21065.json");
 const [HOLD] = captured("plugin-eval/fixtures/captured-held-pull.json").labels;
 const OTHER = { ...HOLD, name: "needs-human" };
 const { sha: SHA, repo: HEAD_REPO } = PULL.head;
