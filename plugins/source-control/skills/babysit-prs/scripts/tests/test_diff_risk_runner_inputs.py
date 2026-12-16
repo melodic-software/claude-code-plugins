@@ -158,12 +158,14 @@ class RunnerInputs(unittest.TestCase):
         self.assertNotIn(COST_CODE, self._change("", other, leg))
 
     def test_an_input_a_runs_on_list_reads_holds(self):
-        listed = LEG.replace("${{ inputs.machine }}", '["${{ inputs.machine }}"]')
-        leg = _file(
-            CALLED, patch=_patch("+# note"), contents=(listed, listed + "# note\n")
-        )
-        head = _call(f"./{CALLED}", "machine", "big-runner")
-        self.assertIn(COST_CODE, self._change("", head, leg))
+        forms = ('["${{ inputs.machine }}"]', "${{ inputs.machine || 'ubuntu-24.04' }}")
+        for form in forms:
+            with self.subTest(form=form):
+                called = LEG.replace("${{ inputs.machine }}", form)
+                note = _patch("+# note")
+                leg = _file(CALLED, patch=note, contents=(called, called + "# note\n"))
+                head = _call(f"./{CALLED}", "machine", "big-runner")
+                self.assertIn(COST_CODE, self._change("", head, leg))
 
     def test_an_edit_to_a_wrapped_or_next_line_runner_value_holds(self):
         for job in (
