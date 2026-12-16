@@ -3445,6 +3445,10 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
     with pytest.raises(resume_eval.TamperedRepoError, match="outside"):
         guarded(["claude", "-p", "go"], str(clean.parent), ceiling)
     assert started == []
+    inside = {"GIT_CEILING_DIRECTORIES": str(clean.parent.resolve())}
+    guarded(["/usr/bin/git", "status"], str(clean), inside)
+    guarded(["claude", "-p", "go"], str(clean), inside)
+    assert started[-1] == ["claude", "-p", "go"]
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
 
     def run_jobs(*_args: Any, **_kwargs: Any) -> int:
@@ -3526,6 +3530,7 @@ def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) ->
     config = resume_eval.harness_dir(cfg, run_dir) / "settings.json"
     doc = json.loads(config.read_text(encoding="utf-8"))
     deny = doc["permissions"]["deny"]
+    assert doc["disableAllHooks"] is False
     assert doc["hooks"]["WorktreeCreate"] == [
         {"hooks": [{"type": "command", "command": "exit 1"}]}
     ]

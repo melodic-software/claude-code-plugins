@@ -184,8 +184,9 @@ def run_settings(
     `fixture`, the run directory, adds `fixture_environment` to the auto mode
     environment the user's settings give and `run_write_denials` to what sandboxed
     commands may not write; `denials` are further deny rules, such as `edit_denials`. A
-    failing `WorktreeCreate` hook stops Claude Code creating a worktree with git outside the
-    sandbox, for a subagent too
+    failing `WorktreeCreate` hook fails a worktree Claude Code would create with its own git
+    outside the sandbox, for a subagent too, whatever `disableAllHooks` the user's settings
+    give; a plugin's `WorktreeCreate` hook still runs beside it
     (https://code.claude.com/docs/en/hooks#worktreecreate)."""
     doc: dict = {
         "enabledPlugins": {
@@ -202,6 +203,7 @@ def run_settings(
         },
         "permissions": {"deny": [*NETWORK_DENY, *denials]},
         "hooks": {"WorktreeCreate": [{"hooks": [{"type": "command", "command": "exit 1"}]}]},
+        "disableAllHooks": False,
     }
     if plugin_configs:
         doc["pluginConfigs"] = plugin_configs
@@ -569,7 +571,8 @@ class LoginRefusedError(RefusedError):
 
 
 class TamperedRepoError(RefusedError):
-    """A run left git data that git outside the sandbox would load from its repository."""
+    """Git outside the sandbox would load git data a run left: in its repository, or in its
+    run folder for a call made outside the repository."""
 
 
 def _a_repository(git: Path) -> bool:
@@ -1191,7 +1194,8 @@ def with_logins(
     call: Callable[..., tuple[int, str, str]],
 ) -> Callable[..., tuple[int, str, str]]:
     """`call` that checks, in the call's own folder and environment, that no `git_tampering`
-    is left in the folder of a `claude`, `codex` or `git` call (`TamperedRepoError`) and that the login a `claude`
+    is left in the folder of a `claude`, `codex` or `git` call, and that a `claude` or `codex`
+    call with a git ceiling runs inside `<ceiling>/repo` (`TamperedRepoError`), and that the login a `claude`
     or `codex` call would use is a subscription login, and raises `LoginRefusedError` if not: a
     stored login that lapses mid-batch hands requests to the next saved credential
     (https://code.claude.com/docs/en/authentication#after-the-login-expires). It reads the

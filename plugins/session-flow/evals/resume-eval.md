@@ -227,8 +227,11 @@ runs before each git command the harness itself runs in a run's repository, such
 a reader's copy, and every `claude` or `codex` call must run inside the run's `repo`. These checks
 run between calls; git that Claude Code runs outside the sandbox during a call sees what the call
 has written so far, so the readers get no `EnterWorktree` or `ExitWorktree`, and a failing
-`WorktreeCreate` hook stops Claude Code creating any worktree, including one for a subagent. When
-either product changes which variables select a credential, update the list from Claude Code's
+`WorktreeCreate` hook fails any worktree Claude Code would create, a subagent's included. That hook
+stops Claude Code's own git; a `WorktreeCreate` hook from an enabled plugin still runs beside it,
+and any plugin hook that runs git in the run's repository during a call sees what the call has
+written. When either product changes which variables select a credential, update the list from
+Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
 [variables](https://code.claude.com/docs/en/env-vars) and
 [federation](https://platform.claude.com/docs/en/manage-claude/wif-reference) pages and Codex's
