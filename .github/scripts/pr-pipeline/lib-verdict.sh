@@ -104,13 +104,23 @@ resolve_verdict_from_run() {
           and ((.runRef.id // "") | tostring) == $run_id
           and ((.runRef.attempt // "") | tostring) == $attempt)
         | (.dispatchMetadata.baseRef // "") | tostring ]
-      | unique | if length == 1 then .[0] else "" end' <<<"$telemetry_jsonl" 2>/dev/null || printf '\n')"
+      | unique | if length == 1 then .[0] elif length > 1 then "~several" else "" end' <<<"$telemetry_jsonl" 2>/dev/null || printf '\n')"
+    if [[ "$recorded_base" == "~several" ]]; then
+      printf '::notice::Review run %s records more than one base branch for #%s; run a fresh review.\n' "$run_id" "$pr_number" >&2
+      printf 'hold\n'
+      return 0
+    fi
     if [[ -z "$recorded_base" ]]; then
       printf '::notice::Review run %s does not record the base branch it checked; run a fresh review of #%s.\n' "$run_id" "$pr_number" >&2
       printf 'hold\n'
       return 0
     fi
-    if [[ -z "$expected_base" || "$recorded_base" != "$expected_base" ]]; then
+    if [[ -z "$expected_base" ]]; then
+      printf '::notice::Could not read the base branch of #%s; holding the verdict of review run %s.\n' "$pr_number" "$run_id" >&2
+      printf 'hold\n'
+      return 0
+    fi
+    if [[ "$recorded_base" != "$expected_base" ]]; then
       printf "::notice::Review run %s checked #%s against '%s', and its base branch is now '%s'; run a fresh review.\n" "$run_id" "$pr_number" "$recorded_base" "$expected_base" >&2
       printf 'hold\n'
       return 0
