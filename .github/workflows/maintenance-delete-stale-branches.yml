@@ -19,7 +19,10 @@ concurrency:
 jobs:
   delete-stale-branches:
     name: Delete Stale Branches
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main'
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     uses: melodic-software/ci-workflows/.github/workflows/maintenance-delete-stale-branches.yml@main
     permissions:
       contents: write

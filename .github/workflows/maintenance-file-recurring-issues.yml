@@ -14,7 +14,10 @@ concurrency:
 jobs:
   file-recurring-issues:
     name: File Recurring Issues
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main'
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     uses: melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml@main
     permissions:
       contents: read

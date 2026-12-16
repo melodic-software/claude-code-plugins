@@ -51,4 +51,17 @@ else
   fail "the caller does not pass runner: ubuntu-24.04"
 fi
 
+job_perms="$(awk '
+  /^  file-dead-links:/ { in_job = 1; next }
+  in_job && /^  [a-z]/ { exit }
+  in_job && /^    permissions:/ { in_perms = 1; next }
+  in_perms && /^    [a-z]/ { exit }
+  in_perms && /^      [a-z-]+:/ { sub(/^      /, ""); print }
+' "$WORKFLOW" | sort | paste -sd ' ' -)"
+if [[ "$job_perms" == "actions: read issues: write" ]]; then
+  ok "file-dead-links job permissions are exactly actions: read issues: write"
+else
+  fail "file-dead-links job permissions drifted: '$job_perms'"
+fi
+
 test_harness::report

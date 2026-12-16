@@ -915,3 +915,11 @@ test("output values cannot inject a second output line", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("maintenance reusable callers enforce fail-closed kill switches before invoking remote workflows", () => {
+  for (const name of ["maintenance-delete-stale-branches.yml", "maintenance-file-recurring-issues.yml"]) {
+    const text = readFileSync(path.join(WORKFLOWS, name), "utf8");
+    assert.match(text, /vars\.AUTOMATION_LANES_ENABLED == 'true'/, `${name} must check org kill switch`);
+    assert.match(text, /vars\.AUTOMATION_LANES_REPO_ENABLED == 'true'/, `${name} must check repo kill switch`);
+  }
+});
