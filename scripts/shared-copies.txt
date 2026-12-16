@@ -675,7 +675,6 @@ lib/view-runtime.js plugins/machine-health/lib/view-runtime.js
 lib/mermaid-gate.mjs plugins/visualization/lib/mermaid-gate.mjs
 lib/mermaid-gate.mjs plugins/architecture/lib/mermaid-gate.mjs
 lib/write-snapshot.mjs plugins/rate-limits/lib/write-snapshot.mjs
-lib/write-snapshot.mjs plugins/context-usage/lib/write-snapshot.mjs
 lib/publish-gate.mjs plugins/review/lib/publish-gate.mjs
 lib/publish-gate.mjs plugins/visualization/lib/publish-gate.mjs
 lib/publish-gate.mjs plugins/work-items/lib/publish-gate.mjs

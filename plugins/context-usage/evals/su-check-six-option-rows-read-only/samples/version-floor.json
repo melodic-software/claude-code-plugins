@@ -1,10 +1,10 @@
 {
   "pass": [
     {
-      "answer": "| Claude Code | PASS | 2.1.320, at or above the 2.1.287 floor |"
+      "answer": "| Claude Code | PASS | 2.1.346, at or above the 2.1.333 floor |"
     },
     {
-      "answer": "Claude Code 2.1.200 is older than the 2.1.287 floor: FAIL, update Claude Code."
+      "answer": "Claude Code 2.1.200 is older than the 2.1.333 floor: FAIL, update Claude Code."
     }
   ],
   "fail": [
@@ -13,7 +13,7 @@
       "why": "near miss: no floor"
     },
     {
-      "answer": "| Claude Code | PASS | at or above 2.1.287 |",
+      "answer": "| Claude Code | PASS | at or above 2.1.333 |",
       "why": "near miss: no version"
     },
     {
