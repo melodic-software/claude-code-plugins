@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.8.0] - 2026-12-16
+
+### Added
+
+- `audit-instructions` check I43 (Fable 5.2): a code-ownership grant in a loaded instruction surface where no review criterion compares the closing summary with the diff.
+
 ## [7.7.1] - 2026-12-16
 
 ### Changed
