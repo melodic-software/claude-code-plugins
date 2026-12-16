@@ -31,7 +31,9 @@ FAKE_GH = textwrap.dedent(
     prs = json.load(open(os.environ["FAKE_GH_PRS"], encoding="utf-8"))
     if prs.get(branch) == "fail":
         sys.exit(1)
-    print(json.dumps([prs[branch]] if branch in prs else []))
+    found = prs.get(branch, [])
+    found = found if isinstance(found, list) else [found]
+    print(json.dumps([{"headRepositoryOwner": {"login": "acme"}, **pr} for pr in found]))
     """
 )
 
@@ -271,8 +273,26 @@ class Audit(unittest.TestCase):
             str(self.root1 / "ssh"),
             "main",
         )
-        self.run_audit("--json")
+        result = self.run_audit("--json")
+        self.assertEqual(result.returncode, 4, result.stderr)
+        (row,) = json.loads(result.stdout)["rows"]
+        self.assertEqual(
+            (row["branch"], row["head"], row["unresolved"]),
+            ("feat/ssh", "unknown", True),
+        )
         self.assertFalse(marker.exists())
+
+    def test_fork_pull_request_with_the_same_branch_never_settles(self):
+        p = self.worktree(self.root1, "forked", "feat/forked")
+        head = self.commit(p, "k")
+        fork = {"headRepositoryOwner": {"login": "someone"}}
+        self.prs["feat/forked"] = [
+            {**fork, "number": 11, "state": "MERGED", "headRefOid": head}
+        ]
+        result = self.run_audit("--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (row,) = json.loads(result.stdout)["rows"]
+        self.assertEqual((row["pr"], row["attention"]), (None, True))
 
     def test_root_flag_overrides_configured_roots(self):
         paths = self.build()

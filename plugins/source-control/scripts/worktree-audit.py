@@ -1,7 +1,8 @@
 """Verdict for every worktree under the configured worktree roots.
 
 Lists each checkout that is dirty, or whose branch is not in a merged or closed pull
-request's head. A branch counts as pushed when origin's branch equals HEAD, in-PR-head
+request's head; only a pull request whose head repository belongs to origin's owner
+counts, so a fork's pull request with the same branch name never settles it. A branch counts as pushed when origin's branch equals HEAD, in-PR-head
 when HEAD is the PR head or an ancestor of it (a squash merge with its remote branch
 deleted still reads as merged), else NOT-ON-REMOTE. Detached HEADs are skipped.
 Read-only: it removes, fetches and writes nothing.
@@ -145,30 +146,38 @@ def dirty(path: Path) -> bool | None:
     return False
 
 
-def parse_pull_request(raw: str) -> PullRequest | Unknown | None:
+def parse_pull_request(raw: str, owner: str) -> PullRequest | Unknown | None:
     try:
         found: object = json.loads(raw)
     except ValueError:
         return "unknown"
     if not isinstance(found, list):
         return "unknown"
-    items = cast("list[object]", found)
-    if not items:
-        return None
-    first = items[0]
-    if not isinstance(first, dict):
-        return "unknown"
-    fields = cast("dict[str, object]", first)
-    number, state, head = (
-        fields.get("number"),
-        fields.get("state"),
-        fields.get("headRefOid"),
-    )
-    if not (
-        isinstance(number, int) and isinstance(state, str) and isinstance(head, str)
-    ):
-        return "unknown"
-    return PullRequest(number=number, state=state, headRefOid=head)
+    for item in cast("list[object]", found):
+        if not isinstance(item, dict):
+            return "unknown"
+        fields = cast("dict[str, object]", item)
+        number, state, head, head_owner = (
+            fields.get("number"),
+            fields.get("state"),
+            fields.get("headRefOid"),
+            fields.get("headRepositoryOwner"),
+        )
+        login = (
+            cast("dict[str, object]", head_owner).get("login")
+            if isinstance(head_owner, dict)
+            else None
+        )
+        if not (
+            isinstance(number, int)
+            and isinstance(state, str)
+            and isinstance(head, str)
+            and isinstance(login, str)
+        ):
+            return "unknown"
+        if login.lower() == owner.lower():
+            return PullRequest(number=number, state=state, headRefOid=head)
+    return None
 
 
 class Audit:
@@ -228,13 +237,13 @@ class Audit:
                 "--state",
                 "all",
                 "--limit",
-                "1",
+                "20",
                 "--json",
-                "number,state,headRefOid",
+                "number,state,headRefOid,headRepositoryOwner",
             ],
             timeout=60,
         )
-        return "unknown" if code else parse_pull_request(out)
+        return "unknown" if code else parse_pull_request(out, match[1])
 
     def verdict(self, facts: Facts) -> Row:
         path, sha, branch, url = (
