@@ -4,4 +4,4 @@ bump: patch
 
 ### Changed
 
-- `worktree`: update `reference/gather-block.md` to cite Claude Code 2.1.337 (`2.1.337-012`), 2.1.345, and the 2026-12-16 upstream worktrees/errors isolation sections while keeping the rewrite rows active for older releases and pending a headless 2.1.345+ `--worktree` probe (#21089).
+- `worktree`: replace restated upstream worktree-guard claims in `reference/gather-block.md` with pointers to the live upstream worktrees/errors isolation sections and changelogs `2.1.337`/`2.1.345`, keeping conservative rewrites pending a live headless `--worktree` re-probe (#21089).
