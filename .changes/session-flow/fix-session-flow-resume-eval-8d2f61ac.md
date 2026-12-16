@@ -9,3 +9,6 @@ bump: patch
 - The harness and the hop chain stop a child call past its time limit together with what it started: SIGTERM first, then SIGKILL. The resume eval also stops what a call left in its process group after it ended. Its limit is `--timeout-seconds` (default 900), and an interrupt, SIGTERM or SIGHUP to a batch stops every running call.
 - Claude readers run under the turn caps their case sets, and both Codex reader turns ignore the user's Codex configuration.
 - The harness's children no longer receive credential variables from the environment, apart from subscription tokens.
+- `run` and `calibrate` refuse to start unless `claude auth status` reports a claude.ai login and, with a Codex reader, `codex login status` reports only a ChatGPT login; a status that cannot be read refuses too.
+- The harness runs `claude`, `codex` and `git` by the absolute paths found on its own `PATH` at the start, keeps the stub `gh` outside what a run can write, and refuses a `--root` inside `--tmpdir` or `/tmp`.
+- A command a call started in a session of its own, as Claude Code and Codex do, is killed with the call: each call marks its environment, and the harness kills what still carries the mark once the call ends.

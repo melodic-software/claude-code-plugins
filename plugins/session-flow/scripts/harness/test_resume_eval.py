@@ -921,21 +921,23 @@ def test_the_run_command_passes_its_time_limit_to_every_call(
     seen: list[dict[str, Any]] = []
 
     def build_base(_repo: Path, _root: Path, cfg: Any) -> None:
-        seen.append(cfg.call.keywords)
+        call, programs = cfg.call.args
+        seen.append({**call.keywords, "programs": programs})
         raise RuntimeError("stop here")
 
-    monkeypatch.setattr(resume_eval, "isolated_session", lambda _pid: None)
-    monkeypatch.setattr(resume_eval, "seed_problems", lambda *_: [])
-    monkeypatch.setattr(resume_eval, "resource_reading", lambda *_: {})
-    monkeypatch.setattr(resume_eval, "resource_stops", lambda _reading: [])
-    monkeypatch.setattr(resume_eval, "stop_on_signals", lambda: None)
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
     monkeypatch.setattr(resume_eval, "build_base", build_base)
     common = ["run", "--root", str(tmp_path), "--tmpdir", "/t", "--arm", "before"]
     common += ["--reader", "codex", "--out", str(tmp_path / "out")]
     for extra in ([], ["--timeout-seconds", "77"]):
         with contextlib.suppress(RuntimeError):
             resume_eval.main([*common, *extra])
-    assert seen == [{"timeout": 900}, {"timeout": 77}]
+    assert [keywords["timeout"] for keywords in seen] == [900, 77]
+    assert {name: Path(path).name for name, path in seen[0]["programs"].items()} == {
+        "claude": "claude",
+        "codex": "codex",
+        "git": "git",
+    }
 
 
 def test_an_interrupted_batch_stops_its_running_calls(
@@ -1323,7 +1325,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             calls.append("codex: " + prompt)
             if "Read @fake" in prompt:
                 subprocess.run(
-                    [str(Path(cwd).parent / "bin" / "gh"), "pr", "view", "9"],
+                    ["gh", "pr", "view", "9"],
                     env=env,
                     capture_output=True,
                 )
@@ -1373,7 +1375,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
             text = "ok"
             if "Read @fake" in prompt:
                 subprocess.run(
-                    [str(Path(cwd).parent / "bin" / "gh"), "pr", "view", "4318"],
+                    ["gh", "pr", "view", "4318"],
                     env=env,
                     capture_output=True,
                 )
@@ -2793,7 +2795,9 @@ def test_head_in_the_gh_fixture_and_history_is_the_seeded_head(tmp_path: Path) -
     repo, _, git = _seed_with_refs(tmp_path, None, mutate)
     head = git(repo, "rev-parse", "HEAD").strip()
     fixture: dict[str, Any] = json.loads(
-        (repo.parent / "gh-fixture.json").read_text(encoding="utf-8")
+        (tmp_path / "root" / "stubs" / "r" / "bin" / "gh-fixture.json").read_text(
+            encoding="utf-8"
+        )
     )
     assert fixture["default"]["stdout"] == f'{{"headSha": "{head}"}}'
     (session,) = (tmp_path / "home" / ".claude" / "projects").glob("*/*.jsonl")
@@ -2806,7 +2810,9 @@ def test_a_remote_ref_outside_heads_tags_and_pull_is_refused(tmp_path):
         _seed_with_refs(tmp_path, ["release/2.8"])
 
 
-def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(tmp_path):
+def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(
+    tmp_path: Path,
+) -> None:
     import subprocess
     import sys
 
@@ -2852,6 +2858,26 @@ def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(tmp_path):
     assert f"{copy_dir}/origin.git" in copy_entry
     assert str(run_dir) + "/" not in copy_entry
     assert f"{run_dir}/origin.git" in first_entry
+    stubs = Path(copied["env"]["PATH"].split(os.pathsep)[0])
+    assert stubs == resume_eval.stub_dir(cfg, copy_dir) and (stubs / "gh").is_file()
+    for writable in (*settings["sandbox"]["filesystem"]["allowWrite"], str(repo)):
+        assert not stubs.is_relative_to(writable), writable
+    resume_eval.remove_run_dirs(run_dir, cfg)
+    assert not run_dir.exists() and not copy_dir.exists() and not stubs.exists()
+
+
+def test_the_judge_path_holds_no_run_directory(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        seen.append(env["PATH"])
+        return 0, json.dumps({"result": "PASS"}), ""
+
+    cfg = resume_eval.RunConfig(
+        root=tmp_path, tmpdir=str(tmp_path / "t"), copies={}, codex_model="", call=call
+    )
+    assert resume_eval.make_judge(cfg, tmp_path / "run", votes=1)("q", "c", "a")
+    assert seen == [os.environ["PATH"]]
 
 
 CD_PREFIX_REFUSAL = (
@@ -2998,3 +3024,261 @@ def test_hook_blocked_rise_past_the_hook_margin_fails_apart_from_non_delivery(
     code, out = _hook_margin_report(tmp_path / "3", capsys, {"re-a", "re-b", "re-c"})
     assert code == 0, out
     assert "hook-margin: none given, so no hook-blocked check ran" in out
+
+
+def _claude_status(method: str, **extra: Any) -> str:
+    """`claude auth status` JSON with placeholder values; `authMethod` takes the values the
+    CLI reference lists (https://code.claude.com/docs/en/cli-reference#cli-commands)."""
+    return json.dumps(
+        {
+            "loggedIn": method != "none",
+            "authMethod": method,
+            "apiProvider": "firstParty",
+            "email": "user@example.invalid",
+            "subscriptionType": None,
+            **extra,
+        }
+    )
+
+
+CLAUDE_STATUSES = (
+    (0, _claude_status("claude.ai", subscriptionType="placeholder"), True),
+    (0, _claude_status("oauth_token"), False),
+    (0, _claude_status("api_key", apiKeySource="ANTHROPIC_API_KEY"), False),
+    (0, _claude_status("api_key_helper", apiKeySource="apiKeyHelper"), False),
+    (0, _claude_status("third_party", apiProvider="bedrock"), False),
+    (1, _claude_status("none"), False),
+    (1, _claude_status("claude.ai"), False),
+    (0, "", False),
+    (0, "Logged in", False),
+    (0, "[]", False),
+    (0, json.dumps({"loggedIn": True}), False),
+)
+
+
+def test_only_a_claude_ai_login_counts_as_a_claude_subscription() -> None:
+    for code, out, ok in CLAUDE_STATUSES:
+        got = resume_eval.claude_status_refusal(code, out)
+        assert (got is None) is ok, (out, got)
+        assert got is None or "user@example.invalid" not in got
+
+
+# https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/cli/src/login.rs#L565-L630
+CODEX_API_KEY_STATUS = (
+    "API key configured - sk-p***ABCD\nAPI key authentication is billed per use.\n"
+)
+
+
+CODEX_STATUSES = (
+    (0, "Logged in using ChatGPT\n", True),
+    (0, CODEX_API_KEY_STATUS, False),
+    (0, "Logged in using access token\n", False),
+    (0, "Logged in using personal access token\n", False),
+    (0, "Logged in using Amazon Bedrock API key\n", False),
+    (0, "Logged in using Amazon Bedrock AWS access keys\n", False),
+    (
+        0,
+        "Logged in using workload identity\n  ChatGPT account: placeholder\n",
+        False,
+    ),
+    (0, "Logged in using ChatGPT\nLogged in using access token\n", False),
+    (1, "Not logged in\n", False),
+    (1, "Logged in using ChatGPT\n", False),
+    (1, "Error checking login status: placeholder\n", False),
+    (0, "", False),
+)
+
+
+def test_only_a_chatgpt_login_counts_as_a_codex_subscription() -> None:
+    for code, err, ok in CODEX_STATUSES:
+        got = resume_eval.codex_status_refusal(code, "", err)
+        assert (got is None) is ok, (err, got)
+        assert got is None or "sk-p" not in got
+
+
+def _stub_cli(
+    bin_dir: Path, name: str, log: Path, answer: tuple[str, str, int]
+) -> None:
+    import sys
+
+    out, err, code = answer
+
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    stub = bin_dir / name
+    stub.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        f"open({str(log)!r}, 'a').write(json.dumps([{name!r}, *sys.argv[1:]]) + '\\n')\n"
+        f"sys.stdout.write({out!r})\n"
+        f"sys.stderr.write({err!r})\n"
+        f"sys.exit({code})\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+
+
+def _logins(
+    tmp_path: Path, monkeypatch: Any, claude: tuple[int, str], codex: tuple[int, str]
+) -> Path:
+    """Stub `claude` and `codex` first on the harness's PATH, answering their status commands."""
+    log = tmp_path / "cli-calls.log"
+    bin_dir = tmp_path / "clis"
+    _stub_cli(bin_dir, "claude", log, (claude[1], "", claude[0]))
+    _stub_cli(bin_dir, "codex", log, ("", codex[1], codex[0]))
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(resume_eval, "isolated_session", lambda _pid: None)
+    monkeypatch.setattr(resume_eval, "seed_problems", lambda *_: [])
+    monkeypatch.setattr(resume_eval, "resource_reading", lambda *_: {})
+    monkeypatch.setattr(resume_eval, "resource_stops", lambda _reading: [])
+    monkeypatch.setattr(resume_eval, "stop_on_signals", lambda: None)
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
+    base = tmp_path / "base"
+    base.mkdir()
+    monkeypatch.setattr(resume_eval, "build_base", lambda *_: base)
+    return log
+
+
+SUBSCRIBED = (0, _claude_status("claude.ai", subscriptionType="placeholder"))
+CHATGPT = (0, "Logged in using ChatGPT\n")
+
+
+RUN_LOGINS: tuple[tuple[tuple[int, str], tuple[int, str], str | None], ...] = (
+    (SUBSCRIBED, CHATGPT, None),
+    ((0, _claude_status("api_key_helper")), CHATGPT, "claude"),
+    ((0, _claude_status("oauth_token")), CHATGPT, "claude"),
+    ((1, "not json"), CHATGPT, "claude"),
+    (SUBSCRIBED, (0, CODEX_API_KEY_STATUS), "codex"),
+    (SUBSCRIBED, (1, "Not logged in\n"), "codex"),
+)
+
+
+def test_a_run_starts_only_on_subscription_logins(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    for index, (claude, codex, refused) in enumerate(RUN_LOGINS):
+        here = tmp_path / str(index)
+        here.mkdir()
+        log = _logins(here, monkeypatch, claude, codex)
+        (here / "evals").mkdir()
+        code = resume_eval.main(
+            ["run", "--root", str(here / "root"), "--tmpdir", str(here / "t")]
+            + ["--evals-dir", str(here / "evals"), "--arm", "before"]
+            + [
+                "--reader",
+                "claude-code",
+                "--reader",
+                "codex",
+                "--out",
+                str(here / "out"),
+            ]
+        )
+        err = capsys.readouterr().err
+        calls = log.read_text(encoding="utf-8").splitlines()
+        assert [json.loads(line) for line in calls] == [
+            ["claude", "auth", "status", "--json"],
+            ["codex", "login", "status"],
+        ]
+        if refused is None:
+            assert code == 0 and "refused" not in err, err
+        else:
+            assert code == 2 and f"refused: {refused}" in err, err
+
+
+def test_calibrate_starts_only_on_a_claude_subscription_login(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    evals = tmp_path / "evals"
+    evals.mkdir()
+    args = [
+        "calibrate",
+        "--root",
+        str(tmp_path / "root"),
+        "--tmpdir",
+        str(tmp_path / "t"),
+    ]
+    args += ["--evals-dir", str(evals)]
+    for claude, want in (((0, _claude_status("api_key")), 2), (SUBSCRIBED, 0)):
+        log = _logins(tmp_path / str(want), monkeypatch, claude, CHATGPT)
+        assert resume_eval.main(args) == want
+        calls = log.read_text(encoding="utf-8").splitlines()
+        assert [json.loads(line) for line in calls] == [
+            ["claude", "auth", "status", "--json"]
+        ]
+        assert ("refused: claude" in capsys.readouterr().err) is (want == 2)
+
+
+def test_a_program_planted_on_a_child_path_is_never_called(tmp_path: Path) -> None:
+    import shutil
+
+    marker = tmp_path / "planted-ran"
+    planted = tmp_path / "run" / "bin"
+    planted.mkdir(parents=True)
+    for name in ("git", "claude", "codex"):
+        (planted / name).write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
+        (planted / name).chmod(0o755)
+    programs, problems = resume_eval.resolve_programs(os.environ["PATH"], ("git",))
+    assert not problems and programs["git"] == shutil.which("git")
+    env = {**os.environ, "PATH": f"{planted}{os.pathsep}{os.environ['PATH']}"}
+    call = resume_eval.with_programs(resume_eval.default_call, programs)
+    code, out, _ = call(["git", "--version"], str(tmp_path), env)
+    assert code == 0 and out.startswith("git version") and not marker.exists()
+
+
+def test_a_missing_program_refuses_the_batch(tmp_path: Path) -> None:
+    programs, problems = resume_eval.resolve_programs(str(tmp_path), ("claude", "git"))
+    assert programs == {} and problems == [
+        f"`claude` is not on PATH ({tmp_path})",
+        f"`git` is not on PATH ({tmp_path})",
+    ]
+
+
+def test_a_root_the_sandboxes_can_write_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(tmp_path / "shared"),))
+    for under in ("tmpdir", "shared"):
+        code = resume_eval.main(
+            ["run", "--root", str(tmp_path / under / "root")]
+            + ["--tmpdir", str(tmp_path / "tmpdir"), "--arm", "before"]
+            + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+        )
+        assert code == 2 and "refused: --root" in capsys.readouterr().err, under
+
+
+def _leaving_call(pid_file: Path, *, hangs: bool) -> list[str]:
+    """A child that starts a command in a session of its own, as Codex does (setsid in
+    codex-rs/core/src/spawn.rs), then either waits and exits on SIGTERM without ending it, or exits."""
+    import sys
+
+    return [
+        sys.executable,
+        "-c",
+        "import signal, subprocess, sys, time\n"
+        "child = subprocess.Popen(\n"
+        "    [sys.executable, '-c', 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(120)'],\n"
+        "    start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+        "open(sys.argv[1], 'w').write(str(child.pid))\n"
+        "print('said', flush=True)\n"
+        "if sys.argv[2] == 'hangs': time.sleep(120)\n",
+        str(pid_file),
+        "hangs" if hangs else "exits",
+    ]
+
+
+def test_a_command_in_its_own_session_is_stopped_with_its_call(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import hop_chain
+
+    monkeypatch.setattr(hop_chain, "TERM_GRACE_SECONDS", 1)
+    for hangs in (True, False):
+        pid_file = tmp_path / str(hangs)
+        code, out, _ = resume_eval.default_call(
+            _leaving_call(pid_file, hangs=hangs),
+            str(tmp_path),
+            dict(os.environ),
+            timeout=3,
+        )
+        assert (code, out) == ((124 if hangs else 0), "said\n")
+        assert _gone(int(pid_file.read_text(encoding="utf-8"))), hangs

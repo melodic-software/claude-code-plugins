@@ -139,7 +139,8 @@ handoff, and on a Claude Code release that changes compaction, Read or context b
 No CI lane, schedule or skill action runs the harness; it stays committed, by the owner's
 exception to the root `AGENTS.md` rule for harnesses, because these triggers re-run it by hand.
 Run from a plain `claude` session (not `--worktree`), with every directory outside any
-repository and a short `TMPDIR` (a long one breaks the sandbox's Bash bridge sockets):
+repository, `--root` outside `--tmpdir` and `/tmp` (both writable from a run's sandbox) and a short
+`TMPDIR` (a long one breaks the sandbox's Bash bridge sockets):
 
 ```bash
 env TMPDIR=<short-dir> python3 -I plugins/session-flow/scripts/harness/resume_eval.py run \
@@ -154,7 +155,9 @@ python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
 
 `run` resumes: it skips runs already graded without error and stops after the first
 usage-limit exclusion, so the same command continues after a reset. It exits 2 when an arm
-has no plugin copy to seed from or the session is worktree-isolated, 3 on the resource guard,
+has no plugin copy to seed from, the session is worktree-isolated, `claude`, `git` or (with a Codex
+reader) `codex` is not on `PATH`, `--root` is inside `--tmpdir` or `/tmp`, or a login is not a
+subscription login (below), 3 on the resource guard,
 4 on a usage limit, 5 when a case and arm's seed hash differs between runs, 6 while
 infrastructure exclusions remain (re-run the same command), and 7 when runs are at the re-run cap and
 no other exclusion remains. A run left without a grade is started again at most `--max-reruns` times
@@ -165,7 +168,10 @@ fails on each one excluded and on each started run that wrote no row, so keep `s
 
 Each child call is stopped, with what it started, after `--timeout-seconds` (default 900): SIGTERM
 first, then SIGKILL. SIGTERM, SIGHUP or Ctrl-C to the harness stops every running child the same
-way; a SIGKILL of the harness does not. A call stopped at the limit is an infrastructure exclusion
+way; a SIGKILL of the harness does not. Claude Code and Codex start each command in a session of
+its own, which a process group signal misses, and Codex ends a command on SIGTERM only through
+an interrupt that a SIGKILL can cut short. So every call carries a `RESUME_EVAL_CALL` mark in its
+environment, and once the call ends the harness kills every process that still holds it. A call stopped at the limit is an infrastructure exclusion
 unless its last turn had already printed a result, as is a run that ends without a result, with a failed Codex
 turn or with an error result other than the turn cap. So is a Claude run that ended because the
 API was out of reach: `api_error_status` 401, 403, 429 or 5xx, or no status because the connection
@@ -174,9 +180,16 @@ failed or there is no login. Any other API error, such as 400, is the arm's own 
 `codex exec` has no turn cap, so only the time limit bounds it.
 
 Children receive none of the credential variables in `CREDENTIAL_ENV` (`resume_eval.py`), so they
-use the saved Claude and Codex logins. A key set by `apiKeyHelper` or a settings file's `env`, a
-login saved from an API key and an active profile in `~/.config/anthropic` are outside that list:
-check them before a run. When either product
+use the saved Claude and Codex logins. `run` and `calibrate` refuse to start unless those are
+subscription logins: `claude auth status` must report `authMethod` `claude.ai`
+([CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands)), which rules out an
+API key from the environment, a settings file's `env` or a saved Console login (`api_key`),
+`apiKeyHelper` (`api_key_helper`), a bearer token or an Anthropic profile (`oauth_token`) and a
+cloud provider (`third_party`); and `codex login status` must print only `Logged in using ChatGPT`
+(`run_login_status` in openai/codex `codex-rs/cli/src/login.rs`). A status that cannot be read
+refuses the batch too. The harness runs `claude`, `codex` and `git` by the absolute paths found on
+its own `PATH` at the start, and the stub `gh` lives under `<eval-root>/stubs`, outside what a run
+can write. When either product
 changes which variables select a credential, update the list from Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
 [variables](https://code.claude.com/docs/en/env-vars) and

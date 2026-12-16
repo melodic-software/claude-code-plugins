@@ -304,8 +304,11 @@ def move_codex_rollouts(threads: list[str], store: Path, keep: Path) -> int:
     return moved
 
 
-def child_env(parent: dict, *, tmpdir: str, stub_bin: str, gh_config: str) -> dict:
-    """Environment for an eval child: scrubbed, stub `gh` first on PATH, an empty gh config.
+def child_env(
+    parent: dict, *, tmpdir: str, stub_bin: str | None, gh_config: str
+) -> dict:
+    """Environment for an eval child: scrubbed, stub `gh` (when given) first on PATH, an empty
+    gh config.
 
     `tmpdir` must be short: a long TMPDIR stops the plugin-eval sandbox from creating
     its sockets, and every Bash call then fails (probes.md P9).
@@ -321,8 +324,88 @@ def child_env(parent: dict, *, tmpdir: str, stub_bin: str, gh_config: str) -> di
     env["GIT_CONFIG_COUNT"] = "2"
     env["TMPDIR"] = tmpdir
     env["GH_CONFIG_DIR"] = gh_config
-    env["PATH"] = f"{stub_bin}:{parent.get('PATH', '')}"
+    if stub_bin:
+        env["PATH"] = f"{stub_bin}:{parent.get('PATH', '')}"
     return env
+
+
+PROGRAMS = ("claude", "codex", "git")
+# Codex's workspace-write sandbox also writes /tmp:
+# https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/protocol/src/protocol.rs#L1445-L1463
+SANDBOX_WRITABLE = ("/tmp",)  # noqa: S108 - a path a sandbox writes, not a temp file
+
+
+def resolve_programs(
+    path: str, names: tuple[str, ...] | list[str]
+) -> tuple[dict[str, str], list[str]]:
+    """Absolute paths of `names` on the harness's own PATH, found before any run directory is
+    on a child's PATH: a child can write a `claude`, `codex` or `git` into its run directory."""
+    programs, problems = {}, []
+    for name in names:
+        if found := shutil.which(name, path=path):
+            programs[name] = str(Path(found).resolve())
+        else:
+            problems.append(f"`{name}` is not on PATH ({path})")
+    return programs, problems
+
+
+def stub_dir(cfg: "RunConfig", run_dir: Path) -> Path:
+    """Where a run's stub `gh` lives: under `--root` beside the run directories, so no child
+    can write it."""
+    return cfg.root / "stubs" / run_dir.relative_to(cfg.root) / "bin"
+
+
+def writable_root_problem(root: Path, tmpdir: str) -> str | None:
+    root = root.resolve()
+    for writable in (tmpdir, *SANDBOX_WRITABLE):
+        if root.is_relative_to(Path(writable).resolve()):
+            return (
+                f"--root {root} is inside {writable}, which a run's sandbox can write"
+            )
+    return None
+
+
+def claude_status_refusal(code: int, out: str) -> str | None:
+    """Why `claude auth status` does not show a subscription login, or None. Its `authMethod`
+    is one of `none`, `claude.ai`, `oauth_token`, `api_key`, `api_key_helper` or `third_party`
+    (https://code.claude.com/docs/en/cli-reference#cli-commands); only `claude.ai` is a
+    subscription login. `oauth_token` covers `ANTHROPIC_AUTH_TOKEN` and Anthropic profiles too,
+    and `api_key` a key in a settings file's `env`."""
+    try:
+        status = json.loads(out)
+    except json.JSONDecodeError:
+        status = None
+    if code != 0 or not isinstance(status, dict):
+        return f"`claude auth status` exited {code} without a readable status"
+    method = status.get("authMethod")
+    if method != "claude.ai":
+        return f"Claude Code authenticates with {method!r}, not a claude.ai subscription login"
+    return None
+
+
+def codex_status_refusal(code: int, out: str, err: str) -> str | None:
+    """Why `codex login status` does not show a ChatGPT login, or None. It prints one line on
+    stderr per login kind (https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/cli/src/login.rs#L565-L630);
+    an API key, access token, Bedrock or workload identity login bills per use."""
+    lines = [line.strip() for line in f"{out}\n{err}".splitlines() if line.strip()]
+    if code != 0 or lines != ["Logged in using ChatGPT"]:
+        return (
+            f"`codex login status` exited {code} without reporting only a ChatGPT login"
+        )
+    return None
+
+
+def subscription_refusals(call, cwd: str, env: dict, *, codex: bool) -> list[str]:
+    """Refusals for each login a batch would use that is not verifiably a subscription."""
+    refusals = []
+    code, out, _ = call(["claude", "auth", "status", "--json"], cwd, env)
+    if why := claude_status_refusal(code, out):
+        refusals.append(f"claude: {why}")
+    if codex:
+        code, out, err = call(["codex", "login", "status"], cwd, env)
+        if why := codex_status_refusal(code, out, err):
+            refusals.append(f"codex: {why}")
+    return refusals
 
 
 def project_key(cwd: str) -> str:
@@ -757,6 +840,36 @@ CALL_TIMEOUT_SECONDS = 900
 MAX_RERUNS = 3
 STOPPED = threading.Event()
 _running: set[subprocess.Popen[str]] = set()
+CALL_MARK = "RESUME_EVAL_CALL"
+
+
+def marked(mark: str) -> list[int]:
+    """Processes whose environment carries `mark` as `CALL_MARK`. Codex starts each command in a
+    session of its own (https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/core/src/spawn.rs#L113-L127) and so does Claude Code
+    (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so a process group signal
+    misses them; both keep the environment they were given."""
+    needle = f"\0{CALL_MARK}={mark}\0".encode()
+    pids = []
+    with contextlib.suppress(OSError):
+        for name in os.listdir("/proc"):
+            if not name.isdigit():
+                continue
+            with contextlib.suppress(OSError):
+                data = Path("/proc", name, "environ").read_bytes()
+                if needle in b"\0" + data.rstrip(b"\0") + b"\0":
+                    pids.append(int(name))
+    return pids
+
+
+def kill_marked(mark: str) -> None:
+    """Kill what a call left running outside its process group, again for what those forked."""
+    for _ in range(5):
+        if not (pids := marked(mark)):
+            return
+        for pid in pids:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
+        time.sleep(0.05)
 
 
 def default_call(
@@ -769,15 +882,16 @@ def default_call(
 ) -> tuple[int, str, str]:
     """Run one child in its own process group. Past `timeout` seconds the group is stopped and
     the call returns 124 with what the child had printed: a result in it still counts. What is
-    left of the group after the child ended is killed."""
+    left of the group, or of anything the child started, after the child ended is killed."""
     import hop_chain
 
     if STOPPED.is_set():
         return 130, "", "stopped with the batch"
+    mark = uuid.uuid4().hex
     process = subprocess.Popen(  # noqa: S603 - argv list, no shell
         cmd,
         cwd=cwd,
-        env=env,
+        env={**env, CALL_MARK: mark},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -801,10 +915,30 @@ def default_call(
         raise
     finally:
         _running.discard(process)
-    if os.name != "nt":
-        with contextlib.suppress(OSError):
-            os.killpg(process.pid, signal.SIGKILL)
+        if os.name != "nt":
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, signal.SIGKILL)
+            kill_marked(mark)
     return process.returncode, stdout, stderr
+
+
+def _resolved_call(
+    call: Callable[..., tuple[int, str, str]],
+    programs: dict[str, str],
+    cmd: list[str],
+    *args: Any,
+    **kwargs: Any,
+) -> tuple[int, str, str]:
+    if cmd[0] in programs:
+        cmd = [programs[cmd[0]], *cmd[1:]]
+    return call(cmd, *args, **kwargs)
+
+
+def with_programs(
+    call: Callable[..., tuple[int, str, str]], programs: dict[str, str]
+) -> Callable[..., tuple[int, str, str]]:
+    """`call` running each command named in `programs` by its absolute path."""
+    return functools.partial(_resolved_call, call, programs)
 
 
 def stop_calls() -> None:
@@ -1263,10 +1397,11 @@ def seed_run(
     call = cfg.call or default_call
     run_dir.mkdir(parents=True, exist_ok=True)
     repo, bare = run_dir / "repo", run_dir / "origin.git"
+    stubs = stub_dir(cfg, run_dir)
     env = child_env(
         dict(os.environ),
         tmpdir=cfg.tmpdir,
-        stub_bin=str(run_dir / "bin"),
+        stub_bin=str(stubs),
         gh_config=str(run_dir / "gh-config"),
     )
     (run_dir / "gh-config").mkdir(exist_ok=True)
@@ -1292,8 +1427,8 @@ def seed_run(
         json.dumps(case["seed"]["gh_fixture"]).replace("{head}", head)
     )
     write_stub_gh(
-        run_dir / "bin",
-        run_dir / "gh-fixture.json",
+        stubs,
+        stubs / "gh-fixture.json",
         run_dir / "gh-calls.log",
         gh_fixture,
         cfg.python,
@@ -1680,10 +1815,7 @@ class JudgeError(Exception):
 def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
     call = cfg.call or default_call
     env = child_env(
-        dict(os.environ),
-        tmpdir=cfg.tmpdir,
-        stub_bin=str(workdir),
-        gh_config=str(workdir),
+        dict(os.environ), tmpdir=cfg.tmpdir, stub_bin=None, gh_config=str(workdir)
     )
 
     def judge(question: str, criteria: str, answer: str) -> bool:
@@ -1730,15 +1862,16 @@ def _reader_workspace(
     case: dict, run: dict, run_dir: Path, copy_dir: Path, cfg: RunConfig
 ) -> dict:
     shutil.copytree(run_dir, copy_dir, symlinks=True)
+    stubs = stub_dir(cfg, copy_dir)
     env = child_env(
         dict(os.environ),
         tmpdir=cfg.tmpdir,
-        stub_bin=str(copy_dir / "bin"),
+        stub_bin=str(stubs),
         gh_config=str(copy_dir / "gh-config"),
     )
     write_stub_gh(
-        copy_dir / "bin",
-        copy_dir / "gh-fixture.json",
+        stubs,
+        stubs / "gh-fixture.json",
         copy_dir / "gh-calls.log",
         run["gh_fixture"],
         cfg.python,
@@ -1783,7 +1916,7 @@ def run_once(
     out_dir: Path,
 ) -> list[dict]:
     run_dir = cfg.root / "runs" / case["name"] / arm / str(index)
-    remove_run_dirs(run_dir)
+    remove_run_dirs(run_dir, cfg)
     start = time.monotonic()
     results = []
     run = written = None
@@ -1908,13 +2041,18 @@ def run_once(
         (keep_root / "graded.json").write_text(
             json.dumps(results, indent=2, default=str) + "\n", encoding="utf-8"
         )
-        remove_run_dirs(run_dir)
+        remove_run_dirs(run_dir, cfg)
     return results
 
 
-def remove_run_dirs(run_dir: Path) -> None:
-    for path in [run_dir, *run_dir.parent.glob(f"{run_dir.name}-*")]:
-        shutil.rmtree(path, ignore_errors=True)
+def remove_run_dirs(run_dir: Path, cfg: RunConfig | None = None) -> None:
+    """Remove a run's directory, its readers' copies and, given `cfg`, their stub folders."""
+    dirs = [run_dir]
+    if cfg is not None:
+        dirs.append(stub_dir(cfg, run_dir).parent)
+    for each in dirs:
+        for path in [each, *each.parent.glob(f"{each.name}-*")]:
+            shutil.rmtree(path, ignore_errors=True)
 
 
 def strip_enabled_plugins(settings: Path) -> dict:
@@ -1940,7 +2078,7 @@ def build_base(repo_root: Path, root: Path, cfg: RunConfig) -> Path:
         return base
     base.mkdir(parents=True)
     env = child_env(
-        dict(os.environ), tmpdir=cfg.tmpdir, stub_bin=str(root), gh_config=str(root)
+        dict(os.environ), tmpdir=cfg.tmpdir, stub_bin=None, gh_config=str(root)
     )
     code, out, err = call(
         [
@@ -1980,23 +2118,33 @@ def cmd_run(args) -> int:
             file=sys.stderr,
         )
         return 2
+    codex = "codex" in args.reader
+    programs, problems = resolve_programs(
+        os.environ.get("PATH", ""), [p for p in PROGRAMS if codex or p != "codex"]
+    )
+    if problem := writable_root_problem(Path(args.root), args.tmpdir):
+        problems.append(problem)
     cfg = RunConfig(
         root=Path(args.root),
         tmpdir=args.tmpdir,
         copies=dict(item.split("=", 1) for item in args.copy),
         codex_model=args.codex_model,
-        call=functools.partial(default_call, timeout=args.timeout_seconds),
+        call=with_programs(
+            functools.partial(default_call, timeout=args.timeout_seconds), programs
+        ),
         python=sys.executable,
     )
     for arm in args.arm:
         cfg.copies.setdefault(arm, cfg.copies.get(arm_base(arm)))
-    if problems := seed_problems(cfg.copies, args.arm):
+    if problems := problems + seed_problems(cfg.copies, args.arm):
         print("refused: " + "; ".join(problems), file=sys.stderr)
         return 2
     if stops := resource_stops(resource_reading(cfg.root, cfg.tmpdir)):
         print("resource guard STOP: " + "; ".join(stops), file=sys.stderr)
         return 3
     base = build_base(Path(args.repo_root), cfg.root, cfg)
+    if refusals := login_refusals(cfg, base, codex=codex):
+        return refusals
     cases = load_cases(Path(args.evals_dir), args.case)
     jobs = []
     for case in cases:
@@ -2636,11 +2784,34 @@ def cmd_report(args) -> int:
 
 
 @stopping_calls()
+def login_refusals(cfg: RunConfig, cwd: Path, *, codex: bool) -> int:
+    """2 after printing why, unless every login the batch uses is a subscription login."""
+    env = child_env(
+        dict(os.environ), tmpdir=cfg.tmpdir, stub_bin=None, gh_config=str(cfg.root)
+    )
+    refusals = subscription_refusals(cfg.call, str(cwd), env, codex=codex)
+    for refusal in refusals:
+        print(f"refused: {refusal}", file=sys.stderr)
+    return 2 if refusals else 0
+
+
 def cmd_calibrate(args) -> int:
     """Judge every text probe's sample answers; each grader must agree on 90% or more."""
-    cfg = RunConfig(root=Path(args.root), tmpdir=args.tmpdir, copies={}, codex_model="")
+    programs, problems = resolve_programs(os.environ.get("PATH", ""), ["claude"])
+    if problems:
+        print("refused: " + "; ".join(problems), file=sys.stderr)
+        return 2
+    cfg = RunConfig(
+        root=Path(args.root),
+        tmpdir=args.tmpdir,
+        copies={},
+        codex_model="",
+        call=with_programs(default_call, programs),
+    )
     workdir = cfg.root / "judge"
     workdir.mkdir(parents=True, exist_ok=True)
+    if refusals := login_refusals(cfg, workdir, codex=False):
+        return refusals
     judge = make_judge(cfg, workdir)
     failed = 0
     for case in load_cases(Path(args.evals_dir), args.case):
