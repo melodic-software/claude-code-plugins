@@ -230,8 +230,9 @@ expect_both "kill switch off: allowed" 0 --command 'gh pr checks 42 --watch' \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED=false
 
 guard_matchers() {
-  jq -r --arg e "$1" '.hooks[$e][] | select(any(.hooks[].args // [] | map(tostring) | join(" ");
-    contains(" block-foreground-wait.sh"))) | .matcher' "$HOOK_DIR/hooks.json" | sort | paste -sd ' ' -
+  jq -r --arg e "$1" '.hooks[$e][] | select(any(.hooks[];
+    ([.command // ""] + (.args // [])) | map(tostring) | join(" ") | contains(" block-foreground-wait.sh"))) | .matcher' \
+    "$HOOK_DIR/hooks.json" | sort | paste -sd ' ' -
 }
 assert_eq "hooks.json runs the guard on PreToolUse only through Bash|Monitor" "Bash|Monitor" \
   "$(guard_matchers PreToolUse)"
@@ -239,5 +240,45 @@ assert_eq "hooks.json runs the guard on injected skill commands" "Bash|PowerShel
   "$(guard_matchers PreSkillShellCommand)"
 assert_eq "plugin.json declares the kill switch, default on" "true" \
   "$(jq -r '.userConfig.block_foreground_wait_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")"
+
+BM_CMD=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|Monitor") | .hooks[0].command' "$HOOK_DIR/hooks.json")
+BM_FAKE_ROOT="$TEST_TMPDIR/fake-root"
+mkdir -p "$BM_FAKE_ROOT/hooks"
+cat >"$BM_FAKE_ROOT/hooks/run-guards.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'invoked\n' >>"$BM_LOG"
+cat >/dev/null
+exit 0
+EOF
+chmod +x "$BM_FAKE_ROOT/hooks/run-guards.sh"
+for bm_sh in sh bash; do
+  : >"$TEST_TMPDIR/bm.log"
+  rc=0
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'git status --short')" >/dev/null 2>&1 || rc=$?
+  assert_exit "Bash|Monitor front check ($bm_sh) allows benign command" 0 "$rc"
+  assert_eq "Bash|Monitor front check ($bm_sh) skips run-guards.sh on benign command" "0" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+
+  : >"$TEST_TMPDIR/bm.log"
+  rc=0
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'until test -f x; do sleep 1; done')" >/dev/null 2>&1 || rc=$?
+  assert_exit "Bash|Monitor front check ($bm_sh) forwards until payload" 0 "$rc"
+  assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on until" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+
+  : >"$TEST_TMPDIR/bm.log"
+  rc=0
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'npx jest --watch')" >/dev/null 2>&1 || rc=$?
+  assert_exit "Bash|Monitor front check ($bm_sh) forwards --watch payload" 0 "$rc"
+  assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on --watch" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+
+  : >"$TEST_TMPDIR/bm.log"
+  rc=0
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'tail -f /dev/null')" >/dev/null 2>&1 || rc=$?
+  assert_exit "Bash|Monitor front check ($bm_sh) forwards /dev/null payload" 0 "$rc"
+  assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on /dev/null" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+done
 
 report

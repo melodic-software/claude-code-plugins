@@ -162,11 +162,27 @@ node "$HOOK_DIR/exec-bash.resolver.test.mjs" || fail "Windows resolver rejected 
 rows=$(jq -c '.hooks | del(.SessionStart) | to_entries[] | .key as $e | .value[] | .matcher as $m
   | .hooks[] | . + {_event: $e, _matcher: $m}' "$HOOKS_JSON")
 dispatcher=0
+shell_dispatcher=0
 workflow=0
 node_guards=0
 subagent_context=0
 while IFS= read -r row; do
   cmd=$(jq -r '.command' <<<"$row")
+  if ! jq -e 'has("args")' <<<"$row" >/dev/null; then
+    jq -e '.shell == "bash"' <<<"$row" >/dev/null || fail "shell-form row does not set shell=bash: $row"
+    [[ "$cmd" == *'/hooks/run-guards.sh'* ]] || fail "shell-form row does not run run-guards.sh: $cmd"
+    matcher=$(jq -r '._matcher' <<<"$row")
+    if [[ "$matcher" == "Bash|PowerShell" ]]; then
+      [[ "$cmd" == *' --closed '* ]] || fail "Bash|PowerShell shell row lacks --closed: $cmd"
+      jq -e '.onFailure == "block"' <<<"$row" >/dev/null || fail "Bash|PowerShell shell row lacks onFailure=block"
+    elif [[ "$matcher" == "Bash|Monitor" ]]; then
+      [[ "$cmd" == *' block-foreground-wait.sh'* ]] || fail "Bash|Monitor shell row does not run block-foreground-wait.sh: $cmd"
+    else
+      fail "unexpected shell-form row matcher: $matcher"
+    fi
+    shell_dispatcher=$((shell_dispatcher + 1))
+    continue
+  fi
   [[ "$cmd" == "node" ]] || fail "exec-form command is $cmd, not node"
   jq -e '.args' <<<"$row" >/dev/null || fail "row has no args: $cmd"
   first=$(jq -r '.args[0]' <<<"$row")
@@ -195,21 +211,14 @@ while IFS= read -r row; do
     [[ "$second" == "--fail-closed" ]] || fail "guard row does not pass --fail-closed: $second"
     third=$(jq -r '.args[2]' <<<"$row")
     [[ "$third" == "--require-verdict" ]] || fail "guard row does not pass --require-verdict: $third"
-    at=3
-    [[ "$(jq -r '.args[3]' <<<"$row")" == "--bps-seed" ]] && at=5
-    fourth=$(jq -r ".args[$at]" <<<"$row")
-    [[ "$fourth" == *"/hooks/run-guards.sh" ]] || fail "args[$at] is not run-guards.sh: $fourth"
-    if ((at == 5)); then
-      [[ "$(jq -r '.args[4]' <<<"$row")" == *"/hooks/hook-bash-parse.sh" ]] || fail "--bps-seed does not name hook-bash-parse.sh"
-      [[ "$(jq -r '.args[6]' <<<"$row")" == "--bps-seeded" ]] || fail "a --bps-seed row's run-guards.sh lacks --bps-seeded"
-      [[ "$(jq -r '._matcher' <<<"$row")" == "Bash|PowerShell" ]] || fail "--bps-seed on a row other than Bash|PowerShell"
-    else
-      jq -e '(.args | index("--bps-seeded")) == null' <<<"$row" >/dev/null || fail "--bps-seeded without --bps-seed"
-    fi
+    fourth=$(jq -r '.args[3]' <<<"$row")
+    [[ "$fourth" == *"/hooks/run-guards.sh" ]] || fail "args[3] is not run-guards.sh: $fourth"
+    jq -e '(.args | index("--bps-seeded")) == null' <<<"$row" >/dev/null || fail "--bps-seeded without --bps-seed"
     dispatcher=$((dispatcher + 1))
   fi
 done <<<"$rows"
-[[ "$dispatcher" -eq 8 ]] || fail "expected the eight dispatcher rows, found $dispatcher"
+[[ "$dispatcher" -eq 5 ]] || fail "expected the five exec-form dispatcher rows, found $dispatcher"
+[[ "$shell_dispatcher" -eq 3 ]] || fail "expected the three shell-form dispatcher rows, found $shell_dispatcher"
 [[ "$workflow" -eq 1 ]] || fail "expected one workflow row, found $workflow"
 [[ "$node_guards" -eq 2 ]] || fail "expected the settings-write-ask and connected-page-gate node rows, found $node_guards"
 [[ "$subagent_context" -eq 1 ]] || fail "expected the subagent-shell-context node row, found $subagent_context"
