@@ -80,10 +80,10 @@ The page filters files, collapses hunks, and lets the reader tick files reviewed
 This skill never relies on a permission prompt to stop an Artifact publish: the gate below decides before anything leaves the machine. When `medium` is `artifact`, run:
 
 ```bash
-"${CLAUDE_SKILL_DIR}/scripts/digest-policy.mjs" --publish-gate --facts <dir>/facts.json [--explicit] < <dir>/pr.diff
+"${CLAUDE_SKILL_DIR}/scripts/digest-policy.mjs" --publish-gate --facts <dir>/facts.json [--explicit] [--source-repo <owner/repo>]... < <dir>/pr.diff
 ```
 
-The gate takes no repository or visibility argument: it reads the repository and host from the pull request `url` in step 1's `facts.json` and looks up that repository's visibility itself, the way `publish-hosted.mjs` does; no visibility from the facts file or the model reaches it. A missing facts file, one with no pull request URL, a host this machine is not logged in to, or a failed lookup gates as `UNKNOWN`. Pass `--explicit` only when step 1's `medium.explicit` is `true`, that is, the reader's own setting chose `artifact`, never the shipped default. The gate prints the `medium` to use and why:
+The gate reads the pull request `url` from `<dir>/facts.json` and scans sibling `<dir>/issue-*.json` files, closing references, and any `--source-repo` (never trusting any repo or visibility passed as `--repo`), looking up each repository's visibility the way `publish-hosted.mjs` does. A missing facts file, one with no pull request URL, a host this machine is not logged in to, or a failed lookup gates as `UNKNOWN`. Pass `--explicit` only when step 1's `medium.explicit` is `true`, that is, the reader's own setting chose `artifact`, never the shipped default. The gate prints the `medium` to use and why:
 
 - `artifact`: say "publishing as a private Artifact on claude.ai" before publishing, then publish that file with the Artifact tool. Who can see a published Artifact is read at [artifacts: create an artifact](https://code.claude.com/docs/en/artifacts#create-an-artifact). When the tool is unavailable or refused, give the path and say why.
 - `file`: the shipped default met a repository that is not `PUBLIC`, or a hunk shaped like a credential. Do not publish. Give the path, the gate's `reason`, and its `opt_in` as it stands: it names the review plugin's `medium` setting that publishes such pages anyway.
@@ -94,7 +94,7 @@ If the publish gate exits non-zero or its result is unclear, keep the page as a 
 When `medium` is `hosted`, the page goes to the operator's shared page host through `pages-publish`, a command the operator installs; its contract is "The `pages-publish` command" in `docs/contracts/rendered-views/README.md` in the marketplace repository. Run:
 
 ```bash
-"${CLAUDE_SKILL_DIR}/scripts/publish-hosted.mjs" <page> --facts <dir>/facts.json --data-dir "${CLAUDE_PLUGIN_DATA}"
+"${CLAUDE_SKILL_DIR}/scripts/publish-hosted.mjs" <page> --facts <dir>/facts.json --data-dir "${CLAUDE_PLUGIN_DATA}" [--source-repo <owner/repo>]...
 ```
 
 The script reads the repository, host and pull request number from the pull request `url` in `facts.json`, and publishes nothing when the file has none. It asks a host other than `github.com` only when this machine is already logged in to that host, and otherwise sends the page private. The script looks up the repository's visibility itself, and gates the built page, whichever layer chose `hosted`: a credential-shaped line refuses the upload, and a repository that is not `PUBLIC` (a failed lookup included), or a machine path or hostname in the page, sends it to the private host. It then runs `pages-publish`, keeps the page's id in a sidecar under the plugin data dir so a rebuild replaces the same page, and deletes the old copy when the page moved between hosts. Never run `pages-publish` yourself for this page.

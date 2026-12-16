@@ -32,6 +32,9 @@ const { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatch
 );
 const { buildDigest, INTENT_STATUSES, shapeDigest } = await import(pathToFileURL(BUILDER).href);
 const { validateView } = await import(pathToFileURL(join(PLUGIN, "lib/view-builder.mjs")).href);
+const { collectSourceRepos, effectiveVisibility } = await import(
+  pathToFileURL(join(SKILL, "scripts/repo-visibility.mjs")).href
+);
 const { MEDIUMS } = await import(pathToFileURL(join(PLUGIN, "lib/view-registry.mjs")).href);
 
 const scratch = mkdtempSync(join(tmpdir(), "explain-change-test-"));
@@ -682,7 +685,7 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     assert.match(skill, /`\/source-control:pull-request view <n> \[--repo <owner\/repo>\] --out <dir>\/facts\.json`/);
     assert.match(skill, /`\/source-control:pull-request view <url> --diff --out <dir>\/pr\.diff` \(if enabled\), where `<url>` is the `url` in `facts\.json`/);
     assert.match(skill, /on that path the `url` is yours, not the forge's, so keep the page as a file and do not publish it/);
-    assert.match(skill, /--publish-gate --facts <dir>\/facts\.json \[--explicit\] < <dir>\/pr\.diff/);
+    assert.match(skill, /--publish-gate --facts <dir>\/facts\.json \[--explicit\] \[--source-repo <owner\/repo>\]\.\.\. < <dir>\/pr\.diff/);
     assert.doesNotMatch(skill, /--publish-gate --repo/);
     assert.match(skill, /<dir>\/issue-<owner>--<repo>-<number>\.json/);
     assert.doesNotMatch(skill, /gh pr view|closingIssuesReferences/);
@@ -752,6 +755,89 @@ process.stdout.write(JSON.stringify({ id, visibility: vis, url: \`https://\${vis
     const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts, "--source-repo", "acme/missing-repo"], { input: clean, encoding: "utf8", env });
     assert.equal(gated.status, 0, gated.stderr);
     assert.equal(JSON.parse(gated.stdout).medium, "file");
+  });
+
+  test("sibling issue-*.json without body cross-repo refs keeps a public PR private, and malformed/failed/unsafe sibling files refuse public artifact", runsFake, () => {
+    const publicEnv = (byRepo) => ({
+      ...process.env,
+      PATH: `${fakeGh}${delimiter}${process.env.PATH}`,
+      FAKE_GH_BY_REPO: JSON.stringify(byRepo),
+    });
+
+    const siblingOnlyDir = mkdtempSync(join(scratch, "xrepo-sibling-only-"));
+    const siblingFacts = join(siblingOnlyDir, "facts.json");
+    writeFileSync(siblingFacts, JSON.stringify({ number: 9, url: "https://github.com/acme/public-ui/pull/9", body: "Minor UI fix" }));
+    writeFileSync(join(siblingOnlyDir, "issue-acme--secret-core-42.json"), JSON.stringify({ title: "Private issue" }));
+    const siblingGate = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", siblingFacts], {
+      input: clean,
+      encoding: "utf8",
+      env: publicEnv({ "acme/public-ui": "public", "acme/secret-core": "private" }),
+    });
+    assert.equal(siblingGate.status, 0, siblingGate.stderr);
+    const siblingGateRes = JSON.parse(siblingGate.stdout);
+    assert.equal(siblingGateRes.medium, "file");
+    assert.match(siblingGateRes.reason, /PRIVATE/);
+
+    const page = join(siblingOnlyDir, "page.html");
+    const data = join(siblingOnlyDir, "data");
+    writeFileSync(page, buildDigest({ title: "t", change: "c", why: "w", before: "b", after: "a", risks: [], focus: [], files: [] }));
+    const hosted = spawnSync(process.execPath, [PUBLISH, page, "--facts", siblingFacts, "--data-dir", data], {
+      encoding: "utf8",
+      env: publicEnv({ "acme/public-ui": "public", "acme/secret-core": "private" }),
+    });
+    assert.equal(hosted.status, 0, hosted.stderr);
+    assert.equal(JSON.parse(hosted.stdout).visibility, "private");
+
+    for (const [label, file, content] of [
+      ["malformed json", "issue-acme--public-lib-1.json", "{not json"],
+      ["failed fetch flag", "issue-acme--public-lib-2.json", JSON.stringify({ failed: true })],
+      ["unsafe repo field", "issue-acme--public-lib-3.json", JSON.stringify({ repository: "../bad" })],
+    ]) {
+      const dir = mkdtempSync(join(scratch, "xrepo-bad-"));
+      const facts = join(dir, "facts.json");
+      writeFileSync(facts, JSON.stringify({ number: 10, url: "https://github.com/acme/public-ui/pull/10", body: "" }));
+      writeFileSync(join(dir, file), content);
+      const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts], {
+        input: clean,
+        encoding: "utf8",
+        env: publicEnv({ "acme/public-ui": "public", "acme/public-lib": "public" }),
+      });
+      assert.equal(gated.status, 0, gated.stderr);
+      assert.equal(JSON.parse(gated.stdout).medium, "file", label);
+    }
+  });
+
+  test("collectSourceRepos and effectiveVisibility scope URLs to closing context and propagate unresolved states", () => {
+    const dir = mkdtempSync(join(scratch, "xrepo-unit-"));
+    const facts = join(dir, "facts.json");
+    const target = { host: "github.com", repo: "acme/public-ui", pr: "11" };
+    writeFileSync(
+      facts,
+      JSON.stringify({
+        url: "https://github.com/acme/public-ui/pull/11",
+        body: "See https://other.example/acme/doc/issues/2 for context.\nFixes https://ghe.example.com/acme/sec/issues/5",
+      }),
+    );
+    const collected = collectSourceRepos(target, facts);
+    assert.deepEqual(collected, { sources: [{ host: "ghe.example.com", repo: "acme/sec" }], unresolved: false });
+    const vis = effectiveVisibility(target, facts, {
+      lookup: (host, repo) => (host === "ghe.example.com" && repo === "acme/sec" ? "INTERNAL" : "PUBLIC"),
+    });
+    assert.equal(vis, "INTERNAL");
+
+    const mentionOnly = join(dir, "mention-facts.json");
+    writeFileSync(
+      mentionOnly,
+      JSON.stringify({
+        url: "https://github.com/acme/public-ui/pull/11",
+        body: "See https://other.example/acme/doc/issues/2 for background.",
+      }),
+    );
+    assert.equal(effectiveVisibility(target, mentionOnly, { lookup: () => "PUBLIC" }), "PUBLIC");
+    assert.equal(
+      effectiveVisibility(target, mentionOnly, { extraRepos: ["../unsafe"], lookup: () => "PUBLIC" }),
+      "UNKNOWN",
+    );
   });
 });
 

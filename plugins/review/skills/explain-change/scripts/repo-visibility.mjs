@@ -8,7 +8,7 @@ const REPO_URL = /^https:\/\/([^/\s]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/(?:i
 const SAFE_REPO = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const ISSUE_FILE_REPO = /^issue-([A-Za-z0-9._-]+)--([A-Za-z0-9._-]+)-[1-9]\d*\.json$/i;
 const CLOSING_CROSS_REPO = /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#[1-9]\d*/gi;
-const URL_CROSS_REPO = /https:\/\/([^/\s]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/issues\/[1-9]\d*/gi;
+const URL_CROSS_REPO = /(?:^|[\s,(])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+https:\/\/([^/\s]+)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/issues\/[1-9]\d*/gi;
 const VISIBILITY_RANK = Object.freeze({ PRIVATE: 3, INTERNAL: 2, UNKNOWN: 1, NONE: 0, PUBLIC: 0 });
 
 export function isSafeRepo(repo) {
@@ -22,7 +22,7 @@ function addRepoUrl(url, out, defaultHost) {
   if (!m) return false;
   const host = m[1].toLowerCase();
   if (!HOST.test(host) || !isSafeRepo(m[2])) return false;
-  out.push({ host: host || defaultHost, repo: m[2] });
+  out.push({ host, repo: m[2] });
   return true;
 }
 
@@ -82,12 +82,10 @@ export function collectSourceRepos(target, factsPath, extraRepos = []) {
     }
     for (const name of entries) {
       const match = ISSUE_FILE_REPO.exec(name);
-      if (!match && name !== "closing.json") continue;
-      if (match) {
-        const repo = `${match[1]}/${match[2]}`;
-        if (isSafeRepo(repo)) out.push({ host: defaultHost, repo });
-        else unresolved = true;
-      }
+      if (!match) continue;
+      const repo = `${match[1]}/${match[2]}`;
+      if (isSafeRepo(repo)) out.push({ host: defaultHost, repo });
+      else unresolved = true;
       try {
         const parsed = JSON.parse(readFileSync(join(dir, name), "utf8"));
         if (collectFromObject(parsed, out, defaultHost)) unresolved = true;
