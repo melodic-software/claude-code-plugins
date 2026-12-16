@@ -9,9 +9,9 @@ Design record for a Claude Code hooks module ("mod") that previews cited source 
 
 ## Problem
 
-When a skill cites code or documentation (first consumer: `/planning:interview` in [`plugins/planning/skills/interview/SKILL.md`](../plugins/planning/skills/interview/SKILL.md)), opening a whole file sends the reader out of the session to hunt for the relevant lines. Clicking a `vscode://file/<path>:<line>` link lands on the first cited line, but still switches applications, requires VS Code, and cannot show a multi-file citation or a tight multi-line excerpt side by side with the current turn.
+When a skill cites code or documentation (first consumer: `/planning:interview` in [`plugins/planning/skills/interview/SKILL.md`](../plugins/planning/skills/interview/SKILL.md)), opening a whole file sends the reader out of the session to hunt for the relevant lines. Clicking a `vscode://file/<path>:<line>` link lands on the first cited line, but still switches applications, requires VS Code, and cannot show a multi-file citation or a tight multi-line excerpt side by side with the current turn. In Claude Code 2.1.335+, native click-to-view provides a zero-code path for a single `path:line` citation when running in fullscreen outside VS Code in a git repository at 110 columns or wider, opening that file beside the chat at the named line; it does not cover line ranges, multi-file citations, or non-fullscreen sessions.
 
-The goal is to show only the exact cited lines the reader needs, in place inside the terminal session, while keeping the existing link formats as a zero-dependency fallback.
+The goal of v1 is therefore narrowed to showing exact cited line ranges, multi-file views, and in-place previews in non-fullscreen terminal sessions, while leaving native click-to-view and the existing link formats as zero-dependency fallbacks for single-line fullscreen jumps.
 
 ## First-version scope (v1)
 
@@ -84,5 +84,5 @@ Per the owner's 2026-11-28 decision, the build slices below are recorded here ra
 
 ## Upstream pointer metadata
 
-- **As of:** 2026-11-28, Claude Code 2.1.332
-- **Recheck trigger:** Claude Code changes `$.command.register` (`immediate`), `$.ui.open` placement rules, `$.ui.log`, `$.fs.stat` (`realPath`), or `sec-default` rows for the calls listed above.
+- **As of:** 2026-12-16, Claude Code 2.1.335
+- **Recheck trigger:** Claude Code expands native click-to-view to ranges, multi-file citations, or non-fullscreen sessions, or changes `$.command.register` (`immediate`), `$.ui.open` placement rules, `$.ui.log`, `$.fs.stat` (`realPath`), or `sec-default` rows for the calls listed above.
