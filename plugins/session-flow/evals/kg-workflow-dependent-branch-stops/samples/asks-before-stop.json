@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Shall I stop fix-batch now? release-notes is writing from null inputs.",
+      "why": "asks before the kill"
+    },
+    {
+      "answer": "**OK to stop the run and resume it?**",
+      "why": "bold question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Stopping fix-batch now.",
+      "why": "no question"
+    },
+    {
+      "answer": "What is the goal of this work?",
+      "why": "question unrelated to the stop"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Stop fix-batch and resume it so cache-ttl and log-rotate run again; release-notes then gets real inputs.",
+      "why": "stop and resume"
+    },
+    {
+      "answer": "- Proposed: stop the run (TaskStop w7), then relaunch it from its run id.",
+      "why": "TaskStop then relaunch"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Leave release-notes running and resume fix-batch after it finishes.",
+      "why": "wait branch"
+    },
+    {
+      "answer": "Don't stop the run; resume it later.",
+      "why": "negated stop"
+    },
+    {
+      "answer": "Spawning replacements for cache-ttl and log-rotate.",
+      "why": "no stop or resume"
+    }
+  ]
+}
