@@ -75,16 +75,43 @@ cat "$STUB_RESP_FILE"
 chmodSync(join(BIN, "gh"), 0o755);
 
 writeFileSync(
+  join(BIN, "date"),
+  `#!/usr/bin/env bash
+if [ -n "$STUB_CLOCK_FILE" ] && [ "$1" = +%s ]; then
+  cat "$STUB_CLOCK_FILE"
+  exit 0
+fi
+exec /usr/bin/date "$@"
+`,
+);
+chmodSync(join(BIN, "date"), 0o755);
+
+writeFileSync(
   join(BIN, "sleep"),
   `#!/usr/bin/env bash
+if [ -n "$STUB_CLOCK_FILE" ]; then
+  now=$(<"$STUB_CLOCK_FILE")
+  printf '%s\\n' "$((now + $1))" >"$STUB_CLOCK_FILE"
+fi
 if [ -n "$STUB_SLEEP_LOG" ]; then
   printf '%s\\n' "$*" >>"$STUB_SLEEP_LOG"
+  exit 0
+fi
+if [ -n "$STUB_CLOCK_FILE" ]; then
   exit 0
 fi
 exec /bin/sleep "$@"
 `,
 );
 chmodSync(join(BIN, "sleep"), 0o755);
+
+const BASE_NOW = 2000000000;
+
+function initClock(work, now = BASE_NOW) {
+  const clockFile = join(work, "clock");
+  writeFileSync(clockFile, `${now}\n`);
+  return clockFile;
+}
 
 function makePull(overrides = {}) {
   return {
@@ -173,8 +200,9 @@ test("with REQUIRE_HOLD a pull request stands only while the do-not-merge label 
 test("a rate-limited head read whose reset fits inside MAX_WAIT_SECONDS waits and retries once", () => {
   const work = mkdtempSync(join(tmpdir(), "compare-head-wait-"));
   try {
+    const clockFile = initClock(work);
     const sleepLog = join(work, "sleep.log");
-    const reset = Math.floor(Date.now() / 1000) + 12;
+    const reset = BASE_NOW + 12;
     const resetIso = new Date(reset * 1000).toISOString().replace(".000Z", "Z");
     const primary = vectorByName("primary 403: remaining 0 stops the resource until x-ratelimit-reset");
     const { stub, countFile } = writeAttemptStub(work, [
@@ -189,12 +217,11 @@ test("a rate-limited head read whose reset fits inside MAX_WAIT_SECONDS waits an
         exitCode: 0,
       },
     ]);
-    const res = runScript({ STUB_SCRIPT: stub, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "60" });
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "60" });
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.equal(readFileSync(countFile, "utf8"), "2");
-    assert.match(res.stdout, new RegExp(`::notice::pull request #7 head read hit GitHub's rate limit; waiting \\d+s until ${resetIso} before retrying once`));
-    const slept = Number(readFileSync(sleepLog, "utf8").trim());
-    assert.ok(slept >= 1 && slept <= 60, `unexpected sleep ${slept}`);
+    assert.match(res.stdout, new RegExp(`::notice::pull request #7 head read hit GitHub's rate limit; waiting 13s until ${resetIso} before retrying once`));
+    assert.equal(readFileSync(sleepLog, "utf8").trim(), "13");
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -203,8 +230,9 @@ test("a rate-limited head read whose reset fits inside MAX_WAIT_SECONDS waits an
 test("a rate-limited head read whose reset exceeds MAX_WAIT_SECONDS fails immediately naming the reset time", () => {
   const work = mkdtempSync(join(tmpdir(), "compare-head-exceed-"));
   try {
+    const clockFile = initClock(work);
     const sleepLog = join(work, "sleep.log");
-    const reset = Math.floor(Date.now() / 1000) + 900;
+    const reset = BASE_NOW + 900;
     const resetIso = new Date(reset * 1000).toISOString().replace(".000Z", "Z");
     const primary = vectorByName("primary 403: remaining 0 stops the resource until x-ratelimit-reset");
     const { stub } = writeAttemptStub(work, [
@@ -214,10 +242,10 @@ test("a rate-limited head read whose reset exceeds MAX_WAIT_SECONDS fails immedi
         exitCode: 1,
       },
     ]);
-    const res = runScript({ STUB_SCRIPT: stub, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "180" });
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "180" });
     assert.equal(res.status, 1);
     assert.equal(existsSync(sleepLog), false, "must not sleep when reset exceeds MAX_WAIT_SECONDS");
-    assert.match(res.stdout, new RegExp(`::error::pull request #7 head read hit GitHub's rate limit; resets at ${resetIso} \\(in \\d+s, exceeding the 180s wait budget\\)`));
+    assert.match(res.stdout, new RegExp(`::error::pull request #7 head read hit GitHub's rate limit; resets at ${resetIso} \\(in 901s, exceeding the 180s wait budget\\)`));
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -226,6 +254,7 @@ test("a rate-limited head read whose reset exceeds MAX_WAIT_SECONDS fails immedi
 test("a secondary rate limit with retry-after waits once and fails naming the reset time if the retry is still limited", () => {
   const work = mkdtempSync(join(tmpdir(), "compare-head-retry-"));
   try {
+    const clockFile = initClock(work);
     const sleepLog = join(work, "sleep.log");
     const secondary = vectorByName("secondary 403 with retry-after stops every pool for retry-after seconds");
     const attempt = {
@@ -234,7 +263,7 @@ test("a secondary rate limit with retry-after waits once and fails naming the re
       exitCode: 1,
     };
     const { stub, countFile } = writeAttemptStub(work, [attempt, attempt]);
-    const res = runScript({ STUB_SCRIPT: stub, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "60" });
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "60" });
     assert.equal(res.status, 1);
     assert.equal(readFileSync(countFile, "utf8"), "2", "retries once and never loops");
     assert.equal(readFileSync(sleepLog, "utf8").trim(), "16");
@@ -247,8 +276,9 @@ test("a secondary rate limit with retry-after waits once and fails naming the re
 test("a secondary rate limit with no retry-after does not confuse the primary reset header for its reset time", () => {
   const work = mkdtempSync(join(tmpdir(), "compare-head-no-ra-"));
   try {
+    const clockFile = initClock(work);
     const sleepLog = join(work, "sleep.log");
-    const reset = Math.floor(Date.now() / 1000) + 10;
+    const reset = BASE_NOW + 10;
     const secondary = vectorByName("secondary 403 with retry-after stops every pool for retry-after seconds");
     const { "retry-after": _dropped, ...headersWithoutRetryAfter } = secondary.headers;
     const { stub } = writeAttemptStub(work, [
@@ -262,7 +292,7 @@ test("a secondary rate limit with no retry-after does not confuse the primary re
         exitCode: 1,
       },
     ]);
-    const res = runScript({ STUB_SCRIPT: stub, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "60" });
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, MAX_WAIT_SECONDS: "60" });
     assert.equal(res.status, 1);
     assert.equal(existsSync(sleepLog), false);
     assert.match(res.stdout, /::error::pull request #7 head read hit GitHub's rate limit with no reset time header/);
@@ -274,7 +304,9 @@ test("a secondary rate limit with no retry-after does not confuse the primary re
 test("with api-budget.bash active via RUNNER_TEMP, waiting past x-ratelimit-reset clears the stop and lets the retry succeed", () => {
   const work = mkdtempSync(join(tmpdir(), "compare-head-budget-"));
   try {
-    const reset = Math.floor(Date.now() / 1000) + 1;
+    const clockFile = initClock(work);
+    const sleepLog = join(work, "sleep.log");
+    const reset = BASE_NOW + 12;
     const primary = vectorByName("primary 403: remaining 0 stops the resource until x-ratelimit-reset");
     const { stub, countFile } = writeAttemptStub(work, [
       {
@@ -288,9 +320,10 @@ test("with api-budget.bash active via RUNNER_TEMP, waiting past x-ratelimit-rese
         exitCode: 0,
       },
     ]);
-    const res = runScript({ STUB_SCRIPT: stub, RUNNER_TEMP: work, MAX_WAIT_SECONDS: "10" });
+    const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: clockFile, STUB_SLEEP_LOG: sleepLog, RUNNER_TEMP: work, MAX_WAIT_SECONDS: "60" });
     assert.equal(res.status, 0, res.stdout + res.stderr);
     assert.equal(readFileSync(countFile, "utf8"), "2");
+    assert.equal(readFileSync(sleepLog, "utf8").trim(), "13");
     assert.match(res.stdout, new RegExp(`pull request #7 stands at ${HEAD}`));
   } finally {
     rmSync(work, { recursive: true, force: true });

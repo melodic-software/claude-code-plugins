@@ -70,7 +70,7 @@ is_rate_limit() {
 }
 
 reset_epoch_of() {
-  local remaining=$1 rl_reset=$2 retry_after=$3 now=$4 epoch="" candidate=""
+  local remaining=$1 rl_reset=$2 retry_after=$3 now=$4 epoch="" candidate="" fb_rc=1
   if [[ $retry_after =~ ^[0-9]+$ ]]; then
     epoch=$((now + 10#$retry_after))
   fi
@@ -81,9 +81,20 @@ reset_epoch_of() {
     fi
   fi
   if [[ -z $epoch ]] && declare -F api_budget_stop_until >/dev/null; then
-    candidate=$(api_budget_stop_until core)
-    if [[ $candidate =~ ^[0-9]{1,12}$ ]] && { ! declare -F api_budget_fallback >/dev/null || ! api_budget_fallback core "$candidate"; }; then
-      epoch=$candidate
+    candidate=$(
+      set -e
+      api_budget_stop_until core
+    )
+    if [[ $candidate =~ ^[0-9]{1,12}$ ]]; then
+      if declare -F api_budget_fallback >/dev/null; then
+        set +e
+        api_budget_fallback core "$candidate"
+        fb_rc=$?
+        set -e
+      fi
+      if [[ $fb_rc -ne 0 ]]; then
+        epoch=$candidate
+      fi
     fi
   fi
   printf '%s\n' "$epoch"
@@ -99,7 +110,10 @@ for attempt in 1 2; do
   status=$?
   set -e
 
-  meta=$(parse_response "$resp")
+  meta=$(
+    set -e
+    parse_response "$resp"
+  )
   http_status="" remaining="-" rl_reset="-" retry_after="-" body_line=0
   if [[ -n $meta ]]; then
     IFS=$'\t' read -r http_status remaining rl_reset retry_after body_line <<<"$meta"
@@ -116,9 +130,16 @@ for attempt in 1 2; do
     fi
   fi
 
-  if is_rate_limit "$http_status" "$remaining" "$retry_after"; then
+  set +e
+  is_rate_limit "$http_status" "$remaining" "$retry_after"
+  rate_limited=$?
+  set -e
+  if [[ $rate_limited -eq 0 ]]; then
     now=$(date +%s)
-    reset_epoch=$(reset_epoch_of "$remaining" "$rl_reset" "$retry_after" "$now")
+    reset_epoch=$(
+      set -e
+      reset_epoch_of "$remaining" "$rl_reset" "$retry_after" "$now"
+    )
     if [[ -z $reset_epoch ]]; then
       cat "$err" >&2
       echo "::error::pull request #$PR head read hit GitHub's rate limit with no reset time header"
