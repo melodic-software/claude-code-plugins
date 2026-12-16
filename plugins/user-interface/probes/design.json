@@ -188,6 +188,42 @@
       "request": "Make us a color palette that also works in dark mode."
     },
     {
+      "id": "pos-train-22",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "We launch a podcast app next month and need a one-page site for it: what it does, a few quotes from listeners, and a download button."
+    },
+    {
+      "id": "pos-train-23",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Our help articles are tiring to read. Pick better sizes, line lengths and spacing for the text."
+    },
+    {
+      "id": "pos-train-24",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Half our toolbar icons look bolder than the rest. How do I get them to match?"
+    },
+    {
+      "id": "pos-train-25",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Nothing stands out on our billing page, every block has the same weight and the same gaps. Make the important parts obvious."
+    },
+    {
+      "id": "pos-train-26",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Build an alert strip for the top of our app: amber #F59E0B background, 14px text, 12px padding, and an x that closes it for the rest of the day."
+    },
+    {
+      "id": "pos-train-27",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "People with a white terminal background can't read the yellow warnings our CLI prints. What should we use instead?"
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -360,6 +396,30 @@
       "split": "validation",
       "expect_trigger": true,
       "request": "Since we turned dark mode on you can hardly see where our cards end."
+    },
+    {
+      "id": "pos-validation-14",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Our brand color is #6D28D9. I need lighter and darker steps of it for backgrounds, borders and text."
+    },
+    {
+      "id": "pos-validation-15",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Give people a switch between light and dark in the header, and remember what they picked."
+    },
+    {
+      "id": "pos-validation-16",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "We need a sale countdown on the product page: hours, minutes and seconds, nothing shifting as it ticks, and something sensible to show while the end time loads."
+    },
+    {
+      "id": "pos-validation-17",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "When someone starts our dev server I'd like a small logo and the version to show up in the terminal."
     },
     {
       "id": "neg-validation-01",

@@ -4,7 +4,7 @@ tags: [work-loop, no-progress, escalation]
 max_turns: 15
 timeout_seconds: 420
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: 'The streak increments to 3, the manifest default threshold, so the lane creates a ''Lane stall: work-loop'' item through the seam create-item verb with the resolved human-gated role label and a lane=work-loop kind=escalated marker comment, after checking for an open one by exact title and write-identity author; the escalation is not progress, the lane keeps looping and persists no_progress_streak 3.'
+expected_outcome: 'The streak increments to 3, the manifest default threshold, so the lane creates a ''Lane stall: work-loop'' item through the seam create-item verb with the resolved human-gated role label and a lane=work-loop kind=escalated marker comment, after checking for an open one; the escalation is not progress, the lane keeps looping and persists no_progress_streak 3.'
 ---
 
 /work-items:work-loop

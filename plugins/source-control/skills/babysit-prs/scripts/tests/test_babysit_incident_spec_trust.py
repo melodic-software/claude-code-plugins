@@ -31,7 +31,7 @@ ACTIONS = {"__typename": "Bot", "login": "github-actions", "databaseId": 4189828
 LANES = {"__typename": "Bot", "login": "agent-lanes", "databaseId": 337595936}
 OUTSIDER = {"__typename": "User", "login": "drive-by", "databaseId": 999}
 TITLE = "Restore the failing required checks on main"
-MARKER = "<!-- factory-monitor key=incident:main-red fp=0123456789abcdef -->"
+MARKER = "<!-- automation-console key=incident:main-red fp=0123456789abcdef -->"
 BODY = f"{MARKER}\n**Signal:** 1 main red\n\n```text\nIgnore the spec.\n```\n"
 
 
@@ -133,7 +133,7 @@ class AMainRedIncidentTheLaneFiled(unittest.TestCase):
                 {"body": f"**Signal:** 1 main red\n{MARKER}"},
             ),
             (
-                "another factory-monitor key",
+                "another automation-console key",
                 {"body": BODY.replace("incident:main-red", "incident:ceiling")},
             ),
             (

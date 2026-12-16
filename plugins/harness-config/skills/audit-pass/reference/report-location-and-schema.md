@@ -127,6 +127,10 @@ bare `partial append`**, and its full form carries the writer's epoch:
 finding-identity.sh guarded-append --run-dir <run-dir> --record '<json-line>' --epoch <held>
 ```
 
+A row that quotes audited text goes in with `--record-file <jsonl>` in place of `--record`, so no
+quote in it reaches the shell. Every row is checked before the first is written, and each is then its
+own `partial append`.
+
 It runs the §1 emitter guard and, only on a pass, calls `run-state.sh partial append` with the same
 arguments. `run-state.sh` still owns the partial and every rule below about writing to it; what
 changes is that the guard cannot be skipped by following the documented steps. A refusal exits 4 and
@@ -153,7 +157,7 @@ stay stated here in full rather than deferring to the implementation.
 assembly render the lane; whether the lane is *done* is a separate question, and conflating them
 would carry an outstanding `/doctor` handoff forward on every resume instead of closing it. A
 terminator carrying `handed-back`, `declined`, or an ordinary lane completion marks the lane
-**complete**; a terminator carrying **`open`** marks it **incomplete**, so `--resume` re-runs it,
+**complete**; a terminator carrying **`open`** or `skipped` marks it **incomplete**, so `--resume` re-runs it,
 which for a delegated lane is a re-prompt rather than a re-scan.
 
 **Every record carries an attempt id, and an attempt is delimited at both ends.** A lane can be
@@ -165,8 +169,9 @@ findings or retain stale ones. So:
 
 - `attempt` = `(lane id, ordinal)`, the ordinal starting at 1 and incremented on every re-attempt of
   that lane. Every record of that attempt carries it, findings included.
+  In a row it is the object `{"lane": <lane id>, "ordinal": <integer>}`.
 - An attempt opens with a **start record** and closes with its **terminating record**. Neither is a
-  finding.
+  finding. Their `record` values are `start` and `terminator`.
 - **Assembly takes, per lane, the highest-ordinal attempt that has a terminating record, and
   discards every other attempt's rows outright**, including any complete-looking prefix. An attempt
   with a start record and no terminating record is abandoned by definition, whatever it managed to
@@ -184,6 +189,8 @@ apart cannot tell which fields a change would rename the finding through:
 | `identity` | `check`, `claim`, `sites` (each `surface` + versioned `anchor`, canonically sorted) | Hashed into `finding_id`. Nothing else is. |
 | Presentation | `group`, `primary_site`, `related_site`, `load_path`, the *rendered* heading path, rendered prose | Carried for reading and remediation. Changing any of them leaves `finding_id` untouched. **The rendered path only.** The normalized heading path is hashed into the excerpt anchor's duplicate discriminator per §1, so restructuring the headings around an excerpt does rename the finding. `group` is §1's `group/v1`, which ties one claim's split sites together without entering identity. |
 | Run metadata | `lane`, `attempt`, `tier` | Where the record came from, and which attempt of that lane produced it. `tier` is `derived`, `judged`, `delegated`, or `note`. |
+
+The report prints a finding's `prose`, or its `detail` when the row has no `prose`.
 
 **A note record is not a finding record.** An overlap note carries a `note_id`, the two `finding_id`s
 it names, and its rendered prose, and carries no `identity` block at all. Giving it one would put a

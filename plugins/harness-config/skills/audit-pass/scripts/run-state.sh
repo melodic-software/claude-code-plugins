@@ -118,7 +118,7 @@ record_is_json_object() {
   fi
   if command -v python3 >/dev/null 2>&1; then
     printf '%s' "$s" |
-      python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if isinstance(d,dict) else 1)' \
+      python3 -I -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if isinstance(d,dict) else 1)' \
         >/dev/null 2>&1
     return
   fi

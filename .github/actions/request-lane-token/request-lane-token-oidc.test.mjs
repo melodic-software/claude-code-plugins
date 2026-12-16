@@ -82,8 +82,8 @@ const MINT = {
   mint_id: "5550001-1",
   effect: "mutate-branch",
   permissions: { contents: "write", pull_requests: "read", issues: "read" },
-  lane: "maintenance-tidy-code-upkeep",
-  activity: "push-upkeep-branch",
+  lane: "on-tidy-code",
+  activity: "push-tidy-branch",
   repository_ids: [Number(REPO_ID)],
 };
 
@@ -115,8 +115,8 @@ function request({ oidc = [], broker = [{ status: "200", body: MINT }], inputs =
       PATH: `${bin}:${process.env.PATH}`,
       BROKER_URL: "https://broker.example.net/api/token",
       AUDIENCE: "melodic-lanes-token-broker",
-      LANE: "maintenance-tidy-code-upkeep",
-      ACTIVITY: "push-upkeep-branch",
+      LANE: "on-tidy-code",
+      ACTIVITY: "push-tidy-branch",
       PR_NUMBER: "",
       EFFECT: "mutate-branch",
       CONTENTS: "write",

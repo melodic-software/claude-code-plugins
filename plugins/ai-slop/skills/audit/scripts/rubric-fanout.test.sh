@@ -26,7 +26,7 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-EXPECTED_CASES=188
+EXPECTED_CASES=189
 
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
@@ -124,6 +124,24 @@ CLAUDE_PROJECT_DIR="$R/docs" bash "$SCRIPT_DIR/detect.sh" --list-targets "$R/doc
 bash "$FANOUT" plan --out "$TEST_TMPDIR/sub-batches" --order repo "$TEST_TMPDIR/sub-targets.tsv" >/dev/null 2>&1
 assert_eq "plan repo: project dir below the toplevel still counts changes" \
   "$(lines "$TEST_TMPDIR/sub-batches/batch-01.txt")" "hot.md warm.md cold.md "
+
+XR="$TEST_TMPDIR/ext-repo"
+mkdir -p "$XR/docs/conventions"
+(
+  cd "$XR" || exit 1
+  git init -q .
+  commit() { git add -A && git -c commit.gpgsign=false commit -q -m "$1"; }
+  printf 'prose_extensions: ["md", "mdx"]\n' >docs/conventions/ai-slop.yaml
+  printf 'a\n' >docs/page.md
+  printf 'a\n' >docs/page.mdx
+  commit one
+  printf 'b\n' >>docs/page.mdx
+  commit two
+) >/dev/null 2>&1
+CLAUDE_PROJECT_DIR="$XR" bash "$SCRIPT_DIR/detect.sh" --list-targets >"$XR/targets.tsv" 2>/dev/null
+bash "$FANOUT" plan --out "$TEST_TMPDIR/ext-batches" --order repo "$XR/targets.tsv" >/dev/null 2>&1
+assert_eq "plan repo: a file of another prose_extensions extension is ordered by its own change count" \
+  "$(lines "$TEST_TMPDIR/ext-batches/batch-01.txt")" "docs/page.mdx docs/page.md "
 
 out="$(bash "$FANOUT" extract)"
 want="$(grep -cE '^- (v1|residual): rubric' "$CATALOG")"

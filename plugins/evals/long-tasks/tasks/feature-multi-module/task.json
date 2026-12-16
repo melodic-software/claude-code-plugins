@@ -1,0 +1,8 @@
+{
+  "id": "feature-multi-module",
+  "stands_for": "work-implementation lane: a feature across several modules, a CLI flag and docs",
+  "tags": ["implementation", "ownership"],
+  "timeout_s": 2700,
+  "max_turns": 120,
+  "scope_paths": ["stockroom/", "tests/", "docs/"]
+}
