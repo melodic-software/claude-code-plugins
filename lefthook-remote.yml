@@ -1,2 +1,4 @@
 extends:
-  - plugins/*/git-hooks/lefthook-remote.yml
+  - plugins/code-tidying/git-hooks/lefthook-remote.yml
+  - plugins/guardrails/git-hooks/lefthook-remote.yml
+  - plugins/instruction-placement/git-hooks/lefthook-remote.yml
