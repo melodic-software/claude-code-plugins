@@ -157,6 +157,14 @@ class RunnerInputs(unittest.TestCase):
         other = _call(f"./{CALLED}", "name", "big-runner")
         self.assertNotIn(COST_CODE, self._change("", other, leg))
 
+    def test_an_input_a_runs_on_list_reads_holds(self):
+        listed = LEG.replace("${{ inputs.machine }}", '["${{ inputs.machine }}"]')
+        leg = _file(
+            CALLED, patch=_patch("+# note"), contents=(listed, listed + "# note\n")
+        )
+        head = _call(f"./{CALLED}", "machine", "big-runner")
+        self.assertIn(COST_CODE, self._change("", head, leg))
+
     def test_an_edit_to_a_wrapped_or_next_line_runner_value_holds(self):
         for job in (
             "  a:\n    runs-on:\n      group:\n        {}\n    steps: []\n",

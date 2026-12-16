@@ -1297,12 +1297,13 @@ def _call_inputs(text: str) -> list[tuple[str, str, str]]:
 
 
 def _runs_on_inputs(text: str) -> set[str]:
-    """The inputs a workflow's `runs-on` values read."""
+    """The inputs a workflow's `runs-on` values read, in a list too."""
     return {
         m[2].casefold()
         for values in _runners(text).values()
         for value in values
-        if (m := _RUNNER_REF.fullmatch(value)) and m[1].casefold() == "inputs"
+        for m in _RUNNER_REF.finditer(value)
+        if m[1].casefold() == "inputs"
     }
 
 
