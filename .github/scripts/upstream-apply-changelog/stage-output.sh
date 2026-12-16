@@ -9,6 +9,9 @@ mkdir -p "$OUT/artifact" "$OUT/scan-only"
 MAX_PLAN_BYTES=262144
 MAX_BUNDLE_BYTES=393216
 
+tmp_dir=$(mktemp -d)
+trap 'rm -rf -- "$tmp_dir"' EXIT
+
 check_size() {
   local file="$1"
   local max="$2"
@@ -41,8 +44,6 @@ if ((${#refs[@]})); then
   sum=$(sha256sum <"$OUT/artifact/branches.bundle")
   bundle_sha="${sum%% *}"
 
-  tmp_dir=$(mktemp -d)
-  trap 'rm -rf -- "$tmp_dir"' EXIT
   tmp_repo="$tmp_dir/inspect.git"
   git init --bare -q "$tmp_repo"
   git -C "$tmp_repo" fetch --quiet --no-tags --depth=1 --update-shallow "$TRUSTED" '+HEAD:refs/trusted/base'
@@ -58,6 +59,24 @@ if ((${#refs[@]})); then
     git -C "$tmp_repo" cat-file --batch >>"$OUT/scan-only/staged-objects.txt"
   has_bundle=true
   has_output=true
+fi
+
+if [[ "$has_output" == true ]]; then
+  check_in="$tmp_dir/check-in"
+  check_out="$tmp_dir/check-out"
+  check_repo="$tmp_dir/check-repo"
+  mkdir -p "$check_in" "$check_out"
+  cp "$OUT/artifact"/* "$check_in/"
+  git clone -q --depth 1 "file://$TRUSTED" "$check_repo"
+  IN="$check_in" \
+    OUT="$check_out" \
+    REPO_DIR="$check_repo" \
+    RELEASE="$RELEASE" \
+    BASE_SHA="$BASE_SHA" \
+    GITHUB_OUTPUT="$tmp_dir/check-gh-out" \
+    bash "$(dirname "${BASH_SOURCE[0]}")/check-plan.sh"
+  cp "$check_in/diffs.txt" "$OUT/scan-only/diffs.txt"
+  cp "$check_in/publish.txt" "$OUT/scan-only/publish.txt"
 fi
 
 {
