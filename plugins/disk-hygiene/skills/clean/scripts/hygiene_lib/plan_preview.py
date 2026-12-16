@@ -224,6 +224,7 @@ def _preview_subtree_checks(
                     ctx.exact_names,
                     ctx.known_mounts,
                     known_system_roots=ctx.known_system_roots,
+                    candidate=ctx.target.joinpath(*PurePosixPath(relative).parts),
                 )
             )
         matches = consumer_protection_matches(current, ctx.target, ctx.globs)

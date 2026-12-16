@@ -255,6 +255,7 @@ _EXPORT_GROUPS: tuple[tuple[Any, tuple[str, ...]], ...] = (
             "has_placed_protected_name",
             "has_protected_name",
             "has_protected_path_component",
+            "is_unlinkable_inner_link",
             "merge_protection_matches",
             "protection_glob_entry",
             "protection_glob_is_absolute",

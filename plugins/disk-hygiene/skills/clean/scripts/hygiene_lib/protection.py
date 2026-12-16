@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import stat
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ import policy_cascade
 
 from hygiene_lib._runtime import engine
 from hygiene_lib.constants import (
+    FILE_ATTRIBUTE_REPARSE_POINT,
     SHELL_FOLDER_NAMES,
     VCS_NAMES,
     HygieneError,
@@ -97,6 +99,40 @@ def snapshot_protection_globs(snapshot: dict[str, Any]) -> list[dict[str, str]]:
     return [entry for entry in entries if entry is not None]
 
 
+def is_unlinkable_inner_link(path: Path, candidate: Path) -> bool:
+    """Whether ``path`` is a POSIX symlink below ``candidate`` that resolves inside it.
+
+    Such a link is removed by unlinking it, never by following it. Windows
+    junctions, mount points and other reparse points never qualify, nor does a
+    dangling link or one whose target resolves outside ``candidate``.
+    """
+    if path == candidate or not is_within(path, candidate):
+        return False
+    if engine.os_key() == "windows":
+        return False
+    try:
+        info = path.lstat()
+        if not stat.S_ISLNK(info.st_mode) or (
+            getattr(info, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            return False
+        resolved = path.resolve(strict=True)
+        root = candidate.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return False
+    return is_within(resolved, root)
+
+
+def _link_admission(
+    candidate: Path | None, admitted_links: frozenset[Path] | None
+) -> Callable[[Path], bool] | None:
+    if admitted_links is not None:
+        return admitted_links.__contains__
+    if candidate is None:
+        return None
+    return lambda current: engine.is_unlinkable_inner_link(current, candidate)
+
+
 def _node_protection(
     current: Path,
     target: Path,
@@ -149,6 +185,7 @@ def _ancestor_node_reasons(
     folded_names: _CasefoldedNames,
     known_linux_mounts: set[Path] | None,
     node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] | None,
+    admitted_link: Callable[[Path], bool] | None = None,
 ) -> list[str]:
     reasons: list[str] = []
     current = path
@@ -161,6 +198,8 @@ def _ancestor_node_reasons(
             )
             if node_cache is not None:
                 node_cache[key] = node
+        if admitted_link is not None and admitted_link(current):
+            node = tuple(r for r in node if r != "symlink-junction-or-reparse-point")
         reasons.extend(node)
         if current == target:
             break
@@ -175,9 +214,17 @@ def hard_protection(
     known_linux_mounts: set[Path] | None = None,
     **options: Any,
 ) -> list[str]:
-    """Hard protections of ``path`` and of each ancestor up to ``target``."""
+    """Hard protections of ``path`` and of each ancestor up to ``target``.
+
+    With ``candidate``, a link below that candidate root which
+    ``is_unlinkable_inner_link`` admits is not a protection: apply unlinks it.
+    ``admitted_links`` replaces that live check with links admitted earlier,
+    so apply still unlinks a link whose in-tree target it already removed.
+    """
     known_system_roots = options.pop("known_system_roots", None)
     node_cache = options.pop("node_cache", None)
+    candidate = options.pop("candidate", None)
+    admitted_links = options.pop("admitted_links", None)
     if options:
         unexpected = ", ".join(sorted(options))
         raise TypeError(
@@ -192,7 +239,12 @@ def hard_protection(
     reasons.extend(_virtual_disk_reasons(path))
     reasons.extend(
         _ancestor_node_reasons(
-            path, target, folded_names, known_linux_mounts, node_cache
+            path,
+            target,
+            folded_names,
+            known_linux_mounts,
+            node_cache,
+            _link_admission(candidate, admitted_links),
         )
     )
     roots = (

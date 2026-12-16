@@ -97,7 +97,11 @@ every confirmation gate apply in full. Removing anything the inventory lists goe
 - no symlink, Windows reparse traversal, non-root mount target, nested mount, or Linux bind mount
   (a volume root is itself a mount point and is governed by the OS-managed/confirmation reasoning
   above, not this structural mount veto; `--root-children` on a non-root mount target only lists
-  its immediate children and writes no snapshot, so the veto still covers removal);
+  its immediate children and writes no snapshot, so the veto still covers removal); the one
+  exception is a POSIX symlink below a candidate's root whose target resolves inside that
+  candidate: preview passes it and apply unlinks the link by descriptor-relative `unlink`,
+  never following it, while a candidate-root link, a dangling or outside-resolving link, and
+  every Windows junction or reparse point still block;
 - no virtual-disk image file, matched by name and case-insensitively against the baseline
   `disk_image_name_globs` (`*.vhd`, `*.vhdx`, `*.avhd`, `*.avhdx`, `*.vmdk`, `*.vdi`, `*.qcow2`, `*.img`; WSL's
   `ext4.vhdx` is covered by `*.vhdx`). The entry reports `virtual-disk` in `protected_reasons` and

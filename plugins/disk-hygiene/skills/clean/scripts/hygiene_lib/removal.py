@@ -190,12 +190,12 @@ def anchored_remove(
                 os.rmdir(name, dir_fd=parent_fd)
             finally:
                 os.close(directory_fd)
-        elif entry["kind"] == "file":
+        elif entry["kind"] in {"file", "link"}:
             if not engine.same_stat_identity(current, entry):
                 raise HygieneError("anchored entry changed since the snapshot")
             os.unlink(name, dir_fd=parent_fd)
         else:
-            raise HygieneError("only regular files and directories are removable")
+            raise HygieneError("only files, symlinks and directories are removable")
     finally:
         os.close(parent_fd)
 
@@ -250,6 +250,7 @@ class _ApplyContext:
 
 @dataclass(frozen=True)
 class _ApplyLoopState:
+    admitted_links: frozenset[Path]
     fresh_mounts: set[Path]
     fresh_mount_error: str | None
     handle_skips: dict[str, dict[str, str]]
@@ -334,12 +335,25 @@ def _apply_candidate_blockers(
     return sorted(set(blockers))
 
 
+def _admitted_links(
+    ctx: _ApplyContext, relative: str, selected: list[str]
+) -> frozenset[Path]:
+    """Inner links to unlink, fixed before removal can leave a target dangling."""
+    root = ctx.target.joinpath(*PurePosixPath(relative).parts)
+    paths = (ctx.target.joinpath(*PurePosixPath(name).parts) for name in selected)
+    return frozenset(
+        path for path in paths if engine.is_unlinkable_inner_link(path, root)
+    )
+
+
 def _apply_entry_skip(
     ctx: _ApplyContext, relative: str, state: _ApplyLoopState
 ) -> dict[str, Any] | None:
     entry = ctx.entries[relative]
     path = ctx.target.joinpath(*PurePosixPath(relative).parts)
-    if not same_removal_identity(path, entry) or engine.is_linkish(path):
+    if not same_removal_identity(path, entry) or (
+        engine.is_linkish(path) and path not in state.admitted_links
+    ):
         return {"path": relative, "outcome": "changed-or-link"}
     if state.fresh_mount_error:
         return protected_skip(relative, "mount-state-unverified")
@@ -349,6 +363,7 @@ def _apply_entry_skip(
         ctx.exact_names,
         state.fresh_mounts,
         known_system_roots=ctx.known_system_roots,
+        admitted_links=state.admitted_links,
     )
     consumer_matches = consumer_protection_matches(path, ctx.target, ctx.globs)
     if consumer_matches:
@@ -435,7 +450,12 @@ def apply_plan(
                 if fresh_mount_error
                 else probe_handle_skips(target, candidate["path"], selected)
             )
-            loop_state = _ApplyLoopState(fresh_mounts, fresh_mount_error, handle_skips)
+            loop_state = _ApplyLoopState(
+                _admitted_links(ctx, candidate["path"], selected),
+                fresh_mounts,
+                fresh_mount_error,
+                handle_skips,
+            )
             resolved_parents: dict[str, Path] = {}
             for relative in selected:
                 skip = _apply_entry_skip(ctx, relative, loop_state)

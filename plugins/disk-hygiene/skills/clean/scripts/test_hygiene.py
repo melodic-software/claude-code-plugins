@@ -5547,6 +5547,139 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual([], hygiene.large_scan_reasons(Path("/home") / "target"))
 
 
+class InnerSymlinkCandidateTests(unittest.TestCase):
+    """A POSIX symlink below a candidate root that resolves inside it is unlinked."""
+
+    LINK_REASON = "symlink-junction-or-reparse-point"
+
+    def setUp(self) -> None:
+        base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.base = base
+        self.target = base / "target"
+        self.stale = self.target / "stale"
+        (self.stale / "data").mkdir(parents=True)
+        (self.stale / "data" / "real.txt").write_text("x", encoding="utf-8")
+
+    def link(self, link: Path, destination: Path | str, directory: bool = False):
+        try:
+            link.symlink_to(destination, target_is_directory=directory)
+        except OSError as exc:
+            self.skipTest(f"symlink unavailable: {exc}")
+
+    def preview(self, relative: str = "stale") -> tuple[dict, dict, dict]:
+        snapshot = hygiene.scan_tree(self.target, hygiene.load_policy(None))
+        plan = {"version": 1, "tier": "high", "candidates": [candidate(relative)]}
+        return snapshot, plan, hygiene.preview(snapshot, plan)
+
+    def blockers(self, relative: str = "stale") -> list[str]:
+        return self.preview(relative)[2]["candidates"][0]["blockers"]
+
+    @unittest.skipUnless(
+        hygiene.os_key() == "linux", "the real Linux execution gate is required"
+    )
+    def test_inner_links_inside_the_tree_preview_clean_and_apply_unlinks(
+        self,
+    ) -> None:
+        self.link(self.stale / "alias.txt", "data/real.txt")
+        self.link(self.stale / "data-link", self.stale / "data", directory=True)
+        self.enterContext(
+            mock.patch.object(hygiene, "handle_state", return_value=("clear", None))
+        )
+        snapshot, plan, result = self.preview()
+        self.assertEqual("ready-for-explicit-approval", result["status"], result)
+        self.assertEqual([], result["candidates"][0]["blockers"])
+        report = hygiene.apply_plan(snapshot, plan, result)
+        self.assertEqual("completed", report["status"], report)
+        removed = {item["path"] for item in report["removed"]}
+        self.assertLessEqual({"stale/alias.txt", "stale/data-link"}, removed)
+        self.assertFalse(os.path.lexists(self.stale))
+
+    def test_anchored_remove_unlinks_a_link_without_touching_its_target(
+        self,
+    ) -> None:
+        real = self.stale / "data" / "real.txt"
+        self.link(self.stale / "alias.txt", real)
+        self.link(self.stale / "data-link", self.stale / "data", directory=True)
+        snapshot = hygiene.scan_tree(self.target, hygiene.load_policy(None))
+        entries = hygiene.entry_map(snapshot)
+        target_fd = os.open(self.target, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for relative in ("stale/alias.txt", "stale/data-link"):
+                hygiene.anchored_remove(
+                    target_fd, relative, entries[relative], entries, self.target
+                )
+        finally:
+            os.close(target_fd)
+        self.assertFalse(os.path.lexists(self.stale / "alias.txt"))
+        self.assertFalse(os.path.lexists(self.stale / "data-link"))
+        self.assertEqual("x", real.read_text(encoding="utf-8"))
+
+    def test_inner_link_resolving_outside_the_candidate_still_blocks(self) -> None:
+        outside = self.base / "outside.txt"
+        outside.write_text("keep", encoding="utf-8")
+        self.link(self.stale / "escape", outside)
+        self.assertIn(self.LINK_REASON, self.blockers())
+
+    def test_inner_link_to_a_sibling_of_the_candidate_still_blocks(self) -> None:
+        (self.target / "sibling").mkdir()
+        self.link(self.stale / "escape", "../sibling", directory=True)
+        self.assertIn(self.LINK_REASON, self.blockers())
+
+    def test_dangling_inner_link_still_blocks(self) -> None:
+        self.link(self.stale / "gone", self.stale / "missing")
+        self.assertIn(self.LINK_REASON, self.blockers())
+
+    def test_candidate_root_link_still_blocks(self) -> None:
+        self.link(self.target / "root-link", self.stale, directory=True)
+        self.assertIn(self.LINK_REASON, self.blockers("root-link"))
+
+    def test_apply_refuses_an_inner_link_that_escapes_after_preview(self) -> None:
+        alias = self.stale / "alias.txt"
+        self.link(alias, "data/real.txt")
+        snapshot, plan, result = self.preview()
+        ready = {**result, "status": "ready-for-explicit-approval"}
+        os.unlink(alias)
+        self.link(alias, self.base)
+        with (
+            mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+        ):
+            report = hygiene.apply_plan(snapshot, plan, ready)
+        self.assertTrue(os.path.lexists(alias))
+        skipped = {item["path"]: item for item in report["skipped"]}
+        self.assertIn("stale/alias.txt", skipped)
+
+    def test_windows_host_keeps_blocking_inner_links(self) -> None:
+        alias = self.stale / "alias.txt"
+        self.link(alias, "data/real.txt")
+        with mock.patch.object(hygiene, "os_key", return_value="windows"):
+            self.assertFalse(hygiene.is_unlinkable_inner_link(alias, self.stale))
+            reasons = hygiene.hard_protection(
+                alias, self.target, set(), set(), candidate=self.stale
+            )
+        self.assertIn(self.LINK_REASON, reasons)
+
+    def test_reparse_point_attribute_keeps_blocking_inner_links(self) -> None:
+        alias = self.stale / "alias.txt"
+        self.link(alias, "data/real.txt")
+        self.assertTrue(hygiene.is_unlinkable_inner_link(alias, self.stale))
+        with mock.patch.object(
+            Path,
+            "lstat",
+            autospec=True,
+            side_effect=lambda path: StatWithAttributes(
+                os.lstat(path), hygiene.FILE_ATTRIBUTE_REPARSE_POINT
+            ),
+        ):
+            self.assertFalse(hygiene.is_unlinkable_inner_link(alias, self.stale))
+
+    def test_hard_protection_without_a_candidate_keeps_blocking_links(self) -> None:
+        alias = self.stale / "alias.txt"
+        self.link(alias, "data/real.txt")
+        reasons = hygiene.hard_protection(alias, self.target, set(), set())
+        self.assertIn(self.LINK_REASON, reasons)
+
+
 class ChildrenRollupTests(unittest.TestCase):
     """Per-immediate-child roll-up: real numbers where walked, null where not.
 
