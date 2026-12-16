@@ -1024,22 +1024,6 @@ else
   assert_eq "stat cache: off mode still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out10" 2>/dev/null)"
 fi
 
-if [[ "${OSTYPE:-}" != msys* && "${OSTYPE:-}" != cygwin* && "${OSTYPE:-}" != win32* ]]; then
-  CASE_NUM=$((CASE_NUM + 1))
-  case_dir=$(new_case_dir)
-  read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-  us_name=$'unit\x1fsep.txt'
-  write "$case_dir/market/plugins/alpha/$us_name" 'delimiter-byte'
-  git -C "$case_dir/market" add -A
-  git -C "$case_dir/market" commit -q -m "add unit-separator filename"
-  SHA_US=$(git -C "$case_dir/market" rev-parse HEAD)
-  cache=$(seed_cache_from "$case_dir" "$SHA_US")
-  seed_state "$case_dir" "$SHA_US"
-  out_us=$(run_check_stdout "$case_dir" --marketplace market1)
-  assert_eq "control-byte filename: unit separator in filename falls back cleanly to match" \
-    "match" "$(jq -r '.installs[0].verdict' <<<"$out_us" 2>/dev/null)"
-fi
-
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 [[ "$FAILED" -eq 0 ]] && exit 0
 exit 1

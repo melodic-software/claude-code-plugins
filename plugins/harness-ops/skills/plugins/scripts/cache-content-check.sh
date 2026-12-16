@@ -490,9 +490,6 @@ check_marketplace() {
         function check_ctrl(s) {
           if (index(s, "\001") > 0 || index(s, "\036") > 0 || index(s, "\037") > 0) exit 42
         }
-        function check_delim(s) {
-          if (index(s, "\037") > 0 || index(s, "\036") > 0) exit 42
-        }
         FILENAME == f_meta {
           if (NF != 6) exit 42
           k = $2; sha[k] = $3; sdir[k] = $4; root[k] = $5; ver[k] = $6
@@ -544,7 +541,7 @@ check_marketplace() {
           meta = substr($0, 1, tb - 1)
           if (index(meta, " blob ") == 0) next
           path_rel = substr($0, tb + 1)
-          check_delim(path_rel)
+          check_ctrl(path_rel)
           nparts = split(meta, mp_arr, " ")
           blob = mp_arr[nparts]
           n_own = 0
@@ -566,15 +563,14 @@ check_marketplace() {
         FILENAME == f_find {
           if ($0 == "") next
           if (use_stat) {
-            n_f = NF
-            sig = $n_f
-            f = substr($0, 1, length($0) - length(sig) - 1)
+            if (NF != 2) exit 42
+            f = $1
+            sig = $2
           } else {
             f = $0
             sig = ""
           }
-          check_delim(f)
-          # Find deepest matching root ancestor of f.
+          check_ctrl(f)
           sl = f
           fr = ""
           while ((p = match(sl, /\/[^\/]*$/)) > 0) {
