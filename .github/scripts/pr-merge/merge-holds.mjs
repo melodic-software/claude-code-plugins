@@ -404,7 +404,6 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/recurring-schedule.json", "enforcement"],
   ["docs/upstream/**", "enforcement"],
   ["scripts/upstream-drift-vendored-report.sh", "enforcement"],
-  [".github/scripts/recurring-schedule/file-due.mjs", "enforcement"],
   ["plugins/improvement/lib/state-key.sh", "enforcement"],
   ["plugins/improvement/scripts/filing-plan.mjs", "enforcement"],
   ["plugins/architecture/lib/resolve-convention-home.sh", "enforcement"],

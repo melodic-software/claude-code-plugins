@@ -17,7 +17,6 @@
 .github/scripts/pr-merge
 .github/scripts/pr-require-checks
 .github/scripts/pr-unblock
-.github/scripts/recurring-schedule
 .github/scripts/security-outside-actor
 .github/scripts/upstream-apply-changelog
 plugins/formal-verification/skills/chart/scripts

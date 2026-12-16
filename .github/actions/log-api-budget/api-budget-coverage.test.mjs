@@ -20,10 +20,6 @@ const DECIDE_REBUILD =
   ".github/scripts/release-publish-plugins/decide-rebuild.sh does not wrap its gh calls";
 const ALLOWED = new Map([
   [
-    "maintenance-file-dead-links.yml:file",
-    `${NO_LOG}; step "Rewrite the rollup issue" calls gh without api_budget_wrap_gh`,
-  ],
-  [
     "file-demotion-issues.yml:close-cleared",
     `${NO_LOG}; .github/scripts/post-merge-demotion-alert/close-cleared-records.sh does not wrap its gh calls`,
   ],

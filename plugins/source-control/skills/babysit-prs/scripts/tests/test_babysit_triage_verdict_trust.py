@@ -5,7 +5,6 @@
 # test-scope: .github/scripts/lib/admission-comment.mjs .github/scripts/lib/admission-record.mjs .github/scripts/lib/done-evidence.mjs
 # test-scope: .github/scripts/lib/lane-hold-marker.mjs .github/scripts/lib/retry-fetch.mjs .github/scripts/lib/stop-reason.mjs .github/scripts/lib/github-rest.mjs .github/scripts/lib/lane-branch.mjs .github/scripts/lib/lane-vocabulary.mjs
 # test-scope: .github/scripts/pr-merge/merge-holds.mjs
-# test-scope: .github/scripts/recurring-schedule/file-due.mjs
 # test-scope: .github/actions/check-trusted-trigger/close-trust.mjs
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/field-events-issue-20051.json
 """The gate's triage-verdict brief (`babysit_verify_evidence.triage_briefed`,

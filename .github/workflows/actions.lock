@@ -3,10 +3,6 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
-    '.github/workflows/maintenance-file-dead-links.yml':
-        - 'actions/download-artifact@v8'
-    '.github/workflows/post-merge-detect-silent-revert.yml':
-        - 'actions/checkout@v7'
     '.github/workflows/pr-test-platforms.yml':
         - 'actions/checkout@v7'
         - 'actions/setup-python@v7'
@@ -28,11 +24,6 @@ dependencies:
         commit: 'sha1-f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         owner_id: 44036562
         repo_id: 642580244
-    'actions/download-artifact@v8':
-        ref: 'v8'
-        commit: 'sha1-9000827ccba6bdab643e8b6fd33ac0654aef8333'
-        owner_id: 44036562
-        repo_id: 192626254
     'actions/setup-node@v7':
         ref: 'v7'
         commit: 'sha1-949feb2413d6458794dcd2491c4babbbce0c15c1'

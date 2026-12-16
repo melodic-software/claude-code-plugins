@@ -1848,11 +1848,17 @@ test("queueHolds: each hold label holds with ci-status's text", () => {
   assert.equal(holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "do-not-merge" }, { name: "needs-human" }] }) }).length, 2);
 });
 
-test("security: outside-actor is a hold label of its own, beside the human-gated one", async () => {
+test("security: outside-actor is a hold label of its own, beside the human-gated one", () => {
   assert.equal(holdsModule.OUTSIDE_ACTOR_LABEL, "security: outside-actor");
   assert.ok(holdsModule.MERGE_HOLD_LABELS.includes(holdsModule.OUTSIDE_ACTOR_LABEL), holdsModule.MERGE_HOLD_LABELS.join(", "));
-  const { LABEL } = await import("../security-outside-actor/flag.mjs");
-  assert.equal(LABEL, holdsModule.OUTSIDE_ACTOR_LABEL);
+  const wf = readFileSync(new URL("../../workflows/intake-label-outside-actor-activity.yml", import.meta.url), "utf8");
+  assert.match(wf, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@main/);
+  assert.ok(wf.includes(`label-name: '${holdsModule.OUTSIDE_ACTOR_LABEL}'`), "caller must pass OUTSIDE_ACTOR_LABEL explicitly");
+  assert.match(wf, /^permissions: \{\}$/m);
+  assert.doesNotMatch(wf, /contents:\s*write/);
+  assert.match(wf, /cache-mode:\s*none/);
+  assert.ok(wf.includes(`github.event.label.name == '${holdsModule.OUTSIDE_ACTOR_LABEL}'`), "unlabeled filter must target OUTSIDE_ACTOR_LABEL");
+  assert.match(wf, /github\.event\.pull_request\.head\.repo\.full_name != github\.repository/, "same-repo Bot pull_request_target events must not run");
 });
 
 test("queueHolds: the human-gated label is the tracker's, trimmed, or needs-human when absent or null", () => {
