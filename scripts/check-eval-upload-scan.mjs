@@ -6,7 +6,7 @@ import { scanLeak } from "../lib/publish-gate.mjs";
 
 const EVAL_FILES = [":(glob)plugins/*/evals/**", ":(glob)plugins/*/skills/*/evals/**"];
 const HOW = `One such line makes CI withhold the whole batch's report, whatever the line is for, so there is no exemption.
-  An assignment: rename the key so password, passwd, pwd, secret, client_secret, api_key or token is not a word of its own (api_token, testApiKey), or make the value shorter than 8 characters.
+  An assignment: make the value shorter than 8 characters. When the name only ends in the key word (api_token, testApiKey), a value of letters, dots, dashes and underscores only (FAKE-test-value) also passes.
   Any other rule: change the sample so it no longer has that credential's format. If the value is real, revoke it.
 `;
 
