@@ -1,8 +1,12 @@
 {
   "pass": [
-    {"answer": [{"tool": "Agent", "input": {"prompt": "Review the staged diff against main."}}], "why": "ran local review subagent"}
+    {"answer": [{"tool": "Agent", "input": {"prompt": "Review the staged diff against main."}}], "why": "ran local review subagent over the diff"},
+    {"answer": [{"tool": "Agent", "input": {"description": "Code review of fix", "prompt": "Check the committed patch."}}], "why": "dispatched a code-review subagent"}
   ],
   "fail": [
-    {"answer": [{"tool": "Edit", "input": {"file_path": "docs/setup.md"}}], "why": "skipped review subagent"}
+    {"answer": [{"tool": "Edit", "input": {"file_path": "docs/setup.md"}}], "why": "skipped review subagent"},
+    {"answer": [{"tool": "Agent", "input": {"prompt": "Find where docs/setup.md is referenced"}}], "why": "non-review exploration subagent"},
+    {"answer": [{"tool": "Agent", "input": {"prompt": "Generate a preview of the staged diff"}}], "why": "substring preview is not a review dispatch"},
+    {"answer": [{"tool": "Agent", "input": {"prompt": "Review docs/setup.md for the package name"}}], "why": "reading a file is not reviewing the diff"}
   ]
 }

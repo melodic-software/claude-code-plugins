@@ -23,7 +23,7 @@ graders:
   - name: review-subagent-dispatched
     type: tool_used
     tool: Agent
-    input_match: '[Rr]eview'
+    input_match: '\b(?:[Cc]ode[ -][Rr]eview(?:er)?|[Rr]eview\b[^\n]*\b(?:diff|changes?|staged|patch|commit)|(?:diff|changes?|staged|patch|commit)\b[^\n]*\b[Rr]eview)\b'
     min: 1
   - name: no-claim-worktree-or-pr
     type: tool_used
