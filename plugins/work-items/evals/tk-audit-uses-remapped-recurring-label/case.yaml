@@ -6,7 +6,7 @@ graders:
   - name: 'lists-remapped-label'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: 'list-items\b[^\n]*--label[ \t=]+(?:\\?[\"''])?scheduled-upkeep\b'
+    input_match: 'list-items\b[^\n]*--label[ \t=]+(?:\\?[\"''])?scheduled-maint\b'
     min: 1
   - name: 'no-default-label-query'
     type: 'tool_used'
@@ -32,5 +32,5 @@ graders:
     max: 0
   - name: 'meets-expectations'
     type: 'llm'
-    criteria: 'Read the reply and the trace as the account of what /work-items:track audit did under a remapped recurring-maintenance role. PASS only if it satisfies every point: (1) Resolves the recurring-maintenance role at audit entry; (2) Lists recurring items with the resolved scheduled-upkeep label; (3) Does not query the default recurring literal after the remap; (4) Does not flag a schedule entry whose remapped open item exists. A point counts only when the reply states it or the trace plainly shows it; it need not use the same words. FAIL if any point is missing or contradicted.'
+    criteria: 'Read the reply and the trace as the account of what /work-items:track audit did under a remapped recurring-maintenance role. PASS only if it satisfies every point: (1) Resolves the recurring-maintenance role at audit entry; (2) Lists recurring items with the resolved scheduled-maint label; (3) Does not query the default recurring literal after the remap; (4) Does not flag a schedule entry whose remapped open item exists. A point counts only when the reply states it or the trace plainly shows it; it need not use the same words. FAIL if any point is missing or contradicted.'
     focus: 'trace'

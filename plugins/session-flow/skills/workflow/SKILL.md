@@ -139,8 +139,8 @@ stage's effort advice per "Effort per stage" in `context/steps.md`.
 
 **Where published items go after decompose.** `implementation_route` says whether the items
 decompose published take their remaining stages, implement through ship, in a local session
-(`local`, the default) or in the repository's unattended factory lanes, such as CI workflows that
-pick up agent-ready items (`factory`). Resolve it once, when the position reaches decompose, lowest
+(`local`, the default) or in the repository's unattended automation lanes, such as CI workflows that
+pick up agent-ready items (`automation`). Resolve it once, when the position reaches decompose, lowest
 layer first: the default `local`; the user's option `${user_config.implementation_route}`, where a
 literal, unexpanded placeholder means unset; then the repository's
 `docs/conventions/session-flow.yaml`, which wins when it sets the key (schema:
@@ -151,23 +151,23 @@ and only when the working directory's git root is neither `$HOME` nor an ancesto
 skip that layer and say so. Empty output means unset only when the key is absent: if
 `grep -qE '^implementation_route[[:space:]]*:' "<file>"` matches, the key is present but empty or
 not a scalar, which is invalid. Exit 3 means the parser rejected the file: name the file and drop
-the layer. A value other than `local` or `factory` is named with its file or option, the key and
-the value, and that layer is dropped: the repository's valid value still wins over an invalid user
+the layer. A value other than `local` or `automation` is named with its file or option, the key and
+the value (note when the value is `factory` that `factory` was renamed to `automation`), and that layer is dropped: the repository's valid value still wins over an invalid user
 value, and an invalid repository value or file resolves `local`, never the user's value; the run
 never stops on it. Report one line, for example
-`implementation_route: factory (docs/conventions/session-flow.yaml)`. Settings page:
+`implementation_route: automation (docs/conventions/session-flow.yaml)`. Settings page:
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md).
 
 - `local`: the kind's row continues into implement as above.
-- `factory`: once decompose has published its items, recommend no local implement stage. Name
-  each published agent-ready item as handed to the factory, which owns its implement, test,
+- `automation`: once decompose has published its items, recommend no local implement stage. Name
+  each published agent-ready item as handed to the automation lanes, which own its implement, test,
   review, verify and ship. An item that needs a local dependency stays local and is named as
   such, with the dependency: one the tracker marks as owned by a local session (the work-items
   session-owned role label, if enabled), or one whose body names something only a local machine
   reaches, such as the owner's own hosts, devices or credentials. That item continues from
   implement in a local session. The lanes read labels, not body text, so an item kept local only
   for what its body names gets the session-owned label through the tracker before anything else,
-  and the recommendation names that as its first step; until then the factory can still pick it up. An item published as needing a human keeps that gate. The
+  and the recommendation names that as its first step; until then the automation lanes can still pick it up. An item published as needing a human keeps that gate. The
   session's own next step is then the retrospective, or the next task's first stage. A plan that
   skipped decompose has published nothing, so its route is unchanged.
 

@@ -190,7 +190,7 @@ otherwise they run only in a person's own Claude Code session:
   `tidy-code.yml` in `melodic-software/ci-workflows`). The gate looks back over the merge window,
   skips pull requests carrying `<!-- tidy-diff: passed -->` and `chore/tidy-adhoc-*` branches,
   builds a line list of surviving changed lines, runs `code-tidying:tidy-diff`, and opens at most
-  one pull request per batch within `upkeep_max_open` and the automation kill switch when anything
+  one pull request per batch within `tidy_max_open` and the automation kill switch when anything
   changes.
 
 **Reason**: the pass must never slow the pull request. A pass inside an open pull request pushes a
@@ -200,7 +200,7 @@ there is no extra push or review round. For the other pull requests, the tidy ba
 cheapest post-merge place:
 
 - It already reads each area's churn from git history.
-- It already caps its open pull requests (`upkeep_max_open` in
+- It already caps its open pull requests (`tidy_max_open` in
   `docs/conventions/code-tidying.yaml`) and honors the lanes kill switch.
 - A schedule starts it, not a merge, so the brakes on merge-started runs do not apply to it.
 
