@@ -168,8 +168,9 @@ Removal is not find-and-replace. Check each before deleting:
   that no longer exists.
 - **Exit that delays unmount.** A wrapper that holds a component until its exit finishes. Move what
   ran after the exit to where the component closes.
-- **Layout animation hiding a jump.** Removing it exposes a layout shift. Keep the animation and
-  list the shift for the `layout-stability` concern.
+- **Layout animation hiding a jump.** Removing it exposes a layout shift. Keep the animation,
+  give the shift it hides as the reason for the Keep, and name `layout-stability` beside the verdict
+  as a concern worth a later pass.
 - **Focus timed after motion.** Focus moved in an animation callback must move at once.
 - **Tests and selectors** that wait for an animation class or duration need the same removal.
 
