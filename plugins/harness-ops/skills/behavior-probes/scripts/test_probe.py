@@ -1704,13 +1704,25 @@ class StopTests(unittest.TestCase):
 
     @staticmethod
     def gone(pid: int) -> bool:
-        """True once `pid` has exited (a zombie counts), within five seconds."""
+        """True once `pid` has exited, within five seconds.
+
+        With /proc a zombie counts as exited. Without it (macOS), the pid must
+        be gone: the run is dead by then, so init reaps its orphaned command.
+        """
+        proc = Path("/proc/self/stat").exists()
         for _ in range(100):
             try:
-                stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-            except FileNotFoundError:
-                return True
-            if stat.rsplit(")", 1)[1].split()[0] == "Z":
+                if not proc:
+                    os.kill(pid, 0)
+                elif (
+                    Path(f"/proc/{pid}/stat")
+                    .read_text(encoding="utf-8")
+                    .rsplit(")", 1)[1]
+                    .split()[0]
+                    == "Z"
+                ):
+                    return True
+            except (FileNotFoundError, ProcessLookupError):
                 return True
             time.sleep(0.05)
         return False
