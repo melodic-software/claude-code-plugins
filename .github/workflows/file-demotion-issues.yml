@@ -1,7 +1,7 @@
 name: File Demotion Issues
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
+  workflow_run:
     workflows: [PR Require Checks, Post Merge Detect Silent Revert]
     types: [completed]
     branches: [main]
