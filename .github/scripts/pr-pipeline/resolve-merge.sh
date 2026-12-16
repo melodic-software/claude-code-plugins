@@ -271,7 +271,7 @@ if [[ "$event" == "pull_request_target" ]]; then
       fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
       fp_outcome="missing"
       if [[ -n "$fp_run_id" ]]; then
-        fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+        fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion" "$base_ref")"
       fi
       if [[ "$fp_outcome" != "pass" ]]; then
         skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
@@ -320,7 +320,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
     fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
     if [[ -n "$fp_run_id" ]]; then
-      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion" "$base_ref")"
       if [[ "$fp_outcome" == "pass" ]]; then
         # shellcheck disable=SC2310 # a rerun that did not start never changes the merge decision
         maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt" || true
@@ -359,7 +359,7 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
     fp_outcome="missing"
     if [[ -n "$fp_run_id" ]]; then
-      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion" "$base_ref")"
     fi
     if [[ "$fp_outcome" != "pass" ]]; then
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
@@ -409,7 +409,7 @@ if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dep
     pipeline_outcome="fail"
   fi
 else
-  pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+  pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion" "$base_ref")"
   if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
     tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
     tier="$(jq -r '.tier // "review"' <<<"$tier_json")"

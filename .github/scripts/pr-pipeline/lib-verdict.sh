@@ -2,6 +2,8 @@
 
 resolve_verdict_from_run() {
   local repo="$1" run_id="$2" run_attempt="$3" suite_id="$4" pr_number="$5" wr_conclusion="$6"
+  local check_base="false" expected_base="${7:-}"
+  [[ $# -ge 7 ]] && check_base="true"
   local jobs_json verdict_job_conclusion artifacts_json artifact_id tmp_dir telemetry_jsonl
 
   [[ "$wr_conclusion" == "success" ]] || {
@@ -86,9 +88,33 @@ resolve_verdict_from_run() {
       and ((.resourceSpans[0].scopeSpans[0].spans[0].status.code // 0) == 1)))
     | tostring' <<<"$telemetry_jsonl" 2>/dev/null || printf 'false\n')"
 
-  if [[ "$verified" == "true" ]]; then
-    printf 'pass\n'
-  else
+  if [[ "$verified" != "true" ]]; then
     printf 'hold\n'
+    return 0
   fi
+  if [[ "$check_base" == "true" ]]; then
+    local recorded_base
+    # shellcheck disable=SC2016
+    recorded_base="$(jq -rs --arg run_id "$run_id" --arg attempt "$run_attempt" --arg pr "$pr_number" '
+      [ .[] | select(.schemaVersion == 1
+          and .eventType == "stage.completed"
+          and .stage == "review"
+          and .dispatchMetadata.capability == "pull-request-review"
+          and ((.workItemRef.id // "") | tostring) == $pr
+          and ((.runRef.id // "") | tostring) == $run_id
+          and ((.runRef.attempt // "") | tostring) == $attempt)
+        | (.dispatchMetadata.baseRef // "") | tostring ]
+      | unique | if length == 1 then .[0] else "" end' <<<"$telemetry_jsonl" 2>/dev/null || printf '\n')"
+    if [[ -z "$recorded_base" ]]; then
+      printf '::notice::Review run %s does not record the base branch it checked; run a fresh review of #%s.\n' "$run_id" "$pr_number" >&2
+      printf 'hold\n'
+      return 0
+    fi
+    if [[ -z "$expected_base" || "$recorded_base" != "$expected_base" ]]; then
+      printf "::notice::Review run %s checked #%s against '%s', and its base branch is now '%s'; run a fresh review.\n" "$run_id" "$pr_number" "$recorded_base" "$expected_base" >&2
+      printf 'hold\n'
+      return 0
+    fi
+  fi
+  printf 'pass\n'
 }
