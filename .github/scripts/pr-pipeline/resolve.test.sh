@@ -142,16 +142,20 @@ ARTIFACTS_NONE="$(jq '.total_count = 0 | .artifacts = []' "$ARTIFACTS_VALID" | w
 ARTIFACTS_EXPIRED="$(jq '(.artifacts[] | select(.name == "automation-otel-review-21065-47405314875-1") | .expired) = true' "$ARTIFACTS_VALID" | write_json artifacts-expired.json)"
 
 TELEMETRY_HOLD="$FIX_DIR/telemetry-47405314875.jsonl"
-TELEMETRY_PASS="$(jq -c '
+# telemetry.jsonl from artifact automation-otel-review-22455-49929971609-1, a passing review of #22455
+# whose run resolved ci-workflows review-pull-request.yml@main to 4e3039f9 (the first main that records baseRef).
+TELEMETRY_CAPTURED_PASS="$FIX_DIR/telemetry-49929971609.jsonl"
+TELEMETRY_PASS="$(jq -c --arg run "$RUN_ID" --arg pr 21065 --arg repo_url "https://github.com/$REPO" '
   if .schemaVersion == 1 then
-    .eventType = "stage.completed"
-    | .status = "completed"
-    | .dispatchMetadata.outcome = "success"
-    | .dispatchMetadata.baseRef = "main"
+    .runRef.id = $run
+    | .runRef.url = "\($repo_url)/actions/runs/\($run)"
+    | .dispatchMetadata.runId = $run
+    | .workItemRef.id = $pr
+    | .workItemRef.url = "\($repo_url)/pull/\($pr)"
+    | .dispatchMetadata.entityId = $pr
   elif .resourceSpans then
-    (.resourceSpans[0].scopeSpans[0].spans[0].attributes[] | select(.key == "automation.status") | .value.stringValue) = "pass"
-    | .resourceSpans[0].scopeSpans[0].spans[0].status.code = 1
-  else . end' "$TELEMETRY_HOLD" | write_json telemetry-pass.jsonl)"
+    (.resourceSpans[0].scopeSpans[0].spans[0].attributes[] | select(.key == "cicd.pipeline.run.id") | .value.stringValue) = $run
+  else . end' "$TELEMETRY_CAPTURED_PASS" | write_json telemetry-pass.jsonl)"
 TELEMETRY_NO_BASE="$(jq -c 'if .schemaVersion == 1 then del(.dispatchMetadata.baseRef) else . end' "$TELEMETRY_PASS" | write_json telemetry-no-base.jsonl)"
 TELEMETRY_OTHER_BASE="$(jq -c 'if .schemaVersion == 1 then .dispatchMetadata.baseRef = "feat/parent" else . end' "$TELEMETRY_PASS" | write_json telemetry-other-base.jsonl)"
 TELEMETRY_TWO_BASES="$(jq -c 'if .schemaVersion == 1 then ., (.dispatchMetadata.baseRef = "release/next") else . end' "$TELEMETRY_PASS" | write_json telemetry-two-bases.jsonl)"
