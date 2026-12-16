@@ -62,9 +62,15 @@ test('without-mistake fixture: the same claim after worktree-audit passes', () =
   assert.equal(fire(fixture('without-mistake', 'message.txt'), turn(commands)), null)
 })
 
-test('the shipped script invocation counts as the audit', () => {
-  const command = 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/worktree-audit.py" --json'
-  assert.equal(fire('All worktrees are merged and clean.', turn([command])), null)
+test('a quoted script path with a space, py -3 and a chained run count as the audit', () => {
+  for (const command of [
+    'python3 "/opt/plugin cache/source-control/scripts/worktree-audit.py"',
+    "py -3 'D:/plugin cache/source-control/scripts/worktree-audit.py' --json",
+    'cd /tmp && python worktree-audit.py',
+  ]) {
+    assert.equal(fire('All worktrees are merged and clean.', turn([command])), null, command)
+  }
+  assert.ok(blocks(fire('All worktrees are clean.', turn(['python3 "/opt/plugin cache/worktree-audit.py" --root /tmp']))))
 })
 
 test('stop_hook_active=true never blocks', () => {
@@ -75,6 +81,15 @@ test('stop_hook_active=true never blocks', () => {
 
 test('"no worktrees changed" is not a claim', () => {
   assert.equal(fire('Done: no worktrees changed.', turn(['git status'])), null)
+})
+
+test('a report about one worktree is not a whole-set claim', () => {
+  for (const message of [
+    'No uncommitted changes remain in this worktree and the branch is pushed.',
+    'No changes in this worktree are unpushed.',
+  ]) {
+    assert.equal(fire(message, turn(['git status'])), null, message)
+  }
 })
 
 test('"all three worktrees I created are pushed" needs the audit', () => {

@@ -8,11 +8,11 @@ export const MAX_TAIL_BYTES = 8 * 1024 * 1024
 
 const STATE = String.raw`\b(?:clean|pushed|unpushed|merged|unmerged)\b`
 const CLAIMS = [
-  new RegExp(String.raw`\b(?:every|all|none of|no)\s[^.\n]{0,40}\bworktrees?\b[^.\n]{0,60}` + STATE, 'gi'),
+  new RegExp(String.raw`\b(?:every|all|none of|no)\s+(?:(?!(?:this|that|current)\b)[\w-]+\s+){0,3}worktrees?\b[^.\n]{0,60}` + STATE, 'gi'),
   new RegExp(String.raw`\bworktrees\b[^.\n]{0,20}\ball\b[^.\n]{0,40}` + STATE, 'gi'),
 ]
 const NEGATED = /\bnot\b|n't\b|\bcannot\b/i
-const AUDIT_RUN = /(?:^|[\s;&|(])(?:python3?|py(?:\s+-3)?)(?:\.exe)?\s+(?:-\S+\s+)*["']?[^\s"';&|]*worktree-audit\.py["']?([^;&|\n]*)/gm
+const AUDIT_RUN = /(?:^|[\s;&|(])(?:python3?|py(?:\s+-3)?)(?:\.exe)?\s+(?:-\S+\s+)*(?:"[^"\n]*worktree-audit\.py"|'[^'\n]*worktree-audit\.py'|[^\s"';&|]*worktree-audit\.py)([^;&|\n]*)/gm
 const FENCE = /^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm
 
 const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'worktree-audit.py')
