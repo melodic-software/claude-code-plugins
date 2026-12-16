@@ -24,13 +24,6 @@ JSON
 cat >automation.json <<'JSON'
 {
   "schemaVersion": 1,
-  "execution": {
-    "stages": {
-      "code-review": {
-        "enabled": true
-      }
-    }
-  },
   "stages": {
     "code-review": {
       "enabled": true

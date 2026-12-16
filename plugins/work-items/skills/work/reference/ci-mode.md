@@ -77,7 +77,7 @@ dispatch, PR or babysit step. It works in place:
    resolves in this lane, use it; the lane loads neither the debugging nor the testing plugin, so expect neither and read the code yourself. The
    cause you name is the one the fix addresses. When you cannot name a cause from what you read, do
    not implement a guess: stop with the reason. When the field names the cause, or the brief has no
-   Root cause field, skip the gate. Make the change in the checkout, following the repository's own rules for the files
+   Root cause field, skip the gate. Before your first edit or commit, when `issue.json` has no `resume`, record the starting `HEAD` SHA (`git-read log -n 1 --format=%H`, or `git log -n 1 --format=%H` when `git-read` is absent) as the target-base fallback for step 4c. Make the change in the checkout, following the repository's own rules for the files
    you touch and its release record for each plugin you change. Write no new code comment (a moved
    or re-indented one counts as new) unless `docs/review/comments.md` in the marketplace repository
    allows it and the comment lint it names accepts its shape, which an ADR pointer with no URL does
@@ -127,26 +127,40 @@ dispatch, PR or babysit step. It works in place:
      tidy changed to `changes`.
    - **4c.** Then run the prep `/source-control:pull-request prep` defines, since the lane opens
      the PR ready: only this plugin is loaded here, so use its stated fallback for each step.
-     Derive the `code-review` venue deterministically from the checked-out repository's config
-     (with zero network calls):
-     - Read `<repo root>/automation.json` (else `<repo root>/.github/automation.json`). Verify
-       valid JSON and that `code-review` is affirmatively enabled per pipeline precedence: inspect
-       `stages["code-review"]` first, then `execution.stages["code-review"]`, taking the first entry
-       with a boolean `enabled` or non-null `mode` -- it must be `enabled: true` (or `enabled`
-       absent with a non-`"off"` `mode`; `enabled: false` or `mode: "off"` at the winning entry
-       disables it), and neither `capabilities["review-pull-request"].enabled` nor
-       `capabilities["review-pull-request"].activities["code-review"].enabled` may be `false`.
-     - Verify the repository has an active pull-request review workflow that invokes
-       `review-pull-request` (for example `.github/workflows/on-pull-request-review.yml` or a
-       `.github/workflows/*.yml` triggered by `pull_request` or `pull_request_target` calling a
-       reusable `review-pull-request.yml` workflow).
-     - Check `docs/conventions/source-control.yaml` if present: if it is unreadable, unparsable,
-       or overrides `review_venue` to `local` or `both`, treat venue as `local`.
-     - **Safety rule:** whenever `automation.json` is absent, unreadable, or malformed,
-       `code-review` enablement is not affirmatively `true`, no active pull-request review
-       workflow is present, or `docs/conventions/source-control.yaml` sets `local`/`both` or
-       fails to parse, treat the venue as `local` and never skip review; review your whole diff
-       in one fresh-context subagent as the stand-in for the CI lane and fix each finding you
+     Derive the `code-review` venue deterministically from an immutable target-base revision
+     (with zero network calls -- never from the working tree, from any commit or edit this task
+     adds, or from a `resume` branch):
+     - Resolve `<base-rev>`: prefer a local remote-tracking ref for the target/default branch
+       (`origin/HEAD` or `origin/<default-branch>`), else the pre-edit starting `HEAD` SHA recorded
+       in step 3 when `issue.json` has no `resume`. If `issue.json` has `resume` and no local
+       target-base ref exists, or `<base-rev>` cannot be resolved cleanly, treat venue as `local`.
+     - Read all three config surfaces from `<base-rev>` via read-only git object reads
+       (`git-read show`, or `git show` when `git-read` is absent):
+       - Read `<base-rev>:automation.json` (else `<base-rev>:.github/automation.json`). Verify
+         valid JSON and that `code-review` is affirmatively enabled per pipeline precedence: inspect
+         `stages["code-review"]` first, then `execution.stages["code-review"]`, taking the first entry
+         with a boolean `enabled` or non-null `mode` -- it must be `enabled: true` (or `enabled`
+         absent with a non-`"off"` `mode`; `enabled: false` or `mode: "off"` at the winning entry
+         disables it), and neither `capabilities["review-pull-request"].enabled` nor
+         `capabilities["review-pull-request"].activities["code-review"].enabled` may be `false`.
+       - Inspect `.github/workflows` at `<base-rev>` (list via `<base-rev>:.github/workflows/`
+         and read workflow files via `<base-rev>:.github/workflows/<file>`) to verify the
+         repository has an active pull-request review workflow that invokes `review-pull-request`
+         (for example `.github/workflows/on-pull-request-review.yml` or a `.github/workflows/*.yml`
+         triggered by `pull_request` or `pull_request_target` calling a reusable
+         `review-pull-request.yml` workflow).
+       - Read `<base-rev>:docs/conventions/source-control.yaml` if present at `<base-rev>`: treat a
+         missing-path-at-revision result (`exists on disk, but not in <base-rev>` /
+         `does not exist in <base-rev>`) as absent (no override); if it exists there and is
+         unreadable, non-mapping/non-regular (e.g., symlink), unparsable YAML, or sets
+         `review_venue` to `local` or `both`, treat venue as `local`.
+     - **Safety rule:** whenever no immutable target-base revision can be resolved, any git object
+       read at `<base-rev>` fails for a reason other than path absence, `automation.json` at
+       `<base-rev>` is absent, unreadable, or malformed, `code-review` enablement is not
+       affirmatively `true`, no active pull-request review workflow is present at `<base-rev>`, or
+       `<base-rev>:docs/conventions/source-control.yaml` is unreadable, non-regular, unparsable,
+       or sets `local`/`both`, treat the venue as `local` and never skip review; review your whole
+       diff in one fresh-context subagent as the stand-in for the CI lane and fix each finding you
        confirm.
      - When CI `code-review` is confirmed active above, skip the local review, record `review`
        as `skipped`, and add a line starting `code-review ci:` naming what confirmed it (for
