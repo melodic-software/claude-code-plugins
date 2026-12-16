@@ -336,7 +336,7 @@ export function scanLeak(bytes, { diff = false } = {}) {
   const buffer = Buffer.from(bytes);
   const text = buffer.toString("latin1");
   const { block, credential: format, warn } = classify(text);
-  if (block) return { block, credential: format };
+  if (block && format) return { block, credential: true };
   const deep = deeperLeak(text, diff);
   if (deep) return credential(deep);
   const decoded = buffer.toString("utf8");
@@ -347,6 +347,7 @@ export function scanLeak(bytes, { diff = false } = {}) {
   if (escaped) return credential(escaped[0]);
   const encoded = encodedLeak(text);
   if (encoded) return credential(encoded);
+  if (block) return { block, credential: false };
   return warn ? { warn: true } : {};
 }
 
