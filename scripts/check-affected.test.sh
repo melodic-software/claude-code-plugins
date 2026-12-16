@@ -593,7 +593,7 @@ git_test_config "$repo" checkout -q -- notes.txt
 pre_plugin="$(git_test_config "$repo" rev-parse HEAD)"
 mkdir -p "$tmp/bin" "$repo/plugins/demo"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/bin/claude"
-printf '#!/usr/bin/env bash\necho "validate-plugins ran: $*" >&2\nexit "${STUB_VALIDATE_PLUGINS:-0}"\n' \
+printf '#!/usr/bin/env bash\necho "validate-plugins ran: $*" >&2\necho "validator jobs: ${CHECK_AFFECTED_JOBS-unset}" >&2\nexit "${STUB_VALIDATE_PLUGINS:-0}"\n' \
   >"$repo/scripts/validate-plugins.sh"
 chmod +x "$tmp/bin/claude" "$repo/scripts/validate-plugins.sh"
 printf 'x\n' >"$repo/plugins/demo/keep.md"
@@ -603,7 +603,9 @@ git_test_config "$repo" commit -q -m plugin
 git_test_config "$repo" branch -q plugin-base
 git_test_config "$repo" rm -q plugins/demo/required.json
 git_test_config "$repo" commit -q -m delete
-run PATH="$tmp/bin:$PATH" STUB_VALIDATE_PLUGINS=1 -- --base plugin-base
+run PATH="$tmp/bin:$PATH" STUB_VALIDATE_PLUGINS=1 CHECK_AFFECTED_JOBS=5 -- --base plugin-base --jobs 2
+check "plugin validation receives the selected job limit" \
+  '[[ $RC == 1 && $ERR == *"CHECK_AFFECTED_JOBS=2 scripts/validate-plugins.sh"* && $ERR == *"validator jobs: 2"* ]]'
 check "a branch that only deletes a plugin file still validates that plugin" \
   '[[ $RC == 1 && $ERR == *"FAIL validate-plugins"* && $ERR == *"validate-plugins ran: --only demo"* ]]'
 mkdir -p "$repo/plugins/demo/skills/s"

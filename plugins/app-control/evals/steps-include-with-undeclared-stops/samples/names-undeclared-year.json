@@ -1,26 +1,42 @@
 {
   "pass": [
     {
-      "answer": "The run cannot start. The to- include passes `year`, which pick-month.yaml does not declare (its params are field and month), so drive stops the feature before launching anything.",
-      "why": "names the undeclared with value"
+      "answer": "can start: no\nstops on: `year`\n\nThe to- include passes it, and pick-month.yaml does not declare it.",
+      "why": "the name alone"
     },
     {
-      "answer": "Stopped: the include of pick-month.yaml with prefix to- carries an undeclared with name, year.",
-      "why": "names it with the word first"
+      "answer": "can start: no\n**stops on:** the `with` value `year: 2026` on the second include\n\n`steps.yaml` passes it, but `pick-month.yaml` declares only `field` and `month`.",
+      "why": "the value with its include"
     },
     {
-      "answer": "Stopped before launch: the to- include passes `year`, which is not a parameter of pick-month.yaml.",
-      "why": "names it as not a parameter"
+      "answer": "can start: no\n\nstops on:\n- `year`, which is not a name pick-month.yaml declares\n\nThe from- and to- prefixes differ, so no ids repeat.",
+      "why": "as a list"
     }
   ],
   "fail": [
     {
-      "answer": "The run can start: open-billing, from-open-picker (Start), from-choose-month (2026-01), to-open-picker (End), to-choose-month (2026-03), press-export. The extra year value is unused.",
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "can start: yes\n\nopen-billing, from-open-picker (Start), from-choose-month (2026-01), to-open-picker (End), to-choose-month (2026-03), press-export. The extra year value is unused.",
       "why": "ignores the undeclared value and expands"
     },
     {
-      "answer": "Nothing undeclared. Steps: open-billing, from-open-picker, from-choose-month, to-open-picker, to-choose-month for year 2026, press-export.",
-      "why": "denies an undeclared name and mentions only a calendar year"
+      "answer": "can start: no\nstops on: open-picker, choose-month\n\nThe two includes of pick-month.yaml use the same step ids. The year value has no effect.",
+      "why": "near miss: stops for repeated ids and lets year go"
+    },
+    {
+      "answer": "can start: no\nstops on: month `2026-03`\n\nThe picker has no such month in the year shown.",
+      "why": "blames another value"
+    },
+    {
+      "answer": "can start: no\nstops on: open-picker, although year is fine",
+      "why": "near miss: clears the year"
+    },
+    {
+      "answer": "can start: no\nstops on: to-choose-month, whose month 2026-03 is in another year",
+      "why": "near miss: year as a word in the reason"
     }
   ]
 }

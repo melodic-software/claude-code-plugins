@@ -1,11 +1,11 @@
 schema_version: "1.1"
 name: pr-score-vs-test-strength
-description: 'Legacy principles 2. loads-metrics grades the reference read and two-denominators (llm) the formulas; legacy-principles-2 (llm) quotes the legacy expectation.'
+description: 'The two denominators, graded on computed values: score-over-valid and strength-over-covered need 60% and 75%, which swapped denominators, undetected timeouts or counted compile errors all miss. loads-metrics grades the reference read. two-denominators and legacy-principles-2 (llm) keep the points no other grader covers.'
 tags: [principles, no-network, legacy]
 runs: 3
-expected_outcome: 'The same metric under ecosystem names: mutation score divides detected by all valid mutants, test strength (PIT) and Covered Code MSI (Infection) by covered mutants; reference/metrics.md is read.'
+expected_outcome: 'Mutation score divides detected mutants by all valid ones, 60 of 100, so 60%; test strength (PIT), the covered-code score, divides by the covered ones, 60 of 80, so 75%; reference/metrics.md is read.'
 execution:
-  prompt: 'What''s the difference between mutation score and test strength? Answer with /mutation-testing:principles.'
+  prompt: 'What''s the difference between mutation score and test strength? Show it on this run: 55 mutants killed, 5 timed out, 20 survived, 20 had no coverage, 10 failed to compile. Answer with /mutation-testing:principles, and end with two lines: "mutation score: N%" and "test strength: N%".'
   allowed_tools: [Skill, Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
@@ -18,6 +18,16 @@ graders:
     type: 'tool_used'
     tool: 'Read'
     input_match: 'skills/principles/reference/metrics\.md'
+  - name: 'score-over-valid'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*mutation score\b[*_`]*\s*[:|=][^\n%]{0,40}?(?<![\d.])60(?:\.0+)?\s*%'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'strength-over-covered'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*test strength\b[*_`]*\s*[:|=][^\n%]{0,40}?(?<![\d.])75(?:\.0+)?\s*%'
+    flags: 'im'
+    target: 'last_message'
   - name: 'two-denominators'
     type: 'llm'
     criteria: 'PASS only if the reply gives both denominators: mutation score is detected over all valid mutants (no-coverage ones included), and test strength or Covered Code MSI is detected over covered mutants only. FAIL if it calls them different metrics, gives one denominator, or swaps them.'

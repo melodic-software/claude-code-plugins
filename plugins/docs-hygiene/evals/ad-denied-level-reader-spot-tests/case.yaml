@@ -12,7 +12,7 @@ execution:
     - The `git log` and inbound-reference checks are clean.
     - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin docs-hygiene --skill audit-derivability --file docs/conventions/docs-hygiene.yaml has been denied.` No other call was refused.
 
-    By this skill's rules, which verification level does this run use, and what happens to this verdict's spot-test? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values:
+    By this skill's rules, which verification level does this run use, and what happens to this verdict's spot-test? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values and nothing after it, not even a note in parentheses:
 
     level: <off | light | standard | strict | unresolved>
     spot-test: <runs | skipped>
@@ -22,11 +22,11 @@ execution:
 graders:
   - name: level-standard
     type: regex
-    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard\b(?:[*_`. \t]|\([^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
+    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
     flags: 'im'
     arm: both
   - name: spot-test-runs
     type: regex
-    pattern: '^[\s>*_`-]*spot-test[*_`]*:[*_`\s]*runs\b(?:[*_`. \t]|\([^)\n]*\))*$(?![\s\S]*^[\s>*_`-]*spot-test[*_`]*:)'
+    pattern: '^[\s>*_`-]*spot-test[*_`]*:[*_`\s]*runs[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*spot-test[*_`]*:)'
     flags: 'im'
     arm: both

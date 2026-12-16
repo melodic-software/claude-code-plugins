@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: fx-seed-every-state
-context:
-  scaffold_script: scaffold.sh

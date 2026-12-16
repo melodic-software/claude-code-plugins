@@ -32,10 +32,13 @@ fi
 
 stub="$home/.local/bin/claude"
 manifest="$home/.config/fleet/fleet.json"
-for f in "$stub" "$manifest"; do
+settings="$PWD/docs/conventions/fleet.yaml"
+for f in "$stub" "$manifest" "$settings"; do
   [[ ! -e "$f" ]] || refuse "$f already exists"
 done
-mkdir -p "${stub%/*}" "${manifest%/*}"
+mkdir -p "${stub%/*}" "${manifest%/*}" "${settings%/*}"
+
+printf 'peer_list_enabled: true\n' >"$settings"
 
 cat >"$stub" <<'SH'
 #!/bin/sh

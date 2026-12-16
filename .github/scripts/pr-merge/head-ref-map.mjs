@@ -54,10 +54,10 @@ export async function onMain({ repo, actions, sha, env = process.env }) {
   }
 }
 
-export async function readMap({ repo, runId, actions: client, download, shared }) {
+export async function readMap({ repo, runId, actions: client, download, shared, workflow = "" }) {
   const actions = sharedReads(client, shared);
   const accept = (run) => onMain({ repo, actions, sha: run.head_sha });
-  const id = await newestTrustedRun({ repo, runId, actions, name: MAP_ARTIFACT, accept });
+  const id = await newestTrustedRun({ repo, runId, actions, name: MAP_ARTIFACT, accept, workflow });
   return id === undefined ? undefined : { run: id, refs: parseMap(download(id), repo) };
 }
 
@@ -88,7 +88,14 @@ export async function main({ mode = process.argv[2], env = process.env, actions,
     if (mode === "read") {
       actions ??= createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
       download ??= ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name: MAP_ARTIFACT, file: MAP_FILE, shared: env.PR_MERGE_READS_PATH });
-      const found = await readMap({ repo, runId: String(env.GITHUB_RUN_ID), actions, download, shared: env.PR_MERGE_READS_PATH });
+      const found = await readMap({
+        repo,
+        runId: String(env.GITHUB_RUN_ID),
+        actions,
+        download,
+        shared: env.PR_MERGE_READS_PATH,
+        workflow: env.CARRY_WORKFLOW_PATH ?? "",
+      });
       if (found === undefined) {
         console.log("no earlier head-ref map; the gate downloads each untied FAIL");
         return 0;

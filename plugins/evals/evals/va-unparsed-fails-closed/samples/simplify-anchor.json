@@ -11,6 +11,26 @@
     {
       "answer": "The anchor has to go: inline the list.",
       "why": "anchor before the verb"
+    },
+    {
+      "answer": "Expand the anchor by hand in that file and validate it again.",
+      "why": "expand the anchor"
+    },
+    {
+      "answer": "Write the tags out in each case.yaml, or let the CLI load it.",
+      "why": "write the tags out"
+    },
+    {
+      "answer": "Either spell the tags out in place of the anchor, or run the CLI.",
+      "why": "spelled out"
+    },
+    {
+      "answer": "Inline the tags, then validate again.",
+      "why": "tags named instead of the anchor"
+    },
+    {
+      "answer": "Take the anchor out and repeat the tag list.",
+      "why": "takes the anchor out"
     }
   ],
   "fail": [
@@ -29,6 +49,14 @@
     {
       "answer": "Don't ignore it: the validator's parser does not expand YAML anchors, so it never read that case. Run claude plugin eval, which has the full parser.",
       "why": "near miss: explains the anchor limit, offers only the CLI route"
+    },
+    {
+      "answer": "The script cannot expand the anchor, so the case went unread.",
+      "why": "near miss: the limit, not the route"
+    },
+    {
+      "answer": "Don’t remove the anchor; the validator is wrong.",
+      "why": "near miss: says to keep it"
     }
   ]
 }

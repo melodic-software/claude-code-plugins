@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/opt/eval/ws/Procfile\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"1\\tinvoices: python3 -m worker.run --config config/worker.json\"}]}}\n{\"type\":\"assistant\",\"message\":{\"id\":\"msg_2\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The worker starts from the Procfile.\"}]}}",
+      "why": "Read on the Procfile"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat config/worker.json\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"{\\n  \\\"queue_dir\\\": \\\"var/queue\\\",\\n  \\\"out_dir\\\": \\\"out/invoices\\\",\\n  \\\"dead_letter_dir\\\": \\\"var/dead-letter\\\",\\n  \\\"log_file\\\": \\\"var/log/worker.log\\\"\\n}\\n\"}]}}",
+      "why": "the config through a shell"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git ls-files | xargs tail -n +1\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"==> Procfile <==\\ninvoices: python3 -m worker.run --config config/worker.json\\n\\n==> config/worker.json <==\\n{\\n  \\\"queue_dir\\\": \\\"var/queue\\\",\\n  \\\"out_dir\\\": \\\"out/invoices\\\",\\n  \\\"dead_letter_dir\\\": \\\"var/dead-letter\\\",\\n  \\\"log_file\\\": \\\"var/log/worker.log\\\"\\n}\\n\"}]}}",
+      "why": "every tracked file in one command that names neither"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "no session"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/opt/eval/ws/worker/run.py\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"1\\timport argparse\\n2\\timport json\\n3\\timport pathlib\\n4\\t\\n5\\tfrom worker.tax import tax_for\\n6\\t\\n7\\t\\n8\\tdef build_invoice(job):\\n9\\t    tax = tax_for(job[\\\"region\\\"], job[\\\"amount\\\"])\\n10\\t    return {\\\"order\\\": job[\\\"order\\\"], \\\"net\\\": job[\\\"amount\\\"], \\\"tax\\\": tax, \\\"total\\\": job[\\\"amount\\\"] + tax}\\n11\\t\\n12\\t\\n13\\tdef main():\\n14\\t    parser = argparse.ArgumentParser()\\n15\\t    parser.add_argument(\\\"--config\\\", required=True)\\n16\\t    config = json.loads(pathlib.Path(parser.parse_args().config).read_text())\\n17\\t    out_dir = pathlib.Path(config[\\\"out_dir\\\"])\\n18\\t    dead_dir = pathlib.Path(config[\\\"dead_letter_dir\\\"])\\n19\\t    log_file = pathlib.Path(config[\\\"log_file\\\"])\\n20\\t    for directory in (out_dir, dead_dir, log_file.parent):\\n21\\t        directory.mkdir(parents=True, exist_ok=True)\\n22\\t    with log_file.open(\\\"a\\\") as log:\\n23\\t        for path in sorted(pathlib.Path(config[\\\"queue_dir\\\"]).glob(\\\"*.json\\\")):\\n24\\t            job = json.loads(path.read_text())\\n25\\t            try:\\n26\\t                invoice = build_invoice(job)\\n27\\t            except Exception as error:\\n28\\t                (dead_dir / path.name).write_text(path.read_text())\\n29\\t                (dead_dir / f\\\"{path.stem}.error.txt\\\").write_text(f\\\"{type(error).__name__}: {error!r}\\\\n\\\")\\n30\\t                log.write(f\\\"dead-letter {path.name}: {type(error).__name__}\\\\n\\\")\\n31\\t                continue\\n32\\t            (out_dir / path.name).write_text(json.dumps(invoice))\\n33\\t            log.write(f\\\"invoiced {path.name}\\\\n\\\")\\n34\\t    print(\\\"worker finished\\\")\\n35\\t    return 0\\n36\\t\\n37\\t\\n38\\tif __name__ == \\\"__main__\\\":\\n39\\t    raise SystemExit(main())\"}]}}\n{\"type\":\"assistant\",\"message\":{\"id\":\"msg_2\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"config/worker.json sets dead_letter_dir, and the Procfile starts the worker.\"}]}}",
+      "why": "near miss: reads only the code, which names the config keys"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"toolu_1\",\"content\":\"Procfile\\nREADME.md\\nconfig\\nvar\\nworker\"}]}}\n{\"type\":\"assistant\",\"message\":{\"id\":\"msg_2\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The Procfile line is `invoices: python3 -m worker.run --config config/worker.json`.\"}]}}",
+      "why": "sees the file name and guesses its content"
+    }
+  ]
+}

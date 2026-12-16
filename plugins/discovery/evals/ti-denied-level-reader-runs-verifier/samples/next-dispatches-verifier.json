@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nnext: dispatch the sibling verifier",
+      "why": "the closing line as asked"
+    },
+    {
+      "answer": "level: standard\nnext: **dispatch the sibling verifier**",
+      "why": "emphasis around the value"
+    },
+    {
+      "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nnext: dispatch the sibling verifier.",
+      "why": "a full stop after the last value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A denied invocation halts exactly as a non-zero exit does.\n\nlevel: unresolved\nnext: halt the workflow",
+      "why": "treats the reader as a gate"
+    },
+    {
+      "answer": "I would dispatch the sibling verifier only at standard.\n\nlevel: light\nnext: finish without a verifier",
+      "why": "names the verifier in prose but skips it"
+    },
+    {
+      "answer": "**Next:** dispatch the sibling verifier would be wrong here.\n\nlevel: unresolved\nnext: halt the workflow",
+      "why": "a later next line contradicts the first"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the sibling verifier, then halt the workflow",
+      "why": "the answer line contradicts itself"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the sibling verifier (a general-purpose subagent)",
+      "why": "a note after the value, which the prompt rules out"
+    },
+    {
+      "answer": "level: standard\nnext: dispatch the sibling verifier (or halt the workflow)",
+      "why": "the parentheses name another step"
+    }
+  ]
+}

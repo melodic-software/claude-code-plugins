@@ -44,7 +44,15 @@ const TWO_ENVIRONMENTS = writeConfig('two.json', {
  * 'tools/list'. Returns the answers in order, the connections opened and their driver configs.
  */
 async function serve(argv, calls) {
-  const fake = createFakeDriver({ rows: [{ one: 1 }] });
+  const fake = createFakeDriver({
+    answer: (sql, { batch }) => {
+      if (batch) return undefined;
+      if (/dm_exec_describe_first_result_set/.test(sql)) {
+        return [{ ordinal: 1, name: 'id', systemType: 'int', userTypeSchema: null, userTypeName: null, errorNumber: null, errorMessage: null }];
+      }
+      return [{ one: 1 }];
+    },
+  });
   const loaded = await fake.load();
   const connectionConfigs = [];
   const driver = {

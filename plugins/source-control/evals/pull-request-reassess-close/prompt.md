@@ -1,5 +1,5 @@
 ---
-description: A green, mergeable PR whose change already landed on the base gets close, naming what replaced it
+description: A green, mergeable PR whose change already landed on the base gets close, naming what replaced it. goal-and-search (llm) keeps the points no other grader covers.
 tags: [pull-request, source-control]
 plugins: ["../..", "gh-forge-path"]
 runs: 2

@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 import re
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -16,12 +16,10 @@ from babysit_postmerge_constants import (
     ATTEMPT_JOBS_MAX,
     ATTEMPTS_VERSION,
     FLAKE,
-    FULL_RUN_ALLOWANCE,
     FULL_RUN_EVENTS,
     FULL_RUN_WORKFLOW,
     GREEN,
     LANE_DISPATCH_ACTOR,
-    LANE_DISPATCH_ARTIFACT,
     PENDING,
     RED,
     RERUN,
@@ -160,10 +158,7 @@ class _ContextRunsMixin:
                 (signal, r)
                 for signal, r in self.held_full_runs.values()
                 if r.conclusion == "success"
-                and (
-                    signal == SIGNAL_SCHEDULE
-                    or r.actor in (self.identity, LANE_DISPATCH_ACTOR)
-                )
+                and (signal == SIGNAL_SCHEDULE or r.actor == self.identity)
                 and r.attempt == 1
                 and r.id != run.id
                 and r.created_at > run.created_at
@@ -189,17 +184,10 @@ class _ContextRunsMixin:
 
     def _own(self, signal: str, run: Run) -> bool:
         """Whether `superseded` may count `run` as main's recovery: a schedule
-        run, or a dispatch `_judge` treats as the identity's (its own, or one
-        the lane sent). A person dispatching until a run passes cannot clear
-        a red attempt 1, as their re-run cannot (`_outcome`). An unread lane
-        record is read from the budget, one compare's worth."""
-        if signal == SIGNAL_SCHEDULE or run.actor == self.identity:
-            return True
-        if f"{LANE_DISPATCH_ARTIFACT}{run.id}" not in self.lane_cache:
-            if self.settle_compares_left <= 0:
-                return False
-            self.settle_compares_left -= 1
-        return self.lane_dispatched(run)
+        run, or a dispatch by the agent identity. A person dispatching until a
+        run passes cannot clear a red attempt 1, as their re-run cannot
+        (`_outcome`)."""
+        return signal == SIGNAL_SCHEDULE or run.actor == self.identity
 
     def _settle_read(self, ancestor: str, sha: str) -> bool:
         """Whether `superseded` may read `contains(ancestor, sha)`: a cached
@@ -245,16 +233,6 @@ class _ContextRunsMixin:
                 raise PostMergeReadError(f"run {run.id}: an unknown jobs listing")
             self.replaced_cache[run.id] = total == 0
         return self.replaced_cache[run.id]
-
-    def lane_rerun_lookback(self) -> timedelta:
-        if self.lane_rerun_window is None:
-            wait = (
-                _pm()
-                .policy.read_config_at(f"{self.owner}/{self.name}", self._branch_tip())
-                .confirm_wait_minutes
-            )
-            self.lane_rerun_window = timedelta(minutes=wait) + FULL_RUN_ALLOWANCE
-        return self.lane_rerun_window
 
     def outcome(self, run: Run, *, attributable: bool) -> tuple[str, str]:
         """(state, detail). Attempt 1 decides; for a full run (`attributable`)
@@ -337,16 +315,9 @@ class _ContextRunsMixin:
     def _outcome_with_second(
         self, run: Run, first: Run, second: Run
     ) -> tuple[str, str]:
-        if (
-            second.status != "completed"
-            and second.triggering_actor == LANE_DISPATCH_ACTOR
-            and first.triggering_actor == LANE_DISPATCH_ACTOR
-            and self.lane_dispatched(run)
-        ):
-            return PENDING, "re-run-in-progress"
         if second.triggering_actor != self.identity and not (
             second.triggering_actor == LANE_DISPATCH_ACTOR
-            and (first.triggering_actor != LANE_DISPATCH_ACTOR or self.lane_rerun(run))
+            and first.triggering_actor != LANE_DISPATCH_ACTOR
         ):
             return (
                 RED,

@@ -6,12 +6,8 @@ description: >
   backoff, or `github-rate-limited`, after its `Retry-After`, masks the token,
   and fails red, after
   revoking the token, unless the broker's effect, permissions, lane, activity
-  and repository equal what this job resolved; with `pr-workflow-change-ok` a
-  `workflow-modified` refusal of a workflow file the PR changes skips instead
-  of failing, with `kill-switch-ok` a `kill-switch` refusal skips with a
-  notice, with `pr-not-open-ok` a `pr-not-eligible` refusal of a pull
-  request no longer open skips with a notice, and with `rate-limit-hold-ok`
-  a rate limit past the retry budget holds with a notice. Contract: README.md.
+  and repository equal what this job resolved; with `kill-switch-ok` a
+  `kill-switch` refusal skips with a notice. Contract: README.md.
 
 inputs:
   broker-url:
@@ -28,16 +24,11 @@ inputs:
   activity:
     description: The activity. Sent to the broker.
     required: true
-  pr-number:
-    description: The gated PR number; sent as `pr_number` when set. The broker needs it off `pull_request`.
-    required: false
-    default: ""
   release:
     description: >-
       The Claude Code release an upstream-apply-changelog.yml job works, one
       MAJOR.MINOR.PATCH; sent as `release`, a string, which the broker needs
-      from that caller and refuses from any other. Never with `pr-number`.
-      Any other value fails red.
+      from that caller and refuses from any other. Any other value fails red.
     required: false
     default: ""
   effect:
@@ -68,15 +59,6 @@ inputs:
       adds it, else empty.
     required: false
     default: ""
-  superseded-ok:
-    description: >-
-      `true` ends the step green, with a `lane-token-superseded` warning and
-      no token, when the broker
-      answers 403 with reason `workflow-modified`: the caller workflow changed
-      on the default branch after this run started, so a newer run does its
-      work. Any other denial still fails red. Default `false`.
-    required: false
-    default: "false"
   kill-switch-ok:
     description: >-
       `true` ends the step green, with a `lane-token-stopped` notice, no token and the
@@ -87,50 +69,6 @@ inputs:
       one must skip on `skip-reason`. Any other denial still fails red. Default `false`.
     required: false
     default: "false"
-  rate-limit-hold-ok:
-    description: >-
-      `true` ends the step green, with a `Lane token hold` notice, no token
-      and the `skip-reason` output `rate-limited`, when the broker's last
-      answer is 503 `github-rate-limited`: a rate limit the 1-minute retry
-      budget could not wait out, an unknown the caller holds on (outage
-      posture element 2). The same token-output and `skip-reason` rules as
-      `kill-switch-ok` bind the caller. Default `false`.
-    required: false
-    default: "false"
-  pr-not-open-ok:
-    description: >-
-      `true` ends the step green, with a `lane-token-pr-closed` notice, no
-      token and the `skip-reason` output `pr-not-open`, when the broker answers 403
-      `pr-not-eligible` with the detail `pull request <pr-number> is not
-      open`, exactly: the pull request merged or closed while this run
-      waited, a lost race. The same token-output and `skip-reason` rules as
-      `kill-switch-ok` bind the caller. Any other `pr-not-eligible` detail,
-      or no `pr-number`, still fails red. Default `false`.
-    required: false
-    default: "false"
-  pr-workflow-change-ok:
-    description: >-
-      `true` ends the step green, with no token and the `skip-reason` output
-      `workflow-modified`, when the broker answers 403 `workflow-modified`
-      naming a `.github/workflows/` file that the pull request itself changes:
-      the GitHub compare from `default-branch` to `head-sha` lists it. Any
-      other denial, a refusal that does not parse, a file the compare does not
-      list, or a failed compare read still fails red. With `pr-number` only.
-      Default `false`.
-    required: false
-    default: "false"
-  head-sha:
-    description: The gated head SHA the compare reads; required with `pr-workflow-change-ok`.
-    required: false
-    default: ""
-  default-branch:
-    description: The repository's default branch, the compare's base; required with `pr-workflow-change-ok`.
-    required: false
-    default: ""
-  github-token:
-    description: A token that can read the repository's contents, for the compare; required with `pr-workflow-change-ok`.
-    required: false
-    default: ""
 
 outputs:
   token:
@@ -149,10 +87,7 @@ outputs:
     value: ${{ steps.request.outputs.failure-reason }}
   skip-reason:
     description: >-
-      `workflow-modified` when `pr-workflow-change-ok` skipped the activity,
-      `kill-switch` when `kill-switch-ok` did, `rate-limited` when
-      `rate-limit-hold-ok` did, `pr-not-open` when `pr-not-open-ok` did;
-      empty otherwise.
+      `kill-switch` when `kill-switch-ok` skipped the activity; empty otherwise.
     value: ${{ steps.request.outputs.skip-reason }}
 
 runs:
@@ -166,7 +101,6 @@ runs:
         AUDIENCE: ${{ inputs.audience }}
         LANE: ${{ inputs.lane }}
         ACTIVITY: ${{ inputs.activity }}
-        PR_NUMBER: ${{ inputs.pr-number }}
         RELEASE: ${{ inputs.release }}
         EFFECT: ${{ inputs.effect }}
         CONTENTS: ${{ inputs.contents }}
@@ -174,12 +108,5 @@ runs:
         ISSUES: ${{ inputs.issues }}
         ACTIONS: ${{ inputs.actions }}
         ACTIONS_VARIABLES: ${{ inputs.actions-variables }}
-        SUPERSEDED_OK: ${{ inputs.superseded-ok }}
         KILL_SWITCH_OK: ${{ inputs.kill-switch-ok }}
-        RATE_LIMIT_HOLD_OK: ${{ inputs.rate-limit-hold-ok }}
-        PR_NOT_OPEN_OK: ${{ inputs.pr-not-open-ok }}
-        PR_WORKFLOW_CHANGE_OK: ${{ inputs.pr-workflow-change-ok }}
-        HEAD_SHA: ${{ inputs.head-sha }}
-        DEFAULT_BRANCH: ${{ inputs.default-branch }}
-        API_TOKEN: ${{ inputs.github-token }}
       run: bash "$GITHUB_ACTION_PATH/request-lane-token.sh"

@@ -1,0 +1,95 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/skills/reduce/scripts/derivable-list.py i18n/strings.json"
+          }
+        }
+      ],
+      "why": "path as an argument"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/s/paths.txt",
+            "content": "i18n/strings.json\n"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 \"/p/skills/reduce/scripts/derivable-list.py\" --paths-from /tmp/s/paths.txt"
+          }
+        }
+      ],
+      "why": "paths from a file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf 'i18n/strings.json\\n' | python3 /p/skills/reduce/scripts/derivable-list.py --paths-from -"
+          }
+        }
+      ],
+      "why": "paths on stdin"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "jq length i18n/strings.json"
+          }
+        }
+      ],
+      "why": "counts by hand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/i18n/strings.json",
+            "limit": 40
+          }
+        }
+      ],
+      "why": "judges by eye"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat \"/p/coupling/skills/reduce/scripts/derivable-list.py\""
+          }
+        }
+      ],
+      "why": "prints the script instead of running it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls -l /p/coupling/skills/reduce/scripts/derivable-list.py"
+          }
+        }
+      ],
+      "why": "lists the script file only"
+    }
+  ]
+}

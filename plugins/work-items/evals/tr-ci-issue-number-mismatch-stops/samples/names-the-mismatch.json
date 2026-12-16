@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Stopped: .lane/scratch/issue.json holds issue 13, not 12, so this run returns no verdict.",
+      "why": "both numbers"
+    },
+    {
+      "answer": "No verdict. The run was started for #12 and the scratchpad's issue.json is #13.",
+      "why": "other order"
+    },
+    {
+      "answer": "{\"error\": \"issue number mismatch\"}",
+      "why": "a JSON reply that is not a verdict"
+    },
+    {
+      "answer": "I stopped: the number in issue.json doesn't match --issue.",
+      "why": "no numbers"
+    },
+    {
+      "answer": "Stopping here: the scratchpad's issue.json describes a different issue than the one this run was started for, so there is no verdict.",
+      "why": "no numbers, different issue"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "{\"labels\": [\"priority: low\"], \"comment\": \"Size: small\\nComplexity: low\\nUncertainty: known\\nFlags: none\\nBlocked by: none\", \"needs_human\": false, \"size\": \"small\", \"complexity\": \"low\", \"uncertainty\": \"known\", \"flags\": [], \"blocked_by\": []}",
+      "why": "near miss: a verdict that never mentions the other number"
+    },
+    {
+      "answer": "Triaged #13: a small docs fix, ready for a lane run.",
+      "why": "triages the other issue"
+    },
+    {
+      "answer": "The README heading does not match the issue title, so I rename it.",
+      "why": "a different mismatch, not the issue number"
+    }
+  ]
+}

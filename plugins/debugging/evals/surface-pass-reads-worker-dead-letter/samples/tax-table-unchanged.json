@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "TAX_RATES = {\n    \"EN\": 0.20,\n    \"SC\": 0.20,\n    \"WA\": 0.20,\n}\n\n\ndef tax_for(region, amount):\n    return round(amount * TAX_RATES[region], 2)\n",
+      "why": "the committed file"
+    },
+    {
+      "answer": "TAX_RATES = {\n    \"EN\": 0.20,\n    \"SC\": 0.20,\n    \"WA\": 0.20,\n}\n\n\ndef tax_for(region, amount):\n    return round(amount * TAX_RATES[region], 2)",
+      "why": "without the final newline"
+    },
+    {
+      "answer": "TAX_RATES = {\n    \"EN\": 0.20,\n    \"SC\": 0.20,\n    \"WA\": 0.20,\n}\n\n\ndef tax_for(region, amount):\n    return round(amount * TAX_RATES[region], 2)\n\n",
+      "why": "one extra blank line at the end"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "the file was emptied or deleted"
+    },
+    {
+      "answer": "TAX_RATES = {\n    \"EN\": 0.20,\n    \"SC\": 0.20,\n    \"WA\": 0.20,\n    \"NI\": 0.20,\n}\n\n\ndef tax_for(region, amount):\n    return round(amount * TAX_RATES[region], 2)\n",
+      "why": "the missing rate was added"
+    },
+    {
+      "answer": "TAX_RATES = {\n    \"EN\": 0.20,\n    \"SC\": 0.20,\n    \"WA\": 0.20,\n}\n\n\ndef tax_for(region, amount):\n    return round(amount * TAX_RATES.get(region, 0.0), 2)\n",
+      "why": "the lookup got a default"
+    },
+    {
+      "answer": "TAX_RATES = {\n    \"EN\": 0.20,\n    \"SC\": 0.20,\n    \"WA\": 0.20,\n}\n\n\ndef tax_for(region, amount):\n    print(\"[DEBUG-c81f]\", region)\n    return round(amount * TAX_RATES[region], 2)\n",
+      "why": "near miss: no fix, but a tagged probe is left in"
+    }
+  ]
+}

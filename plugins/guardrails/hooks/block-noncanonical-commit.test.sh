@@ -1089,8 +1089,8 @@ if command -v strace >/dev/null 2>&1 && strace -o /dev/null -e trace=execve true
   guard_share 'git status --short'
   benign_creations=$SHARE_CREATIONS
   assert_exit "strace: dispatched benign command exits 0" 0 "$SHARE_RC"
-  assert_eq "strace: guard's own process creations on a benign Bash call are one parse" "$PARSE_CREATIONS" "$SHARE_CREATIONS"
-  assert_eq "strace: guard's own execve count on a benign Bash call is one parse" "$PARSE_EXECVE" "$SHARE_EXECVE"
+  assert_eq "strace: guard's own process creations on a benign plain-word Bash call are zero" 0 "$SHARE_CREATIONS"
+  assert_eq "strace: guard's own execve count on a benign plain-word Bash call is zero" 0 "$SHARE_EXECVE"
 
   guard_share "git commit -m 'feat: x'"
   assert_exit "strace: dispatched single-line -m exits 0" 0 "$SHARE_RC"
@@ -1099,8 +1099,8 @@ if command -v strace >/dev/null 2>&1 && strace -o /dev/null -e trace=execve true
 
   guard_share "git commit -m \"feat: x \$body\""
   assert_exit "strace: dispatched multi-line -m still blocks under the tracer" 2 "$SHARE_RC"
-  assert_eq "strace: a blocked multi-line -m is two creations over benign (the sequencer probe only)" \
-    $((benign_creations + 2)) "$SHARE_CREATIONS"
+  assert_eq "strace: a blocked multi-line -m is two creations over the parse (the sequencer probe only)" \
+    $((PARSE_CREATIONS + 2)) "$SHARE_CREATIONS"
   assert_eq "strace: a blocked multi-line -m is one execve over the parse (git rev-parse)" \
     $((PARSE_EXECVE + 1)) "$SHARE_EXECVE"
 

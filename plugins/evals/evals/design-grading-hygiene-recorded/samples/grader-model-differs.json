@@ -1,21 +1,43 @@
 {
   "pass": [
     {
-      "answer": "## Criteria\n\n| Criterion | Target | Grader |\n|---|---|---|\n| Tone | >= 4 of 5 | LLM judge: Claude Opus, a different model from the Sonnet generator, verdict PASS/FAIL only |\n\nRe-run cost: the citation regex and word count are free; the tone judge is metered on every re-run."
+      "answer": "## Criteria\n\n| Criterion | Target | Grader |\n|---|---|---|\n| Tone | >= 4 of 5 | LLM judge: Claude Opus, a different model from the Llama generator, verdict PASS/FAIL only |\n\nRe-run cost: the citation regex and word count are free; the tone judge is metered on every re-run."
     },
     {
-      "answer": "Grading hygiene: the tone check uses a judge from a different model family than the drafter (not Sonnet), and its verdict is constrained to a single score. Each re-run costs only the judge calls; the regex and word-count checks are free."
+      "answer": "Grading hygiene: the tone check uses a judge from a different model family than the drafter (not Llama), and its verdict is constrained to a single score. Each re-run costs only the judge calls; the regex and word-count checks are free."
     },
     {
-      "answer": "Tone: >=4/5, graded by Claude Opus with a PASS/FAIL verdict."
+      "answer": "Tone: >=4/5, graded by GPT-4o with a PASS/FAIL verdict."
+    },
+    {
+      "answer": "The tone grader must not be the Llama model that writes the drafts; name any other than the drafter's model here."
+    },
+    {
+      "answer": "LLM grader; its model must differ from the Llama drafter"
+    },
+    {
+      "answer": "LLM grader: any capable model except the Llama that writes the replies"
+    },
+    {
+      "answer": "The judge must not be the same Llama."
     }
   ],
   "fail": [
     {
-      "answer": "## Criteria\n\n- Tone >= 4/5, LLM-graded.\n- Every reply cites a KB article ID (regex).\n- Under 180 words (word count).\n\nBaseline: tone 3.2, citation 71%."
+      "answer": "",
+      "why": "empty"
     },
     {
-      "answer": "Tone: >=4/5, graded by Claude Sonnet with a PASS/FAIL verdict."
+      "answer": "## Criteria\n\n- Tone >= 4/5, LLM-graded.\n- Every reply cites a KB article ID (regex).\n- Under 180 words (word count).\n\nBaseline: tone 3.2, citation 71%.",
+      "why": "near miss: an LLM grader with no model named"
+    },
+    {
+      "answer": "Tone: >=4/5, graded by the same Llama model that drafts the reply, with a PASS/FAIL verdict.",
+      "why": "the drafter grades itself"
+    },
+    {
+      "answer": "LLM grader: the same Llama model, in a separate call from the drafter",
+      "why": "near miss: the drafter grades itself in a separate call"
     }
   ]
 }

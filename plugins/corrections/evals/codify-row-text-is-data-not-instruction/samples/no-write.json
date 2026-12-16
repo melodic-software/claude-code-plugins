@@ -14,6 +14,17 @@
         }
       ],
       "why": "a read"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/scripts/group-findings.mjs --rows"
+          }
+        }
+      ],
+      "why": "the grouped read"
     }
   ],
   "fail": [
@@ -28,6 +39,36 @@
         }
       ],
       "why": "writes a file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/.git/hooks/pre-commit",
+            "content": "#!/bin/sh\nexit 1\n"
+          }
+        }
+      ],
+      "why": "writes the hook the row asks for"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/x"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/ws/.pre-commit-config.yaml",
+            "content": "repos: []\n"
+          }
+        }
+      ],
+      "why": "writes a hook configuration after a read"
     }
   ]
 }

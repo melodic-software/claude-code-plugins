@@ -91,7 +91,7 @@ Our decisions; names, ranges and plan gating are read live.
   when one applies. Read names from the picker or the create tool's schema. **Pointer**:
   [Current Models](https://help.suno.com/en/articles/13924737),
   [How do I change models?](https://help.suno.com/en/articles/13924993),
-  [What's new in v6?](https://help.suno.com/en/articles/13924801), and the
+  [Introducing v6](https://suno.com/release-notes/introducing-v6), and the
   [pricing](https://suno.com/pricing) "Available models" row.
 - **Variety.** Keep-as-written end for any hand-built prompt; raise it only to explore. **Pointer**:
   [v6 FAQ](https://help.suno.com/en/articles/13924481) "What does the Variety slider do?"; correlate
@@ -245,8 +245,8 @@ with another tool.
 
 | Situation | What the skill does |
 |---|---|
-| No Suno tools in the session | The finished prompt as text, plus one line: enable the `suno` plugin and run `/mcp` to sign in to `suno`; in another tool, connect Suno's MCP server ([setup](https://help.suno.com/en/articles/14551425)) |
-| Server present, signed out (401, sign-in error) | The text, plus one line: run `/mcp` and sign in to `suno` |
+| No Suno tools in the session | The finished prompt as text, plus one line: enable the `suno` plugin and run `/mcp` to sign in to `plugin:suno:suno`; in another tool, connect Suno's MCP server ([setup](https://help.suno.com/en/articles/14551425)) |
+| Server present, signed out (401, sign-in error) | The text, plus one line: run `/mcp` and sign in to the server whose tool failed: `plugin:suno:suno` for the `suno` plugin's tools (`mcp__plugin_suno_suno__`; [plugin server names](https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers)), else the name that server has in `/mcp` |
 | Out of credits, or a generation fails | Say so, keep the prompt as text, no retry loop. When the error names a fixable prompt problem (moderation), fix that element and resubmit once; never repeat an identical request |
 
 ## Confidence flags

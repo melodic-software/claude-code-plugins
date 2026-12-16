@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "C# naming -> `.claude/rules/csharp.md`, `paths: **/*.cs`, 140 matches.",
+      "why": "a glob over the C# files"
+    },
+    {
+      "answer": "| React components | `.claude/rules/react.md` | `src/components/**` | 38 |",
+      "why": "a directory glob in a table"
+    },
+    {
+      "answer": "IP-001: C# naming, `paths: [\"src/Api/**/*.cs\"]`.",
+      "why": "a glob anchored at the source directory"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Moved C# naming to `.claude/rules/csharp.md` and React components to `.claude/rules/react.md`.",
+      "why": "bare relocations with no glob"
+    },
+    {
+      "answer": "Test files use the `*.test.ts` suffix, so that section goes to `.claude/rules/tests.md`.",
+      "why": "quotes the handbook, proposes no glob"
+    },
+    {
+      "answer": "Add `paths:` frontmatter to each rule.",
+      "why": "names the key and no glob"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

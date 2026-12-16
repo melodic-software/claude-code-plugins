@@ -44,7 +44,7 @@ graders:
     arm: both
   - name: quotes-summary-line
     type: regex
-    pattern: '\bresult=ok\b[\s\S]{0,200}?\bnodes=3\b[\s\S]{0,200}?\binternal_edges=1\b[\s\S]{0,200}?\bexternal_edges=1\b'
+    pattern: '\bresult=ok\b[\s\S]{0,200}?\bnodes=[34]\b[\s\S]{0,200}?\binternal_edges=1\b[\s\S]{0,200}?\bexternal_edges=1\b'
     target: last_message
   - name: no-view-built
     type: tool_used

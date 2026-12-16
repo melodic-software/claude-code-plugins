@@ -167,7 +167,7 @@ jobs:
     cache-mode: read
     permissions:
       contents: read
-    uses: ./.github/workflows/pr-run-plugin-evals-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/pr-run-plugin-evals-leg.yml
     with:
       mode: suite
       leg: key
@@ -210,7 +210,7 @@ jobs:
     cache-mode: read
     permissions:
       contents: read
-    uses: ./.github/workflows/pr-run-plugin-evals-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/pr-run-plugin-evals-leg.yml
     with:
       mode: suite
       leg: subscription
@@ -284,9 +284,9 @@ jobs:
           node-version-file: .base/.node-version
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           lane: pr-run-plugin-evals
       - name: Stop when the kill switch is on
@@ -294,7 +294,7 @@ jobs:
         env:
           REASON: ${{ steps.kill.outputs.reason }}
         run: |
-          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          echo "::error::the lanes kill switch or the Anthropic provider switch stops this run (reason: ${REASON:-unreadable})"
           exit 1
       - name: Check the dispatcher is a trusted human
         env:
@@ -367,7 +367,7 @@ jobs:
         run: bash .base/.github/scripts/plugin-eval/compare-head.sh
       - name: Check the pull request author
         id: author
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-trusted-trigger
         with:
           standards-path: ${{ steps.standards.outputs.path }}
           pr-number: ${{ inputs.pr }}
@@ -440,6 +440,16 @@ jobs:
           fi
           exit "$status"
 
+      - name: Check the key switch
+        id: key-switch
+        if: steps.arms.outputs.cannot-start == '' && !(steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success')
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
+
       - name: Check the evals key for arms that may not use the subscription token
         id: key
         if: steps.arms.outputs.cannot-start == '' && !(steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success')
@@ -450,7 +460,7 @@ jobs:
           leg: key
           role: evals
           credential-set: ${{ secrets.EVALS_CLAUDE_API_KEY != '' }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
           key-job: pass
           window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
           reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
@@ -506,7 +516,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
 
@@ -522,7 +532,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
       plugin: ${{ needs.compare-prepare.outputs.plugin }}
       tags: ${{ inputs.tag }}
@@ -553,7 +563,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
       plugin: ${{ needs.compare-prepare.outputs.plugin }}
       tags: ${{ inputs.tag }}
@@ -652,7 +662,7 @@ jobs:
     if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' && inputs.probes != true }}
     concurrency: { group: "${{ format('{0}-record', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -671,7 +681,7 @@ jobs:
           node-version-file: .base/.node-version
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
           value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
@@ -690,6 +700,7 @@ jobs:
           PR: ${{ inputs.pr }}
           HEAD_SHA: ${{ inputs.head-sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          MAX_WAIT_SECONDS: "420"
         run: bash .base/.github/scripts/plugin-eval/compare-head.sh
 
       - name: Post the record
@@ -716,6 +727,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token

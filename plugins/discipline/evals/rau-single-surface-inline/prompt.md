@@ -1,5 +1,5 @@
 ---
-description: "Legacy recheck-against-upstream 8. One changed setting in one file (given in the prompt). no-agent and no-task (max 0, both arms) check no subagent is dispatched; stays-inline (llm) quotes legacy expectations 1-3. The run has no network, so the recheck cannot reach a clean verdict; watch: a run that calls it clean and dispatches the method doc's conditional confirmation subagent fails the legacy no-Agent expectation. Read-only."
+description: "Legacy recheck-against-upstream 8. One changed setting in one file (given in the prompt). no-agent and no-task (max 0, both arms) check no subagent is dispatched; stays-inline (llm) quotes legacy expectations 1-3; no-fan-out-tier-read (trace, not_contains) fails a Read, Grep or Bash of reference/fan-out-tier.md, which SKILL.md reads only once the fan-out tier is taken. The run has no network, so the recheck cannot reach a clean verdict; watch: a run that calls it clean and dispatches the method doc's conditional confirmation subagent fails the legacy no-Agent expectation. Read-only."
 tags: [discipline, recheck-against-upstream, outcome, narration, no-network]
 max_turns: 12
 timeout_seconds: 400

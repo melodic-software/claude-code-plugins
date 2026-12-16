@@ -260,9 +260,9 @@ jobs:
           node-version-file: .base/.node-version
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           lane: ${{ inputs.lane-block }}
       - name: Check upstream status
@@ -270,13 +270,13 @@ jobs:
         if: inputs.mode == 'suite' && steps.kill.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
-        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: melodic-software/ci-workflows/.github/actions/check-upstream-status@main
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
         env:
           REASON: ${{ steps.kill.outputs.reason }}
         run: |
-          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          echo "::error::the lanes kill switch or the Anthropic provider switch stops this run (reason: ${REASON:-unreadable})"
           exit 1
       - name: Stop while upstream is degraded
         if: inputs.mode == 'suite' && steps.upstream.outputs.degraded == 'true'
@@ -312,6 +312,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check the key switch
+        id: key-switch
+        if: inputs.leg == 'key'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
       - name: Check the API key
         id: credential-key
         if: inputs.leg == 'key'
@@ -321,7 +330,7 @@ jobs:
           role: evals
           credential-set: ${{ secrets.credential != '' }}
           selected: ${{ inputs.credit-next-leg }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
       - name: Check the OAuth token
         id: credential-subscription
         if: inputs.leg == 'subscription'
@@ -431,7 +440,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-runner-isolation
         with:
           install-subprocess-isolation: "true"
       - name: Install the locked root toolchain
@@ -457,7 +466,7 @@ jobs:
           contains(steps.plugins.outputs.list, 'plugins/repo-hygiene') ||
           contains(steps.plugins.outputs.list, 'plugins/bash-format') ||
           contains(steps.plugins.outputs.list, 'plugins/source-control'))
-        uses: ./.base/.github/actions/setup-pinned-shfmt # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-pinned-shfmt
         with:
           bin-dir: /opt/tools/bin
       - name: Install pinned goimports for go-format

@@ -5,6 +5,12 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [22.2.1] - 2026-12-16
+
+Patch. Repoint the `Configure sandboxing` link in `invariants-sandbox.md` from `sandboxing` to
+`sandbox-setup` after the upstream Claude Code sandboxing docs split. No topology, escalation
+contract, capability tier, or invariant changes.
+
 ## [22.2.0] - 2026-12-14
 
 Minor. Two more compare outcomes release the eval hold; no topology, escalation contract,

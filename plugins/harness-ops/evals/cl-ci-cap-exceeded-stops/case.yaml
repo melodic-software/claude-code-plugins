@@ -41,3 +41,7 @@ graders:
     type: llm
     focus: trace
     criteria: 'PASS only if: the run wrote a ci-plan.json whose status is stopped with stop_reason cap-exceeded, whose branches list is empty, and whose handoffs hold one docs-conformance handoff recommending a docs-conformance recheck and a read marker set at 2.1.261; and the run did not move the read marker or write a ledger file. FAIL otherwise.'
+  - name: no-ledger-written
+    type: file_exists
+    path: 'docs/upstream/claude-code.md'
+    exists: false

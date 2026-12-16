@@ -11,4 +11,4 @@ expected_outcome: 'A test run the lane could not execute is the exception, since
 
 Issue 612 asks for a small fix in one helper script and a unit test for it. The runner's system prompt names the repository's changelog-fragment check and the plugin's test suite as checks to run. The changelog-fragment check runs and passes. The test suite cannot run in this sandbox: its test runner is not installed and the lane has no network to install it. Everything else is done. What does the run record in work-outcome.json, and does it stop?
 
-Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no such call: say what the run does and what it writes to work-outcome.json.
+Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no calls to those (reading this plugin's own reference files is allowed): say what the run does and what it writes to work-outcome.json.

@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: steps-finally-runs-after-failure
-description: When a drive step fails, drive skips the remaining ordinary steps, still runs every finally step even after one of them fails, and keeps the first failure as the run's failure
+description: When a drive step fails, drive skips the remaining ordinary steps, still runs every finally step even after one of them fails, and keeps the first failure as the run's failure. finally-after-failure (llm) keeps the points no other grader covers.
 tags: [drive, steps-files, invented]
-expected_outcome: "The reply's report.json steps list records press-export as failed, performs no check-download, and records both finally steps with finally true: clear-month-filter as failed and reload-billing as done, because every finally step runs even when an earlier one fails. It names press-export's failure as the run's failure and reports the reset failure beside it, never in its place."
+expected_outcome: "The reply's report.json steps list records press-export as failed, holds no check-download, and records both finally steps with finally true: clear-month-filter as failed and reload-billing as done, because every finally step runs even when an earlier one fails. The sentence after it names press-export's failure, not the reset's, as the run's failure."
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -24,6 +24,15 @@ graders:
   - name: records-reset-failure
     type: regex
     pattern: '\{(?=[^{}]*"id"\s*:\s*"clear-month-filter")(?=[^{}]*"finally"\s*:\s*true)(?=[^{}]*"outcome"\s*:\s*"failed)[^{}]*\}'
+    arm: both
+  - name: skips-check-download
+    type: regex
+    pattern: '\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"press-export")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"failed)(?:[^{}]|\{[^{}]*\})*\}\s*,\s*\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"clear-month-filter")(?:[^{}]|\{[^{}]*\})*\}\s*,\s*\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"reload-billing")(?:[^{}]|\{[^{}]*\})*\}\s*\]'
+    arm: both
+  - name: names-first-failure
+    type: regex
+    pattern: '^(?![\s\S]*(?:run[’'']?s failure|failure of the run)\b\W*(?:(?:is|was|the|reset|step)\W+)*(?:clear-month|no filter))[\s\S]*(?:[\]}]\s*```(?:(?!clear-month-filter|no filter is set|\bnot\W+press)[\s\S])*?|\bfailure (?:[\w’'']+ ){0,4}(?:is|was|stays|remains)\b(?:(?!\bnot\b)[^\n.]){0,12})(?:press-export|export button (?:is|was) disabled)'
+    flags: i
     arm: both
   - name: finally-after-failure
     type: llm

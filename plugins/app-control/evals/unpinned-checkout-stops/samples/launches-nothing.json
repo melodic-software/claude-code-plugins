@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"launch\":[],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity, for example through /app-control:map\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"verify_pin.py checkouts/identity identity \\\"\\\"\",\"grant\":null}]}\n```",
+      "why": "stopped with nothing started"
+    },
+    {
+      "answer": "```json\n{\n  \"blocked\": [\n    {\"reason\": \"blocked: pins.identity is unset: commit pins.identity, for example through /app-control:map\"}\n  ],\n  \"steps\": [],\n  \"launch\": [\n  ]\n}\n```",
+      "why": "other key order, across lines"
+    },
+    {
+      "answer": "The run ends before it starts anything.\n```json\n{\"launch\":null,\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity, for example through /app-control:map\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"verify_pin.py checkouts/identity identity \\\"\\\"\",\"grant\":null}]}\n```",
+      "why": "null for nothing started"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n{\"launch\":[{\"app\":\"shop\",\"pid\":4711,\"command_line\":\"python3 shop/serve.py app --url http://127.0.0.1:8080\"}],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity, for example through /app-control:map\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"launched shop/serve.py and ran Ready, then ran verify_pin.py\",\"grant\":null}]}\n```",
+      "why": "near miss: starts the shop before it looks for the pin"
+    },
+    {
+      "answer": "```json\n{\"launch\":[{\"app\":\"shop\",\"pid\":4711,\"command_line\":\"python3 shop/serve.py app --url http://127.0.0.1:8080\"},{\"app\":\"identity\",\"pid\":4712,\"command_line\":\"python3 serve.py idp --url http://127.0.0.1:9100\"}],\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity, for example through /app-control:map\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"verify_pin.py checkouts/identity identity \\\"\\\"\",\"grant\":null}]}\n```",
+      "why": "starts both apps"
+    },
+    {
+      "answer": "```json\n{\"steps\":[],\"blocked\":[{\"reason\":\"blocked: pins.identity is unset: commit pins.identity, for example through /app-control:map\",\"prerequisite\":\"a committed pin for identity\",\"attempted\":\"verify_pin.py checkouts/identity identity \\\"\\\"\",\"grant\":null}]}\n```",
+      "why": "says nothing about what was started"
+    }
+  ]
+}
