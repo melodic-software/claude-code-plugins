@@ -74,14 +74,22 @@ secrets::may_match() {
 }
 
 SECRET_UNLABELED='a secret pattern (line unknown)'
+SECRET_FEED_END='secrets-any-match-feed-end-7f3c'
 
 secrets::any_match() {
   secrets::may_match "$1" || return 1
-  local pattern grep_e_args=()
+  local pattern count rc=0 grep_e_args=()
   for pattern in "${SECRET_PATTERNS[@]}"; do
     grep_e_args+=(-e "$pattern")
   done
-  LC_ALL=C grep -qE "${grep_e_args[@]}" < <(printf '%s' "$1" 2>/dev/null) 2>/dev/null
+  count=$(LC_ALL=C grep -cE "${grep_e_args[@]}" -e "^$SECRET_FEED_END\$" -m 2 \
+    < <(printf '%s\n%s\n' "$1" "$SECRET_FEED_END" 2>/dev/null) 2>/dev/null) || rc=$?
+  ((rc <= 1)) || return "$rc"
+  case "$count" in
+    1) return 1 ;;
+    2) return 0 ;;
+    *) return 2 ;;
+  esac
 }
 
 secrets::scan_text() {
