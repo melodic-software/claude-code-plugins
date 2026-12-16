@@ -3542,8 +3542,7 @@ def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) ->
         ".git/config",
         ".git/config.worktree",
         "origin.git/config",
-        ".claude/settings.json",
-        ".claude/settings.local.json",
+        ".claude/**",
         ".mcp.json",
     ):
         assert f"Edit(/{runs}/**/{name})" in deny, "every run's, not only this one's"
@@ -3551,6 +3550,7 @@ def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) ->
     assert doc["sandbox"]["filesystem"]["denyWrite"] == [
         str(origin / "config"),
         str(origin / "hooks"),
+        str(run_dir.resolve() / "repo" / ".claude"),
     ]
     assert resume_eval.edit_denials(["/e/root/stubs"], "/e/root/runs")[:2] == [
         "Edit(//e/root/stubs/**)",

@@ -137,8 +137,7 @@ RUN_CONFIG_FILES = (
     ".git/config",
     ".git/config.worktree",
     "origin.git/config",
-    ".claude/settings.json",
-    ".claude/settings.local.json",
+    ".claude/**",
     ".mcp.json",
 )
 
@@ -156,14 +155,17 @@ def edit_denials(protected: list[str] | tuple[str, ...], runs: str) -> list[str]
 
 def run_write_denials(run_dir: str) -> list[str]:
     """The bare origin's configuration and hooks, which a sandboxed command may not write:
-    the sandbox protects a working repository's but not a bare one's. Exact paths, since on
-    Linux a `denyWrite` entry takes no wildcard but a trailing `/**`.
+    the sandbox protects a working repository's but not a bare one's; and the repository's
+    `.claude` folder, whose hook scripts its project settings run outside the sandbox while
+    the sandbox protects only the settings files. Exact paths, since on Linux a `denyWrite`
+    entry takes no wildcard but a trailing `/**`.
 
     https://code.claude.com/docs/en/sandbox-reference#configuration-files-that-sandboxed-writes-can-fail-on
     https://code.claude.com/docs/en/settings-reference#where-wildcards-work-in-sandbox-paths
     """
-    origin = Path(run_dir).resolve() / "origin.git"
-    return [str(origin / "config"), str(origin / "hooks")]
+    resolved = Path(run_dir).resolve()
+    origin = resolved / "origin.git"
+    return [str(origin / "config"), str(origin / "hooks"), str(resolved / "repo" / ".claude")]
 
 
 def run_settings(

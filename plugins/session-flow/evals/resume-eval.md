@@ -211,12 +211,13 @@ pipeline finds them on that same checked `PATH`). Each run's `--settings`, `--mc
 sandbox can write. Claude Code's file tools run outside that sandbox
 ([sandboxing](https://code.claude.com/docs/en/sandboxing)), so each run's settings deny them edits
 to `stubs`, `judge`, `profiles`, `base`, every plugin copy, and the git configuration, `.claude`
-settings and `.mcp.json` of every run's repositories, which a later call or git command would load;
-sandboxed commands may not write the bare origin's configuration or hooks either. Every git call
-also gets `core.hooksPath` and `core.fsmonitor` turned off, and the harness reads and keeps a run's
-output only from regular files that are not links and resolve inside the run's folder, and writes no
-kept copy through a link. Claude Code runs git outside the sandbox, and the sandbox leaves most of
-`.git` writable ([git
+folder and `.mcp.json` of every run's repositories, which a later call or git command would load;
+sandboxed commands may not write the bare origin's configuration or hooks, or the repository's
+`.claude` folder, whose hook scripts its project settings run, either. Every git call also gets
+`core.hooksPath` and `core.fsmonitor` turned off, and the harness reads and keeps a run's output
+only from regular files that are not links and resolve inside the run's folder, and writes no kept
+copy through a link. Claude Code runs git outside the sandbox, and the sandbox leaves most of `.git`
+writable ([git
 data](https://code.claude.com/docs/en/sandbox-reference#git-data-written-inside-the-sandbox)), so
 every run's git gets `GIT_CEILING_DIRECTORIES` set to the run folder, and before each `claude` or
 `codex` call the batch stops with exit 2 if the repository's `.git` is not a folder holding a valid
@@ -229,9 +230,11 @@ run between calls; git that Claude Code runs outside the sandbox during a call s
 has written so far, so the readers get no `EnterWorktree` or `ExitWorktree`, and a failing
 `WorktreeCreate` hook fails any worktree Claude Code would create, a subagent's included. That hook
 stops Claude Code's own git; a `WorktreeCreate` hook from an enabled plugin still runs beside it,
-and any plugin hook that runs git in the run's repository during a call sees what the call has
-written. When either product changes which variables select a credential, update the list from
-Claude Code's
+and any hook other than the harness's, from a plugin, the user's settings or the repository's
+project settings, that runs git in the run's repository during a call sees what the call has
+written. Managed settings that set `disableAllHooks` or `allowManagedHooksOnly` also drop the
+harness's hook. When either product changes which variables select a credential, update the list
+from Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
 [variables](https://code.claude.com/docs/en/env-vars) and
 [federation](https://platform.claude.com/docs/en/manage-claude/wif-reference) pages and Codex's
