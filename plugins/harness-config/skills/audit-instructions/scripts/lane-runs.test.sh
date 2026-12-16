@@ -218,7 +218,8 @@ else
   fail "inputs leaves target surfaces untouched" "surface tree changed"
 fi
 assert_eq "inputs writes only lane-inputs.tsv in the run directory" "lane-inputs.tsv" "$(ls -A "$RUN3")"
-OUT2=$(printf '%s\n' "$MPART" | tac 2>/dev/null | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 \
+MREV=$(printf '%s\n' "$MPART" | tac 2>/dev/null || printf '%s\n' "$MPART" | tail -r)
+OUT2=$(printf '%s\n' "$MREV" | bash "$LR" inputs --run-dir "$RUN3" --bytes-per-token 2.5 \
   --catalog "$M/catalog/criteria.md" --catalog "$M/catalog/conflict-criteria.md" >/dev/null && cat "$RUN3/lane-inputs.tsv")
 assert_eq "reordered partition rows yield the same file" "$LI" "$OUT2"
 rc=0
