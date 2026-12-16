@@ -225,6 +225,10 @@ psf_trust_notice() {
   printf '%s\n' "$msg" >&2
 }
 
+psf_stuck_rules() {
+  sed -n -e 's/\r$//' -e '/^NOTICE: /p' "$1" >&2
+}
+
 psf_broken() {
   printf 'powershell-format: %s failed under %s:\n' "$2" "$(psf_settings_rel)" >&2
   sed -e 's/^PSSA_ERROR //' -e 's/\r$//' "$1" >&2
