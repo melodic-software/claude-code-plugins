@@ -57,6 +57,8 @@ DISALLOWED_TOOLS = (
     "CronDelete",
     "PushNotification",
     "ScheduleWakeup",
+    "EnterWorktree",
+    "ExitWorktree",
 )
 CREDENTIAL_ENV = (
     "ANTHROPIC_API_KEY",
@@ -381,6 +383,10 @@ def child_env(
     return env
 
 
+# git run in a run's repository, by the harness, a child or Claude Code outside the sandbox,
+# never looks for a repository in the run folder, which the sandbox can write:
+# https://git-scm.com/docs/git#Documentation/git.txt-GITCEILINGDIRECTORIES
+GIT_CEILING = "GIT_CEILING_DIRECTORIES"
 PROGRAMS = ("claude", "codex", "git")
 # Codex's workspace-write sandbox also writes /tmp:
 # https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/protocol/src/protocol.rs#L1445-L1463
@@ -564,6 +570,19 @@ class TamperedRepoError(RefusedError):
     """A run left git data that git outside the sandbox would load from its repository."""
 
 
+def _a_repository(git: Path) -> bool:
+    """Whether git takes `git` for a repository: a `HEAD` file naming a ref or an object, and
+    `objects` and `refs` folders (https://git-scm.com/docs/gitrepository-layout)."""
+    head = read_regular(git / "HEAD", git)
+    if head is None:
+        return False
+    text = head.decode("utf-8", "replace").strip()
+    named = text.startswith("ref: refs/") or re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", text)
+    return bool(named) and all(
+        (git / name).is_dir() and not (git / name).is_symlink() for name in ("objects", "refs")
+    )
+
+
 def git_tampering(repo: Path) -> str | None:
     """What a run left in `repo` that would make git, run outside the sandbox, load
     configuration a sandboxed command wrote, or None. Claude Code runs git for its start-up
@@ -576,16 +595,22 @@ def git_tampering(repo: Path) -> str | None:
         return None
     if git.is_symlink() or not git.is_dir():
         return f"{git} is not a folder"
-    for name in ("commondir", "modules"):
+    if not _a_repository(git):
+        return f"{git} is not a repository, so git would look for one above it"
+    above = repo.parent / ".git"
+    if above.exists() or above.is_symlink():
+        return f"{above} exists"
+    for name in ("commondir", "modules", "objects/info/alternates"):
         if (git / name).exists() or (git / name).is_symlink():
             return f"{git / name} exists"
-    for folder, dirs, files in os.walk(repo):
+    unread: list[OSError] = []
+    for folder, dirs, files in os.walk(repo, onerror=unread.append):
         if Path(folder) == repo:
             dirs[:] = [d for d in dirs if d != ".git"]
         for name in (*dirs, *files):
             if name in (".git", ".gitmodules"):
                 return f"{Path(folder) / name} exists"
-    return None
+    return f"{unread[0].filename} cannot be read" if unread else None
 
 
 def subscription_refusals(
@@ -1646,6 +1671,7 @@ def seed_run(
         gh_config=str(run_dir / "gh-config"),
         profiles=empty_profiles(cfg.root),
     )
+    env[GIT_CEILING] = str(run_dir.resolve())
     (run_dir / "gh-config").mkdir(exist_ok=True)
     _git(call, run_dir, env, "clone", "--local", "--quiet", str(base_repo), str(repo))
     _git(call, repo, env, "config", "worktreeroot.path", str(run_dir / "worktrees"))
@@ -2122,6 +2148,7 @@ def _reader_workspace(
         gh_config=str(copy_dir / "gh-config"),
         profiles=empty_profiles(cfg.root),
     )
+    env[GIT_CEILING] = str(copy_dir.resolve())
     write_stub_gh(
         stubs,
         stubs / "gh-fixture.json",
@@ -2265,10 +2292,7 @@ def run_once(
             if run["keydir"].is_dir():
                 for transcript in run["keydir"].glob("*.jsonl"):
                     keep_regular(transcript, run["keydir"], keep_root / transcript.name)
-            handoffs = run["repo"] / ".work" / "handoffs"
-            for produced in (
-                handoffs.glob("*-handoff-*.md") if handoffs.is_dir() else ()
-            ):
+            for produced in written_handoffs(run["repo"]):
                 if produced not in run["chain"]:
                     keep_regular(produced, run["repo"], keep_root / produced.name)
             if written and written.get("delivery"):

@@ -218,9 +218,14 @@ output only from regular files that are not links and resolve inside the run's f
 kept copy through a link. Claude Code runs git outside the sandbox, and the sandbox leaves most of
 `.git` writable ([git
 data](https://code.claude.com/docs/en/sandbox-reference#git-data-written-inside-the-sandbox)), so
-before each `claude` or `codex` call the batch stops with exit 2 if the repository's `.git` is not a
-folder, holds `commondir` or `modules`, or the worktree holds a nested `.git` or a `.gitmodules`.
-When either product changes which variables select a credential, update the list from Claude Code's
+every run's git gets `GIT_CEILING_DIRECTORIES` set to the run folder, and before each `claude` or
+`codex` call the batch stops with exit 2 if the repository's `.git` is not a folder holding a valid
+`HEAD`, `objects` and `refs`, holds `commondir`, `modules` or `objects/info/alternates`, has a
+`.git` beside the repository, or the worktree holds a nested `.git` or a `.gitmodules`. Re-running
+the same command starts that run again, and the start counts toward `--max-reruns`. These checks run
+between calls; git that Claude Code runs outside the sandbox during a call sees what the call has
+written so far, so the readers get no `EnterWorktree` or `ExitWorktree`. When either product changes
+which variables select a credential, update the list from Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
 [variables](https://code.claude.com/docs/en/env-vars) and
 [federation](https://platform.claude.com/docs/en/manage-claude/wif-reference) pages and Codex's

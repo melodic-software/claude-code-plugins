@@ -1340,10 +1340,13 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     commands = []
     judged_in: list[str] = []
     configs: set[str | None] = set()
+    ceilings: set[str | None] = set()
 
     def fake(cmd, cwd, env, stdin_text=None):
         if cmd[0] in ("claude", "codex"):
             configs.add(env.get("ANTHROPIC_CONFIG_DIR"))
+            if "--no-session-persistence" not in cmd:
+                ceilings.add(env.get("GIT_CEILING_DIRECTORIES"))
             commands.append(cmd)
         if cmd[0] == "codex":
             prompt = cmd[-1]
@@ -1482,6 +1485,8 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     assert caps == [None, None, "40", "10"], "the reader turns carry the case's caps"
     assert judged_in and set(judged_in) == {str(tmp_path / "root" / "judge")}
     assert configs == {str(tmp_path / "root" / "profiles")}
+    runs = (tmp_path / "root" / "runs" / case["name"] / "before").resolve()
+    assert ceilings == {str(runs / "0"), str(runs / "0-codex")}
     codex_commands = [cmd for cmd in commands if cmd[0] == "codex"]
     assert len(codex_commands) == 2
     assert all("--ignore-user-config" in cmd for cmd in codex_commands)
@@ -3358,12 +3363,30 @@ def test_a_batch_whose_login_lapses_stops_refused(
     assert code == 2 and "refused: claude: lapsed" in capsys.readouterr().err
 
 
+def _alternates(repo: Path) -> None:
+    (repo / ".git" / "objects" / "info").mkdir()
+    (repo / ".git" / "objects" / "info" / "alternates").write_text("/x", encoding="utf-8")
+
+
+def _swap_git(repo: Path, *, file: bool) -> None:
+    """Put a gitfile or a link where `repo`'s `.git` folder was."""
+    import shutil
+
+    shutil.rmtree(repo / ".git")
+    if file:
+        (repo / ".git").write_text("gitdir: /x", encoding="utf-8")
+    else:
+        (repo / ".git").symlink_to(repo / "src")
+
+
 def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
     def repo(name: str) -> Path:
-        made = tmp_path / name
-        (made / ".git").mkdir(parents=True)
+        made = tmp_path / name / "repo"
+        for folder in ("objects", "refs"):
+            (made / ".git" / folder).mkdir(parents=True)
+        (made / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
         (made / "src").mkdir()
         return made
 
@@ -3376,11 +3399,19 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
         "nested": lambda r: (r / "src" / "n" / ".git").mkdir(parents=True),
         "linked": lambda r: (r / "src" / ".git").write_text("gitdir: /x", encoding="utf-8"),
         "gitmodules": lambda r: (r / ".gitmodules").write_text("", encoding="utf-8"),
+        "gitfile": lambda r: _swap_git(r, file=True),
+        "head": lambda r: (r / ".git" / "HEAD").write_text("garbled", encoding="utf-8"),
+        "above": lambda r: (r.parent / ".git").write_text("gitdir: g", encoding="utf-8"),
+        "alternates": lambda r: _alternates(r),
+        "gitsymlink": lambda r: _swap_git(r, file=False),
     }
+    if os.name != "nt" and os.geteuid() != 0:
+        left["unreadable"] = lambda r: (r / "src").chmod(0)
     for name, leave in left.items():
         tampered = repo(name)
         leave(tampered)
         assert resume_eval.git_tampering(tampered), name
+        (tampered / "src").chmod(0o755)
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
@@ -3389,9 +3420,9 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
 
     guarded = resume_eval.with_logins(call)
     with pytest.raises(resume_eval.TamperedRepoError, match="commondir"):
-        guarded(["claude", "-p", "go"], str(tmp_path / "commondir"), {})
+        guarded(["claude", "-p", "go"], str(tmp_path / "commondir" / "repo"), {})
     with pytest.raises(resume_eval.TamperedRepoError, match="gitmodules"):
-        guarded(["codex", "exec", "-C", str(tmp_path / "gitmodules"), "go"], str(clean), {})
+        guarded(["codex", "exec", "-C", str(tmp_path / "gitmodules" / "repo"), "go"], str(clean), {})
     assert started == []
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
 
@@ -3569,6 +3600,14 @@ def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
     )
     assert code == 2 and f"--out {shared / 'report'} is inside" in capsys.readouterr().err
     assert not (shared / "report").exists()
+    real = tmp_path / "real-shared"
+    real.mkdir()
+    (tmp_path / "linked-shared").symlink_to(real)
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(tmp_path / "linked-shared"),))
+    report = str(real / "report")
+    assert resume_eval.main(["report", "--graded", str(graded), "--out", report]) == 2
+    assert resume_eval.writable_root_problems(root, str(tmpdir), "/usr/bin", out=report)
+    capsys.readouterr()
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", SHIPPED_SANDBOX_WRITABLE)
     report = str(Path(SHIPPED_SANDBOX_WRITABLE[0], "resume-eval-never-written", "report"))
     assert resume_eval.main(["report", "--graded", str(graded), "--out", report]) == 2
