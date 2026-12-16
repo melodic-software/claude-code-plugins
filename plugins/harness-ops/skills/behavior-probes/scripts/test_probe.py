@@ -1675,7 +1675,7 @@ class StopTests(unittest.TestCase):
                 command = int(process.stdout.readline())
                 probe.kill_tree(process)
                 try:
-                    process.communicate(timeout=10)  # ends once both closed stdout
+                    process.communicate(timeout=10)
                     left = False
                 except subprocess.TimeoutExpired:
                     left = True
