@@ -40,8 +40,9 @@ What the model still owns, because the script cannot:
 
 - **The `install_new` policy.** The `user_config.install_new` placeholder substitutes only when Claude Code
   renders SKILL.md; a `context/*.md` spoke is read raw. SKILL.md's command carries the token,
-  single-quoted, as `--install-new`, so it arrives rendered; the script reads the option's own
-  unrendered token as the default `ask`. On `ask` with a non-empty install gap
+  single-quoted, as `--install-new`, so it arrives rendered (as the saved value or the manifest
+  `ask` default); the script also reads the option's own unrendered token as `ask` for older
+  Claude Code releases. On `ask` with a non-empty install gap
   the script reports the gap and its `install_offer` question groups and stops before Step 4,
   because only the model can ask them; it then re-enters with `--only-install <ids> --run-dir <the digest's run_dir>`, which
   performs Step 4, Step 5, and, when this pass skipped it, Step 5b against the same run journal
