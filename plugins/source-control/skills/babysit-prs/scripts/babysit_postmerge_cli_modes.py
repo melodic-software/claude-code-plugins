@@ -6,8 +6,7 @@ import argparse
 import importlib
 import json
 import sys
-from collections.abc import Collection, Sequence
-from datetime import datetime
+from collections.abc import Collection
 from functools import partial
 from pathlib import Path
 from types import ModuleType
@@ -157,22 +156,16 @@ def _judge_run(args: argparse.Namespace) -> int:
     return code
 
 
-def _settle_from(
-    repo: str,
-    path: str,
-    identity: str,
-    *,
-    branch: str | None = None,
-    since: datetime | None = None,
-    self_logins: Sequence[str] = (),
-    lane_merges_only: bool = False,
-) -> int:
+def _settle_from(args: argparse.Namespace) -> int:
     """`--settle-from`: mark settled each merge a readable check report lists
     in `settle` after re-verifying it against a fresh live check. Nothing here
     changes that check's verdict, so every outcome exits 0 and an unverified
     entry, a failed post, or a report that cannot be read is a warning; the
     next check lists the merge again."""
     pm = _pm()
+    repo = args.repo
+    path = args.settle_from
+    identity = args.agent_identity
     try:
         report = pm._read_json_object(path)
     except (OSError, ValueError) as exc:
@@ -189,10 +182,11 @@ def _settle_from(
     if not requested:
         _print_json({"settled": [], "warnings": []})
         return 0
-    check_since = since
+    self_logins = list(args.self_login)
+    check_since = args.since
     if check_since is None:
         try:
-            check_since, _ = pm.default_floor(repo, identity, list(self_logins))
+            check_since, _ = pm.default_floor(repo, identity, self_logins)
         except pol.PolicyReadError as exc:
             _print_json(
                 {
@@ -205,11 +199,11 @@ def _settle_from(
     live = pm.check(
         repo,
         agent_identity=identity,
-        is_human=pm._default_is_human(repo, identity, list(self_logins)),
+        is_human=pm._default_is_human(repo, identity, self_logins),
         merged_since=check_since,
-        branch=branch,
+        branch=args.branch,
         pinned_sha=reader,
-        lane_merges_only=lane_merges_only,
+        lane_merges_only=args.lane_merges_only,
         settled=reader.settled,
         pin_hold=partial(pm.policy.pin_holds, repo),
     )

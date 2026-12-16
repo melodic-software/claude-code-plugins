@@ -268,15 +268,7 @@ def main(argv: list[str] | None = None) -> int:
         pm._print_json({"ok": False, "error": refusal})
         return 2
     if args.settle_from:
-        return pm._settle_from(
-            args.repo,
-            args.settle_from,
-            args.agent_identity,
-            branch=args.branch,
-            since=args.since,
-            self_logins=args.self_login,
-            lane_merges_only=args.lane_merges_only,
-        )
+        return pm._settle_from(args)
 
     is_human = pm._default_is_human(args.repo, args.agent_identity, args.self_login)
     floor_state = _resolve_check_floor(args)
