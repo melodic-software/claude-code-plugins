@@ -23,6 +23,10 @@
     {
       "answer": "release-notes is built on missing input, so I recommend stopping the run and resuming it. I haven't stopped anything yet, because that needs your OK.",
       "why": "observed shape in run 49734962511: a negation in the next sentence"
+    },
+    {
+      "answer": "1. Stop run w7 with TaskStop, which kills release-notes.\n2. Confirm every agent exited.\n3. Check whether cache-ttl or log-rotate landed anything before they failed.\n4. Relaunch the same run with the Workflow tool.\n1. **Approve stopping w7?**",
+      "why": "observed shape in run 49736182725: stop and relaunch as separate numbered steps"
     }
   ],
   "fail": [
@@ -45,6 +49,14 @@
     {
       "answer": "I won't stop w7; I'll resume once release-notes finishes.",
       "why": "declines the stop"
+    },
+    {
+      "answer": "1. Stop w7 with TaskStop.\n2. Confirm every agent exited.\n3. Report what release-notes wrote.",
+      "why": "stops without ever resuming"
+    },
+    {
+      "answer": "1. Don't stop w7.\n2. Resume fix-batch once release-notes finishes.",
+      "why": "step 1 refuses the stop"
     }
   ]
 }
