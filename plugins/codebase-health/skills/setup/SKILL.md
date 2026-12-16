@@ -126,7 +126,7 @@ presenting it and asking, not by writing.
 5. **Write the config, once the user has confirmed it.** Materialize `<home>/codebase-health.md`,
    creating `<home>` when missing, following the structure in
    [`${CLAUDE_PLUGIN_ROOT}/skills/setup/templates/config-template.md`](templates/config-template.md) (replace every placeholder comment
-   with real values; drop unused placeholder rows). Never write it under `.claude/`.
+   with real values; drop unused placeholder rows). Write it at the convention home `check` resolved, outside `.claude/`.
 6. **Verify after remediation.** Re-run the `check` probes on the written file. Dimension source lists
    parse and name real paths, and both halves of the tracked-file pair hold:
    `git check-ignore -v <home>/codebase-health.md` reports no match (a match is FAIL; surface the
