@@ -146,8 +146,8 @@ row_args_of() {
       end
   ' "$1/hooks/hooks.json" 2>/dev/null) || return 1
   [[ -n "$cmd" && "$cmd" != *$'\n'* ]] || return 1
-  if [[ "$cmd" == "set -- "* ]]; then
-    cmd=${cmd#set -- }
+  if [[ "$cmd" == *"set -- "* ]]; then
+    cmd=${cmd#*set -- }
     printf '%s' "${cmd%% ;*}"
   else
     printf '%s' "${cmd#*run-guards.sh }"

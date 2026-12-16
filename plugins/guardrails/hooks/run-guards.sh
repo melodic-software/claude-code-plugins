@@ -83,6 +83,7 @@ while (($#)); do
   case "$1" in
     --closed)
       RUN_GUARDS_CLOSED=1
+      guard::abort_boundary run-guards PreToolUse closed 2
       RUN_GUARDS_OPTS+=("$1")
       shift
       ;;

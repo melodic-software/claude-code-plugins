@@ -173,11 +173,11 @@ while IFS= read -r row; do
     [[ "$cmd" == *'/hooks/run-guards.sh'* ]] || fail "shell-form row does not run run-guards.sh: $cmd"
     matcher=$(jq -r '._matcher' <<<"$row")
     if [[ "$matcher" == "Bash|PowerShell" ]]; then
-      [[ "$cmd" == *' --closed '* ]] || fail "Bash|PowerShell shell row lacks --closed: $cmd"
+      [[ "$cmd" == 'set -- --closed '* ]] || fail "Bash|PowerShell shell row does not pass --closed first: $cmd"
       [[ "$cmd" == *'RUN_GUARDS_VERDICT'* ]] || fail "Bash|PowerShell shell row lacks RUN_GUARDS_VERDICT check: $cmd"
       jq -e '.onFailure == "block"' <<<"$row" >/dev/null || fail "Bash|PowerShell shell row lacks onFailure=block"
     elif [[ "$matcher" == "Bash|Monitor" ]]; then
-      [[ "$cmd" == *' --closed '* ]] || fail "Bash|Monitor shell row lacks --closed: $cmd"
+      [[ "$cmd" == *'run-guards.sh" --closed '* ]] || fail "Bash|Monitor shell row does not pass --closed first: $cmd"
       [[ "$cmd" == *' block-foreground-wait.sh'* ]] || fail "Bash|Monitor shell row does not run block-foreground-wait.sh: $cmd"
     else
       fail "unexpected shell-form row matcher: $matcher"

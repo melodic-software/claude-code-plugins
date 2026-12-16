@@ -1525,7 +1525,7 @@ if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
       'echo $HOME'
       'echo "$HOME"'
       'echo `id`'
-      'echo "a\\b"'
+      'echo "a\\x"'
       'echo "hi!"'
       'git status && echo ok'
       'git status | cat'
@@ -1554,7 +1554,7 @@ if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
 fi
 
 for ev in PreToolUse PreSkillShellCommand; do
-  row_cmd=$(jq -r --arg ev "$ev" '.hooks[$ev][] | select(.matcher == "Bash|PowerShell") | .hooks[0].command' "$HOOK_DIR/hooks.json")
+  row_cmd=$(jq -r --arg ev "$ev" '.hooks[$ev][] | select(.matcher == "Bash|PowerShell") | .hooks[0].command' <"$HOOK_DIR/hooks.json")
   fake_root="$TEST_TMPDIR/bash-c-$ev"
   mkdir -p "$fake_root/hooks"
   printf 'return 0\n' >"$fake_root/hooks/run-guards.sh"
