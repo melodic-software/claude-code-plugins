@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# test-scope: scripts/selection-audit-ci.sh scripts/selection-audit-rollup.sh scripts/selection-audit.sh scripts/fixtures/selection-audit-rollup-issues.json
+# test-scope: scripts/selection-audit-ci.sh scripts/selection-audit-rollup.sh scripts/selection-audit.sh scripts/lib/pytest-python.sh scripts/fixtures/selection-audit-rollup-issues.json
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 unset RUNNER_TEMP
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CI_SCRIPT="$SELF_DIR/selection-audit-ci.sh"
 ROLLUP_SCRIPT="$SELF_DIR/selection-audit-rollup.sh"
+AUDIT_SCRIPT="$SELF_DIR/selection-audit.sh"
 ISSUES_FIXTURE="$SELF_DIR/fixtures/selection-audit-rollup-issues.json"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
@@ -13,66 +16,139 @@ ISSUES_FIXTURE="$SELF_DIR/fixtures/selection-audit-rollup-issues.json"
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-# Produce real trace artifacts via selection-audit-ci.sh backed by a deterministic audit producer.
-cat >"$TMP_ROOT/stub-audit.sh" <<'EOF'
+repo="$TMP_ROOT/repo"
+mkdir -p "$repo/.github/workflows" "$repo/scripts/lib" "$repo/suites" "$repo/files" "$TMP_ROOT/bin"
+cp "$AUDIT_SCRIPT" "$repo/scripts/selection-audit.sh"
+cp "$SELF_DIR/lib/pytest-python.sh" "$repo/scripts/lib/pytest-python.sh"
+chmod +x "$repo/scripts/selection-audit.sh"
+printf '%s\n' 'scripts/plan-test-lanes.sh' >"$repo/.github/workflows/pr-require-checks.yml"
+printf 'ok\n' >"$repo/files/ok.json"
+printf 'f1\n' >"$repo/files/f1.json"
+printf 'f2\n' >"$repo/files/f2.json"
+printf 'f3\n' >"$repo/files/f3.json"
+printf 'broken\n' >"$repo/files/broken.json"
+printf '%s\n' '#!/usr/bin/env bash' "exit \"\${STUB_RC_S1:-0}\"" >"$repo/suites/s1.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' "exit \"\${STUB_RC_S2:-0}\"" >"$repo/suites/s2.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' "exit \"\${STUB_RC_S3:-0}\"" >"$repo/suites/s3.test.sh"
+
+git -C "$repo" init -q
+git -C "$repo" config user.email t@example.invalid
+git -C "$repo" config user.name t
+git -C "$repo" config commit.gpgsign false
+git -C "$repo" add -A
+git -C "$repo" commit -qm seed
+real_repo="$(cd "$repo" && pwd -P)"
+
+cat >"$TMP_ROOT/bin/strace" <<'EOF'
 #!/usr/bin/env bash
 out=""
 while (($# > 0)); do
   case "$1" in
-    --out) out="$2" && shift 2 ;;
-    *) shift ;;
+    -o) out="$2" && shift 2 ;;
+    -e) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
   esac
 done
-mkdir -p "$out"
-printf '%s' "${STUB_SUITES:-}" >"$out/suites.tsv"
-printf '%s' "${STUB_VERDICTS:-}" >"$out/verdicts.tsv"
-printf '%s' "${STUB_GAPS:-}" >"$out/gaps.tsv"
-exit "${STUB_RC:-0}"
+suite="${*: -1}"
+: >"$out"
+reads=""
+case "$suite" in
+  suites/s1.test.sh) reads="${STUB_READS_S1:-}" ;;
+  suites/s2.test.sh) reads="${STUB_READS_S2:-}" ;;
+  suites/s3.test.sh) reads="${STUB_READS_S3:-}" ;;
+esac
+IFS=',' read -ra items <<<"$reads"
+for f in "${items[@]}"; do
+  [[ -n "$f" ]] || continue
+  printf '100 openat(AT_FDCWD<%s>, "%s", O_RDONLY) = 3<%s/%s>\n' "$STUB_REPO" "$f" "$STUB_REPO" "$f" >>"$out"
+done
+"$@"
 EOF
-chmod +x "$TMP_ROOT/stub-audit.sh"
+chmod +x "$TMP_ROOT/bin/strace"
 
-run_ci_producer() {
-  local dir="$1" shard="$2" run_id="$3" rc_mode="$4" suites_tsv="$5" verdicts_tsv="$6" gaps_tsv="$7" suites_input="${8:-}"
-  RUNNER_TEMP="$dir" GITHUB_OUTPUT="$dir/gh.out" \
-    GITHUB_REPOSITORY="o/r" GITHUB_RUN_ID="$run_id" SHARD_INPUT="$shard" SUITES_INPUT="$suites_input" \
-    SELECTION_AUDIT_BIN="$TMP_ROOT/stub-audit.sh" \
-    STUB_RC="$rc_mode" STUB_SUITES="$suites_tsv" STUB_VERDICTS="$verdicts_tsv" STUB_GAPS="$gaps_tsv" \
-    bash "$CI_SCRIPT"
+cat >"$TMP_ROOT/selector.sh" <<'EOF'
+#!/usr/bin/env bash
+answer() {
+  case "$1" in
+    files/ok.json) printf '%s\n' suites/s1.test.sh suites/s2.test.sh suites/s3.test.sh ;;
+    files/broken.json) exit 3 ;;
+    files/f1.json)
+      [[ "${STUB_SELECT_F1:-0}" == "1" ]] && echo suites/s1.test.sh
+      ;;
+    files/f2.json)
+      [[ "${STUB_SELECT_F2:-0}" == "1" ]] && echo suites/s2.test.sh
+      ;;
+    files/f3.json)
+      [[ "${STUB_SELECT_F3:-0}" == "1" ]] && echo suites/s3.test.sh
+      ;;
+  esac
+}
+f="${!#}" from="" into=""
+while (($# > 0)); do
+  case "$1" in
+    --each-from) from="$2" && shift ;;
+    --each-out) into="$2" && shift ;;
+  esac
+  shift
+done
+if [[ -n "$from" ]]; then
+  while IFS= read -r line; do
+    [[ "${line#*:}" != files/broken.json ]] || continue
+    answer "${line#*:}" >"$into/${line%%:*}.out" 2>"$into/${line%%:*}.err"
+  done <"$from"
+  exit 0
+fi
+answer "$f"
+EOF
+chmod +x "$TMP_ROOT/selector.sh"
+
+run_real_audit() {
+  local dir="$1" shard="$2" run_id="$3" suites_input="${4:-}" extra_path="${5:-$TMP_ROOT/bin}" budget="${6:-0}"
+  mkdir -p "$dir"
+  (
+    cd "$repo" &&
+      PATH="$extra_path:$PATH" STUB_REPO="$real_repo" \
+        SELECTION_AUDIT_SELECTOR="$TMP_ROOT/selector.sh" \
+        SELECTION_AUDIT_BIN="$repo/scripts/selection-audit.sh" \
+        SELECTION_AUDIT_JOBS=1 SELECTION_AUDIT_BUDGET="$budget" \
+        RUNNER_TEMP="$dir" GITHUB_OUTPUT="$dir/gh.out" \
+        GITHUB_REPOSITORY="o/r" GITHUB_RUN_ID="$run_id" \
+        SHARD_INPUT="$shard" SUITES_INPUT="$suites_input" \
+        bash "$CI_SCRIPT"
+  )
 }
 
-mkdir -p "$TMP_ROOT/ci-clean" "$TMP_ROOT/ci-gaps" "$TMP_ROOT/ci-err" "$TMP_ROOT/ci-explicit"
-
-out="$(run_ci_producer "$TMP_ROOT/ci-clean" "1/7" "101" 0 $'suites/a.test.sh\t0\t1\t1\n' $'data/ok.json\tselects 1 other suite(s)\n' "" 2>&1)"
+out="$(STUB_READS_S1="files/ok.json" run_real_audit "$TMP_ROOT/ci-clean" "0/3" "101" "" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 0 ]] && grep -qx 'outcome=clean' "$TMP_ROOT/ci-clean/gh.out" &&
   grep -qx 'gaps-count=0' "$TMP_ROOT/ci-clean/gh.out" && grep -qx 'explicit-suites=false' "$TMP_ROOT/ci-clean/gh.out" &&
-  [[ "$(jq -r '.shard' "$TMP_ROOT/ci-clean/selection-audit/meta.json")" == "1/7" ]]; then
-  ok "ci: clean run exits 0 and writes meta.json + outputs"
+  [[ "$(jq -r '.shard' "$TMP_ROOT/ci-clean/selection-audit/meta.json")" == "0/3" ]]; then
+  ok "ci: clean real selection-audit trace exits 0 and writes meta.json + outputs"
 else
   fail "ci clean: rc=$rc out=$out outputs=$(cat "$TMP_ROOT/ci-clean/gh.out" 2>/dev/null)"
 fi
 
-gaps_two=$'suites/a.test.sh\tdata/x.json\tselects 3 other suite(s)\nsuites/a.test.sh\tdata/y.json\tselects no suite\n'
-out="$(run_ci_producer "$TMP_ROOT/ci-gaps" "2/7" "102" 1 $'suites/a.test.sh\t0\t1\t2\n' $'data/x.json\tselects 3 other suite(s)\ndata/y.json\tselects no suite\n' "$gaps_two" 2>&1)"
+out="$(STUB_READS_S1="files/f1.json,files/f2.json" run_real_audit "$TMP_ROOT/ci-gaps" "0/3" "102" "" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 0 ]] && grep -qx 'outcome=gaps' "$TMP_ROOT/ci-gaps/gh.out" &&
   grep -qx 'gaps-count=2' "$TMP_ROOT/ci-gaps/gh.out" &&
-  [[ "$out" == *"::warning file=suites/a.test.sh,title=Test-selection gap::suites/a.test.sh reads 2 file(s)"* ]]; then
-  ok "ci: gaps-only run exits 0 with warning annotation and gaps-count=2"
+  [[ "$out" == *"::warning file=suites/s1.test.sh,title=Test-selection gap::suites/s1.test.sh reads 2 file(s)"* ]]; then
+  ok "ci: gaps-only real trace exits 0 with warning annotation and gaps-count=2"
 else
   fail "ci gaps: rc=$rc out=$out outputs=$(cat "$TMP_ROOT/ci-gaps/gh.out" 2>/dev/null)"
 fi
 
-out="$(run_ci_producer "$TMP_ROOT/ci-err" "3/7" "103" 2 $'suites/a.test.sh\t0\t1\t1\n' $'data/broken.json\tnot checked: selector exit 3\n' "" 2>&1)"
+out="$(STUB_READS_S1="files/broken.json" run_real_audit "$TMP_ROOT/ci-err" "0/3" "103" "" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 2 ]] && grep -qx 'outcome=error' "$TMP_ROOT/ci-err/gh.out" &&
   [[ "$out" == *"::error title=Selection audit trace error::"* ]]; then
-  ok "ci: trace error exits 2 with error annotation"
+  ok "ci: selector error in real trace exits 2 with error annotation"
 else
   fail "ci error: rc=$rc out=$out"
 fi
 
-out="$(run_ci_producer "$TMP_ROOT/ci-explicit" "" "104" 0 $'suites/a.test.sh\t0\t1\t0\n' "" "" "suites/a.test.sh" 2>&1)"
+out="$(STUB_READS_S1="files/ok.json" run_real_audit "$TMP_ROOT/ci-explicit" "" "104" "suites/s1.test.sh" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 0 ]] && grep -qx 'explicit-suites=true' "$TMP_ROOT/ci-explicit/gh.out" &&
   grep -qx 'shard=0/1' "$TMP_ROOT/ci-explicit/gh.out"; then
@@ -81,8 +157,6 @@ else
   fail "ci explicit: rc=$rc outputs=$(cat "$TMP_ROOT/ci-explicit/gh.out" 2>/dev/null)"
 fi
 
-# Stub gh grounded in the captured GitHub REST API issues response fixture.
-mkdir -p "$TMP_ROOT/bin"
 cat >"$TMP_ROOT/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -176,8 +250,28 @@ esac
 EOF
 chmod +x "$TMP_ROOT/bin/gh"
 
+mkdir -p "$TMP_ROOT/budget-bin"
+ln -sf "$TMP_ROOT/bin/strace" "$TMP_ROOT/budget-bin/strace"
+cat >"$TMP_ROOT/budget-bin/date" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "+%s" ]]; then
+  n=0
+  [[ -f "$STUB_DATE_STATE" ]] && read -r n <"$STUB_DATE_STATE"
+  n=$((n + 1))
+  printf '%s\n' "$n" >"$STUB_DATE_STATE"
+  if ((n == 1)); then
+    echo 1000
+  else
+    echo 2000
+  fi
+  exit 0
+fi
+exec /usr/bin/date "$@"
+EOF
+chmod +x "$TMP_ROOT/budget-bin/date"
+
 GH_STATE="$TMP_ROOT/gh-state"
-mkdir -p "$GH_STATE" "$TMP_ROOT/r1" "$TMP_ROOT/r2" "$TMP_ROOT/r3" "$TMP_ROOT/r4" "$TMP_ROOT/r5" "$TMP_ROOT/r6" "$TMP_ROOT/r7" "$TMP_ROOT/r8" "$TMP_ROOT/r9"
+mkdir -p "$GH_STATE"
 
 run_rollup() {
   local audit_dir="$1" cap="${2:-60000}"
@@ -186,21 +280,19 @@ run_rollup() {
     SELECTION_AUDIT_ROLLUP_CAP="$cap" bash "$ROLLUP_SCRIPT" "$audit_dir" 2>&1
 }
 
-# 1. Open rollup from real selection-audit-ci.sh output (shard 1/7).
-run_ci_producer "$TMP_ROOT/r1" "1/7" "201" 1 $'suites/s1.test.sh\t0\t1\t1\n' $'files/f1.json\tselects 2 other suite(s)\n' $'suites/s1.test.sh\tfiles/f1.json\tselects 2 other suite(s)\n' >/dev/null
+STUB_READS_S1="files/f1.json" run_real_audit "$TMP_ROOT/r1" "0/3" "201" >/dev/null
 out="$(run_rollup "$TMP_ROOT/r1/selection-audit")"
 rc=$?
 body1="$(jq -r '.body' "$GH_STATE/issue.json")"
 if [[ "$rc" -eq 0 && "$out" == *"Opened selection-audit rollup #99 (1 gap(s) across 1 suite(s))"* ]] &&
   grep -q 'issue-field-values' "$GH_STATE/calls.log" &&
   [[ "$body1" == *'suites/s1.test.sh'* && "$body1" == *'files/f1.json'* ]]; then
-  ok "rollup: opens Task issue with Work status needs-triage against captured GitHub API fixture"
+  ok "rollup: opens Task issue with Work status needs-triage from real audit output and captured GitHub fixture"
 else
   fail "rollup open: rc=$rc out=$out"
 fi
 
-# 2. Second shard merges alongside first suite without clobbering it.
-run_ci_producer "$TMP_ROOT/r2" "2/7" "202" 1 $'suites/s2.test.sh\t0\t1\t1\n' $'files/f2.json\tselects no suite\n' $'suites/s2.test.sh\tfiles/f2.json\tselects no suite\n' >/dev/null
+STUB_READS_S2="files/f2.json" run_real_audit "$TMP_ROOT/r2" "1/3" "202" >/dev/null
 out="$(run_rollup "$TMP_ROOT/r2/selection-audit")"
 rc=$?
 body2="$(jq -r '.body' "$GH_STATE/issue.json")"
@@ -211,20 +303,32 @@ else
   fail "rollup merge: rc=$rc out=$out"
 fi
 
-# 3. Budget exhaustion (not-traced suite + not-checked file) preserves prior gaps and does not close.
-run_ci_producer "$TMP_ROOT/r3" "1/7" "203" 0 $'suites/s1.test.sh\tnot-traced\t0\t0\nsuites/s2.test.sh\t0\t1\t1\n' $'files/f2.json\tnot checked: audit budget spent\n' "" >/dev/null
-out="$(run_rollup "$TMP_ROOT/r3/selection-audit")"
+STUB_DATE_STATE="$TMP_ROOT/date-count" STUB_READS_S1="files/ok.json" \
+  run_real_audit "$TMP_ROOT/r-budget" "0/3" "203" "" "$TMP_ROOT/budget-bin" 10 >/dev/null
+out="$(run_rollup "$TMP_ROOT/r-budget/selection-audit")"
 rc=$?
-body3="$(jq -r '.body' "$GH_STATE/issue.json")"
+body_budget="$(jq -r '.body' "$GH_STATE/issue.json")"
 if [[ "$rc" -eq 0 && "$(jq -r '.state' "$GH_STATE/issue.json")" == "open" ]] &&
-  [[ "$body3" == *'suites/s1.test.sh'* && "$body3" == *'suites/s2.test.sh'* ]]; then
-  ok "rollup: budget-exhausted run (not-traced and not-checked) preserves prior gaps"
+  grep -q $'\tnot-traced\t' "$TMP_ROOT/r-budget/selection-audit/suites.tsv" &&
+  [[ "$body_budget" == *'suites/s1.test.sh'* && "$body_budget" == *'suites/s2.test.sh'* ]]; then
+  ok "rollup: budget-exhausted real trace (not-traced) preserves prior gaps"
 else
-  fail "rollup budget preserve: rc=$rc out=$out body=$body3"
+  fail "rollup budget preserve: rc=$rc out=$out"
 fi
 
-# 4. Clean shard 1/7 clears s1 while keeping s2 open.
-run_ci_producer "$TMP_ROOT/r4" "1/7" "204" 0 $'suites/s1.test.sh\t0\t1\t1\n' $'files/f1.json\tselects 2 other suite(s)\n' "" >/dev/null
+STUB_RC_S1=124 STUB_READS_S1="files/ok.json" run_real_audit "$TMP_ROOT/r-fail-suite" "0/3" "204" >/dev/null
+out="$(run_rollup "$TMP_ROOT/r-fail-suite/selection-audit")"
+rc=$?
+body_fail_suite="$(jq -r '.body' "$GH_STATE/issue.json")"
+if [[ "$rc" -eq 0 && "$(jq -r '.state' "$GH_STATE/issue.json")" == "open" ]] &&
+  grep -q $'^suites/s1\.test\.sh\t124\t' "$TMP_ROOT/r-fail-suite/selection-audit/suites.tsv" &&
+  [[ "$body_fail_suite" == *'suites/s1.test.sh'* && "$body_fail_suite" == *'suites/s2.test.sh'* ]]; then
+  ok "rollup: failing or timed-out suite trace (exit 124) preserves prior gaps"
+else
+  fail "rollup failed-suite preserve: rc=$rc out=$out"
+fi
+
+STUB_READS_S1="files/f1.json" STUB_SELECT_F1=1 run_real_audit "$TMP_ROOT/r4" "0/3" "205" >/dev/null
 out="$(run_rollup "$TMP_ROOT/r4/selection-audit")"
 rc=$?
 body4="$(jq -r '.body' "$GH_STATE/issue.json")"
@@ -235,8 +339,7 @@ else
   fail "rollup partial clear: rc=$rc out=$out"
 fi
 
-# 5. Clean shard 2/7 persists empty state and closes rollup as completed.
-run_ci_producer "$TMP_ROOT/r5" "2/7" "205" 0 $'suites/s2.test.sh\t0\t1\t1\n' $'files/f2.json\tselects 1 other suite(s)\n' "" >/dev/null
+STUB_READS_S2="files/f2.json" STUB_SELECT_F2=1 run_real_audit "$TMP_ROOT/r5" "1/3" "206" >/dev/null
 out="$(run_rollup "$TMP_ROOT/r5/selection-audit")"
 rc=$?
 body5="$(jq -r '.body' "$GH_STATE/issue.json")"
@@ -248,7 +351,6 @@ else
   fail "rollup close: rc=$rc out=$out body=$body5"
 fi
 
-# 6. Reopening with only s1 does NOT resurrect previously cleared s2.
 out="$(run_rollup "$TMP_ROOT/r1/selection-audit")"
 rc=$?
 body6="$(jq -r '.body' "$GH_STATE/issue.json")"
@@ -260,8 +362,8 @@ else
   fail "rollup reopen: rc=$rc out=$out body=$body6"
 fi
 
-# 7. Full-corpus 0/1 findings survive a subsequent 1/7 run that only rechecks s1.
-run_ci_producer "$TMP_ROOT/r6" "0/1" "206" 1 $'suites/s1.test.sh\t0\t1\t1\nsuites/s2.test.sh\t0\t1\t1\n' $'files/f1.json\tselects no suite\nfiles/f2.json\tselects no suite\n' $'suites/s1.test.sh\tfiles/f1.json\tselects no suite\nsuites/s2.test.sh\tfiles/f2.json\tselects no suite\n' >/dev/null
+STUB_READS_S1="files/f1.json" STUB_READS_S2="files/f2.json" STUB_READS_S3="files/ok.json" \
+  run_real_audit "$TMP_ROOT/r6" "0/1" "207" >/dev/null
 run_rollup "$TMP_ROOT/r6/selection-audit" >/dev/null
 out="$(run_rollup "$TMP_ROOT/r4/selection-audit")"
 rc=$?
@@ -273,12 +375,8 @@ else
   fail "rollup full-corpus retain: rc=$rc out=$out body=$body7"
 fi
 
-# 8. Display truncation preserves full tracked state independently; overflow pauses auto-close until clean 0/1.
-run_ci_producer "$TMP_ROOT/r7" "0/1" "207" 1 \
-  $'suites/s1.test.sh\t0\t1\t1\nsuites/s2.test.sh\t0\t1\t1\nsuites/s3.test.sh\t0\t1\t1\n' \
-  $'files/f1.json\tselects no suite\nfiles/f2.json\tselects no suite\nfiles/f3.json\tselects no suite\n' \
-  $'suites/s1.test.sh\tfiles/f1.json\tselects no suite\nsuites/s2.test.sh\tfiles/f2.json\tselects no suite\nsuites/s3.test.sh\tfiles/f3.json\tselects no suite\n' >/dev/null
-# Tight cap forces table truncation while keeping persisted JSON state intact.
+STUB_READS_S1="files/f1.json" STUB_READS_S2="files/f2.json" STUB_READS_S3="files/f3.json" \
+  run_real_audit "$TMP_ROOT/r7" "0/1" "208" >/dev/null
 out="$(run_rollup "$TMP_ROOT/r7/selection-audit" 1600)"
 rc=$?
 body8="$(jq -r '.body' "$GH_STATE/issue.json")"
@@ -289,22 +387,23 @@ if [[ "$rc" -eq 0 && "$body8" == *'omitted from the table above'* ]] &&
 else
   fail "rollup display truncation: rc=$rc len=${#body8} body=$body8"
 fi
-# Extreme cap forces state overflow=true; subsequent partial clean run cannot auto-close until complete 0/1 clean run.
-out="$(run_rollup "$TMP_ROOT/r7/selection-audit" 1200)"
+
+run_rollup "$TMP_ROOT/r7/selection-audit" 1200 >/dev/null
 body8_ov="$(jq -r '.body' "$GH_STATE/issue.json")"
-run_ci_producer "$TMP_ROOT/r8" "1/7" "208" 0 $'suites/s1.test.sh\t0\t1\t0\nsuites/s2.test.sh\t0\t1\t0\nsuites/s3.test.sh\t0\t1\t0\n' "" "" >/dev/null
-run_rollup "$TMP_ROOT/r8/selection-audit" 60000 >/dev/null
-state_after_partial="$(jq -r '.state' "$GH_STATE/issue.json")"
-run_ci_producer "$TMP_ROOT/r9" "0/1" "209" 0 $'suites/s1.test.sh\t0\t1\t0\nsuites/s2.test.sh\t0\t1\t0\nsuites/s3.test.sh\t0\t1\t0\n' "" "" >/dev/null
-run_rollup "$TMP_ROOT/r9/selection-audit" 60000 >/dev/null
+STUB_READS_S1="files/ok.json" STUB_READS_S2="files/ok.json" STUB_READS_S3="files/ok.json" \
+  STUB_RC_S3=1 run_real_audit "$TMP_ROOT/r8-fail" "0/1" "209" >/dev/null
+run_rollup "$TMP_ROOT/r8-fail/selection-audit" 60000 >/dev/null
+state_after_fail_full="$(jq -r '.state' "$GH_STATE/issue.json")"
+STUB_READS_S1="files/ok.json" STUB_READS_S2="files/ok.json" STUB_READS_S3="files/ok.json" \
+  run_real_audit "$TMP_ROOT/r9-clean" "0/1" "210" >/dev/null
+run_rollup "$TMP_ROOT/r9-clean/selection-audit" 60000 >/dev/null
 state_after_full="$(jq -r '.state' "$GH_STATE/issue.json")"
-if [[ "$body8_ov" == *'"overflow":true'* && "$state_after_partial" == "open" && "$state_after_full" == "closed" ]]; then
-  ok "rollup: state overflow sets overflow=true, blocks partial auto-close, and clears on complete 0/1 clean run"
+if [[ "$body8_ov" == *'"overflow":true'* && "$state_after_fail_full" == "open" && "$state_after_full" == "closed" ]]; then
+  ok "rollup: state overflow blocks close on failing 0/1 run and clears on complete passing 0/1 run"
 else
-  fail "rollup overflow: ov=$(grep -o '"overflow":[^}]*' <<<"$body8_ov") partial=$state_after_partial full=$state_after_full"
+  fail "rollup overflow: ov=$(grep -o '"overflow":[^}]*' <<<"$body8_ov") fail_full=$state_after_fail_full full=$state_after_full"
 fi
 
-# 9. not_planned closure is respected and explicit suite trace skips rollup.
 jq '.state = "closed" | .state_reason = "not_planned"' "$GH_STATE/issue.json" >"$GH_STATE/issue.json.tmp"
 mv "$GH_STATE/issue.json.tmp" "$GH_STATE/issue.json"
 out="$(run_rollup "$TMP_ROOT/r1/selection-audit")"

@@ -79,14 +79,14 @@ fi
 
 traced_suites="$(jq -R -s '
   split("\n")
-  | map(select(length > 0) | split("\t") | select(length >= 2 and .[1] != "not-traced") | .[0] | gsub("[`\\r\\n<>]"; ""))
+  | map(select(length > 0) | split("\t") | select(length >= 2 and .[1] == "0") | .[0] | gsub("[`\\r\\n<>]"; ""))
   | reduce .[] as $s ({}; if ($s | length) > 0 then .[$s] = true else . end)
 ' "$SUITES_FILE")" || die "failed to parse suites.tsv"
 
-has_not_traced="$(jq -R -s '
+has_incomplete_suites="$(jq -R -s '
   split("\n")
-  | any(select(length > 0) | split("\t") | (length >= 2 and .[1] == "not-traced"))
-' "$SUITES_FILE")" || die "failed to check untraced suites"
+  | any(select(length > 0) | split("\t") | (length >= 2 and .[1] != "0"))
+' "$SUITES_FILE")" || die "failed to check incomplete suites"
 
 unchecked_files="$(jq -R -s '
   split("\n")
@@ -159,23 +159,34 @@ next_state="$(jq -c \
   --argjson traced "$traced_suites" \
   --argjson unchecked "$unchecked_files" \
   --argjson current "$current_gaps_by_suite" \
-  --argjson has_not_traced "$has_not_traced" \
+  --argjson has_incomplete "$has_incomplete_suites" \
   --argjson has_unchecked "$has_unchecked" '
-  def merge_suite($prev_entry; $new_gaps):
-    ([($prev_entry.gaps // [])[] | select($unchecked[.file] == true)] + ($new_gaps // []))
+  def merge_suite($prev_entry; $new_gaps; $keep_all_prev):
+    (
+      (if $keep_all_prev then ($prev_entry.gaps // [])
+       else [($prev_entry.gaps // [])[] | select($unchecked[.file] == true)] end)
+      + ($new_gaps // [])
+    )
     | unique_by(.file)
     | sort_by(.file);
 
-  ($shard == "0/1" and ($has_not_traced | not) and ($has_unchecked | not)) as $full_complete
+  ($shard == "0/1" and ($has_incomplete | not) and ($has_unchecked | not)) as $full_complete
   | (
       reduce ((.suites // {}) | to_entries[]) as $e ({};
         if $traced[$e.key] == true then
-          (merge_suite($e.value; ($current[$e.key] // []))) as $merged
+          (merge_suite($e.value; ($current[$e.key] // []); false)) as $merged
           | if ($merged | length) > 0 then
               .[$e.key] = {commit: $commit, run_url: $run_url, shard: $shard, gaps: $merged}
             else . end
         elif $full_complete then
           .
+        elif (($current[$e.key] // []) | length) > 0 then
+          .[$e.key] = {
+            commit: $commit,
+            run_url: $run_url,
+            shard: $shard,
+            gaps: merge_suite($e.value; $current[$e.key]; true)
+          }
         else
           .[$e.key] = $e.value
         end
@@ -305,7 +316,6 @@ state_keep="$total_gaps"
 force_overflow="false"
 body="$(render_body "$display_keep" "$state_keep" "$force_overflow")" || die "failed to render rollup body"
 
-# First truncate only the human-readable table while preserving 100% of tracked state.
 while ((${#body} > CAP && display_keep > 0)); do
   if ((display_keep > 50)); then
     display_keep=$((display_keep - 25))
@@ -315,7 +325,6 @@ while ((${#body} > CAP && display_keep > 0)); do
   body="$(render_body "$display_keep" "$state_keep" "$force_overflow")" || die "failed to render truncated rollup body"
 done
 
-# Only if even the compact state alone exceeds CAP, truncate state and set overflow=true.
 while ((${#body} > CAP && state_keep > 0)); do
   force_overflow="true"
   if ((state_keep > 50)); then
