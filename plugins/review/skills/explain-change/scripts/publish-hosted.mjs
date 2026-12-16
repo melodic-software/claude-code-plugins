@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { publishGate } from "../../../lib/publish-gate.mjs";
 import { validateView } from "../../../lib/view-builder.mjs";
-import { lookupVisibility, prFromFacts } from "./repo-visibility.mjs";
+import { effectiveVisibility, lookupVisibility, prFromFacts } from "./repo-visibility.mjs";
 
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const VISIBILITIES = ["public", "private"];
@@ -49,12 +49,12 @@ function writeSidecar(path, current, stale) {
 const pagesPublish = (args) => spawnSync("pages-publish", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
 /** @returns {{exit: number, result: object}} */
-export function publishHosted({ page, host, repo, pr, dataDir }) {
+export function publishHosted({ page, host, repo, pr, dataDir, factsPath = null, extraRepos = [], lookup = lookupVisibility }) {
   const html = readFileSync(page, "utf8");
   if (!validateView(html).ok || /connect-src http:\/\/127\.0\.0\.1:\d{1,5}"/.test(html)) {
     return { exit: 2, result: { medium: "file", reason: "not a page the builder made for publishing" } };
   }
-  const visibility = lookupVisibility(host, repo);
+  const visibility = factsPath || extraRepos.length ? effectiveVisibility({ host, repo, pr }, factsPath, { extraRepos, lookup }) : lookup(host, repo);
   const text = [html, ...dataStrings(html)].join("\n");
   const gate = publishGate({ explicit: false, visibility, text, subject: "page", medium: "hosted" });
   if (gate.medium !== "hosted") return { exit: 4, result: gate };
@@ -102,19 +102,28 @@ export function publishHosted({ page, host, repo, pr, dataDir }) {
 
 function main(argv) {
   const [page, ...rest] = argv;
-  const flags = {};
-  for (let i = 0; i < rest.length; i += 2) flags[rest[i]] = rest[i + 1];
-  const ok = page && !page.startsWith("--") && rest.length === 4 && flags["--facts"] && isAbsolute(flags["--data-dir"] ?? "");
+  let factsPath = null;
+  let dataDir = null;
+  const extraRepos = [];
+  let badFlag = !page || page.startsWith("--");
+  for (let i = 0; i < rest.length && !badFlag; i += 2) {
+    const [flag, val] = [rest[i], rest[i + 1]];
+    if (flag === "--facts" && val && !val.startsWith("--")) factsPath = val;
+    else if (flag === "--data-dir" && val && !val.startsWith("--")) dataDir = val;
+    else if (flag === "--source-repo" && val && !val.startsWith("--")) extraRepos.push(val);
+    else badFlag = true;
+  }
+  const ok = !badFlag && factsPath && isAbsolute(dataDir ?? "");
   if (!ok || !existsSync(page)) {
-    process.stderr.write("usage: publish-hosted.mjs <page> --facts <facts.json> --data-dir <absolute dir>\n");
+    process.stderr.write("usage: publish-hosted.mjs <page> --facts <facts.json> --data-dir <absolute dir> [--source-repo <owner/repo>]...\n");
     return 2;
   }
-  const target = prFromFacts(flags["--facts"]);
+  const target = prFromFacts(factsPath);
   if (!target) {
     process.stdout.write(`${JSON.stringify({ medium: "file", reason: "the facts file names no pull request URL this script can read; nothing was published" }, null, 2)}\n`);
     return 2;
   }
-  const { exit, result } = publishHosted({ ...target, page: resolve(page), dataDir: flags["--data-dir"] });
+  const { exit, result } = publishHosted({ ...target, page: resolve(page), dataDir, factsPath, extraRepos });
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   return exit;
 }
