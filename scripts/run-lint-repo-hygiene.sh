@@ -41,6 +41,7 @@ UNCONDITIONAL_GATES=(
   next-graph
   skill-prose-rules
   eval-raw-transcripts
+  eval-upload-scan
   lifecycle-map
   bidi-unicode
   context-budget
@@ -239,6 +240,7 @@ run_one_gate() {
     next-graph) python3 scripts/check-next-graph.py ;;
     skill-prose-rules) scripts/check-skill-prose-rules.sh --check ;;
     eval-raw-transcripts) scripts/check-eval-raw-transcripts.sh --check ;;
+    eval-upload-scan) scripts/check-eval-upload-scan.sh --check ;;
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
     lint-ratchets) python3 lib/ratchet.py check --file .github/lint-ratchets.json ;;
