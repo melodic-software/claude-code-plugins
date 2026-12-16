@@ -139,6 +139,7 @@ jobs:
       runner: ubuntu-24.04
       pr-number: ${{ needs.resolve-merge.outputs['pr-number'] }}
       head-sha: ${{ needs.resolve-merge.outputs['head-sha'] }}
+      base-ref: ${{ needs.resolve-merge.outputs['base-ref'] }}
       pipeline-outcome: ${{ needs.resolve-merge.outputs['pipeline-outcome'] }}
       verify-hold: ${{ needs.resolve-merge.outputs['verify-hold'] }}
       merge-enabled: 'true'

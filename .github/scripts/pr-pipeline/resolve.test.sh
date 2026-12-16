@@ -234,6 +234,7 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "pipeline-outcome=pass" "merge accepts verified pass telemetry artifact"
 assert_has "$res" "verify-hold=false" "merge clears verify-hold on verified pass telemetry artifact"
+assert_has "$res" "base-ref=main" "merge emits the base branch it read for the PR"
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_HOLD" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
@@ -733,5 +734,12 @@ assert_has "$res" "proceed=false" "merge pull_request_target fails closed when a
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge pull_request_target rejects non-bot human PR"
+
+merge_job="$(sed -n '/^  merge-pull-request:$/,/^  [a-z-]*:$/p' "$REPO_ROOT/.github/workflows/on-pull-request-merge.yml")"
+if grep -qxF "      base-ref: \${{ needs.resolve-merge.outputs['base-ref'] }}" <<<"$merge_job"; then
+  pass "merge job passes the base branch resolve-merge read"
+else
+  bad "merge job passes the base branch resolve-merge read"
+fi
 
 test_harness::report
