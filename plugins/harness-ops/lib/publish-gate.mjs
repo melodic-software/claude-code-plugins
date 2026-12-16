@@ -20,6 +20,45 @@ export const CREDENTIAL_SHAPES = Object.freeze([
   ["GitHub token", /\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/],
   ["Anthropic key", /sk-ant-[A-Za-z0-9_-]{20,}/],
 ]);
+const entropy = (text) => {
+  const counts = new Map();
+  for (const c of text) counts.set(c, (counts.get(c) ?? 0) + 1);
+  const length = [...text].length;
+  let bits = 0;
+  for (const n of counts.values()) bits -= (n / length) * Math.log2(n / length);
+  return bits;
+};
+const ASSIGNMENT_KEYS = "password|passwd|pwd|secret|client_secret|api_?key|token";
+const ASSIGNMENT_TAIL = `["']?\\s*[:=]\\s*["']`;
+/**
+ * A key word that starts a name, assigned a quoted value, as before; or one that ends a longer name
+ * (api_token, sessionToken, CRM_TOKEN) when the value looks random: Shannon entropy above 3.5 and
+ * not only letters, dots, dashes and underscores, the filters of gitleaks' generic-api-key rule
+ * https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml (as of 2026-12-16).
+ * A RegExp whose exec skips a filtered match, so test, replace and matchAll all apply the filter.
+ */
+class Assignment extends RegExp {
+  #all;
+  constructor(pattern, flags) {
+    super(pattern, flags);
+    this.#all = new RegExp(this.source, this.flags.includes("g") ? this.flags : `${this.flags}g`);
+  }
+  exec(text) {
+    const scan = this.#all;
+    const global = this.global;
+    scan.lastIndex = global ? this.lastIndex : 0;
+    for (let match = scan.exec(text); match; match = scan.exec(text)) {
+      const value = match.groups?.value;
+      if (value === undefined || (entropy(value) > 3.5 && !/^[A-Za-z_.-]+$/.test(value))) {
+        if (global) this.lastIndex = scan.lastIndex;
+        return match;
+      }
+      scan.lastIndex = match.index + 1;
+    }
+    if (global) this.lastIndex = 0;
+    return null;
+  }
+}
 export const SECRET_PATTERNS = Object.freeze([
   ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
   ["AWS access key", /\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\b/],
@@ -27,7 +66,13 @@ export const SECRET_PATTERNS = Object.freeze([
   ["OpenAI key", /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/],
   ["Slack token", /\bxox[abposr]-[0-9A-Za-z-]{10,}/],
   ["Stripe key", /\b[sr]k_(?:test|live|prod)_[0-9A-Za-z]{10,}/],
-  ["password or secret assignment", /\b(?:password|passwd|pwd|secret|client_secret|api_?key|token)["']?\s*[:=]\s*["'][^"'\s$<>{}]{8,}["']/i],
+  [
+    "password or secret assignment",
+    new Assignment(
+      `\\b(?:${ASSIGNMENT_KEYS})${ASSIGNMENT_TAIL}[^"'\\s$<>{}]{8,}["']|(?<=[A-Za-z0-9_])(?:${ASSIGNMENT_KEYS})${ASSIGNMENT_TAIL}(?<value>[^"'\\s$<>{}]{8,})["']`,
+      "i",
+    ),
+  ],
   [
     "R2 key pair",
     /^(?=.*\b[0-9a-f]{32}\b)(?=.*\b[0-9a-f]{64}\b)|\b(?:access_?key_?id|secret_?access_?key)["']?\s*[:=]\s*["']?[0-9A-Za-z/+]{16,}/im,
@@ -132,8 +177,8 @@ export const findMachine = (text) => firstHit(MACHINE_PATTERNS, text);
 export const HIDDEN = "assignment hidden by markup or escapes";
 const BLOCKING = SECRET_PATTERNS.filter(([label]) => label !== WARN_ONLY);
 const WARN_PATTERN = SECRET_PATTERNS.find(([label]) => label === WARN_ONLY)?.[1];
-const WARN_ONE = WARN_PATTERN && new RegExp(WARN_PATTERN.source, WARN_PATTERN.flags.replace("g", ""));
-const WARN_ALL = WARN_PATTERN && new RegExp(WARN_PATTERN.source, `${WARN_PATTERN.flags.replace("g", "")}g`);
+const WARN_ONE = WARN_PATTERN && new WARN_PATTERN.constructor(WARN_PATTERN.source, WARN_PATTERN.flags.replace("g", ""));
+const WARN_ALL = WARN_PATTERN && new WARN_PATTERN.constructor(WARN_PATTERN.source, `${WARN_PATTERN.flags.replace("g", "")}g`);
 const folds = (line) => /<[^<>]*>|&#?\w+;|\\u[0-9a-f]{4}|\\[^\sA-Za-z0-9/."']/i.test(line);
 const credential = (label) => ({ block: label, credential: true });
 const blockingIn = (line) => BLOCKING.find(([, re]) => re.test(line))?.[0];
@@ -161,8 +206,8 @@ const classify = (text) => {
     if (result.block) return result;
     warn ||= Boolean(result.warn);
   }
-  const whole = firstHit(SECRET_PATTERNS, text);
-  if (whole && whole[0] !== WARN_ONLY) return credential(whole[0]);
+  const whole = firstHit(BLOCKING, text);
+  if (whole) return credential(whole[0]);
   return { warn };
 };
 
@@ -182,8 +227,7 @@ const credentialIn = (text) => {
     const raw = blockingIn(line);
     if (raw) return raw;
   }
-  const found = firstHit(SECRET_PATTERNS, text);
-  return found && found[0] !== WARN_ONLY ? found[0] : null;
+  return firstHit(BLOCKING, text)?.[0] ?? null;
 };
 const HUNK_HEADER = /^(?:\+\+\+|---) /;
 const isHunkLine = (line) => /^[-+ ]/.test(line) && !HUNK_HEADER.test(line);
