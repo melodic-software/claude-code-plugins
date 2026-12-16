@@ -29,13 +29,16 @@ if ((${#refs[@]})); then
   tmp_repo="$tmp_dir/inspect.git"
   git init --bare -q "$tmp_repo"
   git -C "$tmp_repo" fetch --quiet --no-tags --depth=1 --update-shallow "$TRUSTED" '+HEAD:refs/trusted/base'
-  mapfile -t unbundled_shas < <(git -C "$tmp_repo" bundle unbundle "$OUT/branches.bundle" | awk '{ print $1 }')
-  : >"$OUT/staged-objects.txt"
-  if ((${#unbundled_shas[@]})); then
-    git -C "$tmp_repo" rev-list --objects "${unbundled_shas[@]}" --not "$BASE_SHA" |
-      awk '{ print $1 }' |
-      git -C "$tmp_repo" cat-file --batch >>"$OUT/staged-objects.txt"
+  git -C "$tmp_repo" bundle unbundle "$OUT/branches.bundle" >"$tmp_dir/heads"
+  mapfile -t unbundled_shas < <(awk '{ print $1 }' "$tmp_dir/heads")
+  if ((${#unbundled_shas[@]} == 0)); then
+    echo "::error::stage-output: branches.bundle unbundled zero refs for non-empty changelog branches"
+    exit 1
   fi
+  : >"$OUT/staged-objects.txt"
+  git -C "$tmp_repo" rev-list --objects "${unbundled_shas[@]}" --not "$BASE_SHA" |
+    awk '{ print $1 }' |
+    git -C "$tmp_repo" cat-file --batch >>"$OUT/staged-objects.txt"
   has_output=true
 fi
 
