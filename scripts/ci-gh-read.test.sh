@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml scripts/ci-gh-read.sh scripts/lib/ci-gh-read.sh
 # shellcheck disable=SC2016 # the step snippets are literal
 set -uo pipefail
 
