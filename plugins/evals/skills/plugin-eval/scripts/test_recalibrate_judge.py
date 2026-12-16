@@ -271,7 +271,13 @@ class RecalibrateJudgeTests(unittest.TestCase):
                 "Verify observable behavior without guessing.\n", encoding="utf-8"
             )
             holdout.write_text(
-                json.dumps(_make_pairs(tp=19, fp=1, tn=19, fn=1)), encoding="utf-8"
+                json.dumps(
+                    {
+                        "modelSnapshot": "judge-v2",
+                        "pairs": _make_pairs(tp=19, fp=1, tn=19, fn=1),
+                    }
+                ),
+                encoding="utf-8",
             )
             baseline.write_text(
                 json.dumps(_make_pairs(tp=18, fp=2, tn=18, fn=2)), encoding="utf-8"
@@ -484,12 +490,172 @@ class RecalibrateJudgeTests(unittest.TestCase):
     def test_cli_python_floor_rejects_old_interpreter(self) -> None:
         stderr = io.StringIO()
         with (
-            mock.patch.object(MOD.sys, "version_info", (3, 11, 0)),
+            mock.patch.object(MOD.sys, "version_info", (3, 8, 0)),
             contextlib.redirect_stderr(stderr),
         ):
             code = MOD.main([])
         self.assertEqual(code, 2)
-        self.assertIn("3.12", stderr.getvalue())
+        self.assertIn("3.9", stderr.getvalue())
+
+    def test_unverified_holdout_records_unverified_snapshot_and_rejects_conflicting_flag(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            cat_a, cat_b, _, _, _, _ = _write_promotion_fixtures(tmp)
+            bare_holdout = tmp / "bare.json"
+            bare_holdout.write_text(
+                json.dumps(_make_pairs(tp=19, fp=1, tn=19, fn=1)), encoding="utf-8"
+            )
+            code, stdout, stderr = _run_cli(
+                [
+                    "--before-catalog",
+                    str(cat_a),
+                    "--after-catalog",
+                    str(cat_b),
+                    "--holdout",
+                    str(bare_holdout),
+                    "--json",
+                ]
+            )
+            self.assertEqual(code, 0, stderr)
+            meta = json.loads(stdout)["recalibration_metadata"]
+            self.assertEqual(meta["modelSnapshot"], "unverified")
+            self.assertFalse(meta["modelVerified"])
+
+            bad_code, _, bad_err = _run_cli(
+                [
+                    "--before-catalog",
+                    str(cat_a),
+                    "--after-catalog",
+                    str(cat_b),
+                    "--holdout",
+                    str(bare_holdout),
+                    "--model-snapshot",
+                    "judge-v1",
+                    "--json",
+                ]
+            )
+            self.assertEqual(bad_code, 2)
+            self.assertIn("does not match candidate model", bad_err)
+
+    def test_multi_model_promotion_gates_each_model_independently(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            tmp = Path(tmp_str)
+            before_cat = tmp / "before.json"
+            after_cat = tmp / "after.json"
+            before_cat.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "models": [
+                            {"id": "judge-a", "status": "preview"},
+                            {"id": "judge-b", "status": "preview"},
+                        ],
+                        "profiles": [
+                            {
+                                "workType": "review",
+                                "capabilityTier": "high",
+                                "workload": "judge",
+                                "candidates": ["judge-a", "judge-b"],
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            after_cat.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "models": [
+                            {"id": "judge-a", "status": "active"},
+                            {"id": "judge-b", "status": "active"},
+                        ],
+                        "profiles": [
+                            {
+                                "workType": "review",
+                                "capabilityTier": "high",
+                                "workload": "judge",
+                                "candidates": ["judge-a", "judge-b"],
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            only_a = tmp / "only-a.json"
+            only_a.write_text(
+                json.dumps(
+                    {
+                        "modelSnapshot": "judge-a",
+                        "pairs": _make_pairs(tp=20, fp=0, tn=20, fn=0),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            miss_code, _, miss_err = _run_cli(
+                [
+                    "--before-catalog",
+                    str(before_cat),
+                    "--after-catalog",
+                    str(after_cat),
+                    "--holdout",
+                    str(only_a),
+                    "--json",
+                ]
+            )
+            self.assertEqual(miss_code, 2)
+            self.assertIn("judge-b", miss_err)
+
+            masked = tmp / "masked.json"
+            pairs_a = [
+                {**row, "modelSnapshot": "judge-a"}
+                for row in _make_pairs(tp=50, fp=0, tn=50, fn=0)
+            ]
+            pairs_b = [
+                {**row, "modelSnapshot": "judge-b"}
+                for row in _make_pairs(tp=0, fp=1, tn=0, fn=1)
+            ]
+            masked.write_text(json.dumps(pairs_a + pairs_b), encoding="utf-8")
+            fail_code, fail_out, fail_err = _run_cli(
+                [
+                    "--before-catalog",
+                    str(before_cat),
+                    "--after-catalog",
+                    str(after_cat),
+                    "--holdout",
+                    str(masked),
+                    "--json",
+                ]
+            )
+            self.assertEqual(fail_code, 1, fail_err)
+            payload = json.loads(fail_out)
+            self.assertFalse(payload["passed"])
+            self.assertTrue(payload["per_model_metrics"]["judge-a"]["passed"])
+            self.assertFalse(payload["per_model_metrics"]["judge-b"]["passed"])
+
+            good_b = [
+                {**row, "modelSnapshot": "judge-b"}
+                for row in _make_pairs(tp=19, fp=1, tn=19, fn=1)
+            ]
+            both_good = tmp / "both-good.json"
+            both_good.write_text(json.dumps(pairs_a + good_b), encoding="utf-8")
+            ok_code, ok_out, ok_err = _run_cli(
+                [
+                    "--before-catalog",
+                    str(before_cat),
+                    "--after-catalog",
+                    str(after_cat),
+                    "--holdout",
+                    str(both_good),
+                    "--json",
+                ]
+            )
+            self.assertEqual(ok_code, 0, ok_err)
+            ok_payload = json.loads(ok_out)
+            self.assertTrue(ok_payload["passed"])
+            self.assertTrue(ok_payload["recalibration_metadata"]["modelVerified"])
 
 
 if __name__ == "__main__":

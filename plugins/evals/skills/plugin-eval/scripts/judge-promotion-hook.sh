@@ -44,6 +44,7 @@ base_ref="origin/main"
 head_ref="HEAD"
 before_catalog=""
 after_catalog=""
+has_model_flags=0
 passthru=()
 
 while (($# > 0)); do
@@ -88,8 +89,17 @@ while (($# > 0)); do
       after_catalog="$2"
       shift 2
       ;;
+    --before-model | --after-model)
+      (($# >= 2)) || {
+        usage
+        exit 2
+      }
+      has_model_flags=1
+      passthru+=("$1" "$2")
+      shift 2
+      ;;
     --holdout | --baseline-holdout | --rubric | --rubric-hash | --model-snapshot | \
-      --work-type | --capability-tier | --workload | --before-model | --after-model | \
+      --work-type | --capability-tier | --workload | \
       --min-kappa | --min-sensitivity | --min-specificity | --min-agreement)
       (($# >= 2)) || {
         usage
@@ -122,23 +132,31 @@ if [[ -z "$PYTHON" ]]; then
     if [[ "$lower" == *windowsapps* && ! -s "$resolved" ]]; then
       continue
     fi
-    if "$cand" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)" 2>/dev/null; then
+    if "$cand" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)" 2>/dev/null; then
       PYTHON="$cand"
       break
     fi
   done
 fi
 if [[ -z "$PYTHON" ]]; then
-  echo "judge-promotion-hook: Python 3.12+ not found" >&2
+  echo "judge-promotion-hook: Python 3.9+ not found" >&2
   exit 2
 fi
 
 if [[ -n "$before_catalog" || -n "$after_catalog" ]]; then
+  if ((has_model_flags)); then
+    echo "judge-promotion-hook: cannot combine catalog files with --before-model/--after-model" >&2
+    exit 2
+  fi
   if [[ -z "$before_catalog" || -z "$after_catalog" ]]; then
     echo "judge-promotion-hook: --before-catalog and --after-catalog must both be set" >&2
     exit 2
   fi
   exec "$PYTHON" "$RECALIBRATE" --before-catalog "$before_catalog" --after-catalog "$after_catalog" ${passthru[@]+"${passthru[@]}"}
+fi
+
+if ((has_model_flags)); then
+  exec "$PYTHON" "$RECALIBRATE" ${passthru[@]+"${passthru[@]}"}
 fi
 
 if [[ -z "$repo" ]]; then

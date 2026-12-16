@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, cast
 
-MIN_PYTHON = (3, 12)
+MIN_PYTHON = (3, 9)
 DEFAULT_MIN_KAPPA = 0.60
 DEFAULT_MIN_SENSITIVITY = 0.85
 DEFAULT_MIN_SPECIFICITY = 0.85
@@ -468,6 +468,14 @@ def compute_rubric_hash(
     return _sha256_bytes(json.dumps(assertions, separators=(",", ":")).encode("utf-8"))
 
 
+def _candidate_models(
+    after_model: str | None, catalog_diff: dict[str, Any] | None
+) -> list[str]:
+    if catalog_diff and catalog_diff.get("promotionDetected"):
+        return list(catalog_diff.get("promotedModels") or ())
+    return [after_model] if after_model else []
+
+
 def validate_holdout_models(
     explicit_snapshot: str | None,
     after_model: str | None,
@@ -475,27 +483,66 @@ def validate_holdout_models(
     pairs: list[HoldoutPair],
     defaults: dict[str, str],
 ) -> None:
-    """Reject holdouts whose declared model identity mismatches the candidate judge."""
-    declared = {
-        m for m in (defaults.get("model", ""), *(p.model_snapshot for p in pairs)) if m
-    }
-    if not declared:
-        return
-    if explicit_snapshot and declared != {explicit_snapshot}:
+    """Reject holdouts whose declared model identity mismatches promoted candidate(s)."""
+    default_model = defaults.get("model", "")
+    declared = {m for m in (default_model, *(p.model_snapshot for p in pairs)) if m}
+    candidates = _candidate_models(after_model, catalog_diff)
+    cand_set = set(candidates)
+
+    if explicit_snapshot:
+        if len(cand_set) > 1:
+            raise ValueError(
+                f"--model-snapshot cannot attest multi-model promotion {sorted(cand_set)}"
+            )
+        if cand_set and explicit_snapshot not in cand_set:
+            raise ValueError(
+                f"--model-snapshot {explicit_snapshot} does not match candidate model(s) {sorted(cand_set)}"
+            )
+        if declared and declared != {explicit_snapshot}:
+            raise ValueError(
+                "holdout model identity "
+                f"{sorted(declared)} does not match --model-snapshot {explicit_snapshot}"
+            )
+
+    if len(cand_set) > 1:
+        pair_models = {p.model_snapshot or default_model for p in pairs}
+        if "" in pair_models:
+            raise ValueError(
+                "multi-model promotion requires every holdout pair to declare its modelSnapshot"
+            )
+        if not pair_models.issubset(cand_set):
+            raise ValueError(
+                "holdout model identity "
+                f"{sorted(pair_models)} does not match candidate model(s) {sorted(cand_set)}"
+            )
+        missing = sorted(cand_set - pair_models)
+        if missing:
+            raise ValueError(f"missing holdout pairs for promoted model(s): {missing}")
+    elif declared and cand_set and not declared.issubset(cand_set):
         raise ValueError(
             "holdout model identity "
-            f"{sorted(declared)} does not match --model-snapshot {explicit_snapshot}"
+            f"{sorted(declared)} does not match candidate model(s) {sorted(cand_set)}"
         )
-    candidates: set[str] = set()
-    if catalog_diff and catalog_diff.get("promotionDetected"):
-        candidates.update(catalog_diff.get("promotedModels") or ())
-    elif after_model:
-        candidates.add(after_model)
-    if candidates and not declared.issubset(candidates):
-        raise ValueError(
-            "holdout model identity "
-            f"{sorted(declared)} does not match candidate model(s) {sorted(candidates)}"
-        )
+
+
+def resolve_holdout_model_snapshot(
+    explicit_snapshot: str | None,
+    pairs: list[HoldoutPair],
+    defaults: dict[str, str],
+) -> tuple[str, bool]:
+    """Return holdout modelSnapshot and whether model identity was verified."""
+    if explicit_snapshot:
+        return explicit_snapshot, True
+    pair_models = sorted(
+        {
+            m
+            for m in (defaults.get("model", ""), *(p.model_snapshot for p in pairs))
+            if m
+        }
+    )
+    if pair_models:
+        return ",".join(pair_models), True
+    return "unverified", False
 
 
 def resolve_model_snapshot(
@@ -666,6 +713,10 @@ def _resolve_promotion(
     has_after = args.after_catalog is not None
     if has_before != has_after:
         raise ValueError("--before-catalog and --after-catalog must be passed together")
+    if (has_before or has_after) and (args.before_model or args.after_model):
+        raise ValueError(
+            "cannot combine --before-catalog/--after-catalog with --before-model/--after-model"
+        )
     catalog_diff: dict[str, Any] | None = None
     before_hash = after_hash = None
     if has_before and has_after:
@@ -718,6 +769,24 @@ def _resolve_promotion(
     return catalog_diff, before_hash, after_hash
 
 
+def _evaluate_by_model(
+    pairs: list[HoldoutPair],
+    defaults: dict[str, str],
+    candidates: list[str],
+    thresholds: GateThresholds,
+) -> dict[str, dict[str, Any]]:
+    default_model = defaults.get("model", "")
+    grouped: dict[str, list[HoldoutPair]] = {cid: [] for cid in candidates}
+    for pair in pairs:
+        grouped[pair.model_snapshot or default_model].append(pair)
+    out: dict[str, dict[str, Any]] = {}
+    for cid in candidates:
+        m_metrics = compute_metrics(compute_confusion(grouped[cid]))
+        m_passed, m_reasons = evaluate_gate(m_metrics, thresholds)
+        out[cid] = {"passed": m_passed, "reasons": m_reasons, "metrics": m_metrics}
+    return out
+
+
 def _run_holdout(
     args: argparse.Namespace,
     catalog_diff: dict[str, Any] | None,
@@ -735,7 +804,18 @@ def _run_holdout(
         min_agreement=args.min_agreement,
         allow_single_class=args.allow_single_class,
     )
-    passed, reasons = evaluate_gate(metrics, thresholds)
+    candidates = sorted(set(_candidate_models(args.after_model, catalog_diff)))
+    per_model_metrics: dict[str, dict[str, Any]] | None = None
+    if len(candidates) > 1:
+        per_model_metrics = _evaluate_by_model(pairs, defaults, candidates, thresholds)
+        passed = all(entry["passed"] for entry in per_model_metrics.values())
+        reasons = [
+            f"{cid}: {reason}"
+            for cid, entry in per_model_metrics.items()
+            for reason in entry["reasons"]
+        ]
+    else:
+        passed, reasons = evaluate_gate(metrics, thresholds)
     baseline_delta = None
     if args.baseline_holdout is not None:
         base_pairs, _ = load_holdout_pairs(args.baseline_holdout)
@@ -743,10 +823,12 @@ def _run_holdout(
             metrics, compute_metrics(compute_confusion(base_pairs))
         )
     promoted = bool(catalog_diff and catalog_diff.get("promotionDetected"))
+    snapshot, model_verified = resolve_holdout_model_snapshot(
+        args.model_snapshot, pairs, defaults
+    )
     meta = {
-        "modelSnapshot": resolve_model_snapshot(
-            args.model_snapshot, args.after_model, catalog_diff, pairs, defaults
-        ),
+        "modelSnapshot": snapshot,
+        "modelVerified": model_verified,
         "rubricHash": compute_rubric_hash(
             args.rubric, pairs, defaults, args.rubric_hash
         ),
@@ -755,11 +837,12 @@ def _run_holdout(
         "catalogBeforeHash": hashes[0],
         "catalogAfterHash": hashes[1],
     }
-    report = {
+    report: dict[str, Any] = {
         "passed": passed,
         "reasons": reasons,
         "thresholds": asdict(thresholds),
         "metrics": metrics,
+        "per_model_metrics": per_model_metrics,
         "baseline_delta": baseline_delta,
         "catalog_diff": catalog_diff,
         "recalibration_metadata": meta,

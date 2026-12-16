@@ -34,12 +34,15 @@ cat >"$tmp/after.json" <<'JSON'
 {"schemaVersion":1,"models":[{"id":"judge-b","status":"active"}],"profiles":[{"workType":"review","capabilityTier":"high","workload":"judge","candidates":["judge-b"]}]}
 JSON
 cat >"$tmp/good-holdout.json" <<'JSON'
-[
-  {"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},
-  {"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},
-  {"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},
-  {"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":true}
-]
+{
+  "modelSnapshot": "judge-b",
+  "pairs": [
+    {"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},
+    {"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},{"human":true,"judge":true},
+    {"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},
+    {"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":false},{"human":false,"judge":true}
+  ]
+}
 JSON
 cat >"$tmp/bad-holdout.json" <<'JSON'
 [
@@ -118,6 +121,14 @@ if [[ "$base_absent_rc" -eq 1 ]] && grep -q '"promotionDetected": true' "$tmp/ba
   ok
 else
   fail "catalog introduced at WORKTREE with active judge should exit 1 and report promotionDetected true under --json (got rc=$base_absent_rc)"
+fi
+
+PYTHON_BIN="$PYTHON" bash "$HOOK" --repo "$empty_repo" --base main --head main --before-model old-judge --after-model new-judge --json >"$tmp/explicit-models.json"
+explicit_models_rc=$?
+if [[ "$explicit_models_rc" -eq 1 ]] && grep -q '"promotedModels": \[' "$tmp/explicit-models.json" && grep -q '"new-judge"' "$tmp/explicit-models.json"; then
+  ok
+else
+  fail "explicit --before-model/--after-model without catalogs should gate instead of reading empty catalogs (got rc=$explicit_models_rc)"
 fi
 
 if ((FAIL > 0)); then

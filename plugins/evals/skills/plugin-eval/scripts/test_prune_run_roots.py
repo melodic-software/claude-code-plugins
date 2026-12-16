@@ -401,7 +401,11 @@ class PruneRunRootsTest(unittest.TestCase):
         result = self.cli()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("refused (a symlink, not followed): %s" % loop, result.stdout)
-        self.assertIn("refused (a symlink, not followed", result.stdout)
+        self.assertIn(
+            "refused (a symlink, not followed; rm on the link alone removes it, once "
+            "nothing uses its target): %s" % legacy_loop,
+            result.stdout,
+        )
         self.assertIn("removed: %s" % old_root, result.stdout)
         self.assertFalse(old_root.exists())
         self.assertTrue(loop.is_symlink())
