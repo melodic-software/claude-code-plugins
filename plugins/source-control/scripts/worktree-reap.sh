@@ -921,7 +921,10 @@ for repo in "${repo_list[@]}"; do
       continue
     fi
 
-    if [[ "$branch" != "(detached)" && "$branch" != "-" && "${FACT["$path|stale_aged"]:-no}" != yes ]]; then
+    if [[ "$branch" != "(detached)" && "$branch" != "-" ]] &&
+      [[ "${FACT["$path|stale_aged"]:-no}" != yes ||
+        (("${FACT["$path|risk"]:-}" == landed || "${FACT["$path|risk"]:-}" == ok) &&
+        "${FACT["$path|inprogress"]:-none}" == none && "${FACT["$path|changes"]:-0000}" == 0000) ]]; then
       held_check "$path"
       carried_recheck "$path"
     fi

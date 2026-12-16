@@ -784,4 +784,56 @@ assert_eq "orphan branch reflog: newly created branch pointing at old commit is 
 assert_eq "orphan branch reflog: genuinely aged branch pointing at same old commit is deleted" "" \
   "$(git -C "$REPO_FRESH_BR" rev-parse -q --verify --symbolic-full-name refs/heads/feat/aged-from-old 2>/dev/null || true)"
 
+python3 -I - "$SCRIPT_DIR/lib" "$TEST_TMPDIR" <<'PY'
+import errno, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import worktree_in_use
+
+tmp = Path(sys.argv[2])
+proc_hex = tmp / "proc-hex" / "42" / "fdinfo"
+proc_hex.mkdir(parents=True)
+(proc_hex / "3").write_text("inotify wd:a ino:12ab sdev:800001 mask:fff\n", encoding="utf-8")
+inodes = set()
+worktree_in_use._scan_proc_inotify(tmp / "proc-hex" / "42", inodes)
+assert "8:1:4779" in inodes, f"hex wd:a missed: {inodes}"
+
+class _VanishingFdDir:
+    def is_dir(self):
+        return True
+    def iterdir(self):
+        raise FileNotFoundError(errno.ENOENT, "vanished")
+    def __fspath__(self):
+        return str(tmp / "proc-hex" / "42")
+
+class _VanishingEntry:
+    name = "99999"
+    def __truediv__(self, other):
+        return _VanishingFdDir()
+    def is_dir(self):
+        return False
+
+orig_access = worktree_in_use.os.access
+try:
+    worktree_in_use.os.access = lambda *_a, **_kw: True
+    assert worktree_in_use._scan_proc_fds(_VanishingEntry(), "/proc", True, set()) is None
+finally:
+    worktree_in_use.os.access = orig_access
+PY
+assert_exit "inotify hex wd and vanished /proc/<pid>/fd race handled cleanly" 0 "$?"
+
+NO_JQ_BIN="$TEST_TMPDIR/no-jq-bin"
+mkdir -p "$NO_JQ_BIN"
+printf '#!/bin/sh\nexec %q "$@"\n' "$(command -v python3)" >"$NO_JQ_BIN/python3"
+chmod +x "$NO_JQ_BIN/python3"
+GOOD_RPT="$TEST_TMPDIR/py-fallback-good.json"
+printf '{"sources":{"claude_code":{"checked":true,"error":""},"codex":{"checked":true,"error":""},"antigravity":{"checked":true,"error":""},"processes":{"checked":true,"error":""}}}\n' >"$GOOD_RPT"
+PATH="$NO_JQ_BIN" in_use_verify_report "$GOOD_RPT" >/dev/null 2>&1
+assert_exit "in_use_verify_report python fallback (no jq): valid 4-source report exits 0" 0 "$?"
+BAD_PY_RPT="$TEST_TMPDIR/py-fallback-bad.json"
+printf '{"sources":{"claude_code":{"checked":true,"error":""},"codex":{"checked":false,"error":"db locked"},"antigravity":{"checked":true,"error":""},"processes":{"checked":true,"error":""}}}\n' >"$BAD_PY_RPT"
+BAD_PY_OUT="$(PATH="$NO_JQ_BIN" in_use_verify_report "$BAD_PY_RPT" 2>&1)"
+assert_exit "in_use_verify_report python fallback (no jq): unchecked source exits 3" 3 "$?"
+assert_contains "in_use_verify_report python fallback (no jq): names source error" "$BAD_PY_OUT" "codex (db locked)"
+
 [[ $FAILED -eq 0 ]] || exit 1

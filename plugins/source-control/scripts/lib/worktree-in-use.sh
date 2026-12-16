@@ -85,7 +85,8 @@ for s in ("claude_code", "codex", "antigravity", "processes"):
     if not isinstance(e, dict):
         bad.append(f"{s} (missing)")
     elif e.get("checked") is not True:
-        bad.append(f"{s} ({e.get(\"error\") or \"not checked\"})")
+        err_text = e.get("error") or "not checked"
+        bad.append(f"{s} ({err_text})")
 print(", ".join(bad))
 ' "$report_file" 2>/dev/null)" || {
       IN_USE_VERIFY_ERR="in-use report JSON is unreadable: $report_file"

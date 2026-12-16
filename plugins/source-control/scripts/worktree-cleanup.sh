@@ -841,6 +841,13 @@ for repo in "${repo_list[@]}"; do
             fi
           fi
           if $on_windows; then
+            if [[ "$force_flag" != yes && -n "$(git -C "$p" status --porcelain 2>/dev/null)" ]]; then
+              if [[ "${cand_locked[$p]:-no}" == yes ]]; then
+                git -C "$repo" worktree lock ${cand_reason[$p]:+--reason "${cand_reason[$p]}"} "$p" >/dev/null 2>&1 || true
+              fi
+              printf 'keep\tdirty-before-remove\tkept\t0\n' >"$res_file"
+              return 0
+            fi
             local trash_dest="$p.cleanup-trash-$$"
             if ! mv -- "$p" "$trash_dest" 2>/dev/null; then
               if [[ "${cand_locked[$p]:-no}" == yes ]]; then

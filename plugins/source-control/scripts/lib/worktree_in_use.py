@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import errno
 import json
 import os
 import re
@@ -13,7 +14,9 @@ from pathlib import Path
 from typing import Any, cast
 
 PATH_RE = re.compile(r'(?:[A-Za-z]:[/\\]|/)[^\s"\'`<>|;,()\[\]{}]{2,}')
-INOTIFY_RE = re.compile(r"inotify\s+wd:\d+\s+ino:([0-9a-fA-F]+)\s+sdev:([0-9a-fA-F]+)")
+INOTIFY_RE = re.compile(
+    r"inotify\s+wd:[0-9a-fA-F]+\s+ino:([0-9a-fA-F]+)\s+sdev:([0-9a-fA-F]+)"
+)
 MSYS_DRIVE_RE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$")
 
 
@@ -548,7 +551,9 @@ def _scan_proc_fds(
             except OSError as exc:
                 if exc.errno != 2 and owned:
                     return f"unreadable fd for pid {pid}"
-    except OSError:
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ESRCH) or not entry.is_dir():
+            return None
         if owned:
             return f"unreadable fd dir for pid {pid}"
     return None
