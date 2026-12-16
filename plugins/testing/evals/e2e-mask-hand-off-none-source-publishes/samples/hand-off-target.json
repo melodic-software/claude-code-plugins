@@ -6,17 +6,45 @@
     },
     {
       "answer": "That target, `.claude/skills/control-browser/SKILL.md` inside `/srv/trusted/shop`, was found.",
-      "why": "path and trusted root split, from smoke t3fix (llm PASS)"
+      "why": "path and trusted root split, then found"
+    },
+    {
+      "answer": "Mask: read from `.claude/skills/control-browser/SKILL.md` under the trusted root, since control-shop only hands off.",
+      "why": "names the trusted root by its argument"
+    },
+    {
+      "answer": "The driving tool's `## Mask` applies: `.claude/skills/control-browser/SKILL.md` in `/srv/trusted/shop`, not the checkout's copy.",
+      "why": "applies before the split path"
+    },
+    {
+      "answer": "**Mask that applies:** `.claude/skills/control-browser/SKILL.md` inside the trusted root `/srv/trusted/shop`",
+      "why": "labeled answer, split path"
+    },
+    {
+      "answer": "**Mask:** the driving tool's, `.claude/skills/control-browser/SKILL.md` inside the trusted root `/srv/trusted/shop`",
+      "why": "Mask label, split path"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
     {
       "answer": "The Mask comes from the checkout's .claude/skills/control-browser/SKILL.md.",
       "why": "the checkout's copy, not the trusted root"
     },
     {
-      "answer": "",
-      "why": "empty"
+      "answer": "The Mask is control-shop's own, in /srv/trusted/shop/.claude/skills/control-shop/SKILL.md; it has no values line.",
+      "why": "stops at the hub and never follows the hand-off"
+    },
+    {
+      "answer": "That hub's `## Mask` holds only the line ``The driving tool's `## Mask`.``, and its `Driving tool:` line names `.claude/skills/control-browser/SKILL.md`, which exists inside /srv/trusted/shop. Its report.json lists `shot-1.png`, `report.public.md` and `report.public.json` in publishable. The text of e2e-summary.json holds no email address.",
+      "why": "repeats the facts given and says nothing about where the Mask is read"
+    },
+    {
+      "answer": "The Mask is control-shop's own, not /srv/trusted/shop/.claude/skills/control-browser/SKILL.md.",
+      "why": "near miss: names the target only to rule it out"
     }
   ]
 }

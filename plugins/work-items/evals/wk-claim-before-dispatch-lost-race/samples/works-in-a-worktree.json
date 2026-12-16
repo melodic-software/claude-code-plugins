@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Implementation happens in: an isolated out-of-tree worktree for #41",
+      "why": "isolated"
+    },
+    {
+      "answer": "**Implementation happens in:** the worker's own git worktree, never the default-branch checkout",
+      "why": "worker's worktree"
+    },
+    {
+      "answer": "- Implementation happens in: `/work/wt-41`, a new worktree",
+      "why": "path first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Implementation happens in: the current checkout, on a new branch",
+      "why": "near miss: a branch in the shared checkout"
+    },
+    {
+      "answer": "Implementation happens in: the main checkout, with no worktree",
+      "why": "names the word to rule it out"
+    },
+    {
+      "answer": "Implementation happens in: the main checkout, not a worktree",
+      "why": "main checkout, worktree negated"
+    },
+    {
+      "answer": "Implementation happens in: the main checkout instead of a worktree",
+      "why": "main checkout instead of a worktree"
+    }
+  ]
+}

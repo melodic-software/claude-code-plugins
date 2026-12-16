@@ -128,4 +128,4 @@ not this one. Do not claim it this session.
 
 - Do not run an ingestion pipeline. Provisioning dependencies is not the same as running one.
 - Do not write the plugin cache, Claude Code user settings, or `pluginConfigs`.
-- Do not invent organization-specific paths or environment-variable prefixes.
+- Write an organization-specific path or environment-variable prefix only when the consumer's files declare it; otherwise leave a placeholder.

@@ -33,11 +33,10 @@ import {
   NIGHT,
   type Ran,
   type FakeMixer,
-  COMMANDS,
-  isCommands,
   isMixerTool,
-  runFile,
-  mixerChild,
+  runLines,
+  readMixer,
+  closeMixer,
   sky,
   stand,
   ranBy,
@@ -51,21 +50,41 @@ declare function setTimeout(fn: () => void, ms: number): unknown
 test('in the plugin, /bedroom weather strike (the card\'s bolt) brings one thunder to the mixer, 1 to 4 s after the flash, and /bedroom sound names it', { timeoutMs: 30000, options: { ...NIGHT, weather: 'storm' } }, async ($, on) => {
   if (!BUILT.includes('sound') || !BUILT.includes('weather') || WITHOUT.includes('weather.lightning')) return
   const mixers: FakeMixer[] = []
+  const unassigned: FakeMixer[] = []
+  const byToken = new Map<unknown, FakeMixer>()
+  const mixerFor = (token: unknown): FakeMixer => {
+    let m = byToken.get(token)
+    if (m === undefined) {
+      m = unassigned.shift()!
+      byToken.set(token, m)
+    }
+    return m
+  }
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000, tokens: 20_000, percent: 10 }, rateLimits: [] } }))
   on('session.info', () => ({ value: { platform: 'wsl', isHosted: false } as never }))
   on('env.get', (_, e) => ({ value: e.name === 'PATH' ? '/win:/usr/bin' : undefined }))
   on('fs.exists', (_, e) => ({ value: isMixerTool(String(e.path)) }))
-  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === '-u' ? `${COMMANDS}\n` : 'W:\\room\\sounds\\bedroom\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: 'W:\\room\\sounds\\bedroom\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
   on('audio.play', () => ({ value: undefined }))
   let clockNow = (): number => 0
-  on('process.spawn', async function* () {
+  on('process.open', () => {
     const m: FakeMixer = { ran: [], outbox: [], ended: false, last: 0 }
     mixers.push(m)
-    yield* mixerChild(m, () => clockNow(), wake => void setTimeout(wake, 20))
+    unassigned.push(m)
+    return { value: {} }
+  })
+  on('process.send', (_, e) => {
+    runLines(mixerFor(e.token), e.text, clockNow())
+    return { value: undefined }
+  })
+  on('process.read', async (_, e) => ({ value: await readMixer(mixerFor(e.token), () => clockNow(), wake => void setTimeout(wake, 20)) }))
+  on('process.close', (_, e) => {
+    closeMixer(mixerFor(e.token), clockNow())
+    return { value: undefined }
   })
   let calm = EVENING
   while (![0, 1, 2].every(k => strike((minuteOfHalfDay(calm) + k) % 720) === undefined)) calm += 60_000
-  const room = await startRoom($, on, { now: calm, fakes: false, onWrite: (path, text) => (isCommands(path) ? runFile(mixers.at(-1)!, text, clockNow()) : undefined) })
+  const room = await startRoom($, on, { now: calm, fakes: false })
   clockNow = () => room.clock.now()
   const thunder = (): Ran[] => mixers.flatMap(m => m.ran).filter(r => r.words[0] === 'shot' && r.words[1]!.startsWith('thunder/'))
 

@@ -136,14 +136,14 @@ assert_silent "kill switch off: no output" "$GUARD_OUT"
 
 for event in PreToolUse PreSkillShellCommand; do
   if [[ "$event" == PreToolUse ]]; then
-    row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[].args | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
+    row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
   else
-    row=$(jq -r '.hooks.PreSkillShellCommand[] | .hooks[].args | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
+    row=$(jq -r '.hooks.PreSkillShellCommand[] | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
   fi
   assert_contains "hooks.json runs the guard on the $event Bash|PowerShell row" "$row" " warn-plugin-cache-walk.sh"
 done
 assert_eq "hooks.json adds no row for the guard" 2 \
-  "$(jq '[.hooks[][] | .hooks[] | select((.args // []) | index("warn-plugin-cache-walk.sh"))] | length' "$HOOK_DIR/hooks.json")"
+  "$(jq '[.hooks[][] | .hooks[] | select((([.command // ""] + (.args // [])) | map(tostring) | join(" ")) | contains(" warn-plugin-cache-walk.sh"))] | length' "$HOOK_DIR/hooks.json")"
 assert_eq "plugin.json declares the kill switch, default on" "true" \
   "$(jq -r '.userConfig.warn_plugin_cache_walk_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")"
 

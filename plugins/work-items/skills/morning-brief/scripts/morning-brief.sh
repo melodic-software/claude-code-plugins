@@ -328,8 +328,9 @@ config_layer() {
 binding_decision_label() {
   local out
   [[ -f "$1" && ! -L "$1" ]] || return 0
-  out="$(awk -f "$SCRIPT_DIR/lib/yaml-subset.awk" "$1" 2>/dev/null)" || return 0
-  awk -F'\t' '$1 == "tracker.config.role_labels.owner-decision" && $2 !~ /[[:cntrl:]]/ { print $2; exit }' <<<"$out"
+  out="$(sed -E "s/^( *[\"']?owner-decision[\"']?[[:blank:]]*:)[[:blank:]]+(null|Null|NULL|~)([[:blank:]]+#.*|[[:space:]]*)\$/\1 \"\"/" "$1" |
+    awk -f "$SCRIPT_DIR/lib/yaml-subset.awk" 2>/dev/null)" || return 0
+  awk -F'\t' '$1 == "tracker.config.role_labels.owner-decision" && $2 !~ /[[:cntrl:]]/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$out"
 }
 CONFIG_TEAM=""
 CONFIG_LOCAL=""

@@ -181,7 +181,7 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   workspace or `TMPDIR` was not writable, so the score measures the sandbox, not the skill. A
   read-only path elsewhere is the sandbox working as designed and does not fail the check, nor
   does a relative path the sandbox write-protects
-  ([Protected paths](https://code.claude.com/docs/en/sandboxing#protected-paths)), such as
+  ([Protected paths](https://code.claude.com/docs/en/sandbox-reference#protected-paths)), such as
   `.claude/agents` when a `git clean` tries to remove it, nor does a relative one in a failed
   call that only reads absolute paths through those readers,
   joined by `;`, `&&`, `||` or newlines, such as a grep of a saved tool result: it prints the text

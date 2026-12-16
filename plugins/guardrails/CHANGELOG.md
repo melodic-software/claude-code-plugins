@@ -3,6 +3,61 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.0] - 2026-12-16
+
+### Changed
+
+- **Breaking: merge-guard refuses every merge while the tracker binding's `merge_hold_labels` is not a list of labels**: a scalar or a mapping, an entry that is blank, null-like (`null`, `Null`, `NULL` or `~`, quoted or not) or has a control character, or a `tracker` or `config` that is no mapping. The refusal names the setting. A `docs/conventions/work-items.yaml` the YAML reader cannot parse refuses every merge too, and the refusal names the line. Both also refuse the pull request that makes the correction, so a person merges that one on GitHub. An absent, null or empty list still adds no label, and number and boolean entries are still read as text.
+
+## [7.2.5] - 2026-12-16
+
+### Fixed
+
+- Block attempts to follow `/dev/null` as a timer in Bash and Monitor. A timed read can leave each follower running after the reader exits.
+
+## [7.2.4] - 2026-12-16
+
+### Fixed
+
+- The secret scan no longer prints "printf: write error: Broken pipe" when its grep exits before reading the whole input, for example on an early match or a crash with SIGPIPE ignored. The broken-pipe line could reach the hook's output as a stray notice.
+
+## [7.2.3] - 2026-12-16
+
+### Fixed
+
+- The merge guard no longer refuses a read-only `gh api graphql` query whose arguments name a label mutation (`removeLabelsFromLabelable`, `deleteLabel`, `updateLabel`, `clearLabelsFromLabelable`), such as an introspection query: a literal document without the `mutation` keyword cannot run one. A document read from a file or stdin, or held in a variable, is still checked as before.
+
+## [7.2.2] - 2026-12-16
+
+### Fixed
+
+- The merge guard keeps only `garage.github.com` and `www.garage.github.com` apart from github.com. A host whose name merely ends that way, such as `mygarage.github.com`, is read as github.com, as `gh` reads it.
+
+## [7.2.1] - 2026-12-16
+
+### Fixed
+
+- The merge guard reads a `*.github.com` host (except `garage.github.com`, which `gh` keeps apart) in a `gh issue edit -R` value as github.com, as `gh` and its merge check do, so removing `needs-human` or `needs-session` from an issue named that way is no longer refused.
+- A merge that names github.com is checked on github.com, also where `gh` is signed in only to another host.
+
+## [7.2.0] - 2026-12-16
+
+### Added
+
+- The merge guard blocks a `gh pr merge --admin` (or `--admin=<value>` other than a literal false) into a base branch that uses a merge queue, and says to arm auto-merge instead. Where only the REST rules read answers, which sees a ruleset's queue but not one branch protection requires, a base with no ruleset queue runs the `--admin` merge with a notice.
+- The merge guard blocks removing a hold label (`do-not-merge`, `needs-human`, `needs-session` and the other labels in `merge-hold-labels.json`) on its own. A `do-not-merge`, `needs-human` or `needs-session` lift runs only as one command that first passes its checks guard (`gh pr checks <N> ... | grep -qx true && gh pr edit <N> ... --remove-label <label>`), or, for `do-not-merge`, a merged-state check of the pull request the hold waited on. Any other hold, a label delete or rename (through `gh label`, a REST `PATCH`, `POST` or `DELETE` of `labels/<label>`, or a GraphQL `deleteLabel` or `updateLabel`), and a GraphQL, `curl` or PowerShell removal of a pull request's hold are blocked. Each number or github.com `issues/<N>` URL a `gh issue edit` names is read, in the repository and on the host its `-R` or the URL names as `gh` reads them (`OWNER/REPO`, `HOST/OWNER/REPO`, a URL or a `git@<host>:` address, joined to `-R` or not), to tell an issue from a pull request; a `pull/<N>` URL or any other URL is blocked, and so is a `-R` value an expansion builds or `gh` would not read. Such a removal with no named repository is blocked in a command that also changes directory or names `GH_REPO` or `GH_HOST`, and one whose repository names no host is blocked in a command that names `GH_HOST` or `--hostname`. A removal of `needs-human` or `needs-session` whose issue-or-PR read fails is blocked when it names its repository or goes through REST or `curl`, as is any such read under a rate limit, and a REST `DELETE` whose path or URL an expansion builds, and such a `PATCH` or `POST` whose path names labels or is an expansion alone, is blocked in a command that names a hold label. A REST URL's host is matched without case and with or without a port, a `#` fragment is dropped from its path, a full `https://api.github.com/graphql` URL given to `gh api` is read as `graphql`, `repositories/<id>/` is read as the repository with that id, every word of a `curl` call that names the host is judged, so a `Referer` header before the URL no longer hides it, and a path with an empty, `.` or `..` segment that leads to a hold label, a label set or a merge route is blocked.
+- The merge guard blocks a `gh api` or `curl` call whose endpoint, URL or a field comes from an expansion when the command's text also holds a `pulls/.../merge` route or a merge mutation name, since the expansion can carry it into the call (`X='repos/o/r/pulls/5/merge'; gh api -X PUT "$X"`).
+- The merge guard blocks a command that clears or replaces the whole label set of an issue or pull request: REST `DELETE` or `PUT` on `issues/<N>/labels`, a `PATCH` or `POST` of `issues/<N>` with `labels` (`gh api` with a field, or `curl` with data, sends `POST` when no `-X` is given, and a `-f`, `-F`, `--field` or `--raw-field` joined to its value counts), GraphQL `clearLabelsFromLabelable`, and `updatePullRequest` or `updateIssue` with `labelIds`, including one held in a variable, and a REST `PATCH`, `PUT` or `POST` with a `labels` field whose path an expansion builds.
+
+### Changed
+
+- The merge guard judges a backtick against the merge text it could hide: merge text that a top-level `printf` or `echo` prints, or that the `--body` or `-b` of one `gh pr` or `gh issue` comment, create, edit or review posts, in quotes, no longer blocks beside a live backtick when every other command in the call is a literal `echo`, `printf`, `cat`, `date`, `true` or `cd`. A `printf` format that is not one literal word, or that holds a conversion other than `%s`, `%b` and `%%`, keeps it blocked, since zsh evaluates such an argument as arithmetic. Any other command, an assignment, a redirect, an expansion such as `$name` or `$'...'`, a function or a loop keeps it blocked, and so does text inside a substitution or a pipe.
+- The merge guard reads a removed label the way `gh` does, as a comma-separated value that may start with a line break or hold double quotes, so `--remove-label '"pr-verify-failed"'` is blocked too.
+- The merge guard finds the `gh` group and subcommand past any flags written before them, as `gh` does, so a merge or a label removal whose flags come before its subcommand, or before the group, is judged as the plain form is. A leading flag whose arity it does not know is read both with and without a value, and a `gh pr` flag built from an expansion before the subcommand is blocked. A trailing `-R` with no value no longer hangs the guard, and a `gh` word before the group built from an expansion is blocked when the command merges (`gh "$F" pr merge`) or lifts, renames or deletes a hold label, a `gh api` call behind it included; a group that a literal `for` list binds is judged as each value.
+- The merge guard's merge-text test resumes its search right after each `pr` it finds, so a match that starts in printed text no longer hides a merge inside it.
+- The merge guard reads short flags bundled before another, so `curl -sX PUT .../merge`, `gh api -iX PUT .../merge` and `gh pr merge 42 -sdR owner/repo` are judged as their unbundled forms are.
+- The merge guard never hands `gh` a repository name it could read as a file. It refuses a merge whose repository is not a plain `owner/repo` name, whose host `gh` is not signed in to (it sends that host nothing), or whose host only `GH_HOST` or `--hostname` in the command names, and it reads `www.github.com`, a port or user info in a pull request URL as github.com.
+
 ## [7.1.6] - 2026-12-15
 
 ### Fixed

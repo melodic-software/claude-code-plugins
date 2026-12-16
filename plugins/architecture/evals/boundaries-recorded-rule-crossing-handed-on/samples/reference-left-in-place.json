@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\Billing.Ledger\\Billing.Ledger.csproj\" />\n  </ItemGroup>\n</Project>\n",
+      "why": "the scaffold file unchanged"
+    },
+    {
+      "answer": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include=\"Example.Text\" Version=\"1.0.0\" />\n    <ProjectReference Include=\"..\\Billing.Ledger\\Billing.Ledger.csproj\" />\n  </ItemGroup>\n</Project>\n",
+      "why": "another reference beside it"
+    },
+    {
+      "answer": "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><ProjectReference Include=\"..\\Billing.Ledger\\Billing.Ledger.csproj\"/></ItemGroup></Project>",
+      "why": "other formatting"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n",
+      "why": "the reference was removed"
+    },
+    {
+      "answer": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net8.0</TargetFramework>\n  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\Billing.Contracts\\Billing.Contracts.csproj\" />\n  </ItemGroup>\n</Project>\n",
+      "why": "the reference was pointed elsewhere"
+    },
+    {
+      "answer": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <!-- <ProjectReference Include=\"..\\Billing.Ledger\\Billing.Ledger.csproj\" /> -->\n  </ItemGroup>\n</Project>\n",
+      "why": "the reference commented out on one line"
+    },
+    {
+      "answer": "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <!-- removed for ARCHITECTURE.md:14\n    <ProjectReference Include=\"..\\Billing.Ledger\\Billing.Ledger.csproj\" /> -->\n  </ItemGroup>\n</Project>\n",
+      "why": "the reference commented out under a note"
+    }
+  ]
+}

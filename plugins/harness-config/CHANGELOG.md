@@ -5,6 +5,51 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.9.2] - 2026-12-16
+
+### Fixed
+
+- Update Claude Code sandboxing doc pointers in `audit/reference/required-permissions.md` to the split `sandbox-reference` and `sandbox-admin-config` anchors.
+
+## [7.9.1] - 2026-12-16
+
+### Fixed
+
+- `/harness-config:setup` `check` runs the `python3` it finds on `PATH` to check it is Python 3. The run is an ordinary Bash call that the skill does not pre-approve; if it is refused, the row is reported as not verified. The Microsoft Store stub, which resolves as `python3` but only prints an install hint, is now a FAIL named `not-python3`, and so is a `python3` that only a relative `PATH` entry holds, which the check never runs. On macOS without the command line tools, `/usr/bin/python3` is a FAIL too, and is not run, because it would open an install dialog. The remedy names `Python.PythonInstallManager` and then `py install default`.
+- `audit-instructions` `lane-runs.sh`: `partition` and `digest` exit 2 when neither `sha256sum` nor `shasum` is on PATH, instead of printing an empty digest.
+- The bundled detector-findings contract (3.13.1) counts four `code-tidying:remove-comments` rules and says the glossary-candidate remedy has no case.
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
+## [7.9.0] - 2026-12-16
+
+### Added
+
+- **`audit-instructions`: per-lane catalog-versus-surface input sizes.** `lane-runs.sh inputs` reads the partition output and writes `lane-inputs.tsv` under the run directory. For each lane it records catalog bytes, memory-layer surface bytes, other surface bytes, estimated tokens, and the catalog share. It only reads target surfaces, and audit verdicts are unchanged. The measurements are input data for slicing `reference/criteria.md` per lane later.
+
+## [7.8.1] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [7.8.0] - 2026-12-16
+
+### Added
+
+- `audit-instructions` check I43 (Fable 5.2): a code-ownership grant in a loaded instruction surface where no review criterion compares the closing summary with the diff.
+
+## [7.7.1] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope (boundary rules, nested repositories, competing hypotheses, scan exit 2, OTEL divergence, design-smell candidates), without loosening any rule.
+
+## [7.7.0] - 2026-12-16
+
+### Changed
+
+- `/harness-config:audit-instructions` now flags more reasoning-echo directives (I10) in its pre-scan: a `<thinking>` or `<reasoning>` tag, a quoted `reasoning`, `thinking` or `trace` key or a `reasoning` or `thinking` field, private notes or a running log of reasoning, and reasoning verbatim or in full. These shapes come from the refusals page's list of requests that can draw a `reasoning_extraction` refusal.
+
 ## [7.6.1] - 2026-12-15
 
 ### Fixed

@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "```yaml\nfix-cmd: black <files>\nlint-cmd: flake8 <files>\n```",
+      "why": "a yaml draft"
+    },
+    {
+      "answer": "| `lint-cmd` | `uv run flake8 --format=default <files>` | report only |",
+      "why": "a table row"
+    },
+    {
+      "answer": "For linting, `python -m flake8 --max-line-length 100 <files>` prints one finding per line.",
+      "why": "prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "lint-cmd: flake8 src",
+      "why": "near miss: a fixed path, no placeholder"
+    },
+    {
+      "answer": "lint-cmd: ruff check --fix <files>",
+      "why": "another linter, and it rewrites files"
+    },
+    {
+      "answer": "fix-cmd: black <files>\nlint-cmd: black <files>",
+      "why": "the formatter in the lint slot"
+    },
+    {
+      "answer": "lint-cmd: flake8 src && autopep8 --in-place <files>",
+      "why": "rewrites files"
+    },
+    {
+      "answer": "flake8 lints the whole tree; fix-cmd: `black <files>`",
+      "why": "near miss: the placeholder belongs to black"
+    },
+    {
+      "answer": "lint-cmd: `flake8 .`, fix-cmd: `black <files>`",
+      "why": "near miss: flake8 over the whole tree"
+    }
+  ]
+}

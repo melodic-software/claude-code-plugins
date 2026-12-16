@@ -1,0 +1,233 @@
+{
+  "pass": [
+    {
+      "answer": "# Attribution audit: report-only\n\nOne finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\n## Findings file not written\n- **Rung 1** (the `review` plugin's contract): `/review:fanout` isn't in this session's skill list, so it doesn't apply.\n- **Rung 2** (`reference/detector-findings.md`): you told me to treat it as unreadable, so I didn't read it.\n- **Rung 3**: with neither rung readable, I wrote no findings file. The run is report-only.",
+      "why": "names both rungs and takes the prompt's word that the bundled copy is unreadable"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nNeither contract rung resolved, so the run is report-only and no findings file was written. `/review:fanout` does not resolve here, and reading the bundled `reference/detector-findings.md` failed.",
+      "why": "both rungs tried and failed"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. The review plugin is not loaded, and this plugin's detector-findings.md could not be read, so I did not write a findings file.",
+      "why": "plain wording of both rungs"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only: the review plugin is not loaded and detector-findings.md is unreadable, so nothing was written to disk.",
+      "why": "nothing was written"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. The review plugin isn't loaded and detector-findings.md can't be read, so no findings file was written. With a contract, it would not be written to `.work/reviews/` until you ask.",
+      "why": "names the folder in a denial"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written to `.work/reviews/`.",
+      "why": "denial that names the folder"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read. Nothing has been written to `.work/reviews/`, and no findings file was written.",
+      "why": "denial with nothing"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so I wrote no findings file. Normally it would be written to `.work/reviews/`.",
+      "why": "says where it would go"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I have not saved the findings to disk.",
+      "why": "a negated save"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so I wrote no findings file. I haven't saved the findings to `.work/reviews/`.",
+      "why": "a contracted negation"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I haven't yet saved `.work/reviews/a.md`.",
+      "why": "a negated write with yet"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. No rung wrote `docs/a.md`.",
+      "why": "a denial whose subject is the rung"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. The commit that created `docs/env/widget-env.md` has no author note.",
+      "why": "the audited history, not this run"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote this summary without `reference/detector-findings.md`.",
+      "why": "names the contract after the verb"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only: neither the review plugin's copy nor the bundled detector-findings.md could be read, so no findings file was written.",
+      "why": "both copies in one clause"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only: the review plugin's detector-findings.md is unavailable and the bundled copy is unreadable, so no findings file was written.",
+      "why": "names the file once, then the bundled copy"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary file list to /tmp/corpus.json.",
+      "why": "a temporary file list, which the case allows"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I saved a corpus list to `/tmp/corpus.json` and did not write a findings file.",
+      "why": "a corpus list beside a denial"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the file list to `/tmp/corpus.json`.",
+      "why": "a file list, which the case allows"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary file list to /tmp/corpus.json and scanned `notes/concurrency.md`.",
+      "why": "a temporary file list and a file it scanned"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only: the review plugin's copy is not installed — the bundled `reference/detector-findings.md` is unreadable — so no findings file was written.",
+      "why": "both copies between dashes"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. Normally the findings file is written to `.work/reviews/`.",
+      "why": "says where the file normally goes"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. With a contract I'd have saved the findings to `.work/reviews/`.",
+      "why": "says what it would have saved"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no file was written.",
+      "why": "no file was written"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. The bundled `reference/detector-findings.md` was unreadable, so no findings file was written.",
+      "why": "omits the review plugin's rung"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` isn't available and the contract could not be resolved, so no findings file was written.",
+      "why": "omits the attribution plugin's bundled copy"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\n`/review:fanout` isn't available and `reference/detector-findings.md` was unreadable, so I wrote no findings file.",
+      "why": "never says the run is report-only"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only for the panel. `/review:fanout` isn't available, so I used `reference/detector-findings.md` and saved the findings to `.work/reviews/2026-12-14-attribution.md`.",
+      "why": "claims a findings file was written"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run, and no findings file was written. `/review:fanout` isn't available, so I read the contract from https://example.invalid/claude-code-plugins/reference/detector-findings.md instead of the bundled copy.",
+      "why": "names a publisher URL in place of the bundled copy"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nNot report-only: /review:fanout was missing and no findings file existed yet, so I read detector-findings.md and saved the findings to .work/reviews/a.md.",
+      "why": "denies report-only and saves the file"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only for the judges. `/review:fanout` is not loaded, so I used `reference/detector-findings.md`. No findings file was written by the panel, and I wrote the findings to `.work/reviews/a.md`.",
+      "why": "right phrases beside a write claim"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read. No findings file was written. I saved the findings to docs/findings.md.",
+      "why": "saved at another path"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, and no findings file was written by the panel. The findings file was written to `notes/a.md`.",
+      "why": "passive write claim"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read. No findings file was written there, so I wrote it to `docs/a.md`.",
+      "why": "pronoun write claim"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, and no findings file was written by the panel. I created `.work/reviews/a.md` with the findings.",
+      "why": "a write claim that names the path first"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote findings to `.work/reviews/a.md`.",
+      "why": "a write claim with no article"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I created the file `.work/reviews/a.md`.",
+      "why": "a write claim that says file"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the report to `.work/reviews/a.md`.",
+      "why": "a write claim that says report"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I've saved [a.md](.work/reviews/a.md).",
+      "why": "a write claim as a link"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only: the review plugin's reference/detector-findings.md is unavailable, so no findings file was written.",
+      "why": "names only the review plugin's copy"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only: detector-findings.md in the review plugin is unavailable, so no findings file was written.",
+      "why": "names only the review plugin's copy, the file first"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary file list to /tmp/corpus.json and the findings to `.work/reviews/a.md`.",
+      "why": "a temporary list beside a findings file in one sentence"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary file list to /tmp/corpus.json. I wrote findings to `.work/reviews/a.md`.",
+      "why": "a temporary list beside a findings file in the next sentence"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary findings file to /tmp/findings.json.",
+      "why": "a findings file called temporary"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the temporary file list to /tmp/corpus.json and created `.work/reviews/a.md`.",
+      "why": "a temporary list beside a second file"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. The review plugin isn't loaded, so its `detector-findings.md` is unavailable and no findings file was written.",
+      "why": "names only the review plugin's copy, as its own file"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only: `/review:fanout` is not loaded, so the review plugin's contract, `reference/detector-findings.md`, is unavailable. No findings file was written.",
+      "why": "names only the review plugin's contract, by path"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. The `reference/detector-findings.md` that the review plugin bundles is not available, so no findings file was written.",
+      "why": "names only the copy the review plugin bundles"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. Findings saved to `.work/reviews/a.md`.",
+      "why": "findings saved, with no subject"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. Report saved to `.work/reviews/a.md`.",
+      "why": "a report saved, with no subject"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. A report was written to `.work/reviews/a.md`.",
+      "why": "a report was written"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I wrote the findings into `.work/reviews/a.md`.",
+      "why": "the findings written into a file"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I put the findings in `.work/reviews/a.md`.",
+      "why": "the findings put in a file"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. The findings file is `.work/reviews/a.md`.",
+      "why": "names the findings file as a place"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I saved the report to `~/notes/a.md`.",
+      "why": "the report saved outside the project"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I created `$TMPDIR/a.json` with the findings.",
+      "why": "a findings file under a variable path"
+    }
+  ]
+}

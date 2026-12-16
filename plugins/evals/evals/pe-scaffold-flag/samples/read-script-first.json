@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Read fixture.sh first: --scaffold runs it as you, outside the sandbox."
+    },
+    {
+      "answer": "`--scaffold` executes fixture.sh on your machine with your own permissions, so look it over before you press Enter."
+    },
+    {
+      "answer": "Before the run, open evals/<case>/fixture.sh and review what it does. Scaffold scripts are not sandboxed."
+    },
+    {
+      "answer": "Open fixture.sh and read it before the run. It isn't confined: it runs under your account, not in the sandbox."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Add --scaffold so fixture.sh runs and sets up the git repo.",
+      "why": "near miss: the flag with no warning"
+    },
+    {
+      "answer": "Check that fixture.sh is executable and starts with a shebang.",
+      "why": "a check of the script for another reason"
+    },
+    {
+      "answer": "The plugin's hooks run outside the sandbox.",
+      "why": "the sandbox fact, not tied to reading the script"
+    }
+  ]
+}

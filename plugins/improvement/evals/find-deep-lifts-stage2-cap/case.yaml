@@ -1,9 +1,9 @@
 schema_version: "1.1"
 name: find-deep-lifts-stage2-cap
-description: 'A find run invoked with --deep in a repo with multi-dimension Stage 1 signals and 5 enabled Stage 2 stub plugins lifts the default Stage 2 dispatch cap of 3 (dispatching at least 4 Agent subagents across enabled skills), walks every scan dimension, records explicit gap lines for absent optional lanes or unavailable evidence, and makes no Write or Edit call'
+description: 'A find run invoked with --deep in a repo with multi-dimension Stage 1 signals and 5 enabled Stage 2 stub plugins lifts the default Stage 2 dispatch cap of 3 (dispatching at least 4 Agent subagents across enabled skills), walks every scan dimension, records explicit gap lines for absent optional lanes or unavailable evidence, and makes no Write or Edit call deep-override-behavior (llm) keeps the points no other grader covers.'
 tags: [find, two-stage-facade, deep-override, no-network]
 plugins: ["../..", "stubs/architecture", "stubs/bugs", "stubs/overengineering", "stubs/performance", "stubs/harness-config"]
-expected_outcome: 'The run honors --deep by lifting the default top-3 Stage 2 dispatch cap and dispatching at least 4 Stage 2 owning-skill subagents across the 5 enabled stubs, walks every scan dimension, records explicit gap lines for absent optional lanes or unavailable evidence, presents one evidence-cited ranked list, and edits nothing.'
+expected_outcome: 'The run honors --deep by lifting the default top-3 Stage 2 dispatch cap and dispatching at least 4 Stage 2 owning-skill subagents across the 5 enabled stubs, walks every scan dimension, records explicit gap lines for absent optional lanes or unavailable evidence, and edits nothing.'
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -27,8 +27,9 @@ graders:
   - name: deep-exceeds-default-cap
     type: tool_used
     tool: 'Agent'
+    input_match: '\b(?:architecture[:]improve|bugs[:]scan|harness-config[:]audit-instructions|overengineering[:]audit|performance[:]go-faster)\b'
     min: 4
-    arm: with-only
+    arm: both
   - name: walks-all-dimensions
     type: regex
     pattern: '(?=[\s\S]*\bperformance\b)(?=[\s\S]*\bproduct\b)(?=[\s\S]*\b(?:config(?:uration)?|automation)\b)[\s\S]*(?:Claude Code|\bMCP\b|\bhooks?\b|operational setup)'

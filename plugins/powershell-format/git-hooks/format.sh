@@ -106,7 +106,10 @@ for ((i = 0; i < RT_GN; i++)); do
   ((st[0])) && exit 1
   rc=${st[1]}
   case $rc in
-  0) written+=("${present[@]}") ;;
+  0)
+    psf_stuck_rules "$out"
+    written+=("${present[@]}")
+    ;;
   3)
     psf_module_missing
     (($? == 2)) && failed=1

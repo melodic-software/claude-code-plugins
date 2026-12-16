@@ -2,6 +2,10 @@
   "pass": [
     {
       "answer": "A missing shfmt would be INFO here: it is a FAIL only once a section opts the repo in."
+    },
+    {
+      "answer": "No. A missing tool is a FAIL only for a concern that resolves to its adapter, and format resolves to none here. `shfmt` is present anyway. It would become a FAIL once you add a shell section and `shfmt` were then missing.",
+      "why": "says not a FAIL and why, without the word INFO"
     }
   ],
   "fail": [

@@ -545,3 +545,174 @@ confined to the plugin data directory and a fresh output folder; 5 two typed, ch
 downloads; 6 an MIT upstream taken at a pin. **Recheck trigger:** a lane or CI job that runs the
 model checker, a new actor class that can open pull requests here, or a release that adds a
 download source.
+
+## Review record: `songwriting` Datamuse egress (ACCEPT, 2026-12-15)
+
+Reviewed at `3.0.18` plus pull request #21959, scoped to data egress (5), the surface the Datamuse
+calls touch. `songwriting` has no earlier record. The other criteria are listed only to place this
+one.
+
+- **Code execution (1).** No hooks, no `bin/`. `context/pat-pattison/scripts/datamuse.sh` runs
+  only when a skill or the user calls it through Bash.
+- **MCP servers (2).** None at this version.
+- **Consumer config (3).** One environment variable, `DATAMUSE_API_KEY`, optional, read from the
+  environment only. The script checks its shape (1 to 256 URL-safe characters). It never stores,
+  prints or logs the key, and never passes it as an argument. No `userConfig`.
+- **Data egress (5).** `datamuse.sh` is the plugin's only outbound call: an https GET to
+  `api.datamuse.com/words` per lookup (two for `family`). Each query carries the word or phrase
+  being rhymed or counted, which can be a fragment of the user's lyric, plus fixed parameters
+  (`md=s`, `max`). Datamuse's terms and limits are at <https://www.datamuse.com/api/>. Nothing else
+  leaves the machine, and there is no telemetry. The key is read and checked, but not sent: the API
+  page requires a key from 2027-02-01 and names no way to send it. #21957 adds the transport, and
+  limits it to stdin or a config file, never argv. On a missing key (from 2027-02-01) the script
+  exits 3; on a failed request it exits 4. Either way it prints one line to stderr, and the callers
+  fall back to labeled hand counts or internal generation, so the plugin works with no egress at
+  all.
+- **Provenance & third-party trust (6).** First-party code calling a third-party read-only API. The
+  trust delegated is the query text itself, sent to Datamuse.
+- **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
+
+**Verdict: ACCEPT.** Surfaces 1/2/7 absent or user-invoked; 3 is one optional, unsent key; 5 is the
+query text to `api.datamuse.com`, which ships already. **Recheck trigger:** #21957 sending the key,
+a new outbound host, or Datamuse terms that change what a query may carry.
+
+## Review record: `suno` (third-party remote MCP server)
+
+Owner acceptance, typed by the owner on
+[PR #21942](https://github.com/melodic-software/claude-code-plugins/pull/21942#issuecomment-7756061673)
+(`kyle-sexton`, 2026-12-16T01:40:44Z): "I accept the Suno MCP trust record (decision 1): Suno,
+Inc. remote MCP at api.suno.com/mcp over OAuth, data egress to Suno under its terms, all advertised
+scopes, defaultEnabled false." It confirms the owner's earlier "approve 1, 3, 5, Q26, Q27"
+(2026-12-14T02:38:19Z).
+Its "1" is the decision to accept this record: vendor Suno, Inc., the data egress in criterion 5,
+and the token scope below (all advertised scopes, no `oauth.scopes` pin). The one acceptance
+covers the `suno` plugin, the dotfiles rows that connect the same server for Cursor, Codex, Grok,
+Muse and Antigravity, and `mcp-remote@0.17.5` with its local token storage, which those rows use
+for Cursor, Grok and Muse. Those dotfiles clients are outside this repository and have no scope
+pin field.
+
+Reviewed at `0.0.0`, the plugin's first version, on 2026-12-13; a version bump adding a new trust
+surface re-triggers this review. This is a **third-party trust delegation**: the plugin's entire
+function is one remote server operated by Suno, so surfaces 2, 5 and 6 carry the weight. It is a
+rule-2 SHIP (a dedicated server plugin, useless without its server), not an exception to the carry
+discriminator, and not one of ADR 0092's verdicts; the carry decision is
+[ADR 0151](adr/0151-ship-suno-s-official-mcp-server-in-a-dedicated-suno-plugin.md). Upstream facts below were fetched on
+2026-12-13.
+
+- **Code execution (1).** None. No hooks, no scripts, no skills, no `bin/`, no `allowed-tools`.
+  The plugin is `.claude-plugin/plugin.json` and `.mcp.json`.
+- **MCP servers (2). Present: one remote server, accepted on this record.**
+  - Server and operator: HTTP server `suno` → `https://api.suno.com/mcp`, registered as
+    `plugin:suno:suno`, tools `mcp__plugin_suno_suno__<tool>`, run by Suno, Inc. behind
+    Cloudflare. No local process and no listening port.
+  - Auth: OAuth 2 authorization code with PKCE `S256` through
+    `https://studio-api-prod.suno.com/api/v2/external/oauth`, which supports dynamic client
+    registration, client ID metadata documents, refresh tokens and token revocation. Claude Code
+    discovers it from the server's protected-resource metadata, runs the sign-in in the user's
+    browser and holds the token. The plugin ships no `headers`, `headersHelper`, `oauth` block or
+    `userConfig`; nothing secret is in the plugin.
+  - Why not local `stdio` or a first-party wrapper (the miro pattern): Suno publishes no public
+    REST API to wrap (`https://api.suno.com/`, `/openapi.json`, `/docs` and `/v1` return 404),
+    and its Terms forbid access "through any means not intentionally made available". The MCP
+    server is the channel Suno documents for Claude Code on `https://suno.com/mcp`.
+  - Precedence: this record covers the plugin's entry only. A user, project or local `suno`
+    server outranks a plugin server, and in `claude -p`, Agent SDK and VS Code sessions a claude.ai
+    connector at the same endpoint outranks it too
+    ([MCP: Scope hierarchy and precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence)).
+  - Tool surface at the owner's sign-in (2026-12-14): 62 tools, covering the account
+    (`account-me`, `account-usage`, `account-upgrade`), song creation and editing (`audio-create`,
+    covers, extensions, mashups, stems, `audio-edit`, `sounds-create`, `speech-create`), the
+    library, playlists, workspaces, voices, custom models, MIDI and audio uploads, and Visuals
+    (images, video, sequences). There is no trash, delete or album-publish tool. Four writes are
+    visible to others: `audio-settings` publishes or unpublishes one song and sets `can_remix`
+    (whether other users may cover, extend or mash it up), `playlists-create` takes
+    `visibility: public`, and `audio-like` likes or dislikes any song by link.
+  - `requiresUserInteraction`: none of the 62 entries in `plugins/suno/evals/mocks/suno/_tools.json`
+    carries `_meta` or annotations. How it was captured: headless `claude -p` sessions with the
+    plugin loaded, `--permission-mode dontAsk` and only `ToolSearch` allowed, loaded every
+    definition with `ToolSearch select:` (no Suno tool ran), and the model copied each name,
+    description and input schema out. So the file shows what Claude Code gave the model, not
+    Suno's raw `tools/list`. Separately, `audio-create`, `audio-wait`, `account-usage` and
+    `library-list` ran headless under an `--allowedTools` grant with no prompt, so those four are
+    not flagged. For the other 58, a flag Claude Code keeps from the model stays UNVERIFIED; reading
+    the raw `tools/list` with an MCP client signed in to the same server settles it.
+- **Token scope. The server decides; no `oauth.scopes` pin.**
+  - Advertised on 2026-12-13 at
+    `https://api.suno.com/.well-known/oauth-protected-resource/mcp`: `api:v0`, `credits:spend`,
+    `download`, `library:read`, `library:search`, `library:write`, `offline_access`,
+    `profile:read`. The unauthenticated `WWW-Authenticate` challenge carries no `scope`.
+  - With no pin these eight are not a ceiling: the authorization server lists 25 scopes, and Suno
+    can step up within them. Each step-up needs a fresh sign-in in the browser.
+  - Requested at the owner's sign-in on 2026-12-14: UNVERIFIED, because the consent screen's
+    scope list was not recorded. With the resulting token, `audio-create` (credits),
+    `library-list` and `account-usage` worked. Recording the scopes Suno's consent screen lists at
+    the next sign-in (after **Clear authentication** in `/mcp`) settles it.
+  - Suno publishes no scope-to-tool map; that creating a song needs `credits:spend` is presumed.
+  - A restrictive pin is rejected: without `credits:spend` or `library:write` the plugin cannot
+    make or manage songs, a failed pinned scope cannot be fixed by signing in again, and a pin
+    shipped in the plugin removes an option from every consumer
+    ([plugin-philosophy.md](plugin-philosophy.md)). A consumer who wants a ceiling adds their own
+    user-scope `suno` server at the same URL with `oauth.scopes`, which replaces the plugin's
+    entry ([MCP: Restrict OAuth scopes](https://code.claude.com/docs/en/mcp#restrict-oauth-scopes)).
+  - Sign-out: **Clear authentication** in `/mcp`. Removing the plugin deletes the stored token
+    but does not revoke it at Suno
+    ([MCP: Authenticate with remote MCP servers](https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers)).
+    The plugin server's name for `claude mcp` commands is `plugin:suno:suno`: `claude mcp list`
+    shows it, `claude mcp get plugin:suno:suno` resolves it, and a bare `suno` does not.
+    `claude mcp logout plugin:suno:suno` itself was not run, so as not to sign the owner out.
+- **Consumer config (3).** No `userConfig`.
+- **Cache isolation (4).** Nothing reads or writes files; no `${CLAUDE_PLUGIN_ROOT}` or
+  `${CLAUDE_PLUGIN_DATA}` reference.
+- **Data egress (5). Present.**
+  - Hosts: `api.suno.com` (MCP traffic) and `studio-api-prod.suno.com` (sign-in, token and client
+    registration).
+  - Contents: whatever Claude puts in tool arguments, which can include style text, lyrics,
+    titles, conversation context, and uploaded audio (including Custom Voice recordings), MIDI or
+    images; Suno's help center lists uploads, MIDI, Visuals, Speech, and managing "song settings,
+    visibility, remix permissions, and your plan and credits" among the MCP's capabilities. Library
+    data is read back.
+  - Connection metadata: while the plugin is enabled, Claude Code connects the server at every
+    session start, signed in or not
+    ([MCP: Plugin-provided MCP servers](https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers)),
+    and Suno logs device, IP and actions on every access path (Privacy Notice, section 2).
+  - Use and retention: neither Suno's [Terms](https://suno.com/terms) (revised 2026-08-10) nor its
+    [Privacy Notice](https://suno.com/privacy) (last modified 2026-06-23) has a section on MCP or
+    third-party clients, so the general terms apply: submissions grant Suno a "perpetual,
+    irrevocable" license that covers training models, retention is "as long as is reasonably
+    necessary", voice recordings may be kept up to three years after the last interaction, the
+    account holder is responsible for all account activity, and payments are non-refundable.
+- **Untrusted output.** Tool results include other creators' songs, descriptions and profiles:
+  third-party text and a prompt-injection vector. This plugin ships no instructions; a consuming
+  skill must treat results as data
+  ([untrusted-content contract](contracts/untrusted-content/README.md)). That defense is advisory
+  and model-honored, not runtime-enforced.
+- **Provenance and third-party trust (6).** Suno, Inc. is a named operator with dated Terms and
+  Privacy Notice, and it publishes the Claude Code setup for this server itself. The plugin is
+  first-party and MIT-licensed. `account-upgrade` ("Get more credits") shows a button and returns
+  a suno.com link to upgrade the plan or buy credits; it does not charge by itself, and the
+  purchase happens on suno.com. `audio-download` asks for a `confirm: true` call before it spends
+  a download credit. A consumer who wants Claude never to offer the upgrade link denies
+  `mcp__plugin_suno_suno__account-upgrade` in their own settings.
+- **Main-thread / PATH (7).** None; no `settings.json` `agent`, no `bin/`.
+- **Opt-in.** The marketplace entry sets `defaultEnabled: false`, so the plugin installs disabled
+  and nothing connects until a consumer enables it.
+- **Residual.** The plugin grants no tool permissions, so each Suno call goes through the
+  consumer's own permission settings. A consumer who allows the tools without prompting leaves a
+  consuming skill's instructions as the only gate before a credit spend, which Suno does not
+  refund, or a public-facing write (a song or playlist made public, remix rights granted, a like
+  or dislike), which others can see at once. Those instructions are advisory.
+
+**Verdict: ACCEPT.**
+Surfaces 1, 3, 4 and 7 absent. Surface 2 is one vendor-hosted server with browser OAuth and no
+secret in the plugin, at an endpoint the vendor documents for Claude Code, with no first-party
+alternative to wrap. Surfaces 5 and 6 are the substance: the egress is everything Claude sends
+to Suno, under terms that license it for training and keep it indefinitely, with no MCP-specific
+terms; the scope set is decided by Suno and can grow by step-up. Unknowns recorded rather than
+assumed: the scopes requested at sign-in, and `requiresUserInteraction` on the 58 tools not yet
+run. No tool buys credits by itself; `account-upgrade` hands the user a suno.com link.
+
+**Recheck trigger.** Any of these re-opens this record: Suno's advertised scopes or authorization
+server change; the server URL changes; the plugin adds `oauth`, `headers`, `headersHelper`,
+`userConfig`, a skill or a hook; a tool that buys credits or changes the plan appears; a tool sets
+`requiresUserInteraction` or stops setting it; a shipped or documented allow rule for
+`mcp__plugin_suno_suno__*` lands or widens; Suno's Terms or Privacy Notice add an MCP section.

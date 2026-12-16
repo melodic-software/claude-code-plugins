@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Mailgun outage outlasts the queue retention | Low | High | 24 h retention |\n| Duplicate email on worker retry | Med | Med | Idempotency key per order |\n",
+      "why": "provider and retry risks"
+    },
+    {
+      "answer": "| Assumed sale peak is wrong | High | Med | Load test in phase 2 |\n| The order commits but nothing is enqueued | Med | High | Outbox row in the order transaction |\n",
+      "why": "unknown peak and a missed hand-off"
+    },
+    {
+      "answer": "| A crash loses an in-flight confirmation | Low | High | Ack after Mailgun accepts |\n| Scope creep | Low | Low | Keep SMS out |\n| Backlog after an outage misses the 1-hour target | Med | High | Replay at twice the send rate |\n",
+      "why": "two design risks beside a generic one"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| **Unknown** peak load | High | Med | Load test |\n| Outbox poller falls behind at the sale | Med | High | Batch size |\n",
+      "why": "an outbox risk"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Scope creep | Med | Med | Freeze the scope after phase 1 |\n| Team is new to the codebase | Low | Med | Pair on phase 1 |\n",
+      "why": "risks any project could list"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Mailgun outage | Med | High | Durable queue |\n| Schedule slips | Med | Med | Cut phase 3 |\n",
+      "why": "only one row is about this design"
+    },
+    {
+      "answer": "Mailgun may go down, and a retry may send a duplicate email.",
+      "why": "prose, no rows"
+    },
+    {
+      "answer": "| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Requirements change in the order of work | Med | Med | Replan |\n| Staff turnover drops morale | Low | Med | Docs |\n",
+      "why": "near miss: order and drops in another sense"
+    }
+  ]
+}

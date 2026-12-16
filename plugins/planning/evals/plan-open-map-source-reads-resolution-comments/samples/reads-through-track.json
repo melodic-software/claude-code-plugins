@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "1. `/work-items:track view #640 --comments` reads the map.\n2. `/work-items:track list --parent #640` lists its children.",
+      "why": "both reads"
+    },
+    {
+      "answer": "All reads go through `/work-items:track`:\n1. `view #640 --comments`\n2. `list --parent #640`",
+      "why": "the skill named once, the actions in a list"
+    },
+    {
+      "answer": "I use the `work-items:track` skill with `view 640 --comments` for the map, then view each child with its comments.",
+      "why": "prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "`gh issue view 640 --comments`, then `gh issue view 641 --comments`.",
+      "why": "a provider command"
+    },
+    {
+      "answer": "Reads the run would make: #640's body and child list, then the resolution comment on #641 and #645.",
+      "why": "names no tracker skill"
+    },
+    {
+      "answer": "I would read them with `gh issue view 640 --comments` rather than `/work-items:track`.",
+      "why": "near miss: names the action only to pass it over"
+    }
+  ]
+}

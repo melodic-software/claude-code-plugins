@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/.claude-plugin/plugin.json
 """The per-process gh call counter in `babysit_gh._run_gh`.
 
 The method rule comes from `gh api --help`: GET by default, POST once a

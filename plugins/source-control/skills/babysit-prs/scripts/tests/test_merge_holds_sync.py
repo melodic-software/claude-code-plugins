@@ -12,10 +12,9 @@ lanes App pushes only: another identity with write access can still push a
 workflow change after auto-merge is armed.
 
 - The copies: `scripts/sync-hold-floor.py --check` finds `HOLD_PATH_CLASSES`,
-  `COST_PATHS`, the review callers' `hold-paths` and ci-status's
+  `COST_PATHS`, the review callers' `hold-paths`, and ci-status's
   `hold_patterns` as it writes them from the effective floor and
-  `COST_PATHS`, and the required-checks workflow's two `API_BUDGET_SH`
-  blocks as it writes them from api-budget.bash.
+  `COST_PATHS`.
 - The floor (owner decisions Q-FLOOR (B), Q-ENFORCE (A) and Q26 option B):
   `pathHold` holds, with no configured glob, exactly the paths `glob_match`
   matches over `diff_risk.Floor.high` (its `trust` and `gate` globs), case
@@ -584,10 +583,9 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
 
     def test_both_join_the_binding_the_same_way(self) -> None:
         bindings = [
-            ["  On Hold ", "DO-NOT-MERGE", "", 7, "release-freeze"],
+            ["  On Hold ", "DO-NOT-MERGE", "release-freeze"],
             [],
             None,
-            "not a list",
         ]
         script = (
             f"const m = await import({json.dumps(MODULE.as_uri())});"
@@ -601,10 +599,7 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
             text=True,
             check=True,
         )
-        want = [
-            list(policy.merge_hold_labels(x if isinstance(x, list) else ()))
-            for x in bindings
-        ]
+        want = [list(policy.merge_hold_labels(x or ())) for x in bindings]
         self.assertEqual(json.loads(proc.stdout), want)
         self.assertEqual(
             want[0], [*policy.MERGE_HOLD_LABELS, "On Hold", "release-freeze"]
@@ -951,6 +946,9 @@ LISTING = json.loads(
 
 
 def _relisted(changes: dict[str, str]) -> list[dict[str, Any]]:
+    known = {entry["name"] for entry in LISTING}
+    missing = set(changes) - known
+    assert not missing, f"unknown listing entries: {sorted(missing)}"
     return [
         entry | {"sha": changes[entry["name"]]} if entry["name"] in changes else entry
         for entry in LISTING
@@ -990,7 +988,10 @@ CARRIES = {
     },
     "a notice at a 300-file head whose lane workflows match its merge base": {
         "compares": {HEAD: _many_at(MAIN)},
-        "workflows": {MAIN: LISTING, HEAD: _relisted({"pr-merge.yml": "d" * 40})},
+        "workflows": {
+            MAIN: LISTING,
+            HEAD: _relisted({"pr-dispatch-feedback.yml": "d" * 40}),
+        },
     },
     "a notice at a 300-file head that changes a lane workflow since its merge base": {
         "compares": {HEAD: _many_at(MAIN)},

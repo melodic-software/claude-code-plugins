@@ -817,7 +817,7 @@ class ReadOnlyWorkflowTests(Base):
         for path in (
             ".github/workflows/on-pull-request-review.yml",
             ".github/workflows/pr-require-checks.yml",
-            ".github/workflows/pr-refine.yml",
+            ".github/workflows/on-tidy-code.yml",
             WORKFLOW,
         ):
             with self.subTest(path):
@@ -2452,9 +2452,9 @@ class TimeoutRerunTests(Base):
 
 KILL_NOTICE = {
     "claude-review": "a kill switch stops this review"
-    " (lanes: kill-switch, FACTORY_REVIEW_DISABLED: false)",
+    " (lanes: kill-switch, PR_REVIEW_DISABLED: false)",
     "claude-security-review": "a kill switch stops this security review"
-    " (lanes: kill-switch, FACTORY_SECURITY_REVIEW_DISABLED: false)",
+    " (lanes: kill-switch, SECURITY_REVIEW_DISABLED: false)",
 }
 
 

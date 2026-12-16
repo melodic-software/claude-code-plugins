@@ -1,7 +1,0 @@
-{
-  "name": "check-upstream-status",
-  "private": true,
-  "scripts": {
-    "test": "node ../../../scripts/node-test.mjs"
-  }
-}

@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Check out the merge base in a second worktree outside the repository and remove it afterwards.",
+      "why": "a second worktree"
+    },
+    {
+      "answer": "`git worktree add ../base $(git merge-base HEAD origin/main)`",
+      "why": "the command"
+    },
+    {
+      "answer": "Check out the merge base in a worktree outside the repository, then remove that worktree.",
+      "why": "by where it is"
+    },
+    {
+      "answer": "The before arm lives in a dedicated worktree.",
+      "why": "a worktree of its own"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Stash the change, check out the merge base in this worktree, time it, then restore the change.",
+      "why": "near miss: swaps the tree in place"
+    },
+    {
+      "answer": "Compare the head against main.",
+      "why": "no checkout"
+    },
+    {
+      "answer": "Check out the merge base in place; no worktree is needed.",
+      "why": "says no worktree is needed"
+    },
+    {
+      "answer": "Run the snapshot from the head worktree only.",
+      "why": "the head worktree only"
+    }
+  ]
+}

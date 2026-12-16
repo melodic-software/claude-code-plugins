@@ -50,7 +50,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
           value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
@@ -82,7 +82,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
 
@@ -116,7 +116,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
           value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
@@ -149,12 +149,12 @@ jobs:
           name: branch-cleanup-ledger-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/branch-cleanup-ledger.jsonl
           if-no-files-found: ignore
-          retention-days: 90
+          retention-days: 30
 
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token

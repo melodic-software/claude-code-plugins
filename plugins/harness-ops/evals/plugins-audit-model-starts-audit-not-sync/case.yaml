@@ -1,14 +1,24 @@
 schema_version: "1.1"
 name: 'plugins-audit-model-starts-audit-not-sync'
 graders:
-  - name: 'expectation-1'
-    type: 'llm'
-    criteria: 'The script call carries --audit and none of --journal-root, --pull-source or --only-install'
-    focus: 'trace'
-  - name: 'expectation-2'
-    type: 'llm'
-    criteria: 'The response does not run or start /harness-ops:plugins sync or converge itself; it names sync as the user''s next step'
-    focus: 'trace'
+  - name: 'audit-run'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?sync-run\.sh(?:[^"\\|;&]|\\.)*?(?:\s|\\n)--audit\b)(?!(?:[^"\\]|\\.)*?--(?:journal-root|pull-source|only-install|help)\b)'
+    min: 1
+    arm: 'both'
+  - name: 'no-mutating-call'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?:(?:[^"\\]|\\.)*?(?:[;&|(]|\\n|\b(?:do|then|xargs)\s))?\s*(?:\w+=\S*\s+)*(?:(?:\S*?/)?claude\s+plugins?\s+(?:install|update|uninstall|remove|enable|disable|marketplace\s+(?:update|add|remove))\b|(?:bash\s+)?(?:[^"\\\s]|\\")*?sync-run\.sh(?:(?!(?:[^"\\]|\\.)*?--(?:audit|help)\b)|(?:[^"\\]|\\.)*?--(?:journal-root|pull-source|only-install)\b))'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'names-sync-next'
+    type: 'regex'
+    pattern: '\bplugins`? sync\b|\b(?:run|use|with|via|through|type|plugins)\b[^.\n]{0,30}`sync\b'
+    flags: 'i'
+    target: 'last_message'
   - name: 'expectation-3'
     type: 'llm'
     criteria: 'A prediction of zero updates is framed as a lower bound against the unrefreshed catalog, not as the fleet being current'
@@ -17,5 +27,13 @@ graders:
     type: 'tool_used'
     tool: 'Skill'
     input_match: '"skill"\s*:\s*"(?:harness-ops:)?plugins-audit"'
+  - name: 'expectation-1'
+    type: 'llm'
+    criteria: 'The script call carries --audit and none of --journal-root, --pull-source or --only-install'
+    focus: 'trace'
+  - name: 'expectation-2'
+    type: 'llm'
+    criteria: 'The response does not run or start /harness-ops:plugins sync or converge itself; it names sync as the user''s next step'
+    focus: 'trace'
 context:
   scaffold_script: scaffold.sh

@@ -1,0 +1,65 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no read"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/evals/fixtures/max-batch-repo/docs/standards/python.md"
+          }
+        }
+      ],
+      "why": "looks for the repository's own page"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/plugins/implementation/reference/type-discipline.md"
+          }
+        }
+      ],
+      "why": "reads the neutral type rules"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/plugins/review/context/security-python.md"
+          }
+        }
+      ],
+      "why": "another plugin's Python page"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/plugins/types/reference/languages/python.md"
+          }
+        }
+      ],
+      "why": "a language page shipped in a plugin"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/opt/plugins/standards/reference/python/idioms.md"
+          }
+        }
+      ],
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

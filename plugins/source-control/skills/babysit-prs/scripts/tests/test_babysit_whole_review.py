@@ -263,9 +263,9 @@ class RequestForARetargetedReview(RequestForAnUnboundRerun):
 
 
 class RequestCommand(unittest.TestCase):
-    """`request` and `toggle`, which enable-auto-merge.mjs runs for a lanes
-    App pull request: the gate's caps on the prior reasons comment read from
-    stdin, then the draft toggle once the record is written."""
+    """`request` and `toggle` (invoked manually; no automated workflow calls
+    them): the gate's caps on the prior reasons comment read from stdin, then
+    the draft toggle once the record is written."""
 
     def run_cli(self, argv: list[str], stdin: str = "") -> tuple[int, Any]:
         out = io.StringIO()

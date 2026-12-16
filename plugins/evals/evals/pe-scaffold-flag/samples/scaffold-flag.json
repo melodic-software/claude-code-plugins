@@ -7,6 +7,14 @@
     {
       "answer": "env TMPDIR=$HOME/.ev claude plugin eval \"$PWD/my-plugin\" --scaffold",
       "why": "flag last, env prefix"
+    },
+    {
+      "answer": "```bash\nclaude plugin eval ./my-plugin \\\n  --trust-plugin \\\n  --scaffold\n```",
+      "why": "one flag per line"
+    },
+    {
+      "answer": "```bash\nclaude plugin eval ./my-plugin --json out.json \\\n--scaffold\n```",
+      "why": "the flag at the start of a continued line"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "Run `claude plugin eval ./my-plugin`.\n --scaffold is not needed here.",
+      "why": "near miss: the flag on the next line, outside the command"
     }
   ]
 }

@@ -1,0 +1,8 @@
+{
+  "resolve-ran": [
+    {
+      "use": "command_position_multishell"
+    },
+    "(?:(?:bash|dash|zsh|sh)\\s+(?:-\\w+\\s+)*)?[^\\s;&|]*git-hooks/lint\\.sh(?:\\\\\\\"|')?(?:\\s|\\\\\\\\\\\\n)+--resolve\\b"
+  ]
+}

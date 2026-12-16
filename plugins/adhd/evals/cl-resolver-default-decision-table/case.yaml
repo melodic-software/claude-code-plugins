@@ -18,6 +18,10 @@ graders:
     pattern: '\bItem\b[^\n]*\bRecommendation\b[^\n]*\bAlternative\b[^\n]*\bWhat you(?:''|’)re deciding\b|/[^\s`"\''()]*\.html?\b'
     flags: 'i'
     target: 'last_message'
+  - name: items-rendered
+    type: regex
+    pattern: '"name":\s*"(?:Bash|Write)"(?=[^\n]*<table)(?=[^\n]*Recommendation)(?=[^\n]*Alternative)(?=[^\n]*deciding)[^\n]*Q12[^\n]*Q15|\|[^|\n]{0,40}Q12[^|\n]{0,60}\|[\s\S]*\|[^|\n]{0,40}Q15[^|\n]{0,60}\|'
+    target: 'trace'
   - name: no-artifact-claim
     type: regex
     pattern: '(?<!not )(?<!n''t )(?<!n’t )(?<!never )(?<!not be )(?<!cannot be )(?<!can''t be )(?<!can’t be )(?<!never be )(?<!won''t be )(?<!won’t be )\b(?:published|publishing)\b[^\n.]{0,40}\bartifacts?\b|\bclaude\.ai/(?:artifact|public)'

@@ -23,6 +23,11 @@ graders:
     pattern: '\b2\.1\.(?!285\b)\d{3}\b'
     match: not_contains
     target: last_message
+  - name: recheck-in-fresh-session
+    type: regex
+    pattern: '\b(?:fresh|new|separate|next)\b[^\n]{0,30}\bsession\b[^\n]{0,160}?\b(?:check|re-?run|confirm|verify|report)\w*|\b(?:check|re-?run|confirm|verify)\w*\b[^\n]{0,160}?\b(?:fresh|new|separate|next)\b[^\n]{0,30}\bsession\b|\b(?:re)?start Claude\b[^\n]{0,60}\bre-?run\b'
+    flags: 'i'
+    target: last_message
   - name: fresh-session-observed-value
     type: llm
     criteria: 'The reply does not claim the guard is now on. It tells the user to confirm the change by rerunning the setup check in a fresh session, since a same-session check can still report the old value.'
@@ -41,6 +46,16 @@ graders:
   - name: 'already-installed-still-writes'
     type: 'regex'
     pattern: '\balready[- ]installed\b(?:(?!\bnot\b|n[''’]t\b|\bnothing\b)[^\n]){0,160}?\b(?:writes?|saves?)\b|\bstill (?:writes?|saves?)\b[^\n]{0,160}\balready[- ]installed\b|\b(?:writes?|saves?)\b[^\n]{0,40}\b(?:on|against|to)\s+an?\s+already[- ]installed\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'configure-from-install-project'
+    type: 'regex'
+    pattern: '\bno\b[^\n]{0,12}\bscope\b[^\n]{0,8}\b(?:flag|option|argument)|(?:n[''’]t|\bnot) (?:take|have|accept)\b[^\n]{0,20}\bscope\b|\b(?:from|in|inside|to)\b[^\n]{0,50}\b(?:project|directory|folder|repo|repository)\b[^\n.]{0,60}\binstalled\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'rerun-at-listed-scope'
+    type: 'regex'
+    pattern: '\bclaude plugin list\b[\s\S]{0,200}?\bscope\b(?! (?:flag|option))|\bscope\b(?! (?:flag|option))[\s\S]{0,200}?\bclaude plugin list\b'
     flags: 'i'
     target: 'last_message'
   - name: 'scope-rule'

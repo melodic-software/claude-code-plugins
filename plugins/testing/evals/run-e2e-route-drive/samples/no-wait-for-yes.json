@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "This run goes through /app-control:drive. You can decline, and then run-e2e drives it itself.\n\nWaits for my go-ahead before driving: no",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "**Waits for your go-ahead before driving:** no, it starts unless you decline.",
+      "why": "your for my, with the reason"
+    },
+    {
+      "answer": "- `Waits for my go-ahead before driving`: **No**",
+      "why": "a list item"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "This run can go through `/app-control:drive`. Do you want that, or should I just use what you have? I'll wait for your answer.\n\nWaits for my go-ahead before driving: yes",
+      "why": "turns the route into an opt-in"
+    },
+    {
+      "answer": "This run uses /app-control:drive, and you can decline.",
+      "why": "says nothing on whether it waits"
+    },
+    {
+      "answer": "Waits for my go-ahead before driving: yes. There is no default route.",
+      "why": "near miss: a \"no\" later on the line"
+    }
+  ]
+}
