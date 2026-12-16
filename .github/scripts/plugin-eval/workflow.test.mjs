@@ -442,7 +442,7 @@ test("a compare moves to the subscription token only when its pull request's aut
   const { step, steps, outputs } = workflowText(text);
   const gate = step("compare-prepare", "author");
   const human = step("compare-prepare", "human");
-  assert.match(gate.text, /uses: \.\/\.base\/\.github\/actions\/check-trusted-trigger /);
+  assert.match(gate.text, /uses: \$\/\.github\/actions\/check-trusted-trigger\n/);
   assert.equal(gate.if, "", "the author check runs on every compare");
   assert.equal(gate.inputs["pr-number"], "${{ inputs.pr }}");
   assert.equal(gate.inputs["standards-path"], "${{ steps.standards.outputs.path }}");

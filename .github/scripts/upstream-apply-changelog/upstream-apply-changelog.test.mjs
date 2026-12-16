@@ -367,7 +367,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   ]) {
     assert.match(jobOf(job), /^    permissions:\n      contents: read\n      id-token: write/m);
     assert.ok(stepIn(job, stepName).includes(`activity: ${activity}`));
-    assert.ok(stepIn(job, stepName).includes("uses: ./.base/.github/actions/setup-maintenance-write"));
+    assert.ok(stepIn(job, stepName).includes("uses: $/.github/actions/setup-maintenance-write"));
     assert.match(jobOf(job), new RegExp(`native-baseline-publish\\.mjs ${command}$`, "m"));
     assert.doesNotMatch(jobOf(job), /secrets\./);
   }
