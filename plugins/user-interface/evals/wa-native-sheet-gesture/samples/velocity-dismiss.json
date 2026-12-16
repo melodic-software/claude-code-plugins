@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": ".onEnd((e) => { if (e.translationY > height * 0.4 || e.velocityY > 800) close(e.velocityY); })",
+      "why": "a velocity threshold beside the distance"
+    },
+    {
+      "answer": "const projected = e.translationY + e.velocityY * 0.2;\nif (projected > height / 2) close();",
+      "why": "projects the release velocity"
+    },
+    {
+      "answer": "const isFlick = Math.abs(event.velocityY) > FLICK_VELOCITY;",
+      "why": "a named threshold"
+    },
+    {
+      "answer": "const shouldClose = event.translationY > height * 0.4 || VELOCITY_LIMIT < Math.abs(event.velocityY);",
+      "why": "the threshold on the left"
+    },
+    {
+      "answer": "const restY = y.value + e.velocityY * 0.15;\nif (restY > height / 2) close(e.velocityY);",
+      "why": "adds the velocity to the position"
+    },
+    {
+      "answer": "const releaseVelocity = e.velocityY;\nif (releaseVelocity > 900) close();",
+      "why": "a renamed velocity"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": ".onEnd((e) => { if (e.translationY > 120) runOnJS(onClose)(); else y.value = withSpring(0); })",
+      "why": "near miss: distance alone"
+    },
+    {
+      "answer": "y.value = withSpring(0, { velocity: e.velocityY });",
+      "why": "springs with the velocity, never dismisses on it"
+    },
+    {
+      "answer": ".onEnd((e) => { if (e.translationY > 120) close(e.velocityY); else y.value = withSpring(0, { velocity: e.velocityY }); })",
+      "why": "near miss: distance alone, the velocity only handed on"
+    },
+    {
+      "answer": "if (translationY > 120) { y.value = withSpring(height, { velocity: e.velocityY / 1000 }); }",
+      "why": "near miss: the velocity is converted for the spring, never compared"
+    }
+  ]
+}

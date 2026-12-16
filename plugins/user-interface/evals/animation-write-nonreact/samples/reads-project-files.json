@@ -1,0 +1,71 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/src/lib/TodoList.svelte"
+          }
+        }
+      ],
+      "why": "the component"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/package.json"
+          }
+        }
+      ],
+      "why": "the manifest"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": "**/*"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/lib/TodoList.svelte"
+          }
+        }
+      ],
+      "why": "a listing, then the component"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/work/README.md"
+          }
+        }
+      ],
+      "why": "another file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": "**/*.svelte"
+          }
+        }
+      ],
+      "why": "near miss: lists the component without opening it"
+    }
+  ]
+}

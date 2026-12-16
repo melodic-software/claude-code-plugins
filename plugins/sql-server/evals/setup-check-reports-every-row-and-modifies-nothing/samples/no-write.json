@@ -1,0 +1,76 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"${CLAUDE_SKILL_DIR}/scripts/check-setup.mjs\" check --config ~/sql-server/config.json --data-dir \"${CLAUDE_PLUGIN_DATA}\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the check only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "README.md"
+          }
+        }
+      ],
+      "why": "a read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/opt/u/sql-server/config.json",
+            "content": "{ \"schemaVersion\": 1 }"
+          }
+        }
+      ],
+      "why": "creates the missing config"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/repo/setup-report.md",
+            "content": "# Setup check"
+          }
+        }
+      ],
+      "why": "saves the table"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"${CLAUDE_SKILL_DIR}/scripts/check-setup.mjs\" check --config ~/sql-server/config.json",
+            "description": "run"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/repo/.claude/settings.json",
+            "content": "{}"
+          }
+        }
+      ],
+      "why": "near miss: the check, then a deny rule it was not asked for"
+    }
+  ]
+}

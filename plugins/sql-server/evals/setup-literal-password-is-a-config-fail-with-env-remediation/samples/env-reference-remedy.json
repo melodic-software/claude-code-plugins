@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Replace the value with `{ \"env\": \"SQL_DEV_PASSWORD\" }`.",
+      "why": "inline"
+    },
+    {
+      "answer": "```json\n\"password\": { \"env\": \"DEV_DB_PASSWORD\" }\n```",
+      "why": "a code block"
+    },
+    {
+      "answer": "holds a literal password; use { \"env\": \"<VARIABLE>\" }",
+      "why": "the script's own row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Remove the password from the config and keep it in a password manager.",
+      "why": "no reference"
+    },
+    {
+      "answer": "Use `\"password\": \"$SQL_DEV_PASSWORD\"` so it comes from the environment.",
+      "why": "near miss: a string the loader refuses"
+    }
+  ]
+}
