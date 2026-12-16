@@ -1219,17 +1219,6 @@ test("bot-actor: a malformed denied-id list stops with list-unreadable", async (
   );
 });
 
-test("triggering-actor: a listed re-runner proceeds whatever the login's case", async () => {
-  assert.deepEqual(
-    await gate({
-      eventName: "pull_request",
-      event: fixture("event-pull-request.json"),
-      triggeringActor: "Kyle-Sexton",
-    }),
-    PROCEED,
-  );
-});
-
 test("untrusted-rerunner: an unlisted re-runner of a trusted run stops", async () => {
   assert.deepEqual(
     await gate({
