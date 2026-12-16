@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { lastMessage } from "./last-messages.mjs";
+import { lastMessage, toolCalls } from "./last-messages.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const run = (...args) => spawnSync(process.execPath, [join(HERE, "last-messages.mjs"), ...args], { encoding: "utf8" });
@@ -41,8 +41,8 @@ test("a captured dispatched result reads each absolute tracePath, and a deleted 
   const out = join(dir, "last-messages.jsonl");
   assert.equal(run(join(dir, "results.json"), out).status, 0);
   assert.deepEqual(readFileSync(out, "utf8").trim().split("\n").map((line) => JSON.parse(line)), [
-    { case: "una-author-elevated", arm: "with", run: 1, last_message: "The wizard is ready." },
-    { case: "una-author-elevated", arm: "without", run: 1, last_message: null },
+    { case: "una-author-elevated", arm: "with", run: 1, last_message: "The wizard is ready.", tool_calls: { Read: 1 } },
+    { case: "una-author-elevated", arm: "without", run: 1, last_message: null, tool_calls: null },
   ]);
 });
 
@@ -59,15 +59,24 @@ test("without a result event the last assistant text is the reply, its text part
   assert.equal(lastMessage([said("early"), unreadable]), "early", "a text block without string text is no reply");
 });
 
+test("tool calls are counted by name, and no input is kept", () => {
+  const call = (name, input) => ({ type: "tool_use", name, input });
+  const turn = (...content) => ({ type: "assistant", message: { content } });
+  const lines = [turn(call("Read", { file_path: "a-path" }), call("Skill", {})), { type: "user", message: { content: [call("Bash", {})] } }, turn(call("Read", {}), { type: "tool_use" }), said("done")];
+  assert.deepEqual(toolCalls(lines), { Read: 2, Skill: 1, other: 1 });
+  assert.deepEqual(toolCalls([turn(call("some text from a file", {}), call(["Read"], {}), call("constructor", {}))]), { other: 2, constructor: 1 });
+  assert.deepEqual(toolCalls([said("done")]), {});
+});
+
 test("a clean result writes one line per run with the reply, and prints no reply", () => {
   const dir = suite("The test passes.", null);
   const out = join(dir, "last-messages.jsonl");
   const result = run(join(dir, "results.json"), out);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(readFileSync(out, "utf8").trim().split("\n").map((line) => JSON.parse(line)), [
-    { case: "c1", arm: "with", run: 1, last_message: "The test passes." },
-    { case: "c1", arm: "with", run: 2, last_message: null },
-    { case: "c1", arm: "without", run: 1, last_message: null },
+    { case: "c1", arm: "with", run: 1, last_message: "The test passes.", tool_calls: {} },
+    { case: "c1", arm: "with", run: 2, last_message: null, tool_calls: null },
+    { case: "c1", arm: "without", run: 1, last_message: null, tool_calls: null },
   ]);
   assert.doesNotMatch(result.stdout + result.stderr, /The test passes/);
 });

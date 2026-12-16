@@ -44,12 +44,11 @@
       "scan": "none"
     },
     "branch-cleanup-ledger-*": {
-      "retention-days": "max",
+      "retention-days": 30,
       "readers": [
         ".github/workflows/maintenance-delete-stale-branches.yml a person restoring a deleted branch from its ledger SHA, as the workflow header says"
       ],
-      "max-reader": ".github/workflows/maintenance-delete-stale-branches.yml",
-      "reason": "The ledger is the only record of a deleted branch's SHA, so it is kept as long as a person may need to restore the branch.",
+      "reason": "The ledger is the only record of a deleted branch's SHA, kept for 30 days for manual branch restoration.",
       "scan": "none"
     },
     "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY": {
@@ -68,10 +67,10 @@
       "reason": "Manual inspection only; no workflow reads it after the run. A person reads a dispatched eval's results soon after starting it, and 3 days covers a weekend.",
       "scan": "upload"
     },
-    "factory-otel-evals-*": {
+    "automation-otel-evals-*": {
       "retention-days": 7,
       "readers": [
-        ".github/workflows/pr-run-plugin-evals-leg.yml factory-monitor collects factory-otel-* artifacts for eval spend and outcome telemetry across a 7-day window"
+        ".github/workflows/pr-run-plugin-evals-leg.yml automation telemetry collects automation-otel-* artifacts for eval spend and outcome telemetry across a 7-day window"
       ],
       "reason": "Structured lane-outcome JSONL telemetry for plugin eval legs (costUsd, usage, models, credential role/kind, outcome, durationMs); 7 days covers weekly spend rollups and daemon restarts, and scan-upload clears it before upload.",
       "scan": "upload"

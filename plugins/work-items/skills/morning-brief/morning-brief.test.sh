@@ -2775,6 +2775,23 @@ EOF
   assert_contains "decision label: the binding's owner-decision role label names it" \
     "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
     "== Parked decisions (awaiting-owner) with RECOMMENDED lines =="
+  printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: " awaiting-owner "\n' >"$TMP/cfg-decision/work-items.yaml"
+  assert_contains "decision label: a padded role label is trimmed" \
+    "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
+    "== Parked decisions (awaiting-owner) with RECOMMENDED lines =="
+  for unset in null '~' 'NULL # unset' $'null\r'; do
+    printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: %s\n' "$unset" >"$TMP/cfg-decision/work-items.yaml"
+    assert_contains "decision label: a null role label takes the default ($(printf '%q' "$unset"))" \
+      "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
+      "== Parked decisions (needs-owner-decision) with RECOMMENDED lines =="
+  done
+  for quoted in "'null'" '"~"'; do
+    printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: %s\n' "$quoted" >"$TMP/cfg-decision/work-items.yaml"
+    assert_contains "decision label: a quoted null is a label ($quoted)" \
+      "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
+      "== Parked decisions (${quoted:1:-1}) with RECOMMENDED lines =="
+  done
+  printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: awaiting-owner\n' >"$TMP/cfg-decision/work-items.yaml"
   assert_contains "decision label: the flag beats the binding" \
     "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" --decision-label decide 2>&1)" \
     "== Parked decisions (decide) with RECOMMENDED lines =="

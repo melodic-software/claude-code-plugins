@@ -113,8 +113,12 @@ the main thread pass through.
   [hooks: Block the action when a hook fails](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
   live.
 
-The row is always-on: it fires on every `Bash` call, at a budget of one process
-(`node`) per call, ratcheted in `.performance/ratchets.json` as `multi-agent-pretooluse-bash-docs-fetcher-gate-spawns`.
+The row is always-on: it fires on every `Bash` call. It is shell form under `"shell": "bash"`,
+and its front check reads the payload with shell builtins and exits 0 unless the payload names
+`multi-agent:docs-fetcher` or `multi-agent:registry-fetcher`, so any other call costs one process
+(the shell) and no `node`. A payload that names a fetcher goes to `node` and the gate decides. A
+stalled payload hits the 10 s timeout, and `"onFailure": "block"` denies it. The count is ratcheted
+in `.performance/ratchets.json` as `multi-agent-pretooluse-bash-docs-fetcher-gate-spawns`.
 
 An installed mod can stop this plugin's `PreToolUse` hooks from running, and can approve a call
 they blocked, so the gate holds only where no installed mod overrides it. Where settings hooks run
@@ -199,9 +203,10 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - **Bash 3.2 or later, awk and git.** The resolver parses the YAML subset with awk, so no
   `jq`, `yq` or Python is needed.
 - **Node.js** for the `drift-checker` fetch gate and the gate one row runs for the `docs-fetcher`
-  and the `registry-fetcher`. Both rows set `"onFailure": "block"`, and the rows fire on every
-  `WebFetch` and every `Bash` call in any agent or the main thread, so a missing `node` can stop
-  all of those calls. What a client does with the key is in the `onFailure` pointer above. Where a
+  and the `registry-fetcher`. Both rows set `"onFailure": "block"`. The `WebFetch` row fires on
+  every `WebFetch` call in any agent or the main thread, so a missing `node` can stop all of them;
+  the `Bash` row starts `node` only for a payload that names one of the two fetchers, so a missing
+  `node` denies those agents' `Bash` and no other. What a client does with the key is in the `onFailure` pointer above. Where a
   failed gate lets a call through, only the workflow's source filter and the agent's prompt hold
   the drift checker's fetches to first-party docs hosts, and `docs-fetcher` and `registry-fetcher`
   `Bash` go ungated.

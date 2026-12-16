@@ -35,8 +35,8 @@ def _variable(owner: str, name: str, variable: str) -> tuple[int | None, str | N
 
 def read_kill_switch(repo: str) -> KillSwitch:
     """Proceed only when the variables surface reads, the organization's
-    `FACTORY_LANES_ENABLED` and the repository's `FACTORY_LANES_REPO_ENABLED`
-    are each exactly `true`, and no repository-level `FACTORY_LANES_ENABLED`
+    `AUTOMATION_LANES_ENABLED` and the repository's `AUTOMATION_LANES_REPO_ENABLED`
+    are each exactly `true`, and no repository-level `AUTOMATION_LANES_ENABLED`
     shadows the organization's."""
     owner, name = _p()._split_repo(repo)
     if not _p()._variables_readable(owner, name):
