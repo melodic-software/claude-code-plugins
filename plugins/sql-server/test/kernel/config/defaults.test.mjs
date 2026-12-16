@@ -14,6 +14,7 @@ const chosen = Object.fromEntries(
 describe('defaults match the chosen row of reference/read-safety-measurement.md', () => {
   it('has a chosen row for every default', () => {
     assert.deepEqual(Object.keys(chosen).sort(), [
+      'BEFORE_IMAGE_RETENTION_DAYS',
       'BREAKER_BREAK_MS',
       'BREAKER_FAILURE_THRESHOLD',
       'BREAKER_MAX_BREAK_MS',

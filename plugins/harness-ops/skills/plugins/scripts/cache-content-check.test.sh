@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .gitattributes plugins/harness-ops/skills/plugins/scripts/version.jq
+# test-scope: .gitattributes plugins/harness-ops/skills/plugins/scripts/version.jq plugins/harness-ops/skills/plugins/scripts/cache-content-stat-cache.sh
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -127,6 +127,7 @@ run_check() {
   env \
     CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
     CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
+    CACHE_CONTENT_STAT_CACHE_DIR="${CACHE_CONTENT_STAT_CACHE_DIR-$case_dir/stat-cache}" \
     bash "$SCRIPT" "$@" 2>&1
 }
 
@@ -136,6 +137,7 @@ run_check_stdout() {
   env \
     CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
     CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
+    CACHE_CONTENT_STAT_CACHE_DIR="${CACHE_CONTENT_STAT_CACHE_DIR-$case_dir/stat-cache}" \
     bash "$SCRIPT" "$@"
 }
 
@@ -637,6 +639,28 @@ fi
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
+if ! seed_odd_names_case "$case_dir" $'us\x1fsep.txt' $'rs\x1esep.txt' 'plain.sh'; then
+  printf 'SKIP: US/RS path case — this host cannot track those filenames as spelled\n' >&2
+else
+  cache="$case_dir/cache/alpha/1.0.0"
+  ODD_SHA=$(git -C "$case_dir/market" rev-parse HEAD)
+  out=$(run_check "$case_dir" --marketplace market1)
+  rc=$?
+  assert_exit "US/RS path: exit 0" 0 "$rc"
+  assert_eq "US/RS path: unchanged files are a match" \
+    "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  assert_eq "US/RS path: nothing missing, extra or differing" "0 0 0" \
+    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+  printf '%s' 'edited' >"$cache/"$'us\x1fsep.txt'
+  out=$(run_check "$case_dir" --marketplace market1)
+  assert_eq "US/RS path: an edited US file is one differing file, not missing+extra" "0 0 1" \
+    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+  assert_eq "US/RS path: the differing file is named whole" \
+    $'differs: us\x1fsep.txt' "$(jq -r '.installs[0].paths[0]' <<<"$out" 2>/dev/null)"
+fi
+
+CASE_NUM=$((CASE_NUM + 1))
+case_dir=$(new_case_dir)
 repo="$case_dir/market"
 init_fixture_repo "$repo"
 write "$repo/.claude-plugin/marketplace.json" \
@@ -696,6 +720,7 @@ fi
 out=$(env PATH="$STUB_PATH_ENTRY:$PATH" \
   CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
   CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
+  CACHE_CONTENT_STAT_CACHE_DIR="$case_dir/stat-cache" \
   bash "$SCRIPT" --marketplace market1 2>&1)
 rc=$?
 assert_exit "hash-batch-misaligned: exit 0" 0 "$rc"
@@ -820,6 +845,7 @@ run_traced() {
   env \
     CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
     CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
+    CACHE_CONTENT_STAT_CACHE_DIR="$case_dir/stat-cache" \
     BASH_ENV="$case_dir/ps4.env" \
     bash -x "$SCRIPT" --marketplace market1 2>"$trace"
 }
@@ -880,6 +906,123 @@ assert_eq "fleet-state records: and skips the ones fleet-state reports absent" \
   "$(jq -r '.skipped_absent_project_paths' <<<"$out")"
 assert_eq "fleet-state records: the fixture holds two present and two absent records" "2 2" \
   "$(jq -r '"\(.checked) \(.skipped_absent_project_paths)"' <<<"$out")"
+
+CASE_NUM=$((CASE_NUM + 1))
+case_dir=$(new_case_dir)
+read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
+cache=$(seed_cache_from "$case_dir" "$SHA2")
+seed_state "$case_dir" "$SHA2"
+REAL_GIT="$(command -v git)"
+mkdir -p "$case_dir/spy"
+write "$case_dir/spy/git" "#!/usr/bin/env bash
+case \"\$*\" in
+*'hash-object --stdin-paths'*)
+  input=\$(cat)
+  printf '%s\n' \"\$input\" >>'$case_dir/hashed.log'
+  printf '%s\n' \"\$input\" | '$REAL_GIT' \"\$@\"
+  exit \$?
+  ;;
+esac
+exec '$REAL_GIT' \"\$@\"
+"
+chmod +x "$case_dir/spy/git"
+SPY_PATH="$case_dir/spy"
+if command -v cygpath >/dev/null 2>&1; then
+  SPY_PATH="$(cygpath -u "$case_dir/spy")"
+fi
+run_spy_check() {
+  : >"$case_dir/hashed.log"
+  env PATH="$SPY_PATH:$PATH" \
+    CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
+    CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
+    CACHE_CONTENT_STAT_CACHE_DIR="${1:-$case_dir/stat-cache}" \
+    bash "$SCRIPT" --marketplace market1 2>&1
+}
+if [[ "${OSTYPE:-}" == darwin* ]]; then
+  printf 'SKIP: stat cache cases — BSD find on macOS lacks -printf; script falls back to full hashing\n' >&2
+else
+  sleep 1
+  out1=$(run_spy_check)
+  hashed1=$(grep -c . "$case_dir/hashed.log" || true)
+  assert_eq "stat cache: first run is a match" "match" "$(jq -r '.installs[0].verdict' <<<"$out1" 2>/dev/null)"
+  assert_eq "stat cache: first run hashes all 3 regular files" "3" "$hashed1"
+  assert_eq "stat cache: plugin cache directory remains untouched (no extra files)" \
+    "3" "$(find "$cache" -type f | wc -l | tr -d ' ')"
+
+  out2=$(run_spy_check)
+  hashed2=$(grep -c . "$case_dir/hashed.log" || true)
+  assert_eq "stat cache: repeat run matches without re-hashing" "match" "$(jq -r '.installs[0].verdict' <<<"$out2" 2>/dev/null)"
+  assert_eq "stat cache: repeat run hashes 0 files" "0" "$hashed2"
+
+  write "$cache/hooks/run.sh" 'echo XX'
+  out3=$(run_spy_check)
+  hashed3=$(grep -c . "$case_dir/hashed.log" || true)
+  assert_eq "stat cache: edited file is detected as stale-content" "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out3" 2>/dev/null)"
+  assert_eq "stat cache: only the edited file is re-hashed" "1" "$hashed3"
+  assert_contains "stat cache: the hashed path is the edited file" "$(cat "$case_dir/hashed.log")" "hooks/run.sh"
+
+  git -C "$case_dir/market" show "$SHA2:plugins/alpha/hooks/run.sh" >"$cache/hooks/run.sh"
+  out4=$(run_spy_check)
+  assert_eq "stat cache: restored file returns to match" "match" "$(jq -r '.installs[0].verdict' <<<"$out4" 2>/dev/null)"
+  write "$cache/hooks/run.sh" 'echo v9'
+  racy_sig=$(find "$cache/hooks/run.sh" -printf '%y|%s|%T@|%C@|%i|%m')
+  IFS='|' read -r _ _ racy_mt racy_ct _ _ <<<"$racy_sig"
+  racy_ms="${racy_mt%%.*}"
+  racy_cs="${racy_ct%%.*}"
+  racy_wsec="$racy_ms"
+  ((racy_cs > racy_wsec)) && racy_wsec="$racy_cs"
+  expected_run_blob=$(git -C "$case_dir/market" rev-parse "$SHA2:plugins/alpha/hooks/run.sh")
+  cache_file="$case_dir/stat-cache/market1.stat-v1.tsv"
+  awk -F $'\x1f' -v OFS=$'\x1f' -v wsec="$racy_wsec" -v sig="$racy_sig" -v blob="$expected_run_blob" '
+    $1 == "I" { $3 = wsec; print; next }
+    $1 == "F" && $3 == "hooks/run.sh" { $4 = sig; $5 = blob; seen = 1; print; next }
+    { print }
+    END { if (!seen) print "F\0370\037hooks/run.sh\037" sig "\037" blob }
+  ' "$cache_file" >"$cache_file.racy"
+  mv -f "$cache_file.racy" "$cache_file"
+  out5=$(run_spy_check)
+  hashed5=$(grep -c . "$case_dir/hashed.log" || true)
+  assert_eq "stat cache: racy-git guard re-hashes matching sig when mtime/ctime >= wsec" "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out5" 2>/dev/null)"
+  assert_eq "stat cache: racy-git guard hashed the racy file" "1" "$hashed5"
+  assert_contains "stat cache: racy-git guard hashed hooks/run.sh" "$(cat "$case_dir/hashed.log")" "hooks/run.sh"
+
+  git -C "$case_dir/market" show "$SHA2:plugins/alpha/hooks/run.sh" >"$cache/hooks/run.sh"
+  sleep 1
+  run_spy_check >/dev/null
+  out6=$(run_spy_check)
+  assert_eq "stat cache: post-restore repeat run matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out6" 2>/dev/null)"
+  assert_eq "stat cache: post-restore repeat run hashes 0 files" "0" "$(grep -c . "$case_dir/hashed.log" || true)"
+  write "$case_dir/known_marketplaces.json" \
+    "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-02T00:00:00Z\"}}"
+  out7=$(run_spy_check)
+  hashed7=$(grep -c . "$case_dir/hashed.log" || true)
+  assert_eq "stat cache: catalog refresh still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out7" 2>/dev/null)"
+  assert_eq "stat cache: catalog refresh forces full re-hash of all 3 files" "3" "$hashed7"
+
+  write "$case_dir/installed_plugins.json" "{
+    \"version\": 1,
+    \"plugins\": {
+      \"alpha@market1\": [
+        {\"scope\":\"user\",\"version\":\"1.0.1\",\"gitCommitSha\":\"$SHA2\",\"installPath\":\"$case_dir/cache/alpha/1.0.0\"}
+      ]
+    }
+  }"
+  out8=$(run_spy_check)
+  hashed8=$(grep -c . "$case_dir/hashed.log" || true)
+  assert_eq "stat cache: version change forces full re-hash of all 3 files" "3" "$hashed8"
+  assert_eq "stat cache: version change still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out8" 2>/dev/null)"
+
+  printf 'CORRUPT-HEADER\nbad line\n' >"$case_dir/stat-cache/market1.stat-v1.tsv"
+  out9=$(run_spy_check)
+  hashed9=$(grep -c . "$case_dir/hashed.log" || true)
+  assert_eq "stat cache: corrupt cache file falls back to full re-hash" "3" "$hashed9"
+  assert_eq "stat cache: corrupt cache fallback still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out9" 2>/dev/null)"
+
+  out10=$(run_spy_check off)
+  hashed10=$(grep -c . "$case_dir/hashed.log" || true)
+  assert_eq "stat cache: off mode hashes all 3 files" "3" "$hashed10"
+  assert_eq "stat cache: off mode still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out10" 2>/dev/null)"
+fi
 
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 [[ "$FAILED" -eq 0 ]] && exit 0

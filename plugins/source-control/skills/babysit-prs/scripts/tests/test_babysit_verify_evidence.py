@@ -3865,9 +3865,9 @@ def name_reads(fake: FakeGitHub) -> int:
 
 
 class TheListingIsReadOncePerRun(unittest.TestCase):
-    """pr-merge.yml runs one gate, so one `Reader`, per candidate and names a
-    file in `BABYSIT_VERIFY_LISTING`: the run pages the artifact listing once,
-    and a saved listing never allows on its own."""
+    """A caller running one gate, so one `Reader`, per candidate and naming a
+    file in `BABYSIT_VERIFY_LISTING` (currently unused by workflows): the run
+    pages the artifact listing once, and a saved listing never allows on its own."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -4505,12 +4505,11 @@ def restore(directory: pathlib.Path, sections: dict[str, Any]) -> None:
 
 
 class APoisonedCarriedCacheNeverRemovesARefusal(unittest.TestCase):
-    """pr-merge starts its run cache from the pr-merge-run-cache and
-    pr-merge-verify-run-cache artifacts of the newest scheduled or
-    hand-started run of main's pr-merge.yml whose head is on main
-    (carry-run-cache.mjs `read`), never from actions/cache. Whatever a carried
-    entry holds, carry-run-cache.mjs and this reader together may only add
-    refusals: a carried read that would turn a FAIL away is read again from
+    """A caller carrying run caches from `pr-merge-run-cache` and
+    `pr-merge-verify-run-cache` artifacts via `carry-run-cache.mjs` `read`
+    (currently unused by any workflow), never from actions/cache. Whatever a
+    carried entry holds, carry-run-cache.mjs and this reader together may only
+    add refusals: a carried read that would turn a FAIL away is read again from
     GitHub. Review-lane runs, read outside this reader
     (babysit_gh.collect_lane_runs), are the exception: their tests are in
     test_babysit_gh_lane_run_carry.py."""
@@ -8048,8 +8047,8 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
 
 
 class EvidenceCommandTest(unittest.TestCase):
-    """`evidence <number> <head>` prints the gate's judgment for
-    enable-auto-merge.mjs, which arms only on a null refusal."""
+    """`evidence <number> <head>` prints the gate's judgment (invoked manually
+    or by callers that arm only on a null refusal)."""
 
     def setUp(self) -> None:
         config = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
@@ -8259,8 +8258,8 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
 
 
 class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
-    """`evidence --lane-link`, which enable-auto-merge.mjs runs: the issue
-    link the pr-merge lane takes from its own pull request, by the rule in
+    """`evidence --lane-link` (invoked manually; no automated workflow calls
+    it): the issue link taken from a pull request by the rule in
     docs/conventions/pr-pipeline/README.md ("Eligibility"): one closing issue
     here, or, with none, the one issue plain `Refs: #<n>` lines name; two
     issues refuse `refs-issues:2`, a pull request or a number naming nothing

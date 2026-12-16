@@ -199,13 +199,17 @@ test("both surviving Claude maintenance workflows wire report-lane-otel on every
   ];
   for (const [file, count] of expected) {
     const text = readFileSync(new URL(file, WORKFLOWS_DIR), "utf8");
-    const usesMatches = text.match(/uses: \.\/\.(?:base|lane-trusted)\/\.github\/actions\/report-lane-otel\b/g) ?? [];
+    const usesMatches = text.match(/uses: (?:\$\/|\.\/\.lane-trusted\/)\.github\/actions\/report-lane-otel\b/g) ?? [];
     assert.equal(usesMatches.length, count, `${file} report-lane-otel call count`);
     const blocks = text.split(/\n(?= {6}- name: )/).filter((b) => b.includes("/.github/actions/report-lane-otel"));
     assert.equal(blocks.length, count, `${file} report-lane-otel step blocks`);
     for (const block of blocks) {
       assert.match(block, /\n {8}if: always\(\) && !cancelled\(\) &&/, `${file} always() && !cancelled()`);
-      assert.match(block, /# zizmor: ignore\[self-repository\]/, `${file} zizmor self-repository ignore`);
+      if (block.includes("uses: ./.lane-trusted/")) {
+        assert.match(block, /# zizmor: ignore\[self-repository\]/, `${file} zizmor self-repository ignore`);
+      } else {
+        assert.doesNotMatch(block, /# zizmor: ignore\[self-repository\]/, `${file} no self-repository ignore on $/`);
+      }
     }
   }
 });

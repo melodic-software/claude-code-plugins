@@ -27,7 +27,27 @@ Automation callers (`on-*.yml`) invoke reusable workflows in `melodic-software/c
 
 ## zizmor self-repository ignores
 
-`# zizmor: ignore[self-repository]` marks workspace-checked-out (`./.base/`, `./.lane-trusted/`, `./.lane-seal`) action paths and local reusable calls.
+`# zizmor: ignore[self-repository]` marks workspace-checked-out (`./.base/`, `./.lane-trusted/`, `./.lane-seal`) action paths where `$/` (the running commit `github.sha`) cannot provably load the same commit under every trigger, plus local reusable calls. Every inline ignore points here with `see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores`.
+
+A `./.base/` call moves to `$/` (dropping the inline ignore) only when every trigger that can run its job provably checks out `github.sha` into `.base`. Where `.base` holds the live `main` tip resolved at runtime (`resolve-branch-tip`), `./.base/` stays kept because `main` can advance or a dispatch can run off a different ref.
+
+| File | Triggers or callers | `./.base/` calls | Disposition | Deciding trigger and commit check |
+| --- | --- | ---: | --- | --- |
+| `.github/workflows/file-demotion-issues.yml` | `workflow_run`, `workflow_dispatch` | 9 | keep | Both triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
+| `.github/workflows/intake-label-outside-actor-activity.yml` | `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment`, `pull_request_target` | 1 | keep | All five triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
+| `.github/workflows/on-pull-request-merge.yml` | `workflow_run`, `pull_request_target`, `workflow_dispatch` | 1 | keep | All three triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
+| `.github/workflows/on-pull-request-unblock.yml` | `workflow_run`, `workflow_dispatch` | 1 | keep | Both triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
+| `.github/actions/setup-maintenance-write/action.yml` | `file-demotion-issues.yml`, `measure-skill-edit.yml`, `upstream-apply-changelog.yml` | 2 | keep | `file-demotion-issues.yml` (`workflow_run`, `workflow_dispatch`) passes `.base` at `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
+| `.github/workflows/maintenance-delete-stale-branches.yml` | `schedule`, `workflow_dispatch` | 4 | convert | Both jobs gate on `refs/heads/main` and check out `github.sha` into `.base`; both triggers match `$/`. |
+| `.github/workflows/maintenance-file-recurring-issues.yml` | `schedule`, `workflow_dispatch` | 2 | convert | Checks out `github.sha` into `.base`; both triggers load the running commit `$/` loads. |
+| `.github/workflows/measure-skill-edit.yml` | `workflow_dispatch` | 12 | convert | Single trigger; `check-inputs` checks out and exports `base-sha: github.sha`, which every downstream job checks out into `.base`. |
+| `.github/workflows/on-pull-request-review.yml` | `pull_request`, `pull_request_target`, `workflow_dispatch` | 1 | convert (deferred) | Only `check-dispatch-head` calls the action; it gates on `workflow_dispatch` on `refs/heads/main` (never runs on PR triggers) and checks out `github.sha`. Kept on `./.base/` until `CI Status` accepts trusted `main` `workflow_dispatch` verdicts on PRs that modify this workflow. |
+| `.github/workflows/pr-run-plugin-evals.yml` | `workflow_dispatch` | 5 | convert | Single trigger; `compare-prepare` gates on `workflow_dispatch` on the default branch and exports `base-sha: github.sha`, reused by `compare-record`. |
+| `.github/workflows/pr-run-plugin-evals-leg.yml` | `workflow_call` (`pr-run-plugin-evals.yml`, `_measure-skill-edit-pass.yml`) | 4 | convert | Every caller runs on `workflow_dispatch`, invokes this workflow via `$/`, and passes `base-sha: github.sha`. |
+| `.github/workflows/upstream-apply-changelog.yml` | `schedule`, `workflow_dispatch` | 33 | convert | Both triggers gate `select-release` on `refs/heads/main` and export `base-sha: github.sha`, which all downstream jobs check out into `.base` (the 6 `./.lane-trusted/` calls remain kept). |
+| `.github/actions/setup-maintenance-scan/action.yml` | `upstream-apply-changelog.yml` (`scan`) | 1 | convert | Sole caller invokes it via `$/` at `github.sha` on `schedule` and `workflow_dispatch` with `.base` at `github.sha`. |
+
+**Composite-action config ignores (`zizmor 1.33.1`):** [zizmor's configuration docs](https://docs.zizmor.sh/configuration/#rules-id-ignore) state that composite action findings cannot be ignored via `zizmor.yml` and must be ignored inline. A direct probe with `zizmor 1.33.1` (`--offline --persona=regular`) on a composite `action.yml` calling `./.github/actions/other` shows the opposite: an empty config reports 1 low `self-repository` finding (exit 12), while `rules.self-repository.ignore: [action.yml]` reports 0 findings with 1 ignored (exit 0). Because `rules.<id>.ignore` matches on base filename (`action.yml` would suppress every composite action in the repository) and the docs call the behavior unsupported (so it may change without notice), this repository keeps **inline ignores only** (no zizmor config file and no filename-wide ignore).
 
 ## Section pointers
 

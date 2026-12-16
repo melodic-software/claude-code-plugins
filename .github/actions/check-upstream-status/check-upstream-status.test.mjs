@@ -123,7 +123,7 @@ test("the script fails open with exit 0 when no page can be reached", () => {
 });
 
 const workflow = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
-const GATE = "./.base/.github/actions/check-upstream-status";
+const GATE = "$/.github/actions/check-upstream-status";
 const GATED_WORKFLOWS = [
   "pr-run-plugin-evals-leg.yml",
 ];

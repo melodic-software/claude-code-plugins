@@ -12,7 +12,7 @@
           "node"
         ]
       },
-      "degrade": "Without node, the PostCompact marker hook cannot launch and the module writes no snapshot, so file readers read unknown; the module's zone lines, band row and status tool still run.",
+      "degrade": "Without node, the PostCompact marker hook cannot launch, so compaction degradation markers are not written; the module's zone lines, band row, status tool and snapshot writes still run.",
       "install": {
         "docs": "https://nodejs.org/en/download"
       }
@@ -33,10 +33,10 @@
             "--version"
           ],
           "pattern": "^([0-9.]+)",
-          "min": "2.1.287"
+          "min": "2.1.333"
         }
       },
-      "degrade": "Claude Code older than 2.1.287 is unsupported: the module that sends zone lines, draws the band row, serves the status tool and writes the snapshot does not load there. Run `bash scripts/check-mod-load.sh` from the plugin root, the directory passed to `prerequisites.mjs check`. It reports the floor and how to tell whether the mod runs in this session.",
+      "degrade": "Claude Code older than 2.1.333 is unsupported: the module that sends zone lines, draws the band row, serves the status tool and writes the snapshot does not load there. Run `bash scripts/check-mod-load.sh` from the plugin root, the directory passed to `prerequisites.mjs check`. It reports the floor and how to tell whether the mod runs in this session.",
       "install": {
         "docs": "https://code.claude.com/docs/en/setup#update-claude-code"
       }

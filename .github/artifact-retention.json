@@ -14,9 +14,10 @@
     "selection-audit-*": {
       "retention-days": 7,
       "readers": [
+        ".github/workflows/maintenance-audit-test-selection.yml file-selection-gaps job of the same run",
         ".github/workflows/maintenance-audit-test-selection.yml a person reading the trace report"
       ],
-      "reason": "Manual inspection only; no workflow reads it after the run.",
+      "reason": "Read by file-selection-gaps in the same run and kept 7 days for manual inspection of per-suite trace logs.",
       "scan": "none"
     },
     "selection-red-replay-*": {

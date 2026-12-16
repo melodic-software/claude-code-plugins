@@ -225,7 +225,7 @@ test("pr-run-plugin-evals.yml: the subscription leg keeps the cost ceiling, --no
   assert.match(runEvalScript, /--no-publish\n/);
   assert.match(runEvalScript, /--max-cost-usd "\$MAX_COST"\n/);
   assert.match(runEvalScript, /if ! \[\[ \$MAX_COST =~ \^\[1-9\]\[0-9\]\*\$ \]\] \|\| \(\(MAX_COST > 12\)\); then\n/);
-  assert.match(legWf.stepNamed("run-eval", "Check the kill switch").text, /uses: \.\/\.base\/\.github\/actions\/check-kill-switch /);
+  assert.match(legWf.stepNamed("run-eval", "Check the kill switch").text, /uses: \$\/\.github\/actions\/check-kill-switch\n/);
   assert.ok(wf.jobIf("run-eval-subscription").startsWith("${{ !cancelled() && vars.CLAUDE_EVALS_DISABLED == 'false' && "));
   assert.match(job, /\n {4}needs: run-eval\n/, "the token follows the key leg");
   assert.match(job, /\n {6}credential: \$\{\{ secrets\.EVALS_CLAUDE_CODE_OAUTH_TOKEN \}\}\n/);
