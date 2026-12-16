@@ -1258,6 +1258,19 @@ test("an HTML comment in an item's title or reason is posted as visible text", (
   assert.ok(publishText({ branches: [], handoffs: [{ ...h, kind: "docs-lag" }], stop_reason: null }, REL).includes("Fix <\\!-- note --> it"));
 });
 
+test("multi-backtick code spans keep placeholders untouched across titles, reasons, bodies, and docs-lag summaries", () => {
+  const h = handoff(1, {
+    title: "Document ``tool <name>`` and <other>",
+    reason: "keep ``a ` <kept> b`` and ```c `` <kept>``` while quoting ``unclosed <quoted>",
+    body: "```\nkeep <block>\n```\nquote <outside>",
+  });
+  const { body } = batchIssue(REL, [h]);
+  assert.ok(body.includes("— Document ``tool <name>`` and `<other>`\n"));
+  assert.ok(body.includes("keep ``a ` <kept> b`` and ```c `` <kept>``` while quoting ``unclosed `<quoted>`\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("```\nkeep <block>\n```\nquote `<outside>`"));
+  assert.ok(publishText({ branches: [], handoffs: [{ ...h, kind: "docs-lag" }], stop_reason: null }, REL).includes("Document ``tool <name>`` and `<other>`"));
+});
+
 test("an item's title or reason never opens a comment, whatever its backticks and links", () => {
   const parts = ["<!-- x -->", "`", "``", "\\", "[a](x`y)", "<name>", "https://example.com/", "\u2028", " ", "<?x ?>"];
   for (const a of parts)
