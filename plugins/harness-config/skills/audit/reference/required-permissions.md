@@ -102,7 +102,7 @@ Two sessions are the exception: a background session, where strict mode covers s
 too, and a Linux session with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set, where every command runs
 sandboxed. Before v2.1.260, strict mode sandboxed shell-mode commands in every session.
 **Claim, basis, as of, recheck:** that sentence,
-[sandboxing: the unsandboxed retry escape hatch](https://code.claude.com/docs/en/sandboxing#the-unsandboxed-retry-escape-hatch),
+[sandbox-reference: what runs outside the sandbox](https://code.claude.com/docs/en/sandbox-reference#what-runs-outside-the-sandbox),
 2026-09-28, and a re-fetch of that section that no longer says shell-mode commands run outside the
 sandbox.
 
@@ -114,11 +114,11 @@ sandbox.
 | PermissionRequest `updatedInput` | A [PermissionRequest hook](https://code.claude.com/docs/en/hooks#permissionrequest) that allows a call can rewrite its input. From v2.1.328 a shell command it rewrites into one `excludedCommands` matches runs outside the sandbox ([changelog 2.1.328](https://code.claude.com/docs/en/changelog#2-1-328)); the sandboxing page does not name this path yet | each PermissionRequest hook that returns `updatedInput` for Bash read against the `excludedCommands` list |
 | `filesystem.disabled` | Turning the filesystem layer off lifts the `denyRead` and `credentials.files` read protections entirely | not set |
 | `!` shell mode | Commands typed at the `!` prompt run outside the sandbox by design, even when `allowUnsandboxedCommands` is `false`. Interactive sessions only: a background session, and a Linux session with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set, still sandbox shell-mode commands. Before v2.1.260, strict mode sandboxed shell-mode commands in every session | not treated as closed by strict mode in an interactive session |
-| Claude-written mods | A [mod runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox). From v2.1.321 mods Claude writes turn on without asking in auto and bypass modes, even with managed `allowUnsandboxedCommands: false` or `allowManagedDomainsOnly`, and do not load in `dontAsk` mode ([changelog 2.1.321](https://code.claude.com/docs/en/changelog#2-1-321)) | not treated as closed by strict mode in any mode; which mods can run is `/harness-ops:audit-mod-posture`'s check |
+| Claude-written mods | A [mod runs outside the sandbox](https://code.claude.com/docs/en/sandbox-reference#what-runs-outside-the-sandbox). From v2.1.321 mods Claude writes turn on without asking in auto and bypass modes, even with managed `allowUnsandboxedCommands: false` or `allowManagedDomainsOnly`, and do not load in `dontAsk` mode ([changelog 2.1.321](https://code.claude.com/docs/en/changelog#2-1-321)) | not treated as closed by strict mode in any mode; which mods can run is `/harness-ops:audit-mod-posture`'s check |
 
 **Claim, basis, as of, recheck:** the `excludedCommands`, PermissionRequest and mod rows,
 [sandboxing: excludedCommands](https://code.claude.com/docs/en/sandbox-setup#run-commands-outside-the-sandbox-with-excludedcommands),
-[sandboxing: what runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox),
+[sandboxing: what runs outside the sandbox](https://code.claude.com/docs/en/sandbox-reference#what-runs-outside-the-sandbox),
 the [hooks reference](https://code.claude.com/docs/en/hooks#permissionrequest) and changelog 2.1.321,
 2.1.327 and 2.1.328, 2026-11-21, with changelog 2.1.345 for `allowManagedExcludedCommandsOnly`,
 2026-12-11, and the sandboxing page naming the permission-check case, the hook rewrite,
@@ -139,7 +139,7 @@ closes an escape the finding relies on.
 
 - **Pointer**: when you need what makes the sandbox admin-required, or which loosening settings it
   then ignores from the repository, fetch
-  [repository settings under an admin-required sandbox](https://code.claude.com/docs/en/sandboxing#repository-settings-under-an-admin-required-sandbox)
+  [repository settings under an admin-required sandbox](https://code.claude.com/docs/en/sandbox-admin-config#repository-settings-under-an-admin-required-sandbox)
   live.
 
 **Name what the sandbox does not cover.** A sandbox finding speaks only for what the sandbox
@@ -149,8 +149,8 @@ settings refuse it.
 
 - **Pointer**: for which surfaces run outside and how each mode and setting treats an unlisted
   host, fetch
-  [what runs outside the sandbox](https://code.claude.com/docs/en/sandboxing#what-runs-outside-the-sandbox)
-  and [hosts outside your allowed domains](https://code.claude.com/docs/en/sandboxing#hosts-outside-your-allowed-domains)
+  [what runs outside the sandbox](https://code.claude.com/docs/en/sandbox-reference#what-runs-outside-the-sandbox)
+  and [hosts outside your allowed domains](https://code.claude.com/docs/en/sandbox-reference#hosts-outside-your-allowed-domains)
   live.
 
 **Platform limit. Check before recommending it.** Do not offer the sandbox as the fix on a

@@ -25,7 +25,7 @@ re-read the page.
 ## Sandbox and credential store
 
 - Bash sandbox: the plugin-evals platform notes, verified 2026-09-12, and
-  [Set up Linux and WSL2](https://code.claude.com/docs/en/sandboxing#set-up-linux-and-wsl2),
+  [Set up Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup#set-up-linux-and-wsl2),
   fetched 2026-10-04. Recheck: re-derive the hub's backend table from that section.
 - Docker credential store: the refusal hit all 60 runs of one pass at Claude Code 2.1.289 under
   WSL2, observed 2026-10-04. Docker Desktop's WSL integration links `contexts` and `features.json`

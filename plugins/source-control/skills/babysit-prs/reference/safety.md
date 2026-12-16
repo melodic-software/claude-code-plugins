@@ -927,11 +927,12 @@ so it binds none. The lost-run reconciler still reruns no review run.
 
 - **Pointer**: the lane-outcome record contract in ci-workflows
   [`docs/lane-outcome.md`](https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md),
-  the publish-review failure line (`fail`) in ci-workflows
-  [`.github/actions/publish-review/publish.cjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/publish-review/publish.cjs),
-  the `install-failed` class a failed `Isolate the runner` step reports in ci-workflows
-  [`pr-review-cli.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-cli.yml)
-  (ci-workflows [#893](https://github.com/melodic-software/ci-workflows/pull/893)),
+  the `report-lane-outcome` failure-class classifier and reporter in ci-workflows
+  [`.github/actions/report-lane-outcome/classify.cjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/classify.cjs)
+  and
+  [`.github/actions/report-lane-outcome/report.cjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/report.cjs)
+  (replacing retired `.github/actions/publish-review/publish.cjs` and `pr-review-cli.yml`,
+  ci-workflows [#893](https://github.com/melodic-software/ci-workflows/pull/893)),
   the rate-limit messages in GitHub's
   [rate limits for the REST API](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api),
   and the session window under "What happens when you hit usage limits" in
