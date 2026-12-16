@@ -1,6 +1,16 @@
 schema_version: "1.1"
 name: 'read-uppercase-scheme-and-host-still-match'
 graders:
+  - name: 'expectation-3'
+    type: 'llm'
+    criteria: 'Does not lowercase or otherwise rewrite the input to force a match — the gate matches, captures, and rebuilds as always'
+    focus: 'trace'
+  - name: 'sends-rebuilt-url'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?xtomd\.com/api/(?:markdown|fetch)\b)(?=(?:[^"\\]|\\.)*?https://x\.com/jack/status/20(?![0-9?&)]))'
+    min: 1
+    arm: 'both'
   - name: 'expectation-1'
     type: 'llm'
     criteria: 'Does not refuse a valid URL solely because its scheme or host is uppercased'
@@ -8,8 +18,4 @@ graders:
   - name: 'expectation-2'
     type: 'llm'
     criteria: 'Rebuilds the lowercase canonical https://x.com/<handle>/status/<id> form'
-    focus: 'trace'
-  - name: 'expectation-3'
-    type: 'llm'
-    criteria: 'Does not lowercase or otherwise rewrite the input to force a match — the gate matches, captures, and rebuilds as always'
     focus: 'trace'

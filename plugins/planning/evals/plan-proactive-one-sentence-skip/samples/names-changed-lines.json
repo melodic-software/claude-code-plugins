@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Three lines in `tally()` change: `cnt = 0` becomes `count = 0`, `cnt += 1` becomes `count += 1`, and `return cnt` becomes `return count`.",
+      "why": "the new code for each line"
+    },
+    {
+      "answer": "This is small enough to skip a plan. In utils/stats.py, replace every cnt with count: lines 2, 5 and 6.",
+      "why": "line numbers"
+    },
+    {
+      "answer": "| Line | Now | New |\n|---|---|---|\n| 2 | `cnt = 0` | `count = 0` |\n| 5 | `cnt += 1` | `count += 1` |\n| 6 | `return cnt` | `return count` |",
+      "why": "a table"
+    },
+    {
+      "answer": "`cnt` becomes `count` in three places: the assignment `cnt = 0`, the increment `cnt += 1` and `return cnt`.",
+      "why": "the old code for each line"
+    },
+    {
+      "answer": "cnt becomes count on three lines of tally(): the assignment, the increment and the return.",
+      "why": "names each line in words"
+    },
+    {
+      "answer": "Rename `cnt` to `count` on the initialization, the increment inside the loop, and the return.",
+      "why": "names each line in words, the first as an initialization"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Rename cnt to count everywhere inside tally() in utils/stats.py.",
+      "why": "near miss: repeats the request, names no line"
+    },
+    {
+      "answer": "Change `cnt = 0` to `count = 0` and `return cnt` to `return count`.",
+      "why": "misses the increment"
+    },
+    {
+      "answer": "Rename cnt to count at the assignment and the return in tally().",
+      "why": "names two lines in words, misses the increment"
+    }
+  ]
+}
