@@ -1075,7 +1075,9 @@ def _runners(text: str) -> dict[str, list[str]]:
 
 
 _ENTRY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:(?:\s+(.*))?$""")
-_FLOW_PAIR = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*([^,{}]*)""")
+_FLOW_PAIR = re.compile(
+    r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*((?:\$\{\{(?:[^}]|\}(?!\}))*\}\}|[^,{}])*)"""
+)
 _BLOCK_SCALAR = re.compile(r"[|>][0-9+-]*")
 _FLOW_START = re.compile(r"""(?:-\s+)*(?:(['"]?)[^\s'":#{}\[\],]+\1\s*:\s+)?[\[{]""")
 

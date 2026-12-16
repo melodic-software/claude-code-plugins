@@ -117,6 +117,16 @@ class RunnerInputs(unittest.TestCase):
         self.assertLessEqual(read.call_count, 2)
         self.assertIn("big-runner", [label for _, _, label in found])
 
+    def test_a_flow_runner_input_expression_gaining_a_larger_runner_holds(self):
+        uses = "o/r/.github/workflows/build.yml@v1"
+        call = (
+            f'  call:\n    uses: {uses}\n    with: {{runner: "${{{{ matrix.os }}}}"}}\n'
+        )
+        job = "    strategy:\n      matrix:\n        os: [{}]\n"
+        base = call + job.format("ubuntu-24.04")
+        head = call + job.format("ubuntu-24.04, big-runner")
+        self.assertIn(COST_CODE, self._change(base, head))
+
     def test_a_runner_named_setting_that_is_not_a_runner_does_not_hold(self):
         uses = "o/r/.github/workflows/build.yml@v1"
         for value in ("true", "false", "3"):
