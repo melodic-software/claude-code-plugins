@@ -424,10 +424,12 @@ Two facts decide the invocation form:
   CLI also accepts `manual` as an alias wherever the value is typed
   ([permission modes](https://code.claude.com/docs/en/permission-modes#available-modes)). An
   uncovered wrapper call lands three ways:
-  - **`default` and `acceptEdits` prompt.** `acceptEdits` auto-approves file edits and common
-    filesystem commands (`mkdir`, `touch`, `mv`, `cp`, and others) that `bash` is not among; every
-    other Bash command outside the built-in read-only set still prompts. A per-call
-    permission prompt is expected behavior here, not a misconfiguration.
+  - **`default` and `acceptEdits` prompt.** `acceptEdits` auto-approves file edits and a built-in
+    set of filesystem commands that `bash` is not among (check the current set live at
+    [permission modes § Auto-approve file edits with acceptEdits mode](https://code.claude.com/docs/en/permission-modes#auto-approve-file-edits-with-acceptedits-mode)
+    and [changelog](https://code.claude.com/docs/en/changelog)); every other Bash command outside
+    the built-in read-only set still prompts. A per-call permission prompt is expected behavior
+    here, not a misconfiguration.
   - **`plan` prompts only on its no-classifier branch.** Plan mode still *runs* shell commands (it
     blocks source edits, not commands). When auto mode is available and `useAutoModeDuringPlan` is
     on, which is the default, the classifier reviews them "instead of prompting you"; in a session
@@ -461,8 +463,8 @@ Two facts decide the invocation form:
 **Verification record for this block.** The claims above are verified 2026-09-06 against Claude
 Code 2.1.263. The wrapper-strip list and the read-only carve-out come from
 [permissions](https://code.claude.com/docs/en/permissions#process-wrappers), which states that the
-list "is built in and is not configurable". The mode names, the `manual` alias from v2.1.200, the `acceptEdits`
-filesystem set, and the plan-mode branch on `useAutoModeDuringPlan` being on by default come from
+list "is built in and is not configurable". The mode names, the `manual` alias from v2.1.200, and
+the plan-mode branch on `useAutoModeDuringPlan` being on by default come from
 [permission modes](https://code.claude.com/docs/en/permission-modes#available-modes). The plugin
 `bin/` PATH claim rests on
 [anthropics/claude-code#68066](https://github.com/anthropics/claude-code/issues/68066), which
