@@ -162,7 +162,7 @@ changes `/status`, `/usage`, the startup banner or the usage-limit notice.
 - usage meter | [█▉▊▋▌▍▎▏]+[█▉▊▋▌▍▎▏┃ \t]*[0-9]+% used|[0-9]+% used
 - usage reset | (?:resets|continue automatically at) [^·]*[^· \t]
 - cost | (?<=(?:Total|Estimated) cost:[ \t]+)[^ \t]+
-- spend | (?<=(?:Spend limit|Extra usage):[ \t]+)[^ \t]+|\$[0-9,]+(?:\.[0-9]+)?[ \t]*(?:/[ \t]*\$[0-9,]+(?:\.[0-9]+)?[ \t]*)?spent\b
+- spend | (?<=(?:Spend limit|Extra usage):[ \t]+)[^ \t]+|\$[0-9,]+(?:\.[0-9]+)?[ \t]*(?:/[ \t]*\$[0-9,]+(?:\.[0-9]+)?[ \t]*)?spent(?![a-z0-9])
 - token usage | (?<=Usage:[ \t]+)[0-9](?:.*[^ \t])?
 
 values: `cli/account.mjs`

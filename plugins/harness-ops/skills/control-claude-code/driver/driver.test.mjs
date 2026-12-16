@@ -1268,7 +1268,9 @@ test('notices prefixed with ∷, spend amounts, and automatic-continue reset tim
 
   for (const [row, hidden, kept] of [
     ['Spend limit: $50.00', '$50.00', 'Spend limit: '],
-    ['Extra usage: $42.50 / $50.00 spent', '$42.50', 'Extra usage: '],
+    ['Extra usage: $42.50 / $50.00', '$42.50', 'Extra usage: '],
+    ['Monthly: $42.50 / $50.00 spent · resets Jan 7', '$42.50', 'Monthly: '],
+    ['Monthly: $12.50 spent', '$12.50', 'Monthly: '],
     ['  2. Wait here, then continue automatically at Jan 7, 7pm', 'Jan 7, 7pm', '  2. Wait here, then '],
     ['Total cost: $1.2345', '$1.2345', 'Total cost: '],
   ]) {
