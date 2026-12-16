@@ -358,6 +358,98 @@ else
   fail "changed comment-only: got [$got] want [$want], stderr [$(cat "$TMP_ROOT/changed.err")]"
 fi
 
+m="$TMP_ROOT/selected-repo"
+git_repo "$m"
+mkdir -p "$m/lib" "$m/data" "$m/suites" "$m/scripts"
+printf '%s\n' '#!/usr/bin/env bash' 'cat data/known.txt >/dev/null' >"$m/lib/helper.sh"
+echo known >"$m/data/known.txt"
+echo secret >"$m/data/undeclared.txt"
+echo gone >"$m/data/gone.txt"
+printf '%s\n' '#!/usr/bin/env bash' 'bash lib/helper.sh' >"$m/suites/app.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'true' >"$m/suites/deleted-watcher.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' '# keep comment' 'true' >"$m/suites/comment.test.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'true' >"$m/suites/wrapped.test.sh"
+printf '%s\n' 'export const ok = true;' >"$m/suites/wrapped.test.mjs"
+printf '%s\n' '#!/usr/bin/env bash' 'true' >"$m/suites/removed.test.sh"
+ci_fallback "$m" suites/app.test.sh
+cat >"$m/scripts/stub-selector.sh" <<'EOF'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  case "$arg" in
+    lib/helper.sh)
+      echo suites/app.test.sh
+      echo suites/wrapped.test.mjs
+      echo suites/removed.test.sh
+      echo scripts/selection-audit.test.sh
+      ;;
+    data/known.txt) echo suites/app.test.sh ;;
+    data/gone.txt) echo suites/deleted-watcher.test.sh ;;
+    suites/comment.test.sh) echo suites/comment.test.sh ;;
+    lib/also-comment.sh) echo suites/comment.test.sh ;;
+    lib/boom.sh) exit 3 ;;
+  esac
+done
+exit 0
+EOF
+git -C "$m" add -A && git -C "$m" commit -qm base
+sel_base="$(git -C "$m" rev-parse HEAD)"
+
+printf '%s\n' '#!/usr/bin/env bash' '# updated comment only' 'true' >"$m/suites/comment.test.sh"
+git -C "$m" add -A && git -C "$m" commit -qm "comment only"
+got="$(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$sel_base" --include-selected 2>"$TMP_ROOT/sel-comment.err")"
+if [[ -z "$got" ]] && grep -qF '1 suite(s) left out: their change is comment-only' "$TMP_ROOT/sel-comment.err"; then
+  ok "changed --include-selected: a comment-only suite diff stays skipped and is not re-selected"
+else
+  fail "changed --include-selected comment-only: got [$got], stderr [$(cat "$TMP_ROOT/sel-comment.err")]"
+fi
+
+echo ok >"$m/lib/also-comment.sh"
+git -C "$m" add -A && git -C "$m" commit -qm "also select comment suite"
+got="$(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$sel_base" --include-selected 2>"$TMP_ROOT/sel-both.err")"
+if [[ "$got" == "suites/comment.test.sh" ]] && ! grep -qF 'left out' "$TMP_ROOT/sel-both.err"; then
+  ok "changed --include-selected: a comment-only suite also selected by a changed module is included without counting as skipped"
+else
+  fail "changed --include-selected comment+module: got [$got], stderr [$(cat "$TMP_ROOT/sel-both.err")]"
+fi
+
+mod_base="$(git -C "$m" rev-parse HEAD)"
+printf '%s\n' '#!/usr/bin/env bash' 'cat data/known.txt data/undeclared.txt >/dev/null' >"$m/lib/helper.sh"
+git -C "$m" rm -q suites/removed.test.sh data/gone.txt
+git -C "$m" add -A && git -C "$m" commit -qm "helper reads undeclared file"
+only_changed="$(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$mod_base")"
+with_selected="$(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$mod_base" --include-selected)"
+want_selected=$'suites/app.test.sh\nsuites/deleted-watcher.test.sh\nsuites/wrapped.test.sh'
+if [[ -z "$only_changed" && "$with_selected" == "$want_selected" ]]; then
+  ok "changed --include-selected: selects unchanged importing suites, normalizes sibling .test.mjs to .test.sh, and drops deleted or untraceable suites"
+else
+  fail "changed --include-selected module: only_changed=[$only_changed] with_selected=[$with_selected] want=[$want_selected]"
+fi
+
+if strace -qq -o /dev/null -e trace=openat true >/dev/null 2>&1; then
+  mapfile -t selected_suites <<<"$with_selected"
+  rc=0
+  (cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" \
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-selected" "${selected_suites[@]}") >/dev/null 2>&1 || rc=$?
+  sel_gaps="$(cat "$TMP_ROOT/out-selected/gaps.tsv" 2>/dev/null)"
+  want_gap=$'suites/app.test.sh\tdata/undeclared.txt\tselects no suite'
+  if [[ "$rc" -eq 1 && "$sel_gaps" == "$want_gap" ]]; then
+    ok "changed --include-selected + trace --strict: changing an imported module to read an undeclared file fails trace naming that gap"
+  else
+    fail "changed --include-selected + trace --strict: exit $rc, gaps=[$sel_gaps], want=[$want_gap]"
+  fi
+fi
+
+boom_base="$(git -C "$m" rev-parse HEAD)"
+echo boom >"$m/lib/boom.sh"
+git -C "$m" add -A && git -C "$m" commit -qm "selector error"
+rc=0
+(cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" bash "$AUDIT" changed --base "$boom_base" --include-selected) >/dev/null 2>&1 || rc=$?
+if [[ "$rc" -eq 2 ]]; then
+  ok "changed --include-selected: a non-zero selector exit fails with exit 2"
+else
+  fail "changed --include-selected selector error: exit $rc, want 2"
+fi
+
 r="$TMP_ROOT/replay-repo"
 git_repo "$r"
 mkdir -p "$r/scripts" "$r/suites"

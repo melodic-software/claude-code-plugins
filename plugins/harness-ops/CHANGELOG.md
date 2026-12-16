@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.5] - 2026-12-16
+
+### Fixed
+
+- `behavior-probes`: scope Record 24's `InstructionsLoaded` note in `records.md` to the measured 2.1.323 build and point live to `hooks#instructionsloaded` (#21666).
+
 ## [13.4.4] - 2026-12-16
 
 ### Fixed

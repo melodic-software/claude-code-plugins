@@ -472,6 +472,13 @@ case_core_sync_audit() {
   assert_eq "unset placeholders: install_new and source_pull run as ask, neither named invalid, no quiet names" \
     'ask null ask null []' \
     "$(jq -c -r '"\(.install_new) \(.install_new_invalid) \(.source_pull) \(.source_pull_invalid) \(.quiet_auto_update)"' <<<"$out")"
+  out_def=$(run_sync "$case_dir" --marketplace market1 --audit --install-new 'ask' \
+    --source-pull 'ask' \
+    --quiet-auto-update '')
+  assert_exit "substituted defaults: exit 0" 0 "$?"
+  assert_eq "substituted defaults: install_new and source_pull run as ask, empty quiet_auto_update is empty list" \
+    'ask null ask null []' \
+    "$(jq -c -r '"\(.install_new) \(.install_new_invalid) \(.source_pull) \(.source_pull_invalid) \(.quiet_auto_update)"' <<<"$out_def")"
   # shellcheck disable=SC2016  # another key's placeholder token is not this option's unset state
   out2=$(run_sync "$case_dir" --marketplace market1 --audit --install-new '${user_config.directory_source_pull}')
   # shellcheck disable=SC2016  # the unrendered placeholder token is the literal expected value
@@ -2318,13 +2325,55 @@ case_divergences_and_unset_config() {
   golden_fixture "$case_dir" 0.1.0 0.1.0 true
   catalog_plugin "$case_dir" market1 beta 0.1.0
   write "$case_dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "alpha"}, {"name": "beta", "source": "beta"}]}'
+  local captured_cli_version
+  captured_cli_version=$(tr -d '\r' <"$SCRIPT_DIR/fixtures/claude-version.txt")
   EXTRA_ENV=(CLAUDE_PROJECT_DIR="$case_dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1
+    CLAUDE_STUB_VERSION="${captured_cli_version/2.1.334/2.1.337}"
     CLAUDE_STUB_INSTALL_UNSET="2 userConfig options not yet set (1 required)")
   report_of "$case_dir" --marketplace market1 --install-new all --journal-root "$case_dir/journal"
   assert_exit "render unset config: exit 0" 0 "$REPORT_RC"
   assert_eq "render unset config: the digest carries the field" '[{"id":"beta@market1","options_unset":2,"required":1}]' \
     "$(jq -c '.marketplaces[0].installed_with_unset_user_config' <<<"$REPORT_DIGEST")"
   assert_golden "render unset config: the report matches the golden" installed-unset-user-config.txt "$REPORT_TEXT"
+  assert_eq "reload: an install-only run needs no reload line on Claude Code >= 2.1.337" "false 0" \
+    "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
+  assert_eq "reload: install-only run records cli_version in the digest" "${captured_cli_version/2.1.334/2.1.337}" \
+    "$(jq -r '.cli_version' <<<"$REPORT_DIGEST")"
+
+  install_reload_case() {
+    local mode="$1" ver="$2" dir
+    CASE_NUM=$((CASE_NUM + 1))
+    dir=$(new_case_dir)
+    golden_fixture "$dir" 0.1.0 0.1.0 true
+    catalog_plugin "$dir" market1 beta 0.1.0
+    write "$dir/catalog/market1.json" '{"plugins": [{"name": "alpha", "source": "alpha"}, {"name": "beta", "source": "beta"}]}'
+    EXTRA_ENV=(CLAUDE_PROJECT_DIR="$dir" CLAUDE_STUB_NOOP_ID=alpha@market1 CC_STUB_CLEAN=1)
+    [[ -z "$ver" ]] || EXTRA_ENV+=(CLAUDE_STUB_VERSION="$ver")
+    if [[ "$mode" == audit ]]; then
+      report_of "$dir" --marketplace market1 --audit --install-new all
+    else
+      report_of "$dir" --marketplace market1 --install-new all --journal-root "$dir/journal"
+    fi
+  }
+  install_reload_case sync "${captured_cli_version/2.1.334/2.1.336}"
+  assert_eq "reload: install-only sync on CLI < 2.1.337 keeps the reload line" "true 2" \
+    "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
+  assert_contains "reload: install-only sync on CLI < 2.1.337 ends with sync reload guidance" "$REPORT_TEXT" \
+    "Reload: run /reload-plugins to load these changes into this session"
+  install_reload_case sync ""
+  assert_eq "reload: install-only sync on unknown CLI conservatively keeps the reload line" "true 2" \
+    "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
+  install_reload_case audit "${captured_cli_version/2.1.334/2.1.337}"
+  assert_eq "reload: install-only audit on CLI >= 2.1.337 omits the reload line" "false 0" \
+    "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
+  install_reload_case audit "${captured_cli_version/2.1.334/2.1.336}"
+  assert_eq "reload: install-only audit on CLI < 2.1.337 keeps the audit reload line" "true 2" \
+    "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
+  assert_contains "reload: install-only audit on CLI < 2.1.337 prints audit reload wording" "$REPORT_TEXT" \
+    "Reload: after sync applies these, run /reload-plugins"
+  install_reload_case audit ""
+  assert_eq "reload: install-only audit on unknown CLI conservatively keeps the audit reload line" "true 2" \
+    "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
   CASE_NUM=$((CASE_NUM + 1))
   case_dir2=$(new_case_dir)
   cp -r "$case_dir"/. "$case_dir2"/
@@ -2840,6 +2889,8 @@ case_disabled_installs() {
   assert_eq "disabled install: policy all enables nothing the publisher left off" "0" \
     "$(grep -c 'plugin enable' "$case_dir/claude.log" || true)"
   assert_golden "disabled install: the report matches the golden" installed-all-disabled.txt "$REPORT_TEXT"
+  assert_eq "disabled install: needs no reload even when CLI version is unknown" "false 0" \
+    "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
 
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(new_case_dir)

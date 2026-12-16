@@ -47,11 +47,12 @@ if [[ "$(grep -c 'rate-limit-wait-seconds:' <<<"$job")" == 0 && "$(grep -c 'pr-r
 else
   fail "ci-status passes a rate-limit-wait-seconds the composite does not take, or does not call report-ci-status exactly once"
 fi
-first="$(grep -m1 '^      - name: ' <<<"$job")"
-if [[ "$first" == "      - name: Write the rate-limit-aware read helper" ]]; then
-  ok "the helper is ci-status's first step, so no failure before it skips it"
+first_three="$(grep -m3 '^      - name: ' <<<"$job")"
+want_first_three=$'      - name: Resolve main\'s tip\n      - name: Check out main\'s Node pin and verdict reader\n      - name: Write the rate-limit-aware read helper'
+if [[ "$first_three" == "$want_first_three" ]]; then
+  ok "ci-status checks out main's base helpers and installs gh_read before any other step runs"
 else
-  fail "ci-status's first step is '$first', not the helper"
+  fail "ci-status's first three steps are '$first_three', not base tip, base checkout, and helper"
 fi
 while IFS= read -r name; do
   body="$(awk -v name="      - name: $name" '$0 == name { on = 1; next } on && /^      - / { exit } on { print }' <<<"$job")"

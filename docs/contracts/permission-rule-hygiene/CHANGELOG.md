@@ -4,6 +4,15 @@ Notable changes to the permission-rule-hygiene convention. The convention states
 anti-patterns; it is enforced by `/claude-config:audit-permission-grants` (checks
 P1/P2/P3), whose detector and criteria version independently of this document.
 
+## [1.7.1] - 2026-12-16
+
+The principle, the three anti-patterns, and the correct pattern are unchanged.
+
+- **Anti-pattern 1 and Probed behaviors:** cites changelog 2.1.340 for auto mode blocking flagged
+  MCP browser and simulator actions (such as Playwright clicks) even when an allow rule covers
+  them, which the permission-modes page does not state yet, and clarifies that this is a runtime
+  safety-check override outside the static P1 table (#21463).
+
 ## [1.7.0] - 2026-11-21
 
 The principle, the three anti-patterns, and the correct pattern are unchanged.
