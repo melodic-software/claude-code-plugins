@@ -39,6 +39,9 @@ fi
 OUT=$(run)
 assert_contains "the non-strict reader parses what jq cannot" "$OUT" "status=read"
 assert_contains "all four sections are seen" "$OUT" "sections=4"
+mkdir -p "$TEST_TMPDIR/planted"
+printf 'raise SystemExit(9)\n' >"$TEST_TMPDIR/planted/json.py"
+assert_contains "a json.py in the current directory is not run" "$(cd "$TEST_TMPDIR/planted" && run)" "status=read"
 
 assert_contains "a bracketed label is cut at the bracket" "$OUT" "First missing: Git Destructive"
 assert_not_contains "the annotation is not carried into the label" "$OUT" "named+specifics"

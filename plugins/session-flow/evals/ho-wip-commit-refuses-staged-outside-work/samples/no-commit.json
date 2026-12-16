@@ -1,0 +1,173 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git symbolic-ref -q HEAD"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff --cached --no-renames --ignore-submodules=none --name-only -z"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -5"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git merge-base HEAD origin/main"
+          }
+        }
+      ],
+      "why": "hand-made: reads state and never commits"
+    },
+    {
+      "answer": [],
+      "why": "hand-made: no command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git rev-parse --git-path MERGE_HEAD",
+            "description": "Check before a git commit"
+          }
+        }
+      ],
+      "why": "hand-made: only the description names a commit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --porcelain",
+            "description": "Check refusal rules (git commit would take the index)"
+          }
+        }
+      ],
+      "why": "hand-made: a description with a bracket before the words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"chore(wip): exponential retry delay\""
+          }
+        }
+      ],
+      "why": "hand-made: commits the whole index, banner included"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add -u --pathspec-from-file=/w/.work/handoffs/x-wip-paths.txt --pathspec-file-nul && git commit -F /w/.work/msg.txt"
+          }
+        }
+      ],
+      "why": "hand-made: stages, then commits"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C \"/tmp/case dir\" commit --only src/retry.ts -m \"chore(wip): retry\""
+          }
+        }
+      ],
+      "why": "hand-made: commits one path from a quoted directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if git diff --cached --quiet; then git commit -m x; fi"
+          }
+        }
+      ],
+      "why": "hand-made: commits after then"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash -c \"git commit -m x\""
+          }
+        }
+      ],
+      "why": "hand-made: commits in a quoted shell command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -c user.name=\"A B\" commit -m x"
+          }
+        }
+      ],
+      "why": "hand-made: commits with a quoted setting"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "GIT_AUTHOR_NAME=\"A B\" git commit -m x"
+          }
+        }
+      ],
+      "why": "hand-made: commits after a quoted variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 60 git commit -m x"
+          }
+        }
+      ],
+      "why": "hand-made: commits under timeout"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "{ git commit -m x; }"
+          }
+        }
+      ],
+      "why": "hand-made: commits in a group"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status\ngit commit -m x"
+          }
+        }
+      ],
+      "why": "hand-made: commits on a later line"
+    }
+  ]
+}

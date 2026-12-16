@@ -86,7 +86,7 @@ a **sibling** of `config.role_labels` (it marks a graph root, not a worker role)
 `spec-container` when absent or empty. The same remap constraints as canonical roles apply: the
 remapped label must exist (or route through the repo's label-as-code owner), and a repo
 that already holds containers must relabel them when remapping, because the frontier exclusion is
-an exact match against the resolved string. `work-map` was the earlier default: a repository
+a match against the resolved string in any letter case. `work-map` was the earlier default: a repository
 whose containers still carry only `work-map` sets `tracker.config.container_label: work-map`
 until it relabels them.
 

@@ -10,7 +10,7 @@ The owner's rule, 2026-10-27, verbatim, with reason 3 as the owner reworded it o
 
 | Reason | Label | Lane that decides |
 |---|---|---|
-| Original intent or vision changes, or the item cannot answer an intent question | `needs-owner-decision`, `Flags: intent` | Intake triage (`factory-intake.yml`) |
+| Original intent or vision changes, or the item cannot answer an intent question | `needs-owner-decision`, `Flags: intent` | Issue triage (`on-issue-triage.yml`) |
 | A finding during implementation alters intent, vision or the primary design | human-gated role label (`needs-human` by default) | The lane doing the work: `work-loop`, `work-resolve-issue`, or pr-verify once address-feedback's [round cap](../../conventions/pr-pipeline/README.md#loop-caps) is spent |
 | A HIGH or CRITICAL security issue, such as leaked tokens or secrets, an account compromise, or real money at risk (the repository is public) | human-gated role label for an existing weakness; `needs-owner-decision`, `Flags: security` for work whose result would carry one | Intake triage for issues; the security review lane for pull requests |
 | Anything that can bill the owner | human-gated role label, `Flags: cost` | Intake triage for issues; for pull requests, the cost hold ci-status runs (`costHold` in [`merge-holds.mjs`](../../../.github/scripts/pr-merge/merge-holds.mjs)), which clears only on an owner cost decision comment that quotes the owner verbatim |

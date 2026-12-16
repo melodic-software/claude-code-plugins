@@ -331,15 +331,20 @@ fails after the issue is created, it applies those entries as labels instead and
 when the value it could not write is a hold state, printing the created item; when
 that label write fails too, it prints the created item and exits `1`, never the retryable `8`, so a
 retry cannot file a duplicate. When a requested status is a hold state, it creates the item with
-the human-gated role label as well, so the item is held from creation, and removes that label once
-the Work status is written, unless the binding sets `config.github.status_trust`: there a Work status
+a hold label as well, so the item is held from creation: the owner-decision role label when the hold
+state is the owner-decision state, no requested entry is the human-gated role, that label is one of the hold labels (`config.hold_labels`,
+else their defaults) and neither `--repo` nor `GH_REPO` names a repository other than the checkout's, otherwise the
+human-gated role label. It removes that label once the Work
+status is written, unless the binding sets `config.github.status_trust`: there a Work status
 set by an untrusted actor holds nothing, so the label stays as the hold, and the person who resolves
-the hold removes it. A failed removal is a warning. A requested human-gated label that is no Work
-status option, in any letter case, stays and stands in for it. The REST create sets labels only for
+the hold removes it. A failed removal is a warning. A requested label that is no Work status option
+stays, and when it is that hold label, in any letter case, it stands in for it. The REST create sets labels only for
 a token with push access and drops them silently otherwise
 ([Create an issue](https://docs.github.com/en/rest/issues/issues#create-an-issue)), so with a
-token without push access the item is held only once its Work status is written. Before the native create, which refuses
-a label the repository lacks, it reads that label and makes it when missing; when it can do neither,
+token without push access the item is held only once its Work status is written (and, under
+`status_trust`, only for a trusted actor). Before the native create, which refuses
+a label the repository lacks, it reads that label and makes it when missing; when it can do neither for the owner-decision label,
+it warns and does the same for the human-gated one; when it can do neither for that,
 it warns, naming the failed read or make, and creates the item without it, held by its Work status
 alone; under `status_trust`, where that holds only for a trusted actor, it applies the label after
 the create and exits `1` with the item printed when it cannot. When that create falls back to the
@@ -347,9 +352,13 @@ REST create, the REST create carries the label. If the Work status write then
 fails, it applies the other entries, then that label in a request of its own, so one failed request
 leaves the other applied. After a failed hold-state
 write the label stays, holding the item while its Work status is unset, and it exits before any
-native-status write: the person who sets the Work status by hand sets that too, and removes the
-human-gated label unless the item was asked to carry it. A caller that gets exit `1` with a printed
-item reports that item and does not create it again.
+native-status write: the person who sets the Work status by hand sets that too, and removes that
+hold label unless the item was asked to carry it. A caller that gets exit `1` with a printed
+item reports that item and does not create it again. Exit `1` with no printed item, after a
+create returned a URL or number it cannot read, means the item may exist and, when the requested status is a
+hold state, may be unheld: the caller does not create it again. A run that stops with exit `2`
+after the native create refuses, such as a `--parent` or `--blocked-by` item with no REST fallback,
+may leave the repository hold label it made.
 
 `create-item --parent <id>` creates nothing when the parent already has a child with the same
 title (exact after trimming leading and trailing whitespace from both) that is open, or
@@ -495,7 +504,8 @@ and items carrying the **human-floor class**
 label `provenance: untrusted` (C5) or the
 `provenance: signal` label, which are human-gated regardless of any other signal, and items carrying a hold label
 (`config.hold_labels`, default `needs-owner-decision`, `needs-reporter-info`, `needs-spec` and the `owner-decision` role label),
-which wait on a person. When `status-storage` reports
+which wait on a person. Every label and the wayfind prefix match in any letter case; a Work status matches
+its hold state exactly. When `status-storage` reports
 `field` and the adapter declares `get-statuses`, core reads the `Work status` of each open,
 unblocked, unassigned item and puts it on the item as `status`. An unset value counts as no `status`.
 An item with a `status` is held by
@@ -958,11 +968,12 @@ provider's native open/closed. Containers are never claimable by workers (no
 any item carrying the container label, unconditionally (global and `--parent`-scoped alike).
 The container label resolves from the binding key `config.container_label`, a sibling of
 `config.role_labels` (the marker names a graph root, not a worker role, so it is not a
-role entry), with the shipped default `spec-container` when the key is absent or empty
-(resolution in `lib/binding.sh`, exported as `WIT_CONTAINER_LABEL`; default defined once
-in `lib/labels.sh`). The remapped label must exist in the consuming repo, and remapping a
-repo that already holds containers requires relabeling them: the frontier exclusion is an
-exact match against the resolved string, so items still carrying the old marker would
+role entry), trimmed, with the shipped default `spec-container` when the key is absent, null or empty
+(`config.wayfind_label_prefix` loses only its leading whitespace); a whitespace-only value, or one with a control character, is a configuration error, as it is for
+`config.wayfind_label_prefix` (resolution in `lib/binding.sh`, exported as
+`WIT_CONTAINER_LABEL`; default defined once in `lib/labels.sh`). The remapped label must exist in
+the consuming repo, and remapping a repo that already holds containers requires relabeling them: the frontier
+exclusion matches the resolved string in any letter case, so items still carrying the old marker would
 surface as frontier items. A `planning:wayfind` map is known by its wayfind-prefixed label, not
 the container label ([`label-taxonomy.md`](../../reference/label-taxonomy.md#maps-and-containers) "Maps and containers"). Read
 one container's children with

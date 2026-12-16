@@ -92,6 +92,7 @@ source-control
 speech
 spelling
 sql-server
+suno
 tdd
 testing
 testing-hooks

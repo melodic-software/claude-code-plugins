@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { contractAtPin } from "./ci-workflows-at-pin.mjs";
 import { evaluate, truthy } from "./gate-expression.mjs";
@@ -22,6 +26,19 @@ export const value = (input, context) => {
   const v = evaluate(input, context, { status: status(context) });
   return typeof v === "boolean" ? String(v) : v;
 };
+
+export function keySwitch(step, set) {
+  const script = /\n {8}run: \|\n((?: {10}.*\n?)+)/.exec(step.text)[1].replace(/^ {10}/gm, "");
+  const dir = mkdtempSync(path.join(tmpdir(), "key-switch-"));
+  try {
+    const output = path.join(dir, "output");
+    const r = spawnSync("bash", ["-e", "-c", script], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, METERED_ON: set }, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    return /^key-off=(.*)$/m.exec(readFileSync(output, "utf8"))[1];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 export function launcherOutcomes(handoffReason, leg, fallbackReady) {
   const seen = new Map();

@@ -12,6 +12,8 @@ scope:
     - "scripts/skill-links.json"
     - "lib/fixtures/bps-corpus.jsonl"
     - ".github/lint-ratchets.json"
+    # Verbatim capture of Suno's MCP tools/list, no boundary to split along: https://github.com/melodic-software/claude-code-plugins/pull/21942
+    - "plugins/suno/evals/mocks/suno/_tools.json"
   registries: [scripts/cross-plugin-source-registry.txt]
 size:
   check: crossing
