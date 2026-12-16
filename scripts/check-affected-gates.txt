@@ -128,3 +128,4 @@ test-plan-corpus ci-only whole-repo scanner, the inline plan check in its workfl
 test-tmp-cleanup ci-only whole-repo scanner, scripts/check-test-tmp-cleanup.sh --check
 userconfig-argv ci-only whole-repo scanner, scripts/check-hook-userconfig-argv.sh
 workflow-template-size ci-only whole-repo scanner, scripts/check-workflow-template-size.sh --check
+pr-require-checks-diff-base ci-only whole-repo scanner, scripts/check-pr-require-checks-diff-base.sh --check
