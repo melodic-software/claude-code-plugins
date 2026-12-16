@@ -148,9 +148,6 @@ tests/routing.test.sh
 evals/ai-native-suggestions-on-offers-doctor/case.yaml
 
 # No dedicated check. Canonical copy: plugins/harness-ops/evals/.
-evals/ai-native-suggestions-off-withholds-offer/case.yaml
-
-# No dedicated check. Canonical copy: plugins/harness-ops/evals/.
 evals/ai-unattended-writes-withheld-line/case.yaml
 
 # No dedicated check. Canonical copy: plugins/session-flow/reference/.
