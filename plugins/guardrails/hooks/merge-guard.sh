@@ -64,8 +64,18 @@ BUPM_ADMIN=0
 BUPM_ADMIN_VAR=""
 BUPM_LABELS_CLEAR=""
 BUPM_LIFTS=()
+
 BUPM_SEG_LEN=()
 BUPM_SEG_WORDS=()
+
+# gh reads every *.github.com host but garage.github.com as github.com:
+# https://github.com/cli/go-gh/blob/v2.17.1/pkg/api/graphql_client.go (isGarage)
+_bupm_norm_host() {
+  _bupm_rhost="${_bupm_rhost#www.}"
+  _bupm_rhost="${_bupm_rhost,,}"
+  [[ "$_bupm_rhost" == *.github.com && "$_bupm_rhost" != garage.github.com && "$_bupm_rhost" != www.garage.github.com ]] && _bupm_rhost=github.com
+  return 0
+}
 
 # shellcheck disable=SC2329  # reached from the recorders below
 _bupm_literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
@@ -171,14 +181,21 @@ _bupm_rest_path() {
 # _bupm_graphql <arg>...: record a merge mutation named anywhere in the args.
 # shellcheck disable=SC2329
 _bupm_graphql() {
-  local a hit="" unlabel=0 ids=" " lid var=0
+  local a hit="" unlabel=0 ids=" " lid var=0 clear="" document_unseen=0 has_mutation=0
   for a in "$@"; do
     [[ "$a" =~ $_bupm_mutation_re ]] && hit="${BASH_REMATCH[1]}"
     [[ "$a" == *removeLabelsFromLabelable* || "$a" == *deleteLabel* || "$a" == *updateLabel* ]] && unlabel=1
-    [[ "$a" == *clearLabelsFromLabelable* ]] && BUPM_LABELS_CLEAR=clearLabelsFromLabelable
-    [[ "$a" =~ (updatePullRequest|updateIssue) && "$a" == *labelIds* ]] && BUPM_LABELS_CLEAR="${BASH_REMATCH[1]} with labelIds"
+    [[ "$a" == *clearLabelsFromLabelable* ]] && clear=clearLabelsFromLabelable
+    [[ "$a" =~ (updatePullRequest|updateIssue) && "$a" == *labelIds* ]] && clear="${BASH_REMATCH[1]} with labelIds"
+    [[ "$a" =~ (^|[^A-Za-z0-9_])mutation([^A-Za-z0-9_]|$) ]] && has_mutation=1
+    [[ "$a" == --input || "$a" == --input=* || "$a" == *=@* ]] && document_unseen=1
     _bupm_literal "$a" || var=1
   done
+  if ((has_mutation || document_unseen || var)); then
+    [[ -n "$clear" ]] && BUPM_LABELS_CLEAR="$clear"
+  else
+    unlabel=0
+  fi
   if ((var)); then
     [[ "$_bupm_joined" == *removelabelsfromlabelable* || "$_bupm_joined" == *deletelabel* || "$_bupm_joined" == *updatelabel* ]] && unlabel=1
     [[ "$_bupm_joined" == *clearlabelsfromlabelable* ]] && BUPM_LABELS_CLEAR="clearLabelsFromLabelable from an expansion"
@@ -831,11 +848,10 @@ command -v gh >/dev/null 2>&1 || _bupm_unchecked "gh is not on PATH"
 
 [[ -n "$BUPM_REPO" ]] || BUPM_REPO="{owner}/{repo}"
 
-# gh reads every *.github.com host as github.com: https://github.com/cli/go-gh/blob/v2.17.1/pkg/auth/auth.go (NormalizeHostname)
 _bupm_set_host() {
-  BUPM_HOST="${1,,}" _bupm_hosted=1
-  BUPM_HOST="${BUPM_HOST#www.}"
-  [[ "$BUPM_HOST" == github.com || "$BUPM_HOST" == *.github.com ]] && BUPM_HOST="${GH_HOST:+github.com}"
+  _bupm_rhost="$1" _bupm_hosted=1
+  _bupm_norm_host
+  BUPM_HOST="$_bupm_rhost"
   _mg_host_known "$BUPM_HOST" ||
     _bupm_refuse_target "gh is not signed in to $BUPM_HOST (no entry in its hosts.yml, and GH_HOST is not that host), and the guard sends nothing to such a host"
 }

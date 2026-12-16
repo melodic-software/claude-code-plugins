@@ -3,6 +3,24 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.13] - 2026-12-16
+
+### Fixed
+
+- **A code-design review gives an item a consumer standard clears no severity.** The report records the override line and no longer rates the cleared item, not even with the severity the bundled row would have given it.
+
+## [13.8.12] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
+## [13.8.11] - 2026-12-16
+
+### Fixed
+
+- `/review:quality-gate security` dispatches the `security-reviewer` agent before it runs the native `security-review` command, so the command's own report no longer ends the run without the agent's review.
+
 ## [13.8.10] - 2026-12-15
 
 ### Changed
