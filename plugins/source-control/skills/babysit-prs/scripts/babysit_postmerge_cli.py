@@ -138,10 +138,9 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="REPORT",
         help=(
             "post the identity's settled marker on each merge the check report "
-            "REPORT lists in `settle` (the only write; trusts REPORT directly, "
-            "so pass only a local report from the current check, never an "
-            "untrusted artifact); a failed post is a warning, exit 0, or 2 on a "
-            "refused identity"
+            "REPORT lists in `settle` after re-verifying each entry against "
+            "live GitHub state (the only write); an unverified entry or failed "
+            "post is a warning, exit 0, or 2 on a refused identity"
         ),
     )
     mode.add_argument(
@@ -269,7 +268,15 @@ def main(argv: list[str] | None = None) -> int:
         pm._print_json({"ok": False, "error": refusal})
         return 2
     if args.settle_from:
-        return pm._settle_from(args.repo, args.settle_from, args.agent_identity)
+        return pm._settle_from(
+            args.repo,
+            args.settle_from,
+            args.agent_identity,
+            branch=args.branch,
+            since=args.since,
+            self_logins=args.self_login,
+            lane_merges_only=args.lane_merges_only,
+        )
 
     is_human = pm._default_is_human(args.repo, args.agent_identity, args.self_login)
     floor_state = _resolve_check_floor(args)

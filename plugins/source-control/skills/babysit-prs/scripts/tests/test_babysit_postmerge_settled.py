@@ -479,6 +479,9 @@ class Settle(SettledCase):
                         REPO,
                         "--agent-identity",
                         IDENTITY,
+                        "--since",
+                        SINCE.isoformat(),
+                        "--lane-merges-only",
                         "--settle-from",
                         str(path),
                     ]
@@ -493,12 +496,29 @@ class Settle(SettledCase):
         self.assertEqual(len(self.comment_posts()), 1)
 
     def test_settle_from_warns_and_exits_0_when_the_post_fails(self) -> None:
+        self.identity_dispatch()
         self.gh.fail_reads = {f"issues/{NUMBER}/comments"}
         code, out = self.run_settle_from(
             {"readable": True, "settle": [{"number": NUMBER, "mergeCommit": MERGE_SHA}]}
         )
         self.assertEqual((code, out["settled"]), (0, []))
         self.assertTrue(out["warnings"][0].startswith("settle-unposted:"))
+
+    def test_settle_from_refuses_unverified_or_mismatched_report_entries(self) -> None:
+        code, out = self.run_settle_from(
+            {"readable": True, "settle": [{"number": NUMBER, "mergeCommit": MERGE_SHA}]}
+        )
+        self.assertEqual((code, out["settled"]), (0, []))
+        self.assertTrue(out["warnings"][0].startswith("settle-unverified:"))
+        self.assertEqual(self.gh.writes(), [])
+
+        self.identity_dispatch()
+        code, out = self.run_settle_from(
+            {"readable": True, "settle": [{"number": NUMBER, "mergeCommit": OTHER_SHA}]}
+        )
+        self.assertEqual((code, out["settled"]), (0, []))
+        self.assertTrue(out["warnings"][0].startswith("settle-unverified:"))
+        self.assertEqual(self.gh.writes(), [])
 
     def test_settle_from_an_unreadable_report_posts_nothing(self) -> None:
         code, out = self.run_settle_from(

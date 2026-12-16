@@ -4612,6 +4612,50 @@ class SharedAnswer(CheckCase):
                 if not readable:
                     self.assertIn("longer than the read limit", verdict.reason or "")
 
+    def test_a_tag_named_like_the_branch_does_not_count_a_canary_as_on_branch(
+        self,
+    ) -> None:
+        self.gh.merged = [merged_pr()]
+        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.add_runs(
+            "post-merge-detect-silent-revert.yml",
+            "push",
+            canary_run(21, head_sha=OTHER_SHA),
+        )
+        self.gh.descendants.add(OTHER_SHA)
+        self.gh.bare_main = {OTHER_SHA}
+        self.assertFalse(self.check(pinned=None).merges[0].verified)
+
+    def test_an_unreadable_branch_tip_fails_closed_for_canary_on_branch(self) -> None:
+        self.gh.merged = [merged_pr()]
+        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.add_runs(
+            "post-merge-detect-silent-revert.yml",
+            "push",
+            canary_run(21, head_sha=LATER_SHA),
+        )
+        self.gh.descendants.add(LATER_SHA)
+        self.gh.fail_reads.add("git/ref/heads/main")
+        verdict = self.check(pinned=None)
+        self.assertFalse(verdict.readable)
+        self.assertEqual(pm.verdict_exit(verdict), pm.EXIT_UNREADABLE)
+
+    def test_an_unreadable_branch_compare_fails_closed_for_canary_on_branch(
+        self,
+    ) -> None:
+        self.gh.merged = [merged_pr()]
+        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.add_runs(
+            "post-merge-detect-silent-revert.yml",
+            "push",
+            canary_run(21, head_sha=LATER_SHA),
+        )
+        self.gh.descendants.add(LATER_SHA)
+        self.gh.fail_reads.add(f"compare/{LATER_SHA}...{TIP_SHA}")
+        verdict = self.check(pinned=None)
+        self.assertFalse(verdict.readable)
+        self.assertEqual(pm.verdict_exit(verdict), pm.EXIT_UNREADABLE)
+
 
 class SharedHumanTest(unittest.TestCase):
     def test_the_cli_judges_actors_with_the_shared_human_test(self) -> None:

@@ -1600,8 +1600,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
         gate="--remediate, --file-quarantine, --settle-from",
         claim=(
             "Read-only without --remediate, --file-quarantine, or --settle-from. "
-            "--settle-from trusts its report file directly (never feed an untrusted "
-            "artifact or another run's report)."
+            "--settle-from re-verifies every listed merge against a fresh live "
+            "check before posting any settled marker."
         ),
         backed_by=(
             "postmerge.remediate-gates-every-write",

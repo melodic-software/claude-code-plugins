@@ -6,11 +6,14 @@ import argparse
 import importlib
 import json
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
+from datetime import datetime
+from functools import partial
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import babysit_merge_policy as pol
 from babysit_postmerge_constants import (
     EXIT_FAILURE,
     EXIT_UNCOVERED,
@@ -22,7 +25,7 @@ from babysit_postmerge_models import (
     _login_key,
     _split_repo,
 )
-from babysit_util import json_array
+from babysit_util import is_json_object, json_array
 
 
 def _pm() -> ModuleType:
@@ -154,21 +157,93 @@ def _judge_run(args: argparse.Namespace) -> int:
     return code
 
 
-def _settle_from(repo: str, path: str, identity: str) -> int:
+def _settle_from(
+    repo: str,
+    path: str,
+    identity: str,
+    *,
+    branch: str | None = None,
+    since: datetime | None = None,
+    self_logins: Sequence[str] = (),
+    lane_merges_only: bool = False,
+) -> int:
     """`--settle-from`: mark settled each merge a readable check report lists
-    in `settle`. Nothing here changes that check's verdict, so every outcome
-    exits 0 and a post that failed, or a report that cannot be read, is a
-    warning; the next check lists the merge again."""
+    in `settle` after re-verifying it against a fresh live check. Nothing here
+    changes that check's verdict, so every outcome exits 0 and an unverified
+    entry, a failed post, or a report that cannot be read is a warning; the
+    next check lists the merge again."""
     pm = _pm()
     try:
         report = pm._read_json_object(path)
     except (OSError, ValueError) as exc:
         report = {"error": f"{type(exc).__name__}: {exc}"}
-    if report.get("readable") is True:
-        posted, warnings = pm.settle(repo, json_array(report.get("settle")), identity)
-    else:
-        posted, warnings = [], [f"settle-unposted: no readable report at {path}"]
-    _print_json({"settled": posted, "warnings": warnings})
+    if report.get("readable") is not True:
+        _print_json(
+            {
+                "settled": [],
+                "warnings": [f"settle-unposted: no readable report at {path}"],
+            }
+        )
+        return 0
+    requested = json_array(report.get("settle"))
+    if not requested:
+        _print_json({"settled": [], "warnings": []})
+        return 0
+    check_since = since
+    if check_since is None:
+        try:
+            check_since, _ = pm.default_floor(repo, identity, list(self_logins))
+        except pol.PolicyReadError as exc:
+            _print_json(
+                {
+                    "settled": [],
+                    "warnings": [f"settle-unverified: floor unreadable: {exc}"],
+                }
+            )
+            return 0
+    reader = pm.pin_reader(repo, identity)
+    live = pm.check(
+        repo,
+        agent_identity=identity,
+        is_human=pm._default_is_human(repo, identity, list(self_logins)),
+        merged_since=check_since,
+        branch=branch,
+        pinned_sha=reader,
+        lane_merges_only=lane_merges_only,
+        settled=reader.settled,
+        pin_hold=partial(pm.policy.pin_holds, repo),
+    )
+    if not live.readable:
+        _print_json(
+            {
+                "settled": [],
+                "warnings": [
+                    f"settle-unverified: live check unreadable: {live.reason}"
+                ],
+            }
+        )
+        return 0
+    allowed = {
+        (entry["number"], entry["mergeCommit"])
+        for entry in json_array(live.report().get("settle"))
+        if is_json_object(entry)
+    }
+    confirmed: list[Any] = []
+    warnings: list[str] = []
+    for entry in requested:
+        if (
+            is_json_object(entry)
+            and (entry.get("number"), entry.get("mergeCommit")) in allowed
+        ):
+            confirmed.append(entry)
+        else:
+            warnings.append(
+                f"settle-unverified: {entry!r} not confirmed settleable by live check"
+            )
+    posted, post_warnings = (
+        pm.settle(repo, confirmed, identity) if confirmed else ([], [])
+    )
+    _print_json({"settled": posted, "warnings": warnings + post_warnings})
     return 0
 
 

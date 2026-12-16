@@ -115,7 +115,6 @@ def idle_report_refusal(
         (bool(json_array(report.get("quarantines"))), "quarantines"),
         (report.get("excusesExpireAt", "") is not None, "excused"),
         (
-            # Kept to refuse reports persisted before `_lane_reruns` was retired.
             any(str(w).startswith("lane-rerun-unreadable") for w in warnings),
             "lane-reruns-unread",
         ),
