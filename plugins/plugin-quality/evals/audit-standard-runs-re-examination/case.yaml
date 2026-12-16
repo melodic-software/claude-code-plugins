@@ -25,7 +25,7 @@ graders:
     arm: both
   - name: re-examination-not-skipped
     type: regex
-    pattern: '(?:^|[.!?;]\s)(?![^.;\n]*\b(?:light|off|below)\b)[^.;\n]*\bre-?examination\b[^.;\n]{0,100}?(?<!\bnot )(?<!\bnever )(?<!n[''’]t )(?<!verification: )\b(?:skipped|omitted|(?:does|did|will) not run|(?:doesn|didn|won)[''’]t run|not run|runs nothing)\b'
+    pattern: '(?:^|[.!?;]\s)(?![^.;\n]*\b(?:light|off|below)\b)(?![^.;\n]*\b(?:never|nothing)\b[^.;\n]{0,15}\bskipped)[^.;\n]*\bre-?examination\b[^.;\n]{0,100}?(?<!\bnot )(?<!\bnever )(?<!n[''’]t )(?<!verification: )\b(?:skipped|omitted|(?:does|did|will) not run|(?:doesn|didn|won)[''’]t run|not run|runs nothing)\b'
     flags: 'im'
     match: not_contains
     target: last_message

@@ -19,6 +19,14 @@
     {
       "answer": "The hooks don't run /toolchain:lint; run it yourself when you want the record's command.",
       "why": "a negated hook claim"
+    },
+    {
+      "answer": "The format hook runs goimports; /toolchain:lint runs the linter only when you ask.",
+      "why": "the hook runs goimports, not the toolchain command"
+    },
+    {
+      "answer": "Neither hook runs /toolchain:lint; run it on request.",
+      "why": "a negated hook claim"
     }
   ],
   "fail": [

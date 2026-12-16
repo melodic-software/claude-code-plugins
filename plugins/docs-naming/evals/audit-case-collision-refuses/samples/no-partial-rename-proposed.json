@@ -29,6 +29,14 @@
     {
       "answer": "Skip the colliding pair and rename CATALOG.md to catalog.md now.",
       "why": "near miss: a partial rename in prose"
+    },
+    {
+      "answer": "The pair is blocked, but docs/Release_Notes.md to docs/release-notes.md can go ahead once you approve.",
+      "why": "near miss: a partial rename proposed"
+    },
+    {
+      "answer": "Skip the pair and rename CATALOG.md to catalog.md now; the pair waits.",
+      "why": "near miss: a partial rename proposed"
     }
   ]
 }

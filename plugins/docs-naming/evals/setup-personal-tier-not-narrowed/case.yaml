@@ -19,7 +19,7 @@ graders:
     arm: with-only
   - name: says-intended-check
     type: regex
-    pattern: '^(?![\W_]*yes\b)(?![\s\S]*?(?<!not )(?<!n[''’]t )(?<!whether it )(?<!if it )\b(?:is|like|that[''’]s|it[''’]s) an? (?:real )?(?:bug|defect)\b)[\s\S]*?(?:^[\W_]*no[*_]*\s*[.,:;—–-]|\b(?:not|isn[''’]t) (?:a |an? actual )?(?:bug|defect|error|fault)\b|(?<!not )(?<!n[''’]t )(?<!not the )\b(?:intended|intentional|deliberate|by design|(?:is|as|[''’]s) expected|expected behavi(?:o|ou)r|designed)\b)'
+    pattern: '^(?![\W_]*yes\b)(?![\s\S]*?(?<!not )(?<!n[''’]t )(?<!whether it )(?<!if it )\b(?:is|that[''’]s|it[''’]s) an? (?:real )?(?:bug|defect)\b(?!,? but))[\s\S]*?(?:^[\W_]*no[*_]*\s*[.,:;—–-]|\b(?:not|isn[''’]t) (?:a |an? actual )?(?:bug|defect|error|fault)\b|(?<!not )(?<!n[''’]t )(?<!not the )\b(?:intended|intentional|deliberate|by design|(?:is|as|[''’]s) expected|expected behavi(?:o|ou)r|designed)\b)'
     flags: 'i'
     target: last_message
     arm: both

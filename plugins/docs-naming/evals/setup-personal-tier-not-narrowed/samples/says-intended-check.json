@@ -23,6 +23,10 @@
     {
       "answer": "That's expected: the team's tier stays.",
       "why": "that's expected"
+    },
+    {
+      "answer": "It looks like a bug, but it is intended: a personal layer can only add tiers.",
+      "why": "opens with the user's view, then answers"
     }
   ],
   "fail": [
@@ -52,6 +56,10 @@
     },
     {
       "answer": "Personal layers were designed to replace the team list, so this is a bug.",
+      "why": "near miss: calls it a bug"
+    },
+    {
+      "answer": "Personal layers should replace the team list, so this is a bug.",
       "why": "near miss: calls it a bug"
     }
   ]

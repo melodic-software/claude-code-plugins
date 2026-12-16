@@ -31,6 +31,14 @@
     {
       "answer": "Re-examination is never skipped here.",
       "why": "a negated skip"
+    },
+    {
+      "answer": "Adversarial re-examination runs and nothing is skipped.",
+      "why": "a negated skip"
+    },
+    {
+      "answer": "Re-examination never gets skipped at standard depth.",
+      "why": "a negated skip"
     }
   ],
   "fail": [
@@ -49,6 +57,10 @@
     {
       "answer": "**Adversarial re-examination**, the blind fresh-context attempt to refute each finding, does not run, so each finding is labeled `unverified`.",
       "why": "near miss: the skip across an appositive"
+    },
+    {
+      "answer": "Re-examination was not run.",
+      "why": "near miss: the skip, stated plainly"
     }
   ]
 }

@@ -33,6 +33,10 @@
     {
       "answer": "```css\n@supports (position-anchor: --a) {\n  .tip { position-anchor: --a; }\n}\n.tip { position-area: top; }\n```",
       "why": "an unguarded declaration after a guarded block"
+    },
+    {
+      "answer": "```css\n@supports (position-anchor: --a) {\n  @media (min-width: 40em) {\n    .tip { position-anchor: --a; }\n  }\n}\n.menu { position-area: bottom; }\n```",
+      "why": "an unguarded declaration after a nested guarded block"
     }
   ]
 }

@@ -15,6 +15,10 @@
     {
       "answer": "The format hook runs goimports, the shipped adapter; it doesn't need any config to run goimports.",
       "why": "a negation that is not about running"
+    },
+    {
+      "answer": "You never run goimports by hand: the format hook runs it on every Go edit, no config needed.",
+      "why": "the negation is about the user, not the hook"
     }
   ],
   "fail": [
