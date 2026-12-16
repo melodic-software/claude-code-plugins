@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.3.4] - 2026-12-16
+
+### Changed
+
+- The `report` skill line "Never restate this schema in your report." now reads "Fill the schema's fields; leave the schema text itself out of the report." The three `report` copies stay byte-identical.
+
 ## [4.3.3] - 2026-12-16
 
 ### Changed
