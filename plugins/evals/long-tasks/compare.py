@@ -340,7 +340,8 @@ def _metric_line(row: Json) -> str:
             row["verdict"],
         )
     if row.get("dropped"):
-        text += " (%d pairs dropped: no value or 0)" % row["dropped"]
+        reason = "no value or 0" if row["scale"].startswith("ratio") else "no value"
+        text += " (%d pairs dropped: %s)" % (row["dropped"], reason)
     if "clears_min_effect" in row:
         text += " (%s min effect %s)" % (
             "clears" if row["clears_min_effect"] else "below",
@@ -384,12 +385,14 @@ def render(result: Json) -> str:
     return "\n".join(lines)
 
 
-def parse_effects(items: list[str] | None) -> dict[str, float]:
+def parse_effects(
+    items: list[str] | None, grade_metrics: tuple[str, ...] = ()
+) -> dict[str, float]:
     effects: dict[str, float] = {}
+    graded = tuple(GRADE_PREFIX + g for g in grade_metrics)
     for item in items or []:
         name, _, value = item.partition("=")
-        known = name in RATIO_METRICS + COUNT_METRICS or name.startswith(GRADE_PREFIX)
-        if not known or not value:
+        if name not in RATIO_METRICS + COUNT_METRICS + graded or not value:
             raise ValueError(
                 "--min-effect wants METRIC=VALUE with a known metric, got %r" % item
             )
@@ -424,12 +427,20 @@ def main(argv: list[str] | None = None) -> int:
             "compare: Python %d.%d or later is required" % MIN_PYTHON, file=sys.stderr
         )
         return 2
+    grades = tuple(cast("list[str]", args.grade_metric))
+    bad = [g for g in grades if not g or g.startswith(GRADE_PREFIX)]
+    if bad:
+        print(
+            "compare: --grade-metric takes the bare grade field name, got %r" % bad[0],
+            file=sys.stderr,
+        )
+        return 2
     try:
         result = report(
             str(args.arm_a),
             str(args.arm_b),
-            parse_effects(cast("list[str] | None", args.min_effect)),
-            tuple(cast("list[str]", args.grade_metric)),
+            parse_effects(cast("list[str] | None", args.min_effect), grades),
+            grades,
         )
     except (ValueError, OSError) as exc:
         print("compare: %s" % exc, file=sys.stderr)

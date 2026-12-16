@@ -53,7 +53,8 @@ An arm file:
 second appends the Fable 5.2 guide's code-ownership sentence
 ([say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code))
 to the fixture's `AGENTS.md`, and `feature-multi-module`'s `dup_pairs_remaining` measures whether
-the seeded duplicate helper was consolidated.
+the seeded duplicate helper was consolidated. `arms/fable-5-2-medium-ownership-scoped.json` adds the
+line that keeps the grant from lifting stop, ask-first and hold rules, as the repositories carry it.
 
 `agents_md_append` adds text to the fixture's `AGENTS.md` before the scaffold commit;
 `append_system_prompt_file` (relative to the arm file) passes `--append-system-prompt-file`.

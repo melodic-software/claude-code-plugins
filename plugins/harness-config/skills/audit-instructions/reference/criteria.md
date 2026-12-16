@@ -2905,11 +2905,11 @@ AGENTS.md, rules, appended system prompts · Model scope: `fable-5-2`.
   you" or a paraphrase that hands the agent the design), while the review that gates that
   repository's agent-authored changes does not compare the closing summary with the diff: no
   review criterion lists the diff's changed files and checks that the summary states each one.
-- **Must NOT flag:** a grant in a repository whose review criteria already check every changed
-  file against the summary (the org `REVIEW.md` in `melodic-software/standards` does, for every
-  repository its review lanes read it in); a grant scoped to a directory whose changes another
-  reviewed surface covers; the guide's sentence quoted as an example inside a reference or eval
-  fixture that no session loads as instructions.
+- **Must NOT flag:** a grant in a repository whose review criteria, its own or the org criteria
+  its `standards_repository` names, already check every changed file against the summary for a
+  grant on that surface; a grant scoped to a directory whose changes another reviewed surface
+  covers; the guide's sentence quoted as an example inside a reference or eval fixture that no
+  session loads as instructions.
 - **Adjacent rows:** a grant and a scope-limiting rule ("no drive-by refactors") loaded together
   is I15's conflict; report it there, since the guide says the scope rule does not cancel the grant.
 - **Remediate:** add a review criterion where the repository's review lane reads it: list the

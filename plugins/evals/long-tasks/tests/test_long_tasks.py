@@ -522,10 +522,22 @@ class CompareTest(unittest.TestCase):
         result = compare.report(a, b, {}, ("dups", "outside"))
         dups = self.metric(result, "grade.dups")
         self.assertEqual((dups["n"], dups["scale"]), (4, "difference B-A"))
-        self.assertEqual(dups["verdict"], "n too small to call")
+        self.assertEqual((dups["mean"], dups["verdict"]), (-1.0, "n too small to call"))
         outside = self.metric(result, "grade.outside")
         self.assertEqual((outside["mean"], outside["verdict"]), (1.5, "differs"))
-        self.assertEqual(compare.parse_effects(["grade.dups=1"]), {"grade.dups": 1.0})
+        self.assertEqual(
+            compare.parse_effects(["grade.dups=1"], ("dups",)), {"grade.dups": 1.0}
+        )
+        with self.assertRaises(ValueError):
+            compare.parse_effects(["grade.typo=1"], ("dups",))
+        args = [str(a), str(b), "--grade-metric", "dups", "--json"]
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(compare.main(args), 0)
+        names = [m["metric"] for m in json.loads(out.getvalue())["metrics"]]
+        self.assertIn("grade.dups", names)
+        with redirect_stderr(io.StringIO()):
+            bad = [str(a), str(b), "--grade-metric", "grade.dups"]
+            self.assertEqual(compare.main(bad), 2)
 
     def test_zero_ratio_pairs_are_counted_as_dropped(self) -> None:
         a = self.write([row("t", i, out=100) for i in range(1, 5)])
