@@ -3,14 +3,34 @@ from __future__ import annotations
 import pathlib
 import sys
 import time
+import unittest
+from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import diff_risk
+import test_diff_risk
+import test_diff_risk_cost
 from diff_risk import COST_CODE
-from test_diff_risk import _codes, _file
-from test_diff_risk_cost import WORKFLOW, _cost, _Finding, _patch
+
+_risk: Any = diff_risk
+_base: Any = test_diff_risk
+_cost_tests: Any = test_diff_risk_cost
+WORKFLOW: str = _cost_tests.WORKFLOW
+
+
+def _codes(files: list[Any], public: bool | None) -> tuple[str, ...]:
+    return _base._codes(_cost_tests._cost(files, public=public))
+
+
+def _file(path: str, patch: str, contents: tuple[str, str] | None) -> Any:
+    return _base._file(path, patch=patch, contents=contents)
+
+
+def _patch(*lines: str) -> str:
+    return _cost_tests._patch(*lines)
+
 
 CALLED = ".github/workflows/leg.yml"
 LEG = (
@@ -23,16 +43,18 @@ def _call(uses: str, key: str, value: str) -> str:
     return f"  call:\n    uses: {uses}\n    with:\n      {key}: {value}\n"
 
 
-class RunnerInputs(_Finding):
+class RunnerInputs(unittest.TestCase):
     """A runner handed to a reusable workflow through `with:`."""
 
-    def _change(self, base: str, head: str, *also, public: bool = True):
+    def _change(
+        self, base: str, head: str, *also: Any, public: bool = True
+    ) -> tuple[str, ...]:
         patch = _patch(
             *(f"-{line}" for line in base.splitlines()),
             *(f"+{line}" for line in head.splitlines()),
         )
         wf = _file(WORKFLOW, patch=patch, contents=(f"jobs:\n{base}", f"jobs:\n{head}"))
-        return _codes(_cost([wf, *also], public=public))
+        return _codes([wf, *also], public)
 
     def test_a_runner_named_input_holds_when_added_or_changed(self):
         uses = "o/r/.github/workflows/build.yml@v1"
@@ -53,12 +75,54 @@ class RunnerInputs(_Finding):
             with self.subTest(head=head):
                 self.assertNotIn(COST_CODE, self._change(base, head))
 
+    def test_a_repinned_call_with_the_same_runner_does_not_hold(self):
+        old = _call("o/r/.github/workflows/build.yml@aaa", "runner", "ubuntu-24.04")
+        new = old.replace("@aaa", "@bbb")
+        for public in (True, False):
+            with self.subTest(public=public):
+                codes = self._change(old, new, public=public)
+                self.assertNotIn(COST_CODE, codes)
+
+    def test_any_new_runner_input_holds_on_a_private_repository(self):
+        head = _call("o/r/.github/workflows/build.yml@v1", "runner", "ubuntu-24.04")
+        self.assertIn(COST_CODE, self._change("", head, public=False))
+
+    def test_a_runner_input_expression_gaining_a_larger_runner_holds(self):
+        call = _call("o/r/.github/workflows/build.yml@v1", "runner", "${{ matrix.os }}")
+        job = "    strategy:\n      matrix:\n        os: [{}]\n"
+        base = call + job.format("ubuntu-24.04")
+        head = call + job.format("ubuntu-24.04, big-runner")
+        self.assertIn(COST_CODE, self._change(base, head))
+
+    def test_a_runner_named_setting_that_is_not_a_runner_does_not_hold(self):
+        uses = "o/r/.github/workflows/build.yml@v1"
+        for value in ("true", "false", "3"):
+            with self.subTest(value=value):
+                head = _call(uses, "cleanup-runner", value)
+                self.assertNotIn(COST_CODE, self._change("", head))
+        for line in ("+      runner-cache: false", "+    runs-on: ubuntu-24.04"):
+            with self.subTest(line=line):
+                wf = _file(WORKFLOW, patch=_patch(line), contents=None)
+                self.assertNotIn(COST_CODE, _codes([wf], True))
+
+    def test_a_runner_input_of_an_inline_job_holds(self):
+        head = "  call: {uses: o/r/.github/workflows/b.yml@v1, with: {runner: big-runner}}\n"
+        self.assertIn(COST_CODE, self._change("", head))
+        head = "  call: {uses: o/r/.github/workflows/b.yml@v1, needs: build}\n"
+        self.assertNotIn(COST_CODE, self._change("", head))
+
+    def test_a_long_unread_line_is_read_in_linear_time(self):
+        line = "runner" * 4000
+        started = time.process_time()
+        _risk._new_runner_inputs(None, [line], {}, True)
+        self.assertLess(time.process_time() - started, 1)
+
     def test_a_runner_named_input_in_unread_text_holds(self):
         for value, held in (("big-runner", True), ("ubuntu-24.04", False)):
             with self.subTest(value=value):
                 patch = _patch(f"+      runner: {value}")
                 wf = _file(WORKFLOW, patch=patch, contents=None)
-                codes = _codes(_cost([wf], public=True))
+                codes = _codes([wf], True)
                 self.assertEqual(COST_CODE in codes, held)
 
     def test_an_input_the_called_workflow_runs_on_reads_holds(self):
@@ -84,5 +148,5 @@ class RunnerInputs(_Finding):
     def test_a_long_wrapped_list_is_read_in_linear_time(self):
         head = "jobs:\n  a:\n    runs-on:\n      labels: [x,\n" + "        y,\n" * 20000
         started = time.process_time()
-        diff_risk._runners(head)
+        _risk._runners(head)
         self.assertLess(time.process_time() - started, 5)

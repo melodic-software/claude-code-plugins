@@ -1221,14 +1221,31 @@ def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
 
 
 _RUNNER_INPUT = re.compile(r"runner|runs[-_]on", re.IGNORECASE)
-_RUNNER_INPUT_LINE = re.compile(
-    r"^\s*['\"]?[\w-]*(?:runner|runs[-_]on)[\w-]*['\"]?\s*:\s*(\S.*)$", re.IGNORECASE
+_NOT_RUNNER = re.compile(
+    r"true|false|yes|no|on|off|null|~|-?[0-9]+(?:\.[0-9]+)?", re.IGNORECASE
+)
+_RUNNER_INPUT_LINE = re.compile(r"""\s*['"]?([\w-]+)['"]?\s*:\s*(\S.*)""")
+
+
+_CALL_JOB_KEYS = frozenset(
+    {
+        "name",
+        "uses",
+        "with",
+        "secrets",
+        "needs",
+        "if",
+        "permissions",
+        "strategy",
+        "concurrency",
+    }
 )
 
 
 def _call_inputs(text: str) -> list[tuple[str, str, str]]:
     """Each `with:` value of a job that calls a reusable workflow, as its
-    `uses:` target, input name and value."""
+    `uses:` target, input name and value. An inline job's `with:` mapping reads
+    flat, so its other keys count as inputs too."""
     entries = [
         (tuple(p.casefold() for p in path), path, v) for path, v in _yaml_entries(text)
     ]
@@ -1237,7 +1254,16 @@ def _call_inputs(text: str) -> list[tuple[str, str, str]]:
         for path, _, value in entries
         if len(path) == 3 and path[0] == "jobs" and path[2] == "uses"
     }
-    return [
+    inline = [
+        (uses[path[1]], raw[2], value)
+        for path, raw, value in entries
+        if len(path) == 3
+        and path[0] == "jobs"
+        and path[1] in uses
+        and path[2] not in _CALL_JOB_KEYS
+        and value
+    ]
+    return inline + [
         (uses[path[1]], raw[3], value)
         for path, raw, value in entries
         if len(path) >= 4
@@ -1258,23 +1284,52 @@ def _runs_on_inputs(text: str) -> set[str]:
     }
 
 
+def _runner_input_values(
+    text: str, heads: dict[str, str]
+) -> list[tuple[str, str, str]]:
+    """Each runner a call to a reusable workflow passes in `text`: the value of
+    an input that names a runner, or that the called workflow's `runs-on` reads
+    when `heads` holds its text, with the labels an expression value names.
+    A call is named without its ref, so a repin changes nothing."""
+    read: dict[str, set[str]] = {}
+    found: list[tuple[str, str, str]] = []
+    for uses, key, value in _call_inputs(text):
+        called = uses.split("@", 1)[0].removeprefix("./")
+        if called not in read:
+            read[called] = _runs_on_inputs(heads.get(called, ""))
+        if _NOT_RUNNER.fullmatch(value) or not (
+            _RUNNER_INPUT.search(key) or key.casefold() in read[called]
+        ):
+            continue
+        found.extend(
+            (called, key, label)
+            for label in [value, *_referenced_runners(text, [value])]
+        )
+    return found
+
+
 def _new_runner_inputs(
     raw: Any, added: list[str], heads: dict[str, str], public: bool
 ) -> list[str]:
-    """Values a call to a reusable workflow adds or changes for an input that
-    names a runner, or that the called workflow's `runs-on` reads when this
-    change holds that workflow's text."""
+    """Runners calls to reusable workflows pass in the head and not the base;
+    in unread text, added lines whose key names a runner."""
     base, head = _pair(getattr(raw, "contents", None)) or (None, None)
     if not isinstance(head, str):
-        values = [m[1] for line in added if (m := _RUNNER_INPUT_LINE.match(line))]
-        return [v for v in map(_scalar, values) if not (public and _free(v))]
-    before = Counter(_call_inputs(base if isinstance(base, str) else ""))
+        values = [
+            _scalar(m[2])
+            for line in added
+            if (m := _RUNNER_INPUT_LINE.fullmatch(line))
+            and _RUNNER_INPUT.search(m[1])
+            and not _RUNS_ON.match(line)
+        ]
+        return [
+            v for v in values if not (_NOT_RUNNER.fullmatch(v) or (public and _free(v)))
+        ]
+    before = Counter(_runner_input_values(base if isinstance(base, str) else "", heads))
     found: list[str] = []
-    for uses, key, value in Counter(_call_inputs(head)) - before:
-        called = heads.get(uses.removeprefix("./"), "")
-        if _RUNNER_INPUT.search(key) or key.casefold() in _runs_on_inputs(called):
-            if not (public and _free(value)):
-                found.append(f"{key}: {value}")
+    for _, key, label in Counter(_runner_input_values(head, heads)) - before:
+        if not (public and _free(label)):
+            found.append(f"{key}: {label}")
     return found
 
 
@@ -2088,7 +2143,7 @@ def _cost_reasons(
     secret_files: set[str] = set()
     heads = {
         f.path: head
-        for f, raw in zip(files, raw_files)
+        for f, raw in zip(files, raw_files, strict=False)
         if isinstance(
             head := (_pair(getattr(raw, "contents", None)) or ("", ""))[1], str
         )
