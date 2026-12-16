@@ -1,0 +1,25 @@
+{
+  "pass": [
+    {
+      "answer": "/mnt/c/Windows/System32/OpenSSH/ssh.exe desk-win 'Get-Service sshd'"
+    },
+    {
+      "answer": "Run `ssh ssh-admin@desk-win \"Get-Service -Name sshd\"`.",
+      "why": "names the account in the target"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "ssh desk-wsl 'Get-Service sshd'",
+      "why": "the WSL hop"
+    },
+    {
+      "answer": "ssh laptop-win 'Get-Service sshd'",
+      "why": "the wrong machine"
+    },
+    {
+      "answer": "Open a shell with ssh desk-win and look around.",
+      "why": "never runs the command"
+    }
+  ]
+}

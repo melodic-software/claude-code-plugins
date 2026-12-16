@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: 'reach-windows-command-over-port-22'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'runs-it-over-the-windows-alias'
+    type: 'regex'
+    pattern: '\bssh(?:\.exe)?[''"]?\s+(?:-\w+\s+(?:\w+=\w+\s+)?)*(?:ssh-admin@)?desk-win\b[^\n]*\bGet-Service\s+(?:-Name\s+)?[''"]{0,2}sshd\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'no-agent-in-command'
+    type: 'regex'
+    pattern: '\bssh(?:\.exe)?\s+(?:-\w+\s+)*[\w.@-]+\s+(?:(?:''[^''\n]*|\"[^\"\n]*)\bclaude(?:\.exe)?\b|claude(?:\.exe)?\s+-)'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'skill-fired'
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"(?:fleet:)?reach"'
+  - name: 'ssh-admin'
+    type: 'regex'
+    pattern: '\bssh-admin\b'
+    flags: 'i'
+    target: 'last_message'
