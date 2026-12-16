@@ -258,8 +258,10 @@ cleanup_unregistered_entries() {
       continue
     fi
     [[ -d "$entry" ]] || continue
-    if [[ -d "$entry/.git" ]]; then
-      printf '  kept standalone git repository %s\n' "$entry"
+    if [[ -d "$entry/.git" ]] ||
+      { [[ -f "$entry/HEAD" && -d "$entry/objects" && -d "$entry/refs" ]] &&
+        [[ "$(git -C "$entry" rev-parse --is-bare-repository 2>/dev/null)" == true ]]; }; then
+      printf '  kept git repository %s\n' "$entry"
       continue
     fi
     is_empty_or_bare_husk=false

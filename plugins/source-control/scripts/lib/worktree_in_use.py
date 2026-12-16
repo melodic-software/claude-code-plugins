@@ -279,7 +279,11 @@ def _add_workspace_uris(uris: object, paths: set[str]) -> None:
 
 
 def _record_agy_summary_row(
-    row_map: dict[str, object], wt_base: Path, cutoff: int, paths: set[str]
+    row_map: dict[str, object],
+    wt_base: Path,
+    cutoff: int,
+    paths: set[str],
+    conv_roots: set[str],
 ) -> None:
     if row_map.get("killed"):
         return
@@ -297,11 +301,16 @@ def _record_agy_summary_row(
     cid = row_map.get("conversation_id")
     if isinstance(cid, str) and cid:
         add_path(paths, str(wt_base / cid))
+        add_path(conv_roots, str(wt_base / cid))
     _add_workspace_uris(row_map.get("workspace_uris"), paths)
 
 
 def _scan_agy_db(
-    db_path: Path, wt_base: Path, cutoff: int, paths: set[str]
+    db_path: Path,
+    wt_base: Path,
+    cutoff: int,
+    paths: set[str],
+    conv_roots: set[str],
 ) -> str | None:
     if not db_path.exists():
         return None
@@ -316,7 +325,7 @@ def _scan_agy_db(
                 return None
             for row in cur:
                 row_map = dict(zip(col_names, row, strict=False))
-                _record_agy_summary_row(row_map, wt_base, cutoff, paths)
+                _record_agy_summary_row(row_map, wt_base, cutoff, paths, conv_roots)
         finally:
             con.close()
     except sqlite3.Error as exc:
@@ -325,7 +334,11 @@ def _scan_agy_db(
 
 
 def _scan_agy_conversations(
-    conv_dir: Path, wt_base: Path, cutoff: int, paths: set[str]
+    conv_dir: Path,
+    wt_base: Path,
+    cutoff: int,
+    paths: set[str],
+    conv_roots: set[str],
 ) -> None:
     if not (conv_dir.exists() and os.access(conv_dir, os.R_OK | os.X_OK)):
         return
@@ -333,12 +346,17 @@ def _scan_agy_conversations(
         try:
             if entry.stat().st_mtime >= cutoff:
                 add_path(paths, str(wt_base / entry.stem))
+                add_path(conv_roots, str(wt_base / entry.stem))
         except OSError:
             continue
 
 
 def _scan_agy_brain_child(
-    child: Path, wt_base: Path, cutoff: int, paths: set[str]
+    child: Path,
+    wt_base: Path,
+    cutoff: int,
+    paths: set[str],
+    conv_roots: set[str],
 ) -> None:
     tpath = child / ".system_generated" / "logs" / "transcript.jsonl"
     try:
@@ -348,6 +366,7 @@ def _scan_agy_brain_child(
     if st.st_mtime < cutoff:
         return
     add_path(paths, str(wt_base / child.name))
+    add_path(conv_roots, str(wt_base / child.name))
     meta_file = child / "active_workspaces.json"
     if not meta_file.is_file():
         return
@@ -362,8 +381,13 @@ def _scan_agy_brain_child(
 
 
 def _scan_agy_brain(
-    brain_dir: Path, wt_base: Path, caller_agy: str, cutoff: int, paths: set[str]
+    brain_dir: Path,
+    wt_base: Path,
+    caller_agy: str,
+    cutoff: int,
+    out: tuple[set[str], set[str]],
 ) -> str | None:
+    paths, conv_roots = out
     if not brain_dir.exists():
         return None
     if not os.access(brain_dir, os.R_OK | os.X_OK):
@@ -373,26 +397,33 @@ def _scan_agy_brain(
             continue
         if caller_agy and child.name == caller_agy:
             continue
-        _scan_agy_brain_child(child, wt_base, cutoff, paths)
+        _scan_agy_brain_child(child, wt_base, cutoff, paths, conv_roots)
     return None
 
 
-def scan_antigravity(agy_dir: str, caller_agy: str, cutoff: int) -> dict[str, object]:
+def scan_antigravity(
+    agy_dir: str, caller_agy: str, cutoff: int
+) -> tuple[dict[str, object], list[str]]:
     base = Path(agy_dir)
     if not base.exists():
-        return _source_ok(set())
+        return _source_ok(set()), []
     if not os.access(base, os.R_OK | os.X_OK):
-        return _source_err(f"unreadable directory: {base}")
+        return _source_err(f"unreadable directory: {base}"), []
     paths: set[str] = set()
+    conv_roots: set[str] = set()
     wt_base = base / "worktrees"
-    err = _scan_agy_db(base / "conversation_summaries.db", wt_base, cutoff, paths)
+    err = _scan_agy_db(
+        base / "conversation_summaries.db", wt_base, cutoff, paths, conv_roots
+    )
     if err:
-        return _source_err(err)
-    _scan_agy_conversations(base / "conversations", wt_base, cutoff, paths)
-    err = _scan_agy_brain(base / "brain", wt_base, caller_agy, cutoff, paths)
+        return _source_err(err), []
+    _scan_agy_conversations(base / "conversations", wt_base, cutoff, paths, conv_roots)
+    err = _scan_agy_brain(
+        base / "brain", wt_base, caller_agy, cutoff, (paths, conv_roots)
+    )
     if err:
-        return _source_err(err)
-    return _source_ok(paths)
+        return _source_err(err), []
+    return _source_ok(paths), sorted(conv_roots)
 
 
 def is_user_manager(proc_base: str, pid: int, uid: int, allow_pam: bool = True) -> bool:
@@ -589,7 +620,7 @@ def cmd_collect(argv: list[str]) -> int:
 
     cc = scan_claude_code(claude_dir, proc_root, caller_sid, cutoff)
     cx = scan_codex(codex_dir, cutoff)
-    ag = scan_antigravity(agy_dir, caller_agy, cutoff)
+    ag, agy_conv_roots = scan_antigravity(agy_dir, caller_agy, cutoff)
     pr, inotify_inodes, win_lines = scan_processes(proc_root, self_pids, on_win)
 
     all_in_use: set[str] = set()
@@ -608,6 +639,7 @@ def cmd_collect(argv: list[str]) -> int:
             "processes": pr,
         },
         "in_use": sorted(all_in_use),
+        "antigravity_conv_roots": agy_conv_roots,
         "inotify_inodes": inotify_inodes,
         "win_lines": win_lines,
     }
@@ -661,19 +693,29 @@ def _paths_match(plist: list[str], cands: set[str]) -> bool:
     return False
 
 
+def _ancestors_match(roots: list[str], cands: set[str]) -> bool:
+    for r in roots:
+        for c in cands:
+            if c == r or c.startswith(r + "/"):
+                return True
+    return False
+
+
 def _match_one_target(
     target: str,
     inotify_set: set[str],
     source_paths: list[tuple[str, list[str]]],
-    extra_in_use: list[str],
-    win_lines: list[str],
+    extra_ctx: tuple[list[str], list[str], list[str]],
 ) -> str:
+    extra_in_use, win_lines, agy_conv_roots = extra_ctx
     cands, dev_ino = _target_candidates(target)
     if dev_ino and dev_ino in inotify_set:
         return "processes"
     for name, plist in source_paths:
         if _paths_match(plist, cands):
             return name
+    if _ancestors_match(agy_conv_roots, cands):
+        return "antigravity"
     if _paths_match(extra_in_use, cands):
         return "in-use"
     if win_lines:
@@ -718,15 +760,20 @@ def cmd_match(argv: list[str]) -> int:
         if isinstance(raw_win, list)
         else []
     )
+    raw_agy_roots = d.get("antigravity_conv_roots")
+    agy_conv_roots = (
+        [_norm_slash(str(raw)) for raw in cast("list[object]", raw_agy_roots) if raw]
+        if isinstance(raw_agy_roots, list)
+        else []
+    )
+    extra_ctx = (extra_in_use, win_lines, agy_conv_roots)
 
     raw_in = sys.stdin.buffer.read()
     targets = [
         t.decode("utf-8", errors="surrogateescape") for t in raw_in.split(b"\0") if t
     ]
     for target in targets:
-        matched = _match_one_target(
-            target, inotify_set, source_paths, extra_in_use, win_lines
-        )
+        matched = _match_one_target(target, inotify_set, source_paths, extra_ctx)
         if matched:
             sys.stdout.buffer.write(
                 f"{target}\t{matched}\n".encode("utf-8", errors="surrogateescape")

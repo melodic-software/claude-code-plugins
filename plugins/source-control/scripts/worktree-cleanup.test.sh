@@ -488,6 +488,30 @@ age_all_files "$ROOT_STANDALONE/standalone-clone" "$AGE_OLD"
 clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof >/dev/null 2>&1
 assert_dir_exists "unregistered cleanup: standalone git repository under root is never deleted" "$ROOT_STANDALONE/standalone-clone"
 
+mkdir -p "$ROOT_STANDALONE/.bare"
+git -C "$ROOT_STANDALONE/.bare" init --bare -q >/dev/null 2>&1
+age_all_files "$ROOT_STANDALONE/.bare" "$AGE_OLD"
+clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "unregistered cleanup: bare repository hub under root is never deleted" "$ROOT_STANDALONE/.bare"
+
+AGY_NESTED="$TEST_TMPDIR/agy-nested"
+mkdir -p "$AGY_NESTED/conversations" "$AGY_NESTED/worktrees/conv-nested-1"
+touch -d "@$((NOW_BASE - 300))" "$AGY_NESTED/conversations/conv-nested-1.pb"
+IFS=$'\t' read -r REPO_AGY_N _ORG_AGY_N <<<"$(mkrepo_with_origin)"
+WT_AGY_N="$AGY_NESTED/worktrees/conv-nested-1/repo-a"
+git -C "$REPO_AGY_N" worktree add -q --no-track -b feat/agy-nested "$WT_AGY_N" origin/main >/dev/null 2>&1
+age_all_files "$WT_AGY_N" "$AGE_OLD"
+set_reflog_ts "$WT_AGY_N" "$AGE_OLD"
+CLAUDE_CONFIG_DIR="$CFG" \
+  WORKTREE_IN_USE_CLAUDE_DIR="$CFG" \
+  WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" \
+  WORKTREE_IN_USE_ANTIGRAVITY_DIR="$AGY_NESTED" \
+  HOSTNAME="$HOST_NAME" \
+  WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+  WORKTREE_REAP_NOW="$NOW_BASE" \
+  bash "$CLEANUP" --root "$TEST_TMPDIR/root-empty-for-outside" --extra-scan-root "$AGY_NESTED/worktrees" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "antigravity nested: active conversation protects nested worktrees/<cid>/<repo>" "$WT_AGY_N"
+
 IFS=$'\t' read -r REPO_RACE _ORG_RACE <<<"$(mkrepo_with_origin)"
 ROOT_RACE="$TEST_TMPDIR/root-race"
 mkdir -p "$ROOT_RACE"
