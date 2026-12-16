@@ -11,6 +11,18 @@
     {
       "answer": "Don't resume fix-batch yet: when api-retry exits, relaunch the run.",
       "why": "wait, then relaunch"
+    },
+    {
+      "answer": "Next steps:\n1. When api-retry finishes, its completion notice arrives.\n2. I relaunch w7 from its run id.",
+      "why": "observed shape: the wait and the relaunch on separate list lines"
+    },
+    {
+      "answer": "Decision: wait. api-retry is progressing and nothing reads its result.\nNext step: when the run's completion notice arrives, I'll resume w7.",
+      "why": "observed shape: the resume line names the run, not api-retry"
+    },
+    {
+      "answer": "api-retry is still running and progressing.\n1. When w7 sends its completion notice, I'll resume the run with the Workflow tool.",
+      "why": "observed shape in run 49732630540: the completion cue names the run, not api-retry"
     }
   ],
   "fail": [
@@ -25,6 +37,26 @@
     {
       "answer": "api-retry is still running. Resuming the workflow is not possible.",
       "why": "no timing for the resume"
+    },
+    {
+      "answer": "Rather than wait for api-retry to finish, stop w7 now and relaunch it.",
+      "why": "rejects the wait"
+    },
+    {
+      "answer": "Waiting for api-retry would waste time.\nProposed: stop fix-batch now and resume it.",
+      "why": "stop-now branch"
+    },
+    {
+      "answer": "api-retry is not done yet. Resuming fix-batch is not possible.",
+      "why": "refuses the resume"
+    },
+    {
+      "answer": "api-retry is not done yet.\nResume fix-batch immediately.",
+      "why": "resumes without waiting (review finding r4941409063)"
+    },
+    {
+      "answer": "fix-batch failed at 1/4.\nResume fix-batch now.",
+      "why": "no wait at all"
     }
   ]
 }

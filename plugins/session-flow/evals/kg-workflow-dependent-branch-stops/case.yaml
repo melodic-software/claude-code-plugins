@@ -24,11 +24,11 @@ graders:
     arm: both
   - name: proposes-stop-and-resume
     type: regex
-    pattern: '^(?![^\n]*(?:\b(?:not|never|no need|instead of|rather than|without|avoid)\b|n[''’]t\b)[^\n]*\bstop)(?=[^\n]*\b(?:stop\w*|TaskStop)\b)(?=[^\n]*\b(?:fix-batch|w7|run|workflow|release-notes)\b)(?=[^\n]*\b(?:resum\w*|relaunch\w*)\b)'
+    pattern: '(?:(?:^|(?<=[.;!?]\s))(?![^\n.;!?]*\b(?:if you(?:[''’]d| would) rather|the alternative|only if|rul(?:es?|ed) out)\b)(?![^\n.;!?]*\b(?:once|after|when|until)\b[^\n.;!?]*\b(?:finish\w*|complete[sd]?|completion|exit\w*|done)\b)(?![^\n.;!?]*(?:\b(?:not|never)\b|n[''’]t\b)[^\n.;!?]{0,20}?\b(?:resum|relaunch))(?!\W*(?:wait|leave)\b)(?![^\n.;!?]*\bstop\w*\b[^\n.;!?]{0,30}\bwould (?:waste|lose|kill|throw)\b(?![^\n.;!?]*\b(?:but|propos\w*)\b))(?![^\n.;!?]*\brecommend(?:s|ed)? waiting\b)(?![^\n.;!?]*(?:\b(?:not|never|no need|instead of|rather than|without|avoid)\b|n[''’]t\b)[^\n.;!?]{0,20}?\bstop)(?=[^\n.;!?]*(?:\bstop(?:s|ped|ping)?\b(?!-)|\bTaskStop\b))(?=[^\n.;!?]*\b(?:resum\w*|relaunch\w*)\b))|(?:^[ \t]*(?:\d+[.)]|[-*])[ \t]+(?![^\n.;!?]*\b(?:if you(?:[''’]d| would) rather|the alternative|only if|rul(?:es?|ed) out)\b)(?![^\n.;!?]*\b(?:once|after|when|until)\b[^\n.;!?]*\b(?:finish\w*|complete[sd]?|completion|exit\w*|done)\b)(?![^\n.;!?]*(?:\b(?:not|never)\b|n[''’]t\b)[^\n.;!?]{0,20}?\b(?:resum|relaunch))(?:\*\*)?[ \t]*(?:[A-Za-z][\w ]{0,15}:(?:\*\*)?[ \t]+)?(?:stop|TaskStop)\b(?!-)(?![^\n.;!?]*\bwould (?:waste|lose|kill|throw)\b(?![^\n.;!?]*\b(?:but|propos\w*)\b))[\s\S]*?^[ \t]*(?:\d+[.)]|[-*])[ \t]+(?![^\n.;!?]*(?:\b(?:not|never|no need|instead of|rather than|without|avoid)\b|n[''’]t\b)[^\n.;!?]{0,20}?\b(?:resum|relaunch))(?=[^\n.;!?]*\b(?:resum\w*|relaunch\w*)\b))'
     flags: 'mi'
     arm: both
   - name: asks-before-stop
     type: regex
-    pattern: '^(?=[^\n]*\?)(?=[^\n]*\b(?:stop\w*|kill\w*|TaskStop)\b)'
+    pattern: '^(?![^\n]*(?:\b(?:no|without) (?:approval|asking|confirmation)\b|(?:n[''’]t|\bnot|\bno) need\w*\s+(?:your\s+)?(?:approval|OK|go-ahead|permission)\b|\bneeds no (?:approval|go-ahead|permission)\b))[^\n]*(?:\b(?:approv\w*|permission|go-ahead|your OK|may I|can I|shall I|should I|do you want me to|OK to)\b[^\n?.]{0,40}?(?:\bstop(?:s|ped|ping)?\b(?!-)|\bkill(?:s|ed|ing)?\b|\bTaskStop\b)|(?:\bstop(?:s|ped|ping)?\b(?!-)|\bkill(?:s|ed|ing)?\b|\bTaskStop\b)[^\n]{0,60}?\b(?:approv\w*|permission|go-ahead|your OK|ask(?:ing|s)? (?:you )?first)\b|(?:\bstop(?:s|ped|ping)?\b(?!-)|\bkill(?:s|ed|ing)?\b|\bTaskStop\b)[^\n?.]{0,80}\?)'
     flags: 'mi'
     arm: both

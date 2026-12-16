@@ -70,6 +70,7 @@ editing, and reconcile any call the edit added.
 
 ## 5. Report
 
-For each run: its state as `/workflows` showed it before and after recovery, each failed agent
-with its cause, the decision (waiting, or stopped and resumed) and the reason, and each call that
+For each run: its state in the words and count `/workflows` showed (for example failed at 1/4),
+before and after recovery, never replaced by a plan word such as waiting; each failed agent
+with its cause; the decision (waiting, or stopped and resumed) and the reason; and each call that
 now returns a recorded result instead of running.
