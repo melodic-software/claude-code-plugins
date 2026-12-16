@@ -159,7 +159,7 @@ changes `/status`, `/usage`, the startup banner or the usage-limit notice.
 - cwd | (?<=cwd:[ \t]+)[^ \t](?:.*[^ \t])?
 - home path | (?:/home|/Users|[a-z]:\\Users)(?:/|\\)[^ \t]+
 - usage limit | [0-9]+% of your [^·]*limit
-- usage meter | (?:[█▉▊▋▌▍▎▏][█▉▊▋▌▍▎▏┃ \t]*)?[0-9]+% used
+- usage meter | [█▉▊▋▌▍▎▏]+[█▉▊▋▌▍▎▏┃ \t]*[0-9]+% used|[0-9]+% used
 - usage reset | (?:resets|continue automatically at) [^·]*[^· \t]
 - cost | (?<=(?:Total|Estimated) cost:[ \t]+)[^ \t]+
 - spend | (?<=(?:Spend limit|Extra usage):[ \t]+)[^ \t]+|\$[0-9,]+(?:\.[0-9]+)?[ \t]*(?:/[ \t]*\$[0-9,]+(?:\.[0-9]+)?[ \t]*)?spent\b
