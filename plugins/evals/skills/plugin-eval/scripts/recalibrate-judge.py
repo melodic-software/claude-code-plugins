@@ -320,10 +320,20 @@ def detect_catalog_promotion(
     """Detect promoted judge models and profile primary-candidate changes."""
     before_models = _index_models(before_catalog)
     after_models = _index_models(after_catalog)
+    before_profs = _index_profiles(before_catalog, flt)
+    after_profs = _index_profiles(after_catalog, flt)
+    has_filter = bool(flt.work_type or flt.capability_tier or flt.workload)
+    allowed_models = {
+        cand
+        for cands in (*before_profs.values(), *after_profs.values())
+        for cand in cands
+    }
     model_promotions: list[dict[str, str]] = []
     promoted_ids: list[str] = []
 
     for model_id, after_entry in sorted(after_models.items()):
+        if has_filter and model_id not in allowed_models:
+            continue
         after_status = str(after_entry.get("status") or "").lower()
         before_status = str(before_models.get(model_id, {}).get("status") or "").lower()
         if after_status in _PROMOTED_STATUSES and before_status != after_status:
@@ -336,8 +346,6 @@ def detect_catalog_promotion(
             )
             promoted_ids.append(model_id)
 
-    before_profs = _index_profiles(before_catalog, flt)
-    after_profs = _index_profiles(after_catalog, flt)
     profile_promotions: list[dict[str, Any]] = []
 
     for key in sorted(set(before_profs) | set(after_profs)):

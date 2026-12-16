@@ -5744,9 +5744,22 @@ class WindowsPathTest(unittest.TestCase):
         for path in ("C:tmp\\x", "tmp/x"):
             self.assertTrue(self.inside(path, "C:\\eval\\plugins\\evals"), path)
 
+    def test_a_unc_double_slash_path_on_windows_is_outside(self):
+        self.assertFalse(self.inside("//server/share/x", self.ROOT))
+
+
+@unittest.skipIf(sys.platform == "win32", "POSIX leading double-slash rule")
+class PosixDoubleSlashPathTest(unittest.TestCase):
+    """inside() on POSIX handles leading double-slash rooted paths cleanly."""
+
+    ROOT = WindowsPathTest.ROOT
+
     def test_a_double_slash_rooted_path_is_classified(self):
-        self.assertFalse(self.module.inside("//tmp/claude-eval-x", [self.ROOT]))
-        self.assertTrue(self.module.inside("//tmp/eval-r2", [self.ROOT]))
+        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertFalse(module.inside("//tmp/claude-eval-x", [self.ROOT]))
+        self.assertTrue(module.inside("//tmp/eval-r2", [self.ROOT]))
 
 
 class BashPathsTest(unittest.TestCase):

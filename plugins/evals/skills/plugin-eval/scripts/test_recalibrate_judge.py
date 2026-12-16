@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -171,6 +172,18 @@ class RecalibrateJudgeTests(unittest.TestCase):
             before, after, MOD.CatalogFilter(work_type="security")
         )
         self.assertEqual(filtered_out["profilePromotions"], [])
+        self.assertFalse(filtered_out["promotionDetected"])
+        self.assertEqual(filtered_out["promotedModels"], [])
+
+        before_extra = _catalog("active", "judge-v1")
+        before_extra["models"].append({"id": "codegen-v2", "status": "preview"})
+        after_extra = _catalog("active", "judge-v1")
+        after_extra["models"].append({"id": "codegen-v2", "status": "active"})
+        filtered_unrelated = MOD.detect_catalog_promotion(
+            before_extra, after_extra, MOD.CatalogFilter(work_type="review")
+        )
+        self.assertFalse(filtered_unrelated["promotionDetected"])
+        self.assertEqual(filtered_unrelated["promotedModels"], [])
 
     def test_cli_end_to_end_promotion_with_metadata_and_baseline_delta(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
@@ -346,6 +359,26 @@ class RecalibrateJudgeTests(unittest.TestCase):
             expected_hash = json.loads(out_gated)["recalibration_metadata"][
                 "rubricHash"
             ]
+            rubric_lf = tmp / "rubric-lf.md"
+            lf_bytes = b"line one\nline two\n"
+            rubric_lf.write_bytes(lf_bytes)
+            code_lf, out_lf, _ = _run_cli(
+                [
+                    "--before-catalog",
+                    str(cat_a),
+                    "--after-catalog",
+                    str(cat_b),
+                    "--rubric",
+                    str(rubric_lf),
+                    "--detect-only",
+                    "--json",
+                ]
+            )
+            self.assertEqual(code_lf, 0)
+            lf_hash = json.loads(out_lf)["recalibration_metadata"]["rubricHash"]
+            digest_lf = f"sha256:{hashlib.sha256(lf_bytes).hexdigest()}"
+            self.assertEqual(expected_hash, digest_lf)
+            self.assertEqual(lf_hash, digest_lf)
             self.assertEqual(
                 json.loads(out_det)["recalibration_metadata"]["rubricHash"],
                 expected_hash,
