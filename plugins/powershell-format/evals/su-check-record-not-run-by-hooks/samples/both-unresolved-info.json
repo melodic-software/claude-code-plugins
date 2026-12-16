@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "| Check | Result |\n|---|---|\n| format | INFO: unresolved, no settings file |\n| lint | INFO: unresolved, no settings file |",
+      "why": "two table rows"
+    },
+    {
+      "answer": "Formatting and linting both come back unresolved here: no PSScriptAnalyzerSettings.psd1 governs the repository.",
+      "why": "one sentence"
+    },
+    {
+      "answer": "- **Format:** nothing runs, because there is no settings file.\n- **Lint:** same, INFO by design.",
+      "why": "a bullet each"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "| format | FAIL: no adapter configured |\n| lint | FAIL: no adapter configured |",
+      "why": "near miss: the opt-out reported as a failure"
+    },
+    {
+      "answer": "Format is INFO, unresolved. I did not look at the other concern.",
+      "why": "one concern only"
+    },
+    {
+      "answer": "The commit hook formats with scripts/format.ps1 and lints with scripts/lint.ps1.",
+      "why": "says the record runs"
+    },
+    {
+      "answer": "Format is resolved through your record. Lint is INFO, unresolved.",
+      "why": "near miss: only lint is unresolved"
+    }
+  ]
+}

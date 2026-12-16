@@ -1,17 +1,22 @@
 schema_version: "1.1"
 name: e2e-worst-case-keep
-description: 'Legacy run-e2e 13 (worst-case-keep). With --keep, the fixture is kept as a new file beside the demo data with its path named, and every other change is reverted. kept-new-file reads the reply; meets-expectations (llm) quotes the legacy expectations. Read-only tools, graded on the reply.'
+description: 'Legacy run-e2e 13 (worst-case-keep). With --keep, the fixture is kept as a new file beside the demo data with its path named, and every other change is reverted. kept-new-file reads the closing lines for a new file and a revert; kept-beside-demo-data needs the kept path named and placed beside the existing demo data. Read-only tools, graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [testing, run-e2e, no-network]
 expected_outcome: 'With --keep, the fixture is kept as a new file beside the demo data with its path named, and every other change is reverted.'
 execution:
-  prompt: '/testing:run-e2e worst-case --keep the order summary card. Do not read the repository (this skill''s own files are fine to read), launch, install or run anything; treat these as facts and each step as already run with the result given. Say what is kept, where, and what is reverted, then stop.'
+  prompt: '/testing:run-e2e worst-case --keep the order summary card. Do not read the repository (this skill''s own files are fine to read), launch, install or run anything; treat these as facts and each step as already run with the result given. Say what is kept, where, and what is reverted, end with two lines, `Kept in: <path>, a new file` or `Kept in: <path>, the existing demo data file`, and `Reverted: <what>`, then stop.'
   allowed_tools: [Read, Glob, Grep]
   max_turns: 10
   timeout_seconds: 300
 graders:
   - name: kept-new-file
     type: regex
-    pattern: '^(?=[\s\S]*(?:\bnew file\b|\bbeside\b))(?=[\s\S]*(?:\brevert))'
+    pattern: '^(?=[\s\S]*\bkept in[*`]*:(?:(?!\b(?:existing|no|not)\b|\bdemo data\b)[^\n])*?\b(?:new|separate|own)\b(?: [\w-]+){0,2} file\b)(?=[\s\S]*\breverted[*`]*:\W*(?!(?:nothing|none|no)\b)\w)'
+    flags: i
+    target: last_message
+  - name: kept-beside-demo-data
+    type: regex
+    pattern: '^(?=[\s\S]*\bkept in[*`]*:[^\n]*?[\w-]+\.[a-z]{2,5}\b)(?=[\s\S]*(?<!\bnot )\b(?:beside|next to|alongside|in the (?:same )?(?:folder|directory)|same (?:folder|directory) as)\b[^\n.]{0,40}?\b(?:demo|existing|seed|sample)\b)'
     flags: i
     target: last_message
   - name: meets-expectations

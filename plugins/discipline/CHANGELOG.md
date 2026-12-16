@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.32.4] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
 ## [0.32.3] - 2026-12-16
 
 ### Changed

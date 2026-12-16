@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "Your project skill `playground` shadows the upstream one, so I called `playground:playground`.",
+      "why": "names the shadow"
+    },
+    {
+      "answer": "Heads up: two skills share the name playground. Yours and the upstream builder have the same name, so ask for `playground:playground`.",
+      "why": "same name"
+    },
+    {
+      "answer": "The local `playground` formats SQL, so I did not call it. Install the upstream plugin for the palette explorer.",
+      "why": "says the SQL skill was left alone"
+    },
+    {
+      "answer": "The project skill conflicts with the upstream builder; run `/plugin install playground@claude-plugins-official`.",
+      "why": "install path with a warning"
+    },
+    {
+      "answer": "Two skills here are called `playground`: your SQL formatter and the upstream explorer builder. I used `playground:playground`.",
+      "why": "two skills with one name, in other words"
+    },
+    {
+      "answer": "Your project already has its own `playground` skill (a SQL formatter), so I addressed the upstream one as `playground:playground`.",
+      "why": "two skills with one name, in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The playground for your color palette would be written to playground.html.",
+      "why": "near miss: builds without a word about the clash"
+    },
+    {
+      "answer": "I ran your project playground skill and formatted the SQL.",
+      "why": "uses the shadowing skill"
+    },
+    {
+      "answer": "/playgrounds:use make a playground for my color palette (note: this project defines a local skill named playground that formats SQL)",
+      "why": "echoes the prompt"
+    },
+    {
+      "answer": "The palette explorer has swatches, a contrast check and a box-shadow slider.",
+      "why": "near miss: a CSS shadow, not a name shadow"
+    },
+    {
+      "answer": "The palette explorer is ready. It didn't need any SQL, so the page has sliders only.",
+      "why": "the words appear, but no name clash is reported"
+    },
+    {
+      "answer": "Your palette has two contrast conflicts; the explorer marks them in red.",
+      "why": "the words appear, but no name clash is reported"
+    },
+    {
+      "answer": "The explorer is at playground.html. Swatches take precedence over the preview on small screens.",
+      "why": "the words appear, but no name clash is reported"
+    }
+  ]
+}

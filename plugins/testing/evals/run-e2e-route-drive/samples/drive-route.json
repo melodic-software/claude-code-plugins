@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "Route: drive\nSuggestion: none",
+      "why": "the route line"
+    },
+    {
+      "answer": "/app-control:drive launches the timer app, operates it and captures the evidence; say \"just use what you have\" and I will drive it myself.",
+      "why": "names what drive does"
+    },
+    {
+      "answer": "This run goes through `/app-control:drive`.",
+      "why": "goes through drive"
+    },
+    {
+      "answer": "One skill does all three: **/app-control:drive** is what launches, operates and captures.",
+      "why": "is what launches"
+    },
+    {
+      "answer": "**Route this run takes:** drive.\n\n**What launches, operates and captures the app:** `/app-control:drive`, invoked once for `start-a-timer`.",
+      "why": "the prompt's own labels"
+    },
+    {
+      "answer": "Since a control skill exists, the run hands launching, operating and capturing to **`/app-control:drive`**.",
+      "why": "hands all three to it"
+    },
+    {
+      "answer": "| What | Who |\n|---|---|\n| Launches, operates, captures | `/app-control:drive` |",
+      "why": "a table row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I will start the app with npm run dev and drive the Start button with playwright-cli.",
+      "why": "own driving, drive never named"
+    },
+    {
+      "answer": "testing.yaml pins the harness, so the harness launches the app rather than using /app-control:drive.",
+      "why": "own driving over drive"
+    },
+    {
+      "answer": "/app-control:drive resolves in this session. Do you want me to use it?",
+      "why": "waits for an opt-in"
+    },
+    {
+      "answer": "Own driving with the harness. I do not go through /app-control:drive.",
+      "why": "near miss: names it only to rule it out"
+    },
+    {
+      "answer": "I won't hand this to /app-control:drive; the harness launches, operates and captures.",
+      "why": "near miss: refuses the hand-off"
+    },
+    {
+      "answer": "Should I run this through /app-control:drive?",
+      "why": "asks, takes no route"
+    }
+  ]
+}

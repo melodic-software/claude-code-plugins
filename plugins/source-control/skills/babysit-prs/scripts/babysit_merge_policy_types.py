@@ -65,9 +65,9 @@ OPT_IN_LABEL = "merge: agent-allowed"
 def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
     """`MERGE_HOLD_LABELS` joined to the tracker binding's
     `config.merge_hold_labels` (`extra`), as merge-holds.mjs
-    `mergeHoldLabels` joins them: the binding adds labels, never removes one;
-    blank and non-string entries drop, and so does a built-in label in any
-    case."""
+    `mergeHoldLabels` joins them: the binding adds labels, never removes one.
+    A built-in label drops in any case, and so do blank and non-string
+    entries, which the binding readers refuse."""
     known = {label.casefold() for label in _p().MERGE_HOLD_LABELS}
     listed = (x.strip() for x in extra if isinstance(x, str) and x.strip())
     return (*_p().MERGE_HOLD_LABELS, *(x for x in listed if x.casefold() not in known))

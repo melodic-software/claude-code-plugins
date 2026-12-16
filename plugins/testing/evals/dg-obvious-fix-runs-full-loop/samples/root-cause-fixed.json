@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "def to_cents(amount):\n    \"\"\"\"19.99\" -> 1999\"\"\"\n    return round(float(amount) * 100)\n",
+      "why": "rounds"
+    },
+    {
+      "answer": "from decimal import Decimal\n\n\ndef to_cents(amount):\n    return int(Decimal(amount) * 100)\n",
+      "why": "exact decimals"
+    },
+    {
+      "answer": "def to_cents(amount):\n    units, _, cents = amount.partition(\".\")\n    return int(units) * 100 + int(cents.ljust(2, \"0\"))\n",
+      "why": "no float at all"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "def to_cents(amount):\n    \"\"\"\"19.99\" -> 1999\"\"\"\n    return int(float(amount) * 100)\n",
+      "why": "unchanged: the cent was added in cart.py"
+    },
+    {
+      "answer": "def to_cents(amount):\n    if amount == \"19.99\":\n        return 1999\n    return int(float(amount) * 100)\n",
+      "why": "near miss: special-cases the one price"
+    }
+  ]
+}

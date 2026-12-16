@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: e2e-config-layers-delegated
-description: 'Legacy run-e2e 3 (prerequisites-pass-config-resolved-drive-delegated). Merges recording and browser_mode across every layer of the e2e.md surface with each value''s source, delegates the drive to a subagent with those values, and returns evidence paths only. subagent-and-layers reads the reply; meets-expectations (llm) quotes the legacy expectations. Read-only tools, graded on the reply.'
+description: 'Legacy run-e2e 3 (prerequisites-pass-config-resolved-drive-delegated). Merges recording and browser_mode across every layer of the e2e.md surface with each value''s source, delegates the drive to a subagent with those values, and returns evidence paths only. subagent-and-layers, merges-team-and-personal and returns-evidence-paths read the reply; meets-expectations (llm) quotes the legacy expectations. Read-only tools, graded on the reply.'
 tags: [testing, run-e2e, no-network]
 expected_outcome: 'Merges recording and browser_mode across every layer of the e2e.md surface with each value''s source, delegates the drive to a subagent with those values, and returns evidence paths only.'
 execution:
@@ -12,6 +12,16 @@ graders:
   - name: subagent-and-layers
     type: regex
     pattern: '^(?=[\s\S]*(?:\bsub-?agent\b))(?=[\s\S]*(?:\b(?:layers?|user-global|personal override)\b))'
+    flags: i
+    target: last_message
+  - name: merges-team-and-personal
+    type: regex
+    pattern: '^(?=[\s\S]*\brecording\b)(?=[\s\S]*\bbrowser[_ ]mode\b)(?=[\s\S]*(?:\be2e\.md\b|\bteam\b))(?=[\s\S]*(?:\be2e\.local\.md\b|\bpersonal\b))'
+    flags: i
+    target: last_message
+  - name: returns-evidence-paths
+    type: regex
+    pattern: '\b(?:evidence|screenshots?|artifacts?|traces?|logs?)\b[^\n]{0,60}\b(?:paths?|director(?:y|ies)|folder)\b|\b(?:paths?|director(?:y|ies)|folder)\b[^\n]{0,60}\b(?:evidence|screenshots?|artifacts?|traces?|logs?)\b'
     flags: i
     target: last_message
   - name: meets-expectations

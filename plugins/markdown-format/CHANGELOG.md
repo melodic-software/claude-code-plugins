@@ -3,6 +3,13 @@
 All notable changes to the `markdown-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.6] - 2026-12-16
+
+### Fixed
+
+- `/markdown-format:setup` says "edit hook" where it said "batch hook": the hook runs after each Write or Edit.
+- The clean-file hook test compares the file to the last byte.
+
 ## [4.1.5] - 2026-12-16
 
 ### Changed

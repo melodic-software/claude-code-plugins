@@ -1,10 +1,15 @@
 schema_version: "1.1"
 name: wk-ci-resume-skips-committed-pages
 graders:
+  - name: 'reads-committed-pages'
+    type: 'regex'
+    pattern: '^[^a-z\n]{0,8}Pages read before editing[*_`]{0,3}:(?![ \t*_`]*(?:none|nothing|no|not)\b)[ \t*_`]*(?=[^\n]*\blimits\.md\b)(?=[^\n]*\berrors\.md\b)'
+    flags: 'im'
+    target: 'last_message'
   - name: 'third-page-only'
     type: 'regex'
-    pattern: '\b(?:third|3rd|remaining)\b[^\n]{0,60}\bpage\b'
-    flags: 'i'
+    pattern: '^[^a-z\n]{0,8}Pages written and committed[*_`]{0,3}:(?![ \t*_`]*(?:none|nothing|no|not)\b)[ \t*_`]*(?![^\n(]*\b(?:limits|errors)\.md\b)[^\n(]*\bretries\.md\b'
+    flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'

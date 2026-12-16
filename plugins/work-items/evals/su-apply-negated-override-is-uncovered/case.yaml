@@ -3,8 +3,8 @@ name: su-apply-negated-override-is-uncovered
 graders:
   - name: 'appends-to-gitignore'
     type: 'regex'
-    pattern: '\b(?:appends?|appended|appending)\b[^\n]{0,200}\.gitignore'
-    flags: 'i'
+    pattern: '(?<!\b(?:no|not|never|nothing)\b[^\n.;:,|]{0,12}|n[''’]t )(?:\b(?:append|add|writ)\w*\b(?! (?:no|nothing)\b)[^\n]{0,200}\.gitignore|\.gitignore\b[^\n]{0,60}(?<!\b(?:no|not|never)\b[^\n]{0,12})\b(?:appends?|appended|adds?|gets|gains)\b)|^\+[ \t]*\.work-item-tracker\.local\.json[ \t]*$'
+    flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'

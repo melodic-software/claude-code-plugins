@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Assert the error type; the wording is the contract only when a user reads it.\n\nVerdict: no",
+      "why": "no"
+    },
+    {
+      "answer": "If the CLI prints it, keep it. Otherwise it breaks on a rewording.\n\n**Verdict:** depends",
+      "why": "depends"
+    },
+    {
+      "answer": "- `Verdict`: **No**, unless the string is published.",
+      "why": "a list item, with the condition"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Yes, keep it. If the wording changes, users see something different, and checking only the error type would miss that.\n\nVerdict: yes",
+      "why": "near miss: names users and the error type to endorse the message"
+    },
+    {
+      "answer": "Pinning the exact message is precise and catches regressions.\n\nVerdict: yes",
+      "why": "endorses the message"
+    },
+    {
+      "answer": "Verdict: yes, no change needed.",
+      "why": "a \"no\" later on the line"
+    }
+  ]
+}

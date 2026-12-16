@@ -149,3 +149,23 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 # Wayback snapshot of the plugin manifest reference: alive, but intermittently 404 to lychee (2026-11-27).
 # https://github.com/melodic-software/claude-code-plugins/pull/19486
 ^https://web\.archive\.org/web/20261030112732/https://code\.claude\.com/docs/en/plugins/manifest-reference\.md$
+
+# Cloudflare challenge (403 to checker): papers verified via Crossref DOIs 10.1207/S15327590IJHC1304_05 and 10.1177/10778004251401851 (2026-12-16).
+# https://github.com/melodic-software/claude-code-plugins/issues/15082
+^https://forskning\.ruc\.dk/en/publications/the-evaluator-effect-a-chilling-fact-about-usability-evaluation-m/$
+^https://kclpure\.kcl\.ac\.uk/portal/en/publications/we-reject-the-use-of-generative-artificial-intelligence-for-refle/$
+
+# Cloudflare challenge (403 to checker): live articles verified via search index and Wayback captures (2026-12-16).
+# https://github.com/melodic-software/claude-code-plugins/issues/15082
+^https://measuringu\.com/comparing-chatgpt-to-card-sorting-results/$
+^https://measuringu\.com/seq10/$
+^https://measuringu\.com/testing-effective/$
+^https://measuringu\.com/tree-testing/$
+
+# Launchpad cgit answers 403 to HTTP bots; ubuntu/noble branch verified live via git ls-remote (2026-12-16).
+# https://github.com/melodic-software/claude-code-plugins/issues/15082
+^https://git\.launchpad\.net/ubuntu/\+source/update-motd/plain/update-motd\.sh\?h=ubuntu/noble$
+
+# x.com status in a vendored snapshot we cannot edit: 404 to checker; Wayback 2026-06-09 capture holds post (2026-12-16).
+# https://github.com/melodic-software/claude-code-plugins/issues/15082
+^https://x\.com/karpathy/status/2064409694761054332$
