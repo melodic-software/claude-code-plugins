@@ -260,7 +260,18 @@ function stripDelimQuotes(w) {
     .join("");
 }
 
+function delimHasDblQuotedEscape(w) {
+  return (w?.Parts ?? []).some(
+    (p) =>
+      p.Type === "DblQuoted" &&
+      (p.Parts ?? []).some((x) => x.Type === "Lit" && String(x.Value ?? "").includes("\\")),
+  );
+}
+
 function scanHeredocBodies(all, buf) {
+  const substs = all
+    .filter((o) => (o.Type === "CmdSubst" && !o.Backquotes) || o.Type === "ProcSubst")
+    .map((o) => [o.Pos?.Offset ?? 0, o.End?.Offset ?? 0]);
   const heredocs = all
     .filter(isHeredocOp)
     .sort((a, b) => (a.OpPos?.Offset ?? 0) - (b.OpPos?.Offset ?? 0));
@@ -268,14 +279,23 @@ function scanHeredocBodies(all, buf) {
   const bodies = [];
   const more = [];
   let prevEnd = 0;
-  let unclosed = false;
+  let error = null;
 
   for (const h of heredocs) {
     const opPos = h.OpPos?.Offset ?? 0;
+    if (h.Word != null) {
+      if (delimHasDblQuotedEscape(h.Word)) return { error: DBLQUOTED_ESCAPE_DELIM };
+      const enclosing = substs.filter(([s, e]) => s < opPos && opPos < e).map(([, e]) => e);
+      if (enclosing.length > 0) {
+        const substEnd = Math.min(...enclosing);
+        if (!buf.subarray(opPos, substEnd).includes(0x0a)) return { error: HEREDOC_AFTER_SUBST };
+      }
+    }
     const quoted = wordHasQuoteOrEsc(h.Word);
     const stripTabs = h.Op === "<<-";
     const delim = stripDelimQuotes(h.Word);
     let start = h.Hdoc?.Pos?.Offset ?? -1;
+    const emptyInShfmt = start < 0;
     if (start < 0) {
       const nlIdx = buf.indexOf(0x0a, opPos);
       start = nlIdx < 0 ? buf.length : nlIdx + 1;
@@ -283,6 +303,7 @@ function scanHeredocBodies(all, buf) {
     }
     let end = start;
     let closed = false;
+    let firstLine = true;
     while (end < buf.length) {
       const nlIdx = buf.indexOf(0x0a, end);
       const lineEnd = nlIdx < 0 ? buf.length : nlIdx;
@@ -293,8 +314,10 @@ function scanHeredocBodies(all, buf) {
         closed = true;
         break;
       }
+      firstLine = false;
     }
-    if (!closed && h.Word != null) unclosed = true;
+    if (!closed && h.Word != null) error ??= UNCLOSED_HEREDOC;
+    if (closed && emptyInShfmt && !firstLine && h.Word != null) error ??= EMPTY_HEREDOC_CLOSES_LATER;
     prevEnd = end;
     starts.push(start);
     bodies.push({ start, end, quoted, closed, delim });
@@ -311,7 +334,7 @@ function scanHeredocBodies(all, buf) {
       }
     }
   }
-  return { starts, bodies, more, unclosed };
+  return { starts, bodies, more, error };
 }
 
 function inspectBackticks(all, buf, heredocStarts) {
@@ -353,6 +376,12 @@ function inspectBackticks(all, buf, heredocStarts) {
 const HASH_REPLACEMENT = Buffer.from(";_", "utf8");
 const UNCLOSED_HEREDOC =
   "a here-doc with no closing delimiter line, so bash and the guards may disagree on where its text ends";
+const EMPTY_HEREDOC_CLOSES_LATER =
+  "a here-doc shfmt reads as empty whose closing line comes later, so bash and the guards may disagree on where its text ends";
+const HEREDOC_AFTER_SUBST =
+  "a here-doc whose text starts after the substitution that opens it ends, which shells read differently";
+const DBLQUOTED_ESCAPE_DELIM =
+  "a here-doc delimiter with a backslash inside double quotes, which bash and shfmt end on different lines";
 
 function rewriteArrayHash(all, buf) {
   const arrays = all
@@ -535,12 +564,8 @@ function parseRecursive(command, state, segments, segmentMeta, spanLabel, isPrim
   }
   const buf = Buffer.from(command, "utf8");
   const hd = scanHeredocBodies(all, buf);
-  if (hd.unclosed) {
-    return {
-      ok: false,
-      error: UNCLOSED_HEREDOC,
-      reason: formatParseError(UNCLOSED_HEREDOC, spanLabel, command),
-    };
+  if (hd.error) {
+    return { ok: false, error: hd.error, reason: formatParseError(hd.error, spanLabel, command) };
   }
   const bt = inspectBackticks(all, buf, hd.starts);
   if (bt.error) {

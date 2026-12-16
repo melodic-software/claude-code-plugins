@@ -97,6 +97,31 @@
         "winget": "mvdan.shfmt"
       },
       "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "shfmt-tested-range",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "hook:destructive-guard.sh"
+      ],
+      "detect": {
+        "any": [
+          "shfmt"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "v?([0-9.]+)",
+          "min": "3.14.1",
+          "below": "3.15.0"
+        }
+      },
+      "degrade": "The destructive-command guard is verified on shfmt v3.14.1 through v3.14.x. v3.15.0 rejects some valid bash (mvdan/sh#1494, fixed upstream after v3.15.0), so the guard denies those calls, and it accepts a here-doc with no closing line, which the guard refuses on every version. Use v3.14.1.",
+      "install": {
+        "docs": "https://github.com/mvdan/sh#shfmt"
+      }
     }
   ]
 }

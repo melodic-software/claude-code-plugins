@@ -217,6 +217,33 @@
       "install": {
         "docs": "https://github.com/mvdan/sh#shfmt"
       }
+    },
+    {
+      "id": "shfmt-tested-range",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "hook:pr-body-linkage-gate.sh",
+        "hook:worktree-add-claim.sh",
+        "hook:worktree-add-containment-gate.sh"
+      ],
+      "detect": {
+        "any": [
+          "shfmt"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "v?([0-9.]+)",
+          "min": "3.14.1",
+          "below": "3.15.0"
+        }
+      },
+      "degrade": "pr-body-linkage-gate.sh, worktree-add-containment-gate.sh and worktree-add-claim.sh are verified on shfmt v3.14.1 through v3.14.x. v3.15.0 rejects some valid bash (mvdan/sh#1494, fixed upstream after v3.15.0), so the gates deny those calls, and it accepts a here-doc with no closing line, which the gates refuse on every version. Use v3.14.1.",
+      "install": {
+        "docs": "https://github.com/mvdan/sh#shfmt"
+      }
     }
   ]
 }

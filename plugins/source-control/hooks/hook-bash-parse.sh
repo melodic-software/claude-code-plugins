@@ -187,18 +187,25 @@ def stmt:
 def strip_q: [.Parts[]? |
     if .Type == "Lit" then (.Value | lit_text)
     else (.Value // ([.Parts[]?.Value] | join(""))) end] | join("");
+def dq_esc: any(.Parts[]?; .Type == "DblQuoted" and any(.Parts[]?; .Type == "Lit" and (.Value | contains("\\"))));
 [.. | objects] as $all
 | [$all[] | select(.Hdoc.Pos? != null) | [.Hdoc.Pos.Offset, .Hdoc.End.Offset]] as $hb
+| [$all[] | select((.Type == "CmdSubst" and (.Backquotes | not)) or .Type == "ProcSubst")
+   | [.Pos.Offset, .End.Offset]] as $subs
 # A command inside a here-doc body comes after the top-level ones, so a callback
 # that reads the segment before (a pipe into a shell) still reads the top-level one.
 | ([$all[] | select(has("Cmd") or has("Redirs")) | select(has("Type") | not) | stmt
     | .k = (.o as $o | if any($hb[]; $o >= .[0] and $o < .[1]) then 1 else 0 end)]
    | sort_by([.k, .o]) | map(.t) | add // [])
   + ([$all[] | select(.Op == "<<" or .Op == "<<-")
-     | {o: .OpPos.Offset,
-        t: ["H", (.Hdoc.Pos.Offset // -1), .OpPos.Offset,
+     | .OpPos.Offset as $op
+     | {o: $op,
+        t: ["H", (.Hdoc.Pos.Offset // -1), $op,
             (if (.Word | has_quoted or has_esc) then 1 else 0 end),
-            (if .Op == "<<-" then 1 else 0 end), (.Word | strip_q)]}]
+            (if .Op == "<<-" then 1 else 0 end), (.Word | strip_q),
+            (if .Word == null then -1
+             else ([$subs[] | select(.[0] < $op and $op < .[1]) | .[1]] | min // -1) end),
+            (if .Word != null and (.Word | dq_esc) then 1 else 0 end)]}]
      | sort_by(.o) | map(.t) | add // [])
   + (if any($all[]; .Type == "ExtGlob") then ["E"] else [] end)
   + ([$all[] | select(.Array != null) | ["Y", .End.Offset]] | sort_by(.[1]) | add // [])
@@ -447,7 +454,7 @@ hook::_bps_tree_word() {
 
 # shellcheck disable=SC2154,SC2034  # the __hu_b* names are hook::bash_parse_segments_shfmt's
 hook::_bps_tree_decode() {
-  local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bstrip __hu_bquoted
+  local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst
   local __hu_bcn=${#__hu_bcmd}
   __hu_bp=0
   while ((__hu_bi < __hu_bn)); do
@@ -479,7 +486,18 @@ hook::_bps_tree_decode() {
         __hu_bquoted=${__hu_bt[__hu_bi++]}
         __hu_bstrip=${__hu_bt[__hu_bi++]}
         __hu_bd=${__hu_bt[__hu_bi++]}
+        __hu_bsub=${__hu_bt[__hu_bi++]}
+        if ((${__hu_bt[__hu_bi++]})); then
+          HOOK_BPS_FAIL="a here-doc delimiter with a backslash inside double quotes, which bash and shfmt end on different lines"
+          return 1
+        fi
+        if ((__hu_bsub >= 0)) && [[ "${__hu_bcmd:__hu_bo:__hu_bsub-__hu_bo}" != *$'\n'* ]]; then
+          HOOK_BPS_FAIL="a here-doc whose text starts after the substitution that opens it ends, which shells read differently"
+          return 1
+        fi
+        __hu_bempty=0
         if ((__hu_bs < 0)); then
+          __hu_bempty=1
           __hu_be=${__hu_bcmd:__hu_bo}
           __hu_be=${__hu_be%%$'\n'*}
           __hu_bs=$((__hu_bo + ${#__hu_be} + 1))
@@ -487,6 +505,7 @@ hook::_bps_tree_decode() {
         fi
         __hu_be=$__hu_bs
         __hu_bc=0
+        __hu_bfirst=1
         while ((__hu_be < __hu_bcn)); do
           __hu_bl=${__hu_bcmd:__hu_be}
           __hu_bl=${__hu_bl%%$'\n'*}
@@ -498,10 +517,17 @@ hook::_bps_tree_decode() {
             __hu_bc=1
             break
           fi
+          __hu_bfirst=0
         done
-        if ((! __hu_bc)) && [[ -n "$__hu_bd" || "$__hu_bquoted" == 1 ]]; then
-          HOOK_BPS_FAIL="a here-doc with no closing delimiter line, so bash and the guards may disagree on where its text ends"
-          return 1
+        if [[ -n "$__hu_bd" || "$__hu_bquoted" == 1 ]]; then
+          if ((! __hu_bc)); then
+            HOOK_BPS_FAIL="a here-doc with no closing delimiter line, so bash and the guards may disagree on where its text ends"
+            return 1
+          fi
+          if ((__hu_bempty && ! __hu_bfirst)); then
+            HOOK_BPS_FAIL="a here-doc shfmt reads as empty whose closing line comes later, so bash and the guards may disagree on where its text ends"
+            return 1
+          fi
         fi
         ((__hu_be > __hu_bcn)) && __hu_be=$__hu_bcn
         __hu_bp=$__hu_be

@@ -312,6 +312,39 @@ if [[ "$out" == *'got no parse ('*'unclosed here-document'* || "$out" == *'got n
 else
   fail "a here-doc with no closing line: [$out]"
 fi
+reader_refuses() {
+  local out
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "$2" :; echo "rc=$?"' -- "$_T_ROOT" "$2" 2>&1)
+  if [[ "$out" == *"got no parse ($3"* && "$out" != *'rc='* ]]; then
+    ok "$1"
+  else
+    fail "$1: [$out]"
+  fi
+}
+reader_refuses 'a CRLF here-doc shfmt closes but whose delimiter line never matches is refused by the reader' \
+  $'cat <<EOF\r\nhi\r\nEOF\r\n' 'a here-doc with no closing delimiter line'
+reader_refuses 'a here-doc opened in a regex-group substitution, text after it, is refused' \
+  $'[[ x =~ k=($(: <<E)) ]]\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc opened in a bare regex-group substitution, text after it, is refused' \
+  $'[[ x =~ ($(: <<E)) ]]\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc opened in a command substitution, text after it, is refused' \
+  $'echo $(: <<E)\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc opened in a process substitution, text after it, is refused' \
+  $'cat <(: <<E)\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
+reader_refuses 'a here-doc shfmt reads as empty but whose closing line comes later is refused' \
+  $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\necho HIT >&2\nE' 'a here-doc shfmt reads as empty whose closing line comes later'
+reader_refuses 'a double-quoted delimiter with a backslash escape is refused' \
+  $': <<"E\\$"\nE$\necho HIT >&2\nE\\$' 'a here-doc delimiter with a backslash inside double quotes'
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
+  $'x=$(cat <<"E"\nhi\nE\n); echo $(echo $((3<<1)))' 2>&1)
+# shellcheck disable=SC2016  # a literal $(( in the expected segment
+if [[ "$out" == *'<echo $((3<<1))> rc=0' ]]; then
+  ok 'a here-doc whose text sits inside its substitution, and a shift inside one, still parse'
+else
+  fail "a here-doc inside its substitution: [$out]"
+fi
 hint_is() {
   local out
   # shellcheck disable=SC2016  # the child shell expands these

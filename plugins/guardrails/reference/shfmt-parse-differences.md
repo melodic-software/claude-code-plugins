@@ -91,6 +91,9 @@ and warns about a here-doc with no delimiter line. shfmt parses the whole string
 | Form | Bash | shfmt | Status |
 |---|---|---|---|
 | `cat <<E; cmd` | the body runs to the end, with a warning, and `cmd` runs | syntax error up to v3.14.x; v3.15.0 parses it and puts the lines after it in the body | refused: the reader refuses a here-doc with no delimiter line |
+| `echo $(: <<E)` or `[[ x =~ ($(: <<E)) ]]`, then `cmd`, then `E` | zsh, and bash inside a `[[ =~ ]]` group, end the here-doc with its substitution and run `cmd` | `cmd` is body text | refused: the reader refuses a here-doc whose text starts after its substitution closes |
+| `cat <<E; [[ x =~ k=(<(cmd` on line 1, `)) ]]` on line 2, then `E` | the here-doc text starts on line 2 and the process substitution runs | the regex group is one word spanning the newline, and the here-doc is empty | refused: the reader refuses a here-doc shfmt reads as empty whose closing line comes later |
+| `: <<"E\$"`, then `E$`, then `cmd`, then `E\$` | quote removal makes the delimiter `E$`, so `cmd` runs | v3.14.x matches the raw `E\$`, so `cmd` is body text | refused: the reader refuses a backslash inside a double-quoted delimiter |
 | `` echo `case`; cmd `` | the backtick's error is reported, and `cmd` runs | syntax error | refused |
 | `cmd` then a later line with an open quote or an unbalanced `(` | `cmd` runs, then a syntax error | syntax error | refused |
 
