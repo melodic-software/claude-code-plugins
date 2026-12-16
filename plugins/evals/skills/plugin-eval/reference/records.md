@@ -96,8 +96,9 @@ re-read the page.
 - The Bash guard's `eval` refusal: `claude plugin eval --help` refused from a worktree-isolated
   subagent on Claude Code 2.1.296, Linux/WSL2, verified 2026-10-13 (#5696), with the message `this
   command runs a string through eval, which can't be verified to stay inside the worktree`. The
-  user's own `!` command clause rests on the repro on Claude Code 2.1.285, Linux/WSL2, verified
-  2026-10-01. Upstream: anthropics/claude-code#88312, anthropics/claude-code#90377.
+  user's own `!` command was refused on Claude Code 2.1.285, Linux/WSL2, verified 2026-10-01; that
+  refusal no longer reproduces on 2.1.347 (see below). Upstream: anthropics/claude-code#88312,
+  anthropics/claude-code#90377.
 - Session shapes, headless `claude -p --permission-mode auto` probes with an `echo ok` control
   each, Claude Code 2.1.301, Linux/WSL2, 2026-10-16:
   - Allowed: a normal session whose working directory is a `git worktree add` worktree; the same
@@ -125,9 +126,9 @@ re-read the page.
     (see also [2.1.337](https://code.claude.com/docs/en/changelog#2-1-337) and
     [2.1.345](https://code.claude.com/docs/en/changelog#2-1-345)).
   - The headless `claude -p --worktree --permission-mode auto` Bash-tool probe was not completed on
-    2.1.347 because the host subscription had hit its weekly usage limit; the hub's `Worktree
-    isolation` refusal routes remain active until a headless Bash-tool probe re-tests
-    `claude plugin eval --help` (and for users on older releases). Recheck: re-run the headless
+    2.1.347 because the host subscription had hit its weekly usage limit. The hub's `Worktree
+    isolation` refusal routes remain active both for users on older releases and until a headless
+    Bash-tool probe re-tests `claude plugin eval --help`. Recheck: re-run the headless
     `claude -p --worktree` probe (`echo ok` control plus `claude plugin eval --help`) once quota
     resets, or when a release note touches worktree isolation.
 - The CLI's linked-worktree refusal (`registers more linked worktrees than can be screened`):
