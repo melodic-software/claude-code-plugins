@@ -553,7 +553,7 @@ test("the apply-changelog job uploads the gate's marker only after the leg's cre
   assert.equal(ifOf(write), `always() && needs.select-release.outputs.credit-marker == '${MARKER}' && steps.run.outputs.handoff-reason == 'credit-stop'`);
   assert.match(write, /echo "\$GITHUB_RUN_ID" >"\$RUNNER_TEMP\/key-credit-stop\/run-id"/);
   assert.ok(indexIn("apply-changelog", "Run the changelog apply") < indexIn("apply-changelog", "Write the key's credit-stop marker"));
-  assert.ok(indexIn("apply-changelog", "Check out the base for the sealer") < indexIn("apply-changelog", "Write the key's credit-stop marker"));
+  assert.ok(indexIn("apply-changelog", "Check out trusted base after model step") < indexIn("apply-changelog", "Write the key's credit-stop marker"));
   const scan = stepIn("apply-changelog", "Scan the key's credit-stop marker for credentials");
   assert.match(scan, /^ {8}id: credit-marker-scan$/m);
   assert.equal(ifOf(scan), "always() && steps.credit-marker.outcome == 'success'");
@@ -614,7 +614,7 @@ test("a setup failure before the leg still writes a start record, so the cap bou
       assert.equal(evalIf(write, leg({ ...noLeg, "steps.models.outcome": models })), true, `${job} resolve ${models}, no leg`);
     }
     assert.equal(evalIf(write, leg({ ...noLeg, "steps.models.outcome": "skipped" })), false, `${job} kill switch`);
-    for (const step of ["Clear the trusted checkout path", "Check out the base for the sealer"]) {
+    for (const step of ["Clear the trusted checkout path", "Check out trusted base after model step"]) {
       assert.equal(ifOf(stepIn(job, step)), "always() && steps.models.outcome != 'skipped'", `${job} ${step}`);
     }
   }
@@ -647,7 +647,7 @@ test("each leg writes, scans and uploads the start record after the leg", () => 
     assert.equal(ifOf(upload), "(always() && steps.start.outcome == 'success') && steps.start-scan.outputs.clean == 'true'");
     assert.match(upload, /^ {10}name: upstream-apply-changelog-started$/m);
     assert.doesNotMatch(upload, /continue-on-error/);
-    for (const before of ["Run the changelog apply", "Check out the base for the sealer"]) {
+    for (const before of ["Run the changelog apply", "Check out trusted base after model step"]) {
       assert.ok(indexIn(job, before) < indexIn(job, "Record the start"), `${job} ${before}`);
     }
     assert.ok(indexIn(job, "Record the start") < indexIn(job, "Scan the start record for credentials"));

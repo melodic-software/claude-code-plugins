@@ -372,7 +372,7 @@ jobs:
         if: always() && steps.models.outcome != 'skipped'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
-      - name: Check out the base for the sealer
+      - name: Check out trusted base after model step
         if: always() && steps.models.outcome != 'skipped'
         uses: actions/checkout@v7
         with:
@@ -694,7 +694,7 @@ jobs:
         if: always() && steps.models.outcome != 'skipped'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
-      - name: Check out the base for the sealer
+      - name: Check out trusted base after model step
         if: always() && steps.models.outcome != 'skipped'
         uses: actions/checkout@v7
         with:
@@ -977,7 +977,7 @@ jobs:
         if: always() && steps.models.outcome != 'skipped'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
-      - name: Check out the base for the sealer
+      - name: Check out trusted base after model step
         if: always() && steps.models.outcome != 'skipped'
         uses: actions/checkout@v7
         with:

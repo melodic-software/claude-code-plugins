@@ -380,6 +380,8 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/actions/check-kill-switch/**", "trust"],
   [".github/actions/request-lane-token/**", "trust"],
   [".github/actions/setup-maintenance-write/**", "trust"],
+  [".github/scripts/upstream-apply-changelog/stage-output.sh", "trust"],
+  [".github/scripts/upstream-apply-changelog/verify-staged.sh", "trust"],
   [".github/source-control-settings.json", "trust"],
   [".github/verify-legacy-fails.json", "trust"],
   [".github/actions/log-api-budget/rate-guard.mjs", "gate"],
