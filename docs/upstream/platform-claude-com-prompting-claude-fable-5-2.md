@@ -132,6 +132,24 @@ Decided by the owner on 2026-11-15:
   in `plugins/playbooks/skills/fable-5/context/context-economy.md` and
   `plugins/docs-hygiene/skills/write-for-humans/reference/sources.md`.
 
+Decided by the owner in the per-model prompting-guide interview, for row G5 (subagent delegation):
+
+- **No pass over subagent descriptions.** A subagent's `description` field is edited only where
+  over- or under-delegation is observed on that agent, because the
+  [guide's subagent section](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#set-expectations-for-subagents)
+  advises changing a description only when the model over-delegates, and Claude Code routes
+  delegation through that field ([Subagents](https://code.claude.com/docs/en/sub-agents)).
+- **Resume or spawn.** A finished subagent is resumed with `SendMessage` when the next subtask
+  shares its context, and a fresh one is spawned otherwise: resuming saves rework on shared
+  context, and carrying unrelated context costs tokens
+  ([Subagents](https://code.claude.com/docs/en/sub-agents)).
+- **Fork default.** The fork default stays until lead-agent waiting is measured, since no
+  measurement shows the lead agent waiting on its subagents.
+- **Self-review subagents.** Subagents a session starts at `xhigh` or `max` effort to review its
+  own work are curbed only on measured cost, the concern the guide's subagent section names.
+- **Caps.** The subagent spawn-depth and concurrency caps stay at Claude Code's defaults, decided
+  in [#22000](https://github.com/melodic-software/claude-code-plugins/issues/22000).
+
 ## Changes on the 2026-11-15 re-read
 
 What moved in the guide between the archived 2026-11-11 capture and the 2026-11-15 read, in our
