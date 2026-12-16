@@ -1,6 +1,7 @@
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -1694,4 +1695,80 @@ test("stage-output isolates bundle inspection from poisoned .git/config and dump
   });
   assert.notEqual(oversized.status, 0);
   assert.match(oversized.stdout + oversized.stderr, /over cap 262144/);
+});
+
+test("stage-output and verify-staged enforce two-file round-trip, bundle cap, and verify-side size caps", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "stage-both-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: dir, env, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.com");
+  writeFileSync(join(dir, "base.txt"), "base\n");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  const base = git("rev-parse", "HEAD");
+  const trusted = join(dir, "trusted");
+  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${dir}`, trusted], { env });
+  git("checkout", "-q", "-b", "changelog/demo/v2.1.300");
+  writeFileSync(join(dir, "note.txt"), "hello\n");
+  git("add", ".");
+  git("commit", "-qm", "small change");
+  const planDir = join(dir, ".work", "claude-code-changelog", "2.1.300..2.1.300");
+  mkdirSync(planDir, { recursive: true });
+  writeFileSync(join(planDir, "ci-plan.json"), '{"branches":[]}\n');
+
+  const out = join(dir, "staged-both");
+  const ghOut = join(dir, "gh-out");
+  writeFileSync(ghOut, "");
+  const stageScript = fileURLToPath(new URL("./stage-output.sh", import.meta.url));
+  const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
+  execFileSync("bash", [stageScript], {
+    cwd: dir,
+    env: { ...env, OUT: out, RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+  });
+  const manifest = /^manifest=(.+)$/m.exec(readFileSync(ghOut, "utf8"))?.[1] ?? "";
+  assert.match(manifest, /^staged-demo\|[0-9a-f]{64}\|[0-9a-f]{64}$/);
+  execFileSync("bash", [verifyScript], { env: { ...env, IN: join(out, "artifact"), STAGED_MANIFEST: manifest } });
+
+  const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+  const runVerify = (inDir, m) =>
+    spawnSync("bash", [verifyScript], { env: { ...env, IN: inDir, STAGED_MANIFEST: m }, encoding: "utf8" });
+
+  const overPlanDir = join(dir, "verify-over-plan");
+  mkdirSync(overPlanDir, { recursive: true });
+  const bigPlan = Buffer.alloc(262145, 0x61);
+  writeFileSync(join(overPlanDir, "plan.json"), bigPlan);
+  const overPlanRes = runVerify(overPlanDir, `staged-demo|${sha256(bigPlan)}|`);
+  assert.notEqual(overPlanRes.status, 0);
+  assert.match(overPlanRes.stdout + overPlanRes.stderr, /over cap 262144/);
+
+  const overBundleDir = join(dir, "verify-over-bundle");
+  mkdirSync(overBundleDir, { recursive: true });
+  const bigBundle = Buffer.alloc(393217, 0x62);
+  writeFileSync(join(overBundleDir, "branches.bundle"), bigBundle);
+  const overBundleRes = runVerify(overBundleDir, `staged-demo||${sha256(bigBundle)}`);
+  assert.notEqual(overBundleRes.status, 0);
+  assert.match(overBundleRes.stdout + overBundleRes.stderr, /over cap 393216/);
+
+  const extraField = runVerify(join(out, "artifact"), `${manifest}|extra`);
+  assert.notEqual(extraField.status, 0);
+  assert.match(extraField.stdout + extraField.stderr, /malformed staged manifest/);
+
+  const badHash = runVerify(join(out, "artifact"), "staged-demo|not-a-hash|");
+  assert.notEqual(badHash.status, 0);
+  assert.match(badHash.stdout + badHash.stderr, /invalid expected hash/);
+
+  writeFileSync(join(dir, "blob.bin"), randomBytes(420000));
+  git("add", "blob.bin");
+  git("commit", "-qm", "large binary");
+  const overStageBundle = spawnSync("bash", [stageScript], {
+    cwd: dir,
+    env: { ...env, OUT: join(dir, "staged-big-bundle"), RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+    encoding: "utf8",
+  });
+  assert.notEqual(overStageBundle.status, 0);
+  assert.match(overStageBundle.stdout + overStageBundle.stderr, /over cap 393216/);
 });
