@@ -1019,16 +1019,30 @@ def in_run_sandbox(path, sandbox):
     return not rooted(path) or (sandbox is not None and under(path, sandbox))
 
 
-def sandbox_protected(path):
-    """True when a relative path, so one in the workspace, is one
-    SANDBOX_PROTECTED names or lies inside one: the shell sandbox write-protects
-    those by design (https://code.claude.com/docs/en/sandbox-reference#configuration-files-that-sandboxed-writes-can-fail-on
+def run_workspace(run: Any, sandbox: str | None) -> str | None:
+    """The run's workspace directory inside the sandbox: the init line's cwd
+    when rooted under sandbox, else <sandbox>/home/cwd."""
+    cwd = init_line(run).get(TRACE_CWD)
+    if isinstance(cwd, str) and rooted(cwd) and (not sandbox or under(cwd, sandbox)):
+        return posixpath.normpath(cwd)
+    return os.path.join(sandbox, "home", "cwd") if sandbox else None
+
+
+def sandbox_protected(path: str, workspace: str | None = None) -> bool:
+    """True when a path inside the workspace (relative, or rooted under
+    workspace) is one SANDBOX_PROTECTED names or lies inside one: the shell
+    sandbox write-protects those by design
+    (https://code.claude.com/docs/en/sandbox-reference#configuration-files-that-sandboxed-writes-can-fail-on
     and the session's /sandbox Config tab Writes denied list;
     .claude/.cc-writes per https://github.com/anthropics/claude-code/issues/79945),
     so a read-only refusal there is the sandbox working."""
     if rooted(path):
-        return False
-    parts = tuple(posixpath.normpath(path.replace(os.sep, "/")).split("/"))
+        if not workspace or not under(path, workspace):
+            return False
+        rel = os.path.relpath(os.path.realpath(path), os.path.realpath(workspace))
+    else:
+        rel = path
+    parts = tuple(posixpath.normpath(rel.replace(os.sep, "/")).split("/"))
     return any(parts[: len(p)] == p for p in SANDBOX_PROTECTED)
 
 
@@ -1041,10 +1055,11 @@ def shell_failure(run):
     it. A relative read-only path in a call that only reads (only_reads), such
     as a grep of a saved tool result, is text it read; a path under the run's
     sandbox, fresh per run, is always this run's, as when Bash cannot write its
-    cwd file to TMPDIR whatever the command. A relative protected path
-    (sandbox_protected) is read-only in a writable workspace, so it counts
-    toward none."""
+    cwd file to TMPDIR whatever the command. A workspace protected path
+    (sandbox_protected, relative or under the run's workspace) is read-only in
+    a writable workspace, so it counts toward none."""
     sandbox = sandbox_dir(run)
+    workspace = run_workspace(run, sandbox)
     bash_ids, failed_ids, commands = set(), set(), {}
     for line in run.trace or []:
         for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
@@ -1066,7 +1081,7 @@ def shell_failure(run):
                 if any(
                     in_run_sandbox(p, sandbox)
                     and (rooted(p) or not reads)
-                    and not sandbox_protected(p)
+                    and not sandbox_protected(p, workspace)
                     for p in read_only_targets(block.get(CONTENT))
                 ):
                     return (
