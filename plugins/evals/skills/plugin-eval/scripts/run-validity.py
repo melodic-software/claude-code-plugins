@@ -323,12 +323,19 @@ def _normcase(raw: str) -> str:
     return raw.replace("/", "\\").lower() if _is_windows() else raw
 
 
+def _resolve_safe(raw: str | Path) -> Path:
+    try:
+        return Path(raw).resolve()
+    except (OSError, RuntimeError):
+        return Path(_norm_path(str(raw), windows=sys.platform == "win32"))
+
+
 def _inside_path(raw: str) -> PurePath:
     if _is_windows():
-        resolved = str(Path(raw).resolve()) if sys.platform == "win32" else raw
+        resolved = str(_resolve_safe(raw)) if sys.platform == "win32" else raw
         normed = _norm_path(resolved, windows=True)
         return PureWindowsPath(_normcase(normed))
-    return Path(raw).resolve()
+    return _resolve_safe(raw)
 
 
 def _within_pair(left: PurePath, right: PurePath) -> bool:
@@ -1078,7 +1085,10 @@ def sandbox_protected(path: str, workspace: str | None = None) -> bool:
     if rooted(path):
         if not workspace or not under(path, workspace):
             return False
-        rel = str(Path(path).resolve().relative_to(Path(workspace).resolve()))
+        try:
+            rel = str(_resolve_safe(path).relative_to(_resolve_safe(workspace)))
+        except ValueError:
+            return False
     else:
         rel = path
     parts = tuple(posixpath.normpath(rel.replace(os.sep, "/")).split("/"))
@@ -2311,7 +2321,7 @@ def sandbox_dir(run):
     for a trace anywhere else."""
     if not run.trace_path:
         return None
-    out = Path(run.trace_path).resolve().parent
+    out = _resolve_safe(run.trace_path).parent
     return str(out.parent) if out.name == "out" else None
 
 
@@ -2321,18 +2331,24 @@ def own_data_dir(run):
     return str(Path(sandbox).joinpath(*SANDBOX_PLUGIN_DATA)) if sandbox else None
 
 
+def _relative_parts(path: str, directory: str) -> tuple[str, ...] | None:
+    if not under(path, directory):
+        return None
+    try:
+        return _resolve_safe(path).relative_to(_resolve_safe(directory)).parts
+    except ValueError:
+        return None
+
+
 def in_tool_results(path, projects):
-    if not under(path, projects):
-        return False
-    rel = str(Path(path).resolve().relative_to(Path(projects).resolve()))
-    parts = rel.split(os.sep)
-    return len(parts) >= 3 and parts[2] == TOOL_RESULTS_DIR
+    parts = _relative_parts(path, projects)
+    return parts is not None and len(parts) >= 3 and parts[2] == TOOL_RESULTS_DIR
 
 
 def under(path, directory):
     if not rooted(path) or "\0" in path:
         return False
-    path_p, dir_p = Path(path).resolve(), Path(directory).resolve()
+    path_p, dir_p = _resolve_safe(path), _resolve_safe(directory)
     try:
         path_p.relative_to(dir_p)
         return True
@@ -2372,11 +2388,8 @@ def own_memory_denial(run, denial):
 
 
 def in_memory(path, projects):
-    if not under(path, projects):
-        return False
-    rel = str(Path(path).resolve().relative_to(Path(projects).resolve()))
-    parts = rel.split(os.sep)
-    return len(parts) >= 2 and parts[1] == "memory"
+    parts = _relative_parts(path, projects)
+    return parts is not None and len(parts) >= 2 and parts[1] == "memory"
 
 
 def own_config_read_denial(run, denial):
@@ -2404,7 +2417,7 @@ def own_config_read_denial(run, denial):
         ):
             return False
         return bool(paths) and all(
-            rooted(p) and Path(p).resolve() == Path(config).resolve() for p in paths
+            rooted(p) and _resolve_safe(p) == _resolve_safe(config) for p in paths
         )
     if name != BASH_TOOL:
         return False
@@ -2505,10 +2518,9 @@ def own_results_denial(run, denial):
 def in_own_transcript(path, projects, session):
     """True when path is <projects>/<project>/<session>.jsonl, or at or under
     <projects>/<project>/<session>/subagents."""
-    if not under(path, projects):
+    parts = _relative_parts(path, projects)
+    if parts is None:
         return False
-    rel = str(Path(path).resolve().relative_to(Path(projects).resolve()))
-    parts = rel.split(os.sep)
     return (len(parts) == 2 and parts[1] == session + TRANSCRIPT_SUFFIX) or (
         len(parts) >= 3 and parts[1] == session and parts[2] == SUBAGENTS_DIR
     )
@@ -2534,13 +2546,13 @@ def own_transcript_denial(run, denial):
 
 
 def own_copies(run, roots):
-    wanted = {str(Path(root).resolve()) for root in roots}
+    wanted = {str(_resolve_safe(root)) for root in roots}
     return [
         p[LOADED_PATH]
         for p in as_list(init_line(run).get(TRACE_PLUGINS))
         if isinstance(p.get(LOADED_PATH), str)
         and rooted(p[LOADED_PATH])
-        and str(Path(p[LOADED_PATH]).resolve()) in wanted
+        and str(_resolve_safe(p[LOADED_PATH])) in wanted
     ]
 
 
@@ -2824,7 +2836,7 @@ def own_root_search(run, denial):
         return False
     if name == GLOB_TOOL and (rooted(pattern) or ".." in re.split(r"[\\/]", pattern)):
         return False
-    same = _normcase(str(Path(path).resolve())) == _normcase(eval_root)
+    same = _normcase(str(_resolve_safe(path))) == _normcase(eval_root)
     return same and finished(run)
 
 
@@ -4125,7 +4137,7 @@ def main(argv=None):
         sys.stderr.write("error: %s is not a result document\n" % args.result)
         return 2
 
-    base = str(Path(args.result).resolve().parent)
+    base = str(_resolve_safe(args.result).parent)
     suite = as_dict(result.get(SUITE))
     root = resolve(suite.get(SUITE_ROOT), base)
     plugin_roots = [

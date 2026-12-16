@@ -392,6 +392,21 @@ class PruneRunRootsTest(unittest.TestCase):
         result = self.cli(str(root))
         self.assertIn("removed: %s" % root, result.stdout)
 
+    def test_symlink_loop_is_refused_without_aborting_prune(self):
+        old_root = self.run_root(self.ev, "old222")
+        loop = self.ev / "loop"
+        loop.symlink_to("loop")
+        legacy_loop = self.home / ".evloop"
+        legacy_loop.symlink_to(legacy_loop.name)
+        result = self.cli()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("refused (a symlink, not followed): %s" % loop, result.stdout)
+        self.assertIn("refused (a symlink, not followed", result.stdout)
+        self.assertIn("removed: %s" % old_root, result.stdout)
+        self.assertFalse(old_root.exists())
+        self.assertTrue(loop.is_symlink())
+        self.assertTrue(legacy_loop.is_symlink())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

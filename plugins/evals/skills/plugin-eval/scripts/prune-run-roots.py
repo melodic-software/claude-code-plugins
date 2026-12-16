@@ -63,9 +63,17 @@ def _norm_abs(raw: str) -> Path:
     return Path(*parts)
 
 
+def _resolve_safe(path: Path) -> Path:
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return _norm_abs(str(path))
+
+
 def shared_dirs():
     return {
-        str(Path(p).resolve()) for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())
+        str(_resolve_safe(Path(p)))
+        for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())
     }
 
 
@@ -155,9 +163,8 @@ def is_legacy(path, home_root):
 def classify(path, ev_root, home_root, now):
     path = path.rstrip(os.sep) or os.sep
     p = Path(path)
-    real = str(p.resolve())
     abs_p = _norm_abs(path)
-    legacy = is_legacy(str(abs_p.parent.resolve() / abs_p.name), home_root)
+    legacy = is_legacy(str(_resolve_safe(abs_p.parent) / abs_p.name), home_root)
     if p.is_symlink():
         if legacy:
             return "refused", (
@@ -165,6 +172,7 @@ def classify(path, ev_root, home_root, now):
                 "nothing uses its target"
             )
         return "refused", "a symlink, not followed"
+    real = str(_resolve_safe(p))
     if not p.is_dir():
         return "refused", "not a directory"
     if real == ev_root:
@@ -218,7 +226,7 @@ def main(argv=None):
     if not home:
         sys.stderr.write("error: HOME is unset\n")
         return 2
-    home_root = str(Path(home).resolve())
+    home_root = str(_resolve_safe(Path(home)))
     if home_root in shared_dirs():
         sys.stderr.write(
             "error: %s resolves to %s, a shared directory\n" % (home, home_root)
@@ -226,7 +234,7 @@ def main(argv=None):
         return 2
     ev_path = Path(home) / ".ev"
     ev = str(ev_path)
-    ev_root = str(ev_path.resolve())
+    ev_root = str(_resolve_safe(ev_path))
     if ev_root in shared_dirs():
         sys.stderr.write(
             "error: %s resolves to %s, a shared directory\n" % (ev, ev_root)

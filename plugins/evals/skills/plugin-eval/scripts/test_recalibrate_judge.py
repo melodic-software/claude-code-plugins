@@ -239,6 +239,20 @@ class RecalibrateJudgeTests(unittest.TestCase):
         self.assertFalse(filtered_unrelated["promotionDetected"])
         self.assertEqual(filtered_unrelated["promotedModels"], [])
 
+        profileless_before = {
+            "schemaVersion": 1,
+            "models": [{"id": "judge-v2", "status": "preview"}],
+        }
+        profileless_after = {
+            "schemaVersion": 1,
+            "models": [{"id": "judge-v2", "status": "active"}],
+        }
+        profileless_diff = MOD.detect_catalog_promotion(
+            profileless_before, profileless_after, MOD.CatalogFilter()
+        )
+        self.assertTrue(profileless_diff["promotionDetected"])
+        self.assertEqual(profileless_diff["promotedModels"], ["judge-v2"])
+
     def test_cli_end_to_end_promotion_with_metadata_and_baseline_delta(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             tmp = Path(tmp_str)

@@ -5763,6 +5763,25 @@ class PosixDoubleSlashPathTest(unittest.TestCase):
         self.assertTrue(module.inside("//tmp/eval-r2", [self.ROOT]))
 
 
+class SymlinkLoopResolveTest(unittest.TestCase):
+    """_resolve_safe() falls back to normalized paths when Path.resolve() raises
+    RuntimeError (Python 3.10-3.12 behavior on symlink loops)."""
+
+    def test_under_and_in_tool_results_tolerate_resolve_runtime_error(self):
+        module = load_run_validity_module()
+        with mock.patch.object(
+            Path, "resolve", side_effect=RuntimeError("Symlink loop")
+        ):
+            self.assertTrue(module.under("/var/eval/dir/loop", "/var/eval/dir"))
+            self.assertFalse(module.under("/var/eval/other", "/var/eval/dir"))
+            self.assertTrue(
+                module.in_tool_results(
+                    "/var/sbx/config/projects/p1/s1/tool-results/r1.txt",
+                    "/var/sbx/config/projects",
+                )
+            )
+
+
 class BashPathsTest(unittest.TestCase):
     """bash_paths on same-command shell variables: a $NAME it resolves is judged
     as the literal path it stands for, and any other expansion still adds None."""

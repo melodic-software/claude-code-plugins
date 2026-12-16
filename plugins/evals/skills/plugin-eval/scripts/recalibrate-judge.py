@@ -330,7 +330,9 @@ def detect_catalog_promotion(
     before_profs = _index_profiles(before_catalog, effective_flt)
     after_profs = _index_profiles(after_catalog, effective_flt)
     has_profiles = bool(before_catalog.get("profiles") or after_catalog.get("profiles"))
-    filter_models = bool(has_explicit_filter or not flt.all_workloads or has_profiles)
+    filter_models = bool(
+        has_explicit_filter or (has_profiles and not flt.all_workloads)
+    )
     allowed_models = {
         cand
         for cands in (*before_profs.values(), *after_profs.values())

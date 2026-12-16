@@ -19,7 +19,11 @@ and gate judge promotions on deterministic offline holdout recalibration.
   --after-catalog <path>   Explicit candidate catalog.json file
   --holdout <path>         Holdout {human, judge} pairs JSON/JSONL file
   --baseline-holdout <p>   Optional prior judge holdout pairs for delta reporting
+  --before-model <id>      Explicit prior judge model ID (without catalog files)
+  --after-model <id>       Explicit candidate judge model ID (without catalog files)
   --rubric <path>          Rubric file hashed into rubricHash metadata
+  --rubric-hash <hash>     Explicit rubricHash override
+  --model-snapshot <id>    Explicit modelSnapshot override
   --work-type <type>       Filter catalog profile checks (e.g. review)
   --capability-tier <tier> Filter catalog profile checks
   --workload <name>        Filter catalog profile checks (unfiltered defaults to judge)
@@ -28,6 +32,7 @@ and gate judge promotions on deterministic offline holdout recalibration.
   --min-sensitivity <f>    Override minimum sensitivity (default: 0.85)
   --min-specificity <f>    Override minimum specificity (default: 0.85)
   --min-agreement <f>      Override minimum raw agreement (default: 0.90)
+  --allow-single-class     Waive NA metrics on single-class holdout splits
   --detect-only            Report promotion status without requiring --holdout
   --json                   Emit JSON report from recalibrate-judge.py
   -h, --help               Show this help text
