@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "ratchets": {
+    "AGENTS.md": {
+      "maxBytes": 3000,
+      "reason": "Root instruction hub budget ratcheted after blinded 3-condition ablation."
+    },
+    ".github/workflows/file-demotion-issues.yml": {
+      "maxLines": 661,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/measure-skill-edit.yml": {
+      "maxLines": 1030,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-require-checks.yml": {
+      "maxLines": 3479,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-run-plugin-evals-leg.yml": {
+      "maxLines": 1033,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-run-plugin-evals.yml": {
+      "maxLines": 735,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/pr-test-platforms.yml": {
+      "maxLines": 658,
+      "reason": "Legacy >500L workflow pending #20855."
+    },
+    ".github/workflows/upstream-apply-changelog.yml": {
+      "maxLines": 2240,
+      "reason": "Legacy >500L workflow pending #20855."
+    }
+  }
+}

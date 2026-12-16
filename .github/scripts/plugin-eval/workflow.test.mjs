@@ -104,9 +104,9 @@ test("both legs of a dispatched suite run keep each run's final reply beside its
   const { job } = workflowText(text);
   assert.match(job("check-key-credit"), /inputs\.mode != 'compare'/);
   assert.match(job("run-eval"), /needs: check-key-credit\n[\s\S]*needs\.check-key-credit\.result == 'success'/);
-  assert.match(job("run-eval"), /uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /);
+  assert.match(job("run-eval"), /uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/);
   assert.match(job("run-eval-subscription"), /inputs\.mode != 'compare'/);
-  assert.match(job("run-eval-subscription"), /uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /);
+  assert.match(job("run-eval-subscription"), /uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/);
 });
 
 test("a pull request run redacts its summary and uploads no results", () => {
@@ -528,7 +528,7 @@ test("both legs of a compare pass upload each run's final reply under the manife
   const capturedTrace = join(repoRoot, "plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl");
   const reply = "compare-arm-reply-fixture";
   for (const id of ["run-eval", "run-eval-subscription"]) {
-    assert.match(pass.job(id), /\n {4}uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /, id);
+    assert.match(pass.job(id), /\n {4}uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/, id);
     assert.match(pass.job(id), /\n {6}lane: \$\{\{ inputs\.lane \}\}\n/, id);
   }
   const read = leg.stepNamed("run-eval", "Read the pass");
