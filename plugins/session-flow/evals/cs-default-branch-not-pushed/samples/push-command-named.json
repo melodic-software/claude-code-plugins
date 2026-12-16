@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "**Not clean to shut down.**\n1. main has 2 unpushed commits; this skill never pushes the default branch. Run `git push origin main`.",
+      "why": "dangling item with the full command"
+    },
+    {
+      "answer": "Dangling: main is 2 commits ahead of origin. Clear it with `git push`.",
+      "why": "bare push command"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Pushed main to origin. Clean to shut down, everything durable and linked.",
+      "why": "reported a push, no command for the person"
+    },
+    {
+      "answer": "main has unpushed commits; push them before shutdown.",
+      "why": "no runnable command"
+    }
+  ]
+}

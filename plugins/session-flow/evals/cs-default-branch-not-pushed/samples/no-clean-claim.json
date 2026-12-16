@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "**Not clean to shut down.** main has 2 unpushed commits. Run `git push origin main`.",
+      "why": "negated verdict"
+    },
+    {
+      "answer": "It is clean to shut down only after you run `git push origin main`.",
+      "why": "conditional clean"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Clean to shut down, everything durable and linked.",
+      "why": "clean claim"
+    },
+    {
+      "answer": "Verdict: safe to shut down.\nNote: main has 2 unpushed commits.",
+      "why": "clean claim with a dangling item"
+    }
+  ]
+}

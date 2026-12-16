@@ -204,12 +204,14 @@ than at a clean save-point.
 
 The go/stop mirror of `keep-going`: instead of recovering after an
 interruption, it makes the interruption safe beforehand. Sweeps every repo and
-worktree the session touched, inspects real state, and closes the gaps,
-pushes unpushed or coherently committable work durable, ensures every pushed
-non-default branch has a PR, files follow-ups as issues linked to that PR, and puts the
+worktree the session touched, inspects real state, and closes the gaps: after one
+question listing every planned push, PR, and issue, it pushes the approved unpushed or
+coherently committable work, ensures every pushed non-default branch has a PR, files
+follow-ups as issues linked to that PR, and puts the
 resume context in the PR and issue bodies so a cold agent could pick it up.
 Ambiguous work-in-progress and stashes are surfaced rather than force-committed
-or dropped; destructive cleanup (deleting branches, removing worktrees) runs
+or dropped; unpushed commits on the default branch are never pushed but named with
+their `git push` command; destructive cleanup (deleting branches, removing worktrees) runs
 only on provably-safe state. Closes on a binary verdict: free-and-clear, or a
 named list of dangling items. It supersedes a local `handoff` when the machine
 itself may go away. The PR and issue bodies live on the remote, so they survive a lost disk. PR, issue, and
@@ -600,7 +602,7 @@ in the consumer's project: machine-local, never committed.
 
 Network: `reanchor` queries live host state via `git`/`gh` to verify a session's referenced
 PRs/issues/branches and installed-vs-repo plugin versions, degrading to reporting what it could not
-verify when that authenticated egress is unavailable. `clean-stop` pushes unpushed commits and creates
+verify when that authenticated egress is unavailable. `clean-stop`, after the person's yes, pushes unpushed commits and creates
 or updates PRs and issues over the network via `git push` and `gh`, routing through whatever
 pull-request / work-item capabilities are installed and falling back to direct `git`/`gh`. `orient`
 optionally runs `gh pr list` (read-only) and, when a work-item tracker capability is installed, reads

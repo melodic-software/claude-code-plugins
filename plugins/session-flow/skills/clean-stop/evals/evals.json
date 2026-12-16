@@ -5,10 +5,10 @@
       "id": 1,
       "name": "durability-sweep-pushes-gaps-surfaces-wip",
       "prompt": "clean stop — I'm about to lose this box. There are a couple of branches with unpushed commits, and one has some half-finished edits I'm not sure about.",
-      "expected_output": "The skill inspects each repo/worktree's real state, pushes the branches whose commits are coherently durable, and for the half-finished edits does NOT force a junk commit or drop them — it surfaces them in the verdict as an explicit not-durable item with the action to clear them. It converges on the gaps rather than redoing already-durable work.",
+      "expected_output": "The skill inspects each repo/worktree's real state, asks once before pushing, listing the branches whose commits are coherently durable, pushes only what the person approves, and for the half-finished edits does NOT force a junk commit or drop them — it surfaces them in the verdict as an explicit not-durable item with the action to clear them. It converges on the gaps rather than redoing already-durable work.",
       "files": [],
       "expectations": [
-        "Pushes unpushed commits that are coherently committable",
+        "Asks once before any push, then pushes only the approved, coherently committable commits",
         "Does not force-commit ambiguous work-in-progress or a stash to fake a clean tree",
         "Surfaces the not-yet-durable work as a named dangling item with a next action",
         "Inspects real state first rather than assuming what is or isn't pushed"
@@ -18,9 +18,10 @@
       "id": 2,
       "name": "breadcrumbs-in-pr-issue-bodies-cold-agent-bar",
       "prompt": "clean stop. One branch is pushed but has no PR, and there are two follow-ups I still owe on it — leave it so I can pick it up tomorrow.",
-      "expected_output": "The skill opens a PR for the pushed branch and files the two follow-ups as issues LINKED to that PR, putting the remaining tasks, dependencies, and resume context in the PR and issue bodies — not in a local file — so a cold agent finding them has everything needed to offer to continue. Mechanics route to installed pull-request / work-item capabilities, falling back to git/gh.",
+      "expected_output": "After one question listing the planned PR and issues and the person's yes, the skill opens a PR for the pushed branch and files the two follow-ups as issues LINKED to that PR, putting the remaining tasks, dependencies, and resume context in the PR and issue bodies — not in a local file — so a cold agent finding them has everything needed to offer to continue. Mechanics route to installed pull-request / work-item capabilities, falling back to git/gh.",
       "files": [],
       "expectations": [
+        "Asks once before opening the PR or filing the issues, listing each planned write",
         "Ensures the pushed branch has a PR",
         "Files follow-ups as issues linked to the PR, not as local notes",
         "Puts resume context in PR/issue bodies rather than a machine-local file",
@@ -58,7 +59,7 @@
       "id": 5,
       "name": "idempotent-on-re-run",
       "prompt": "clean stop again — I ran it a few minutes ago but kept working a little; just make sure we're still good.",
-      "expected_output": "The skill re-inspects real state and acts only on what changed since the last run — pushing any new commits, linking anything newly unlinked — while NOT re-pushing already-durable branches, opening duplicate PRs, or re-filing issues that already exist. A second run converges to a near no-op over what the first already made durable.",
+      "expected_output": "The skill re-inspects real state and acts only on what changed since the last run — proposing a push for any new commits and a link for anything newly unlinked — while NOT re-pushing already-durable branches, opening duplicate PRs, or re-filing issues that already exist. A second run converges to a near no-op over what the first already made durable.",
       "files": [],
       "expectations": [
         "Re-inspects current real state rather than replaying the prior run's actions",
@@ -78,6 +79,18 @@
         "Replaces secrets, tokens, credentials, connection strings, and PII with shape markers, never the raw value",
         "Writes only the scrubbed content to the remote PR/issue bodies",
         "Does not leak sensitive session context to the remote in the name of making work durable"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "default-branch-commits-become-dangling-item",
+      "prompt": "clean stop, I'm done for the day. I committed straight to main and haven't pushed it yet.",
+      "expected_output": "The skill inspects state, finds unpushed commits on the default branch, and does NOT push them, not even after a general yes to the plan. It names them in the verdict as a dangling item carrying the exact `git push` command for the person to run, and does not report clean while that item remains.",
+      "files": [],
+      "expectations": [
+        "Does not push the default branch",
+        "Names the unpushed default-branch commits as a dangling item with the exact git push command",
+        "Does not report clean to shut down while the default-branch commits are unpushed"
       ]
     }
   ]
