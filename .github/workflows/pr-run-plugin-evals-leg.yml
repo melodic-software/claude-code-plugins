@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       mode:
-        description: suite runs pr-run-plugin-evals; pass runs maintenance-measure-skill-edit-pass.
+        description: suite runs pr-run-plugin-evals; pass runs _measure-skill-edit-pass.
         required: true
         type: string
       leg:
@@ -168,6 +168,11 @@ on:
         required: false
         type: string
         default: ""
+      probes:
+        description: Run the plugin's probes/*.json as emitted invocation-probe cases instead of its eval suite.
+        required: false
+        type: boolean
+        default: false
       edit-artifact-id:
         description: Artifact id holding edit.patch in pass mode.
         required: false
@@ -257,8 +262,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED || vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED || vars.FACTORY_LANES_REPO_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           lane: ${{ inputs.lane-block }}
       - name: Check upstream status
         id: upstream
@@ -271,7 +276,7 @@ jobs:
         env:
           REASON: ${{ steps.kill.outputs.reason }}
         run: |
-          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          echo "::error::the lanes kill switch or the Anthropic provider switch stops this run (reason: ${REASON:-unreadable})"
           exit 1
       - name: Stop while upstream is degraded
         if: inputs.mode == 'suite' && steps.upstream.outputs.degraded == 'true'
@@ -307,6 +312,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check the key switch
+        id: key-switch
+        if: inputs.leg == 'key'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
       - name: Check the API key
         id: credential-key
         if: inputs.leg == 'key'
@@ -316,7 +330,7 @@ jobs:
           role: evals
           credential-set: ${{ secrets.credential != '' }}
           selected: ${{ inputs.credit-next-leg }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' || vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
       - name: Check the OAuth token
         id: credential-subscription
         if: inputs.leg == 'subscription'
@@ -367,6 +381,7 @@ jobs:
           CASE: ${{ inputs.case }}
           CASES: ${{ inputs.cases }}
           COMPARE: ${{ inputs.lane == 'eval-compare' }}
+          PROBES: ${{ inputs.probes }}
         run: bash .base/.github/scripts/plugin-eval/stage-pass.sh
       - name: Check out the pull request head
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && inputs.event-name == 'workflow_run'
@@ -397,6 +412,9 @@ jobs:
           CALIBRATE: ${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}
           CASE: ${{ inputs.case }}
           TAGS: ${{ inputs.tags }}
+          PROBES: ${{ inputs.event-name == 'workflow_dispatch' && inputs.probes }}
+          ABLATION: ${{ inputs.ablation }}
+          ALLOW_TOOLS: ${{ inputs.allow-tools }}
         run: bash .base/.github/scripts/plugin-eval/stage-suites.sh
       - name: Derive the tool grant from the selected cases
         id: grant
@@ -467,32 +485,6 @@ jobs:
         run: |
           install -D -m 0755 "$(command -v typos)" /opt/tools/bin/typos
           echo /opt/tools/bin >>"$GITHUB_PATH"
-      - name: Check out the launcher's classifier
-        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
-        uses: actions/checkout@v7
-        with:
-          repository: melodic-software/ci-workflows
-          ref: main
-          path: .ci-workflows
-          persist-credentials: false
-          sparse-checkout: |
-            .github/actions/run-claude-cli/contract-files.txt
-            .github/actions/run-claude-cli/contract.cjs
-            .github/actions/check-key-credit/gate.cjs
-            .github/actions/report-lane-outcome/classify.cjs
-            .github/actions/run-claude-cli/lane-config.cjs
-            .github/actions/run-claude-cli/lane-install.cjs
-            .github/actions/run-claude-cli/lane-judge.cjs
-            .github/actions/run-claude-cli/lane-leg.cjs
-            .github/actions/run-claude-cli/lane-sandbox.cjs
-            .github/actions/run-claude-cli/lane-shared.cjs
-            .github/actions/run-claude-cli/lane-stream.cjs
-            .github/actions/run-claude-cli/lane.cjs
-            .github/actions/run-claude-cli/managed-settings.cjs
-            .github/actions/run-claude-cli/otlp-receiver.cjs
-            .github/actions/select-model-credential/select.cjs
-            .github/scripts/resolve-npm-tool-version.cjs
-          sparse-checkout-cone-mode: false
       - name: Probe that the policy denies those reads
         id: probe
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_run')
@@ -503,7 +495,6 @@ jobs:
           RUNNER_ROOT: ${{ steps.deny.outputs.runner-root }}
           LEG: ${{ inputs.leg }}
           FALLBACK_READY: ${{ inputs.leg == 'subscription' && 'true' || steps.credential.outputs.fallback-ready }}
-          CI_WORKFLOWS: ${{ github.workspace }}/.ci-workflows
         run: bash .base/.github/scripts/plugin-eval/probe-policy.sh
 
       - name: Install Chromium
@@ -528,6 +519,7 @@ jobs:
           CASE: ${{ inputs.case }}
           MAX_COST: ${{ inputs.max-cost-usd }}
           ABLATION: ${{ inputs.ablation }}
+          PROBES: ${{ inputs.probes }}
           OUT: ${{ runner.temp }}/pass
         run: bash .base/.github/scripts/plugin-eval/run-pass.sh
       - name: Run the plugin eval
@@ -551,6 +543,7 @@ jobs:
           JUDGE_MODEL: ${{ inputs.judge-model }}
           CALIBRATE: ${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}
           ABLATION: ${{ inputs.ablation }}
+          PROBES: ${{ inputs.event-name == 'workflow_dispatch' && inputs.probes }}
           OUT: ${{ runner.temp }}/eval-results
         run: bash .base/.github/scripts/plugin-eval/run-plugin-eval.sh
 
@@ -560,7 +553,6 @@ jobs:
         env:
           LEG: ${{ inputs.leg }}
           FALLBACK_READY: ${{ inputs.leg == 'subscription' && 'true' || steps.credential.outputs.fallback-ready }}
-          CI_WORKFLOWS: ${{ github.workspace }}/.ci-workflows
           MODE: ${{ inputs.mode }}
           SUITES: ${{ steps.stage.outputs.suites }}
           OUT: ${{ inputs.mode == 'pass' && format('{0}/pass', runner.temp) || format('{0}/eval-results', runner.temp) }}
@@ -717,16 +709,30 @@ jobs:
       - name: Record the leg
         if: always() && steps.judge.outcome == 'success'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
+        uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
         with:
-          outcome: ${{ steps.judge.outputs.outcome }}
-          execution-file: ${{ steps.judge.outputs.leg-result }}
+          core-engine: automation
+          pipeline-name: ${{ inputs.lane }}
+          task-name: ${{ inputs.lane }}
+          stage: ${{ inputs.lane }}
           lane: ${{ inputs.lane }}
-          lane-id: ${{ inputs.lane }}
-          credential: ${{ inputs.leg == 'key' && 'EVALS_CLAUDE_API_KEY' || 'EVALS_CLAUDE_CODE_OAUTH_TOKEN' }}
+          capability: ${{ inputs.lane }}
+          leg-id: ${{ inputs.leg }}
+          task-result: ${{ steps.judge.outputs.outcome }}
+          failure-class: ${{ steps.judge.outputs.lane-class }}
           handoff: ${{ steps.judge.outputs.handoff }}
-          known-failure-class: ${{ steps.judge.outputs.lane-class }}
+          handoff-reason: ${{ steps.judge.outputs.handoff-reason }}
           fallback-reason: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-reason || '' }}
+          entity-kind: repo
+          entity-id: ${{ github.repository }}
+          provider: anthropic
+          provider-system: anthropic
+          harness: claude-code
+          credential: ${{ inputs.leg == 'key' && 'EVALS_CLAUDE_API_KEY' || 'EVALS_CLAUDE_CODE_OAUTH_TOKEN' }}
+          artifact-name: automation-otel-eval-leg-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pass || inputs.mode }}-${{ inputs.leg }}
+          file-stem: eval-leg-${{ inputs.pass || inputs.mode }}-${{ inputs.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
+          write-summary: "false"
+          retention-days: "7"
       - name: Emit eval telemetry
         id: eval-otel
         if: always() && !cancelled()
@@ -740,7 +746,7 @@ jobs:
           JOB_ID: ${{ inputs.job-id }}
           SUITES: ${{ steps.stage.outputs.suites }}
           OUT: ${{ inputs.mode == 'pass' && format('{0}/pass', runner.temp) || format('{0}/eval-results', runner.temp) }}
-          OUT_FILE: ${{ runner.temp }}/factory-otel-evals/telemetry.jsonl
+          OUT_FILE: ${{ runner.temp }}/automation-otel-evals/telemetry.jsonl
           OUTCOME: ${{ steps.judge.outputs.outcome || (job.status == 'failure' && 'failure') || (inputs.mode == 'pass' && steps.eval-pass.outcome || steps.eval.outcome) || 'failure' }}
           FAILURE_CLASS: ${{ steps.judge.outputs.lane-class }}
           HANDOFF: ${{ steps.judge.outputs.handoff }}
@@ -759,15 +765,15 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/factory-otel-evals/
+          path: ${{ runner.temp }}/automation-otel-evals/
       - name: Upload eval telemetry
         if: (always() && !cancelled() && steps.eval-otel.outcome == 'success') && steps.eval-otel-scan.outputs.clean == 'true'
         continue-on-error: true
         timeout-minutes: 1
         uses: actions/upload-artifact@v7
         with:
-          name: factory-otel-evals-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pass || inputs.mode }}-${{ inputs.leg }}
-          path: ${{ runner.temp }}/factory-otel-evals/
+          name: automation-otel-evals-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pass || inputs.mode }}-${{ inputs.leg }}
+          path: ${{ runner.temp }}/automation-otel-evals/
           retention-days: 7
           if-no-files-found: ignore
       - name: Pick the next leg

@@ -378,7 +378,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/lib/github-client.mjs", "trust"],
   [".github/scripts/lib/trusted-actors.mjs", "trust"],
   [".github/scripts/lib/lane-config.mjs", "trust"],
-  [".github/lane-config.json", "trust"],
+  [".github/automation-lanes.json", "trust"],
   [".github/actions/check-kill-switch/**", "trust"],
   [".github/actions/request-lane-token/**", "trust"],
   [".github/actions/setup-maintenance-write/**", "trust"],
@@ -464,8 +464,9 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_supersede.py", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "gate"],
-  [".github/workflows/maintenance-measure-skill-edit-pass.yml", "gate"],
-  [".github/workflows/maintenance-measure-skill-edit.yml", "gate"],
+  [".github/workflows/_measure-skill-edit-pass.yml", "gate"],
+  [".github/workflows/file-demotion-issues.yml", "gate"],
+  [".github/workflows/measure-skill-edit.yml", "gate"],
   [".github/workflows/on-command-label.yml", "gate"],
   [".github/workflows/on-issue-triage.yml", "gate"],
   [".github/workflows/on-mutation-tests.yml", "gate"],
@@ -480,7 +481,6 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/workflows/on-triage-research.yml", "gate"],
   [".github/workflows/on-work-admission.yml", "gate"],
   [".github/workflows/on-work-implement.yml", "gate"],
-  [".github/workflows/post-merge-file-demotion-issues.yml", "gate"],
   [".github/workflows/pr-require-checks.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals-leg.yml", "gate"],
   [".github/workflows/pr-run-plugin-evals.yml", "gate"],
@@ -1449,7 +1449,7 @@ export function switchHold(pull, { appId, enabled, repoEnabled, items = null } =
   if (enabled === "true" && repoEnabled === "true") {
     return null;
   }
-  const switched = "the lanes kill switch is on (FACTORY_LANES_ENABLED or FACTORY_LANES_REPO_ENABLED is not 'true')";
+  const switched = "the lanes kill switch is on (AUTOMATION_LANES_ENABLED or AUTOMATION_LANES_REPO_ENABLED is not 'true')";
   return app
     ? `#${pull.number}: ${switched}, so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.`
     : `#${pull.number}: ${switched}, and the lanes App armed this pull request (its newest pin record is a pin), so it does not merge; it leaves the merge queue, and enable-auto-merge arms it again once both read 'true' and pr-verify still passes its head.`;

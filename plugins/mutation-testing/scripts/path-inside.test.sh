@@ -55,8 +55,10 @@ ln -s loop-a "$root/src/loop-b"
 ln -s escape/../no-such-dir "$root/src/gone-dotdot"
 ln -s no-such/../../.. "$root/src/dotdot-up"
 ln -s no-such-dir "$root/src/gone-in-rel"
-for i in $(seq 0 40); do ln -s "chain-$((i + 1))" "$root/src/chain-$i"; done
-ln -s no-such-dir "$root/src/chain-41"
+for i in $(seq 0 39); do ln -s "chain41-$((i + 1))" "$root/src/chain41-$i"; done
+ln -s no-such-dir "$root/src/chain41-40"
+for i in $(seq 0 38); do ln -s "chain40-$((i + 1))" "$root/src/chain40-$i"; done
+ln -s no-such-dir "$root/src/chain40-39"
 
 paths="$WORK/paths.txt"
 cat >"$paths" <<'PATHS'
@@ -93,7 +95,8 @@ src/loop-a/x
 src/gone-dotdot/x
 src/dotdot-up/x
 src/gone-in-rel/x
-src/chain-0/x
+src/chain41-0/x
+src/chain40-0/x
 PATHS
 run 1 "any path that does not resolve inside the checkout fails" -- "$root" "$hostile"
 has "outside 1 ../outside/secret.py" "a .. segment is outside"
@@ -118,7 +121,8 @@ has "outside 18 src/loop-a/x" "a missing path under a symlink loop is outside"
 has "outside 19 src/gone-dotdot/x" "a dangling symlink whose .. follows a link pointing out is outside"
 has "outside 20 src/dotdot-up/x" "a dangling symlink whose .. follows a missing directory is outside"
 has "missing 21 src/gone-in-rel/x" "a relative dangling symlink resolves against its own directory"
-has "outside 22 src/chain-0/x" "a dangling symlink chain longer than 40 hops is outside"
+has "outside 22 src/chain41-0/x" "a dangling symlink chain of 41 hops is outside"
+has "missing 23 src/chain40-0/x" "a dangling symlink chain of exactly 40 hops pointing inside is missing"
 if [[ -e "$root/ran" || -e "$WORK/ran" || -e "ran" ]]; then
   fail "a path's text ran as a command"
 else

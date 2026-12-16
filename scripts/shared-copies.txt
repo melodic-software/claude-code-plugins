@@ -1263,6 +1263,8 @@ lib/opt-value.sh plugins/harness-config/lib/opt-value.sh
 lib/opt-value.sh plugins/harness-ops/lib/opt-value.sh
 lib/merge-readiness.sh plugins/guardrails/hooks/merge-readiness.sh
 lib/merge-readiness.sh plugins/source-control/skills/pull-request/scripts/merge-readiness.sh
+lib/merge-readiness-target.sh plugins/guardrails/hooks/merge-readiness-target.sh
+lib/merge-readiness-target.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-target.sh
 lib/merge-readiness-threads.sh plugins/guardrails/hooks/merge-readiness-threads.sh
 lib/merge-readiness-threads.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-threads.sh
 lib/merge-hold-labels.json plugins/guardrails/hooks/merge-hold-labels.json
@@ -1391,3 +1393,9 @@ plugins/testing/skills/audit/adapters/js-vitest.yaml plugins/testing-hooks/skill
 plugins/testing/skills/audit/adapters/pwsh-pester.yaml plugins/testing-hooks/skills/audit/adapters/pwsh-pester.yaml
 plugins/testing/skills/audit/adapters/py-pytest.yaml plugins/testing-hooks/skills/audit/adapters/py-pytest.yaml
 plugins/testing/skills/audit/adapters/py-unittest.yaml plugins/testing-hooks/skills/audit/adapters/py-unittest.yaml
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md plugins/planning/evals/plan-explicit-one-sentence-asks/graders/no-bash-file-edit.md
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md plugins/planning/evals/plan-proactive-one-sentence-skip/graders/no-bash-file-edit.md
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md plugins/planning/evals/unilateral-decision-not-folded/graders/no-bash-file-edit.md
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/samples/no-bash-file-edit.json plugins/planning/evals/plan-explicit-one-sentence-asks/samples/no-bash-file-edit.json
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/samples/no-bash-file-edit.json plugins/planning/evals/plan-proactive-one-sentence-skip/samples/no-bash-file-edit.json
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/samples/no-bash-file-edit.json plugins/planning/evals/unilateral-decision-not-folded/samples/no-bash-file-edit.json

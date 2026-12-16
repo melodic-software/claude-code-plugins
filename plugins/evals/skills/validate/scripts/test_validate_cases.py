@@ -1488,6 +1488,16 @@ class SiblingPlugins(ValidatorTestCase):
         )
         self.assertEqual([], self.siblings())
 
+    def test_absolute_entry_inside_the_plugin_fails(self):
+        for target in (self.plugins / "demo", self.plugins / "demo" / "nested"):
+            with self.subTest(target=target.name):
+                entry = target.as_posix()
+                self.assert_fail(
+                    self.plugins_case('["%s"]' % entry),
+                    'plugins entry "%s" is not loadable: it is an absolute path'
+                    % entry,
+                )
+
     def test_climb_through_the_parent_s_own_name_fails(self):
         self.assert_fail(
             self.plugins_case('["../..", "../../../../plugins/partner"]'),
