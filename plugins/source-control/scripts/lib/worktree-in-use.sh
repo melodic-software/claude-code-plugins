@@ -60,7 +60,7 @@ in_use_verify_report() {
       | [ $req[] as $s
           | (.sources[$s] // null) as $entry
           | if $entry == null then "\($s) (missing)"
-            elif ($entry.checked != true) then "\($s) (\($entry.error // "not checked"))"
+            elif ($entry.checked != true) then "\($s) (\(if ($entry.error // "") == "" then "not checked" else $entry.error end))"
             else empty end ]
       | join(", ")
     ' "$report_file" 2>/dev/null)" || {

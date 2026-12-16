@@ -494,6 +494,46 @@ age_all_files "$ROOT_STANDALONE/.bare" "$AGE_OLD"
 clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof >/dev/null 2>&1
 assert_dir_exists "unregistered cleanup: bare repository hub under root is never deleted" "$ROOT_STANDALONE/.bare"
 
+mkdir -p "$ROOT_STANDALONE/group/nested-clone"
+git -C "$ROOT_STANDALONE/group/nested-clone" init -q -b main >/dev/null 2>&1
+git -C "$ROOT_STANDALONE/group/nested-clone" config user.email t@t.t
+git -C "$ROOT_STANDALONE/group/nested-clone" config user.name t
+git -C "$ROOT_STANDALONE/group/nested-clone" config commit.gpgsign false
+commit_at "$ROOT_STANDALONE/group/nested-clone" n.txt n n "$AGE_OLD"
+age_all_files "$ROOT_STANDALONE/group" "$AGE_OLD"
+clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "unregistered cleanup: nested standalone git repo inside group folder is never deleted" "$ROOT_STANDALONE/group/nested-clone"
+
+BARE_HUB="$TEST_TMPDIR/bare-hub.git"
+git init --bare -q -b main "$BARE_HUB" >/dev/null 2>&1
+SEED_BARE="$TEST_TMPDIR/seed-bare"
+git clone -q "$BARE_HUB" "$SEED_BARE" >/dev/null 2>&1
+git -C "$SEED_BARE" config user.email t@t.t
+git -C "$SEED_BARE" config user.name t
+git -C "$SEED_BARE" config commit.gpgsign false
+commit_at "$SEED_BARE" init.txt init init "$AGE_OLD"
+git -C "$SEED_BARE" push -q origin main >/dev/null 2>&1
+ROOT_BARE_WT="$TEST_TMPDIR/root-bare-wt"
+mkdir -p "$ROOT_BARE_WT"
+WT_BARE_LIVE="$ROOT_BARE_WT/wt-bare-recent"
+git -C "$BARE_HUB" worktree add -q -b feat/bare-recent "$WT_BARE_LIVE" main >/dev/null 2>&1
+printf 'uncommitted\n' >"$WT_BARE_LIVE/wip.txt"
+age_all_files "$WT_BARE_LIVE" "$AGE_RECENT"
+set_reflog_ts "$WT_BARE_LIVE" "$AGE_RECENT"
+clean_env "$NOW_BASE" --root "$ROOT_BARE_WT" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "bare-repo discovery: recent dirty worktree of bare repo is discovered and kept" "$WT_BARE_LIVE"
+WT_BARE_UNREG="$ROOT_STANDALONE/wt-live-gitfile"
+git -C "$BARE_HUB" worktree add -q -b feat/bare-aged-kept "$WT_BARE_UNREG" main >/dev/null 2>&1
+printf 'precious\n' >"$WT_BARE_UNREG/precious.txt"
+age_all_files "$WT_BARE_UNREG" "$AGE_OLD"
+set_reflog_ts "$WT_BARE_UNREG" "$AGE_OLD"
+MAN_BARE="$TEST_TMPDIR/man-bare.jsonl"
+clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof --manifest "$MAN_BARE" >/dev/null 2>&1
+assert_contains "bare-repo discovery: aged worktree of bare repo enters manifest and gets recovery archive" \
+  "$(cat "$MAN_BARE")" "wt-live-gitfile"
+assert_contains "bare-repo discovery: bare repo worktree wrote recovery ref before aged removal" \
+  "$(git -C "$BARE_HUB" for-each-ref --format='%(refname)' refs/reaped/)" "feat/bare-aged-kept"
+
 AGY_NESTED="$TEST_TMPDIR/agy-nested"
 mkdir -p "$AGY_NESTED/conversations" "$AGY_NESTED/worktrees/conv-nested-1"
 touch -d "@$((NOW_BASE - 300))" "$AGY_NESTED/conversations/conv-nested-1.pb"

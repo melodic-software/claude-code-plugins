@@ -324,17 +324,6 @@ if $on_windows; then
   fi
 fi
 
-in_use_report="$(mktemp)" || exit 2
-trap 'rm -f -- "$in_use_report"' EXIT
-caller_sid="${CLAUDE_CODE_SESSION_ID:-${CLAUDE_SESSION_ID:-}}"
-IN_USE_WIN_PROCS="$win_processes" in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" || {
-  printf '%s: failed to collect in-use report; refusing\n' "$PROG" >&2
-  exit 3
-}
-if ! in_use_verify_report "$in_use_report"; then
-  exit 3
-fi
-
 if $use_log; then
   if command -v flock >/dev/null 2>&1; then
     lock_fd9() { flock -n 9; }
@@ -348,6 +337,17 @@ if $use_log; then
   # shellcheck source=lib/worktree-reap-log.sh
   . "$SCRIPT_DIR/lib/worktree-reap-log.sh" 2>/dev/null || lib_missing worktree-reap-log.sh
   reap_log_open "$state_dir" "$log" "$default_log" "$dry_run" "$PROG"
+fi
+
+in_use_report="$(mktemp)" || exit 2
+trap 'rm -f -- "$in_use_report"' EXIT
+caller_sid="${CLAUDE_CODE_SESSION_ID:-${CLAUDE_SESSION_ID:-}}"
+IN_USE_WIN_PROCS="$win_processes" in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" || {
+  printf '%s: failed to collect in-use report; refusing\n' "$PROG" >&2
+  exit 3
+}
+if ! in_use_verify_report "$in_use_report"; then
+  exit 3
 fi
 
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never

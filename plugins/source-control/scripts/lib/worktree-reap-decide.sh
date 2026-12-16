@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # worktree-reap.sh and worktree-cleanup.sh read DECISION
+# shellcheck disable=SC2034,SC2154 # sourced by worktree-reap.sh and worktree-cleanup.sh which own FACT, DECISION, and guard state
 decide() {
   local p="$1" final="$2" risk up aged stale_aged rel is_dirty
   DECISION=""
@@ -222,5 +222,48 @@ decide() {
     [[ "$rel" == yes ]] && DECISION="remove released"
   else
     DECISION="keep unknown"
+  fi
+}
+
+worktree_removal_guard() {
+  local wt="$1" branch="$2" expected="$3" allow_dirty="${4:-no}" ref="refs/heads/$2" gd lock listing rc=0 m_rc=0
+  guard_reason=process-scan
+  if $on_windows; then
+    listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]] || return 1
+    if holders_win_names "$listing" "$wt"; then
+      guard_reason=process-entered
+      return 1
+    fi
+  fi
+  holders_proc_hold "$wt" "$proc_root" "$find_printf" || rc=$?
+  ((rc != 0)) || guard_reason=process-entered
+  ((rc == 1)) || return 1
+  in_use_match_source "$in_use_report" "$wt" >/dev/null 2>&1 || m_rc=$?
+  if ((m_rc == 0)); then
+    guard_reason=process-entered
+    return 1
+  elif ((m_rc != 1)); then
+    guard_reason=in-use-check-failed
+    return 1
+  fi
+  guard_reason="head-moved"
+  if [[ "$branch" == "(detached)" || "$branch" == "-" ]]; then
+    [[ "$(git -C "$wt" rev-parse -q --verify HEAD 2>/dev/null)" == "$expected" ]] || return 1
+  else
+    [[ "$(git -C "$wt" symbolic-ref -q HEAD 2>/dev/null)" == "$ref" &&
+    "$(git -C "$wt" rev-parse -q --verify HEAD 2>/dev/null)" == "$expected" &&
+    "$(git -C "$repo" rev-parse -q --verify "$ref" 2>/dev/null)" == "$expected" ]] || return 1
+  fi
+  gd="$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" && [[ -d "$gd" ]] || return 1
+  if [[ "$allow_dirty" != yes ]]; then
+    guard_reason="operation-in-progress"
+    worktree_operation_idle "$gd" || return 1
+  fi
+  guard_reason="lock-changed"
+  [[ ! -e "$gd/index.lock" && ! -L "$gd/index.lock" && ! -L "$gd/locked" ]] || return 1
+  if [[ "${cand_locked[$wt]:-no}" == yes ]]; then
+    [[ -f "$gd/locked" ]] && lock="$(<"$gd/locked")" && [[ "$lock" == "${cand_reason[$wt]}" ]]
+  else
+    [[ ! -e "$gd/locked" ]]
   fi
 }

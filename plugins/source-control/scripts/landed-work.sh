@@ -762,11 +762,17 @@ run_bounded_jobs() {
     return 0
   fi
   for idx in "$@"; do
-    "$fn" "$idx" &
+    { "$fn" "$idx" || true; } &
     active=$((active + 1))
     if ((active >= max_jobs)); then
-      wait -n 2>/dev/null || wait
-      active=$((active - 1))
+      local wrc=0
+      wait -n 2>/dev/null || wrc=$?
+      if ((wrc == 127 || wrc == 2)); then
+        wait
+        active=0
+      else
+        active=$((active - 1))
+      fi
     fi
   done
   wait

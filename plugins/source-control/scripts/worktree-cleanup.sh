@@ -334,8 +334,10 @@ declare -A repos=()
 add_repo_path() {
   local rp=""
   rp="$(canon_dir "$1")" || rp="$1"
-  [[ -d "$rp" && -e "$rp/.git" ]] || return 0
-  repos["$rp"]=1
+  [[ -d "$rp" ]] || return 0
+  if [[ -e "$rp/.git" ]] || [[ -f "$rp/HEAD" && -d "$rp/objects" && -d "$rp/refs" ]]; then
+    repos["$rp"]=1
+  fi
 }
 
 for r in "${cli_repos[@]}"; do
@@ -343,7 +345,7 @@ for r in "${cli_repos[@]}"; do
 done
 
 scan_gitfiles_under() {
-  local dir="$1" gitfile gitdir common
+  local dir="$1" gitfile gitdir common repo_dir
   [[ -d "$dir" ]] || return 0
   while IFS= read -r -d '' gitfile; do
     [[ -f "$gitfile" && ! -L "$gitfile" ]] || continue
@@ -351,8 +353,10 @@ scan_gitfiles_under() {
     gitdir="${gitdir%$'\r'}"
     [[ "$gitdir" == /* || "$gitdir" =~ ^[A-Za-z]:[/\\] ]] || gitdir="${gitfile%/.git}/$gitdir"
     common="${gitdir%/worktrees/*}"
-    [[ "$common" == */.git && -d "$common" ]] || continue
-    add_repo_path "${common%/.git}"
+    [[ -d "$common" && -f "$common/HEAD" && -d "$common/objects" ]] || continue
+    repo_dir="$common"
+    [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
+    add_repo_path "$repo_dir"
   done < <(find -P "$dir" -maxdepth 4 \( -name node_modules -o -name .venv \) -prune -o -name .git -type f -print0 2>/dev/null)
 }
 
@@ -401,6 +405,7 @@ declare -A FACT=() REGISTERED_PATHS=()
 set_fact() { FACT["$1|$2"]="$3"; }
 
 gh_limited=false
+enumeration_failed=false
 failed=0
 removed_paths=()
 deleted_branches_log="$TMP_WORK/deleted-branches.tsv"
@@ -473,7 +478,11 @@ for repo in "${repo_list[@]}"; do
   fi
 
   wt_rows_file="$TMP_WORK/facts.tsv"
-  bash "$scripts/lib/worktree-facts.sh" list "$repo" >"$wt_rows_file" || continue
+  if ! bash "$scripts/lib/worktree-facts.sh" list "$repo" >"$wt_rows_file"; then
+    failed=$((failed + 1))
+    enumeration_failed=true
+    continue
+  fi
 
   has_own_remote=false
   repo_wt_paths=()
@@ -796,11 +805,6 @@ for repo in "${repo_list[@]}"; do
         rm_res_dir="$TMP_WORK/rm-res"
         rm -rf -- "$rm_res_dir"
         mkdir -p "$rm_res_dir"
-        win_trash_dir=""
-        if $on_windows; then
-          win_trash_dir="${roots[0]:-${to_remove[0]%/*}}/.cleanup-trash-$$"
-          mkdir -p "$win_trash_dir"
-        fi
 
         remove_one_worker() {
           local idx="$1" p="${to_remove[$1]}"
@@ -810,6 +814,10 @@ for repo in "${repo_list[@]}"; do
           [[ "$v" == "remove aged-force" ]] && force_flag=yes
 
           local guard_reason=""
+          if ! cleanup_recheck_before_remove "$p" "$br" "$v"; then
+            printf 'keep\t%s\tkept\t0\n' "${guard_reason:-changed}" >"$res_file"
+            return 0
+          fi
           if [[ "${cand_locked[$p]:-no}" == yes ]] &&
             ! bash "$scripts/worktree-claim.sh" stale "$p" --repo-dir "$repo" --idle-minutes "$idle_minutes" ${caller_sid:+--caller-session-id "$caller_sid"} >/dev/null 2>&1; then
             printf 'keep\tlock-went-live\tkept\t0\n' >"$res_file"
@@ -825,14 +833,18 @@ for repo in "${repo_list[@]}"; do
             printf 'keep\t%s\tkept\t0\n' "${RECOVERY_REASON:-recovery-failed}" >"$res_file"
             return 0
           fi
+          if ! recovery_valid "$repo" "$rec_slug" "$hd" "$now"; then
+            printf 'keep\trecovery-changed\tkept\t0\n' >"$res_file"
+            return 0
+          fi
           if [[ "${cand_locked[$p]:-no}" == yes ]]; then
             if ! git -C "$repo" worktree unlock "$p" >/dev/null 2>&1; then
               printf 'remove\tunlock-failed\tkept\t0\n' >"$res_file"
               return 0
             fi
           fi
-          if $on_windows && [[ -n "$win_trash_dir" ]]; then
-            local trash_dest="$win_trash_dir/wt-$idx"
+          if $on_windows; then
+            local trash_dest="$p.cleanup-trash-$$"
             if ! mv -- "$p" "$trash_dest" 2>/dev/null; then
               if [[ "${cand_locked[$p]:-no}" == yes ]]; then
                 git -C "$repo" worktree lock ${cand_reason[$p]:+--reason "${cand_reason[$p]}"} "$p" >/dev/null 2>&1 || true
@@ -840,6 +852,7 @@ for repo in "${repo_list[@]}"; do
               printf 'remove\trename-refused\tkept\t0\n' >"$res_file"
               return 0
             fi
+            printf '%s\n' "$trash_dest" >"$rm_res_dir/trash.$idx"
             printf 'remove\t%s\tremoved\t1\n' "${v#* }" >"$res_file"
             return 0
           fi
@@ -859,6 +872,9 @@ for repo in "${repo_list[@]}"; do
             fi
           fi
           if ((rm_rc != 0)); then
+            if [[ "${cand_locked[$p]:-no}" == yes ]]; then
+              git -C "$repo" worktree lock ${cand_reason[$p]:+--reason "${cand_reason[$p]}"} "$p" >/dev/null 2>&1 || true
+            fi
             printf 'remove\t%s\tremove-failed\t0\n' "${v#* }" >"$res_file"
             return 0
           fi
@@ -873,17 +889,19 @@ for repo in "${repo_list[@]}"; do
         for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do rm_idxs+=("$ri"); done
         run_bounded_pool "$jobs" remove_one_worker "${rm_idxs[@]}"
 
-        if $on_windows && [[ -n "$win_trash_dir" && -d "$win_trash_dir" ]]; then
+        if $on_windows; then
           git -C "$repo" worktree prune >/dev/null 2>&1 || true
-          trash_items=("$win_trash_dir"/*)
-          if [[ -e "${trash_items[0]:-}" ]]; then
+          trash_items=()
+          for tf in "$rm_res_dir"/trash.*; do
+            [[ -f "$tf" ]] && trash_items+=("$(<"$tf")")
+          done
+          if ((${#trash_items[@]} > 0)); then
             rm_trash_item() {
               chmod -R u+w -- "$1" 2>/dev/null || true
               rm -rf -- "$1" 2>/dev/null || true
             }
             run_bounded_pool "$jobs" rm_trash_item "${trash_items[@]}"
           fi
-          rmdir -- "$win_trash_dir" 2>/dev/null || true
         fi
 
         for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do
@@ -908,8 +926,13 @@ for repo in "${repo_list[@]}"; do
             if [[ "$del_br" == 1 && "$br" != "(detached)" && "$br" != "-" ]]; then
               cur_tip="$(git -C "$repo" rev-parse -q --verify "refs/heads/$br" 2>/dev/null || true)"
               if [[ "$cur_tip" == "$hd" ]]; then
-                printf '%s\t%s\t%s\n' "$repo" "$br" "$hd" >>"$deleted_branches_log"
-                git -C "$repo" branch -D --end-of-options "$br" >/dev/null 2>&1 || true
+                if [[ "$rv $rr" == "remove aged" || "$rv $rr" == "remove aged-force" ]]; then
+                  if git -C "$repo" branch -D --end-of-options "$br" >/dev/null 2>&1; then
+                    printf '%s\t%s\t%s\n' "$repo" "$br" "$hd" >>"$deleted_branches_log"
+                  fi
+                elif git -C "$repo" branch -d --end-of-options "$br" >/dev/null 2>&1; then
+                  printf '%s\t%s\t%s\n' "$repo" "$br" "$hd" >>"$deleted_branches_log"
+                fi
               fi
             fi
           fi

@@ -15,11 +15,17 @@ run_bounded_pool() {
   fi
   local item
   for item in "$@"; do
-    "$fn" "$item" &
+    { "$fn" "$item" || true; } &
     active=$((active + 1))
     if ((active >= max_jobs)); then
-      wait -n 2>/dev/null || wait
-      active=$((active - 1))
+      local wrc=0
+      wait -n 2>/dev/null || wrc=$?
+      if ((wrc == 127 || wrc == 2)); then
+        wait
+        active=0
+      else
+        active=$((active - 1))
+      fi
     fi
   done
   wait
@@ -77,11 +83,12 @@ discover_registrations_under() {
   while IFS= read -r -d '' gd; do
     local wt_dir="${gd%/gitdir}"
     local common="${wt_dir%/worktrees/*}"
-    local repo_dir="${common%/.git}"
-    if [[ -d "$common" && -f "$common/HEAD" ]]; then
+    local repo_dir="$common"
+    [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
+    if [[ -d "$common" && -f "$common/HEAD" && -d "$common/objects" ]]; then
       printf '%s\t%s\n' "$repo_dir" "$gd"
     fi
-  done < <(find -P "$scan_dir" \( -name node_modules -o -name .venv \) -prune -o -path '*/.git/worktrees/*/gitdir' -type f -print0 2>/dev/null)
+  done < <(find -P "$scan_dir" \( -name node_modules -o -name .venv \) -prune -o -path '*/worktrees/*/gitdir' -type f -print0 2>/dev/null)
 }
 
 verify_discovery_control() {
@@ -102,46 +109,31 @@ verify_discovery_control() {
 }
 
 cleanup_removal_guard() {
-  local wt="$1" branch="$2" expected="$3" allow_dirty="${4:-no}" ref="refs/heads/$2" gd lock listing rc=0 m_rc=0
-  guard_reason=process-scan
-  if $on_windows; then
-    listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]] || return 1
-    if holders_win_names "$listing" "$wt"; then
-      guard_reason=process-entered
-      return 1
+  worktree_removal_guard "$@"
+}
+
+cleanup_recheck_before_remove() {
+  local p="$1" br="$2" expected_v="$3" inc_out="" inc_rc=0 inc_st="" h_out="" h_rc=0 h_new="" h_aged=no
+  [[ "$br" != "(detached)" && "$br" != "-" && "${FACT["$p|stale_aged"]:-no}" != yes ]] || return 0
+  inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
+  ((inc_rc == 1)) && inc_st="$(cut -f1 <<<"${inc_out%%$'\n'*}")"
+  if ((inc_rc == 0 || inc_rc == 1)); then
+    h_out="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
+    h_new="$(printf '%s\n' "$h_out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
+    if [[ "$h_rc" == 1 && -n "$h_new" ]] && (((now - h_new) / 86400 >= release_days)); then
+      h_aged=yes
     fi
   fi
-  holders_proc_hold "$wt" "$proc_root" "$find_printf" || rc=$?
-  ((rc != 0)) || guard_reason=process-entered
-  ((rc == 1)) || return 1
-  in_use_match_source "$in_use_report" "$wt" >/dev/null 2>&1 || m_rc=$?
-  if ((m_rc == 0)); then
-    guard_reason=process-entered
-    return 1
-  elif ((m_rc != 1)); then
-    guard_reason=in-use-check-failed
+  FACT["$p|carried_rc"]="$inc_rc"
+  FACT["$p|carried_status"]="$inc_st"
+  FACT["$p|held_files_rc"]="$h_rc"
+  FACT["$p|aged"]="$h_aged"
+  decide "$p" 1
+  if [[ "$DECISION" != "$expected_v" ]]; then
+    guard_reason="${DECISION#* }"
     return 1
   fi
-  guard_reason="head-moved"
-  if [[ "$branch" == "(detached)" || "$branch" == "-" ]]; then
-    [[ "$(git -C "$wt" rev-parse -q --verify HEAD 2>/dev/null)" == "$expected" ]] || return 1
-  else
-    [[ "$(git -C "$wt" symbolic-ref -q HEAD 2>/dev/null)" == "$ref" &&
-    "$(git -C "$wt" rev-parse -q --verify HEAD 2>/dev/null)" == "$expected" &&
-    "$(git -C "$repo" rev-parse -q --verify "$ref" 2>/dev/null)" == "$expected" ]] || return 1
-  fi
-  gd="$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" && [[ -d "$gd" ]] || return 1
-  if [[ "$allow_dirty" != yes ]]; then
-    guard_reason="operation-in-progress"
-    worktree_operation_idle "$gd" || return 1
-  fi
-  guard_reason="lock-changed"
-  [[ ! -e "$gd/index.lock" && ! -L "$gd/index.lock" && ! -L "$gd/locked" ]] || return 1
-  if [[ "${cand_locked[$wt]:-no}" == yes ]]; then
-    [[ -f "$gd/locked" ]] && lock="$(<"$gd/locked")" && [[ "$lock" == "${cand_reason[$wt]}" ]]
-  else
-    [[ ! -e "$gd/locked" ]]
-  fi
+  return 0
 }
 
 cleanup_orphaned_branches() {
@@ -204,11 +196,53 @@ cleanup_orphaned_branches() {
   done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(objectname)%09%(committerdate:unix)' refs/heads)
 }
 
+_gitfile_points_live() {
+  local gf="$1" dir="${1%/.git}" line="" target=""
+  [[ -f "$gf" && ! -L "$gf" ]] || return 1
+  IFS= read -r line <"$gf" || return 1
+  [[ "$line" == "gitdir: "* ]] || return 1
+  target="${line#gitdir: }"
+  target="${target%$'\r'}"
+  [[ "$target" == /* || "$target" =~ ^[A-Za-z]:[/\\] ]] || target="$dir/$target"
+  [[ -e "$target" ]]
+}
+
+_dir_is_bare_repo() {
+  local d="$1"
+  [[ -f "$d/HEAD" && -d "$d/objects" && -d "$d/refs" ]] &&
+    [[ "$(git -C "$d" rev-parse --is-bare-repository 2>/dev/null)" == true ]]
+}
+
+_entry_holds_live_git() {
+  local entry="$1" marker parent
+  [[ -d "$entry/.git" ]] && return 0
+  _dir_is_bare_repo "$entry" && return 0
+  if [[ -f "$entry/.git" && ! -L "$entry/.git" ]]; then
+    _gitfile_points_live "$entry/.git" && return 0
+    git -C "$entry" rev-parse --is-inside-work-tree >/dev/null 2>&1 && return 0
+  fi
+  while IFS= read -r -d '' marker; do
+    if [[ "${marker##*/}" == ".git" ]]; then
+      [[ -d "$marker" ]] && return 0
+      _gitfile_points_live "$marker" && return 0
+      git -C "${marker%/.git}" rev-parse --is-inside-work-tree >/dev/null 2>&1 && return 0
+    elif [[ "${marker##*/}" == "HEAD" ]]; then
+      parent="${marker%/HEAD}"
+      _dir_is_bare_repo "$parent" && return 0
+    fi
+  done < <(find -P "$entry" -mindepth 1 \( -name node_modules -o -name .venv \) -prune -o \( -name .git -o \( -name HEAD -type f \) \) -print0 2>/dev/null)
+  return 1
+}
+
 cleanup_unregistered_entries() {
   local r entry base_name iu_p iu_src canon_e holds_reg reg_p ft entries_list gf_line gf_target gf_common is_empty_or_bare_husk should_rm ut
   local -a unreg_candidates=()
   unreg_removed=0
   $clean_unregistered || return 0
+  if ${enumeration_failed:-false}; then
+    printf '%s: repository enumeration failed; skipping unregistered entry cleanup\n' "$PROG" >&2
+    return 0
+  fi
   for r in "${roots[@]}"; do
     shopt -s nullglob dotglob
     for entry in "$r"/*; do
@@ -258,10 +292,8 @@ cleanup_unregistered_entries() {
       continue
     fi
     [[ -d "$entry" ]] || continue
-    if [[ -d "$entry/.git" ]] ||
-      { [[ -f "$entry/HEAD" && -d "$entry/objects" && -d "$entry/refs" ]] &&
-        [[ "$(git -C "$entry" rev-parse --is-bare-repository 2>/dev/null)" == true ]]; }; then
-      printf '  kept git repository %s\n' "$entry"
+    if _entry_holds_live_git "$entry"; then
+      printf '  kept live git tree %s\n' "$entry"
       continue
     fi
     is_empty_or_bare_husk=false
