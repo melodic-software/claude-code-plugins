@@ -28,6 +28,16 @@ extend-ignore-re = ['\bBA\b']
 [type.windows-acl-whoami]
 extend-glob = ["windows-acl.mjs"]
 extend-ignore-re = ["'/fo'"]
+# reader: Suno's captured MCP tools/list, kept verbatim as the suno eval mocks' tool list, spells two words the British way:
+# https://github.com/melodic-software/claude-code-plugins/pull/21942
+[type.suno-tools-capture]
+extend-glob = ["_tools.json"]
+extend-ignore-re = ['\b(?:analysed|neighbour)\b']
+# reader: review revert-case PR context, kept verbatim from historical pull requests and checked by blob hash, spells two words the British way:
+# https://github.com/melodic-software/claude-code-plugins/pull/22312
+[type.revert-pr-context]
+extend-glob = ["pr-context.md.txt"]
+extend-ignore-re = ['\b(?:behaviour|defence)\b']
 # generator: vendored upstream gitleaks rules carry upstream rule ids and regex literals:
 # https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
 [files]

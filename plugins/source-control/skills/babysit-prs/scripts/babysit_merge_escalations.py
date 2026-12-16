@@ -11,13 +11,13 @@ from datetime import timedelta
 from types import ModuleType
 from typing import Any
 
-import babysit_merge_policy as merge_policy
 from babysit_merge_constants import RISK_MARKER, VERIFY_ESCALATION_MARKER
 from babysit_merge_escalation_text import (
     _marker_lines,
     _normalized,
     verify_escalation_body,
 )
+from babysit_merge_policy_models import PipelineConfig
 from babysit_util import is_json_array, json_object
 
 
@@ -139,7 +139,7 @@ class _CloseCappedRequest:
     number: int
     identity: str
     branch: str
-    config: merge_policy.PipelineConfig
+    config: PipelineConfig
     inputs: Mapping[str, Any]
 
 
@@ -148,13 +148,14 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
     head, under `merge.verify-cap-attempts`; do-not-merge and the human-gated
     label hold it open, and the issue's hold labels
     (`merge_policy.issue_hold_labels`) or Work status
-    (`config.issue_status`) keep it so. Any hold the gate reads on
+    (`config.issue_status`, with the binding's `hold_states` read only when
+    it is set) keep it so. Any hold the gate reads on
     a queued entry (`merge_policy.entry_hold`: a hold label, or off the
     pr-merge lane a member's blocking comment; an unreadable one holds) keeps
     it open first,
-    as enable-auto-merge.mjs decide() does. An unreadable hold role label
-    or binding `hold_states` raises `PostMergeReadError`: a default could
-    miss the mapped one."""
+    as enable-auto-merge.mjs decide() does. An unreadable hold role label,
+    binding `hold_labels` or binding `hold_states` raises
+    `PostMergeReadError`: a default could miss the mapped one."""
     req = _CloseCappedRequest(*args, **kwargs)
     bm = _bm()
     if hold := bm.merge_policy.entry_hold(
@@ -171,7 +172,8 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
     label = bm.human_gated_label(req.repo)
     roles = bm.hold_role_labels(req.repo)
     owner, _, name = req.repo.partition("/")
-    hold_states = bm.postmerge._hold_states(owner, name)
+    seam_holds = bm.postmerge._hold_labels(owner, name)
+    status = req.config.issue_status
     admission = bm.postmerge._role_label(
         owner,
         name,
@@ -188,14 +190,17 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         head,
         attempts=req.config.verify_cap_attempts,
         holds=("do-not-merge", label),
-        issue_holds=bm.merge_policy.issue_hold_labels(req.config, roles),
+        issue_holds=bm.merge_policy.issue_hold_labels(req.config, roles, seam_holds),
         **(
             {
                 "issue_status": bm.merge_policy.with_hold_roles(
-                    req.config.issue_status, roles, hold_states
+                    status,
+                    roles,
+                    bm.hold_states(req.repo),
+                    bm.merge_policy.seam_unset_holds(req.config, roles, seam_holds),
                 )
             }
-            if req.config.issue_status
+            if status
             else {}
         ),
         **(

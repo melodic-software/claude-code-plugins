@@ -950,8 +950,8 @@ pinned to a head on which that gap is closed: after the user approves the merge,
 (both AI review lanes passed on the pinned head, no unresolved thread, a merge-risk rating where
 required). It never arms at `ready`, disarms before any push, and re-arms only after the reviews
 pass on the new head. A repository's own merge pipeline can also arm its lane pull requests
-natively (claude-code-plugins: `factory-pr-pipeline-merge.yml`, through ci-workflows'
-`reconcile-auto-merge` action).
+natively (claude-code-plugins: `on-pull-request-merge.yml`, through ci-workflows'
+`merge-pull-request.yml` workflow).
 
 A push by a writer leaves an auto-merge armed (by a person, `/source-control:pull-request` or a
 merge pipeline), and the new head would merge on `CI Status` alone.

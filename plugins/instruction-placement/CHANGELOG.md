@@ -3,6 +3,26 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.4] - 2026-12-16
+
+### Fixed
+
+- Rules discovery (`lib/discover.sh`) inside a git work tree now reads `git ls-files` (tracked plus untracked, not ignored) instead of walking the whole tree with `find -L`, so gitignored directories and nested clones no longer add rules to `detect.sh`, `precompute.sh` or `glob-tools.sh`. Symlinked rule files and directories are still followed. Git submodules (gitlinks) are not entered, so rules inside a submodule are no longer discovered. Outside git, the walk prunes `.git` and `node_modules`.
+- `scripts/detect.sh` computes every file's section, signal and hint facts in one `awk` run and every `FILE` line count in one `wc -l` run, instead of forking `wc` and two `awk` runs per file. The TSV output is byte-identical, and an explicit absolute path keeps its path. A repo-wide run on this repository dropped from about 5m44s to about 4.6s.
+- `scripts/detect.sh` falls back to a `find` sweep only when git tracks no files at all. A repository that tracks code but no markdown now sweeps no markdown, instead of sweeping untracked markdown.
+
+## [3.5.3] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [3.5.2] - 2026-12-15
+
+### Fixed
+
+- The rules index and rule discovery skip a singular `fixture/` directory as they skip `evals/fixtures/` and `tests/fixtures/`, so an eval task fixture's `AGENTS.md` no longer lands in the index.
+
 ## [3.5.1] - 2026-12-14
 
 ### Changed
