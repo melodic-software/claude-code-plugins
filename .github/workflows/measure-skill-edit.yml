@@ -1,0 +1,946 @@
+name: Measure Skill Edit
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Plugin directory name, such as testing.
+        required: true
+        type: string
+      skill:
+        description: Skill directory name under the plugin's skills/, such as write.
+        required: true
+        type: string
+      tag:
+        description: Optional --tag filter, space-separated; empty selects the cases tagged with the skill's name.
+        required: false
+        type: string
+        default: ""
+      case:
+        description: Optional --case name glob; with it, the tag filter applies only when set.
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: measure-skill-edit-${{ inputs.plugin }}-${{ inputs.skill }}
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: vars.CLAUDE_EVALS_DISABLED == 'false' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.run_attempt == '1'
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-24.04
+      switch-name: CLAUDE_EVALS_DISABLED
+      switch-expected-value: "false"
+
+  check-inputs:
+    name: Check Inputs
+    needs: verify-trigger
+    if: needs.verify-trigger.outputs.proceed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    cache-mode: read
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      go: ${{ steps.stage.outputs.go }}
+      plugin: ${{ steps.inputs.outputs.plugin }}
+      skill: ${{ steps.inputs.outputs.skill }}
+      tags: ${{ steps.inputs.outputs.tags }}
+      case: ${{ steps.inputs.outputs.case }}
+      base-sha: ${{ github.sha }}
+    env:
+      API_BUDGET_TOKEN: github-token
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          budget: "true"
+          lane: measure-skill-edit
+          standards-path: ${{ steps.standards.outputs.path }}
+
+      - name: Check upstream status
+        id: upstream
+        if: steps.kill.outputs.proceed == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+
+      - name: Report a budget stop
+        if: steps.kill.outputs.cause == 'budget'
+        env:
+          RESET: ${{ steps.kill.outputs.reset }}
+        run: |
+          echo "gate: kill-switch: the GITHUB_TOKEN budget is low until ${RESET} (epoch seconds)" >>"$GITHUB_STEP_SUMMARY"
+          echo "::notice::the GITHUB_TOKEN budget is low until ${RESET} (epoch seconds), which stops this run; nothing read or written"
+
+      - name: Check the run may spend
+        if: steps.kill.outputs.cause != 'budget'
+        env:
+          KILL: ${{ steps.kill.outputs.proceed }}
+          KILL_REASON: ${{ steps.kill.outputs.reason }}
+          DEGRADED: ${{ steps.upstream.outputs.degraded }}
+          DEGRADED_REASON: ${{ steps.upstream.outputs.reason }}
+        run: |
+          stop() {
+            echo "gate: $1: $2" >>"$GITHUB_STEP_SUMMARY"
+            echo "::error::$1: $2"
+            exit 1
+          }
+          [ "$KILL" = true ] || stop kill-switch "the lanes kill switch or the Anthropic provider switch is on (reason: ${KILL_REASON:-unreadable})"
+          [ "$DEGRADED" != true ] || stop upstream-degraded "${DEGRADED_REASON}; dispatch again once it recovers"
+
+      - name: Check the inputs
+        id: inputs
+        if: steps.kill.outputs.proceed == 'true'
+        env:
+          PLUGIN: ${{ inputs.plugin }}
+          SKILL: ${{ inputs.skill }}
+          TAG: ${{ inputs.tag }}
+          CASE: ${{ inputs.case }}
+        run: |
+          stop() {
+            echo "gate: inputs: $1" >>"$GITHUB_STEP_SUMMARY"
+            echo "::error::$1"
+            exit 1
+          }
+          # Lowercase kebab-case, as the chore/hill-climb-* branch name needs.
+          name='^[a-z0-9]+(-[a-z0-9]+)*$'
+          [[ $PLUGIN =~ $name ]] || stop "plugin must be a lowercase kebab-case plugin directory name"
+          [[ $SKILL =~ $name ]] || stop "skill must be a lowercase kebab-case skill directory name"
+          [ -f ".base/plugins/$PLUGIN/skills/$SKILL/SKILL.md" ] || stop "plugins/$PLUGIN/skills/$SKILL/SKILL.md does not exist"
+          tags=$TAG
+          if [ -z "$tags" ] && [ -z "$CASE" ]; then tags=$SKILL; fi
+          read -ra words <<<"$tags"
+          for value in "${words[@]}" "$CASE"; do
+            [[ $value != -* ]] || stop "a case or tag must not start with -"
+            [[ $value != *$'\n'* ]] || stop "a case or tag must be one line"
+          done
+          {
+            echo "plugin=$PLUGIN"
+            echo "skill=$SKILL"
+            echo "tags=${words[*]}"
+            echo "case=$CASE"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Check the suite
+        id: stage
+        if: steps.kill.outputs.proceed == 'true'
+        env:
+          DIR: .base/plugins/${{ steps.inputs.outputs.plugin }}
+        run: |
+          eval_dir=$(jq -r '.experimental.evals // "evals"' "$DIR/.claude-plugin/plugin.json" 2>/dev/null || echo evals)
+          if [ ! -d "$DIR/$eval_dir" ] || ! python3 .base/plugins/evals/skills/validate/scripts/validate-cases.py "$DIR/$eval_dir"; then
+            echo "gate: suite: the plugin has no eval suite that passes validate-cases.py" >>"$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          siblings=$(python3 -I -c '
+          import importlib.util, os, sys
+          spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          print(" ".join(os.path.basename(path) for path in module.sibling_plugins(sys.argv[2])))
+          ' .base/plugins/evals/skills/validate/scripts/validate-cases.py "$DIR/$eval_dir")
+          if [ -n "$siblings" ]; then
+            echo "gate: suite: a case loads the sibling plugin $siblings, and the scan job's select-plugins.mjs refuses an edit to a plugin whose case loads another plugin" >>"$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          kept=$(node .base/.github/scripts/plugin-eval/deterministic-suite.mjs "$DIR" evals-deterministic | jq '.kept | length')
+          if [ "$kept" -lt 3 ]; then
+            echo "gate: cases: $kept cases have deterministic graders only; 3 or more are needed" >>"$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "go=true" >>"$GITHUB_OUTPUT"
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  measure-baseline:
+    name: Measure Baseline
+    needs: check-inputs
+    if: needs.check-inputs.outputs.go == 'true' && vars.ANTHROPIC_PROVIDER_DISABLED != 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      plugin: ${{ needs.check-inputs.outputs.plugin }}
+      tags: ${{ needs.check-inputs.outputs.tags }}
+      case: ${{ needs.check-inputs.outputs.case }}
+      pass: a
+      base-sha: ${{ needs.check-inputs.outputs.base-sha }}
+    secrets:
+      EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
+
+  measure-baseline-again:
+    name: Measure Baseline Again
+    needs: check-inputs
+    if: needs.check-inputs.outputs.go == 'true' && vars.ANTHROPIC_PROVIDER_DISABLED != 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      plugin: ${{ needs.check-inputs.outputs.plugin }}
+      tags: ${{ needs.check-inputs.outputs.tags }}
+      case: ${{ needs.check-inputs.outputs.case }}
+      pass: a2
+      base-sha: ${{ needs.check-inputs.outputs.base-sha }}
+    secrets:
+      EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
+
+  check-key-credit:
+    name: Check Key Credit
+    needs: [check-inputs, measure-baseline, measure-baseline-again]
+    if: needs.measure-baseline.result == 'success' && needs.measure-baseline-again.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      next-leg: ${{ steps.credit.outputs.next-leg }}
+      marker: ${{ steps.credit.outputs.marker }}
+    steps:
+      - name: Read the key's credit history
+        id: credit
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: start
+          role: evals
+          key-job: propose
+          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
+          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
+          probe-minutes: "0"
+
+      - name: Report the skipped key leg
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
+        with:
+          core-engine: automation
+          pipeline-name: measure-skill-edit
+          task-name: measure-skill-edit
+          stage: measure-skill-edit
+          lane: measure-skill-edit
+          capability: measure-skill-edit
+          leg-id: key
+          task-result: skipped
+          failure-class: credit-stop
+          handoff: "false"
+          entity-kind: repo
+          entity-id: ${{ github.repository }}
+          provider: anthropic
+          provider-system: anthropic
+          harness: claude-code
+          credential: EVALS_CLAUDE_API_KEY
+          artifact-name: automation-otel-measure-skill-edit-skipped-${{ github.run_id }}-${{ github.run_attempt }}
+          file-stem: measure-skill-edit-skipped-${{ github.run_id }}-${{ github.run_attempt }}
+          write-summary: "false"
+          retention-days: "7"
+
+  generate-edit:
+    name: Generate Edit
+    needs: [check-inputs, measure-baseline, measure-baseline-again, check-key-credit]
+    if: needs.measure-baseline.result == 'success' && needs.measure-baseline-again.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    cache-mode: read
+    permissions:
+      contents: read
+    outputs:
+      proceed: ${{ steps.baseline.outputs.proceed }}
+      artifact-id: ${{ steps.collect.outputs.declined != 'true' && steps.upload.outputs.artifact-id || '' }}
+      sha256: ${{ steps.collect.outputs.sha256 }}
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check-inputs.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+
+      - name: Stop when the kill switch is on
+        if: steps.kill.outputs.proceed != 'true'
+        env:
+          REASON: ${{ steps.kill.outputs.reason }}
+        run: |
+          echo "::error::the lanes kill switch or the Anthropic provider switch stops this run (reason: ${REASON:-unreadable})"
+          exit 1
+
+      - name: Download pass a
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.measure-baseline.outputs.artifact-id }}
+          path: ${{ github.workspace }}/hill-climb-data/a
+
+      - name: Download pass a2
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.measure-baseline-again.outputs.artifact-id }}
+          path: ${{ github.workspace }}/hill-climb-data/a2
+
+      - name: Check the baseline
+        id: baseline
+        env:
+          DATA: ${{ github.workspace }}/hill-climb-data
+          A_SUM: ${{ needs.measure-baseline.outputs.manifest-sha256 }}
+          A2_SUM: ${{ needs.measure-baseline-again.outputs.manifest-sha256 }}
+        run: |
+          for pair in "a:$A_SUM" "a2:$A2_SUM"; do
+            dir="$DATA/${pair%%:*}" want="${pair#*:}"
+            sum=$(sha256sum <"$dir/manifest.sha256")
+            if ! [[ $want =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$want" ]; then
+              echo "::error::pass ${pair%%:*}'s manifest does not match the SHA-256 its job recorded"
+              exit 1
+            fi
+            (cd "$dir" && sha256sum --check --strict --quiet manifest.sha256)
+          done
+          status=0
+          python3 .base/plugins/evals/skills/plugin-eval/scripts/win-test.py \
+            --a "$DATA/a/results.json" --a2 "$DATA/a2/results.json" \
+            --health "$DATA/a/summary.md" --health "$DATA/a2/summary.md" \
+            --validity "$DATA/a/validity.txt" --validity "$DATA/a2/validity.txt" || status=$?
+          case $status in
+            0) echo "proceed=true" >>"$GITHUB_OUTPUT" ;;
+            1) echo "proceed=false" >>"$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+
+      - name: Resolve the model
+        id: models
+        if: steps.baseline.outputs.proceed == 'true'
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route resolve-issue
+
+      - name: Write the prompt and schema
+        id: prompt
+        if: steps.models.outcome == 'success'
+        env:
+          DATA: hill-climb-data
+          SKILL_DIR: .base/plugins/${{ needs.check-inputs.outputs.plugin }}/skills/${{ needs.check-inputs.outputs.skill }}
+          CASES_DIR: .base/plugins/${{ needs.check-inputs.outputs.plugin }}/evals-deterministic
+          MODEL: ${{ steps.models.outputs.model }}
+          PROMPT_FILE: ${{ runner.temp }}/hill-climb-prompt.md
+          SCHEMA_FILE: ${{ runner.temp }}/hill-climb-schema.json
+        run: bash .base/.github/scripts/measure-skill-edit/write-prompt-and-schema.sh
+
+      - name: Check the key switch
+        id: key-switch
+        if: steps.prompt.outcome == 'success'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
+
+      - name: Check the API key
+        id: key
+        if: steps.prompt.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: key
+          role: evals
+          credential-set: ${{ secrets.EVALS_CLAUDE_API_KEY != '' }}
+          selected: ${{ needs.check-key-credit.outputs.next-leg }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
+
+      - name: Apply the Claude managed settings
+        if: steps.prompt.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
+
+      - name: Isolate the runner
+        if: steps.prompt.outcome == 'success'
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          install-subprocess-isolation: "true"
+
+      - name: Propose the edit on the API key
+        id: run-key
+        if: steps.prompt.outcome == 'success' && steps.key.outputs.present == 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
+        with:
+          lane: measure-skill-edit
+          role: evals
+          prompt-file: ${{ runner.temp }}/hill-climb-prompt.md
+          preamble: You run unattended as the eval hill-climb CI lane. No one can answer a question during this run, and you change nothing. You have at most ${{ steps.models.outputs.max-turns }} turns and 25 minutes.
+          api-key: ${{ secrets.EVALS_CLAUDE_API_KEY }}
+          model: ${{ steps.models.outputs.model }}
+          effort: ${{ steps.models.outputs.effort }}
+          max-turns: ${{ steps.models.outputs.max-turns }}
+          permission-mode: dontAsk
+          tools: |
+            Read
+            Grep
+            Glob
+          allowed-tools: |
+            Read(./hill-climb-data/**)
+            Read(./.base/plugins/**)
+          disallowed-tools: |
+            Bash
+            Edit
+            Write
+            NotebookEdit
+            WebFetch
+            WebSearch
+            Agent
+            Skill
+            Read(//proc/**)
+            mcp__*
+          json-schema-file: ${{ runner.temp }}/hill-climb-schema.json
+          leg-timeout-minutes: "25"
+
+      - name: Upload the key leg's sealed transcript
+        if: always() && steps.run-key.outputs.execution-file != ''
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          hide-trace-ids: "true"
+          execution-file: ${{ steps.run-key.outputs.execution-file }}
+          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+          job-id: ${{ github.job }}-key
+
+      - name: Write the key's credit-stop marker
+        id: credit-marker
+        if: always() && needs.check-key-credit.outputs.marker == 'key-credit-stop-EVALS_CLAUDE_API_KEY' && steps.run-key.outputs.handoff-reason == 'credit-stop'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          mkdir -p "$RUNNER_TEMP/key-credit-stop"
+          echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
+
+      - name: Scan the key's credit-stop marker for credentials
+        id: credit-marker-scan
+        if: always() && steps.credit-marker.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/key-credit-stop/run-id
+
+      - name: Upload the key's credit-stop marker
+        if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v7
+        with:
+          name: key-credit-stop-EVALS_CLAUDE_API_KEY
+          overwrite: true
+          path: ${{ runner.temp }}/key-credit-stop/run-id
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Record the key leg
+        if: always() && !cancelled() && steps.run-key.outcome != 'skipped' && steps.run-key.outcome != ''
+        continue-on-error: true
+        uses: ./.base/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          outcome: ${{ steps.run-key.outcome }}
+          execution-file: ${{ steps.run-key.outputs.execution-file }}
+          log-file: ${{ steps.run-key.outputs.log-file }}
+          lane: measure-skill-edit
+          credential: ${{ steps.run-key.outputs.credential }}
+          handoff: ${{ steps.run-key.outputs.handoff }}
+          handoff-reason: ${{ steps.run-key.outputs.handoff-reason }}
+          known-failure-class: ${{ steps.run-key.outputs.lane-class }}
+          max-turns: ${{ steps.models.outputs.max-turns }}
+          fallback-reason: ""
+
+      - name: Stop at the key's stop
+        id: stop
+        if: ${{ always() && steps.prompt.outcome == 'success' && (steps.key.outputs.present != 'true' || steps.run-key.outputs.handoff == 'true') }}
+        timeout-minutes: 1
+        env:
+          REASON: ${{ steps.run-key.outputs.handoff-reason || (needs.check-key-credit.outputs.next-leg == 'subscription' && 'credit-stop') || 'no-key' }}
+        run: |
+          echo "::error::EVALS credentials not assigned or used up: EVALS_CLAUDE_API_KEY stopped ($REASON), so no edit was proposed; a hill climb runs on the API key alone, so reassign the EVALS role through the account rotation tool (docs/review/evals.md)"
+          exit 1
+
+      - name: Collect the proposal
+        id: collect
+        if: steps.run-key.outcome == 'success' && steps.run-key.outputs.structured-output-file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.run-key.outputs.execution-file }}
+          MODE: dontAsk
+          OUTPUT_FILE: ${{ steps.run-key.outputs.structured-output-file }}
+        run: |
+          bash .base/.github/scripts/read-patch/check-permission-mode.sh
+          mkdir -p "$RUNNER_TEMP/proposal" && jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$RUNNER_TEMP/proposal/proposal.json"
+          jq -e '.file == "none"' "$RUNNER_TEMP/proposal/proposal.json" >/dev/null && { echo "declined=true" >>"$GITHUB_OUTPUT"; echo "gate: proposal: the model proposed no edit; its reason is in the eval-hill-climb-proposal-$GITHUB_RUN_ID artifact unless the credential scan held it back" >>"$GITHUB_STEP_SUMMARY"; }
+          sum=$(sha256sum <"$RUNNER_TEMP/proposal/proposal.json")
+          echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
+
+      - name: Scan the upload for credentials
+        id: scan-upload
+        if: steps.collect.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/proposal/proposal.json
+
+      - name: Upload the proposal
+        id: upload
+        if: (steps.collect.outcome == 'success') && steps.scan-upload.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-hill-climb-proposal-${{ github.run_id }}
+          path: ${{ runner.temp }}/proposal/proposal.json
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  scan:
+    name: Scan
+    needs: [check-inputs, generate-edit]
+    if: ${{ !cancelled() && needs.generate-edit.outputs.artifact-id != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    cache-mode: read
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.check.outputs.sha256 }}
+    env:
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: "1"
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check-inputs.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+          set-safe-directory: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Download the proposal
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.generate-edit.outputs.artifact-id }}
+          path: ${{ runner.temp }}/proposal
+
+      - name: Check the edit
+        id: check
+        env:
+          FILE: ${{ runner.temp }}/proposal/proposal.json
+          WANT: ${{ needs.generate-edit.outputs.sha256 }}
+          PLUGIN: ${{ needs.check-inputs.outputs.plugin }}
+          SKILL: ${{ needs.check-inputs.outputs.skill }}
+          BASE_SHA: ${{ needs.check-inputs.outputs.base-sha }}
+          OUT: ${{ runner.temp }}/edit
+        run: bash .base/.github/scripts/measure-skill-edit/check-edit.sh
+
+      - name: Scan the edit for credentials
+        id: scan-upload
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/edit/edit.patch
+
+      - name: Upload the edit
+        id: upload
+        if: steps.scan-upload.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-hill-climb-edit-${{ github.run_id }}
+          path: ${{ runner.temp }}/edit/edit.patch
+          retention-days: 1
+          if-no-files-found: error
+
+  measure-edit:
+    name: Measure Edit
+    needs: [check-inputs, scan]
+    if: ${{ !cancelled() && needs.scan.outputs.artifact-id != '' && vars.ANTHROPIC_PROVIDER_DISABLED != 'true' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    with:
+      plugin: ${{ needs.check-inputs.outputs.plugin }}
+      tags: ${{ needs.check-inputs.outputs.tags }}
+      case: ${{ needs.check-inputs.outputs.case }}
+      pass: b
+      base-sha: ${{ needs.check-inputs.outputs.base-sha }}
+      edit-artifact-id: ${{ needs.scan.outputs.artifact-id }}
+      edit-sha256: ${{ needs.scan.outputs.sha256 }}
+    secrets:
+      EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
+
+  compare-passes:
+    name: Compare Passes
+    needs: [check-inputs, measure-baseline, measure-baseline-again, generate-edit, scan, measure-edit]
+    if: ${{ always() && needs.check-inputs.outputs.go == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    cache-mode: read
+    permissions:
+      contents: read
+    outputs:
+      win: ${{ steps.decide.outputs.win }}
+      artifact-id: ${{ steps.upload-win.outputs.artifact-id }}
+      manifest-sha256: ${{ steps.stage.outputs.manifest-sha256 }}
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check-inputs.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Download pass a
+        if: needs.measure-baseline.outputs.artifact-id != ''
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.measure-baseline.outputs.artifact-id }}
+          path: ${{ runner.temp }}/win/a
+
+      - name: Download pass a2
+        if: needs.measure-baseline-again.outputs.artifact-id != ''
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.measure-baseline-again.outputs.artifact-id }}
+          path: ${{ runner.temp }}/win/a2
+
+      - name: Download the edit
+        if: needs.scan.outputs.artifact-id != ''
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.scan.outputs.artifact-id }}
+          path: ${{ runner.temp }}/win
+
+      - name: Download pass b
+        if: needs.measure-edit.outputs.artifact-id != ''
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.measure-edit.outputs.artifact-id }}
+          path: ${{ runner.temp }}/win/b
+
+      - name: Decide
+        id: decide
+        env:
+          WIN: ${{ runner.temp }}/win
+          A_SUM: ${{ needs.measure-baseline.outputs.manifest-sha256 }}
+          A2_SUM: ${{ needs.measure-baseline-again.outputs.manifest-sha256 }}
+          B_SUM: ${{ needs.measure-edit.outputs.manifest-sha256 }}
+          EDIT_SUM: ${{ needs.scan.outputs.sha256 }}
+          PROPOSE: ${{ needs.generate-edit.result }}
+          PROCEED: ${{ needs.generate-edit.outputs.proceed }}
+          PROPOSAL: ${{ needs.generate-edit.outputs.artifact-id }}
+          SCAN: ${{ needs.scan.result }}
+        run: bash .base/.github/scripts/measure-skill-edit/decide.sh
+
+      - name: Stage the win
+        id: stage
+        if: steps.decide.outputs.win == 'true'
+        env:
+          WIN: ${{ runner.temp }}/win
+          OUT: ${{ runner.temp }}/win-out
+        run: |
+          mkdir -p "$OUT/a" "$OUT/b"
+          cp "$WIN/edit.patch" "$WIN/win-test.txt" "$OUT/"
+          for pass in a b; do
+            cp "$WIN/$pass/results.json" "$WIN/$pass/summary.md" "$WIN/$pass/validity.txt" "$OUT/$pass/"
+          done
+          sums=$(cd "$OUT" && find . -type f -print0 | sort -z | xargs -0 sha256sum)
+          printf '%s\n' "$sums" >"$OUT/manifest.sha256"
+          sum=$(sha256sum <"$OUT/manifest.sha256")
+          echo "manifest-sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
+
+      - name: Scan the win for credentials
+        id: scan-upload
+        if: steps.decide.outputs.win == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/win-out/
+
+      - name: Upload the win
+        id: upload-win
+        if: (steps.decide.outputs.win == 'true') && steps.scan-upload.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-hill-climb-win-${{ github.run_id }}
+          path: ${{ runner.temp }}/win-out/
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Report a win that was not kept
+        if: always() && steps.decide.outputs.win == 'true' && steps.upload-win.outcome != 'success'
+        env:
+          CLEAN: ${{ steps.scan-upload.outputs.clean }}
+        run: |
+          echo "gate: win-upload: the win was not uploaded (credential scan clean=${CLEAN:-unread}), so no branch or pull request follows" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  push-branch:
+    name: Push Branch
+    needs: [check-inputs, scan, compare-passes]
+    if: ${{ !cancelled() && needs.compare-passes.outputs.win == 'true' && needs.compare-passes.outputs.artifact-id != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    cache-mode: read
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: "1"
+    outputs:
+      skip-reason: ${{ steps.prepare.outputs.skip-reason }}
+      branch: ${{ steps.push.outputs.branch }}
+      head: ${{ steps.push.outputs.head }}
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check-inputs.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+          set-safe-directory: false
+
+      - name: Prepare the branch push
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          lane: measure-skill-edit
+          activity: apply-skill-edit-branch
+          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          broker-url: ${{ vars.LANES_BROKER_URL }}
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/edit
+          verify-file-1: edit.patch
+          verify-sha256-1: ${{ needs.scan.outputs.sha256 }}
+          checkout-edit-sha: ${{ needs.check-inputs.outputs.base-sha }}
+
+      - name: Push the branch
+        id: push
+        if: steps.prepare.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
+          API_BUDGET_TOKEN: lanes-app
+          PLUGIN: ${{ needs.check-inputs.outputs.plugin }}
+          SKILL: ${{ needs.check-inputs.outputs.skill }}
+          RUN_ID: ${{ github.run_id }}
+          BASE_SHA: ${{ needs.check-inputs.outputs.base-sha }}
+          PATCH_FILE: ${{ runner.temp }}/edit/edit.patch
+          EDIT_DIR: ${{ github.workspace }}/.edit
+        run: node .base/.github/scripts/plugin-eval/hill-climb-publish.mjs push
+
+      - name: Report a stop before the push
+        if: always() && steps.push.outcome == 'skipped'
+        env:
+          KILL: ${{ steps.prepare.outputs.kill-proceed }}
+          KILL_REASON: ${{ steps.prepare.outputs.kill-reason }}
+          APPLIES: ${{ steps.prepare.outputs.applies }}
+          SKIP: ${{ steps.prepare.outputs.skip-reason }}
+          VERIFY: ${{ steps.prepare.outputs.verify-outcome }}
+        run: |
+          echo "gate: push-branch: no branch pushed (kill switch proceed=${KILL:-unread} ${KILL_REASON}; config applies=${APPLIES:-unread}; edit check ${VERIFY}; lane token skip-reason=${SKIP:-none})" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Revoke the lane token
+        if: always() && steps.prepare.outputs.token != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
+        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: lanes-app github-token
+
+  publish:
+    name: Publish
+    needs: [check-inputs, compare-passes, push-branch]
+    if: >-
+      ${{ !cancelled() && needs.push-branch.result == 'success'
+      && needs.push-branch.outputs.skip-reason == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    cache-mode: read
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: "1"
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check-inputs.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+          set-safe-directory: false
+
+      - name: Prepare the pull request publish
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          lane: measure-skill-edit
+          activity: publish-skill-edit-pr
+          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          artifact-id: ${{ needs.compare-passes.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/win
+          mint-token: "false"
+
+      - name: Write the pull request text
+        id: text
+        if: steps.prepare.outcome == 'success' && steps.prepare.outputs.applies == 'true'
+        env:
+          WIN_DIR: ${{ runner.temp }}/win
+          WANT: ${{ needs.compare-passes.outputs.manifest-sha256 }}
+          PLUGIN: ${{ needs.check-inputs.outputs.plugin }}
+          SKILL: ${{ needs.check-inputs.outputs.skill }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUT: ${{ runner.temp }}/pr-text
+        run: |
+          sum=$(sha256sum <"$WIN_DIR/manifest.sha256" 2>/dev/null) || sum=""
+          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
+            echo "::error::the win's manifest does not match the SHA-256 the compare-passes job recorded"
+            exit 1
+          fi
+          (cd "$WIN_DIR" && sha256sum --check --strict --quiet manifest.sha256)
+          node .base/.github/scripts/plugin-eval/hill-climb-publish.mjs body
+
+      - name: Scan the pull request text for credentials
+        id: scan-text
+        if: steps.text.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/pr-text/
+
+      - name: Request the lane token
+        id: lane-token
+        if: steps.scan-text.outputs.clean == 'true'
+        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          broker-url: ${{ vars.LANES_BROKER_URL }}
+          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          lane: measure-skill-edit
+          activity: publish-skill-edit-pr
+          effect: ${{ steps.prepare.outputs.effect }}
+          contents: ${{ steps.prepare.outputs.contents }}
+          pull-requests: ${{ steps.prepare.outputs.pull-requests }}
+          issues: ${{ steps.prepare.outputs.issues }}
+          actions: ${{ steps.prepare.outputs.actions }}
+          actions-variables: ${{ steps.prepare.outputs.actions-variables }}
+          kill-switch-ok: true
+
+      - name: Open the draft pull request
+        id: open
+        if: steps.lane-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          API_BUDGET_TOKEN: lanes-app
+          PLUGIN: ${{ needs.check-inputs.outputs.plugin }}
+          SKILL: ${{ needs.check-inputs.outputs.skill }}
+          RUN_ID: ${{ github.run_id }}
+          HEAD: ${{ needs.push-branch.outputs.head }}
+          OUT: ${{ runner.temp }}/pr-text
+        run: node .base/.github/scripts/plugin-eval/hill-climb-publish.mjs publish
+
+      - name: Report a stop before the pull request
+        if: always() && steps.open.outcome == 'skipped'
+        env:
+          KILL: ${{ steps.prepare.outputs.kill-proceed }}
+          KILL_REASON: ${{ steps.prepare.outputs.kill-reason }}
+          APPLIES: ${{ steps.prepare.outputs.applies }}
+          TEXT: ${{ steps.text.outcome }}
+          CLEAN: ${{ steps.scan-text.outputs.clean }}
+          SKIP: ${{ steps.lane-token.outputs.skip-reason }}
+        run: |
+          echo "gate: publish: no pull request opened (kill switch proceed=${KILL:-unread} ${KILL_REASON}; config applies=${APPLIES:-unread}; text ${TEXT}, scan clean=${CLEAN:-unread}; lane token skip-reason=${SKIP:-none})" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Revoke the lane token
+        if: always() && steps.lane-token.outputs.token != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: lanes-app github-token

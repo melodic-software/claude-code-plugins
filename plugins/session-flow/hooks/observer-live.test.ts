@@ -644,6 +644,7 @@ test('auto-send during a running turn appends the plugin-voice note and starts n
   expect(buttons.map(b => [b.key, b.props.hotkey, b.props.label])).toEqual([
     ['not-relevant', '6', 'Not relevant'],
     ['why', '8', 'Details'],
+    ['dismiss', '9', 'Dismiss'],
   ])
   await ui.unmount()
 })

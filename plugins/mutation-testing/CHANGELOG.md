@@ -3,6 +3,13 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.18] - 2026-12-15
+
+### Fixed
+
+- `audit` answers a question about how it behaves, or about an earlier run's results, from the rule that governs it, instead of stopping at preflight when the tree has no commits, config or test command.
+- `scripts/path-inside.test.sh` pins the 40-hop symlink limit from both sides: a 40-hop chain ending inside the checkout reads `missing`, and a 41-hop chain reads `outside`.
+
 ## [0.25.17] - 2026-12-14
 
 ### Changed

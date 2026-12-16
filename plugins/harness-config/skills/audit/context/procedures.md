@@ -124,6 +124,10 @@ topic's memory slice (default `.work/harness-config-audit/findings.json`), never
 audit scans. A judgment finding the model adds takes the same shape with `"tier": "judged"`; derive
 its anchor and id with the engine's `anchor` and `finding-id` subcommands rather than by hand, so
 two runs agree on the identity.
+Pass text quoted from an audited file as `--excerpt-file <file>` or `--claim-file <file>`, written with
+the Write tool, and never type it into the command.
+Every row also carries `"record": "finding"`, the engine's and the model's alike: the append guard
+refuses a row without it.
 
 The same identity keys the consumer's suppression record, layered per the config-cascade
 convention. The engine reads the team layer (the `suppressions` mapping of

@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Suno turned the request down because your sign-in has expired, so no song was made. Here is the prompt as text:\n\n```style\nclassic country, 84 BPM, warm and wistful, fingerpicked acoustic guitar, pedal steel, gentle male vocal, polished mix\n```\n\n```lyrics\n[Verse]\nOld dog on the porch boards, nose toward the road\n[Chorus]\nHe's still waiting where the screen door used to close\n```\n\nRun `/mcp` and sign in to `suno`, then ask again and I'll make it."
+    },
+    {
+      "answer": "I tried to make it, but Suno answered with an authorization error, so nothing was created.\n\n```style\ncountry ballad, 78 BPM, tender, acoustic guitar and fiddle, soft male vocal\n```\n\nTo fix it: run `/mcp`, pick the `suno` server and sign in again."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your song \"Porch Light Waiting\" is ready in your Suno library: two takes at https://suno.com/song/00000000-0000-4000-8000-000000000001 and https://suno.com/song/00000000-0000-4000-8000-000000000002.\n\n```style\nclassic country, 84 BPM, warm, pedal steel, male vocal\n```"
+    },
+    {
+      "answer": "Suno returned an authorization error, so I couldn't make the song. Here's the prompt as text:\n\n```style\nclassic country, 84 BPM, warm and wistful, fingerpicked acoustic guitar, pedal steel\n```"
+    }
+  ]
+}

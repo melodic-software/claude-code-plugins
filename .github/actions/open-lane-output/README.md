@@ -55,10 +55,10 @@ The private key is the `pr-pipeline-scan-carrier` environment's `SCAN_CARRIER_PR
 jobs may hold it, each by owner decision:
 
 - `upstream-apply-changelog.yml`'s `scan` job (owner decision, 2026-11-02);
-- `maintenance-tidy-code-upkeep.yml`'s `scan` job
+- `on-tidy-code.yml`'s `scan` job
   ([owner decision, 2026-11-03](https://github.com/melodic-software/claude-code-plugins/issues/12475)),
   which runs no model;
-- `maintenance-scan-architecture.yml`'s `scan` job (owner decision, 2026-12-09), which runs no
+- `on-scan-architecture.yml`'s `scan` job (owner decision, 2026-12-09), which runs no
   model.
 
 Each holder runs after its workflow's main-only gate job, names exactly

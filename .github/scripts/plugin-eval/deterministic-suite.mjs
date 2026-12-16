@@ -11,7 +11,7 @@ const PAID = /\btype["']?\s*:\s*["']?(?:llm|baseline)\b/i;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SIBLING = /((?:\.\.\/)+)([A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)/g;
 const CASE_ONLY_FILES = ["prompt.md", "case.yaml", "graders", "samples", "covers.txt", "results"];
-const USAGE = "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--keep-judged] [--read-only]";
+const USAGE = "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--from <eval-dir-name>] [--keep-judged] [--read-only]";
 const VALIDATOR = fileURLToPath(new URL("../../../plugins/evals/skills/validate/scripts/validate-cases.py", import.meta.url));
 const PARSE = `
 import importlib.util, json, sys
@@ -261,7 +261,7 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   const keepJudged = Boolean(options.keepJudged);
   const readOnly = Boolean(options.readOnly);
   const selected = parseCaseList(options.cases);
-  const name = evalDirOf(pluginDir);
+  const name = options.from ?? evalDirOf(pluginDir);
   const evalDir = join(pluginDir, name);
   const out = join(pluginDir, outName);
   const allCases = findCases(evalDir);
@@ -364,6 +364,7 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
 export function main(argv = process.argv.slice(2)) {
   const positional = [];
   let cases = null;
+  let from = null;
   let keepJudged = false;
   let readOnly = false;
   let seenCases = false;
@@ -376,6 +377,12 @@ export function main(argv = process.argv.slice(2)) {
       }
       seenCases = true;
       cases = argv[++i];
+    } else if (arg === "--from") {
+      if (from !== null || !NAME.test(argv[i + 1] ?? "")) {
+        console.error(USAGE);
+        return 2;
+      }
+      from = argv[++i];
     } else if (arg === "--keep-judged") {
       keepJudged = true;
     } else if (arg === "--read-only") {
@@ -392,7 +399,7 @@ export function main(argv = process.argv.slice(2)) {
     console.error(USAGE);
     return 2;
   }
-  const name = evalDirOf(pluginDir);
+  const name = from ?? evalDirOf(pluginDir);
   const evalDir = join(pluginDir, name);
   if (!existsSync(evalDir) || !statSync(evalDir).isDirectory()) {
     console.error(`deterministic-suite: ${evalDir} is not a directory`);
@@ -403,7 +410,7 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   try {
-    console.log(JSON.stringify(deterministicSuite(pluginDir, outName, { cases, keepJudged, readOnly })));
+    console.log(JSON.stringify(deterministicSuite(pluginDir, outName, { cases, from, keepJudged, readOnly })));
   } catch (error) {
     console.error(`deterministic-suite: ${error.message}`);
     return 2;

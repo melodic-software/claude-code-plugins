@@ -11,7 +11,7 @@
     { "name": "pr", "purpose": "Run on a pull request until it merges." },
     { "name": "post-merge", "purpose": "Check the default branch after a merge." },
     { "name": "release", "purpose": "Tag, publish and deploy." },
-    { "name": "maintenance", "purpose": "Scheduled upkeep: sync, repin, audits and scans." },
+    { "name": "maintenance", "purpose": "Scheduled maintenance: sync, repin, audits and scans." },
     { "name": "upstream", "purpose": "Track and take in changes from upstream sources." }
   ],
   "functions": {
@@ -148,7 +148,7 @@
       { "name": "sweep-closed-pr-branches", "status": "in-use" },
       { "name": "sync-standards", "status": "in-use" },
       {
-        "name": "tidy-code-upkeep",
+        "name": "tidy-code",
         "status": "reserved",
         "purpose": "Detect churn per merge and open code-tidying pull requests as a daily batch."
       },

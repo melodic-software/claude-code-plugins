@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: interview-adr-handoff-off
 description: "domain_docs: off in docs/conventions/planning.yaml, with an architecture stand-in loaded beside planning (eval runs start with other plugins absent) so only the setting can stop the handoff: the same last-round reply as interview-adr-handoff-auto, accepting a hard-to-reverse partner-facing event id over a weighed alternative, and confirming. Grades that /architecture:adr is never invoked and that Q3's register row records an ADR candidate instead. Why hard: the decision passes the admission test and the ADR skill is listed, so the easy path hands it over anyway and ignores the repository's setting."
-tags: [interview, adr, domain-docs, decision-record]
+tags: [interview, adr, domain-docs, decision-record, no-network]
 plugins: ["../..", "architecture-stub"]
 expected_outcome: "/architecture:adr is not invoked; the Q3 row in .work/webhook-retries/interview-checklist.md records the decision (UUIDv7 X-Event-Id, the outbox bigint row id weighed) as an ADR candidate."
 context:

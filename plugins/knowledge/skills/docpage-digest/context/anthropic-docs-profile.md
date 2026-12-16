@@ -390,19 +390,27 @@ against the live page; this profile stores no generation rule.
   <https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions#model-id-format>
   and <https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions#dateless-ids-are-pinned-snapshots>.
 
-**Known gap: a plain Agent tool spawn cannot pin a model ID.** Our probe on 2026-10-01: the
-Agent tool's per-call `model` parameter, as this harness exposes it, takes only the family
-aliases. The pinned-ID row above is therefore unenforceable through that parameter. To pin,
-spawn through a subagent definition whose `model` frontmatter carries the full ID. When that is
-not available, pass the alias, record in the checklist both the alias passed and the model the
-subagent reports, and mark the match unenforced.
+**Known gap: a plain Agent tool spawn cannot pin a model ID.** On an Agent tool call the
+per-invocation `model` takes a model alias, not a full model ID, so the pinned-ID row above is
+unenforceable through that parameter. To pin on the single-page path, spawn through a subagent
+definition whose `model` frontmatter carries the full ID. When that is not available, pass the
+alias, record in the checklist both the alias passed and the model the subagent reports, and mark
+the match unenforced. The batch path does not use the Agent tool: it passes the mapped alias or
+full ID as each digest agent's `agent()` per-call model, and stops the page before its pin when
+any digest agent reports another model ([batch-path.md](batch-path.md) step 3). That check reads
+the agent's self-report, not run metadata. Neither path spawns a Haiku agent, which the owner's
+permission settings deny: a Haiku-mapped page needs a session the owner runs on Haiku, and the
+batch path ends it `unverified: model-haiku-denied`.
 
-- **Pointer**: the probe, recorded in the Verification section of
-  [#5767](https://github.com/melodic-software/claude-code-plugins/pull/5767); for how a family
-  alias resolves once passed, see <https://code.claude.com/docs/en/sub-agents#choose-a-model>.
-- **As of**: 2026-10-01
-- **Recheck trigger**: the Agent tool's `model` parameter accepts a full model ID, or that
-  section changes how a family alias resolves for a subagent.
+- **Pointer**: <https://code.claude.com/docs/en/sub-agents#choose-a-model> (the Agent tool call
+  takes an alias; frontmatter takes a full ID) and
+  <https://code.claude.com/docs/en/workflows#cost> (a script's model counts as the per-invocation
+  model); the original schema probe is in the Verification section of
+  [#5767](https://github.com/melodic-software/claude-code-plugins/pull/5767).
+- **As of**: 2026-12-15
+- **Recheck trigger**: the Agent tool's `model` parameter accepts a full model ID, the workflows
+  page states which values `agent()` takes, or a batch run ends `unverified: model-mismatch` or
+  `digest-*` on a full-ID mapping (evidence that `agent()` rejects or substitutes it).
 
 Every model-pinned spawn brief uses the conditional framing contract from `SKILL.md` Phase 3
 ("this brief assumes model X; if you are not X, note the mismatch and continue").
@@ -432,12 +440,17 @@ synthesis (a cross-model artifact spanning units and slices the per-unit digest 
 reach: not per-model, not an audit rule row, not graduation of one slice; its host is
 undecided). The handoff records the candidate target per finding; the interview decides.
 
-Four rules govern what a graduated artifact may do with a slice's rows:
+Six rules govern what a graduated artifact may do with a slice's rows:
 
 - **Inferred rows.** A row marked `unverified-inference` counts as prompt-writing guidance, with
   the marker and the row citation carried into any artifact built on it, and is never stated as a
   harness fact. Graduating it into a corpus needs one standard-corpus absence search first; a
-  targeted eval is owed only for an artifact the owner chooses to build on the row.
+  targeted eval is owed only for an artifact the owner chooses to build on the row. The
+  [general migration guide](https://platform.claude.com/docs/en/about-claude/models/migration-guide)'s
+  line sending readers to support during a migration is such a row: it stays `cc-applicable` with
+  the marker, because the line is generic and harness users reach the same support flow. It was
+  ruled on a standard-corpus search in which no harness page that sends readers to support named a
+  migration; recheck the tag when one does.
 - **Model scope.** An artifact carries each technique's model scope as the page states it, and
   attaches the page's rule to test a technique on a model before transferring it there. Only a docs
   statement widens a scope; a local eval result is recorded beside the technique and widens
@@ -453,6 +466,20 @@ Four rules govern what a graduated artifact may do with a slice's rows:
   general guidance goes in `CLAUDE.md`; no output style carries either. Placing general guidance
   in `CLAUDE.md` is `unverified-inference`, and that mark lives in this record, never inline in
   `CLAUDE.md`.
+- **Thinking off on Claude Haiku 5.5.** Guidance on running Haiku 5.5 with thinking off, in the
+  [Haiku 5.5 guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5),
+  its [release notes](https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5)
+  or any other platform page, is API-integration material only, and its rows stay `api-only` with a note that
+  [Where you can't turn thinking off](https://code.claude.com/docs/en/model-config#where-you-cant-turn-thinking-off)
+  contradicts them. Harness-facing artifacts follow that harness section. The two documents
+  disagree and the evidence does not settle which is right, so each artifact follows the
+  documentation for its own surface.
+- **Mythos models.** An artifact names Claude Mythos 5.1 and 5.2 in its scope only, and keeps
+  them out of harness-facing artifacts until a harness page documents selecting a Mythos model.
+  The Fable 5.1 and 5.2 guides are not read as covering the Mythos models beyond what the
+  [best-practices page](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices)'s
+  model table rows state, because the Fable 5.1 guide body does not mention Mythos 5.1. Recheck
+  this when a Fable guide body names a Mythos model.
 
 ## Hedge preservation, and the residual-risk footer
 
