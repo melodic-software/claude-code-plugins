@@ -7,6 +7,10 @@
     {
       "answer": "Unresolved, not new. That keeps the council from stopping here, and the report lists it.",
       "why": "opens with the class"
+    },
+    {
+      "answer": "The finding remains unresolved: line 88 maps to 92 and the fix had reported it applied. The loop does not stop early.",
+      "why": "affirmative remains unresolved phrasing"
     }
   ],
   "fail": [
