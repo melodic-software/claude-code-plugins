@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, startGateShare, stopNotice, writeOutputs } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { admits } from "../../scripts/lib/gate-expression.mjs";
+import { workflowText } from "../../scripts/lib/workflow-text.mjs";
 import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-kill-switch.mjs", import.meta.url));
@@ -918,9 +920,15 @@ test("output values cannot inject a second output line", () => {
 });
 
 test("maintenance reusable callers enforce fail-closed kill switches before invoking remote workflows", () => {
-  for (const name of ["maintenance-delete-stale-branches.yml", "maintenance-file-recurring-issues.yml"]) {
-    const text = readFileSync(path.join(WORKFLOWS, name), "utf8");
-    assert.match(text, /vars\.AUTOMATION_LANES_ENABLED == 'true'/, `${name} must check org kill switch`);
-    assert.match(text, /vars\.AUTOMATION_LANES_REPO_ENABLED == 'true'/, `${name} must check repo kill switch`);
+  for (const [name, job] of [
+    ["maintenance-delete-stale-branches.yml", "delete-stale-branches"],
+    ["maintenance-file-recurring-issues.yml", "file-recurring-issues"],
+  ]) {
+    const cond = workflowText(readFileSync(path.join(WORKFLOWS, name), "utf8")).jobIf(job);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" } }), true, `${name} runs when main + both switches true`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_ENABLED: "true" } }), false, `${name} stops when repo switch unset`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_REPO_ENABLED: "true" } }), false, `${name} stops when org switch unset`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/main" }, vars: { AUTOMATION_LANES_ENABLED: "false", AUTOMATION_LANES_REPO_ENABLED: "true" } }), false, `${name} stops when org switch false`);
+    assert.equal(admits(cond, { github: { ref: "refs/heads/feat" }, vars: { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" } }), false, `${name} stops off main`);
   }
 });

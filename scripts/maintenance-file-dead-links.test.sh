@@ -69,6 +69,12 @@ else
   fail "the caller does not filter workflow_run conclusions to success or failure"
 fi
 
+if grep -q "github\.event\.workflow_run\.head_branch == 'main'" "$WORKFLOW" && grep -q "github\.event\.workflow_run\.head_repository\.full_name == github\.repository" "$WORKFLOW"; then
+  ok "the caller requires workflow_run head_branch main and same-repo head_repository"
+else
+  fail "the caller does not guard workflow_run head_branch and head_repository"
+fi
+
 if grep -q 'runner: ubuntu-24\.04$' "$WORKFLOW"; then
   ok "the caller passes an explicit scalar runner"
 else
