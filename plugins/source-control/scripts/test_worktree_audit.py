@@ -10,6 +10,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from typing import cast
 
 for _inherited in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_inherited, None)
@@ -32,10 +33,24 @@ FAKE_GH = textwrap.dedent(
     if prs.get(branch) == "fail":
         sys.exit(1)
     found = prs.get(branch, [])
-    found = found if isinstance(found, list) else [found]
-    print(json.dumps([{"headRepositoryOwner": {"login": "acme"}, **pr} for pr in found]))
+    print(json.dumps(found if isinstance(found, list) else [found]))
     """
 )
+CAPTURED = Path(__file__).with_name("fixtures") / "worktree-audit"
+
+
+def gh_pr(
+    number: int, state: str, head: str, owner: str | None = "acme"
+) -> dict[str, object]:
+    template = "closed" if state == "CLOSED" else "merged"
+    raw = (CAPTURED / f"gh-pr-list-{template}.json").read_text(encoding="utf-8")
+    record = cast("dict[str, object]", json.loads(raw)[0])
+    captured_owner = cast("dict[str, object]", record["headRepositoryOwner"])
+    record.update(number=number, state=state, headRefOid=head)
+    record["headRepositoryOwner"] = (
+        None if owner is None else {**captured_owner, "login": owner}
+    )
+    return record
 
 
 @unittest.skipIf(sys.platform == "win32", "the fake gh is a shebang script")
@@ -119,39 +134,23 @@ class Audit(unittest.TestCase):
     def build(self) -> dict[str, Path]:
         paths: dict[str, Path] = {}
         p = paths["squashed"] = self.worktree(self.root1, "squashed", "feat/squashed")
-        self.prs["feat/squashed"] = {
-            "number": 1,
-            "state": "MERGED",
-            "headRefOid": self.commit(p, "a"),
-        }
+        self.prs["feat/squashed"] = gh_pr(1, "MERGED", self.commit(p, "a"))
         p = paths["dirty"] = self.worktree(self.root2, "dirty", "feat/dirty")
-        self.prs["feat/dirty"] = {
-            "number": 2,
-            "state": "MERGED",
-            "headRefOid": self.commit(p, "b"),
-        }
+        self.prs["feat/dirty"] = gh_pr(2, "MERGED", self.commit(p, "b"))
         (p / "b.txt").write_text("changed", encoding="utf-8")
         p = paths["scratch"] = self.worktree(self.root2, "scratch", "feat/scratch")
-        self.prs["feat/scratch"] = {
-            "number": 3,
-            "state": "MERGED",
-            "headRefOid": self.commit(p, "c"),
-        }
+        self.prs["feat/scratch"] = gh_pr(3, "MERGED", self.commit(p, "c"))
         (p / ".work").mkdir()
         (p / ".work" / "notes.md").write_text("x", encoding="utf-8")
         p = paths["open"] = self.worktree(self.root1, "open", "feat/open")
         head = self.commit(p, "d")
         self.git(p, "push", "-q", "origin", "feat/open")
-        self.prs["feat/open"] = {"number": 4, "state": "OPEN", "headRefOid": head}
+        self.prs["feat/open"] = gh_pr(4, "OPEN", head)
         p = paths["local"] = self.worktree(self.root1, "nested/local", "feat/local")
         self.commit(p, "e")
         p = paths["behind"] = self.worktree(self.root2, "behind", "feat/behind")
         self.commit(p, "f1")
-        self.prs["feat/behind"] = {
-            "number": 6,
-            "state": "MERGED",
-            "headRefOid": self.commit(p, "f2"),
-        }
+        self.prs["feat/behind"] = gh_pr(6, "MERGED", self.commit(p, "f2"))
         self.git(p, "reset", "-q", "--hard", "HEAD~1")
         paths["detached"] = self.worktree(self.root1, "detached", None)
         return paths
@@ -231,11 +230,7 @@ class Audit(unittest.TestCase):
     def test_pr_head_missing_locally_is_unresolved(self):
         p = self.worktree(self.root1, "moved", "feat/moved")
         self.commit(p, "m")
-        self.prs["feat/moved"] = {
-            "number": 9,
-            "state": "MERGED",
-            "headRefOid": "1" * 40,
-        }
+        self.prs["feat/moved"] = gh_pr(9, "MERGED", "1" * 40)
         result = self.run_audit("--json")
         self.assertEqual(result.returncode, 4, result.stderr)
         (row,) = json.loads(result.stdout)["rows"]
@@ -285,11 +280,9 @@ class Audit(unittest.TestCase):
     def test_fork_pull_request_with_the_same_branch_never_settles(self):
         p = self.worktree(self.root1, "forked", "feat/forked")
         head = self.commit(p, "k")
-        fork = {"headRepositoryOwner": {"login": "someone"}}
-        deleted_fork = {"headRepositoryOwner": None}
         self.prs["feat/forked"] = [
-            {**fork, "number": 11, "state": "MERGED", "headRefOid": head},
-            {**deleted_fork, "number": 12, "state": "CLOSED", "headRefOid": head},
+            gh_pr(11, "MERGED", head, owner="someone"),
+            gh_pr(12, "CLOSED", head, owner=None),
         ]
         result = self.run_audit("--json")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -298,11 +291,7 @@ class Audit(unittest.TestCase):
 
     def test_closed_unmerged_pull_request_is_listed(self):
         p = self.worktree(self.root1, "abandoned", "feat/abandoned")
-        self.prs["feat/abandoned"] = {
-            "number": 13,
-            "state": "CLOSED",
-            "headRefOid": self.commit(p, "z"),
-        }
+        self.prs["feat/abandoned"] = gh_pr(13, "CLOSED", self.commit(p, "z"))
         result = self.run_audit()
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = [line for line in result.stdout.splitlines() if "\t" in line]
@@ -316,8 +305,8 @@ class Audit(unittest.TestCase):
         p = self.worktree(self.root1, "reopened", "feat/reopened")
         head = self.commit(p, "y")
         self.prs["feat/reopened"] = [
-            {"number": 15, "state": "CLOSED", "headRefOid": head},
-            {"number": 14, "state": "MERGED", "headRefOid": head},
+            gh_pr(15, "CLOSED", head),
+            gh_pr(14, "MERGED", head),
         ]
         result = self.run_audit("--json")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -331,8 +320,8 @@ class Audit(unittest.TestCase):
         self.commit(p, "g")
         other = self.commit(self.main, "elsewhere")
         self.prs["feat/gone"] = [
-            {"number": 17, "state": "CLOSED", "headRefOid": other},
-            {"number": 16, "state": "MERGED", "headRefOid": "2" * 40},
+            gh_pr(17, "CLOSED", other),
+            gh_pr(16, "MERGED", "2" * 40),
         ]
         result = self.run_audit("--json")
         self.assertEqual(result.returncode, 4, result.stderr)
