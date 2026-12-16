@@ -697,3 +697,51 @@ Amends section 2 and amendments D and F.
   argument is unchanged; `master` does not join the allow-list, and no other tool reaches it. When
   the read login cannot read `master`, the result lists what the default database shows and says it
   is incomplete.
+
+## Amendment L (2026-12-16): write before-images and retention
+
+Amends amendments E and F (resolving [#21235](https://github.com/melodic-software/claude-code-plugins/issues/21235)).
+
+- **Capture mechanism: typed batch-scoped table variable with server-added `OUTPUT ... INTO`.**
+  For every `UPDATE`, `DELETE` and `MERGE` when an audit sink is configured (`INSERT` modifies no
+  pre-existing rows), the server first describes the target's columns through
+  `sys.dm_exec_describe_first_result_set` (`SELECT * FROM <target>`, preserving any leading `WITH`
+  CTE and resolving `UPDATE`/`DELETE` `FROM` aliases) before opening a transaction. It declares a
+  batch-scoped table variable (`@__sql_server_before`) with every column nullable, `timestamp` /
+  `rowversion` mapped to `varbinary(8)`, `sysname` mapped to `nvarchar(128)`, CLR system types
+  schema-qualified, and `IDENTITY` and computed-column definitions dropped; targets carrying
+  deprecated `text`, `ntext` or `image` columns (forbidden by SQL Server in `OUTPUT deleted.*`) are
+  refused before `BEGIN TRANSACTION`. The server splices `OUTPUT deleted.* INTO @__sql_server_before`
+  (or `OUTPUT $action, deleted.* INTO @__sql_server_before` for `MERGE`, filtering to `UPDATE` and
+  `DELETE` rows so `INSERT` actions emit no null before-image) into the prepared statement, re-verifying
+  the token stream strictly; caller-written `OUTPUT` remains refused. Measured on a local SQL Server
+  2022 Developer container (`mcr.microsoft.com/mssql/server:2022-latest`, running as a `db_datareader`
+  and `db_datawriter` login): plain `OUTPUT deleted.*` failed with error 334 on enabled triggers,
+  `SELECT TOP (0) * INTO` failed with error 8101 on `IDENTITY` (and fails on `rowversion`), and a
+  separate pre-write `SELECT` cannot mirror free-form `UPDATE ... FROM`, `WITH ...`, `MERGE`, or
+  unordered `TOP (expectedRows + 1)` row selection. Typed `@__sql_server_before` passed enabled `AFTER`
+  triggers, `IDENTITY`, persisted and non-persisted computed columns, `rowversion`, cascading foreign
+  keys, user-defined alias types, `hierarchyid`, views, synonyms, CTEs and mixed `MERGE`, adding
+  3.07 ms mean overhead per write (4.13 ms vs 1.06 ms plain over 20 runs) with database collation and
+  no temp-table cleanup on pooled connections.
+- **Storage, redaction and retention.** Before-images live in an owner-only `before-images` folder
+  under `<audit.dir>/sql-server/` (mode 0700 on POSIX, owner+SYSTEM ACL on Windows, refused if
+  symlinked or reachable by another user), one mode-0600 JSON file per write named
+  `before-<UTC YYYY-MM-DD>-<pendingId>.json`, linked from the write's `outcome` audit line via
+  `beforeImage` and `beforeImageRows`. Before serialization, non-null cells in columns whose name
+  matches the redactor's password-key rule become `[redacted]`, and every other string cell passes
+  through `redactor.redact` (registered password values plus the password-pattern backstop). Default
+  retention is 30 days (`BEFORE_IMAGE_RETENTION_DAYS`), configurable via top-level
+  `audit.beforeImageRetentionDays` (widening on reload; requires restart). Expired before-image files
+  matching `before-YYYY-MM-DD-<id>.json` are pruned at server startup and at most once per UTC day
+  during writes, skipping symlinks and unrelated files.
+- **Commit coupling: fail-closed (no durable before-image, no commit).** Between the write batch
+  (which leaves the transaction open when `@affected = expectedRows`) and `COMMIT`, the server writes
+  and `fsync`s the redacted before-image file. If persisting or syncing the file fails, the server
+  sends `ROLLBACK TRANSACTION` instead of `COMMIT`, returning `audit-unavailable` once rollback is
+  confirmed (or `unknown` if the rollback round trip fails). Writes whose row count mismatches
+  (`rolled-back-count-mismatch`) roll back inside the write batch and write no before-image file.
+
+Sources read on 2026-12-16:
+[sys.dm_exec_describe_first_result_set](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-exec-describe-first-result-set-transact-sql),
+[OUTPUT clause](https://learn.microsoft.com/en-us/sql/t-sql/queries/output-clause-transact-sql).

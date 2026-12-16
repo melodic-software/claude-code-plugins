@@ -5,8 +5,19 @@ import { OutcomeError } from '../../kernel/policy/outcomes.mjs';
 import { ToolInputError } from '../../kernel/policy/refusals.mjs';
 import { REQUIRES_USER_INTERACTION, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
 import { createPreviewTokens } from './preview-token.mjs';
-import { COMMIT_BATCH, GUARD_REFUSALS, PREVIEW_CASCADES, PREVIEW_TRIGGERS, writeBatch } from './sql.mjs';
-import { prepareWrite } from './statement.mjs';
+import {
+  BEFORE_IMAGE_VAR,
+  COMMIT_BATCH,
+  DESCRIBE_TARGET_COLUMNS,
+  GUARD_REFUSALS,
+  PREVIEW_CASCADES,
+  PREVIEW_TRIGGERS,
+  ROLLBACK_BATCH,
+  beforeImageColumns,
+  writeBatch,
+  writeBatchWithBeforeImage,
+} from './sql.mjs';
+import { prepareBeforeImageCapture, prepareWrite } from './statement.mjs';
 
 const expectedRowsProperty = (description) => ({ type: 'integer', minimum: 0, maximum: WRITE_MAX_ROWS_CEILING, description });
 
@@ -166,11 +177,12 @@ export const WRITE_TOOLS = [
           environment,
         });
       }
+      const callId = randomUUID();
       const pendingId =
         audit === undefined
           ? undefined
           : await openRecord(audit, {
-              callId: randomUUID(),
+              callId,
               environment,
               database,
               tool: 'write',
@@ -187,15 +199,40 @@ export const WRITE_TOOLS = [
         throw error;
       }
       const sql = statement.terminated ? statement.statement : `${statement.statement}\n;`;
+      const capturePlan = audit?.beforeImage !== undefined && pendingId !== undefined ? prepareBeforeImageCapture(sql, statement.kind) : undefined;
+      const beforeImage =
+        capturePlan === undefined
+          ? undefined
+          : {
+              ...capturePlan,
+              save: ({ columns, rows, actions }) =>
+                audit.beforeImage({
+                  pendingId,
+                  callId,
+                  environment,
+                  database,
+                  statementKind: statement.kind,
+                  columns,
+                  rows,
+                  ...(actions === undefined ? {} : { actions }),
+                }),
+            };
       let result;
       try {
-        result = await writeExecutor.write({ database, sql, expectedRows: args.expectedRows, kind: statement.kind, unapproved }, { signal, startedAt });
+        result = await writeExecutor.write(
+          { database, sql, expectedRows: args.expectedRows, kind: statement.kind, unapproved, ...(beforeImage === undefined ? {} : { beforeImage }) },
+          { signal, startedAt },
+        );
       } catch (error) {
         const cancelled = error?.cancelled === true;
         await closeRecord(audit, pendingId, cancelled ? { outcome: 'failed-before-send', cancelled } : { outcome: 'unknown' });
         throw error;
       }
-      const recorded = await closeRecord(audit, pendingId, { outcome: result.outcome, ...(result.rowCount === undefined ? {} : { actualRows: result.rowCount }) });
+      const recorded = await closeRecord(audit, pendingId, {
+        outcome: result.outcome,
+        ...(result.rowCount === undefined ? {} : { actualRows: result.rowCount }),
+        ...(result.beforeImage === undefined ? {} : { beforeImage: result.beforeImage, beforeImageRows: result.beforeImageRows }),
+      });
       if (result.outcome === 'committed') return { committed: true, outcome: 'committed', rowCount: result.rowCount, ...(recorded ? {} : { auditFailed: true }) };
       if (!recorded) result.error.auditFailed = true;
       throw result.error;
@@ -240,52 +277,156 @@ const REFUSED = new Map([
 ]);
 
 /** The guard refusal a write batch error is, matched by number and exact text, or undefined. */
-const guardRefusal = (error) => [...REFUSED].find(([{ number, text }]) => error.statement === 0 && error.outcome === 'server-error' && error.number === number && error.message === text)?.[1];
+const guardRefusal = (error, writeStatementIndex = 0) =>
+  [...REFUSED].find(([{ number, text }]) => error.statement === writeStatementIndex && error.outcome === 'server-error' && error.number === number && error.message === text)?.[1];
 
 /**
  * The outcome of a write that did not commit, from where it stopped: before the write batch was
  * sent, at one of the write batch's guards (refused), or anywhere after (unknown). A server error
  * inside the write batch stays unknown: a trigger can commit before the error ends the batch.
  */
-function failed(error) {
+function failed(error, { writeStatementIndex = 0, saved } = {}) {
+  const imageFields = saved === undefined ? {} : { beforeImage: saved.file, beforeImageRows: saved.rowCount };
   if (!error?.sent) {
     if (error instanceof OutcomeError) return { outcome: error.code, error };
     return { outcome: 'failed-before-send', error: new OutcomeError(`nothing was sent: ${error?.message}`, { code: 'failed-before-send', cause: error }) };
   }
-  const refused = guardRefusal(error);
+  const refused = guardRefusal(error, writeStatementIndex);
   if (refused !== undefined) return { outcome: 'refused', error: new OutcomeError(refused, { code: 'refused', sent: true }) };
-  return { outcome: 'unknown', error: unknown(`the write was sent and then failed: ${error.message}`, error) };
+  return { outcome: 'unknown', ...imageFields, error: unknown(`the write was sent and then failed: ${error.message}`, error) };
+}
+
+/** Extracts target columns, rows, and optional MERGE actions from the captured before-image set. */
+function extractCapturedRows(capturedSet, fallbackColumns, withAction) {
+  const rawColumns = capturedSet?.columns?.length ? capturedSet.columns : fallbackColumns.map(({ name }) => name);
+  const rawRows = capturedSet?.rows ?? [];
+  if (!withAction) return { columns: rawColumns, rows: rawRows };
+  const hasActionCol = capturedSet?.columns?.length > fallbackColumns.length;
+  return {
+    columns: hasActionCol ? rawColumns.slice(1) : fallbackColumns.map(({ name }) => name),
+    rows: hasActionCol ? rawRows.map((row) => row.slice(1)) : rawRows,
+    actions: hasActionCol ? rawRows.map((row) => row[0]) : [],
+  };
 }
 
 /** @param {import('../../kernel/session/session.mjs').Session} session */
 export const writeOperations = (session) => ({
   /**
-   * Sends the write batch, then COMMIT as its own round trip, on one connection. Resolves with the
-   * outcome, an OutcomeError beside every outcome but committed; rejects only for a cancel before send.
+   * Sends the write batch, then COMMIT as its own round trip, on one connection. When `beforeImage`
+   * is supplied, describes the target columns first, captures pre-write rows into a table variable
+   * inside the write batch, persists and fsyncs the before-image before COMMIT, and rolls back if
+   * persistence fails. Resolves with the outcome, an OutcomeError beside every outcome but
+   * committed; rejects only for a cancel before send.
    */
-  async write({ database, sql, expectedRows, kind, unapproved = false }, { signal, startedAt } = {}) {
+  async write({ database, sql, expectedRows, kind, unapproved = false, beforeImage }, { signal, startedAt } = {}) {
+    if (beforeImage === undefined) {
+      let sets;
+      try {
+        sets = await session.run(database, [{ sql: writeBatch(sql, expectedRows, kind, { unapproved }), batch: true }, { sql: COMMIT_BATCH, batch: true }], {
+          signal,
+          startedAt,
+          holdAfterSend: true,
+        });
+      } catch (error) {
+        if (error?.cancelled === true) throw error;
+        return failed(error);
+      }
+      const [verdictSet, commitSet] = sets;
+      if (verdictSet.truncated) return { outcome: 'unknown', error: unknown('the write batch returned more rows than the row cap, so its verdict was not read') };
+      const verdict = verdictSet.rows.at(-1);
+      const committed = commitSet?.rows.at(-1)?.[0];
+      if (verdict?.length !== 2 || committed === undefined) return { outcome: 'unknown', error: unknown('the write batch returned no verdict') };
+      const affected = Number(verdict[1]);
+      if (isTrue(verdict[0]) && isTrue(committed)) return { outcome: 'committed', rowCount: affected };
+      if (!isTrue(verdict[0]) && !isTrue(committed)) {
+        const message = `rolled back: the statement affected ${affected} rows, not the expected ${expectedRows}`;
+        return { outcome: 'rolled-back-count-mismatch', rowCount: affected, error: new OutcomeError(message, { code: 'rolled-back-count-mismatch', sent: true }) };
+      }
+      return { outcome: 'unknown', error: unknown('the verdict and the COMMIT round trip disagree') };
+    }
+
+    let describedColumns = [];
+    /** @type {{ file: string, rowCount: number } | undefined} */
+    let saved;
+    /** @type {unknown} */
+    let saveError;
+    let rolledBackForSave = false;
     let sets;
     try {
-      sets = await session.run(database, [{ sql: writeBatch(sql, expectedRows, kind, { unapproved }), batch: true }, { sql: COMMIT_BATCH, batch: true }], {
-        signal,
-        startedAt,
-        holdAfterSend: true,
-      });
+      sets = await session.run(
+        database,
+        [
+          { sql: DESCRIBE_TARGET_COLUMNS, params: { tsql: beforeImage.probeSql }, batch: false, trackSent: false },
+          {
+            resolve(previous) {
+              const described = beforeImageColumns(previous[0]?.rows);
+              if (!described.ok) {
+                throw new OutcomeError(described.reason, { code: described.outcome, sent: false });
+              }
+              describedColumns = described.columns;
+              const statementWithOutput = beforeImage.outputSql(BEFORE_IMAGE_VAR);
+              return {
+                sql: writeBatchWithBeforeImage(statementWithOutput, expectedRows, kind, describedColumns, { unapproved }),
+                batch: true,
+                multiSet: true,
+                rowLimit: expectedRows + 2,
+                trackSent: true,
+              };
+            },
+          },
+          {
+            async resolve(previous) {
+              const writeResult = previous[1];
+              const resultSets = writeResult?.sets ?? [];
+              const verdict = resultSets.at(-1)?.rows.at(-1);
+              if (verdict?.length !== 2) return { sql: ROLLBACK_BATCH, batch: true };
+              if (!isTrue(verdict[0])) return { sql: COMMIT_BATCH, batch: true };
+              const capturedSet = resultSets.length >= 2 ? resultSets[0] : undefined;
+              const captured = extractCapturedRows(capturedSet, describedColumns, beforeImage.withAction);
+              try {
+                saved = await beforeImage.save(captured);
+              } catch (error) {
+                saveError = error;
+                rolledBackForSave = true;
+                return { sql: ROLLBACK_BATCH, batch: true };
+              }
+              return { sql: COMMIT_BATCH, batch: true };
+            },
+          },
+        ],
+        { signal, startedAt, holdAfterSend: true },
+      );
     } catch (error) {
       if (error?.cancelled === true) throw error;
-      return failed(error);
+      return failed(error, { writeStatementIndex: 1, saved });
     }
-    const [verdictSet, commitSet] = sets;
-    if (verdictSet.truncated) return { outcome: 'unknown', error: unknown('the write batch returned more rows than the row cap, so its verdict was not read') };
-    const verdict = verdictSet.rows.at(-1);
-    const committed = commitSet?.rows.at(-1)?.[0];
-    if (verdict?.length !== 2 || committed === undefined) return { outcome: 'unknown', error: unknown('the write batch returned no verdict') };
+
+    const writeResult = sets[1];
+    const finalizeSet = sets[2];
+    if (writeResult?.truncated) return { outcome: 'unknown', error: unknown('the write batch returned more rows than the row cap, so its verdict was not read') };
+    const resultSets = writeResult?.sets ?? [];
+    const verdict = resultSets.at(-1)?.rows.at(-1);
+    const finalized = finalizeSet?.rows.at(-1)?.[0];
+    if (rolledBackForSave) {
+      if (isTrue(finalized)) {
+        return {
+          outcome: 'audit-unavailable',
+          error: new ToolInputError(`the before-image could not be saved, so the write was rolled back: ${saveError?.message ?? 'unknown failure'}`, {
+            code: 'audit-unavailable',
+          }),
+        };
+      }
+      return { outcome: 'unknown', error: unknown('saving the before-image failed and whether the rollback finished is not known', saveError) };
+    }
+    if (verdict?.length !== 2 || finalized === undefined) return { outcome: 'unknown', ...(saved ? { beforeImage: saved.file, beforeImageRows: saved.rowCount } : {}), error: unknown('the write batch returned no verdict') };
     const affected = Number(verdict[1]);
-    if (isTrue(verdict[0]) && isTrue(committed)) return { outcome: 'committed', rowCount: affected };
-    if (!isTrue(verdict[0]) && !isTrue(committed)) {
+    if (isTrue(verdict[0]) && isTrue(finalized)) {
+      return { outcome: 'committed', rowCount: affected, ...(saved ? { beforeImage: saved.file, beforeImageRows: saved.rowCount } : {}) };
+    }
+    if (!isTrue(verdict[0]) && !isTrue(finalized)) {
       const message = `rolled back: the statement affected ${affected} rows, not the expected ${expectedRows}`;
       return { outcome: 'rolled-back-count-mismatch', rowCount: affected, error: new OutcomeError(message, { code: 'rolled-back-count-mismatch', sent: true }) };
     }
-    return { outcome: 'unknown', error: unknown('the verdict and the COMMIT round trip disagree') };
+    return { outcome: 'unknown', ...(saved ? { beforeImage: saved.file, beforeImageRows: saved.rowCount } : {}), error: unknown('the verdict and the COMMIT round trip disagree') };
   },
 });

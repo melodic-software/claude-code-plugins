@@ -106,6 +106,9 @@ export function createFakeDriver({
               if (reply instanceof Error) finish(reply);
               else {
                 if (Array.isArray(reply)) emitRows(reply, request, onColumns, onRow);
+                else if (Array.isArray(reply?.sets)) {
+                  for (const set of reply.sets) emitRows(set, request, onColumns, onRow);
+                }
                 finish();
               }
             });

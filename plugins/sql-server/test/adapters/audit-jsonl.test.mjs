@@ -5,8 +5,9 @@ import * as fsp from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { AUDIT_HOME, createJsonlAuditSink } from '../../src/adapters/audit/jsonl.mjs';
-import { AuditUnavailableError, outcomeRecord, pendingRecord } from '../../src/kernel/ports/audit-record.mjs';
+import { AUDIT_HOME, BEFORE_IMAGES_DIR, createJsonlAuditSink } from '../../src/adapters/audit/jsonl.mjs';
+import { createRedactor } from '../../src/kernel/policy/redactor.mjs';
+import { AuditUnavailableError, beforeImageRecord, outcomeRecord, pendingRecord } from '../../src/kernel/ports/audit-record.mjs';
 
 const AUDIT_URL = new URL('../../src/adapters/audit/jsonl.mjs', import.meta.url).href;
 const RECORD_URL = new URL('../../src/kernel/ports/audit-record.mjs', import.meta.url).href;
@@ -359,5 +360,75 @@ describe('the JSONL audit sink statement text', () => {
     assert.equal(text.split(SENTINEL).length - 1, 1);
     assert.equal(JSON.parse(text).statementText, statementText);
     assert.equal('keepText' in JSON.parse(text), false);
+  });
+});
+
+describe('the JSONL audit sink before-images and retention pruning', () => {
+  const IMAGE = {
+    pendingId: 'pending-img-1',
+    callId: 'call-img-1',
+    environment: 'alpha',
+    database: 'shop_main',
+    statementKind: 'UPDATE',
+    columns: ['id', 'name', 'password', 'notes'],
+    rows: [[1, 'old', 'raw-pw', 'Password=inline-secret']],
+  };
+
+  it('writes and fsyncs one owner-only redacted JSON file under before-images/ and protects dir and file', async () => {
+    const dir = tempDir('before-img');
+    const calls = [];
+    const log = [];
+    const redactor = createRedactor();
+    redactor.register(SENTINEL);
+    const sink = sinkFor(dir, {
+      fs: seamFs(undefined, log),
+      redact: redactor.redact,
+      protectDirectory: async (target) => calls.push(['dir', target]),
+      protectFile: async (target) => calls.push(['file', target]),
+    });
+    const saved = await sink.beforeImage(
+      beforeImageRecord({ ...IMAGE, rows: [[1, `kept ${SENTINEL}`, 'raw-pw', 'Password=inline-secret']] }),
+    );
+    assert.deepEqual(saved, { file: `${BEFORE_IMAGES_DIR}/before-2026-12-01-pending-img-1.json`, rowCount: 1 });
+    assert.deepEqual(log, ['open', 'write', 'fsync', 'close']);
+    const full = join(homeOf(dir), saved.file);
+    assert.deepEqual(calls, [
+      ['dir', homeOf(dir)],
+      ['dir', join(homeOf(dir), BEFORE_IMAGES_DIR)],
+      ['file', full],
+    ]);
+    const parsed = JSON.parse(readFileSync(full, 'utf8'));
+    assert.equal(parsed.pendingId, 'pending-img-1');
+    assert.deepEqual(parsed.rows, [[1, 'kept [redacted]', '[redacted]', 'Password=[redacted]']]);
+    holdsNoSentinel(readFileSync(full, 'utf8'), 'the before-image file');
+  });
+
+  it('removes a partial before-image file if fsync fails', async () => {
+    const dir = tempDir('before-img-fsync');
+    await rejectsUnavailable(sinkFor(dir, { fs: seamFs('fsync') }).beforeImage(IMAGE), 'fsync failed');
+    assert.deepEqual(readdirSync(join(homeOf(dir), BEFORE_IMAGES_DIR)), []);
+  });
+
+  it('prunes before-image files strictly older than retentionDays while keeping newer and unrelated files', async () => {
+    const dir = tempDir('before-img-prune');
+    let clockMs = Date.UTC(2026, 9, 20, 12, 0, 0);
+    const sink = createJsonlAuditSink({ dir, pid: 4242, now: () => clockMs, retentionDays: 30 });
+    await sink.beforeImage({ ...IMAGE, pendingId: 'old-1' });
+    clockMs = Date.UTC(2026, 10, 15, 12, 0, 0);
+    await sink.beforeImage({ ...IMAGE, pendingId: 'recent-1' });
+    appendFileSync(join(homeOf(dir), BEFORE_IMAGES_DIR, 'keep-notes.txt'), 'not a before-image\n');
+    clockMs = Date.UTC(2026, 11, 1, 12, 0, 0);
+    const { removed } = await sink.pruneBeforeImages();
+    assert.equal(removed, 1);
+    assert.deepEqual(readdirSync(join(homeOf(dir), BEFORE_IMAGES_DIR)).sort(), [
+      'before-2026-11-15-recent-1.json',
+      'keep-notes.txt',
+    ]);
+    clockMs = Date.UTC(2026, 11, 20, 12, 0, 0);
+    await sink.beforeImage({ ...IMAGE, pendingId: 'fresh-1' });
+    assert.deepEqual(readdirSync(join(homeOf(dir), BEFORE_IMAGES_DIR)).sort(), [
+      'before-2026-12-20-fresh-1.json',
+      'keep-notes.txt',
+    ]);
   });
 });

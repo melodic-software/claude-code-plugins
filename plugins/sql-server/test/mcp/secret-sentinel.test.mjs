@@ -171,9 +171,17 @@ describe('S85 no resolved secret reaches any server output', () => {
     let writes = 0;
     const driver = createFakeDriver({
       answer: (sql) => {
+        if (/dm_exec_describe_first_result_set/.test(sql)) {
+          return [
+            { ordinal: 1, name: 'id', systemType: 'int', userTypeSchema: null, userTypeName: null, errorNumber: null, errorMessage: null },
+            { ordinal: 2, name: 'note', systemType: 'nvarchar(200)', userTypeSchema: null, userTypeName: null, errorNumber: null, errorMessage: null },
+          ];
+        }
         if (/BEGIN TRANSACTION;/.test(sql)) {
           writes += 1;
-          return writes === 1 ? new DriverError(`Login context lost; password ${SENTINEL} was refused`, { kind: 'server', number: 18456 }) : [{ matched: true, affected: 1 }];
+          return writes === 1
+            ? new DriverError(`Login context lost; password ${SENTINEL} was refused`, { kind: 'server', number: 18456 })
+            : { sets: [[{ id: 1, note: `copied ${SENTINEL}` }], [{ matched: true, affected: 1 }]] };
         }
         if (/COMMIT TRANSACTION;/.test(sql)) return [{ committed: true }];
         return undefined;

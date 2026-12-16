@@ -74,5 +74,112 @@ export function writeBatch(statement, expectedRows, kind, { unapproved = false }
   ].join('\n');
 }
 
+/** Table variable holding pre-write rows inside the write batch. */
+export const BEFORE_IMAGE_VAR = '@__sql_server_before';
+
+/** Resolves the target's exact columns and SQL types before BEGIN TRANSACTION without executing DML. */
+export const DESCRIBE_TARGET_COLUMNS =
+  'SELECT column_ordinal AS [ordinal], name AS [name], system_type_name AS [systemType], ' +
+  'user_type_schema AS [userTypeSchema], user_type_name AS [userTypeName], ' +
+  'error_number AS [errorNumber], error_message AS [errorMessage] ' +
+  'FROM sys.dm_exec_describe_first_result_set(@tsql, NULL, 0) ORDER BY column_ordinal;';
+
+const UNSUPPORTED_OUTPUT_TYPES = new Set(['text', 'ntext', 'image']);
+const quoteIdent = (name) => `[${String(name).replaceAll(']', ']]')}]`;
+
+/**
+ * Maps rows from DESCRIBE_TARGET_COLUMNS to nullable table-variable column declarations:
+ * timestamp/rowversion becomes varbinary(8), sysname becomes nvarchar(128), CLR types use their
+ * schema-qualified name, and identity/computed attributes are omitted so OUTPUT deleted.* INTO succeeds.
+ *
+ * @param {readonly (readonly unknown[])[]} rows
+ * @returns {{ ok: true, columns: readonly { name: string, sqlType: string }[] } | { ok: false, outcome: 'server-error' | 'refused', reason: string }}
+ */
+export function beforeImageColumns(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { ok: false, outcome: 'server-error', reason: 'could not describe the target table columns before writing' };
+  }
+  const errorRow = rows.find((row) => row[6] !== null && row[6] !== undefined && row[6] !== '');
+  if (errorRow !== undefined) {
+    return { ok: false, outcome: 'server-error', reason: String(errorRow[6]) };
+  }
+  const columns = [];
+  for (const row of rows) {
+    const [, name, systemType, userTypeSchema, userTypeName] = row;
+    if (typeof name !== 'string' || name === '') {
+      return { ok: false, outcome: 'refused', reason: 'cannot capture before-images for a target with an unnamed column' };
+    }
+    const lower = typeof systemType === 'string' ? systemType.toLowerCase() : '';
+    if (UNSUPPORTED_OUTPUT_TYPES.has(lower)) {
+      return { ok: false, outcome: 'refused', reason: `cannot capture before-images for a target with a ${lower} column (${name}), which SQL Server forbids in OUTPUT deleted.*` };
+    }
+    let sqlType;
+    if (lower === 'timestamp' || lower === 'rowversion') sqlType = 'varbinary(8)';
+    else if (lower === 'sysname') sqlType = 'nvarchar(128)';
+    else if (userTypeSchema && userTypeName && (lower === '' || lower === String(userTypeName).toLowerCase())) {
+      sqlType = `${quoteIdent(userTypeSchema)}.${quoteIdent(userTypeName)}`;
+    } else if (typeof systemType === 'string' && systemType !== '') {
+      sqlType = systemType;
+    } else {
+      return { ok: false, outcome: 'refused', reason: `cannot capture before-images for column ${name}: unknown SQL type` };
+    }
+    columns.push(Object.freeze({ name, sqlType }));
+  }
+  return { ok: true, columns: Object.freeze(columns) };
+}
+
+/** Picks an action column name for MERGE OUTPUT $action that does not collide with any target column. */
+function actionColumnName(columns) {
+  const taken = new Set(columns.map(({ name }) => name.toLowerCase()));
+  let candidate = '__sql_server_action';
+  for (let suffix = 1; taken.has(candidate); suffix += 1) candidate = `__sql_server_action_${suffix}`;
+  return candidate;
+}
+
+/**
+ * The write batch with before-image capture into a batch-scoped table variable. Returns the
+ * captured before-image rows only when `@affected = expectedRows` (for MERGE, only UPDATE and
+ * DELETE rows), followed by the verdict result set.
+ *
+ * @param {string} statement A prepared, terminated write with OUTPUT ... INTO @__sql_server_before.
+ * @param {number} expectedRows
+ * @param {'UPDATE' | 'DELETE' | 'MERGE'} kind
+ * @param {readonly { name: string, sqlType: string }[]} columns
+ * @param {{ unapproved?: boolean }} [options]
+ */
+export function writeBatchWithBeforeImage(statement, expectedRows, kind, columns, { unapproved = false } = {}) {
+  if (!Number.isInteger(expectedRows) || expectedRows < 0 || expectedRows > WRITE_MAX_ROWS_CEILING) {
+    throw new RangeError(`expectedRows must be an integer from 0 to ${WRITE_MAX_ROWS_CEILING}`);
+  }
+  const withAction = kind === 'MERGE';
+  const actionCol = withAction ? actionColumnName(columns) : undefined;
+  const defs = [
+    ...(withAction ? [`${quoteIdent(actionCol)} nvarchar(10) NULL`] : []),
+    ...columns.map(({ name, sqlType }) => `${quoteIdent(name)} ${sqlType} NULL`),
+  ];
+  const selectCols = [
+    ...(withAction ? [quoteIdent(actionCol)] : []),
+    ...columns.map(({ name }) => quoteIdent(name)),
+  ].join(', ');
+  const whereAction = withAction ? ` WHERE ${quoteIdent(actionCol)} IN (N'UPDATE', N'DELETE')` : '';
+  const events = EVENTS[kind].map((event) => `N'${event}'`).join(', ');
+  return [
+    'DECLARE @affected bigint;',
+    `DECLARE ${BEFORE_IMAGE_VAR} TABLE (${defs.join(', ')});`,
+    ...(unapproved ? guard('IF EXISTS (SELECT 1 FROM sys.servers WHERE server_id <> 0)', GUARD_REFUSALS.linkedServer) : []),
+    'IF EXISTS (SELECT 1 FROM sys.triggers AS tr JOIN sys.trigger_events AS te ON te.object_id = tr.object_id',
+    ...guard(`  WHERE tr.is_instead_of_trigger = 1 AND tr.is_disabled = 0 AND te.type_desc IN (${events}))`, GUARD_REFUSALS.insteadOf),
+    'BEGIN TRANSACTION;',
+    statement,
+    'SET @affected = ROWCOUNT_BIG();',
+    `IF @affected <> ${expectedRows} ROLLBACK TRANSACTION;`,
+    `IF @affected = ${expectedRows} SELECT ${selectCols} FROM ${BEFORE_IMAGE_VAR}${whereAction};`,
+    `SELECT CAST(CASE WHEN @affected = ${expectedRows} THEN 1 ELSE 0 END AS bit) AS [matched], @affected AS [affected];`,
+  ].join('\n');
+}
+
 /** The COMMIT round trip: commits the transaction the write batch left open, and says whether there was one. */
 export const COMMIT_BATCH = 'IF @@TRANCOUNT > 0 BEGIN COMMIT TRANSACTION; SELECT CAST(1 AS bit) AS [committed]; END ELSE SELECT CAST(0 AS bit) AS [committed];';
+
+/** The ROLLBACK round trip: rolls back an open transaction when persisting the before-image failed. */
+export const ROLLBACK_BATCH = 'IF @@TRANCOUNT > 0 BEGIN ROLLBACK TRANSACTION; SELECT CAST(1 AS bit) AS [rolledBack]; END ELSE SELECT CAST(0 AS bit) AS [rolledBack];';

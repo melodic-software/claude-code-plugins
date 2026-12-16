@@ -75,8 +75,8 @@ export const revertBatch = (database, cookie) =>
   `USE ${bracketed(database)};\nREVERT WITH COOKIE = ${cookie};\nSELECT CASE WHEN SUSER_SNAME() = ORIGINAL_LOGIN() THEN 1 ELSE 0 END AS reverted;`;
 
 /**
- * @typedef {{ columns: string[], rows: unknown[][], truncated: boolean, truncatedBy?: 'rows' | 'chars' }} ResultSet
- * @typedef {{ sql: string, params?: Record<string, string | undefined>, batch?: boolean }} Statement
+ * @typedef {{ columns: string[], rows: unknown[][], truncated: boolean, truncatedBy?: 'rows' | 'chars', sets?: { columns: string[], rows: unknown[][] }[] }} ResultSet
+ * @typedef {{ sql?: string, params?: Record<string, string | undefined>, batch?: boolean, multiSet?: boolean, rowLimit?: number, trackSent?: boolean, resolve?: (previous: (ResultSet | null)[]) => Promise<Statement | null> | Statement | null }} Statement
  *   batch sends the text as a plain batch rather than a parameterized statement, so a transaction it opens
  *   may stay open into the next statement.
  * @typedef {object} RunOptions
@@ -256,7 +256,7 @@ export function createSession(binding, { registry, driver, identity, clock, role
   }
 
   async function runOnce(database, statements, { signal, startedAt, holdAfterSend = false, charBound, refusalExpected } = {}, retried = false) {
-    const hash = queryHash(statements.map((statement) => statement.sql).join('\n'));
+    const hash = queryHash(statements.map((statement) => statement.sql ?? '').join('\n'));
     const { deadline, lease: pending } = checkout(database, { signal, startedAt, retried, refusalExpected });
     const lease = await pending.catch((error) => {
       if (error instanceof CallCancelled) emit({ event: 'cancelled', environment, role, phase: 'before-send', hash });
@@ -309,12 +309,19 @@ export function createSession(binding, { registry, driver, identity, clock, role
         }
       }
       const results = [];
-      for (const [index, { sql, params, batch = false }] of statements.entries()) {
-        const result = { columns: [], rows: [], truncated: false };
+      for (const [index, entry] of statements.entries()) {
+        const resolved = typeof entry.resolve === 'function' ? await entry.resolve(results) : entry;
+        if (resolved === null || resolved === undefined) {
+          results.push(null);
+          continue;
+        }
+        const { sql, params, batch = false, multiSet = false, rowLimit = settings.limits.rowCap, trackSent = true } = resolved;
+        const result = { columns: [], rows: [], truncated: false, ...(multiSet ? { sets: [] } : {}) };
         results.push(result);
+        let currentSet;
         let used = 0;
         let limit = Number.POSITIVE_INFINITY;
-        state.sent = true;
+        if (trackSent) state.sent = true;
         state.statement = index;
         try {
           await send(connection, sql, {
@@ -322,6 +329,10 @@ export function createSession(binding, { registry, driver, identity, clock, role
             params,
             onColumns: (columns) => {
               result.columns = columns;
+              if (multiSet) {
+                currentSet = { columns, rows: [] };
+                result.sets.push(currentSet);
+              }
               if (index === 0 && charBound !== undefined) limit = charBound.max - charBound.envelope(columns);
               if (limit < 0 && !state.rowError) {
                 state.rowError = new OutcomeError(
@@ -334,7 +345,7 @@ export function createSession(binding, { registry, driver, identity, clock, role
             },
             onRow: (values) => {
               if (result.truncated || state.rowError) return;
-              if (result.rows.length >= settings.limits.rowCap) {
+              if (result.rows.length >= rowLimit) {
                 Object.assign(result, { truncated: true, truncatedBy: 'rows' });
                 state.capped = true;
                 cancel();
@@ -350,6 +361,13 @@ export function createSession(binding, { registry, driver, identity, clock, role
                   return;
                 }
                 used += chars;
+                if (multiSet) {
+                  if (currentSet === undefined) {
+                    currentSet = { columns: [], rows: [] };
+                    result.sets.push(currentSet);
+                  }
+                  currentSet.rows.push(row);
+                }
                 result.rows.push(row);
               } catch (error) {
                 state.rowError = error;
