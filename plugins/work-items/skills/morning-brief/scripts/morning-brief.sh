@@ -1558,10 +1558,13 @@ print_decisions() {
     number="$(jq -r ".[$i].number" "$decisions_file")"
     title="$(jq -r ".[$i].title" "$decisions_file")"
     url="$(jq -r ".[$i].url // \"\"" "$decisions_file")"
-    rec="$(jq -r --argjson i "$i" --arg re 'RECOMMENDED[[:space:]]*(\*+[[:space:]]*)?[-:—][-:—*[:space:]]*[^-:—*[:space:]]' '
+    rec="$(jq -r --argjson i "$i" --arg mark 'RECOMMENDED[[:space:]]*(\*+[[:space:]]*)?[-:—]' \
+      --arg before '^\P{L}*\p{L}.*' --arg after '[-:—*[:space:][:cntrl:]]*[^-:—*[:space:][:cntrl:]]' '
       [ .[$i] | {body, by: "issue body"}, (.comments[]? | {body, by: "comment by \(.author.login // "" | if . == "" then "unknown" else . end)"})
-        | .by as $by | .body // "" | split("\n")[] | select(ascii_downcase | contains("recommended")) | {line: ., $by} ]
-      | first(("", "i") as $flags | .[] | select(.line | test($re; $flags))) | .by, .line' "$decisions_file" 2>/dev/null)" || {
+        | .by as $by | .body // "" | select(test($mark; "i")) | split("\n")[]
+        | select(ascii_downcase | contains("recommended")) | {line: ., $by} ]
+      | first(($mark + $after, $before + $mark) as $re | [.[] | select(.line | test($re; "i"))]
+        | select(length > 0) | first((.[] | select(.line | test($re))), .[0])) | .by, .line' "$decisions_file" 2>/dev/null)" || {
       echo "  UNREADABLE: #$number: could not look for a RECOMMENDED line"
       unread=1
       continue

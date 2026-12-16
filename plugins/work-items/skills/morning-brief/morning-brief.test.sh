@@ -379,7 +379,10 @@ jq -n '("RECOMMENDED" + " " * 5000 + "x") as $spaces | [
   {number: 113, title: "odd body", body: 5, comments: []},
   {number: 114, title: "after it", body: "RECOMMENDED: B", comments: []},
   {number: 115, title: "odd too", body: 5, comments: []},
-  {number: 116, title: "empty first", body: "RECOMMENDED:\n\nRECOMMENDED: C", comments: []}]' >"$TMP/decisions-odd.json"
+  {number: 116, title: "empty first", body: "RECOMMENDED:\n\nRECOMMENDED: C", comments: []},
+  {number: 118, title: "control character first", body: "RECOMMENDED: \u007f\nRECOMMENDED: E", comments: []},
+  {number: 119, title: "text before", body: "1. RECOMMENDED:\n**Option F** is recommended:", comments: []},
+  {number: 120, title: "text before and after", body: "What is RECOMMENDED:\nrecommended: G", comments: []}]' >"$TMP/decisions-odd.json"
 jq -n '"<!-- harness-ops:lane-telemetry marker=lane:x -->\n- lane: x\n- last-cycle: 2026-07-20T06:30Z\n- flags: one\r  two" as $row |
   [{body: $row, author: {login: "helper-app"}}, {body: $row, author: {login: ""}}]' >"$TMP/telemetry-odd.json"
 OUT_ODD="$(bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
@@ -392,12 +395,17 @@ assert_contains "an issue whose text cannot be read says so" "$OUT_ODD" "UNREADA
 assert_contains "an issue after an unreadable one is still shown" "$OUT_ODD" "RECOMMENDED: B  (issue body)"
 assert_contains "two unreadable issues count as one section" "$OUT_ODD" "2 of 11 sections unreadable: decisions cost"
 assert_contains "a marker with no text does not hide a later line" "$OUT_ODD" "RECOMMENDED: C  (issue body)"
-jq -n '("recommended" + "\n" * 65000 + ":") as $blank |
-  [{number: 117, title: "blank lines", body: "", comments: [(range(6) | $blank), "recommended: D" | {body: ., author: {login: "helper-app"}}]}]' >"$TMP/decisions-blank.json"
+assert_contains "a marker with only a control character does not hide a later line" "$OUT_ODD" "RECOMMENDED: E  (issue body)"
+assert_contains "a line whose text comes before the marker is shown" "$OUT_ODD" "RECOMMENDED: Option F is recommended:  (issue body)"
+assert_contains "a line with text after the marker wins over one with text before it" "$OUT_ODD" "RECOMMENDED: G  (issue body)"
+jq -n '("recommended" + "\n" * 65000 + ":") as $blank | ("a" * 60000 + "recommended\nrecommended:") as $word |
+  [{number: 117, title: "blank lines", body: "", comments: [(range(6) | $blank), "recommended: D" | {body: ., author: {login: "helper-app"}}]},
+   {number: 121, title: "long words", body: "", comments: [range(6) | {body: $word, author: {login: "helper-app"}}]}]' >"$TMP/decisions-blank.json"
 OUT_BLANK="$(timeout 60 bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
   --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions-blank.json" \
   --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged.json" 2>&1)"
 assert_contains "comments of many blank lines are read in time" "$OUT_BLANK" "RECOMMENDED: D  (comment by helper-app)"
+assert_contains "comments with a long word before the marker are read in time" "$OUT_BLANK" "(no RECOMMENDED line found)"
 assert_contains "telemetry names the comment's author" "$OUT_ODD" "  (comment by helper-app)
     flags: one   two"
 assert_contains "telemetry names unknown for an author who is gone" "$OUT_ODD" "  (comment by unknown)"
