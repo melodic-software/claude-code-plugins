@@ -3,6 +3,12 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.6] - 2026-12-16
+
+### Fixed
+
+- The README says the hook reads only the file path from its payload, never the pre-edit content, which is why a file that already drifted is formatted in full.
+
 ## [5.1.5] - 2026-12-16
 
 ### Changed
