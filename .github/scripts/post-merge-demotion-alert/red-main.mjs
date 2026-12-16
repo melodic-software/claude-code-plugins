@@ -212,7 +212,7 @@ export function plannedRevert(culprit, decision, runUrl) {
     bodyMarker: revertMarker(culprit.sha),
     reinstate: `Reinstate ${pr} after its red-main revert`,
     notify: culprit.number ? `a comment on #${culprit.number} linking ${runUrl}` : "none: the merge names no pull request",
-    merge: "Factory PR Pipeline Merge arms auto-merge into the merge queue once CI Status and Factory PR Pipeline pass",
+    merge: "On Pull Request Merge arms auto-merge into the merge queue once CI Status and Review Pull Request pass",
   };
 }
 

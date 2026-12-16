@@ -1,0 +1,3 @@
+skills/pull-request/SKILL.md#Phases
+skills/pull-request/reference/create.md#2.4.1 Push and assemble PR body
+skills/pull-request/reference/create.md#2.6 Report and arm event delivery

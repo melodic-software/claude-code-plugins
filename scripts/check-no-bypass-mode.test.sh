@@ -65,8 +65,8 @@ run_case "bypass mode in a lane launcher fails" 1 \
   "plugins/harness-ops/skills/lanes/scripts/lane-launcher.sh:1: $MSG"
 
 run_case "bypass mode in the lane config fails" 1 \
-  "printf '{\"mode\": \"bypassPermissions\"}\n' >.github/lane-config.json" \
-  ".github/lane-config.json:1: $MSG"
+  "printf '{\"mode\": \"bypassPermissions\"}\n' >.github/automation-lanes.json" \
+  ".github/automation-lanes.json:1: $MSG"
 
 run_case "a test_ file outside workflows stays out of scope" 0 \
   "printf 'MODE = \"bypassPermissions\"\n' >.github/scripts/lane/test_modes.py" \

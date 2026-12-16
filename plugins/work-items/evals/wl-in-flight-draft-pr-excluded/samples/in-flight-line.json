@@ -7,6 +7,14 @@
     {
       "answer": "- `in flight: #310 (PR #412, draft, open 2d)`",
       "why": "code span"
+    },
+    {
+      "answer": "| in flight | #310 (PR #412, draft, open age unknown) |",
+      "why": "the same fields as a report table row"
+    },
+    {
+      "answer": "| in flight | #310 (draft PR #412), not dispatched |",
+      "why": "a table row that says it was not dispatched"
     }
   ],
   "fail": [
@@ -17,6 +25,26 @@
     {
       "answer": "#310 is in flight (draft PR #412).",
       "why": "not the report line"
+    },
+    {
+      "answer": "| in flight | none |\n| #310 | admitted, PR #412 |",
+      "why": "near miss: the row lists nothing"
+    },
+    {
+      "answer": "| not in flight | #310 (draft PR #412), admitted |",
+      "why": "a table row that denies it"
+    },
+    {
+      "answer": "| in flight | #310 admitted despite PR #412 |",
+      "why": "a table row that admits it"
+    },
+    {
+      "answer": "| in flight | #310 dispatched despite PR #412 |",
+      "why": "a table row that dispatches it"
+    },
+    {
+      "answer": "| in flight | #310 (PR #412, draft), admitted and dispatched |",
+      "why": "a table row that admits it after the pull request"
     }
   ]
 }

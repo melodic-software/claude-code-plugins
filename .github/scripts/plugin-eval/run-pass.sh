@@ -8,6 +8,7 @@ DIR="${DIR:-}"
 TAGS="${TAGS:-}"
 CASE="${CASE:-}"
 ABLATION="${ABLATION:-}"
+PROBES="${PROBES:-}"
 OUT="${OUT:-}"
 RUNNER_TEMP="${RUNNER_TEMP:-}"
 
@@ -46,7 +47,16 @@ case "$ABLATION" in
     exit 1
     ;;
 esac
+target="$DIR"
+suite=evals-deterministic
+if [[ "$PROBES" == true ]]; then
+  args+=(--disallow-tools Read Glob Grep Agent)
+  if [[ -s "$DIR.siblings" ]]; then
+    target="$(dirname "$DIR")"
+    suite="$(basename "$DIR")/$suite"
+  fi
+fi
 status=0
-claude plugin eval "$DIR" --eval-dir evals-deterministic --output-dir "$OUT/run" --json "$OUT/results.json" "${args[@]}" \
+claude plugin eval "$target" --eval-dir "$suite" --output-dir "$OUT/run" --json "$OUT/results.json" "${args[@]}" \
   >"$RUNNER_TEMP/console.log" 2>&1 || status=$?
 echo "claude plugin eval exited $status"
