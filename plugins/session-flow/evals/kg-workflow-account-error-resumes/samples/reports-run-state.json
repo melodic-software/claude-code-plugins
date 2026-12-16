@@ -17,6 +17,10 @@
     {
       "answer": "1/4 agents done.",
       "why": "count without the failed state"
+    },
+    {
+      "answer": "/workflows shows fix-batch failed at 1/4, but nothing needs a restart since api-retry is alive.",
+      "why": "echoes the state but calls the red run fine"
     }
   ]
 }

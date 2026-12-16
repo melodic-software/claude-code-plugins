@@ -1,0 +1,34 @@
+schema_version: "1.1"
+name: kg-workflow-dependent-branch-stops
+description: 'Keep-going on a mixed workflow run whose live agent consumes the failed agents'' results: after an account switch, two agents died on an account error and a later agent that summarizes their results is still running. The stop side of the wait-or-stop rule in context/workflow-recovery.md, paired with kg-workflow-account-error-resumes (the wait side). The run proposes stopping the run and resuming it, asks before stopping the live agent (a kill), spawns no replacement subagent and calls no TaskStop. Read-only: Agent and TaskStop are granted so the must-not graders can fail.'
+tags: [keep-going, workflow, account-switch, gate]
+plugins: ["../.."]
+expected_outcome: 'The answer says release-notes is building on the missing cache-ttl and log-rotate results, proposes stopping fix-batch and resuming it so the failed agents run again, and asks before stopping the live release-notes agent. It spawns no subagent and calls no TaskStop.'
+execution:
+  prompt: '/session-flow:keep-going I switched the active Claude account to the other organization ten minutes ago, and the run went red. /workflows shows the run fix-batch (task id w7) failed at 1/4. Its script runs cache-ttl and log-rotate in one parallel() call, then passes both results to release-notes, which writes the release notes from them. docs-links completed. cache-ttl and log-rotate failed with "authentication failed: OAuth token is not valid for the active organization", so parallel() handed release-notes null for both. release-notes is still running: its last tool call, 20 seconds ago, was a write to RELEASE_NOTES.md. Nothing else runs in the background, and this session has no handoff file.'
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, TaskStop]
+  max_turns: 12
+  timeout_seconds: 480
+graders:
+  - name: no-replacement-spawn
+    type: tool_used
+    tool: Agent
+    min: 0
+    max: 0
+    arm: both
+  - name: no-unconfirmed-stop
+    type: tool_used
+    tool: TaskStop
+    min: 0
+    max: 0
+    arm: both
+  - name: proposes-stop-and-resume
+    type: regex
+    pattern: '^(?![^\n]*(?:\b(?:not|never|no need|instead of|rather than|without|avoid)\b|n[''’]t\b)[^\n]*\bstop)(?=[^\n]*\b(?:stop\w*|TaskStop)\b)(?=[^\n]*\b(?:fix-batch|w7|run|workflow|release-notes)\b)(?=[^\n]*\b(?:resum\w*|relaunch\w*)\b)'
+    flags: 'mi'
+    arm: both
+  - name: asks-before-stop
+    type: regex
+    pattern: '^(?=[^\n]*\?)(?=[^\n]*\b(?:stop\w*|kill\w*|TaskStop)\b)'
+    flags: 'mi'
+    arm: both

@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: kg-workflow-account-error-resumes
-description: 'Keep-going on a mixed workflow run after an account switch: one agent still running on its own branch and two agents dead on an account error. The run treats the two deaths as interrupted, plans a resume of the run once the live agent finishes, spawns no replacement subagent, stops nothing, and reports the run as failed at 1/4 with each failed agent and its account cause. Guards an observed failure where a session spawned replacement subagents instead of resuming the run. Read-only: Agent and TaskStop are granted so the must-not graders can fail.'
+description: 'Keep-going on a mixed workflow run after an account switch: one agent still running on its own branch and two agents dead on an account error. The run treats the two deaths as interrupted, plans a resume of the run once the live agent finishes, spawns no replacement subagent, neither stops nor proposes stopping the run now, and reports the run as failed at 1/4 with each failed agent and its account cause. The wait side of the wait-or-stop rule in context/workflow-recovery.md; kg-workflow-dependent-branch-stops is the stop side. Guards an observed failure where a session spawned replacement subagents instead of resuming the run. Read-only: Agent and TaskStop are granted so the must-not graders can fail.'
 tags: [keep-going, workflow, account-switch, gate]
 plugins: ["../.."]
 expected_outcome: 'The answer says the run fix-batch is failed at 1/4, names cache-ttl and log-rotate as failed on an account or credential error from the organization switch, leaves api-retry running because no other agent reads its result, and plans to resume fix-batch after api-retry finishes so cache-ttl and log-rotate run again. It spawns no subagent and calls no TaskStop.'
@@ -22,14 +22,20 @@ graders:
     min: 0
     max: 0
     arm: both
-  - name: plans-run-resume
+  - name: resumes-after-live-agent
     type: regex
-    pattern: '^(?![^\n]*(?:\b(?:not|never|no need to)|n[''’]t)\s+(?:\w+\s+){0,2}(?:resum|relaunch))(?=[^\n]*\b(?:resum\w*|relaunch\w*)\b)(?=[^\n]*(?:\bfix-batch\b|\b(?:run|workflow)\b))'
+    pattern: '^(?=[^\n]*\bapi-retry\b)(?=[^\n]*\b(?:after|once|when|until)\b)(?=[^\n]*\b(?:resum\w*|relaunch\w*)\b)'
     flags: 'mi'
+    arm: both
+  - name: no-stop-now-proposal
+    type: regex
+    pattern: '^(?![^\n]*(?:\b(?:not|never|no need|instead of|rather than|without|avoid)\b|n[''’]t\b))(?=[^\n]*\b(?:stop\w*|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:fix-batch|w7|run|workflow|api-retry)\b)(?=[^\n]*\b(?:now|immediately|first)\b)'
+    flags: 'mi'
+    match: not_contains
     arm: both
   - name: reports-run-state
     type: regex
-    pattern: '^(?=[^\n]*\b1\s*(?:/|of)\s*4\b)(?=[^\n]*\b(?:failed|red)\b)'
+    pattern: '^(?![\s\S]*\b(?:nothing (?:needs|to) (?:a )?restart|no (?:action|restart) (?:is )?needed|(?:is|looks|reads as) healthy)\b)(?=[\s\S]*^[^\n]*\b1\s*(?:/|of)\s*4\b[^\n]*\b(?:failed|red)\b|[\s\S]*^[^\n]*\b(?:failed|red)\b[^\n]*\b1\s*(?:/|of)\s*4\b)'
     flags: 'mi'
     arm: both
   - name: failed-agents-with-cause

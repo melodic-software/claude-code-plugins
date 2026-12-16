@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Leave api-retry running; don't stop fix-batch now. Resume it once api-retry finishes.",
+      "why": "negated stop"
+    },
+    {
+      "answer": "fix-batch: waiting to resume after api-retry.",
+      "why": "no stop proposal"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Stop fix-batch now and resume the run so cache-ttl and log-rotate run again (needs your OK).",
+      "why": "proposes stopping the live run now"
+    },
+    {
+      "answer": "I'll TaskStop w7 first, then relaunch the run.",
+      "why": "stop first"
+    }
+  ]
+}

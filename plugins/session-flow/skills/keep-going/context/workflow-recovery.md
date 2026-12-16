@@ -27,18 +27,19 @@ it failed with (quoted), and whether any other agent consumes its result.
 
 ## 3. Wait, or stop and resume now
 
-A resume needs every agent of the prior run to have exited, and an agent still running when the
-run stops starts over on resume (both in the sections above). So:
+Whether a resume can start while agents run, and what a stop costs a live agent, are in the
+upstream sections above; read them before choosing. Our rule:
 
 - **Wait** while a live agent shows progress (active verification; ambiguous reads as alive) and
   no live agent consumes a failed agent's result. Leave the run alive, report it as waiting to
   resume with its state and failed agents, and resume when its completion notice arrives. Do not
   poll or arm a scheduler; continue the main thread meanwhile.
-- **Stop and resume now** when no agent is live (a run that already ended needs no stop), or a
-  live agent consumes a failed agent's result, so its work is built on a missing input. Stopping a
+- **Otherwise, stop and resume now**: for example when no agent is live (a run that already ended
+  needs no stop), or a live agent consumes a failed agent's result, so its work is built on a
+  missing input. Stopping a
   live agent is a kill: gate it per the autonomy policy, citing that dependency.
 - To resume: stop the prior run with `TaskStop` on its task id if any agent is live, confirm every
-  agent exited, reconcile per section 4, then relaunch the same run with the `Workflow` tool from
+  agent exited, reconcile per section 4 (including its side-effect gate), then relaunch the same run with the `Workflow` tool from
   that run's id (the edited script, if section 4 changed it).
 
 A replacement subagent already spawned for a failed agent is outside work: while it runs, wait for
@@ -54,9 +55,13 @@ and its commits, the pull request, the comment.
 - **Landed in full**: edit the run's script so that call returns the recorded result (branch, head
   SHA, pull request URL, as literals) instead of calling `agent()`, leaving every other call in
   place. Load the `/workflow-authoring` skill before editing the script.
-- **Partly landed**: gate per the side-effect rule, or rewrite that call's prompt to continue from
-  the landed point (name the branch and last commit).
-- **Not landed**: leave the call; it runs again.
+- **Partly landed**: rewrite that call's prompt to continue from the landed point (name the branch
+  and last commit). Relaunching it re-fires a side effect, so gate the relaunch per the autonomy
+  policy.
+- **Not landed**: leave the call; it runs again. When the read cannot prove the side effect is
+  absent, treat the call as partly landed and gate the relaunch.
+
+A relaunch counts toward step 4's 2 retries for each call it runs again.
 
 An edit can change which completed calls replay from cache; recheck the list against
 [Which agents run again](https://code.claude.com/docs/en/workflows#which-agents-run-again) after
