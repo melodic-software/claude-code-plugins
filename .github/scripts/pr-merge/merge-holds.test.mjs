@@ -854,7 +854,9 @@ test("laneChangeIn reads a compare past its 300-file list as the review-lane wor
     };
     return { read, paths };
   };
-  const same = reader({ [BASE]: LISTING.workflows, [AT]: relisted(LISTING.workflows, { "on-pull-request-merge.yml": "d".repeat(40) }) });
+  const headListing = relisted(LISTING.workflows, { "pr-dispatch-feedback.yml": "d".repeat(40) });
+  assert.notDeepEqual(headListing, LISTING.workflows, "fixture change must alter a non-lane workflow entry");
+  const same = reader({ [BASE]: LISTING.workflows, [AT]: headListing });
   assert.equal(await laneChangeIn(same.read, "o/r", many, AT), null, "another workflow's change is not a lane change");
   assert.equal(same.paths.length, 2, "one listing at each end");
   const edited = reader({ [BASE]: LISTING.workflows, [AT]: relisted(LISTING.workflows, { "pr-review-security-hosted.yml": "e".repeat(40) }) });
@@ -870,7 +872,9 @@ test("laneChangeIn reads a compare past its 300-file list as the review-lane wor
 test("a cost decision carries to a lane run on a 300-file head whose review-lane workflows match at its merge base", async () => {
   const BASE = "3".repeat(40);
   const compares = { [HEAD]: { ...net(TF, ...MANY), merge_base_commit: { sha: BASE } } };
-  const unchanged = { [BASE]: LISTING.workflows, [HEAD]: relisted(LISTING.workflows, { "on-pull-request-merge.yml": "d".repeat(40) }) };
+  const headListing = relisted(LISTING.workflows, { "pr-dispatch-feedback.yml": "d".repeat(40) });
+  assert.notDeepEqual(headListing, LISTING.workflows, "fixture change must alter a non-lane workflow entry");
+  const unchanged = { [BASE]: LISTING.workflows, [HEAD]: headListing };
   const carried = await decide(undefined, { compares, listings: unchanged });
   assert.equal(carried.link, LINK, "the vetted head carries the decision");
   assert.ok(carried.reads.includes(`listing ${BASE}`) && carried.reads.includes(`listing ${HEAD}`), carried.reads.join(", "));

@@ -118,7 +118,7 @@ class SettledCase(CheckCase):
 
 
 class AMarkerSettlesTheMerge(SettledCase):
-    def test_a_marker_keeps_the_merge_verified_after_its_runs_expire(
+    def test_a_marker_keeps_the_merge_verified_without_a_dispatch_run(
         self,
     ) -> None:
         self.identity_dispatch(with_dispatch=False)

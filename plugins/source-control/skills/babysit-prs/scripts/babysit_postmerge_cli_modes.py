@@ -165,9 +165,7 @@ def _settle_from(repo: str, path: str, identity: str) -> int:
     except (OSError, ValueError) as exc:
         report = {"error": f"{type(exc).__name__}: {exc}"}
     if report.get("readable") is True:
-        posted, warnings = pm.settle(
-            repo, json_array(report.get("settle")), identity
-        )
+        posted, warnings = pm.settle(repo, json_array(report.get("settle")), identity)
     else:
         posted, warnings = [], [f"settle-unposted: no readable report at {path}"]
     _print_json({"settled": posted, "warnings": warnings})
