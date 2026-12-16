@@ -38,9 +38,9 @@ sandbox runs on macOS, Linux, and WSL2 only, and the sandbox environments page g
 whole-process runtime's setup for Linux, WSL2, and macOS only, while its row for a native Windows
 host points to a container, a VM, or the Bash sandbox inside WSL2. With nothing else, the surface
 is `L0`. An org-supplied Windows boundary is judged by its own probe, not by this record.
-*Basis:* [Get started](https://code.claude.com/docs/en/sandboxing#get-started) and
-[OS-level enforcement](https://code.claude.com/docs/en/sandboxing#os-level-enforcement), which
-list macOS, Linux, and WSL2 as the only sandbox platforms (pointer re-checked 2026-10-11);
+*Basis:* [Bash sandboxing overview](https://code.claude.com/docs/en/sandboxing) and
+[Prerequisites](https://code.claude.com/docs/en/sandbox-setup#set-up-linux-and-wsl2), which
+list macOS, Linux, and WSL2 as the only sandbox platforms (pointer re-checked 2026-12-16);
 [Choose an approach](https://code.claude.com/docs/en/sandbox-environments#choose-an-approach) and
 [Sandbox runtime](https://code.claude.com/docs/en/sandbox-environments#sandbox-runtime); all read
 as raw markdown. The [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)
@@ -63,10 +63,10 @@ as a boundary.
 *Basis:*
 [`sandbox.enabled`](https://code.claude.com/docs/en/settings-reference#sandbox-enabled) and
 [`sandbox.failIfUnavailable`](https://code.claude.com/docs/en/settings-reference#sandbox-failifunavailable),
-the sandboxing page's [Get started](https://code.claude.com/docs/en/sandboxing#get-started)
-warning, read as raw markdown, the changelog entry that added `sandbox.failIfUnavailable`, and
+the sandbox setup page's [Require a working sandbox](https://code.claude.com/docs/en/sandbox-setup#require-a-working-sandbox)
+section, read as raw markdown, the changelog entry that added `sandbox.failIfUnavailable`, and
 [changelog 2.1.328](https://code.claude.com/docs/en/changelog#2-1-328), which changed how a sandbox
-that cannot start is reported. *Verified:* 2026-11-21. *Recheck trigger:* a Claude Code changelog
+that cannot start is reported. *Verified:* 2026-12-16. *Recheck trigger:* a Claude Code changelog
 entry touching sandbox platform support, `sandbox.failIfUnavailable`, or what runs after the
 refusal, or a read-time fetch of those sections that no longer matches this record.
 
@@ -97,13 +97,14 @@ binds only with these limits:
   `git clone`) gets no deny on its `.git/hooks` or `.git/config`. The workspace repository exists
   before launch, and anything the session created is reviewed after an unattended run.
 
-*Basis:* [OS-level enforcement](https://code.claude.com/docs/en/sandboxing#os-level-enforcement)
-and [Scope](https://code.claude.com/docs/en/sandboxing#scope);
+*Basis:* [Prerequisites](https://code.claude.com/docs/en/sandbox-setup#set-up-linux-and-wsl2),
+[Commands that Bash sandboxing covers](https://code.claude.com/docs/en/sandboxing#commands-that-bash-sandboxing-covers),
+and [What runs outside the sandbox](https://code.claude.com/docs/en/sandbox-reference#what-runs-outside-the-sandbox);
 [How isolation relates to permission modes](https://code.claude.com/docs/en/sandbox-environments#how-isolation-relates-to-permission-modes),
 [Sandbox runtime](https://code.claude.com/docs/en/sandbox-environments#sandbox-runtime),
 [What the runtime blocks on its own](https://code.claude.com/docs/en/sandbox-environments#what-the-runtime-blocks-on-its-own),
 and [After unattended runs](https://code.claude.com/docs/en/sandbox-environments#after-unattended-runs);
-all read as raw markdown. *Verified:* 2026-09-23. *Recheck trigger:* a Claude Code changelog entry
+all read as raw markdown. *Verified:* 2026-12-16. *Recheck trigger:* a Claude Code changelog entry
 touching sandbox platform support or the sandbox runtime, or a read-time fetch of those sections
 that no longer matches this record.
 
@@ -111,7 +112,7 @@ that no longer matches this record.
 under `/mnt/c/`, to the Windows host over a Unix socket, and the sandbox's optional seccomp filter
 is what blocks that socket. With the filter missing, or with `allowAllUnixSockets` set, the socket
 stays open. A launch that gets through runs on the Windows host, outside every WSL2 boundary.
-*Basis:* the WSL2 notes under [Set up Linux and WSL2](https://code.claude.com/docs/en/sandboxing#set-up-linux-and-wsl2), read as
+*Basis:* the WSL2 notes under [Set up Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup#set-up-linux-and-wsl2), read as
 raw markdown. *Verified:* 2026-09-23. *Recheck trigger:* a Claude Code changelog entry touching WSL
 interop, Unix socket blocking, or the seccomp filter, or a read-time fetch of that section that no
 longer matches this record.
