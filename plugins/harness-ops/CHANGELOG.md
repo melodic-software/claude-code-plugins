@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.4] - 2026-12-16
+
+### Fixed
+
+- `control-claude-code`: update `## Mask` and re-capture `driver/fixtures/` for Claude Code 2.1.348 so `Estimated cost:`, `/usage` progress bars containing the `┃` pace marker, `continue automatically at` reset times, and spend-limit amounts are masked on captured screens (#21096).
+
 ## [13.4.3] - 2026-12-16
 
 ### Fixed

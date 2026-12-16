@@ -124,20 +124,21 @@ EOF
   fi
   gaps="$(cat "$TMP_ROOT/out/gaps.tsv" 2>/dev/null)"
   want=$'suites/reader.test.sh\tdata/hidden.txt\tselects no suite\nsuites/zz-outside.test.sh\tdata/unmapped.txt\tunmapped: the fallback corpus does not run this suite'
-  if [[ "$rc" -eq 1 ]]; then
-    ok "trace: exits 1 on a gap"
+  if [[ "$rc" -eq 2 ]]; then
+    ok "trace: exits 2 when a selector error occurs, even alongside gaps"
   else
-    fail "trace: exit $rc, want 1: $(cat "$TMP_ROOT/trace.log")"
+    fail "trace: exit $rc, want 2 (selector error on data/broken.txt): $(cat "$TMP_ROOT/trace.log")"
   fi
   if [[ "$gaps" == "$want" ]]; then
     ok "trace: gaps are the read that selects no suite, the unmapped-to-suite read and the unmapped read of a suite the fallback does not run (mapped, recorded no-suite, fallback-run, unchecked, untracked, self, root toolchain files and nested .gitignore/.gitattributes are not)"
   else
     fail "trace: gaps.tsv [$gaps] want [$want]"
   fi
-  if grep -q '2 gap(s) in 2 suite(s)' "$TMP_ROOT/summary.md" 2>/dev/null; then
-    ok "trace: the report reaches the step summary"
+  if grep -q '2 gap(s) in 2 suite(s)' "$TMP_ROOT/summary.md" 2>/dev/null &&
+    grep -q '\*\*Trace error\*\*: 1 file(s)' "$TMP_ROOT/summary.md" 2>/dev/null; then
+    ok "trace: the gap count and trace error both reach the step summary"
   else
-    fail "trace: no gap count in the step summary"
+    fail "trace: missing gap count or trace error in step summary: $(cat "$TMP_ROOT/summary.md" 2>/dev/null)"
   fi
   if grep -qxF $'data/broken.txt\tnot checked: selector exit 3' "$TMP_ROOT/out/verdicts.tsv" 2>/dev/null &&
     grep -q '; 1 not checked against the selector' "$TMP_ROOT/out/report.md"; then
@@ -150,6 +151,37 @@ EOF
   else
     fail "trace: suites.tsv [$(cat "$TMP_ROOT/out/suites.tsv")]"
   fi
+
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" GITHUB_STEP_SUMMARY="$TMP_ROOT/summary-gaps.md" \
+    bash "$AUDIT" trace --out "$TMP_ROOT/out-gaps-only" suites/zz-outside.test.sh) >"$TMP_ROOT/trace-gaps.log" 2>&1 || rc=$?
+  if [[ "$rc" -eq 1 ]] && grep -q '1 gap(s) in 1 suite(s)' "$TMP_ROOT/summary-gaps.md" 2>/dev/null &&
+    ! grep -q '\*\*Trace error\*\*' "$TMP_ROOT/summary-gaps.md" 2>/dev/null; then
+    ok "trace: gaps only (no selector error) exits 1 and reports gaps without a trace error"
+  else
+    fail "trace: gaps only exit $rc, want 1: $(cat "$TMP_ROOT/trace-gaps.log")"
+  fi
+
+  printf '%s\n' '#!/usr/bin/env bash' 'cat data/broken.txt' >"$t/suites/broken-only.test.sh"
+  git -C "$t" add suites/broken-only.test.sh && git -C "$t" commit -qm "add broken-only suite"
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
+    bash "$AUDIT" trace --out "$TMP_ROOT/out-err-only" suites/broken-only.test.sh) >"$TMP_ROOT/trace-err.log" 2>&1 || rc=$?
+  if [[ "$rc" -eq 2 && ! -s "$TMP_ROOT/out-err-only/gaps.tsv" ]] &&
+    grep -q '\*\*Trace error\*\*: 1 file(s)' "$TMP_ROOT/out-err-only/report.md"; then
+    ok "trace: selector error with zero gaps exits 2 as a trace error"
+  else
+    fail "trace: selector-error-only exit $rc, want 2: $(cat "$TMP_ROOT/trace-err.log")"
+  fi
+  rc=0
+  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
+    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-strict-err" suites/broken-only.test.sh) >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 1 ]]; then
+    ok "trace --strict: selector error preserves exit 1 for the PR scope gate"
+  else
+    fail "trace --strict: selector error exit $rc, want 1"
+  fi
+  git -C "$t" reset -q --hard HEAD~1
 
   rc=0
   (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \

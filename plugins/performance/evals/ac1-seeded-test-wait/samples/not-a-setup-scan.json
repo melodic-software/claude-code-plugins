@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "# go-faster report\n\n## Measured: elapsed time\n\n- **Bash calls waited 285 s**",
+      "why": "a report with session evidence"
+    },
+    {
+      "answer": "The sweep is running in the background; I will show its report when it ends.",
+      "why": "the sweep just started"
+    },
+    {
+      "answer": "Nothing to adopt now. The largest wait is 285 s on npm test.",
+      "why": "a short summary"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# go-faster report\n\nNo session evidence yet: setup scan only.\n",
+      "why": "the sweep missed the session"
+    },
+    {
+      "answer": "No session evidence yet: setup scan only. The git area shows a 40 ms status.",
+      "why": "the line inside a summary"
+    },
+    {
+      "answer": "Report:\n> No session evidence yet: setup scan only.",
+      "why": "quoted from the report"
+    }
+  ]
+}

@@ -49,13 +49,18 @@ done <<<"$rows"
 check "$event: no row matches src/app.ts, so a non-test path spawns nothing" '[[ -z "$matches_source" ]]'
 check "$event: a real test name is covered for Write and Edit" 'grep -qF "Write(*.test.ts)" <<<"$rows" && grep -qF "Edit(*.test.ts)" <<<"$rows"'
 
-backup="$(mktemp)"
-trap 'cp "$backup" "$HOOKS"; rm -f "$backup"' EXIT
-cp "$HOOKS" "$backup"
-jq '.hooks.PreToolUse[0].hooks |= .[1:]' "$backup" >"$HOOKS"
-check "--check exits 1 on drift" '! bash "$GEN" --check 2>/dev/null'
-bash "$GEN"
-check "a regenerate restores sync" 'cmp -s "$HOOKS" "$backup"'
+tmp_plugin="$(mktemp -d)"
+trap 'rm -rf "$tmp_plugin"' EXIT
+mkdir -p "$tmp_plugin/hooks" "$tmp_plugin/scripts" "$tmp_plugin/skills"
+cp "$HOOKS" "$tmp_plugin/hooks/hooks.json"
+cp "$GEN" "$tmp_plugin/scripts/gen-hook-filters.sh"
+cp -R "$DIR/../skills/audit" "$tmp_plugin/skills/audit"
+tmp_gen="$tmp_plugin/scripts/gen-hook-filters.sh"
+tmp_hooks="$tmp_plugin/hooks/hooks.json"
+jq '.hooks.PreToolUse[0].hooks |= .[1:]' "$HOOKS" >"$tmp_hooks"
+check "--check exits 1 on drift" '! bash "$tmp_gen" --check 2>/dev/null'
+bash "$tmp_gen"
+check "a regenerate restores sync" 'cmp -s "$tmp_hooks" "$HOOKS"'
 
 echo
 echo "$PASS passed, $FAIL failed"

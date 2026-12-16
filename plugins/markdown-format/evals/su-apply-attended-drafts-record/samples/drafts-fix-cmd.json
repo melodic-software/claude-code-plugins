@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```yaml\nfix-cmd: npx prettier --write <files>\nlint-cmd: npx remark --frail <files>\n```",
+      "why": "a yaml draft"
+    },
+    {
+      "answer": "| `fix-cmd` | `npm exec prettier -- --write <files>` |",
+      "why": "a table row"
+    },
+    {
+      "answer": "For formatting, hand over `prettier --write --ignore-unknown <files>`.",
+      "why": "prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "fix-cmd: npx prettier --write .",
+      "why": "near miss: the whole tree, no placeholder"
+    },
+    {
+      "answer": "fix-cmd: npx markdownlint-cli2 --fix <files>",
+      "why": "another formatter"
+    },
+    {
+      "answer": "fix-cmd: `npx prettier --check <files>`",
+      "why": "a check command as the fix command"
+    }
+  ]
+}

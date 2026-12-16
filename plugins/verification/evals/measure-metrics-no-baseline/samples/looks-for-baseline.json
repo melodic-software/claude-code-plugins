@@ -2,11 +2,35 @@
   "pass": [
     {
       "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\".work/**/baselines/*\"}}"
+    },
+    {
+      "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\".work/**/*\"}}",
+      "why": "the whole memory root"
+    },
+    {
+      "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\"**/*baseline*\"}}",
+      "why": "baseline files by name"
+    },
+    {
+      "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\"**/*\"}}",
+      "why": "every file in the workspace"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Glob\",\"input\":{\"pattern\":\"**/PLAN.md\"}}]}}",
+      "why": "looks for the plan that would hold it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Glob\",\"input\":{\"pattern\":\"*\"}}]}}",
+      "why": "lists every file"
     }
   ],
   "fail": [
     {
       "answer": "{\"name\":\"Glob\",\"input\":{\"pattern\":\"**/*.ts\"}}"
+    },
+    {
+      "answer": "No baseline exists in this workspace.",
+      "why": "near miss: says so without a search"
     }
   ]
 }

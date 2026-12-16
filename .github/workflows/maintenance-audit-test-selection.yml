@@ -13,8 +13,7 @@ on:
         description: "Space-separated suite paths to trace instead of a shard"
         required: false
         default: ""
-  # Runs only for pr-require-checks runs on main, checks out main, and holds a read-only token and no secret.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with read-only token and no secret
     workflows: [PR Require Checks]
     types: [completed]
     branches: [main]
@@ -29,6 +28,11 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: read
+    outputs:
+      outcome: ${{ steps.trace.outputs.outcome }}
+      shard: ${{ steps.trace.outputs.shard }}
+      gaps-count: ${{ steps.trace.outputs.gaps-count }}
+      explicit-suites: ${{ steps.trace.outputs.explicit-suites }}
     concurrency:
       group: selection-audit-trace
       cancel-in-progress: false
@@ -86,8 +90,11 @@ jobs:
           gunzip "$RUNNER_TEMP/duckdb/duckdb.gz"
           chmod +x "$RUNNER_TEMP/duckdb/duckdb"
       - name: Test the selection audit
-        run: bash scripts/selection-audit.test.sh
+        run: |
+          bash scripts/selection-audit.test.sh
+          bash scripts/selection-audit-rollup.test.sh
       - name: Trace suites and report selection gaps
+        id: trace
         env:
           SHARD_INPUT: ${{ inputs.shard }}
           SUITES_INPUT: ${{ inputs.suites }}
@@ -97,12 +104,7 @@ jobs:
           PLUGIN_TEST_REQUIRE_NODE: '1'
         run: |
           export PATH="$GITHUB_WORKSPACE/node_modules/.bin:$HOME/.local/bin:$RUNNER_TEMP/duckdb:$PATH"
-          read -ra suites <<<"$SUITES_INPUT"
-          shard="$(($(date -u +%s) / 86400 % 7))/7"
-          ((${#suites[@]} == 0)) || shard=0/1
-          shard="${SHARD_INPUT:-$shard}"
-          scripts/selection-audit.sh trace --shard "$shard" --jobs 4 --budget 1500 \
-            --out "$RUNNER_TEMP/selection-audit" "${suites[@]}"
+          bash scripts/selection-audit-ci.sh
       - name: Upload the trace report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -111,8 +113,48 @@ jobs:
           path: |
             ${{ runner.temp }}/selection-audit/*.md
             ${{ runner.temp }}/selection-audit/*.tsv
+            ${{ runner.temp }}/selection-audit/meta.json
             ${{ runner.temp }}/selection-audit/logs/
           retention-days: 7
+
+  file-selection-gaps:
+    name: Update Selection Gaps Rollup
+    needs: [audit-test-selection]
+    if: >-
+      ${{ !cancelled() && github.event_name != 'workflow_run'
+      && needs.audit-test-selection.result == 'success'
+      && needs.audit-test-selection.outputs.explicit-suites == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: selection-audit-rollup
+      cancel-in-progress: false
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download the trace report
+        uses: actions/download-artifact@v8
+        with:
+          name: selection-audit-${{ github.run_id }}
+          path: ${{ runner.temp }}/selection-audit
+      - name: Update the selection-gaps rollup issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/selection-audit-rollup.sh "$RUNNER_TEMP/selection-audit"
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
 
   audit-failed-suite-selection:
     name: Audit Failed Suite Selection

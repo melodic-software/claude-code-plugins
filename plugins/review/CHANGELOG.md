@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.17] - 2026-12-16
+
+### Fixed
+
+- **`code-review` and `security-review` no longer name the retired `claude-review` and `claude-security-review` reusable workflows as their callers.** The skill bodies and their bundled-skill verification records describe a CI workflow that invokes the skill, and `security-review` names seat-run mode as its other route.
+
 ## [13.8.16] - 2026-12-16
 
 ### Fixed
