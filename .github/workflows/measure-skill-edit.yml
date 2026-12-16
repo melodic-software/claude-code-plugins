@@ -86,7 +86,7 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           budget: "true"
           lane: measure-skill-edit
@@ -310,7 +310,7 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Stop when the kill switch is on
@@ -377,6 +377,16 @@ jobs:
           SCHEMA_FILE: ${{ runner.temp }}/hill-climb-schema.json
         run: bash .base/.github/scripts/measure-skill-edit/write-prompt-and-schema.sh
 
+      - name: Check the key switch
+        id: key-switch
+        if: steps.prompt.outcome == 'success'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
+
       - name: Check the API key
         id: key
         if: steps.prompt.outcome == 'success'
@@ -386,7 +396,7 @@ jobs:
           role: evals
           credential-set: ${{ secrets.EVALS_CLAUDE_API_KEY != '' }}
           selected: ${{ needs.check-key-credit.outputs.next-leg }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
 
       - name: Apply the Claude managed settings
         if: steps.prompt.outcome == 'success'

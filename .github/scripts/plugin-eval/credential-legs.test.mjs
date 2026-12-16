@@ -300,8 +300,5 @@ test("measure-skill-edit.yml: generate-edit runs on the API key alone, and a sto
       for (const skipKey of [false, true])
         for (const prompt of ["success", "failure"]) combos.push([keySet, keyOff, skipKey, prompt]);
   const states = combos.reduce((n, [keySet, keyOff, skipKey, prompt]) => n + checkEditCombination({ call, run, stop, collect, outcomes, keySet, keyOff, skipKey, prompt }), 0);
-  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "" }), "true");
-  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "false" }), "true");
-  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "true" }), "false");
   assert.ok(states > 16, `${states} states`);
 });

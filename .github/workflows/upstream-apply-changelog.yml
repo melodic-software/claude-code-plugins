@@ -146,7 +146,7 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           budget: "true"
           stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or written"
@@ -252,13 +252,23 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
         run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
+
+      - name: Check the key switch
+        id: key-switch
+        if: steps.models.outcome == 'success'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
 
       - name: Check the credential
         id: credential
@@ -268,7 +278,7 @@ jobs:
           leg: key
           role: issue-lane
           credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
 
       - name: Stage the base plugins
         if: steps.models.outcome == 'success'
@@ -570,7 +580,7 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
@@ -853,7 +863,7 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
@@ -1099,13 +1109,23 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
         run: node .base/.github/scripts/lib/lane-config.mjs model-route verify-env-scrub
+
+      - name: Check the key switch
+        id: key-switch
+        if: steps.models.outcome == 'success'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
 
       - name: Check the credential
         id: credential
@@ -1115,7 +1135,7 @@ jobs:
           leg: key
           role: issue-lane
           credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
 
       - name: Apply the Claude managed settings
         if: steps.models.outcome == 'success'
@@ -1307,7 +1327,7 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
@@ -1514,7 +1534,7 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
