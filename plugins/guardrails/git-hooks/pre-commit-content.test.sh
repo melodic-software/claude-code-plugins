@@ -542,20 +542,45 @@ for b in git awk grep sed sort cut tr cat cmp wc head uniq mktemp rm mkdir cp mv
   [[ -n "$p" ]] && ln -sf "$p" "$NO_GL/$b" 2>/dev/null || true
 done
 new_repo
-printf 'clean\n' >"$REPO/notes.md"
+printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
+err="$(cd "$REPO" && PATH="$NO_GL" bash "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks falls back and blocks a planted token (human)" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
 err="$(cd "$REPO" && PATH="$NO_GL" CLAUDECODE=1 bash "$CHECK" 2>&1 >/dev/null)"
 rc=$?
-expect "missing gitleaks under an agent fails closed" "1|yes" \
-  "$rc|$(grep -q '^FAIL: gitleaks missing\.' <<<"$err" && echo yes)"
-err="$(cd "$REPO" && PATH="$NO_GL" CLAUDECODE=1 git -c checks.skipmissing=gitleaks status >/dev/null && PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks bash "$CHECK" 2>&1 >/dev/null)"
+expect "missing gitleaks falls back and blocks a planted token (agent)" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
+err="$(cd "$REPO" && PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks bash "$CHECK" 2>&1 >/dev/null)"
 rc=$?
-expect "missing gitleaks with checks.skipmissing=gitleaks skips with notice" "0|SKIPPED: gitleaks (missing)" "$rc|$err"
+expect "checks.skipmissing=gitleaks cannot bypass detection when gitleaks is absent" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
+printf 'clean\n' >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+err="$(cd "$REPO" && PATH="$NO_GL" bash "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks passes a clean staged file via fallback" "0|" "$rc|$err"
+err="$(cd "$REPO" && PATH="$NO_GL" bash "$CHECK" --worktree 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks passes --worktree cleanly" "0|" "$rc|$err"
+
+new_repo
+printf 'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n%s\n' "$FAKE_LINUX" >"$REPO/old.md"
+git -C "$REPO" add old.md
+git -C "$REPO" commit -q -m "seed path" --no-verify
+git -C "$REPO" mv old.md moved.md
+printf 'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n  %s\n' "$FAKE_LINUX" >"$REPO/moved.md"
+git -C "$REPO" add moved.md
+expect "a renamed and reindented file carrying an existing machine path passes" "0|" "$(check "$REPO")"
 
 new_repo
 status="$(node "$INSTALL" copy --scope local --entry pre-commit-content --repo "$REPO")"
 expect "the vendored installer installs the entry" '[{"entry":"pre-commit-content","status":"installed"}]' "$status"
-for a in content-scan.sh gitleaks-content.toml secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do
+for a in content-scan.sh gitleaks-scan.sh gitleaks-content.toml secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do
   expect "the $a asset is installed beside the copy" yes \
     "$(test -f "$REPO/.git/hooks/guardrails/$a" && echo yes)"
 done

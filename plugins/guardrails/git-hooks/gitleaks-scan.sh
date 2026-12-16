@@ -83,17 +83,20 @@ gl_run_gitleaks() {
 }
 
 gl_non_reindent_ranges() {
-  local commit="$1" file="$2"
+  local commit="$1" file="$2" old_file="${3:-}"
+  local -a pspecs=("$file")
+  [[ -z "$old_file" ]] || pspecs=("$old_file" "$file")
   {
     if [[ -n "$commit" ]]; then
       GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false show --format= --root --no-show-signature \
         --no-color --no-ext-diff -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 \
-        "$commit" -- "$file" 2>/dev/null
+        "$commit" -- "${pspecs[@]}" 2>/dev/null
     else
       GIT_LITERAL_PATHSPECS=1 git -c core.quotePath=false diff --cached --no-color --no-ext-diff \
-        -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 -- "$file" 2>/dev/null
+        -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 -- "${pspecs[@]}" 2>/dev/null
     fi
-  } | LC_ALL=C awk '
+  } | GL_WANT="b/$file" LC_ALL=C awk '
+    BEGIN { want = ENVIRON["GL_WANT"] }
     function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
     function flush(i, lo, hi) {
       for (i = 1; i <= na; i++) {
@@ -109,8 +112,14 @@ gl_non_reindent_ranges() {
       c = substr($0, 1, 1)
       if (c == " ") { left--; right--; line++; next }
       if (c == "-") { left--; gone[bare($0)]++; next }
-      if (c == "+") { right--; na++; at[na] = line; key[na] = bare($0); line++; next }
+      if (c == "+") { right--; if (match_file) { na++; at[na] = line; key[na] = bare($0) } line++; next }
       if (c == "\\") next
+    }
+    /^\+\+\+ / {
+      flush()
+      p = substr($0, 5); sub(/\t$/, "", p)
+      match_file = (p == want)
+      next
     }
     /^@@ / {
       flush()
@@ -118,6 +127,15 @@ gl_non_reindent_ranges() {
       split($3, n, ","); line = substr(n[1], 2) + 0; right = (n[2] == "") ? 1 : n[2] + 0
     }
     END { flush() }'
+  local -a st=("${PIPESTATUS[@]}")
+  if ((st[0] != 0 && st[0] != 141)); then
+    checks_tool_failed git "${st[0]}" "checking reindented lines in $file"
+    printf 'guardrails: git exited %s while checking reindented lines in %s\n' "${st[0]}" "$file" >>"$scan_error"
+  fi
+  if ((st[1] != 0)); then
+    checks_tool_failed awk "${st[1]}" "checking reindented lines in $file"
+    printf 'guardrails: awk exited %s while checking reindented lines in %s\n' "${st[1]}" "$file" >>"$scan_error"
+  fi
 }
 
 gl_line_in_ranges() {
@@ -136,9 +154,9 @@ gl_has_non_ascii() {
 
 gl_content_scan() {
   local result="$1"
-  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=()
+  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
   local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' commit_tags=" "
-  local meta rest f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0 has_fb=0
+  local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0 has_fb=0
 
   if ((${#scan_ids[@]})); then
     local ctag
@@ -161,9 +179,13 @@ gl_content_scan() {
         ;;
     esac
     IFS= read -r -d '' f || break
+    old_f=""
     st_code="${meta##* }"
     case "$st_code" in
-      R* | C*) IFS= read -r -d '' f || break ;;
+      R* | C*)
+        old_f="$f"
+        IFS= read -r -d '' f || break
+        ;;
       *) ;;
     esac
     rest="${meta#* }"
@@ -178,7 +200,11 @@ gl_content_scan() {
     commits+=("$commit")
     tags+=("$tag")
     named+=("$f${commit:+ (commit ${commit:0:12})}")
-    if [[ "$st_code" == T || "$f" == *[$'\x01'-$'\x1f']* ]] || gl_has_non_ascii "$f"; then
+    if [[ -n "$old_f" ]]; then
+      ren_keys+=("$commit$tab$f")
+      ren_olds+=("$old_f")
+    fi
+    if [[ "$st_code" == T || "$f" == *[\"\\[:cntrl:]]* ]] || gl_has_non_ascii "$f"; then
       fb_flags+=(1)
     else
       fb_flags+=(0)
@@ -275,11 +301,27 @@ gl_content_scan() {
     : >"$gl_out"
     : >"$gl_err"
     if ((${#scan_ids[@]})); then
-      gl_run_gitleaks git --log-opts="--no-walk=unsorted --root ${scan_ids[*]} --" \
-        --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0 \
-        -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml" -f template \
-        --report-template "$gl_tmp_native/gl.tmpl" -r "$gl_tmp_native/gl.out" \
-        "$gl_tmp_native/gl-empty" >/dev/null 2>"$gl_err" || gl_rc=$?
+      local gl_off=0 gl_chunk_rc
+      local -a gl_batch=()
+      while ((gl_off < ${#scan_ids[@]})); do
+        gl_batch=("${scan_ids[@]:gl_off:100}")
+        gl_chunk_rc=0
+        : >"$CHECKS_TMP/gl.chunk"
+        gl_run_gitleaks git --log-opts="--no-walk=unsorted --root ${gl_batch[*]} --" \
+          --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0 \
+          -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml" -f template \
+          --report-template "$gl_tmp_native/gl.tmpl" -r "$gl_tmp_native/gl.chunk" \
+          "$gl_tmp_native/gl-empty" >/dev/null 2>>"$gl_err" || gl_chunk_rc=$?
+        if ((gl_chunk_rc != 0 && gl_chunk_rc != 99)); then
+          gl_rc=$gl_chunk_rc
+          break
+        fi
+        if ((gl_chunk_rc == 99)); then
+          gl_rc=99
+          cat "$CHECKS_TMP/gl.chunk" >>"$gl_out" || scan_failed .
+        fi
+        gl_off=$((gl_off + 100))
+      done
     else
       gl_run_gitleaks git --staged \
         --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0 \
@@ -295,7 +337,7 @@ gl_content_scan() {
       local -a rc_keys=() rc_vals=()
       local gl_buckets="$CHECKS_TMP/gl-buckets"
       : >"$gl_buckets"
-      local rec gc grid gdesc gline gfile gkey gkind gtag rc_hit rc_i
+      local rec gc grid gdesc gline gfile gkey gkind gtag rc_hit rc_i ren_old ren_i
       while IFS= read -r -d '' rec; do
         [[ -n "$rec" ]] || continue
         gc="${rec%%"$us"*}"
@@ -334,7 +376,14 @@ gl_content_scan() {
             if ((rc_hit < 0)); then
               rc_hit=${#rc_keys[@]}
               rc_keys[rc_hit]="$gkey"
-              rc_vals[rc_hit]="$(gl_non_reindent_ranges "$gc" "$gfile")"
+              ren_old=""
+              for ((ren_i = 0; ren_i < ${#ren_keys[@]}; ren_i++)); do
+                if [[ "${ren_keys[ren_i]}" == "$gkey" ]]; then
+                  ren_old="${ren_olds[ren_i]}"
+                  break
+                fi
+              done
+              rc_vals[rc_hit]="$(gl_non_reindent_ranges "$gc" "$gfile" "$ren_old")"
             fi
             gl_line_in_ranges "$gline" "${rc_vals[rc_hit]}" || continue
             gkind=1

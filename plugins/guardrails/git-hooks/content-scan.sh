@@ -91,7 +91,6 @@ secret_exempt() {
 }
 
 content_scan_init() {
-  checks_require_tool gitleaks 'https://github.com/gitleaks/gitleaks#installing'
   scan_error="$CHECKS_TMP/scan-error"
   local row
   repo_exempt=()
@@ -106,7 +105,11 @@ content_scan_init() {
   if [[ -n "$home" ]] && [[ "$PWD/" == "$home"/* || "$home/" == "$PWD"/* ]]; then
     scan_root=""
   fi
-  gl_write_config
+  gl_available=0
+  if [[ "$CHECKS_MODE" != worktree ]] && command -v gitleaks >/dev/null 2>&1; then
+    gl_available=1
+    gl_write_config
+  fi
 }
 
 load_blobs() {
@@ -298,7 +301,7 @@ oversize_notice() {
 
 content_scan() {
   local result=$1
-  if [[ "$CHECKS_MODE" == pre-commit ]] && ((${#other_parents[@]} == 0 && ${#scan_ids[@]} == 0)); then
+  if ((gl_available)) && [[ "$CHECKS_MODE" == pre-commit ]] && ((${#other_parents[@]} == 0 && ${#scan_ids[@]} == 0)); then
     gl_content_scan "$result"
     return $?
   fi
@@ -598,7 +601,12 @@ content_scan_commits() {
   scan_ids=("$@")
   other_parents=()
   printf '%s\n' "$@" >"$CHECKS_TMP/scan-ids" || scan_failed .
-  gl_content_scan "$CHECKS_TMP/scan-tagged"
+  if ((gl_available)); then
+    gl_content_scan "$CHECKS_TMP/scan-tagged"
+  else
+    commits_ranges
+    content_scan_fallback "$CHECKS_TMP/scan-tagged"
+  fi
   scan_ids=()
   while IFS= read -r f; do
     if [[ "$f" =~ ^([0-9]{6})/(.*)$ ]]; then

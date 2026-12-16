@@ -399,5 +399,38 @@ expect ".gitleaksignore does not bypass pre-push detection" \
   "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
   "$(head -1 <<<"$(new_push)")"
 
+NO_GL="$WORK/no-gitleaks"
+mkdir -p "$NO_GL"
+for b in git awk grep sed sort cut tr cat cmp wc head uniq mktemp rm mkdir cp mv dirname basename bash sh; do
+  p="$(command -v "$b" 2>/dev/null || true)"
+  [[ -n "$p" ]] && ln -sf "$p" "$NO_GL/$b" 2>/dev/null || true
+done
+new_repo
+commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "plant"
+sha="$(git -C "$REPO" rev-parse HEAD)"
+err="$(cd "$REPO" && PATH="$NO_GL" printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$sha" "$BRANCH" "$ZERO" |
+  PATH="$NO_GL" bash "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+rc=$?
+expect "pre-push falls back and blocks a planted token when gitleaks is absent" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
+  "$rc|$(head -1 <<<"$err")"
+err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$sha" "$BRANCH" "$ZERO" |
+  PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks bash "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+rc=$?
+expect "pre-push checks.skipmissing=gitleaks cannot bypass detection when gitleaks is absent" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
+  "$rc|$(head -1 <<<"$err")"
+
+new_repo
+commit_text old.md $'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n'"$FAKE_LINUX"$'\n' "seed path"
+git -C "$REPO" push -q --no-verify origin "$BRANCH" 2>/dev/null
+base_sha="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" mv old.md moved.md
+printf 'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n  %s\n' "$FAKE_LINUX" >"$REPO/moved.md"
+git -C "$REPO" add moved.md
+git -C "$REPO" commit -q -m "rename and reindent" --no-verify
+expect "pre-push passes a renamed and reindented file carrying an existing machine path" \
+  "0|" "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$base_sha")"
+
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))
