@@ -217,8 +217,8 @@ design, so there is nothing to remediate.
 
 After any install, re-run the relevant probe via Bash (`command -v <tool>`, or
 `bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"` for `python3`; the pre-computed
-rows predate the install) and report its actual result. Never claim resolved
-on the install command's exit code alone. Re-running `apply` once every probe passes changes nothing and
+rows predate the install) and report its actual result. Report it resolved
+only after the rerun probe passes; the install command's exit code alone is not evidence. Re-running `apply` once every probe passes changes nothing and
 reports "already configured".
 
 Then converge the one surface this plugin owns, conservatively:

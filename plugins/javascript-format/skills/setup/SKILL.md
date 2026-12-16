@@ -56,7 +56,7 @@ through the repository's own package manager as described below.
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
 `check inspect` section; `apply` runs the check first, then
 remediation; `apply install-biome` additionally authorizes the install its section describes. All
-are non-interactive except where a section says to ask. Never prompt when the action is given.
+are non-interactive except where a section says to ask. When the action is given, run it without asking.
 `apply install-git-hooks` asks only where its section says to.
 
 ## `check` (read-only)
@@ -190,7 +190,7 @@ Principles, in order. They decide every case, whatever the tool:
 
 After any remediation, re-run the relevant `check` probe live via Bash (a pre-computed row
 predates the remediation) and report its actual result.
-Never claim resolved on the install command's exit code alone. For everything else `apply`
+Report it resolved only after the rerun probe passes; the install command's exit code alone is not evidence. For everything else `apply`
 only points:
 
 - missing `jq` / Bash: platform install instructions from the README Requirements section;

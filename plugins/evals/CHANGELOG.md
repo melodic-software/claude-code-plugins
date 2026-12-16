@@ -1,5 +1,17 @@
 # Changelog: evals
 
+## [0.36.0] - 2026-12-16
+
+### Added
+
+- Long-task set: the Fable 5.2 code-ownership arm pair (`fable-5-2-medium`, `fable-5-2-medium-ownership`), and `compare.py --grade-metric` to compare a check's grade field, such as the consolidation count, with the same paired noise margin.
+
+## [0.35.0] - 2026-12-15
+
+### Added
+
+- Long-task measurement set under `long-tasks/`: four long agentic tasks with scripted pass checks, `run_arm.py` to run one arm or two interleaved through `claude -p`, and `compare.py` to compare two arms with a stated noise margin. Each run records input, output and thinking tokens, `/usage` figures, wall time, pass or fail, lead-agent waits on subagents, and the instruction files, plugins and skills that loaded. `/evals:plugin-eval long-tasks` runs it.
+
 ## [0.34.4] - 2026-12-15
 
 ### Fixed

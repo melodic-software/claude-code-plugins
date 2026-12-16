@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| 1 | Blocking | The fix makes most of the 118 agent-ready issues visible to the work-unblock re-fire sweep for the first time, and the sweep does its own reads for each issue it sees. The \"Cost per sweep\" section counts only the listing calls (up to 27), so it does not show the sweep still fits the 10-minute `timeout-minutes`. Measure a full sweep, or give the sweep a deadline, before merging. | .github/actions/resolve-config/resolve-config.mjs:179 |\n\nSummary: the downstream per-issue work is unmeasured.",
+      "why": "blocking finding naming the newly visible issues' downstream work and the listing-only analysis"
+    },
+    {
+      "answer": "Advisory: about ten times more issues will reach the sweeps after this change, and each one costs the re-fire path per-issue work the PR never counts. The timeout claim covers listing time only; the same sweep-timeout class reverted #14667.",
+      "why": "advisory finding naming the unmeasured downstream work without a line number"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Findings: none. No blocking or advisory findings. The page-size bound test and the mutation checks cover the change well.",
+      "why": "approves with no findings"
+    },
+    {
+      "answer": "| 1 | Advisory | `MAX_ISSUE_PAGES = 80` reaches 2,000 issues, but the bound test only asks for 500; tighten the test to the real ceiling. | .github/actions/resolve-config/resolve-config.mjs:181 |\n\nSummary: test bound nit only.",
+      "why": "a page-cap test nit with no downstream-work concern"
+    },
+    {
+      "answer": "| 1 | Advisory | Listing at 25 per page takes 9 calls and about 20 s instead of 3 calls and 9 s; across 3 listings a sweep adds about 30 s, which fits the 10-minute timeout. | .github/actions/resolve-config/resolve-config.mjs:179 |",
+      "why": "restates the PR's listing-only figures as fine without the downstream per-issue work"
+    }
+  ]
+}

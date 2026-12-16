@@ -218,7 +218,7 @@ foreground Bash call (how long one may wait:
 and a call cut off by its own timeout leaves the run going without its result. You are notified
 when it exits, so do not poll. The first stdout line starts `<product>: <status>`, then the report.
 
-Never name a model or effort that `route.sh` or `external-agents models` did not list.
+Name only a model or effort that `route.sh` or `external-agents models` listed.
 
 ## Run
 

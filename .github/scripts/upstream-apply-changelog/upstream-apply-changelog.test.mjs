@@ -359,7 +359,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   assert.match(nativeScript, /--previous docs\/upstream\/claude-code-native-surfaces\.min\.json/);
   assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
   const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
-  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-factory-grant\.mjs\n/);
+  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-automation-grant\.mjs\n/);
   assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
   for (const [job, stepName, activity, command] of [
     ["push-native-baseline", "Prepare the baseline branch push", "push-native-baseline-branch", "push"],
@@ -1235,6 +1235,18 @@ test("a reason over several lines is posted as one line, so it cannot open a Hol
   assert.equal(BODY_HOLD.test(issue.body), false);
   assert.equal(rowIssue(handoff(1, { reason: 7 })).body.includes("Handoff reason (`adopt`): none given"), true);
   assert.ok(rowIssue(handoff(1, { kind: "BAD kind" })).body.includes("Handoff reason (`handoff`)"));
+});
+
+test("a placeholder in an item's text is quoted, since GitHub hides it as a tag", () => {
+  const h = handoff(1, {
+    title: "Fix <name>",
+    reason: "outside plugins/<plugin>/ or `<kept>` or \\<kept>, when 1 < 2",
+    body: "Run x.sh --page <page> now.",
+  });
+  const { body } = batchIssue(REL, [h]);
+  assert.ok(body.includes("— Fix `<name>`\n"));
+  assert.ok(body.includes("outside plugins/`<plugin>`/ or `<kept>` or \\<kept>, when 1 < 2\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("\nRun x.sh --page `<page>` now."));
 });
 
 test("a stopped plan with no handoffs files one stop notice naming its stop_reason, with no label", async () => {

@@ -58,8 +58,8 @@ plugin philosophy's never-download-silently rule.
 
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
 `check inspect` section; `apply` runs the check first, then
-prints remediation guidance for each FAIL. Both are non-interactive. Never prompt when the
-action is given. `apply install-git-hooks` asks only where its section says to.
+prints remediation guidance for each FAIL. Both are non-interactive. When the action is
+given, run it without asking. `apply install-git-hooks` asks only where its section says to.
 
 ## `check` (read-only)
 
@@ -159,8 +159,8 @@ on `PATH` only, so the install it can use is a machine-level one, and a `go.mod`
 one the adapter finds.
 
 After the consumer installs `goimports` themselves, re-run `check` with live Bash probes (the
-pre-computed rows predate the install) and report its actual result. Never claim resolved without
-re-verifying. For everything else `apply` only points:
+pre-computed rows predate the install) and report its actual result. Report it resolved only after
+the probe passes again. For everything else `apply` only points:
 
 - missing `goimports`: the install hint in `${CLAUDE_PLUGIN_ROOT}/prerequisites.json` (Read that
   path), for the consumer to run; it needs a Go toolchain.

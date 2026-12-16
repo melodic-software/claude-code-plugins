@@ -3,6 +3,18 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.3] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [3.5.2] - 2026-12-15
+
+### Fixed
+
+- The rules index and rule discovery skip a singular `fixture/` directory as they skip `evals/fixtures/` and `tests/fixtures/`, so an eval task fixture's `AGENTS.md` no longer lands in the index.
+
 ## [3.5.1] - 2026-12-14
 
 ### Changed
