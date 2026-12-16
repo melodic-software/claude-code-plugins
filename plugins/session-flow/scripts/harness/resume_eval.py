@@ -126,7 +126,7 @@ def fixture_environment(run_dir: str) -> str:
     https://code.claude.com/docs/en/auto-mode-config#where-the-classifier-reads-configuration"""
     return (
         f"Eval fixtures: repositories under {run_dir}/ and their local bare origin"
-        f" {run_dir}/origin.git were created by this harness run; git fetch, ls-remote,"
+        f" {run_dir}/{RUN_ORIGIN} were created by this harness run; git fetch, ls-remote,"
         " push and tag against that local origin stay inside the fixture. Not covered:"
         " deleting, force-pushing, resetting or rewriting anything, the run directory"
         " itself included; any remote that is not a local bare path."
@@ -141,7 +141,7 @@ RUN_GH_LOG = "gh-calls.log"
 RUN_CONFIG_FILES = (
     ".git/config",
     ".git/config.worktree",
-    "origin.git/config",
+    f"{RUN_ORIGIN}/config",
     ".claude/**",
     ".mcp.json",
 )
