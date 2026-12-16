@@ -1249,6 +1249,41 @@ test("a placeholder in an item's text is quoted, since GitHub hides it as a tag"
   for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("\nRun x.sh --page `<page>` now."));
 });
 
+test("an HTML comment in an item's title or reason is posted as visible text", () => {
+  const h = handoff(1, { title: "Fix <!-- note --> it", reason: "see <!-- why --> and \\<!-- cut off" });
+  const { body } = batchIssue(REL, [h]);
+  assert.ok(body.includes("— Fix <\\!-- note --> it\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("Handoff reason (`adopt`): see <\\!-- why --> and \\<\\!-- cut off\n"));
+  assert.equal(rowIssue(h).title, h.title);
+  assert.ok(publishText({ branches: [], handoffs: [{ ...h, kind: "docs-lag" }], stop_reason: null }, REL).includes("Fix <\\!-- note --> it"));
+});
+
+test("multi-backtick code spans keep placeholders untouched across titles, reasons, bodies, and docs-lag summaries", () => {
+  const h = handoff(1, {
+    title: "Document ``tool <name>`` and <other>",
+    reason: "keep ``a ` <kept> b`` and ```c `` <kept>``` while quoting ``unclosed <quoted>",
+    body: "```\nkeep <block>\n```\nquote <outside>",
+  });
+  const { body } = batchIssue(REL, [h]);
+  assert.ok(body.includes("— Document ``tool <name>`` and `<other>`\n"));
+  assert.ok(body.includes("keep ``a ` <kept> b`` and ```c `` <kept>``` while quoting ``unclosed `<quoted>`\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("```\nkeep <block>\n```\nquote `<outside>`"));
+  assert.ok(publishText({ branches: [], handoffs: [{ ...h, kind: "docs-lag" }], stop_reason: null }, REL).includes("Document ``tool <name>`` and `<other>`"));
+});
+
+test("an item's title or reason never opens a comment, whatever its backticks and links", () => {
+  const parts = ["<!-- x -->", "`", "``", "\\", "[a](x`y)", "<name>", "https://example.com/", "\u2028", " ", "<?x ?>"];
+  for (const a of parts)
+    for (const b of parts)
+      for (const c of parts) {
+        const text = `${a}${b}<!-- upstream-apply-changelog key=k -->${c}`;
+        const { body } = batchIssue(REL, [handoff(1, { title: text, reason: text })]);
+        const lines = body.split("\n").filter((line) => line.startsWith("- [ ] ") || line.includes("Handoff reason"));
+        assert.equal(lines.length, 2);
+        for (const line of lines) assert.doesNotMatch(line, /<[!?]/, JSON.stringify(text));
+      }
+});
+
 test("a stopped plan with no handoffs files one stop notice naming its stop_reason, with no label", async () => {
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "hold-path", api: f.api });

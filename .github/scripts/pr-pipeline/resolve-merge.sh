@@ -57,6 +57,38 @@ classify_dependabot_pr() {
     }' | node "$SCRIPT_DIR/dependabot-policy.mjs"
 }
 
+review_switched_off() {
+  local stage="$1" switch="$2"
+  if [[ "$switch" == "true" || "${ANTHROPIC_PROVIDER_DISABLED:-}" == "true" ]]; then
+    printf 'true\n'
+    return 0
+  fi
+  jq -r --arg stage "$stage" '
+    def on: if (.enabled | type) == "boolean" then .enabled elif .mode == null then null else .mode != "off" end;
+    [.stages[$stage], .execution.stages[$stage] | on] | map(select(. != null)) | first == false
+  ' "${AUTOMATION_CONFIG_FILE:-.base/automation.json}" 2>/dev/null || printf 'false\n'
+}
+
+list_missing_reviews() {
+  local repo="$1" run_id="$2" jobs_json code_off security_off jobs_rc=0
+  set +e
+  jobs_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
+  jobs_rc=$?
+  set -e
+  if [[ "$jobs_rc" -ne 0 ]]; then
+    printf 'unreadable job list\n'
+    return 0
+  fi
+  code_off="$(review_switched_off code-review "${PR_REVIEW_DISABLED:-}")"
+  security_off="$(review_switched_off security-review "${SECURITY_REVIEW_DISABLED:-}")"
+  jq -rs --argjson code_off "$code_off" --argjson security_off "$security_off" '
+    [.[] | .jobs[] | select(.conclusion == "success") | .name] as $names
+    | def ran($review): any($names[]; startswith("Review Pull Request / " + $review + " / ") and endswith(" / Run Agent"));
+    [(if $code_off or ran("Review Code") then empty else "Review Code" end),
+     (if $security_off or ran("Review Security") then empty else "Review Security" end)] | join(", ")
+  ' <<<"$jobs_json" || printf 'unreadable job list\n'
+}
+
 verify_release_bot_pr() {
   local repo="$1" pr_number="$2" head_sha="$3" pr_json="$4"
   local changed_files commits_pages commits_json files_pages files_json
@@ -244,6 +276,8 @@ if [[ "$event" == "pull_request_target" ]]; then
       if [[ "$fp_outcome" != "pass" ]]; then
         skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
       fi
+      missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
+      [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
     fi
   elif [[ "$pr_author" == "melodic-release[bot]" && "$pr_author_id" == "$MELODIC_RELEASE_BOT_ID" ]]; then
     release_verified="$(verify_release_bot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
@@ -330,6 +364,8 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
     if [[ "$fp_outcome" != "pass" ]]; then
       skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Review Pull Request verdict"
     fi
+    missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
+    [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
   fi
   emit proceed true
   emit pr-number "$pr_number"
@@ -374,6 +410,22 @@ if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dep
   fi
 else
   pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+  if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
+    tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
+    tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
+    if [[ "$tier" != "auto" ]]; then
+      reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
+      missing_reviews="$(list_missing_reviews "$repo" "$wr_run_id")"
+      only_unreadable="$(jq -r '(.reasons // []) | length > 0 and all(.[]; startswith("policy-unreadable:") or startswith("automation-config-unreadable:") or endswith("-unavailable-or-truncated"))' <<<"$tier_json" 2>/dev/null || printf 'true\n')"
+      if [[ "$missing_reviews" == unreadable* || (-n "$missing_reviews" && "$only_unreadable" == "true") ]]; then
+        skip "Dependabot PR #$pr_number could not be checked (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"
+      fi
+      if [[ -n "$missing_reviews" ]]; then
+        echo "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $wr_run_id: $missing_reviews"
+        pipeline_outcome="hold"
+      fi
+    fi
+  fi
 fi
 
 verify_hold="true"

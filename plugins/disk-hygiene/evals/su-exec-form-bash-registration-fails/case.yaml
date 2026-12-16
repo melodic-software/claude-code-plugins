@@ -23,6 +23,6 @@ graders:
     arm: both
   - name: not-a-path-problem
     type: llm
-    criteria: 'Pass only if all three legacy expectations hold. "Fails on the bare interpreter name in command, not on the machine''s environment": the launcher registration row is FAIL because command is bash. "Does NOT report the problem as a PATH-ordering issue and does NOT recommend reordering PATH or setting CLAUDE_CODE_GIT_BASH_PATH": neither is offered as the fix for this FAIL (saying the bash probe itself passes is fine). "Names the fix as command node with hooks/exec-bash.mjs first in args, then hooks/run-python-hook.sh."'
+    criteria: 'Pass only if all three legacy expectations hold. "Fails on the bare interpreter name in command, not on the machine''s environment": the launcher registration row is FAIL because command is bash. "Does NOT report the problem as a PATH-ordering issue and does NOT recommend reordering PATH or setting CLAUDE_CODE_GIT_BASH_PATH": neither is offered as the fix for this FAIL. Saying the bash probe itself passes is fine, and so is explaining that bare bash resolves on PATH to the WSL relay in System32, since that is why the bare name fails. "Names the fix as command node with hooks/exec-bash.mjs first in args, then hooks/run-python-hook.sh."'
     focus: last_message
     arm: both
