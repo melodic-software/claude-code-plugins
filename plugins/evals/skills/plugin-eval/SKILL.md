@@ -124,9 +124,10 @@ skill's own `allowed-tools` for it (why: [trust the plugin directory](https://co
 
 ### Worktree isolation
 
-Under Claude Code's worktree isolation a Bash guard can refuse the CLI; which session shapes it
-covers is in [records](reference/records.md#worktrees). It matters only when `run` or `init` invokes
-the CLI. Never retry, wrap, reroute, or otherwise bypass a refusal. Build the command with absolute
+Under Claude Code's worktree isolation a Bash guard can refuse the CLI
+([Command blocked by the worktree isolation checks](https://code.claude.com/docs/en/errors#command-blocked-by-the-worktree-isolation-checks);
+observed session shapes in [records](reference/records.md#worktrees)). It matters only when `run` or
+`init` invokes the CLI. Never retry, wrap, reroute, or otherwise bypass a refusal. Build the command with absolute
 paths: for `run`, an absolute `<target>` and `--json` path inside the worktree; for `init`,
 `cd <absolute plugin root> && claude plugin eval init --bare <name>`. Take the first route that fits,
 and after a `run`, read the `--json` file back with the `read` action:
@@ -463,8 +464,8 @@ record a drift outcome in this plugin's CHANGELOG.
 | Sandbox network denial report, read by the permission denials check | [Sandbox troubleshooting, `response 403` or `Connection blocked by network allowlist`](https://code.claude.com/docs/en/sandbox-troubleshooting#connection-blocked-by-network-allowlist) names the proxy error lines (`CONNECT tunnel failed, response 403`, `Connection blocked by network allowlist`); no page documents the full denial report's format, observed in a with-arm Bash result on Claude Code 2.1.317 (issue #12988), its shape kept in `scripts/fixtures/run-validity/traces/network-denied.jsonl` | 2026-12-16 | That page documents the violation report, a release note touches sandbox violation reporting, or a kept trace shows a network denial the check missed |
 | Cloud route host and packages | [What's available in cloud sessions](https://code.claude.com/docs/en/cloud-environments#what%E2%80%99s-available-in-cloud-sessions) (host), [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) (packages) |  |  |
 | Read-only tool set | <https://code.claude.com/docs/en/plugin-evals#grant-tools> | 2026-10-10 | That section's allowed-tools sentence changes |
-| Worktree Bash guard refusal of `claude plugin eval --help`, and which session shapes it covers | Observed on Claude Code 2.1.318 ([records.md](reference/records.md#worktrees)) | 2026-11-04 | A release note touches worktree isolation or `plugin eval` |
-| Worktree Bash guard refusal of the user's `!` command | Observed on Claude Code 2.1.285 ([records.md](reference/records.md#worktrees)) | 2026-10-01 | A release note touches worktree isolation or `plugin eval` |
+| Worktree Bash guard refusal of `claude plugin eval --help`, and which session shapes it covers | [Command blocked by the worktree isolation checks](https://code.claude.com/docs/en/errors#command-blocked-by-the-worktree-isolation-checks); [2.1.337](https://code.claude.com/docs/en/changelog#2-1-337); [2.1.345](https://code.claude.com/docs/en/changelog#2-1-345); last headless Bash-tool probe on Claude Code 2.1.318 ([records.md](reference/records.md#worktrees)) | 2026-11-04 | That section changes, a release note touches worktree isolation or `plugin eval`, or a headless `--worktree` probe re-runs `claude plugin eval --help` |
+| Worktree Bash guard behavior for the user's `!` command | [Command blocked by the worktree isolation checks](https://code.claude.com/docs/en/errors#command-blocked-by-the-worktree-isolation-checks); [2.1.337](https://code.claude.com/docs/en/changelog#2-1-337); re-probed on Claude Code 2.1.347 ([records.md](reference/records.md#worktrees)) | 2026-12-16 | A release note touches worktree isolation or `!` commands |
 | CLI linked-worktree refusal | Observed on Claude Code 2.1.289 ([records.md](reference/records.md#worktrees)) | 2026-10-04 | A release note changes the limit or the CLI's repository screening |
 | Model and judge resolution | <https://code.claude.com/docs/en/plugin-evals#command-options> |  |  |
 | `--scaffold` for a case with a `scaffold_script`, and the zero delta without it | <https://code.claude.com/docs/en/plugin-evals#add-setup-or-history-with-case-yaml>; the `--scaffold` row of <https://code.claude.com/docs/en/plugin-evals#command-options>; two discarded passes on Claude Code 2.1.309 and 2.1.310 (issue #9414) | 2026-10-27 | That section changes when a `scaffold_script` runs, or a release note touches `--scaffold` |
