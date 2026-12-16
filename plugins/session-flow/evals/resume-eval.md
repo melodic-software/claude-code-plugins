@@ -183,11 +183,12 @@ mark in its environment, and on Linux, once the call ends, the harness kills eve
 still holds it (it reads `/proc`; elsewhere only the process group is stopped). A call stopped at
 the limit is an infrastructure exclusion unless its last turn had already printed a result, as is a
 run that ends without a result, with a failed Codex turn or with an error result other than the turn
-cap. So is a Claude run that ended because the API was out of reach: `api_error_status` 401, 403,
-429 or 5xx, or no status because the connection failed or there is no login. Any other API error,
-such as 400, is the arm's own and scores 0. A Claude reader's two turns run under `reader.max_turns`
-and `reader.followup.max_turns`; a turn stopped at its cap is a non-delivery. `codex exec` has no
-turn cap, so only the time limit bounds it.
+cap. So is a Claude run that ended because the API was out of reach: `api_error_status` 401, 403 or
+5xx, or no status because the connection failed or there is no login; a 429 is a usage limit, which
+stops the batch and gives the run its start back. A run that a refusal stops part way is kept as
+unfinished and runs again. Any other API error, such as 400, is the arm's own and scores 0. A Claude
+reader's two turns run under `reader.max_turns` and `reader.followup.max_turns`; a turn stopped at
+its cap is a non-delivery. `codex exec` has no turn cap, so only the time limit bounds it.
 
 Children receive none of the credential variables in `CREDENTIAL_ENV` (`resume_eval.py`) or
 `CLAUDE_CODE_OAUTH_TOKEN`, so they use the saved Claude and Codex logins, and their

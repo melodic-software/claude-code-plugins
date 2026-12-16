@@ -1818,6 +1818,28 @@ def test_a_judge_usage_limit_excludes_the_run_instead_of_voting_fail(tmp_path):
         raise AssertionError("a usage limit was counted as a vote")
 
 
+def test_a_rejected_429_result_is_a_usage_limit_that_stops_the_batch(tmp_path: Path) -> None:
+    found = resume_eval.exclusion_reason(1, "", "", _recorded("claude-limit"), ())
+    assert found and found[0] is resume_eval.Kind.USAGE_LIMIT
+    excluded = resume_eval.Exclusion(resume_eval.Source.READER, found[0], found[1])
+    row: dict[str, Any] = {"probes": {}, "error": None}
+    resume_eval.mark_excluded(row, excluded, {"name": "re-a"}, "before")
+    assert resume_eval._usage_limited(row)
+    case = {"name": "re-a"}
+    jobs = [(case, "before", ["claude-code"], i) for i in range(3)]
+    ran: list[int] = []
+
+    def runner(
+        _case: dict[str, Any], arm: str, readers: list[str], index: int, _out: Path
+    ) -> list[dict[str, Any]]:
+        ran.append(index)
+        return [
+            {"case": "re-a", "arm": arm, "reader": r, "index": index, **row} for r in readers
+        ]
+
+    assert resume_eval.run_jobs(jobs, runner, tmp_path, 1) == 4 and ran == [0]
+
+
 def test_the_limit_marker_matches_each_limit_message_wording():
     for message in (
         "You've hit your session limit · resets 4pm",
@@ -3764,3 +3786,34 @@ def test_a_kept_copy_never_writes_through_a_link(tmp_path: Path) -> None:
     with pytest.raises(OSError):
         resume_eval.keep_regular(tmp_path / "log", tmp_path, tmp_path / "kept")
     assert victim.read_text(encoding="utf-8") == "kept"
+
+
+def test_a_run_a_refusal_stops_is_kept_unfinished_and_runs_again(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    repo = tmp_path / "run" / "repo"
+    repo.mkdir(parents=True)
+    run = {
+        "repo": repo,
+        "seed_hash": "h",
+        "keydir": tmp_path / "keys",
+        "chain": [],
+        "env": {"HOME": str(tmp_path)},
+    }
+    monkeypatch.setattr(resume_eval, "seed_run", lambda *_a, **_k: run)
+    monkeypatch.setattr(resume_eval, "write_stage", lambda *_a, **_k: {"writer_tokens": {}})
+
+    def refused(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise resume_eval.LoginRefusedError("claude: lapsed")
+
+    monkeypatch.setattr(resume_eval, "read_stage", refused)
+    cfg = resume_eval.RunConfig(
+        root=tmp_path / "root", tmpdir=str(tmp_path / "t"), copies={}, codex_model=""
+    )
+    case = {"name": "re-a", "writer": {}}
+    out = tmp_path / "out"
+    with pytest.raises(resume_eval.LoginRefusedError):
+        resume_eval.run_once(case, "before", ["claude-code"], 0, tmp_path, cfg, out)
+    rows = json.loads((out / "re-a" / "before" / "0" / "graded.json").read_text("utf-8"))
+    assert [row["error"] for row in rows] == [resume_eval.UNFINISHED]
+    assert resume_eval.row_cause(rows[0]) is resume_eval.Cause.INFRASTRUCTURE

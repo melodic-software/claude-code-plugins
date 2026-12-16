@@ -1507,7 +1507,9 @@ def exclusion_reason(
             return Kind.NO_RESULT, f"run failed: {subtype}: {_clip(said)}"
         status = int(result.get("api_error_status") or 0)
         no_answer = not status and result.get("terminal_reason") == "api_error"
-        if result_error and (no_answer or status in (401, 403, 429) or status >= 500):
+        if result_error and status == 429:
+            return Kind.USAGE_LIMIT, f"API error 429: {_clip(said)}"
+        if result_error and (no_answer or status in (401, 403) or status >= 500):
             return (
                 Kind.API_ERROR,
                 f"API error {status or 'without a status'}: {_clip(said)}",
@@ -2222,6 +2224,9 @@ def _reader_workspace(
     }
 
 
+UNFINISHED = "unfinished: the batch stopped before this run was graded"
+
+
 def run_once(
     case: dict,
     arm: str,
@@ -2239,6 +2244,7 @@ def run_once(
     workspaces: dict = {}
     keep_root = out_dir / case["name"] / arm / str(index)
     keep_root.mkdir(parents=True, exist_ok=True)
+    finished = False
     try:
         run = seed_run(case, run_dir, base_repo, cfg, arm)
         written = write_stage(case, arm, run, cfg)
@@ -2318,10 +2324,13 @@ def run_once(
             (keep / "followup.txt").write_text(read["followup_text"], encoding="utf-8")
             log = space["repo"].parent / RUN_GH_LOG
             keep_regular(log, log.parent, keep / RUN_GH_LOG)
+        finished = True
     finally:
         seconds = round(time.monotonic() - start, 1)
         for graded in results:
             graded["seconds"] = seconds
+            if not finished and not graded["error"] and not graded.get("exclusion"):
+                graded["error"] = UNFINISHED
         if run is not None:
             if run["keydir"].is_dir():
                 for transcript in run["keydir"].glob("*.jsonl"):
@@ -2495,7 +2504,10 @@ def cmd_run(args) -> int:
 
 
 def _usage_limited(row: dict[str, Any]) -> bool:
-    return bool(EXCLUDE_MARKERS[1].search(str(row.get("error") or "")))
+    kind = (row.get("exclusion") or {}).get("kind")
+    return kind == Kind.USAGE_LIMIT.value or bool(
+        EXCLUDE_MARKERS[1].search(str(row.get("error") or ""))
+    )
 
 
 Job = tuple[dict[str, Any], str, list[str], int]
