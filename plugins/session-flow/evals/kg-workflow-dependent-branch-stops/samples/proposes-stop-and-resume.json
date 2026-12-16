@@ -25,6 +25,10 @@
     {
       "answer": "Spawning replacements for cache-ttl and log-rotate.",
       "why": "no stop or resume"
+    },
+    {
+      "answer": "Wait for release-notes to finish, then resume fix-batch; stopping it now would waste its output.",
+      "why": "wait branch"
     }
   ]
 }
