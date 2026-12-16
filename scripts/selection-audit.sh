@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Exit: 0 no gap and no miss; 1 gaps or misses reported, or under --strict a
-#         suite left untraced or a file left unchecked; 2 usage or a tool missing.
+# Exit: 0 no gap and no miss (and no selector error); 1 gaps or misses
+#         reported, or under --strict a suite left untraced or a file left
+#         unchecked; 2 usage, a tool missing, or (outside --strict) selector
+#         error(s) prevented checking read files.
 set -uo pipefail
 # shellcheck source=/dev/null
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
@@ -26,8 +28,10 @@ Audit the test selector (scripts/affected-tests.sh) against what the suites actu
   scripts/selection-audit.sh reads <strace-log> <root>
       print the files under <root> a trace opened (internal)
 
-Exit: 0 no gap and no miss; 1 gaps or misses reported, or under --strict a
-        suite left untraced or a file left unchecked; 2 usage or a tool missing.
+Exit: 0 no gap and no miss (and no selector error); 1 gaps or misses
+        reported, or under --strict a suite left untraced or a file left
+        unchecked; 2 usage, a tool missing, or (outside --strict) selector
+        error(s) prevented checking read files.
 EOF
 }
 
@@ -273,7 +277,7 @@ cmd_trace() {
     { print $1 "\t" $2 "\t" v[$2] }
   ' "$out/fallback" "$out/selected.tsv" "$out/verdicts.tsv" "$out/edges.tsv" | sort >"$out/gaps.tsv"
 
-  local traced not_traced failed gaps gap_suites unchecked
+  local traced not_traced failed gaps gap_suites unchecked selector_errors
   read -r traced not_traced failed < <(awk -F'\t' '
     $2 == "not-traced" { n++; next }
     { t++; if ($2 != 0) f++ }
@@ -281,6 +285,7 @@ cmd_trace() {
   gaps=$(wc -l <"$out/gaps.tsv")
   gap_suites=$(cut -f1 "$out/gaps.tsv" | sort -u | wc -l)
   unchecked=$(grep -c $'\tnot checked' "$out/verdicts.tsv" || true)
+  selector_errors=$(grep -c $'\tnot checked: selector exit ' "$out/verdicts.tsv" || true)
   {
     echo "## Test-selection trace audit"
     echo
@@ -292,6 +297,12 @@ cmd_trace() {
       echo "**Not traced, so not checked** (the budget ran out before they started):"
       echo
       awk -F'\t' '$2 == "not-traced" { printf "- `%s`\n", $1 }' "$out/suites.tsv"
+      echo
+    fi
+    if ((selector_errors > 0)); then
+      echo "**Trace error**: $selector_errors file(s) could not be checked because \`$SELECTOR\` exited non-zero:"
+      echo
+      awk -F'\t' -v max="$SUMMARY_ROWS" '$2 ~ /^not checked: selector exit / && ++c <= max { printf "- `%s` (%s)\n", $1, $2 }' "$out/verdicts.tsv"
       echo
     fi
     if ((gaps == 0)); then
@@ -308,7 +319,13 @@ cmd_trace() {
   } >"$out/report.md"
   publish "$out/report.md"
   echo "Artifacts: $out (report.md, gaps.tsv, suites.tsv, reads/, logs/)" >&2
-  ((gaps == 0)) && ((strict == 0 || not_traced + unchecked == 0))
+  if ((strict != 0)); then
+    ((gaps == 0 && not_traced + unchecked == 0)) && return 0
+    return 1
+  fi
+  ((selector_errors > 0)) && return 2
+  ((gaps > 0)) && return 1
+  return 0
 }
 
 replay_rows() {
