@@ -18,13 +18,18 @@ function environmentError(message) {
 const escapeLikeReportHtml = (text) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
+const evidenceBlockPositions = (line) => {
+  const escaped = escapeLikeReportHtml(line);
+  const opening = [line, escaped].map((text) => `<pre class="evidence">${text}`);
+  const middle = escaped;
+  const closing = `${escaped}</pre>`;
+  return new Set([...opening, middle, closing]);
+};
+
 const ruleByLine = new Map();
 function blockingRule(line) {
   if (!ruleByLine.has(line)) {
-    const rules = [...new Set([line, escapeLikeReportHtml(line)])].map(
-      (text) => scanLeak(Buffer.from(`<pre class="evidence">${text}`)).block,
-    );
-    ruleByLine.set(line, rules.find(Boolean));
+    ruleByLine.set(line, [...evidenceBlockPositions(line)].map((text) => scanLeak(Buffer.from(text)).block).find(Boolean));
   }
   return ruleByLine.get(line);
 }

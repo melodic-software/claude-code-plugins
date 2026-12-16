@@ -88,6 +88,19 @@ track
 run_check "$t"
 assert_eq "an assignment the file already holds HTML-escaped exits 1" "$RC" "1"
 
+assert_blocks_only_rendered() {
+  local name="$1" line="$2"
+  new_tree
+  printf 'first\n%s\nlast\n' "$line" >"$t/plugins/demo/evals/case-1/seed.md"
+  track
+  run_check "$t"
+  assert_eq "$name exits 1" "$RC" "1"
+  assert_contains "$name is named by file, line and rule" "$ERR" "plugins/demo/evals/case-1/seed.md:2: the eval upload scan blocks a report that quotes this line (rule: netrc password)"
+}
+assert_blocks_only_rendered "a line that blocks only HTML-escaped after the evidence tag" 'machine h login u password "x"'
+assert_blocks_only_rendered "a line that blocks only HTML-escaped inside an evidence block" '  password "x" '
+assert_blocks_only_rendered "a line that blocks only at the end of an evidence block" 'password ab'
+
 fixture_tree::build t --git --plugins --label eval-upload-scan || exit 2
 run_check "$t"
 assert_eq "a tree with no tracked eval file exits 2" "$RC" "2"
