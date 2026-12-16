@@ -4,7 +4,7 @@
 #   1  inventory PARTIAL  — at least one enabled plugin could not be resolved or
 #      read, or was not checked. The audit keeps the conditional-finding posture
 #      for the families those plugins might cover. Not an error; a stated limit.
-#   2  fatal — jq missing, or no settings scope readable at all
+#   2  fatal — jq missing, no settings scope readable at all, or the table could not be printed
 
 set -uo pipefail
 
@@ -647,10 +647,11 @@ else
     else
       echo "INVENTORY: partial — see 'Not enumerated' above. Narrowing 3 stays conditional for anything those sources could cover."
     fi
-  } | printable || {
+  } | printable
+  if [[ ${PIPESTATUS[1]} -ne 0 ]]; then
     echo "ERROR: the hook inventory table could not be printed" >&2
     exit 2
-  }
+  fi
 fi
 
 exit $PARTIAL
