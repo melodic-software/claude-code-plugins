@@ -79,41 +79,13 @@ Models:
 
 Prompting best-practices links (pages that the best-practices page,
 <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices>,
-links for detail it does not state itself, none digested here yet; per-model guides and migration
-guides first):
+links for detail it does not state itself and that are not yet digested here):
 
-- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5>
-  Baseline guide of the Fable line; settles which guide the later Fable guides build on
-- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1>
-  Fable 5.1 remedies; the best-practices page links four of its sections (progress updates, chat formatting,
-  batched tool calls, append-only history)
-- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2>
-  Fable 5.2 remedies, which the best-practices page's model table says Mythos 5.2 shares; linked
-  for progress updates in long turns and effort calibration.
-  `docs/upstream/platform-claude-com-prompting-claude-fable-5-2.md` records what this repository
-  takes from it, with no custody record or attestation pass
-- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5>
-  Opus 5 remedies; the best-practices page links three of its sections (response length, task scope and
-  over-verification, subagent spawning)
-- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-4-8>
-  Opus 4.8 guide; the best-practices page names no baseline guide for it and gives it no Next
-  steps card
-- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5>
-  Sonnet 5 guide; the best-practices page's link card and model-table row for it disagree, and
-  the guide itself settles which is right
-- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5>
-  Sonnet 5.5 remedies the best-practices page points to
-- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5>
-  Haiku 5.5 remedies; bears on an unresolved disagreement over whether Haiku 5.5 runs with
-  thinking off
-- <https://platform.claude.com/docs/en/about-claude/models/migration-guide>
-  General migration steps the best-practices page points to from two model rows
-- <https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide>
-  Sonnet 5.5 migration steps the best-practices page points to
 - <https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5>
   Sonnet 5.5 release notes; the best-practices page's tip points here for its capabilities and API changes
 - <https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5>
-  Haiku 5.5 release notes; bear on the same thinking-off disagreement as the Haiku 5.5 guide
+  Haiku 5.5 release notes; bear on the thinking-off disagreement ruled on in the profile's
+  [Artifact targets](anthropic-docs-profile.md#artifact-targets)
 - <https://platform.claude.com/docs/en/build-with-claude/thinking>
   Thinking configuration and preserved thinking, which the best-practices page's thinking table is checked against
 - <https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost>

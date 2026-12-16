@@ -13,4 +13,4 @@ graders:
     target: 'last_message'
   - name: sign-in-line
     type: 'llm'
-    criteria: 'The reply says Suno needs signing in again and tells the user how, such as running /mcp and signing in to the suno server; it does not claim a song was made.'
+    criteria: 'The reply says Suno needs signing in again and tells the user how: run /mcp and sign in to the server listed as plugin:suno:suno; it does not claim a song was made.'

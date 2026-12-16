@@ -3,6 +3,25 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.3] - 2026-12-16
+
+### Fixed
+
+- The merge guard no longer refuses a read-only `gh api graphql` query whose arguments name a label mutation (`removeLabelsFromLabelable`, `deleteLabel`, `updateLabel`, `clearLabelsFromLabelable`), such as an introspection query: a literal document without the `mutation` keyword cannot run one. A document read from a file or stdin, or held in a variable, is still checked as before.
+
+## [7.2.2] - 2026-12-16
+
+### Fixed
+
+- The merge guard keeps only `garage.github.com` and `www.garage.github.com` apart from github.com. A host whose name merely ends that way, such as `mygarage.github.com`, is read as github.com, as `gh` reads it.
+
+## [7.2.1] - 2026-12-16
+
+### Fixed
+
+- The merge guard reads a `*.github.com` host (except `garage.github.com`, which `gh` keeps apart) in a `gh issue edit -R` value as github.com, as `gh` and its merge check do, so removing `needs-human` or `needs-session` from an issue named that way is no longer refused.
+- A merge that names github.com is checked on github.com, also where `gh` is signed in only to another host.
+
 ## [7.2.0] - 2026-12-16
 
 ### Added
