@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/ci-gh-read.sh scripts/lib/ci-gh-read.sh
 # shellcheck disable=SC2016 # the step snippets are literal
 set -uo pipefail
 
@@ -16,7 +16,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 export TMPDIR="$TMP_ROOT"
 
 if ! ci_gh_read::install "$WORKFLOW" "$TMP_ROOT" budget; then
-  fail "no working 'Write the rate-limit-aware read helper' step, or no GH_READ_* env, in $WORKFLOW"
+  fail "could not install gh_read helper from .github/scripts/pr-require-checks/ci-gh-read.sh, .github/actions/log-api-budget/api-budget.bash, and GH_READ_* env in $WORKFLOW"
   test_harness::report
   exit 1
 fi
