@@ -1021,9 +1021,16 @@ documented per model; promotion gate unmet, see "Unscoping considered" below).
   whether by showing, repeating, writing out, or narrating it. The deterministic pre-scan marks
   show-your-thinking phrasing, and scratchpad phrasing: a `<scratchpad>` tag, or a scratchpad
   paired with thinking, reasoning, or working a problem out. We read a scratchpad rule of that kind
-  as the same request, reasoning written into the reply. **Must NOT flag:** a scratchpad directory
-  or file that holds intermediate artifacts, such as a session scratchpad path or a ledger file;
-  that is storage, not reasoning in the reply.
+  as the same request, reasoning written into the reply. It also marks shapes from [Keep reasoning
+  in thinking blocks](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#keep-reasoning-in-thinking-blocks),
+  including a `<thinking>` or `<reasoning>` tag, a quoted `reasoning`, `thinking` or `trace` key or
+  a `reasoning` or `thinking` field, private notes or a running log of reasoning, and reasoning
+  verbatim or in full; the section's other shapes are left to the judgment pass. **Must NOT
+  flag:** a scratchpad directory or file that holds intermediate artifacts, such as a session
+  scratchpad path or a ledger file; that is storage, not reasoning in the reply. Nor an
+  instruction that withholds reasoning from a reader (a verifier brief that excludes the author's
+  reasoning), or an API `thinking` request parameter or response block shown as an example: those
+  are the remedy, not the request.
 - **Remediate:** remove them; where reasoning visibility is genuinely needed, read structured
   `thinking` blocks through the surface that already exposes them: in Claude Code, `Ctrl+O` verbose
   mode and the `showThinkingSummaries: true` setting (model configuration); on the API,
@@ -1034,7 +1041,8 @@ documented per model; promotion gate unmet, see "Unscoping considered" below).
   category for the same model. That second citation does **not** move the promotion gate: its own
   section names both Claude Fable 5 and Claude Mythos 5 for the adjacent raw-chain-of-thought
   property, then names Fable 5 alone for the refusal. That is a sentence-adjacent chance to widen,
-  declined, so the narrower scope is deliberate.
+  declined, so the narrower scope is deliberate. The pre-scan's tag, field, notes and in-full shapes
+  come from the refusals page, "Keep reasoning in thinking blocks".
 
   **`Model scope: fable-5` is positively sourced**,
   in two statements each taken from the page that owns its half. The page that owns Mythos 5 scopes
