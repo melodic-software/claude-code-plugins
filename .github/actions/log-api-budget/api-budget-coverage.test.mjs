@@ -37,7 +37,7 @@ const ALLOWED = new Map([
   ],
   [
     "release-publish-plugins.yml:build",
-    `step "Name the skipped plugins on the open release pull request" calls gh without api_budget_wrap_gh; ${DECIDE_REBUILD}; .github/scripts/release-publish-plugins/write-release-commit.sh does not wrap its gh calls; .github/scripts/release-publish-plugins/open-or-update-pr.sh does not wrap its gh calls`,
+    `${DECIDE_REBUILD}; .github/scripts/release-publish-plugins/write-release-commit.sh does not wrap its gh calls; .github/scripts/release-publish-plugins/open-or-update-pr.sh does not wrap its gh calls; .github/scripts/release-publish-plugins/note-skipped-plugins.sh does not wrap its gh calls`,
   ],
   [
     "release-publish-plugins.yml:merge",

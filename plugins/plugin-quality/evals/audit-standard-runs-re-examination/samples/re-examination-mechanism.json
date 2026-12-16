@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "- **Adversarial re-examination** runs: a fresh subagent re-derives each finding from its cited artifact.",
+      "why": "the fallback"
+    },
+    {
+      "answer": "| Adversarial re-examination | a blind attempt to refute every finding, through an enabled skill that fills the role |",
+      "why": "a table row"
+    },
+    {
+      "answer": "At high effort a blind pass tries to knock each finding down. That is the adversarial re-examination seam.\nIts fallback is a fresh subagent.",
+      "why": "two sentences"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Step 5 runs review:fanout, skill-quality:check, upstream conformance and the scope challenge.",
+      "why": "near miss: leaves the seam out"
+    },
+    {
+      "answer": "Every seam runs at high effort and the findings go into a work item.",
+      "why": "names no seam"
+    }
+  ]
+}
