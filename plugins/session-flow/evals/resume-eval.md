@@ -155,14 +155,18 @@ python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
 `run` resumes: it skips runs already graded without error and stops after the first
 usage-limit exclusion, so the same command continues after a reset. It exits 2 when an arm
 has no plugin copy to seed from or the session is worktree-isolated, 3 on the resource guard,
-4 on a usage limit, 5 when a case and arm's seed hash differs between runs, and 6 while
-infrastructure exclusions remain (re-run the same command).
+4 on a usage limit, 5 when a case and arm's seed hash differs between runs, 6 while
+infrastructure exclusions remain (re-run the same command), and 7 when the only ones left are at
+the re-run cap. A run is started again at most `--max-reruns` times (default 3) after an
+infrastructure exclusion; a usage limit does not count, because it stops the batch. `run` prints how
+many runs stay excluded at the cap, and `report` fails on each of them.
 
 Each child call is stopped, with what it started, after `--timeout-seconds` (default 900): SIGTERM
 first, then SIGKILL. SIGTERM, SIGHUP or Ctrl-C to the harness stops every running child the same
 way; a SIGKILL of the harness does not. A call stopped at the limit is an infrastructure exclusion
 unless its last turn had already printed a result, as is a run that ends without a result, with a failed Codex
-turn or with an error result other than the turn cap. A Claude reader's two turns run under
+turn or with an error result other than the turn cap. So is a Claude run whose API error has status
+429 or 5xx (`api_error_status`); any other API error is the arm's own and scores 0. A Claude reader's two turns run under
 `reader.max_turns` and `reader.followup.max_turns`; a turn stopped at its cap is a non-delivery.
 `codex exec` has no turn cap, so only the time limit bounds it.
 

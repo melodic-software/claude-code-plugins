@@ -1,5 +1,6 @@
 # test-scope: plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json
 
+import contextlib
 import json
 import os
 import time
@@ -151,7 +152,7 @@ def test_child_env_cuts_every_route_to_live_sessions_and_github():
         assert tool in resume_eval.DISALLOWED_TOOLS
 
 
-def test_child_env_leaves_the_saved_logins_as_the_only_credential():
+def test_child_env_leaves_the_saved_logins_as_the_only_credential() -> None:
     billed = (
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
@@ -177,14 +178,15 @@ def test_child_env_leaves_the_saved_logins_as_the_only_credential():
         "OPENAI_FEDERATION_RULE_ID",
         "OPENAI_IDENTITY_TOKEN_FILE",
     )
+    login = {"CLAUDE_CODE_OAUTH_TOKEN": "t"}
     env = resume_eval.child_env(
-        {**dict.fromkeys(billed, "x"), "CLAUDE_CODE_OAUTH_TOKEN": "t"},
+        {**dict.fromkeys(billed, "x"), **login},
         tmpdir="/e/t",
         stub_bin="/e/bin",
         gh_config="/e/gh",
     )
     assert not set(billed) & set(env)
-    assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "t", "the subscription token stays"
+    assert login.items() <= env.items(), "the subscription token stays"
 
 
 def test_claude_command_runs_the_lane_mode_with_the_copy_and_the_fences():
@@ -635,14 +637,14 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
     )
 
 
-def _recorded(run):
+def _recorded(run: str) -> list[dict[str, Any]]:
     """What codex-cli 0.177.4 or Claude Code 2.1.347 printed for a run against a stand-in API,
     ids and times replaced; of the Claude Code run, the result event without its token counts."""
     path = Path(__file__).parent / "fixtures" / "cli-run-events.json"
     return json.loads(path.read_text(encoding="utf-8"))[run]
 
 
-def test_a_run_that_never_finished_is_excluded_for_infrastructure():
+def test_a_run_that_never_finished_is_excluded_for_infrastructure() -> None:
     failed, limited = _recorded("codex-failed"), _recorded("codex-limit")
     completed = _recorded("codex-completed")
     talk = {"type": "assistant", "message": {"id": "m1", "content": []}}
@@ -673,13 +675,13 @@ def test_a_run_that_never_finished_is_excluded_for_infrastructure():
         assert resume_eval.exclusion_reason(0, "", "", _recorded(run)) is None
 
 
-def _errored(subtype, *errors):
+def _errored(subtype: str, *errors: str) -> list[dict[str, Any]]:
     """The recorded turn-cap event with another subtype and errors, which were not recorded."""
     [event] = _recorded("claude-max-turns")
     return [event | {"subtype": subtype, "errors": list(errors)}]
 
 
-def test_a_run_stopped_at_its_turn_cap_did_not_deliver():
+def test_a_run_stopped_at_its_turn_cap_did_not_deliver() -> None:
     capped = _recorded("claude-max-turns")
     got = resume_eval.exclusion(resume_eval.Source.READER, 1, "", "", capped)
     assert got is not None and got.kind is resume_eval.Kind.RESULT_ERROR
@@ -687,7 +689,7 @@ def test_a_run_stopped_at_its_turn_cap_did_not_deliver():
     assert "error_max_turns" in got.text and "(1)" in got.text
 
 
-def _gone(pid):
+def _gone(pid: int) -> bool:
     import time
 
     for _ in range(100):
@@ -701,7 +703,9 @@ def _gone(pid):
     return False
 
 
-def _hanging_call(pid_file, on_term="cleans", says='{"type": "assistant"}'):
+def _hanging_call(
+    pid_file: Path, on_term: str = "cleans", says: str = '{"type": "assistant"}'
+) -> list[str]:
     """A child that starts another and waits. `cleans` gives that one its own process group and
     ends it on SIGTERM, as Claude Code does with a running Bash command; `ignores` ignores SIGTERM."""
     import sys
@@ -726,7 +730,9 @@ def _hanging_call(pid_file, on_term="cleans", says='{"type": "assistant"}'):
     ]
 
 
-def test_a_call_past_its_time_limit_is_stopped_with_its_children(tmp_path, monkeypatch):
+def test_a_call_past_its_time_limit_is_stopped_with_its_children(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
     import hop_chain
 
     monkeypatch.setattr(hop_chain, "TERM_GRACE_SECONDS", 2)
@@ -747,7 +753,7 @@ def test_a_call_past_its_time_limit_is_stopped_with_its_children(tmp_path, monke
         assert resume_eval.EXCLUDE_MARKERS[1].search(got.text), "the batch stops on it"
 
 
-def test_a_run_that_delivered_before_its_time_limit_is_graded(tmp_path):
+def test_a_run_that_delivered_before_its_time_limit_is_graded(tmp_path: Path) -> None:
     says = json.dumps(_result(subtype="success")[0])
     code, out, err = resume_eval.default_call(
         _hanging_call(tmp_path / "pid", says=says),
@@ -761,7 +767,7 @@ def test_a_run_that_delivered_before_its_time_limit_is_graded(tmp_path):
     assert resume_eval.exclusion_reason(code, out, err, events) is None
 
 
-def test_a_run_cut_off_in_a_turn_after_its_result_is_excluded():
+def test_a_run_cut_off_in_a_turn_after_its_result_is_excluded() -> None:
     done = _result(subtype="success")
     later = [*done, {"type": "assistant", "message": {"content": []}}]
     for code, events, excluded in (
@@ -774,7 +780,7 @@ def test_a_run_cut_off_in_a_turn_after_its_result_is_excluded():
         assert got is None or got[0] is resume_eval.Kind.NO_RESULT
 
 
-def test_a_child_left_behind_by_an_exited_call_is_stopped(tmp_path):
+def test_a_child_left_behind_by_an_exited_call_is_stopped(tmp_path: Path) -> None:
     import time
 
     pid_file = tmp_path / "pid"
@@ -790,14 +796,16 @@ def test_a_child_left_behind_by_an_exited_call_is_stopped(tmp_path):
     assert time.monotonic() - started < 25
 
 
-def test_a_second_interrupt_still_kills_what_ignores_sigterm(tmp_path, monkeypatch):
+def test_a_second_interrupt_still_kills_what_ignores_sigterm(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
     import subprocess
     import time
 
     import hop_chain
 
     pid_file = tmp_path / "pid"
-    process = subprocess.Popen(
+    process = subprocess.Popen(  # noqa: S603 - fixed argv
         _hanging_call(pid_file, "ignores"),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -809,7 +817,7 @@ def test_a_second_interrupt_still_kills_what_ignores_sigterm(tmp_path, monkeypat
         time.sleep(0.05)
     real_wait = process.wait
 
-    def interrupted(timeout=None):
+    def interrupted(timeout: float | None = None) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(process, "wait", interrupted)
@@ -828,12 +836,14 @@ def test_a_second_interrupt_still_kills_what_ignores_sigterm(tmp_path, monkeypat
     assert _gone(int(pid_file.read_text(encoding="utf-8")))
 
 
-def test_a_child_started_while_the_batch_stops_is_stopped_too(tmp_path, monkeypatch):
+def test_a_child_started_while_the_batch_stops_is_stopped_too(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
     import subprocess
 
     real = subprocess.Popen
 
-    def popen(*args, **kwargs):
+    def popen(*args: Any, **kwargs: Any) -> Any:
         process = real(*args, **kwargs)
         resume_eval.STOPPED.set()
         return process
@@ -849,7 +859,7 @@ def test_a_child_started_while_the_batch_stops_is_stopped_too(tmp_path, monkeypa
         resume_eval.STOPPED.clear()
 
 
-def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path):
+def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path: Path) -> None:
     import signal
     import subprocess
     import sys
@@ -872,7 +882,7 @@ def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path):
         out = tmp_path / signum.name
         out.mkdir()
         pid_file = out / "pid"
-        process = subprocess.Popen(
+        process = subprocess.Popen(  # noqa: S603 - fixed argv
             [
                 sys.executable,
                 "-c",
@@ -894,10 +904,12 @@ def test_a_signal_to_the_batch_stops_its_running_calls(tmp_path):
         assert _gone(int(pid_file.read_text(encoding="utf-8")))
 
 
-def test_the_run_command_passes_its_time_limit_to_every_call(tmp_path, monkeypatch):
-    seen = []
+def test_the_run_command_passes_its_time_limit_to_every_call(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    seen: list[dict[str, Any]] = []
 
-    def build_base(_repo, _root, cfg):
+    def build_base(_repo: Path, _root: Path, cfg: Any) -> None:
         seen.append(cfg.call.keywords)
         raise RuntimeError("stop here")
 
@@ -910,29 +922,25 @@ def test_the_run_command_passes_its_time_limit_to_every_call(tmp_path, monkeypat
     common = ["run", "--root", str(tmp_path), "--tmpdir", "/t", "--arm", "before"]
     common += ["--reader", "codex", "--out", str(tmp_path / "out")]
     for extra in ([], ["--timeout-seconds", "77"]):
-        try:
+        with contextlib.suppress(RuntimeError):
             resume_eval.main([*common, *extra])
-        except RuntimeError:
-            pass
     assert seen == [{"timeout": 900}, {"timeout": 77}]
 
 
-def test_an_interrupted_batch_stops_its_running_calls(tmp_path, monkeypatch):
+def test_an_interrupted_batch_stops_its_running_calls(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
     import time
 
     pid_file = tmp_path / "pid"
-    codes = []
+    codes: list[int] = []
 
-    def runner(case, arm, readers, index, out_dir):
-        for _ in range(2):
-            codes.append(
-                resume_eval.default_call(
-                    _hanging_call(pid_file), str(tmp_path), dict(os.environ), timeout=60
-                )[0]
-            )
+    def runner(*_: object) -> list[dict[str, Any]]:
+        call = _hanging_call(pid_file), str(tmp_path), dict(os.environ)
+        codes.extend(resume_eval.default_call(*call, timeout=60)[0] for _ in range(2))
         return []
 
-    def interrupt(*_args, **_kwargs):
+    def interrupt(*_args: object, **_kwargs: object) -> None:
         for _ in range(400):
             if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
                 break
@@ -1113,8 +1121,12 @@ def test_project_key_matches_the_cli_directory_naming():
     )
 
 
-def _job_runner(errors, ran):
-    def run(case, arm, readers, index, out_dir):
+def _job_runner(
+    errors: dict[int, str], ran: list[int]
+) -> Callable[..., list[dict[str, Any]]]:
+    def run(
+        case: dict[str, Any], arm: str, readers: list[str], index: int, out_dir: Path
+    ) -> list[dict[str, Any]]:
         ran.append(index)
         results = [
             {
@@ -2045,6 +2057,10 @@ def test_a_behavior_failure_scores_0_and_an_infrastructure_one_is_re_run():
             C.BEHAVIOR,
         ),
         (S.FOLLOW_UP, 0, "", _result(is_error=True, result="boom"), C.BEHAVIOR),
+        (S.READER, 1, "", _recorded("claude-api-error"), C.BEHAVIOR),
+        (S.READER, 1, "", _recorded("claude-limit"), C.INFRASTRUCTURE),
+        (S.WRITER, 1, "", _recorded("claude-overloaded"), C.INFRASTRUCTURE),
+        (S.FOLLOW_UP, 1, "", _recorded("claude-server-error"), C.INFRASTRUCTURE),
         (
             S.READER,
             1,
@@ -2119,6 +2135,35 @@ def test_run_jobs_counts_a_behavior_failure_done_and_re_runs_infrastructure(
     assert code == 6
     assert "1 run excluded for infrastructure" in capsys.readouterr().out
     ran = []
+    assert resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 1) == 0
+    assert ran == [1]
+
+
+def test_run_jobs_stops_re_running_a_run_at_its_cap(
+    tmp_path: Path, capsys: Any
+) -> None:
+    case = {"name": "re-a"}
+    jobs = [(case, "before", ["claude-code", "codex"], i) for i in range(2)]
+    down = {1: "reader: API error 529: API Error: 529 Overloaded."}
+    limited = {1: "reader: You've hit your session limit · resets 4pm"}
+    ran = []
+
+    def batch(errors):
+        ran.clear()
+        code = resume_eval.run_jobs(
+            jobs, _job_runner(errors, ran), tmp_path, 1, max_reruns=2
+        )
+        return code, list(ran), capsys.readouterr().out
+
+    assert batch(down)[:2] == (6, [0, 1])
+    assert batch(limited)[:2] == (4, [1])
+    assert batch(down)[:2] == (6, [1])
+    code, started, out = batch(down)
+    assert (code, started) == (7, [1])
+    assert "1 run stays excluded after 2 re-runs" in out
+    code, started, out = batch({})
+    assert (code, started) == (7, [])
+    assert "1 run stays excluded after 2 re-runs" in out
     assert resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 1) == 0
     assert ran == [1]
 

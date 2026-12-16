@@ -50,6 +50,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 SAVE_POINT = HERE.parent / "save_point.py"
@@ -1059,13 +1060,13 @@ def plugin_digest(root: Path) -> str:
 TERM_GRACE_SECONDS = 10
 
 
-def kill_tree(*processes: subprocess.Popen) -> None:
+def kill_tree(*processes: subprocess.Popen[Any]) -> None:
     """End each process not yet waited for and what it started. Each must lead its own process
     group; one that has exited still holds its group's id until it is waited for.
 
-    Claude Code runs each Bash command in a process group of its own and ends it on SIGTERM
-    (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so SIGKILL follows only
-    after one shared grace period."""
+    A group SIGKILL misses Bash commands, which run in process groups of their own. Claude Code
+    ends them itself on SIGTERM (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm),
+    so SIGKILL follows only after one shared grace period."""
     running = [process for process in processes if process.returncode is None]
     if os.name == "nt":
         for process in running:

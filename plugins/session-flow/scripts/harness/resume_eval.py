@@ -26,9 +26,12 @@ import sys
 import threading
 import time
 import uuid
+from collections import Counter
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -751,18 +754,26 @@ class RunConfig:
 
 
 CALL_TIMEOUT_SECONDS = 900
+MAX_RERUNS = 3
 STOPPED = threading.Event()
-_running: set[subprocess.Popen] = set()
+_running: set[subprocess.Popen[str]] = set()
 
 
-def default_call(cmd, cwd, env, stdin_text=None, *, timeout=CALL_TIMEOUT_SECONDS):
+def default_call(
+    cmd: list[str],
+    cwd: str,
+    env: dict[str, str],
+    stdin_text: str | None = None,
+    *,
+    timeout: float = CALL_TIMEOUT_SECONDS,
+) -> tuple[int, str, str]:
     """Run one child in its own process group. Past `timeout` seconds the group is stopped and
     the call returns 124 with what the child had printed: a result in it still counts."""
     import hop_chain
 
     if STOPPED.is_set():
         return 130, "", "stopped with the batch"
-    process = subprocess.Popen(
+    process = subprocess.Popen(  # noqa: S603 - argv list, no shell
         cmd,
         cwd=cwd,
         env=env,
@@ -811,7 +822,7 @@ def stop_on_signals() -> None:
         and signal.getsignal(signum) is not signal.SIG_IGN
     ]
 
-    def stop(signum, _frame):
+    def stop(signum: int, _frame: object) -> None:
         for each in handled:
             signal.signal(each, signal.SIG_IGN)
         sys.exit(128 + signum)
@@ -829,8 +840,8 @@ def stopping_calls():
         raise
 
 
-def stream_events(text: str) -> list[dict]:
-    events = []
+def stream_events(text: str) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
     for line in text.splitlines():
         if line.startswith("{"):
             try:
@@ -840,11 +851,11 @@ def stream_events(text: str) -> list[dict]:
     return events
 
 
-def _result_event(events: list[dict]) -> dict | None:
+def _result_event(events: list[dict[str, Any]]) -> dict[str, Any] | None:
     return next((e for e in reversed(events) if e.get("type") == "result"), None)
 
 
-def final_text(events: list[dict]) -> str:
+def final_text(events: list[dict[str, Any]]) -> str:
     result = _result_event(events)
     if result is not None:
         return str(result.get("result") or "")
@@ -854,7 +865,7 @@ def final_text(events: list[dict]) -> str:
     return texts[-1] if texts else ""
 
 
-def session_of(events: list[dict]) -> str | None:
+def session_of(events: list[dict[str, Any]]) -> str | None:
     for event in events:
         if event.get("session_id"):
             return event["session_id"]
@@ -898,6 +909,7 @@ class Kind(Enum):
     SANDBOX = "sandbox"
     USAGE_LIMIT = "usage-limit"
     RESULT_ERROR = "result-error"
+    API_ERROR = "api-error"
     ZERO_TURNS = "zero-turns"
     DENIED = "denied"
     HOOK_BLOCKED = "hook-blocked"
@@ -944,7 +956,7 @@ def exclusion(
     returncode: int,
     stdout: str,
     stderr: str,
-    events: list[dict],
+    events: list[dict[str, Any]],
     allowed_denials=(),
     label: str | None = None,
 ) -> Exclusion | None:
@@ -995,7 +1007,7 @@ def row_cause(row: dict) -> Cause | None:
     return Cause.INFRASTRUCTURE
 
 
-def _read_rows(path: Path) -> list[dict]:
+def _read_rows(path: Path) -> list[dict[str, Any]]:
     return [
         json.loads(line)
         for line in Path(path).read_text(encoding="utf-8").splitlines()
@@ -1003,7 +1015,7 @@ def _read_rows(path: Path) -> list[dict]:
     ]
 
 
-def _turn_completed(events: list[dict]) -> bool:
+def _turn_completed(events: list[dict[str, Any]]) -> bool:
     return any(event.get("type") == "turn.completed" for event in events)
 
 
@@ -1012,7 +1024,7 @@ def _clip(text: str) -> str:
     return text if len(text) <= 300 else f"{text[:100]} ... {text[-195:]}"
 
 
-def _codex_failures(events: list[dict]) -> list[str]:
+def _codex_failures(events: list[dict[str, Any]]) -> list[str]:
     """Messages of the Codex `turn.failed` and `error` events no completed turn followed."""
     failures: list[str] = []
     for event in events:
@@ -1030,7 +1042,7 @@ def exclusion_reason(
     returncode: int,
     stdout: str,
     stderr: str,
-    events: list[dict],
+    events: list[dict[str, Any]],
     allowed_denials=(),
     hooks: bool = False,
 ) -> tuple[Kind, str] | None:
@@ -1078,6 +1090,9 @@ def exclusion_reason(
     else:
         if subtype.startswith("error") and subtype != "error_max_turns":
             return Kind.NO_RESULT, f"run failed: {subtype}: {_clip(said)}"
+        status = int(result.get("api_error_status") or 0)
+        if result_error and (status == 429 or status >= 500):
+            return Kind.API_ERROR, f"API error {status}: {_clip(said)}"
         if result_error:
             label = f"{subtype} " if subtype.startswith("error") else ""
             return Kind.RESULT_ERROR, f"result error: {label}{said[:200]}"
@@ -1516,7 +1531,7 @@ def _instruction_flags(case: dict, arm: str) -> tuple:
     return ()
 
 
-def _turn_cap(turn: dict) -> tuple:
+def _turn_cap(turn: dict[str, Any]) -> tuple[str, ...]:
     return ("--max-turns", str(turn["max_turns"])) if "max_turns" in turn else ()
 
 
@@ -2000,22 +2015,38 @@ def cmd_run(args) -> int:
         out_dir,
         args.jobs,
         max_new=args.max_writer_runs,
+        max_reruns=args.max_reruns,
     )
 
 
+def _usage_limited(row: dict[str, Any]) -> bool:
+    return bool(EXCLUDE_MARKERS[1].search(str(row.get("error") or "")))
+
+
+Job = tuple[dict[str, Any], str, list[str], int]
+RunKey = tuple[str, str, str, int]
+
+
 def run_jobs(
-    jobs: list, runner, out_dir: Path, workers: int, max_new: int | None = None
+    jobs: list[Job],
+    runner: Callable[..., list[dict[str, Any]]],
+    out_dir: Path,
+    workers: int,
+    max_new: int | None = None,
+    max_reruns: int = MAX_RERUNS,
 ) -> int:
     """Run each job with no row graded or scored 0, appending its rows to graded.jsonl as it
     finishes; start at most `max_new` writer runs. After the first usage-limit exclusion
     submit nothing more and return 4; after a seed that differs from an earlier run of its
     case and arm, return 5; with runs excluded for infrastructure, return 6 so the same
-    command re-runs them. A run graded before a crash but missing from graded.jsonl has
+    command re-runs them. A run excluded again after `max_reruns` re-runs is not started
+    anymore; with only such runs left, return 7. A usage limit does not count as a re-run,
+    because it stops the batch. A run graded before a crash but missing from graded.jsonl has
     its rows appended instead of re-run; a job that raises lets the running ones finish
     and append, then its exception propagates."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-    def graded_rows(job) -> list[dict] | None:
+    def graded_rows(job: Job) -> list[dict[str, Any]] | None:
         path = out_dir / job[0]["name"] / job[1] / str(job[3]) / "graded.json"
         try:
             rows = json.loads(path.read_text(encoding="utf-8"))
@@ -2025,22 +2056,37 @@ def run_jobs(
             return rows
         return None
 
-    def run_key(row: dict) -> tuple:
+    def run_key(row: dict[str, Any]) -> RunKey:
         return row["case"], row["arm"], row["reader"], row["index"]
 
     graded_file = out_dir / "graded.jsonl"
     recorded = _read_rows(graded_file) if graded_file.is_file() else []
     last_recorded = {run_key(row): row for row in recorded}
 
-    def unrecorded_in_jsonl(row: dict) -> bool:
+    def unrecorded_in_jsonl(row: dict[str, Any]) -> bool:
         last = last_recorded.get(run_key(row))
         return last is None or row_cause(last) is Cause.INFRASTRUCTURE
 
-    pending, unrecorded = [], []
+    tries = Counter(
+        run_key(row)
+        for row in recorded
+        if row_cause(row) is Cause.INFRASTRUCTURE and not _usage_limited(row)
+    )
+
+    def at_cap(keys: Iterable[RunKey]) -> bool:
+        return max(tries[key] for key in keys) > max_reruns
+
+    pending: list[Job] = []
+    unrecorded: list[dict[str, Any]] = []
+    capped = 0
     for job in jobs:
         rows = graded_rows(job)
         if rows is None:
-            pending.append(job)
+            case, arm, readers, index = job
+            if at_cap((case["name"], arm, reader, index) for reader in readers):
+                capped += 1
+            else:
+                pending.append(job)
         else:
             unrecorded += filter(unrecorded_in_jsonl, rows)
     if unrecorded:
@@ -2051,12 +2097,12 @@ def run_jobs(
             flush=True,
         )
 
-    seeds: dict[tuple, str] = {}
+    seeds: dict[tuple[str, str], str] = {}
     for row in recorded + unrecorded:
         if row.get("seed_hash"):
             seeds.setdefault((row["case"], row["arm"]), row["seed_hash"])
 
-    if skipped := len(jobs) - len(pending):
+    if skipped := len(jobs) - len(pending) - capped:
         print(
             f"skipping {skipped} writer runs already graded without error", flush=True
         )
@@ -2109,9 +2155,7 @@ def run_jobs(
                         ),
                         flush=True,
                     )
-                    limit_hit |= bool(
-                        EXCLUDE_MARKERS[1].search(str(graded.get("error") or ""))
-                    )
+                    limit_hit |= _usage_limited(graded)
                     first = seeds.setdefault(
                         (graded["case"], graded["arm"]), graded.get("seed_hash")
                     )
@@ -2121,9 +2165,17 @@ def run_jobs(
                             f"seed mismatch: case {graded['case']} arm {graded['arm']} run {graded['index']} seeded {graded['seed_hash'][:12]}, an earlier run {str(first)[:12]}",
                             flush=True,
                         )
-                infrastructure += any(
-                    row_cause(row) is Cause.INFRASTRUCTURE for row in rows
-                )
+                failed = [row for row in rows if row_cause(row) is Cause.INFRASTRUCTURE]
+                tries.update(run_key(row) for row in failed if not _usage_limited(row))
+                if failed and at_cap(map(run_key, failed)):
+                    capped += 1
+                elif failed:
+                    infrastructure += 1
+    if capped:
+        print(
+            f"{capped} run{'s stay' if capped != 1 else ' stays'} excluded after {max_reruns} re-runs; raise --max-reruns to try again",
+            flush=True,
+        )
     if first_crash:
         raise first_crash
     if limit_hit:
@@ -2144,7 +2196,7 @@ def run_jobs(
             flush=True,
         )
         return 6
-    return 0
+    return 7 if capped else 0
 
 
 Z95 = 1.959963984540054
@@ -2617,6 +2669,12 @@ def main(argv=None) -> int:
         type=int,
         default=None,
         help="start at most this many new writer runs in this call",
+    )
+    run.add_argument(
+        "--max-reruns",
+        type=int,
+        default=MAX_RERUNS,
+        help=f"times a run excluded for infrastructure is started again (default {MAX_RERUNS})",
     )
     run.add_argument(
         "--timeout-seconds",
