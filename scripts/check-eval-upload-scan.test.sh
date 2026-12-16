@@ -70,7 +70,7 @@ run_check "$t"
 assert_eq "a planted assignment exits 1" "$RC" "1"
 assert_contains "a plugin eval line is named by file and line" "$ERR" "plugins/demo/evals/case-1/seed.sh:2: "
 assert_contains "the same line in a skill eval is named too" "$ERR" "plugins/demo/skills/run/evals/case-2/prompt.md:3: "
-assert_contains "the finding says what to change" "$ERR" "rename the key"
+assert_contains "the finding says what to change" "$ERR" "make the value shorter than 8 characters"
 assert_lacks "the matched value is not printed" "$ERR$OUT" "$value"
 
 new_tree
