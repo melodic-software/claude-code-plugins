@@ -15,6 +15,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/repo/scripts" "$TMP/rt"
 cat >"$TMP/repo/scripts/selection-audit.sh" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >"${ARGS_LOG:-/dev/null}"
 if [[ "${FAIL_AUDIT:-0}" == "1" ]]; then
   exit 1
 fi
@@ -24,31 +25,34 @@ chmod +x "$TMP/repo/scripts/selection-audit.sh"
 
 run_case() {
   : >"$TMP/out"
+  : >"$TMP/args"
   (
     cd "$TMP/repo" || exit 1
-    RUNNER_TEMP="$TMP/rt" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT"
+    ARGS_LOG="$TMP/args" RUNNER_TEMP="$TMP/rt" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT"
   )
 }
 
 STUB_SUITES=$'a.test.sh\nb.test.sh\n' DIFF_BASE="abc" DOCS_ONLY="false" run_case >"$TMP/stdout"
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
+  grep -qxF 'changed --base abc --include-selected' "$TMP/args" &&
   grep -qxF 'any=true' "$TMP/out" &&
   grep -qxF 'list=["a.test.sh","b.test.sh"]' "$TMP/out" &&
   grep -qxF 'a.test.sh' "$TMP/stdout"; then
-  ok "records any=true and JSON list when suites changed"
+  ok "passes --include-selected on non-docs diffs and records any=true and JSON list"
 else
-  bad "records any=true and JSON list when suites changed" "rc=$rc out=$(cat "$TMP/out")"
+  bad "passes --include-selected on non-docs diffs and records any=true and JSON list" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out")"
 fi
 
 STUB_SUITES="" DIFF_BASE="abc" DOCS_ONLY="true" run_case >/dev/null
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
+  grep -qxF 'changed --base abc' "$TMP/args" &&
   grep -qxF 'any=false' "$TMP/out" &&
   grep -qxF 'list=[]' "$TMP/out"; then
-  ok "records any=false and empty list when no suites changed on docs-only diff"
+  ok "omits --include-selected and records any=false on docs-only diff"
 else
-  bad "records any=false and empty list when no suites changed on docs-only diff" "rc=$rc out=$(cat "$TMP/out")"
+  bad "omits --include-selected and records any=false on docs-only diff" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out")"
 fi
 
 out="$(STUB_SUITES=$'a.test.sh\n' DIFF_BASE="abc" DOCS_ONLY="true" run_case 2>&1)"
