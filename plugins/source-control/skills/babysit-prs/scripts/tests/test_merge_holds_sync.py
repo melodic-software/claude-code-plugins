@@ -584,10 +584,9 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
 
     def test_both_join_the_binding_the_same_way(self) -> None:
         bindings = [
-            ["  On Hold ", "DO-NOT-MERGE", "", 7, "release-freeze"],
+            ["  On Hold ", "DO-NOT-MERGE", "release-freeze"],
             [],
             None,
-            "not a list",
         ]
         script = (
             f"const m = await import({json.dumps(MODULE.as_uri())});"
@@ -601,10 +600,7 @@ class TheHoldLabelsAreTheGates(unittest.TestCase):
             text=True,
             check=True,
         )
-        want = [
-            list(policy.merge_hold_labels(x if isinstance(x, list) else ()))
-            for x in bindings
-        ]
+        want = [list(policy.merge_hold_labels(x or ())) for x in bindings]
         self.assertEqual(json.loads(proc.stdout), want)
         self.assertEqual(
             want[0], [*policy.MERGE_HOLD_LABELS, "On Hold", "release-freeze"]

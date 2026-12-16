@@ -166,6 +166,7 @@ echo '# not queued, base behind main, ci-status failed, hold labels'
 new_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE do-not-merge)" run_decide GATE_RC=0 FAKE_CI=failure
 check 'do-not-merge: no rebuild' 'false ' "$(val rebuild) $(val deferred)"
+check 'do-not-merge: held' 1 "$(grep -cx 'held=true' <<<"$GHOUT")"
 FAKE_PRS="$(pr_json MERGEABLE needs-human)" run_decide GATE_RC=0 FAKE_CI=failure
 check 'needs-human: no rebuild' 'false ' "$(val rebuild) $(val deferred)"
 FAKE_PRS="$(pr_json MERGEABLE 'security: outside-actor')" run_decide GATE_RC=0 FAKE_CI=failure
@@ -178,6 +179,7 @@ FAKE_PRS="$(pr_json MERGEABLE | jq -c '.[0].labels = [{"name":"needs-human"},{"n
 check 'two holds: both on one notice line' '1 1' "$(grep -c '^::notice::.*do-not-merge.*needs-human' <<<"$OUT") $(wc -l <<<"$OUT")"
 FAKE_PRS="$(pr_json MERGEABLE pr-verify-failed)" run_decide GATE_RC=0 FAKE_CI=failure
 check 'pr-verify-failed: rebuild (a new head can clear it)' true "$(val rebuild)"
+check 'pr-verify-failed: not held' 0 "$(grep -c '^held=' <<<"$GHOUT" || true)"
 FAKE_PRS="$(pr_json MERGEABLE | jq -c '.[0].labels = null')" run_decide GATE_RC=0 FAKE_CI=failure
 check 'hold read failure: non-zero exit' 1 "$((RC != 0))"
 check 'hold read failure: no rebuild written' '' "$(val rebuild)"
@@ -187,6 +189,17 @@ FAKE_PRS="$(pr_json MERGEABLE do-not-merge)" run_decide GITHUB_EVENT_NAME=workfl
 check 'dispatch do-not-merge: no rebuild' 'false ' "$(val rebuild) $(val deferred)"
 FAKE_PRS="$(pr_json MERGEABLE some-other-label)" run_decide GATE_RC=0 FAKE_CI=failure
 check 'other label: rebuild' true "$(val rebuild)"
+
+mkdir -p "$TMP/percent"
+printf '#!/usr/bin/env bash\necho "held by 100%%0Adone"\n' >"$TMP/percent/node"
+chmod +x "$TMP/percent/node"
+for ci in failure success; do
+  FAKE_PRS="$(
+    set -e
+    pr_json MERGEABLE do-not-merge
+  )" run_decide GATE_RC=0 FAKE_CI=$ci PATH="$TMP/percent:$TMP/bin:$PATH"
+  check "ci-status $ci: a percent sign in a hold reason is escaped" 1 "$(grep -c '^::notice::.*100%250Adone' <<<"$OUT" || true)"
+done
 
 echo '# not queued, main changed a file it changes, hold label'
 new_fixture no
