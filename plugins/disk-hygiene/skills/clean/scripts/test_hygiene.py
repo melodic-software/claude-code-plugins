@@ -17331,7 +17331,7 @@ class EngineGrammarTests(unittest.TestCase):
     has no declaration to be discovered from.
     """
 
-    AUTHORITY = "/data/root"
+    AUTHORITY = "C:/data/root" if os.name == "nt" else "/data/root"
 
     @property
     def grammar(self):
@@ -17696,7 +17696,8 @@ class EngineGrammarTests(unittest.TestCase):
             for flag in spec.flags:
                 if flag.external_check is None:
                     continue
-                words = [*self.head(spec), flag.name, "/somewhere/else"]
+                other = "C:/somewhere/else" if os.name == "nt" else "/somewhere/else"
+                words = [*self.head(spec), flag.name, other]
                 with self.subTest(subcommand=spec.name, flag=flag.name):
                     self.assertIsNone(self.classify(spec.name, words))
 
@@ -18079,9 +18080,10 @@ class EngineInputConfinementTests(EngineFileArgumentCase):
         self.assertEqual("preview", self.classify("preview", *words))
         code, payload = self.engine("preview", *words)
         self.assertEqual(3, code, payload)
-        self.assertEqual(
-            ["consumer-protected-path"], payload["candidates"][0]["blockers"]
-        )
+        expected_blockers = ["consumer-protected-path"]
+        if hygiene.os_key() != "linux":
+            expected_blockers.append("execution-platform-unsupported")
+        self.assertEqual(expected_blockers, payload["candidates"][0]["blockers"])
 
 
 class EngineOwnedStateTests(EngineFileArgumentCase):
@@ -18138,6 +18140,10 @@ class EngineOwnedStateTests(EngineFileArgumentCase):
                     self.assert_refused("scan", *self.scan_words(spelled))
                     self.assert_intact(self.data_root / relative)
 
+    @unittest.skipUnless(
+        hygiene.os_key() == "linux",
+        "the in-engine apply lane is Linux-only",
+    )
     def test_apply_report_onto_the_decision_log_is_refused(self) -> None:
         (self.target / "junk.tmp").write_text("junk", encoding="utf-8")
         policy = self.outside / "policy.json"
@@ -19139,7 +19145,7 @@ class HygieneFacadeDecompositionTests(unittest.TestCase):
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            base = Path(temporary)
+            base = Path(temporary).resolve()
             target = base / "target"
             data_root = base / "data"
             target.mkdir()
