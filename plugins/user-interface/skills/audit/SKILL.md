@@ -161,9 +161,9 @@ this section are in [reference/launch-scope.md](reference/launch-scope.md) "Laun
 **Verdict**: one line: **Blocked**, **Approve with changes**, or **Ship it**. Blocked means at least
 one finding breaks interaction or the accessibility floor. Here that is any open Blocking finding,
 in `diff` and `tree` scope alike; `launch` answers **Ship** or **Not yet**. A verdict covers the
-concerns that ran: beside it, name the concerns that ran and the concerns left for a later pass,
-by concern name only (the `motion` concern ran; `color` and `typography` are left), never with what
-is wrong in them.
+concerns that ran. Outside `launch`, name beside it the concerns that ran and the concerns left for a
+later pass, by concern `id` only (for example: the `motion` concern ran; `touch` and `web-layout` are
+left), never with what is wrong in them.
 
 Group findings by severity, most severe first:
 

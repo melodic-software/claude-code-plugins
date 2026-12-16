@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- **`/user-interface:audit` names a concern left for a later pass by name only.** The verdict line and the out-of-concern gotcha now say to list `color` or `typography` without saying what is wrong in them, so a single-concern report carries no other concern's defects.
+- **`/user-interface:audit` names concerns beside the verdict by id only.** Outside `launch`, the verdict names the concern that ran and any concern left for a later pass, with no defect, file, value or fix for the ones left.
