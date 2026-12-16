@@ -17,8 +17,8 @@ Audit the test selector (scripts/affected-tests.sh) against what the suites actu
 
   scripts/selection-audit.sh trace [--shard I/N] [--jobs N] [--budget S] [--strict] [--out DIR] [SUITE...]
       trace each suite's file reads and report every read file whose change would not select the suite
-  scripts/selection-audit.sh changed --base REF
-      print the suites the diff REF...HEAD adds or changes
+  scripts/selection-audit.sh changed --base REF [--include-selected]
+      print the suites the diff REF...HEAD adds or changes (and, with --include-selected, selects)
   scripts/selection-audit.sh replay --suite S --good SHA --bad SHA
       say whether each first-parent commit's own selector selected S
   scripts/selection-audit.sh red-replay --run-id ID [--repo OWNER/REPO]
@@ -80,28 +80,58 @@ traceable() {
 }
 
 cmd_changed() {
-  local base="" f
+  local base="" include_selected=0 f
   while (($#)); do
     case "$1" in
       --base) base="${2:-}" && shift 2 ;;
+      --include-selected) include_selected=1 && shift ;;
       *) die "unknown changed option: $1" ;;
     esac
   done
   [[ -n "$base" ]] || die "changed needs --base REF"
-  local diff merge suite
+  local diff deleted merge suite s sel_out sel_rc
   local -A seen=() keep=()
+  local -a select_inputs=()
   diff="$(git diff --name-only --diff-filter=d "$base...HEAD")" || die "cannot diff $base...HEAD"
   merge="$(git merge-base "$base" HEAD)" || die "no merge base for $base and HEAD"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     suite="$f"
     [[ "$f" == *.test.mjs && -f "${f%.test.mjs}.test.sh" ]] && suite="${f%.test.mjs}.test.sh"
-    traceable <<<"$suite" >/dev/null || continue
-    seen[$suite]=1
-    comment_only "$merge" "$f" || keep[$suite]=1
+    if traceable <<<"$suite" >/dev/null; then
+      seen[$suite]=1
+      if ! comment_only "$merge" "$f"; then
+        keep[$suite]=1
+        select_inputs+=("$f")
+      fi
+    else
+      select_inputs+=("$f")
+    fi
   done <<<"$diff"
+  if ((include_selected)); then
+    deleted="$(git diff --name-only --diff-filter=D "$base...HEAD")" || die "cannot diff deleted files for $base...HEAD"
+    while IFS= read -r f; do
+      [[ -n "$f" ]] || continue
+      select_inputs+=("$f")
+    done <<<"$deleted"
+    if ((${#select_inputs[@]})); then
+      sel_rc=0
+      sel_out="$(bash "$SELECTOR" --allow-unmapped -- "${select_inputs[@]}")" || sel_rc=$?
+      ((sel_rc == 0)) || die "selector ($SELECTOR) failed for $base...HEAD (exit $sel_rc)"
+      while IFS= read -r s; do
+        [[ -n "$s" ]] || continue
+        [[ "$s" == *.test.mjs && -f "${s%.test.mjs}.test.sh" ]] && s="${s%.test.mjs}.test.sh"
+        [[ -f "$s" ]] || continue
+        traceable <<<"$s" >/dev/null || continue
+        keep[$s]=1
+      done <<<"$sel_out"
+    fi
+  fi
   ((${#keep[@]})) && printf '%s\n' "${!keep[@]}" | sort
-  local skipped=$((${#seen[@]} - ${#keep[@]}))
+  local skipped=0
+  for s in "${!seen[@]}"; do
+    [[ -n "${keep[$s]:-}" ]] || skipped=$((skipped + 1))
+  done
   if ((skipped > 0)); then
     echo "selection-audit: $skipped suite(s) left out: their change is comment-only." >&2
     [[ -z "${GITHUB_STEP_SUMMARY:-}" ]] ||
