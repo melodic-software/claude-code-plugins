@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.3.6] - 2026-12-16
+
+### Changed
+
+- The `Bash` docs-fetcher gate row now runs a bash front check and starts `node` only for a payload that names a fetcher agent, so other `Bash` calls start no `node`.
+
 ## [4.3.5] - 2026-12-16
 
 ### Changed
