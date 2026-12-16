@@ -3824,8 +3824,15 @@ def _stub_run_once(
     monkeypatch.setattr(resume_eval, "seed_run", seed)
     monkeypatch.setattr(resume_eval, "write_stage", write)
     monkeypatch.setattr(resume_eval, "read_stage", read)
+    def no_process(*_args: Any, **_kwargs: Any) -> tuple[int, str, str]:
+        raise AssertionError("a stubbed run started a process")
+
     cfg = resume_eval.RunConfig(
-        root=tmp_path / "root", tmpdir=str(tmp_path / "t"), copies={}, codex_model=""
+        root=tmp_path / "root",
+        tmpdir=str(tmp_path / "t"),
+        copies={},
+        codex_model="",
+        call=no_process,
     )
     return cfg, {"name": "re-a", "writer": {}}
 
@@ -3851,17 +3858,27 @@ def test_a_run_a_refusal_stops_is_kept_unfinished_and_runs_again(
     assert ran == [0], "the next invocation runs it again"
 
 
-def test_a_judge_429_in_a_run_is_kept_as_a_usage_limit(tmp_path: Path, monkeypatch: Any) -> None:
+@pytest.mark.parametrize(
+    ("recorded", "kind", "limited"),
+    [("claude-limit", "usage-limit", True), ("claude-overloaded", "no-verdict", False)],
+)
+def test_only_a_judge_429_in_a_run_is_kept_as_a_usage_limit(
+    tmp_path: Path, monkeypatch: Any, recorded: str, kind: str, limited: bool
+) -> None:
     def read(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         return {}
 
+    reply = [e for e in _recorded(recorded) if e.get("type") == "result"][0]
+
     def grade(*_args: Any) -> dict[str, bool]:
-        judge = _judge_with(tmp_path, (1, json.dumps(_recorded("claude-limit")[0]), ""))
+        judge = _judge_with(tmp_path, (1, json.dumps(reply), ""))
         judge("q", "c", "a")
         return {}
 
     monkeypatch.setattr(resume_eval, "grade_run", grade)
     cfg, case = _stub_run_once(tmp_path, monkeypatch, read)
-    rows: list[dict[str, Any]] = resume_eval.run_once(case, "before", ["claude-code"], 0, tmp_path, cfg, tmp_path / "o")
-    assert rows[0]["exclusion"]["kind"] == "usage-limit"
-    assert resume_eval._usage_limited(rows[0])
+    rows: list[dict[str, Any]] = resume_eval.run_once(
+        case, "before", ["claude-code"], 0, tmp_path, cfg, tmp_path / "o"
+    )
+    assert rows[0]["exclusion"]["kind"] == kind
+    assert resume_eval._usage_limited(rows[0]) is limited
