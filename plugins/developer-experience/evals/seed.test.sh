@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/developer-experience/evals/fixtures/states/* plugins/developer-experience/evals/fixtures/tarnquill/* plugins/developer-experience/evals/fixtures/brackenfold/*
+# test-scope: plugins/developer-experience/evals/fixtures/seed.sh plugins/developer-experience/evals/fixtures/states/* plugins/developer-experience/evals/fixtures/tarnquill/* plugins/developer-experience/evals/fixtures/brackenfold/*
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
@@ -35,7 +35,7 @@ file_agents_md_names() {
 
 check_state() {
   local name="$1" state="$2" expected="$3" dest="$SCRATCH/$1-$2"
-  bash "$SCRIPT_DIR/seed.sh" "$name" "$state" "$dest"
+  bash "$SCRIPT_DIR/fixtures/seed.sh" "$name" "$state" "$dest"
   check "$name $state seeds" "$?" 0
   check "$name $state: AGENTS.md names $expected" "$(file_agents_md_names "$dest")" "$expected"
   if [[ "$expected" != none ]]; then
