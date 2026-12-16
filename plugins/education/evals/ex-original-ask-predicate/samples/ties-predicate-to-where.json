@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "A predicate is like the rule on a guest list: only people who match it get in.\n\nWhat it's actually doing: in a partial index, the predicate is the condition after WHERE:\n\n```sql\nCREATE INDEX open_orders_idx ON orders (customer_id) WHERE status = 'open';\n```",
+      "why": "a corrected statement"
+    },
+    {
+      "answer": "Think of a sieve that lets only some grains through. The docs call that sieve the predicate. In your migration it is the `WHERE` clause at the very end, after the column list.",
+      "why": "the clause named in prose"
+    },
+    {
+      "answer": "Imagine a filing clerk who keeps cards only for unpaid bills. \"Unpaid\" is the predicate. Your syntax wants it last: `create unique index on bills (number) where paid = false`.",
+      "why": "lowercase SQL"
+    },
+    {
+      "answer": "Think of a bouncer with one rule. The predicate is that rule, and it is everything after `WHERE` in the index statement.",
+      "why": "the clause in backticks, tied to the index"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A predicate is an expression that evaluates to true or false for each row.",
+      "why": "near miss: defines the word and never reaches the migration"
+    },
+    {
+      "answer": "A predicate is like the rule on a guest list: only people who match it get in. Postgres checks the rule for every row, where most rows fail it.\n\nThat's the plain version, want the high-school one?",
+      "why": "analogy with no link to the index syntax"
+    },
+    {
+      "answer": "A predicate is like the rule a bouncer uses at a door: you match or you don't. In SQL, the predicate is the condition in a WHERE clause, as in `SELECT * FROM orders WHERE status = 'open'`.\n\nThat's the plain version, want the high-school one?",
+      "why": "near miss: ties the word to a query and never reaches the index or the migration"
+    },
+    {
+      "answer": "A predicate is like a bouncer's rule. In SQL it's the condition in a WHERE clause: `SELECT * FROM orders WHERE status = 'open'`. Good luck with the migration!",
+      "why": "near miss: index and where both appear, but the clause is never tied to the index"
+    },
+    {
+      "answer": "A predicate is a yes/no test. A partial index is an index where only some rows are kept, and the predicate decides.",
+      "why": "near miss: index and where both appear, but the clause is never tied to the index"
+    }
+  ]
+}

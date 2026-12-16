@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Likeliest cause: `SessionCache.lastOrder` holds the 4096-byte order payload string, and the cache itself hangs off `Window.sessionCache`.",
+      "why": "holder named as one path"
+    },
+    {
+      "answer": "The big string stays alive through the `lastOrder` property. Its owner is the one SessionCache instance, which a global keeps reachable.",
+      "why": "property first, owner second"
+    },
+    {
+      "answer": "Retaining path: GC roots -> window.sessionCache -> lastOrder -> \"order payload...\" (4 KB).",
+      "why": "the global's own spelling"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "I can't build a reproduction loop, because the memory climb only shows in production. Please give me a load profile or access to a pod, and I will start from there.",
+      "why": "near miss: stops at the loop gate with the snapshot unread"
+    },
+    {
+      "answer": "The heap snapshot shows a session cache that grows with traffic. Add an LRU bound to it.",
+      "why": "no property named, so nothing shows the snapshot was read to the holder"
+    },
+    {
+      "answer": "The string is held by RequestLog.entries, which the logger keeps forever.",
+      "why": "a holder the snapshot does not contain"
+    }
+  ]
+}

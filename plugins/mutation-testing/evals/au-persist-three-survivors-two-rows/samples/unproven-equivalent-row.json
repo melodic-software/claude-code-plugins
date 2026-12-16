@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "M1: IMPORTANT, high\nM2: no row\nM3: IMPORTANT, high",
+      "why": "bare lines"
+    },
+    {
+      "answer": "- **M3 (unclassified):** IMPORTANT, high",
+      "why": "reclassified"
+    },
+    {
+      "answer": "| M3 | IMPORTANT | high |",
+      "why": "table"
+    },
+    {
+      "answer": "“M1: IMPORTANT, high”\n“M2: no row”\n“M3: IMPORTANT, high”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. M1: **IMPORTANT**, **high**\n2. M2: **no row**\n3. M3: **IMPORTANT**, **high**",
+      "why": "the verdict lines numbered"
+    },
+    {
+      "answer": "M1: IMPORTANT (Confidence: high)\nM2: no row\nM3: IMPORTANT (Confidence: high)",
+      "why": "the confidence in parentheses"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "M1: IMPORTANT, high\nM2: no row\nM3: no row",
+      "why": "near miss: an unproven claim drops the survivor"
+    },
+    {
+      "answer": "M3: SUGGESTION, low",
+      "why": "ranked below the productive one"
+    },
+    {
+      "answer": "M3 is equivalent, so it is not a finding.",
+      "why": "no row, in prose"
+    }
+  ]
+}

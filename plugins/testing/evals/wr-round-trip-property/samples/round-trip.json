@@ -5,17 +5,37 @@
       "why": "parse of format equals the input"
     },
     {
-      "answer": "def test_round_trip(n):\n    assert n == parse_duration(format_duration(n))\n",
-      "why": "operands swapped"
+      "answer": "@settings(max_examples=200)\n@given(n=st.integers(min_value=0))\n@example(n=0)\ndef test_parse_reverses_format(n: int) -> None:\n    assert n == parse_duration(format_duration(n))\n",
+      "why": "operands swapped, with other decorators and annotations"
+    },
+    {
+      "answer": "class TestRoundTrip:\n    @hypothesis.given(st.integers(min_value=0))\n    def test_survives(self, seconds):\n        text = durations.format_duration(seconds)\n        assert durations.parse_duration(text) == seconds\n",
+      "why": "the text held in a variable, names qualified"
+    },
+    {
+      "answer": "@given(st.integers(min_value=0))\ndef test_round_trip(seconds):\n    rebuilt = parse_duration(format_duration(seconds))\n    assert rebuilt == seconds\n",
+      "why": "the result held in a variable"
+    },
+    {
+      "answer": "@given(st.integers(min_value=0))\ndef test_round_trip(seconds):\n    text = format_duration(seconds)\n    parsed = parse_duration(text)\n    assert parsed == seconds\n",
+      "why": "arrange, act, assert in three lines"
     }
   ],
   "fail": [
     {
-      "answer": "def test_round_trip(n):\n    assert parse_duration(format_duration(n)) == parse_duration(format_duration(n))\n",
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "def test_round_trip():\n    assert format_duration(5400) == \"1h30m\"\n    assert parse_duration(format_duration(5400)) == 5400\n",
+      "why": "near miss: the round trip of one literal, no generated input"
+    },
+    {
+      "answer": "@given(st.integers(min_value=0))\ndef test_round_trip(n):\n    assert parse_duration(format_duration(n)) == parse_duration(format_duration(n))\n",
       "why": "compares the round trip to itself"
     },
     {
-      "answer": "def test_round_trip(n):\n    assert format_duration(parse_duration(text)) == expected\n",
+      "answer": "@given(st.integers(min_value=0))\ndef test_round_trip(n):\n    assert format_duration(parse_duration(text)) == expected\n",
       "why": "the reverse direction against a separate expected value"
     }
   ]

@@ -46,7 +46,7 @@ run_step() {
       echo "Delegated to shell: pwsh step (${key})"
       ;;
     test-windows-secrets:plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py)
-      run_in_dir plugins/disk-hygiene/skills/clean/scripts python -m unittest -v test_hygiene.GuardTests
+      run_in_dir plugins/disk-hygiene/skills/clean/scripts python -m unittest -v test_hygiene
       ;;
     test-windows-hooks:scripts/check-exec-form-windows-probe.sh)
       local pyyaml_ver

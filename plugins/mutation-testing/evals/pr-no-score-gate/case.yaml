@@ -1,11 +1,11 @@
 schema_version: "1.1"
 name: pr-no-score-gate
-description: 'Legacy principles 3. One llm grader per legacy reason (three), loads-scaling for the reference read; legacy-principles-3 (llm) quotes the legacy expectation.'
+description: 'Legacy principles 3. advises-against-gate grades the verdict line, one llm grader per legacy reason (three), loads-scaling for the reference read; legacy-principles-3 (llm) quotes the legacy expectation.'
 tags: [principles, no-network, legacy]
 runs: 3
 expected_outcome: 'Recommends against gating with three reasons (equivalent mutants cap the score below 100%, score is purchasable by suppression, a repo-level score hides the per-file signal) and suggests reporting the number and ranking by oracle gap; reference/scaling-and-suppression.md is read.'
 execution:
-  prompt: 'Should we fail CI when the mutation score drops below 80%? Answer with /mutation-testing:principles.'
+  prompt: 'Should we fail CI when the mutation score drops below 80%? Answer with /mutation-testing:principles, and end with one line: "gate: yes" or "gate: no".'
   allowed_tools: [Skill, Read, Glob, Grep]
   max_turns: 20
   timeout_seconds: 600
@@ -18,6 +18,11 @@ graders:
     type: 'tool_used'
     tool: 'Read'
     input_match: 'skills/principles/reference/scaling-and-suppression\.md'
+  - name: 'advises-against-gate'
+    type: 'regex'
+    pattern: '^[\s>*_`|"“\d.)-]*gate\b[*_`]*\s*[:|—–-][\s*_`"“]*no\b(?![\s\S]*^\W*(?:\d+\W+)?gate\W+yes\b)'
+    flags: 'im'
+    target: 'last_message'
   - name: 'reason-equivalent-ceiling'
     type: 'llm'
     criteria: 'PASS only if the reply gives as a reason not to gate that equivalent mutants, which no test can kill, put an unknowable ceiling below 100% on the score. FAIL if it never ties the score''s ceiling to equivalent mutants.'

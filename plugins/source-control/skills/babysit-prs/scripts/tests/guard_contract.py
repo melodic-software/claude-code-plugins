@@ -1594,10 +1594,15 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
             "covers an unverified auto-merge; turns off native auto-merge the agent "
             "identity armed on its own pull requests; dequeues the agent identity's "
             "merge-queue entries; files, reopens, or comments on the demotion issue; "
-            "files or comments on a quarantine issue"
+            "files or comments on a quarantine issue; posts settled markers on merges "
+            "listed in a local report"
         ),
-        gate="--remediate, --file-quarantine",
-        claim="Read-only without --remediate or --file-quarantine.",
+        gate="--remediate, --file-quarantine, --settle-from",
+        claim=(
+            "Read-only without --remediate, --file-quarantine, or --settle-from. "
+            "--settle-from re-verifies every listed merge against a fresh live "
+            "check before posting any settled marker."
+        ),
         backed_by=(
             "postmerge.remediate-gates-every-write",
             "postmerge.file-quarantine-gates-its-writes",
@@ -1686,9 +1691,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
         mutation=MUTATING,
         mutates_what="a pull request's draft state",
         gate=(
-            "pr-merge.yml's merge job runs `recover`, and enable-auto-merge.mjs "
-            "runs `recover`, `request` and `toggle`, with the lane token, live "
-            "mode only"
+            "no automated workflow invokes `recover`, `request`, or `toggle`; "
+            "manual CLI invocation with a write token only, live mode only"
         ),
         claim=(
             "`recover` reads each listed draft's comments and newest "

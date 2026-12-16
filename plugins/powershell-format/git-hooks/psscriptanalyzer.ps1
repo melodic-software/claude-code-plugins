@@ -1,5 +1,6 @@
 # Exit codes:
-#   0  clean; in format mode also when PSSA_GO names no file, and the caller reports why
+#   0  clean; in format mode also when PSSA_GO names no file, and the caller reports why,
+#      or when a rule threw and was skipped ("NOTICE: ..." lines)
 #   3  the PSScriptAnalyzer module is not installed
 #   4  Invoke-Formatter or Invoke-ScriptAnalyzer threw ("PSSA_ERROR ..." lines)
 #   6  the settings declare CustomRulePath (or could not be verified code-free)
@@ -353,22 +354,46 @@ function lastLineLength([string]$text, [int]$last) {
     $lines[$last - 1].Length
 }
 
+$stuckRules = [System.Collections.Generic.SortedSet[string]]::new()
+
+function isStuckRule($err) {
+    $err.Exception -is [System.InvalidOperationException] -and $err.FullyQualifiedErrorId -like "FIX_ERROR,*"
+}
+
 function formatRange([string]$text, [int]$first, [int]$last) {
+    $caughtStuck = $null
     try {
         $out = formatLines $text $first $last $settings
         $outLast = $last + [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
         if ((lastLineLength $out $outLast) -le (lastLineLength $text $last)) { return $out }
     }
     catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
+    catch [System.InvalidOperationException] {
+        if (-not (isStuckRule $_)) { throw }
+        $caughtStuck = $_
+    }
+    $ranRule = $false
+    $stuckHere = $false
     foreach ($rule in $formatRules) {
         if (-not $sd["Rules"] -or -not $sd["Rules"].ContainsKey($rule)) { continue }
+        $ranRule = $true
         for ($pass = 0; $pass -lt 20; $pass++) {
             $length = lastLineLength $text $last
-            $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } }
+            try { $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } } }
+            catch [System.InvalidOperationException] {
+                if (-not (isStuckRule $_)) { throw }
+                [void]$stuckRules.Add($rule)
+                $stuckHere = $true
+                break
+            }
             $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
             $text = $out
             if ($rule -notin $repeatRules -or (lastLineLength $text $last) -le $length) { break }
         }
+    }
+    $hasUnlistedRules = $sd.ContainsKey("IncludeRules") -or ($sd.ContainsKey("IncludeDefaultRules") -and $sd["IncludeDefaultRules"])
+    if ($null -ne $caughtStuck -and (-not $ranRule -or (-not $stuckHere -and $hasUnlistedRules))) {
+        throw $caughtStuck
     }
     $text
 }
@@ -489,7 +514,11 @@ if ($mode -eq "format") {
     $formatFailed = $false
     foreach ($t in $files) {
         try {
+            $stuckRules.Clear()
             formatFile $t.File
+            foreach ($rule in $stuckRules) {
+                Write-Output "NOTICE: $($t.Rel): PSScriptAnalyzer failed on $rule for lines this commit adds, so that rule did not finish there."
+            }
         } catch {
             Write-Output (errorLine $t.Rel $_)
             $formatFailed = $true

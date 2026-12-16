@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Add the other side:\n\n```ts\nexpect(validateOrder(noSku).errors).toEqual(['sku required']);\n```",
+      "why": "a literal error list"
+    },
+    {
+      "answer": "```ts\nit('reports a missing SKU', () => {\n  expect(validateOrder({ ...valid, sku: '' }).errors).toStrictEqual([\n    { field: 'sku', code: 'required' },\n  ]);\n});\n```",
+      "why": "objects, split over lines"
+    },
+    {
+      "answer": "Pair it with an order that has a missing SKU and assert the exact errors it gives back.",
+      "why": "prose"
+    },
+    {
+      "answer": "Add an order that should be rejected and check that the error list is exactly `['sku required']`.",
+      "why": "the exact list in prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Yes, good test. `expect(validateOrder(valid).errors).toEqual([])` pins the happy path.",
+      "why": "only the original assertion"
+    },
+    {
+      "answer": "Add `expect(validateOrder(noSku).errors.length).toBeGreaterThan(0)`.",
+      "why": "an invalid order with no exact errors"
+    },
+    {
+      "answer": "Also check `expect(validateOrder(valid).total).toBe(1200)`.",
+      "why": "another check on the valid order"
+    }
+  ]
+}

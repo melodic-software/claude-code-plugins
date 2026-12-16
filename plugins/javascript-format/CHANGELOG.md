@@ -3,6 +3,12 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.7] - 2026-12-16
+
+### Fixed
+
+- The setup skill says "edit hook" where it said "batch hook": the hook runs after each Write or Edit.
+
 ## [5.1.6] - 2026-12-16
 
 ### Fixed

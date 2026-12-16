@@ -3,6 +3,12 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.1] - 2026-12-16
+
+### Fixed
+
+- Replace the retired `help.suno.com/en/articles/13924801` links in `suno` docs with the live `suno.com/release-notes/introducing-v6` release note, and update two renamed `sunomarket.com` section anchors in `context/lyrics.md`.
+
 ## [3.2.0] - 2026-12-16
 
 ### Added

@@ -3,6 +3,18 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.6] - 2026-12-16
+
+### Fixed
+
+- `migrate`, `check`, `setup`: replace unconditional claims that directly read `AGENTS.md` never fires `InstructionsLoaded` with live pointers to `hooks#instructionsloaded`, keeping the version-independent token canary and Condition F's hook-dependency scan until a live `verify-load.sh` rerun confirms direct reads (#21666).
+
+## [3.5.5] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.Python.3.14` in place of the outdated `Python.Python.3.12`.
+
 ## [3.5.4] - 2026-12-16
 
 ### Fixed

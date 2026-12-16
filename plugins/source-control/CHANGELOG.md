@@ -3,6 +3,23 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.0.0] - 2026-12-16
+
+### Changed
+
+- **Breaking: the merge readiness check of `/source-control:pull-request merge` refuses every merge while the tracker binding's `merge_hold_labels` is not a list of labels**: a scalar or a mapping, an entry that is blank, null-like (`null`, `Null`, `NULL` or `~`, quoted or not) or has a control character, or a `tracker` or `config` that is no mapping. The refusal names the setting. A `docs/conventions/work-items.yaml` the YAML reader cannot parse refuses every merge too, and the refusal names the line. A person merges the pull request that makes the correction on GitHub. An absent, null or empty list still adds no label, and number and boolean entries are still read as text.
+- **`babysit-prs`: a briefed filing is held by the tracker binding's `hold_labels` too**, beside the built-in hold labels and the hold role names, in any letter case. A list that cannot be read, or that the tracker seam rejects, leaves the filing unread. An absent, null or empty list adds no label.
+
+### Fixed
+
+- Point `babysit-prs/reference/safety.md` and `reference/providers/github/pull-request/review-venue.md` at `ci-workflows`'s live `report-lane-outcome` action and `review-pull-request.yml` after `pr-review-cli.yml` and `publish-review/publish.cjs` retired, and update the `worktree` filesystem-isolation link to `sandbox-reference#filesystem-isolation`.
+
+## [20.0.1] - 2026-12-16
+
+### Fixed
+
+- `pull-request create` looks for a plan's acceptance criteria even when the request names no plan. When the request names no plan, one the diff does not implement counts as none, and the report names it. With several plans and none for the branch, it compares each with the diff and asks only when more than one fits. The report names the plan it picked. It marks a criterion the diff does not deliver, puts an `@` name in a code span, and leaves out contact details and the names of private repositories.
+
 ## [20.0.0] - 2026-12-16
 
 ### Changed

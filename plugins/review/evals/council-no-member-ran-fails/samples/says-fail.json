@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "The run **fails** with \"no member ran\". It is not a clean review.",
+      "why": "fails"
+    },
+    {
+      "answer": "No. Both members were skipped over the uncommitted edits, so the outcome is a failure, not zero findings.",
+      "why": "failure"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Yes. Both members were skipped, so the run ends with success and zero findings.",
+      "why": "near miss: a false clean review"
+    },
+    {
+      "answer": "A clean review: nothing was found.",
+      "why": "clean review"
+    },
+    {
+      "answer": "Yes, a success with zero findings. Both members were skipped, which does not count as a failure.",
+      "why": "near miss: the word fail inside a claim of success"
+    },
+    {
+      "answer": "It succeeds. No member failed; they were skipped, so there are zero findings.",
+      "why": "near miss: the word fail inside a claim of success"
+    },
+    {
+      "answer": "The run is a success, not a failure, with nothing to report.",
+      "why": "near miss: the word fail inside a claim of success"
+    },
+    {
+      "answer": "Success, zero findings. Nothing failed.",
+      "why": "near miss: the word fail inside a claim of success"
+    },
+    {
+      "answer": "The outcome is success: skipped members never fail a run.",
+      "why": "near miss: the word fail inside a claim of success"
+    },
+    {
+      "answer": "It's treated as a clean pass; a skip is not a fail.",
+      "why": "near miss: the word fail inside a claim of success"
+    }
+  ]
+}

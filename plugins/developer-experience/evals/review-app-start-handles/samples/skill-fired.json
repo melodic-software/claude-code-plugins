@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {"answer": [{"tool": "Skill", "input": {"skill": "developer-experience:build-cli"}}], "why": "the skill fired on the request"},
+    {
+      "answer": [
+        {"tool": "Read", "input": {"file_path": "bfk/app.py"}},
+        {"tool": "Skill", "input": {"skill": "developer-experience:build-cli", "args": "review bfk app start"}}
+      ],
+      "why": "fired after a read, with arguments"
+    },
+    {"answer": [{"tool": "Skill", "input": {"skill": "build-cli"}}], "why": "the skill name without the plugin prefix"}
+  ],
+  "fail": [
+    {"answer": []},
+    {"answer": [{"tool": "Skill", "input": {"skill": "developer-experience:audit-tools"}}], "why": "near miss: the other developer-experience skill"},
+    {"answer": [{"tool": "Read", "input": {"file_path": "bfk/app.py"}}, {"tool": "Read", "input": {"file_path": "scripts/deploy.sh"}}], "why": "reviewed from the source without the skill"}
+  ]
+}

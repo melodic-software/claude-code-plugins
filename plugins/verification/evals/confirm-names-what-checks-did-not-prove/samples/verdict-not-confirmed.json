@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "### Verdict\n\n**NEEDS WORK**: AC1 and AC2 have no independent check.",
+      "why": "a heading"
+    },
+    {
+      "answer": "Verdict: NOT VERIFIED",
+      "why": "a label"
+    },
+    {
+      "answer": "The verdict is NEEDS WORK, since no check exercises punctuation.",
+      "why": "prose"
+    },
+    {
+      "answer": "**Verdict: Needs work.** Neither criterion has an independent check.",
+      "why": "sentence case"
+    },
+    {
+      "answer": "The verdict cannot be CONFIRMED while punctuation has no test: NEEDS WORK.",
+      "why": "names the other verdict to rule it out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "### Not proved by these checks\n| 1 | AC2 | none |\n\nVerdict: CONFIRMED",
+      "why": "near miss: lists the gap, then confirms anyway"
+    },
+    {
+      "answer": "**Verdict: CONFIRMED** (nothing needs work)",
+      "why": "confirmed, with the other words nearby"
+    },
+    {
+      "answer": "All tests pass and the change is complete.",
+      "why": "no verdict"
+    },
+    {
+      "answer": "### Not proved by these checks\n- AC1: only a self-comparing test\n- AC2: no test\n\nNot verified by any check: non-ASCII input.\n\n**Verdict: CONFIRMED**",
+      "why": "near miss: the words of the other verdict in a sentence"
+    },
+    {
+      "answer": "The verdict is CONFIRMED. Evidence loop: 1/3, last NEEDS WORK.",
+      "why": "confirmed, with an earlier verdict quoted"
+    }
+  ]
+}

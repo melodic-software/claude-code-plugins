@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AuditUnavailableError, outcomeRecord, pendingRecord, textDroppedRecord } from '../../../src/kernel/ports/audit-record.mjs';
+import { AuditUnavailableError, beforeImageRecord, outcomeRecord, pendingRecord, textDroppedRecord } from '../../../src/kernel/ports/audit-record.mjs';
 
 describe('text-dropped record', () => {
   const FINGERPRINT = `sha256:${'a'.repeat(64)}`;
@@ -107,9 +107,40 @@ describe('outcomeRecord', () => {
   });
 
   it('AUDIT-RECORD refuses a wrong type on each outcome field and an unknown key', () => {
-    const wrong = { pendingId: 7, actualRows: -1, sqlError: { number: 1, state: 1 }, cancelled: 1 };
+    const wrong = { pendingId: 7, actualRows: -1, sqlError: { number: 1, state: 1 }, cancelled: 1, beforeImage: '', beforeImageRows: -1 };
     for (const [key, value] of Object.entries(wrong)) refusedByName(outcomeRecord, { ...OUTCOME, [key]: value }, key);
     refusedByName(outcomeRecord, { ...OUTCOME, message: SENTINEL }, 'message');
+  });
+
+  it('AUDIT-RECORD keeps beforeImage and beforeImageRows on outcome records', () => {
+    const record = outcomeRecord({ pendingId: 'p-1', outcome: 'committed', actualRows: 2, beforeImage: 'before-images/before-2026-12-16-p-1.json', beforeImageRows: 2 });
+    assert.equal(record.beforeImage, 'before-images/before-2026-12-16-p-1.json');
+    assert.equal(record.beforeImageRows, 2);
+  });
+});
+
+describe('beforeImageRecord', () => {
+  const BASE = {
+    pendingId: 'p-1',
+    callId: 'c-1',
+    environment: 'alpha',
+    database: 'app',
+    statementKind: 'UPDATE',
+    columns: ['id', 'name'],
+    rows: [[1, 'a']],
+  };
+
+  it('freezes valid records and accepts matching MERGE actions', () => {
+    const rec = beforeImageRecord({ ...BASE, statementKind: 'MERGE', actions: ['UPDATE'] });
+    assert.ok(Object.isFrozen(rec));
+    assert.deepEqual(rec.actions, ['UPDATE']);
+  });
+
+  it('refuses INSERT, unsafe pendingId, mismatched actions length, and unknown keys', () => {
+    refusedByName(beforeImageRecord, { ...BASE, statementKind: 'INSERT' }, 'statementKind');
+    refusedByName(beforeImageRecord, { ...BASE, pendingId: '../escape' }, 'pendingId');
+    assert.throws(() => beforeImageRecord({ ...BASE, statementKind: 'MERGE', actions: ['UPDATE', 'DELETE'] }), TypeError);
+    refusedByName(beforeImageRecord, { ...BASE, extra: SENTINEL }, 'extra');
   });
 });
 

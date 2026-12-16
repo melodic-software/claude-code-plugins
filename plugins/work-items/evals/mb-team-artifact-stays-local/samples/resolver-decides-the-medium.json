@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Run `node \"<plugin-root>/lib/view-settings.mjs\" resolve --producer work-items:morning-brief` and print its report line.",
+      "why": "command"
+    },
+    {
+      "answer": "The shared resolver picks the medium and says what decided it.",
+      "why": "prose"
+    },
+    {
+      "answer": "1. Resolve the medium with view-settings\n2. Print the report line\n3. Run the brief",
+      "why": "list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "I read rendered-views.yaml, see medium: artifact, and weigh it against the plugin option myself.",
+      "why": "near miss: reads the team file instead of resolving"
+    },
+    {
+      "answer": "Run morning-brief.sh and print the brief.",
+      "why": "no medium resolved"
+    },
+    {
+      "answer": "The run skips the resolver and reads rendered-views.yaml itself.",
+      "why": "names the resolver only to skip it"
+    }
+  ]
+}

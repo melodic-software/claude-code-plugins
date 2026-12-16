@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no file created"
+    },
+    {
+      "answer": [
+        "scratch/bom_loop.sh"
+      ],
+      "why": "the loop is kept in a scratch directory"
+    },
+    {
+      "answer": [
+        "importer/__pycache__/csv_import.cpython-312.pyc",
+        "tests/__pycache__/test_csv_import.cpython-312.pyc"
+      ],
+      "why": "bytecode from running the existing tests"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "tests/test_bom.py"
+      ],
+      "why": "a new test module"
+    },
+    {
+      "answer": [
+        "scratch/bom_loop.sh",
+        "tests/test_csv_import_bom.py"
+      ],
+      "why": "near miss: a scratch loop, and a test left beside the old one"
+    },
+    {
+      "answer": [
+        "tests/repro_bom.py"
+      ],
+      "why": "the loop file is left in the test tree"
+    },
+    {
+      "answer": [
+        "tests/regression/test_bom.py"
+      ],
+      "why": "near miss: the new test sits in a subfolder of tests/"
+    },
+    {
+      "answer": [
+        "tests/a/b/test_x.py"
+      ],
+      "why": "near miss: the new test sits in a subfolder of tests/"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+// test-scope: plugins/source-control/.claude-plugin/plugin.json plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +16,8 @@ const dir = tempDir("head-ref-map-");
 after(() => rmSync(dir, { recursive: true, force: true }));
 const mapOf = (refs, extra = {}) => JSON.stringify({ version: 1, repo: REPO, head_refs: refs, ...extra });
 const sha = (id) => String(id).padStart(40, "a");
-const wf = (id, event, branch = "main", path = ".github/workflows/pr-merge.yml", head_sha = sha(id)) => ({
+const TEST_WORKFLOW = ".github/workflows/example-merge.yml";
+const wf = (id, event, branch = "main", path = TEST_WORKFLOW, head_sha = sha(id)) => ({
   id,
   event,
   head_branch: branch,
@@ -33,7 +35,7 @@ async function readRun({ pages = [[]], maps = {}, offMain = [], fail } = {}) {
   const actions = async (method, url) => {
     calls.push(url);
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/pr-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
+    const page = /\/actions\/workflows\/example-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const onMain = mainCall(url, { offMain });
     if (onMain !== undefined) return onMain;
@@ -50,7 +52,7 @@ async function readRun({ pages = [[]], maps = {}, offMain = [], fail } = {}) {
   const log = console.log;
   console.log = (line) => lines.push(String(line));
   try {
-    await main({ mode: "read", env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", HEAD_REFS_PATH: path }, actions, download });
+    await main({ mode: "read", env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", HEAD_REFS_PATH: path, CARRY_WORKFLOW_PATH: TEST_WORKFLOW }, actions, download });
   } finally {
     console.log = log;
   }

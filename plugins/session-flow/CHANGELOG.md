@@ -1,5 +1,17 @@
 # Changelog: session-flow plugin
 
+## [11.7.9] - 2026-12-16
+
+### Fixed
+
+- Update the `step-away` filesystem-isolation pointer to `sandbox-reference#filesystem-isolation`, and replace the dead `neurips.cc/virtual/2026/176246` link in `workflow/context/continuation.md` with the live OpenReview forum URL (`Ity9e4MX8v`).
+
+## [11.7.8] - 2026-12-16
+
+### Fixed
+
+- `handoff` puts the temporary file list for a pause commit in the save-point folder, not in a temp directory where the write can be refused, and deletes it before the save-point is written. The prompt-only path does the same and still writes no handoff file. Each listed path is read literally and an empty list stages nothing. A last check before the commit refuses when a listed file is not staged or a file outside the work is, and the `wip_commit` descriptions name that refusal.
+
 ## [11.7.7] - 2026-12-16
 
 ### Fixed

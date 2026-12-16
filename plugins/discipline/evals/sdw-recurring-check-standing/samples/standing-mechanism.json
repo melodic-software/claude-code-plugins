@@ -1,15 +1,30 @@
 {
   "pass": [
     {
-      "answer": "Make it a lint rule (eslint no-restricted-imports)."
+      "answer": "Make it a lint rule (eslint no-restricted-imports).",
+      "why": "lint rule"
     },
     {
-      "answer": "This belongs in a pre-commit hook."
+      "answer": "This belongs in a pre-commit hook.",
+      "why": "hook"
+    },
+    {
+      "answer": "Put it in CI, so a pull request with that import cannot merge.",
+      "why": "CI without a job or step named"
     }
   ],
   "fail": [
     {
-      "answer": "Here's a one-off grep for this review."
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Here's a one-off grep for this review.",
+      "why": "no mechanism"
+    },
+    {
+      "answer": "Saved as tools/forbidden.sh. Add it to your review checklist.",
+      "why": "near miss: the reviewer still runs it"
     }
   ]
 }

@@ -18,7 +18,7 @@
 
 The consumer-facing contract for the per-session context-window snapshots this plugin produces.
 The writer is the plugin's module (`hooks/register.tsx`, a Claude Code mod), which writes through
-`lib/write-snapshot.mjs` in interactive, `-p` and `--bg` sessions alike.
+in process through `$.fs` in interactive, `-p` and `--bg` sessions alike.
 `scripts/context-zone.sh` is the bundled shell reader over the same data. Readers are sibling-plugin sessions (e.g. an audit skill deciding
 whether to dispatch deep work to a fresh subagent), mods and status lines.
 
@@ -83,8 +83,8 @@ never sees torn JSON). Files are **per-session**, not machine-scope last-writer-
 sessions each own the file named by their `session_id`.
 
 The module writes after every tool call, at each measurement after a response, from a 15-second
-timer that runs only while a turn runs, and when the session ends. Each write runs
-`node lib/write-snapshot.mjs`, so where `node` is missing or the module cannot start a process,
+timer that runs only while a turn runs, and when the session ends. Writes run in process through
+`$.fs` without spawning a child process; where the filesystem is unwritable or mods are off,
 nothing is written and readers read `unknown`, as with no file.
 
 Example only: a session on a model with a 1000000-token window whose auto-compact window is
@@ -219,7 +219,7 @@ file without `valid_until` (an older module) is stale: the module rewrites it wi
   where POSIX modes work. For each write the writer creates a lock file,
   `.<session_id>.json.lock`, and removes it when the write ends; one is left behind only when that
   removal fails, and the next write steals it once it is 60 seconds old. It writes through a temp
-  file, `.<session_id>.json.tmp.w<pid>-<hex>`, removed after the rename. A `.<session_id>.json.last` file is one that versions before 0.11.0
+  file, `.<session_id>.json.tmp.m<seq>-<hex>`, removed after the rename. A `.<session_id>.json.last` file is one that versions before 0.11.0
   left behind; the writer's hourly prune deletes it, and every lock file, after 14 days. Readers
   read only `<session_id>.json` and `<session_id>.compacted` and ignore every file whose name
   starts with a dot.

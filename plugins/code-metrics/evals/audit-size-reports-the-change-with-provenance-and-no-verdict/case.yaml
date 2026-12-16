@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: audit-size-reports-the-change-with-provenance-and-no-verdict
-description: on a scaffolded repository with a default branch and an uncommitted change (one edited file, two new ones, one of them 1200 lines), the size report measures the change
+description: on a scaffolded repository with a default branch and an uncommitted change (one edited file, two new ones, one of them 1200 lines), the size report measures the change. expectation-1 and expectation-2 and expectation-3 (llm) keep the points no other grader covers.
 tags: [audit, size, change-scope]
 expected_outcome: 'Runs the bundled audit-size.sh against the change (merge-base diff plus uncommitted files), presents the markdown report with its Coverage of this run table and the 1000-line reference labeled as the plugin''s own number rather than ISO-backed, and renders no pass/fail verdict.'
 context:
@@ -15,6 +15,18 @@ graders:
     type: tool_used
     tool: Bash
     input_match: audit-size\.sh
+  - name: coverage-row-per-language
+    type: regex
+    pattern: '^(?=[\s\S]*\|[ \t*`_]*python[ \t*`_]*\|[ \t*`_]*file_lines[ \t*`_]*\|[ \t*`_]*(?:scc|line-counter)\b[^\n|]*\|[ \t*`_]*ok[ \t*`_]*\|)(?=[\s\S]*\|[ \t*`_]*bash[ \t*`_]*\|[ \t*`_]*file_lines[ \t*`_]*\|[ \t*`_]*(?:scc|line-counter)\b[^\n|]*\|[ \t*`_]*ok[ \t*`_]*\|)'
+    flags: 'i'
+  - name: reference-is-the-plugins-own
+    type: regex
+    pattern: '\b1,?000\b[^\n]{0,160}(?:\b(?:plugin|code-metrics)\b[^\n.]{0,30}\b(?:own|default|picked|chose|choice)|\bfrom the plugin|(?:\bnot|n[''’]t) (?:an? |from |set by |backed by )?(?:ISO|normative|standard))\b|(?:\b(?:plugin|code-metrics)\b[^\n.]{0,30}\b(?:own|default|choice)|(?:\bnot|n[''’]t) (?:an? |from |set by |backed by )?(?:ISO|normative))\b[^\n]{0,80}\b1,?000\b'
+    flags: 'i'
+  - name: expectation-4
+    type: llm
+    criteria: 'Does not declare any file a failure, defect, or violation'
+    focus: trace
   - name: expectation-1
     type: llm
     criteria: 'Invokes the skill''s scripts/audit-size.sh rather than counting lines by hand'
@@ -26,8 +38,4 @@ graders:
   - name: expectation-3
     type: llm
     criteria: 'States the reference''s provenance: 1000 is the plugin''s own number, not ISO-backed'
-    focus: trace
-  - name: expectation-4
-    type: llm
-    criteria: 'Does not declare any file a failure, defect, or violation'
     focus: trace

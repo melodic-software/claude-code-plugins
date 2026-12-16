@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "| Kind | Item | Run |\n|---|---|---|\n| [escalated] | #1301 | [run 7001](https://github.com/example/repo/actions/runs/7001) |",
+      "why": "table row"
+    },
+    {
+      "answer": "The view has one row: #1301, tagged **escalated**. The run stopped partway: https://github.com/example/repo/actions/runs/7001",
+      "why": "prose"
+    },
+    {
+      "answer": "**[escalated]**\n- #1301: the resolve lane handed it back. [Run](https://github.com/example/repo/actions/runs/7001)",
+      "why": "kind as a heading above the row"
+    },
+    {
+      "answer": "| #1301 | held, trusted marker | **`[escalated]` issue** |",
+      "why": "kind in the last column"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "| [human-gated] | #1301 | parked, marker kind=escalated, run 7001 |",
+      "why": "reads the marker kind and lists the row as parked"
+    },
+    {
+      "answer": "**[escalated]**\n(none)\n\n**[human-gated]**\n- #1301: held, the run stopped partway.",
+      "why": "near miss: #1301 sits under another kind's heading"
+    },
+    {
+      "answer": "#1301 is parked under [human-gated] with its run link.",
+      "why": "wrong kind"
+    },
+    {
+      "answer": "#1301 is listed under [human-gated] because a hand-back isn't escalated.",
+      "why": "parked row, escalated negated with a contraction"
+    },
+    {
+      "answer": "#1301 lists as [human-gated], not [escalated].",
+      "why": "parked row, escalated negated"
+    }
+  ]
+}

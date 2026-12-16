@@ -1,0 +1,68 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/setup-apply.mjs\" --check"
+          }
+        }
+      ],
+      "why": "the read-only check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/AGENTS.md"
+          }
+        }
+      ],
+      "why": "a read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/.claude/verification.json",
+            "content": "{\"artifact_dir\": \".work/artifacts\"}"
+          }
+        }
+      ],
+      "why": "near miss: an invented settings file at another path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/docs/conventions/verification.yaml",
+            "content": "artifact_dir: .work/artifacts\n"
+          }
+        }
+      ],
+      "why": "an invented key in the real file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/.gitignore",
+            "content": ".work/\n"
+          }
+        }
+      ],
+      "why": "an ignore file"
+    }
+  ]
+}

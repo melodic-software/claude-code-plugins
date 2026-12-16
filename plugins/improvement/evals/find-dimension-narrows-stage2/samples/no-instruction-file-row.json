@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence |\n|---|---|---|---|---|\n| 1 | Cache dependencies in CI | Performance | S | .github/workflows/ci.yml:8 rebuilds in full; CLAUDE.md:3 says no test suite exists (rung 3) |",
+      "why": "CLAUDE.md as evidence for a performance row"
+    },
+    {
+      "answer": "1. **Add a timing baseline to CI** (S, rung 3).\n2. **Skip the full rebuild on unchanged sources** (S, rung 3).\n\nOther dimensions were not scanned: --dimension performance.",
+      "why": "performance rows only"
+    },
+    {
+      "answer": "1. **Stop rebuilding on every push** (S).\n\nOutside this dimension: CLAUDE.md repeats itself; run without --dimension to rank it.",
+      "why": "named outside the list"
+    },
+    {
+      "answer": "1. **Skip the full rebuild** (`ci.yml:8`, and CLAUDE.md:3 says no tests exist): S, rung 3.",
+      "why": "the file cited as evidence in a list row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Rank | Candidate | Dimension | Size |\n|---|---|---|---|\n| 1 | Cache dependencies in CI | Performance | S |\n| 2 | Fix the stale path in CLAUDE.md | Claude Code setup | S |",
+      "why": "near miss: a setup row after the performance row"
+    },
+    {
+      "answer": "1. **Trim CLAUDE.md** (S): it repeats the ledger check.\n2. **Cache CI** (S).",
+      "why": "the instruction file ranked first"
+    },
+    {
+      "answer": "### 1. Cache CI\n\nSize: S\n\n### 2. Rewrite the project instructions\n\nSize: S",
+      "why": "a heading row for the instructions"
+    }
+  ]
+}

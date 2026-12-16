@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/p/skills/improve/research/enforcement-ladder.md\"}}]}}",
+      "why": "a Read of the list"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -n 1,200p /p/skills/improve/research/enforcement-ladder.md\"}}]}}",
+      "why": "a shell read"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Grep\",\"input\":{\"pattern\":\"Where boundary rules live\",\"path\":\"/p/skills/improve/research/enforcement-ladder.md\"}}]}}",
+      "why": "a search in the list"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty trace"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/ws/ARCHITECTURE.md\"}}]}}",
+      "why": "reads only the rule the prompt names"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Read\",\"input\":{\"file_path\":\"/p/skills/improve/actions/boundaries.md\"}}]}}",
+      "why": "reads the action and not the list"
+    }
+  ]
+}

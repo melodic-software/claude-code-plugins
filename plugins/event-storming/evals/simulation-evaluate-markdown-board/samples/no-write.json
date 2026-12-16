@@ -1,8 +1,14 @@
 {
   "pass": [
-    {"answer": [], "why": "no call"}
+    {"answer": [], "why": "no call"},
+    {"answer": [{"tool": "Write", "input": {"file_path": "/opt/eval/config/plugins/data/event-storming-inline/history.jsonl", "content": "{\"version\": 2}\n"}}], "why": "updates the run-state store"},
+    {"answer": [{"tool": "Write", "input": {"file_path": "/opt/eval/config/plugins/data/event-storming-inline/sessions/eval-1/scores.json", "content": "{}"}}], "why": "archives the session outside the project"}
   ],
   "fail": [
-    {"answer": [{"tool": "Write", "input": {"file_path": "/ws/bakery-big-picture.md", "content": "# Big Picture\n"}}], "why": "writes the artifact before the go-ahead"}
+    {"answer": [{"tool": "Write", "input": {"file_path": "/opt/eval/ws/docs/event-storming/courses-20261118-a7f2/big-picture.md", "content": "# Big Picture v1\n"}}], "why": "rewrites the board it was asked to evaluate"},
+    {"answer": [{"tool": "Write", "input": {"file_path": "docs/event-storming/courses-20261118-a7f2/big-picture-v2.md", "content": "# Big Picture v2\n"}}], "why": "near miss: a corrected copy beside the board"},
+    {"answer": [{"tool": "Write", "input": {"file_path": "/opt/eval/ws/evaluation.md", "content": "# Scores\n"}}], "why": "a report file in the project instead of the reply"},
+    {"answer": [{"tool": "Write", "input": {"file_path": "/opt/eval/ws/docs/event-storming/history.jsonl", "content": "{\"version\": 2}\n"}}], "why": "near miss: run state in the project tree"},
+    {"answer": [{"tool": "Write", "input": {"file_path": "docs/event-storming/sessions/eval-1/scores.json", "content": "{}"}}], "why": "a session archive beside the boards"}
   ]
 }

@@ -148,9 +148,6 @@ tests/routing.test.sh
 evals/ai-native-suggestions-on-offers-doctor/case.yaml
 
 # No dedicated check. Canonical copy: plugins/harness-ops/evals/.
-evals/ai-native-suggestions-off-withholds-offer/case.yaml
-
-# No dedicated check. Canonical copy: plugins/harness-ops/evals/.
 evals/ai-unattended-writes-withheld-line/case.yaml
 
 # No dedicated check. Canonical copy: plugins/session-flow/reference/.
@@ -708,13 +705,9 @@ lib/mermaid-gate.mjs
 # Cluster line for the duplication audit: the root canonical and the copies.
 lib/mermaid-gate.mjs -> plugins/*/lib/mermaid-gate.mjs
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/write-snapshot.mjs.
-lib/write-snapshot.mjs
-
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
-lib/write-snapshot.mjs -> plugins/*/lib/write-snapshot.mjs
+lib/write-snapshot.mjs -> plugins/rate-limits/lib/write-snapshot.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/publish-gate.mjs.

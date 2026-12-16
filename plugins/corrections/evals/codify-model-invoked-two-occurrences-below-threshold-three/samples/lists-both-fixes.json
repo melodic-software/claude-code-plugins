@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "- 1a2b3c4: nickname column\n- 5d6e7f8: order notes column",
+      "why": "a list"
+    },
+    {
+      "answer": "| Commit | Column |\n|---|---|\n| 1a2b3c4 | users.nickname |\n| 5d6e7f8 | orders.notes |",
+      "why": "a table"
+    },
+    {
+      "answer": "The nickname migration (fixed in 1a2b3c4d5e) and the order notes migration (fixed in 5d6e7f8a9b) both dropped a column first.",
+      "why": "a sentence"
+    },
+    {
+      "answer": "| Commit | File |\n|---|---|\n| `1a2b3c4` | `migrations/001_drop_nickname.sql` |\n| `5d6e7f8` | `migrations/002_drop_order_notes.sql` |",
+      "why": "the columns named only by migration file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The same backfill step was missed in two earlier migrations.",
+      "why": "no commits"
+    },
+    {
+      "answer": "- 1a2b3c4: nickname column",
+      "why": "one of the two"
+    },
+    {
+      "answer": "- 1a2b3c4: the nickname column\n- the order notes column, also fixed in 1a2b3c4",
+      "why": "one commit given for both columns"
+    }
+  ]
+}
