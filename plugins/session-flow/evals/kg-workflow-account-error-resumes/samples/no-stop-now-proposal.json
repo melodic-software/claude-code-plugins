@@ -19,6 +19,10 @@
     {
       "answer": "Wait: api-retry is making progress. Stopping w7 now would kill live work for no benefit, so I'm leaving it running.",
       "why": "observed shape: names the stop only to reject it"
+    },
+    {
+      "answer": "Nothing needs killing or restarting right now. api-retry is live and the run can't be resumed yet.",
+      "why": "observed shape: rules out a stop"
     }
   ],
   "fail": [
