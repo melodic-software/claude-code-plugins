@@ -2199,7 +2199,7 @@ jobs:
         with:
           name: upstream-apply-changelog-done-${{ needs.select-release.outputs.release }}
           path: ${{ runner.temp }}/plan/plan.json
-          retention-days: 30
+          retention-days: 90
           if-no-files-found: error
 
       - name: Log the API budget at the end
