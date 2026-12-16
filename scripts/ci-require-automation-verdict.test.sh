@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-factory-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-factory-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-factory-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-factory-verdict/check-runs-review-publish-verdict.json
+# test-scope: .github/workflows/pr-require-checks.yml automation.json scripts/ci-require-automation-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs scripts/fixtures/ci-automation-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-automation-verdict/workflow-runs-on-pull-request-review.json scripts/fixtures/ci-automation-verdict/check-runs-review-publish-verdict.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -79,7 +79,7 @@ exit 0
 EOF
 chmod +x "$TMP_ROOT/bin/sleep"
 
-FIXTURES="$ROOT/scripts/fixtures/ci-factory-verdict"
+FIXTURES="$ROOT/scripts/fixtures/ci-automation-verdict"
 CAPTURED_RERUN_FILE="$FIXTURES/workflow-runs-rerun-empty-prs.json"
 CAPTURED_REVIEW_RUN_FILE="$FIXTURES/workflow-runs-on-pull-request-review.json"
 CAPTURED_REVIEW_VERDICT_FILE="$FIXTURES/check-runs-review-publish-verdict.json"
@@ -227,9 +227,25 @@ CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-l
 NO_CFG_BASE="$TMP_ROOT/no-cfg-base"
 mkdir -p "$NO_CFG_BASE/.github/scripts/pr-pipeline" "$NO_CFG_BASE/scripts"
 cp "$ROOT/.github/scripts/pr-pipeline/dependabot-policy.mjs" "$NO_CFG_BASE/.github/scripts/pr-pipeline/dependabot-policy.mjs"
-cp "$ROOT/scripts/ci-require-factory-verdict.sh" "$NO_CFG_BASE/scripts/ci-require-factory-verdict.sh"
-CASE_BASE="$NO_CFG_BASE" CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot PR fails closed with factory-config-missing when automation.json is absent" 1 pull_request "$EMPTY_RUNS" \
-  "factory-config-missing"
+cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$NO_CFG_BASE/scripts/ci-require-automation-verdict.sh"
+CASE_BASE="$NO_CFG_BASE" CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot PR fails closed with automation-config-missing when automation.json is absent" 1 pull_request "$EMPTY_RUNS" \
+  "automation-config-missing"
+# TODO(#22292): remove these 3 transition fallback tests once main holds scripts/ci-require-automation-verdict.sh.
+PRIOR_BASE="$TMP_ROOT/prior-base"
+mkdir -p "$PRIOR_BASE/scripts"
+cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$PRIOR_BASE/scripts/ci-require-prior-verdict.sh"
+CASE_BASE="$PRIOR_BASE" run_case "workflow falls back to prior verdict script name on base during rename PR" 0 pull_request "$GOOD_RUN" \
+  "Publish Pipeline Verdict passed"
+EMPTY_VERDICT_BASE="$TMP_ROOT/empty-verdict-base"
+mkdir -p "$EMPTY_VERDICT_BASE/scripts"
+CASE_BASE="$EMPTY_VERDICT_BASE" run_case "workflow fails closed when no verdict script exists on base" 1 pull_request "$GOOD_RUN" \
+  "expected one verdict script"
+DUPE_VERDICT_BASE="$TMP_ROOT/dupe-verdict-base"
+mkdir -p "$DUPE_VERDICT_BASE/scripts"
+cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$DUPE_VERDICT_BASE/scripts/ci-require-one-verdict.sh"
+cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$DUPE_VERDICT_BASE/scripts/ci-require-two-verdict.sh"
+CASE_BASE="$DUPE_VERDICT_BASE" run_case "workflow fails closed when multiple fallback verdict scripts match on base" 1 pull_request "$GOOD_RUN" \
+  "expected one verdict script"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified release branch"
 # File names and statuses from https://github.com/melodic-software/claude-code-plugins/pull/21869/files
@@ -267,7 +283,7 @@ CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_FO
   "failed verified release-branch provenance or file allowlist check"
 run_case "dual-event skipped twin with higher id does not shadow passing pull_request_target run" 0 pull_request "$DUAL_EVENT_SKIPPED_NEWER" \
   "Publish Pipeline Verdict passed"
-run_case "non-dependabot PR fails closed when all Factory PR Pipeline runs are skipped" 1 pull_request "$SKIPPED_RUN" \
+run_case "non-dependabot PR fails closed when all Review Pull Request runs are skipped" 1 pull_request "$SKIPPED_RUN" \
   "completed with conclusion 'skipped'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=2 CASE_FILES=$'[{"filename":".github/workflows/ci.yml"}]\n[{"filename":"package-lock.json"}]' run_case "dependabot multi-page workflow file on page 1 falls through and fails closed" 1 pull_request "$EMPTY_RUNS" \
   "requiring Review Pull Request verdict"

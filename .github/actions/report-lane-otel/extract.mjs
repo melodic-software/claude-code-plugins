@@ -109,17 +109,6 @@ function readExecutionMessages(filePath) {
   return { exists: true, messages: parseJsonlEntries(text) };
 }
 
-function parseRecordJson(raw) {
-  const text = String(raw ?? "").trim();
-  if (!text) return null;
-  try {
-    const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
 function extractUsageFields(usage) {
   if (!usage || typeof usage !== "object" || Array.isArray(usage)) return {};
   return {
@@ -210,34 +199,22 @@ function matchErrorType(last) {
   return "other";
 }
 
-function classifyFailure({ exists, messages }, { maxTurns = "", timedOut = false, installFailed = false } = {}) {
-  if (!exists) return timedOut ? "timeout" : installFailed ? "install-failed" : "no-execution";
+function classifyFailure({ exists, messages }, maxTurns = "") {
+  if (!exists) return "no-execution";
   const last = messages.at(-1);
-  if (!last || typeof last !== "object") return timedOut ? "timeout" : "other";
-  if (timedOut) return "timeout";
+  if (!last || typeof last !== "object") return "other";
   if (typeof last.api_error_status === "number") return classFromStatus(last.api_error_status);
   if (isMaxTurnsExceeded(last, maxTurns)) return "max-turns";
   return matchErrorType(last);
 }
 
-function resolveTimedOut(env) {
-  const startedAt = Number(env.STEP_STARTED_AT || Number.NaN);
-  const budgetMinutes = Number(env.STEP_TIMEOUT_MINUTES || Number.NaN);
-  return Number.isFinite(startedAt) && Number.isFinite(budgetMinutes) && Date.now() / 1000 - startedAt >= budgetMinutes * 60;
-}
-
-function resolveFailureClass(env, execution, record, taskResult) {
-  const explicit =
-    sanitizeToken(env.FAILURE_CLASS) || sanitizeToken(env.KNOWN_FAILURE_CLASS) || sanitizeToken(record?.failureClass);
+function resolveFailureClass(env, execution, taskResult) {
+  const explicit = sanitizeToken(env.KNOWN_FAILURE_CLASS);
   if (explicit || taskResult !== "failure") return explicit;
-  return classifyFailure(execution, {
-    maxTurns: String(env.MAX_TURNS ?? "").trim(),
-    timedOut: resolveTimedOut(env),
-    installFailed: env.INSTALL_OUTCOME === "failure",
-  });
+  return classifyFailure(execution, String(env.MAX_TURNS ?? "").trim());
 }
 
-function extractModels(explicitModels, messageModels, record) {
+function extractModels(explicitModels, messageModels) {
   const list = [];
   const seen = new Set();
   const add = (value) => {
@@ -251,9 +228,6 @@ function extractModels(explicitModels, messageModels, record) {
   if (list.length === 0) {
     for (const model of messageModels) add(model);
   }
-  if (list.length === 0 && Array.isArray(record?.models)) {
-    for (const model of record.models) add(model);
-  }
   return list.join(",");
 }
 
@@ -261,8 +235,6 @@ export function extractTelemetryMeta(env) {
   const execution = readExecutionMessages(env.EXECUTION_FILE);
   const fromMessages = extractFromMessages(execution.messages);
   const logUsage = readLogUsage(env.LOG_FILE);
-  const record = parseRecordJson(env.RECORD_JSON);
-  const recordUsage = extractUsageFields(record?.usage);
 
   const laneId = sanitizeSlug(env.LANE_ID || env.LANE, "lane");
   const legId = sanitizeSlug(env.LEG_ID || env.JOB_ID, "leg");
@@ -273,27 +245,27 @@ export function extractTelemetryMeta(env) {
   const taskResult =
     rawOutcome === "success" || rawOutcome === "skipped" || rawOutcome === "cancelled" ? rawOutcome : "failure";
 
-  const failureClass = resolveFailureClass(env, execution, record, taskResult);
+  const failureClass = resolveFailureClass(env, execution, taskResult);
 
   const fileStem = `${laneId}-${legId}-${runAttempt}`;
-  const pickUsage = (key) => logUsage[key] || recordUsage[key] || fromMessages.usage[key] || "";
+  const pickUsage = (key) => logUsage[key] || fromMessages.usage[key] || "";
 
   return {
     "lane-id": laneId,
     "leg-id": legId,
     "task-result": taskResult,
     "failure-class": failureClass,
-    "fallback-reason": sanitizeToken(env.REPORT_FALLBACK_REASON) || sanitizeToken(env.FALLBACK_REASON),
-    "stop-reason": sanitizeToken(env.STOP_REASON) || fromMessages.stopReason,
-    credential: sanitizeCredential(env.CREDENTIAL) || sanitizeCredential(record?.credential?.secret),
-    turns: nonNegIntString(env.TURNS_INPUT) || fromMessages.turns || nonNegIntString(record?.turns),
-    models: extractModels(env.MODELS_INPUT, fromMessages.models, record),
-    "duration-ms": nonNegSafeIntString(env.DURATION_MS) || fromMessages.durationMs || nonNegSafeIntString(record?.durationMs),
+    "fallback-reason": sanitizeToken(env.FALLBACK_REASON),
+    "stop-reason": fromMessages.stopReason,
+    credential: sanitizeCredential(env.CREDENTIAL),
+    turns: nonNegIntString(env.TURNS_INPUT) || fromMessages.turns,
+    models: extractModels(env.MODELS_INPUT, fromMessages.models),
+    "duration-ms": fromMessages.durationMs,
     "input-tokens": pickUsage("input"),
     "output-tokens": pickUsage("output"),
     "cache-read-tokens": pickUsage("cacheRead"),
     "cache-creation-tokens": pickUsage("cacheCreation"),
-    "cost-usd": nonNegFloatString(env.COST_USD) || fromMessages.costUsd || nonNegFloatString(record?.costUsd),
+    "cost-usd": fromMessages.costUsd,
     "artifact-name": `automation-otel-${fileStem}`,
     "file-stem": fileStem,
   };

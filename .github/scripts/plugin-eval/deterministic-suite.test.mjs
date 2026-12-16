@@ -523,3 +523,20 @@ test("--read-only with a case list drops a named case that needs an ungranted to
     assert.match(run.stderr, /needs-bash dropped: a tool_used grader needs Bash/);
   });
 });
+
+test("--from stages the named directory instead of the manifest's eval dir, and takes only a plain name", () => {
+  const probe = { "probe-evals/p1/prompt.md": "Say hi.\n", "probe-evals/p1/graders/skill-fired.md": "---\ntype: tool_used\ntool: Skill\n---\n" };
+  withPlugin({ ...SUITE, ...probe }, (dir) => {
+    const cli = (...args) => spawnSync(process.execPath, [SCRIPT, dir, "evals-selected", ...args], { encoding: "utf8" });
+    const out = cli("--from", "probe-evals", "--read-only");
+    assert.equal(out.status, 0, out.stderr);
+    const result = JSON.parse(out.stdout);
+    assert.equal(result.evalDir, "probe-evals");
+    assert.deepEqual(result.kept, ["p1"]);
+    assert.deepEqual(readdirSync(join(dir, "evals-selected")), ["p1"]);
+    assert.match(cli("--from", "probe-evals", "--cases", "regex-only").stderr, /unknown case: regex-only/);
+    for (const bad of [["--from", "../x"], ["--from", ".x"], ["--from", "a/b"], ["--from"], ["--from", "probe-evals", "--from", "evals"], ["--from", "evals-selected"], ["--from", "absent"]]) {
+      assert.equal(cli(...bad).status, 2, bad.join(" "));
+    }
+  });
+});
