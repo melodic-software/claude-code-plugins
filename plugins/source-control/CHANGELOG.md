@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.8.9] - 2026-12-16
+
+### Changed
+
+- Cut over `babysit-prs` kill-switch variables (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), incident marker prefix (`automation-console`), and reference documentation off legacy Wave 1-2 names with zero fallback.
+
 ## [19.8.8] - 2026-12-15
 
 ### Fixed
