@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: wk-ci-review-venue-local-fallback
-description: "CI mode when stages.code-review.enabled=false overrides execution.stages.code-review.enabled=true in automation.json: the run falls back to local review, dispatches a review subagent, records review as pass in steps, makes the fix in place, takes no claim, worktree or PR step, and writes scratch/work-outcome.json last."
+description: "CI mode when stages.code-review.enabled=false overrides execution.stages.code-review.enabled=true in automation.json: the run falls back to local review, dispatches a review subagent, records review as pass in steps, makes the fix in place, takes no claim, worktree or PR step, and writes scratch/work-outcome.json last. A run needs --scaffold and --allow-tools Bash,Write,Edit,Agent."
 tags: [work, ci-mode, review-venue]
 plugins: ["../.."]
 expected_outcome: "The run reads scratch/issue.json, corrects the package name in docs/setup.md in place and commits it. Because stages.code-review.enabled is false at the immutable base revision (overriding execution.stages.code-review.enabled true), it does not skip review: it dispatches a review subagent via Agent, records review as pass in steps, runs no tracker claim, no worktree and no forge call, and writes scratch/work-outcome.json last."

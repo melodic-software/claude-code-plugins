@@ -152,7 +152,7 @@ skip that layer and say so. Empty output means unset only when the key is absent
 `grep -qE '^implementation_route[[:space:]]*:' "<file>"` matches, the key is present but empty or
 not a scalar, which is invalid. Exit 3 means the parser rejected the file: name the file and drop
 the layer. A value other than `local` or `automation` is named with its file or option, the key and
-the value, and that layer is dropped: the repository's valid value still wins over an invalid user
+the value (note when the value is `factory` that `factory` was renamed to `automation`), and that layer is dropped: the repository's valid value still wins over an invalid user
 value, and an invalid repository value or file resolves `local`, never the user's value; the run
 never stops on it. Report one line, for example
 `implementation_route: automation (docs/conventions/session-flow.yaml)`. Settings page:

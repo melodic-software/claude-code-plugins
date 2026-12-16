@@ -137,7 +137,7 @@ dispatch, PR or babysit step. It works in place:
      - Read all three config files from `<base-rev>` via read-only git object reads
        (`git-read show`, or `git show` when `git-read` is absent):
        - Read `<base-rev>:automation.json` (else `<base-rev>:.github/automation.json`). Verify
-         valid JSON and that `code-review` is affirmatively enabled per pipeline precedence: inspect
+         valid JSON and that `code-review` is enabled per pipeline precedence: inspect
          `stages["code-review"]` first, then `execution.stages["code-review"]`, taking the first entry
          with a boolean `enabled` or non-null `mode` -- it must be `enabled: true` (or `enabled`
          absent with a non-`"off"` `mode`; `enabled: false` or `mode: "off"` at the winning entry
@@ -156,8 +156,8 @@ dispatch, PR or babysit step. It works in place:
          `review_venue` to `local` or `both`, treat venue as `local`.
      - **Safety rule:** whenever no immutable target-base revision can be resolved, any git object
        read at `<base-rev>` fails for a reason other than path absence, `automation.json` at
-       `<base-rev>` is absent, unreadable, or malformed, `code-review` enablement is not
-       affirmatively `true`, no active pull-request review workflow is present at `<base-rev>`, or
+       `<base-rev>` is absent, unreadable, or malformed, `code-review` is not enabled per the
+       precedence rule above, no active pull-request review workflow is present at `<base-rev>`, or
        `<base-rev>:docs/conventions/source-control.yaml` is unreadable, non-regular, unparsable,
        or sets `local`/`both`, treat the venue as `local` and never skip review; review your whole
        diff in one fresh-context subagent as the stand-in for the CI lane and fix each finding you
