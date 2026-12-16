@@ -177,10 +177,10 @@ export const appendOutcome = (sink, row) => appendJsonl(paths(sink).outcomes, ro
 /**
  * A row's failure class from the lane-outcome records of its run attempt. When
  * any record's `jobId` is the row's job id, only those records count;
- * otherwise only the records with no `jobId` do, so an older record that names
- * its lane and credential but not the leg's upload job-id counts for every leg
- * of the attempt. The class is set only when every counted record names the
- * same one (a success record names none). `failure_class_source` says which
+ * otherwise only the records with no `jobId` do, each counting for every leg
+ * of the attempt (the ci-workflows agent reusables' records carry none, so
+ * their class is per attempt, not per leg). The class is set only when every
+ * counted record names the same one (a success record names none). `failure_class_source` says which
  * case held: `lane-outcome` (the records agree; the class is null when all
  * succeeded), `disagree` (they differ, so the class is null) or `none` (no
  * record counted).

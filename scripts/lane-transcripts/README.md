@@ -74,8 +74,11 @@ way on every `outcomes.jsonl` row, so a row joins its records, and any span expo
 trace, by run attempt. A record's own `traceId` differs when its lane continues its pipeline's
 trace (`report-lane-outcome`'s `parent-traceparent`). `failure_class` comes from the joined
 records, never from the transcript. When a record's `jobId` equals the row's `job_id`, only the records with that `jobId` count. Otherwise only the
-records with no `jobId` count: an older record names its lane and credential but not the leg's
-job-id, so it counts for every leg of the attempt. The class is set when every counted record names
+records with no `jobId` count, each for every leg of the attempt. The `ci-workflows` agent
+reusables' records carry no `jobId` (`_execute-agent.yml` reports the stage, not the leg), so their
+`failure_class` is per run attempt, not per leg: when legs of one attempt end differently, such as
+a failed security-review leg beside passing code-review legs, or a primary leg that failed before
+its fallback passed, every leg's row gets a null class with `disagree`. The class is set when every counted record names
 the same class (null when they all succeeded), and null otherwise. `failure_class_source` says which
 held: `lane-outcome`, `disagree` (the counted records differ), or `none` (no record counted yet).
 A row pulled before its records is set by the next `pull-outcomes` or `backfill`. The `lane_runs` and `lane_outcomes` DuckDB views in
@@ -97,9 +100,11 @@ reusable is not checked. In the `ci-workflows` agent reusables (`review-pull-req
 `_execute-agent.yml` job uploads its transcript as `<stage>-<leg-id>`, such as
 `code-review-p03-primary`, sealed with this repository's `LANE_TRANSCRIPT_PUBLIC_KEY` variable,
 which a reusable reads from the calling repository, so no caller passes it. The list names
-`p01` to `p12` for the review's diff partitions and `p01` for every other stage; a scan or
-mutation run given its own partition list uploads under ids the list does not name, and the pull
-does not take those. Deterministic gate, verdict and merge jobs upload none.
+`p01` to `p12` for the review's diff partitions, the review's
+`spec-verify-spec-verify-primary`, `pt01` for mutation survivor triage, and `p01` for every other
+stage. An architecture scan given its own partition list (`on-scan-architecture.yml`'s `partition`
+input, the only partition list a caller forwards to an agent stage) uploads under ids the list
+does not name, and the pull does not take those. Deterministic gate, verdict and merge jobs upload none.
 
 Each pull first lists the newest 100 runs of every workflow in `RUN_WORKFLOWS`, the workflows
 whose runs upload transcripts (a reusable's callers stand in for it, `TRANSCRIPT_CALLERS`), with

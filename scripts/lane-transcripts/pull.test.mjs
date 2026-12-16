@@ -217,7 +217,7 @@ test("every ci-workflows reusable this repository calls is in the puller's list,
   for (const reusable of listed) assert.equal(NO_TRANSCRIPT_REUSABLES.includes(reusable), false, reusable);
 });
 
-test("an agent stage's legs upload under <stage>-<leg-id>, the job-id ci-workflows' _execute-agent.yml passes, for every leg its partitioned stage runs", () => {
+test("the transcript list names each agent stage's legs as <stage>-<partition>-<leg>, up to the review's 12 diff partitions; it pins a copy of the ci-workflows job-id format and does not read ci-workflows", () => {
   const review = TRANSCRIPT_JOB_IDS["ci-workflows/review-pull-request.yml"];
   for (const id of ["code-review-p01-primary", "code-review-p12-fallback", "security-review-p07-primary", "spec-verify-spec-verify-primary"]) assert.ok(review.includes(id), id);
   assert.equal(review.includes("code-review-p13-primary"), false, "no partition past the diff partitioner's 12");
