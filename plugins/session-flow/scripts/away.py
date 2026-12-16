@@ -456,14 +456,22 @@ def describe_tool(name: object, tool_input: object) -> str:
     return redact(f"{tool} {json.dumps(_redact_leaves(tool_input), sort_keys=True)}")
 
 
+_TAIL_MARK = "\x1e"
+
+
 def describe_tail(command: str) -> str:
     """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
     credentials hidden as in the whole command's first and last parts."""
-    if len(command) > 2 * COMMAND_READ_LIMIT:
-        tail = command[-COMMAND_READ_LIMIT:]
-        tail = tail.split("\n", 1)[1] if "\n" in tail else re.sub(r"^\s*\S*", "", tail)
-        command = f"{command[:COMMAND_READ_LIMIT]} … {tail}"
+    cut = len(command) > 2 * COMMAND_READ_LIMIT
+    if cut:
+        command = (
+            f"{command[:COMMAND_READ_LIMIT]}{_TAIL_MARK}{command[-COMMAND_READ_LIMIT:]}"
+        )
     hidden = _hide_credentials(command, len(command))
+    if cut and _TAIL_MARK in hidden:
+        head, tail = hidden.split(_TAIL_MARK, 1)
+        tail = tail.split("\n", 1)[1] if "\n" in tail else re.sub(r"^\s*\S*", "", tail)
+        hidden = f"{head} … {tail}"
     text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))
     return WITHHELD if text is None else "…" + text[-(DETAIL_LIMIT - 1) :]
 

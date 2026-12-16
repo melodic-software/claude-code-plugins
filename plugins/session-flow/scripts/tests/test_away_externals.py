@@ -396,6 +396,10 @@ class ReportTests(unittest.TestCase):
             "curl -u " + "zq" * 4600 + " && git push origin topic",
             "docker login -u b -p" + " " * 4200 + "zqzq && docker push x",
             "echo start\ndocker login -p" + " " * 4200 + "zqzq\ngit push origin topic",
+            "x" * 8200
+            + ' curl -u "a: '
+            + "w " * 20
+            + '\nzqzq" && git push origin topic',
         ):
             with self.subTest(command[:20]):
                 use = away_report.ToolUse(
