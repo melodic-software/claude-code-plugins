@@ -699,7 +699,7 @@ test("a pulled row carries its run attempt's trace id, and no failure class whil
   assert.deepEqual({ trace: row.trace_id, cls: row.failure_class, source: row.failure_class_source }, { trace: "33284f6935ab289df17507682acc6c66", cls: null, source: "none" });
 });
 
-test("the puller starts from an export of only its own directory and the two lane-output actions", () => {
+test("the puller starts from an export of only its own directory", () => {
   const root = tempDir("lane-transcripts-export-");
   const repoRoot = path.join(import.meta.dirname, "..", "..");
   for (const dir of ["scripts/lane-transcripts"]) {

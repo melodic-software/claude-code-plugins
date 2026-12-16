@@ -227,9 +227,7 @@ jobs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
       lane-class: ${{ steps.run.outputs.lane-class }}
-      staged-artifact: ${{ steps.stage-upload.outcome == 'success' && format('upstream-apply-changelog-staged-{0}-{1}', github.job, github.run_attempt) || '' }}
-      plan-sha256: ${{ steps.stage.outputs.plan-sha256 }}
-      bundle-sha256: ${{ steps.stage.outputs.bundle-sha256 }}
+      staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@v7
@@ -491,7 +489,9 @@ jobs:
         env:
           RELEASE: ${{ needs.select-release.outputs.release }}
           BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
+          TRUSTED: ${{ github.workspace }}/.lane-trusted
           OUT: ${{ runner.temp }}/upstream-apply-changelog-out
+          ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
         run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
 
       - name: Scan staged output for credentials
@@ -549,9 +549,7 @@ jobs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
       lane-class: ${{ steps.run.outputs.lane-class }}
-      staged-artifact: ${{ steps.stage-upload.outcome == 'success' && format('upstream-apply-changelog-staged-{0}-{1}', github.job, github.run_attempt) || '' }}
-      plan-sha256: ${{ steps.stage.outputs.plan-sha256 }}
-      bundle-sha256: ${{ steps.stage.outputs.bundle-sha256 }}
+      staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@v7
@@ -770,7 +768,9 @@ jobs:
         env:
           RELEASE: ${{ needs.select-release.outputs.release }}
           BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
+          TRUSTED: ${{ github.workspace }}/.lane-trusted
           OUT: ${{ runner.temp }}/upstream-apply-changelog-out
+          ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
         run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
 
       - name: Scan staged output for credentials
@@ -826,9 +826,7 @@ jobs:
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
       lane-class: ${{ steps.run.outputs.lane-class }}
-      staged-artifact: ${{ steps.stage-upload.outcome == 'success' && format('upstream-apply-changelog-staged-{0}-{1}', github.job, github.run_attempt) || '' }}
-      plan-sha256: ${{ steps.stage.outputs.plan-sha256 }}
-      bundle-sha256: ${{ steps.stage.outputs.bundle-sha256 }}
+      staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@v7
@@ -1033,7 +1031,9 @@ jobs:
         env:
           RELEASE: ${{ needs.select-release.outputs.release }}
           BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
+          TRUSTED: ${{ github.workspace }}/.lane-trusted
           OUT: ${{ runner.temp }}/upstream-apply-changelog-out
+          ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
         run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
 
       - name: Scan staged output for credentials
@@ -1926,7 +1926,7 @@ jobs:
   scan:
     name: Scan
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback]
-    if: ${{ !cancelled() && (needs.apply-changelog-fallback.outputs.staged-artifact || needs.apply-changelog-subscription.outputs.staged-artifact || needs.apply-changelog.outputs.staged-artifact || '') != '' }}
+    if: ${{ !cancelled() && (needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.staged-manifest || '') != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
@@ -1958,17 +1958,22 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
+      - name: Resolve staged artifact name
+        id: staged
+        env:
+          MANIFEST: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.staged-manifest || '' }}
+        run: printf 'artifact=%s\nmanifest=%s\n' "${MANIFEST%%|*}" "$MANIFEST" >>"$GITHUB_OUTPUT"
+
       - name: Download the staged plan and branches
         uses: actions/download-artifact@v7
         with:
-          name: ${{ needs.apply-changelog-fallback.outputs.staged-artifact || needs.apply-changelog-subscription.outputs.staged-artifact || needs.apply-changelog.outputs.staged-artifact }}
+          name: ${{ steps.staged.outputs.artifact }}
           path: ${{ runner.temp }}/scan-in
 
       - name: Verify staged payload hashes
         env:
           IN: ${{ runner.temp }}/scan-in
-          PLAN_SHA256: ${{ needs.apply-changelog-fallback.outputs.staged-artifact != '' && needs.apply-changelog-fallback.outputs.plan-sha256 || needs.apply-changelog-subscription.outputs.staged-artifact != '' && needs.apply-changelog-subscription.outputs.plan-sha256 || needs.apply-changelog.outputs.plan-sha256 }}
-          BUNDLE_SHA256: ${{ needs.apply-changelog-fallback.outputs.staged-artifact != '' && needs.apply-changelog-fallback.outputs.bundle-sha256 || needs.apply-changelog-subscription.outputs.staged-artifact != '' && needs.apply-changelog-subscription.outputs.bundle-sha256 || needs.apply-changelog.outputs.bundle-sha256 }}
+          STAGED_MANIFEST: ${{ steps.staged.outputs.manifest }}
         run: bash .base/.github/scripts/upstream-apply-changelog/verify-staged.sh
 
       - name: Check the plan and write the diffs

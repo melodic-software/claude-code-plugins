@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${IN:?}"
+: "${IN:?}" "${STAGED_MANIFEST:?}"
+
+IFS='|' read -r _artifact plan_sha bundle_sha _extra <<<"$STAGED_MANIFEST"
 
 verify_file() {
   local name="$1"
@@ -27,5 +29,5 @@ verify_file() {
   fi
 }
 
-verify_file "plan.json" "${PLAN_SHA256:-}"
-verify_file "branches.bundle" "${BUNDLE_SHA256:-}"
+verify_file "plan.json" "$plan_sha"
+verify_file "branches.bundle" "$bundle_sha"

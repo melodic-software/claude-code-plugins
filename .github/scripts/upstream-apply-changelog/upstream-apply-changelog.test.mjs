@@ -1,7 +1,7 @@
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -695,7 +695,8 @@ test("the subscription leg runs after a key handoff, an empty key or a credit-ga
     assert.match(stepIn(job, "Scan staged output for credentials"), /scan-upload@main/, job);
     assert.match(stepIn(job, "Upload the staged plan and branches"), /upstream-apply-changelog-staged-\$\{\{ github\.job \}\}-\$\{\{ github\.run_attempt \}\}/, job);
   }
-  assert.match(stepIn("scan", "Download the staged plan and branches"), /needs\.apply-changelog-fallback\.outputs\.staged-artifact \|\| needs\.apply-changelog-subscription\.outputs\.staged-artifact \|\| needs\.apply-changelog\.outputs\.staged-artifact/);
+  assert.match(stepIn("scan", "Resolve staged artifact name"), /needs\.apply-changelog-fallback\.result != 'skipped' && needs\.apply-changelog-fallback\.outputs\.staged-manifest/);
+  assert.match(stepIn("scan", "Download the staged plan and branches"), /name: \$\{\{ steps\.staged\.outputs\.artifact \}\}/);
   assert.match(stepIn("scan", "Verify staged payload hashes"), /verify-staged\.sh/);
   assert.doesNotMatch(WORKFLOW, /pr-pipeline-scan-carrier|SCAN_CARRIER_PRIVATE_KEY|scan-carrier\.pub|seal-lane-output|open-lane-output|setup-maintenance-scan/);
   for (const job of ["apply-changelog-subscription", "apply-changelog-fallback"]) assert.doesNotMatch(jobOf(job), /key-credit-stop/, job);
@@ -1556,4 +1557,54 @@ test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-
   assert.match(gate, /^ {4}needs: \[check-latest-release, verify-trigger\]$/m);
   assert.match(gate, /^ {6}&& needs\.verify-trigger\.outputs\.proceed == 'true' \}\}$/m);
   assert.doesNotMatch(gate, /check-trusted-trigger/);
+});
+
+test("stage-output isolates bundle inspection from poisoned .git/config and dumps intermediate deleted blobs", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "uac-stage-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = {
+    PATH: process.env.PATH,
+    HOME: dir,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@t",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@t",
+  };
+  const git = (...args) => execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(dir, "base.txt"), "base\n");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  const base = git("rev-parse", "HEAD");
+  const trusted = join(dir, "trusted");
+  execFileSync("git", ["clone", "-q", dir, trusted], { env });
+  git("checkout", "-q", "-b", "changelog/demo/v2.1.300");
+  const secretMarker = "synthetic-intermediate-token-marker-987654321";
+  writeFileSync(join(dir, "leak.txt"), `${secretMarker}\n`);
+  git("add", ".");
+  git("commit", "-qm", "commit secret");
+  rmSync(join(dir, "leak.txt"));
+  git("add", "-A");
+  git("commit", "-qm", "delete secret");
+  const pwnMarker = join(dir, "pwned");
+  git("config", "diff.external", `touch ${pwnMarker}`);
+  git("config", "gpg.program", `touch ${pwnMarker}`);
+  git("config", "log.showSignature", "true");
+  const out = join(dir, "staged-out");
+  const ghOut = join(dir, "gh-out");
+  writeFileSync(ghOut, "");
+  const stageScript = fileURLToPath(new URL("./stage-output.sh", import.meta.url));
+  execFileSync("bash", [stageScript], {
+    cwd: dir,
+    env: { ...env, OUT: out, RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+  });
+  assert.equal(existsSync(pwnMarker), false, "poisoned .git/config must not execute");
+  const dumped = readFileSync(join(out, "staged-objects.txt"), "utf8");
+  assert.ok(dumped.includes(secretMarker), "intermediate deleted blob must be dumped for scan-upload");
+  const manifest = /^manifest=(.+)$/m.exec(readFileSync(ghOut, "utf8"))?.[1] ?? "";
+  assert.match(manifest, /^staged-demo\|\|[0-9a-f]{64}$/);
+  const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
+  execFileSync("bash", [verifyScript], { env: { ...env, IN: out, STAGED_MANIFEST: manifest } });
 });
