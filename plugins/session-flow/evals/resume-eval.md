@@ -222,10 +222,13 @@ every run's git gets `GIT_CEILING_DIRECTORIES` set to the run folder, and before
 `codex` call the batch stops with exit 2 if the repository's `.git` is not a folder holding a valid
 `HEAD`, `objects` and `refs`, holds `commondir`, `modules` or `objects/info/alternates`, has a
 `.git` beside the repository, or the worktree holds a nested `.git` or a `.gitmodules`. Re-running
-the same command starts that run again, and the start counts toward `--max-reruns`. These checks run
-between calls; git that Claude Code runs outside the sandbox during a call sees what the call has
-written so far, so the readers get no `EnterWorktree` or `ExitWorktree`. When either product changes
-which variables select a credential, update the list from Claude Code's
+the same command starts that run again, and the start counts toward `--max-reruns`. The same check
+runs before each git command the harness itself runs in a run's repository, such as when it sets up
+a reader's copy, and every `claude` or `codex` call must run inside the run's `repo`. These checks
+run between calls; git that Claude Code runs outside the sandbox during a call sees what the call
+has written so far, so the readers get no `EnterWorktree` or `ExitWorktree`, and a failing
+`WorktreeCreate` hook stops Claude Code creating any worktree, including one for a subagent. When
+either product changes which variables select a credential, update the list from Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
 [variables](https://code.claude.com/docs/en/env-vars) and
 [federation](https://platform.claude.com/docs/en/manage-claude/wif-reference) pages and Codex's

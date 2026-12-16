@@ -183,7 +183,10 @@ def run_settings(
     project-enabled plugin into the real plugin list and none for a `--settings` one.
     `fixture`, the run directory, adds `fixture_environment` to the auto mode
     environment the user's settings give and `run_write_denials` to what sandboxed
-    commands may not write; `denials` are further deny rules, such as `edit_denials`."""
+    commands may not write; `denials` are further deny rules, such as `edit_denials`. A
+    failing `WorktreeCreate` hook stops Claude Code creating a worktree with git outside the
+    sandbox, for a subagent too
+    (https://code.claude.com/docs/en/hooks#worktreecreate)."""
     doc: dict = {
         "enabledPlugins": {
             **(enabled_plugins or {}),
@@ -198,6 +201,7 @@ def run_settings(
             "filesystem": {"allowWrite": list(writable)},
         },
         "permissions": {"deny": [*NETWORK_DENY, *denials]},
+        "hooks": {"WorktreeCreate": [{"hooks": [{"type": "command", "command": "exit 1"}]}]},
     }
     if plugin_configs:
         doc["pluginConfigs"] = plugin_configs
@@ -577,7 +581,10 @@ def _a_repository(git: Path) -> bool:
     text = head.decode("utf-8", "replace").strip()
     named = text.startswith("ref: refs/") or re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", text)
     return bool(named) and all(
-        (git / name).is_dir() and not (git / name).is_symlink() for name in ("objects", "refs")
+        (git / name).is_dir()
+        and not (git / name).is_symlink()
+        and os.access(git / name, os.X_OK)
+        for name in ("objects", "refs")
     )
 
 
@@ -588,16 +595,15 @@ def git_tampering(repo: Path) -> str | None:
     (https://code.claude.com/docs/en/sandbox-reference#git-data-written-inside-the-sandbox):
     `commondir` points git at another repository's configuration, and a nested repository or
     submodule brings its own (https://git-scm.com/docs/gitrepository-layout)."""
-    git = repo / ".git"
+    git, above = repo / ".git", repo.parent / ".git"
+    if above.exists() or above.is_symlink():
+        return f"{above} exists"
     if not git.exists() and not git.is_symlink():
         return None
     if git.is_symlink() or not git.is_dir():
         return f"{git} is not a folder"
     if not _a_repository(git):
         return f"{git} is not a repository, so git would look for one above it"
-    above = repo.parent / ".git"
-    if above.exists() or above.is_symlink():
-        return f"{above} exists"
     for name in ("commondir", "modules", "objects/info/alternates"):
         if (git / name).exists() or (git / name).is_symlink():
             return f"{git / name} exists"
@@ -1163,11 +1169,18 @@ def _guarded_call(
     **kwargs: Any,
 ) -> tuple[int, str, str]:
     name = Path(cmd[0]).name
-    if name in ("claude", "codex") and cmd[1:2] not in (["auth"], ["login"]):
+    checked = cmd[1:2] not in (["auth"], ["login"])
+    if name in ("claude", "codex", "git") and checked:
         folders = [cwd, *(cmd[cmd.index("-C") + 1 : cmd.index("-C") + 2] if "-C" in cmd else [])]
         for folder in folders:
             if reason := git_tampering(Path(folder)):
                 raise TamperedRepoError(reason)
+    if name in ("claude", "codex") and checked:
+        ceiling = env.get(GIT_CEILING)
+        if ceiling and not Path(cwd).resolve().is_relative_to(Path(ceiling) / "repo"):
+            raise TamperedRepoError(
+                f"{cwd} is outside {ceiling}/repo, so git could search the run folder"
+            )
         kind = {"claude": name == "claude", "codex": name == "codex"}
         if refusals := subscription_refusals(call, cwd, env, **kind):
             raise LoginRefusedError("; ".join(refusals))
@@ -1178,7 +1191,7 @@ def with_logins(
     call: Callable[..., tuple[int, str, str]],
 ) -> Callable[..., tuple[int, str, str]]:
     """`call` that checks, in the call's own folder and environment, that no `git_tampering`
-    is left in that folder (`TamperedRepoError`) and that the login a `claude`
+    is left in the folder of a `claude`, `codex` or `git` call (`TamperedRepoError`) and that the login a `claude`
     or `codex` call would use is a subscription login, and raises `LoginRefusedError` if not: a
     stored login that lapses mid-batch hands requests to the next saved credential
     (https://code.claude.com/docs/en/authentication#after-the-login-expires). It reads the

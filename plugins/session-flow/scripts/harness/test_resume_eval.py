@@ -3368,11 +3368,18 @@ def _alternates(repo: Path) -> None:
     (repo / ".git" / "objects" / "info" / "alternates").write_text("/x", encoding="utf-8")
 
 
-def _swap_git(repo: Path, *, file: bool) -> None:
-    """Put a gitfile or a link where `repo`'s `.git` folder was."""
+def _relink(folder: Path, target: Path) -> None:
+    folder.rmdir()
+    folder.symlink_to(target)
+
+
+def _swap_git(repo: Path, *, file: bool | None) -> None:
+    """Put a gitfile or a link where `repo`'s `.git` folder was, or nothing when `file` is None."""
     import shutil
 
     shutil.rmtree(repo / ".git")
+    if file is None:
+        return
     if file:
         (repo / ".git").write_text("gitdir: /x", encoding="utf-8")
     else:
@@ -3403,15 +3410,24 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
         "head": lambda r: (r / ".git" / "HEAD").write_text("garbled", encoding="utf-8"),
         "above": lambda r: (r.parent / ".git").write_text("gitdir: g", encoding="utf-8"),
         "alternates": lambda r: _alternates(r),
+        "refs": lambda r: (r / ".git" / "refs").rmdir(),
+        "objects": lambda r: _relink(r / ".git" / "objects", r / "src"),
+        "above-only": lambda r: (
+            _swap_git(r, file=None),
+            (r.parent / ".git").write_text("gitdir: g", encoding="utf-8"),
+        ),
         "gitsymlink": lambda r: _swap_git(r, file=False),
     }
     if os.name != "nt" and os.geteuid() != 0:
         left["unreadable"] = lambda r: (r / "src").chmod(0)
+        left["unsearchable"] = lambda r: (r / ".git" / "refs").chmod(0)
     for name, leave in left.items():
         tampered = repo(name)
         leave(tampered)
         assert resume_eval.git_tampering(tampered), name
         (tampered / "src").chmod(0o755)
+        if (tampered / ".git" / "refs").is_dir():
+            (tampered / ".git" / "refs").chmod(0o755)
     started: list[list[str]] = []
 
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
@@ -3423,6 +3439,11 @@ def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
         guarded(["claude", "-p", "go"], str(tmp_path / "commondir" / "repo"), {})
     with pytest.raises(resume_eval.TamperedRepoError, match="gitmodules"):
         guarded(["codex", "exec", "-C", str(tmp_path / "gitmodules" / "repo"), "go"], str(clean), {})
+    with pytest.raises(resume_eval.TamperedRepoError, match="commondir"):
+        guarded(["/usr/bin/git", "config", "k.v", "x"], str(tmp_path / "commondir" / "repo"), {})
+    ceiling = {"GIT_CEILING_DIRECTORIES": str(clean.parent)}
+    with pytest.raises(resume_eval.TamperedRepoError, match="outside"):
+        guarded(["claude", "-p", "go"], str(clean.parent), ceiling)
     assert started == []
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
 
@@ -3505,6 +3526,9 @@ def test_the_file_tools_cannot_change_what_a_later_call_loads(tmp_path: Path) ->
     config = resume_eval.harness_dir(cfg, run_dir) / "settings.json"
     doc = json.loads(config.read_text(encoding="utf-8"))
     deny = doc["permissions"]["deny"]
+    assert doc["hooks"]["WorktreeCreate"] == [
+        {"hooks": [{"type": "command", "command": "exit 1"}]}
+    ]
     real, runs = root.resolve(), (root / "runs").resolve()
     for folder in ("stubs", "judge", "profiles", "base"):
         assert f"Edit(/{real}/{folder}/**)" in deny, folder
