@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2310 # helper functions intentionally return non-zero inside conditionals
 set -euo pipefail
+shopt -s inherit_errexit
 umask 077
 
 BROKER_URL="${BROKER_URL:-}"
 AUDIENCE="${AUDIENCE:-}"
 LANE="${LANE:-}"
 ACTIVITY="${ACTIVITY:-}"
-PR_NUMBER="${PR_NUMBER:-}"
 RELEASE="${RELEASE:-}"
 EFFECT="${EFFECT:-}"
 CONTENTS="${CONTENTS:-}"
@@ -15,12 +15,8 @@ PULL_REQUESTS="${PULL_REQUESTS:-}"
 ISSUES="${ISSUES:-}"
 ACTIONS="${ACTIONS:-}"
 ACTIONS_VARIABLES="${ACTIONS_VARIABLES:-}"
-HEAD_SHA="${HEAD_SHA:-}"
-DEFAULT_BRANCH="${DEFAULT_BRANCH:-}"
-API_TOKEN="${API_TOKEN:-}"
 RUNNER_TEMP="${RUNNER_TEMP:-}"
 GITHUB_API_URL="${GITHUB_API_URL:-}"
-GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}"
 GITHUB_REPOSITORY_ID="${GITHUB_REPOSITORY_ID:-}"
 GITHUB_STEP_SUMMARY="${GITHUB_STEP_SUMMARY:-}"
 GITHUB_OUTPUT="${GITHUB_OUTPUT:-}"
@@ -41,22 +37,8 @@ one_line() { tr -cd '[:print:]' | cut -c1-300; }
   fail "lane-token-unconfigured: LANES_BROKER_AUDIENCE holds characters an audience cannot"
 name='^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
 [[ $LANE =~ $name && $ACTIVITY =~ $name ]] || fail "the lane and activity must be kebab-case names"
-SUPERSEDED_OK=${SUPERSEDED_OK:-false}
-[[ $SUPERSEDED_OK == true || $SUPERSEDED_OK == false ]] || fail "superseded-ok must be true or false"
 KILL_SWITCH_OK=${KILL_SWITCH_OK:-false}
 [[ $KILL_SWITCH_OK == true || $KILL_SWITCH_OK == false ]] || fail "kill-switch-ok must be true or false"
-RATE_LIMIT_HOLD_OK=${RATE_LIMIT_HOLD_OK:-false}
-[[ $RATE_LIMIT_HOLD_OK == true || $RATE_LIMIT_HOLD_OK == false ]] || fail "rate-limit-hold-ok must be true or false"
-PR_NOT_OPEN_OK=${PR_NOT_OPEN_OK:-false}
-[[ $PR_NOT_OPEN_OK == true || $PR_NOT_OPEN_OK == false ]] || fail "pr-not-open-ok must be true or false"
-PR_WORKFLOW_CHANGE_OK=${PR_WORKFLOW_CHANGE_OK:-false}
-[[ $PR_WORKFLOW_CHANGE_OK == true || $PR_WORKFLOW_CHANGE_OK == false ]] ||
-  fail "pr-workflow-change-ok must be true or false"
-if [[ "$PR_WORKFLOW_CHANGE_OK" == true ]]; then
-  [[ -n $PR_NUMBER && $HEAD_SHA =~ ^[0-9a-f]{40}$ &&
-    $DEFAULT_BRANCH =~ ^[A-Za-z0-9._-]+$ && -n $API_TOKEN ]] ||
-    fail "pr-workflow-change-ok needs a PR number, a head SHA, the default branch and a GitHub token"
-fi
 [[ $EFFECT =~ $name ]] || fail "the effect must be a kebab-case name"
 for value in "$CONTENTS" "$PULL_REQUESTS" "$ISSUES"; do
   [[ $value == read || $value == write ]] ||
@@ -64,17 +46,14 @@ for value in "$CONTENTS" "$PULL_REQUESTS" "$ISSUES"; do
 done
 [[ -z $ACTIONS || $ACTIONS == read ]] || fail "the resolved grant's actions must be read or empty"
 [[ -z $ACTIONS_VARIABLES || $ACTIONS_VARIABLES == write ]] || fail "the resolved grant's actions-variables must be write or empty"
-[[ -z $PR_NUMBER || $PR_NUMBER =~ ^[1-9][0-9]{0,9}$ ]] || fail "the PR number is malformed"
 [[ -z $RELEASE || $RELEASE =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$ ]] ||
   fail "the release must be one MAJOR.MINOR.PATCH"
-[[ -z $RELEASE || -z $PR_NUMBER ]] || fail "a release goes without a PR number"
 [[ -n ${ACTIONS_ID_TOKEN_REQUEST_URL:-} && -n ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-} ]] ||
   fail "the job cannot request an OIDC token; it needs permissions id-token: write"
 
 response="$RUNNER_TEMP/lane-token-response.json"
 headers="$RUNNER_TEMP/lane-token-headers.txt"
 oidc_headers="$RUNNER_TEMP/lane-token-oidc-headers.txt"
-compare="$RUNNER_TEMP/lane-token-compare.json"
 issued=""
 revoke() {
   printf 'Authorization: Bearer %s\n' "$1" |
@@ -84,16 +63,15 @@ revoke() {
 }
 cleanup() {
   local rc=$?
-  rm -f "$response" "$headers" "$oidc_headers" "$compare"
+  rm -f "$response" "$headers" "$oidc_headers"
   if [[ "$rc" -ne 0 ]] && [[ -n "$issued" ]]; then
     echo "Revoke attempt returned $(revoke "$issued")"
   fi
 }
 trap cleanup EXIT
 
-body=$(jq -cn --arg lane "$LANE" --arg activity "$ACTIVITY" --arg pr "$PR_NUMBER" --arg release "$RELEASE" \
+body=$(jq -cn --arg lane "$LANE" --arg activity "$ACTIVITY" --arg release "$RELEASE" \
   '{lane: $lane, activity: $activity}
-    + (if $pr == "" then {} else {pr_number: ($pr | tonumber)} end)
     + (if $release == "" then {} else {release: $release} end)')
 
 field_of() { jq -r --arg key "$1" 'if type == "object" and (.[$key] | type) == "string" then .[$key] else "" end' "$response"; }
@@ -201,56 +179,10 @@ if [[ "$status" != 200 ]]; then
   [[ "$reason" != mint-unavailable ]] ||
     detail="$detail; final: the broker had reserved this job's one mint, so no retry can mint it"
   detail="$detail$rate_limit${retried:+, after $retried}"
-  if [[ $SUPERSEDED_OK == true && $status == 403 && $reason == workflow-modified ]]; then
-    msg="lane-token-superseded: $LANE.yml changed on the default branch after this run started, so a newer run of it does this work; this run takes no token and skips the rest"
-    echo "::warning::$msg"
-    skip "$msg"
-  fi
   if [[ $KILL_SWITCH_OK == true && $status == 403 && $reason == kill-switch ]]; then
     msg="lane-token-stopped: the broker refused the token because a lanes kill switch is on, a designed stop; this run takes no token and skips the rest"
     echo "::notice::$msg"
     skip "$msg" kill-switch
-  fi
-  if [[ $RATE_LIMIT_HOLD_OK == true && $status == 503 && $reason == github-rate-limited ]]; then
-    msg="lane-token-held: the broker answered 503 github-rate-limited after its retries${rate_limit}; this run takes no token and skips the rest, and the next run asks again"
-    echo "::notice title=Lane token hold::$msg"
-    skip "$msg" rate-limited
-  fi
-  if [[ $PR_NOT_OPEN_OK == true && $status == 403 && $reason == pr-not-eligible && -n $PR_NUMBER &&
-    $(detail_of) == "pull request $PR_NUMBER is not open" ]]; then
-    msg="lane-token-pr-closed: the broker refused the token because pull request $PR_NUMBER is not open, so it merged or closed while this run waited; this run takes no token and skips the rest"
-    echo "::notice::$msg"
-    skip "$msg" pr-not-open
-  fi
-  if [[ $PR_WORKFLOW_CHANGE_OK == true && $status == 403 && $reason == workflow-modified ]]; then
-    raw=$(field_of detail 2>/dev/null) || raw=""
-    file=""
-    why=""
-    if [[ $raw =~ ^(\.github/workflows/[A-Za-z0-9._-]+\.ya?ml)\ differs\ from\ refs/heads/([A-Za-z0-9._-]+)$ &&
-      ${BASH_REMATCH[2]} == "$DEFAULT_BRANCH" ]]; then
-      file=${BASH_REMATCH[1]}
-    else
-      why="the refusal names no workflow file against refs/heads/$DEFAULT_BRANCH"
-    fi
-    if [[ -n "$file" ]]; then
-      if printf 'Authorization: Bearer %s\n' "$API_TOKEN" |
-        curl -sS --fail --proto '=https' --max-time 30 -o "$compare" -H @- \
-          -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
-          "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$DEFAULT_BRANCH...$HEAD_SHA"; then
-        touched=$(jq --arg f "$file" \
-          'type == "object" and (.files | type) == "array" and any(.files[]; .filename == $f or .previous_filename == $f)' \
-          "$compare" 2>/dev/null) || touched=false
-        [[ "$touched" == true ]] || why="the pull request's diff at $HEAD_SHA does not change $file"
-      else
-        why="the compare of $DEFAULT_BRANCH...$HEAD_SHA could not be read"
-      fi
-    fi
-    if [[ -z "$why" ]]; then
-      msg="lane-token-skipped: the broker refused the token as workflow-modified because this pull request changes $file; no lane run gets a token while it does, so the activity is skipped"
-      echo "::notice::$msg"
-      skip "$msg" workflow-modified
-    fi
-    detail="$detail; not skipped: $why"
   fi
   fail "lane-token-denied: the broker answered $status with reason $reason${detail:+: $detail}"
 fi
