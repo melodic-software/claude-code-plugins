@@ -727,7 +727,11 @@ assert_wayfind_refuses "$WLOOSE" 5 "a root outside a git work tree"
 assert_eq "wayfind-labels takes no arguments → exit 2" "2" "$?"
 
 if command -v check-jsonschema >/dev/null 2>&1; then
-  SCHEMA="$SCRIPT_DIR/../../../schemas/work-items.schema.json"
+  PLUGIN_DIR="$SCRIPT_DIR"
+  while [[ "$PLUGIN_DIR" != "/" && ! -f "$PLUGIN_DIR/.claude-plugin/plugin.json" ]]; do
+    PLUGIN_DIR="$(dirname "$PLUGIN_DIR")"
+  done
+  SCHEMA="$PLUGIN_DIR/schemas/work-items.schema.json"
   while IFS= read -r config; do
     jq -c '{schema_version: "1.0", provider: "github", config: ({lease_ttl_hours: 24} + .)}' <<<"$config" >"$TEST_TMPDIR/parity.json"
     jq -c '{tracker: .}' "$TEST_TMPDIR/parity.json" >"$TEST_TMPDIR/work-items.json"
