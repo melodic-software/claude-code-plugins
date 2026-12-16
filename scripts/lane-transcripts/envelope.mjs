@@ -65,7 +65,7 @@ export function sealRecord(recipient, name, data, runId, jobId) {
   return Buffer.concat([header, cipher.update(data), cipher.final(), cipher.getAuthTag()]);
 }
 
-export function openRecord(recipient, expected, name, record, runId, jobId) {
+export function openRecord({ recipient, expected, name, record, runId, jobId }) {
   if (record.length < HEADER + TAG) throw mismatch(`the ${name} record is truncated`);
   const header = record.subarray(0, HEADER);
   if (header[0] !== VERSION) throw mismatch(`the ${name} record has an unknown version`);
