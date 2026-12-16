@@ -2270,6 +2270,8 @@ assert_exit "render unset config: exit 0" 0 "$REPORT_RC"
 assert_eq "render unset config: the digest carries the field" '[{"id":"beta@market1","options_unset":2,"required":1}]' \
   "$(jq -c '.marketplaces[0].installed_with_unset_user_config' <<<"$REPORT_DIGEST")"
 assert_golden "render unset config: the report matches the golden" installed-unset-user-config.txt "$REPORT_TEXT"
+assert_eq "reload: an install-only run needs no reload line on Claude Code >= 2.1.337" "false 0" \
+  "$(jq -r '.verdict.reload' <<<"$REPORT_DIGEST") $(grep -c '/reload-plugins' <<<"$REPORT_TEXT")"
 CASE_NUM=$((CASE_NUM + 1))
 case_dir2=$(new_case_dir)
 cp -r "$case_dir"/. "$case_dir2"/

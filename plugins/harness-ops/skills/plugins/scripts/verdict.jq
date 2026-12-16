@@ -148,10 +148,11 @@ def classify_block($d):
         or ($enabled_ok | length) > 0 or $norm.status == "normalized" or $pull.status == "pulled")
      end) as $changed
   # A change this session only picks up on a reload: a plugin it loads was
-  # updated, downgraded, installed or enabled (in audit, would be).
-  | (if $audit then ($would | length) > 0 or ($would_install | length) > 0 or ($would_enable | length) > 0
-     else ($updated | length) > 0 or (.downgraded | length) > 0 or ($installed_ok | length) > 0
-          or ($enabled_ok | length) > 0
+  # updated, downgraded, or enabled (in audit, would be). Newly installed
+  # enabled plugins activate on their own in Claude Code >= 2.1.337, and a
+  # disabled-by-default install loads nothing until enabled.
+  | (if $audit then ($would | length) > 0 or ($would_enable | length) > 0
+     else ($updated | length) > 0 or (.downgraded | length) > 0 or ($enabled_ok | length) > 0
      end) as $reload
   | [
       (if $behind then

@@ -386,7 +386,7 @@ and LSP servers in-process, but not monitors. Recommend bare `/reload-plugins` b
 a session restart only when an updated plugin ships a monitor. Pointer:
 [plugin loading: which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading#which-marketplaces-and-plugins-auto-update).
 
-**An interface install can activate itself; the installs this skill issues do not.** An install started
+**An interface install or a new shell install activates on its own (Claude Code ≥ 2.1.337); updates, downgrades, and enables still need `/reload-plugins`.** An install started
 from the in-session `/plugin` interface reports its activation state, and this skill reads two
 lines of that summary: `Plugin is now active.` and `Run /reload-plugins to apply.`. What the
 interface does after each line, including whether it reloads on its own or leaves the plugin
@@ -394,18 +394,34 @@ pending, is read at the pointer below; the releases that changed it are
 [2.1.221](https://code.claude.com/docs/en/changelog#2-1-221) and
 [2.1.268](https://code.claude.com/docs/en/changelog#2-1-268).
 
-This does **not** relax the reload guidance below, because `sync` installs through the shell
-command, not the interface, and we treat a shell install as loading only at the next start or the
-next `/reload-plugins`. So a `sync` report still ends with reload guidance for everything it
-installed. The activation line matters only for reading a user's own `/plugin` install summary.
-When they say a plugin is already active, believe the summary rather than telling them to reload
-again; and when the summary named the prompt-cache case, that is the same condition `--force` exists
-for below.
+Since [2.1.337](https://code.claude.com/docs/en/changelog#2-1-337) (`2.1.337-078`) and
+[2.1.339](https://code.claude.com/docs/en/changelog#2-1-339), an open interactive session also
+loads plugins newly installed through `claude plugin install` (from another terminal, a
+`SessionStart` hook, or inside the session) without `/reload-plugins`. Probed on **Claude Code
+2.1.347 and 2.1.348** (2026-12-16): `claude plugin install -s user` of an enabled plugin
+(including one declaring `mcpServers`) activated immediately (`∷ Plugins: <id> installed and
+active.`) and its skills appeared in `/skills` without reloading; installing a `defaultEnabled:
+false` plugin left it disabled (loading nothing until enabled); `claude plugin update` and `claude
+plugin enable` in another terminal did **not** auto-load and still required `/reload-plugins`.
+Docs lag (checked 2026-12-16): both
+[Install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell)
+and [`/reload-plugins`](https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins)
+still say shell installs need a new session or `/reload-plugins`.
+
+So `sync` and `audit` (`verdict.jq` and `render-report.jq`) emit the closing reload two-step only
+when the run updated, downgraded, or enabled a plugin (in audit, would update or enable), not for
+new installs alone. On Claude Code older than 2.1.337, run `/reload-plugins` after an install-only
+`sync`. For a user's own `/plugin` install summary, believe `Plugin is now active.` rather than
+telling them to reload again; and when the summary named the prompt-cache case, that is the same
+condition `--force` exists for below.
 
 - **Pointer**: for the install summary, see
   [Install a plugin](https://code.claude.com/docs/en/plugins/install#install-a-plugin); for shell
   installs, see
-  [Install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell).
+  [Install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell)
+  and [`/reload-plugins`](https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins)
+  (both lag [2.1.337](https://code.claude.com/docs/en/changelog#2-1-337) and
+  [2.1.339](https://code.claude.com/docs/en/changelog#2-1-339)).
 
 `--force` is real (Claude Code ≥ 2.1.163). We treat it as the answer to one warning only: the
 reload declining a change to the session's MCP or LSP tools because of the prompt cache. Which
@@ -414,22 +430,26 @@ changes raise that warning is read at the pointer below, not predicted here.
 So follow this two-step rather than predicting the cause:
 
 1. Check the install summary and, at the pointer above, what the panel already did after it; only
-   if the plugin is still not active, run bare `/reload-plugins`.
+   if the plugin is still not active (such as after an update, downgrade, or enable, or an install
+   on Claude Code older than 2.1.337), run bare `/reload-plugins`.
 2. If that warns that the reload will re-read the conversation, rerun it as
    `/reload-plugins --force`.
 
 Never recommend `--force` pre-emptively alongside every reload. It exists specifically to opt into a
 real token cost the bare command declines to pay automatically. Recommend bare; escalate on the
 warning. The `sync` and audit render closes with the bare reload and its `--force` rerun when the
-run changed what the session loads (`render-report.jq`); the install-summary check is for a user's
-own `/plugin` install.
+run updated, downgraded, or enabled a plugin (`verdict.jq` and `render-report.jq`); the
+install-summary check is for a user's own `/plugin` install.
 
 - **Pointer**: for the cache warning and `--force`, see
   [Reloads that change MCP tools](https://code.claude.com/docs/en/plugins/cli-reference#reloads-that-change-mcp-tools)
   and [Enabling or disabling a plugin](https://code.claude.com/docs/en/prompt-caching#enabling-or-disabling-a-plugin).
-- **As of**: 2026-10-01
-- **Recheck trigger**: a release note changes when `/reload-plugins` warns, or what `--force`
-  applies.
+- **As of**: 2026-12-16
+- **Recheck trigger**: a release note changes when `/reload-plugins` warns, what `--force`
+  applies, or whether `update`/`enable` auto-load without reloading, or when
+  [Install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell)
+  and [`/reload-plugins`](https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins)
+  document auto-loading of shell installs.
 
 ## `pluginConfigs` and `enabledPlugins` have opposite scope rules
 

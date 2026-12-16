@@ -1090,9 +1090,11 @@ updated plugin's monitors.
   live.
 
 **End with the reload guidance when the session needs it.** Each block's `verdict.reload` is true
-when the run updated, downgraded, installed or enabled a plugin (in audit, would), and the run's is
-true when any block's is; the render then closes with a bare `/reload-plugins` and the `--force`
-rerun for when it warns, the two-step
+when the run updated, downgraded, or enabled a plugin (in audit, would update or enable), and the
+run's is true when any block's is; the render then closes with a bare `/reload-plugins` and the
+`--force` rerun for when it warns, the two-step
 [scope-semantics.md](scope-semantics.md#reload-plugins-bare-by-default---force-for-the-mcp-cache-invalidation-case)
-explains. A normalize, a source pull or an other-path update alone changes nothing this session
-loads, so it prints none.
+explains. New installs alone need no reload line (Claude Code >= 2.1.337 loads newly installed
+enabled plugins automatically, and disabled-by-default installs load nothing until enabled), and a
+normalize, a source pull, or an other-path update alone changes nothing this session loads, so
+they print none.
