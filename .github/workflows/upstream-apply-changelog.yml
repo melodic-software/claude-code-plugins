@@ -149,7 +149,7 @@ jobs:
           value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           budget: "true"
-          stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or written"
+          stop-notice: "{why} this run (reason {reason}, cause {cause}; a switched-off Anthropic provider counts as the kill switch); nothing read or written"
           lane: upstream-apply-changelog
           standards-path: ${{ steps.standards.outputs.path }}
 
@@ -2213,7 +2213,7 @@ jobs:
   record-failure:
     name: Record Failure
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback, scan, publish]
-    if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true' && needs.publish.outputs.done != 'true' && (needs.apply-changelog.result != 'skipped' || needs.apply-changelog-subscription.result != 'skipped' || needs.apply-changelog-fallback.result != 'skipped')
+    if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true' && needs.publish.outputs.done != 'true' && vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && (needs.apply-changelog.result != 'skipped' || needs.apply-changelog-subscription.result != 'skipped' || needs.apply-changelog-fallback.result != 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

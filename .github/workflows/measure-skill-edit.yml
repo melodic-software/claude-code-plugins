@@ -120,7 +120,7 @@ jobs:
             echo "::error::$1: $2"
             exit 1
           }
-          [ "$KILL" = true ] || stop kill-switch "the lanes kill switch is on (reason: ${KILL_REASON:-unreadable})"
+          [ "$KILL" = true ] || stop kill-switch "the lanes kill switch or the Anthropic provider switch is on (reason: ${KILL_REASON:-unreadable})"
           [ "$DEGRADED" != true ] || stop upstream-degraded "${DEGRADED_REASON}; dispatch again once it recovers"
 
       - name: Check the inputs
@@ -196,7 +196,7 @@ jobs:
   measure-baseline:
     name: Measure Baseline
     needs: check-inputs
-    if: needs.check-inputs.outputs.go == 'true'
+    if: needs.check-inputs.outputs.go == 'true' && vars.ANTHROPIC_PROVIDER_DISABLED != 'true'
     permissions:
       contents: read
       actions: read
@@ -213,7 +213,7 @@ jobs:
   measure-baseline-again:
     name: Measure Baseline Again
     needs: check-inputs
-    if: needs.check-inputs.outputs.go == 'true'
+    if: needs.check-inputs.outputs.go == 'true' && vars.ANTHROPIC_PROVIDER_DISABLED != 'true'
     permissions:
       contents: read
       actions: read
@@ -318,7 +318,7 @@ jobs:
         env:
           REASON: ${{ steps.kill.outputs.reason }}
         run: |
-          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          echo "::error::the lanes kill switch or the Anthropic provider switch stops this run (reason: ${REASON:-unreadable})"
           exit 1
 
       - name: Download pass a
@@ -621,7 +621,7 @@ jobs:
   measure-edit:
     name: Measure Edit
     needs: [check-inputs, scan]
-    if: ${{ !cancelled() && needs.scan.outputs.artifact-id != '' }}
+    if: ${{ !cancelled() && needs.scan.outputs.artifact-id != '' && vars.ANTHROPIC_PROVIDER_DISABLED != 'true' }}
     permissions:
       contents: read
       actions: read
