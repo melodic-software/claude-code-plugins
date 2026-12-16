@@ -2,4 +2,4 @@
 bump: none
 ---
 
-Declared `plugins/source-control/lib/resolve-convention-home.sh` in `plugins/source-control/skills/babysit-prs/scripts/engine.test.sh` `# test-scope:` (caught by the new diff-selected PR trace in #21036).
+Declared missing `# test-scope:` entries in `plugins/source-control/skills/babysit-prs/scripts/engine.test.sh` (`resolve-convention-home.sh`) and `engine-d.test.sh` (`yaml-subset.awk`, `binding.sh`, `labels.sh`) caught by the new diff-selected PR trace in #21036.
