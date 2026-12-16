@@ -3,6 +3,13 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.1] - 2026-12-16
+
+### Fixed
+
+- The merge guard reads a `*.github.com` host (except `garage.github.com`, which `gh` keeps apart) in a `gh issue edit -R` value as github.com, as `gh` and its merge check do, so removing `needs-human` or `needs-session` from an issue named that way is no longer refused.
+- A merge that names github.com is checked on github.com, also where `gh` is signed in only to another host.
+
 ## [7.2.0] - 2026-12-16
 
 ### Added
