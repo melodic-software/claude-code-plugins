@@ -221,9 +221,10 @@ process.stdin.on('end', () => {
         + 'so they can make it themselves.');
     }
 
-    const expanded = expandHome(given, home);
+    let expanded = expandHome(given, home);
+    if (!isAbs(expanded)) expanded = `${cwd || slash(process.cwd())}/${expanded}`;
     const target = lexical(expanded);
-    const real = isAbs(expanded) ? physicalOf(expanded) : target;
+    const real = physicalOf(expanded);
     if (gitFile(target, home, cwd) || (real !== target && gitFile(real, home, cwd))) {
       deny('guardrails: this edit changes a git hook or a git config file, which git runs or reads on '
         + 'later commands, so it was refused. Do not retry it another way. If it is still needed, show the '

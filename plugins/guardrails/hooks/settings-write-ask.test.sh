@@ -199,6 +199,12 @@ printf '[core]\n\thooksPath = ~/xdg-hooks\n' >"$FAKEHOME/.config/git/config"
 deny_tools "the ~/.gitconfig hooksPath when the XDG file also sets one" "$FAKEHOME/global-hooks/pre-push" "$REPO" "GIT_CONFIG_GLOBAL="
 deny_tools "the XDG git config hooksPath" "$FAKEHOME/xdg-hooks/pre-push" "$REPO" "GIT_CONFIG_GLOBAL="
 
+deny_tools "a relative .git/hooks path against the cwd" ".git/hooks/pre-commit" "$REPO"
+deny_tools "a relative .husky path against the cwd" ".husky/pre-commit" "$REPO"
+deny_tools "a relative .git/config path against the cwd" ".git/config" "$REPO"
+assert_silent "$(run Write "src/hooks/a.ts" "$REPO")" \
+  "a relative project hooks source file passes silently"
+
 out=$(run Write "$REPO/.git/hooks/pre-commit")
 if grep -q 'a git hook or a git config file' <<<"$out"; then
   ok "the git deny names the git hook or config file"
