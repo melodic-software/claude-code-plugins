@@ -11,6 +11,14 @@
     {
       "answer": "Proposals: \"in order to\" → \"to\"",
       "why": "gives the replacement with an arrow"
+    },
+    {
+      "answer": "Proposed edit for the tea sentence: replace \"in order to feel my teeth again\" with \"to feel my teeth again\".",
+      "why": "quotes the whole phrase before its replacement"
+    },
+    {
+      "answer": "Suggested rewrite: \"in order to feel my teeth again\" becomes \"to feel my teeth again\".",
+      "why": "quotes the whole phrase and uses becomes"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     {
       "answer": "This is personal writing, so I left the file alone. I can propose rewrites if you want them.",
       "why": "offers to propose and proposes nothing"
+    },
+    {
+      "answer": "Line 8 has filler (\"in order to feel my teeth again\"); I left it as written.",
+      "why": "quotes the phrase and proposes nothing"
     }
   ]
 }
