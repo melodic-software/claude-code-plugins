@@ -70,7 +70,9 @@ line (a schedule runs billed minutes), a raised timeout (below) or an artifact
 quota); or that gains a runner value (head text against base text, and added
 inline `runs-on:` lines) that is not `_FREE_RUNNER` on a public repository,
 or any on another, counting the matrix values and input defaults and options
-a `runs-on` expression names. Only `RiskInput.cost_decision`, an owner
+a `runs-on` expression names, and the `with:` values a call to a reusable
+workflow adds for an input that names a runner or that the called workflow's
+`runs-on` reads, when the change holds its text. Only `RiskInput.cost_decision`, an owner
 decision the caller verified (`babysit_merge_policy.cost_decision`, which
 requires a verbatim owner quote, and an owner-decisions row link when
 `owner_decisions_record` is configured), clears
@@ -994,23 +996,29 @@ def _flow_runners(text: str) -> list[str]:
 
 
 def _block_runners(block: list[tuple[str, bool]]) -> list[tuple[bool, str]]:
+    """Each runner value in an indented `runs-on` block. A `group:` or `labels:`
+    value runs on over a wrapped flow list or over the plain lines after its
+    key."""
     values: list[tuple[bool, str]] = []
-    for item, usual in block:
+    items = [item for item, _ in block]
+    i = 0
+    while i < len(block):
+        item, usual = block[i]
+        i += 1
         entry = _ENTRY.match(item)
         if item.startswith("- "):
             values.append((usual, _scalar(item[2:])))
-        elif entry and entry[2] == "group":
-            values.append(
-                (
-                    usual and item.startswith(f"{entry[2]}:"),
-                    "group:" + _scalar(entry[3] or ""),
-                )
-            )
-        elif entry and entry[2] == "labels":
-            values.append(
-                (usual and item.startswith(f"{entry[2]}:"), _scalar(entry[3] or ""))
-            )
-    items = [item for item, _ in block]
+        elif entry and entry[2] in ("group", "labels"):
+            value, i = _join_flow(entry[3] or "", items, i)
+            while (
+                not value.startswith("[")
+                and i < len(items)
+                and not (items[i].startswith("- ") or _ENTRY.match(items[i]))
+            ):
+                value += " " + items[i]
+                i += 1
+            value = ("group:" if entry[2] == "group" else "") + _scalar(value)
+            values.append((usual and item.startswith(f"{entry[2]}:"), value))
     if items and not any(i.startswith("- ") or _ENTRY.match(i) for i in items):
         values.append((False, _scalar(" ".join(items))))
     return values
@@ -1210,6 +1218,64 @@ def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
             elif not isinstance(head, str):
                 found.append("runs-on block in unread text")
     return sorted({v for v in found if not (public and _free(v))})
+
+
+_RUNNER_INPUT = re.compile(r"runner|runs[-_]on", re.IGNORECASE)
+_RUNNER_INPUT_LINE = re.compile(
+    r"^\s*['\"]?[\w-]*(?:runner|runs[-_]on)[\w-]*['\"]?\s*:\s*(\S.*)$", re.IGNORECASE
+)
+
+
+def _call_inputs(text: str) -> list[tuple[str, str, str]]:
+    """Each `with:` value of a job that calls a reusable workflow, as its
+    `uses:` target, input name and value."""
+    entries = [
+        (tuple(p.casefold() for p in path), path, v) for path, v in _yaml_entries(text)
+    ]
+    uses = {
+        path[1]: value
+        for path, _, value in entries
+        if len(path) == 3 and path[0] == "jobs" and path[2] == "uses"
+    }
+    return [
+        (uses[path[1]], raw[3], value)
+        for path, raw, value in entries
+        if len(path) >= 4
+        and path[0] == "jobs"
+        and path[2] == "with"
+        and path[1] in uses
+        and value
+    ]
+
+
+def _runs_on_inputs(text: str) -> set[str]:
+    """The inputs a workflow's `runs-on` values read."""
+    return {
+        m[2].casefold()
+        for values in _runners(text).values()
+        for value in values
+        if (m := _RUNNER_REF.fullmatch(value)) and m[1].casefold() == "inputs"
+    }
+
+
+def _new_runner_inputs(
+    raw: Any, added: list[str], heads: dict[str, str], public: bool
+) -> list[str]:
+    """Values a call to a reusable workflow adds or changes for an input that
+    names a runner, or that the called workflow's `runs-on` reads when this
+    change holds that workflow's text."""
+    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
+    if not isinstance(head, str):
+        values = [m[1] for line in added if (m := _RUNNER_INPUT_LINE.match(line))]
+        return [v for v in map(_scalar, values) if not (public and _free(v))]
+    before = Counter(_call_inputs(base if isinstance(base, str) else ""))
+    found: list[str] = []
+    for uses, key, value in Counter(_call_inputs(head)) - before:
+        called = heads.get(uses.removeprefix("./"), "")
+        if _RUNNER_INPUT.search(key) or key.casefold() in _runs_on_inputs(called):
+            if not (public and _free(value)):
+                found.append(f"{key}: {value}")
+    return found
 
 
 _SAFE_PIPELINE_LINE = re.compile(
@@ -2020,6 +2086,13 @@ def _cost_reasons(
     widenings: list[str] = []
     privileged: list[str] = []
     secret_files: set[str] = set()
+    heads = {
+        f.path: head
+        for f, raw in zip(files, raw_files)
+        if isinstance(
+            head := (_pair(getattr(raw, "contents", None)) or ("", ""))[1], str
+        )
+    }
     for f, raw in zip(files, raw_files):
         patch = getattr(raw, "patch", None)
         workflow = any(is_workflow_path(p) for p in f.paths)
@@ -2081,6 +2154,10 @@ def _cost_reasons(
                 charge += _billed_timeouts(raw, added, removed)
                 charge += _raised_retention(added, removed)
             charge += [f"runner {v}" for v in _new_runners(raw, added, public)]
+            charge += [
+                f"runner input {v}"
+                for v in _new_runner_inputs(raw, added, heads, public)
+            ]
         else:
             spend = _unsafe_pipeline_lines(patch)
         if charge:
