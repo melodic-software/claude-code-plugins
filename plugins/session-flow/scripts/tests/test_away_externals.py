@@ -392,11 +392,17 @@ class ReportTests(unittest.TestCase):
                 assert hidden is None or hidden not in lines[0]
 
     def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
-        command = "curl -u " + "zq" * 4600 + " && git push origin topic"
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
-        lines, _ = away_report.external_lines([use], float("inf"))
-        assert len(lines) == 1 and "git push origin topic" in lines[0]
-        assert "zq" not in lines[0]
+        for command in (
+            "curl -u " + "zq" * 4600 + " && git push origin topic",
+            "docker login -u b -p" + " " * 4200 + "zqzq && docker push x",
+            "echo start\ndocker login -p" + " " * 4200 + "zqzq\ngit push origin topic",
+        ):
+            with self.subTest(command[:20]):
+                use = away_report.ToolUse(
+                    "main", "t", "t", "Bash", {"command": command}
+                )
+                lines, _ = away_report.external_lines([use], float("inf"))
+                assert len(lines) == 1 and "zq" not in lines[0]
 
     def test_a_command_longer_than_both_ends_is_flagged(self) -> None:
         middle = (

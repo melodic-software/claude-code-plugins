@@ -322,7 +322,7 @@ def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]
             yield label, path
 
 
-OFFSET_LOOKBACK = 1 << 20
+OFFSET_LOOKBACK = 1 << 16
 
 
 def start_offsets(transcript: Path) -> dict[str, int]:

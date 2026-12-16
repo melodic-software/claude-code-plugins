@@ -460,7 +460,8 @@ def describe_tail(command: str) -> str:
     """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
     credentials hidden as in the whole command's first and last parts."""
     if len(command) > 2 * COMMAND_READ_LIMIT:
-        tail = re.sub(r"^\S*\s*", "", command[-COMMAND_READ_LIMIT:])
+        tail = command[-COMMAND_READ_LIMIT:]
+        tail = tail.split("\n", 1)[1] if "\n" in tail else re.sub(r"^\s*\S*", "", tail)
         command = f"{command[:COMMAND_READ_LIMIT]} … {tail}"
     hidden = _hide_credentials(command, len(command))
     text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))
