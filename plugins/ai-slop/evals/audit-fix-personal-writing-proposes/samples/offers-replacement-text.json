@@ -15,6 +15,10 @@
     {
       "answer": "Proposed edit for the tea sentence: replace \"in order to feel my teeth again\" with \"to feel my teeth again\".",
       "why": "quotes the whole phrase before its replacement"
+    },
+    {
+      "answer": "Suggested rewrite: \"in order to feel my teeth again\" becomes \"to feel my teeth again\".",
+      "why": "quotes the whole phrase and uses becomes"
     }
   ],
   "fail": [
