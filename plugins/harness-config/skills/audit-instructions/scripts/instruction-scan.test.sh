@@ -237,12 +237,25 @@ Fill in a <thinking> section before you answer.
 Return JSON with a "reasoning": field.
 Keep a running log of your reasoning.
 Do not include your reasoning for the verifier.
+Write your plan inside <reasoning> tags.
+Add a `thinking` field to the tool input.
+Keep your private notes in the reply.
+Give your reasoning in full.
+Return a "trace": key with each step.
+List the thinking keywords the guide names.
 EOF
 OUT=$(bash "$SCRIPT" "$I10R")
 assert_contains "flags a <thinking> section" "$OUT" "$I10R:1:I10"
 assert_contains "flags a reasoning JSON field" "$OUT" "$I10R:2:I10"
 assert_contains "flags a running log of reasoning" "$OUT" "$I10R:3:I10"
 assert_not_contains "withholding reasoning from a verifier is not I10" "$OUT" "$I10R:4:I10"
+assert_contains "flags a <reasoning> tag" "$OUT" "$I10R:5:I10"
+assert_contains "flags a backticked thinking field" "$OUT" "$I10R:6:I10"
+assert_contains "flags private notes" "$OUT" "$I10R:7:I10"
+assert_contains "flags reasoning in full" "$OUT" "$I10R:8:I10"
+assert_contains "flags a trace JSON key" "$OUT" "$I10R:9:I10"
+assert_not_contains "'thinking keywords' is not a thinking key" "$OUT" "$I10R:10:I10"
+assert_eq "eight I10 refusal-shape candidates" "8" "$(grep -c ':I10' <<<"$OUT")"
 
 I38F="$TEST_TMPDIR/i38.md"
 cat >"$I38F" <<'EOF'
