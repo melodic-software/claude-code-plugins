@@ -171,13 +171,17 @@ body=""
 state_arg=""
 state_reason=""
 jq_expr=""
+input_payload=""
 while (($# > 0)); do
   case "$1" in
     api) shift ;;
     --paginate) shift ;;
     -X) method="$2" && shift 2 ;;
     -H) shift 2 ;;
-    --input) cat >/dev/null && shift 2 ;;
+    --input)
+      input_payload="$(cat)"
+      shift 2
+      ;;
     --jq) jq_expr="$2" && shift 2 ;;
     -f)
       kv="$2"
@@ -194,6 +198,12 @@ while (($# > 0)); do
       ;;
   esac
 done
+
+if [[ -n "$input_payload" ]]; then
+  body="$(jq -r '.body // ""' <<<"$input_payload")"
+  state_arg="$(jq -r '.state // ""' <<<"$input_payload")"
+  state_reason="$(jq -r '.state_reason // ""' <<<"$input_payload")"
+fi
 
 case "$method:$path" in
   GET:repos/*/issues\?*)
@@ -216,7 +226,9 @@ case "$method:$path" in
     fi
     ;;
   POST:repos/*/issues)
-    jq --arg body "$body" '.[0] | .number = 99 | .state = "open" | .state_reason = null | .body = $body | del(.pull_request)' "$fixture" >"$state_dir/issue.json"
+    printf '%s' "$body" >"$state_dir/body.tmp"
+    jq --rawfile body "$state_dir/body.tmp" '.[0] | .number = 99 | .state = "open" | .state_reason = null | .body = $body | del(.pull_request)' "$fixture" >"$state_dir/issue.json"
+    rm -f "$state_dir/body.tmp"
     if [[ -n "$jq_expr" ]]; then
       jq -r "$jq_expr" "$state_dir/issue.json"
     else
@@ -231,14 +243,16 @@ case "$method:$path" in
     echo '{}'
     ;;
   PATCH:repos/*/issues/*)
+    printf '%s' "$body" >"$state_dir/body.tmp"
     jq \
-      --arg body "$body" \
+      --rawfile body "$state_dir/body.tmp" \
       --arg st "$state_arg" \
       --arg sr "$state_reason" '
-      (if $body != "" then .body = $body else . end)
+      (if ($body | length) > 0 then .body = $body else . end)
       | (if $st != "" then .state = $st else . end)
       | (if $sr != "" then .state_reason = $sr else . end)
     ' "$state_dir/issue.json" >"$state_dir/issue.json.tmp"
+    rm -f "$state_dir/body.tmp"
     mv "$state_dir/issue.json.tmp" "$state_dir/issue.json"
     cat "$state_dir/issue.json"
     ;;
@@ -421,6 +435,19 @@ if [[ "$rc" -eq 0 && "$out" == *"Explicit suite trace"* ]]; then
   ok "rollup: explicit suite trace skips modifying rollup"
 else
   fail "rollup explicit: rc=$rc out=$out"
+fi
+
+mkdir -p "$TMP_ROOT/r-large"
+cp "$TMP_ROOT/r1/selection-audit/meta.json" "$TMP_ROOT/r-large/meta.json"
+cp "$TMP_ROOT/r1/selection-audit/suites.tsv" "$TMP_ROOT/r-large/suites.tsv"
+cp "$TMP_ROOT/r1/selection-audit/verdicts.tsv" "$TMP_ROOT/r-large/verdicts.tsv"
+awk 'BEGIN { for (i = 1; i <= 1600; i++) printf "suites/s%04d.test.sh\tplugins/example/shared/schema/dependency_%04d.schema.json\tselects 18 other suite(s)\n", (i % 50) + 1, i }' >"$TMP_ROOT/r-large/gaps.tsv"
+large_out="$(bash "$ROLLUP_SCRIPT" --dry-run "$TMP_ROOT/r-large" 2>&1)"
+rc=$?
+if [[ "$rc" -eq 0 && "${#large_out}" -le 60000 && "$large_out" == *'"overflow":true'* ]]; then
+  ok "rollup: 1600-gap payload (>150 KiB) merges via files without exceeding ARG_MAX and caps under 60 KiB"
+else
+  fail "rollup large payload: rc=$rc len=${#large_out} tail=${large_out: -200}"
 fi
 
 test_harness::report

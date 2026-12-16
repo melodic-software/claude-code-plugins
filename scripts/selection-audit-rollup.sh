@@ -54,6 +54,9 @@ if ((DRY == 0)); then
   [[ -n "${GITHUB_REPOSITORY:-}" ]] || die "GITHUB_REPOSITORY is required"
 fi
 
+WORK_DIR="$(mktemp -d)" || die "failed to create temp dir"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
 summary() {
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     printf '### Selection-audit gap rollup\n\n%s\n' "$1" >>"$GITHUB_STEP_SUMMARY"
@@ -77,28 +80,27 @@ if [[ "$explicit_suites" == "true" ]]; then
   exit 0
 fi
 
-traced_suites="$(jq -R -s '
+jq -R -s '
   split("\n")
   | map(select(length > 0) | split("\t") | select(length >= 2 and .[1] == "0") | .[0] | gsub("[`\\r\\n<>]"; ""))
   | reduce .[] as $s ({}; if ($s | length) > 0 then .[$s] = true else . end)
-' "$SUITES_FILE")" || die "failed to parse suites.tsv"
+' "$SUITES_FILE" >"$WORK_DIR/traced.json" || die "failed to parse suites.tsv"
 
 has_incomplete_suites="$(jq -R -s '
   split("\n")
   | any(select(length > 0) | split("\t") | (length >= 2 and .[1] != "0"))
 ' "$SUITES_FILE")" || die "failed to check incomplete suites"
 
-unchecked_files="$(jq -R -s '
+jq -R -s '
   split("\n")
   | map(select(length > 0) | split("\t") | select(length >= 2 and (.[1] | startswith("not checked"))) | .[0] | gsub("[`\\r\\n<>]"; ""))
   | reduce .[] as $f ({}; if ($f | length) > 0 then .[$f] = true else . end)
-' "$VERDICTS_FILE")" || die "failed to parse verdicts.tsv"
+' "$VERDICTS_FILE" >"$WORK_DIR/unchecked.json" || die "failed to parse verdicts.tsv"
 
-has_unchecked="$(jq 'length > 0' <<<"$unchecked_files")" || die "failed to check unchecked verdicts"
+has_unchecked="$(jq 'length > 0' "$WORK_DIR/unchecked.json")" || die "failed to check unchecked verdicts"
 
-current_gaps_by_suite='{}'
 if [[ -s "$GAPS_FILE" ]]; then
-  current_gaps_by_suite="$(jq -R -s '
+  jq -R -s '
     split("\n")
     | map(select(length > 0) | split("\t") | select(length >= 3)
         | {
@@ -108,10 +110,13 @@ if [[ -s "$GAPS_FILE" ]]; then
           })
     | map(select((.suite | length) > 0 and (.file | length) > 0))
     | reduce .[] as $r ({}; .[$r.suite] += [{file: $r.file, verdict: $r.verdict}])
-  ' "$GAPS_FILE")" || die "failed to parse gaps.tsv"
+  ' "$GAPS_FILE" >"$WORK_DIR/current.json" || die "failed to parse gaps.tsv"
+else
+  printf '{}\n' >"$WORK_DIR/current.json"
 fi
 
-number="" state="" reason="" existing_body=""
+number="" state="" reason=""
+: >"$WORK_DIR/existing-body.txt"
 if ((DRY == 0)); then
   # shellcheck disable=SC2016 # jq string interpolation, not shell
   if ! listing="$(MARKER="$MARKER" gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" \
@@ -127,48 +132,51 @@ if ((DRY == 0)); then
     fi
   done <<<"$listing"
   if [[ -n "$number" ]]; then
-    existing_body="$(gh api "repos/$GITHUB_REPOSITORY/issues/$number" --jq '.body // ""')" ||
+    gh api "repos/$GITHUB_REPOSITORY/issues/$number" --jq '.body // ""' >"$WORK_DIR/existing-body.txt" ||
       die "could not read rollup issue #$number"
   fi
 else
   if [[ -n "${SELECTION_AUDIT_ROLLUP_EXISTING_BODY:-}" && -r "${SELECTION_AUDIT_ROLLUP_EXISTING_BODY}" ]]; then
-    existing_body="$(cat "${SELECTION_AUDIT_ROLLUP_EXISTING_BODY}")"
+    cp "${SELECTION_AUDIT_ROLLUP_EXISTING_BODY}" "$WORK_DIR/existing-body.txt"
   fi
 fi
 
-prev_state='{"suites":{},"overflow":false}'
-state_line="$(printf '%s\n' "$existing_body" | grep -F "$STATE_PREFIX" | tail -n 1 || true)"
+printf '{"suites":{},"overflow":false}\n' >"$WORK_DIR/prev.json"
+state_line="$(grep -F "$STATE_PREFIX" "$WORK_DIR/existing-body.txt" | tail -n 1 || true)"
 if [[ -n "$state_line" ]]; then
   extracted="${state_line#*"$STATE_PREFIX"}"
   extracted="${extracted%"$STATE_SUFFIX"*}"
-  if parsed="$(jq -ce '
+  if printf '%s\n' "$extracted" | jq -ce '
     if type == "object" and (.suites | type == "object") then
       {suites: .suites, overflow: (.overflow == true)}
     else
       error("bad")
     end
-  ' <<<"$extracted" 2>/dev/null)"; then
-    prev_state="$parsed"
+  ' >"$WORK_DIR/prev-parsed.json" 2>/dev/null; then
+    mv "$WORK_DIR/prev-parsed.json" "$WORK_DIR/prev.json"
   fi
 fi
 
-next_state="$(jq -c \
+jq -c \
   --arg shard "$shard" \
   --arg commit "$commit" \
   --arg run_url "$run_url" \
-  --argjson traced "$traced_suites" \
-  --argjson unchecked "$unchecked_files" \
-  --argjson current "$current_gaps_by_suite" \
+  --slurpfile traced_arr "$WORK_DIR/traced.json" \
+  --slurpfile unchecked_arr "$WORK_DIR/unchecked.json" \
+  --slurpfile current_arr "$WORK_DIR/current.json" \
   --argjson has_incomplete "$has_incomplete_suites" \
   --argjson has_unchecked "$has_unchecked" '
-  def merge_suite($prev_entry; $new_gaps; $keep_all_prev):
-    (
-      (if $keep_all_prev then ($prev_entry.gaps // [])
-       else [($prev_entry.gaps // [])[] | select($unchecked[.file] == true)] end)
-      + ($new_gaps // [])
-    )
-    | unique_by(.file)
-    | sort_by(.file);
+  ($traced_arr[0]) as $traced
+  | ($unchecked_arr[0]) as $unchecked
+  | ($current_arr[0]) as $current
+  | def merge_suite($prev_entry; $new_gaps; $keep_all_prev):
+      (
+        (if $keep_all_prev then ($prev_entry.gaps // [])
+         else [($prev_entry.gaps // [])[] | select($unchecked[.file] == true)] end)
+        + ($new_gaps // [])
+      )
+      | unique_by(.file)
+      | sort_by(.file);
 
   ($shard == "0/1" and ($has_incomplete | not) and ($has_unchecked | not)) as $full_complete
   | (
@@ -206,11 +214,11 @@ next_state="$(jq -c \
       suites: $next_suites,
       overflow: (if $full_complete then false else (.overflow == true) end)
     }
-' <<<"$prev_state")" || die "failed to merge suite state"
+' "$WORK_DIR/prev.json" >"$WORK_DIR/next.json" || die "failed to merge suite state"
 
-total_gaps="$(jq '[.suites[] | .gaps | length] | add // 0' <<<"$next_state")"
-suite_count="$(jq '.suites | length' <<<"$next_state")"
-overflow_flag="$(jq -r 'if .overflow then "true" else "false" end' <<<"$next_state")"
+total_gaps="$(jq '[.suites[] | .gaps | length] | add // 0' "$WORK_DIR/next.json")"
+suite_count="$(jq '.suites | length' "$WORK_DIR/next.json")"
+overflow_flag="$(jq -r 'if .overflow then "true" else "false" end' "$WORK_DIR/next.json")"
 
 render_closed_body() {
   jq -rn \
@@ -226,7 +234,7 @@ render_closed_body() {
     + (if ($run_url | length) > 0 then ", \($run_url)" else "" end)
     + ").\n\n"
     + "\($state_prefix){\"suites\":{},\"overflow\":false}\($state_suffix)\n"
-  '
+  ' >"$WORK_DIR/closed-body.md"
 }
 
 if ((total_gaps == 0)) && [[ "$overflow_flag" == "false" ]]; then
@@ -238,12 +246,12 @@ if ((total_gaps == 0)) && [[ "$overflow_flag" == "false" ]]; then
     summary "No remaining selection gaps and no open rollup issue: nothing to do."
     exit 0
   fi
-  closed_body="$(render_closed_body)" || die "failed to render closed rollup body"
-  gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/comments" \
-    -f body="The test-selection audit reported no remaining gaps after shard \`$shard\`${run_url:+ in $run_url}: closing." >/dev/null ||
+  render_closed_body || die "failed to render closed rollup body"
+  jq -n --arg body "The test-selection audit reported no remaining gaps after shard \`$shard\`${run_url:+ in $run_url}: closing." '{body: $body}' |
+    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/comments" --input - >/dev/null ||
     die "failed to comment on rollup #$number"
-  gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" \
-    -f body="$closed_body" -f state=closed -f state_reason=completed >/dev/null ||
+  jq -n --rawfile body "$WORK_DIR/closed-body.md" '{body: $body, state: "closed", state_reason: "completed"}' |
+    gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --input - >/dev/null ||
     die "failed to close rollup #$number"
   summary "No remaining selection gaps: persisted empty state and closed rollup #$number as completed."
   exit 0
@@ -308,44 +316,50 @@ render_body() {
     + "\n\nDeclare each genuine dependency in a `# test-scope:` header on the suite (rule R8 in `docs/ci-runner-routing.md#selection-rules`), "
     + "or fix the test if it mutated a tracked file during parallel runs.\n\n"
     + "\($state_prefix)\({suites: $persisted_suites, overflow: $persisted_overflow} | tojson)\($state_suffix)\n"
-  ' <<<"$next_state"
+  ' "$WORK_DIR/next.json" >"$WORK_DIR/body.md"
+}
+
+body_size() {
+  wc -c <"$WORK_DIR/body.md"
 }
 
 display_keep="$total_gaps"
 state_keep="$total_gaps"
 force_overflow="false"
-body="$(render_body "$display_keep" "$state_keep" "$force_overflow")" || die "failed to render rollup body"
+render_body "$display_keep" "$state_keep" "$force_overflow" || die "failed to render rollup body"
 
-while ((${#body} > CAP && display_keep > 0)); do
-  if ((display_keep > 50)); then
+while (($(body_size) > CAP && display_keep > 0)); do
+  if ((display_keep > 200)); then
+    display_keep=$((display_keep / 2))
+  elif ((display_keep > 50)); then
     display_keep=$((display_keep - 25))
   else
     display_keep=$((display_keep - 1))
   fi
-  body="$(render_body "$display_keep" "$state_keep" "$force_overflow")" || die "failed to render truncated rollup body"
+  render_body "$display_keep" "$state_keep" "$force_overflow" || die "failed to render truncated rollup body"
 done
 
-while ((${#body} > CAP && state_keep > 0)); do
+while (($(body_size) > CAP && state_keep > 0)); do
   force_overflow="true"
-  if ((state_keep > 50)); then
+  if ((state_keep > 200)); then
+    state_keep=$((state_keep / 2))
+  elif ((state_keep > 50)); then
     state_keep=$((state_keep - 25))
   else
     state_keep=$((state_keep - 1))
   fi
-  body="$(render_body 0 "$state_keep" "$force_overflow")" || die "failed to render overflow rollup body"
+  render_body 0 "$state_keep" "$force_overflow" || die "failed to render overflow rollup body"
 done
 
 if ((DRY == 1)); then
-  printf '%s' "$body"
+  cat "$WORK_DIR/body.md"
   exit 0
 fi
 
 if [[ -z "$number" ]]; then
-  number="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" \
-    -f type=Task \
-    -f title="Test-selection audit gaps" \
-    -f body="$body" \
-    --jq .number)" || die "failed to open selection-audit rollup issue"
+  number="$(jq -n --rawfile body "$WORK_DIR/body.md" '{type: "Task", title: "Test-selection audit gaps", body: $body}' |
+    gh api -X POST "repos/$GITHUB_REPOSITORY/issues" --input - --jq .number)" ||
+    die "failed to open selection-audit rollup issue"
   if [[ ! "$number" =~ ^[1-9][0-9]*$ ]] ||
     ! jq -n --argjson field_id "$WORK_STATUS_FIELD_ID" '{issue_field_values: [{field_id: $field_id, value: "needs-triage"}]}' |
     gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/issue-field-values" \
@@ -354,11 +368,13 @@ if [[ -z "$number" ]]; then
   fi
   summary "Opened selection-audit rollup #$number ($total_gaps gap(s) across $suite_count suite(s))."
 elif [[ "$state" == open ]]; then
-  gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -f body="$body" >/dev/null ||
+  jq -n --rawfile body "$WORK_DIR/body.md" '{body: $body}' |
+    gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --input - >/dev/null ||
     die "failed to update rollup #$number"
   summary "Updated selection-audit rollup #$number ($total_gaps gap(s) across $suite_count suite(s))."
 else
-  gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" -f state=open -f body="$body" >/dev/null ||
+  jq -n --rawfile body "$WORK_DIR/body.md" '{state: "open", body: $body}' |
+    gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --input - >/dev/null ||
     die "failed to reopen rollup #$number"
   summary "Reopened selection-audit rollup #$number ($total_gaps gap(s) across $suite_count suite(s))."
 fi
