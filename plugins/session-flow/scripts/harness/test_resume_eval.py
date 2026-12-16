@@ -2365,6 +2365,8 @@ def test_report_fails_on_a_started_run_that_wrote_no_row(
     tmp_path: Path, capsys: Any
 ) -> None:
     graded = _graded_file(tmp_path / "out" / "graded.jsonl", SINGLE_ARM)
+    code, out = _report(tmp_path, capsys, [graded])
+    assert code == 0 and "no starts.jsonl beside" in out
 
     def started(*starts: tuple[str, int, int]) -> None:
         rows = [
@@ -2375,11 +2377,18 @@ def test_report_fails_on_a_started_run_that_wrote_no_row(
 
     started(("re-a", 0, 1), ("re-a", 7, 1), ("re-a", 7, -1))
     code, out = _report(tmp_path, capsys, [graded])
-    assert code == 0 and "left out" not in out
+    assert code == 0 and "left out" not in out and "no starts.jsonl" not in out
     started(("re-a", 0, 1), ("re-a", 7, 1), ("re-c", 0, 1))
     code, out = _report(tmp_path, capsys, [graded])
     assert code == 1
     assert "left out: case re-a in before: run 7 was started and has no row" in out
+    assert "left out: case re-c in before: run 0 was started and has no row" in out
+    other = _graded_file(tmp_path / "other" / "graded.jsonl", SINGLE_ARM)
+    code, out = _report(tmp_path, capsys, [other, graded])
+    assert code == 1
+    assert "left out: case re-a in before@2: run 7 was started and has no row" in out
+    code, out = _report(tmp_path, capsys, [graded], "--subset", "same")
+    assert code == 1
     assert "left out: case re-c in before: run 0 was started and has no row" in out
 
 

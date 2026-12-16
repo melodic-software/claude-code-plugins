@@ -2524,13 +2524,18 @@ def cmd_report(args) -> int:
                 f"seed mismatch: case {case} arm {arm} was seeded {len(found)} ways",
                 fail=True,
             )
-    for path in map(Path, args.graded):
-        rows = {(r["case"], r["arm"], r["index"]) for r in _read_rows(path)}
-        for case, arm, index in sorted((+read_starts(path.parent)).keys() - rows):
+    for number, path in enumerate(map(Path, args.graded), 1):
+        if not (path.parent / STARTS).is_file():
+            lines.say(
+                f"starts: no {STARTS} beside {path}, so no started run was checked"
+            )
+        recorded = {(r["case"], r["arm"], r["index"]) for r in _read_rows(path)}
+        suffix = f"@{number}" if len(args.graded) > 1 else ""
+        for case, arm, index in sorted((+read_starts(path.parent)).keys() - recorded):
             relation = (specs.get(case) or {}).get("task_relation")
-            if not args.subset or relation == args.subset:
+            if not args.subset or relation in (None, args.subset):
                 lines.say(
-                    f"left out: case {case} in {arm}: run {index} was started and has no row",
+                    f"left out: case {case} in {arm}{suffix}: run {index} was started and has no row",
                     fail=True,
                 )
     threshold = 1.0 if args.threshold is None else args.threshold

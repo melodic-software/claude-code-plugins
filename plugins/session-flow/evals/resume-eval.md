@@ -160,7 +160,8 @@ infrastructure exclusions remain (re-run the same command), and 7 when runs are 
 no other exclusion remains. A run left without a grade is started again at most `--max-reruns` times
 (default 3). Each start is written to `starts.jsonl` first, so a crash or an interrupt counts; a usage
 limit does not, because it stops the batch. `run` prints how many runs are at the cap, and `report`
-fails on each one excluded and on each started run that wrote no row.
+fails on each one excluded and on each started run that wrote no row, so keep `starts.jsonl` beside
+`graded.jsonl`.
 
 Each child call is stopped, with what it started, after `--timeout-seconds` (default 900): SIGTERM
 first, then SIGKILL. SIGTERM, SIGHUP or Ctrl-C to the harness stops every running child the same
@@ -168,7 +169,7 @@ way; a SIGKILL of the harness does not. A call stopped at the limit is an infras
 unless its last turn had already printed a result, as is a run that ends without a result, with a failed Codex
 turn or with an error result other than the turn cap. So is a Claude run that ended because the
 API was out of reach: `api_error_status` 401, 403, 429 or 5xx, or no status because the connection
-failed. Any other API error, such as 400, is the arm's own and scores 0. A Claude reader's two turns run under
+failed or there is no login. Any other API error, such as 400, is the arm's own and scores 0. A Claude reader's two turns run under
 `reader.max_turns` and `reader.followup.max_turns`; a turn stopped at its cap is a non-delivery.
 `codex exec` has no turn cap, so only the time limit bounds it.
 
