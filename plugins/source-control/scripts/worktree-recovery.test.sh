@@ -134,4 +134,19 @@ else
   skip_case "cannot create a dangling file symlink on this host"
 fi
 
+nested_repo="$repo/sub-nested-repo"
+mkdir -p "$nested_repo"
+git -C "$nested_repo" init -q -b main >/dev/null 2>&1
+git -C "$nested_repo" config user.email t@t.t
+git -C "$nested_repo" config user.name t
+git -C "$nested_repo" config commit.gpgsign false
+printf 'nested payload\n' >"$nested_repo/inside.txt"
+git -C "$nested_repo" add inside.txt
+git -C "$nested_repo" commit -qm nested >/dev/null 2>&1
+write feat/nested-repo
+assert_exit "recovery_write handles a nested git repository without tar entry-count mismatch" 0 "$?"
+assert_eq "recovery archive preserves files inside the nested git repository" "nested payload" \
+  "$(tar -xzOf "$RECOVERY_ARCHIVE" sub-nested-repo/inside.txt 2>/dev/null)"
+rm -rf -- "$nested_repo"
+
 [[ $FAILED -eq 0 ]]

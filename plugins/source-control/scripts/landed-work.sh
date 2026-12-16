@@ -9,6 +9,7 @@
 #      short list read as "nothing at risk" is the failure mode this guards.
 
 set -uo pipefail
+export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0
 
 LANDED_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$LANDED_DIR" == "${BASH_SOURCE[0]}" ]] && LANDED_DIR=.
@@ -32,7 +33,7 @@ $PROG — read-only landed-vs-stranded classification for git worktrees.
 Usage:
   $PROG [--repo-dir <dir>] [--worktree <path>]... [--base <ref>]
         [--merged-refs-file <path>] [--no-peers] [--merged-pr-proof]
-        [--merged-pr-limit <n>] [--stats-file <path>]
+        [--merged-pr-limit <n>] [--stats-file <path>] [--jobs <n>]
   $PROG --path-key <value>
   $PROG --help
 
@@ -56,7 +57,8 @@ Options:
                       Collected by the caller (gh), so this script stays
                       offline.
   --no-peers          Skip peer detection (another worktree holding the same
-                      commits). Peer detection is O(n^2) ancestry probes.
+                      commits). Peer detection runs only for stranded rows.
+  --jobs <n>          Maximum parallel classification workers (default: 8).
   --merged-pr-proof   For a row that is not landed, find the branch's merged pull
                       request and report landed when local HEAD equals or is an
                       ancestor of the PR head commit, or every unpushed local
@@ -125,6 +127,7 @@ DO_PEERS=true
 USE_PR_PROOF=false
 MERGED_PR_LIMIT=1000
 STATS_FILE=""
+JOBS=8
 EXPLICIT_TARGETS=()
 
 while [[ $# -gt 0 ]]; do
@@ -176,6 +179,12 @@ while [[ $# -gt 0 ]]; do
     --stats-file)
       [[ $# -ge 2 ]] || die "--stats-file requires a value"
       STATS_FILE="$2"
+      shift 2
+      ;;
+    --jobs)
+      [[ $# -ge 2 ]] || die "--jobs requires a value"
+      [[ "$2" =~ ^[1-9][0-9]*$ ]] || die "--jobs must be a positive integer: $2"
+      JOBS="$2"
       shift 2
       ;;
     *) die "unknown argument: $1" ;;
@@ -358,6 +367,7 @@ classify_landed() {
   fi
 
   local base_commits="$WORKDIR/base.range" base_pairs="$WORKDIR/base.pairs" base_expected base_count
+  local pairs_src="${SHARED_BASE_PAIRS:-$WORKDIR/base-window.pairs}"
   base_ids="$WORKDIR/base.ids"
   if ! git -C "$p" rev-list --no-merges "$mb..$base_sha" >"$base_commits.raw" 2>/dev/null ||
     ! sort "$base_commits.raw" >"$base_commits"; then
@@ -365,9 +375,14 @@ classify_landed() {
     return 0
   fi
   base_expected=$(wc -l <"$base_commits" | tr -d '[:space:]')
-  if ! extend_base_window "$p" "$base_commits" ||
-    ! awk 'FILENAME == ARGV[1] { want[$1] = 1; next } ($2 in want)' \
-      "$base_commits" "$WORKDIR/base-window.pairs" >"$base_pairs"; then
+  if [[ -z "${SHARED_BASE_PAIRS:-}" ]]; then
+    if ! extend_base_window "$p" "$base_commits"; then
+      L_REASON="base-patchid-failed"
+      return 0
+    fi
+  fi
+  if ! awk 'FILENAME == ARGV[1] { want[$1] = 1; next } ($2 in want)' \
+    "$base_commits" "$pairs_src" >"$base_pairs"; then
     L_REASON="base-patchid-failed"
     return 0
   fi
@@ -724,96 +739,225 @@ push_counts() {
   R_UNTRACKED+=("$4")
 }
 
-push_unprobed_row() {
-  R_NOTGIT+=("$1")
-  R_BARE+=("$2")
-  R_UNPUSHED+=("$3")
-  R_LANDED+=("$3")
-  R_METHOD+=("none")
-  R_BASE+=("")
-  R_INPROGRESS+=("$4")
-  push_counts "$5" "$5" "$5" "$5"
-  R_REASON+=("$6")
+# shellcheck disable=SC2329 # invoked by parallel phase workers
+write_kv() {
+  local out="$1"
+  shift
+  : >"$out"
+  while (($# >= 2)); do
+    printf '%s=%q\n' "$1" "$2" >>"$out"
+    shift 2
+  done
 }
 
-for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
-  p="${T_PATH[$idx]}"
-  reason=""
+run_bounded_jobs() {
+  local max_jobs="$1" active=0 idx
+  shift
+  local fn="$1"
+  shift
+  if ((max_jobs <= 1 || $# <= 1)); then
+    for idx in "$@"; do
+      "$fn" "$idx"
+    done
+    return 0
+  fi
+  for idx in "$@"; do
+    "$fn" "$idx" &
+    active=$((active + 1))
+    if ((active >= max_jobs)); then
+      wait -n 2>/dev/null || wait
+      active=$((active - 1))
+    fi
+  done
+  wait
+}
+
+# shellcheck disable=SC2329 # invoked indirectly via run_bounded_jobs
+phase1_worker() {
+  local idx="$1" p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
+  local reason="" unpushed="" head="${T_HEAD[$1]}" branch="${T_BRANCH[$1]}"
+  local landed="" method="none" base_col="" inprog="none"
+  local staged="0" unstaged="0" conflicted="0" untracked="0"
+  local notgit="no" bare="no" need_p2="no" base_ref="" base_sha="" mb="" repo_common=""
+  mkdir -p "$wdir"
+  local WORKDIR="$wdir"
   if [[ ! -d "$p" ]]; then
     reason="path-absent"
   elif ! is_worktree_root "$p"; then
     reason="not-a-worktree-root; probing it with git -C reports the containing repository"
   fi
   if [[ -n "$reason" ]]; then
-    push_unprobed_row yes no "?" "?" "?" "$reason"
-    continue
+    write_kv "$wdir/p1.env" notgit yes bare no unpushed "?" landed "?" method none base "" \
+      inprog "?" staged "?" unstaged "?" conflicted "?" untracked "?" head "$head" branch "$branch" \
+      reason "$reason" need_p2 no base_ref "" base_sha "" mb "" repo_common ""
+    return 0
   fi
-
   if [[ "$(git -C "$p" rev-parse --is-bare-repository 2>/dev/null)" == "true" ]]; then
-    push_unprobed_row no yes "n/a" none 0 "bare-repository; holds no working tree to strand"
-    T_BRANCH[idx]="(bare)"
-    continue
+    write_kv "$wdir/p1.env" notgit no bare yes unpushed "n/a" landed "n/a" method none base "" \
+      inprog none staged 0 unstaged 0 conflicted 0 untracked 0 head "$head" branch "(bare)" \
+      reason "bare-repository; holds no working tree to strand" need_p2 no base_ref "" base_sha "" mb "" repo_common ""
+    return 0
   fi
-  R_NOTGIT+=("no")
-  R_BARE+=("no")
-
   unpushed=$(git -C "$p" rev-list --count HEAD --not --remotes 2>/dev/null) || unpushed=""
   unpushed="${unpushed:-?}"
-  R_UNPUSHED+=("$unpushed")
-
-  if [[ -z "${T_HEAD[$idx]}" ]]; then
-    T_HEAD[idx]=$(git -C "$p" rev-parse HEAD 2>/dev/null || printf '')
+  if [[ -z "$head" ]]; then
+    head=$(git -C "$p" rev-parse HEAD 2>/dev/null || printf '')
   fi
-  if [[ -z "${T_BRANCH[$idx]}" ]]; then
-    if branch_name=$(git -C "$p" symbolic-ref --quiet --short HEAD 2>/dev/null); then
-      T_BRANCH[idx]="$branch_name"
+  if [[ -z "$branch" ]]; then
+    if branch=$(git -C "$p" symbolic-ref --quiet --short HEAD 2>/dev/null); then
+      :
     else
-      T_BRANCH[idx]="(detached)"
+      branch="(detached)"
     fi
   fi
-
   if [[ "$unpushed" == "0" ]]; then
-    base=""
-    base_sha=""
-    base_err="$WORKDIR/base-resolve.err"
-    if base=$(resolve_base "$p") &&
-      base_sha=$(git -C "$p" rev-parse --verify "$base^{commit}" 2>"$base_err") &&
+    local base_err="$wdir/base-resolve.err"
+    if base_ref=$(resolve_base "$p") &&
+      base_sha=$(git -C "$p" rev-parse --verify "$base_ref^{commit}" 2>"$base_err") &&
       ! { [[ -s "$base_err" ]] && grep -qi 'ambiguous' "$base_err"; } &&
       git -C "$p" merge-base --is-ancestor HEAD "$base_sha" 2>/dev/null; then
-      R_LANDED+=("yes")
-      R_METHOD+=("ancestor")
-      R_BASE+=("$base@${base_sha:0:12}")
+      landed="yes"
+      method="ancestor"
+      base_col="$base_ref@${base_sha:0:12}"
       reason="nothing-unpushed; head-is-ancestor-of-base"
     else
-      R_LANDED+=("n/a")
-      R_METHOD+=("none")
-      R_BASE+=("")
+      landed="n/a"
+      method="none"
+      base_col=""
       reason="nothing-unpushed"
     fi
   else
-    classify_landed "$p"
-    if [[ "$USE_PR_PROOF" == "true" && "$L_STATE" != "yes" && "${T_BRANCH[$idx]}" != "(detached)" ]]; then
-      merged_pr_proof "$p" "${T_BRANCH[$idx]}" || true
+    need_p2="yes"
+    local base_err="$wdir/base-resolve.err"
+    if base_ref=$(resolve_base "$p") &&
+      base_sha=$(git -C "$p" rev-parse --verify "$base_ref^{commit}" 2>"$base_err") &&
+      ! { [[ -s "$base_err" ]] && grep -qi 'ambiguous' "$base_err"; }; then
+      mb=$(git -C "$p" merge-base --all "$base_sha" HEAD 2>/dev/null) || mb=""
+      if [[ -n "$mb" && "$(printf '%s\n' "$mb" | grep -c .)" -eq 1 ]]; then
+        repo_common=$(cd "$p" 2>/dev/null && c=$(git rev-parse --git-common-dir 2>/dev/null) &&
+          CDPATH='' cd -- "$c" 2>/dev/null && pwd -P) || repo_common=""
+        git -C "$p" rev-list --no-merges "$mb..$base_sha" 2>/dev/null >"$wdir/need-base.commits" || : >"$wdir/need-base.commits"
+      else
+        mb=""
+      fi
+    else
+      base_ref=""
+      base_sha=""
     fi
-    R_LANDED+=("$L_STATE")
-    R_METHOD+=("$L_METHOD")
-    R_BASE+=("$L_BASE")
-    reason="$L_REASON"
   fi
-
   inprog=$(inprogress_of "$p")
-  R_INPROGRESS+=("$inprog")
   if status_counts "$p"; then
-    push_counts "$S_STAGED" "$S_UNSTAGED" "$S_CONFLICTED" "$S_UNTRACKED"
+    staged="$S_STAGED"
+    unstaged="$S_UNSTAGED"
+    conflicted="$S_CONFLICTED"
+    untracked="$S_UNTRACKED"
   else
-    push_counts "?" "?" "?" "?"
+    staged="?"
+    unstaged="?"
+    conflicted="?"
+    untracked="?"
     reason="${reason:+$reason; }status-unreadable: the working tree was not inspected"
   fi
   if [[ "$inprog" != "none" ]]; then
     reason="${reason:+$reason; }$inprog-in-progress: the operation's transient state (staged result recomputable from base, sequencer position) dies with the directory"
   fi
-  R_REASON+=("$reason")
+  write_kv "$wdir/p1.env" notgit "$notgit" bare "$bare" unpushed "$unpushed" landed "$landed" \
+    method "$method" base "$base_col" inprog "$inprog" staged "$staged" unstaged "$unstaged" \
+    conflicted "$conflicted" untracked "$untracked" head "$head" branch "$branch" \
+    reason "$reason" need_p2 "$need_p2" base_ref "$base_ref" base_sha "$base_sha" \
+    mb "$mb" repo_common "$repo_common"
+}
+
+# shellcheck disable=SC2329 # invoked indirectly via run_bounded_jobs
+phase2_worker() {
+  local idx="$1" p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
+  local SHARED_BASE_PAIRS="${P2_PAIRS[$1]:-}"
+  local WORKDIR="$wdir"
+  classify_landed "$p"
+  write_kv "$wdir/p2.env" landed "$L_STATE" method "$L_METHOD" base "$L_BASE" l_reason "$L_REASON"
+}
+
+ALL_IDXS=()
+for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
+  ALL_IDXS+=("$idx")
 done
+run_bounded_jobs "$JOBS" phase1_worker "${ALL_IDXS[@]}"
+
+P2_IDXS=()
+declare -A REPO_NEED_FILES=() REPO_SAMPLE_WT=() REPO_PAIRS_FILE=() P2_PAIRS=()
+P1_EXTRA_REASON=()
+for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
+  notgit="" bare="" unpushed="" landed="" method="" base="" inprog="" staged="" unstaged="" conflicted="" untracked=""
+  head="" branch="" reason="" need_p2="" base_ref="" base_sha="" mb="" repo_common=""
+  # shellcheck disable=SC1090
+  source "$WORKDIR/w.$idx/p1.env"
+  R_NOTGIT+=("$notgit")
+  R_BARE+=("$bare")
+  R_UNPUSHED+=("$unpushed")
+  R_LANDED+=("$landed")
+  R_METHOD+=("$method")
+  R_BASE+=("$base")
+  R_INPROGRESS+=("$inprog")
+  push_counts "$staged" "$unstaged" "$conflicted" "$untracked"
+  T_HEAD[idx]="$head"
+  T_BRANCH[idx]="$branch"
+  R_REASON+=("$reason")
+  P1_EXTRA_REASON+=("$reason")
+  if [[ "$need_p2" == "yes" ]]; then
+    P2_IDXS+=("$idx")
+    if [[ -n "$repo_common" && -s "$WORKDIR/w.$idx/need-base.commits" ]]; then
+      if [[ -z "${REPO_NEED_FILES[$repo_common]+x}" ]]; then
+        rid="${#REPO_NEED_FILES[@]}"
+        REPO_NEED_FILES["$repo_common"]="$WORKDIR/repo-need.$rid"
+        REPO_SAMPLE_WT["$repo_common"]="${T_PATH[$idx]}"
+        REPO_PAIRS_FILE["$repo_common"]="$WORKDIR/repo-win.$rid/base-window.pairs"
+        mkdir -p "$WORKDIR/repo-win.$rid"
+        : >"${REPO_NEED_FILES[$repo_common]}"
+      fi
+      cat "$WORKDIR/w.$idx/need-base.commits" >>"${REPO_NEED_FILES[$repo_common]}"
+      P2_PAIRS["$idx"]="${REPO_PAIRS_FILE[$repo_common]}"
+    fi
+  fi
+done
+
+for rkey in "${!REPO_NEED_FILES[@]}"; do
+  need_raw="${REPO_NEED_FILES[$rkey]}"
+  need_sorted="$need_raw.sorted"
+  sort -u "$need_raw" >"$need_sorted"
+  win_dir="${REPO_PAIRS_FILE[$rkey]%/*}"
+  if ! (WORKDIR="$win_dir" extend_base_window "${REPO_SAMPLE_WT[$rkey]}" "$need_sorted"); then
+    for idx in "${P2_IDXS[@]}"; do
+      [[ "${P2_PAIRS[$idx]:-}" == "${REPO_PAIRS_FILE[$rkey]}" ]] && P2_PAIRS["$idx"]=""
+    done
+  fi
+done
+
+if ((${#P2_IDXS[@]} > 0)); then
+  run_bounded_jobs "$JOBS" phase2_worker "${P2_IDXS[@]}"
+  for idx in "${P2_IDXS[@]}"; do
+    landed="" method="" base="" l_reason=""
+    # shellcheck disable=SC1090
+    source "$WORKDIR/w.$idx/p2.env"
+    L_STATE="$landed"
+    L_METHOD="$method"
+    L_BASE="$base"
+    L_REASON="$l_reason"
+    if [[ "$USE_PR_PROOF" == "true" && "$L_STATE" != "yes" && "${T_BRANCH[$idx]}" != "(detached)" ]]; then
+      merged_pr_proof "${T_PATH[$idx]}" "${T_BRANCH[$idx]}" || true
+    fi
+    R_LANDED[idx]="$L_STATE"
+    R_METHOD[idx]="$L_METHOD"
+    R_BASE[idx]="$L_BASE"
+    extra="${P1_EXTRA_REASON[$idx]}"
+    if [[ -n "$L_REASON" && -n "$extra" ]]; then
+      R_REASON[idx]="$L_REASON; $extra"
+    elif [[ -n "$L_REASON" ]]; then
+      R_REASON[idx]="$L_REASON"
+    else
+      R_REASON[idx]="$extra"
+    fi
+  done
+fi
 
 if [[ "$USE_PR_PROOF" == "true" ]]; then
   printf '%s: merged-pr-proof made %s gh call(s)\n' "$PROG" "$GH_CALLS" >&2
@@ -829,24 +973,29 @@ PEERS=()
 for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
   PEERS+=("")
 done
-if [[ "$DO_PEERS" == "true" && ${#T_PATH[@]} -le 50 ]]; then
+if [[ "$DO_PEERS" == "true" ]]; then
+  stranded_idxs=()
   for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
-    if [[ "${R_NOTGIT[$idx]}" == "yes" || -z "${T_HEAD[$idx]}" ]]; then
-      continue
+    if [[ "${R_NOTGIT[$idx]}" != "yes" && -n "${T_HEAD[$idx]}" && "${R_LANDED[$idx]}" == "no" ]]; then
+      stranded_idxs+=("$idx")
     fi
-    for ((jdx = 0; jdx < ${#T_PATH[@]}; jdx++)); do
-      if [[ $jdx -eq $idx || "${R_NOTGIT[$jdx]}" == "yes" || -z "${T_HEAD[$jdx]}" ]]; then
-        continue
-      fi
-      if [[ "${T_HEAD[$idx]}" == "${T_HEAD[$jdx]}" ]] ||
-        git -C "${T_PATH[$idx]}" merge-base --is-ancestor "${T_HEAD[$idx]}" "${T_HEAD[$jdx]}" 2>/dev/null; then
-        PEERS[idx]="${PEERS[$idx]:+${PEERS[$idx]},}${T_PATH[$jdx]}"
-      fi
-    done
   done
-elif [[ "$DO_PEERS" == "true" ]]; then
-  printf '%s: peer detection skipped — %s worktrees exceeds the 50-target ancestry budget\n' \
-    "$PROG" "${#T_PATH[@]}" >&2
+  if ((${#stranded_idxs[@]} * ${#T_PATH[@]} <= 2500)); then
+    for idx in "${stranded_idxs[@]}"; do
+      for ((jdx = 0; jdx < ${#T_PATH[@]}; jdx++)); do
+        if [[ $jdx -eq $idx || "${R_NOTGIT[$jdx]}" == "yes" || -z "${T_HEAD[$jdx]}" ]]; then
+          continue
+        fi
+        if [[ "${T_HEAD[$idx]}" == "${T_HEAD[$jdx]}" ]] ||
+          git -C "${T_PATH[$idx]}" merge-base --is-ancestor "${T_HEAD[$idx]}" "${T_HEAD[$jdx]}" 2>/dev/null; then
+          PEERS[idx]="${PEERS[$idx]:+${PEERS[$idx]},}${T_PATH[$jdx]}"
+        fi
+      done
+    done
+  else
+    printf '%s: peer detection skipped — %s stranded x %s targets exceeds ancestry budget\n' \
+      "$PROG" "${#stranded_idxs[@]}" "${#T_PATH[@]}" >&2
+  fi
 fi
 
 printf 'path\tbranch\thead\tunpushed\tlanded\tmethod\tbase\tinprogress\tstaged\tunstaged\tconflicted\tuntracked\tpeers\trisk\treason\n'

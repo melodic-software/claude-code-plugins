@@ -485,7 +485,7 @@ assert_eq "record: stranded work is review" "review stranded kept" "$(row "$RUN_
 
 WEIRD_SCRIPTS="$TEST_TMPDIR/weird-scripts"
 mkdir -p "$WEIRD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$WEIRD_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$WEIRD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
   "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$WEIRD_SCRIPTS/"
 cat >"$WEIRD_SCRIPTS/landed-work.sh" <<EOF
@@ -513,7 +513,7 @@ assert_eq "record: a [gone] worktree whose commits a remote holds (risk ok) is r
 
 ODD_SCRIPTS="$TEST_TMPDIR/odd-scripts"
 mkdir -p "$ODD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$ODD_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$ODD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
   "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$ODD_SCRIPTS/"
 printf '#!/usr/bin/env bash\nprintf '"'"'ODDSTATUS\\tx\\ty\\n'"'"'\nexit 1\n' >"$ODD_SCRIPTS/worktree-include.sh"
@@ -986,7 +986,7 @@ fi
 CACHE_SCRIPTS="$TEST_TMPDIR/cache-scripts"
 LW_LOG="$TEST_TMPDIR/cache-landed-work.log"
 mkdir -p "$CACHE_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$CACHE_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$CACHE_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" \
   "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$CACHE_SCRIPTS/"
 cat >"$CACHE_SCRIPTS/landed-work.sh" <<EOF

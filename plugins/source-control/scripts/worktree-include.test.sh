@@ -372,4 +372,14 @@ run_inc diff "$WT_CE" --main-root "$REPO_CE" --worktree-only
 assert_exit "carried manifest: no manifest and a copy differing from main exits 1" 1 "$?"
 assert_eq "carried manifest: a differing copy without a manifest gives one NO-MANIFEST row" "NO-MANIFEST" "$(printf '%s\n' "$OUT" | cut -f1 | sort -u)"
 
+WT_ABS="$TEST_TMPDIR/wt-absent-only"
+git -C "$REPO_CE" worktree add -q -b feat/absent-only "$WT_ABS" main >/dev/null 2>&1
+printf 'main-only-file\n' >"$REPO_CE/only-in-main.env"
+run_inc diff "$WT_ABS" --main-root "$REPO_CE"
+assert_exit "absent-only: plain diff flags ABSENT main-only file" 1 "$?"
+assert_contains "absent-only: plain diff emits ABSENT row" "$OUT" $'ABSENT\tonly-in-main.env\t'
+run_inc diff "$WT_ABS" --main-root "$REPO_CE" --worktree-only
+assert_exit "absent-only: --worktree-only exits 0 when every row would be ABSENT" 0 "$?"
+assert_silent "absent-only: --worktree-only prints nothing for ABSENT-only rows" "$OUT"
+
 [[ $FAILED -eq 0 ]] || exit 1

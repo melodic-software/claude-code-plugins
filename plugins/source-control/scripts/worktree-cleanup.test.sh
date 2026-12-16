@@ -1,0 +1,408 @@
+#!/usr/bin/env bash
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+
+# shellcheck source=worktree-reap-test-fixtures.sh
+source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
+
+CLEANUP="$SCRIPT_DIR/worktree-cleanup.sh"
+# shellcheck source=lib/worktree-age.sh
+source "$SCRIPT_DIR/lib/worktree-age.sh"
+# shellcheck source=lib/worktree-in-use.sh
+source "$SCRIPT_DIR/lib/worktree-in-use.sh"
+
+EMPTY_CODEX="$TEST_TMPDIR/codex-empty"
+EMPTY_AGY="$TEST_TMPDIR/agy-empty"
+mkdir -p "$EMPTY_CODEX" "$EMPTY_AGY"
+
+clean_env() {
+  CLAUDE_CONFIG_DIR="$CFG" \
+    WORKTREE_IN_USE_CLAUDE_DIR="$CFG" \
+    WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" \
+    WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
+    HOSTNAME="$HOST_NAME" \
+    WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+    WORKTREE_REAP_NOW="$1" \
+    bash "$CLEANUP" "${@:2}"
+}
+
+reap_env() {
+  CLAUDE_CONFIG_DIR="$CFG" \
+    WORKTREE_IN_USE_CLAUDE_DIR="$CFG" \
+    WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" \
+    WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
+    HOSTNAME="$HOST_NAME" \
+    WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+    WORKTREE_REAP_NOW="$1" \
+    bash "$REAP" --no-log --no-pr-proof --no-cache "${@:2}"
+}
+
+set_reflog_ts() {
+  local wt="$1" ts="$2" gd
+  gd="$(git -C "$wt" rev-parse --absolute-git-dir)"
+  local hd
+  hd="$(git -C "$wt" rev-parse HEAD)"
+  mkdir -p "$gd/logs"
+  printf '0000000000000000000000000000000000000000 %s Test <t@t.t> %s +0000\tcheckout: moving\n' "$hd" "$ts" >"$gd/logs/HEAD"
+}
+
+age_all_files() {
+  local dir="$1" ts="$2"
+  find -P "$dir" -exec touch -d "@$ts" {} + 2>/dev/null || true
+}
+
+NOW_BASE=$(date +%s)
+AGE_OLD=$((NOW_BASE - 20 * 86400))
+AGE_RECENT=$((NOW_BASE - 3 * 86400))
+
+IFS=$'\t' read -r REPO_AGE _ORG_AGE <<<"$(mkrepo_with_origin)"
+ROOT_AGE="$TEST_TMPDIR/root-age-unit"
+mkdir -p "$ROOT_AGE"
+WT_REWRITTEN="$ROOT_AGE/wt-rewritten-reflog"
+git -C "$REPO_AGE" worktree add -q -b feat/rewritten "$WT_REWRITTEN" origin/main >/dev/null 2>&1
+commit_at "$WT_REWRITTEN" a.txt a a "$AGE_OLD"
+age_all_files "$WT_REWRITTEN" "$AGE_OLD"
+set_reflog_ts "$WT_REWRITTEN" "$AGE_OLD"
+touch -d "@$NOW_BASE" "$(git -C "$WT_REWRITTEN" rev-parse --absolute-git-dir)/logs/HEAD"
+EP_REWRITTEN="$(worktree_last_touch_epoch "$WT_REWRITTEN")"
+assert_eq "age: rewritten logs/HEAD with today's mtime but 20d-old entry counts as 20d old" "20" \
+  "$(worktree_age_days "$EP_REWRITTEN" "$NOW_BASE")"
+
+mkdir -p "$WT_REWRITTEN/node_modules/pkg" "$WT_REWRITTEN/.venv/lib"
+printf 'dep\n' >"$WT_REWRITTEN/node_modules/pkg/index.js"
+printf 'venv\n' >"$WT_REWRITTEN/.venv/lib/x.py"
+EP_SKIP_CACHE="$(worktree_last_touch_epoch "$WT_REWRITTEN")"
+assert_eq "age: files under node_modules and .venv do not reset age" "20" \
+  "$(worktree_age_days "$EP_SKIP_CACHE" "$NOW_BASE")"
+
+WT_NOLOG="$ROOT_AGE/wt-empty-reflog"
+git -C "$REPO_AGE" worktree add -q -b feat/empty-reflog "$WT_NOLOG" origin/main >/dev/null 2>&1
+commit_at "$WT_NOLOG" b.txt b b "$AGE_OLD"
+age_all_files "$WT_NOLOG" "$AGE_OLD"
+: >"$(git -C "$WT_NOLOG" rev-parse --absolute-git-dir)/logs/HEAD"
+EP_EMPTY="$(worktree_last_touch_epoch "$WT_NOLOG")"
+assert_eq "age: empty logs/HEAD falls back to commit and newest file" "20" \
+  "$(worktree_age_days "$EP_EMPTY" "$NOW_BASE")"
+rm -f "$(git -C "$WT_NOLOG" rev-parse --absolute-git-dir)/logs/HEAD"
+EP_MISSING="$(worktree_last_touch_epoch "$WT_NOLOG")"
+assert_eq "age: missing logs/HEAD falls back to commit and newest file" "20" \
+  "$(worktree_age_days "$EP_MISSING" "$NOW_BASE")"
+
+CLONE_DIR="$ROOT_AGE/standalone-clone"
+git clone -q "$REPO_AGE" "$CLONE_DIR" >/dev/null 2>&1
+age_all_files "$CLONE_DIR" "$AGE_OLD"
+EP_SCAN1="$(worktree_last_touch_epoch "$CLONE_DIR")"
+EP_SCAN2="$(worktree_last_touch_epoch "$CLONE_DIR")"
+assert_eq "age: scanning a standalone clone twice gives the exact same epoch" "$EP_SCAN1" "$EP_SCAN2"
+assert_eq "age: scanning a worktree twice gives the exact same epoch" \
+  "$(worktree_last_touch_epoch "$WT_REWRITTEN")" "$(worktree_last_touch_epoch "$WT_REWRITTEN")"
+
+IFS=$'\t' read -r REPO_IU _ORG_IU <<<"$(mkrepo_with_origin)"
+ROOT_IU="$TEST_TMPDIR/root-in-use"
+mkdir -p "$ROOT_IU"
+WT_IU_SAFE="$ROOT_IU/wt-safe"
+git -C "$REPO_IU" worktree add -q --no-track -b feat/iu-safe "$WT_IU_SAFE" origin/main >/dev/null 2>&1
+age_all_files "$WT_IU_SAFE" "$AGE_OLD"
+set_reflog_ts "$WT_IU_SAFE" "$AGE_OLD"
+
+BAD_REPORT="$TEST_TMPDIR/report-missing-agy.json"
+cat >"$BAD_REPORT" <<'EOF'
+{"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"inotify_inodes":[],"win_lines":[]}
+EOF
+BAD_OUT="$(WORKTREE_IN_USE_REPORT="$BAD_REPORT" clean_env "$NOW_BASE" --root "$ROOT_IU" --no-log --no-pr-proof 2>&1)"
+assert_exit "in-use gate: missing antigravity source refuses deletion with exit 3" 3 "$?"
+assert_contains "in-use gate: refusal names the missing source" "$BAD_OUT" "antigravity"
+assert_dir_exists "in-use gate: refused run deletes nothing" "$WT_IU_SAFE"
+
+UNCHECKED_REPORT="$TEST_TMPDIR/report-unchecked-codex.json"
+cat >"$UNCHECKED_REPORT" <<'EOF'
+{"sources":{"claude_code":{"checked":true,"error":"","paths":[]},"codex":{"checked":false,"error":"permission denied","paths":[]},"antigravity":{"checked":true,"error":"","paths":[]},"processes":{"checked":true,"error":"","paths":[]}},"in_use":[],"inotify_inodes":[],"win_lines":[]}
+EOF
+UNC_OUT="$(WORKTREE_IN_USE_REPORT="$UNCHECKED_REPORT" clean_env "$NOW_BASE" --root "$ROOT_IU" --no-log --no-pr-proof 2>&1)"
+assert_exit "in-use gate: unchecked codex source refuses deletion with exit 3" 3 "$?"
+assert_contains "in-use gate: refusal names unchecked codex source" "$UNC_OUT" "codex"
+assert_dir_exists "in-use gate: unchecked codex deletes nothing" "$WT_IU_SAFE"
+
+WT_IU_PROC="$ROOT_IU/wt-unlocked-proc"
+WT_IU_CC="$ROOT_IU/wt-unlocked-cc"
+WT_IU_CX="$ROOT_IU/wt-unlocked-codex"
+WT_IU_AGY="$ROOT_IU/wt-unlocked-agy"
+for pair in "feat/iu-proc:$WT_IU_PROC" "feat/iu-cc:$WT_IU_CC" "feat/iu-cx:$WT_IU_CX" "feat/iu-agy:$WT_IU_AGY"; do
+  git -C "$REPO_IU" worktree add -q --no-track -b "${pair%%:*}" "${pair#*:}" origin/main >/dev/null 2>&1
+  age_all_files "${pair#*:}" "$AGE_OLD"
+  set_reflog_ts "${pair#*:}" "$AGE_OLD"
+done
+
+PROC_IU="$TEST_TMPDIR/proc-iu"
+mkdir -p "$PROC_IU/5555/fd"
+ln -s /tmp "$PROC_IU/5555/cwd"
+printf '/usr/bin/tool\0%s/README.md\0' "$(physical_dir "$WT_IU_PROC")" >"$PROC_IU/5555/cmdline"
+
+CC_IU="$TEST_TMPDIR/cc-iu"
+mkdir -p "$CC_IU/projects/-p" "$CC_IU/sessions" "$CC_IU/plugins"
+printf '{"cwd":"%s"}\n' "$(physical_dir "$WT_IU_CC")" >"$CC_IU/projects/-p/other-live.jsonl"
+
+CX_IU="$TEST_TMPDIR/cx-iu"
+mkdir -p "$CX_IU/sessions/2026/12/16"
+printf '{"type":"session_meta","payload":{"cwd":"%s"}}\n' "$(physical_dir "$WT_IU_CX")" >"$CX_IU/sessions/2026/12/16/rollout.jsonl"
+
+AGY_IU="$TEST_TMPDIR/agy-iu"
+mkdir -p "$AGY_IU/brain/live-conv-1" "$AGY_IU/worktrees"
+python3 -I - "$AGY_IU/conversation_summaries.db" "$(physical_dir "$WT_IU_AGY")" "$NOW_BASE" <<'PY'
+import json, sqlite3, sys
+db, wt, now = sys.argv[1:4]
+con = sqlite3.connect(db)
+con.execute("CREATE TABLE conversation_summaries (conversation_id TEXT, workspace_uris TEXT, status TEXT, not_fully_idle INT, last_modified_time INT, killed INT)")
+con.execute("INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?)", ("live-conv-1", json.dumps([f"file://{wt}"]), "CASCADE_RUN_STATUS_RUNNING", 1, int(now), 0))
+con.commit()
+con.close()
+PY
+
+CLAUDE_CONFIG_DIR="$CC_IU" \
+  WORKTREE_IN_USE_CLAUDE_DIR="$CC_IU" \
+  WORKTREE_IN_USE_CODEX_DIR="$CX_IU" \
+  WORKTREE_IN_USE_ANTIGRAVITY_DIR="$AGY_IU" \
+  HOSTNAME="$HOST_NAME" \
+  WORKTREE_REAP_PROC_ROOT="$PROC_IU" \
+  WORKTREE_REAP_NOW="$NOW_BASE" \
+  bash "$CLEANUP" --root "$ROOT_IU" --no-log --no-pr-proof >/dev/null 2>&1
+assert_exit "in-use 4-source live run exits 0" 0 "$?"
+assert_dir_absent "in-use: unused unlocked worktree is removed" "$WT_IU_SAFE"
+assert_dir_exists "in-use: unlocked worktree in process cmdline is kept" "$WT_IU_PROC"
+assert_dir_exists "in-use: unlocked worktree in active Claude Code transcript is kept" "$WT_IU_CC"
+assert_dir_exists "in-use: unlocked worktree in active Codex session is kept" "$WT_IU_CX"
+assert_dir_exists "in-use: unlocked worktree in active Antigravity conversation is kept" "$WT_IU_AGY"
+
+IFS=$'\t' read -r REPO_PAR _ORIGIN_PAR <<<"$(mkrepo_with_origin)"
+printf '*.env\n.work/\n' >"$REPO_PAR/.gitignore"
+printf '*.env\n' >"$REPO_PAR/.worktreeinclude"
+git -C "$REPO_PAR" add .gitignore .worktreeinclude
+GIT_AUTHOR_DATE="@$AGE_OLD +0000" GIT_COMMITTER_DATE="@$AGE_OLD +0000" git -C "$REPO_PAR" commit -qm "setup include"
+git -C "$REPO_PAR" push -q origin main >/dev/null 2>&1
+printf 'main-only\n' >"$REPO_PAR/main-only.env"
+
+ROOT_PAR="$TEST_TMPDIR/root-parity"
+mkdir -p "$ROOT_PAR/nested-parent"
+
+WT_REMOTE_KEEP="$ROOT_PAR/nested-parent/wt-remote-not-gone"
+git -C "$REPO_PAR" worktree add -q -b feat/remote-still-there "$WT_REMOTE_KEEP" origin/main >/dev/null 2>&1
+commit_at "$WT_REMOTE_KEEP" r1.txt r1 r1 "$AGE_OLD"
+git -C "$WT_REMOTE_KEEP" push -q -u origin feat/remote-still-there >/dev/null 2>&1
+git -C "$REPO_PAR" merge -q --ff-only feat/remote-still-there >/dev/null 2>&1
+git -C "$REPO_PAR" push -q origin main >/dev/null 2>&1
+age_all_files "$WT_REMOTE_KEEP" "$AGE_OLD"
+set_reflog_ts "$WT_REMOTE_KEEP" "$AGE_OLD"
+
+WT_DET_REC="$ROOT_PAR/wt-det-recent"
+git -C "$REPO_PAR" worktree add -q --detach "$WT_DET_REC" origin/main >/dev/null 2>&1
+age_all_files "$WT_DET_REC" "$AGE_RECENT"
+set_reflog_ts "$WT_DET_REC" "$AGE_RECENT"
+
+WT_DET_OLD="$ROOT_PAR/wt-det-old"
+git -C "$REPO_PAR" worktree add -q --detach "$WT_DET_OLD" origin/main >/dev/null 2>&1
+commit_at "$WT_DET_OLD" det.txt det det "$AGE_OLD"
+printf 'dirty detached\n' >"$WT_DET_OLD/unsaved.txt"
+age_all_files "$WT_DET_OLD" "$AGE_OLD"
+set_reflog_ts "$WT_DET_OLD" "$AGE_OLD"
+DET_OLD_HEAD="$(git -C "$WT_DET_OLD" rev-parse HEAD)"
+
+WT_DIRTY_REC="$ROOT_PAR/wt-dirty-recent"
+git -C "$REPO_PAR" worktree add -q --no-track -b feat/dirty-rec "$WT_DIRTY_REC" origin/main >/dev/null 2>&1
+printf 'wip\n' >"$WT_DIRTY_REC/wip.txt"
+age_all_files "$WT_DIRTY_REC" "$AGE_RECENT"
+set_reflog_ts "$WT_DIRTY_REC" "$AGE_RECENT"
+
+WT_DIRTY_OLD="$ROOT_PAR/wt-dirty-old"
+git -C "$REPO_PAR" worktree add -q --no-track -b feat/dirty-old "$WT_DIRTY_OLD" origin/main >/dev/null 2>&1
+commit_at "$WT_DIRTY_OLD" unp.txt unp unp "$AGE_OLD"
+printf 'old wip\n' >"$WT_DIRTY_OLD/old-wip.txt"
+age_all_files "$WT_DIRTY_OLD" "$AGE_OLD"
+set_reflog_ts "$WT_DIRTY_OLD" "$AGE_OLD"
+DIRTY_OLD_HEAD="$(git -C "$WT_DIRTY_OLD" rev-parse HEAD)"
+
+WT_HELD_10D="$ROOT_PAR/wt-held-10d"
+git -C "$REPO_PAR" worktree add -q --no-track -b feat/held-10d "$WT_HELD_10D" origin/main >/dev/null 2>&1
+mkdir -p "$WT_HELD_10D/.work"
+printf 'plan\n' >"$WT_HELD_10D/.work/PLAN.md"
+touch -d "@$AGE_OLD" "$WT_HELD_10D/.git"
+
+reap_env "$NOW_BASE" --root "$ROOT_PAR" --dry-run >/dev/null 2>&1
+REAP_PAR_RUN="$(latest_run)"
+MAN_PAR="$TEST_TMPDIR/parity-manifest.jsonl"
+clean_env "$NOW_BASE" --root "$ROOT_PAR" --dry-run --no-log --no-pr-proof --manifest "$MAN_PAR" >/dev/null 2>&1
+
+for name in wt-remote-not-gone wt-det-recent wt-det-old wt-dirty-recent wt-dirty-old wt-held-10d; do
+  r_v="$(jq -rs --arg n "$name" '.[] | select(.type=="worktree" and (.path|endswith("/"+$n))) | "\(.verdict) \(.reason)"' "$REAP_PAR_RUN")"
+  c_v="$(jq -rs --arg n "$name" '.[] | select(.type=="manifest" and (.path|endswith("/"+$n))) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
+  assert_eq "parity ($name): reap and cleanup return identical verdict and reason" "$r_v" "$c_v"
+done
+
+assert_eq "rubric: clean landed worktree with remote-not-gone and ABSENT-only carried file is removable" \
+  "remove landed" "$(jq -rs '.[] | select(.path|endswith("/wt-remote-not-gone")) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
+assert_eq "rubric: detached worktree under 14d is kept" \
+  "keep detached" "$(jq -rs '.[] | select(.path|endswith("/wt-det-recent")) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
+assert_eq "rubric: dirty detached worktree >=14d is remove aged-force" \
+  "remove aged-force" "$(jq -rs '.[] | select(.path|endswith("/wt-det-old")) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
+assert_eq "rubric: dirty worktree under 14d is kept" \
+  "keep dirty" "$(jq -rs '.[] | select(.path|endswith("/wt-dirty-recent")) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
+assert_eq "rubric: dirty unlanded worktree >=14d is remove aged-force" \
+  "remove aged-force" "$(jq -rs '.[] | select(.path|endswith("/wt-dirty-old")) | "\(.verdict) \(.reason)"' "$MAN_PAR")"
+assert_eq "manifest: logs uncommitted and unpushed counts before removal" "1 1" \
+  "$(jq -rs '.[] | select(.path|endswith("/wt-dirty-old")) | "\(.uncommitted) \(.unpushed)"' "$MAN_PAR")"
+
+FUTURE_10D=$((NOW_BASE + 10 * 86400))
+MAN_S7="$TEST_TMPDIR/man-s7.jsonl"
+CLAUDE_PLUGIN_OPTION_WORKTREE_STALE_DAYS=7 clean_env "$FUTURE_10D" --root "$ROOT_PAR" --dry-run --no-log --no-pr-proof --manifest "$MAN_S7" >/dev/null 2>&1
+assert_eq "cleanup settings: unset worktree_held_release_days follows worktree_stale_days=7" \
+  "remove aged" "$(jq -rs '.[] | select(.path|endswith("/wt-held-10d")) | "\(.verdict) \(.reason)"' "$MAN_S7")"
+MAN_EX30="$TEST_TMPDIR/man-ex30.jsonl"
+CLAUDE_PLUGIN_OPTION_WORKTREE_STALE_DAYS=7 CLAUDE_PLUGIN_OPTION_WORKTREE_HELD_RELEASE_DAYS=30 \
+  clean_env "$FUTURE_10D" --root "$ROOT_PAR" --dry-run --no-log --no-pr-proof --manifest "$MAN_EX30" >/dev/null 2>&1
+assert_eq "cleanup settings: explicit worktree_held_release_days=30 wins over worktree_stale_days=7" \
+  "review held-files" "$(jq -rs '.[] | select(.path|endswith("/wt-held-10d")) | "\(.verdict) \(.reason)"' "$MAN_EX30")"
+
+mkdir -p "$ROOT_PAR/readonly-husk/ro-sub"
+printf 'sealed\n' >"$ROOT_PAR/readonly-husk/ro-sub/data.txt"
+age_all_files "$ROOT_PAR/readonly-husk" "$AGE_OLD"
+chmod 555 "$ROOT_PAR/readonly-husk/ro-sub" "$ROOT_PAR/readonly-husk"
+printf 'scratch\n' >"$ROOT_PAR/old-scratch.txt"
+touch -d "@$AGE_OLD" "$ROOT_PAR/old-scratch.txt"
+mkdir -p "$ROOT_PAR/.npm-seed"
+printf 'cache\n' >"$ROOT_PAR/.npm-seed/keep"
+
+WT_DEAD="$ROOT_PAR/wt-dead-locked"
+git -C "$REPO_PAR" worktree add -q --no-track -b feat/dead-locked "$WT_DEAD" origin/main >/dev/null 2>&1
+LOCK_R="$(HOSTNAME="$HOST_NAME" bash -c 'source "$1"; worktree_lock_reason worktree-create.sh dead-sess' _ "$SCRIPT_DIR/lib/worktree-facts.sh" | sed 's/since [^;]*/since 2020-01-01T00:00:00Z/')"
+git -C "$REPO_PAR" worktree lock --reason "$LOCK_R" "$WT_DEAD"
+rm -rf -- "$WT_DEAD"
+
+git -C "$REPO_PAR" checkout -q -b feat/orphan-old origin/main
+commit_at "$REPO_PAR" o1.txt o1 o1 "$AGE_OLD"
+ORPHAN_OLD_SHA="$(git -C "$REPO_PAR" rev-parse HEAD)"
+git -C "$REPO_PAR" checkout -q -b feat/orphan-recent origin/main
+commit_at "$REPO_PAR" o2.txt o2 o2 "$AGE_RECENT"
+git -C "$REPO_PAR" checkout -q main
+
+MAN_LIVE="$TEST_TMPDIR/live-manifest.jsonl"
+LIVE_OUT="$(clean_env "$NOW_BASE" --root "$ROOT_PAR" --no-log --no-pr-proof --manifest "$MAN_LIVE" 2>&1)"
+assert_exit "live cleanup exits 0" 0 "$?"
+assert_dir_absent "live cleanup removed remote-not-gone worktree" "$WT_REMOTE_KEEP"
+assert_dir_absent "live cleanup removed empty parent folder under root" "$ROOT_PAR/nested-parent"
+assert_dir_exists "live cleanup kept configured root directory itself" "$ROOT_PAR"
+assert_dir_absent "live cleanup removed aged dirty detached worktree" "$WT_DET_OLD"
+assert_dir_absent "live cleanup removed aged dirty unlanded worktree" "$WT_DIRTY_OLD"
+assert_dir_exists "live cleanup kept recent detached worktree" "$WT_DET_REC"
+assert_dir_exists "live cleanup kept recent dirty worktree" "$WT_DIRTY_REC"
+assert_dir_absent "live cleanup removed read-only unregistered folder after chmod u+w" "$ROOT_PAR/readonly-husk"
+assert_file_absent "live cleanup removed aged loose scratch file under root" "$ROOT_PAR/old-scratch.txt"
+assert_dir_exists "live cleanup preserved .npm-seed shared cache" "$ROOT_PAR/.npm-seed"
+assert_not_contains "live cleanup unlocked and pruned dead locked registration" \
+  "$(git -C "$REPO_PAR" worktree list --porcelain)" "wt-dead-locked"
+assert_eq "live cleanup deleted aged orphaned local branch" "" \
+  "$(git -C "$REPO_PAR" rev-parse -q --verify refs/heads/feat/orphan-old 2>/dev/null || true)"
+assert_contains "live cleanup logged commit SHA of deleted aged local branch" "$LIVE_OUT" "$ORPHAN_OLD_SHA"
+assert_eq "live cleanup kept recent orphaned local branch" "refs/heads/feat/orphan-recent" \
+  "$(git -C "$REPO_PAR" rev-parse -q --symbolic-full-name refs/heads/feat/orphan-recent 2>/dev/null || true)"
+assert_contains "live cleanup wrote recovery ref for removed aged detached worktree" \
+  "$(git -C "$REPO_PAR" for-each-ref --format='%(refname) %(objectname)' refs/reaped/)" "$DET_OLD_HEAD"
+assert_contains "live cleanup wrote recovery ref for removed aged dirty worktree" \
+  "$(git -C "$REPO_PAR" for-each-ref --format='%(refname) %(objectname)' refs/reaped/)" "$DIRTY_OLD_HEAD"
+assert_contains "live cleanup summary reports manifest uncommitted and unpushed counts" "$LIVE_OUT" "(2 uncommitted, 2 unpushed)"
+
+IFS=$'\t' read -r REPO_PR _ORG_PR <<<"$(mkrepo_with_origin)"
+ROOT_PR="$TEST_TMPDIR/root-open-pr"
+mkdir -p "$ROOT_PR"
+WT_OPEN_PR="$ROOT_PR/wt-open-pr"
+git -C "$REPO_PR" worktree add -q -b feat/has-open-pr "$WT_OPEN_PR" origin/main >/dev/null 2>&1
+commit_at "$WT_OPEN_PR" p.txt p p "$AGE_OLD"
+git -C "$WT_OPEN_PR" push -q -u origin feat/has-open-pr >/dev/null 2>&1
+age_all_files "$WT_OPEN_PR" "$AGE_OLD"
+set_reflog_ts "$WT_OPEN_PR" "$AGE_OLD"
+GH_STUB="$TEST_TMPDIR/gh-open-pr"
+mkdir -p "$GH_STUB"
+cat >"$GH_STUB/gh" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == pr && "$2" == list ]]; then
+  printf 'feat/has-open-pr\n'
+  exit 0
+fi
+exit 1
+EOF
+chmod +x "$GH_STUB/gh"
+MAN_PR="$TEST_TMPDIR/man-pr.jsonl"
+PATH="$GH_STUB:$PATH" clean_env "$NOW_BASE" --root "$ROOT_PR" --no-log --manifest "$MAN_PR" >/dev/null 2>&1
+assert_dir_exists "open PR: worktree with open PR is kept" "$WT_OPEN_PR"
+assert_eq "open PR: verdict is keep open-pr" "keep open-pr" \
+  "$(jq -rs '.[] | select(.path|endswith("/wt-open-pr")) | "\(.verdict) \(.reason)"' "$MAN_PR")"
+
+IFS=$'\t' read -r REPO_OUT _ORG_OUT <<<"$(mkrepo_with_origin)"
+ROOT_EMPTY="$TEST_TMPDIR/root-empty-for-outside"
+OUTSIDE_AGY="$TEST_TMPDIR/outside-agy-worktrees/conv-999"
+mkdir -p "$ROOT_EMPTY" "$OUTSIDE_AGY"
+WT_OUTSIDE="$OUTSIDE_AGY/wt-outside-agy"
+git -C "$REPO_OUT" worktree add -q --no-track -b feat/outside "$WT_OUTSIDE" origin/main >/dev/null 2>&1
+age_all_files "$WT_OUTSIDE" "$AGE_OLD"
+set_reflog_ts "$WT_OUTSIDE" "$AGE_OLD"
+
+NESTED_REPO="$REPO_OUT/.work/probe-nested/repo"
+NESTED_WT="$REPO_OUT/.work/probe-nested/wt-nested"
+mkdir -p "$NESTED_REPO"
+git -C "$NESTED_REPO" init -q -b main >/dev/null 2>&1
+git -C "$NESTED_REPO" config user.email t@t.t
+git -C "$NESTED_REPO" config user.name t
+git -C "$NESTED_REPO" config commit.gpgsign false
+commit_at "$NESTED_REPO" n.txt n n "$AGE_OLD"
+git -C "$NESTED_REPO" worktree add -q --detach "$NESTED_WT" HEAD >/dev/null 2>&1
+age_all_files "$NESTED_WT" "$AGE_OLD"
+set_reflog_ts "$NESTED_WT" "$AGE_OLD"
+
+clean_env "$NOW_BASE" --root "$ROOT_EMPTY" --extra-scan-root "$TEST_TMPDIR/outside-agy-worktrees" --no-log --no-pr-proof >/dev/null 2>&1
+assert_exit "outside-root discovery run exits 0" 0 "$?"
+assert_dir_absent "outside-root: worktree under antigravity worktrees dir is discovered and removed" "$WT_OUTSIDE"
+assert_dir_absent "outside-root: nested .work/ repo worktree is discovered and removed" "$NESTED_WT"
+
+CTRL_OUT="$(WORKTREE_CLEANUP_SIMULATE_CONTROL_MISS=1 clean_env "$NOW_BASE" --root "$ROOT_EMPTY" --no-log --no-pr-proof 2>&1)"
+assert_exit "discovery control: missed planted registration fails with exit 1" 1 "$?"
+assert_contains "discovery control: reports planted registration failure" "$CTRL_OUT" "planted worktree registration was not found"
+
+LOCK_FILE="$XDG_STATE_HOME/worktree-reap/reap.log.lock"
+mkdir -p "$(dirname "$LOCK_FILE")"
+IFS=$'\t' read -r REPO_LK _ORG_LK <<<"$(mkrepo_with_origin)"
+ROOT_LK="$TEST_TMPDIR/root-lock"
+mkdir -p "$ROOT_LK"
+WT_LK="$ROOT_LK/wt-lock-test"
+git -C "$REPO_LK" worktree add -q --no-track -b feat/lock-test "$WT_LK" origin/main >/dev/null 2>&1
+age_all_files "$WT_LK" "$AGE_OLD"
+set_reflog_ts "$WT_LK" "$AGE_OLD"
+LOCK_OUT="$(
+  exec 8>>"$LOCK_FILE"
+  lock_fd8 || exit 9
+  clean_env "$NOW_BASE" --root "$ROOT_LK" --no-log --no-pr-proof 2>&1
+)"
+assert_exit "shared host lock: cleanup exits 0 when reap lock is held" 0 "$?"
+assert_contains "shared host lock: reports another cleanup or reap holds the lock" "$LOCK_OUT" "holds $LOCK_FILE"
+assert_dir_exists "shared host lock: locked run touches nothing" "$WT_LK"
+
+CFG_PLUG="$TEST_TMPDIR/cfg-plug"
+mkdir -p "$CFG_PLUG/projects" "$CFG_PLUG/sessions" "$CFG_PLUG/plugins"
+ROOT_PLUG="$TEST_TMPDIR/root-plug"
+mkdir -p "$ROOT_PLUG"
+cat >"$CFG_PLUG/plugins/installed_plugins.json" <<EOF
+{"plugins":{"only-project@m":[{"scope":"project","projectPath":"$ROOT_PLUG/missing-wt","installPath":"/tmp/p"}]}}
+EOF
+PLUG_OUT="$(
+  CLAUDE_CONFIG_DIR="$CFG_PLUG" \
+    WORKTREE_IN_USE_CLAUDE_DIR="$CFG_PLUG" \
+    WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" \
+    WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
+    WORKTREE_CLEANUP_WINDOWS_WSL_CHECK="not checked (running WSL distributions: Ubuntu)" \
+    HOSTNAME="$HOST_NAME" \
+    WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+    WORKTREE_REAP_NOW="$NOW_BASE" \
+    bash "$CLEANUP" --root "$ROOT_PLUG" --no-log --no-pr-proof 2>&1
+)"
+assert_exit "plugin verify: surviving missing-path record fails with exit 1" 1 "$?"
+assert_contains "plugin verify: names surviving missing-path record" "$PLUG_OUT" "missing-wt"
+assert_contains "windows WSL report: states whether WSL side was checked" "$PLUG_OUT" "wsl: not checked (running WSL distributions: Ubuntu)"
+
+[[ $FAILED -eq 0 ]] || exit 1

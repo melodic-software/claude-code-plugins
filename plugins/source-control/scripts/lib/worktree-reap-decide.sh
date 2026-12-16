@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # worktree-reap.sh reads DECISION
+# shellcheck disable=SC2034 # worktree-reap.sh and worktree-cleanup.sh read DECISION
 decide() {
-  local p="$1" final="$2" risk up aged rel
+  local p="$1" final="$2" risk up aged stale_aged rel is_dirty
   DECISION=""
   need() {
     [[ -n "${FACT["$p|$1"]+x}" ]] && return 0
@@ -15,31 +15,58 @@ decide() {
       ;;
     *) ;;
   esac
-  [[ "${FACT["$p|missing"]:-}" == yes ]] && {
+  if [[ "${FACT["$p|missing"]:-}" == yes ]]; then
+    if [[ "${FACT["$p|locked"]:-no}" == yes ]]; then
+      if [[ "${FACT["$p|stale_rc"]:-}" == 0 ]]; then
+        DECISION="prune stale-lock"
+        return
+      fi
+    fi
     DECISION="keep missing"
     return
-  }
-  need detached || return
-  [[ "${FACT["$p|detached"]}" == yes ]] && {
-    DECISION="keep detached"
-    return
-  }
-  need upstream || return
-  up="${FACT["$p|upstream"]}"
-  [[ "$up" == own-remote ]] && {
-    DECISION="keep remote-not-gone"
-    return
-  }
-  need age_ok || return
-  [[ "${FACT["$p|age_ok"]}" == yes ]] || {
-    DECISION="keep under-age"
-    return
-  }
+  fi
   need held || return
   [[ "${FACT["$p|held"]}" == no ]] || {
     DECISION="keep process-holds"
     return
   }
+  if [[ -n "${FACT["$p|in_use"]+x}" && "${FACT["$p|in_use"]}" != no ]]; then
+    DECISION="keep in-use"
+    return
+  fi
+  if [[ "${FACT["$p|open_pr"]:-no}" == yes ]]; then
+    DECISION="keep open-pr"
+    return
+  fi
+  stale_aged="${FACT["$p|stale_aged"]:-no}"
+  need detached || return
+  if [[ "${FACT["$p|detached"]}" == yes ]]; then
+    if [[ "$stale_aged" != yes ]]; then
+      DECISION="keep detached"
+      return
+    fi
+    need locked || return
+    if [[ "${FACT["$p|locked"]}" == yes ]]; then
+      need stale_rc || return
+      [[ "${FACT["$p|stale_rc"]}" == 0 ]] || {
+        DECISION="keep live-lock"
+        return
+      }
+    fi
+    if [[ "${FACT["$p|inprogress"]:-none}" == none && "${FACT["$p|changes"]:-0000}" == 0000 ]]; then
+      DECISION="remove aged"
+    else
+      DECISION="remove aged-force"
+    fi
+    return
+  fi
+  need upstream || return
+  up="${FACT["$p|upstream"]}"
+  need age_ok || return
+  if [[ "${FACT["$p|age_ok"]}" != yes && "$stale_aged" != yes ]]; then
+    DECISION="keep under-age"
+    return
+  fi
   need landed_work || return
   case "${FACT["$p|landed_work"]}" in
     failed)
@@ -54,47 +81,82 @@ decide() {
   esac
   risk="${FACT["$p|risk"]:-}"
   rel="${FACT["$p|release"]:-no}"
+  aged="${FACT["$p|aged"]:-no}"
+  is_dirty=no
+  if [[ "$risk" == dirty || "$risk" == in-progress ||
+    "${FACT["$p|inprogress"]:-none}" != none || "${FACT["$p|changes"]:-0000}" != 0000 ]]; then
+    is_dirty=yes
+  fi
   case "$risk" in
+    notgit | bare)
+      DECISION="keep not-landed"
+      return
+      ;;
     STRANDED)
-      [[ "$rel" == yes && "${FACT["$p|inprogress"]:-}" == none && "${FACT["$p|changes"]:-}" == 0000 ]] || {
-        DECISION="review stranded"
-        return
-      }
+      if [[ "$stale_aged" != yes ]]; then
+        [[ "$rel" == yes && "$is_dirty" == no ]] || {
+          DECISION="review stranded"
+          return
+        }
+      fi
       ;;
     UNKNOWN)
-      DECISION="review unknown-work"
-      return
+      if [[ "$stale_aged" != yes ]]; then
+        DECISION="review unknown-work"
+        return
+      fi
+      ;;
+    superseded)
+      if [[ "$stale_aged" != yes ]]; then
+        DECISION="keep not-landed"
+        return
+      fi
       ;;
     in-progress | dirty)
-      DECISION="keep dirty"
-      return
+      if [[ "$stale_aged" != yes ]]; then
+        DECISION="keep dirty"
+        return
+      fi
       ;;
-    notgit | bare | superseded)
-      DECISION="keep not-landed"
-      return
+    ok | landed)
+      if [[ "$is_dirty" == yes && "$stale_aged" != yes ]]; then
+        DECISION="keep dirty"
+        return
+      fi
       ;;
-    ok) [[ "$up" == gone ]] || {
-      DECISION="keep not-landed"
-      return
-    } ;;
-    landed) ;;
     *)
       DECISION="keep unknown"
       return
       ;;
   esac
-  if [[ "${FACT["$p|inprogress"]:-}" != none || "${FACT["$p|changes"]:-}" != 0000 ]]; then
-    DECISION="keep dirty"
+  if [[ "$stale_aged" == yes && ("$is_dirty" == yes || "$risk" == STRANDED || "$risk" == UNKNOWN || "$risk" == superseded) ]]; then
+    need branch_ok || return
+    [[ "${FACT["$p|branch_ok"]}" == yes ]] || {
+      DECISION="keep branch-name"
+      return
+    }
+    need locked || return
+    if [[ "${FACT["$p|locked"]}" == yes ]]; then
+      need stale_rc || return
+      [[ "${FACT["$p|stale_rc"]}" == 0 ]] || {
+        DECISION="keep live-lock"
+        return
+      }
+    fi
+    if [[ "$is_dirty" == yes ]]; then
+      DECISION="remove aged-force"
+    else
+      DECISION="remove aged"
+    fi
     return
   fi
-  aged="${FACT["$p|aged"]:-no}"
   need carried_rc || return
   case "${FACT["$p|carried_rc"]}" in
     0) ;;
     1)
       case "${FACT["$p|carried_status"]:-}" in
         MODIFIED | NEW)
-          [[ "$rel" == yes ]] || {
+          [[ "$rel" == yes || "$aged" == yes ]] || {
             DECISION="review carried-edited"
             return
           }
@@ -144,8 +206,8 @@ decide() {
     }
   fi
   if [[ ("${FACT["$p|carried_rc"]}" == 0 || "$aged" == yes || "$rel" == yes) && ("${FACT["$p|held_files_rc"]}" == 0 || "$aged" == yes || "$rel" == yes) &&
-    "${FACT["$p|branch_ok"]}" == yes && "${FACT["$p|inprogress"]}" == none && "${FACT["$p|changes"]}" == 0000 &&
-    ("$risk" == landed || ("$risk" == ok && "$up" == gone) || ("$risk" == STRANDED && "$rel" == yes)) &&
+    "${FACT["$p|branch_ok"]}" == yes && "$is_dirty" == no &&
+    ("$risk" == landed || "$risk" == ok || ("$risk" == STRANDED && "$rel" == yes)) &&
     ("${FACT["$p|locked"]}" == no || "${FACT["$p|stale_rc"]:-}" == 0) ]]; then
     DECISION="remove landed"
     [[ "$aged" == yes ]] && DECISION="remove aged"

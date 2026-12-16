@@ -62,20 +62,80 @@ recovery_dir() {
   fi
 }
 
+recovery_branch_slug() {
+  local branch="${1:-}" head="${2:-}"
+  if [[ -n "$branch" && "$branch" != "(detached)" && "$branch" != "-" &&
+    "$branch" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "$branch" != *..* ]]; then
+    printf '%s' "$branch"
+  else
+    printf 'detached-%s' "${head:0:12}"
+  fi
+}
+
+recovery_list_files() {
+  local wt="$1" out="$2" raw item sub
+  shift 2
+  local -a excl=() prune=()
+  for item in "$@"; do
+    excl+=(-x "$item")
+    if ((${#prune[@]} > 0)); then
+      prune+=(-o)
+    fi
+    prune+=(-name "$item")
+  done
+  raw="$(mktemp)" || return 1
+  if ! git -C "$wt" ls-files -o -z ${excl[@]+"${excl[@]}"} >"$raw" 2>/dev/null; then
+    rm -f -- "$raw"
+    return 1
+  fi
+  : >"$out"
+  local list_rc=0
+  while IFS= read -r -d '' item; do
+    [[ -n "$item" ]] || continue
+    if [[ "$item" == */ ]]; then
+      sub="${item%/}"
+      if [[ -d "$wt/$sub" && ! -L "$wt/$sub" ]]; then
+        if ((${#prune[@]} > 0)); then
+          (cd -- "$wt" && find -P "$sub" \( "${prune[@]}" \) -prune -o ! -type d -print0) >>"$out" 2>/dev/null || {
+            list_rc=1
+            break
+          }
+        else
+          (cd -- "$wt" && find -P "$sub" ! -type d -print0) >>"$out" 2>/dev/null || {
+            list_rc=1
+            break
+          }
+        fi
+      fi
+    else
+      printf '%s\0' "$item" >>"$out"
+    fi
+  done <"$raw"
+  rm -f -- "$raw"
+  return "$list_rc"
+}
+
 recovery_bytes() {
-  local excl=() name
-  for name in "${@:2}"; do excl+=(-x "$name"); done
-  git -C "$1" ls-files -o -z ${excl[@]+"${excl[@]}"} 2>/dev/null |
-    (cd -- "$1" && xargs -0 -r stat --printf '%s\n' --) 2>/dev/null | # portability-ok: GNU stat only; elsewhere the archive write fails as well
-    awk '{ s += $1 } END { print s + 0 }'
+  local tmp bytes
+  tmp="$(mktemp)" || {
+    printf '0\n'
+    return 0
+  }
+  if recovery_list_files "$1" "$tmp" "${@:2}"; then
+    bytes="$( (cd -- "$1" && xargs -0 -r stat --printf '%s\n' --) <"$tmp" 2>/dev/null | # portability-ok: GNU stat only; elsewhere the archive write fails as well
+      awk '{ s += $1 } END { print s + 0 }')"
+  else
+    bytes=0
+  fi
+  rm -f -- "$tmp"
+  printf '%s\n' "${bytes:-0}"
 }
 
 recovery_archive() {
-  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries excl=() name
-  for name in "${@:5}"; do excl+=(-x "$name"); done
+  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries
   tmp="$(mktemp -d)" || return 1
   list="$tmp/list"
-  if ! git -C "$wt" ls-files -o -z ${excl[@]+"${excl[@]}"} >"$list" 2>/dev/null ||
+  if ! recovery_list_files "$wt" "$list" "${@:5}" ||
     ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
       (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
     ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$wt" --null -T "$list" 2>/dev/null ||
@@ -85,7 +145,7 @@ recovery_archive() {
     return 1
   fi
   n="$(tr -cd '\0' <"$list" | wc -c)"
-  entries="$(tar -tzf "$archive" 2>/dev/null | grep -c -v '/$')"
+  entries="$(tar -tzf "$archive" 2>/dev/null | awk '!/\/$/ { c++ } END { print c + 0 }')"
   rm -rf -- "$tmp"
   ((entries == n + 1)) || {
     rm -f -- "$archive"

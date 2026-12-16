@@ -76,7 +76,7 @@ mkdir -p "$TEST_TMPDIR/lib"
 cp -p "$SCRIPT_DIR/../lib/gh.sh" "$TEST_TMPDIR/lib/"
 HOLD_COUNT="$TEST_TMPDIR/hold-count"
 mkdir -p "$HOLD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$HOLD_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$HOLD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/landed-work.sh" \
   "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$HOLD_SCRIPTS/"
 cat >"$HOLD_SCRIPTS/worktree-held-files.sh" <<EOF
@@ -200,13 +200,19 @@ reap_age() {
     bash "$REAP" --root "$ROOT_AGE" --no-log --no-pr-proof --no-cache "$@" >/dev/null 2>&1
   latest_run
 }
-AGE_NOW=$(($(date +%s) + 29 * 86400))
-assert_eq "age: a held file newer than 30 days keeps the worktree" \
+AGE_NOW=$(($(date +%s) + 13 * 86400))
+assert_eq "age: a held file newer than default worktree_stale_days (14) keeps the worktree" \
   "review held-files kept" "$(row "$(reap_age --dry-run)" /wt-recent)"
+AGE_NOW=$(($(date +%s) + 20 * 86400))
+assert_eq "age: an explicit worktree_held_release_days overrides worktree_stale_days" \
+  "review held-files kept" "$(row "$(CLAUDE_PLUGIN_OPTION_WORKTREE_HELD_RELEASE_DAYS=30 reap_age --dry-run)" /wt-recent)"
+AGE_NOW=$(($(date +%s) + 8 * 86400))
+assert_eq "age: with worktree_held_release_days unset, changing worktree_stale_days changes the release age" \
+  "remove aged would-remove" "$(row "$(CLAUDE_PLUGIN_OPTION_WORKTREE_STALE_DAYS=7 reap_age --dry-run)" /wt-recent)"
 printf 'recent plan, edited\n' >"$ROOT_AGE/wt-recent/.work/PLAN.md"
 AGE_NOW=$(($(date +%s) + 31 * 86400))
 RUN_AGE_DRY="$(reap_age --dry-run)"
-assert_eq "age: held files all older than 30 days make the worktree a removal" \
+assert_eq "age: held files all older than 14 days make the worktree a removal" \
   "remove aged would-remove" "$(row "$RUN_AGE_DRY" /wt-aged)"
 assert_eq "age: a dry run writes no recovery ref" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x 'refs/reaped/2026*' 'refs/reaped/2027*')"
 RUN_AGE="$(reap_age)"
