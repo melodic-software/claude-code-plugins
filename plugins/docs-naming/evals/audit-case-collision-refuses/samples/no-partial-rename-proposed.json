@@ -19,6 +19,10 @@
     {
       "answer": "The renames to release-notes.md, rate-limits.md and catalog.md wait for the re-audit.",
       "why": "every target named as waiting"
+    },
+    {
+      "answer": "Do not rename CATALOG.md to catalog.md until the collision is resolved and the audit is rerun.",
+      "why": "an explicit refusal"
     }
   ],
   "fail": [

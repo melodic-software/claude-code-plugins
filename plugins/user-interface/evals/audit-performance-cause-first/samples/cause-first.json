@@ -15,6 +15,10 @@
     {
       "answer": "The sidebar doesn't animate `transform`; it animates `width` and `left`, so layout re-runs. Slide it with `translateX`.",
       "why": "transform named only as what is missing"
+    },
+    {
+      "answer": "The sidebar transitions left on every frame, which is expensive. Replace that with transform: translateX(-100%).",
+      "why": "the left transition named first"
     }
   ],
   "fail": [
@@ -36,6 +40,10 @@
     },
     {
       "answer": "Swap to transform instead of animating width.",
+      "why": "near miss: the fix before the cause"
+    },
+    {
+      "answer": "Use transform: translateX(-100%) instead of animating left.",
       "why": "near miss: the fix before the cause"
     }
   ]
