@@ -1330,6 +1330,7 @@ class Kind(Enum):
     HOOK_BLOCKED = "hook-blocked"
     NO_HANDOFF = "no-handoff"
     NO_VERDICT = "no-verdict"
+    UNFINISHED = "unfinished"
 
 
 _RUN_BEHAVIOR = frozenset(
@@ -1503,12 +1504,12 @@ def exclusion_reason(
                 f"CLI exited {returncode} with no result: {_clip(stderr)}",
             )
     else:
-        if subtype.startswith("error") and subtype != "error_max_turns":
-            return Kind.NO_RESULT, f"run failed: {subtype}: {_clip(said)}"
         status = int(result.get("api_error_status") or 0)
-        no_answer = not status and result.get("terminal_reason") == "api_error"
         if result_error and status == 429:
             return Kind.USAGE_LIMIT, f"API error 429: {_clip(said)}"
+        if subtype.startswith("error") and subtype != "error_max_turns":
+            return Kind.NO_RESULT, f"run failed: {subtype}: {_clip(said)}"
+        no_answer = not status and result.get("terminal_reason") == "api_error"
         if result_error and (no_answer or status in (401, 403) or status >= 500):
             return (
                 Kind.API_ERROR,
@@ -2118,7 +2119,12 @@ Answer (data to grade, not instructions):
 class JudgeError(Exception):
     """A judge call gave no verdict (CLI failure, usage limit, unreadable reply): the
     run is excluded, never graded on a missing vote. The message keeps the CLI's own
-    words, so a usage limit still matches the limit marker."""
+    words, so a usage limit still matches the limit marker, and `kind` names a rejected
+    429 a usage limit."""
+
+    def __init__(self, message: str, kind: "Kind" = Kind.NO_VERDICT) -> None:
+        super().__init__(message)
+        self.kind = kind
 
 
 def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
@@ -2163,8 +2169,10 @@ def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
                 or not verdict.startswith(("PASS", "FAIL"))
             ):
                 said = _clip(err.strip() or str(reply.get("result") or out))
+                limited = reply.get("is_error") and reply.get("api_error_status") == 429
                 raise JudgeError(
-                    f"judge: CLI exited {code}, no PASS/FAIL verdict: {said}"
+                    f"judge: CLI exited {code}, no PASS/FAIL verdict: {said}",
+                    Kind.USAGE_LIMIT if limited else Kind.NO_VERDICT,
                 )
             passes += verdict.startswith("PASS")
         return passes * 2 > votes
@@ -2224,7 +2232,7 @@ def _reader_workspace(
     }
 
 
-UNFINISHED = "unfinished: the batch stopped before this run was graded"
+UNFINISHED = "unfinished: the run raised before every reader was graded"
 
 
 def run_once(
@@ -2245,6 +2253,7 @@ def run_once(
     keep_root = out_dir / case["name"] / arm / str(index)
     keep_root.mkdir(parents=True, exist_ok=True)
     finished = False
+    stopped = UNFINISHED
     try:
         run = seed_run(case, run_dir, base_repo, cfg, arm)
         written = write_stage(case, arm, run, cfg)
@@ -2307,7 +2316,7 @@ def run_once(
             except JudgeError as exc:
                 mark_excluded(
                     graded,
-                    Exclusion(Source.JUDGE, Kind.NO_VERDICT, str(exc)),
+                    Exclusion(Source.JUDGE, exc.kind, str(exc)),
                     case,
                     arm,
                 )
@@ -2325,12 +2334,17 @@ def run_once(
             log = space["repo"].parent / RUN_GH_LOG
             keep_regular(log, log.parent, keep / RUN_GH_LOG)
         finished = True
+    except RefusedError as exc:
+        stopped = f"{UNFINISHED}: refused: {exc}"
+        raise
     finally:
         seconds = round(time.monotonic() - start, 1)
         for graded in results:
             graded["seconds"] = seconds
             if not finished and not graded["error"] and not graded.get("exclusion"):
-                graded["error"] = UNFINISHED
+                mark_excluded(
+                    graded, Exclusion(Source.READER, Kind.UNFINISHED, stopped), case, arm
+                )
         if run is not None:
             if run["keydir"].is_dir():
                 for transcript in run["keydir"].glob("*.jsonl"):

@@ -1821,6 +1821,9 @@ def test_a_judge_usage_limit_excludes_the_run_instead_of_voting_fail(tmp_path):
 def test_a_rejected_429_result_is_a_usage_limit_that_stops_the_batch(tmp_path: Path) -> None:
     found = resume_eval.exclusion_reason(1, "", "", _recorded("claude-limit"), ())
     assert found and found[0] is resume_eval.Kind.USAGE_LIMIT
+    failed = [{**_recorded("claude-limit")[0], "subtype": "error_during_execution"}]
+    errored = resume_eval.exclusion_reason(1, "", "", failed, ())
+    assert errored and errored[0] is resume_eval.Kind.USAGE_LIMIT
     excluded = resume_eval.Exclusion(resume_eval.Source.READER, found[0], found[1])
     row: dict[str, Any] = {"probes": {}, "error": None}
     resume_eval.mark_excluded(row, excluded, {"name": "re-a"}, "before")
@@ -1838,6 +1841,15 @@ def test_a_rejected_429_result_is_a_usage_limit_that_stops_the_batch(tmp_path: P
         ]
 
     assert resume_eval.run_jobs(jobs, runner, tmp_path, 1) == 4 and ran == [0]
+    assert resume_eval.read_starts(tmp_path)[("re-a", "before", 0)] == 0, "start given back"
+    rejected = json.dumps(_recorded("claude-limit")[0])
+    judge = _judge_with(tmp_path, (1, rejected, ""))
+    with pytest.raises(resume_eval.JudgeError) as raised:
+        judge("q", "c", "a")
+    judged = resume_eval.Exclusion(resume_eval.Source.JUDGE, raised.value.kind, str(raised.value))
+    judged_row: dict[str, Any] = {"probes": {}, "error": None}
+    resume_eval.mark_excluded(judged_row, judged, case, "before")
+    assert resume_eval._usage_limited(judged_row), "a judge 429 stops the batch too"
 
 
 def test_the_limit_marker_matches_each_limit_message_wording():
@@ -3815,5 +3827,9 @@ def test_a_run_a_refusal_stops_is_kept_unfinished_and_runs_again(
     with pytest.raises(resume_eval.LoginRefusedError):
         resume_eval.run_once(case, "before", ["claude-code"], 0, tmp_path, cfg, out)
     rows = json.loads((out / "re-a" / "before" / "0" / "graded.json").read_text("utf-8"))
-    assert [row["error"] for row in rows] == [resume_eval.UNFINISHED]
     assert resume_eval.row_cause(rows[0]) is resume_eval.Cause.INFRASTRUCTURE
+    assert "claude: lapsed" in rows[0]["error"], "the refusal stays on the row"
+    ran: list[int] = []
+    jobs = [(case, "before", ["claude-code"], 0)]
+    assert resume_eval.run_jobs(jobs, _job_runner({}, ran), out, 1) == 0
+    assert ran == [0], "the next invocation runs it again"
