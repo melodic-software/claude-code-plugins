@@ -494,6 +494,13 @@ def validate_holdout_models(
     declared = {m for m in (default_model, *(p.model_snapshot for p in pairs)) if m}
     candidates = _candidate_models(after_model, catalog_diff)
     cand_set = set(candidates)
+    if cand_set and {bool(p.model_snapshot or default_model) for p in pairs} == {
+        True,
+        False,
+    }:
+        raise ValueError(
+            "partial holdout modelSnapshot attribution: every pair must declare modelSnapshot"
+        )
 
     if explicit_snapshot:
         if len(cand_set) > 1:
@@ -536,19 +543,16 @@ def resolve_holdout_model_snapshot(
     pairs: list[HoldoutPair],
     defaults: dict[str, str],
 ) -> tuple[str, bool]:
-    """Return holdout modelSnapshot and whether model identity was verified."""
+    """Return holdout modelSnapshot and whether every pair resolved to a model."""
+    default_model = defaults.get("model", "")
+    resolved = [
+        p.model_snapshot or default_model or (explicit_snapshot or "") for p in pairs
+    ]
+    if not resolved or "" in resolved:
+        return "unverified", False
     if explicit_snapshot:
         return explicit_snapshot, True
-    pair_models = sorted(
-        {
-            m
-            for m in (defaults.get("model", ""), *(p.model_snapshot for p in pairs))
-            if m
-        }
-    )
-    if pair_models:
-        return ",".join(pair_models), True
-    return "unverified", False
+    return ",".join(sorted(set(resolved))), True
 
 
 def resolve_model_snapshot(

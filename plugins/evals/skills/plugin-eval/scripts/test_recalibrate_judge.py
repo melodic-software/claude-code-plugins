@@ -578,6 +578,24 @@ class RecalibrateJudgeTests(unittest.TestCase):
             self.assertEqual(bad_code, 2)
             self.assertIn("does not match candidate model", bad_err)
 
+            mixed_pairs = _make_pairs(tp=19, fp=1, tn=19, fn=1)
+            mixed_pairs[0] = {**mixed_pairs[0], "modelSnapshot": "judge-v2"}
+            mixed_file = tmp / "mixed.json"
+            mixed_file.write_text(json.dumps(mixed_pairs), encoding="utf-8")
+            mixed_code, _, mixed_err = _run_cli(
+                [
+                    "--before-catalog",
+                    str(cat_a),
+                    "--after-catalog",
+                    str(cat_b),
+                    "--holdout",
+                    str(mixed_file),
+                    "--json",
+                ]
+            )
+            self.assertEqual(mixed_code, 2)
+            self.assertIn("partial holdout modelSnapshot attribution", mixed_err)
+
     def test_multi_model_promotion_gates_each_model_independently(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
             tmp = Path(tmp_str)
