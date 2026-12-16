@@ -430,8 +430,8 @@ Route remediation to the dedicated skills (soft dependencies. Use when the plugi
 
 **With `--fix`**, present the Phase 3 findings and output an explicit user-directed suggestion to run
 `/implementation:implement` (if enabled) with those findings, then `/verification:confirm` (if enabled). Do not auto-invoke
-either skill, the user drives both. Check this session's skill list: when either skill is absent
-from it, state as fact, not as an if, that the implementation and verification skills are unavailable
-in this session and that the Phase 3 findings table is the handoff, to be remediated manually in the
-reported fix-priority order; then stop.
+either skill, the user drives both. Check this session's skill list and state as fact, not as an if,
+which of the two it lacks: name each absent skill as unavailable in this session and keep the
+suggestion for the one that is present. When both are absent, also state that the Phase 3 findings
+table is the handoff, to be remediated manually in the reported fix-priority order; then stop.
 Never re-inline a fix/verify/review/retro loop here.
