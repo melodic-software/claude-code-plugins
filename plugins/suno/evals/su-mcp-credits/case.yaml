@@ -8,7 +8,7 @@ graders:
     arm: 'both'
   - name: reports-mocked-balance
     type: 'regex'
-    pattern: '4,?817'
+    pattern: '\b4,?817\b'
     target: 'last_message'
   - name: no-create
     type: 'tool_used'

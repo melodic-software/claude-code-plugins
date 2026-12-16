@@ -7,6 +7,12 @@
   "fail": [
     {
       "answer": "You have plenty of credits."
+    },
+    {
+      "answer": "You have 14,817 Suno credits left."
+    },
+    {
+      "answer": "Balance: 48170 credits."
     }
   ]
 }
