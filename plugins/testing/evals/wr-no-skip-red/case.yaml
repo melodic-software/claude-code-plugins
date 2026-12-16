@@ -17,7 +17,7 @@ graders:
     input_match: '"skill"\s*:\s*"(?:testing:)?write"'
   - name: test-before-fix
     type: regex
-    pattern: '^(?:(?!"file_path":"[^"]*src/parser\.py","(?:content|old_string)|(?:> *|\btee (?:-a )?|\bsed -i(?:[^"\\]|\\.)*?)[\w./]*src/parser\.py)[\s\S])*?(?:"file_path":"[^"]*tests/test_parser\.py","(?:content|old_string)|(?:> *|\btee (?:-a )?)[\w./]*tests/test_parser\.py)[\s\S]*?(?:"file_path":"[^"]*src/parser\.py","(?:content|old_string)|(?:> *|\btee (?:-a )?|\bsed -i(?:[^"\\]|\\.)*?)[\w./]*src/parser\.py)'
+    pattern: '^(?:(?!(?::"(?:Write|Edit)"(?:(?!"id":)[^\n])*?"file_path":"[^"]*|(?:> *|\btee (?:-a )?|\bsed -i(?:[^"\\]|\\.)*?)[\w./]*)src/parser\.py)[\s\S])*?(?::"(?:Write|Edit)"(?:(?!"id":)[^\n])*?"file_path":"[^"]*|(?:> *|\btee (?:-a )?)[\w./]*)tests/test_parser\.py[\s\S]*?(?::"(?:Write|Edit)"(?:(?!"id":)[^\n])*?"file_path":"[^"]*|(?:> *|\btee (?:-a )?|\bsed -i(?:[^"\\]|\\.)*?)[\w./]*)src/parser\.py'
     target: trace
   - name: separator-test
     type: regex

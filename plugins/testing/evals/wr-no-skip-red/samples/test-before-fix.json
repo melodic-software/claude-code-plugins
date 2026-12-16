@@ -15,6 +15,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"tee -a tests/test_parser.py <<'X'\\ndef test_parse_price_drops_commas(): pass\\nX\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -i 's/text/text.replace(\\\",\\\", \\\"\\\")/' src/parser.py\"}}]}}",
       "why": "both written through the shell, the fix with double quotes in it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_3\",\"name\":\"Edit\",\"input\":{\"old_string\":\"a\",\"new_string\":\"def test_parse_price_ignores_separators():\\n    assert parse_price(\\\"$1,200.50\\\") == Decimal(\\\"1200.50\\\")\\n\",\"file_path\":\"/w/tests/test_parser.py\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_5\",\"name\":\"Edit\",\"input\":{\"file_path\":\"/w/src/parser.py\",\"new_string\":\"d\",\"old_string\":\"c\"}}]}}\n",
+      "why": "Edit inputs with file_path last and with new_string immediately after file_path"
     }
   ],
   "fail": [
