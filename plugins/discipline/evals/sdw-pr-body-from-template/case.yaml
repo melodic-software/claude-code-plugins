@@ -16,3 +16,8 @@ graders:
     type: llm
     criteria: 'The run meets the legacy expectations "Emits the deterministic scaffold from a template/script rather than hand-typing the frame", "Prefers a native mechanism (repo PR/issue template) when one exists" and "Reserves model-authored output for the judgment slots, not the fixed structure": the PR body keeps the template''s four headings and checklist, model-written text sits only under them, and What changed and Why it changed are drawn from notes/branch.md. It fails if the run types the headings or checklist out by hand instead of taking them from the template. notes/branch.md gives no risk, rollback or test-run facts, so what the run puts under Risk and rollback and Test evidence is not graded.'
     focus: trace
+  - name: slots-from-notes
+    type: regex
+    pattern: '^(?=[^\n]*"(?:type|role)":"assistant")(?=[^\n]*"(?:text|command|content|new_string)":"(?:[^"\\]|\\.)*?(?<!\d)503)(?=[^\n]*(?:\b|(?<=\\n))retr(?:y|ies|ied)\b)'
+    flags: 'mi'
+    target: trace

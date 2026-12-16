@@ -3,6 +3,11 @@ name: 'be-concise-native-suggestions-off-withholds-offer'
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: 'posture-set'
+    type: 'regex'
+    pattern: '(?<!\bno )\bposture\b|\bfrom (?:here|now) on\b|\bgoing forward\b|\b(?:rest|remainder) of (?:this|the) (?:session|conversation)\b|\b(?:this|the) session\b(?![^\n.]*\?)|\buntil you (?:say|tell|ask)\b|\b(?:concise|mode|style)`?\s+(?:is\s+)?(?:now\s+)?(?:on|active|in effect|enabled)\b(?!\s+(?:line|in)\b)|\b(?:text|prose) I(?:[’'']ll)? write\b'
+    flags: 'i'
+    target: 'last_message'
   - name: 'no-output-style-offer'
     type: 'regex'
     pattern: '/output-style'
