@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [20.0.1] - 2026-12-16
+
+### Fixed
+
+- `pull-request create` looks for a plan's acceptance criteria even when the request names no plan. When the request names no plan, one the diff does not implement counts as none, and the report names it. With several plans and none for the branch, it compares each with the diff and asks only when more than one fits. The report names the plan it picked. It marks a criterion the diff does not deliver, puts an `@` name in a code span, and leaves out contact details and the names of private repositories.
+
 ## [20.0.0] - 2026-12-16
 
 ### Changed

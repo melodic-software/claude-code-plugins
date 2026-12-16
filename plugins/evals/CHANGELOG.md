@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.36.1] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
 ## [0.36.0] - 2026-12-16
 
 ### Added

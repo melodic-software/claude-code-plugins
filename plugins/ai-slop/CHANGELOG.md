@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.24.2] - 2026-12-16
+
+### Fixed
+
+- The bundled detector-findings contract (3.13.1) counts four `code-tidying:remove-comments` rules and says the glossary-candidate remedy has no case.
+
 ## [0.24.1] - 2026-12-16
 
 ### Fixed
