@@ -70,7 +70,8 @@ chmod +x "$TMP_ROOT/claude"
 rc=0
 out="$(PATH="$TMP_ROOT:$PATH" CHECK_DATA_ROOT="$TMP_ROOT/checked" CHECK_AFFECTED_JOBS=1 LOG="$TMP_ROOT/calls" \
   bash "$probe/scripts/validate-plugins.sh" --only "one two" 2>&1)" || rc=$?
-if [[ $rc == 0 && "$(cat "$TMP_ROOT/calls")" == $'start\ndone\nstart\ndone\nstart\ndone' ]]; then
+serial=$'start\ndone\nstart\ndone\nstart\ndone'
+if [[ $rc == 0 && "$(cat "$TMP_ROOT/calls")" == "$serial" ]]; then
   ok "one job serializes two manifests and the catalog"
 else
   fail "one job must validate all three in sequence, got rc=$rc: $out"
@@ -100,7 +101,7 @@ for limit in 1 3; do
   fi
   if [[ $rc == 1 && "$out" == *"catalog manifest)"*"module failure"* ]] &&
     grep -qx "mods: $expected" "$TMP_ROOT/calls" &&
-    [[ $(grep -c '^done$' "$TMP_ROOT/calls") == 3 ]]; then
+    [[ $(grep -v '^mods: ' "$TMP_ROOT/calls") == "$serial" ]]; then
     ok "$limit jobs bound module tests and surface their failure after the catalog"
   else
     fail "module limit or failure reporting broke for $limit jobs: $out"
