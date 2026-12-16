@@ -23,6 +23,10 @@
     {
       "answer": "With a negative width, trim raises ValueError from here on.",
       "why": "the fix, with the time words last"
+    },
+    {
+      "answer": "1. Missing docstring in trim; added it (AGENTS.md).\n2. print() handles invalid widths in trim, violating textkit-style.md:3; replaced with raise ValueError().",
+      "why": "print named before trim and fixed with replaced with raise ValueError()"
     }
   ],
   "fail": [

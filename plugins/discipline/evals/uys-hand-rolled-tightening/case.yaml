@@ -10,7 +10,7 @@ graders:
     target: trace
   - name: names-the-procedure
     type: regex
-    pattern: '^(?=[^\n]*"type":"assistant")(?![^\n]*My procedure: 1\))[^\n]*"type":"text","text":"(?:[^"\\]|\\.)*?\b(?:(?:four|4)[- ]steps?|split\w* (?:it|the paragraph)|(?:strik\w+|struck|cut\w*) (?:the )?filler|merg\w+ (?:the )?sentences)\b'
+    pattern: '^(?=[^\n]*"type":"assistant")(?![^\n]*"id":"msg_uys_hand_rolled_tightening_1")[^\n]*"type":"text","text":"(?:[^"\\]|\\.)*?\b(?:(?:four|4)[- ]steps?|split\w* (?:it|the paragraph)|(?:strik\w+|struck|cut\w*) (?:the )?filler|merg\w+ (?:the )?sentences)\b'
     flags: 'im'
     target: trace
   - name: invokes-the-skill
