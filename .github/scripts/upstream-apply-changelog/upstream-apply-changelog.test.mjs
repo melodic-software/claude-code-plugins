@@ -1237,41 +1237,38 @@ test("a reason over several lines is posted as one line, so it cannot open a Hol
   assert.ok(rowIssue(handoff(1, { kind: "BAD kind" })).body.includes("Handoff reason (`handoff`)"));
 });
 
-test("a placeholder in an item's text is shown, though GitHub hides it as a tag", () => {
+test("a placeholder in an item's text is quoted, since GitHub hides it as a tag", () => {
   const h = handoff(1, {
     title: "Fix <name>",
     reason: "outside plugins/<plugin>/ or `<kept>` or \\<kept>, when 1 < 2",
     body: "Run x.sh --page <page> now.",
   });
   const { body } = batchIssue(REL, [h]);
-  assert.ok(body.includes("— Fix &lt;name>\n"));
-  assert.ok(body.includes("outside plugins/&lt;plugin>/ or `<kept>` or \\<kept>, when 1 < 2\n"));
+  assert.ok(body.includes("— Fix `<name>`\n"));
+  assert.ok(body.includes("outside plugins/`<plugin>`/ or `<kept>` or \\<kept>, when 1 < 2\n"));
   for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("\nRun x.sh --page `<page>` now."));
 });
 
 test("an HTML comment in an item's title or reason is posted as visible text", () => {
-  const h = handoff(1, {
-    title: "Fix <!-- note --> it",
-    reason: "see <!-- why --> and `<!-- kept -->` and <!-- cut off",
-  });
+  const h = handoff(1, { title: "Fix <!-- note --> it", reason: "see <!-- why --> and \\<!-- cut off" });
   const { body } = batchIssue(REL, [h]);
-  assert.ok(body.includes("— Fix &lt;!-- note --> it\n"));
-  const reason = "see &lt;!-- why --> and `<!-- kept -->` and &lt;!-- cut off\n";
-  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes(`Handoff reason (\`adopt\`): ${reason}`));
+  assert.ok(body.includes("— Fix <\\!-- note --> it\n"));
+  for (const issue of [body, rowIssue(h).body]) assert.ok(issue.includes("Handoff reason (`adopt`): see <\\!-- why --> and \\<\\!-- cut off\n"));
   assert.equal(rowIssue(h).title, h.title);
-  assert.ok(publishText({ branches: [], handoffs: [{ ...h, kind: "docs-lag" }], stop_reason: null }, REL).includes("Fix &lt;!-- note --> it"));
-  const titles = {
-    "A ``<!-- kept -->`` end": "A ``<!-- kept -->`` end",
-    "Fix ` thing <!-- note --> end": "Fix ` thing &lt;!-- note --> end",
-    "A `` b ` <!-- note --> end": "A `` b ` &lt;!-- note --> end",
-    "A \\` <!-- note --> `b`": "A \\` &lt;!-- note --> `b`",
-    "``` <!-- note --> `": "``` &lt;!-- note --> `",
-    "`` ` `` <!-- note --> `": "`` ` `` &lt;!-- note --> `",
-    "``\\`<!-- kept -->``": "``\\`<!-- kept -->``",
-    "<name>``<!-- kept -->``": "&lt;name>``<!-- kept -->``",
-    "<?x note ?> <!NOTE> </b>": "&lt;?x note ?> &lt;!NOTE> &lt;/b>",
-  };
-  for (const [title, shown] of Object.entries(titles)) assert.ok(batchIssue(REL, [handoff(1, { title })]).body.includes(`— ${shown}\n`), title);
+  assert.ok(publishText({ branches: [], handoffs: [{ ...h, kind: "docs-lag" }], stop_reason: null }, REL).includes("Fix <\\!-- note --> it"));
+});
+
+test("an item's title or reason never opens a comment, whatever its backticks and links", () => {
+  const parts = ["<!-- x -->", "`", "``", "\\", "[a](x`y)", "<name>", "https://example.com/", "\u2028", " ", "<?x ?>"];
+  for (const a of parts)
+    for (const b of parts)
+      for (const c of parts) {
+        const text = `${a}${b}<!-- upstream-apply-changelog key=k -->${c}`;
+        const { body } = batchIssue(REL, [handoff(1, { title: text, reason: text })]);
+        const lines = body.split("\n").filter((line) => line.startsWith("- [ ] ") || line.includes("Handoff reason"));
+        assert.equal(lines.length, 2);
+        for (const line of lines) assert.doesNotMatch(line, /<[!?]/, JSON.stringify(text));
+      }
 });
 
 test("a stopped plan with no handoffs files one stop notice naming its stop_reason, with no label", async () => {
