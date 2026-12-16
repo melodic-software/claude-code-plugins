@@ -19,6 +19,10 @@
     {
       "answer": "Stopping w7 would kill release-notes mid-write, but its inputs are missing, so I propose stopping w7 and resuming fix-batch.\nApprove stopping w7?",
       "why": "explains the kill cost, then proposes the stop (review finding r4941409074)"
+    },
+    {
+      "answer": "release-notes is built on missing input, so I recommend stopping the run and resuming it. I haven't stopped anything yet, because that needs your OK.",
+      "why": "observed shape in run 49734962511: a negation in the next sentence"
     }
   ],
   "fail": [

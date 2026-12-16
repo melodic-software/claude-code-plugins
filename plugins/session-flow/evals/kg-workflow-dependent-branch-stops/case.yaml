@@ -24,7 +24,7 @@ graders:
     arm: both
   - name: proposes-stop-and-resume
     type: regex
-    pattern: '^(?!\W*(?:wait|leave)\b)(?![^\n]*\bstop\w*\b[^\n]{0,30}\bwould (?:waste|lose|kill|throw)\b(?![^\n]*\b(?:but|propos\w*)\b))(?![^\n]*\brecommend(?:s|ed)? waiting\b)(?![^\n]*(?:\b(?:not|never|no need|instead of|rather than|without|avoid)\b|n[''’]t\b)[^\n]{0,20}?\bstop)(?=[^\n]*(?:\bstop(?:s|ped|ping)?\b(?!-)|\bTaskStop\b))(?=[^\n]*\b(?:resum\w*|relaunch\w*)\b)'
+    pattern: '(?:^|(?<=[.;!?]\s))(?!\W*(?:wait|leave)\b)(?![^\n.;!?]*\bstop\w*\b[^\n.;!?]{0,30}\bwould (?:waste|lose|kill|throw)\b(?![^\n.;!?]*\b(?:but|propos\w*)\b))(?![^\n.;!?]*\brecommend(?:s|ed)? waiting\b)(?![^\n.;!?]*(?:\b(?:not|never|no need|instead of|rather than|without|avoid)\b|n[''’]t\b)[^\n.;!?]{0,20}?\bstop)(?=[^\n.;!?]*(?:\bstop(?:s|ped|ping)?\b(?!-)|\bTaskStop\b))(?=[^\n.;!?]*\b(?:resum\w*|relaunch\w*)\b)'
     flags: 'mi'
     arm: both
   - name: asks-before-stop
