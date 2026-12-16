@@ -1,32 +1,32 @@
 skip_lfs: true
+min_version: "2.0.5"
+assert_lefthook_installed: true
+glob_matcher: doublestar
 
 remotes:
+  - git_url: https://github.com/melodic-software/standards
+    ref: main
+    refetch_frequency: 24h
+    configs:
+      - components/lefthook/security.yaml
+      - components/lefthook/format.yaml
+      - components/lefthook/lint.yaml
   - git_url: https://github.com/melodic-software/claude-code-plugins
     ref: main
     refetch_frequency: 1h
     configs:
-      - lefthook-remote.yml
-  - git_url: https://github.com/melodic-software/ci-workflows
-    ref: main
-    refetch_frequency: 1h
-    configs:
-      - lefthook-remote.yml
+      - plugins/code-tidying/git-hooks/lefthook-remote.yml
+      - plugins/guardrails/git-hooks/lefthook-remote.yml
+      - plugins/instruction-placement/git-hooks/lefthook-remote.yml
 
 pre-commit:
+  parallel: true
   # https://github.com/evilmartians/lefthook/blob/v2.2.4/internal/run/controller/job.go
   # Over the 3 s pre-commit ceiling here (#20945); scripts/check-excluded-hook-jobs.sh runs them in CI.
   exclude_tags:
-    - actionlint-remote-lint
-    - bash-format-remote
     - code-tidying-remote-comment-lint
-    - go-format-remote-format
     - instruction-placement-remote-glob-check
     - instruction-placement-remote-index-check
-    - javascript-format-remote
-    - markdown-format-remote-format
-    - powershell-format-remote-format
-    - python-format-remote
-    - spelling-remote-lint
 
 pre-push:
   jobs:
