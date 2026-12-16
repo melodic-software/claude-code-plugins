@@ -508,4 +508,31 @@ assert_contains "case 23: a control character in a plugin name shows as a questi
 out=$(run "$m" --json 2>&1) || true
 assert_eq "case 23: --json keeps the command's own characters" $'run\e]0;title\a.sh hidden' "$(json_field "$out" '.hooks[0].command')"
 
+m="$(make_machine table-format-chars)"
+jq -n '{hooks:{PreToolUse:[{matcher:"Ed‮it",hooks:[{type:"command",command:"fmt​cmd﻿.sh"}]}]}}' \
+  >"$m/project/.claude/settings.json"
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 24: exit 0" 0 "$rc"
+assert_not_contains "case 24: the table prints no right-to-left override" "$out" $'\342\200\256'
+assert_not_contains "case 24: the table prints no zero-width space" "$out" $'\342\200\213'
+assert_contains "case 24: a format character in a matcher shows as a question mark" "$out" "Ed?it"
+assert_contains "case 24: format characters in a command show as question marks" "$out" "fmt?cmd?.sh"
+
+m="$(make_machine table-jq-fails)"
+hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 25: the inventory is complete when the table prints" 0 "$rc"
+stub="$m/bin"
+mkdir -p "$stub"
+# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
+printf '#!/usr/bin/env bash\n[[ "${1:-}" == -Rr ]] && exit 1\nexec %q "$@"\n' "$(command -v jq)" >"$stub/jq"
+chmod +x "$stub/jq"
+rc=0
+out=$(PATH="$stub:$PATH" run "$m" 2>&1) || rc=$?
+assert_exit "case 25: a failed table exits fatal" 2 "$rc"
+assert_not_contains "case 25: a failed table does not report complete" "$out" "INVENTORY: complete"
+assert_contains "case 25: a failed table says so" "$out" "ERROR:"
+
 report_and_exit
