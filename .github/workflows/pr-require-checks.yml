@@ -1130,7 +1130,6 @@ jobs:
       - name: Validate plugin and catalog manifests
         if: needs.select-tests.outputs.run_tests == 'true'
         env:
-          VALIDATE_CONTRACTS_BASE_REF: ${{ needs.select-tests.outputs.lane_base || 'origin/main' }}
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
         run: bash .github/scripts/pr-require-checks/validate-touched-plugins.sh scripts/validate-plugins.sh
 
