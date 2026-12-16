@@ -4,7 +4,7 @@ on:
   issues:
     types: [field_added, labeled]
   # workflow_run runs this file from the default branch; no PR code is checked out.
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
     workflows: [On Pull Request Merge]
     types: [completed]
     branches: [main]

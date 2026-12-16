@@ -2,7 +2,7 @@ name: On Triage Research
 
 on:
   # workflow_run runs this file from the default branch; no PR code is checked out.
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
     workflows: [On Issue Triage]
     types: [completed]
     branches: [main]

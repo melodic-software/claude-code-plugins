@@ -2,7 +2,7 @@ name: File Demotion Issues
 
 on:
   # Both jobs check out main's tip and run its scripts; no code from outside main executes here.
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
     workflows: [PR Require Checks, Post Merge Detect Silent Revert]
     types: [completed]
     branches: [main]

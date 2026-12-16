@@ -2,11 +2,11 @@ name: On Pull Request Merge
 
 on:
   # workflow_run runs this file from the default branch; no PR code is checked out.
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run resolver with no fork checkout
     workflows: [On Pull Request Review, PR Require Checks]
     types: [completed]
     branches-ignore: ['gh-readonly-queue/**']
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] trusted default-branch resolver checking same-repo Dependabot/release identity without fork checkout
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
   workflow_dispatch:
     inputs:

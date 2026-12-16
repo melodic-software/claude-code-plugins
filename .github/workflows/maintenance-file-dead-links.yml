@@ -1,7 +1,7 @@
 name: Maintenance File Dead Links
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [Maintenance Check Links Online]
     types: [completed]
     branches: [main]
