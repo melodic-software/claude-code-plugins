@@ -276,7 +276,7 @@
         "review:council": 1,
         "review:quality-gate": 1,
         "review:security-review": 23,
-        "session-flow:handoff": 3,
+        "session-flow:handoff": 4,
         "session-flow:retro": 5,
         "session-flow:workflow": 8,
         "skill-quality:check": 5,
