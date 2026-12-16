@@ -50,4 +50,21 @@ else
   fail "bad ablation: rc=$rc out='$out'"
 fi
 
+mkdir -p "$TMP_ROOT/ep/pair"
+for mode in true:yes:ep:pair/evals-deterministic true:no:ep/pair:evals-deterministic false:yes:ep/pair:evals-deterministic; do
+  IFS=: read -r probes siblings target suite <<<"$mode"
+  rm -f "$TMP_ROOT/ep/pair.siblings" "$args_file"
+  if [[ "$siblings" == yes ]]; then printf 'partner\n' >"$TMP_ROOT/ep/pair.siblings"; fi
+  out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" RUNNER_TEMP="$TMP_ROOT/runner" CAPTURED_ARGS="$args_file" \
+    MAX_COST=5 LANE_API_KEY=sk-key CLAUDE_CODE_OAUTH_TOKEN="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+    DIR="$TMP_ROOT/ep/pair" TAGS="" CASE="" ABLATION=none OUT="$TMP_ROOT/pass" PROBES="$probes" bash "$SCRIPT" 2>&1)"
+  want="plugin eval $TMP_ROOT/$target --eval-dir $suite --output-dir $TMP_ROOT/pass/run --json $TMP_ROOT/pass/results.json --trust-plugin --no-publish --model sonnet --judge-model haiku --max-cost-usd 5 --runs 3 --scaffold --keep-temp --ablation none"
+  if [[ "$probes" == true ]]; then want+=" --disallow-tools Read Glob Grep Agent"; fi
+  if [[ "$(cat "$args_file" 2>/dev/null)" == "$want" ]]; then
+    ok "probes=$probes with siblings=$siblings runs $suite from $target"
+  else
+    fail "pass target, $mode: out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+  fi
+done
+
 test_harness::report

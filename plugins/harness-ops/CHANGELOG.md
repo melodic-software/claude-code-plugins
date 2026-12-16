@@ -3,6 +3,25 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.4.2] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope (boundary rules, nested repositories, competing hypotheses, scan exit 2, OTEL divergence, design-smell candidates), without loosening any rule.
+
+## [13.4.1] - 2026-12-16
+
+### Fixed
+
+- On Linux and macOS, when a run passes its timeout, `behavior-probes` now sends SIGTERM and waits up to 10 seconds before SIGKILL, so Claude Code can end the commands it started.
+- An interrupt such as Ctrl-C now stops the running probe the same way, instead of leaving it to go on until its turn and budget caps.
+
+## [13.4.0] - 2026-12-15
+
+### Added
+
+- **`observability` reports refusals by category.** The scope report gains a "Refusals by category" table over every documented `stop_details.category` value (`cyber`, `cryptanalysis`, `bio`, `frontier_llm`, `reasoning_extraction`, `general_harms`, `null`), read from session transcripts, where the API's category arrives as sent; a value outside that list reads `uncategorized`. An OTEL query over Claude Code's `api_refusal` event also counts a categorized refusal sent without its category as `withheld` and counts server-side fallback hops apart; the report reads which categories that event carries from the [monitoring page](https://code.claude.com/docs/en/monitoring-usage#api-refusal-event).
+
 ## [13.3.5] - 2026-12-15
 
 ### Fixed

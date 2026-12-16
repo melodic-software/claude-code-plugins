@@ -41,8 +41,8 @@ remaining prerequisite is a system tool or an OS package. So `apply` is pure
 guidance-and-verify with **no write path**: it installs nothing and edits nothing.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then
-offers the resolution for each finding. Both are non-interactive. Never prompt when the
-action is given.
+offers the resolution for each finding. Both are non-interactive. When the action is
+given, run it without asking.
 
 ## `check` (read-only)
 
@@ -135,7 +135,7 @@ nothing and writes nothing, so every remediation is a pointer the user acts on:
 
 After the user reports acting on any system-tool remediation, re-run the relevant `check`
 probe live via Bash (a pre-computed row predates the remediation) and report its actual
-result. Never claim resolved on the user's say-so alone.
+result. Report it resolved only after the rerun check passes; the user's say-so alone is not evidence.
 Re-running `apply` when everything already passes changes nothing and reports "already
 configured".
 

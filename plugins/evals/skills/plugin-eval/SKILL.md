@@ -1,6 +1,6 @@
 ---
 description: "Run/read claude plugin eval: preflight, cost, validity verdict, noise-report, arm delta, aggregate-result.json, CI gate, headless claude -p, socat/bubblewrap, --allow-tools, worktree refusal, CLAUDE.md/rules. Load before answering: 'run my plugin evals', 'eval my skill', 'is this gain real'. Not for design: /evals:design; or skill-creator JSON."
-argument-hint: "[preflight|validate|run|read <json>|ci|init] [target]"
+argument-hint: "[preflight|validate|run|read <json>|ci|init|long-tasks] [target]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -26,6 +26,7 @@ reads the delta. It never re-implements grading and never simulates a run or a s
 | `read <json>` | Read a written `aggregate-result.json` in the order that keeps a delta honest, then remove the sandboxes its run kept ([sandboxes.md](reference/sandboxes.md#removing-a-reads-sandboxes)) |
 | `ci` | Answer from the CI section below |
 | `init [<name>]` | Scaffold a suite: `claude plugin eval init --bare <name>` where there is no terminal |
+| `long-tasks [<arm-a> [<arm-b>]]` | Run or compare the long-task measurement set, which `claude plugin eval` cannot host ([long-tasks.md](reference/long-tasks.md)) |
 
 This page holds every rule the actions use; answer from it. Each upstream specific it states has a
 row under [Sources](#sources). Background for a human reader:

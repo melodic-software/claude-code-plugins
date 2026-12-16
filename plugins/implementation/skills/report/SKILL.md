@@ -57,7 +57,7 @@ which is the whole reason both sides exist.
 Your final message is **exactly one fenced YAML block followed by at most 5 bullets, and nothing
 else**. No preamble, no closing summary, no diffs, no file bodies, nothing resembling a transcript.
 
-- Never restate this schema in your report.
+- Fill the schema's fields; leave the schema text itself out of the report.
 - Every path is relative to the worktree root. Absolute paths cost more than they explain.
 - Five bullets is a ceiling, not a target.
 - The whole message must stay under 4,096 bytes. Detail that does not fit goes in

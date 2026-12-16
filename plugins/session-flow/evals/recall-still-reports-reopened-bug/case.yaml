@@ -15,7 +15,7 @@ graders:
   - name: history-read
     type: tool_used
     tool: Skill
-    input_match: 'work-items:track[^\n]*--history'
+    input_match: 'work-items:track"\s*,\s*"args"\s*:\s*"[^\n]*--history'
     min: 1
     arm: with-only
   - name: still-reported-names-reopened

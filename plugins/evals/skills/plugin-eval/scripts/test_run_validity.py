@@ -24,6 +24,11 @@ structural lines of its kept traces, with no answer text:
                         is cut from a recorded playbooks run (Claude Code
                         2.1.325) whose Skill call returned a failed
                         pre-computed command, its ids replaced by placeholders;
+                        skill-launched.jsonl is the Skill call and its
+                        successful result from a recorded playbooks run
+                        (Claude Code 2.1.346), and skill-unknown.jsonl one
+                        answered "Unknown skill" in a recorded implementation
+                        run (2.1.326), their ids replaced the same way;
                         slash-invoked.jsonl is rebuilt from a recorded run
                         (Claude Code 2.1.347) of `/suite:methodology check
                         this` against a two-skill plugin `suite`; the
@@ -4972,15 +4977,247 @@ class RunValidityTest(unittest.TestCase):
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
-    def test_a_missed_call_to_no_skill_of_the_plugin_after_the_slash_skill_fired_is_unfired(
+    OUTSIDE = '"skill"\\s*:\\s*"claude-api"'
+
+    def skill_call(self, called: object, error: str | None = "") -> str:
+        """The recorded Skill call of skill-launched.jsonl, made to the called
+        skill, with its recorded success, the recorded error in the trace named
+        by error, or no result (None)."""
+        launched = (TRACES / "skill-launched.jsonl").read_text(encoding="utf-8")
+        call, success = map(json.loads, launched.splitlines())
+        call["message"]["content"][0]["input"]["skill"] = called
+        if error is None:
+            return json.dumps(call) + "\n"
+        if error:
+            lines = (TRACES / error).read_text(encoding="utf-8").splitlines()
+            answer = next(line for line in lines if '"tool_result"' in line)
+            return json.dumps(call) + "\n" + answer + "\n"
+        success["message"]["content"][0]["content"] = "Launching skill: %s" % called
+        success["tool_use_result"]["commandName"] = called
+        return json.dumps(call) + "\n" + json.dumps(success) + "\n"
+
+    def outside_run(
         self,
-    ):
-        result = self.slash_dispatch(
-            ["suite:methodology", "suite:other"], '"skill"\\s*:\\s*"claude-api"'
-        )
-        proc = self.run_script(self.write(result), "--runs", "1")
+        match: str = OUTSIDE,
+        *,
+        passed: bool | None,
+        prompt: str = "check this",
+        skills: list[str] | None = None,
+        trace: str = "",
+    ) -> subprocess.CompletedProcess[str]:
+        """slash_dispatch with the given required Skill grader result."""
+        result = self.slash_dispatch(skills, match, trace_lines=trace, prompt=prompt)
+        result["cases"][2]["arms"]["with"][0]["graders"][0]["passed"] = passed
+        return self.run_script(self.write(result), "--runs", "1")
+
+    def expect_unfired(self, proc: subprocess.CompletedProcess[str]) -> None:
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
+
+    def expect_fired(self, proc: subprocess.CompletedProcess[str]) -> None:
+        self.assertNotIn("unfired:", proc.stdout)
+        self.assertIn("check skill fired: PASS", proc.stdout)
+        self.assertVerdict(proc, "VALID", 0)
+
+    def test_a_missed_call_to_an_outside_skill_after_the_slash_skill_fired_is_fired(
+        self,
+    ):
+        for match in (
+            self.OUTSIDE,
+            '^(?=.*"skill"\\s*:\\s*"claude-api")(?=.*"args"\\s*:\\s*"x)',
+            'audit-sessions"\\s*,\\s*"args"\\s*:\\s*"excerpts-only\\b',
+            'work-items:track"\\s*,\\s*"args"\\s*:\\s*"[^\\n]*--history',
+            '"skill"\\s*:\\s*"[^"]*do-your-research"',
+        ):
+            with self.subTest(match=match):
+                self.setUp()
+                self.expect_fired(
+                    self.outside_run(
+                        match, passed=False, prompt="/suite:methodology check this"
+                    )
+                )
+
+    def test_a_call_to_an_outside_skill_is_unfired_when_the_slash_skill_did_not_load(
+        self,
+    ):
+        for passed in (True, False):
+            with self.subTest(passed=passed):
+                self.setUp()
+                self.expect_unfired(
+                    self.outside_run(
+                        passed=passed,
+                        prompt="/suite:methodology check this",
+                        skills=["suite:other"],
+                        trace=self.skill_call("suite:methodology"),
+                    )
+                )
+
+    def test_a_passed_call_to_an_outside_skill_does_not_prove_the_plugin_fired(self):
+        for called in (None, "claude-api", "other-plugin:methodology"):
+            with self.subTest(called=called):
+                self.setUp()
+                trace = self.skill_call(called) if called else ""
+                self.expect_unfired(self.outside_run(passed=True, trace=trace))
+
+    def test_a_call_to_the_plugins_skill_beside_an_outside_grader_is_fired(self):
+        for called in ("suite:methodology", "methodology", "/suite:other", "/other"):
+            with self.subTest(called=called):
+                self.setUp()
+                trace = self.skill_call(called)
+                self.expect_fired(self.outside_run(passed=True, trace=trace))
+
+    def test_a_missed_outside_call_without_a_slash_command_is_unfired(self):
+        trace = self.skill_call("suite:methodology")
+        self.expect_unfired(self.outside_run(passed=False, trace=trace))
+
+    def test_a_call_that_did_not_run_the_plugins_skill_is_unfired(self):
+        for label, called, error in (
+            ("failed pre-computed command", "suite:methodology", "IF6xuu.jsonl"),
+            ("unknown skill", "suite:methodology", "skill-unknown.jsonl"),
+            ("no result", "suite:methodology", None),
+            ("not a name", ["suite:methodology"], ""),
+        ):
+            with self.subTest(label):
+                self.setUp()
+                trace = self.skill_call(called, error)
+                self.expect_unfired(self.outside_run(passed=True, trace=trace))
+
+    def test_a_passed_dispatch_does_not_excuse_an_outside_miss_when_the_slash_skill_did_not_load(
+        self,
+    ):
+        trace = self.skill_call("suite:other")
+        result = self.slash_dispatch(["suite:other"], trace_lines=trace)
+        case = result["cases"][2]
+        outside = {"tool": "Skill", "min": 1, "input_match": self.OUTSIDE}
+        case["graders"].append(
+            {"name": "outside", "type": "tool_used", "config": outside}
+        )
+        case["arms"]["with"][0]["graders"] = [
+            {"name": "dispatched", "passed": True},
+            {"name": "outside", "passed": False},
+        ]
+        self.expect_unfired(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_an_ungraded_call_to_an_outside_skill_is_unfired(self):
+        self.expect_unfired(
+            self.outside_run(passed=None, prompt="/suite:methodology check this")
+        )
+
+    def test_a_missed_call_the_rule_cannot_place_outside_stays_the_fired_check(self):
+        for match in (
+            'methodology","args":"audit src"',
+            '"skill":"suite:methodology"(?:,"args":"\\s*")?\\}',
+            '^(?=.*"skill"\\s*:\\s*"(?:suite:)?methodology")(?=.*"args"\\s*:\\s*"7)',
+            '^(?=.*"skill"\\s*:\\s*"(?:suite:)?methodology")(?=.*(?:debt|baseline))',
+            '"skill":"(?:claude-api|methodology)","args":"deep"',
+            '"skill":"meth\\w+","args":"deep"',
+            '"skill":"claude-api"|methodology","args":"deep"',
+            'claude-api","args":"x"|methodology","args":"deep"',
+            'ology","args":"deep"',
+            '"skill"\\s*:\\s*"(?:suite:)?methodology.*deep"',
+            '"skill"\\s*:\\s*"(?:suite:)?methodology[^}]*deep"',
+            '"skill":"suite:other.*deep"',
+            '"skill":"meth"?odology","args":"deep"',
+            '"skill":"(?:suite:)?absent"',
+            '"skill"\\s*:\\s*"suite:absent"',
+            '"skill":"claude-api|ology","args":"deep"',
+            'skill\\W+methodology","args":"deep"',
+            '[^:]methodology","args":"deep"',
+            'suite:absent","args":"deep"',
+            "mode:deep",
+            '"skill":"claude-api|deep"',
+            '"skill":"claude-api"(',
+            '"skill":"/methodology"',
+            '"skill":"(?:suite|other):absent"',
+            "work-items:track[^\\n]*--history",
+            "suite:absent",
+            '"skill":"(claude-api","args":"x")',
+            '"args":"deep"',
+            "do-your-research",
+            "at 10:30",
+        ):
+            with self.subTest(match=match):
+                self.setUp()
+                self.expect_unfired(
+                    self.outside_run(
+                        match, passed=False, prompt="/suite:methodology check this"
+                    )
+                )
+
+    def test_a_missed_outside_call_in_a_case_forbidding_the_plugins_skill_is_unfired(
+        self,
+    ):
+        for match in (
+            '"skill": "suite:other"',
+            '"skill":"suite:other"',
+            '"skill":"suite:other","args":"deep"',
+        ):
+            with self.subTest(match=match):
+                self.setUp()
+                result = self.slash_dispatch(None, self.OUTSIDE)
+                guard = {"tool": "Skill", "max": 0, "input_match": match}
+                result["cases"][2]["graders"].append(
+                    {"name": "never", "type": "tool_used", "config": guard}
+                )
+                self.expect_unfired(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_a_missed_outside_call_beside_a_passed_own_call_is_fired(self):
+        result = self.slash_dispatch(None, self.OUTSIDE, own=True)
+        self.expect_fired(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_an_outside_call_beside_a_passed_grader_needs_the_plugins_skill(self):
+        own = '"skill"\\s*:\\s*"(?:suite:)?methodology"'
+        for match, called, error, passed, expect in (
+            (own, "suite:methodology", "", True, self.expect_fired),
+            (own, "suite:methodology", "", False, self.expect_unfired),
+            (
+                own,
+                "suite:methodology",
+                "skill-unknown.jsonl",
+                True,
+                self.expect_unfired,
+            ),
+            (None, "claude-api", "", True, self.expect_unfired),
+            ("claude-api", "claude-api", "", True, self.expect_unfired),
+        ):
+            with self.subTest(match=match, error=error, passed=passed):
+                self.setUp()
+                result = self.slash_dispatch(
+                    None,
+                    self.OUTSIDE,
+                    trace_lines=self.skill_call(called, error),
+                    own=True,
+                    prompt="check this",
+                )
+                case = result["cases"][2]
+                case["graders"][1]["config"]["input_match"] = match
+                case["arms"]["with"][0]["graders"][0]["passed"] = passed
+                expect(self.run_script(self.write(result), "--runs", "1"))
+
+    def test_a_short_name_listed_as_another_skill_is_not_the_plugins_skill(self):
+        skills = ["methodology", "suite:methodology"]
+        for called, expect in (
+            ("methodology", self.expect_unfired),
+            ("/methodology", self.expect_unfired),
+            ("suite:methodology", self.expect_fired),
+            ("/suite:methodology", self.expect_fired),
+        ):
+            with self.subTest(called=called):
+                self.setUp()
+                trace = self.skill_call(called)
+                expect(self.outside_run(passed=True, skills=skills, trace=trace))
+
+    def test_a_run_missing_its_only_outside_result_is_unchecked(self):
+        result = self.slash_dispatch(None, self.OUTSIDE)
+        result["cases"][2]["arms"]["with"][0]["graders"] = []
+        proc = self.run_script(self.write(result), "--runs", "1")
+        self.assertIn("no skill-fired grader result", proc.stdout)
+        self.assertVerdict(proc, "INVALID", 1)
+
+    def test_a_missed_own_call_beside_a_passed_outside_call_is_unfired(self):
+        result = self.slash_dispatch(None, self.OUTSIDE, own=False)
+        result["cases"][2]["arms"]["with"][0]["graders"][0]["passed"] = True
+        self.expect_unfired(self.run_script(self.write(result), "--runs", "1"))
 
     def test_a_missed_same_plugin_dispatch_after_the_slash_skill_load_failed_is_unfired(
         self,
@@ -5239,16 +5476,31 @@ class RunValidityTest(unittest.TestCase):
         self.assertIn("  unfired: case noise-before-gain, with-arm run 1", proc.stdout)
 
     def measured(
-        self, skills: list[str] | None, passed: bool | None = False
+        self,
+        skills: list[str] | None,
+        passed: bool | None = False,
+        match: str = '"skill"\\s*:\\s*"(?:suite:)?other"',
     ) -> subprocess.CompletedProcess[str]:
-        result = self.slash_dispatch(skills)
+        result = self.slash_dispatch(skills, match)
         result["cases"][2]["arms"]["with"][0]["graders"][0]["passed"] = passed
         return self.run_script(
             self.write(result), "--runs", "1", "--measured-fire", "noise-before-gain"
         )
 
     def test_a_measured_fire_run_counts_an_exempt_dispatch_as_fired(self):
-        proc = self.measured(None)
+        self.expect_measured_fire(self.measured(None))
+
+    def test_a_measured_fire_run_counts_a_missed_outside_call_as_fired(self):
+        self.expect_measured_fire(self.measured(None, match=self.OUTSIDE))
+
+    def test_a_measured_fire_run_without_the_slash_skill_counts_a_passed_outside_call_as_a_miss(
+        self,
+    ):
+        self.expect_measured_miss(
+            self.measured(["suite:other"], passed=True, match=self.OUTSIDE)
+        )
+
+    def expect_measured_fire(self, proc: subprocess.CompletedProcess[str]) -> None:
         self.assertIn("measured cases fired in 1 of 1 with-arm run", proc.stdout)
         self.assertNotIn("unfired:", proc.stdout)
         self.assertVerdict(proc, "VALID", 0)

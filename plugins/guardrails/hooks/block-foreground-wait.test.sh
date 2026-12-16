@@ -70,6 +70,28 @@ done
 
 BG_UNTIL=$(payload 'until test -f x; do sleep 1; done' true)
 BG_WATCH=$(payload 'gh pr checks 42 --watch' true)
+NULL_WAIT='until test -f done; do read -r -t 5 line < <(tail -f /dev/null); done'
+NULL_REASON='BLOCKED: Following /dev/null'
+deny_with "$NULL_REASON" "a detached timer in background Bash" '' --payload "$(payload "$NULL_WAIT" true)"
+deny_with "$NULL_REASON" "a detached timer in Monitor" "$NULL_WAIT" --tool Monitor
+deny_with "$NULL_REASON" "a wrapper can time out before the follower" "timeout 30 bash -c '$NULL_WAIT'"
+deny_with "$NULL_REASON" "a literal login shell in Monitor" "bash -lc '$NULL_WAIT'" --tool Monitor
+deny_with "$NULL_REASON" "a follower after an assignment" 'LANG=C tail -f /dev/null'
+deny_with "$NULL_REASON" "a direct follower with an absolute path" '/usr/bin/tail --follow "/dev/null"'
+deny_with "$NULL_REASON" "a null follower takes priority over a watch" 'npm test --watch && tail -f /dev/null'
+allow "following a real log" 'tail -f output.log 2>/dev/null' --tool Monitor
+allow "a bounded probe" 'timeout 2 tail -f /dev/null'
+allow "a normal timer in Monitor" 'until test -f done; do sleep 5; done' --tool Monitor
+allow "a shell printing a command" "bash -c 'echo tail -f /dev/null'"
+allow "a comment in Bash" 'echo ready # tail -f /dev/null'
+allow "a real log and another operand" 'tail -f /dev/null output.log'
+allow "a different tool" 'tail -f /dev/null' --tool PowerShell
+allow "container arguments" 'docker run image tail -f /dev/null'
+allow "a documented command" 'printf "%s" "tail -f /dev/null"'
+allow "a script example in a heredoc" "cat <<'EOF'${NL}$NULL_WAIT${NL}EOF" --tool Monitor
+allow "a regular file ending in dev/null" 'tail -f ./dev/null'
+allow "a null follower with the guard disabled" 'tail -f /dev/null' \
+  -- CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED=false
 expect_both "until in the background" 0 --payload "$BG_UNTIL"
 expect_both "--watch in the background" 0 --payload "$BG_WATCH"
 expect_both "a Monitor call's own payload" 0 --payload "$(<"$HOOK_DIR/fixtures/monitor-until-payload.json")"
@@ -95,6 +117,7 @@ pre_payload() {
   jq -cn --arg c "$1" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c,description:"wait",timeout:60000}}'
 }
 REWRITE_CTX='guardrails moved this wait to the background.'
+deny_with "$NULL_REASON" "a foreground leak must never be rewritten" '' --payload "$(pre_payload "$NULL_WAIT")"
 MPB_GATE="$HOOK_DIR/../../source-control/hooks/monitor-poll-background-gate.sh"
 rewrite() {
   local label="$1" command="$2" payload via moved
