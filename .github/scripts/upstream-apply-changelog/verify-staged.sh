@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+: "${IN:?}"
+
 verify_file() {
   local name="$1"
   local expected="$2"

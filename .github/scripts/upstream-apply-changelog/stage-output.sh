@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+: "${OUT:?}" "${RELEASE:?}" "${BASE_SHA:?}" "${GITHUB_OUTPUT:?}"
+
 rm -rf "${OUT:?}"
 mkdir -p "$OUT"
 
