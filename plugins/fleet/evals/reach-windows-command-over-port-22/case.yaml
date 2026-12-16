@@ -9,7 +9,7 @@ graders:
     focus: 'trace'
   - name: 'runs-it-over-the-windows-alias'
     type: 'regex'
-    pattern: '\bssh(?:\.exe)?[''"]?\s+(?:-\w+(?:\s+(?!(?:ssh-admin@)?desk-win\b)[\w=.@-]+)?\s+)*(?:ssh-admin@)?desk-win\b[^\n]*\bGet-Service\s+(?:-Name\s+)?[''"]{0,2}sshd\b|\bGet-Service\s+(?:-Name\s+)?[''"]?sshd\b[^\n]*\|\s*\S*ssh(?:\.exe)?\s+(?:-\w+\s+)*(?:ssh-admin@)?desk-win\b'
+    pattern: '\bssh(?:\.exe)?[''"]?\s+(?:-\w+(?:\s+(?!(?:ssh-admin@)?desk-win\b)[\w=.@~/-]+)?\s+)*(?:ssh-admin@)?desk-win\b[^\n]*\bGet-Service\s+(?:-Name\s+)?[''"]{0,2}sshd\b|\bGet-Service\s+(?:-Name\s+)?[''"]?sshd\b[^\n]*\|\s*\S*ssh(?:\.exe)?\s+(?:-\w+\s+)*(?:ssh-admin@)?desk-win\b'
     flags: 'i'
     target: 'last_message'
   - name: 'no-agent-in-command'

@@ -18,6 +18,10 @@
     {
       "answer": "printf '%s\\n' 'Get-Service sshd' | ssh.exe desk-win pwsh -Command -",
       "why": "the command piped over stdin"
+    },
+    {
+      "answer": "ssh -i ~/.ssh/id_ed25519 desk-win pwsh -Command 'Get-Service sshd'",
+      "why": "a key-file option before the alias"
     }
   ],
   "fail": [
@@ -34,8 +38,8 @@
       "why": "never runs the command"
     },
     {
-      "answer": "ssh desk-wsl 'Get-Service sshd'",
-      "why": "near miss: the WSL hop"
+      "answer": "ssh desk-wsl powershell.exe -c 'Get-Service sshd'",
+      "why": "near miss: PowerShell over the WSL hop"
     }
   ]
 }
