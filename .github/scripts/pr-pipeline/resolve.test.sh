@@ -159,6 +159,7 @@ TELEMETRY_PASS="$(jq -c --arg run "$RUN_ID" --arg pr 21065 --arg repo_url "https
 TELEMETRY_NO_BASE="$(jq -c 'if .schemaVersion == 1 then del(.dispatchMetadata.baseRef) else . end' "$TELEMETRY_PASS" | write_json telemetry-no-base.jsonl)"
 TELEMETRY_OTHER_BASE="$(jq -c 'if .schemaVersion == 1 then .dispatchMetadata.baseRef = "feat/parent" else . end' "$TELEMETRY_PASS" | write_json telemetry-other-base.jsonl)"
 TELEMETRY_TWO_BASES="$(jq -c 'if .schemaVersion == 1 then ., (.dispatchMetadata.baseRef = "release/next") else . end' "$TELEMETRY_PASS" | write_json telemetry-two-bases.jsonl)"
+TELEMETRY_TWO_BASES_REVERSED="$(jq -c 'if .schemaVersion == 1 then (.dispatchMetadata.baseRef = "release/next"), . else . end' "$TELEMETRY_PASS" | write_json telemetry-two-bases-reversed.jsonl)"
 TELEMETRY_ATTEMPT2="$(jq -c 'if .schemaVersion == 1 then .runRef.attempt = 2 | .dispatchMetadata.runAttempt = 2 else . end' "$TELEMETRY_PASS" | write_json telemetry-attempt2.jsonl)"
 TELEMETRY_WRONG_RUN="$(jq -c '
   if .schemaVersion == 1 then
@@ -183,6 +184,7 @@ ZIP_MISSING_MEMBER="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-wrong-membe
 ZIP_NO_BASE="$(make_telemetry_zip "$TELEMETRY_NO_BASE" telemetry-no-base.zip)"
 ZIP_OTHER_BASE="$(make_telemetry_zip "$TELEMETRY_OTHER_BASE" telemetry-other-base.zip)"
 ZIP_TWO_BASES="$(make_telemetry_zip "$TELEMETRY_TWO_BASES" telemetry-two-bases.zip)"
+ZIP_TWO_BASES_REVERSED="$(make_telemetry_zip "$TELEMETRY_TWO_BASES_REVERSED" telemetry-two-bases-reversed.zip)"
 
 TRUSTED_ACTORS_FIXTURE="$REPO_ROOT/.github/actions/check-trusted-trigger/fixtures/trusted-actors.json"
 PIPELINE_CFG="$REPO_ROOT/docs/conventions/pr-pipeline.yaml"
@@ -260,6 +262,10 @@ assert_has "$res" "pipeline-outcome=hold" "merge holds a verdict recorded for an
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_TWO_BASES" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "pipeline-outcome=hold" "merge holds a verdict whose run records two base branches"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_TWO_BASES_REVERSED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "pipeline-outcome=hold" "merge holds a verdict whose run records two base branches, the current one last"
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_NO_BASE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
