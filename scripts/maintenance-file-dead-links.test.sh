@@ -45,6 +45,30 @@ else
   fail "the caller does not pass artifact-name: link-check-online-dead-links"
 fi
 
+if grep -q 'workflow-run-id: \${{ github\.event\.workflow_run\.id }}$' "$WORKFLOW"; then
+  ok "the caller forwards workflow-run-id from the triggering run"
+else
+  fail "the caller does not forward workflow-run-id"
+fi
+
+if grep -q 'workflow-run-url: \${{ github\.event\.workflow_run\.html_url }}$' "$WORKFLOW"; then
+  ok "the caller forwards workflow-run-url from the triggering run"
+else
+  fail "the caller does not forward workflow-run-url"
+fi
+
+if grep -q 'workflow-run-conclusion: \${{ github\.event\.workflow_run\.conclusion }}$' "$WORKFLOW"; then
+  ok "the caller forwards workflow-run-conclusion from the triggering run"
+else
+  fail "the caller does not forward workflow-run-conclusion"
+fi
+
+if grep -q "github\.event\.workflow_run\.conclusion == 'success'" "$WORKFLOW" && grep -q "github\.event\.workflow_run\.conclusion == 'failure'" "$WORKFLOW"; then
+  ok "the caller filters workflow_run conclusions to success or failure"
+else
+  fail "the caller does not filter workflow_run conclusions to success or failure"
+fi
+
 if grep -q 'runner: ubuntu-24\.04$' "$WORKFLOW"; then
   ok "the caller passes an explicit scalar runner"
 else

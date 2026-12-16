@@ -15,7 +15,7 @@ on:
 permissions: {}
 
 jobs:
-  reapply-on-unlabel:
+  apply-on-unlabel:
     name: Reapply Outside Actor Label
     cache-mode: none
     if: >-
