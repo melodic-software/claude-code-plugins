@@ -1,7 +1,7 @@
 name: Maintenance File Dead Links
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers]
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch reusable caller with no PR checkout
     workflows: [Maintenance Check Links Online]
     types: [completed]
     branches: [main]
