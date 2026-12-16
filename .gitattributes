@@ -3,6 +3,9 @@
 *.md    diff=markdown
 *.sh    diff=bash
 *.bash  diff=bash
+*.cs    diff=csharp
+*.sql   diff=sql
+*.py    diff=python
 
 *.ps1   text eol=lf
 *.psm1  text eol=lf
@@ -13,14 +16,11 @@
 
 package-lock.json   linguist-generated
 packages.lock.json  linguist-generated
+pnpm-lock.yaml      linguist-generated
 *.lock              linguist-generated
-
-scripts/affected-tests-no-suite.txt   merge=union
-scripts/em-dash-purged-paths.txt      merge=union
-scripts/fragment-plugins.txt          merge=union
-scripts/outside-node-packages.txt     merge=union
-scripts/shared-copies.txt             merge=union
-scripts/skill-leaf-name-registry.txt  merge=union
+*.g.cs              linguist-generated
+*.Designer.cs       linguist-generated
+Migrations/*.cs     linguist-generated
 
 *.png    binary
 *.jpg    binary
