@@ -105,8 +105,7 @@ for c in "gh api \`echo '$MR'\` -X PUT" "curl -X PUT \`echo 'https://api.github.
   "echo '$MR'; gh api -X PUT \`echo \"\$BASH_EXECUTION_STRING\" | grep -o 'repos[a-z0-9/]*' | head -1\`" \
   "echo '$MR'; gh api -X PUT \`tr '\\0' ' ' </proc/\$\$/cmdline | grep -o 'repos[a-z0-9/]*' | head -1\`" \
   "echo '$MR'; gh api -X PUT \`cat /proc/self/cmdline\`"; do
-  scenario none none green green
-  run "merge text a substitution, file or function reuses: $c" "$c" 2
+  refused "merge text a substitution, file or function reuses: $c" "$c" backtick
   assert_eq "merge text reused, $c -> no gh call" "" "$(calls)"
 done
 
@@ -348,7 +347,9 @@ cases_of merge-blocked
 for c in "${CASES[@]}"; do
   scenario unresolved requested failed failed
   run "merge of a blocked PR, flags first: $c" "$c" 2
-  if [[ "$c" != *'-s edit'* ]]; then
+  if [[ "$c" == *'-s edit'* ]]; then
+    assert_contains "merge, flags first, $c -> judges the PR" "$ERR" "acme/widgets#42 is not ready to merge"
+  else
     assert_eq "merge, flags first, $c -> same refusal as the plain form" "$PLAIN_ERR" "$ERR"
   fi
 done

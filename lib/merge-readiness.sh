@@ -10,6 +10,8 @@ _MG_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_MG_DIR" == "${BASH_SOURCE[0]}" ]] && _MG_DIR=.
 # shellcheck source=merge-readiness-threads.sh
 source "$_MG_DIR/merge-readiness-threads.sh" || return 3 2>/dev/null || exit 3
+# shellcheck source=merge-readiness-target.sh
+source "$_MG_DIR/merge-readiness-target.sh" || return 3 2>/dev/null || exit 3
 
 MG_OUT=""
 MG_ERR=""
@@ -19,26 +21,6 @@ MG_T0=$SECONDS
 # The pr-verify no-verdict wait, https://github.com/melodic-software/claude-code-plugins/issues/18822;
 # not read from the environment, for the reason above.
 MG_VERIFY_WAIT_S=1800
-# Whether MG_REPO is a name gh can be handed as it is: gh's own placeholders, or owner/repo.
-_mg_repo_ok() {
-  [[ "$1" =~ ^(\{owner\}|[A-Za-z0-9._-]+)/(\{repo\}|[A-Za-z0-9._-]+)$ && "/$1/" != */./* && "/$1/" != */../* ]]
-}
-# gh sends GH_ENTERPRISE_TOKEN to any other host it is given, so only a host it is signed in to is read:
-# https://cli.github.com/manual/gh_help_environment
-_mg_host_known() {
-  local h="${1,,}" e="${GH_HOST:-}" d l
-  [[ -z "$h" || "$h" == github.com || "$h" == www.github.com || "$h" == "${e,,}" ]] && return 0
-  d="${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/gh}}"
-  d="${d:-${APPDATA:+$APPDATA/GitHub CLI}}"
-  d="${d:-${HOME:-}/.config/gh}"
-  [[ -r "$d/hosts.yml" ]] || return 1
-  while IFS= read -r l || [[ -n "$l" ]]; do
-    [[ "$l" =~ ^[\"\']?([^[:space:]\"\'#]+)[\"\']?:[[:space:]]*$ ]] || continue
-    l="${BASH_REMATCH[1]}"
-    [[ "${l,,}" == "$h" ]] && return 0
-  done <"$d/hosts.yml"
-  return 1
-}
 _mg_kill_tree() {
   local c
   for c in $(pgrep -P "$1" 2>/dev/null); do _mg_kill_tree "$c"; done # portability-ok: pgrep -P (parent PID) is procps and BSD alike, not grep -P
@@ -67,10 +49,7 @@ _mg_limited() {
 }
 _mg_api() {
   local errf rc=0 left
-  _mg_host_known "${MG_HOST:-}" || {
-    MG_OUT="" MG_ERR="gh is not signed in to $MG_HOST"
-    return 1
-  }
+  _mg_host_known "${MG_HOST:-}" || return 1
   left=$((MG_BUDGET_S - (SECONDS - MG_T0)))
   if ((left <= 0)); then
     MG_ERR="the guard's ${MG_BUDGET_S} s budget for reading the PR ran out"

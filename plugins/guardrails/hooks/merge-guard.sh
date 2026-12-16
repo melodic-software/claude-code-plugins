@@ -914,7 +914,7 @@ if ((BUPM_ADMIN)); then
   _bupm_qerr=""
   _bupm_qrepo="${BUPM_REPO}#${BUPM_NUM}"
   if [[ "${CLAUDE_CODE_REMOTE:-}" != true ]]; then
-    # gh reads a -F value that starts with @ as a file, so only its own placeholders go through -F.
+    # -F reads a value that starts with @ as a file: https://cli.github.com/manual/gh_api
     _bupm_of=-f _bupm_rf=-f
     [[ "${BUPM_REPO%%/*}" == '{owner}' ]] && _bupm_of=-F
     [[ "${BUPM_REPO#*/}" == '{repo}' ]] && _bupm_rf=-F

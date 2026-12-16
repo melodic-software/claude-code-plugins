@@ -61,7 +61,7 @@ _bupm_curl_url_re='^(--url=)?([a-z][a-z0-9+.-]*://)?([^/?#]*@)?api\.github\.com/
 # A flag whose value is the next word, and the long ones of those names that take none: https://curl.se/docs/manpage.html
 _bupm_curl_value_re='^(-[AbcCdDeEFHKmoPQrtuUwxXyYz]|--(ref|user|proxy|data|json|form|cookie|output|write)[a-z-]*)$'
 _bupm_curl_switch_re='^--(form-escape|proxytunnel|proxy-(anyauth|basic|ca-native|digest|insecure|negotiate|ntlm|ssl-allow-beast|ssl-auto-client-cert))$'
-# Short flags that take no value, then the flag they are bundled before, with any value joined to it.
+# Short flags that take no value, then the flag they are bundled before: https://curl.se/docs/manpage.html
 _bupm_curl_bundle_re='^-([0-9#aBfgGiIjJklLMnNOpqRsSvVZ]+)([AbcCdDeEFHKmoPQrtTuUwxXyYz].*)?$'
 
 _bupm_curl() {

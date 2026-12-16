@@ -3,7 +3,7 @@
 
 _mg_threads_graphql() {
   local cursor="" all="" line pages=0 next of=-f rf=-f
-  # gh reads a -F value that starts with @ as a file, so only its own placeholders go through -F.
+  # -F reads a value that starts with @ as a file: https://cli.github.com/manual/gh_api
   [[ "${MG_REPO%%/*}" == '{owner}' ]] && of=-F
   [[ "${MG_REPO#*/}" == '{repo}' ]] && rf=-F
   local -a page
