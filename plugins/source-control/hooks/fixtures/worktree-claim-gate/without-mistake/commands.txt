@@ -1,0 +1,1 @@
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/worktree-audit.py" --json
