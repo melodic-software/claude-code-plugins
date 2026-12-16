@@ -286,7 +286,7 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           lane: pr-run-plugin-evals
       - name: Stop when the kill switch is on
@@ -294,7 +294,7 @@ jobs:
         env:
           REASON: ${{ steps.kill.outputs.reason }}
         run: |
-          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          echo "::error::the lanes kill switch or the Anthropic provider switch stops this run (reason: ${REASON:-unreadable})"
           exit 1
       - name: Check the dispatcher is a trusted human
         env:
@@ -440,6 +440,16 @@ jobs:
           fi
           exit "$status"
 
+      - name: Check the key switch
+        id: key-switch
+        if: steps.arms.outputs.cannot-start == '' && !(steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success')
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
+
       - name: Check the evals key for arms that may not use the subscription token
         id: key
         if: steps.arms.outputs.cannot-start == '' && !(steps.author.outputs.proceed == 'true' && steps.human.outcome == 'success')
@@ -450,7 +460,7 @@ jobs:
           leg: key
           role: evals
           credential-set: ${{ secrets.EVALS_CLAUDE_API_KEY != '' }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
           key-job: pass
           window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
           reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}

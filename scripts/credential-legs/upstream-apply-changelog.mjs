@@ -1,5 +1,5 @@
 const HEADER = /^[\s\S]*?\n(?= {4}runs-on: )/g;
-const KEY_CREDENTIAL = "          credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}\n          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}\n";
+const KEY_CREDENTIAL = "          credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}\n          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}\n";
 const API_KEY = "          api-key: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}\n";
 const NEXT_OUTPUTS = "      next-leg: ${{ steps.next.outputs.next-leg }}\n      next-reason: ${{ steps.next.outputs.next-reason }}\n";
 const IF = "    if: >-\n      ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'\n";
@@ -47,6 +47,7 @@ const APPLY_COMMENTS = {
   "Seal the plan and the branches": true,
   "Log the API budget at the end": true,
 };
+const KEY_SWITCH = "Check the key switch";
 const CREDIT_MARKER = ["Write the key's credit-stop marker", "Scan the key's credit-stop marker for credentials", "Upload the key's credit-stop marker"];
 const APPLY_SHARED = [
   ['          fallback-reason: ""', "          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}", 1],
@@ -67,7 +68,7 @@ const applyChangelog = {
       "apply-changelog-subscription",
       subscription("apply-changelog", "Apply Changelog"),
       {
-        drop: CREDIT_MARKER,
+        drop: [KEY_SWITCH, ...CREDIT_MARKER],
         comments: {
           ...APPLY_COMMENTS,
           "Pick the next leg": true,
@@ -91,7 +92,7 @@ const applyChangelog = {
       "apply-changelog-fallback",
       fallback("apply-changelog", "Apply Changelog"),
       {
-        drop: [...CREDIT_MARKER, "Report the key's handoff", "Pick the next leg"],
+        drop: [KEY_SWITCH, ...CREDIT_MARKER, "Report the key's handoff", "Pick the next leg"],
         comments: {
           ...APPLY_COMMENTS,
         },
@@ -114,6 +115,7 @@ const verifyEnvScrub = {
   key: "verify-env-scrub",
   legs: [
     leg("verify-env-scrub-subscription", subscription("verify-env-scrub", "Verify Env Scrub"), {
+      drop: [KEY_SWITCH],
       comments: {
         ...SCRUB_COMMENTS,
         "Pick the next leg": true,
@@ -121,7 +123,7 @@ const verifyEnvScrub = {
       replace: [scrubNames("ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN")],
     }),
     leg("verify-env-scrub-fallback", fallback("verify-env-scrub", "Verify Env Scrub"), {
-      drop: ["Pick the next leg"],
+      drop: [KEY_SWITCH, "Pick the next leg"],
       comments: {
         ...SCRUB_COMMENTS,
       },
