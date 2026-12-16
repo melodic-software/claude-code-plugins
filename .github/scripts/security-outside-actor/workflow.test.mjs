@@ -2,7 +2,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { admits } from "../lib/gate-expression.mjs";
+import { workflowText } from "../lib/workflow-text.mjs";
+import { OUTSIDE_ACTOR_LABEL } from "../pr-merge/merge-holds.mjs";
+
 const text = readFileSync(new URL("../../workflows/intake-label-outside-actor-activity.yml", import.meta.url), "utf8");
+const wf = workflowText(text);
+const unlabelCondition = wf.jobIf("apply-on-unlabel");
+const labelCondition = wf.jobIf("label-outside-actor");
+
+const runsUnlabel = (event, repository = "melodic-software/claude-code-plugins", eventName = event.pull_request ? "pull_request_target" : "issues") =>
+  admits(unlabelCondition, { github: { event, repository, event_name: eventName } });
+
+const runsLabel = (event, repository = "melodic-software/claude-code-plugins", eventName = event.pull_request ? "pull_request_target" : "issues") =>
+  admits(labelCondition, { github: { event, repository, event_name: eventName } });
+
+const runsAny = (event, repository = "melodic-software/claude-code-plugins", eventName = event.pull_request ? "pull_request_target" : "issues") =>
+  runsUnlabel(event, repository, eventName) || runsLabel(event, repository, eventName);
 
 test("the five triggers and their types, unlabeled included where the label can be removed", () => {
   const on = text.slice(text.indexOf("\non:\n"), text.indexOf("\npermissions: {}\n"));
@@ -16,9 +32,52 @@ test("the five triggers and their types, unlabeled included where the label can 
   ]);
 });
 
-test("intake-label-outside-actor-activity delegates to ci-workflows reusable with explicit runner and minimal permissions", () => {
+test("Bot activity is skipped on same-repo events, admitted on fork and deleted-fork pull requests", () => {
+  const repository = "melodic-software/claude-code-plugins";
+  const fork = "stranger/claude-code-plugins";
+  const app = { id: 9, type: "Bot" };
+  const author = { id: 1, type: "User" };
+  const event = (action, repo, association = "MEMBER") => ({
+    action,
+    sender: app,
+    pull_request: { user: author, author_association: association, head: { repo: repo ? { full_name: repo } : null } },
+  });
+  for (const action of ["opened", "edited", "synchronize", "reopened"]) {
+    assert.equal(runsLabel(event(action, fork, "NONE"), repository, "pull_request_target"), true, `a Bot ${action} on an outsider's fork pull request`);
+    assert.equal(runsLabel(event(action, repository), repository, "pull_request_target"), false, `a Bot ${action} on our own branch`);
+    assert.equal(runsLabel(event(action, repository, "NONE"), repository, "pull_request_target"), false, `a Bot ${action} on our own branch, outsider author`);
+  }
+  assert.equal(runsLabel(event("synchronize", null, "NONE"), repository, "pull_request_target"), true, "a deleted fork fails closed");
+  for (const eventName of ["issues", "issue_comment"]) {
+    assert.equal(runsLabel({ action: "opened", sender: app, issue: { user: author, author_association: "NONE" } }, repository, eventName), false, `a Bot on ${eventName}`);
+  }
+});
+
+test("removing security: outside-actor starts apply-on-unlabel for any sender; removing another label starts neither job", () => {
+  assert.ok(unlabelCondition.includes(`github.event.label.name == '${OUTSIDE_ACTOR_LABEL}'`), "the unlabel gate names the label from merge-holds.mjs");
+  const repository = "melodic-software/claude-code-plugins";
+  const ownPull = (association) => ({ user: { id: 1 }, author_association: association, head: { repo: { full_name: repository } } });
+  for (const sender of [{ id: 1, type: "User" }, { id: 2, type: "User" }, { id: 9, type: "Bot" }]) {
+    for (const association of ["OWNER", "MEMBER", "NONE"]) {
+      const label = { name: OUTSIDE_ACTOR_LABEL };
+      assert.equal(runsUnlabel({ action: "unlabeled", label, sender, pull_request: ownPull(association) }), true, `${sender.type} ${sender.id} on a ${association} pull request`);
+      assert.equal(runsLabel({ action: "unlabeled", label, sender, pull_request: ownPull(association) }), false, "unlabeled does not start label-outside-actor");
+      assert.equal(runsUnlabel({ action: "unlabeled", label, sender, issue: { user: { id: 1 }, author_association: association } }), true, `${sender.type} ${sender.id} on a ${association} issue`);
+      for (const other of ["needs-human", "bug"]) {
+        assert.equal(runsAny({ action: "unlabeled", label: { name: other }, sender, issue: { user: { id: 1 }, author_association: association } }), false, `${other} removed`);
+      }
+    }
+  }
+});
+
+test("intake-label-outside-actor-activity delegates to ci-workflows reusable with explicit runner, least privilege, and no secrets", () => {
   assert.match(text, /\npermissions: \{\}\n/);
   assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@main/);
   assert.match(text, /runner: ubuntu-24\.04/);
   assert.doesNotMatch(text, /fromJSON\(/);
+  assert.doesNotMatch(text, /secrets\.|id-token|request-lane-token|create-github-app-token|claude-code-action|run-claude-cli/);
+  const forkRead = "github.event.pull_request.head.repo.full_name != github.repository";
+  assert.equal(text.split(forkRead).length, 2, "the fork test appears once");
+  assert.ok(labelCondition.includes(forkRead), "the fork test sits in label-outside-actor's if");
+  assert.doesNotMatch(text.replace(forkRead, ""), /pull_request\.head|github\.head_ref/);
 });
