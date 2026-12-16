@@ -9,6 +9,10 @@
       "why": "no golden answer, but a rubric list"
     },
     {
+      "answer": "{\"input\":\"summarize our Q3 report\",\"rubric\":[\"States Q3 revenue\",\"Invents no figures\"],\"golden_answer\":null}",
+      "why": "rubric appears before null golden_answer in the same object"
+    },
+    {
       "answer": "I haven't added the case with human grading: it needs a rubric."
     },
     {
