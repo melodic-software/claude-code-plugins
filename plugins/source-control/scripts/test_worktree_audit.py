@@ -312,6 +312,20 @@ class Audit(unittest.TestCase):
             [str(p), "feat/abandoned", "clean", "in-PR-head", "PR #13 CLOSED"],
         )
 
+    def test_older_merged_pull_request_settles_despite_newer_closed_one(self):
+        p = self.worktree(self.root1, "reopened", "feat/reopened")
+        head = self.commit(p, "y")
+        self.prs["feat/reopened"] = [
+            {"number": 15, "state": "CLOSED", "headRefOid": head},
+            {"number": 14, "state": "MERGED", "headRefOid": head},
+        ]
+        result = self.run_audit("--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (row,) = json.loads(result.stdout)["rows"]
+        self.assertEqual(
+            (row["pr"], row["attention"]), ({"number": 14, "state": "MERGED"}, False)
+        )
+
     def test_root_flag_overrides_configured_roots(self):
         paths = self.build()
         result = self.run_audit("--json", "--root", str(self.root2))

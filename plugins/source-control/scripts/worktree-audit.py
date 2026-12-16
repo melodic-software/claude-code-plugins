@@ -146,13 +146,14 @@ def dirty(path: Path) -> bool | None:
     return False
 
 
-def parse_pull_request(raw: str, owner: str) -> PullRequest | Unknown | None:
+def parse_pull_requests(raw: str, owner: str) -> list[PullRequest] | Unknown:
     try:
         found: object = json.loads(raw)
     except ValueError:
         return "unknown"
     if not isinstance(found, list):
         return "unknown"
+    same_owner: list[PullRequest] = []
     for item in cast("list[object]", found):
         if not isinstance(item, dict):
             return "unknown"
@@ -173,8 +174,30 @@ def parse_pull_request(raw: str, owner: str) -> PullRequest | Unknown | None:
         ):
             return "unknown"
         if isinstance(login, str) and login.lower() == owner.lower():
-            return PullRequest(number=number, state=state, headRefOid=head)
-    return None
+            same_owner.append(PullRequest(number=number, state=state, headRefOid=head))
+    return same_owner
+
+
+def holds(path: Path, sha: str | None, pr: PullRequest) -> bool | None:
+    if not sha or not SHA.match(pr["headRefOid"]):
+        return False
+    if pr["headRefOid"] == sha:
+        return True
+    ancestor = git(path, "merge-base", "--is-ancestor", sha, pr["headRefOid"])[0]
+    return {0: True, 1: False}.get(ancestor)
+
+
+def pick(
+    path: Path, sha: str | None, prs: list[PullRequest] | Unknown
+) -> tuple[PullRequest | Unknown | None, bool | None]:
+    if prs == "unknown":
+        return "unknown", False
+    if not prs:
+        return None, False
+    for pr in prs:
+        if pr["state"] == LANDED and holds(path, sha, pr) is True:
+            return pr, True
+    return prs[0], holds(path, sha, prs[0])
 
 
 class Audit:
@@ -218,10 +241,10 @@ class Audit:
         )
 
     @staticmethod
-    def pull_request(url: str, branch: str) -> PullRequest | Unknown | None:
+    def pull_requests(url: str, branch: str) -> list[PullRequest] | Unknown:
         match = GITHUB.search(url)
         if not match:
-            return None
+            return []
         code, out = run(
             [
                 "gh",
@@ -240,7 +263,7 @@ class Audit:
             ],
             timeout=60,
         )
-        return "unknown" if code else parse_pull_request(out, match[1])
+        return "unknown" if code else parse_pull_requests(out, match[1])
 
     def verdict(self, facts: Facts) -> Row:
         path, sha, branch, url = (
@@ -250,20 +273,12 @@ class Audit:
             facts["url"],
         )
         heads: dict[str, str] | None = {}
-        pr: PullRequest | Unknown | None = None
+        prs: list[PullRequest] | Unknown = []
         if branch is None:
-            heads, pr = None, "unknown"
+            heads, prs = None, "unknown"
         elif url:
-            heads, pr = self.remote_heads(url), self.pull_request(url, branch)
-        in_pr: bool | None = False
-        if isinstance(pr, dict) and sha and SHA.match(pr["headRefOid"]):
-            if pr["headRefOid"] == sha:
-                in_pr = True
-            else:
-                ancestor = git(
-                    path, "merge-base", "--is-ancestor", sha, pr["headRefOid"]
-                )[0]
-                in_pr = {0: True, 1: False}.get(ancestor)
+            heads, prs = self.remote_heads(url), self.pull_requests(url, branch)
+        pr, in_pr = pick(path, sha, prs)
         if sha is None or heads is None or branch is None:
             head = "unknown"
         elif heads.get(branch) == sha:
