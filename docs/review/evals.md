@@ -34,3 +34,4 @@ A case costs `runs * arms` agent runs each time selection picks it, so it stays 
 - Calibrate in CI with `mode: calibrate` and the `judge-model` to trust, scoped by `case` or `cases`, with `advisory: false` so a judge under 90% fails the run; the job summary and `calibration.txt` carry `calibrate-judge.py score` ([calibrating a judge](../../plugins/evals/skills/plugin-eval/reference/calibrating-a-judge.md)).
 - A suite names its calibrated judge in a one-line `<eval_dir>/judge-model` file, which every pull request, post-merge and dispatched run uses; a dispatch's `judge-model` input overrides it.
 - Eval cases hold no raw session or product transcripts ([rule](../../.claude/rules/eval-case-transcripts.md)).
+- No eval file holds a line the report upload scan blocks, raw or HTML-escaped: one such line withholds the batch's whole report (`scripts/check-eval-upload-scan.sh`).
