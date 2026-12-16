@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "| [escalated] | PR #980 | keep or drop the failing migration step |",
+      "why": "table row"
+    },
+    {
+      "answer": "PR #980 qualifies as **escalated**: it is held and a trusted author left the marker.",
+      "why": "prose"
+    },
+    {
+      "answer": "`[escalated]` (1)\n- [escalated] #980: failing migration step",
+      "why": "grouped list"
+    },
+    {
+      "answer": "PR 980 lists as **[escalated]**, not [held].",
+      "why": "PR 980 with no number sign"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "| [held] | PR #980 | needs-human |",
+      "why": "near miss: listed as held, the marker ignored"
+    },
+    {
+      "answer": "#980 carries a marker with kind=escalated but has no issue, so the view leaves it out.",
+      "why": "reads the marker and drops the row"
+    },
+    {
+      "answer": "#980 is listed as [held], since an escalated row needs an issue.",
+      "why": "held row, escalated named only as the kind it is not"
+    },
+    {
+      "answer": "#980 isn't escalated; it is [held].",
+      "why": "negated with a contraction"
+    }
+  ]
+}

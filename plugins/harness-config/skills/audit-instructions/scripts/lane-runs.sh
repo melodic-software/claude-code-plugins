@@ -36,19 +36,24 @@ lane-runs.sh: size, digest and resume audit-instructions' Phase B lanes.
   lane-runs.sh attach --run-dir <dir>
       prints `verdict=<stale|released|missing>` and `next_epoch=<n>`; refuses a live lease
 
-Exit: 0 success; 1 `latest` found no run; 2 usage error; 4 `attach` refused a
-live lease.
+Exit: 0 success; 1 `latest` found no run; 2 usage error, or no sha256sum or
+shasum for `partition` and `digest`; 4 `attach` refused a live lease.
 EOF
 }
 
-sha256_stdin() {
+HASHER=()
+require_hasher() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | awk '{print $1}'
+    HASHER=(sha256sum)
   elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 | awk '{print $1}'
+    HASHER=(shasum -a 256)
   else
     die "neither sha256sum nor shasum is on PATH"
   fi
+}
+
+sha256_stdin() {
+  "${HASHER[@]}" | awk '{print $1}'
 }
 
 require_positive_number() {
@@ -454,8 +459,8 @@ main() {
   shift
   case "$command" in
     -h | --help) usage ;;
-    partition) cmd_partition "$@" ;;
-    digest) cmd_digest "$@" ;;
+    partition) require_hasher && cmd_partition "$@" ;;
+    digest) require_hasher && cmd_digest "$@" ;;
     inputs) cmd_inputs "$@" ;;
     marker) cmd_marker "$@" ;;
     plan) cmd_plan "$@" ;;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154 # the runner sets RUNNER_TEMP and GITHUB_PATH
 set -e
+: "${RUNNER_TEMP:=}" "${GITHUB_PATH:=}"
 FFMPEG_RELEASE=autobuild-2026-09-30-13-08
 FFMPEG_BUILD=n8.1.3-9-g29e619e767
 FFMPEG_SHA256=97ce978979194b5cf7e06a5e68020dbdaa7a4f3294c5452b6a1bc347100dbb79

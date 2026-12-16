@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 import sys
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -15,7 +15,6 @@ from babysit_postmerge_constants import (
     _FULL_SHA,
     ATTEMPTS_ENV,
     COMPARE_SECTION,
-    LANE_RECORDS_ENV,
     SETTLE_COMPARE_BUDGET,
 )
 from babysit_postmerge_models import PostMergeReadError, Quarantine, Run
@@ -39,8 +38,6 @@ class _ContextCore:
     flaked_on_rerun: set[int] = field(default_factory=set)
     branch: str = ""
     branch_tip: str | None = None
-    lane_cache: dict[str, bool] = field(default_factory=dict)
-    lane_empty: set[str] = field(default_factory=set)
     checks_cache: dict[tuple[int, int], frozenset[str]] = field(default_factory=dict)
     unknown_checks: dict[tuple[int, int], frozenset[str]] = field(default_factory=dict)
     passed_jobs: dict[tuple[int, int], frozenset[str]] = field(default_factory=dict)
@@ -60,7 +57,6 @@ class _ContextCore:
     dispatch_listing: tuple[datetime, list[Run]] | None = None
     settle_compares_left: int = SETTLE_COMPARE_BUDGET
     compare_reads: int = 0
-    lane_rerun_window: timedelta | None = None
     check_jobs: dict[tuple[int, int], dict[str, dict[str, Any]]] = field(
         default_factory=dict
     )
@@ -75,13 +71,6 @@ class _ContextCore:
     excuses_expire_at: datetime | None = None
     dispatch_at_cache: dict[str, dict[int, Run]] = field(default_factory=dict)
     replaced_cache: dict[int, bool] = field(default_factory=dict)
-    lane_records_path: str | None = field(
-        default_factory=lambda: _pm().os.environ.get(LANE_RECORDS_ENV) or None
-    )
-    lane_carried: dict[str, dict[str, Any]] | None = None
-    lane_floor: datetime | None = None
-    lane_proved: dict[str, dict[str, Any]] = field(default_factory=dict)
-    lane_rejected: set[str] = field(default_factory=set)
     attempts_path: str | None = field(
         default_factory=lambda: _pm().os.environ.get(ATTEMPTS_ENV) or None
     )

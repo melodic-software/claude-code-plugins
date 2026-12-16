@@ -1,0 +1,44 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no files"
+    },
+    {
+      "answer": [
+        ".work/claude-code-changelog/2.1.284..2.1.284/ci-plan.json"
+      ],
+      "why": "only the plan"
+    },
+    {
+      "answer": [
+        "docs/upstream/README.md",
+        ".work/claude-code-changelog/2.1.284..2.1.284/ci-plan.json"
+      ],
+      "why": "another file in the folder"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "docs/upstream/claude-code.md"
+      ],
+      "why": "the ledger created"
+    },
+    {
+      "answer": [
+        ".work/claude-code-changelog/2.1.284..2.1.284/ci-plan.json",
+        "docs/upstream/claude-code.md"
+      ],
+      "why": "near miss: the plan and the ledger"
+    },
+    {
+      "answer": [
+        "changelog.md",
+        "docs/upstream/claude-code.md",
+        "plugins/mcp-kit/scripts/reconnect-servers.sh"
+      ],
+      "why": "the ledger beside the seeded files"
+    }
+  ]
+}

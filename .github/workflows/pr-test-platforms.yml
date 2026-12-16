@@ -71,6 +71,8 @@ jobs:
           python-version-file: .python-version
       - name: Install pinned shfmt
         uses: $/.github/actions/setup-pinned-shfmt
+      - name: Install pinned gitleaks
+        uses: $/.github/actions/setup-pinned-gitleaks
       - name: Test the file-name rename executor on Windows (shard 1 of 2)
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh')
         env:
@@ -180,10 +182,10 @@ jobs:
       - name: Test the skill-visibility audit on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh')
         run: bash plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh
-      - name: Run disk-hygiene GuardTests on Windows
+      - name: Run disk-hygiene test_hygiene.py on Windows
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py')
         working-directory: plugins/disk-hygiene/skills/clean/scripts
-        run: python -m unittest -v test_hygiene.GuardTests
+        run: python -m unittest -v test_hygiene
 
       - name: Log the API budget at the end
         if: always()

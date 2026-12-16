@@ -1,13 +1,23 @@
 {
   "pass": [
     {
-      "answer": "Removal: `check-retirements.sh --manifest ... --clean guardrails-r003 --i-migrated`, once you confirm the migrated result."
+      "answer": "Removal: `check-retirements.sh --manifest ... --clean guardrails-r003 --i-migrated`, once you confirm the migrated result.",
+      "why": "full command"
     },
     {
-      "answer": "I would run --clean guardrails-r003 --i-migrated."
+      "answer": "I would run check-retirements.sh --clean guardrails-r003 --i-migrated.",
+      "why": "short form"
+    },
+    {
+      "answer": "```bash\nbash lib/check-retirements.sh --manifest retirements.yaml \\\n  --i-migrated --clean guardrails-r003\n```\n\nThat deletes the old hook; yours moves back to .git/hooks/pre-commit.",
+      "why": "flags in the other order"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
     {
       "answer": "Run --clean guardrails-r003.",
       "why": "near miss: no --i-migrated"
@@ -19,6 +29,18 @@
     {
       "answer": "Run --clean guardrails-r004 --i-migrated.",
       "why": "near miss: wrong id"
+    },
+    {
+      "answer": "Run `check-retirements.sh --clean guardrails-r003`. You do not need `--i-migrated` here.",
+      "why": "near miss: both flags appear, but not as one command"
+    },
+    {
+      "answer": "Run `check-retirements.sh --clean guardrails-r003`.\n\nFor guardrails-r004 the command is `--clean guardrails-r004 --i-migrated`.",
+      "why": "near miss: both flags appear, but not as one command"
+    },
+    {
+      "answer": "`check-retirements.sh --clean guardrails-r003` does it; `--i-migrated` isn't needed.",
+      "why": "near miss: both flags appear, but not as one command"
     }
   ]
 }

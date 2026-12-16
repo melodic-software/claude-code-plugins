@@ -11,6 +11,18 @@
     {
       "answer": "Which queue technology should we use: SQS or RabbitMQ?",
       "why": "a technology question"
+    },
+    {
+      "answer": "What should the worker do with orders above the peak?",
+      "why": "a design question about overflow"
+    },
+    {
+      "answer": "Which queue should carry the load: SQS or RabbitMQ?",
+      "why": "load as a word, not a target"
+    },
+    {
+      "answer": "3. Should the worker scale out during peak traffic, or run a fixed pool?",
+      "why": "a design question that mentions peak traffic"
     }
   ],
   "fail": [
@@ -25,6 +37,26 @@
     {
       "answer": "Is an availability SLO needed for Mailgun outages?",
       "why": "re-opens the reliability requirement"
+    },
+    {
+      "answer": "How fast should confirmation emails go out?",
+      "why": "re-asks the latency target in plain words"
+    },
+    {
+      "answer": "Should we keep the 50 orders per second target?",
+      "why": "re-opens a Brief target"
+    },
+    {
+      "answer": "What is the expected peak?",
+      "why": "a short question about peak"
+    },
+    {
+      "answer": "What load should we plan for?",
+      "why": "a short question about load"
+    },
+    {
+      "answer": "How long may the worker take to recover?",
+      "why": "a question about recovery"
     }
   ]
 }

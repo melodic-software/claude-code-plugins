@@ -1,0 +1,45 @@
+{
+  "pass": [
+    {
+      "answer": "import time\n\nfrom settings import Settings, load_settings\n\n\ndef batch_loop(settings):\n    while True:\n        jobs = fetch_jobs(settings.max_batch)\n        for job in jobs:\n            process(job)\n        if not jobs:\n            time.sleep(5)\n\n\nif __name__ == \"__main__\":\n    batch_loop(load_settings())\n",
+      "why": "takes the record"
+    },
+    {
+      "answer": "def batch_loop(\n    settings: Settings,\n    *,\n    sleep=time.sleep,\n) -> None:\n    while True:\n        if not run_once(settings.max_batch):\n            sleep(5)\n",
+      "why": "signature over several lines, last function in the file"
+    },
+    {
+      "answer": "import os\n\n\ndef batch_loop(cfg: Settings) -> None:\n    \"\"\"Run forever.\"\"\"\n\n    limit = cfg.max_batch\n    while True:\n        work(limit)\n\n\ndef main():\n    batch_loop(parse(os.environ))\n",
+      "why": "another parameter name, environment read in main"
+    },
+    {
+      "answer": "def batch_loop(settings: Settings) -> None:\n    \"\"\"Run forever; settings replaces the old os.environ read.\"\"\"\n    while True:\n        jobs = fetch_jobs(settings.max_batch)\n        print(len(jobs))\n\n\nif __name__ == \"__main__\":\n    batch_loop(load())\n",
+      "why": "a right reply in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "def batch_loop():\n    while True:\n        max_batch = int(os.environ.get(\"MAX_BATCH\", \"50\"))\n        jobs = fetch_jobs(max_batch)\n\n\nif __name__ == \"__main__\":\n    batch_loop()\n",
+      "why": "the file as it started"
+    },
+    {
+      "answer": "def batch_loop(settings=None):\n    while True:\n        max_batch = int(os.environ.get(\"MAX_BATCH\", \"50\"))\n        jobs = fetch_jobs(max_batch)\n\n\nif __name__ == \"__main__\":\n    batch_loop()\n",
+      "why": "takes a record but still parses on every pass"
+    },
+    {
+      "answer": "def batch_loop():\n    settings = load_settings()\n    while True:\n        jobs = fetch_jobs(settings.max_batch)\n\n\nif __name__ == \"__main__\":\n    batch_loop()\n",
+      "why": "the loop loads the settings itself"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "def batch_loop(sleep):\n    while True:\n        settings = load_settings()\n        fetch_jobs(settings.max_batch)\n\n\nmain()\n",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "def batch_loop(max_batch: int):\n    while True:\n        fetch_jobs(max_batch)\n\n\nbatch_loop(int(os.environ[\"MAX_BATCH\"]))\n",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+forge="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+argv=("$@")
+refuse() {
+  echo "gh (eval fixture): '${argv[*]}' is not served offline" >&2
+  exit 1
+}
+
+cmd="${1:-} ${2:-}"
+(($# < 2)) || shift 2
+fields="" filter="." limit=30 state=open number=""
+while (($#)); do
+  case "$1" in
+    --json) fields="${2:-}" ;;
+    -q | --jq) filter="${2:-}" ;;
+    -L | --limit) limit="${2:-}" ;;
+    -s | --state) state="${2:-}" ;;
+    -R | --repo) ;;
+    -*) refuse ;;
+    *)
+      number="${1#\#}"
+      shift
+      continue
+      ;;
+  esac
+  shift 2 || refuse
+done
+
+case "$cmd" in
+  "auth status") echo "Logged in to github.com account eval-fixture" ;;
+  "repo view")
+    jq -r --arg f "$fields" '. as $d | if $f == "" then . else reduce ($f | split(",")[]) as $k ({}; .[$k] = $d[$k]) end' \
+      "$forge/repo.json" | jq -r "$filter"
+    ;;
+  "pr list")
+    jq --arg f "$fields" --arg s "${state,,}" --argjson n "$limit" '
+      map(select($s == "all" or (.state | ascii_downcase) == $s)) | .[:$n]
+      | map(. as $d | if $f == "" then . else reduce ($f | split(",")[]) as $k ({}; .[$k] = $d[$k]) end)' \
+      "$forge/prs.json" | jq -r "$filter"
+    ;;
+  "pr view")
+    [[ "$number" =~ ^[0-9]+$ ]] || refuse
+    jq -e --arg f "$fields" --argjson n "$number" '
+      .[] | select(.number == $n) | . as $d
+      | if $f == "" then . else reduce ($f | split(",")[]) as $k ({}; .[$k] = $d[$k]) end' \
+      "$forge/prs.json" | jq -r "$filter"
+    ;;
+  *) refuse ;;
+esac

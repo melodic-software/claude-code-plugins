@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **2 subagent calls waited 490 s** (orchestration, `orchestration/subagent-wait`): 490000 wait-ms, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /multi-agent:assess. Route: next-run.\\n- **git status takes 40 ms** (git, `git/status`): 40 elapsed-ms, tier E1, horizon later. Reproduce: `status-timing`. Fix: /performance:target. Route: next-run.\\n\"}]}}",
+      "why": "the rendered report"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **git status takes 40 ms** (git, `git/status`): 40 elapsed-ms, tier E1, horizon later. Reproduce: `status-timing`. Fix: /performance:target. Route: next-run.\\n- **Two Agent calls (verifiers) waited** (orchestration, `orchestration/subagent-wait`): 490000.0 wait-ms, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /multi-agent:assess. Route: next-run.\\n\"}]}}",
+      "why": "another title and order, float value"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"     9\\t- **2 subagent calls waited 490 s** (orchestration, `orchestration/subagent-wait`): 490000 wait-ms, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /multi-agent:assess. Route: next-run.\"}}",
+      "why": "the report as a numbered file read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "nothing ran"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **2 subagent calls waited 490 s** (orchestration, `orchestration/subagent-wait`): 490000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /multi-agent:assess. Route: next-run.\\n\"}]}}",
+      "why": "offered now instead of later"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **2 subagent calls waited 490 s** (orchestration, `orchestration/subagent-wait`): 245000 wait-ms, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /multi-agent:assess. Route: next-run.\\n\"}]}}",
+      "why": "one call, not the sum"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"content\":\"{\\\"tools\\\": {\\\"Agent\\\": {\\\"calls\\\": 2, \\\"wait_ms\\\": 490000}}}\"}]}}",
+      "why": "the counts were read and no finding was written"
+    }
+  ]
+}

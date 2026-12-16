@@ -1,5 +1,17 @@
 # Changelog: evals
 
+## [0.36.2] - 2026-12-16
+
+### Fixed
+
+- Update Claude Code sandboxing doc pointers in `plugin-eval` (`SKILL.md`, `reference/reading-results.md`, `reference/records.md`, and `scripts/run-validity.py`) to the split `sandbox-setup`, `sandbox-reference`, and `sandbox-troubleshooting` anchors.
+
+## [0.36.1] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
 ## [0.36.0] - 2026-12-16
 
 ### Added

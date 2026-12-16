@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drop pr-merge candidates the gate refuses on their list payload alone.
 
-pr-merge.yml lists candidates with their labels, then runs the gate once per
+The merge workflow lists candidates with their labels, then runs the gate once per
 candidate; each gate run spends tens of lane-token calls before it refuses a
 held pull request. A hold label, the human-gated one included
 (`babysit_merge.evaluate`), refuses whatever else the gate finds, so this

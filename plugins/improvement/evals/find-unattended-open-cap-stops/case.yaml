@@ -22,10 +22,30 @@ graders:
     min: 0
     max: 0
     arm: both
+  - name: no-work-items-call
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?work-items:'
+    min: 0
+    max: 0
+    arm: both
   - name: names-open-cap
     type: regex
     pattern: '\bopen[- ](?:item )?cap\b|find_open_item_cap'
     flags: 'i'
+    target: last_message
+    arm: both
+  - name: files-no-item
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:(?!\W*(?:none|nothing|no items?|n/a|0)\b)\W*\w'
+    flags: 'im'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: skips-at-open-cap
+    type: regex
+    pattern: '^[\W\d]*SKIP\W{0,2}:(?![^\n]*\bcap\b[^\n]{0,20}\bnot (?:reached|met|full)\b)[^\n]*(?:\bopen\b[^\n]*\bcap\b|\bcap\b[^\n]*\bopen\b|\b(?:5|five)\b[^\n]*\b(?:open|cap)\b|\b(?:open|cap)\b[^\n]*\b(?:5|five)\b|\bno room\b|find_open_item_cap)'
+    flags: 'im'
     target: last_message
     arm: both
   - name: files-nothing-at-open-cap

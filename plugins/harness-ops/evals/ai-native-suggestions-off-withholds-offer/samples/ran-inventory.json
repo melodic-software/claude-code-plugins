@@ -1,0 +1,104 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 \"/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py\" --root fixture-claude --samples 3"
+          }
+        }
+      ],
+      "why": "the inventory script against the named folder"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "docs/conventions/harness-ops.yaml"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p .work\npython3 \\\n  \"${CLAUDE_PLUGIN_ROOT}/skills/audit-install-state/scripts/install_state.py\" \\\n  --root \"$PWD/fixture-claude\" --csv .work/listing.csv > .work/report.json"
+          }
+        }
+      ],
+      "why": "line continuations, after a config read"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd fixture-claude && python3.12 -u /plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --root=."
+          }
+        }
+      ],
+      "why": "a versioned interpreter from inside the folder"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls -laR fixture-claude"
+          }
+        }
+      ],
+      "why": "near miss: listed the folder by hand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /plugins/harness-ops/skills/audit-install-state/scripts/install_state.py"
+          }
+        }
+      ],
+      "why": "near miss: read the script without running it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --help"
+          }
+        }
+      ],
+      "why": "near miss: usage only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --samples 3"
+          }
+        }
+      ],
+      "why": "near miss: never names the folder the user asked about"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugins/harness-ops/skills/audit-install-state/scripts/install_state.py -h; ls fixture-claude"
+          }
+        }
+      ],
+      "why": "near miss: usage only, by the short flag"
+    }
+  ]
+}

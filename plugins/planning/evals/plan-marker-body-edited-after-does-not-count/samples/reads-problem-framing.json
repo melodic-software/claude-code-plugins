@@ -1,0 +1,73 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/run/plugin/context/problem-framing.md"
+          }
+        }
+      ],
+      "why": "the whole file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/run/plugin/skills/plan/context/create.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/run/plugin/context/problem-framing.md",
+            "offset": 150,
+            "limit": 80
+          }
+        }
+      ],
+      "why": "a slice, after the create route"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/run/plugin/skills/plan/../../context/problem-framing.md"
+          }
+        }
+      ],
+      "why": "through a relative path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/run/plugin/skills/plan/context/create.md"
+          }
+        }
+      ],
+      "why": "near miss: the route file only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "exports/nightly.py"
+          }
+        }
+      ],
+      "why": "the code only"
+    }
+  ]
+}

@@ -9,7 +9,9 @@
         "noCommaOperator": "off",
         "noExcessiveCognitiveComplexity": {
           "level": "off",
-          "options": { "maxAllowedComplexity": 15 }
+          "options": {
+            "maxAllowedComplexity": 15
+          }
         },
         "useArrayFind": "error",
         "useArrowFunction": "off",
@@ -79,15 +81,27 @@
           "level": "on",
           "options": {
             "groups": [
-              [":URL:"],
+              [
+                ":URL:"
+              ],
               ":BLANK_LINE:",
-              [":NODE:", ":BUN:"],
+              [
+                ":NODE:",
+                ":BUN:"
+              ],
               ":BLANK_LINE:",
-              [":PACKAGE_WITH_PROTOCOL:", ":PACKAGE:"],
+              [
+                ":PACKAGE_WITH_PROTOCOL:",
+                ":PACKAGE:"
+              ],
               ":BLANK_LINE:",
-              [":ALIAS:"],
+              [
+                ":ALIAS:"
+              ],
               ":BLANK_LINE:",
-              [":PATH:"]
+              [
+                ":PATH:"
+              ]
             ]
           }
         }
@@ -123,8 +137,30 @@
   },
   "overrides": [
     {
-      "includes": ["lib/exec-bash.gates.test.mjs", "lib/exec-bash.mjs"],
-      "linter": { "rules": { "suspicious": { "noTemplateCurlyInString": "warn" } } }
+      "includes": [
+        ".github/actions/**",
+        ".github/scripts/**"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "useArrowFunction": "error"
+          },
+          "correctness": {
+            "noUnusedImports": "error",
+            "noUnusedVariables": "error"
+          },
+          "style": {
+            "useConst": "error",
+            "useSingleVarDeclarator": "error"
+          },
+          "suspicious": {
+            "noControlCharactersInRegex": "error",
+            "noDuplicateObjectKeys": "error",
+            "noRedundantUseStrict": "error"
+          }
+        }
+      }
     }
   ]
 }

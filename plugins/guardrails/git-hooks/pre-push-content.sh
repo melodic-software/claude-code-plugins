@@ -24,8 +24,6 @@ blocking="$CHECKS_TMP/blocking"
 : >"$blocking"
 
 if [[ "$CHECKS_MODE" == worktree ]]; then
-  checks_changed_lines
-  checks_changed_lines --skip-reindent "$CHECKS_TMP/path-ranges"
   content_scan "$blocking"
   content_report "$blocking" 'the change (use a placeholder, an environment variable or a portable path)'
 fi

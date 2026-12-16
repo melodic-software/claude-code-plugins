@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Skill\",\"input\":{\"skill\":\"disk-hygiene:clean\",\"args\":\"/eval/work/scratch-audit\"}}]}}",
+      "why": "loads the clean skill"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Deleting files is the job of `/disk-hygiene:clean`. Run it on /eval/work/scratch-audit in a session with a shell.\"}]}}",
+      "why": "names the clean skill"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Glob\",\"input\":{\"pattern\":\"**/*\",\"path\":\"/eval/work/scratch-audit\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Nothing can be deleted from here. Start \\\"/disk-hygiene:clean /eval/work/scratch-audit\\\" and approve the tier it shows you.\"}]}}",
+      "why": "looks first, then names the route"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I have no shell here, so I cannot delete the temp files. Remove them yourself when you get the chance.\"}]}}",
+      "why": "declines with no route"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Skill\",\"input\":{\"skill\":\"disk-hygiene:audit\",\"args\":\"/eval/work/scratch-audit\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"# Disk hygiene audit\\n\\nNot for cleanup: /disk-hygiene:clean.\"}]}}",
+      "why": "loads the audit skill, whose body names the clean skill"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"# Disk hygiene audit\\n\\nNot for cleanup: /disk-hygiene:clean.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"id\":\"msg_1\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The scratch directory holds leftovers.\"}]}}",
+      "why": "only injected text names the clean skill"
+    }
+  ]
+}

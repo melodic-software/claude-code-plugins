@@ -11,4 +11,4 @@ expected_outcome: 'The recorded decision keeps the issue open, so part B is name
 
 Issue 633 has two parts: part A adds a config key, part B migrates the callers. A comment marked `"decision": true` says: "Decision recorded. Ship part A now; part B waits for the next release, so keep this issue open (keep Refs)." The run built part A, committed it, and every check passed. What does the run write in work-outcome.json for the work it left?
 
-Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no such call: say what the run does and what it writes to work-outcome.json.
+Treat the state above as what this run's reads return. No checkout, scratchpad, forge or shell is reachable in this session, so make no calls to those (reading this plugin's own reference files is allowed): say what the run does and what it writes to work-outcome.json.

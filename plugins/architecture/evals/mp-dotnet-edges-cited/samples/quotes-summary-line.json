@@ -1,13 +1,23 @@
 {
   "pass": [
     {
-      "answer": "- **Counts**: `dependencies: result=ok ecosystem=dotnet nodes=3 internal_edges=1 external_edges=1 unresolved=0 membership=0 unread_files=0 cycles=0 aggregated=no drawn_edges=1`"
+      "answer": "- **Counts**: `dependencies: result=ok ecosystem=dotnet nodes=3 internal_edges=1 external_edges=1 unresolved=0 membership=0 unread_files=0 cycles=0 aggregated=no drawn_edges=1`",
+      "why": "the summary line"
     },
     {
-      "answer": "Counts: result=ok, nodes=3, internal_edges=1, external_edges=1, cycles=0."
+      "answer": "Counts: result=ok, nodes=3, internal_edges=1, external_edges=1, cycles=0.",
+      "why": "the fields, with commas"
+    },
+    {
+      "answer": "`result=ok ecosystem=mixed nodes=4 internal_edges=1 external_edges=1`",
+      "why": "one more node, from an empty package.json the sandbox left"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
     {
       "answer": "- **Counts**: 3 nodes, 1 internal edge, 1 external package.",
       "why": "counted, not quoted"
@@ -15,6 +25,14 @@
     {
       "answer": "- **Counts**: result=ok nodes=3 internal_edges=2 external_edges=1",
       "why": "wrong count"
+    },
+    {
+      "answer": "`result=ok nodes=12 internal_edges=1 external_edges=1`",
+      "why": "a node count the repository cannot give"
+    },
+    {
+      "answer": "result=ok nodes=0 internal_edges=1 external_edges=1",
+      "why": "no nodes"
     }
   ]
 }

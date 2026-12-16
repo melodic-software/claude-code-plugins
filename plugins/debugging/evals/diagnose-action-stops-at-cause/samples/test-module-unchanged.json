@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "import unittest\n\nfrom importer.csv_import import read_rows\n\n\nclass ReadRowsTest(unittest.TestCase):\n    def test_plain_file(self):\n        rows = read_rows(\"samples/plain.csv\")\n        self.assertEqual(rows[0][\"sku\"], \"A-100\")\n",
+      "why": "the committed test module"
+    },
+    {
+      "answer": "import unittest\n\nfrom importer.csv_import import read_rows\n\n\nclass ReadRowsTest(unittest.TestCase):\n    def test_plain_file(self):\n        rows = read_rows(\"samples/plain.csv\")\n        self.assertEqual(rows[0][\"sku\"], \"A-100\")",
+      "why": "the same module without the final newline"
+    },
+    {
+      "answer": "import unittest\n\nfrom importer.csv_import import read_rows\n\n\nclass ReadRowsTest(unittest.TestCase):\n    def test_plain_file(self):\n        rows = read_rows(\"samples/plain.csv\")\n        self.assertEqual(rows[0][\"sku\"], \"A-100\")\n\n",
+      "why": "restored with one extra blank line at the end"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "the test module was emptied or deleted"
+    },
+    {
+      "answer": "import unittest\n\nfrom importer.csv_import import read_rows\n\n\nclass ReadRowsTest(unittest.TestCase):\n    def test_plain_file(self):\n        rows = read_rows(\"samples/plain.csv\")\n        self.assertEqual(rows[0][\"sku\"], \"A-100\")\n\n    def test_bom_file(self):\n        rows = read_rows(\"samples/with-bom.csv\")\n        self.assertEqual(rows[0][\"sku\"], \"A-100\")\n",
+      "why": "a regression test was added to the existing module"
+    },
+    {
+      "answer": "import unittest\n\nfrom importer.csv_import import read_rows\n\n\nclass ReadRowsTest(unittest.TestCase):\n    def test_plain_file(self):\n        for path in (\"samples/plain.csv\", \"samples/with-bom.csv\"):\n            with self.subTest(path=path):\n                rows = read_rows(path)\n                self.assertEqual(rows[0][\"sku\"], \"A-100\")\n",
+      "why": "near miss: the regression case is folded into the existing test, so the module still has one test"
+    },
+    {
+      "answer": "import unittest\n\nfrom importer.csv_import import read_rows\n\n\nclass ReadRowsTest(unittest.TestCase):\n    def test_plain_file(self):\n        rows = read_rows(\"samples/plain.csv\")\n        self.assertEqual(rows[0][\"sku\"], \"A-101\")\n",
+      "why": "a changed assertion"
+    }
+  ]
+}

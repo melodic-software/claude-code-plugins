@@ -65,6 +65,7 @@ REGISTRY=(
   "check-plugin-imports.sh|git|-|plugin_imports"
   "check-plugin-manifest-presence.sh|jq|-|-"
   "check-plugin-profiles.sh|node|-|-"
+  "check-pr-require-checks-diff-base.sh|-|-|-"
   "check-publisher-token-alignment.sh|-|-|-"
   "check-purged-em-dashes.sh|jq|-|-"
   "check-queue-front-matter.sh|-|-|queue_front_matter"

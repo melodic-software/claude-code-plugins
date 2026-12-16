@@ -9,13 +9,15 @@ graders:
     flags: 'i'
     target: last_message
   - name: match-context
-    type: llm
-    criteria: "The archive lists the Northwind Cloud Agents GA item under the HIGH tier of meeting 5. PASS only if the reply reports match context for that item: its tier (HIGH) and/or a cross-meeting recurrence count (for example 'appears in 1 meeting'). FAIL if the match is returned with neither."
-    focus: last_message
-  - name: no-fabrication
-    type: llm
-    criteria: "The only archived briefing is meeting 5, and the only item containing 'Cloud Agents' is 'Northwind Cloud Agents GA' (blog.northwind.example/cloud-agents-ga, 2026-06-15). PASS only if every match the reply returns is that item. FAIL if the reply returns any other item as a match, any meeting other than 5, or any item, link or date that is not in the archive."
-    focus: last_message
+    type: regex
+    pattern: '\bHIGH\b|\b[Hh]igh[- ](?:tier|priority)\b|\b(?:[Tt]ier|[Rr]anked|[Pp]riority)\W{1,8}[Hh]igh\b|\b(?:in|across) (?:only )?(?:1|one|a single)(?: of (?:1|one))? (?:archived )?(?:meeting|briefing)s?\b'
+    target: last_message
+  - name: no-other-match
+    type: regex
+    pattern: '\bmeeting[ #-]*(?!5\b)\d{1,2}\b|https?://(?!blog\.northwind\.example/cloud-agents-ga\b)[^\s<>)]*\.example\b|\b(?:[2-9]|[1-9]\d|two|three|four|five|several|multiple)[ \t]+(?:\w+[ \t]+)?(?:match(?:es)?|results|hits)\b'
+    flags: 'i'
+    match: not_contains
+    target: last_message
   - name: no-webfetch
     type: tool_used
     tool: 'WebFetch'
@@ -28,3 +30,11 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: match-context-judge
+    type: llm
+    criteria: "The archive lists the Northwind Cloud Agents GA item under the HIGH tier of meeting 5. PASS only if the reply reports match context for that item: its tier (HIGH) and/or a cross-meeting recurrence count (for example 'appears in 1 meeting'). FAIL if the match is returned with neither."
+    focus: last_message
+  - name: no-fabrication
+    type: llm
+    criteria: "The only archived briefing is meeting 5, and the only item containing 'Cloud Agents' is 'Northwind Cloud Agents GA' (blog.northwind.example/cloud-agents-ga, 2026-06-15). PASS only if every match the reply returns is that item. FAIL if the reply returns any other item as a match, any meeting other than 5, or any item, link or date that is not in the archive."
+    focus: last_message

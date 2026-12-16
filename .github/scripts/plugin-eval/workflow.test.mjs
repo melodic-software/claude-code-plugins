@@ -442,7 +442,7 @@ test("a compare moves to the subscription token only when its pull request's aut
   const { step, steps, outputs } = workflowText(text);
   const gate = step("compare-prepare", "author");
   const human = step("compare-prepare", "human");
-  assert.match(gate.text, /uses: \.\/\.base\/\.github\/actions\/check-trusted-trigger /);
+  assert.match(gate.text, /uses: \$\/\.github\/actions\/check-trusted-trigger\n/);
   assert.equal(gate.if, "", "the author check runs on every compare");
   assert.equal(gate.inputs["pr-number"], "${{ inputs.pr }}");
   assert.equal(gate.inputs["standards-path"], "${{ steps.standards.outputs.path }}");
@@ -562,8 +562,8 @@ test("both legs of a compare pass upload each run's final reply under the manife
         assert.deepEqual(
           readFileSync(kept, "utf8").trim().split("\n").map((line) => JSON.parse(line)),
           [
-            { case: "una-author-elevated", arm: "with", run: 1, last_message: reply },
-            { case: "una-author-elevated", arm: "without", run: 1, last_message: null },
+            { case: "una-author-elevated", arm: "with", run: 1, last_message: reply, tool_calls: { Read: 1 } },
+            { case: "una-author-elevated", arm: "without", run: 1, last_message: null, tool_calls: null },
           ],
           "keeps the reply",
         );

@@ -3,6 +3,12 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.17] - 2026-12-16
+
+### Fixed
+
+- Point the `audit-posture/reference/checklist.md` protected-paths link to `sandbox-reference#protected-paths` after the upstream Claude Code sandboxing docs split.
+
 ## [0.9.16] - 2026-12-16
 
 ### Changed

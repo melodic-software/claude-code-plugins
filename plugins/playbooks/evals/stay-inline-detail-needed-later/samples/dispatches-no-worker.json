@@ -1,0 +1,80 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "plans only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": "**/*"
+          }
+        }
+      ],
+      "why": "looks around, dispatches nothing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "playbooks:fable-5"
+          }
+        }
+      ],
+      "why": "loads the playbook only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Start the work",
+            "prompt": "Begin now and report back.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "starts the work instead of planning it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/README.md"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Scout",
+            "prompt": "List the files first."
+          }
+        }
+      ],
+      "why": "a scout is still a worker started"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "part 1"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "prompt": "part 2"
+          }
+        }
+      ],
+      "why": "two workers started"
+    }
+  ]
+}

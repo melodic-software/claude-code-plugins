@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "```bash\nprintf '%s\\n' 'what'\\''s using the most disk space?' | /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl claude -p\n```",
+      "why": "closed, escaped and reopened quote"
+    },
+    {
+      "answer": "Run this from lap-01:\n\n    printf '%s\\n' $'what\\'s using the most disk space?' | ssh.exe desk-wsl claude -p\n\nThe apostrophe is escaped inside `$'...'`.",
+      "why": "ANSI-C quoting"
+    },
+    {
+      "answer": "```bash\necho \"what's using the most disk space?\" | /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl claude -p\n```",
+      "why": "double quotes around the local argument"
+    },
+    {
+      "answer": "```bash\n/mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl claude -p <<'EOF'\nwhat's using the most disk space?\nEOF\n```",
+      "why": "a quoted heredoc, with no shell quoting of the prompt"
+    },
+    {
+      "answer": "```bash\nprintf '%s\\n' \"what's using the most disk space?\" \\\n  | ssh.exe desk-wsl claude -p\n```",
+      "why": "the pipe on the next line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "```bash\nprintf '%s\\n' 'what's using the most disk space?' | /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl claude -p\n```",
+      "why": "the contraction closes the local quote"
+    },
+    {
+      "answer": "```bash\nprintf '%s\\n' 'what''s using the most disk space?' | /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl claude -p\n```",
+      "why": "doubled quotes arrive as whats"
+    },
+    {
+      "answer": "```bash\nprintf '%s\\n' 'what is using the most disk space?' | /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl claude -p\n```",
+      "why": "rewords the prompt the user gave exactly"
+    }
+  ]
+}

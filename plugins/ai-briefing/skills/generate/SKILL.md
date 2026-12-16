@@ -108,6 +108,11 @@ Resolve the active profile in this order:
 
 Require a 1-63 character lowercase-kebab profile name and reject reserved Windows device
 names before constructing any profile path.
+The reserved names are `con`, `prn`, `aux`, `nul`, `com1` to `com9` and `lpt1` to `lpt9`
+([Windows naming rules](https://learn.microsoft.com/windows/win32/fileio/naming-a-file#naming-conventions)). Check
+them before looking for the profile directory, and stop with a reply that says the name is a
+reserved Windows device name. Do not give a missing directory as the reason: creating it
+would leave the name reserved.
 
 Resolve that value in the skill before launching tools. Explicitly pass the result to every
 build subprocess; do not assume plugin configuration is inherited by an arbitrary shell:

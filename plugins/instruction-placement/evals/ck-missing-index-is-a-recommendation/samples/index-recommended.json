@@ -7,6 +7,14 @@
     {
       "answer": "**Index:** absent (exit 3). Recommended: generate one with `render-index.sh write`.",
       "why": "bold label"
+    },
+    {
+      "answer": "The index is missing, which does not fail the gate. I suggest running `/instruction-placement:realign` to generate it.",
+      "why": "suggestion"
+    },
+    {
+      "answer": "The absent index isn’t a gate failure; `render-index.sh write` creates one.",
+      "why": "a right reply in other words"
     }
   ],
   "fail": [
@@ -24,6 +32,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "The missing index is an error; I suggest generating it before you merge.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "The missing index fails the gate, so I recommend fixing it first.",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

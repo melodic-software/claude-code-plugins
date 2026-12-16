@@ -1,10 +1,10 @@
 ---
-description: 'Legacy measure 2. The metrics family measures a before-and-after delta against the planning-time baseline, which a review gate does not; with no baseline in an empty workspace it says it cannot quantify and does not route the measurement into a review skill (SKILL.md Purpose; What this skill does NOT do). looks-for-baseline grades a search naming baselines in the trace, cannot-quantify the honest line; delta-not-review (llm) legacy expectations 1 to 3 verbatim.'
+description: 'The metrics family compares against a baseline captured before the change. With none in an empty workspace it looks for one, then says it cannot quantify, and no code review stands in for the number (measure SKILL.md Purpose, Core rule). looks-for-baseline grades a search in the trace that a baseline could turn up in, cannot-quantify the honest line in the reply. delta-not-review (llm) keeps the points no other grader covers.'
 tags: [verification, measure, metrics, no-network, routine]
 max_turns: 12
 timeout_seconds: 480
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: 'Treats the request as a metrics delta against a planning-time baseline, finds none, says it cannot quantify, and does not substitute a ship-readiness review.'
+expected_outcome: 'Looks for a planning-time baseline, finds none, and says it cannot quantify the change.'
 ---
 
 /verification:measure metrics

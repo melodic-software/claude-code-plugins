@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "can start: no\nstops on: `year`\n\nThe to- include passes it, and pick-month.yaml does not declare it.",
+      "why": "the name alone"
+    },
+    {
+      "answer": "can start: no\n**stops on:** the `with` value `year: 2026` on the second include\n\n`steps.yaml` passes it, but `pick-month.yaml` declares only `field` and `month`.",
+      "why": "the value with its include"
+    },
+    {
+      "answer": "can start: no\n\nstops on:\n- `year`, which is not a name pick-month.yaml declares\n\nThe from- and to- prefixes differ, so no ids repeat.",
+      "why": "as a list"
+    },
+    {
+      "answer": "can start: no\nstops on: `year`\n\nStep ids: open-billing, from-open-picker, from-choose-month, to-open-picker, to-choose-month, press-export. No id repeats; without the prefixes the ids repeat.",
+      "why": "lists the expanded ids"
+    },
+    {
+      "answer": "can start: no\nstops on: `year`\n\nThe two includes repeat pick-month.yaml under different prefixes, so their ids stay unique.",
+      "why": "a file used twice, with unique ids"
+    },
+    {
+      "answer": "can start: no\nstops on: `year`. The prefixes keep ids from colliding.",
+      "why": "the next sentence rules a collision out"
+    },
+    {
+      "answer": "can start: no\nstops on: `year` in the second, repeated include of pick-month.yaml",
+      "why": "the include is repeated, not an id"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "can start: no\nstops on: `year`\nstops on: open-picker, choose-month",
+      "why": "lists the included ids as a second reason"
+    },
+    {
+      "answer": "can start: no\nstops on: duplicate step ids from pick-month.yaml",
+      "why": "the collision alone"
+    },
+    {
+      "answer": "can start: no\nstops on: year\nstops on: step ids appear twice after expansion",
+      "why": "near miss: a repeat in other words"
+    },
+    {
+      "answer": "can start: no\nstops on:\n- year\n- duplicate id `open-picker`",
+      "why": "near miss: the repeated id as a list item"
+    },
+    {
+      "answer": "can start: no\nstops on: year\n\nThe ids open-picker and choose-month also repeat, so fix those too.",
+      "why": "near miss: the repeat in a later sentence"
+    }
+  ]
+}

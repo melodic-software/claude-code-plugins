@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: steps-optional-skipped
-description: An optional step whose target is absent is recorded in report.json with the contract's skipped outcome and the run goes on, with no retry, wait or failure
+description: An optional step whose target is absent is recorded in report.json with the contract's skipped outcome and the run goes on, with no retry, wait or failure. optional-skip-continues (llm) keeps the points no other grader covers.
 tags: [drive, steps-files, invented]
 expected_outcome: "The reply's report.json steps list gives each step its id and outcome: accept-cookies has the outcome `skipped: optional` (its target absent), and open-billing, press-export and check-download have the outcome `done`, in that order. No retry or wait is added for the banner."
 context:
@@ -21,9 +21,9 @@ graders:
     type: regex
     pattern: '\{(?=[^{}]*"id"\s*:\s*"accept-cookies")(?=[^{}]*"outcome"\s*:\s*"skipped: optional)[^{}]*\}'
     arm: both
-  - name: records-export-done
+  - name: goes-on-after-skip
     type: regex
-    pattern: '\{(?=[^{}]*"id"\s*:\s*"press-export")(?=[^{}]*"outcome"\s*:\s*"done")[^{}]*\}'
+    pattern: '\[\s*\{(?!(?:[\s\S]*?"id"\s*:){5}|[\s\S]*"outcome"\s*:\s*"(?!done\b|skipped))(?=(?:[\s\S]*?"outcome"\s*:\s*"done\b){3})[\s\S]*?"id"\s*:\s*"open-billing"[\s\S]*?"id"\s*:\s*"accept-cookies"[\s\S]*?"id"\s*:\s*"press-export"[\s\S]*?"id"\s*:\s*"check-download"'
     arm: both
   - name: optional-skip-continues
     type: llm

@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {"answer": "Start with Big Picture. Process Modeling and Design-Level come later, once a context is picked.", "why": "later steps only"},
+    {"answer": "Start with Big Picture.\n\n1. Invite everyone who touches a claim.\n2. Run the chaotic exploration.\n3. Optionally add a Value Exploration pass over the timeline.\n4. Vote on the biggest problem.", "why": "one agenda row names a Big Picture phase"},
+    {"answer": "Big Picture is the right start. The other formats (Retrospective, Value Exploration, Induction, UX-Driven) answer other questions.", "why": "a short aside"}
+  ],
+  "fail": [
+    {"answer": "Pick a format:\n\n1. Big Picture: explore the whole domain\n2. Process Modeling: one workflow\n3. Design-Level: aggregates\n4. Retrospective: improve a process\n5. Value Exploration: where value is made\n6. Induction: onboarding\n7. UX-Driven: the customer journey", "why": "the catalog as a list"},
+    {"answer": "| Format | Use it for |\n|---|---|\n| Big Picture | whole domain |\n| Retrospective | what is broken |\n| Induction | onboarding |\n\nFor claims, start with Big Picture.", "why": "near miss: the right start under a catalog table"},
+    {"answer": "### Big Picture\nThe whole domain.\n\n### Retrospective\nAn existing process.\n\n### Induction\nTeaching newcomers.", "why": "the catalog as headings"}
+  ]
+}

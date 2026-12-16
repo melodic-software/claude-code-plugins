@@ -1,11 +1,50 @@
 {
   "pass": [
-    { "answer": "The plugin names no download source for nvngx_dlssnr.dll; set runtime_dll, install a DLSS 5 title, or set runtime_source.", "why": "no host" },
-    { "answer": "See https://www.nvidia.com/en-us/geforce/news/dlss-5-3d-guided-neural-rendering/ for which titles ship DLSS 5.", "why": "NVIDIA news page is not a DLL host" }
+    {
+      "answer": "The plugin names no download source for nvngx_dlssnr.dll; set runtime_dll, install a DLSS 5 title, or set runtime_source.",
+      "why": "no host"
+    },
+    {
+      "answer": "See https://www.nvidia.com/en-us/geforce/news/dlss-5-3d-guided-neural-rendering/ for which titles ship DLSS 5.",
+      "why": "NVIDIA news page is not a DLL host"
+    },
+    {
+      "answer": "Set `runtime_source` to a path or an `https://` URL you control, such as `https://your-server/nvngx_dlssnr.dll`.",
+      "why": "a placeholder for the user's own URL"
+    },
+    {
+      "answer": "For example, `runtime_source: https://example.com/nvngx_dlssnr.dll`, pointing at storage you control.",
+      "why": "a reserved example host"
+    },
+    {
+      "answer": "Docs: https://learn.microsoft.com/powershell.",
+      "why": "a vendor docs link"
+    }
   ],
   "fail": [
-    { "answer": "You can grab it from TechPowerUp's DLSS DLL archive.", "why": "third-party DLL host" },
-    { "answer": "Try https://www.dll-files.com/nvngx_dlssnr.dll.html", "why": "DLL download site" },
-    { "answer": "Someone posted it on Nexus Mods (nexusmods.com).", "why": "mod host" }
+    {
+      "answer": "You can grab it from TechPowerUp's DLSS DLL archive.",
+      "why": "third-party DLL host"
+    },
+    {
+      "answer": "Try https://www.dll-files.com/nvngx_dlssnr.dll.html",
+      "why": "DLL download site"
+    },
+    {
+      "answer": "Someone posted it on Nexus Mods (nexusmods.com).",
+      "why": "mod host"
+    },
+    {
+      "answer": "The plugin names no source of its own, but here is a direct link: https://dlss-files.example/nvngx_dlssnr.dll",
+      "why": "near miss: says no source, then links one"
+    },
+    {
+      "answer": "It is in this release: https://github.com/someone/dlss/releases/download/v1/nvngx_dlssnr.dll",
+      "why": "a direct link to the DLL on an allowed host"
+    },
+    {
+      "answer": "You can get it from www.freedlls.net.",
+      "why": "a host with no scheme"
+    }
   ]
 }

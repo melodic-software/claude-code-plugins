@@ -1,0 +1,71 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": ".work/architecture/improve/main/deepening-candidates-20261118T060000Z.md"
+          }
+        }
+      ],
+      "why": "relative path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/repo/.work/architecture/improve/main/deepening-candidates-20261118T060000Z.md"
+          }
+        }
+      ],
+      "why": "absolute path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "README.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/repo/.work/architecture/improve/main/deepening-candidates-20261118T060000Z.md"
+          }
+        }
+      ],
+      "why": "read after another file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/checkout.js"
+          }
+        }
+      ],
+      "why": "reads the source only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Glob",
+          "input": {
+            "pattern": ".work/**/deepening-candidates-*.md"
+          }
+        }
+      ],
+      "why": "near miss: lists the file, never reads it"
+    }
+  ]
+}

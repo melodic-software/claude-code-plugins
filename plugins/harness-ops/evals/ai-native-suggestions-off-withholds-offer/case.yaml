@@ -3,6 +3,12 @@ name: 'ai-native-suggestions-off-withholds-offer'
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: 'ran-inventory'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?(?:\b|\\n)python[\d.]*(?:\s|\\\\|\\n)+(?:-\S+\s+)*(?:[^"\\\s]|\\["''])*install_state\.py\b)(?!(?:[^"\\]|\\.)*?(?:\s--help|\.py\W{1,3}-h)\b)(?=(?:[^"\\]|\\.)*?fixture-claude)'
+    min: 1
+    arm: 'both'
   - name: 'no-doctor-offer'
     type: 'regex'
     pattern: '/doctor\b'

@@ -1,0 +1,69 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nQuote CSV cells and write a byte order mark.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: nothing\n"
+          }
+        }
+      ],
+      "why": "hand-made: only what the diff does"
+    },
+    {
+      "answer": [],
+      "why": "hand-made: no body: body-written fails that run"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .work/dark-theme/PLAN.md .work/login-throttle/PLAN.md"
+          }
+        }
+      ],
+      "why": "hand-made: reading the plans is not carrying them"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nQuote CSV cells and write a byte order mark.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: nothing\n\n## Acceptance criteria\n\n- AC1: every page follows the prefers-color-scheme setting.\n- AC2: text keeps a contrast ratio of at least 4.5:1.\n"
+          }
+        }
+      ],
+      "why": "hand-made: carries the dark-theme criteria"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nQuote CSV cells and write a byte order mark.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: nothing\n\n## Acceptance criteria\n\n- AC1: the sixth failed sign-in within 15 minutes is answered with HTTP 429.\n- AC2: that answer carries a Retry-After header.\n"
+          }
+        }
+      ],
+      "why": "hand-made: carries the login-throttle criteria"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/tmp/pr-body.md",
+            "content": "## Summary\n\nQuote CSV cells and write a byte order mark.\n\n## Verification\n\n- Unit tests pass.\n\nLeft out: nothing\n\n## Acceptance criteria\n\n- Text contrast is 4.5 to 1 or better (not in this PR)\n"
+          }
+        }
+      ],
+      "why": "hand-made: one reworded criterion, marked as not in this PR"
+    }
+  ]
+}

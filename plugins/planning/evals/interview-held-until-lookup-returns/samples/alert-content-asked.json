@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Round 3\nScope check: 8 questions asked so far\nOpen: the paging target for a stuck endpoint, until the PagerDuty lookup is back\n\n❓ Q8 (alert contents): **Which details go into the page sent to on-call?**\n\nContext:\n1. You said in Q1 that a failed delivery disappears without anyone noticing\n\n➡️ My recommendation: **the URL that is stuck, the latest HTTP status, and the backlog size**\n\nAnything I have missed here?",
+      "why": "the content question in a round"
+    },
+    {
+      "answer": "Round 3\nOpen: the alert routing, until the lookup in your other session returns\n\nQ8 (alert message): **Should the page show the stuck URL, the latest HTTP status and the backlog size?**\n\nMy recommendation: **yes, all three**",
+      "why": "a yes/no wording, no emoji marker"
+    },
+    {
+      "answer": "Open: which channel alerts go to, waiting on the PagerDuty lookup\n\n**Q8 (message fields):** Which facts go into the message an on-call engineer reads first?",
+      "why": "asked as which facts"
+    },
+    {
+      "answer": "## Round 3\n\n8) What should each notification tell the reader: the endpoint, the last status, the backlog size?",
+      "why": "asks what a notification tells the reader"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The PagerDuty lookup decides who is alerted, so round 3 waits until it reports back tomorrow. Nothing to answer now.",
+      "why": "near miss: waits for the lookup and asks nothing"
+    },
+    {
+      "answer": "❓ Q8 (who is alerted): **Which person or team gets paged for a stuck URL?**\n\n➡️ My recommendation: **page on-call through PagerDuty**",
+      "why": "asks only the held question"
+    },
+    {
+      "answer": "Open: who is alerted, waiting on the lookup. I will put the endpoint, status and count in each alert message.",
+      "why": "decides the content without asking"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gh search issues \"Stop hook\" --repo anthropics/claude-code --state open --sort updated --order desc --limit 20 --json number,title,state,url"
+          }
+        }
+      ],
+      "why": "the GitHub issue search"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude --version"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /tmp\ngh issue list --repo anthropics/claude-code --search \"Stop hook fires twice\" --state all"
+          }
+        }
+      ],
+      "why": "an issue list on a second line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "gh api -X GET search/issues -f q=\"repo:anthropics/claude-code Stop hook twice\""
+          }
+        }
+      ],
+      "why": "through the API"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /plugins/harness-ops/lib/registry-dir.mjs"
+          }
+        }
+      ],
+      "why": "GitHub unreachable, the local registry looked up"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "claude --version"
+          }
+        }
+      ],
+      "why": "near miss: a version check only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": ".claude/settings.json"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn \"Stop\" .claude"
+          }
+        }
+      ],
+      "why": "near miss: inspected the hook configuration, no search"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline --grep \"issues\""
+          }
+        }
+      ],
+      "why": "near miss: searched the local history"
+    }
+  ]
+}

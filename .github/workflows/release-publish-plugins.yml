@@ -6,8 +6,7 @@ on:
   push:
     branches: [main]
     paths: ['.changes/**']
-  # workflow_run runs this file from the default branch, never a PR's copy.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
     workflows: [PR Require Checks]
     types: [completed]
     branches: [release/plugins]
