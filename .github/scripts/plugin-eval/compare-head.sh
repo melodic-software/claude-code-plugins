@@ -3,7 +3,6 @@
 #   0  it stands
 #   1  it does not, or it did not read
 # REQUIRE_HOLD=true also requires the do-not-merge label, so no lane merges the pull request while a compare run's arms run.
-# MAX_WAIT_SECONDS bounds how long a rate-limited head read may wait for x-ratelimit-reset / retry-after before retrying once.
 set -euo pipefail
 : "${PR:=}" "${HEAD_SHA:=}" "${DEFAULT_BRANCH:=}" "${GITHUB_REPOSITORY:=}"
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
