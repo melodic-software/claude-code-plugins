@@ -3,6 +3,25 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.0] - 2026-12-16
+
+### Added
+
+- **`datamuse.sh` reads `DATAMUSE_API_KEY` and has an exit-code contract.** The key is optional, read from the environment only, and never printed, logged or passed as an argument. From 2027-02-01, when Datamuse requires a key, a missing key exits 3. A failed request or unparsable reply exits 4. Both print one line to stderr. The syllable row of the line-emission rubric and the other Datamuse callers fall back to a hand count labeled with the reason and never block.
+
+### Fixed
+
+- `suno` and `setup` name the `suno` plugin's server as `plugin:suno:suno`, the name Claude Code's `/mcp` menu lists, in their sign-in lines. A signed-out line names the server whose tool failed, so a Suno server the user added under another name keeps that name; text for other tools keeps pointing at Suno's setup page.
+
+- **`datamuse.sh` sends only the word it was given.** The word is percent-encoded, so `&`, `#` and braces stay in it instead of adding query parameters or curl URL globs, and a `LIMIT` that is not a whole number is a usage error (exit 1). An unknown mode now exits 1 before the key and tool checks, and a key is never printed under `bash -x`.
+
+## [3.1.3] - 2026-12-16
+
+### Changed
+
+- **`suno` and `setup` point Claude Code users at the `suno` plugin when no Suno tools are in the session.** The no-server line now says to enable the `suno` plugin and run `/mcp` to sign in, keeps the Suno setup link for other tools, and names the plugin's tool prefix `mcp__plugin_suno_suno__`.
+- **`suno` offers a next step that fits a run that made no song.** When Suno was signed out or Create failed, the run-end offer points back at `/songwriting:suno` once that is fixed instead of offering to revise a song that does not exist, and the visibility rule now names creating a public playlist among the actions that run only when the request names them.
+
 ## [3.1.2] - 2026-12-14
 
 ### Fixed

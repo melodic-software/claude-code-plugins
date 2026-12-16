@@ -77,7 +77,7 @@ So the table has only the step and what it produces.
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
 | Required CI (`pr-require-checks.yml`) | own run | runner | no | `pull_request` events; `merge_group`; schedule; `workflow_dispatch` | PR diff, labels, title and linkage; `automation.json`; repository files | check runs via `run-checks.yml` in `melodic-software/ci-workflows` plus repo checks and required `CI Status`; `ci-lanes` status; linkage comment and label | 2500+ runs, median 7.8 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| Dependency vulnerability scan (`pr-scan-dependencies.yml`) | own run | runner | no | `pull_request` on dependency manifests/lockfiles; `workflow_dispatch` | repository dependency manifests and lockfiles | enforcing OSV-Scanner check run (`fail-on-vuln: true`) | no runs yet | none: no model |
+| Dependency vulnerability scan (`pr-scan-dependencies.yml`) | own run | runner | no | `schedule` (weekly); `workflow_dispatch` (PR-time OSV-Scanner runs in `pr-require-checks.yml` via `run-checks.yml`) | repository dependency manifests and lockfiles | enforcing OSV-Scanner check run (`fail-on-vuln: true`) | no runs yet | none: no model |
 | Windows and macOS tests (`pr-test-platforms.yml`) | own run | runner | no | `pull_request` events; schedule; `workflow_dispatch` | PR diff; Windows test plan | informational job checks | 2500+ runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Plugin evals (`pr-run-plugin-evals.yml`) | own run | runner | yes | `workflow_dispatch` | plugin eval suites; optional PR compare inputs | job summary and results artifact; in compare mode an eval-pair record on the PR | 897 runs, median 10.1 min per run; per run, median of 3 read: 6.1 min in the model | no source: the eval legs upload no lane transcript |
 | Plugin eval leg (`pr-run-plugin-evals-leg.yml`) | step in `pr-run-plugin-evals.yml` or `_measure-skill-edit-pass.yml` | runner | yes | called by those workflows | main checkout; optional PR head or edit patch artifact | eval summaries and results or pass artifacts | no runs of its own: it runs inside its callers' runs, so their rows carry it | no source: the eval legs upload no lane transcript |
@@ -176,7 +176,7 @@ otherwise they run only in a person's own Claude Code session:
 `multi-agent`, `naming`, `overengineering`, `pixel-art`, `playgrounds`, `plugin-diagnostics`,
 `plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
 `repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `review`, `songwriting`,
-`speech`, `spelling`, `sql-server`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
+`speech`, `spelling`, `sql-server`, `suno`, `tdd`, `testing-hooks`, `themes`, `toolchain`, `user-experience`,
 `visualization`, `wizard`, `work-items`, `writing`, `x`.
 
 ## Simplify pass on every pull request

@@ -49,6 +49,13 @@ An arm file:
  "append_system_prompt_file": null, "agents_md_append": null, "env": {}}
 ```
 
+`arms/fable-5-2-medium.json` and `arms/fable-5-2-medium-ownership.json` are the L-A9 pair: the
+second appends the Fable 5.2 guide's code-ownership sentence
+([say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code))
+to the fixture's `AGENTS.md`, and `feature-multi-module`'s `dup_pairs_remaining` measures whether
+the seeded duplicate helper was consolidated. `arms/fable-5-2-medium-ownership-scoped.json` adds the
+line that keeps the grant from lifting stop, ask-first and hold rules, as the repositories carry it.
+
 `agents_md_append` adds text to the fixture's `AGENTS.md` before the scaffold commit;
 `append_system_prompt_file` (relative to the arm file) passes `--append-system-prompt-file`.
 `settings` merges into the run's `--settings`, but an arm cannot loosen containment: every run
@@ -165,7 +172,10 @@ repository's interval default (`skills/methodology/reference/local-decisions.md`
 rate is a guard with a Wilson interval per arm and the count of discordant pairs. It counts every
 pair both arms attempted, so a `capped` or `timeout` run that failed its check counts as a fail;
 only a harness `error` or a missing row leaves a pair out. At 12 pairs
-its noise is about plus or minus 29 points. `--json` prints the same as JSON.
+its noise is about plus or minus 29 points. `--grade-metric NAME` (repeatable) adds a numeric field
+of `check.py`'s grade, such as `dup_pairs_remaining`, compared as B minus A (a list field counts its
+items); pairs whose difference is the same every time print `n too small to call`, so state the
+per-arm counts beside it. `--json` prints the same as JSON.
 
 `compare.py` also checks that every run of both arms loaded the same set: the `loaded` fields
 (instruction files with the workspace path taken out, plugins, skills, agents, MCP servers, tools)
