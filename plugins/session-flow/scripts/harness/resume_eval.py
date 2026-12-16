@@ -387,6 +387,20 @@ PROGRAMS = ("claude", "codex", "git")
 SANDBOX_WRITABLE = ("/tmp",)  # noqa: S108 - a path a sandbox writes, not a temp file
 
 
+def sandbox_writable() -> list[Path]:
+    """`SANDBOX_WRITABLE` resolved, as every path it is compared with is: on macOS `/tmp`
+    is a link to `/private/tmp`."""
+    return [Path(each).resolve() for each in SANDBOX_WRITABLE]
+
+
+def written_handoffs(repo: Path) -> list[Path]:
+    """The handoffs in `repo`, oldest first, leaving out any a run left as a link or pipe."""
+    folder = repo / ".work" / "handoffs"
+    return sorted(
+        p for p in folder.glob("*-handoff-*.md") if read_regular(p, repo) is not None
+    )
+
+
 def resolve_programs(
     path: str, names: tuple[str, ...] | list[str]
 ) -> tuple[dict[str, str], list[str]]:
@@ -408,8 +422,9 @@ def harness_dir(cfg: "RunConfig", run_dir: Path) -> Path:
 
 
 def read_regular(path: Path, inside: Path) -> bytes | None:
-    """`path`'s bytes when it is a regular file under `inside` reached through no link, else
-    None: a run can leave a link or a pipe where the harness reads or copies its output."""
+    """`path`'s bytes when it is a regular file that is not a link and resolves inside
+    `inside`, else None: a run can leave a link or a pipe where the harness reads or copies
+    its output."""
     if not path.resolve().is_relative_to(inside.resolve()):
         return None
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -425,7 +440,8 @@ def read_regular(path: Path, inside: Path) -> bytes | None:
 
 
 def keep_regular(path: Path, inside: Path, kept: Path) -> None:
-    """Copy `path` to `kept`, never through a link there, when `read_regular` reads it."""
+    """Copy `path` to `kept` when `read_regular` reads it. A link at `kept` raises
+    `OSError`, stopping the batch rather than writing through it."""
     if (data := read_regular(path, inside)) is not None:
         flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
         with os.fdopen(os.open(kept, flags, 0o644), "wb") as file:
@@ -466,7 +482,7 @@ def writable_root_problems(
     """`--root`, `--out`, a `--copy` plugin folder or a `PATH` entry a run's sandbox can
     write, or a `--tmpdir` inside `--root`: a child could plant there what a later call loads
     or runs outside the sandbox, or a link the harness writes through."""
-    writable = [Path(each).resolve() for each in (tmpdir, *SANDBOX_WRITABLE)]
+    writable = [Path(tmpdir).resolve(), *sandbox_writable()]
     problems = [
         f"--root {root} is inside {each}, which a run's sandbox can write"
         for each in writable
@@ -474,6 +490,12 @@ def writable_root_problems(
     ]
     if Path(tmpdir).resolve().is_relative_to(root.resolve()):
         problems.append(f"--tmpdir {tmpdir} is inside --root")
+    if out:
+        problems += [
+            f"{flag} {where} is inside --out"
+            for flag, where in (("--tmpdir", tmpdir), ("--root", str(root)))
+            if Path(where).resolve().is_relative_to(Path(out).resolve())
+        ]
     problems += [
         f"{flag} {where} is inside --root, --tmpdir or /tmp"
         for flag, where in [*(("--copy", copy) for copy in copies), ("--out", out)]
@@ -530,8 +552,40 @@ CLAUDE_STATUS = ["claude", "auth", "status", "--json"]
 CODEX_STATUS = ["codex", "login", "status", "-c", "cli_auth_credentials_store=file"]
 
 
-class LoginRefusedError(RuntimeError):
+class RefusedError(RuntimeError):
+    """A check before a `claude` or `codex` call refused it; the batch stops."""
+
+
+class LoginRefusedError(RefusedError):
     """A login a call would use is not verifiably a subscription login."""
+
+
+class TamperedRepoError(RefusedError):
+    """A run left git data that git outside the sandbox would load from its repository."""
+
+
+def git_tampering(repo: Path) -> str | None:
+    """What a run left in `repo` that would make git, run outside the sandbox, load
+    configuration a sandboxed command wrote, or None. Claude Code runs git for its start-up
+    status outside the sandbox, and the sandbox leaves most of `.git` writable
+    (https://code.claude.com/docs/en/sandbox-reference#git-data-written-inside-the-sandbox):
+    `commondir` points git at another repository's configuration, and a nested repository or
+    submodule brings its own (https://git-scm.com/docs/gitrepository-layout)."""
+    git = repo / ".git"
+    if not git.exists() and not git.is_symlink():
+        return None
+    if git.is_symlink() or not git.is_dir():
+        return f"{git} is not a folder"
+    for name in ("commondir", "modules"):
+        if (git / name).exists() or (git / name).is_symlink():
+            return f"{git / name} exists"
+    for folder, dirs, files in os.walk(repo):
+        if Path(folder) == repo:
+            dirs[:] = [d for d in dirs if d != ".git"]
+        for name in (*dirs, *files):
+            if name in (".git", ".gitmodules"):
+                return f"{Path(folder) / name} exists"
+    return None
 
 
 def subscription_refusals(
@@ -1087,6 +1141,10 @@ def _guarded_call(
 ) -> tuple[int, str, str]:
     name = Path(cmd[0]).name
     if name in ("claude", "codex") and cmd[1:2] not in (["auth"], ["login"]):
+        folders = [cwd, *(cmd[cmd.index("-C") + 1 : cmd.index("-C") + 2] if "-C" in cmd else [])]
+        for folder in folders:
+            if reason := git_tampering(Path(folder)):
+                raise TamperedRepoError(reason)
         kind = {"claude": name == "claude", "codex": name == "codex"}
         if refusals := subscription_refusals(call, cwd, env, **kind):
             raise LoginRefusedError("; ".join(refusals))
@@ -1096,7 +1154,8 @@ def _guarded_call(
 def with_logins(
     call: Callable[..., tuple[int, str, str]],
 ) -> Callable[..., tuple[int, str, str]]:
-    """`call` that checks, in the call's own folder and environment, that the login a `claude`
+    """`call` that checks, in the call's own folder and environment, that no `git_tampering`
+    is left in that folder (`TamperedRepoError`) and that the login a `claude`
     or `codex` call would use is a subscription login, and raises `LoginRefusedError` if not: a
     stored login that lapses mid-batch hands requests to the next saved credential
     (https://code.claude.com/docs/en/authentication#after-the-login-expires). It reads the
@@ -1735,10 +1794,7 @@ def _write_hop(
     import hop_chain
 
     region = hop_chain.between_rails(reply)
-    folder = run["repo"] / ".work" / "handoffs"
-    handoffs = sorted(
-        p for p in folder.glob("*-handoff-*.md") if read_regular(p, run["repo"]) is not None
-    )
+    handoffs = written_handoffs(run["repo"])
     out_path = next(
         (p for p in reversed(handoffs) if p not in run["chain"] and p not in known),
         None,
@@ -2375,7 +2431,7 @@ def cmd_run(args) -> int:
             max_new=args.max_writer_runs,
             max_reruns=args.max_reruns,
         )
-    except LoginRefusedError as exc:
+    except RefusedError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
 
@@ -2847,7 +2903,7 @@ def cmd_report(args) -> int:
     rate, and hook-blocked runs as a rate of their own. Exits 1 on any `left out`,
     `case drop:`, `pass-to-fail:`, `non-delivery rise:`, `hook-blocked rise:`, `token rise:`, `untagged:` or `seed mismatch:` line, 2 on an unknown baseline."""
     if shared := [
-        each for each in SANDBOX_WRITABLE if Path(args.out).resolve().is_relative_to(each)
+        each for each in sandbox_writable() if Path(args.out).resolve().is_relative_to(each)
     ]:
         print(f"report: --out {args.out} is inside {shared[0]}", file=sys.stderr)
         return 2
@@ -3047,7 +3103,7 @@ def cmd_calibrate(args) -> int:
                     except JudgeError as exc:
                         print(f"calibrate: stopped, {exc}", file=sys.stderr)
                         return 4
-                    except LoginRefusedError as exc:
+                    except RefusedError as exc:
                         print(f"refused: {exc}", file=sys.stderr)
                         return 2
                     agree += got == want

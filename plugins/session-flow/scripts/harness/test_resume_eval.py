@@ -19,6 +19,7 @@ del _leaked_git_var
 import resume_eval  # noqa: E402
 
 PLUGIN = resume_eval.HERE.parents[1]
+SHIPPED_SANDBOX_WRITABLE = resume_eval.SANDBOX_WRITABLE
 
 
 @pytest.fixture(autouse=True)
@@ -3171,7 +3172,6 @@ def _logins(
     monkeypatch.setattr(resume_eval, "resource_reading", lambda *_: {})
     monkeypatch.setattr(resume_eval, "resource_stops", lambda _reading: [])
     monkeypatch.setattr(resume_eval, "stop_on_signals", lambda: None)
-    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
     base = tmp_path / "base"
     base.mkdir()
     monkeypatch.setattr(resume_eval, "build_base", lambda *_: base)
@@ -3358,10 +3358,59 @@ def test_a_batch_whose_login_lapses_stops_refused(
     assert code == 2 and "refused: claude: lapsed" in capsys.readouterr().err
 
 
+def test_git_data_a_run_left_for_git_outside_the_sandbox_stops_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    def repo(name: str) -> Path:
+        made = tmp_path / name
+        (made / ".git").mkdir(parents=True)
+        (made / "src").mkdir()
+        return made
+
+    clean = repo("clean")
+    assert resume_eval.git_tampering(clean) is None
+    assert resume_eval.git_tampering(tmp_path / "no-repo") is None
+    left: dict[str, Callable[[Path], object]] = {
+        "commondir": lambda r: (r / ".git" / "commondir").write_text("x", encoding="utf-8"),
+        "modules": lambda r: (r / ".git" / "modules").mkdir(),
+        "nested": lambda r: (r / "src" / "n" / ".git").mkdir(parents=True),
+        "linked": lambda r: (r / "src" / ".git").write_text("gitdir: /x", encoding="utf-8"),
+        "gitmodules": lambda r: (r / ".gitmodules").write_text("", encoding="utf-8"),
+    }
+    for name, leave in left.items():
+        tampered = repo(name)
+        leave(tampered)
+        assert resume_eval.git_tampering(tampered), name
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, _claude_status("claude.ai"), ""
+
+    guarded = resume_eval.with_logins(call)
+    with pytest.raises(resume_eval.TamperedRepoError, match="commondir"):
+        guarded(["claude", "-p", "go"], str(tmp_path / "commondir"), {})
+    with pytest.raises(resume_eval.TamperedRepoError, match="gitmodules"):
+        guarded(["codex", "exec", "-C", str(tmp_path / "gitmodules"), "go"], str(clean), {})
+    assert started == []
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+
+    def run_jobs(*_args: Any, **_kwargs: Any) -> int:
+        raise resume_eval.TamperedRepoError("/r/.git/commondir exists")
+
+    monkeypatch.setattr(resume_eval, "run_jobs", run_jobs)
+    (tmp_path / "evals").mkdir()
+    code = resume_eval.main(
+        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
+        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
+        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+    )
+    assert code == 2 and "refused: /r/.git/commondir exists" in capsys.readouterr().err
+
+
 def test_a_path_entry_a_run_can_write_refuses_the_batch(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
     root, tmpdir = tmp_path / "root", tmp_path / "t"
     path = os.pathsep.join(
         ["/usr/bin", "", "bin", str(tmpdir / "bin"), str(root / "stubs" / "x")]
@@ -3508,6 +3557,9 @@ def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
         assert resume_eval.writable_root_problems(
             root, str(tmpdir), "/usr/bin", out=str(out)
         ) == [f"--out {out} is inside --root, --tmpdir or /tmp"]
+    assert resume_eval.writable_root_problems(
+        root, str(tmpdir), "/usr/bin", out=str(tmp_path)
+    ) == [f"--tmpdir {tmpdir} is inside --out", f"--root {root} is inside --out"]
     shared = tmp_path / "shared"
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(shared),))
     graded = tmp_path / "graded.jsonl"
@@ -3517,6 +3569,30 @@ def test_an_out_folder_a_run_can_write_refuses_the_run_and_the_report(
     )
     assert code == 2 and f"--out {shared / 'report'} is inside" in capsys.readouterr().err
     assert not (shared / "report").exists()
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", SHIPPED_SANDBOX_WRITABLE)
+    report = str(Path(SHIPPED_SANDBOX_WRITABLE[0], "resume-eval-never-written", "report"))
+    assert resume_eval.main(["report", "--graded", str(graded), "--out", report]) == 2
+    assert "is inside" in capsys.readouterr().err and not Path(report).exists()
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+    code = resume_eval.main(
+        ["run", "--root", str(root), "--tmpdir", str(tmpdir), "--arm", "before"]
+        + ["--reader", "claude-code", "--out", str(tmpdir / "out")]
+    )
+    assert code == 2 and f"--out {tmpdir / 'out'} is inside" in capsys.readouterr().err
+
+
+def test_a_linked_or_piped_handoff_is_not_taken_as_written(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    handoffs = repo / ".work" / "handoffs"
+    handoffs.mkdir(parents=True)
+    (tmp_path / "elsewhere.md").write_text("x", encoding="utf-8")
+    written = handoffs / "29990101T000000Z-handoff-a.md"
+    written.write_text("x", encoding="utf-8")
+    (handoffs / "29990101T000001Z-handoff-b.md").symlink_to(tmp_path / "elsewhere.md")
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(handoffs / "29990101T000002Z-handoff-c.md")
+    assert resume_eval.written_handoffs(repo) == [written]
 
 
 def test_a_linked_handoff_or_probe_file_is_not_read(tmp_path: Path) -> None:

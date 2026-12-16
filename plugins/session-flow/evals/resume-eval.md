@@ -140,10 +140,10 @@ skill action runs the harness; it stays committed, by the owner's exception to t
 rule for harnesses, because these triggers re-run it by hand. Run from a plain `claude` session (not
 `--worktree`), with every directory outside any repository, `--root`, `--out`, every `--copy` and
 every `PATH` entry absolute and outside `--tmpdir` and `/tmp` (both writable from a run's sandbox),
-`--tmpdir` and `--out` outside `--root`, and a short `TMPDIR` (a long one breaks the sandbox's Bash
-bridge sockets). Before a run, turn off Claude extra usage and Codex credit purchases: a
-subscription login that runs past its limit on either still reports as a subscription login, so the
-harness cannot see that overage bills.
+`--tmpdir` and `--out` outside `--root`, `--tmpdir` and `--root` outside `--out`, and a short
+`TMPDIR` (a long one breaks the sandbox's Bash bridge sockets). Before a run, turn off Claude extra
+usage and Codex credit purchases: a subscription login that runs past its limit on either still
+reports as a subscription login, so the harness cannot see that overage bills.
 
 ```bash
 env TMPDIR=<short-dir> python3 -I plugins/session-flow/scripts/harness/resume_eval.py run \
@@ -160,14 +160,14 @@ python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
 exclusion, so the same command continues after a reset. It exits 2 when an arm has no plugin copy to
 seed from, the session is worktree-isolated, `claude`, `git` or (with a Codex reader) `codex` is not
 on `PATH`, `--root`, `--tmpdir`, `--out`, a `--copy` or a `PATH` entry is not where the rule above
-puts it, or a login is not a subscription login (below), 3 on the resource guard, 4 on a usage
-limit, 5 when a case and arm's seed hash differs between runs, 6 while infrastructure exclusions
-remain (re-run the same command), and 7 when runs are at the re-run cap and no other exclusion
-remains. A run left without a grade is started again at most `--max-reruns` times (default 3). Each
-start is written to `starts.jsonl` first, so a crash or an interrupt counts; a usage limit does not,
-because it stops the batch. `run` prints how many runs are at the cap, and `report` fails on each
-one excluded and on each started run that wrote no row, so keep `starts.jsonl` beside
-`graded.jsonl`.
+puts it, or a login is not a subscription login (below) or a run left git data that git outside the
+sandbox would load (below), 3 on the resource guard, 4 on a usage limit, 5 when a case and arm's
+seed hash differs between runs, 6 while infrastructure exclusions remain (re-run the same command),
+and 7 when runs are at the re-run cap and no other exclusion remains. A run left without a grade is
+started again at most `--max-reruns` times (default 3). Each start is written to `starts.jsonl`
+first, so a crash or an interrupt counts; a usage limit does not, because it stops the batch. `run`
+prints how many runs are at the cap, and `report` fails on each one excluded and on each started run
+that wrote no row, so keep `starts.jsonl` beside `graded.jsonl`.
 
 Each child call is stopped, with what it started, after `--timeout-seconds` (default 900): SIGTERM
 first, then SIGKILL. SIGTERM, SIGHUP or Ctrl-C to the harness stops every running child the same
@@ -214,8 +214,13 @@ to `stubs`, `judge`, `profiles`, `base`, every plugin copy, and the git configur
 settings and `.mcp.json` of every run's repositories, which a later call or git command would load;
 sandboxed commands may not write the bare origin's configuration or hooks either. Every git call
 also gets `core.hooksPath` and `core.fsmonitor` turned off, and the harness reads and keeps a run's
-output only from regular files reached through no link, and writes no kept copy through a link. When
-either product changes which variables select a credential, update the list from Claude Code's
+output only from regular files that are not links and resolve inside the run's folder, and writes no
+kept copy through a link. Claude Code runs git outside the sandbox, and the sandbox leaves most of
+`.git` writable ([git
+data](https://code.claude.com/docs/en/sandbox-reference#git-data-written-inside-the-sandbox)), so
+before each `claude` or `codex` call the batch stops with exit 2 if the repository's `.git` is not a
+folder, holds `commondir` or `modules`, or the worktree holds a nested `.git` or a `.gitmodules`.
+When either product changes which variables select a credential, update the list from Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
 [variables](https://code.claude.com/docs/en/env-vars) and
 [federation](https://platform.claude.com/docs/en/manage-claude/wif-reference) pages and Codex's
