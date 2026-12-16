@@ -277,6 +277,34 @@ class ReportTests(unittest.TestCase):
         for name in ("externals", "refused"):
             assert stopped in block(text, name)
 
+    def test_a_scan_that_used_its_time_still_lists_what_it_read(self) -> None:
+        self.ctx.install_transcript()
+        self.ctx.start()
+        self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
+        clock = [0.0]
+        push = away_report.ToolUse(
+            "main", "t", "t", "Bash", {"command": "git push origin x"}
+        )
+
+        def scan(transcript: Path, since: Any, deadline: float, offsets: Any) -> Any:
+            clock[0] = deadline + 0.001
+            return away_report.Scan([push], [], set(), [], {})
+
+        env = {"CLAUDE_PLUGIN_DATA": str(self.ctx.data), "HOME": str(self.ctx.home)}
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(away_report, "scan_transcripts", scan),
+            mock.patch.object(away_report.time, "monotonic", lambda: clock[0]),
+        ):
+            assert away.main(["refresh", "--session", SESSION]) == 0
+        externals = block(self.ctx.report().read_text(encoding="utf-8"), "externals")
+        assert "git push origin x" in externals and "incomplete" not in externals
+
+    def test_a_scan_offset_ends_at_a_whole_line(self) -> None:
+        main = self.ctx.root / "m.jsonl"
+        main.write_bytes(b'{"a": 1}\n{"b": 2}\n{"partial')
+        assert away_report.start_offsets(main) == {str(main): 18}
+
     def test_a_scan_starts_where_the_absence_started(self) -> None:
         main = self.ctx.root / "m.jsonl"
         before = {"command": "git push origin before-the-absence"}
@@ -362,6 +390,13 @@ class ReportTests(unittest.TestCase):
                 lines, _ = away_report.external_lines([use], float("inf"))
                 assert len(lines) == 1 and ": …" in lines[0] and shown in lines[0]
                 assert hidden is None or hidden not in lines[0]
+
+    def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
+        command = "curl -u " + "zq" * 4600 + " && git push origin topic"
+        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
+        lines, _ = away_report.external_lines([use], float("inf"))
+        assert len(lines) == 1 and "git push origin topic" in lines[0]
+        assert "zq" not in lines[0]
 
     def test_a_command_longer_than_both_ends_is_flagged(self) -> None:
         middle = (

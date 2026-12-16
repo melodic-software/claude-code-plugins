@@ -57,6 +57,7 @@ FIELD_LIMIT = 200
 LIST_LIMIT = 10
 SCAN_BUDGET_SECONDS = 60.0
 TRANSCRIPT_BUDGET_SECONDS = 20.0
+LISTING_RESERVE_SECONDS = 5.0
 COMMAND_READ_LIMIT = 4096
 EXPIRES_AFTER = timedelta(days=1)
 
@@ -459,7 +460,8 @@ def describe_tail(command: str) -> str:
     """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
     credentials hidden as in the whole command's first and last parts."""
     if len(command) > 2 * COMMAND_READ_LIMIT:
-        command = f"{command[:COMMAND_READ_LIMIT]} … {command[-COMMAND_READ_LIMIT:]}"
+        tail = re.sub(r"^\S*\s*", "", command[-COMMAND_READ_LIMIT:])
+        command = f"{command[:COMMAND_READ_LIMIT]} … {tail}"
     hidden = _hide_credentials(command, len(command))
     text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))
     return WITHHELD if text is None else "…" + text[-(DETAIL_LIMIT - 1) :]
@@ -528,6 +530,7 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
     def change(state: dict) -> dict:
         move(state or None, Status.ACTIVE)
         if status_of(state or None) is not Status.ACTIVE:
+            offsets = _start_offsets(args.session)
             launch_root = git_toplevel(cwd)
             state.clear()
             state.update(
@@ -539,7 +542,7 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
                 ),
                 launch_root=str(launch_root) if launch_root else None,
                 transcript_path=None,
-                scan_offsets=_start_offsets(args.session),
+                scan_offsets=offsets,
                 last_block_digest=None,
                 mode_warned=False,
                 scope=None,

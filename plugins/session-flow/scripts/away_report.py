@@ -322,12 +322,20 @@ def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]
             yield label, path
 
 
+OFFSET_LOOKBACK = 1 << 20
+
+
 def start_offsets(transcript: Path) -> dict[str, int]:
-    """Each transcript's size now, by path: where a scan of the absence about to start begins."""
+    """Where each transcript's last whole line ends now, by path: where a scan of the absence about
+    to start begins."""
     offsets: dict[str, int] = {}
     for _, path in _transcripts(transcript, datetime.fromtimestamp(0).astimezone()):
-        with contextlib.suppress(OSError):
-            offsets[str(path)] = path.stat().st_size
+        with contextlib.suppress(OSError), path.open("rb") as handle:
+            size = handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, size - OFFSET_LOOKBACK))
+            end = handle.read().rfind(b"\n")
+            if end >= 0:
+                offsets[str(path)] = max(0, size - OFFSET_LOOKBACK) + end + 1
     return offsets
 
 
@@ -531,7 +539,10 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
     if transcript is not None and transcript.is_file():
         deadline = time.monotonic() + away.TRANSCRIPT_BUDGET_SECONDS
         scan = scan_transcripts(
-            transcript, started, deadline, state.get("scan_offsets") or {}
+            transcript,
+            started,
+            deadline - away.LISTING_RESERVE_SECONDS,
+            state.get("scan_offsets") or {},
         )
         offsets = scan.offsets
 
