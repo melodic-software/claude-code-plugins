@@ -12,7 +12,6 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-import babysit_merge_policy as pol
 from babysit_postmerge_constants import (
     EXIT_FAILURE,
     EXIT_UNCOVERED,
@@ -187,7 +186,7 @@ def _settle_from(args: argparse.Namespace) -> int:
     if check_since is None:
         try:
             check_since, _ = pm.default_floor(repo, identity, self_logins)
-        except pol.PolicyReadError as exc:
+        except pm.policy.PolicyReadError as exc:
             _print_json(
                 {
                     "settled": [],
@@ -234,9 +233,10 @@ def _settle_from(args: argparse.Namespace) -> int:
             warnings.append(
                 f"settle-unverified: {entry!r} not confirmed settleable by live check"
             )
-    posted, post_warnings = (
-        pm.settle(repo, confirmed, identity) if confirmed else ([], [])
-    )
+    posted: list[int] = []
+    post_warnings: list[str] = []
+    if confirmed:
+        posted, post_warnings = pm.settle(repo, confirmed, identity)
     _print_json({"settled": posted, "warnings": warnings + post_warnings})
     return 0
 
