@@ -1306,6 +1306,19 @@ def test_report_keeps_the_last_row_per_run_and_counts_runs_whose_last_row_is_exc
     assert code == 1
 
 
+def _claude_folder_kept(cmd: list[str], cwd: str) -> list[bool]:
+    """For a `claude` call, whether its `--settings` keep its sandbox off an existing
+    `.claude` in `cwd`; nothing for another program."""
+    if cmd[0] != "claude":
+        return []
+    if "--settings" not in cmd:
+        return [False]
+    given = Path(cmd[cmd.index("--settings") + 1])
+    denied = json.loads(given.read_text("utf-8"))["sandbox"]["filesystem"]["denyWrite"]
+    kept = Path(cwd).resolve() / ".claude"
+    return [kept.is_dir() and str(kept) in denied]
+
+
 def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     import subprocess
     import sys
@@ -1345,16 +1358,14 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     ceilings: set[str | None] = set()
     checked: list[bool] = []
 
-    def fake(cmd, cwd, env, stdin_text=None):
+    def fake(
+        cmd: list[str], cwd: str, env: dict[str, str], stdin_text: str | None = None
+    ) -> tuple[int, str, str]:
         if cmd[0] in ("claude", "codex"):
             configs.add(env.get("ANTHROPIC_CONFIG_DIR"))
             if "--no-session-persistence" not in cmd:
                 ceilings.add(env.get("GIT_CEILING_DIRECTORIES"))
-            if cmd[0] == "claude" and "--settings" in cmd and "--no-session-persistence" not in cmd:
-                settings = json.loads(Path(cmd[cmd.index("--settings") + 1]).read_text("utf-8"))
-                kept = Path(cwd).resolve() / ".claude"
-                denied = settings["sandbox"]["filesystem"]["denyWrite"]
-                checked.append(kept.is_dir() and str(kept) in denied)
+                checked.extend(_claude_folder_kept(cmd, cwd))
             commands.append(cmd)
         if cmd[0] == "codex":
             prompt = cmd[-1]
@@ -3356,11 +3367,15 @@ def test_a_call_whose_login_lapsed_is_refused_before_it_starts(tmp_path: Path) -
     assert started == [["/usr/bin/git", "status"], ["/opt/claude", "-p", "go"]]
 
 
+def _no_jobs(*_args: Any, **_kwargs: Any) -> int:
+    return 0
+
+
 def test_a_batch_in_a_cloud_session_is_refused(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
-    monkeypatch.setattr(resume_eval, "run_jobs", lambda *_a, **_k: 0)
+    monkeypatch.setattr(resume_eval, "run_jobs", _no_jobs)
     (tmp_path / "evals").mkdir()
     argv = (
         ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
