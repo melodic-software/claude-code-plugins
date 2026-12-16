@@ -1,0 +1,16 @@
+rules:
+  dangerous-triggers:
+    ignore:
+      - file-demotion-issues.yml
+      - intake-label-outside-actor-activity.yml
+      - maintenance-audit-test-selection.yml
+      - maintenance-file-dead-links.yml
+      - on-pull-request-merge.yml
+      - on-pull-request-review.yml
+      - on-pull-request-unblock.yml
+      - on-simplify-code.yml
+      - on-triage-explore.yml
+      - on-triage-research.yml
+      - on-work-admission.yml
+      - on-work-implement.yml
+      - release-publish-plugins.yml

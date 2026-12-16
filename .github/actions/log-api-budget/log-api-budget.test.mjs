@@ -1235,7 +1235,6 @@ test("with two tokens, many counters and a content write, every counting line is
 
 test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-budget step", () => {
   const jobs = {
-    "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },
     "file-demotion-issues.yml": {
       "file-demotion-issue": "github-token",
       "report-red-main": "github-token",
@@ -1298,7 +1297,6 @@ test("each job that holds the job token and calls no guarded client ends with th
   const windows = ["select-tests-windows", ...["rename-1", "rename-2", "secrets", "guards", "hooks", "lib", "worktree"].map((s) => `test-windows-${s}`), "test-macos-planning-shared"];
   const jobs = {
     "pr-test-platforms.yml": Object.fromEntries(windows.map((job) => [job, "$/"])),
-    "post-merge-detect-silent-revert.yml": { "detect-silent-revert": "$/" },
     "release-publish-plugins.yml": { merge: "$/", build: "$/" },
     "release-generate-dependabot-changelog-fragments.yml": { "generate-changelog-fragments": "$/" },
     "pr-require-checks.yml": { "lint-repo": "$/", "lint-shell": "$/", "check-plugins": "$/", "check-skills": "$/" },

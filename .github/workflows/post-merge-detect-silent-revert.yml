@@ -5,74 +5,17 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   detect-silent-revert:
     name: Silent-Revert Canary
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - parallel:
-          - name: Test the silent-revert detector
-            run: bash scripts/check-silent-revert.test.sh
-          - name: Replay the recorded incidents
-            run: scripts/check-silent-revert.sh --verify-known-incidents
-
-      - name: Resolve the pushed range
-        id: range
-        env:
-          EVENT_BEFORE: ${{ github.event.before }}
-          EVENT_AFTER: ${{ github.event.after }}
-        run: |
-          set -uo pipefail
-          # shellcheck source=scripts/lib/changed-files.sh
-          source scripts/lib/changed-files.sh
-          before="${EVENT_BEFORE:-}"
-          after="${EVENT_AFTER:-$(git rev-parse HEAD)}"
-
-          if ! changed_files::verify_base "$before"; then
-            echo "::warning::No usable push range (before='${before:-<unset>}');" \
-              "scanning only the head commit ${after}. Any earlier commit in" \
-              "this push was NOT scanned."
-            {
-              echo "mode=commit"
-              echo "target=$after"
-            } >>"$GITHUB_OUTPUT"
-          else
-            {
-              echo "mode=range"
-              echo "target=${before}..${after}"
-            } >>"$GITHUB_OUTPUT"
-          fi
-
-      - name: Scan the merged commits for silent reverts
-        env:
-          SCAN_MODE: ${{ steps.range.outputs.mode }}
-          SCAN_TARGET: ${{ steps.range.outputs.target }}
-        run: |
-          set -uo pipefail
-          if [ "$SCAN_MODE" = "commit" ]; then
-            scripts/check-silent-revert.sh --commit "$SCAN_TARGET"
-          else
-            scripts/check-silent-revert.sh "$SCAN_TARGET"
-          fi
-
-      - name: Assert the recorded incidents' content is restored
-        if: success() || failure()
-        run: scripts/check-silent-revert.sh --verify-restoration
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    uses: melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml@main
+    permissions:
+      contents: read
+    with:
+      runner: ubuntu-24.04
+      event-before: ${{ github.event.before }}
+      event-after: ${{ github.event.after }}
+      script-path: scripts/check-silent-revert.sh
+      test-script-path: scripts/check-silent-revert.test.sh

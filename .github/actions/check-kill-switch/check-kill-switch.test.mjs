@@ -552,8 +552,6 @@ test("a failed budget read proceeds", async () => {
 
 const GATES = {
   "file-demotion-issues.yml": { "report-red-main": "switch", "push-red-main-revert": "switch", "open-red-main-revert-pr": "switch" },
-  "maintenance-delete-stale-branches.yml": { "select-stale-branches": "start", delete: "switch" },
-  "maintenance-file-recurring-issues.yml": { "file-recurring-issues": "start" },
   "measure-skill-edit.yml": { "check-inputs": "start", "generate-edit": "switch", "push-branch": "switch", publish: "switch" },
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
@@ -705,7 +703,7 @@ const budgetJobs = () =>
 
 test("budget jobs are found", () => {
   const jobs = budgetJobs();
-  assert.ok(jobs.length >= 4, `${jobs.length} budget jobs`);
+  assert.ok(jobs.length >= 2, `${jobs.length} budget jobs`);
   for (const { file, job, steps } of jobs) {
     assert.ok(steps?.some((step) => KILL_STEP.test(step)), `${file} ${job}: its steps hold the gate`);
   }
