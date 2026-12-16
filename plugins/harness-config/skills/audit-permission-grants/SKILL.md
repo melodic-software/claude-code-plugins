@@ -81,8 +81,8 @@ On an unresolvable project root, say the scan did not run and
 give the fix: run from inside the repository you mean to scan, pass `--root <dir>`, or set
 `$PERMISSION_HYGIENE_SCAN_ROOT` explicitly. That variable is a supported operator lever, not a
 test-only seam; `$PERMISSION_HYGIENE_FIXTURE_DIR` is an alias for it, and
-`$PERMISSION_HYGIENE_SCAN_ROOT` wins when both are set. Exit 2 means the scan did not finish: report
-it as failed, not as "no fragile permission grants found".
+`$PERMISSION_HYGIENE_SCAN_ROOT` wins when both are set. On exit 2, report the environment gap
+above, not "no fragile permission grants found".
 `settings.local.json` is parsed for its `permissions.allow` array only, never echoed wholesale.
 
 **Search scope.** Search plugin sources with the Grep or Glob tool rooted at the installed version

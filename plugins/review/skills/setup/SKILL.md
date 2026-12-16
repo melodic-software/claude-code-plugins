@@ -128,7 +128,7 @@ its "Baseline" and "Further candidates" sections, the baseline ones marked as sh
 what the operator picks:
 
 1. **Ask** which entries to keep, and where the file goes (recommend `<standards_dir>/design-smells.md`,
-   with the root resolved as the `apply` task below does). List the further candidates unselected for the user to pick.
+   with the root resolved as the `apply` task below does). List the further candidates unselected for the operator to pick.
 2. **Show, then write.** Show the file text, the chosen entries copied in the catalog's
    `- Name: sign → remedy` shape, and write it on an explicit yes. An existing file is shown as a
    diff and never overwritten without a yes.
