@@ -157,6 +157,22 @@ class RecalibrateJudgeTests(unittest.TestCase):
         )
         self.assertTrue(waived, waived_reasons)
 
+        imperfect_raw = _make_pairs(tp=19, fp=0, tn=0, fn=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "imperfect_single.jsonl"
+            path.write_text(
+                "\n".join(json.dumps(r) for r in imperfect_raw), encoding="utf-8"
+            )
+            imp_pairs, _ = MOD.load_holdout_pairs(path)
+        imp_metrics = MOD.compute_metrics(MOD.compute_confusion(imp_pairs))
+        self.assertAlmostEqual(imp_metrics["kappa"], 0.0, places=5)
+        imp_blocked, _ = MOD.evaluate_gate(imp_metrics, MOD.GateThresholds())
+        self.assertFalse(imp_blocked)
+        imp_waived, imp_reasons = MOD.evaluate_gate(
+            imp_metrics, MOD.GateThresholds(allow_single_class=True)
+        )
+        self.assertTrue(imp_waived, imp_reasons)
+
     def test_gate_passes_high_agreement_and_balanced_accuracy(self) -> None:
         raw = _make_pairs(tp=19, fp=1, tn=19, fn=1)
         with tempfile.TemporaryDirectory() as tmp:
@@ -518,10 +534,33 @@ class RecalibrateJudgeTests(unittest.TestCase):
                     "--json",
                 ]
             )
-            self.assertEqual(code, 0, stderr)
-            meta = json.loads(stdout)["recalibration_metadata"]
+            self.assertEqual(code, 1, stderr)
+            payload = json.loads(stdout)
+            self.assertFalse(payload["passed"])
+            self.assertTrue(
+                any("unverified" in r for r in payload["reasons"]), payload["reasons"]
+            )
+            meta = payload["recalibration_metadata"]
             self.assertEqual(meta["modelSnapshot"], "unverified")
             self.assertFalse(meta["modelVerified"])
+
+            attested_code, attested_out, attested_err = _run_cli(
+                [
+                    "--before-catalog",
+                    str(cat_a),
+                    "--after-catalog",
+                    str(cat_b),
+                    "--holdout",
+                    str(bare_holdout),
+                    "--model-snapshot",
+                    "judge-v2",
+                    "--json",
+                ]
+            )
+            self.assertEqual(attested_code, 0, attested_err)
+            attested_meta = json.loads(attested_out)["recalibration_metadata"]
+            self.assertEqual(attested_meta["modelSnapshot"], "judge-v2")
+            self.assertTrue(attested_meta["modelVerified"])
 
             bad_code, _, bad_err = _run_cli(
                 [

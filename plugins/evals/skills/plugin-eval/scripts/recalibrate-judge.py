@@ -405,13 +405,19 @@ def evaluate_gate(
     if counts["scored"] == 0:
         return False, ["no scored holdout pairs (all abstained or empty)"]
     failures: list[str] = []
+    single_class_human = (
+        counts["tp"] + counts["fn"] == 0 or counts["tn"] + counts["fp"] == 0
+    )
     if metrics["kappa"] is None:
         if not thresholds.allow_single_class:
             failures.append(
                 "kappa=NA (degenerate single-class marginal; "
                 "pass --allow-single-class to waive)"
             )
-    elif metrics["kappa"] < thresholds.min_kappa:
+    elif (
+        not (thresholds.allow_single_class and single_class_human)
+        and metrics["kappa"] < thresholds.min_kappa
+    ):
         failures.append(f"kappa={metrics['kappa']:.4f} < {thresholds.min_kappa:.4f}")
 
     _check_threshold(
@@ -826,6 +832,13 @@ def _run_holdout(
     snapshot, model_verified = resolve_holdout_model_snapshot(
         args.model_snapshot, pairs, defaults
     )
+    if promoted and not model_verified:
+        passed = False
+        reasons = [
+            *reasons,
+            "holdout model identity unverified "
+            "(declare modelSnapshot in holdout or pass --model-snapshot)",
+        ]
     meta = {
         "modelSnapshot": snapshot,
         "modelVerified": model_verified,
