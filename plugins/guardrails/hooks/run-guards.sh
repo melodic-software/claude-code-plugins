@@ -446,6 +446,10 @@ RUN_GUARDS_BPS_RQ=()
 RUN_GUARDS_BPS_ROPQ=()
 RUN_GUARDS_BPS_HD=()
 
+# Security-critical fast-path tokenizer for simple single-line ASCII commands;
+# any grammar change (character classes, quote rules, or reserved words) must
+# get security-owner review and pass the shfmt differential corpus in
+# run-guards.test.sh.
 run_guards::bps_plain_words() {
   local LC_ALL=C __rg_s="$1" __rg_nonprint=$'[^\t -~]'
   local __rg_re_ws=$'^[ \t]+'

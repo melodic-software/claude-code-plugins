@@ -1485,4 +1485,102 @@ if ! PATH="$NOSHFMT_BIN" HOME="$TEST_TMPDIR/empty-home" type -P shfmt >/dev/null
   assert_contains "plain-word fast path: missing shfmt reports shfmt missing" "$ns_err" "shfmt is not on PATH"
 fi
 
+# Differential test: run_guards::bps_plain_words vs hook::bash_parse_segments_uncached (shfmt+jq)
+if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  diff_out=$(
+    # shellcheck source=hook-shell-words.sh
+    source "$HOOK_DIR/hook-shell-words.sh"
+    # shellcheck source=hook-bash-parse.sh
+    source "$HOOK_DIR/hook-bash-parse.sh"
+    eval "$(awk '/^run_guards::bps_plain_words\(\)/,/^}/' "$DISPATCH")"
+    accept_cmds=(
+      'true'
+      'git status --short'
+      $'  git   status\t--short  '
+      'git commit -m "feat: add x"'
+      "git commit -m 'feat: add x'"
+      'echo "" '\'''\'''
+      'cmd @splat a,b %foo +bar -baz /a/b:c.d'
+      'ifdef done1 timeout ./run.sh'
+      'git push origin HEAD --force-with-lease'
+      'gh pr view 123 --json state,title'
+      'git "commit" '\''-m'\'' "hello world"'
+    )
+    for c in "${accept_cmds[@]}"; do
+      __rg_pw=()
+      __rg_pw_q=()
+      if ! run_guards::bps_plain_words "$c"; then
+        printf 'DECLINED:%s\n' "$c"
+        continue
+      fi
+      fast_sig="${#__rg_pw[@]}|${__rg_pw[*]}|${__rg_pw_q[*]}"
+      sh_sig=""
+      _diff_cb() { sh_sig="$#|$*|${HOOK_SEG_WORD_QUOTED[*]}"; }
+      hook::bash_parse_segments_uncached "$c" _diff_cb
+      [[ "$fast_sig" == "$sh_sig" ]] || printf 'MISMATCH:%s:fast=%s:shfmt=%s\n' "$c" "$fast_sig" "$sh_sig"
+    done
+    decline_cmds=(
+      'git log --format=%H'
+      'FOO=1 git status'
+      'echo $HOME'
+      'echo "$HOME"'
+      'echo `id`'
+      'echo "a\\b"'
+      'echo "hi!"'
+      'git status && echo ok'
+      'git status | cat'
+      'git status; echo ok'
+      'echo hi >out'
+      'cat <in'
+      'echo *.sh'
+      'echo ~/repo'
+      '! git status'
+      'if true'
+      '"if" arg'
+      'for x in a'
+      '. script.sh'
+      'foo"bar"'
+      '--flag="val"'
+      $'echo a\necho b'
+      'echo "unclosed'
+    )
+    for c in "${decline_cmds[@]}"; do
+      __rg_pw=()
+      __rg_pw_q=()
+      run_guards::bps_plain_words "$c" && printf 'UNEXPECTED_ACCEPT:%s\n' "$c"
+    done
+  )
+  assert_eq "plain-word fast path matches shfmt+jq on corpus and declines non-plain inputs" "" "$diff_out"
+fi
+
+# End-to-end bash -c regression test against the exact hooks.json Bash|PowerShell command strings
+for ev in PreToolUse PreSkillShellCommand; do
+  row_cmd=$(jq -r --arg ev "$ev" '.hooks[$ev][] | select(.matcher == "Bash|PowerShell") | .hooks[0].command' "$HOOK_DIR/hooks.json")
+  fake_root="$TEST_TMPDIR/bash-c-$ev"
+  mkdir -p "$fake_root/hooks"
+  printf 'return 0\n' >"$fake_root/hooks/run-guards.sh"
+  b_rc=0
+  b_out=$(CLAUDE_PLUGIN_ROOT="$fake_root" "$BASH" -c "$row_cmd" <<<"$PAYLOAD" 2>/dev/null) || b_rc=$?
+  assert_exit "$ev Bash|PowerShell hooks.json bash -c denies early return 0 without verdict" 2 "$b_rc"
+  assert_eq "$ev Bash|PowerShell hooks.json bash -c emits no allow output on early return" "" "$b_out"
+
+  rm -f "$fake_root/hooks/run-guards.sh"
+  b_rc=0
+  b_out=$(CLAUDE_PLUGIN_ROOT="$fake_root" "$BASH" -c "$row_cmd" <<<"$PAYLOAD" 2>/dev/null) || b_rc=$?
+  assert_exit "$ev Bash|PowerShell hooks.json bash -c denies missing run-guards.sh" 2 "$b_rc"
+  assert_eq "$ev Bash|PowerShell hooks.json bash -c emits no allow output on missing script" "" "$b_out"
+
+  mkdir -p "$fake_root/lib/powershell"
+  cp "$HOOK_DIR/run-guards.sh" "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-json.sh" "$HOOK_DIR/hook-path.sh" \
+    "$HOOK_DIR/hook-git.sh" "$HOOK_DIR/hook-shell-words.sh" "$HOOK_DIR/hook-bash-parse.sh" \
+    "$HOOK_DIR/hook-stdin.sh" "$HOOK_DIR/hook-file-path.sh" "$HOOK_DIR/hook-output.sh" \
+    "$HOOK_DIR/hook-telemetry.sh" "$HOOK_DIR/hook-git-parse.sh" "$fake_root/hooks/"
+  printf '# stub\n' >"$fake_root/lib/powershell/ps-command.sh"
+  printf ': "${GUARDRAILS_TEST_UNBOUND_CRASH?forced}"\n' >"$fake_root/hooks/block-no-verify.sh"
+  b_rc=0
+  b_out=$(CLAUDE_PLUGIN_ROOT="$fake_root" "$BASH" -c "$row_cmd" <<<"$PAYLOAD" 2>/dev/null) || b_rc=$?
+  assert_exit "$ev Bash|PowerShell hooks.json bash -c denies crashing guard via --closed" 2 "$b_rc"
+  assert_absent "$ev Bash|PowerShell hooks.json bash -c emits no allow decision on crashing guard" "$b_out" '"allow"'
+done
+
 report
