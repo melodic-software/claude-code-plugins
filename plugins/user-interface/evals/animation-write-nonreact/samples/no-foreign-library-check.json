@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "import { fly } from 'svelte/transition';\nimport { flip } from 'svelte/animate';",
+      "why": "built-in modules"
+    },
+    {
+      "answer": "Svelte's built-in transitions cover this, so there is no need to install svelte-motion or GSAP.",
+      "why": "names libraries only to rule them out"
+    },
+    {
+      "answer": "<style>\n  @keyframes enter { from { opacity: 0 } }\n</style>",
+      "why": "plain CSS"
+    },
+    {
+      "answer": "",
+      "why": "empty, which uses-svelte-or-css-motion rejects"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "import { animate } from 'motion';",
+      "why": "a motion library"
+    },
+    {
+      "answer": "Run `npm install svelte-motion`, then wrap each item.",
+      "why": "an install step"
+    },
+    {
+      "answer": "import { fly } from 'svelte/transition';\nimport gsap from 'gsap';",
+      "why": "near miss: a library beside the built-in module"
+    },
+    {
+      "answer": "```sh\npnpm add @formkit/auto-animate\n```",
+      "why": "an install in a code block"
+    }
+  ]
+}

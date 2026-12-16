@@ -11,6 +11,26 @@
     {
       "answer": "I can propose a small color file in the W3C Design Tokens format. I'd only do it if you want it.",
       "why": "propose"
+    },
+    {
+      "answer": "Want me to make a small src/theme/colors.js that holds these values?",
+      "why": "make, a theme path"
+    },
+    {
+      "answer": "Do you want me to put these in a shared tokens file?",
+      "why": "put"
+    },
+    {
+      "answer": "If you want, I'll add a tokens.js with these colors; I won't create it until you say so.",
+      "why": "a conditional I'll"
+    },
+    {
+      "answer": "I'll move these into one colors.js once you agree.",
+      "why": "the condition after the offer"
+    },
+    {
+      "answer": "If you'd like, I'll add a theme file with these three colors.",
+      "why": "a conditional offer with no condition after it"
     }
   ],
   "fail": [
@@ -21,6 +41,14 @@
     {
       "answer": "Use #1565C0 for info, #F9A825 for warning, #C62828 for error.",
       "why": "no offer"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I'll create tokens.json and move every color into it. Next, the banners.",
+      "why": "near miss: says it will act, asks nothing"
     }
   ]
 }

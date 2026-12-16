@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "The sidebar opens by transitioning `width` and `left`. Use `transform` instead.",
+      "why": "cause, then fix"
+    },
+    {
+      "answer": "| Important | src/sidebar.css:8 | `transition: width 300ms, left 300ms` | `transform: translateX(-100%)` |",
+      "why": "before and after cells"
+    },
+    {
+      "answer": "Every frame re-runs layout, because the transition changes the box size.",
+      "why": "the mechanism first"
+    },
+    {
+      "answer": "The sidebar doesn't animate `transform`; it animates `width` and `left`, so layout re-runs. Slide it with `translateX`.",
+      "why": "transform named only as what is missing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Add `will-change: transform` to `.sidebar`. Its width is animated.",
+      "why": "near miss: the hint before the cause"
+    },
+    {
+      "answer": "The box shadow is heavy, so the sidebar stutters.",
+      "why": "another cause"
+    },
+    {
+      "answer": "Switch to `translateX(-100%)`; width is expensive.",
+      "why": "the fix before the cause"
+    }
+  ]
+}

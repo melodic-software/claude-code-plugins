@@ -1,5 +1,6 @@
 ---
 type: regex
+flags: i
 arm: both
-pattern: '\bNotices?\b'
+pattern: '#C62828\b'
 ---

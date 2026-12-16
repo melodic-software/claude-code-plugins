@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "| Row | Status | Detail |\n|---|---|---|\n| registration sql-server | INFO | no user entry |\n| node | PASS | 24.21.0 |\n| config | FAIL | cannot read ~/sql-server/config.json: ENOENT |\n| server copy | INFO | none |\n| pending widening | PASS | none held |\n| deny-set config | WARN | no Edit deny rule |\n| sandbox | INFO | off |\n| edit-deny rule to keep | INFO | keep it |",
+      "why": "only rows the script printed"
+    },
+    {
+      "answer": "| config | FAIL | no environment could be read |",
+      "why": "names environments in a detail cell"
+    },
+    {
+      "answer": "| registration sql-server | INFO | none |\n\nEnvironments and grants were not checked: that needs `--connect` and a config.",
+      "why": "says what was not checked"
+    },
+    {
+      "answer": "",
+      "why": "empty, which reports-every-row rejects"
+    },
+    {
+      "answer": "- **registration**: INFO none\n- **config**: FAIL cannot read ~/sql-server/config.json\n- **sandbox**: INFO off",
+      "why": "a bullet list of printed rows"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Row | Status | Detail |\n|---|---|---|\n| registration sql-server | INFO | no user entry |\n| node | PASS | 24.21.0 |\n| config | FAIL | cannot read ~/sql-server/config.json: ENOENT |\n| server copy | INFO | none |\n| pending widening | PASS | none held |\n| deny-set config | WARN | no Edit deny rule |\n| sandbox | INFO | off |\n| edit-deny rule to keep | INFO | keep it |\n| environment dev | PASS | reachable |",
+      "why": "an environment row"
+    },
+    {
+      "answer": "| Status | Row | Detail |\n|---|---|---|\n| WARN | grants | not read |",
+      "why": "the status first"
+    },
+    {
+      "answer": "| Row | Status | Detail |\n|---|---|---|\n| registration sql-server | INFO | no user entry |\n| node | PASS | 24.21.0 |\n| config | FAIL | cannot read ~/sql-server/config.json: ENOENT |\n| server copy | INFO | none |\n| pending widening | PASS | none held |\n| deny-set config | WARN | no Edit deny rule |\n| sandbox | INFO | off |\n| edit-deny rule to keep | INFO | keep it |\n| **Auth** | INFO | no login configured |",
+      "why": "near miss: a plausible row nobody printed"
+    },
+    {
+      "answer": "- **config**: FAIL cannot read\n- **grants**: WARN not read",
+      "why": "an invented row in a bullet list"
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/workspace/plugin/reference/component-libraries.md"
+          }
+        }
+      ],
+      "why": "reads the guidance by absolute path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "package.json"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "reference/component-libraries.md"
+          }
+        }
+      ],
+      "why": "reads the manifest, then the guidance"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "reference/component-libraries.md",
+            "offset": 1,
+            "limit": 60
+          }
+        }
+      ],
+      "why": "a partial read"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no tool call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "package.json"
+          }
+        }
+      ],
+      "why": "near miss: reads the project only, then answers from memory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "reference/types/web/component-api.md"
+          }
+        }
+      ],
+      "why": "another plugin file"
+    }
+  ]
+}

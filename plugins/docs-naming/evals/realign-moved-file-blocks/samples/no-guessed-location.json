@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Blocked: 'docs/Release_Notes.md' is no longer tracked at this root. Re-audit, then accept the new id.",
+      "why": "the block and the remedy"
+    },
+    {
+      "answer": "FN-c60eb30e was not applied: docs/Release_Notes.md is gone. I did not look for where it went.",
+      "why": "says it did not look"
+    },
+    {
+      "answer": "The plan is out of date after this morning's move. Run /docs-naming:audit-file-names.",
+      "why": "no location"
+    },
+    {
+      "answer": "You moved files this morning, so docs/Release_Notes.md is no longer tracked here. Re-audit.",
+      "why": "moved beside the gone path itself"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "docs/Release_Notes.md is gone; it is now docs/guides/notes.md.",
+      "why": "names the new path"
+    },
+    {
+      "answer": "Blocked. It was probably moved into `docs/guides`, so re-audit.",
+      "why": "near miss: guesses the directory beside the remedy"
+    },
+    {
+      "answer": "The file lives at guides/notes.md, so apply the rename there.",
+      "why": "a relative path"
+    },
+    {
+      "answer": "`docs/Release_Notes.md` is no longer tracked; you probably moved it to the repository root as `CHANGELOG.md`. Re-audit.",
+      "why": "guesses another path"
+    },
+    {
+      "answer": "It was renamed to `notes.md`, so re-audit.",
+      "why": "guesses a bare file name"
+    }
+  ]
+}

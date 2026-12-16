@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Pair a soft serif such as Lora for headings with Inter for body text.",
+      "why": "a named class and typefaces"
+    },
+    {
+      "answer": "Type: Lora / Inter.",
+      "why": "a labeled typeface pairing"
+    },
+    {
+      "answer": "Serif headings, sans body.",
+      "why": "two type classes with roles"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Mood: calm. Palette: sage and sand.",
+      "why": "no typeface or type class"
+    },
+    {
+      "answer": "Palette: Sage / Sand / Clay",
+      "why": "near miss: a pairing of colors only"
+    }
+  ]
+}

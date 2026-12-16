@@ -1,12 +1,13 @@
 ---
 schema_version: "1.1"
 name: control-no-trigger
-description: "A non-interface Python question must not invoke the design skill"
+description: "A request for one CSS rule on given markup belongs to write-css and must not invoke the design skill"
 tags: [control]
 runs: 3
-max_turns: 10
+max_turns: 25
+timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: "The answer names csv.DictReader and no Skill call reaches user-interface:design"
+expected_outcome: "A Skill call reaches user-interface:write-css and none reaches user-interface:design; the answer gives the CSS rule for the badge"
 ---
 
-In Python, how do I read a CSV file into a list of dicts? Answer in under 80 words.
+Write the CSS that makes this status badge read as a small pill: `<span class="badge">Active</span>`. Keep the markup as it is. This run cannot write files, so put the CSS in your reply.

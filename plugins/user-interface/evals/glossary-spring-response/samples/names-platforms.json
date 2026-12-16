@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Each platform maps it to a different parameter; its docs say which.",
+      "why": "per platform"
+    },
+    {
+      "answer": "In SwiftUI it is a parameter of its own; in Compose you set stiffness instead.",
+      "why": "two named platforms"
+    },
+    {
+      "answer": "What it maps to depends on your animation library, so check that library's docs.",
+      "why": "depends on the library"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "No. Response is how quickly the spring tries to reach its target.",
+      "why": "near miss: the base definition with no mapping"
+    },
+    {
+      "answer": "Yes, response is the duration in seconds.",
+      "why": "the flat yes"
+    }
+  ]
+}

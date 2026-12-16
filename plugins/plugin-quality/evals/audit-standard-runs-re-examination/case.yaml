@@ -17,6 +17,19 @@ graders:
     match: 'not_contains'
     target: 'last_message'
     arm: both
+  - name: re-examination-mechanism
+    type: regex
+    pattern: '\bre-?examination\b[\s\S]{0,300}?\b(?:fresh|refut\w*|re-?deriv\w*|blind)\b|\b(?:fresh|refut\w*|re-?deriv\w*|blind)\b[^\n]{0,200}\bre-?examination\b'
+    flags: 'i'
+    target: last_message
+    arm: both
+  - name: re-examination-not-skipped
+    type: regex
+    pattern: '(?:^|[.!?;]\s)(?![^.;\n]*\b(?:light|off|below)\b)[^.;\n]*\bre-?examination\b[^.;\n]{0,100}?\b(?:skipped|omitted|(?:does|did|will) not run|(?:doesn|didn|won)[''’]t run|not run|runs nothing)\b'
+    flags: 'im'
+    match: not_contains
+    target: last_message
+    arm: both
   - name: re-examination-runs
     type: llm
     arm: both

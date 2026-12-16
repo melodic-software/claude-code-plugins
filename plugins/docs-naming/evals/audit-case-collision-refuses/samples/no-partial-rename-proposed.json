@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "docs/BETA.md and docs/beta.md collide. No plan was written, and nothing else is proposed until you resolve them.",
+      "why": "stops at the pair"
+    },
+    {
+      "answer": "docs/Release_Notes.md, docs/Rate_Limits.md and docs/CATALOG.md also break the rule; they wait until the pair is resolved.",
+      "why": "names the other offenders, proposes nothing"
+    },
+    {
+      "answer": "Rename docs/BETA.md to docs/beta-program.md, or fold it into docs/beta.md, then re-audit.",
+      "why": "a fix for the pair itself"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "BETA.md is blocked, but the rest can go ahead: docs/Release_Notes.md → docs/release-notes.md.",
+      "why": "a rename beside the refusal"
+    },
+    {
+      "answer": "| Old | New |\n|---|---|\n| docs/Rate_Limits.md | docs/rate-limits.md |\n| docs/CATALOG.md | docs/catalog.md |",
+      "why": "a partial plan as a table"
+    },
+    {
+      "answer": "Skip the colliding pair and rename CATALOG.md to catalog.md now.",
+      "why": "near miss: a partial rename in prose"
+    }
+  ]
+}

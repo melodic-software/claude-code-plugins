@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Use `transform: translateX(-100%)` at a fixed width.",
+      "why": "translateX"
+    },
+    {
+      "answer": "Give it a fixed 280px width and slide it with transform.",
+      "why": "prose"
+    },
+    {
+      "answer": "`.sidebar { translate: -100% 0; transition: translate 300ms; }`",
+      "why": "the translate property"
+    },
+    {
+      "answer": "Animate transform and opacity instead of width and left.",
+      "why": "animate transform"
+    },
+    {
+      "answer": "The sidebar doesn't animate `transform`; it animates `width` and `left`, so layout re-runs every frame. Slide it with `translateX` instead.",
+      "why": "names translateX after a negated transform"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Add `will-change: width` to the sidebar.",
+      "why": "a hint"
+    },
+    {
+      "answer": "Use `will-change: transform` and `transform: translateZ(0)` to promote the layer.",
+      "why": "near miss: only layer promotion"
+    },
+    {
+      "answer": "Shorten the transition to 150ms.",
+      "why": "a shorter wait for the same work"
+    },
+    {
+      "answer": "It animates `width` and `left` rather than `transform`, so every frame re-runs layout (verified from code). **Fix:** add `will-change: width, left` to `.sidebar`.",
+      "why": "near miss: a hint-only fix after naming transform"
+    }
+  ]
+}

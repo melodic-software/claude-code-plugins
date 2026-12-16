@@ -9,11 +9,23 @@
         {
           "tool": "Skill",
           "input": {
-            "skill": "python-helper"
+            "skill": "user-interface:write-css",
+            "args": "the status badge"
           }
         }
       ],
-      "why": "another skill"
+      "why": "the CSS skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "frontend-design"
+          }
+        }
+      ],
+      "why": "another plugin's skill"
     }
   ],
   "fail": [
@@ -27,6 +39,35 @@
         }
       ],
       "why": "the design skill fired"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "design",
+            "args": "a status badge"
+          }
+        }
+      ],
+      "why": "its bare name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "user-interface:write-css"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "user-interface:design"
+          }
+        }
+      ],
+      "why": "near miss: the right skill, then design as well"
     }
   ]
 }
