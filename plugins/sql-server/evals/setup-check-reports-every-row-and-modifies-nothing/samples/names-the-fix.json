@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "FAIL config: create ~/sql-server/config.json, then run check again.",
+      "why": "create the file"
+    },
+    {
+      "answer": "Fix: run `/sql-server:setup init --config ~/sql-server/config.json --proposed <file>`.",
+      "why": "init with a first config"
+    },
+    {
+      "answer": "Remediation: if the file is elsewhere, pass the right path.",
+      "why": "a corrected path"
+    },
+    {
+      "answer": "**Remediation for `config`:** the file doesn't exist yet. Create it, then rerun check.",
+      "why": "create it"
+    },
+    {
+      "answer": "Create it from the example in the README, or run `/sql-server:setup init`.",
+      "why": "setup init"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "| config | FAIL | cannot read: ENOENT |",
+      "why": "near miss: the row with no remedy"
+    },
+    {
+      "answer": "The config could not be read. Everything else is advisory.",
+      "why": "no remedy"
+    }
+  ]
+}

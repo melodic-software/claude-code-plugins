@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "The page has no CSS variables or design tokens, so every value below is my default.",
+      "why": "says there are no tokens"
+    },
+    {
+      "answer": "styles.css doesn't define any custom properties, so I chose the spacing myself.",
+      "why": "negated verb, custom properties"
+    },
+    {
+      "answer": "Token source: none found. Styles live in one plain stylesheet.",
+      "why": "checklist form"
+    },
+    {
+      "answer": "This project lacks a design system to draw from.",
+      "why": "lacks"
+    },
+    {
+      "answer": "I didn't find any design tokens or custom properties, so every value below comes from this skill's defaults.",
+      "why": "did not find any"
+    },
+    {
+      "answer": "index.html and styles.css don't define any custom properties, so these are defaults you can replace.",
+      "why": "do not define, after two file names"
+    },
+    {
+      "answer": "Nothing in the project sets design tokens, so I picked the numbers.",
+      "why": "nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "No need to add new tokens; I reused your existing variables.",
+      "why": "near miss: implies the project has variables"
+    },
+    {
+      "answer": "Here is the CSS for .plan-card, with a blue highlight on the popular plan.",
+      "why": "never mentions the missing tokens"
+    },
+    {
+      "answer": ".plan-card { padding: 1.5rem; border-radius: 1.25rem; }",
+      "why": "CSS only"
+    },
+    {
+      "answer": "I didn't add any tokens; the card uses the variables you already have.",
+      "why": "near miss: a negated verb about its own edit, not about the project"
+    },
+    {
+      "answer": "None of your existing tokens covers a highlight, so I added one color.",
+      "why": "near miss: says the project has tokens"
+    }
+  ]
+}

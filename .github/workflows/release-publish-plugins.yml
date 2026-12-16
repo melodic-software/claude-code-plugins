@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     paths: ['.changes/**']
-  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
+  workflow_run:
     workflows: [PR Require Checks]
     types: [completed]
     branches: [release/plugins]
@@ -210,21 +210,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           SKIPPED: ${{ steps.release.outputs.skipped }}
-        run: |
-          number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head release/plugins --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
-          if [ -z "$number" ]; then
-            echo "No release pull request is open; the warnings above name the skipped plugins."
-            exit 0
-          fi
-          read -ra names <<<"$SKIPPED"
-          # shellcheck disable=SC2016  # backticks in single quotes are Markdown, not command substitution
-          line="**Not released, a fragment failed validation:** $(printf '`%s` ' "${names[@]}")(each stays on \`main\` until fixed)."
-          body="$RUNNER_TEMP/body.md"
-          gh pr view "$number" --repo "$GITHUB_REPOSITORY" --json body --jq .body >"$body"
-          if ! grep -qxF -- "$line" "$body"; then
-            printf '\n%s\n' "$line" >>"$body"
-            gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
-          fi
+        run: bash .github/scripts/release-publish-plugins/note-skipped-plugins.sh
 
       - name: Log the API budget at the end
         if: always()

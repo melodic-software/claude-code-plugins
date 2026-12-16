@@ -250,7 +250,7 @@ assert_exit "an over-length post holding a secret is refused" 2 "$rc"
 mkdir -p "$TEST_TMPDIR/stub"
 # shellcheck disable=SC2016 # STUB_ONCE and the arguments expand when the stub runs
 printf '%s\n' '#!/usr/bin/env bash' \
-  'if [[ "${1-}" == -qE && "${2-}" == -e && ( -z "${STUB_ONCE-}" || ! -e "$STUB_ONCE" ) ]]; then' \
+  'if [[ "${1-}" == -hE && "${2-}" == -e && ( -z "${STUB_ONCE-}" || ! -e "$STUB_ONCE" ) ]]; then' \
   '  [[ -z "${STUB_ONCE-}" ]] || : >"$STUB_ONCE"' '  exit 139' 'fi' "exec \"$(command -v grep)\" \"\$@\"" >"$TEST_TMPDIR/stub/grep"
 chmod +x "$TEST_TMPDIR/stub/grep"
 dead_grep() { RC=0 && OUT=$(env PATH="$TEST_TMPDIR/stub:$PATH" "${@:2}" bash "$HOOK" <<<"$(payload Bash "$1")" 2>&1) || RC=$?; }

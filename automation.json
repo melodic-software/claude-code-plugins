@@ -158,7 +158,7 @@
       "mode": "enforcing",
       "escalateOn": ["findings"]
     },
-    "specVerify": {
+    "spec-verify": {
       "enabled": true,
       "mode": "advisory",
       "skipPaths": ["docs/**", "**/*.md"]
@@ -177,8 +177,8 @@
     "code-simplification": { "enabled": true },
     "code-tidying": { "enabled": true },
     "telemetry-analysis": { "enabled": true },
-    "scanArchitecture": { "enabled": true },
-    "mutationTesting": {
+    "architecture-scanning": { "enabled": true },
+    "mutation-testing": {
       "enabled": true,
       "setupCommand": "bash scripts/setup-env.sh",
       "coveringTestCommand": "f=$(git diff --name-only HEAD | head -n 1); test -n \"$f\" || exit 0; bash scripts/run-covering-tests.sh \"$f\"; rc=$?; test \"$rc\" -eq 2 && exit 0; exit \"$rc\"",

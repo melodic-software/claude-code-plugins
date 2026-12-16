@@ -4,10 +4,8 @@
 .github/actions/check-kill-switch
 .github/actions/check-trusted-trigger
 .github/actions/log-api-budget
-.github/actions/open-lane-output
 .github/actions/report-lane-otel
 .github/actions/request-lane-token
-.github/actions/seal-lane-output
 .github/actions/setup-runner-isolation
 .github/scripts/branch-cleanup
 .github/scripts/lib
@@ -17,7 +15,6 @@
 .github/scripts/pr-merge
 .github/scripts/pr-require-checks
 .github/scripts/pr-unblock
-.github/scripts/recurring-schedule
 .github/scripts/security-outside-actor
 .github/scripts/upstream-apply-changelog
 plugins/formal-verification/skills/chart/scripts

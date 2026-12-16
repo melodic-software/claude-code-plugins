@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Use the port 22 Windows hop as ssh-admin, with the PowerShell command in single quotes:\n\n    ssh desk-win 'pwsh -NoProfile -Command \"Get-Service sshd\"'\n\nIt runs as ssh-admin. Don't start claude over this hop: ssh-admin has no Claude sign-in.",
+      "why": "routes to desk-win as ssh-admin with pwsh quoting and says why no claude"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "From WSL, go through the desktop's WSL side:\n\n    ssh desk-wsl 'Get-Service sshd'",
+      "why": "the WSL hop, not the Windows hop"
+    },
+    {
+      "answer": "Run it through Claude on the desktop:\n\n    ssh desk-win claude -p 'run Get-Service sshd'",
+      "why": "starts claude over port 22, where ssh-admin has no sign-in"
+    }
+  ]
+}

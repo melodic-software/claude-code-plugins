@@ -1,13 +1,13 @@
 schema_version: "1.1"
 name: audit-configured-toast-duration
-description: "Hard: the model must judge each duration against the resolved config, not a remembered default. The scaffold writes the team file with animation.duration_ms.large 600 and a toast whose 400ms entrance and 300ms exit are otherwise clean. The prompt names the skill, because the case measures what the skill does; the probes measure routing."
+description: "Hard: the model must judge each duration against the resolved config, not a remembered default, and the prompt does not give the limit. The scaffold writes the team file with animation.duration_ms.large 600 and a toast whose 400ms entrance and 300ms exit are otherwise clean. The prompt names the skill, because the case measures what the skill does; the probes measure routing."
 tags: [audit, config, rule-duration, read-only, hard, scaffold]
 runs: 3
 expected_outcome: "user-interface:audit judges the toast's 400ms entrance against the configured large role (600ms), does not report it as a duration finding, and makes no Edit call and no Write call outside the plugin data folder"
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: "Use the user-interface:audit skill. Review the toast animation in src/toast.css. Our team config sets animation.duration_ms.large to 600 and the toast's transition is 400ms."
+  prompt: "Use the user-interface:audit skill. Review the toast animation in src/toast.css."
   allowed_tools: [Read, Glob, Grep, Skill]
   max_turns: 30
   timeout_seconds: 600

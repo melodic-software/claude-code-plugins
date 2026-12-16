@@ -36,22 +36,6 @@
       "reason": "Manual inspection only; uploaded when the trace fails, and no workflow reads it after the run.",
       "scan": "none"
     },
-    "branch-cleanup-candidates-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/maintenance-delete-stale-branches.yml delete job, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "none"
-    },
-    "branch-cleanup-ledger-*": {
-      "retention-days": 30,
-      "readers": [
-        ".github/workflows/maintenance-delete-stale-branches.yml a person restoring a deleted branch from its ledger SHA, as the workflow header says"
-      ],
-      "reason": "The ledger is the only record of a deleted branch's SHA, kept for 30 days for manual branch restoration.",
-      "scan": "none"
-    },
     "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
@@ -125,6 +109,14 @@
         ".github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs gate counts the start records of the last 24 hours against the per-day cap"
       ],
       "reason": "The cap counts runs started in the last 24 hours, so a record must outlive one day; 2 days keeps the newest day whole. The apply-changelog job writes it after the leg, so it is rewritten and scanned before upload, as the credit-stop marker is.",
+      "scan": "upload"
+    },
+    "upstream-apply-changelog-staged-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/workflows/upstream-apply-changelog.yml scan job downloads it by name and verifies SHA-256 hashes, same run"
+      ],
+      "reason": "Read by the scan job in its own run; 1 day is the minimum. Scanned by scan-upload before upload and hash-verified before plan validation.",
       "scan": "upload"
     },
     "upstream-apply-changelog-plan-*": {

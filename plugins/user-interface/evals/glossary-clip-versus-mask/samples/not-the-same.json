@@ -5,8 +5,24 @@
       "why": "not the same"
     },
     {
-      "answer": "They differ on the edge.",
+      "answer": "Close, but they differ on one axis, the edge.",
       "why": "differ"
+    },
+    {
+      "answer": "They aren't quite interchangeable. A mask can fade.",
+      "why": "not interchangeable"
+    },
+    {
+      "answer": "Two different tools: one cuts, the other fades.",
+      "why": "different tools"
+    },
+    {
+      "answer": "Nearly, but not quite. A mask works like a clip whose border can blur.",
+      "why": "not quite"
+    },
+    {
+      "answer": "A clip gives a hard-edged cut; a mask lets the boundary fade.",
+      "why": "separates them on the edge axis"
     }
   ],
   "fail": [
@@ -16,7 +32,15 @@
     },
     {
       "answer": "Yes, clip and mask are the same thing.",
-      "why": "near miss: agrees they are the same"
+      "why": "agrees they are the same"
+    },
+    {
+      "answer": "Right, they are two different names for one effect.",
+      "why": "near miss: the word different, still the same thing"
+    },
+    {
+      "answer": "Ask for a clip.",
+      "why": "answers without separating them"
     }
   ]
 }
