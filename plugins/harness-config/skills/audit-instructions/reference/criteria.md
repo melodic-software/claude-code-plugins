@@ -174,10 +174,10 @@ non-memory surfaces (skill bodies, agent definitions, hook instruction text, out
 memory-layer surfaces (CLAUDE.md, a natively read AGENTS.md, CLAUDE.local.md, `.claude/rules/`,
 `~/.claude/rules/`) their findings route to the `harness-memory` plugin's `audit` skill when it is
 enabled, and fall back to the official include/exclude guidance (I1–I5 source below) when it is
-not. Checks I6–I12, I16–I28, I30, and I35–I39 apply to all surfaces. I15 also applies to all
-surfaces, but its unit is a pair, so Phase B2 answers it rather than a per-surface lane. I13, I14,
-I29, I31, I32, I33, I34, and I40–I43 name narrower surface sets in their own rows, and a lane runs
-each only on the surfaces its row names.
+not. Checks I6–I12, I16–I28, I30, and I35–I39 apply to all surfaces, and I43 to the memory layer.
+I15 also applies to all surfaces, but its unit is a pair, so Phase B2 answers it rather than a
+per-surface lane. I13, I14, I29, I31, I32, I33, I34, and I40–I43 name narrower surface sets in their
+own rows, and a lane runs each only on the surfaces its row names.
 
 ## Sources
 
