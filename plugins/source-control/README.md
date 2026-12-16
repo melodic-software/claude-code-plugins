@@ -397,9 +397,10 @@ see [hooks: WorktreeRemove](https://code.claude.com/docs/en/hooks#worktreeremove
 A `Stop` hook. When the turn's final reply claims something about a whole set of worktrees
 (every, all, none of, or no ... worktrees ... clean, pushed, unpushed, merged or unmerged, or
 worktrees ... all ... one of those words) and the turn ran no `scripts/worktree-audit.py` through
-`python3`, `python` or `py` without `--root`, it blocks the stop once with a reason naming that
-command. Reading or grepping the script does not count as running it, and a sentence that
-negates the claim (`not`, `n't`, `cannot` before it) is not a claim. The audit enumerates every worktree under every configured root and gives each a verdict
+`python3`, `python` or `py` (by name or by path) without `--root`, it blocks the stop once with
+a reason naming that command. Reading or grepping the script does not count as running it. A
+claim negated within its own clause (`not`, `n't`, `cannot` between the last `.`, `,`, `;` or
+`:` and the claim) is not a claim; a negation in an earlier clause does not cancel it. The audit enumerates every worktree under every configured root and gives each a verdict
 (dirty; pushed, in-PR-head or NOT-ON-REMOTE; the PR's state), so the reply can report only the
 rows it lists. A claim inside a fenced code block passes, and so does a stop Claude Code is already
 continuing for a Stop hook (`stop_hook_active`), so the hook never blocks twice in a row. It reads

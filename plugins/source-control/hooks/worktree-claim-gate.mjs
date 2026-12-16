@@ -12,7 +12,7 @@ const CLAIMS = [
   new RegExp(String.raw`\bworktrees\b[^.\n]{0,20}\ball\b[^.\n]{0,40}` + STATE, 'gi'),
 ]
 const NEGATED = /\bnot\b|n't\b|\bcannot\b/i
-const AUDIT_RUN = /(?:^|[\s;&|(])(?:python3?|py(?:\s+-3)?)(?:\.exe)?\s+(?:-\S+\s+)*(?:"[^"\n]*worktree-audit\.py"|'[^'\n]*worktree-audit\.py'|[^\s"';&|]*worktree-audit\.py)([^;&|\n]*)/gm
+const AUDIT_RUN = /(?:^|[\s;&|(])(?:[^\s;&|()"']*[\\/])?(?:python(?:3(?:\.\d+)?)?|py(?:\s+-3)?)(?:\.exe)?\s+(?:-\S+\s+)*(?:"[^"\n]*worktree-audit\.py"|'[^'\n]*worktree-audit\.py'|[^\s"';&|]*worktree-audit\.py)([^;&|\n]*)/gm
 const FENCE = /^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm
 
 const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'worktree-audit.py')

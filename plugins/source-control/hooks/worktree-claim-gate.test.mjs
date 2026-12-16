@@ -67,6 +67,8 @@ test('a quoted script path with a space, py -3 and a chained run count as the au
     'python3 "/opt/plugin cache/source-control/scripts/worktree-audit.py"',
     "py -3 'D:/plugin cache/source-control/scripts/worktree-audit.py' --json",
     'cd /tmp && python worktree-audit.py',
+    '/usr/bin/python3.12 /opt/source-control/scripts/worktree-audit.py',
+    'D:\\Python312\\python.exe D:/source-control/scripts/worktree-audit.py',
   ]) {
     assert.equal(fire('All worktrees are merged and clean.', turn([command])), null, command)
   }
