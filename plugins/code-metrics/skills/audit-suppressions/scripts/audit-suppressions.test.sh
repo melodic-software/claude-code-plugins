@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: lib/suppression-scan.py plugins/code-metrics/scripts/dispatch.sh plugins/code-metrics/scripts/resolve-config.py
+# test-scope: plugins/code-metrics/scripts/yaml_subset.py # resolve-config.py loads it by path
 # shellcheck disable=SC2016 # `$(...)` and backticks here are fixture text, never expanded
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
