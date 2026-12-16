@@ -169,15 +169,7 @@ Every run reports one line naming how many `OPINION`-tier checks were available,
 run, and the argument that enables them, because an off-by-default tier nobody can find is shipped
 in name only.
 
-**Surface partition.** Checks I1–I5 are the instruction-memory hygiene layer: they apply on
-non-memory surfaces (skill bodies, agent definitions, hook instruction text, output styles); on
-memory-layer surfaces (CLAUDE.md, a natively read AGENTS.md, CLAUDE.local.md, `.claude/rules/`,
-`~/.claude/rules/`) their findings route to the `harness-memory` plugin's `audit` skill when it is
-enabled, and fall back to the official include/exclude guidance (I1–I5 source below) when it is
-not. Checks I6–I12, I16–I28, I30, and I35–I39 apply to all surfaces, and I43 to the memory layer.
-I15 also applies to all surfaces, but its unit is a pair, so Phase B2 answers it rather than a
-per-surface lane. I13, I14, I29, I31, I32, I33, I34, and I40–I43 name narrower surface sets in their
-own rows, and a lane runs each only on the surfaces its row names.
+**Surface partition.** Checks I1–I5 are the instruction-memory hygiene layer: they apply on non-memory surfaces (skill bodies, agent definitions, hook instruction text, output styles); on memory-layer surfaces (CLAUDE.md, a natively read AGENTS.md, CLAUDE.local.md, `.claude/rules/`, `~/.claude/rules/`) their findings route to the `harness-memory` plugin's `audit` skill when it is enabled, and fall back to the official include/exclude guidance (I1–I5 source below) when it is not. Checks I6–I12, I16–I28, I30, and I35–I39 apply to all surfaces, and I43 to the memory layer. I15 also applies to all surfaces, but its unit is a pair, so Phase B2 answers it rather than a per-surface lane. I13, I14, I29, I31, I32, I33, I34, and I40–I43 name narrower surface sets in their own rows, and a lane runs each only on the surfaces its row names.
 
 ## Sources
 
@@ -2897,29 +2889,13 @@ Unscoped.
 
 ### I43: Code-ownership grant with no diff-and-summary review
 
-Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: CLAUDE.md,
-AGENTS.md, rules, appended system prompts · Model scope: `fable-5-2`.
+Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: CLAUDE.md, AGENTS.md, rules, appended system prompts · Model scope: `fable-5-2`.
 
-- **Detect:** a surface that loads for an agent grants it ownership of the code base (the guide's
-  sentence "You are the owner and long-term maintainer of this codebase, and its design is up to
-  you" or a paraphrase that hands the agent the design), while the review that gates that
-  repository's agent-authored changes does not compare the closing summary with the diff: no
-  review criterion lists the diff's changed files and checks that the summary states each one.
-- **Must NOT flag:** a grant in a repository whose review criteria, its own or the org criteria
-  its `standards_repository` names, already check every changed file against the summary for a
-  grant on that surface; a grant scoped to a directory whose changes another reviewed surface
-  covers; the guide's sentence quoted as an example inside a reference or eval fixture that no
-  session loads as instructions.
-- **Adjacent rows:** a grant and a scope-limiting rule ("no drive-by refactors") loaded together
-  is I15's conflict; report it there, since the guide says the scope rule does not cancel the grant.
-- **Remediate:** add a review criterion where the repository's review lane reads it: list the
-  diff's changed files, and flag each one the closing summary or PR body does not state, small
-  edits included. Or remove the grant from that surface.
-- **Source:** Prompting Claude Fable 5.2, "Say who owns the code": the closing summary often left
-  out small changes, so review the reported diff and the summary. Eval L-A9 (`plugins/evals/long-tasks/`,
-  arms `fable-5-2-medium` and `fable-5-2-medium-ownership`) measured the grant's effect here. Pointer: [say who
-  owns the
-  code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code).
+- **Detect:** a surface that loads for an agent grants it ownership of the code base (the guide's sentence "You are the owner and long-term maintainer of this codebase, and its design is up to you" or a paraphrase that hands the agent the design), while the review that gates that repository's agent-authored changes does not compare the closing summary with the diff: no review criterion lists the diff's changed files and checks that the summary states each one.
+- **Must NOT flag:** a grant in a repository whose review criteria, its own or the org criteria its `standards_repository` names, already check every changed file against the summary for a grant on that surface; a grant scoped to a directory whose changes another reviewed surface covers; the guide's sentence quoted as an example inside a reference or eval fixture that no session loads as instructions.
+- **Adjacent rows:** a grant and a scope-limiting rule ("no drive-by refactors") loaded together is I15's conflict; report it there, since the guide says the scope rule does not cancel the grant.
+- **Remediate:** add a review criterion where the repository's review lane reads it: list the diff's changed files, and flag each one the closing summary or PR body does not state, small edits included. Or remove the grant from that surface.
+- **Source:** Prompting Claude Fable 5.2, "Say who owns the code": the closing summary often left out small changes, so review the reported diff and the summary. Eval L-A9 (`plugins/evals/long-tasks/`, arms `fable-5-2-medium` and `fable-5-2-medium-ownership`) measured the grant's effect here. Pointer: [say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code).
 
 ---
 
