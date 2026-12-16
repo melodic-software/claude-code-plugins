@@ -5,6 +5,14 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.28] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+- The `report` skill line "Never restate this schema in your report." now reads "Fill the schema's fields; leave the schema text itself out of the report." The three `report` copies stay byte-identical.
+
 ## [1.0.27] - 2026-12-14
 
 ### Changed

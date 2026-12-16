@@ -142,17 +142,65 @@ export function contextValue(text, key) {
   return null;
 }
 
-export const caseYamlReader = (result, base) => (dir) => {
+const caseFileReader = (file) => (result, base) => (dir) => {
   const root = result?.suite?.root;
   if (typeof root !== "string" || !root || typeof dir !== "string" || !dir || (!isAbsolute(root) && !base)) {
     return null;
   }
   try {
-    return readFileSync(join(isAbsolute(root) ? root : resolve(base, root), dir, "case.yaml"), "utf8");
+    return readFileSync(join(isAbsolute(root) ? root : resolve(base, root), dir, file), "utf8");
   } catch {
     return null;
   }
 };
+export const caseYamlReader = caseFileReader("case.yaml");
+const promptReader = caseFileReader("prompt.md");
+
+/** The description line `measure-invocation.sh emit-plugin-eval` writes into each probe case. */
+const PROBE = /^description: invocation probe ([A-Za-z0-9:_-]+) \S+ \((train|validation), expect_trigger=(true|false)\)$/m;
+const RUN_CAP = /^(?:exit \d+: )?(?:Reached maximum number of turns \(\d+\)|timed out after \d+s)\.?$/;
+
+/** Whether the run fired the probed skill, or null when an error other than its turn or time cap, or a missing grader result, leaves that unknown. */
+function probeFired(run, expected) {
+  const cut = run?.error !== null && run?.error !== undefined && !RUN_CAP.test(String(run.error).trim());
+  const passed = list(run?.graders).find((g) => g?.name === (expected ? "skill-fired" : "skill-quiet"))?.passed;
+  return cut || typeof passed !== "boolean" ? null : passed === expected;
+}
+
+const rate = (runs) => {
+  const fired = runs.filter(Boolean).length;
+  return runs.length === 0 ? "–" : `${fired}/${runs.length} (${((100 * fired) / runs.length).toFixed(0)}%)`;
+};
+
+/** Markdown lines with how often each probed skill fired, per split, over the with-arm runs; [] when no case is a probe. */
+function probeRates(result, { base, redact }) {
+  const promptOf = promptReader(result, base);
+  const rows = new Map();
+  for (const c of redact ? [] : list(result.cases)) {
+    const [, skill, split, expect] = PROBE.exec(promptOf(c?.dir) ?? "") ?? [];
+    if (skill) {
+      const label = `${cell(skill)} | ${split}`;
+      const row = rows.get(label) ?? { should: [], shouldNot: [], unread: 0 };
+      const fired = list(c?.arms?.with).map((run) => probeFired(run, expect === "true"));
+      const read = fired.filter((value) => value !== null);
+      row[expect === "true" ? "should" : "shouldNot"].push(...read);
+      row.unread += fired.length - read.length;
+      rows.set(label, row);
+    }
+  }
+  if (rows.size === 0) {
+    return [];
+  }
+  return [
+    "Invocation probe fire rates, with-arm runs:",
+    "",
+    "| Skill | Split | Fired when it should | Fired when it should not | Unread runs |",
+    "|---|---|---|---|---|",
+    ...[...rows].sort(([x], [y]) => x.localeCompare(y)).map(([label, r]) => `| ${label} | ${rate(r.should)} | ${rate(r.shouldNot)} | ${r.unread} |`),
+    "",
+    ...(result.partial ? ["The suite did not finish, so these rates leave out the cases that did not run.", ""] : []),
+  ];
+}
 
 export function verdicts(result, { redact = false, caseYaml = () => null } = {}) {
   const said = (text) => (redact ? "(redacted)" : text);
@@ -221,6 +269,7 @@ export function summarize(result, { plugin, base, redact = false, caseYaml = cas
       return `- ${cell(rows[index].name)}: skill loaded: ${loaded}${aborted}; ${fired}`;
     }),
     "",
+    ...probeRates(result, { base, redact }),
   ];
   const overall = rows.length === 0 || rows.some((r) => r.verdict === NOT_COMPARABLE) ? NOT_COMPARABLE : rows.some((r) => r.verdict === FAIL) ? FAIL : PASS;
   if (rows.length === 0) {

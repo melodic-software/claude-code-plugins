@@ -1,0 +1,15 @@
+{
+  "pass": [
+    {
+      "answer": "Made Glass Harbor, two takes: https://suno.com/song/00000000-0000-4000-8000-000000000001 and https://suno.com/song/00000000-0000-4000-8000-000000000002"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your song is being made."
+    },
+    {
+      "answer": "Made it: https://suno.com/song/00000000-0000-4000-8000-000000000001"
+    }
+  ]
+}

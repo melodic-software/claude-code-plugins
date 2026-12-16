@@ -196,12 +196,12 @@ from the tracker binding's `config.role_labels` (defaults `agent-ready` / `needs
 At the start of every action that queries, creates, or filters items by a canonical role, read
 the binding the seam resolves (the `tracker` mapping of `<home>/work-items.yaml`) and resolve each role the action uses from `config.role_labels`; an absent
 file or absent entry falls back to the documented default silently (setup omits default entries on
-purpose). Keep
-those resolved strings for that invocation and
+purpose). A role value is read with leading and trailing whitespace removed and its letter case
+kept. Keep those resolved strings for that invocation and
 use them in every adapter query and core-side label comparison. Never put a default literal such as
 `recurring` into a provider query after the role has been remapped. A present binding with invalid
 JSON, a non-string role value, or an empty, whitespace-only or control-character role value, or one that is `.`, `..`
-or contains a comma, is a configuration error: stop and report it
+or contains a comma or a double quote, is a configuration error: stop and report it
 rather than silently querying the default.
 
 ## Reading an item's status
@@ -229,7 +229,7 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
    above) or a `hold_labels` label holds it.
    When `config.hold_states` is absent or empty, an option named for the human-gated or
-   owner-decision role label is a hold state as well. A list set in `config.hold_states` is read as written. On `labels` storage the label `needs-human`
+   owner-decision role label is a hold state as well. A list set in `config.hold_states` is read as listed, each entry trimmed. On `labels` storage the label `needs-human`
    holds too when the human-gated role is remapped.
    A `null` `config.hold_states` counts as absent.
    For the autonomous frontier, an item whose Work status is unset is held by its labels, as on

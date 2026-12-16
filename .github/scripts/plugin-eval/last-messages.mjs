@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
@@ -16,16 +16,39 @@ const objects = (text) =>
     }
   });
 
+/** The content blocks of one parsed trace line, when an assistant said it. */
+const blocks = (line) => (line.type === "assistant" && Array.isArray(line.message?.content) ? line.message.content : []);
+
 /** The final reply in a trace's parsed lines, or null, as run-validity.py's last_message reads it. */
 export function lastMessage(lines) {
   const result = lines.findLast((line) => line.type === "result" && typeof line.result === "string");
   if (result) return result.result;
   for (const line of lines.toReversed()) {
-    const content = line.type === "assistant" ? line.message?.content : null;
-    const texts = (Array.isArray(content) ? content : []).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text);
+    const texts = blocks(line).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text);
     if (texts.length) return texts.join("\n");
   }
   return null;
+}
+
+/** How many times a trace's parsed lines call each tool: names and counts, never an input. A name that is not shaped like one counts as `other`. */
+export function toolCalls(lines) {
+  const counts = new Map();
+  for (const part of lines.flatMap(blocks)) {
+    if (part?.type !== "tool_use") continue;
+    const name = typeof part.name === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(part.name) ? part.name : "other";
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return Object.fromEntries(counts);
+}
+
+/** A run's parsed trace lines, or null when it names no trace or the trace cannot be read. */
+function traceLines(run, base) {
+  if (typeof run?.tracePath !== "string" || !run.tracePath) return null;
+  try {
+    return objects(readFileSync(resolve(base, run.tracePath), "utf8"));
+  } catch {
+    return null;
+  }
 }
 
 /** One record per run of every case and arm; a tracePath resolves against `base`. */
@@ -34,14 +57,8 @@ export function replies(result, base) {
   for (const c of Array.isArray(result?.cases) ? result.cases : []) {
     for (const [arm, runs] of Object.entries(c?.arms ?? {})) {
       (Array.isArray(runs) ? runs : []).forEach((run, index) => {
-        const path = typeof run?.tracePath === "string" && run.tracePath ? (isAbsolute(run.tracePath) ? run.tracePath : resolve(base, run.tracePath)) : "";
-        let message;
-        try {
-          message = path ? lastMessage(objects(readFileSync(path, "utf8"))) : null;
-        } catch {
-          message = null;
-        }
-        records.push({ case: c.name ?? c.dir ?? "case", arm, run: index + 1, last_message: message });
+        const lines = traceLines(run, base);
+        records.push({ case: c.name ?? c.dir ?? "case", arm, run: index + 1, last_message: lines && lastMessage(lines), tool_calls: lines && toolCalls(lines) });
       });
     }
   }

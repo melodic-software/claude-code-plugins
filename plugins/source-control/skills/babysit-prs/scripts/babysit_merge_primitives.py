@@ -7,7 +7,7 @@ import json
 import re
 import sys
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
@@ -17,6 +17,7 @@ from babysit_classify import normalize_login_set
 from babysit_merge_constants import (
     HOLD_LABELS_SECTION,
     HOLD_ROLES_SECTION,
+    HOLD_STATES_SECTION,
     HUMAN_GATED_SECTION,
     MERGE_HOLD_LABELS,
     UNARMED_STATUS_CONTEXT,
@@ -28,20 +29,52 @@ def _bm() -> ModuleType:
     return sys.modules.get("babysit_merge") or importlib.import_module("babysit_merge")
 
 
+def _shared(
+    section: str,
+    repo: str,
+    usable: Callable[[Any], Any],
+    read: Callable[[str, str], Any],
+) -> Any:
+    """`repo`'s binding value in `section`: what `usable` makes of the entry
+    another gate process of the run saved, unless that is None, else what
+    `read(owner, name)` returns, saved. Each answer notes when it was read
+    (`run_cache.note`): when its oldest shared input was, if it used one."""
+    cache = _bm().run_cache
+    dated = cache.get_dated(section, repo, cache.MAX_AGE)
+    value = None if dated is None else usable(dated[0])
+    if dated is not None and value is not None:
+        cache.note(dated[1])
+        return value
+    at = cache.now()
+    owner, name = repo.split("/", 1)
+    with cache.track() as taken:
+        value = read(owner, name)
+    at = min(at, *taken) if taken else at
+    cache.put(section, repo, value, at)
+    cache.note(at)
+    return value
+
+
+def _names(cached: Any) -> tuple[str, ...] | None:
+    if not isinstance(cached, list):
+        return None
+    entries = cast(list[object], cached)
+    names = tuple(x for x in entries if isinstance(x, str) and x)
+    return names if len(names) == len(entries) else None
+
+
 def human_gated_label(repo: str) -> str:
     """The tracker's human-gated role label for `repo` (`needs-human` unless
     the tracker binding maps it): the label the verifier escalation adds
-    and an autonomous merge holds on. Shared across a run's gate processes.
-    A failed read other than a 404 raises `PostMergeReadError` and is never
-    shared."""
-    bm = _bm()
-    cached = bm.run_cache.get(HUMAN_GATED_SECTION, repo, bm.run_cache.MAX_AGE)
-    if isinstance(cached, str) and cached:
-        return cached
-    owner, name = repo.split("/", 1)
-    label = bm.postmerge._role_label(owner, name, strict=True)
-    bm.run_cache.put(HUMAN_GATED_SECTION, repo, label)
-    return label
+    and an autonomous merge holds on. Shared across a run's gate processes
+    (`_shared`). A failed read other than a 404 raises `PostMergeReadError`
+    and is never shared."""
+    return _shared(
+        HUMAN_GATED_SECTION,
+        repo,
+        lambda cached: cached if isinstance(cached, str) and cached else None,
+        lambda owner, name: _bm().postmerge._role_label(owner, name, strict=True),
+    )
 
 
 def hold_role_labels(repo: str) -> tuple[str, ...]:
@@ -51,17 +84,22 @@ def hold_role_labels(repo: str) -> tuple[str, ...]:
     default name. Shared across a run's gate processes like
     `human_gated_label`; a failed read other than a 404 raises
     `PostMergeReadError` and is never shared."""
-    bm = _bm()
-    cached = bm.run_cache.get(HOLD_ROLES_SECTION, repo, bm.run_cache.MAX_AGE)
-    if isinstance(cached, list):
-        entries = cast(list[object], cached)
-        names = tuple(x for x in entries if isinstance(x, str) and x)
-        if names and len(names) == len(entries):
-            return names
-    owner, name = repo.split("/", 1)
-    labels = bm.postmerge._hold_roles(owner, name, human_gated_label(repo))
-    bm.run_cache.put(HOLD_ROLES_SECTION, repo, list(labels))
-    return labels
+    return _shared(
+        HOLD_ROLES_SECTION,
+        repo,
+        lambda cached: _names(cached) or None,
+        lambda owner, name: _bm().postmerge._hold_roles(
+            owner, name, human_gated_label(repo)
+        ),
+    )
+
+
+def hold_states(repo: str) -> tuple[str, ...]:
+    """The tracker binding's `config.hold_states` for `repo`, or () when it
+    lists none (`postmerge._hold_states`). Shared across a run's gate
+    processes like `human_gated_label`, an empty list too; a failed read
+    other than a 404 raises `PostMergeReadError` and is never shared."""
+    return _shared(HOLD_STATES_SECTION, repo, _names, _bm().postmerge._hold_states)
 
 
 def hold_labels(repo: str) -> tuple[str, ...]:
@@ -70,13 +108,16 @@ def hold_labels(repo: str) -> tuple[str, ...]:
     Shared across a run's gate processes like `human_gated_label`; a failed
     read other than a 404 raises `PostMergeReadError` and is never shared."""
     bm = _bm()
-    cached = bm.run_cache.get(HOLD_LABELS_SECTION, repo, bm.run_cache.MAX_AGE)
-    if isinstance(cached, list):
-        return bm.merge_policy.merge_hold_labels(cached)
-    owner, name = repo.split("/", 1)
-    labels = bm.postmerge._merge_hold_labels(owner, name)
-    bm.run_cache.put(HOLD_LABELS_SECTION, repo, list(labels))
-    return labels
+    return _shared(
+        HOLD_LABELS_SECTION,
+        repo,
+        lambda cached: (
+            bm.merge_policy.merge_hold_labels(cached)
+            if isinstance(cached, list)
+            else None
+        ),
+        bm.postmerge._merge_hold_labels,
+    )
 
 
 def merge_hold_label(
@@ -229,6 +270,7 @@ __all__ = [
     "build_settle",
     "hold_labels",
     "hold_role_labels",
+    "hold_states",
     "human_gated_label",
     "is_ai_review_check",
     "is_unarmed_status",

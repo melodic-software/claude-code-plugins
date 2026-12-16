@@ -65,13 +65,13 @@ function run(answers, delays = "0 0 0", { calls = "fix-docs", draw, runnerTemp, 
         GITHUB_OUTPUT: output,
         CALLS: calls,
         ...(delays === null ? { HANDOFF_EVIDENCE_DELAYS: undefined } : { HANDOFF_EVIDENCE_DELAYS: delays }),
-        ...(marker ? { LANE_HOLD_MARKER: join(dir, "lane-hold", "pr-refine") } : {}),
+        ...(marker ? { LANE_HOLD_MARKER: join(dir, "lane-hold", "on-pull-request-unblock") } : {}),
         ...env,
       },
     });
     const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
     const lines = (name) => read(name).split("\n").filter(Boolean);
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, output: read("output"), args: lines("args"), ranges: lines("ranges"), sleeps: lines("sleeps").map(Number), latches: lines("latches").length, marker: read("lane-hold/pr-refine") };
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, output: read("output"), args: lines("args"), ranges: lines("ranges"), sleeps: lines("sleeps").map(Number), latches: lines("latches").length, marker: read("lane-hold/on-pull-request-unblock") };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -165,7 +165,7 @@ test("a 200 whose body was cut off or is empty is a failed read, not a listing o
   assert.equal(out.output, "posted=true\n");
 });
 
-test("a listing still unread after the last delay fails with no output, outside pr-refine's fix-docs calls", () => {
+test("a listing still unread after the last delay fails with no output, outside on-pull-request-unblock's fix-docs calls", () => {
   const failed = answer("502 Bad Gateway", {}, { message: "Server Error" });
   const out = run([[failed, 1], [failed, 1]], "0", { calls: "fix-ci" });
   assert.equal(out.status, 1);
@@ -195,7 +195,7 @@ test("draws that never fill the window stop at twelve reads", () => {
 
 const BROKEN = [answer("502 Bad Gateway", {}, { message: "Server Error" }), 1];
 
-test("pr-refine's fix-docs calls hold green with a notice after three failed reads, and write no output", () => {
+test("on-pull-request-unblock's fix-docs calls hold green with a notice after three failed reads, and write no output", () => {
   for (const calls of ["fix-docs", "fix-docs-subscription"]) {
     const out = run([BROKEN, BROKEN, BROKEN, BROKEN, BROKEN], "0 0 0 0 0", { calls });
     assert.equal(out.status, 0, calls);
@@ -209,7 +209,7 @@ test("pr-refine's fix-docs calls hold green with a notice after three failed rea
 test("a hold job's held read writes its lane-hold marker; a read that settles or fails closed writes none", () => {
   const held = run([BROKEN, BROKEN, BROKEN], "0 0 0", { marker: true });
   assert.equal(held.status, 0);
-  assert.equal(held.marker, "pr-refine 7\n", "the marker names the lane and the run");
+  assert.equal(held.marker, "on-pull-request-unblock 7\n", "the marker names the lane and the run");
   const settled = run([[answer("200 OK", {}, listing(POSTED)), 0]], "0", { marker: true });
   assert.equal(settled.output, "posted=true\n");
   assert.equal(settled.marker, "", "a settled read holds nothing");

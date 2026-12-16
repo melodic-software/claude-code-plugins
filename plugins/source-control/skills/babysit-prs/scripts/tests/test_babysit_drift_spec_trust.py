@@ -280,7 +280,7 @@ class ADriftIssueTheWorkflowFiled(unittest.TestCase):
 
     def test_a_look_alike_refuses(self) -> None:
         for why, kwargs in [
-            ("wrong marker", {"body": "<!-- factory-monitor key=x -->\n" + LEAD}),
+            ("wrong marker", {"body": "<!-- automation-console key=x -->\n" + LEAD}),
             (
                 "missing marker",
                 {"body": LEAD + "\n\nRun: 2026-11-09\n"},
