@@ -19,7 +19,13 @@ import {
   parseTeamYamlDenyOnCrash,
   parseTeamYamlUnpinnedLease,
 } from "./dangerous-git-policy.mjs";
-import { decodeAnsiC, envSSplit, extractBashSubject, shellCOperand } from "./shell-parse.mjs";
+import {
+  decodeAnsiC,
+  envSSplit,
+  extractBashSubject,
+  parseBashSegments,
+  shellCOperand,
+} from "./shell-parse.mjs";
 
 const CORE_DIR = import.meta.dirname;
 const CLI_PATH = path.join(CORE_DIR, "dangerous-git-policy.mjs");
@@ -38,6 +44,27 @@ function gitInit(dir, extra = []) {
 }
 
 describe("pure helpers", () => {
+  test("parseBashSegments refuses a here-doc with no closing line even when shfmt parses it", () => {
+    const shfmt315 = {
+      "((x=1<<2))": {"Type":"File","Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":10,"Line":1,"Col":11},"Stmts":[{"Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":10,"Line":1,"Col":11},"Cmd":{"Type":"ArithmCmd","Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":10,"Line":1,"Col":11},"Left":{"Offset":0,"Line":1,"Col":1},"Right":{"Offset":8,"Line":1,"Col":9},"X":{"Type":"BinaryArithm","Pos":{"Offset":2,"Line":1,"Col":3},"End":{"Offset":8,"Line":1,"Col":9},"OpPos":{"Offset":3,"Line":1,"Col":4},"Op":"=","X":{"Type":"Word","Pos":{"Offset":2,"Line":1,"Col":3},"End":{"Offset":3,"Line":1,"Col":4},"Parts":[{"Type":"Lit","Pos":{"Offset":2,"Line":1,"Col":3},"End":{"Offset":3,"Line":1,"Col":4},"ValuePos":{"Offset":2,"Line":1,"Col":3},"ValueEnd":{"Offset":3,"Line":1,"Col":4},"Value":"x"}]},"Y":{"Type":"BinaryArithm","Pos":{"Offset":4,"Line":1,"Col":5},"End":{"Offset":8,"Line":1,"Col":9},"OpPos":{"Offset":5,"Line":1,"Col":6},"Op":"<<","X":{"Type":"Word","Pos":{"Offset":4,"Line":1,"Col":5},"End":{"Offset":5,"Line":1,"Col":6},"Parts":[{"Type":"Lit","Pos":{"Offset":4,"Line":1,"Col":5},"End":{"Offset":5,"Line":1,"Col":6},"ValuePos":{"Offset":4,"Line":1,"Col":5},"ValueEnd":{"Offset":5,"Line":1,"Col":6},"Value":"1"}]},"Y":{"Type":"Word","Pos":{"Offset":7,"Line":1,"Col":8},"End":{"Offset":8,"Line":1,"Col":9},"Parts":[{"Type":"Lit","Pos":{"Offset":7,"Line":1,"Col":8},"End":{"Offset":8,"Line":1,"Col":9},"ValuePos":{"Offset":7,"Line":1,"Col":8},"ValueEnd":{"Offset":8,"Line":1,"Col":9},"Value":"2"}]}}}},"Position":{"Offset":0,"Line":1,"Col":1}}]},
+      "cat <<E\nx": {"Type":"File","Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":9,"Line":2,"Col":2},"Stmts":[{"Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":9,"Line":2,"Col":2},"Cmd":{"Type":"CallExpr","Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":3,"Line":1,"Col":4},"Args":[{"Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":3,"Line":1,"Col":4},"Parts":[{"Type":"Lit","Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":3,"Line":1,"Col":4},"ValuePos":{"Offset":0,"Line":1,"Col":1},"ValueEnd":{"Offset":3,"Line":1,"Col":4},"Value":"cat"}]}]},"Position":{"Offset":0,"Line":1,"Col":1},"Redirs":[{"Pos":{"Offset":4,"Line":1,"Col":5},"End":{"Offset":9,"Line":2,"Col":2},"OpPos":{"Offset":4,"Line":1,"Col":5},"Op":"<<","Word":{"Pos":{"Offset":6,"Line":1,"Col":7},"End":{"Offset":7,"Line":1,"Col":8},"Parts":[{"Type":"Lit","Pos":{"Offset":6,"Line":1,"Col":7},"End":{"Offset":7,"Line":1,"Col":8},"ValuePos":{"Offset":6,"Line":1,"Col":7},"ValueEnd":{"Offset":7,"Line":1,"Col":8},"Value":"E"}]},"Hdoc":{"Pos":{"Offset":8,"Line":2,"Col":1},"End":{"Offset":9,"Line":2,"Col":2},"Parts":[{"Type":"Lit","Pos":{"Offset":8,"Line":2,"Col":1},"End":{"Offset":9,"Line":2,"Col":2},"ValuePos":{"Offset":8,"Line":2,"Col":1},"ValueEnd":{"Offset":9,"Line":2,"Col":2},"Value":"x"}]}}]}]},
+      "cat <<E\nx\nE": {"Type":"File","Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":11,"Line":3,"Col":2},"Stmts":[{"Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":11,"Line":3,"Col":2},"Cmd":{"Type":"CallExpr","Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":3,"Line":1,"Col":4},"Args":[{"Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":3,"Line":1,"Col":4},"Parts":[{"Type":"Lit","Pos":{"Offset":0,"Line":1,"Col":1},"End":{"Offset":3,"Line":1,"Col":4},"ValuePos":{"Offset":0,"Line":1,"Col":1},"ValueEnd":{"Offset":3,"Line":1,"Col":4},"Value":"cat"}]}]},"Position":{"Offset":0,"Line":1,"Col":1},"Redirs":[{"Pos":{"Offset":4,"Line":1,"Col":5},"End":{"Offset":11,"Line":3,"Col":2},"OpPos":{"Offset":4,"Line":1,"Col":5},"ClosePos":{"Offset":10,"Line":3,"Col":1},"Op":"<<","Word":{"Pos":{"Offset":6,"Line":1,"Col":7},"End":{"Offset":7,"Line":1,"Col":8},"Parts":[{"Type":"Lit","Pos":{"Offset":6,"Line":1,"Col":7},"End":{"Offset":7,"Line":1,"Col":8},"ValuePos":{"Offset":6,"Line":1,"Col":7},"ValueEnd":{"Offset":7,"Line":1,"Col":8},"Value":"E"}]},"Hdoc":{"Pos":{"Offset":8,"Line":2,"Col":1},"End":{"Offset":11,"Line":3,"Col":2},"Parts":[{"Type":"Lit","Pos":{"Offset":8,"Line":2,"Col":1},"End":{"Offset":11,"Line":3,"Col":2},"ValuePos":{"Offset":8,"Line":2,"Col":1},"ValueEnd":{"Offset":11,"Line":3,"Col":2},"Value":"x\n"}]}}]}]},
+    };
+    const run = (_bin, _args, opts) => ({
+      status: 0,
+      stdout: JSON.stringify(shfmt315[opts.input]),
+      stderr: "",
+    });
+    const unclosed = parseBashSegments("cat <<E\nx", { shfmtPath: "shfmt", run });
+    assert.equal(unclosed.ok, false, "an unclosed here-doc must not parse");
+    assert.match(unclosed.reason, /^BLOCKED: .*here-doc with no closing delimiter line/);
+    const closed = parseBashSegments("cat <<E\nx\nE", { shfmtPath: "shfmt", run });
+    assert.equal(closed.ok, true, "a closed here-doc still parses");
+    assert.deepEqual(closed.segments, [["cat"]]);
+    const shift = parseBashSegments("((x=1<<2))", { shfmtPath: "shfmt", run });
+    assert.equal(shift.ok, true, "an arithmetic shift is no here-doc");
+  });
+
   test("abbrevMatch respects minimum unique prefix", () => {
     assert.equal(abbrevMatch("force-with-lease", "--force-w", 7), true);
     assert.equal(abbrevMatch("force-with-lease", "--force-", 7), false);

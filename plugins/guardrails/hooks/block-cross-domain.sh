@@ -7,7 +7,7 @@ _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
 source "$_HOOK_SELF/abort-boundary.sh"
-guard::abort_boundary block-cross-domain PreToolUse open 0
+guard::abort_boundary block-cross-domain PreToolUse open 0 2
 
 BCD_MAP=""
 if [[ -n "${CLAUDE_PLUGIN_DATA:-}" && -f "${CLAUDE_PLUGIN_DATA%/}/identity-domains.json" ]]; then

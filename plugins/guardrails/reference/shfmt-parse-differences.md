@@ -90,7 +90,7 @@ and warns about a here-doc with no delimiter line. shfmt parses the whole string
 
 | Form | Bash | shfmt | Status |
 |---|---|---|---|
-| `cat <<E; cmd` | the body runs to the end, with a warning, and `cmd` runs | syntax error | refused |
+| `cat <<E; cmd` | the body runs to the end, with a warning, and `cmd` runs | syntax error up to v3.14.x; v3.15.0 parses it and puts the lines after it in the body | refused: the reader refuses a here-doc with no delimiter line |
 | `` echo `case`; cmd `` | the backtick's error is reported, and `cmd` runs | syntax error | refused |
 | `cmd` then a later line with an open quote or an unbalanced `(` | `cmd` runs, then a syntax error | syntax error | refused |
 

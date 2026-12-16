@@ -268,6 +268,7 @@ function scanHeredocBodies(all, buf) {
   const bodies = [];
   const more = [];
   let prevEnd = 0;
+  let unclosed = false;
 
   for (const h of heredocs) {
     const opPos = h.OpPos?.Offset ?? 0;
@@ -293,6 +294,7 @@ function scanHeredocBodies(all, buf) {
         break;
       }
     }
+    if (!closed && h.Word != null) unclosed = true;
     prevEnd = end;
     starts.push(start);
     bodies.push({ start, end, quoted, closed, delim });
@@ -309,7 +311,7 @@ function scanHeredocBodies(all, buf) {
       }
     }
   }
-  return { starts, bodies, more };
+  return { starts, bodies, more, unclosed };
 }
 
 function inspectBackticks(all, buf, heredocStarts) {
@@ -349,6 +351,8 @@ function inspectBackticks(all, buf, heredocStarts) {
 }
 
 const HASH_REPLACEMENT = Buffer.from(";_", "utf8");
+const UNCLOSED_HEREDOC =
+  "a here-doc with no closing delimiter line, so bash and the guards may disagree on where its text ends";
 
 function rewriteArrayHash(all, buf) {
   const arrays = all
@@ -531,6 +535,13 @@ function parseRecursive(command, state, segments, segmentMeta, spanLabel, isPrim
   }
   const buf = Buffer.from(command, "utf8");
   const hd = scanHeredocBodies(all, buf);
+  if (hd.unclosed) {
+    return {
+      ok: false,
+      error: UNCLOSED_HEREDOC,
+      reason: formatParseError(UNCLOSED_HEREDOC, spanLabel, command),
+    };
+  }
   const bt = inspectBackticks(all, buf, hd.starts);
   if (bt.error) {
     return { ok: false, error: bt.error, reason: formatParseError(bt.error, spanLabel, command) };

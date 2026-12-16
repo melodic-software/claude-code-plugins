@@ -71,6 +71,32 @@
       }
     },
     {
+      "id": "shfmt-tested-range",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "hook:run-guards.sh",
+        "hook:cloud-shfmt.sh"
+      ],
+      "detect": {
+        "any": [
+          "shfmt"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "v?([0-9.]+)",
+          "min": "3.14.1",
+          "below": "3.15.0"
+        }
+      },
+      "degrade": "The guards are verified on shfmt v3.14.x. v3.15.0 rejects some valid bash (mvdan/sh#1494, fixed upstream after v3.15.0), so the guards deny those calls, and it accepts a here-doc with no closing line, which the guards refuse on every version. Use v3.14.1.",
+      "install": {
+        "docs": "https://github.com/mvdan/sh#shfmt"
+      }
+    },
+    {
       "id": "curl",
       "kind": "cli",
       "need": "optional",

@@ -298,11 +298,19 @@ else
   fail "a bash re-read past the bound with no timeout command: [$out]"
 fi
 # shellcheck disable=SC2016  # the child shell expands these
-out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :' -- "$_T_ROOT" 2>&1)
-if [[ "$out" == *'shfmt rejects it as bash: '*'unclosed here-document'* ]]; then
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "echo x; fi" :' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'shfmt rejects it as bash: '*'can only be used to end an'* ]]; then
   ok 'the refusal quotes the syntax error shfmt reports'
 else
   fail "the refusal for a syntax error: [$out]"
+fi
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; hook::bash_parse_segments_shfmt "cat <<E; echo x" :; echo "rc=$?"' -- "$_T_ROOT" 2>&1)
+if [[ "$out" == *'got no parse ('*'unclosed here-document'* || "$out" == *'got no parse (a here-doc with no closing delimiter line'* ]] &&
+  [[ "$out" != *'rc='* ]]; then
+  ok 'a here-doc with no closing line is refused on every shfmt version'
+else
+  fail "a here-doc with no closing line: [$out]"
 fi
 hint_is() {
   local out

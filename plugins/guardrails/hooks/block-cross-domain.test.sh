@@ -176,6 +176,15 @@ hit 'a root below HOME after $HOME' 'ls "$HOME/gamma"' deny
 hit 'a root below HOME after a quoted $HOME' 'ls "$HOME"/gamma' deny
 hit "a root spelled with unquoted backslashes" "ls ${B_ROOT//"$FS"/"$BS"}" allow
 hit "a root spelled with quoted backslashes" "ls '${B_ROOT//"$FS"/"$BS"}'" deny
+no_parse() {
+  call "$DATA" "$A_ROOT/repo" "$2"
+  assert_exit "$1: refused with exit 2" 2 "$GUARD_RC"
+  assert_contains "$1: the reader names its refusal" "$GUARD_ERR" "got no parse"
+  assert_absent "$1: the refusal is not reported as a guard crash" "$GUARD_ERR" "guard did not run"
+  assert_silent "$1: no allow on stdout" "$GUARD_OUT"
+}
+no_parse "another domain's root in a command shfmt cannot parse" "ls '$B_ROOT/repo' && if"
+no_parse "another domain's root after a here-doc with no closing line" $'echo $(: <<E)\n'"ls '$B_ROOT/repo'"
 miss "a longer name that starts like a root" "ls ${B_ROOT}shop"
 miss "a root inside a longer path" "ls /mnt$B_ROOT"
 miss "a marker inside a longer word" 'echo beta-orgs'
@@ -546,10 +555,18 @@ conf "PowerShell: Remove-Item Env:GH_TOKEN" deny "$A_CWD" 'Remove-Item Env:\GH_T
 conf "PowerShell: plain gh with the domain's directory" allow "$A_CWD" 'gh pr list' "GH_CONFIG_DIR=$GH_A"
 conf 'PowerShell: $env:GH_TOKEN set to a value' allow "$A_CWD" '$env:GH_TOKEN = "placeholder"' \
   "GH_CONFIG_DIR=$GH_A"
-conf 'PowerShell: $env:GH_TOKEN set from a subexpression' allow "$A_CWD" '$env:GH_TOKEN = (gh auth token)' \
-  "GH_CONFIG_DIR=$GH_A"
-conf 'PowerShell: $env:GH_TOKEN= set from a subexpression' allow "$A_CWD" '$env:GH_TOKEN=(Get-Content tok)' \
-  "GH_CONFIG_DIR=$GH_A"
+conf_no_parse() {
+  guard_invoke --tool "$CONF_TOOL" --cwd "$A_CWD" --command "$2" -- "CLAUDE_PLUGIN_DATA=$DATA" \
+    GUARDRAILS_CROSS_DOMAIN_TRACE=1 "HOME=$HOME_DIR" "GH_CONFIG_DIR=$GH_A"
+  assert_exit "$1: refused with exit 2" 2 "$GUARD_RC"
+  assert_contains "$1: the reader names its refusal" "$GUARD_ERR" "got no parse"
+  assert_absent "$1: the refusal is not reported as a guard crash" "$GUARD_ERR" "guard did not run"
+}
+conf_no_parse 'PowerShell: $env:GH_TOKEN set from a subexpression, which bash cannot parse' \
+  '$env:GH_TOKEN = (gh auth token)'
+conf_no_parse 'PowerShell: $env:GH_TOKEN= set from a subexpression, which bash cannot parse' \
+  '$env:GH_TOKEN=(Get-Content tok)'
+conf_no_parse 'PowerShell: an array before az, which bash cannot parse' "\$a = @('x'); az account show"
 CONF_TOOL=Bash
 rm -f "$TEL"
 guard_invoke --cwd "$A_CWD" --command 'unset GH_TOKEN' -- "CLAUDE_PLUGIN_DATA=$DATA" \

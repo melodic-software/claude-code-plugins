@@ -497,6 +497,10 @@ hook::_bps_tree_decode() {
             break
           fi
         done
+        if ((! __hu_bc)) && [[ -n "$__hu_bd" || "$__hu_bquoted" == 1 ]]; then
+          HOOK_BPS_FAIL="a here-doc with no closing delimiter line, so bash and the guards may disagree on where its text ends"
+          return 1
+        fi
         ((__hu_be > __hu_bcn)) && __hu_be=$__hu_bcn
         __hu_bp=$__hu_be
         __hu_hs+=("$__hu_bs")

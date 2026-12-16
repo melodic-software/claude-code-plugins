@@ -1696,9 +1696,13 @@ guards behave exactly as before.
 
 ## Requirements
 
-- **shfmt v3.14.1 or later**, which the guards read every Bash and PowerShell command
-  through. Without it the guards deny every Bash and PowerShell call they read, naming the
-  cause. An older build is used as found and may read some commands differently.
+- **shfmt v3.14.x (v3.14.1 or later, below v3.15.0)**, which the guards read every Bash and
+  PowerShell command through. Without it the guards deny every Bash and PowerShell call they read,
+  naming the cause. An older build is used as found and may read some commands differently. The
+  setup check warns on v3.15.0 and later: v3.15.0 rejects some valid bash
+  ([mvdan/sh#1494](https://github.com/mvdan/sh/issues/1494)) and accepts a here-doc with no closing
+  line, which the guards refuse on every version because bash and the parser may disagree on where
+  its text ends.
   A command holding extglob syntax (`@(…)`, `!(…)`, `+(…)`, `*(…)`, `?(…)`) is refused: shfmt and
   bash do not read those patterns the same way (`reference/shfmt-parse-differences.md`). When
   merge-guard, block-github-post-content or block-fix-request-post cannot read a PowerShell command
