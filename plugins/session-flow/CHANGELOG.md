@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.7.3] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
 ## [11.7.2] - 2026-12-15
 
 ### Fixed

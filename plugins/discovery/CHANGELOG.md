@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.3.2] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
 ## [4.3.1] - 2026-12-15
 
 ### Changed

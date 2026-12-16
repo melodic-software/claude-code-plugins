@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.4] - 2026-12-16
+
+### Fixed
+
+- **`/implementation:implement` stops for an interview when a change sets a contract and no plan exists.** Without an approved plan, a change that adds public or shared types, public contracts, module boundaries, or cross-cutting scope now stops before any `Write` or `Edit` and tells the user to lock the contract with `/planning:interview` first (or lists the open contract questions when no interview or plan skill is available), instead of building the change.
+
 ## [1.3.3] - 2026-12-14
 
 ### Fixed

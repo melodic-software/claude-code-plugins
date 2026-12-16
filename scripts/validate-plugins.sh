@@ -152,13 +152,26 @@ collect() {
   cat "$buf/$1.err" >&2
 }
 
-mods=-1
+width="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+[[ "$width" =~ ^[1-9][0-9]{0,8}$ ]] || width=1
+budget="${CHECK_AFFECTED_JOBS:-$width}"
+[[ "$budget" =~ ^[1-9][0-9]{0,8}$ ]] || budget=1
+((width <= budget)) || width=$budget
+
+mods=""
 if runs_checked_code "claude plugin test (mods)"; then
-  mods=${#pids[@]}
-  spawn bash "$SCRIPT_DIR/test-plugin-mods.sh"
+  if ((width == 1)); then
+    mods=serial
+  else
+    mod_jobs="${MOD_TEST_JOBS:-2}"
+    [[ "$mod_jobs" =~ ^[1-9][0-9]{0,8}$ ]] || mod_jobs=2
+    ((mod_jobs < width)) || mod_jobs=$((width - 1))
+    width=$((width - mod_jobs))
+    mods=${#pids[@]}
+    spawn env MOD_TEST_JOBS="$mod_jobs" bash "$SCRIPT_DIR/test-plugin-mods.sh"
+  fi
 fi
 
-width="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
 dirs=(plugins/*/)
 if ((limited)); then
   dirs=(${only[@]+"${only[@]}"})
@@ -167,10 +180,10 @@ fi
 next=${#pids[@]}
 for dir in ${dirs[@]+"${dirs[@]}"}; do
   [[ -d "$dir" ]] || continue
-  spawn validate_one "$dir"
-  while ((${#pids[@]} - next > width)); do
+  while ((${#pids[@]} - next >= width)); do
     collect $((next++))
   done
+  spawn validate_one "$dir"
 done
 while ((next < ${#pids[@]})); do
   collect $((next++))
@@ -179,7 +192,11 @@ done
 echo "=== validate --strict (catalog manifest) ==="
 render_validate . --strict || failed=1
 
-((mods < 0)) || collect "$mods"
+if [[ "$mods" == serial ]]; then
+  MOD_TEST_JOBS=1 bash "$SCRIPT_DIR/test-plugin-mods.sh" || failed=1
+elif [[ -n "$mods" ]]; then
+  collect "$mods"
+fi
 
 if [[ $failed -ne 0 ]]; then
   echo "Plugin validation failed." >&2
