@@ -653,6 +653,33 @@ git -C "$REPO" add cross.md
 expect "a machine path moved and reindented across separate -U0 hunks passes" "0|" "$(check "$REPO")"
 
 new_repo
+git -C "$REPO" config color.diff always
+git -C "$REPO" config diff.noprefix true
+git -C "$REPO" config diff.mnemonicPrefix true
+git -C "$REPO" config diff.srcPrefix old/
+git -C "$REPO" config diff.dstPrefix new/
+printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/colored.md"
+git -C "$REPO" add colored.md
+expect "pre-commit blocks a planted token with color.diff=always and custom diff prefixes" \
+  "1|colored.md:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+
+new_repo
+BS="\\"
+FAKE_AWS="AKIA$(printf 'A%.0s' {1..16})"
+FAKE_WIN="C:${BS}Users${BS}alice${BS}projects${BS}demo"
+FAKE_PEM="-----BEGIN RSA ""PRIVATE KEY-----"
+printf 'clean line\ntoken=%s\nkey=%s\naws=%s\npem=%s\nlinux=%s\nmac=%s\nwin=%s\nrunner=%s\nshared=%s\n' \
+  "$FAKE_GHP" "$FAKE_OPENAI" "$FAKE_AWS" "$FAKE_PEM" "$FAKE_LINUX" "$FAKE_MAC" "$FAKE_WIN" "${SL}home${SL}runner" "$FAKE_MAC_SHARED" \
+  >"$REPO/parity.md"
+git -C "$REPO" add parity.md
+gl_par="$(check "$REPO")"
+fb_par_err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+fb_par_rc=$?
+expect "gitleaks and fallback paths report identical findings across secret and machine-path rules" \
+  "$fb_par_rc|$fb_par_err" "$gl_par"
+
+new_repo
 status="$(node "$INSTALL" copy --scope local --entry pre-commit-content --repo "$REPO")"
 expect "the vendored installer installs the entry" '[{"entry":"pre-commit-content","status":"installed"}]' "$status"
 for a in content-scan.sh gitleaks-scan.sh gitleaks-content.toml secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do

@@ -88,7 +88,7 @@ gl_write_config() {
     gl_tmp_native="$CHECKS_TMP"
   fi
   local attr_esc="${gl_tmp_native//\'/\'\\\'\'}/gl-empty-attr"
-  gl_git_cfg="'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.external=' 'color.ui=false' 'log.abbrevCommit=false' 'log.showSignature=false' 'format.pretty=medium' 'log.decorate=false' 'core.attributesFile=${attr_esc}' 'attr.tree=${CHECKS_EMPTY_TREE}'"
+  gl_git_cfg="'color.ui=false' 'color.diff=false' 'diff.noprefix=false' 'diff.mnemonicPrefix=false' 'diff.srcPrefix=a/' 'diff.dstPrefix=b/' 'diff.relative=false' 'diff.external=' 'diff.suppressBlankEmpty=false' 'diff.submodule=short' 'log.abbrevCommit=false' 'log.showSignature=false' 'log.decorate=false' 'log.mailmap=false' 'log.follow=false' 'format.pretty=medium' 'core.attributesFile=${attr_esc}' 'attr.tree=${CHECKS_EMPTY_TREE}'"
 }
 
 gl_run_gitleaks() {
@@ -340,7 +340,7 @@ gl_content_scan() {
         gl_batch=("${scan_ids[@]:gl_off:100}")
         gl_chunk_rc=0
         : >"$CHECKS_TMP/gl.chunk"
-        gl_run_gitleaks git --log-opts="--no-textconv --no-ext-diff --no-walk=unsorted --root ${gl_batch[*]} --" \
+        gl_run_gitleaks git --log-opts="--no-color --no-textconv --no-ext-diff --no-walk=unsorted --root ${gl_batch[*]} --" \
           --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0 \
           -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml" -f template \
           --report-template "$gl_tmp_native/gl.tmpl" -r "$gl_tmp_native/gl.chunk" \

@@ -81,4 +81,23 @@ else
   fail "cache hit failed: rc=$rc out='$out'"
 fi
 
+cat >"$BIN/sha256sum" <<'SH'
+#!/usr/bin/env bash
+cat >/dev/null
+echo "checksum mismatch" >&2
+exit 1
+SH
+chmod +x "$BIN/sha256sum"
+
+install_dir3="$TMP_ROOT/install3"
+: >"$gh_path"
+out="$(PATH="$BIN:$PATH" RUNNER_OS=Linux BIN_DIR="$install_dir3" CACHE_DIR="$cache_dir" \
+  GITHUB_PATH="$gh_path" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -ne 0 && ! -e "$install_dir3/gitleaks" ]]; then
+  ok "checksum mismatch fails closed and installs nothing into BIN_DIR"
+else
+  fail "checksum mismatch should fail closed: rc=$rc out='$out'"
+fi
+
 test_harness::report

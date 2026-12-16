@@ -463,5 +463,16 @@ expect "pre-push blocks a planted token even with log.abbrevCommit=true and form
   "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
   "$(head -1 <<<"$(new_push)")"
 
+new_repo
+git -C "$REPO" config color.diff always
+git -C "$REPO" config diff.noprefix true
+git -C "$REPO" config diff.mnemonicPrefix true
+git -C "$REPO" config diff.srcPrefix old/
+git -C "$REPO" config diff.dstPrefix new/
+commit_text colored.md $'line one\ntoken='"$FAKE_GHP"$'\n' "colored diff"
+expect "pre-push blocks a planted token with color.diff=always and custom diff prefixes" \
+  "1|colored.md:2: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
+  "$(head -1 <<<"$(new_push)")"
+
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))
