@@ -511,27 +511,7 @@ for repo in "${repo_list[@]}"; do
   fi
 
   open_prs_known=yes
-  if $has_origin && $has_own_remote; then
-    if ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
-      pr_err="$TMP_WORK/pr.err"
-      pr_count=0
-      if pr_out="$( (cd "$repo" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName') 2>"$pr_err")"; then
-        while IFS= read -r pr_br; do
-          pr_br="${pr_br%$'\r'}"
-          if [[ -n "$pr_br" ]]; then
-            open_prs["$pr_br"]=1
-            pr_count=$((pr_count + 1))
-          fi
-        done <<<"$pr_out"
-        ((pr_count >= 500)) && open_prs_known=no
-      else
-        open_prs_known=no
-        grep -qi 'rate limit' "$pr_err" 2>/dev/null && gh_limited=true
-      fi
-    else
-      open_prs_known=no
-    fi
-  fi
+  $has_origin && worktree_fetch_open_prs "$repo" no
 
   declare -A repo_in_use=()
   in_use_batch_ok=true
@@ -828,7 +808,7 @@ for repo in "${repo_list[@]}"; do
             return 0
           fi
 
-          rec_slug="$(recovery_branch_slug "$br" "$hd")"
+          rec_slug="$(recovery_branch_slug "$br" "$hd" "$p")"
           if ! recovery_write "$repo" "$p" "$rec_slug" "$hd" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent" "${regen_names[@]}"; then
             printf 'keep\t%s\tkept\t0\n' "${RECOVERY_REASON:-recovery-failed}" >"$res_file"
             return 0
@@ -918,11 +898,6 @@ for repo in "${repo_list[@]}"; do
             failed=$((failed + 1))
           elif [[ "$rout" == removed ]]; then
             removed_paths+=("$p")
-            parent_dir="${p%/*}"
-            while path_under_any_root "$parent_dir"; do
-              rmdir -- "$parent_dir" 2>/dev/null || break
-              parent_dir="${parent_dir%/*}"
-            done
             if [[ "$del_br" == 1 && "$br" != "(detached)" && "$br" != "-" ]]; then
               cur_tip="$(git -C "$repo" rev-parse -q --verify "refs/heads/$br" 2>/dev/null || true)"
               if [[ "$cur_tip" == "$hd" ]]; then
@@ -953,11 +928,7 @@ cleanup_unregistered_entries
 
 if ! $dry_run; then
   for rp in "${removed_paths[@]}"; do
-    parent_dir="${rp%/*}"
-    while path_under_any_root "$parent_dir"; do
-      rmdir -- "$parent_dir" 2>/dev/null || break
-      parent_dir="${parent_dir%/*}"
-    done
+    worktree_sweep_empty_parents "$rp"
   done
 fi
 

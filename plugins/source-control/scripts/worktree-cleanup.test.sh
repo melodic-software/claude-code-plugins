@@ -541,16 +541,20 @@ set_reflog_ts "$WT_BARE_LIVE" "$AGE_RECENT"
 clean_env "$NOW_BASE" --root "$ROOT_BARE_WT" --no-log --no-pr-proof >/dev/null 2>&1
 assert_dir_exists "bare-repo discovery: recent dirty worktree of bare repo is discovered and kept" "$WT_BARE_LIVE"
 WT_BARE_UNREG="$ROOT_STANDALONE/wt-live-gitfile"
-git -C "$BARE_HUB" worktree add -q -b feat/bare-aged-kept "$WT_BARE_UNREG" main >/dev/null 2>&1
+git -C "$BARE_HUB" worktree add -q -b feat/bare-aged-removed "$WT_BARE_UNREG" main >/dev/null 2>&1
 printf 'precious\n' >"$WT_BARE_UNREG/precious.txt"
 age_all_files "$WT_BARE_UNREG" "$AGE_OLD"
 set_reflog_ts "$WT_BARE_UNREG" "$AGE_OLD"
 MAN_BARE="$TEST_TMPDIR/man-bare.jsonl"
 clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof --manifest "$MAN_BARE" >/dev/null 2>&1
-assert_contains "bare-repo discovery: aged worktree of bare repo enters manifest and gets recovery archive" \
-  "$(cat "$MAN_BARE")" "wt-live-gitfile"
+assert_eq "bare-repo discovery: aged dirty worktree of bare repo gets remove aged-force verdict" "remove aged-force" \
+  "$(jq -rs '.[] | select(.path|endswith("/wt-live-gitfile")) | "\(.verdict) \(.reason)"' "$MAN_BARE")"
+assert_dir_absent "bare-repo discovery: aged dirty worktree of bare repo is removed after archive" "$WT_BARE_UNREG"
 assert_contains "bare-repo discovery: bare repo worktree wrote recovery ref before aged removal" \
-  "$(git -C "$BARE_HUB" for-each-ref --format='%(refname)' refs/reaped/)" "feat/bare-aged-kept"
+  "$(git -C "$BARE_HUB" for-each-ref --format='%(refname)' refs/reaped/)" "feat/bare-aged-removed"
+BARE_ARCH="$(find "$XDG_STATE_HOME/worktree-reap/reaped" "$BARE_HUB/.work/reaped" -name '*feat-bare-aged-removed*.tar.gz' 2>/dev/null | head -n 1)"
+assert_eq "bare-repo discovery: recovery archive file exists and holds precious.txt" "precious" \
+  "$(tar -xOzf "$BARE_ARCH" precious.txt 2>/dev/null)"
 
 AGY_NESTED="$TEST_TMPDIR/agy-nested"
 mkdir -p "$AGY_NESTED/conversations" "$AGY_NESTED/worktrees/conv-nested-1"
@@ -582,5 +586,51 @@ touch "$WT_RACE_GD/index.lock"
 clean_env "$NOW_BASE" --root "$ROOT_RACE" --no-log --no-pr-proof >/dev/null 2>&1
 rm -f "$WT_RACE_GD/index.lock"
 assert_dir_exists "live removal guard: worktree with index.lock is kept" "$WT_RACE"
+
+WT_REBASE="$ROOT_RACE/wt-aged-rebase-autostash"
+git -C "$REPO_RACE" worktree add -q --detach "$WT_REBASE" origin/main >/dev/null 2>&1
+age_all_files "$WT_REBASE" "$AGE_OLD"
+set_reflog_ts "$WT_REBASE" "$AGE_OLD"
+WT_REBASE_GD="$(git -C "$WT_REBASE" rev-parse --absolute-git-dir)"
+mkdir -p "$WT_REBASE_GD/rebase-merge"
+printf 'autostash-oid\n' >"$WT_REBASE_GD/rebase-merge/autostash"
+touch -d "@$AGE_OLD" "$WT_REBASE_GD/rebase-merge/autostash" "$WT_REBASE_GD/rebase-merge"
+clean_env "$NOW_BASE" --root "$ROOT_RACE" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "in-progress rebase: aged detached worktree with rebase-merge/autostash is kept" "$WT_REBASE"
+rm -rf "$WT_REBASE_GD/rebase-merge"
+
+IFS=$'\t' read -r REPO_TWIN _ORG_TWIN <<<"$(mkrepo_with_origin)"
+ROOT_TWIN="$TEST_TMPDIR/root-twin-detached"
+mkdir -p "$ROOT_TWIN"
+WT_TWIN_A="$ROOT_TWIN/wt-det-a"
+WT_TWIN_B="$ROOT_TWIN/wt-det-b"
+git -C "$REPO_TWIN" worktree add -q --detach "$WT_TWIN_A" origin/main >/dev/null 2>&1
+git -C "$REPO_TWIN" worktree add -q --detach "$WT_TWIN_B" origin/main >/dev/null 2>&1
+age_all_files "$WT_TWIN_A" "$AGE_OLD"
+set_reflog_ts "$WT_TWIN_A" "$AGE_OLD"
+age_all_files "$WT_TWIN_B" "$AGE_OLD"
+set_reflog_ts "$WT_TWIN_B" "$AGE_OLD"
+clean_env "$NOW_BASE" --root "$ROOT_TWIN" --no-log --no-pr-proof >/dev/null 2>&1
+assert_exit "twin detached: cleanup of two detached worktrees at same HEAD exits 0" 0 "$?"
+assert_dir_absent "twin detached: first detached worktree removed" "$WT_TWIN_A"
+assert_dir_absent "twin detached: second detached worktree removed without recovery collision" "$WT_TWIN_B"
+assert_eq "twin detached: two distinct recovery refs written" "2" \
+  "$(git -C "$REPO_TWIN" for-each-ref --format='%(refname)' refs/reaped/ | grep -c 'detached-')"
+
+python3 -I - "$SCRIPT_DIR/lib" <<'PY'
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import worktree_in_use
+def _forbid_kill(*_args, **_kwargs):
+    raise AssertionError("os.kill must never be called on win32")
+orig_kill, orig_plat = os.kill, sys.platform
+try:
+    os.kill = _forbid_kill
+    sys.platform = "win32"
+    worktree_in_use._pid_alive("/proc", 12345, "")
+finally:
+    os.kill, sys.platform = orig_kill, orig_plat
+PY
+assert_exit "win32 _pid_alive: never calls os.kill on Windows" 0 "$?"
 
 [[ $FAILED -eq 0 ]] || exit 1

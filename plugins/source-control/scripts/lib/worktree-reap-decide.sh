@@ -49,6 +49,10 @@ decide() {
       DECISION="keep detached"
       return
     fi
+    if [[ "${FACT["$p|inprogress"]:-none}" != none ]]; then
+      DECISION="keep operation-in-progress"
+      return
+    fi
     need locked || return
     if [[ "${FACT["$p|locked"]}" == yes ]]; then
       need stale_rc || return
@@ -57,7 +61,7 @@ decide() {
         return
       }
     fi
-    if [[ "${FACT["$p|inprogress"]:-none}" == none && "${FACT["$p|changes"]:-0000}" == 0000 ]]; then
+    if [[ "${FACT["$p|changes"]:-0000}" == 0000 ]]; then
       DECISION="remove aged"
     else
       DECISION="remove aged-force"
@@ -116,7 +120,15 @@ decide() {
         return
       fi
       ;;
-    in-progress | dirty)
+    in-progress)
+      DECISION="keep operation-in-progress"
+      return
+      ;;
+    dirty)
+      if [[ "${FACT["$p|inprogress"]:-none}" != none ]]; then
+        DECISION="keep operation-in-progress"
+        return
+      fi
       if [[ "$stale_aged" != yes ]]; then
         DECISION="keep dirty"
         return
@@ -134,6 +146,10 @@ decide() {
       ;;
   esac
   if [[ "$stale_aged" == yes && ("$is_dirty" == yes || "$risk" == STRANDED || "$risk" == UNKNOWN || "$risk" == superseded) ]]; then
+    if [[ "${FACT["$p|inprogress"]:-none}" != none ]]; then
+      DECISION="keep operation-in-progress"
+      return
+    fi
     if [[ "${FACT["$p|open_pr"]:-no}" == unknown ]]; then
       DECISION="keep open-pr-unknown"
       return
@@ -230,7 +246,7 @@ decide() {
 }
 
 worktree_removal_guard() {
-  local wt="$1" branch="$2" expected="$3" allow_dirty="${4:-no}" ref="refs/heads/$2" gd lock listing rc=0 m_rc=0
+  local wt="$1" branch="$2" expected="$3" _allow_dirty="${4:-no}" ref="refs/heads/$2" gd lock listing rc=0 m_rc=0
   guard_reason=process-scan
   if $on_windows; then
     listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]] || return 1
@@ -259,10 +275,8 @@ worktree_removal_guard() {
     "$(git -C "$repo" rev-parse -q --verify "$ref" 2>/dev/null)" == "$expected" ]] || return 1
   fi
   gd="$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" && [[ -d "$gd" ]] || return 1
-  if [[ "$allow_dirty" != yes ]]; then
-    guard_reason="operation-in-progress"
-    worktree_operation_idle "$gd" || return 1
-  fi
+  guard_reason="operation-in-progress"
+  worktree_operation_idle "$gd" || return 1
   guard_reason="lock-changed"
   [[ ! -e "$gd/index.lock" && ! -L "$gd/index.lock" && ! -L "$gd/locked" ]] || return 1
   if [[ "${cand_locked[$wt]:-no}" == yes ]]; then
@@ -270,4 +284,41 @@ worktree_removal_guard() {
   else
     [[ ! -e "$gd/locked" ]]
   fi
+}
+
+worktree_fetch_open_prs() {
+  local target_repo="$1" notify_rl="${2:-no}" pr_err="" pr_out="" pr_br="" pr_count=0
+  open_prs_known=yes
+  $has_own_remote || return 0
+  if ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
+    pr_err="$(mktemp)"
+    if pr_out="$( (cd "$target_repo" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName') 2>"$pr_err")"; then
+      while IFS= read -r pr_br; do
+        pr_br="${pr_br%$'\r'}"
+        if [[ -n "$pr_br" ]]; then
+          open_prs["$pr_br"]=1
+          pr_count=$((pr_count + 1))
+        fi
+      done <<<"$pr_out"
+      ((pr_count >= 500)) && open_prs_known=no
+    else
+      open_prs_known=no
+      if grep -qi 'rate limit' "$pr_err" 2>/dev/null; then
+        gh_limited=true
+        [[ "$notify_rl" == yes ]] && printf '  GitHub answered with a rate limit; the merged-PR proof is off for the rest of this run\n'
+      fi
+    fi
+    rm -f -- "$pr_err"
+    gh_calls=$((${gh_calls:-0} + 1))
+  else
+    open_prs_known=no
+  fi
+}
+
+worktree_sweep_empty_parents() {
+  local parent_dir="${1%/*}"
+  while path_under_any_root "$parent_dir"; do
+    rmdir -- "$parent_dir" 2>/dev/null || break
+    parent_dir="${parent_dir%/*}"
+  done
 }

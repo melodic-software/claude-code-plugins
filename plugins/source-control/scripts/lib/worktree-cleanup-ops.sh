@@ -236,6 +236,7 @@ _entry_holds_live_git() {
 
 cleanup_unregistered_entries() {
   local r entry base_name iu_p iu_src canon_e holds_reg reg_p ft entries_list gf_line gf_target gf_common is_empty_or_bare_husk should_rm ut
+  local home_canon="" repo_item="" root_unsafe=false
   local -a unreg_candidates=()
   unreg_removed=0
   $clean_unregistered || return 0
@@ -243,7 +244,23 @@ cleanup_unregistered_entries() {
     printf '%s: repository enumeration failed; skipping unregistered entry cleanup\n' "$PROG" >&2
     return 0
   fi
+  home_canon="$(canon_dir "$HOME" 2>/dev/null || printf '%s' "$HOME")"
   for r in "${roots[@]}"; do
+    root_unsafe=false
+    if [[ "$r" == "/" || "$r" == "$HOME" || "$r" == "$home_canon" ]]; then
+      root_unsafe=true
+    else
+      for repo_item in "${repo_list[@]}"; do
+        if [[ "$repo_item" == "$r" || "$repo_item" == "$r"/* ]]; then
+          root_unsafe=true
+          break
+        fi
+      done
+    fi
+    if $root_unsafe; then
+      printf '%s: skipping unregistered cleanup under unsafe root %s\n' "$PROG" "$r" >&2
+      continue
+    fi
     shopt -s nullglob dotglob
     for entry in "$r"/*; do
       base_name="${entry##*/}"

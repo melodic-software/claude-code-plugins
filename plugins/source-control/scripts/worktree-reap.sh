@@ -603,33 +603,7 @@ for repo in "${repo_list[@]}"; do
       break
     fi
   done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
-  if $has_own_remote; then
-    if ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
-      pr_err="$(mktemp)"
-      pr_out=""
-      pr_count=0
-      if pr_out="$( (cd "$repo" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName') 2>"$pr_err")"; then
-        while IFS= read -r pr_br; do
-          pr_br="${pr_br%$'\r'}"
-          if [[ -n "$pr_br" ]]; then
-            open_prs["$pr_br"]=1
-            pr_count=$((pr_count + 1))
-          fi
-        done <<<"$pr_out"
-        ((pr_count >= 500)) && open_prs_known=no
-      else
-        open_prs_known=no
-        if grep -qi 'rate limit' "$pr_err" 2>/dev/null; then
-          gh_limited=true
-          printf '  GitHub answered with a rate limit; the merged-PR proof is off for the rest of this run\n'
-        fi
-      fi
-      rm -f -- "$pr_err"
-      gh_calls=$((gh_calls + 1))
-    else
-      open_prs_known=no
-    fi
-  fi
+  worktree_fetch_open_prs "$repo" yes
 
   cand=()
   detached_aged_cands=()
@@ -957,7 +931,7 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" "${verdict%% *}" "${verdict#* }" kept
       continue
     fi
-    rec_slug="$(recovery_branch_slug "$branch" "$head")"
+    rec_slug="$(recovery_branch_slug "$branch" "$head" "$path")"
     if ! recovery_write "$repo" "$path" "$rec_slug" "$head" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent" "${regen_names[@]}"; then
       DETAIL["$path"]="no recovery archive under $recovery_dir"
       emit_record "$path" "$repo" "$branch" "$head" keep "$RECOVERY_REASON" kept

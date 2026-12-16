@@ -63,10 +63,13 @@ recovery_dir() {
 }
 
 recovery_branch_slug() {
-  local branch="${1:-}" head="${2:-}"
+  local branch="${1:-}" head="${2:-}" wt_path="${3:-}" ph=""
   if [[ -n "$branch" && "$branch" != "(detached)" && "$branch" != "-" &&
     "$branch" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]*$ && "$branch" != *..* ]]; then
     printf '%s' "$branch"
+  elif [[ -n "$wt_path" ]]; then
+    ph="$(printf '%s' "$wt_path" | git hash-object --stdin 2>/dev/null)" || ph=""
+    printf 'detached-%s-%s' "${head:0:12}" "${ph:0:8}"
   else
     printf 'detached-%s' "${head:0:12}"
   fi

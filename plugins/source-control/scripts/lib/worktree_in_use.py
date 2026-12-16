@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import re
@@ -71,7 +72,35 @@ def proc_start_linux(proc_base: str, pid: int) -> str | None:
         return None
 
 
+def _win_pid_alive(pid: int) -> bool:
+    windll = getattr(ctypes, "windll", None)
+    if windll is None:
+        return True
+    kernel32 = getattr(windll, "kernel32", None)
+    if kernel32 is None:
+        return True
+    process_query_limited_info = 0x1000
+    still_active = 259
+    error_access_denied = 5
+    handle = kernel32.OpenProcess(process_query_limited_info, False, pid)
+    if not handle:
+        get_last_error = getattr(ctypes, "get_last_error", None)
+        raw_err: object = (
+            get_last_error() if callable(get_last_error) else kernel32.GetLastError()
+        )
+        return isinstance(raw_err, int) and raw_err == error_access_denied
+    try:
+        exit_code = ctypes.c_ulong(0)
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+            return True
+        return int(exit_code.value) == still_active
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def _pid_alive(proc_root: str, pid: int, pstart: str) -> bool:
+    if sys.platform == "win32":
+        return _win_pid_alive(pid)
     if sys.platform == "linux" and Path(proc_root).is_dir():
         if not (Path(proc_root) / str(pid)).is_dir():
             return False
@@ -80,8 +109,12 @@ def _pid_alive(proc_root: str, pid: int, pstart: str) -> bool:
     try:
         os.kill(pid, 0)
         return True
-    except OSError:
+    except PermissionError:
+        return True
+    except ProcessLookupError:
         return False
+    except OSError:
+        return True
 
 
 def _scan_claude_sessions(
