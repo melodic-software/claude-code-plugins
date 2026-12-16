@@ -74,22 +74,22 @@ secrets::may_match() {
 }
 
 SECRET_UNLABELED='a secret pattern (line unknown)'
-SECRET_FEED_END='secrets-any-match-feed-end-7f3c'
 
 secrets::any_match() {
   secrets::may_match "$1" || return 1
-  local pattern count rc=0 grep_e_args=()
+  local pattern end hits line rc=0 grep_e_args=()
   for pattern in "${SECRET_PATTERNS[@]}"; do
     grep_e_args+=(-e "$pattern")
   done
-  count=$(LC_ALL=C grep -cE "${grep_e_args[@]}" -e "^$SECRET_FEED_END\$" -m 2 \
-    < <(printf '%s\n%s\n' "$1" "$SECRET_FEED_END" 2>/dev/null) 2>/dev/null) || rc=$?
+  printf -v end 'secrets-feed-end-%s-%s%s-%s' "$$" "$RANDOM" "$RANDOM" "${EPOCHREALTIME//[!0-9]/}"
+  hits=$(LC_ALL=C grep -hE "${grep_e_args[@]}" -e "^$end\$" -m 2 \
+    < <(printf '%s\n%s\n' "$1" "$end" 2>/dev/null) 2>/dev/null) || rc=$?
   ((rc <= 1)) || return "$rc"
-  case "$count" in
-    1) return 1 ;;
-    2) return 0 ;;
-    *) return 2 ;;
-  esac
+  while IFS= read -r line; do
+    [[ "$line" == "$end" ]] || return 0
+  done < <(printf '%s' "$hits")
+  [[ -n "$hits" ]] && return 1
+  return 2
 }
 
 secrets::scan_text() {

@@ -521,7 +521,7 @@ for c in \
   'the path findings|found[id]|see '"$FAKE_LINUX"' here %.0s\n' \
   'the per-file path findings|tag=|accent \303\251 %.0s\n' \
   'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"' %.0s\n' \
-  'the secret prefilter grep|-cE|token=%s\n' \
+  'the secret prefilter grep|-hE|token=%s\n' \
   'the secret findings sed|(line|token=%s\n' \
   'the fallback findings sort|-k1,1n|token=%s\n' \
   'the findings cut|-f3-|token=%s\n'; do
@@ -535,7 +535,7 @@ done
 new_repo
 printf 'line one\nline two\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='-cE' bash "$CHECK" 2>&1 >/dev/null)"
+err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='-hE' bash "$CHECK" 2>&1 >/dev/null)"
 expect "a failing scan tool is named even when its stderr is discarded" yes \
   "$(grep -qxF 'guardrails: grep exited 2 during the content scan' <<<"$err" && echo yes)"
 new_repo

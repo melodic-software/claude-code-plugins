@@ -769,6 +769,16 @@ run "--admin whose merge-queue read a rate limit hides" 'gh pr merge 42 -R acme/
 assert_contains "--admin, rate-limited -> names the merge-queue read" "$ERR" "could not check whether acme/widgets#42 merges into a branch that uses a merge queue"
 assert_contains "--admin, rate-limited -> says to retry" "$ERR" "rate-limit cool-down"
 
+for tool in mcp__github__merge_pull_request Bash; do
+  rc=0
+  err=$(CLAUDE_PLUGIN_OPTION_STDIN_READ_TIMEOUT=0.2 bash "$HOOK" 2>&1 >/dev/null < <(sleep 1)) || rc=$?
+  assert_exit "a stalled stdin with no bytes is denied ($tool lane)" 2 "$rc"
+  assert_contains "a stalled stdin with no bytes is denied ($tool lane) -> names the stall" "$err" "timed out before a complete JSON payload"
+done
+rc=0
+bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?
+assert_exit "a closed empty stdin is still a skip" 0 "$rc"
+
 echo
 echo "merge-guard-d: $PASS passed, $FAIL failed"
 ((FAIL == 0))

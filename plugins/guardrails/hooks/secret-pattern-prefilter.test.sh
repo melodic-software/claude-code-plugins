@@ -84,6 +84,11 @@ assert_exit "prefilter: clean text at the length cap skips grep" 1 \
   "$(secrets::may_match "${LONG_CLEAN:1}" && echo 0 || echo 1)"
 assert_exit "prefilter: any_match finds the AWS key" 0 "$(secrets::any_match "k = $AWS_TOKEN" && echo 0 || echo 1)"
 assert_exit "prefilter: any_match passes clean text" 1 "$(secrets::any_match "k = hello" && echo 0 || echo 1)"
+assert_exit "prefilter: any_match finds a key on a last line with no newline" 0 "$(secrets::any_match $'a\nk = '"$AWS_TOKEN" && echo 0 || echo 1)"
+assert_exit "prefilter: any_match finds a key beside the old fixed end marker" 0 \
+  "$(secrets::any_match $'secrets-any-match-feed-end-7f3c\nk = '"$AWS_TOKEN" && echo 0 || echo 1)"
+assert_exit "prefilter: any_match finds a key in text that copies its marker shape" 0 \
+  "$(secrets::any_match $'secrets-feed-end-1-2-3\nk = '"$AWS_TOKEN" && echo 0 || echo 1)"
 assert_eq "prefilter: an unset LC_ALL stays unset" "unset" \
   "$(
     unset LC_ALL
@@ -141,7 +146,7 @@ for tool in grep cut; do
   chmod +x "$TEST_TMPDIR/stub/$tool"
 done
 dead_run() { RC=0 && OUT=$(env PATH="$TEST_TMPDIR/stub:$PATH" DEAD_FAIL="$1" "${@:3}" bash "$HOOK" <<<"$2" 2>&1) || RC=$?; }
-DEAD_COMBINED='grep -cE *' DEAD_NOTICE='guard did not run (internal error, rc=70)'
+DEAD_COMBINED='grep -hE *' DEAD_NOTICE='guard did not run (internal error, rc=70)'
 DEAD_WRITE=$(write_json "$FIXTURE" "${NEEDLE_SAMPLES[12]}")
 for dead in 'grep -m 3 *' 'cut *'; do
   dead_run "$dead" "$DEAD_WRITE"
@@ -171,7 +176,7 @@ assert_absent "a combined grep that exits before reading leaves no broken-pipe t
 assert_absent "a scan grep that exits before reading leaves no broken-pipe text" \
   "$(closed_reader 'grep -m 3 *' scan_text "k = '$GH_PAT' ")" "Broken pipe"
 mkdir -p "$TEST_TMPDIR/feedless"
-printf '%s\n' '#!/usr/bin/env bash' 'case "$1" in -qE | -cE) exec "'"$(command -v grep)"'" "$@" </dev/null ;; esac' \
+printf '%s\n' '#!/usr/bin/env bash' 'case "$1" in -qE | -hE) exec "'"$(command -v grep)"'" "$@" </dev/null ;; esac' \
   'exec "'"$(command -v grep)"'" "$@"' >"$TEST_TMPDIR/feedless/grep"
 chmod +x "$TEST_TMPDIR/feedless/grep"
 FEEDLESS_RC=$( (
