@@ -951,14 +951,15 @@ done
 
 cleanup_unregistered_entries
 
-for r in "${roots[@]}"; do
-  if ! $dry_run && [[ -d "$r" ]]; then
-    while IFS= read -r -d '' emp; do
-      [[ "$emp" == "$r" ]] && continue
-      rmdir -- "$emp" 2>/dev/null || true
-    done < <(find -P "$r" -mindepth 1 -depth -type d -empty -print0 2>/dev/null)
-  fi
-done
+if ! $dry_run; then
+  for rp in "${removed_paths[@]}"; do
+    parent_dir="${rp%/*}"
+    while path_under_any_root "$parent_dir"; do
+      rmdir -- "$parent_dir" 2>/dev/null || break
+      parent_dir="${parent_dir%/*}"
+    done
+  done
+fi
 
 cleanup_reap_and_verify_plugins
 

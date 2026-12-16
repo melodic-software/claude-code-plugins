@@ -492,7 +492,25 @@ mkdir -p "$ROOT_STANDALONE/.bare"
 git -C "$ROOT_STANDALONE/.bare" init --bare -q >/dev/null 2>&1
 age_all_files "$ROOT_STANDALONE/.bare" "$AGE_OLD"
 clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof >/dev/null 2>&1
+clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof >/dev/null 2>&1
 assert_dir_exists "unregistered cleanup: bare repository hub under root is never deleted" "$ROOT_STANDALONE/.bare"
+assert_eq "unregistered cleanup: bare repository remains a valid git repo after repeated runs" "true" \
+  "$(git -C "$ROOT_STANDALONE/.bare" rev-parse --is-bare-repository 2>/dev/null)"
+
+IFS=$'\t' read -r REPO_PR_UNK _ORG_PR_UNK <<<"$(mkrepo_with_origin)"
+ROOT_PR_UNK="$TEST_TMPDIR/root-pr-unk"
+mkdir -p "$ROOT_PR_UNK"
+WT_PR_UNK="$ROOT_PR_UNK/wt-unmerged-remote"
+git -C "$REPO_PR_UNK" worktree add -q -b feat/unmerged-remote "$WT_PR_UNK" origin/main >/dev/null 2>&1
+commit_at "$WT_PR_UNK" p.txt p "unmerged pushed" "$AGE_RECENT"
+git -C "$WT_PR_UNK" push -q -u origin feat/unmerged-remote >/dev/null 2>&1
+age_all_files "$WT_PR_UNK" "$AGE_RECENT"
+set_reflog_ts "$WT_PR_UNK" "$AGE_RECENT"
+MAN_PR_UNK="$TEST_TMPDIR/man-pr-unk.jsonl"
+clean_env "$NOW_BASE" --root "$ROOT_PR_UNK" --no-log --no-pr-proof --manifest "$MAN_PR_UNK" >/dev/null 2>&1
+assert_dir_exists "open-pr-unknown: unmerged remote worktree is kept when PR check is skipped" "$WT_PR_UNK"
+assert_eq "open-pr-unknown: verdict is keep open-pr-unknown" "keep open-pr-unknown" \
+  "$(jq -rs '.[] | select(.path|endswith("/wt-unmerged-remote")) | "\(.verdict) \(.reason)"' "$MAN_PR_UNK")"
 
 mkdir -p "$ROOT_STANDALONE/group/nested-clone"
 git -C "$ROOT_STANDALONE/group/nested-clone" init -q -b main >/dev/null 2>&1

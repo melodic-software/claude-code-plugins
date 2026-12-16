@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/scripts/lib/worktree-cleanup-ops.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -253,13 +254,18 @@ assert_dir_exists "held worktree stays on disk" "$ROOT_PROC/wt-held"
 
 PROC_EMPTY="$TEST_TMPDIR/proc-empty"
 mkdir -p "$PROC_EMPTY"
+rc_empty=0
 OUT_EMPTY="$(
   CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
     WORKTREE_REAP_PROC_ROOT="$PROC_EMPTY" WORKTREE_REAP_NOW="$NOW_TS" \
     bash "$REAP" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1
-)"
-assert_exit "unreadable/empty /proc fails closed with exit 3" 3 "$?"
-assert_contains "unreadable/empty /proc names processes source" "$OUT_EMPTY" "processes"
+)" || rc_empty=$?
+if $is_windows; then
+  assert_contains "unreadable/empty /proc fails closed with process-scan skip" "$OUT_EMPTY" "process-scan=1"
+else
+  assert_exit "unreadable/empty /proc fails closed with exit 3" 3 "$rc_empty"
+  assert_contains "unreadable/empty /proc names processes source" "$OUT_EMPTY" "processes"
+fi
 assert_dir_exists "worktree survives unreadable /proc" "$ROOT_PROC/wt-held"
 
 BAD_REPORT="$TEST_TMPDIR/bad-in-use.json"
@@ -845,11 +851,13 @@ assert_contains "the refusal names the missing holder library" "$LONE_ERR" "lib/
 assert_dir_exists "the reap refused for its holder library leaves the held worktree" "$ROOT_PROC/wt-held"
 
 path_without() {
-  local farm="$1" d f n
+  local farm="$1" d f n real_py=""
   local -a dirs files
   local -A skip=() have=()
   shift
   for n in "$@"; do skip[$n]=1; done
+  skip[python3]=1
+  skip[python]=1
   mkdir -p "$farm"
   IFS=: read -ra dirs <<<"$PATH"
   for d in "${dirs[@]}"; do
@@ -864,6 +872,10 @@ path_without() {
     done
     ((${#files[@]})) && ln -s "${files[@]}" "$farm/"
   done
+  if real_py="$(command -v python3 2>/dev/null)" && [[ -n "$real_py" ]]; then
+    printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$real_py" >"$farm/python3"
+    chmod +x "$farm/python3"
+  fi
 }
 PS_PATH=""
 $is_windows && PS_PATH=":$(dirname "$(command -v powershell.exe)")"
