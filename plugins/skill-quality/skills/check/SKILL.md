@@ -253,8 +253,8 @@ Model-graded `claude plugin eval` cases are emitted on demand. Contract:
    reported "within noise" is not a gain. The action is complete when both splits are named; a
    single blended rate is not the done-condition.
 4. `listing-overlap` is a floor, not a model-graded auto-invocation rate. Say so when reporting.
-   Do not treat a 1.0 positive rate on the floor as proof the description saturates live
-   auto-invocation.
+   A 1.0 positive rate on the floor shows full lexical coverage of the positive probes, not that
+   the description saturates live auto-invocation, which needs its own measurement.
 
 The seed probe set is two skills chosen for competitor density (`skill-quality:check` here,
 `mcp-tools:audit` in the `mcp-tools` plugin's `probes/`). Fleet-wide description rewrites stay

@@ -159,7 +159,7 @@ const GITHUB_UNAVAILABLE = {
   status: "503",
   body: { error: "unavailable", reason: "github-unavailable", detail: "GET /repos/melodic-software/claude-code-plugins failed with status 403" },
 };
-const NO_PR_LANE = { LANE: "maintenance-tidy-code-upkeep", ACTIVITY: "push-upkeep-branch", PR_NUMBER: "" };
+const NO_PR_LANE = { LANE: "on-tidy-code", ACTIVITY: "push-tidy-branch", PR_NUMBER: "" };
 const BACKOFF = [20, 40];
 const JITTER = 20;
 const BUDGET = 60;
@@ -398,10 +398,10 @@ test("without superseded-ok, a 403 workflow-modified still fails red", () => {
 
 const KILLED = {
   status: "403",
-  body: { reason: "kill-switch", detail: 'not-true: the repository FACTORY_LANES_REPO_ENABLED is set and not exactly "true"' },
+  body: { reason: "kill-switch", detail: 'not-true: the repository AUTOMATION_LANES_REPO_ENABLED is set and not exactly "true"' },
 };
 const KILLED_ERROR =
-  'lane-token-denied: the broker answered 403 with reason kill-switch: not-true: the repository FACTORY_LANES_REPO_ENABLED is set and not exactly "true"';
+  'lane-token-denied: the broker answered 403 with reason kill-switch: not-true: the repository AUTOMATION_LANES_REPO_ENABLED is set and not exactly "true"';
 
 test("with kill-switch-ok, a 403 kill-switch ends green with a notice, skip-reason kill-switch and no token", () => {
   const run = request({ ...MERGE, KILL_SWITCH_OK: "true" }, KILLED);
@@ -494,12 +494,12 @@ test("a kill-switch-ok other than true or false fails before the broker request"
 });
 
 const HEAD = "a".repeat(40);
-const REFINE_MODIFIED = {
+const UNBLOCK_MODIFIED = {
   status: "403",
-  body: { reason: "workflow-modified", detail: ".github/workflows/pr-refine.yml differs from refs/heads/main" },
+  body: { reason: "workflow-modified", detail: ".github/workflows/on-pull-request-unblock.yml differs from refs/heads/main" },
 };
 const PR_CHANGE = {
-  LANE: "pr-refine",
+  LANE: "on-pull-request-unblock",
   ACTIVITY: "fix-docs",
   PR_WORKFLOW_CHANGE_OK: "true",
   HEAD_SHA: HEAD,
@@ -511,37 +511,37 @@ const COMPARE_URL = `https://api.github.com/repos/melodic-software/claude-code-p
 
 test("with pr-workflow-change-ok, a workflow-modified refusal of a file the PR changes skips green, naming the reason and file", () => {
   const run = request(
-    { ...PR_CHANGE, compare: changes({ filename: "docs/a.md", status: "modified" }, { filename: ".github/workflows/pr-refine.yml", status: "modified" }) },
-    REFINE_MODIFIED,
+    { ...PR_CHANGE, compare: changes({ filename: "docs/a.md", status: "modified" }, { filename: ".github/workflows/on-pull-request-unblock.yml", status: "modified" }) },
+    UNBLOCK_MODIFIED,
   );
   assert.equal(run.status, 0, run.stdout);
   assert.equal(run.output, "skip-reason=workflow-modified\n");
-  assert.match(run.summary, /workflow-modified because this pull request changes \.github\/workflows\/pr-refine\.yml/);
+  assert.match(run.summary, /workflow-modified because this pull request changes \.github\/workflows\/on-pull-request-unblock\.yml/);
   assert.doesNotMatch(run.stdout, /::error::/);
   assert.deepEqual(run.compares, [`${COMPARE_URL} Authorization: Bearer ghs_job`]);
 });
 
 test("with pr-workflow-change-ok, a PR that renamed the named file away also skips", () => {
   const run = request(
-    { ...PR_CHANGE, compare: changes({ filename: ".github/workflows/pr-refine-old.yml", previous_filename: ".github/workflows/pr-refine.yml", status: "renamed" }) },
-    REFINE_MODIFIED,
+    { ...PR_CHANGE, compare: changes({ filename: ".github/workflows/on-pull-request-unblock-old.yml", previous_filename: ".github/workflows/on-pull-request-unblock.yml", status: "renamed" }) },
+    UNBLOCK_MODIFIED,
   );
   assert.equal(run.status, 0, run.stdout);
   assert.match(run.output, /^skip-reason=workflow-modified$/m);
 });
 
 test("with pr-workflow-change-ok, a workflow-modified refusal of a file the PR does not change fails red", () => {
-  const run = request({ ...PR_CHANGE, compare: changes({ filename: ".github/workflows/pr-merge.yml", status: "modified" }) }, REFINE_MODIFIED);
+  const run = request({ ...PR_CHANGE, compare: changes({ filename: ".github/workflows/pr-merge.yml", status: "modified" }) }, UNBLOCK_MODIFIED);
   assert.equal(run.status, 1);
   assert.equal(
     run.output,
-    `failure-reason=lane-token-denied: the broker answered 403 with reason workflow-modified: .github/workflows/pr-refine.yml differs from refs/heads/main; not skipped: the pull request's diff at ${HEAD} does not change .github/workflows/pr-refine.yml\n`,
+    `failure-reason=lane-token-denied: the broker answered 403 with reason workflow-modified: .github/workflows/on-pull-request-unblock.yml differs from refs/heads/main; not skipped: the pull request's diff at ${HEAD} does not change .github/workflows/on-pull-request-unblock.yml\n`,
   );
   assert.equal(run.compares.length, 1);
 });
 
 test("with pr-workflow-change-ok, a compare that cannot be read fails red", () => {
-  const run = request(PR_CHANGE, REFINE_MODIFIED);
+  const run = request(PR_CHANGE, UNBLOCK_MODIFIED);
   assert.equal(run.status, 1);
   assert.match(run.output, new RegExp(`; not skipped: the compare of main\\.\\.\\.${HEAD} could not be read\\n$`));
   assert.doesNotMatch(run.output, /^skip-reason=/m);
@@ -551,12 +551,12 @@ for (const [name, detail] of [
   ["no detail", undefined],
   ["a detail that names no workflow file", "the workflow file changed"],
   ["a path outside .github/workflows", "scripts/x.yml differs from refs/heads/main"],
-  ["another branch", ".github/workflows/pr-refine.yml differs from refs/heads/release"],
-  ["trailing text", ".github/workflows/pr-refine.yml differs from refs/heads/main; and more"],
+  ["another branch", ".github/workflows/on-pull-request-unblock.yml differs from refs/heads/release"],
+  ["trailing text", ".github/workflows/on-pull-request-unblock.yml differs from refs/heads/main; and more"],
 ]) {
   test(`with pr-workflow-change-ok, a workflow-modified refusal with ${name} fails red without a compare`, () => {
     const run = request(
-      { ...PR_CHANGE, compare: changes({ filename: ".github/workflows/pr-refine.yml", status: "modified" }) },
+      { ...PR_CHANGE, compare: changes({ filename: ".github/workflows/on-pull-request-unblock.yml", status: "modified" }) },
       { status: "403", body: { reason: "workflow-modified", ...(detail === undefined ? {} : { detail }) } },
     );
     assert.equal(run.status, 1);
@@ -573,8 +573,8 @@ for (const [status, reason] of [
 ]) {
   test(`with pr-workflow-change-ok, a ${status} ${reason} still fails red without a compare`, () => {
     const run = request(
-      { ...PR_CHANGE, compare: changes({ filename: ".github/workflows/pr-refine.yml", status: "modified" }) },
-      { status, body: { reason, detail: ".github/workflows/pr-refine.yml differs from refs/heads/main" } },
+      { ...PR_CHANGE, compare: changes({ filename: ".github/workflows/on-pull-request-unblock.yml", status: "modified" }) },
+      { status, body: { reason, detail: ".github/workflows/on-pull-request-unblock.yml differs from refs/heads/main" } },
     );
     assert.equal(run.status, 1);
     assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered /m);
@@ -584,7 +584,7 @@ for (const [status, reason] of [
 }
 
 test("a broker answer that is not JSON fails red even with pr-workflow-change-ok", () => {
-  const run = request({ ...PR_CHANGE, compare: changes({ filename: ".github/workflows/pr-refine.yml" }) }, { status: "403", body: "not json" });
+  const run = request({ ...PR_CHANGE, compare: changes({ filename: ".github/workflows/on-pull-request-unblock.yml" }) }, { status: "403", body: "not json" });
   assert.equal(run.status, 1);
   assert.match(run.output, /^failure-reason=lane-token-denied: the broker answered 403 with reason unknown/m);
   assert.deepEqual(run.compares, []);
@@ -633,9 +633,9 @@ test("a broker denial fails red and writes its reason as the failure-reason outp
 });
 
 test("a PR lane's body carries lane, activity and pr_number only", () => {
-  const run = request({ LANE: "pr-refine", ACTIVITY: "fix-docs" });
+  const run = request({ LANE: "on-pull-request-unblock", ACTIVITY: "fix-docs" });
   assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(JSON.parse(run.body), { lane: "pr-refine", activity: "fix-docs", pr_number: 42 });
+  assert.deepEqual(JSON.parse(run.body), { lane: "on-pull-request-unblock", activity: "fix-docs", pr_number: 42 });
 });
 
 const RELEASE_LANE = { LANE: "upstream-apply-changelog", ACTIVITY: "apply-changelog-branches", PR_NUMBER: "" };

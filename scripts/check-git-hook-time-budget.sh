@@ -218,13 +218,28 @@ fi
 
 if ((! force)); then
   (cd "$ROOT" && gate_entry::require_base "$base" "GIT HOOK TIME BUDGET: base $base is not a commit in this clone.")
+  records="$(mktemp)" || exit 2
+  trap 'rm -f "$records"' EXIT
   watched=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh scripts/git-hook-budget-exempt.txt "$over_list")
   for c in "${configs[@]:1}"; do
     plugin="${c%/git-hooks/*}"
     [[ "$plugin" != "$c" ]] || continue
     watched+=("$plugin/lib/git-hooks/*")
-    if [[ -f "$ROOT/$plugin/git-hooks/entries.json" ]] && command -v jq >/dev/null 2>&1; then
-      while IFS= read -r a; do watched+=("$plugin/$a"); done < <(jq -r '.entries[].assets[]?' "$ROOT/$plugin/git-hooks/entries.json")
+    entries="$ROOT/$plugin/git-hooks/entries.json"
+    if [[ -f "$entries" ]]; then
+      jq -js '
+        if length != 1 or (.[0].entries | type) != "array" then error("invalid hook entries")
+        else .[0].entries[] end
+        | if type != "object" then error("invalid hook entry")
+          elif has("assets") | not then empty
+          elif (.assets | type) != "array" then error("invalid hook assets")
+          else .assets[] end
+        | if type != "string" or length == 0 or index("\u0000")
+             or test("^([/\\\\]|[A-Za-z]:)|(^|[/\\\\])\\.\\.([/\\\\]|$)")
+          then error("invalid hook asset path")
+          else ., "\u0000" end
+      ' "$entries" >"$records" || exit 2
+      while IFS= read -r -d '' a; do watched+=("$plugin/$a"); done <"$records"
     fi
   done
   queue=()
@@ -257,19 +272,26 @@ if ((! force)); then
       grep -oE '[A-Za-z0-9_./-]+\.(sh|mjs|py|awk)' | sort -u)
   done
   hit=""
-  while IFS=$'\t' read -r status f; do
-    if [[ "$status" == [AD] && "$f" == plugins/*/.claude-plugin/plugin.json ]]; then
+  git -C "$ROOT" diff --no-renames --name-status -z "$base"...HEAD -- >"$records" || exit 2
+  while IFS= read -r -d '' status || [[ -n "$status" ]]; do
+    if ! IFS= read -r -d '' f || [[ -z "$f" || "$status" != [ADMT] ]]; then
+      echo "GIT HOOK TIME BUDGET: invalid git diff record." >&2
+      exit 2
+    fi
+    if [[ "$status" == [AD] && "$f" =~ ^plugins/[^/]+/[.]claude-plugin/plugin[.]json$ ]]; then
       hit="$f" && break
     fi
     for w in "${watched[@]}"; do
       # shellcheck disable=SC2053
       [[ "$f" == $w ]] && hit="$f" && break 2
     done
-  done < <(git -C "$ROOT" diff --no-renames --name-status "$base"...HEAD --)
+  done <"$records"
+  rm -f "$records"
+  trap - EXIT
   if [[ -z "$hit" ]]; then
     not_applicable "the change touches no git-hook config, hook script or script a hook entry calls, and adds or removes no plugin."
   fi
-  echo "GIT HOOK TIME BUDGET: $hit changed; timing the git-hook entries."
+  printf 'GIT HOOK TIME BUDGET: %q changed; timing the git-hook entries.\n' "$hit"
 fi
 if ((scope_only)); then
   echo applies=true >&3

@@ -10,7 +10,11 @@
     "**/__pycache__",
     "**/.venv",
     "**/venv",
-    "**/evals/fixtures"
+    "**/evals/fixtures",
+    "plugins/evals/long-tasks/tasks/*/fixture",
+    "plugins/evals/long-tasks/tasks/*/change",
+    "plugins/evals/long-tasks/tasks/*/hidden",
+    "plugins/evals/long-tasks/tasks/*/solution"
   ],
   "typeCheckingMode": "strict",
   "pythonVersion": "3.12"

@@ -5,12 +5,12 @@
       "maxBytes": 3000,
       "reason": "Root instruction hub budget ratcheted after blinded 3-condition ablation."
     },
-    ".github/workflows/maintenance-measure-skill-edit.yml": {
-      "maxLines": 1030,
+    ".github/workflows/file-demotion-issues.yml": {
+      "maxLines": 661,
       "reason": "Legacy >500L workflow pending #20855."
     },
-    ".github/workflows/post-merge-file-demotion-issues.yml": {
-      "maxLines": 661,
+    ".github/workflows/measure-skill-edit.yml": {
+      "maxLines": 1030,
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-require-checks.yml": {

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import process from "node:process";
@@ -9,6 +8,181 @@ import { fileURLToPath } from "node:url";
 const LEGS = { key: "api-key", subscription: "subscription", fallback: "fallback" };
 const AUTH_FAILED_STATUS = 401;
 const STOP_CLASSES = ["credit-stop", "auth", "rate-limit", "overloaded"];
+const LIMIT_MASKED_CLASSES = new Set(["timeout", "other"]);
+const CREDIT_STOP_STATUSES = new Set([400, 402, 429]);
+const CREDIT_STOP_ERRORS = new Set(["billing_error", "rate_limit", "invalid_request"]);
+const CREDIT_STOP_PHRASES = [
+  /credit balance is too low/iu,
+  /you have reached your specified (?:workspace )?api usage limits/iu,
+  /you have reached your api usage limits/iu,
+  /enforced_spend_limit_reached/u,
+];
+const REGAIN_ACCESS = /regain access on (\d{4}-\d{2}-\d{2}) at (\d{2}):(\d{2}) UTC/u;
+const ERROR_TYPE_ALLOWLIST = [
+  ["authentication_error", "auth"],
+  ["billing_error", "auth"],
+  ["permission_error", "auth"],
+  ["rate_limit_error", "rate-limit"],
+  ["overloaded_error", "overloaded"],
+  ["timeout_error", "overloaded"],
+  ["api_error", "overloaded"],
+];
+
+const isTrue = (value) => typeof value === "boolean" && value;
+const isFalse = (value) => typeof value === "boolean" && !value;
+const toStringLikeJq = (value) => (typeof value === "string" ? value : JSON.stringify(value));
+const isoSeconds = (date) => (Number.isNaN(date.getTime()) ? null : date.toISOString().replace(/\.000Z$/u, "Z"));
+const isoFromEpoch = (value) =>
+  typeof value === "number" && Number.isFinite(value) && value > 0
+    ? isoSeconds(new Date(value < 1e12 ? value * 1000 : value))
+    : null;
+
+export function linesToMessages(text) {
+  const messages = [];
+  for (const line of String(text ?? "").split("\n")) {
+    if (line.trim() === "") continue;
+    try {
+      messages.push(JSON.parse(line));
+    } catch {}
+  }
+  return messages;
+}
+
+function cliOnlyRun(messages) {
+  const result = messages.findLast((m) => m?.type === "result");
+  if (!isTrue(result?.is_error)) return null;
+  const assistants = messages.filter((m) => m?.type === "assistant");
+  const content = assistants.flatMap((m) => (Array.isArray(m.message?.content) ? m.message.content : []));
+  if (content.some((block) => block?.type === "tool_use")) return null;
+  if (assistants.some((m) => typeof m.error !== "string")) return null;
+  const outputTokens = result.usage?.output_tokens;
+  if (outputTokens !== undefined && outputTokens !== 0) return null;
+  return { result, assistants, content };
+}
+
+function creditStopText(messages) {
+  const run = cliOnlyRun(messages);
+  if (run === null) return null;
+  const { result, assistants } = run;
+  const status = result.api_error_status;
+  if (status === 403 || assistants.some((m) => m.api_error_status === 403)) return null;
+  const statusMatches = typeof status === "number" && CREDIT_STOP_STATUSES.has(status);
+  const errorMatches = assistants.some((m) => CREDIT_STOP_ERRORS.has(m.error));
+  if (!statusMatches && !errorMatches) return null;
+  const text = [
+    typeof result.result === "string" ? result.result : "",
+    ...(Array.isArray(result.errors) ? result.errors : []).map(toStringLikeJq),
+    ...run.content.filter((b) => b?.type === "text").map((b) => String(b.text ?? "")),
+  ].join("\n");
+  return CREDIT_STOP_PHRASES.some((phrase) => phrase.test(text)) ? text : null;
+}
+
+export function isCreditStop(messages, { exitCode = null } = {}) {
+  if (!Array.isArray(messages) || exitCode === 0) return false;
+  return creditStopText(messages) !== null;
+}
+
+function creditStopResetsAt(messages) {
+  const text = Array.isArray(messages) ? creditStopText(messages) : null;
+  const match = text?.match(REGAIN_ACCESS);
+  return match ? isoSeconds(new Date(`${match[1]}T${match[2]}:${match[3]}:00Z`)) : null;
+}
+
+function limitStopResetsAt(messages) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const info = messages[i]?.type === "rate_limit_event" && messages[i].rate_limit_info;
+    if (!info || typeof info !== "object" || info.status !== "rejected") continue;
+    const resetsAt = isoFromEpoch(info.resetsAt ?? info.resets_at);
+    if (resetsAt !== null) return resetsAt;
+  }
+  return null;
+}
+
+function rejectionInForce(messages) {
+  const at = messages.findLastIndex((m) => m?.type === "rate_limit_event");
+  return (
+    at !== -1 &&
+    messages[at].rate_limit_info?.status === "rejected" &&
+    !messages.slice(at + 1).some((m) => m?.type === "assistant" || m?.type === "user")
+  );
+}
+
+function classFromStatus(status) {
+  if (status === 401 || status === 402 || status === 403) return "auth";
+  if (status === 429) return "rate-limit";
+  if (status >= 500 && status < 600) return "overloaded";
+  return "other";
+}
+
+function classifyFailure(messages, { timedOut = false, maxTurns = "", detectCreditStop = false, exitCode = null }) {
+  const last = messages.at(-1);
+  if (last === undefined || last === null) return timedOut ? "timeout" : "other";
+  if (timedOut) return "timeout";
+  if (detectCreditStop && isCreditStop(messages, { exitCode })) return "credit-stop";
+  if (typeof last.api_error_status === "number") return classFromStatus(last.api_error_status);
+  if (
+    last.subtype === "error_max_turns" ||
+    (last.subtype === "success" &&
+      /^\d{1,6}$/u.test(maxTurns) &&
+      Number.isInteger(last.num_turns) &&
+      last.num_turns > Number(maxTurns))
+  ) {
+    return "max-turns";
+  }
+  const text = (Array.isArray(last.errors) ? last.errors : []).map(toStringLikeJq).join("\n");
+  for (const [errorType, failureClass] of ERROR_TYPE_ALLOWLIST) {
+    if (text.includes(`"type":"${errorType}"`)) return failureClass;
+  }
+  return "other";
+}
+
+export function judgeLeg({ leg, executionFile, exitCode = null, timedOut = false, maxTurns = "", limitResets = null }) {
+  const parsed = executionFile && existsSync(executionFile) ? readJson(executionFile) : null;
+  const messages = Array.isArray(parsed) ? parsed : [];
+  if (limitResets !== null) return { failureClass: "rate-limit", resets: limitResets, messages };
+  const result = messages.findLast((m) => m?.type === "result");
+  if (!timedOut && exitCode === 0 && result && isFalse(result.is_error)) {
+    return { failureClass: "", resets: null, messages };
+  }
+  let failureClass =
+    executionFile && existsSync(executionFile)
+      ? classifyFailure(messages, { timedOut, maxTurns, detectCreditStop: leg.leg === "api-key", exitCode })
+      : timedOut
+        ? "timeout"
+        : "no-execution";
+  if (failureClass === "credit-stop") {
+    return { failureClass, resets: creditStopResetsAt(messages), messages };
+  }
+  const resetsAt = limitStopResetsAt(messages);
+  if (
+    leg.leg !== "api-key" &&
+    resetsAt !== null &&
+    LIMIT_MASKED_CLASSES.has(failureClass) &&
+    rejectionInForce(messages)
+  ) {
+    failureClass = "rate-limit";
+  }
+  return { failureClass, resets: failureClass === "rate-limit" ? resetsAt : null, messages };
+}
+
+export function handoffReason(
+  leg,
+  failureClass,
+  errorStatus,
+  { fallbackReady = false, limitStop = false, creditStop = false } = {},
+) {
+  const refused = failureClass === "auth" && (errorStatus === 401 || errorStatus === 402);
+  if (leg.leg === "api-key") {
+    if (failureClass === "credit-stop") return "credit-stop";
+    return refused ? "auth" : "";
+  }
+  if (leg.leg !== "subscription" || !fallbackReady || failureClass === "") return "";
+  if (creditStop) return "credit-stop";
+  if (refused) return "auth";
+  return failureClass === "rate-limit" && limitStop ? "limit-stop" : "";
+}
+
+export const LOCAL_CLASSIFIER = { linesToMessages, judgeLeg, isCreditStop, handoffReason };
 
 export function erroredTraces(result, base) {
   const traces = [];
@@ -24,17 +198,17 @@ export function erroredTraces(result, base) {
   return traces;
 }
 
-export function judgeStream(text, exitCode, { leg, fallbackReady }, { judgeLeg, linesToMessages, isCreditStop, handoffReason }) {
+export function judgeStream(text, exitCode, { leg, fallbackReady }, classifier = LOCAL_CLASSIFIER) {
   const dir = mkdtempSync(join(tmpdir(), "eval-handoff-"));
   try {
     const executionFile = join(dir, "execution.json");
-    writeFileSync(executionFile, JSON.stringify(linesToMessages(text)));
-    const judged = judgeLeg({ leg: { leg }, executionFile, exitCode, timedOut: false, maxTurns: "" });
+    writeFileSync(executionFile, JSON.stringify(classifier.linesToMessages(text)));
+    const judged = classifier.judgeLeg({ leg: { leg }, executionFile, exitCode, timedOut: false, maxTurns: "" });
     const status = judged.messages.at(-1)?.api_error_status;
-    const reason = handoffReason({ leg }, judged.failureClass, Number.isInteger(status) ? status : null, {
+    const reason = classifier.handoffReason({ leg }, judged.failureClass, Number.isInteger(status) ? status : null, {
       fallbackReady,
       limitStop: judged.failureClass === "rate-limit" && judged.resets !== null,
-      creditStop: leg === "subscription" && isCreditStop(judged.messages, { exitCode }),
+      creditStop: leg === "subscription" && classifier.isCreditStop(judged.messages, { exitCode }),
     });
     return { failureClass: judged.failureClass, reason };
   } finally {
@@ -42,10 +216,10 @@ export function judgeStream(text, exitCode, { leg, fallbackReady }, { judgeLeg, 
   }
 }
 
-export function judgeLegStreams(streams, options, launcher) {
+export function judgeLegStreams(streams, options, classifier = LOCAL_CLASSIFIER) {
   let laneClass = "";
   for (const { text, exitCode } of streams) {
-    const { failureClass, reason } = judgeStream(text, exitCode, options, launcher);
+    const { failureClass, reason } = judgeStream(text, exitCode, options, classifier);
     if (reason !== "") return { handoff: true, reason, laneClass: failureClass };
     if (laneClass === "" && STOP_CLASSES.includes(failureClass)) laneClass = failureClass;
   }
@@ -53,12 +227,12 @@ export function judgeLegStreams(streams, options, launcher) {
 }
 
 function authFailed(result) {
-  return result?.partial === true && result.partialReason === "auth_failed";
+  return isTrue(result?.partial) && result.partialReason === "auth_failed";
 }
 
-export function withPartials(verdict, results, { leg, fallbackReady }, { handoffReason }) {
+export function withPartials(verdict, results, { leg, fallbackReady }, classifier = LOCAL_CLASSIFIER) {
   if (verdict.handoff || !results.some(authFailed)) return verdict;
-  const reason = handoffReason({ leg }, "auth", AUTH_FAILED_STATUS, { fallbackReady });
+  const reason = classifier.handoffReason({ leg }, "auth", AUTH_FAILED_STATUS, { fallbackReady });
   return { handoff: reason !== "", reason, laneClass: "auth" };
 }
 
@@ -70,28 +244,9 @@ function readJson(path) {
   }
 }
 
-export const CONTRACT = ".github/actions/run-claude-cli/contract.cjs";
-export const CONTRACT_FILES = ".github/actions/run-claude-cli/contract-files.txt";
-export const contractFiles = (manifest) => manifest.split("\n").map((line) => line.trim()).filter(Boolean);
-
-export function loadContract(root) {
-  const dir = mkdtempSync(join(tmpdir(), "eval-handoff-contract-"));
-  try {
-    writeFileSync(join(dir, "package.json"), '{"type":"commonjs"}\n');
-    for (const path of contractFiles(readFileSync(join(root, CONTRACT_FILES), "utf8"))) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      copyFileSync(join(root, path), join(dir, path));
-    }
-    return createRequire(join(dir, "package.json"))(`./${CONTRACT}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
 function main(env) {
   const leg = LEGS[env.LEG];
   if (!leg) throw new Error(`LEG must be key, subscription or fallback, not ${JSON.stringify(env.LEG)}`);
-  const launcher = loadContract(env.CI_WORKFLOWS ?? "");
   const streams = [];
   if (env.PROBE && existsSync(env.PROBE)) {
     const exitCode = Number.parseInt(env.PROBE_EXIT ?? "", 10);
@@ -111,7 +266,7 @@ function main(env) {
     }
   }
   const options = { leg, fallbackReady: env.FALLBACK_READY === "true" };
-  const verdict = withPartials(judgeLegStreams(streams, options, launcher), results, options, launcher);
+  const verdict = withPartials(judgeLegStreams(streams, options, LOCAL_CLASSIFIER), results, options, LOCAL_CLASSIFIER);
   if (env.LEG_RESULT) {
     const message = {
       type: "result",

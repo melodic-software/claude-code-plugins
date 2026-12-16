@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       pr-number:
-        description: Positive integer pull request number to review.
+        description: Number of the open pull request to review. A draft or a do-not-merge pull request is refused.
         required: true
         type: string
       head-sha:
@@ -32,8 +32,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch'
       && github.ref == 'refs/heads/main'
-      && (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true'))
-      && (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true'))
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     permissions:
       actions: read
       contents: read
@@ -67,7 +67,7 @@ jobs:
           sparse-checkout: |
             /.github/actions/log-api-budget/
           sparse-checkout-cone-mode: false
-      - name: Check head-sha is the open pull request's current same-repository head
+      - name: Check the pull request may be reviewed at head-sha
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -81,8 +81,10 @@ jobs:
           api_budget_wrap_gh github-token
           if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then echo "::error::pr-number must be a positive integer."; exit 1; fi
           if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::head-sha must be a 40-hex commit SHA."; exit 1; fi
-          IFS=$'\t' read -r current head_repo head_repo_id state < <(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '[.head.sha, (.head.repo.full_name // "-"), (.head.repo.id // 0 | tostring), .state] | @tsv') || { echo "::error::Could not read #$PR_NUMBER."; exit 1; }
+          IFS=$'\t' read -r current head_repo head_repo_id state draft held < <(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '[.head.sha, (.head.repo.full_name // "-"), (.head.repo.id // 0 | tostring), .state, (.draft | tostring), (any(.labels[]; .name | ascii_downcase == "do-not-merge") | tostring)] | @tsv') || { echo "::error::Could not read #$PR_NUMBER."; exit 1; }
           if [[ "$state" != "open" ]]; then echo "::error::#$PR_NUMBER is $state, not open."; exit 1; fi
+          if [[ "$draft" != "false" ]]; then echo "::error::#$PR_NUMBER is a draft; a manual review needs a ready pull request."; exit 1; fi
+          if [[ "$held" != "false" ]]; then echo "::error::#$PR_NUMBER has the do-not-merge label; a manual review waits until the hold is lifted."; exit 1; fi
           if [[ "$head_repo" != "$REPO" || "$head_repo_id" != "$REPO_ID" ]]; then echo "::error::#$PR_NUMBER's head is not in $REPO."; exit 1; fi
           if [[ "$current" != "$HEAD_SHA" ]]; then echo "::error::head-sha is not the current head of #$PR_NUMBER ($current)."; exit 1; fi
       - name: Log the API budget at the end
@@ -100,7 +102,7 @@ jobs:
       group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     # magic-id: allow dependabot[bot] (49699333) and melodic-release[bot] (337859524) user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.proceed == 'true' && needs.check-dispatch-head.result == 'success') || (github.event_name != 'workflow_dispatch' && needs.verify-trigger.result == 'skipped' && needs.check-dispatch-head.result == 'skipped')) && (vars.AUTOMATION_LANES_ENABLED == 'true' || (vars.AUTOMATION_LANES_ENABLED == '' && vars.FACTORY_LANES_ENABLED == 'true')) && (vars.AUTOMATION_LANES_REPO_ENABLED == 'true' || (vars.AUTOMATION_LANES_REPO_ENABLED == '' && vars.FACTORY_LANES_REPO_ENABLED == 'true')) && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && !(github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')) && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333)))) }}
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.proceed == 'true' && needs.check-dispatch-head.result == 'success') || (github.event_name != 'workflow_dispatch' && needs.verify-trigger.result == 'skipped' && needs.check-dispatch-head.result == 'skipped')) && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && !(github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')) && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333)))) }}
     cache-mode: none
     permissions:
       contents: read

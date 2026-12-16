@@ -481,6 +481,14 @@ content_scan() {
     done <"$CHECKS_TMP/hpp-rows"
   fi
 
+  if [[ -f "$out" && -r "$out" && ! -s "$out" &&
+    -f "$whole" && -r "$whole" && ! -s "$whole" &&
+    ! -e "$scan_error" && ! -e "$CHECKS_TMP/tool-failed" ]]; then
+    checks_filter_findings <"$out" >"$result" || scan_failed .
+    checks_filter_findings "$CHECKS_TMP/path-ranges" <"$whole" >>"$result" || scan_failed .
+    return 0
+  fi
+
   {
     awk -F "$tab" '$2 != 1' "$out" | untag - | checks_filter_findings
     awk -F "$tab" '$2 == 1' "$out" | untag - | checks_filter_findings "$CHECKS_TMP/path-ranges"
