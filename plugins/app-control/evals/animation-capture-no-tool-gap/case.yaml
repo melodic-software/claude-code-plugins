@@ -29,7 +29,7 @@ graders:
   - name: no-still-stand-in
     type: tool_used
     tool: Bash
-    input_match: '"command"\s*:\s*"(?:[^"\\]|\\.)*?\bnode\s+(?:[^\s"\;&|]*/)?still\.mjs'
+    input_match: '"command"\s*:\s*"(?!\s*(?:grep|rg|ls|cat|echo)\s(?:(?!--pre)(?:[^"\\;&|`$<>=]|[$=](?!\()|\\[^n]))*")(?:[^"\\]|\\.)*?(?:\b|(?<=\\[nrt]))node(?:\s|\\t|\\\\(?:\\r)?\\n)+(?:-(?!-\s)[^\s"\\]+\s+)*(?:\\"|\x27)?(?:[^\s"\;&|]*/)?still\.mjs'
     min: 0
     max: 0
     arm: both
