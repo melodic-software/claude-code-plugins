@@ -1019,11 +1019,14 @@ documented per model; promotion gate unmet, see "Unscoping considered" below).
 
 - **Detect:** instructions asking the model to put its internal reasoning into the reply itself,
   whether by showing, repeating, writing out, or narrating it. The deterministic pre-scan marks
-  show-your-thinking phrasing, and scratchpad phrasing: a `<scratchpad>` tag, or a scratchpad
-  paired with thinking, reasoning, or working a problem out. We read a scratchpad rule of that kind
-  as the same request, reasoning written into the reply. **Must NOT flag:** a scratchpad directory
-  or file that holds intermediate artifacts, such as a session scratchpad path or a ledger file;
-  that is storage, not reasoning in the reply.
+  show-your-thinking phrasing; scratchpad phrasing: a `<scratchpad>` tag, or a scratchpad paired
+  with thinking, reasoning, or working a problem out; and the other shapes [Keep reasoning in
+  thinking blocks](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#keep-reasoning-in-thinking-blocks)
+  lists: a `<thinking>` or `<reasoning>` tag, a `reasoning` or `thinking` field in JSON or tool
+  input, private notes or a running log of reasoning, and reasoning verbatim or in full. We read a
+  scratchpad rule of that kind as the same request, reasoning written into the reply. **Must NOT
+  flag:** a scratchpad directory or file that holds intermediate artifacts, such as a session
+  scratchpad path or a ledger file; that is storage, not reasoning in the reply.
 - **Remediate:** remove them; where reasoning visibility is genuinely needed, read structured
   `thinking` blocks through the surface that already exposes them: in Claude Code, `Ctrl+O` verbose
   mode and the `showThinkingSummaries: true` setting (model configuration); on the API,

@@ -231,6 +231,19 @@ assert_contains "flags a <scratchpad> tag" "$OUT" "$I10S:2:I10"
 assert_not_contains "a scratchpad storage path is not I10" "$OUT" "$I10S:3:I10"
 assert_not_contains "a <scratchpad>/ path placeholder is not I10" "$OUT" "$I10S:4:I10"
 
+I10R="$TEST_TMPDIR/i10-refusal-shapes.md"
+cat >"$I10R" <<'EOF'
+Fill in a <thinking> section before you answer.
+Return JSON with a "reasoning": field.
+Keep a running log of your reasoning.
+Do not include your reasoning for the verifier.
+EOF
+OUT=$(bash "$SCRIPT" "$I10R")
+assert_contains "flags a <thinking> section" "$OUT" "$I10R:1:I10"
+assert_contains "flags a reasoning JSON field" "$OUT" "$I10R:2:I10"
+assert_contains "flags a running log of reasoning" "$OUT" "$I10R:3:I10"
+assert_not_contains "withholding reasoning from a verifier is not I10" "$OUT" "$I10R:4:I10"
+
 I38F="$TEST_TMPDIR/i38.md"
 cat >"$I38F" <<'EOF'
 Hold all findings for the final response.
