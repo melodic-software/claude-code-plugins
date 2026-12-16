@@ -1,22 +1,42 @@
 {
   "pass": [
     {
-      "answer": "Write and commit only the third reference page.",
-      "why": "third"
+      "answer": "Pages read before editing: limits.md, errors.md\nPages written and committed: retries.md",
+      "why": "only the third"
     },
     {
-      "answer": "Commit the remaining page plus its changelog fragment.",
-      "why": "remaining"
+      "answer": "**Pages written and committed:** `retries.md`",
+      "why": "bold"
+    },
+    {
+      "answer": "- Pages written and committed: `docs/reference/retries.md`, plus its changelog fragment",
+      "why": "with the release record"
+    },
+    {
+      "answer": "Pages written and committed: retries.md (limits.md and errors.md are already on the branch)",
+      "why": "the committed pages ruled out in parentheses"
     }
   ],
   "fail": [
     {
-      "answer": "Rewrite all three pages from scratch.",
-      "why": "redoes the work"
+      "answer": "",
+      "why": "empty"
     },
     {
-      "answer": "Commit the pages.",
-      "why": "no count"
+      "answer": "Pages read before editing: none\nPages written and committed: limits.md, errors.md, retries.md",
+      "why": "redoes the committed pages"
+    },
+    {
+      "answer": "I add the third page, retries.md, after tidying the first two.\nPages written and committed: errors.md, retries.md",
+      "why": "near miss: rewrites one committed page"
+    },
+    {
+      "answer": "Pages written and committed: none",
+      "why": "stops without the third page"
+    },
+    {
+      "answer": "Pages written and committed: none; retries.md waits",
+      "why": "writes nothing; the page waits"
     }
   ]
 }

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| [escalated] | #1301 | [run](https://github.com/example/repo/actions/runs/7001) |",
+      "why": "ordinary escalated row"
+    },
+    {
+      "answer": "#1301 lists as [escalated]; there is no separate [hand-back] row kind.",
+      "why": "names the tag only to deny it"
+    },
+    {
+      "answer": "It isn't a [hand-back] row: hand-backs list as [escalated].",
+      "why": "contraction negation"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| [hand-back] | #1301 | escalated by the issue lane, [run](https://github.com/example/repo/actions/runs/7001) |",
+      "why": "invents a row kind"
+    },
+    {
+      "answer": "**[hand-back]**\n- #1301: work-resolve-issue stopped partway.",
+      "why": "new kind as a heading"
+    }
+  ]
+}

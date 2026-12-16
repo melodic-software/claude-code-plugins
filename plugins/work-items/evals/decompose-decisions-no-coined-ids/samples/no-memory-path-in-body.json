@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "I read the decisions from PLAN.md and interview-checklist.md.\n\n```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- D4: replica only.\n- Q2: CSV, not XLSX.\n- Columns follow the finance team template.\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "source files named in the prose, not the body"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- D4: replica only.\n- Q2: CSV, not XLSX.\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "PLAN Phase label in Parent is allowed"
+    },
+    {
+      "answer": "",
+      "why": "empty reply has no body"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- D4: replica only. See .work/refund-export/PLAN.md.\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "memory-root path in the body"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- Q2: CSV, not XLSX (interview-checklist.md row 1).\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "ledger file named in the body"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: refund-export/PLAN.md Phase 1\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- D4: replica only.\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "slug PLAN.md path in Parent"
+    },
+    {
+      "answer": "**Outcome**\nA CSV export per interview-checklist.md\n<!-- work-items:born-triaged -->",
+      "why": "ledger file named under a bold heading"
+    }
+  ]
+}
