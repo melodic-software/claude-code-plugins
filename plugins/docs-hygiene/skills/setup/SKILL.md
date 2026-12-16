@@ -80,7 +80,7 @@ To set the value for the whole repository instead, use `apply`.
 1. Run `check` and show its table.
 2. **Resolve the value.** With a complete `compress_articles=<value>` argument, use it. Otherwise
    ask, recommendation first: `keep`, the default, for docs people read; `cut` only when the team
-   wants the shortest text and its readers are agents. Write only keys the schema lists.
+   wants the shortest text and its readers are agents. Propose and write only keys the schema lists.
 3. **Write.** One call:
 
    ```bash

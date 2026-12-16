@@ -104,7 +104,7 @@ and note that re-enabling restores the FAIL semantics.
    unquoted `false`; `retro_lenses`, `recall_report_kinds` and `recall_doc_paths`: their defaults
    unless the team names a value). `verification_skills` and `observer` take a map and
    `extra_concern_dirs` a list; the script refuses them as arguments, so the operator edits them
-   into the file by hand and `check` validates them. Write only keys the schema lists.
+   into the file by hand and `check` validates them. Propose and write only keys the schema lists.
 3. **Write.** One call with every value:
 
    ```bash

@@ -62,7 +62,7 @@ only where a choice genuinely needs the user. No silent writes. Every write is u
 1. **Resolve the values.** With complete `<key>=<value>` arguments, use them. Otherwise (bare
    `apply`, after the standards bootstrap) ask one key at a time, recommendation first, from the Keys
    table in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`, and skip a key the operator leaves to each
-   user. Recommend each key's default unless the team named a reason for another value. Write only
+   user. Recommend each key's default unless the team named a reason for another value. Propose and write only
    keys the schema lists.
 2. **Write.** One call with every value:
 

@@ -128,7 +128,7 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
    one key at a time, recommendation first, from the Keys table in
    `${CLAUDE_PLUGIN_ROOT}/reference/config.md` (`lever_scope`: `deterministic`, the default,
    unless the team wants judgment-bearing repeated changes made with a codemod tool too).
-   Write only keys the schema lists, and only team options here.
+   Propose and write only keys the schema lists, and only team options here.
 3. **Write.** One call with every value:
 
    ```bash
