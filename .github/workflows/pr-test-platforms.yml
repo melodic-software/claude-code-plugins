@@ -71,6 +71,8 @@ jobs:
           python-version-file: .python-version
       - name: Install pinned shfmt
         uses: $/.github/actions/setup-pinned-shfmt
+      - name: Install pinned gitleaks
+        uses: $/.github/actions/setup-pinned-gitleaks
       - name: Test the file-name rename executor on Windows (shard 1 of 2)
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh')
         env:
