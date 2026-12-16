@@ -977,4 +977,16 @@ WORKTREE_IN_USE_CLAUDE_DIR="$CC_LONG" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" W
 assert_eq "claude_code transcript >200 lines: detects worktree cwd at line 250" "claude_code" \
   "$(in_use_match_source "$LONG_RPT" "$WT_DEL")"
 
+IFS=$'\t' read -r REPO_WTROOT _ORG_WTROOT <<<"$(mkrepo_with_origin)"
+WT_AS_ROOT="$TEST_TMPDIR/wt-passed-as-root"
+git -C "$REPO_WTROOT" worktree add -q -b feat/wt-as-root "$WT_AS_ROOT" origin/main >/dev/null 2>&1
+git -C "$REPO_WTROOT" worktree lock "$WT_AS_ROOT" >/dev/null 2>&1
+printf 'precious tracked\n' >"$WT_AS_ROOT/important.txt"
+age_all_files "$WT_AS_ROOT" "$AGE_OLD"
+set_reflog_ts "$WT_AS_ROOT" "$AGE_OLD"
+WTROOT_DRY="$(clean_env "$NOW_BASE" --root "$WT_AS_ROOT" --dry-run --no-log --no-pr-proof 2>&1)"
+assert_not_contains "working-tree root: dry-run never proposes deleting files inside a linked worktree passed as --root" "$WTROOT_DRY" "would delete loose file $WT_AS_ROOT/important.txt"
+clean_env "$NOW_BASE" --root "$WT_AS_ROOT" --no-log --no-pr-proof >/dev/null 2>&1
+assert_file_exists "working-tree root: live cleanup preserves files inside a linked worktree passed as --root" "$WT_AS_ROOT/important.txt"
+
 [[ $FAILED -eq 0 ]] || exit 1

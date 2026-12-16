@@ -606,7 +606,6 @@ for repo in "${repo_list[@]}"; do
   worktree_fetch_open_prs "$repo" yes
 
   cand=()
-  detached_aged_cands=()
   declare -A cand_branch=() cand_locked=() cand_reason=() cand_head=() repo_in_use=()
   repo_wt_paths=()
   while IFS=$'\t' read -r _p _h _b _br _lk _l _r _pr; do
@@ -684,7 +683,6 @@ for repo in "${repo_list[@]}"; do
       fi
       cand_branch["$path"]="$branch"
       cand_head["$path"]="$head"
-      detached_aged_cands+=("$path")
       cand+=("$path")
       continue
     fi
@@ -885,6 +883,16 @@ for repo in "${repo_list[@]}"; do
   fi
 
   t_remove="${EPOCHREALTIME/[.,]/}"
+  if ! $dry_run && ((${#eligible[@]} > 0)) && [[ -z "${WORKTREE_IN_USE_REPORT:-}" ]]; then
+    if ! IN_USE_WIN_PROCS="$win_processes" in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" ||
+      ! in_use_verify_report "$in_use_report"; then
+      for path in "${eligible[@]}"; do
+        emit_record "$path" "$repo" "${cand_branch[$path]}" "${cand_head[$path]}" keep in-use-check-failed kept
+      done
+      failed=$((failed + 1))
+      eligible=()
+    fi
+  fi
   for path in "${eligible[@]}"; do
     branch="${cand_branch[$path]}"
     head="${cand_head[$path]}"

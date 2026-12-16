@@ -286,7 +286,9 @@ cleanup_unregistered_entries() {
   home_canon="$(canon_dir "$HOME" 2>/dev/null || printf '%s' "$HOME")"
   for r in "${roots[@]}"; do
     root_unsafe=false
-    if [[ "$r" == "/" || "$r" == "$HOME" || "$r" == "$home_canon" || "$HOME" == "$r"/* || "$home_canon" == "$r"/* ]]; then
+    if [[ "$r" == "/" || "$r" == "$HOME" || "$r" == "$home_canon" || "$HOME" == "$r"/* || "$home_canon" == "$r"/* || -e "$r/.git" ]] ||
+      _dir_is_bare_repo "$r" ||
+      [[ "$(git -C "$r" rev-parse --is-inside-work-tree 2>/dev/null)" == true ]]; then
       root_unsafe=true
     else
       for repo_item in "${repo_list[@]}"; do
