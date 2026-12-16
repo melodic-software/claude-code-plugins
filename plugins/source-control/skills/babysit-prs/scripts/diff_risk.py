@@ -959,7 +959,7 @@ _FREE_RUNNER = re.compile(
     ),
     re.IGNORECASE,
 )
-_RUNS_ON = re.compile(r"^(\s*)(?:-\s*)?(['\"]?)runs-on['\"]?\s*:\s*(.*)$")
+_RUNS_ON = re.compile(r"^(\s*)(?:-\s*)?['\"]?runs-on['\"]?\s*:\s*(.*)$")
 _FLOW_RUNS_ON = re.compile(
     r"[{,][ \t]*['\"]?runs-on['\"]?\s*:\s*"
     r"(\{[^{}]*\}|\[[^\[\]]*\]|(?:\$\{\{[^{}]*\}\}|[^,{}\[\]])*)"
@@ -1035,13 +1035,13 @@ def _runners(text: str) -> dict[str, list[str]]:
         m = _RUNS_ON.match(line)
         if not m:
             continue
-        quoted = bool(re.search("['\"]", line[: m.start(3)]))
+        quoted = bool(re.search("['\"]", line[: m.start(2)]))
         plain, layout = ("quoted", "quoted") if quoted else ("plain", "layout")
-        usual = not m[3].startswith("#")
-        inline = _scalar(m[3]) if usual else ""
+        usual = not m[2].startswith("#")
+        inline = _scalar(m[2]) if usual else ""
         folded = _BLOCK_SCALAR.fullmatch(inline)
         if inline and not folded:
-            value, _ = _join_flow(m[3].split(" #", 1)[0], lines, i + 1)
+            value, _ = _join_flow(m[2].split(" #", 1)[0], lines, i + 1)
             found[plain].append(_scalar(value))
             continue
         indent = len(m[1])
@@ -1206,7 +1206,7 @@ def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
             )
     for line in added:
         m = _RUNS_ON.match(line)
-        for value in [_scalar(m[3])] if m else _flow_runners(line):
+        for value in [_scalar(m[2])] if m else _flow_runners(line):
             if value:
                 found.append(value)
             elif not isinstance(head, str):

@@ -119,7 +119,7 @@ diff-scoped step diffs against it:
   detect-changes groups read only a pull request's files and report true here;
   the check-25 scan diffs its own inputs instead.
 - **Push to `main`:** no run, in `pr-require-checks.yml` or
-  `pr-test-platforms.yml`. Every commit reaches `main` through the merge queue,
+  `pr-test-platforms.yml`. Commits normally reach `main` through the merge queue,
   whose merge-group run already tested that SHA.
 - **Schedule (09:17 and 16:17 UTC, two of the workflow's quietest hours) and
   dispatch:** the whole tree. That means
