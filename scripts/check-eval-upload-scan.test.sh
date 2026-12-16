@@ -97,7 +97,15 @@ assert_blocks_only_rendered() {
   assert_eq "$name exits 1" "$RC" "1"
   assert_contains "$name is named by file, line and rule" "$ERR" "plugins/demo/evals/case-1/seed.md:2: the eval upload scan blocks a report that quotes this line (rule: netrc password)"
 }
-assert_blocks_only_rendered "a line that blocks only HTML-escaped after the evidence tag" 'machine h login u password "x"'
+assert_blocks_only_rendered "a line that blocks HTML-escaped after the evidence tag" 'machine h login u password "x"'
+assert_blocks_only_rendered "a list item that blocks once Markdown drops its marker" '- password hunter2hunter'
+assert_blocks_only_rendered "a heading that blocks once Markdown drops its marker" '## password hunter2hunter'
+new_tree
+printf '%s\n' '**password**: "abcdefghij"' >"$t/plugins/demo/evals/case-1/seed.md"
+track
+run_check "$t"
+assert_eq "an assignment split by emphasis markers exits 1" "$RC" "1"
+assert_contains "an assignment split by emphasis markers is named by rule" "$ERR" "seed.md:1: the eval upload scan blocks a report that quotes this line (rule: assignment hidden by markup or escapes)"
 assert_blocks_only_rendered "a line that blocks only HTML-escaped inside an evidence block" '  password "x" '
 assert_blocks_only_rendered "a line that blocks only at the end of an evidence block" 'password ab'
 

@@ -26,10 +26,20 @@ const evidenceBlockPositions = (line) => {
   return new Set([...opening, middle, closing]);
 };
 
+const BLOCK_MARKER = /^\s*(?:[-*+]|\d+[.)]|#{1,6}|>)\s+/;
+const markdownRendering = (line) => {
+  let text = line;
+  while (BLOCK_MARKER.test(text)) text = text.replace(BLOCK_MARKER, "");
+  text = text.replace(/[*`]+/g, "").replace(/(?<!\w)_+|_+(?!\w)/g, "");
+  return `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`;
+};
+
+const reportPositions = (line) => new Set([...evidenceBlockPositions(line), markdownRendering(line)]);
+
 const ruleByLine = new Map();
 function blockingRule(line) {
   if (!ruleByLine.has(line)) {
-    ruleByLine.set(line, [...evidenceBlockPositions(line)].map((text) => scanLeak(Buffer.from(text)).block).find(Boolean));
+    ruleByLine.set(line, [...reportPositions(line)].map((text) => scanLeak(Buffer.from(text)).block).find(Boolean));
   }
   return ruleByLine.get(line);
 }
