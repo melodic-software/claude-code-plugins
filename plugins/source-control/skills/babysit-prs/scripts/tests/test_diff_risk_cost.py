@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import hashlib
 import pathlib
-import random
 import sys
 import time
 import unittest
@@ -1764,25 +1764,30 @@ class FastReadersMatchTheReference(unittest.TestCase):
     )
 
     def _lines(self) -> list[str]:
-        rng = random.Random(22458)
-        return [
-            "".join(rng.choice(self.TOKENS) for _ in range(rng.randint(1, 14)))
-            for _ in range(4000)
-        ]
+        lines: list[str] = []
+        for i in range(4000):
+            picks = hashlib.blake2b(i.to_bytes(2, "big"), digest_size=15).digest()
+            lines.append(
+                "".join(
+                    self.TOKENS[b % len(self.TOKENS)]
+                    for b in picks[1 : 2 + picks[0] % 14]
+                )
+            )
+        return lines
 
     def test_quotes_and_comments_are_read_as_the_reference_reads_them(self):
         for line in self._lines():
             for quote in ("", "'", '"'):
                 self.assertEqual(
                     diff_risk._uncommented(line, quote),
-                    reference._uncommented(line, quote),
+                    reference.uncommented(line, quote),
                     (line, quote),
                 )
 
     def test_block_scalar_parents_match_the_reference(self):
         for line in self._lines():
             self.assertEqual(
-                diff_risk._scalar_parent(line), reference._scalar_parent(line), line
+                diff_risk._scalar_parent(line), reference.scalar_parent(line), line
             )
 
     def test_model_steps_match_the_reference(self):

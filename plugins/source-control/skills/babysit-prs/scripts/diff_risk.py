@@ -1231,14 +1231,14 @@ _IF_BLOCK = re.compile(
 )
 # A model leg: a run-claude-cli or claude-code-* action or image, a `model_leg_actions` name, or
 # the Claude Code npm package on a run line: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md
-_MODEL_NAMES = (
+MODEL_NAMES = (
     "".join(f"{re.escape(name)}|" for name in merge_settings.load().model_leg_actions)
     + r"run-claude-cli|claude-code[\w-]*"
 )
 _MODEL_ACTION_NAME = re.compile(
-    rf"{_MODEL_NAMES}|@anthropic-ai/claude-code", re.IGNORECASE
+    rf"{MODEL_NAMES}|@anthropic-ai/claude-code", re.IGNORECASE
 )
-_MODEL_NAME = re.compile(_MODEL_NAMES, re.IGNORECASE)
+_MODEL_NAME = re.compile(MODEL_NAMES, re.IGNORECASE)
 _USES_VALUES = tuple(
     re.compile(rf"\buses{quote}\s*:\s*['\"]?([^@\s'\"]+)", re.IGNORECASE)
     for quote in ("", "['\"]")
@@ -1259,10 +1259,8 @@ def _model_actions(uses: re.Pattern[str]) -> Callable[[str], list[str]]:
                 found.append(m[1])
                 pos = m.end()
                 continue
-            nested = None
-            for nested in _USES_WORD.finditer(line, m.start(1), m.end(1)):
-                pass
-            pos = nested.start() if nested else m.end()
+            nested = list(_USES_WORD.finditer(line, m.start(1), m.end(1)))
+            pos = nested[-1].start() if nested else m.end()
         return found
 
     return find

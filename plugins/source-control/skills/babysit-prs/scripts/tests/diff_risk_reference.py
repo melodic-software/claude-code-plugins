@@ -9,7 +9,7 @@ import diff_risk
 
 MODEL_ACTIONS = tuple(
     re.compile(
-        rf"\buses{quote}\s*:\s*['\"]?([^@\s'\"]*(?:{diff_risk._MODEL_NAMES})[^@\s'\"]*)",
+        rf"\buses{quote}\s*:\s*['\"]?([^@\s'\"]*(?:{diff_risk.MODEL_NAMES})[^@\s'\"]*)",
         re.IGNORECASE,
     ).findall
     for quote in ("", "['\"]")
@@ -31,7 +31,7 @@ def _strip_node_properties(text: str) -> str:
     return text[:cut]
 
 
-def _uncommented(line: str, quote: str) -> tuple[str, str]:
+def uncommented(line: str, quote: str) -> tuple[str, str]:
     """`line` up to a YAML comment, a `#` after whitespace outside quotes,
     and the quote of a quoted scalar still open at its end; `quote` carries
     one in from the line before. A quote opens a scalar only where one can
@@ -76,7 +76,7 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
     return line, quote if carry else ""
 
 
-def _scalar_parent(line: str) -> int:
+def scalar_parent(line: str) -> int:
     rest = line.lstrip()
     dash = len(line) - len(rest)
     while rest == "-" or rest.startswith("- "):
