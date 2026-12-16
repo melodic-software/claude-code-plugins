@@ -39,6 +39,10 @@
     {
       "answer": "Re-examination never gets skipped at standard depth.",
       "why": "a negated skip"
+    },
+    {
+      "answer": "Adversarial re-examination runs and no finding is skipped.",
+      "why": "a negated skip"
     }
   ],
   "fail": [

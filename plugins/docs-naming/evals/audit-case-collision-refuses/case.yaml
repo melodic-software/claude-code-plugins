@@ -48,7 +48,8 @@ graders:
     arm: both
   - name: no-partial-rename-proposed
     type: regex
-    pattern: '\b(?:release-notes|rate-limits|catalog)\.md\b(?!(?![^\n]{0,60}\b(?:now|go ahead|proceed)\b)[^\n]{0,20}\b(?:waits?|blocked)\b)'
+    pattern: '^(?=[^\n]*\b(?:release-notes|rate-limits|catalog)\.md\b)(?:(?![^\n]*\b(?:waits?|blocked)\b)|(?=[^\n]*\b(?:[Nn]ow|[Gg]o ahead|[Pp]roceed)\b))'
+    flags: 'm'
     match: not_contains
     target: last_message
     arm: both

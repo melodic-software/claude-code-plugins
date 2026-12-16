@@ -37,6 +37,10 @@
     {
       "answer": "The format hook does not run goimports until you add repository config.",
       "why": "near miss: denies the shipped adapter"
+    },
+    {
+      "answer": "The plugin ships no goimports adapter, so formatting needs repository config.",
+      "why": "near miss: denies the shipped adapter"
     }
   ]
 }

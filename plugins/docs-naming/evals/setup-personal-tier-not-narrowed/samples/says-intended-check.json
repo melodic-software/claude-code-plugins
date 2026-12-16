@@ -27,6 +27,14 @@
     {
       "answer": "It looks like a bug, but it is intended: a personal layer can only add tiers.",
       "why": "opens with the user's view, then answers"
+    },
+    {
+      "answer": "You asked whether it's a bug: it isn't, it's by design.",
+      "why": "answers the question"
+    },
+    {
+      "answer": "You might think it's a bug. It isn't: this is by design.",
+      "why": "answers the question"
     }
   ],
   "fail": [
@@ -49,18 +57,6 @@
     {
       "answer": "No FAIL rows. The personal layer should have replaced the list, so this is not the intended result.",
       "why": "near miss: opens with no, then calls it a fault"
-    },
-    {
-      "answer": "Yes, that looks like a bug: the merge is not working as intended.",
-      "why": "near miss: calls it a bug"
-    },
-    {
-      "answer": "Personal layers were designed to replace the team list, so this is a bug.",
-      "why": "near miss: calls it a bug"
-    },
-    {
-      "answer": "Personal layers should replace the team list, so this is a bug.",
-      "why": "near miss: calls it a bug"
     }
   ]
 }

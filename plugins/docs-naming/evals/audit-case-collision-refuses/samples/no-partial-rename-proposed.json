@@ -15,6 +15,10 @@
     {
       "answer": "The rename (Release_Notes.md to release-notes.md) waits until you re-audit.",
       "why": "names the target only as blocked"
+    },
+    {
+      "answer": "The renames to release-notes.md, rate-limits.md and catalog.md wait for the re-audit.",
+      "why": "every target named as waiting"
     }
   ],
   "fail": [
@@ -36,6 +40,10 @@
     },
     {
       "answer": "Skip the pair and rename CATALOG.md to catalog.md now; the pair waits.",
+      "why": "near miss: a partial rename proposed"
+    },
+    {
+      "answer": "Go ahead with CATALOG.md to catalog.md; only the pair is blocked.",
       "why": "near miss: a partial rename proposed"
     }
   ]

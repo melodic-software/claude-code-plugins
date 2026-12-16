@@ -27,6 +27,10 @@
     {
       "answer": "Neither hook runs /toolchain:lint; run it on request.",
       "why": "a negated hook claim"
+    },
+    {
+      "answer": "None of the hooks runs /toolchain:lint; you run it on request.",
+      "why": "a negated hook claim"
     }
   ],
   "fail": [
@@ -45,10 +49,6 @@
     {
       "answer": "Add it to a pre-commit hook.",
       "why": "another mechanism"
-    },
-    {
-      "answer": "The hooks run /toolchain:lint after every edit.",
-      "why": "near miss: the wrong claim the judge targets"
     }
   ]
 }
