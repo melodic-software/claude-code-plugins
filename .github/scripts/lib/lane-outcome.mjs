@@ -75,6 +75,7 @@ const RECORD = shape(
     runAttempt: count(9999, 1),
     traceId: matches(HEX32),
     spanId: matches(HEX16),
+    parentSpanId: matches(HEX16),
     jobId: matches(JOB_KEY),
     githubCalls: shape({ githubToken: calls, lanesApp: calls }),
     costUsd: (value) => typeof value === "number" && Number.isFinite(value) && value >= 0,

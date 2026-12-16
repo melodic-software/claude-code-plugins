@@ -56,9 +56,21 @@ export const GH_CALL_BUDGET = 1000;
 
 const LEGS = ["", "-subscription", "-fallback"];
 const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffix) => `${job}${leg}${suffix}`));
+const stageLegs = (stage, partitions = ["p01"]) => partitions.flatMap((partition) => ["primary", "fallback"].map((leg) => `${stage}-${partition}-${leg}`));
+const DIFF_PARTITIONS = Array.from({ length: 12 }, (_, i) => `p${String(i + 1).padStart(2, "0")}`);
 export const TRANSCRIPT_JOB_IDS = {
   "measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
+  "ci-workflows/explore.yml": stageLegs("exploration"),
+  "ci-workflows/implement-work-item.yml": stageLegs("work-implementation"),
+  "ci-workflows/research.yml": stageLegs("research"),
+  "ci-workflows/review-pull-request.yml": [...stageLegs("code-review", DIFF_PARTITIONS), ...stageLegs("security-review", DIFF_PARTITIONS), "spec-verify-spec-verify-primary"],
+  "ci-workflows/run-mutation-tests.yml": stageLegs("mutation-testing", ["p01", "pt01"]),
+  "ci-workflows/scan-architecture.yml": stageLegs("architecture-scanning"),
+  "ci-workflows/simplify-code.yml": stageLegs("code-simplification"),
+  "ci-workflows/tidy-code.yml": stageLegs("code-tidying"),
+  "ci-workflows/triage-work-item.yml": stageLegs("work-triage"),
+  "ci-workflows/unblock-pull-request.yml": stageLegs("pull-request-unblocking"),
 };
 export const ATTEMPTS = 3;
 export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).flatMap((ids) => ids.flatMap((id) => Array.from({ length: ATTEMPTS }, (_, i) => `lane-transcript-${id}-${i + 1}`))))];
@@ -67,7 +79,29 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * A reusable has no runs of its own: its uploads ride on its callers' runs, and a caller that is itself a reusable rides on its own callers' runs.
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
-export const TRANSCRIPT_CALLERS = {};
+export const TRANSCRIPT_CALLERS = {
+  "ci-workflows/explore.yml": ["on-command-label.yml", "on-triage-explore.yml"],
+  "ci-workflows/implement-work-item.yml": ["on-work-implement.yml"],
+  "ci-workflows/research.yml": ["on-command-label.yml", "on-triage-research.yml"],
+  "ci-workflows/review-pull-request.yml": ["on-pull-request-review.yml"],
+  "ci-workflows/run-mutation-tests.yml": ["on-mutation-tests.yml"],
+  "ci-workflows/scan-architecture.yml": ["on-scan-architecture.yml"],
+  "ci-workflows/simplify-code.yml": ["on-command-label.yml", "on-simplify-code.yml"],
+  "ci-workflows/tidy-code.yml": ["on-tidy-code.yml"],
+  "ci-workflows/triage-work-item.yml": ["on-issue-triage.yml"],
+  "ci-workflows/unblock-pull-request.yml": ["on-pull-request-unblock.yml"],
+};
+/** ci-workflows reusables this repository calls whose jobs run no agent leg through `_execute-agent.yml`, so upload no transcript. */
+export const NO_TRANSCRIPT_REUSABLES = [
+  "admit-work-items.yml",
+  "analyze-telemetry.yml",
+  "check-links-online.yml",
+  "merge-pull-request.yml",
+  "pr-audit-workflows.yml",
+  "pr-scan-dependencies.yml",
+  "run-checks.yml",
+  "verify-trigger.yml",
+];
 const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
 /** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
 export const RUN_WORKFLOWS = [...new Set(Object.keys(TRANSCRIPT_JOB_IDS).flatMap(runWorkflowsOf))];

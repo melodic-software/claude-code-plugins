@@ -86,16 +86,20 @@ A row pulled before its records is set by the next `pull-outcomes` or `backfill`
 Artifacts are listed one name at a time, since the repository-wide artifact listing answers 500
 for this repository. A name is `lane-transcript-<job-id>-<attempt>`: `TRANSCRIPT_JOB_IDS` in
 `pull.mjs` holds every job-id an upload step passes, by workflow, including the `ci-workflows`
-reusables this repository calls with the transcript key, and the pull lists each with attempts 1
-to 3. `pull.test.mjs` fails when a workflow that calls `upload-lane-transcript`, uploads a
-`lane-transcript-` artifact itself, or calls such a reusable is missing from that list, or a local
-job-id is (an expression in it matches any text; the read runner's activities are checked against
-its callers),
-so a new upload step adds its job-id there, and a job-id holds no value a fixed list cannot name,
-such as an issue number; a job-id that changes inside a reusable is not checked. For the
-`ci-workflows` reusable workflows (`review-pull-request.yml`, `work-implement.yml`, `triage-*.yml`),
-only jobs that execute `run-agent-stage.yml` upload a transcript; deterministic gate and
-merge-risk jobs upload none.
+agent reusables this repository calls, and the pull lists each with attempts 1 to 3.
+`pull.test.mjs` fails when a workflow that calls `upload-lane-transcript` or uploads a
+`lane-transcript-` artifact itself is missing from that list, or a local job-id is (an expression
+in it matches any text), and when a `ci-workflows` reusable this repository calls is in neither
+that list nor `NO_TRANSCRIPT_REUSABLES`. So a new upload step adds its job-id there, and a job-id
+holds no value a fixed list cannot name, such as an issue number; a job-id that changes inside a
+reusable is not checked. In the `ci-workflows` agent reusables (`review-pull-request.yml`,
+`implement-work-item.yml`, `triage-work-item.yml` and the others in that list), each agent leg's
+`_execute-agent.yml` job uploads its transcript as `<stage>-<leg-id>`, such as
+`code-review-p03-primary`, sealed with this repository's `LANE_TRANSCRIPT_PUBLIC_KEY` variable,
+which a reusable reads from the calling repository, so no caller passes it. The list names
+`p01` to `p12` for the review's diff partitions and `p01` for every other stage; a scan or
+mutation run given its own partition list uploads under ids the list does not name, and the pull
+does not take those. Deterministic gate, verdict and merge jobs upload none.
 
 Each pull first lists the newest 100 runs of every workflow in `RUN_WORKFLOWS`, the workflows
 whose runs upload transcripts (a reusable's callers stand in for it, `TRANSCRIPT_CALLERS`), with

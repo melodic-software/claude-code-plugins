@@ -68,9 +68,17 @@ test("a lane's record that skipped its API key leg is read with its api-keys-dis
     windows: { seven_day: { resetsAt: "2026-12-16T05:00:00Z", status: "allowed" } },
     models: ["claude-sonnet-5-5"],
   };
-  const message = (fields) => `intake-triage completed. lane-outcome ${JSON.stringify({ ...record, parentSpanId: "9b2bd54ea8abb541", ...fields })} Findings (if any) are in the PR comments.`;
+  const message = (fields) => `intake-triage completed. lane-outcome ${JSON.stringify({ ...record, ...fields })} Findings (if any) are in the PR comments.`;
   assert.deepEqual(readRecord(message({})), record);
   assert.equal(readRecord(message({ fallback: { reason: "made-up-reason" } })), null);
+});
+
+test("a record that continues its pipeline's trace keeps its parentSpanId, and one out of the W3C parent-id shape makes it unreadable", () => {
+  const traced = { ...BASE, outcome: "success", traceId: "a".repeat(32), spanId: "e5a3fd93a153e2cf", parentSpanId: "9b2bd54ea8abb541" };
+  assert.deepEqual(readRecord(`code-review completed. lane-outcome ${JSON.stringify(traced)}`), traced);
+  for (const parentSpanId of ["9B2BD54EA8ABB541", "9b2bd54e", 7]) {
+    assert.equal(validRecord({ ...traced, parentSpanId }), null, String(parentSpanId));
+  }
 });
 
 test("a failure with no class at all is still no record", () => {

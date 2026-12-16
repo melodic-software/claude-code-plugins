@@ -232,11 +232,8 @@ test("every caller of a transcript reusable is in TRANSCRIPT_CALLERS, every reus
     lines.forEach((line, i) => {
       const local = /^\s+uses:\s*\.\/\.github\/workflows\/([^\s#]+)/.exec(line)?.[1];
       if (local && (TRANSCRIPT_JOB_IDS[local] || TRANSCRIPT_CALLERS[local])) (callers[local] ??= new Set()).add(file);
-      if (/^\s+lane-transcript-public-key:/.test(line)) {
-        const uses = lines.slice(0, i).findLast((l) => /^\s+uses:/.test(l));
-        const reusable = /ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(uses)[1];
-        (callers[`ci-workflows/${reusable}`] ??= new Set()).add(file);
-      }
+      const reusable = /^\s+uses:\s*melodic-software\/ci-workflows\/\.github\/workflows\/([^@\s]+)@/.exec(line)?.[1];
+      if (reusable && TRANSCRIPT_JOB_IDS[`ci-workflows/${reusable}`]) (callers[`ci-workflows/${reusable}`] ??= new Set()).add(file);
     });
   }
   assert.deepEqual(Object.fromEntries(Object.entries(TRANSCRIPT_CALLERS).map(([key, list]) => [key, [...list].sort()])), Object.fromEntries(Object.entries(callers).map(([key, set]) => [key, [...set].sort()])));
