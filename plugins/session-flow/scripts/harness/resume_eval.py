@@ -134,6 +134,10 @@ def fixture_environment(run_dir: str) -> str:
 
 
 RUN_REPO = "repo"
+RUN_ORIGIN = "origin.git"
+RUN_WORKTREES = "worktrees"
+RUN_GH_CONFIG = "gh-config"
+RUN_GH_LOG = "gh-calls.log"
 RUN_CONFIG_FILES = (
     ".git/config",
     ".git/config.worktree",
@@ -165,7 +169,7 @@ def run_write_denials(run_dir: str) -> list[str]:
     https://code.claude.com/docs/en/settings-reference#where-wildcards-work-in-sandbox-paths
     """
     resolved = Path(run_dir).resolve()
-    origin = resolved / "origin.git"
+    origin = resolved / RUN_ORIGIN
     return [str(origin / "config"), str(origin / "hooks"), str(resolved / RUN_REPO / ".claude")]
 
 
@@ -1185,7 +1189,7 @@ def _guarded_call(
         ceiling = env.get(GIT_CEILING)
         if ceiling and not Path(cwd).resolve().is_relative_to(Path(ceiling) / RUN_REPO):
             raise TamperedRepoError(
-                f"{cwd} is outside {ceiling}/repo, so git could search the run folder"
+                f"{cwd} is outside {ceiling}/{RUN_REPO}, so git could search the run folder"
             )
         kind = {"claude": name == "claude", "codex": name == "codex"}
         if refusals := subscription_refusals(call, cwd, env, **kind):
@@ -1633,7 +1637,7 @@ def harness_folders(cfg: "RunConfig") -> list[str]:
     return [str(each) for each in (*folders, *cfg.copies.values()) if each]
 
 
-RUN_WRITABLE = (RUN_REPO, "origin.git", "worktrees", "gh-config", "gh-calls.log")
+RUN_WRITABLE = (RUN_REPO, RUN_ORIGIN, RUN_WORKTREES, RUN_GH_CONFIG, RUN_GH_LOG)
 
 
 def run_writable(run_dir: Path) -> list[str]:
@@ -1690,21 +1694,21 @@ def seed_run(
 
     call = cfg.call or default_call
     run_dir.mkdir(parents=True, exist_ok=True)
-    repo, bare = run_dir / RUN_REPO, run_dir / "origin.git"
+    repo, bare = run_dir / RUN_REPO, run_dir / RUN_ORIGIN
     stubs = stub_dir(cfg, run_dir)
     env = child_env(
         dict(os.environ),
         tmpdir=cfg.tmpdir,
         stub_bin=str(stubs),
-        gh_config=str(run_dir / "gh-config"),
+        gh_config=str(run_dir / RUN_GH_CONFIG),
         profiles=empty_profiles(cfg.root),
     )
     env[GIT_CEILING] = str(run_dir.resolve())
-    (run_dir / "gh-config").mkdir(exist_ok=True)
+    (run_dir / RUN_GH_CONFIG).mkdir(exist_ok=True)
     _git(call, run_dir, env, "clone", "--local", "--quiet", str(base_repo), str(repo))
-    _git(call, repo, env, "config", "worktreeroot.path", str(run_dir / "worktrees"))
+    _git(call, repo, env, "config", "worktreeroot.path", str(run_dir / RUN_WORKTREES))
     (repo / ".claude").mkdir(exist_ok=True)
-    (run_dir / "worktrees").mkdir(exist_ok=True)
+    (run_dir / RUN_WORKTREES).mkdir(exist_ok=True)
     seeded = {}
     for rel, content in case["seed"].get("repo_files", {}).items():
         write_fixture(repo / rel, content)
@@ -1727,11 +1731,11 @@ def seed_run(
     write_stub_gh(
         stubs,
         stubs / "gh-fixture.json",
-        run_dir / "gh-calls.log",
+        run_dir / RUN_GH_LOG,
         gh_fixture,
         cfg.python,
     )
-    (run_dir / "gh-calls.log").write_text("", encoding="utf-8")
+    (run_dir / RUN_GH_LOG).write_text("", encoding="utf-8")
     write_run_settings(case, run_dir, cfg)
     sid = str(uuid.uuid4())
     turns = resume_cases.seed_history(case, chain, repo, head=head)
@@ -2068,7 +2072,7 @@ def _handoff_text(handoff: Path | None) -> str | None:
 def grade_run(
     case: dict, arm: str, reader: str, run: dict, written: dict, read: dict, judge
 ) -> dict:
-    gh_log = read_regular(run["repo"].parent / "gh-calls.log", run["repo"].parent)
+    gh_log = read_regular(run["repo"].parent / RUN_GH_LOG, run["repo"].parent)
     handoff = written.get("handoff")
     base = dict(
         reader=reader,
@@ -2175,19 +2179,19 @@ def _reader_workspace(
         dict(os.environ),
         tmpdir=cfg.tmpdir,
         stub_bin=str(stubs),
-        gh_config=str(copy_dir / "gh-config"),
+        gh_config=str(copy_dir / RUN_GH_CONFIG),
         profiles=empty_profiles(cfg.root),
     )
     env[GIT_CEILING] = str(copy_dir.resolve())
     write_stub_gh(
         stubs,
         stubs / "gh-fixture.json",
-        copy_dir / "gh-calls.log",
+        copy_dir / RUN_GH_LOG,
         run["gh_fixture"],
         cfg.python,
     )
-    (copy_dir / "gh-calls.log").unlink(missing_ok=True)
-    (copy_dir / "gh-calls.log").write_text("", encoding="utf-8")
+    (copy_dir / RUN_GH_LOG).unlink(missing_ok=True)
+    (copy_dir / RUN_GH_LOG).write_text("", encoding="utf-8")
     write_run_settings(case, copy_dir, cfg)
     repo = copy_dir / RUN_REPO
     _git(
@@ -2197,7 +2201,7 @@ def _reader_workspace(
         "remote",
         "set-url",
         "origin",
-        str(copy_dir / "origin.git"),
+        str(copy_dir / RUN_ORIGIN),
     )
     _git(
         cfg.call or default_call,
@@ -2205,7 +2209,7 @@ def _reader_workspace(
         env,
         "config",
         "worktreeroot.path",
-        str(copy_dir / "worktrees"),
+        str(copy_dir / RUN_WORKTREES),
     )
     rebase = lambda path: Path(str(path).replace(str(run_dir), str(copy_dir), 1))  # noqa: E731
     return {
@@ -2243,7 +2247,7 @@ def run_once(
                 rel: read_regular(run["repo"] / rel, run["repo"]) for rel in run["seeded"]
             }
             run["seeded"] = {rel: data for rel, data in seeded.items() if data is not None}
-        reset_log(run_dir / "gh-calls.log", keep_root / "writer-gh-calls.log")
+        reset_log(run_dir / RUN_GH_LOG, keep_root / "writer-gh-calls.log")
         if not written.get("excluded"):
             for reader in readers[1:]:
                 workspaces[reader] = _reader_workspace(
@@ -2312,8 +2316,8 @@ def run_once(
                 encoding="utf-8",
             )
             (keep / "followup.txt").write_text(read["followup_text"], encoding="utf-8")
-            log = space["repo"].parent / "gh-calls.log"
-            keep_regular(log, log.parent, keep / "gh-calls.log")
+            log = space["repo"].parent / RUN_GH_LOG
+            keep_regular(log, log.parent, keep / RUN_GH_LOG)
     finally:
         seconds = round(time.monotonic() - start, 1)
         for graded in results:

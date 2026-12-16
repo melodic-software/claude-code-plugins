@@ -217,11 +217,11 @@ folder and `.mcp.json` of every run's repositories, which a later call or git co
 sandboxed commands may not write the bare origin's configuration or hooks, or the repository's
 `.claude` folder, whose hook scripts its project settings run, either, so a subagent's project or
 local memory is not kept. A run's sandbox writes its repository, the bare origin, `worktrees`,
-`gh-config` and `gh-calls.log`, never the run folder itself, so it cannot rename its repository away
-from that rule. Every git call also gets `core.hooksPath` and `core.fsmonitor` turned off, and the
-harness reads and keeps a run's output only from regular files that are not links and resolve inside
-the run's folder, and writes no kept copy through a link. Claude Code runs git outside the sandbox,
-and the sandbox leaves most of `.git` writable ([git
+`gh-config`, `gh-calls.log` and `--tmpdir`, never the run folder itself, so it cannot rename its
+repository away from that rule. Every git call also gets `core.hooksPath` and `core.fsmonitor`
+turned off, and the harness reads and keeps a run's output only from regular files that are not
+links and resolve inside the run's folder, and writes no kept copy through a link. Claude Code runs
+git outside the sandbox, and the sandbox leaves most of `.git` writable ([git
 data](https://code.claude.com/docs/en/sandbox-reference#git-data-written-inside-the-sandbox)), so
 every run's git gets `GIT_CEILING_DIRECTORIES` set to the run folder, and before each `claude` or
 `codex` call the batch stops with exit 2 if the repository's `.git` is not a folder holding a valid
