@@ -44,12 +44,11 @@
       "scan": "none"
     },
     "branch-cleanup-ledger-*": {
-      "retention-days": "max",
+      "retention-days": 30,
       "readers": [
         ".github/workflows/maintenance-delete-stale-branches.yml a person restoring a deleted branch from its ledger SHA, as the workflow header says"
       ],
-      "max-reader": ".github/workflows/maintenance-delete-stale-branches.yml",
-      "reason": "The ledger is the only record of a deleted branch's SHA, so it is kept as long as a person may need to restore the branch.",
+      "reason": "The ledger is the only record of a deleted branch's SHA, kept for 30 days for manual branch restoration.",
       "scan": "none"
     },
     "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY": {

@@ -5,6 +5,18 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.7.1] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope (boundary rules, nested repositories, competing hypotheses, scan exit 2, OTEL divergence, design-smell candidates), without loosening any rule.
+
+## [7.7.0] - 2026-12-16
+
+### Changed
+
+- `/harness-config:audit-instructions` now flags more reasoning-echo directives (I10) in its pre-scan: a `<thinking>` or `<reasoning>` tag, a quoted `reasoning`, `thinking` or `trace` key or a `reasoning` or `thinking` field, private notes or a running log of reasoning, and reasoning verbatim or in full. These shapes come from the refusals page's list of requests that can draw a `reasoning_extraction` refusal.
+
 ## [7.6.1] - 2026-12-15
 
 ### Fixed

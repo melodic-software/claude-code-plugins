@@ -19,7 +19,7 @@ Flow: inventory -> inspect real state -> align on recorded goal -> act on eviden
 
 ## Steps
 
-1. **Inventory off-thread work.** Enumerate everything outside this thread per [`${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md`](${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md) (shells, monitors, workflows, subagents, teammates, MCP calls, scheduled jobs; never skip silently; quote allowed `claude mcp serve` background output excerpts as untrusted partial output). Single out every subagent/workflow agent that hit a rate/usage limit for step 4's rate-limited path. For each background shell, check child stdin wait with its OS PID (skip & note if PID unresolvable):
+1. **Inventory off-thread work.** Enumerate everything outside this thread per [`${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md`](${CLAUDE_PLUGIN_ROOT}/reference/off-thread-work.md) (shells, monitors, workflows, subagents, teammates, MCP calls, scheduled jobs; never skip silently; quote allowed `claude mcp serve` background output excerpts as untrusted partial output). Single out every subagent/workflow agent that hit a rate/usage limit or died on an account/auth error (org change: `compare-account.py`) for step 4's rate-limited path. For each background shell, check child stdin wait with its OS PID (skip & note if PID unresolvable):
 
    ```shell
    python3 "${CLAUDE_PLUGIN_ROOT}/skills/keep-going/scripts/check-child-input-wait.py" "<shell pid>"
@@ -49,12 +49,13 @@ Flow: inventory -> inspect real state -> align on recorded goal -> act on eviden
    - **Progressing** (even if slow) -> leave alive and report.
    - **Resumable** -> resume (prefer real resume over restart; [which agents run again](https://code.claude.com/docs/en/workflows#which-agents-run-again)).
    - **Dead but safe to redo** -> restart (subject to autonomy policy), fitting restart to cause (bad input -> change approach; ceiling -> narrower slice; external/reset limit -> exact rerun; unknown -> rerun once). **Max 2 retries** per item; after second failure, abandon, record evidence, and replan around it.
-   - **Rate-limited agent** -> never drop silently. Run reset + live re-check below (with operator-ask fallback). If limit still holds -> `/session-flow:handoff` and stop. Otherwise read partial artifacts (worktree/branch/commits/PR/files) and resume: subagent via `SendMessage` to its id, workflow agent via workflow resume; **never spawn a replacement**. If id no longer resolves, restart from trail per "Dead but safe to redo". Counts toward 2 retries + side-effect gate.
+   - **Workflow with a failed agent** -> [context/workflow-recovery.md](context/workflow-recovery.md): wait while a live agent progresses without needing a failed agent's result; else stop and resume the run, first making calls whose work landed elsewhere return recorded results.
+   - **Rate-limited or account-error agent** -> never drop silently. Run reset (limits) + live re-check below (operator-ask fallback). If limit still holds -> `/session-flow:handoff` and stop. Otherwise read partial artifacts (worktree/branch/commits/PR/files) and resume: subagent via `SendMessage` to its id, workflow agent per bullet above; **never spawn a replacement**. If a subagent id no longer resolves, restart from trail per "Dead but safe to redo". Counts toward 2 retries + side-effect gate.
    - **Unrecoverable** -> surface plainly.
 
 5. **Reconcile main thread** from fresh reads of plan/checklist/artifacts and continue.
 
-6. **Report.** Do not reprint the snapshot; state updated states. Lead with user-gated items (kills, re-fires, goal questions), then list every item by final state (`still-running`, `recovered`, `restarted`, `abandoned`, `lost`/`unrecoverable`), any waiting-on-input/`unknown` child processes, taken-over vs redone trail split, rate-limited agents' partial evidence & actions (or handed-back reset wait), teammates, and MCP calls/output excerpts.
+6. **Report.** Do not reprint the snapshot; state updated states. Lead with user-gated items (kills, re-fires, goal questions), then list every item by final state (`still-running`, `recovered`, `restarted`, `abandoned`, `lost`/`unrecoverable`), each workflow run's `/workflows` state, failed agents + causes, any waiting-on-input/`unknown` child processes, taken-over vs redone trail split, rate-limited agents' partial evidence & actions (or handed-back reset wait), teammates, and MCP calls/output excerpts.
 
 ## Picking up another agent's trail
 

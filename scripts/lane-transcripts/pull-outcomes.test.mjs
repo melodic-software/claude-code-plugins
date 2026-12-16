@@ -103,6 +103,38 @@ test("pull-outcomes copies each validated record from a lane run's job annotatio
   assert.equal(readOutcomes(sink).length, 1);
 });
 
+const PIPELINE_TRACE = "bb5f084e7956f587fb28b3778de3dfe8";
+const REVIEW_RUN = 49684485582;
+const REVIEW_RECORD = { v: 1, lane: "code-review", outcome: "success", credential: { secret: "CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" }, maxTurns: 25, runId: REVIEW_RUN, runAttempt: 1, traceId: PIPELINE_TRACE, spanId: "a0189a0594d895e9", parentSpanId: "b6304f2d7b0aa8a1" };
+const pullReview = (record) => {
+  const sink = sinkDir();
+  const deps = outcomeDeps({
+    runs: { "on-pull-request-review.yml": [laneRun(REVIEW_RUN, { path: ".github/workflows/on-pull-request-review.yml" })] },
+    jobs: { [REVIEW_RUN]: [laneJob(153042562291, { conclusion: "success", name: "Run Agent", steps: [{ name: "Report stage outcome", conclusion: "success" }] })] },
+    annotations: { 153042562291: [{ annotation_level: "notice", message: `code-review completed. lane-outcome ${JSON.stringify(record)} Findings (if any) are in the PR comments.` }] },
+  });
+  const result = run(["pull-outcomes", "--sink", sink], { deps });
+  assert.equal(result.code, 0, result.err);
+  return { outcomes: readOutcomes(sink), mismatched: Number(/"mismatched":(\d+)/.exec(result.out)[1]) };
+};
+
+test("a record that names its run attempt is kept when it carries its pipeline's trace id, and its row keeps the run attempt's", () => {
+  const { outcomes, mismatched } = pullReview(REVIEW_RECORD);
+  assert.equal(mismatched, 0);
+  assert.deepEqual(
+    outcomes.map((o) => ({ run: o.run_id, attempt: o.run_attempt, lane: o.lane, rowTrace: o.trace_id, recordTrace: o.record.traceId })),
+    [{ run: REVIEW_RUN, attempt: 1, lane: "on-pull-request-review", rowTrace: traceIdOf(REVIEW_RUN, 1), recordTrace: PIPELINE_TRACE }],
+  );
+});
+
+test("a record that names another run or attempt, or names no whole run attempt and carries another trace id, is still dropped", () => {
+  const { runId, runAttempt, ...unnamed } = REVIEW_RECORD;
+  for (const record of [{ ...REVIEW_RECORD, runId: runId + 1 }, { ...REVIEW_RECORD, runAttempt: runAttempt + 1 }, unnamed, { ...unnamed, runId }, { ...unnamed, runAttempt }]) {
+    const { outcomes, mismatched } = pullReview(record);
+    assert.deepEqual({ kept: outcomes.length, mismatched }, { kept: 0, mismatched: 1 }, JSON.stringify(record));
+  }
+  assert.equal(pullReview({ ...unnamed, traceId: traceIdOf(runId, runAttempt) }).outcomes.length, 1);
+});
 
 test("a job an interrupted pull left half written is read again whole, so its records can still disagree", () => {
   const sink = sinkDir();

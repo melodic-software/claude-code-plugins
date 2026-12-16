@@ -1343,8 +1343,8 @@ KILL_SWITCH_GATE = [
     EXIT,
     _annotation(
         "failure",
-        "#5: the lanes kill switch is on (FACTORY_LANES_ENABLED or "
-        "FACTORY_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request "
+        "#5: the lanes kill switch is on (AUTOMATION_LANES_ENABLED or "
+        "AUTOMATION_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request "
         "merges; it merges once both read 'true' and ci-status is re-run, which "
         "the lost-runs reconciler does when this is the run's only failure.",
     ),
