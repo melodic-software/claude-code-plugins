@@ -189,6 +189,38 @@ class Audit(unittest.TestCase):
         self.assertEqual(row["pr"], "unknown")
         self.assertEqual(report["unresolved"], 1)
 
+    def test_broken_checkout_is_unresolved_not_skipped(self):
+        p = self.worktree(self.root1, "broken", "feat/broken-gitdir")
+        (p / ".git").write_text(f"gitdir: {self.top / 'gone'}\n", encoding="utf-8")
+        result = self.run_audit("--json")
+        self.assertEqual(result.returncode, 4, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["detached_skipped"], 0)
+        (row,) = report["rows"]
+        self.assertEqual((row["path"], row["unresolved"], row["attention"]), (str(p), True, True))
+
+    def test_pr_head_missing_locally_is_unresolved(self):
+        p = self.worktree(self.root1, "moved", "feat/moved")
+        self.commit(p, "m")
+        self.prs["feat/moved"] = {"number": 9, "state": "MERGED", "headRefOid": "1" * 40}
+        result = self.run_audit("--json")
+        self.assertEqual(result.returncode, 4, result.stderr)
+        (row,) = json.loads(result.stdout)["rows"]
+        self.assertEqual((row["head"], row["attention"]), ("unknown", True))
+
+    def test_repository_fsmonitor_and_hooks_never_run(self):
+        p = self.worktree(self.root1, "planted", "feat/planted")
+        self.commit(p, "h")
+        marker = self.top / "ran"
+        probe = self.top / "probe.sh"
+        probe.write_text(f"#!/bin/sh\ntouch '{marker}'\n", encoding="utf-8")
+        probe.chmod(0o755)
+        self.git(self.main, "config", "core.fsmonitor", str(probe))
+        self.git(self.main, "config", "core.hooksPath", str(self.top))
+        result = self.run_audit("--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(marker.exists())
+
     def test_root_flag_overrides_configured_roots(self):
         paths = self.build()
         result = self.run_audit("--json", "--root", str(self.root2))

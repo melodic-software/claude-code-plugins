@@ -6,8 +6,13 @@ import { isHookEnabled } from '../lib/hook-enabled.mjs'
 const CHUNK = 64 * 1024
 export const MAX_TAIL_BYTES = 8 * 1024 * 1024
 
-const CLAIM = /\b(?:every|all|none of|no)\s[^.\n]{0,40}\bworktrees?\b[^.\n]{0,60}\b(?:clean|pushed|unpushed|merged|unmerged)\b/i
-const AUDIT = /(?:^|[\s/\\"'])worktree-audit(?:\.py)?(?=$|[\s"';|&)])/m
+const STATE = String.raw`\b(?:clean|pushed|unpushed|merged|unmerged)\b`
+const CLAIMS = [
+  new RegExp(String.raw`\b(?:every|all|none of|no)\s[^.\n]{0,40}\bworktrees?\b[^.\n]{0,60}` + STATE, 'gi'),
+  new RegExp(String.raw`\bworktrees\b[^.\n]{0,20}\ball\b[^.\n]{0,40}` + STATE, 'gi'),
+]
+const NEGATED = /\bnot\b|n't\b|\bcannot\b/i
+const AUDIT_RUN = /(?:^|[\s;&|(])(?:python3?|py(?:\s+-3)?)(?:\.exe)?\s+(?:-\S+\s+)*["']?[^\s"';&|]*worktree-audit\.py["']?([^;&|\n]*)/gm
 const FENCE = /^ {0,3}(```|~~~)[^\n]*\n[\s\S]*?(?:^ {0,3}\1[^\n]*$|(?![\s\S]))/gm
 
 const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'worktree-audit.py')
@@ -16,16 +21,30 @@ export const reason = () =>
   'source-control: this reply claims something about a whole set of worktrees (every, all, none, no ... ' +
   'clean, pushed, merged), but this turn ran no worktree-audit. A loop over some paths, one root, or a ' +
   'compare against @{u} or origin/main gets the set wrong. Run ' +
-  `\`python3 "${script}"\` (every configured root; detached HEADs skipped), then report only the rows it lists, ` +
+  `\`python3 "${script}"\` (python on Windows; every configured root, no --root; detached HEADs skipped), then report only the rows it lists, ` +
   'or narrow the claim to the worktrees you actually checked.'
 
 export function claims(message) {
   if (typeof message !== 'string') return false
-  return CLAIM.test(message.replace(FENCE, ''))
+  const text = message.replace(FENCE, '')
+  for (const pattern of CLAIMS) {
+    for (const match of text.matchAll(pattern)) {
+      const sentence = text.slice(0, match.index).split(/[.\n]/).pop()
+      if (!NEGATED.test(sentence)) return true
+    }
+  }
+  return false
+}
+
+export function ranAudit(command) {
+  for (const match of command.matchAll(AUDIT_RUN)) {
+    if (!/(?:^|\s)--root\b/.test(match[1])) return true
+  }
+  return false
 }
 
 function isPrompt(entry) {
-  if (entry?.type !== 'user' || entry.isMeta || entry.isSidechain) return false
+  if (entry?.type !== 'user' || entry.isMeta || entry.isSidechain || entry.isCompactSummary) return false
   const content = entry.message?.content
   if (typeof content === 'string') return true
   return Array.isArray(content) && !content.some(block => block?.type === 'tool_result')
@@ -84,7 +103,7 @@ export function decide(payload, readCommands = turnCommands) {
   if (typeof payload.transcript_path !== 'string' || !payload.transcript_path) return null
   let commands
   try { commands = readCommands(payload.transcript_path) } catch { return null }
-  if (commands.some(command => AUDIT.test(command))) return null
+  if (commands.some(ranAudit)) return null
   return { decision: 'block', reason: reason() }
 }
 

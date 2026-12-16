@@ -148,8 +148,9 @@ are dirty or whose HEAD is not in a merged or closed PR's head; untracked `.work
 as dirty, and detached HEADs are skipped and counted. A branch is `pushed` when origin's branch
 equals HEAD, `in-PR-head` when HEAD is the PR head or an ancestor of it (so a squash merge whose
 remote branch was deleted still reads as merged), else `NOT-ON-REMOTE`. It reads `gh` and
-`git ls-remote` and changes nothing; it exits 4 when a row could not be resolved and 3 when no
-root resolves.
+`git ls-remote` and changes nothing, and it runs git with the repository's fsmonitor and hooks
+turned off. A checkout git cannot read, or a PR head that is not in the local object store, is
+listed as unresolved; the script then exits 4. It exits 3 when no root resolves.
 
 ### `/source-control:setup`
 
@@ -393,9 +394,11 @@ see [hooks: WorktreeRemove](https://code.claude.com/docs/en/hooks#worktreeremove
 ### `worktree-claim-gate`
 
 A `Stop` hook. When the turn's final reply claims something about a whole set of worktrees
-(every, all, none of, or no ... worktrees ... clean, pushed, unpushed, merged or unmerged) and the
-turn ran no `scripts/worktree-audit.py`, it blocks the stop once with a reason naming that
-command. The audit enumerates every worktree under every configured root and gives each a verdict
+(every, all, none of, or no ... worktrees ... clean, pushed, unpushed, merged or unmerged, or
+worktrees ... all ... one of those words) and the turn ran no `scripts/worktree-audit.py` through
+`python3`, `python` or `py` without `--root`, it blocks the stop once with a reason naming that
+command. Reading or grepping the script does not count as running it, and a sentence that
+negates the claim (`not`, `n't`, `cannot` before it) is not a claim. The audit enumerates every worktree under every configured root and gives each a verdict
 (dirty; pushed, in-PR-head or NOT-ON-REMOTE; the PR's state), so the reply can report only the
 rows it lists. A claim inside a fenced code block passes, and so does a stop Claude Code is already
 continuing for a Stop hook (`stop_hook_active`), so the hook never blocks twice in a row. It reads

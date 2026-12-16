@@ -24,7 +24,16 @@ HERE = Path(__file__).resolve().parent
 GITHUB = re.compile(r"github\.com[:/]+([^/]+)/([^/]+?)(?:\.git)?/?$")
 SHA = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
 DONE = {"MERGED", "CLOSED"}
-ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
+ENV = {
+    **{k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")},
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_OPTIONAL_LOCKS": "0",
+}
+UNTRUSTED_CHECKOUT = (
+    "-c", "core.fsmonitor=false",
+    "-c", "core.hooksPath=/dev/null",
+    "-c", "protocol.ext.allow=never",
+)
 
 
 def run(args: list[str], cwd: str | None = None, timeout: int = 30) -> tuple[int, str]:
@@ -44,7 +53,7 @@ def run(args: list[str], cwd: str | None = None, timeout: int = 30) -> tuple[int
 
 
 def git(path: Path, *args: str, timeout: int = 30) -> tuple[int, str]:
-    return run(["git", "-C", str(path), *args], timeout=timeout)
+    return run(["git", "-C", str(path), *UNTRUSTED_CHECKOUT, *args], timeout=timeout)
 
 
 def find_bash(given: str | None) -> str | None:
@@ -87,15 +96,8 @@ def dirty(path: Path) -> bool | None:
     code, out = git(path, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
     if code:
         return None
-    fields = out.split("\0")
-    skip = False
-    for field in fields:
-        if skip or not field:
-            skip = False
-            continue
-        status, name = field[:2], field[3:]
-        skip = "R" in status or "C" in status
-        if status == "??" and (name == ".work/" or name.startswith(".work/")):
+    for field in filter(None, out.split("\0")):
+        if field[:2] == "??" and (field[3:] == ".work/" or field[3:].startswith(".work/")):
             continue
         return True
     return False
@@ -119,14 +121,14 @@ class Audit:
 
     def facts(self, path: Path) -> dict:
         code, branch = git(path, "symbolic-ref", "-q", "--short", "HEAD")
-        if code:
+        if code == 1:
             return {"path": str(path), "detached": True}
-        row: dict = {"path": str(path), "branch": branch.strip(), "detached": False}
+        row: dict = {"path": str(path), "branch": branch.strip() if not code else None, "detached": False}
         code, head = git(path, "rev-parse", "HEAD")
         row["sha"] = head.strip() if not code else None
         row["dirty"] = dirty(path)
         _, common = git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
-        row["common"] = common.strip()
+        row["common"] = common.strip() or str(path)
         _, url = git(path, "config", "--get", "remote.origin.url")
         row["url"] = url.strip()
         return row
@@ -153,23 +155,30 @@ class Audit:
 
     def verdict(self, row: dict) -> dict:
         path, sha = Path(row["path"]), row["sha"]
-        heads = self.remote_heads(path, row["common"]) if row["url"] else {}
-        pr = self.pr(row) if row["url"] else None
-        in_pr = False
+        if row["branch"] is None:
+            heads, pr = None, "unknown"
+        else:
+            heads = self.remote_heads(path, row["common"]) if row["url"] else {}
+            pr = self.pr(row) if row["url"] else None
+        in_pr: bool | None = False
         if isinstance(pr, dict) and sha and SHA.match(str(pr.get("headRefOid", ""))):
-            in_pr = pr["headRefOid"] == sha or not git(
-                path, "merge-base", "--is-ancestor", sha, pr["headRefOid"]
-            )[0]
+            if pr["headRefOid"] == sha:
+                in_pr = True
+            else:
+                ancestor = git(path, "merge-base", "--is-ancestor", sha, pr["headRefOid"])[0]
+                in_pr = {0: True, 1: False}.get(ancestor)
         if sha is None or heads is None:
             head = "unknown"
         elif heads.get(row["branch"]) == sha:
             head = "pushed"
+        elif in_pr is None:
+            head = "unknown"
         elif in_pr:
             head = "in-PR-head"
         else:
             head = "NOT-ON-REMOTE"
         unresolved = head == "unknown" or pr == "unknown" or row["dirty"] is None
-        settled = isinstance(pr, dict) and pr.get("state") in DONE and in_pr
+        settled = isinstance(pr, dict) and pr.get("state") in DONE and in_pr is True
         return {
             "path": row["path"],
             "branch": row["branch"],
@@ -204,6 +213,8 @@ def main() -> int:
             print("worktree-audit: no bash found; pass --bash or --root", file=sys.stderr)
             return 2
         roots = configured_roots(bash)
+    for missing in [r for r in roots if not r.is_dir()]:
+        print(f"worktree-audit: configured root is not a directory, skipped: {missing}", file=sys.stderr)
     roots = [r for r in roots if r.is_dir()]
     if not roots:
         print("worktree-audit: no worktree root resolved (git config worktreeroot.path)", file=sys.stderr)
@@ -231,7 +242,7 @@ def main() -> int:
     else:
         for r in listed:
             state = "dirty" if r["dirty"] else "clean" if r["dirty"] is False else "status unknown"
-            print(f"{r['path']}\t{r['branch']}\t{state}\t{r['head']}\t{pr_text(r['pr'])}")
+            print(f"{r['path']}\t{r['branch'] or 'branch unknown'}\t{state}\t{r['head']}\t{pr_text(r['pr'])}")
         print(
             f"worktree-audit: {len(rows)} worktrees under {len(roots)} roots "
             f"({', '.join(map(str, roots))}); {len(listed)} need attention; "

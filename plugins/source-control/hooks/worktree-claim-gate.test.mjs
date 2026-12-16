@@ -104,6 +104,32 @@ test('a turn longer than one read chunk is read back to its prompt', () => {
   assert.ok(blocks(fire('Every worktree is merged.', stale)))
 })
 
+test('reading or grepping the script is not running it', () => {
+  for (const command of ['cat plugins/source-control/scripts/worktree-audit.py', 'grep -n worktree-audit README.md']) {
+    assert.ok(blocks(fire('Every worktree is clean.', turn([command]))), command)
+  }
+})
+
+test('a run narrowed with --root does not cover the whole set', () => {
+  const command = 'python3 scripts/worktree-audit.py --root /tmp/one-root'
+  assert.ok(blocks(fire('Every worktree is clean.', turn([command]))))
+})
+
+test('a quantifier after the noun is still a whole-set claim', () => {
+  assert.ok(blocks(fire('The worktrees are all clean and pushed.', turn(['git status']))))
+  assert.ok(blocks(fire('Worktrees: all merged.', turn(['git status']))))
+})
+
+test('a negated whole-set sentence is not a claim', () => {
+  assert.equal(fire("I did not audit all worktrees, so I can't say they are clean.", turn(['git status'])), null)
+})
+
+test('a compaction summary does not end the turn', () => {
+  const summary = { ...prompt('Summary of the conversation so far'), isCompactSummary: true }
+  const entries = [prompt('go'), bash('python3 scripts/worktree-audit.py'), result(), summary, bash('git status'), result()]
+  assert.equal(fire('Every worktree is merged.', entries), null)
+})
+
 test('a word that merely ends in "all" is not a quantifier', () => {
   assert.equal(fire('Reinstall worktrees as clean copies later.', turn(['git status'])), null)
 })
