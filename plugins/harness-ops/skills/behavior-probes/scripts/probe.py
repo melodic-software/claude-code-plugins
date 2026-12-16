@@ -977,6 +977,9 @@ def live_runner(model: str, timeout: int, raw_dir: Path):
                 stdout, _ = process.communicate(timeout=30)
             except subprocess.TimeoutExpired:
                 stdout = ""
+        except BaseException:
+            kill_tree(process)
+            raise
         stdout = stdout or ""
         if timed_out:
             stdout += (

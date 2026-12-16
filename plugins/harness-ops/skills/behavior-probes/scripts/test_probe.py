@@ -1627,6 +1627,19 @@ class TimeoutTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "inconclusive")
         self.assertIn("7 s timeout", row["note"])
 
+    def test_an_interrupt_stops_the_run_and_is_raised(self):
+        process = mock.Mock()
+        process.communicate.side_effect = KeyboardInterrupt
+        with (
+            mock.patch.object(probe.shutil, "which", return_value="claude"),
+            mock.patch.object(probe.subprocess, "Popen", return_value=process),
+            mock.patch.object(probe, "kill_tree") as kill_tree,
+        ):
+            run = probe.live_runner("sonnet", 7, self.tmp / "raw")
+            with self.assertRaises(KeyboardInterrupt):
+                run(case(outcome="deny"), self.tmp, self.tmp / "s.json", "p")
+        kill_tree.assert_called_once_with(process)
+
     def test_a_timed_out_run_is_inconclusive_on_rejudge_from_its_saved_stream(self):
         c = case(outcome="deny")
         self.live_run(c, stream(INIT, use("t1"), result("t1", "pushed")))
