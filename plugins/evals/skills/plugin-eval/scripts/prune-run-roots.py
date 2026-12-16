@@ -40,6 +40,7 @@ import stat
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 MIN_PYTHON = (3, 8)
 MAX_IDLE_SECONDS = 3 * 24 * 60 * 60
@@ -48,9 +49,31 @@ LEGACY_PREFIXES = (".ev", "ev")
 STATE_PREFIX = ".docker-link-swap"
 
 
+def _norm_abs(raw: str) -> Path:
+    base = Path(raw)
+    joined = base if base.is_absolute() else Path.cwd() / base
+    parts: list[str] = []
+    for part in joined.parts:
+        if part in ("", "."):
+            continue
+        if part == ".." and parts and parts[-1] not in ("..", joined.anchor):
+            parts.pop()
+        else:
+            parts.append(part)
+    return Path(*parts)
+
+
+def _resolve_safe(path: Path) -> Path:
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return _norm_abs(str(path))
+
+
 def shared_dirs():
     return {
-        os.path.realpath(p) for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())
+        str(_resolve_safe(Path(p)))
+        for p in ("/", "/tmp", "/var/tmp", tempfile.gettempdir())
     }
 
 
@@ -60,13 +83,15 @@ def is_under(path, root):
 
 def held_roots(roots):
     held = set()
-    for pid in os.listdir("/proc"):
+    proc_dir = Path("/proc")
+    for entry in proc_dir.iterdir():
+        pid = entry.name
         if not pid.isdigit():
             continue
-        links = [os.path.join("/proc", pid, "cwd")]
-        fd_dir = os.path.join("/proc", pid, "fd")
+        links = [entry / "cwd"]
+        fd_dir = entry / "fd"
         try:
-            links.extend(os.path.join(fd_dir, fd) for fd in os.listdir(fd_dir))
+            links.extend(fd_dir.iterdir())
         except OSError:
             pass
         for link in links:
@@ -81,9 +106,10 @@ def held_roots(roots):
 def newest_mtime(root):
     newest = os.lstat(root).st_mtime
     for dirpath, dirnames, filenames in os.walk(root, onerror=lambda e: None):
+        dir_p = Path(dirpath)
         for name in dirnames + filenames:
             try:
-                newest = max(newest, os.lstat(os.path.join(dirpath, name)).st_mtime)
+                newest = max(newest, (dir_p / name).lstat().st_mtime)
             except OSError:
                 continue
     return newest
@@ -112,15 +138,16 @@ def add_owner_rwx(path):
 def remove(root):
     add_owner_rwx(root)
     with os.scandir(root) as entries:
-        sandboxes = [e.path for e in entries if is_sandbox(e)]
+        sandboxes = [Path(e.path) for e in entries if is_sandbox(e)]
     for sandbox in sandboxes:
         add_owner_rwx(sandbox)
-        sealed = os.path.join(sandbox, "sealed")
-        if os.path.isdir(sealed) and not os.path.islink(sealed):
+        sealed = sandbox / "sealed"
+        if sealed.is_dir() and not sealed.is_symlink():
             os.chmod(sealed, 0o700)
     for dirpath, dirnames, _ in os.walk(root):
+        dir_p = Path(dirpath)
         for name in dirnames:
-            add_owner_rwx(os.path.join(dirpath, name))
+            add_owner_rwx(dir_p / name)
     shutil.rmtree(root)
 
 
@@ -129,27 +156,29 @@ def is_legacy_name(name):
 
 
 def is_legacy(path, home_root):
-    return os.path.dirname(path) == home_root and is_legacy_name(os.path.basename(path))
+    p = Path(path)
+    return str(p.parent) == home_root and is_legacy_name(p.name)
 
 
 def classify(path, ev_root, home_root, now):
     path = path.rstrip(os.sep) or os.sep
-    real = os.path.realpath(path)
-    parent, name = os.path.split(os.path.abspath(path))
-    legacy = is_legacy(os.path.join(os.path.realpath(parent), name), home_root)
-    if os.path.islink(path):
+    p = Path(path)
+    abs_p = _norm_abs(path)
+    legacy = is_legacy(str(_resolve_safe(abs_p.parent) / abs_p.name), home_root)
+    if p.is_symlink():
         if legacy:
             return "refused", (
                 "a symlink, not followed; rm on the link alone removes it, once "
                 "nothing uses its target"
             )
         return "refused", "a symlink, not followed"
-    if not os.path.isdir(path):
+    real = str(_resolve_safe(p))
+    if not p.is_dir():
         return "refused", "not a directory"
     if real == ev_root:
         return "refused", "%s itself, which holds every run's root" % ev_root
     legacy = is_legacy(real, home_root)
-    if os.path.dirname(real) != ev_root and not legacy:
+    if str(Path(real).parent) != ev_root and not legacy:
         return (
             "refused",
             "not directly under %s and not a legacy %s/.ev* or %s/ev* root"
@@ -167,11 +196,7 @@ def classify(path, ev_root, home_root, now):
                     "only after checking its contents" % SANDBOX_PREFIX
                 )
             return "kept", "holds no %s* sandbox" % SANDBOX_PREFIX
-        if (
-            legacy
-            and not os.path.basename(real).startswith(".")
-            and not only_sandboxes(real)
-        ):
+        if legacy and not Path(real).name.startswith(".") and not only_sandboxes(real):
             return "kept", (
                 "holds entries other than %s* sandboxes, so not a run root; remove it "
                 "by hand only after checking its contents" % SANDBOX_PREFIX
@@ -201,20 +226,21 @@ def main(argv=None):
     if not home:
         sys.stderr.write("error: HOME is unset\n")
         return 2
-    home_root = os.path.realpath(home)
+    home_root = str(_resolve_safe(Path(home)))
     if home_root in shared_dirs():
         sys.stderr.write(
             "error: %s resolves to %s, a shared directory\n" % (home, home_root)
         )
         return 2
-    ev = os.path.join(home, ".ev")
-    ev_root = os.path.realpath(ev)
+    ev_path = Path(home) / ".ev"
+    ev = str(ev_path)
+    ev_root = str(_resolve_safe(ev_path))
     if ev_root in shared_dirs():
         sys.stderr.write(
             "error: %s resolves to %s, a shared directory\n" % (ev, ev_root)
         )
         return 2
-    if not os.path.isdir("/proc/self/fd"):
+    if not Path("/proc/self/fd").is_dir():
         sys.stderr.write(
             "error: /proc cannot be read, so open files cannot be checked\n"
         )
@@ -224,16 +250,17 @@ def main(argv=None):
         paths = args.paths
     else:
         paths = []
-        if os.path.isdir(ev_root):
+        ev_root_p = Path(ev_root)
+        if ev_root_p.is_dir():
             paths += sorted(
-                os.path.join(ev, name)
-                for name in os.listdir(ev_root)
-                if not name.startswith(STATE_PREFIX)
+                str(ev_path / entry.name)
+                for entry in ev_root_p.iterdir()
+                if not entry.name.startswith(STATE_PREFIX)
             )
         paths += sorted(
-            os.path.join(home, name)
-            for name in os.listdir(home_root)
-            if is_legacy_name(name)
+            str(Path(home) / entry.name)
+            for entry in Path(home_root).iterdir()
+            if is_legacy_name(entry.name)
         )
 
     now = time.time()

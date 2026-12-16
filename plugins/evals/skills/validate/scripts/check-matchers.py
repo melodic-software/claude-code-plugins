@@ -45,9 +45,10 @@ import os
 import re
 import shutil
 import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-FRAGMENTS = os.path.normpath(os.path.join(HERE, "..", "..", "..", "matchers"))
+HERE = Path(__file__).resolve().parent
+FRAGMENTS = str((HERE / ".." / ".." / ".." / "matchers").resolve())
 MATCHERS = "matchers.json"
 SLOT = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
 FIELD = {"regex": "pattern", "tool_used": "input_match"}
@@ -56,7 +57,7 @@ FRAGMENT_KEYS = frozenset(["summary", "params", "text", "probe", "samples"])
 
 def load_validator():
     spec = importlib.util.spec_from_file_location(
-        "validate_cases", os.path.join(HERE, "validate-cases.py")
+        "validate_cases", str(HERE / "validate-cases.py")
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -149,9 +150,10 @@ def grade_python(case, path, name, options, data, findings):
 def load_fragments(path):
     """Every fragment in a file, or in each *.json file of a directory, with the
     file each came from. Raises ValueError on a name two files define."""
-    if os.path.isdir(path):
+    path_obj = Path(path)
+    if path_obj.is_dir():
         files = sorted(
-            os.path.join(path, f) for f in os.listdir(path) if f.endswith(".json")
+            str(entry) for entry in path_obj.iterdir() if entry.name.endswith(".json")
         )
     else:
         files = [path]
@@ -161,14 +163,15 @@ def load_fragments(path):
             data = json.load(handle)
         if not isinstance(data, dict):
             raise ValueError("%s must map fragment names to fragments" % file)
+        file_name = Path(file).name
         for name, fragment in data.items():
             if name in fragments:
                 raise ValueError(
                     'fragment "%s" is in both %s and %s'
-                    % (name, origin[name], os.path.basename(file))
+                    % (name, origin[name], file_name)
                 )
             fragments[name] = fragment
-            origin[name] = os.path.basename(file)
+            origin[name] = file_name
     return fragments, origin
 
 
@@ -243,7 +246,7 @@ def write_field(case_yaml, name, field, value):
 
 def check_case(case_dir, case, fragments, write, findings, jobs):
     try:
-        with open(os.path.join(case_dir, MATCHERS), encoding="utf-8") as handle:
+        with open(Path(case_dir) / MATCHERS, encoding="utf-8") as handle:
             matchers = json.load(handle)
     except (OSError, ValueError) as error:
         findings.append(vc.Finding("FAIL", case, MATCHERS, "not parsed (%s)" % error))
@@ -253,7 +256,7 @@ def check_case(case_dir, case, fragments, write, findings, jobs):
             vc.Finding("FAIL", case, MATCHERS, "must map grader names to parts")
         )
         return
-    case_yaml = os.path.join(case_dir, "case.yaml")
+    case_yaml = str(Path(case_dir) / "case.yaml")
     for attempt in (1, 2):
         try:
             with open(case_yaml, encoding="utf-8") as handle:
@@ -371,7 +374,7 @@ def main(argv=None):
         )
         return 2
     for eval_dir in args.eval_dirs:
-        if not os.path.isdir(eval_dir):
+        if not Path(eval_dir).is_dir():
             sys.stderr.write("error: not a directory: %s\n" % eval_dir)
             return 2
     try:
@@ -384,10 +387,10 @@ def main(argv=None):
     check_fragments(fragments, origin, findings, jobs)
     checked = 0
     for eval_dir in args.eval_dirs:
-        for case_dir in discover(os.path.abspath(eval_dir)):
-            case = os.path.relpath(
-                case_dir, os.path.dirname(os.path.dirname(os.path.abspath(eval_dir)))
-            )
+        eval_root = Path(eval_dir).resolve()
+        eval_base = eval_root.parent.parent
+        for case_dir in discover(str(eval_root)):
+            case = str(Path(case_dir).relative_to(eval_base))
             check_case(
                 case_dir,
                 case.replace(os.sep, "/"),
