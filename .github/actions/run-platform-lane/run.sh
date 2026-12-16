@@ -18,6 +18,30 @@ run_cmd() {
   "$@"
 }
 
+run_with_timeout() {
+  local secs="$1" label="$2"
+  shift 2
+  if [[ "$DRY_RUN" == "1" ]]; then
+    printf 'DRY_RUN(timeout=%ss):' "$secs"
+    printf ' %q' "$@"
+    printf '\n'
+    return 0
+  fi
+  local rc=0
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$secs" "$@" || rc=$?
+    if [[ "$rc" -eq 124 ]]; then
+      echo "::error::run-platform-lane: ${label} timed out after ${secs}s"
+    fi
+  else
+    perl -e 'my $t = shift; $SIG{ALRM} = sub { kill 15, $pid if $pid; exit 124 }; $pid = fork(); die $! unless defined $pid; if ($pid == 0) { exec @ARGV or exit 127 } alarm $t; waitpid($pid, 0); exit($? >> 8);' "$secs" "$@" || rc=$?
+    if [[ "$rc" -eq 124 ]]; then
+      echo "::error::run-platform-lane: ${label} timed out after ${secs}s"
+    fi
+  fi
+  return "$rc"
+}
+
 run_in_dir() {
   local dir="$1"
   shift
@@ -66,8 +90,11 @@ run_step() {
       echo "::endgroup::"
       return "$rc"
       ;;
-    test-windows-lib:plugins/performance/scripts/test_ratchet_stop.py | test-macos-planning-shared:plugins/performance/scripts/test_ratchet_stop.py)
+    test-windows-lib:plugins/performance/scripts/test_ratchet_stop.py)
       run_in_dir plugins/performance/scripts python -m unittest -v test_ratchet_stop
+      ;;
+    test-macos-planning-shared:plugins/performance/scripts/test_ratchet_stop.py)
+      run_with_timeout 120 "${lane}:${key}" bash -c 'cd plugins/performance/scripts && exec python -m unittest -v test_ratchet_stop'
       ;;
     test-windows-lib:plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh)
       local rc=0 suite
@@ -95,7 +122,13 @@ run_step() {
       run_cmd python -m unittest discover -v -s plugins/planning/shared/tests -p 'test_tunnel.py'
       ;;
     test-macos-planning-shared:plugins/planning/shared/tests/test_*.py)
-      run_cmd python -m unittest discover -v -s plugins/planning/shared/tests -p "${key##*/}"
+      local timeout_secs=120
+      case "${key##*/}" in
+        test_server.py | test_share.py) timeout_secs=420 ;;
+        test_tunnel.py) timeout_secs=180 ;;
+        *) ;;
+      esac
+      run_with_timeout "$timeout_secs" "${lane}:${key}" python -m unittest discover -v -s plugins/planning/shared/tests -p "${key##*/}"
       ;;
     *:*.test.mjs)
       run_cmd node --test "$key"

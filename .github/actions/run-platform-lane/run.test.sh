@@ -30,4 +30,35 @@ else
   fail "unexpected exit $unknown_rc on unrelated step key"
 fi
 
+PWSH_RUNNER="$ROOT/.github/actions/run-platform-lane/run-pwsh.ps1"
+delegated="$(awk '
+  /Delegated to shell: pwsh step/ {
+    for (i = 1; i <= n; i++) print buf[i]
+    n = 0
+    next
+  }
+  /^[[:space:]]*(test-windows-[a-z0-9-]+:[^[:space:]|)]+)/ {
+    line = $0
+    sub(/^[[:space:]]*/, "", line)
+    sub(/[[:space:]]*\\?$/, "", line)
+    sub(/\)$/, "", line)
+    sub(/[[:space:]]*\|$/, "", line)
+    buf[++n] = line
+    next
+  }
+  /;;/ { n = 0 }
+' "$RUNNER")"
+if [[ -z "$delegated" ]]; then
+  fail "expected at least one delegated PowerShell key in run.sh"
+else
+  while IFS= read -r pair; do
+    [[ -n "$pair" ]] || continue
+    if grep -qF "'$pair'" "$PWSH_RUNNER"; then
+      ok "run-pwsh.ps1 handles delegated key $pair"
+    else
+      fail "run.sh delegates $pair but run-pwsh.ps1 has no matching switch arm"
+    fi
+  done <<<"$delegated"
+fi
+
 test_harness::report
