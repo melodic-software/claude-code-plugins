@@ -1292,7 +1292,15 @@ describe("connected page: the author Q&A over session-bridge", () => {
       }),
     );
     const rendered = spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", `file://${withIntent}`], { encoding: "utf8", timeout: 60000 }).stdout;
-    for (const expected of ["Intent vs behavioral diff", "Closes #42", "Reject expired tokens", "met", "auth.ts:12", "Audit log entry missing", "Session TTL extended to 24h"]) {
+    for (const expected of [
+      "Intent vs behavioral diff",
+      '<p class="muted" data-rv-text="source">Closes #42</p>',
+      '<td data-rv-text="criterion">Reject expired tokens</td>',
+      '<strong data-rv-text="status">met</strong>',
+      '<td data-rv-text="evidence">auth.ts:12</td>',
+      '<li data-rv-text="item" id="intent-1-gaps-1-items-1">Audit log entry missing</li>',
+      '<li data-rv-text="item" id="intent-1-outside-1-items-1">Session TTL extended to 24h</li>',
+    ]) {
       assert.ok(rendered.includes(expected), expected);
     }
   });
