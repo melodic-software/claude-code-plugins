@@ -3800,36 +3800,68 @@ def test_a_kept_copy_never_writes_through_a_link(tmp_path: Path) -> None:
     assert victim.read_text(encoding="utf-8") == "kept"
 
 
-def test_a_run_a_refusal_stops_is_kept_unfinished_and_runs_again(
-    tmp_path: Path, monkeypatch: Any
-) -> None:
+def _stub_run_once(
+    tmp_path: Path, monkeypatch: Any, read: Callable[..., dict[str, Any]]
+) -> tuple[Any, dict[str, Any]]:
+    """`run_once` with a seeded repository, a writer that wrote nothing and `read` as the
+    reader stage; returns its configuration and case."""
     repo = tmp_path / "run" / "repo"
     repo.mkdir(parents=True)
-    run = {
+    run: dict[str, Any] = {
         "repo": repo,
         "seed_hash": "h",
         "keydir": tmp_path / "keys",
         "chain": [],
         "env": {"HOME": str(tmp_path)},
     }
-    monkeypatch.setattr(resume_eval, "seed_run", lambda *_a, **_k: run)
-    monkeypatch.setattr(resume_eval, "write_stage", lambda *_a, **_k: {"writer_tokens": {}})
 
-    def refused(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
-        raise resume_eval.LoginRefusedError("claude: lapsed")
+    def seed(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return run
 
-    monkeypatch.setattr(resume_eval, "read_stage", refused)
+    def write(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"writer_tokens": {}}
+
+    monkeypatch.setattr(resume_eval, "seed_run", seed)
+    monkeypatch.setattr(resume_eval, "write_stage", write)
+    monkeypatch.setattr(resume_eval, "read_stage", read)
     cfg = resume_eval.RunConfig(
         root=tmp_path / "root", tmpdir=str(tmp_path / "t"), copies={}, codex_model=""
     )
-    case = {"name": "re-a", "writer": {}}
+    return cfg, {"name": "re-a", "writer": {}}
+
+
+def test_a_run_a_refusal_stops_is_kept_unfinished_and_runs_again(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    def refused(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise resume_eval.LoginRefusedError("claude: lapsed")
+
+    cfg, case = _stub_run_once(tmp_path, monkeypatch, refused)
     out = tmp_path / "out"
     with pytest.raises(resume_eval.LoginRefusedError):
         resume_eval.run_once(case, "before", ["claude-code"], 0, tmp_path, cfg, out)
     rows = json.loads((out / "re-a" / "before" / "0" / "graded.json").read_text("utf-8"))
     assert resume_eval.row_cause(rows[0]) is resume_eval.Cause.INFRASTRUCTURE
+    assert rows[0]["exclusion"]["kind"] == "unfinished"
+    assert rows[0]["error"].startswith(resume_eval.UNFINISHED)
     assert "claude: lapsed" in rows[0]["error"], "the refusal stays on the row"
     ran: list[int] = []
     jobs = [(case, "before", ["claude-code"], 0)]
     assert resume_eval.run_jobs(jobs, _job_runner({}, ran), out, 1) == 0
     assert ran == [0], "the next invocation runs it again"
+
+
+def test_a_judge_429_in_a_run_is_kept_as_a_usage_limit(tmp_path: Path, monkeypatch: Any) -> None:
+    def read(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {}
+
+    def grade(*_args: Any) -> dict[str, bool]:
+        judge = _judge_with(tmp_path, (1, json.dumps(_recorded("claude-limit")[0]), ""))
+        judge("q", "c", "a")
+        return {}
+
+    monkeypatch.setattr(resume_eval, "grade_run", grade)
+    cfg, case = _stub_run_once(tmp_path, monkeypatch, read)
+    rows: list[dict[str, Any]] = resume_eval.run_once(case, "before", ["claude-code"], 0, tmp_path, cfg, tmp_path / "o")
+    assert rows[0]["exclusion"]["kind"] == "usage-limit"
+    assert resume_eval._usage_limited(rows[0])
