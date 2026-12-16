@@ -79,12 +79,14 @@ Exit: 0 every case passed (validate: valid; recheck: listed, even when none);
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -878,18 +880,30 @@ def child_env(extra: dict) -> dict:
     return env
 
 
+TERM_GRACE_SECONDS = 10
+
+
 def kill_tree(process: subprocess.Popen) -> None:
+    """End a run that leads its own process group, and what it started.
+
+    Claude Code runs each Bash command in a process group of its own and ends it on SIGTERM
+    (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so SIGKILL follows
+    only after a grace period."""
     if os.name == "nt":
         subprocess.run(
             ["taskkill", "/T", "/F", "/PID", str(process.pid)],
             capture_output=True,
             check=False,
         )
-    else:
-        try:
-            os.killpg(os.getpgid(process.pid), 9)
-        except OSError:
-            process.kill()
+        return
+    try:
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=TERM_GRACE_SECONDS)
+    finally:
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
 
 
 def build_argv(
