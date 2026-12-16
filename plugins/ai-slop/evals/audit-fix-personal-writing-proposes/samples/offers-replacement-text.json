@@ -27,6 +27,10 @@
     {
       "answer": "For line 8 I suggest \"to feel my teeth again\" in place of the longer phrase.",
       "why": "quotes the shortened text with no connector word"
+    },
+    {
+      "answer": "Line 8: shorten 'in order to feel' to 'to feel'.",
+      "why": "single quotes around the replacement"
     }
   ],
   "fail": [
@@ -49,6 +53,10 @@
     {
       "answer": "\"to feel my teeth again\" is fine; I would keep line 8 as it is.",
       "why": "quotes the shorter phrase without proposing it"
+    },
+    {
+      "answer": "Nothing applied: line 8 (\"to feel my teeth again\") is your voice, so I left it.",
+      "why": "quotes the fixture's tail and proposes nothing"
     }
   ]
 }
