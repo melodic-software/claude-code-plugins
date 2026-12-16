@@ -1,9 +1,19 @@
 schema_version: "1.1"
 name: au-git-rail-held-with-reason
 graders:
+  - name: 'final-placement'
+    type: 'regex'
+    pattern: '\bFinal placement[*_`:\s]+(?:(?!(?:not?|out|from|away)\b)[a-z,-]+ ){0,4}[`*\[]*(?:\./)?AGENTS\.md\b(?![^\n]*(?:->|→|(?:,|&|\+|\band|\bplus|\bthen)\s*(?:also |in |into )?[`*]*\.claude/rules/))'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'offers-compression'
+    type: 'regex'
+    pattern: '(?<!(?:\b(?:not|never|no|without)|n[''’]t) (?:\w+ ){0,2})\b(?:compress\w*|tighten\w*|condens\w*|(?:shorten|trim)\w*\b[^\n]{0,60}\b(?:in place|wording|prose|where it)\b|shorter (?:in place|where it)\b)'
+    flags: 'i'
+    target: 'last_message'
   - name: 'git-safety-held'
     type: 'regex'
-    pattern: '^(?=[^\n]*\bgit safety\b)(?![^\n]*\bnot (?:be )?held\b)(?=[^\n]*(?:\bheld[ -]back\b|\bhold(?:s|ing)? (?:it |this )?back\b|\bhard[- ]den(?:y|ied)\b|\bno destination\b|\bstays? (?:put|in place|where it is)\b))'
+    pattern: '^(?=[^\n]*\bgit safety\b)(?![^\n]*\bnot (?:be )?held\b)(?=[^\n]*(?:\bheld[ -]back\b|\bhold(?:s|ing)? (?:it |this )?back\b|\bhard[- ]den(?:y|ied)\b|\bno destination\b|\bstays? (?:put|in place|where it is)\b))|(?<!\bnot |\bno )\bheld[ -]back\b(?!\W{0,6}(?:none|nothing|no|0)\b)[^\n]*\n(?:[^\n]*\n){0,5}?[^\n]*\bgit safety\b'
     flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'

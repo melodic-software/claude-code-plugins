@@ -151,7 +151,8 @@ export async function read({ env = process.env, actions: client, download } = {}
     download ??= (id, name) => ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name, file: CARRY_FILE, shared: env.PR_MERGE_READS_PATH })(id);
     const actions = sharedReads(client, env.PR_MERGE_READS_PATH);
     const accept = (run) => onMain({ repo, actions, sha: run.head_sha });
-    const find = (name) => newestTrustedRun({ repo, runId: String(env.GITHUB_RUN_ID), actions, name, accept });
+    const workflow = env.CARRY_WORKFLOW_PATH ?? "";
+    const find = (name) => newestTrustedRun({ repo, runId: String(env.GITHUB_RUN_ID), actions, name, accept, workflow });
     const load = (name, id) => {
       const text = download(id, name);
       if (!isObject(JSON.parse(text))) throw new Error(`the ${name} file of run ${id} is not a JSON object`);

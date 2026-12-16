@@ -300,14 +300,18 @@ def assess_unattended(*args: Any, **kwargs: Any) -> merge_policy.UnattendedPolic
     human_gated = None
     hold_roles: tuple[str, ...] | None = None
     hold_states: tuple[str, ...] = ()
+    seam_holds: tuple[str, ...] | None = None
     holds: tuple[str, ...] | None = None
     if req.authority == bm.merge_policy.PR_MERGE:
         with contextlib.suppress(bm.postmerge.PostMergeReadError):
             human_gated = bm.human_gated_label(req.repo)
-        with contextlib.suppress(bm.postmerge.PostMergeReadError):
+        try:
             owner, _, name = req.repo.partition("/")
-            hold_states = bm.postmerge._hold_states(owner, name)
+            hold_states = bm.hold_states(req.repo)
             hold_roles = bm.hold_role_labels(req.repo)
+            seam_holds = bm.postmerge._hold_labels(owner, name)
+        except bm.postmerge.PostMergeReadError:
+            hold_states, hold_roles = (), None
         with contextlib.suppress(bm.postmerge.PostMergeReadError):
             holds = bm.hold_labels(req.repo)
     policy = bm.merge_policy.assess(
@@ -316,6 +320,7 @@ def assess_unattended(*args: Any, **kwargs: Any) -> merge_policy.UnattendedPolic
         human_gated=human_gated,
         hold_roles=hold_roles,
         hold_states=hold_states,
+        seam_hold_labels=seam_holds,
         hold_labels=holds,
         self_logins=req.self_logins,
         post_merge=post_merge,

@@ -14,6 +14,31 @@ const PAIR_VALUE = String.raw`(?:\{[^}]*(?:\}\}[^}]*)*(?:\}|$)|"[^"]*(?:""[^"]*)
 // The backstop and its errors-only split are fail-closed on purpose: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md#amendment-i-2026-12-02-fail-closed-rules-the-code-keeps
 const PASSWORD_WORD = '[Pp](?:[Aa][Ss][Ss](?:[Ww](?:[Oo][Rr][Dd]|[Dd])|[Pp][Hh][Rr][Aa][Ss][Ee])|[Ww][Dd])';
 const PASSWORD_KEY = String.raw`(?:(?:(?<![\p{L}\p{N}])|(?<=[\p{Ll}\p{N}])(?=P)|(?<=\p{L})(?=P\p{Ll}))${PASSWORD_WORD}|(?<=\p{Lu})(?:PASSWORD|PASSWD|PASSPHRASE|PWD))(?![\p{L}\p{N}])`;
+const PASSWORD_KEY_RE = new RegExp(PASSWORD_KEY, 'u');
+
+/** Whether a column name matches the backstop's password-key rule (e.g. password, dbPassword, user_pwd). */
+export const isPasswordColumn = (name) => typeof name === 'string' && PASSWORD_KEY_RE.test(name);
+
+/**
+ * Redacts captured before-image rows before persistence: non-null cells in password-named columns
+ * become `[redacted]`, and every other string cell passes through `redact` (registered values plus
+ * the password-pattern backstop).
+ *
+ * @param {readonly string[]} columns
+ * @param {readonly (readonly unknown[])[]} rows
+ * @param {(text: string) => string} redact
+ */
+export function redactBeforeImageRows(columns, rows, redact) {
+  const secretColumns = columns.map(isPasswordColumn);
+  return rows.map((row) =>
+    row.map((cell, index) => {
+      if (cell === null || cell === undefined) return cell;
+      if (secretColumns[index]) return MARK;
+      return typeof cell === 'string' ? redact(cell) : cell;
+    }),
+  );
+}
+
 const QUOTED_VALUE = String.raw`\\"(?:[^"\\\r\n]|\\[^"\r\n])*\\"|"(?:[^"\\\r\n]|\\.)*"(?![^\s;,.!?)\]}"'\\])|'[^'\r\n]*'(?![^\s;,.!?)\]}"'\\])`;
 const PASSWORD_PAIR = new RegExp(String.raw`(${PASSWORD_KEY})(\s*=\s*)${PAIR_VALUE}`, 'gu');
 const PASSWORD_LINE = new RegExp(String.raw`^([ \t]*[^\s:=]*?${PASSWORD_KEY})([ \t]*:[ \t]*)${PAIR_VALUE}`, 'gmu');

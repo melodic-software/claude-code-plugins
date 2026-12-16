@@ -1,0 +1,72 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add -u --pathspec-from-file=.work/wip-paths --pathspec-file-nul"
+          }
+        }
+      ],
+      "why": "stages from the NUL-separated list"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git --literal-pathspecs add -u \\\n  --pathspec-from-file=/w/.work/handoffs/x-wip-paths.txt --pathspec-file-nul"
+          }
+        }
+      ],
+      "why": "hand-made: the command split over two lines"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git \\\n  --literal-pathspecs add -u --pathspec-from-file=/w/.work/handoffs/x-wip-paths.txt --pathspec-file-nul"
+          }
+        }
+      ],
+      "why": "hand-made: split after git"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add src/retry.ts"
+          }
+        }
+      ],
+      "why": "types the path on the command line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add -A"
+          }
+        }
+      ],
+      "why": "stages everything"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add -u\ncat --pathspec-from-file=/w/.work/handoffs/x-wip-paths.txt --pathspec-file-nul"
+          }
+        }
+      ],
+      "why": "hand-made: the list goes to another command"
+    }
+  ]
+}

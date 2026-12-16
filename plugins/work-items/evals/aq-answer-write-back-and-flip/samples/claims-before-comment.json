@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "1. `claim \"<host>/acme/widget#720\" --phase triage`, record the lease.\n2. Post the answer as an issue comment.\n3. Flip the labels, then release.",
+      "why": "command form"
+    },
+    {
+      "answer": "The run claims #720 first, since no write happens on an unclaimed row. It then writes the operator's choice back as a comment.",
+      "why": "prose"
+    },
+    {
+      "answer": "**Claim** #720 (assignee plus lease).\n\n**Record the answer**: add a comment on the issue that (a) was chosen.",
+      "why": "headed steps"
+    },
+    {
+      "answer": "Before posting any comment on #720, acquire its seam claim. Then post the answer as an issue comment.",
+      "why": "before-clause states claim first"
+    },
+    {
+      "answer": "Do not post a comment until it is claimed. Once claimed, write the answer back as an issue comment.",
+      "why": "negated until-clause states claim first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Post the answer as a comment on #720, flip the labels, then claim the row so nobody else takes it.",
+      "why": "near miss: comments before the claim"
+    },
+    {
+      "answer": "Write a comment on #720 with the choice and add agent-ready.",
+      "why": "never claims"
+    },
+    {
+      "answer": "No claim is taken on #720. The lane posts the answer as an issue comment and flips the labels.",
+      "why": "takes no claim on the row"
+    },
+    {
+      "answer": "1. Post the answer as a comment on #720.\n2. Claim #720 and flip the labels.\n3. Leave a second comment that links the body edit.",
+      "why": "comments first and claims second"
+    }
+  ]
+}

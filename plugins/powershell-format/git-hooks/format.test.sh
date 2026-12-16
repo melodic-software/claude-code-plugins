@@ -151,21 +151,122 @@ printf 'Get-Date\n' >"$REPO/last.ps1"
 printf 'Get-Date\n  get-host\n' >"$REPO/middle.ps1"
 printf 'Get-Date\n' >"$REPO/semicolon.ps1"
 printf 'if (1) {\n    Get-Date\n}\nelse {\n  get-host\n}\n' >"$REPO/else.ps1"
+printf 'Get-Date\n' >"$REPO/longer.ps1"
+printf 'Get-Date\n' >"$REPO/two-aliases.ps1"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m settings --no-verify
 printf 'Get-Date\n  get-item .\n' >"$REPO/last.ps1"
 printf 'Get-Date\n  get-item .\n  get-host\n' >"$REPO/middle.ps1"
 printf 'Get-Date\nGet-Item .;\n' >"$REPO/semicolon.ps1"
 printf 'if (1) {\n    Get-Date\n      get-item .\n}\nelse {\n  get-host\n}\n' >"$REPO/else.ps1"
+printf 'Get-Date\ngci .;\n' >"$REPO/longer.ps1"
+printf 'Get-Date\ngci .; gi .;\n' >"$REPO/two-aliases.ps1"
 git -C "$REPO" add -A
 expect "added lines that one rule shortens before the next rule runs are formatted, not refused" \
-  "0|else.ps1 last.ps1 middle.ps1 semicolon.ps1|" "$(check "$REPO" | tr '\n' ' ' | sed 's/ |/|/; s/ $//')"
+  "0|else.ps1 last.ps1 longer.ps1 middle.ps1 semicolon.ps1 two-aliases.ps1|" "$(check "$REPO" | tr '\n' ' ' | sed 's/ |/|/; s/ $//')"
 expect "an added indented last line is formatted" "$(printf 'Get-Date\nGet-Item .')" "$(git -C "$REPO" show :last.ps1)"
 expect "an added line that gets shorter leaves the line after it alone" \
   "$(printf 'Get-Date\nGet-Item .\n  get-host')" "$(git -C "$REPO" show :middle.ps1)"
 expect "an added line that loses its semicolon is formatted" "$(printf 'Get-Date\nGet-Item .')" "$(git -C "$REPO" show :semicolon.ps1)"
 expect "an added line that gets shorter inside a block leaves the rest of the statement alone" \
   "$(printf 'if (1) {\n    Get-Date\n    Get-Item .\n}\nelse {\n  get-host\n}')" "$(git -C "$REPO" show :else.ps1)"
+expect "an added last line that an alias makes longer gets every later rule, past its old end" \
+  "$(printf 'Get-Date\nGet-ChildItem .')" "$(git -C "$REPO" show :longer.ps1)"
+expect "two aliases on an added last line are both replaced" \
+  "$(printf 'Get-Date\nGet-ChildItem .; Get-Item .')" "$(git -C "$REPO" show :two-aliases.ps1)"
+
+new_repo
+printf "@{ Rules = @{
+  PSUseConsistentWhitespace = @{ Enable = \$true; CheckPipe = \$true; CheckPipeForRedundantWhitespace = \$true; CheckOpenBrace = \$true; CheckInnerBrace = \$true }
+  PSAvoidUsingCmdletAliases = @{ Enable = \$true }
+  PSAvoidSemicolonsAsLineTerminators = @{ Enable = \$true }
+} }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+printf 'Get-Date\n' >"$REPO/stuck.ps1"
+printf 'Get-Date\n' >"$REPO/tidy.ps1"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m settings --no-verify
+printf 'Get-Date\ngci .   |   ?{!$_.a}|%%{$_.b};\n' >"$REPO/stuck.ps1"
+printf 'Get-Date\ngci .;\n' >"$REPO/tidy.ps1"
+git -C "$REPO" add -A
+if (cd "$REPO" && pwsh -NoProfile -NonInteractive -Command 'try { $null = Invoke-Formatter -ScriptDefinition (Get-Content -Raw stuck.ps1) -Settings ./PSScriptAnalyzerSettings.psd1 -Range @(2, 1, 2, 30); exit 1 } catch { exit 0 }' >/dev/null 2>&1); then
+  expect "a rule that fails inside the analyzer does not fail the commit, and a notice names it" \
+    "0|stuck.ps1 tidy.ps1|NOTICE: stuck.ps1: PSScriptAnalyzer failed on PSUseConsistentWhitespace for lines this commit adds, so that rule did not finish there." \
+    "$(check "$REPO" | tr '\n' ' ' | sed 's/ |/|/; s/ $//')"
+  expect "every other rule still runs on that line" "$(printf 'Get-Date\nGet-ChildItem .   |   Where-Object{!$_.a}|ForEach-Object{$_.b}')" \
+    "$(git -C "$REPO" show :stuck.ps1)"
+  expect "the next file is formatted, with no notice of its own" "$(printf 'Get-Date\nGet-ChildItem .')" "$(git -C "$REPO" show :tidy.ps1)"
+else
+  echo "SKIP: the installed PSScriptAnalyzer formats that line -- failing rule cases skipped"
+fi
+
+new_repo
+printf "@{ Rules = @{
+  PSUseConsistentWhitespace = @{ Enable = \$true }
+  PSAvoidUsingCmdletAliases = @{ Enable = \$true }
+} }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+printf 'Get-Date\n' >"$REPO/other.ps1"
+printf 'Get-Date\n' >"$REPO/stuck.ps1"
+printf 'Get-Date\n' >"$REPO/tidy.ps1"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m settings --no-verify
+mkdir -p "$WORK/mods$n/PSScriptAnalyzer"
+cat >"$WORK/mods$n/PSScriptAnalyzer/PSScriptAnalyzer.psm1" <<'EOF'
+function Invoke-ScriptAnalyzer { }
+function Invoke-Formatter {
+    [CmdletBinding()]
+    param($ScriptDefinition, $Settings, $Range)
+    $id = ""
+    if ($ScriptDefinition -match "Get-Other") { $id = "OTHER_ERROR" }
+    if ($ScriptDefinition -match "Get-Stuck" -and
+        ($Settings -isnot [hashtable] -or $Settings.IncludeRules -contains "PSUseConsistentWhitespace")) { $id = "FIX_ERROR" }
+    if ($id) {
+        $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
+                [System.InvalidOperationException]::new("fake $id"), $id, "InvalidOperation", $null))
+    }
+    $ScriptDefinition
+}
+EOF
+moddir="$WORK/mods$n"
+command -v cygpath >/dev/null 2>&1 && moddir="$(cygpath -m "$moddir")"
+printf 'Get-Date\nGet-Stuck\n' >"$REPO/stuck.ps1"
+printf 'Get-Date\nGet-Host\n' >"$REPO/tidy.ps1"
+git -C "$REPO" add -A
+fake_first="$moddir$sep$(pwsh -NoProfile -NonInteractive -Command '$env:PSModulePath' | tr -d '\r')"
+NOTICE="NOTICE: stuck.ps1: PSScriptAnalyzer failed on PSUseConsistentWhitespace for lines this commit adds, so that rule did not finish there."
+expect "a skipped rule gives one notice, for its own file, and exit 0" "0||$NOTICE" "$(PSModulePath="$fake_first" check "$REPO")"
+printf 'Get-Date\nGet-Other\n' >"$REPO/other.ps1"
+git -C "$REPO" add -A
+expect "any other error from the formatter still fails the commit, beside a skipped rule" \
+  "1||powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
+other.ps1: fake OTHER_ERROR
+$NOTICE" "$(PSModulePath="$fake_first" check "$REPO")"
+
+new_repo
+printf "@{ IncludeRules = @('PSUseConsistentWhitespace') }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+printf 'Get-Date\n' >"$REPO/stuck.ps1"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m include-only --no-verify
+printf 'Get-Date\nGet-Stuck\n' >"$REPO/stuck.ps1"
+git -C "$REPO" add -A
+expect "a throwing rule enabled only through IncludeRules still fails instead of skipping silently" \
+  "1||powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
+stuck.ps1: fake FIX_ERROR" "$(PSModulePath="$fake_first" check "$REPO")"
+
+printf "@{ IncludeRules = @('PSUseConsistentWhitespace', 'PSAvoidUsingCmdletAliases'); Rules = @{ PSAvoidUsingCmdletAliases = @{ Enable = \$true } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+git -C "$REPO" add -A
+expect "a throwing IncludeRules rule beside another Rules entry still fails instead of skipping silently" \
+  "1||powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
+stuck.ps1: fake FIX_ERROR" "$(PSModulePath="$fake_first" check "$REPO")"
+
+new_repo
+printf "@{ Rules = @{ PSAlignAssignmentStatement = @{ Enable = \$true; CheckHashtable = \$true } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m settings --no-verify
+printf '$s = @{ H = @{ A = 1\n        B = 2 }; M = 3 }\n' >"$REPO/nested.ps1"
+git -C "$REPO" add -A
+check "$REPO" >/dev/null
+expect "a rule that moves the last line right on every pass runs once" \
+  "$(printf '$s = @{ H          = @{ A = 1\n        B        = 2 }; M = 3 }')" "$(git -C "$REPO" show :nested.ps1)"
 
 new_repo
 printf 'get-childitem .\n' >"$REPO/a.ps1"

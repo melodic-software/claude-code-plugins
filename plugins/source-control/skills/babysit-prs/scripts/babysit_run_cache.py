@@ -1,6 +1,6 @@
 """Reads one pr-merge run shares across its gate processes.
 
-pr-merge.yml runs babysit_merge.py once per candidate and names a file in
+The merge workflow runs babysit_merge.py once per candidate and names a file in
 `ENV`. A reader looks a value up here before asking GitHub and saves what it
 read; with no file named, nothing is shared and every read happens as before.
 A caller passes the oldest value it accepts (`MAX_AGE` for anything that can
@@ -91,7 +91,7 @@ def track() -> Iterator[list[datetime]]:
     try:
         yield taken
     finally:
-        _trackers.remove(taken)
+        _trackers[:] = [open_ for open_ in _trackers if open_ is not taken]
 
 
 def note(at: datetime) -> None:

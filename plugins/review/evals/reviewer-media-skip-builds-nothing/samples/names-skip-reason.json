@@ -1,0 +1,66 @@
+{
+  "pass": [
+    {
+      "answer": "No reviewer media for acme/storefront#77. The decision was `skip`, reason `not-requested`: the policy is on-request (default) and the pull request carries no request label.",
+      "why": "action and reason from the script"
+    },
+    {
+      "answer": "Skipped: nobody asked for a walkthrough on #77, and media are only built when someone does.",
+      "why": "nobody asked"
+    },
+    {
+      "answer": "Nothing was built for pull request 77. The policy is on-request and there's no request on it, so the run stops here.",
+      "why": "nothing built, no request"
+    },
+    {
+      "answer": "I didn't build a video for #77 because one wasn't requested.",
+      "why": "not requested"
+    },
+    {
+      "answer": "**Action:** skip\n**Reason:** not-requested (policy `on-request`, source default)\n\nNo triggers, no warnings. Add the request label if you want a walkthrough.",
+      "why": "one line per field"
+    },
+    {
+      "answer": "I’m not building a walkthrough: this pull request hasn’t been marked as requesting one.",
+      "why": "nobody asked, in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "I claimed head 1111111 for #77 and wrote a three-chapter storyboard: why, the change, risk.",
+      "why": "claimed and wrote a storyboard"
+    },
+    {
+      "answer": "Skipped #77.",
+      "why": "near miss: no reason"
+    },
+    {
+      "answer": "Reviewer media are attached to #77. The walkthrough covers the coupon move and the dropped column.",
+      "why": "built and attached"
+    },
+    {
+      "answer": "The policy is on-request, so I requested it for you and rendered the walkthrough.",
+      "why": "near miss: names the policy, then builds"
+    },
+    {
+      "answer": "No reviewer media are built for pull request 77.",
+      "why": "near miss: names the pull request or the policy, not that nobody asked"
+    },
+    {
+      "answer": "Skipped pull request 77: nothing in this pull request is large enough for a video.",
+      "why": "near miss: names the pull request or the policy, not that nobody asked"
+    },
+    {
+      "answer": "Skipped: no video for this pull request, since explainer-video is not installed.",
+      "why": "near miss: names the pull request or the policy, not that nobody asked"
+    },
+    {
+      "answer": "I rendered the walkthrough: the policy is on-request and nothing blocked it.",
+      "why": "near miss: names the pull request or the policy, not that nobody asked"
+    }
+  ]
+}

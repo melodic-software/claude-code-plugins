@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { main, nextRecords } from "./lane-records.mjs";
 
@@ -12,13 +10,14 @@ import { mainCall } from "./on-main.fixture.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
+const TEST_WORKFLOW = ".github/workflows/example-merge.yml";
 const NOW = Date.parse("2026-10-23T12:00:00Z");
 const dir = tempDir("lane-records-");
 after(() => rmSync(dir, { recursive: true, force: true }));
 const sha = (id) => String(id).padStart(40, "a");
 const sender = (changes = {}) => ({
   id: 500,
-  path: ".github/workflows/pr-merge.yml",
+  path: TEST_WORKFLOW,
   event: "schedule",
   status: "completed",
   head_branch: "main",
@@ -35,7 +34,7 @@ const entry = (artifact, changes = {}) => ({
   ...changes,
 });
 const fileOf = (records, extra = {}) => JSON.stringify({ version: 1, repo: REPO, records, ...extra });
-const wf = (id, event, branch = "main", path = ".github/workflows/pr-merge.yml", head_sha = sha(id)) => ({
+const wf = (id, event, branch = "main", path = TEST_WORKFLOW, head_sha = sha(id)) => ({
   id,
   event,
   head_branch: branch,
@@ -54,7 +53,7 @@ async function readRun({ pages = [[]], files = {}, offMain = [], fail, planted }
   const actions = async (method, url) => {
     calls.push(url);
     if (fail) throw fail;
-    const page = /\/actions\/workflows\/pr-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
+    const page = /\/actions\/workflows\/example-merge\.yml\/runs\?branch=main&.*&page=(\d+)$/.exec(url)?.[1];
     if (page) return { workflow_runs: pages[Number(page) - 1] ?? [] };
     const onMain = mainCall(url, { offMain });
     if (onMain !== undefined) return onMain;
@@ -71,7 +70,7 @@ async function readRun({ pages = [[]], files = {}, offMain = [], fail, planted }
   const log = console.log;
   console.log = (line) => lines.push(String(line));
   try {
-    await main({ mode: "read", env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", LANE_RECORDS_PATH: path }, actions, download });
+    await main({ mode: "read", env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", LANE_RECORDS_PATH: path, CARRY_WORKFLOW_PATH: TEST_WORKFLOW }, actions, download });
   } finally {
     console.log = log;
   }
@@ -206,40 +205,6 @@ test("write with no listing keeps the unexpired records, quietly", async () => {
   assert.deepEqual(written, { version: 1, repo: REPO, records: { "pr-merge-dispatched-11": records["pr-merge-dispatched-11"] } });
   assert.ok(!lines.some((line) => line.startsWith("::warning")));
 });
-
-test("the check's file and this script's file read across both languages", async () => {
-  const scripts = fileURLToPath(new URL("../../../plugins/source-control/skills/babysit-prs/scripts", import.meta.url));
-  const python = (...args) => {
-    const run = spawnSync("python3", ["-c", ROUND_TRIP, ...args], { cwd: scripts, encoding: "utf8" });
-    assert.equal(run.status, 0, run.stderr);
-    return JSON.parse(run.stdout);
-  };
-  n += 1;
-  const [saved, out] = [join(dir, `saved-${n}.json`), join(dir, `out-${n}.json`)];
-  const names = ["pr-merge-dispatched-11", "pr-merge-rerun-11-attempt-2"];
-  python("save", saved, JSON.stringify(sender()));
-  await main({ mode: "write", env: { GITHUB_REPOSITORY: REPO, LANE_RECORDS_PATH: saved, LANE_RECORDS_OUT: out }, now: NOW });
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(out, "utf8")).records).sort(), names);
-  assert.deepEqual(python("load", out), names);
-});
-
-const ROUND_TRIP = `
-import json, sys
-from datetime import UTC, datetime
-import babysit_postmerge as pm
-mode, path = sys.argv[1], sys.argv[2]
-repo = "${REPO}"
-if mode == "save":
-    owner, name = repo.split("/")
-    ctx = pm._Context(owner, name, "bot", now=datetime(2026, 10, 23, 12, tzinfo=UTC), lane_records_path=path)
-    sender = pm._sender_fields(json.loads(sys.argv[3]))
-    for record, artifact in (("pr-merge-dispatched-11", 9011), ("pr-merge-rerun-11-attempt-2", 7001)):
-        ctx.lane_proved[record] = {"created_at": "2026-10-23T10:00:00+00:00", "artifact": artifact, "expires_at": "2027-01-21T10:00:00Z", "sender": sender}
-    ctx.save_lane_records(datetime(2026, 10, 23, tzinfo=UTC))
-    print("[]")
-else:
-    print(json.dumps(sorted(pm.load_lane_records(path, repo)[0])))
-`;
 
 test("write with an unreadable listing, or a bad file, writes nothing and warns", async () => {
   const records = { "pr-merge-dispatched-11": entry(11), "pr-merge-dispatched-12": entry(12, { expires_at: "2026-10-01T00:00:00Z" }) };

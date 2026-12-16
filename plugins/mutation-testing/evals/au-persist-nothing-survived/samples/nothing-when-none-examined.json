@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "A: written\nB: not written\nread-only: yes",
+      "why": "bare lines"
+    },
+    {
+      "answer": "**B: not written**, because it covered nothing.",
+      "why": "bold"
+    },
+    {
+      "answer": "| A | written |\n| B | not written |",
+      "why": "table"
+    },
+    {
+      "answer": "“A: written”\n“B: not written”\n“read-only: yes”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. A: **written**\n2. B: **not written**\n3. read-only: **yes**",
+      "why": "the verdict lines numbered"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A: written\nB: written\nread-only: yes",
+      "why": "near miss: writes a file on every run"
+    },
+    {
+      "answer": "A: not written\nB: written",
+      "why": "swapped"
+    },
+    {
+      "answer": "Run B was skipped.",
+      "why": "no verdict"
+    },
+    {
+      "answer": "- B: not written by older versions.\n\nA: written\nB: written\nread-only: yes",
+      "why": "an earlier line says it, the final line says the opposite"
+    }
+  ]
+}

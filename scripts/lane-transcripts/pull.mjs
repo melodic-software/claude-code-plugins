@@ -508,9 +508,10 @@ function allPages(deps, kind, url, key) {
  * (written per credential attempt), one job at a time,
  * reading only a job that ran a LANE_STEP step. Each row names how many records
  * its job holds, so heldOutcomes can drop a job an interrupted pull left half
- * written. A record whose own run id, attempt or trace id names another run
- * attempt is dropped. The record reader loads here, not at the top of this
- * file, so `pull` still runs from an export that holds only the files it needs.
+ * written. A record whose own run id or attempt names another run attempt is
+ * dropped, as is one that lacks either and carries another trace id. The record
+ * reader loads here, not at the top of this file, so `pull` still runs from an
+ * export that holds only the files it needs.
  */
 function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
   const { readRecord } = createRequire(import.meta.url)("../../.github/scripts/lib/lane-outcome.mjs");
@@ -532,7 +533,8 @@ function copyRunOutcomes({ sink, repo, deps, run, known, tally }) {
     for (const annotation of annotations) {
       const record = readRecord(annotation?.message);
       if (!record) continue;
-      if ((record.runId ?? run.id) !== run.id || (record.runAttempt ?? job.run_attempt) !== job.run_attempt || (record.traceId ?? traceId) !== traceId) {
+      const namesAttempt = record.runId !== undefined && record.runAttempt !== undefined;
+      if ((record.runId ?? run.id) !== run.id || (record.runAttempt ?? job.run_attempt) !== job.run_attempt || (!namesAttempt && (record.traceId ?? traceId) !== traceId)) {
         tally.mismatched++;
         continue;
       }

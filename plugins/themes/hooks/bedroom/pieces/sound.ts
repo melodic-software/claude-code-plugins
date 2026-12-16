@@ -1,4 +1,4 @@
-import type { EngineInterface } from 'claude-code'
+import type { Child, EngineInterface } from 'claude-code'
 
 import { local, minuteOfHalfDay, nowMs } from '../core/clock.js'
 import { ctxOf } from '../core/context.js'
@@ -10,7 +10,7 @@ import { ACCEPT, BUILT, HURRY, WITHOUT, WORLD } from '../core/signals.gen.js'
 import { flush } from '../core/telemetry.js'
 import { worldMove } from '../core/values.js'
 import { KINDS, OBJECTS, PURR, SILENCE, chosen, chosenName, lengthOf, namesOf, shotsOf, type Kind } from './sound-bank.js'
-import { PING_MS, QUIET_MS, fileOf, linesOf, mixerScript, powershellArgv, type MixerCommand, type MixerVoice } from './sound-mixer.js'
+import { PING_MS, QUIET_MS, lineOf, linesOf, mixerScript, powershellArgv, type MixerCommand, type MixerVoice } from './sound-mixer.js'
 import { rowStarts, sunTimes } from './time.js'
 
 /**
@@ -19,9 +19,9 @@ import { rowStarts, sunTimes } from './time.js'
  * Nothing here calls the engine while sound is off.
  *
  * On Windows, and under WSL through Windows, one mixer process plays everything for as long as sound is on
- * (sound-mixer.ts): a one-shot is a line in its command file, so no process starts at the moment of a sound, and beds
- * cross-fade. Elsewhere each sound is a play of its own, through the engine (macOS) or a player found on PATH, and a bed
- * changes with a cut.
+ * (sound-mixer.ts): a one-shot is a line sent to its standard input via `$.process.send`, so no process starts at the
+ * moment of a sound, and beds cross-fade. Elsewhere each sound is a play of its own, through the engine (macOS) or a
+ * player found on PATH, and a bed changes with a cut.
  */
 
 /** A volume as the gain a player takes, 0 to 1: squared, so each step sounds about as far as the last. */
@@ -66,12 +66,11 @@ export function commandLineOf(command: string, file: string, gain = 1): string[]
 }
 
 /**
- * How sound is played: the Windows mixer, reading the sounds folder by `root` (a Windows path) and its command file by
- * the path it names, converted with wslpath under WSL; the engine's own player (macOS); or a command for each play,
- * which may repeat a bed itself.
+ * How sound is played: the Windows mixer, reading the sounds folder by `root` (a Windows path) and commands over
+ * standard input; the engine's own player (macOS); or a command for each play, which may repeat a bed itself.
  */
 type Player =
-  | { kind: 'mixer'; name: string; root: string; wsl: boolean }
+  | { kind: 'mixer'; name: string; root: string }
   | { kind: 'engine'; name: string }
   | { kind: 'spawn'; name: string; argv: (file: string, gain: number, loop: boolean) => string[]; loops: boolean }
 
@@ -96,11 +95,11 @@ async function find($: EngineInterface): Promise<Player | undefined> {
   for (const name of PLAYERS) {
     if (!(await onPath($, dirs, name))) continue
     if (name !== 'powershell.exe') return { kind: 'spawn', name, argv: (file, gain, loop) => argvOf(name, `${folder}/${file}`, gain, loop), loops: name === 'ffplay' }
-    if (platform === 'windows') return { kind: 'mixer', name: 'the Windows mixer (powershell.exe)', root: folder.replaceAll('/', '\\'), wsl: false }
+    if (platform === 'windows') return { kind: 'mixer', name: 'the Windows mixer (powershell.exe)', root: folder.replaceAll('/', '\\') }
     if (platform !== 'wsl' || !(await onPath($, dirs, 'wslpath'))) continue
     const converted = await $.process.run(['wslpath', '-w', folder])
     const windows = converted.stdout.trim()
-    if (converted.exitCode === 0 && windows !== '') return { kind: 'mixer', name: 'the Windows mixer (powershell.exe)', root: windows, wsl: true }
+    if (converted.exitCode === 0 && windows !== '') return { kind: 'mixer', name: 'the Windows mixer (powershell.exe)', root: windows }
   }
   return undefined
 }
@@ -146,10 +145,10 @@ const stopPlay = (play: Play): void => {
 
 type Mixer = {
   seq: number
-  pending: { seq: number; command: MixerCommand }[]
-  path?: string
-  writing: Promise<void>
-  kill?: () => void
+  token?: Child
+  queued: string[]
+  sending: boolean
+  close?: () => void
   heard: number
   pid?: number
   heardAt: number
@@ -193,7 +192,7 @@ const LATENCY_NOTES = 3
 function openOut($: EngineInterface, player: Player): Out {
   const opened: Out = { player, isDone: false, shots: new Set() }
   if (player.kind === 'mixer') {
-    opened.mixer = { seq: 0, pending: [], writing: Promise.resolve(), heard: 0, heardAt: nowMs(), answered: false }
+    opened.mixer = { seq: 0, queued: [], sending: false, heard: 0, heardAt: nowMs(), answered: false }
     void runMixer($, opened, opened.mixer).catch(error => fail($, `the mixer failed: ${error instanceof Error ? error.message : String(error)}`))
     for (const name of shotsOf(ctxOf($).saved)) mixerSend($, opened, { verb: 'load', name })
     pingLater($, opened)
@@ -201,54 +200,69 @@ function openOut($: EngineInterface, player: Player): Out {
   return opened
 }
 
-/** The mixer's child, read for its life: its lines, then how it ended. Leaving the loop ends the child. */
+/** The mixer's child, held open on stdin/stdout for its life. Closing the token ends the child. */
 async function runMixer($: EngineInterface, o: Out, m: Mixer): Promise<void> {
   if (o.player.kind !== 'mixer') return
   const started = await $.clock.now()
-  const child = $.process.spawn({ argv: powershellArgv(mixerScript(o.player.root)) })
-  child.result.catch(() => undefined)
-  m.kill = () => void child.return(undefined as never).catch(() => undefined)
-  if (o.isDone) m.kill()
+  const child = await $.process.open({ argv: powershellArgv(mixerScript(o.player.root)) })
+  m.token = child.token
+  m.close = () => {
+    m.queued.length = 0
+    void $.process.close({ token: child.token }).catch(() => undefined)
+  }
+  if (o.isDone) {
+    m.close()
+    return
+  }
+  sendLines($, o, m)
   let rest = ''
   let said = ''
-  for await (const piece of child) {
-    if (piece.stream === 'stderr') {
-      said = (said + piece.text).slice(-600)
-      continue
-    }
-    m.heardAt = await $.clock.now()
-    const read = linesOf(rest + piece.text)
-    rest = read.rest
-    for (const line of read.lines) {
-      if (line.kind === 'ready') {
-        m.path = o.player.wsl ? (await $.process.run(['wslpath', '-u', line.path])).stdout.trim() : line.path
-        writeCommands($, m)
-      } else if (line.kind === 'ok') {
-        m.answered = true
-        m.pending = m.pending.filter(entry => entry.seq > line.seq)
-      } else if (line.kind === 'sounding' && m.heard < LATENCY_NOTES) {
-        m.heard += 1
-        const sent = sentAt.get(line.seq)
-        if (sent !== undefined) ctxOf($).note(`sound: ${sent.name} sounding ${Math.round((await $.clock.now()) - sent.at)} ms after it was sent`)
-        flush($)
-      } else if (line.kind === 'pid') {
-        m.pid = line.pid
-        ctxOf($).note(`sound: the Windows mixer runs as powershell.exe process ${line.pid}`)
-        flush($)
-      } else if (line.kind === 'error') {
-        said = line.text
-      } else if (line.kind === 'failed') {
-        lastFailed = { name: line.name, text: line.text, at: await $.clock.now() }
-        ctxOf($).note(`sound: the mixer could not open ${line.name}: ${line.text}`)
-        flush($)
-      } else if (line.kind === 'voices' && m.asked?.seq === line.seq) {
-        m.asked.answer(line.voices)
-        m.asked = undefined
+  let exit: { code: number | null; signal: string | null } | undefined
+  try {
+    for (;;) {
+      const piece = await $.process.read({ token: child.token })
+      if ('exit' in piece) {
+        exit = piece.exit
+        break
+      }
+      if ('base64' in piece) continue
+      if (piece.stream === 'stderr') {
+        said = (said + piece.text).slice(-600)
+        continue
+      }
+      m.heardAt = await $.clock.now()
+      const read = linesOf(rest + piece.text)
+      rest = read.rest
+      for (const line of read.lines) {
+        if (line.kind === 'ok') {
+          m.answered = true
+        } else if (line.kind === 'sounding' && m.heard < LATENCY_NOTES) {
+          m.heard += 1
+          const sent = sentAt.get(line.seq)
+          if (sent !== undefined) ctxOf($).note(`sound: ${sent.name} sounding ${Math.round((await $.clock.now()) - sent.at)} ms after it was sent`)
+          flush($)
+        } else if (line.kind === 'pid') {
+          m.pid = line.pid
+          ctxOf($).note(`sound: the Windows mixer runs as powershell.exe process ${line.pid}`)
+          flush($)
+        } else if (line.kind === 'error') {
+          said = line.text
+        } else if (line.kind === 'failed') {
+          lastFailed = { name: line.name, text: line.text, at: await $.clock.now() }
+          ctxOf($).note(`sound: the mixer could not open ${line.name}: ${line.text}`)
+          flush($)
+        } else if (line.kind === 'voices' && m.asked?.seq === line.seq) {
+          m.asked.answer(line.voices)
+          m.asked = undefined
+        }
       }
     }
+  } catch (error) {
+    if (o.isDone || out !== o) return
+    throw error
   }
   if (o.isDone || out !== o) return
-  const { code } = await child.result
+  const code = exit?.code ?? null
   if (code === 0 && (await $.clock.now()) - started >= QUIET_MS) {
     o.isDone = true
     if (out === o) {
@@ -264,12 +278,20 @@ async function runMixer($: EngineInterface, o: Out, m: Mixer): Promise<void> {
 }
 const sentAt = new Map<number, { name: string; at: number }>()
 
-function writeCommands($: EngineInterface, m: Mixer): void {
-  const path = m.path
-  if (path === undefined) return
-  m.writing = m.writing
-    .then(() => $.fs.write(path, fileOf(m.pending)))
-    .catch(error => fail($, `writing the mixer's commands to ${path} failed: ${error instanceof Error ? error.message : String(error)}`, m.answered))
+function sendLines($: EngineInterface, o: Out, m: Mixer): void {
+  const token = m.token
+  if (token === undefined || m.sending || m.queued.length === 0) return
+  m.sending = true
+  const text = m.queued.splice(0).join('')
+  void $.process
+    .send({ token, text })
+    .catch(error => {
+      if (!o.isDone && out === o) fail($, `sending to the mixer failed: ${error instanceof Error ? error.message : String(error)}`, m.answered)
+    })
+    .finally(() => {
+      m.sending = false
+      sendLines($, o, m)
+    })
 }
 
 function mixerSend($: EngineInterface, o: Out, command: MixerCommand): void {
@@ -277,8 +299,8 @@ function mixerSend($: EngineInterface, o: Out, command: MixerCommand): void {
   if (m === undefined || o.isDone) return
   m.seq += 1
   const seq = m.seq
-  m.pending.push({ seq, command })
-  writeCommands($, m)
+  m.queued.push(lineOf(seq, command))
+  sendLines($, o, m)
   if (command.verb !== 'shot' || m.heard >= LATENCY_NOTES) return
   const name = command.name
   void $.clock.now().then(now => sentAt.set(seq, { name, at: now }))
@@ -379,7 +401,7 @@ function endOut($: EngineInterface, o: Out, fadeMs: number): void {
     const m = o.mixer
     mixerSend($, o, { verb: 'quit', fadeMs })
     o.isDone = true
-    $.clock.after(fadeMs + 250, () => m.kill?.())
+    $.clock.after(fadeMs + 250, () => m.close?.())
     return
   }
   o.isDone = true
@@ -511,7 +533,7 @@ async function stepBeds($: EngineInterface): Promise<void> {
   if (out?.mixer !== undefined && !out.isDone && (await $.clock.now()) - out.mixer.heardAt > SILENT_MS) {
     ctx.note(`sound: the mixer has said nothing for ${SILENT_MS / 1000} s; starting another`)
     flush($)
-    out.mixer.kill?.()
+    out.mixer.close?.()
     out.isDone = true
     out = undefined
   }

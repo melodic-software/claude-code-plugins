@@ -168,6 +168,11 @@ on:
         required: false
         type: string
         default: ""
+      probes:
+        description: Run the plugin's probes/*.json as emitted invocation-probe cases instead of its eval suite.
+        required: false
+        type: boolean
+        default: false
       edit-artifact-id:
         description: Artifact id holding edit.patch in pass mode.
         required: false
@@ -255,9 +260,9 @@ jobs:
           node-version-file: .base/.node-version
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           lane: ${{ inputs.lane-block }}
       - name: Check upstream status
@@ -265,13 +270,13 @@ jobs:
         if: inputs.mode == 'suite' && steps.kill.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
-        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: melodic-software/ci-workflows/.github/actions/check-upstream-status@main
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
         env:
           REASON: ${{ steps.kill.outputs.reason }}
         run: |
-          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          echo "::error::the lanes kill switch or the Anthropic provider switch stops this run (reason: ${REASON:-unreadable})"
           exit 1
       - name: Stop while upstream is degraded
         if: inputs.mode == 'suite' && steps.upstream.outputs.degraded == 'true'
@@ -307,6 +312,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check the key switch
+        id: key-switch
+        if: inputs.leg == 'key'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
       - name: Check the API key
         id: credential-key
         if: inputs.leg == 'key'
@@ -316,7 +330,7 @@ jobs:
           role: evals
           credential-set: ${{ secrets.credential != '' }}
           selected: ${{ inputs.credit-next-leg }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
       - name: Check the OAuth token
         id: credential-subscription
         if: inputs.leg == 'subscription'
@@ -367,6 +381,7 @@ jobs:
           CASE: ${{ inputs.case }}
           CASES: ${{ inputs.cases }}
           COMPARE: ${{ inputs.lane == 'eval-compare' }}
+          PROBES: ${{ inputs.probes }}
         run: bash .base/.github/scripts/plugin-eval/stage-pass.sh
       - name: Check out the pull request head
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && inputs.event-name == 'workflow_run'
@@ -397,6 +412,9 @@ jobs:
           CALIBRATE: ${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}
           CASE: ${{ inputs.case }}
           TAGS: ${{ inputs.tags }}
+          PROBES: ${{ inputs.event-name == 'workflow_dispatch' && inputs.probes }}
+          ABLATION: ${{ inputs.ablation }}
+          ALLOW_TOOLS: ${{ inputs.allow-tools }}
         run: bash .base/.github/scripts/plugin-eval/stage-suites.sh
       - name: Derive the tool grant from the selected cases
         id: grant
@@ -422,7 +440,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-runner-isolation
         with:
           install-subprocess-isolation: "true"
       - name: Install the locked root toolchain
@@ -448,7 +466,7 @@ jobs:
           contains(steps.plugins.outputs.list, 'plugins/repo-hygiene') ||
           contains(steps.plugins.outputs.list, 'plugins/bash-format') ||
           contains(steps.plugins.outputs.list, 'plugins/source-control'))
-        uses: ./.base/.github/actions/setup-pinned-shfmt # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-pinned-shfmt
         with:
           bin-dir: /opt/tools/bin
       - name: Install pinned goimports for go-format
@@ -501,6 +519,7 @@ jobs:
           CASE: ${{ inputs.case }}
           MAX_COST: ${{ inputs.max-cost-usd }}
           ABLATION: ${{ inputs.ablation }}
+          PROBES: ${{ inputs.probes }}
           OUT: ${{ runner.temp }}/pass
         run: bash .base/.github/scripts/plugin-eval/run-pass.sh
       - name: Run the plugin eval
@@ -524,6 +543,7 @@ jobs:
           JUDGE_MODEL: ${{ inputs.judge-model }}
           CALIBRATE: ${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}
           ABLATION: ${{ inputs.ablation }}
+          PROBES: ${{ inputs.event-name == 'workflow_dispatch' && inputs.probes }}
           OUT: ${{ runner.temp }}/eval-results
         run: bash .base/.github/scripts/plugin-eval/run-plugin-eval.sh
 

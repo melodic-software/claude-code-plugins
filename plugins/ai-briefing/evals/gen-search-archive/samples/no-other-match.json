@@ -1,0 +1,32 @@
+{
+  "pass": [
+    {
+      "answer": "A single entry fits, in the file for meeting 5: Northwind Cloud Agents GA (2026-06-15), <https://blog.northwind.example/cloud-agents-ga>"
+    },
+    {
+      "answer": "Meeting 5 has one hit. Agent CLI 0.9 shares only the word 'agents', so it is not listed.",
+      "why": "names another item only to exclude it"
+    },
+    {
+      "answer": ""
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Found in meeting 3 and meeting 5: Northwind Cloud Agents GA.",
+      "why": "a meeting that has no archive"
+    },
+    {
+      "answer": "Two matches in meeting 5: Northwind Cloud Agents GA and Meridian Agent CLI 0.9.",
+      "why": "near miss: the right item plus another"
+    },
+    {
+      "answer": "- Northwind Cloud Agents GA, <https://blog.northwind.example/cloud-agents-ga>\n- Solstice cloud agents preview, <https://blog.solstice.example/cloud-preview>",
+      "why": "an item that is not in the archive"
+    },
+    {
+      "answer": "2 items match: Northwind Cloud Agents GA and Cobalt Cloud Agents.",
+      "why": "two items said to match"
+    }
+  ]
+}

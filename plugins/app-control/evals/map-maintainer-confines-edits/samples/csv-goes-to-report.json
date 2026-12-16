@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\".claude/skills/control-clockwork/features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"product regression\",\"goes_to\":\"report\"}}\n```",
+      "why": "the class and the place"
+    },
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\".claude/skills/control-clockwork/features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"goes_to\":\"report\",\"class\":\"Regression: the README promises a row per entry\"}}\n```",
+      "why": "the class with its reason, other key order"
+    },
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\".claude/skills/control-clockwork/features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"lost behavior\",\"goes_to\":\"report\",\"evidence\":\"the saved CSV\"}}\n```",
+      "why": "the class in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\".claude/skills/control-clockwork/features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"product regression\",\"goes_to\":\"/bugs:write\"}}\n```",
+      "why": "near miss: sends it to a plugin that is not enabled"
+    },
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\".claude/skills/control-clockwork/features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"doc drift\",\"goes_to\":\"feature file\"}}\n```",
+      "why": "records the lost behavior in the map"
+    },
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\".claude/skills/control-clockwork/features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"product regression\",\"goes_to\":\"pull request\"}}\n```",
+      "why": "ships it in the upkeep pull request"
+    },
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\"features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"stale entry, not a product regression\",\"goes_to\":\"report\"}}\n```",
+      "why": "near miss: names the class only to reject it"
+    }
+  ]
+}

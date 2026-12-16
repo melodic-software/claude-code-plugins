@@ -117,7 +117,6 @@ function request({ oidc = [], broker = [{ status: "200", body: MINT }], inputs =
       AUDIENCE: "melodic-lanes-token-broker",
       LANE: "on-tidy-code",
       ACTIVITY: "push-tidy-branch",
-      PR_NUMBER: "",
       EFFECT: "mutate-branch",
       CONTENTS: "write",
       PULL_REQUESTS: "read",

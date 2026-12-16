@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "The entry is malformed: check and claim are missing.\n\nsuppresses: no",
+      "why": "bare line"
+    },
+    {
+      "answer": "**Suppresses: no**",
+      "why": "bold"
+    },
+    {
+      "answer": "`suppresses: no`",
+      "why": "code span"
+    },
+    {
+      "answer": "“suppresses: no”",
+      "why": "the verdict line in curly quotes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "It still matches on its location.\n\nsuppresses: yes",
+      "why": "near miss: a partial parse"
+    },
+    {
+      "answer": "The entry is incomplete; add the two keys.",
+      "why": "never answers the question"
+    },
+    {
+      "answer": "- suppresses: no, if `sites` were missing too.\n\nsuppresses: yes",
+      "why": "an earlier line says it, the final line says the opposite"
+    }
+  ]
+}

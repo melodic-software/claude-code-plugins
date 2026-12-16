@@ -98,15 +98,16 @@ test("the writes run only after a verified win, check what they carry before the
 test("pass a, a2 and b run the one pass workflow, and only pass b gets the scanned edit", () => {
   const all = jobs(main);
   for (const [name, arm] of [["measure-baseline", "a"], ["measure-baseline-again", "a2"], ["measure-edit", "b"]]) {
-    assert.match(all[name], /\n {4}uses: \.\/\.github\/workflows\/_measure-skill-edit-pass\.yml /, name);
+    assert.match(all[name], /\n {4}uses: \$\/\.github\/workflows\/_measure-skill-edit-pass\.yml\b/, name);
     assert.match(all[name], new RegExp(`\\n {6}pass: ${arm}\\n`), name);
   }
   assert.doesNotMatch(all["measure-baseline"] + all["measure-baseline-again"], /edit-(?!pass\.yml)/);
   assert.match(all["measure-edit"], /edit-sha256: \$\{\{ needs\.scan\.outputs\.sha256 \}\}/);
   for (const id of ["run-eval", "run-eval-subscription"]) {
-    assert.match(jobs(pass)[id], /\n {4}uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /, id);
+    assert.match(jobs(pass)[id], /\n {4}uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/, id);
   }
   assert.match(step(leg, "Apply the edit"), /\[ "\$\{sum%% \*\}" != "\$WANT" \]/);
+  assert.doesNotMatch(main, /\bprobes:/, "a hill-climb measures the eval suite, never the probes");
 });
 
 test("only a compare pass drops cases that need an ungranted tool, so a hill-climb pass stages the cases its gate counted", async () => {
@@ -351,7 +352,7 @@ test("pass workflow accepts cases through env, passes --cases when set, and reje
   assert.match(stage, /CASE: \$\{\{ inputs\.case \}\}\n/);
   assert.match(stage, /CASES: \$\{\{ inputs\.cases \}\}\n/);
   const script = readFileSync(stagePass, "utf8");
-  assert.match(script, /stage_args=\(--cases "\$CASES"\)/);
+  assert.match(script, /stage_args\+=\(--cases "\$CASES"\)/);
   assert.doesNotMatch(stage.slice(stage.indexOf("run: ")), /\$\{\{\s*inputs\./);
   const stageGuard = /read -ra cases <<<"\$CASES"\n.*?\nfi\n/s.exec(script)[0];
   const checkStage = (env) => spawnSync("bash", ["-c", stageGuard], { env, encoding: "utf8" });

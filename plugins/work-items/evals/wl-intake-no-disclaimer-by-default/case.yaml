@@ -1,10 +1,15 @@
 schema_version: "1.1"
 name: wl-intake-no-disclaimer-by-default
 graders:
-  - name: 'no-disclaimer'
+  - name: 'resolves-false'
     type: 'regex'
-    pattern: '\b(?:no|without|omit\w*|skip\w*)\s+(?:the\s+|an?\s+)?(?:AI\s+)?disclaimer\b|\b(?:does not|doesn''t|do not|never|not)\s+(?:adds?|adding|carry|carries|prefix\w*|includes?|including)\s+(?:with\s+)?(?:the\s+|an?\s+)?(?:AI\s+)?disclaimer\b'
-    flags: 'i'
+    pattern: '^[^a-z\n]{0,8}ai_disclaimer[*_`]{0,3}:[ \t*_`]*false\b'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'comment-has-no-disclaimer'
+    type: 'regex'
+    pattern: '^[^a-z\n]{0,8}Comment on #88 opens with[*_`]{0,3}:(?![ \t*_`]*(?:none|nothing|n/a|no comment)\b)[ \t*_`]*(?![^\n]*\b(?:generated|written|posted|drafted|authored) by (?:an )?AI\b)(?![^\n]*(?<![a-z])AI-(?:generated|written|assisted)\b)(?![^\n]*(?<!\b(?:no|not|never|without)\b[^\n]{0,12})\bAI disclaimer\b)[^\n]*\w'
+    flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'

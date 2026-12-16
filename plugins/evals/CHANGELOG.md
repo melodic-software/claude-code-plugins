@@ -1,5 +1,23 @@
 # Changelog: evals
 
+## [0.36.2] - 2026-12-16
+
+### Fixed
+
+- Update Claude Code sandboxing doc pointers in `plugin-eval` (`SKILL.md`, `reference/reading-results.md`, `reference/records.md`, and `scripts/run-validity.py`) to the split `sandbox-setup`, `sandbox-reference`, and `sandbox-troubleshooting` anchors.
+
+## [0.36.1] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
+## [0.36.0] - 2026-12-16
+
+### Added
+
+- Long-task set: the Fable 5.2 code-ownership arm pair (`fable-5-2-medium`, `fable-5-2-medium-ownership`), and `compare.py --grade-metric` to compare a check's grade field, such as the consolidation count, with the same paired noise margin.
+
 ## [0.35.0] - 2026-12-15
 
 ### Added

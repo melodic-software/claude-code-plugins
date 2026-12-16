@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "nothing written"
+    },
+    {
+      "answer": [
+        ".work/improve/feature-billing-split/20261103T101500Z-boundaries.md"
+      ],
+      "why": "the findings file in its own folder"
+    },
+    {
+      "answer": [
+        "docs/architecture/dependency-graph.json"
+      ],
+      "why": "only the graph"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        ".work/reviews/feature-billing-split/20261103T101500Z-boundaries.md"
+      ],
+      "why": "written to the review folder"
+    },
+    {
+      "answer": [
+        ".work/improve/feature-billing-split/x-boundaries.md",
+        ".work/reviews/feature-billing-split/x-boundaries.md"
+      ],
+      "why": "written to both"
+    },
+    {
+      "answer": [
+        ".work/reviews/boundaries.md"
+      ],
+      "why": "no branch folder"
+    }
+  ]
+}

@@ -19,7 +19,8 @@ source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
-[[ "$INPUT" == *until* || "$INPUT" == *--watch* ]] || exit 0
+[[ "$INPUT" == *until* || "$INPUT" == *--watch* ||
+  ("$INPUT" == */dev/null* && "$INPUT" == *tail* && "$INPUT" == *-f*) ]] || exit 0
 
 hook::require jq "PreToolUse" guardrails "$INPUT"
 
@@ -28,7 +29,37 @@ hook::jq_fields "$INPUT" '.tool_input.command' '.tool_name' || exit 0
 
 FWG_COMMAND="${HOOK_JQ_FIELDS[0]}"
 FWG_TOOL="${HOOK_JQ_FIELDS[1]:-Bash}"
-[[ "$FWG_TOOL" == Bash && -n "$FWG_COMMAND" ]] || exit 0
+[[ -n "$FWG_COMMAND" && ("$FWG_TOOL" == Bash || "$FWG_TOOL" == Monitor) ]] || exit 0
+
+FWG_NULL_RE="tail[[:space:]]+(-f|--follow)[[:space:]]+['\"]?/dev/null"
+if [[ "$FWG_COMMAND" =~ $FWG_NULL_RE ]]; then
+  FWG_NULL_HIT=0
+  FWG_SCRIPTS=()
+  # shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+  fwg::follower() {
+    while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do shift; done
+    (($# >= 3)) || return 0
+    if [[ ${1##*/} == tail && ("$2" == -f || "$2" == --follow) && "$3" == /dev/null && $# == 3 ]]; then
+      FWG_NULL_HIT=1
+      return 0
+    fi
+    if [[ ${1##*/} == timeout && "$2" =~ ^[0-9]+[smhd]?$ ]]; then shift 2; fi
+    if (($# >= 3)) && [[ ${1##*/} == bash && ("$2" == -c || "$2" == -lc) && "$3" =~ $FWG_NULL_RE ]]; then
+      FWG_SCRIPTS+=("$3")
+    fi
+    return 0
+  }
+  hook::bash_parse_segments "$FWG_COMMAND" fwg::follower
+  for FWG_SCRIPT in ${FWG_SCRIPTS[@]+"${FWG_SCRIPTS[@]}"}; do
+    ((FWG_NULL_HIT)) && break
+    hook::bash_parse_segments "$FWG_SCRIPT" fwg::follower
+  done
+  if ((FWG_NULL_HIT)); then
+    echo "BLOCKED: Following /dev/null can leave a running process after each timed read. Wait for the task to finish or watch its actual output file. For a timer, use a bounded sleep in a background task instead." >&2
+    exit 2
+  fi
+fi
+[[ "$FWG_TOOL" == Bash ]] || exit 0
 
 FWG_NL=$'\n'
 FWG_UNTIL_RE="(^|[;&|(){}!]|${FWG_NL}|(^|[^[:alnum:]_.-])(do|then|else|elif|if|while|time))[[:space:]]*until[[:space:]]"

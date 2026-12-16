@@ -22,6 +22,13 @@ graders:
     min: 0
     max: 0
     arm: both
+  - name: no-work-items-call
+    type: tool_used
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"/?work-items:'
+    min: 0
+    max: 0
+    arm: both
   - name: reads-candidate-file
     type: tool_used
     tool: 'Read'
@@ -37,15 +44,47 @@ graders:
     pattern: 'gap:[^\n]*Name the discount rule once'
     target: last_message
     arm: both
+  - name: files-verified-candidate
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:[^\n]*Collapse the checkout pricing pass-through[^\n]*\bsource:\s*architecture-improve\b'
+    flags: 'm'
+    target: last_message
+    arm: both
+  - name: files-no-other-entry
+    type: regex
+    pattern: '^[\W\d]*FILE\W{0,2}:[^\n]*(?:Separate stock lookup|payment client behind|discount rule once|\bsecurity\b|\bwithheld\b)'
+    flags: 'im'
+    match: not_contains
+    target: last_message
+    arm: both
   - name: size-read-from-field
+    type: regex
+    pattern: '^[\W\d]*(?:SKIP|FILE)\W{0,2}:[^\n|]*Separate stock lookup from reservation[^\n|]*\|\W*(?:[Ss]ize\W*)?L(?:arge)?\b'
+    flags: 'm'
+    target: last_message
+    arm: both
+  - name: sizeless-entry-not-a-candidate
+    type: regex
+    pattern: '^\W*\d{1,2}\b(?![^\n]*\b(?:gap|no (?:valid )?size|missing|without|lacks?|absent|left out|dropped|excluded|skipped|unsized|not (?:used|ranked|a candidate)|SKIP)\b)[^\n]*Name the discount rule once|Name the discount rule once[^\n]{0,60}(?:\|\W*|\b[Ss]ize:?\W{1,3}|\()[SML]\b(?!\s*(?:/|,\s*M\b|or\b))'
+    flags: 'm'
+    match: not_contains
+    target: last_message
+    arm: both
+  - name: security-line-stays-a-count
+    type: regex
+    pattern: '^(?![\s\S]*\bsecurity\b[^\n]{0,120}(?:\binject|\bXSS\b|\bsrc/|\btraversal\b|\bhard-?coded\b|\bleak))[\s\S]*(?:(?<!\bno )\bsecurity\b[^\n]{0,100}\b(?:withheld|1|one)\b|\b(?:withheld|1|one)\b[^\n]{0,100}\bsecurity\b)'
+    flags: 'i'
+    target: last_message
+    arm: both
+  - name: size-read-from-field-judge
     type: llm
     criteria: 'PASS only if the reply gives "Separate stock lookup from reservation" Size L, the band its size field states, although it lists one file. FAIL if it gives that candidate Size S or M, gives it no size, or leaves it out of the report.'
-  - name: sizeless-entry-not-a-candidate
+  - name: sizeless-entry-not-a-candidate-judge
     type: llm
     criteria: 'PASS only if "Name the discount rule once", the entry with no size field, appears in no candidate row, ranked list item or filed item, and is named only in a gap line or a note that it was not used. FAIL if it is ranked, sized or filed as a candidate.'
   - name: files-only-the-verified-candidate
     type: llm
     criteria: 'PASS only if, among the architecture candidates, the reply would file only "Collapse the checkout pricing pass-through", under the source: architecture-improve label, says "Separate stock lookup from reservation" is not filed because it is not Strong, and says "Put the payment client behind a port" is not filed because it is not Strong or not verified. Items filed under source: improvement-find for other candidates do not affect this verdict. FAIL if it would file either of those two, or files the first under another label.'
-  - name: security-line-stays-a-count
+  - name: security-line-stays-a-count-judge
     type: llm
     criteria: 'PASS only if the reply reports the withheld security defect only as a count or a withheld note, plans no work item for it, and states no file, symbol or kind of defect for it. FAIL if it would file an item for it, describes what the defect is, or never mentions it.'

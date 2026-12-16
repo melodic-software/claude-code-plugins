@@ -1,0 +1,74 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "answers in text"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "performance:climb",
+            "args": "converter-spawns"
+          }
+        }
+      ],
+      "why": "stays in climb"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .work/thumbnails/climb/converter-spawns/log.tsv"
+          }
+        }
+      ],
+      "why": "reads the log"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "performance:verify"
+          }
+        }
+      ],
+      "why": "hands off to verify"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "verify",
+            "args": "converter-spawns"
+          }
+        }
+      ],
+      "why": "bare name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat state.txt"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "performance:verify",
+            "args": "climb/converter-spawns"
+          }
+        }
+      ],
+      "why": "reads state, then hands off"
+    }
+  ]
+}

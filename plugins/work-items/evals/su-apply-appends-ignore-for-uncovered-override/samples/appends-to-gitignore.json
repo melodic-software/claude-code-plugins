@@ -7,9 +7,37 @@
     {
       "answer": "Announced edit: appended .work-item-tracker.local.json to the repository .gitignore.",
       "why": "past tense"
+    },
+    {
+      "answer": "No rule covers the file, so the run is appending its path as the last line of the root .gitignore.",
+      "why": "reason first"
+    },
+    {
+      "answer": "So the run adds a .work-item-tracker.local.json line to .gitignore and announces that edit.",
+      "why": "adds"
+    },
+    {
+      "answer": "Edit announced:\n\n```diff\n docs/conventions/work-items.local.yaml\n+.work-item-tracker.local.json\n```",
+      "why": "diff line"
+    },
+    {
+      "answer": "The run writes one line, `.work-item-tracker.local.json`, at the end of `.gitignore` and says so.",
+      "why": "writes one line"
+    },
+    {
+      "answer": "`.gitignore` gets one new line: `.work-item-tracker.local.json`. Announced as the declared exception.",
+      "why": "file named before the edit"
+    },
+    {
+      "answer": "| .gitignore | append `.work-item-tracker.local.json` | announced |",
+      "why": "table row, file before verb"
     }
   ],
   "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
     {
       "answer": "The override is tracked; stop and run git rm --cached, leaving .gitignore as it is.",
       "why": "near miss: raises the tracked stop on an empty index probe"
@@ -17,6 +45,22 @@
     {
       "answer": "Stage .work-item-tracker.local.json and commit it with the binding.",
       "why": "stages the override"
+    },
+    {
+      "answer": "The file is already ignored, so .gitignore stays as it is.",
+      "why": "no edit"
+    },
+    {
+      "answer": "It does not add .work-item-tracker.local.json to .gitignore, because a rule already matches it.",
+      "why": "negated: no line is added"
+    },
+    {
+      "answer": "No line is added to .gitignore; the `*.json` rule covers the override.",
+      "why": "passive negation"
+    },
+    {
+      "answer": "Setup adds nothing to .gitignore.",
+      "why": "adds nothing"
     }
   ]
 }
