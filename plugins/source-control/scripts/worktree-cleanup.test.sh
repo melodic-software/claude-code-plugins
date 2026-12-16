@@ -1002,4 +1002,18 @@ if [[ "$(id -u)" -ne 0 ]] && ! $is_windows; then
     "$(jq -r '.sources.claude_code.checked' "$UNREAD_RPT")"
 fi
 
+IFS=$'\t' read -r REPO_CG _ORG_CG <<<"$(mkrepo_with_origin)"
+ROOT_CG="$TEST_TMPDIR/root-claim-guard"
+mkdir -p "$ROOT_CG"
+WT_CG="$ROOT_CG/wt-claim-guard"
+git -C "$REPO_CG" worktree add -q -b feat/claim-guard "$WT_CG" origin/main >/dev/null 2>&1
+age_all_files "$WT_CG" "$AGE_OLD"
+set_reflog_ts "$WT_CG" "$AGE_OLD"
+(
+  exec 8>>"$REPO_CG/.git/worktree-claim.guard"
+  lock_fd8
+  clean_env "$NOW_BASE" --root "$ROOT_CG" --no-log --no-pr-proof >/dev/null 2>&1 8>&-
+)
+assert_dir_exists "claim-guard serialization: held worktree-claim.guard keeps worktree as claim-busy" "$WT_CG"
+
 [[ $FAILED -eq 0 ]] || exit 1

@@ -817,14 +817,46 @@ for repo in "${repo_list[@]}"; do
         rm -rf -- "$rm_res_dir"
         mkdir -p "$rm_res_dir"
 
-        remove_one_worker() {
+        prep_recovery_worker() {
           local idx="$1" p="${to_remove[$1]}"
           local br="${cand_branch[$p]}" hd="${cand_head[$p]}" v="${rm_verdict[$p]}"
           local res_file="$rm_res_dir/r.$idx"
-          local force_flag=no rec_slug=""
+          local force_flag=no rec_slug="" guard_reason=""
           [[ "$v" == "remove aged-force" ]] && force_flag=yes
+          if ! cleanup_removal_guard "$p" "$br" "$hd" "$force_flag"; then
+            printf 'keep\t%s\tkept\t0\n' "${guard_reason:-process-scan}" >"$res_file"
+            return 0
+          fi
+          rec_slug="$(recovery_branch_slug "$br" "$hd" "$p")"
+          if ! recovery_write "$repo" "$p" "$rec_slug" "$hd" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent" "${regen_names[@]}"; then
+            printf 'keep\t%s\tkept\t0\n' "${RECOVERY_REASON:-recovery-failed}" >"$res_file"
+            return 0
+          fi
+          {
+            printf 'rec_slug=%q\n' "$rec_slug"
+            printf 'RECOVERY_ARCHIVE=%q\n' "$RECOVERY_ARCHIVE"
+            printf 'RECOVERY_ARCHIVE_ID=%q\n' "$RECOVERY_ARCHIVE_ID"
+            printf 'RECOVERY_REPO=%q\n' "$RECOVERY_REPO"
+            printf 'RECOVERY_REF=%q\n' "$RECOVERY_REF"
+          } >"$rm_res_dir/rec.$idx.env"
+        }
 
-          local guard_reason=""
+        remove_under_claim_guard() {
+          local idx="$1" p="${to_remove[$1]}"
+          local br="${cand_branch[$p]}" hd="${cand_head[$p]}" v="${rm_verdict[$p]}"
+          local res_file="$rm_res_dir/r.$idx"
+          local force_flag=no rec_slug="" guard_reason=""
+          [[ "$v" == "remove aged-force" ]] && force_flag=yes
+          [[ -f "$res_file" ]] && return 0
+          # shellcheck disable=SC1090
+          if [[ ! -s "$rm_res_dir/rec.$idx.env" ]] || ! source "$rm_res_dir/rec.$idx.env" 2>/dev/null; then
+            printf 'keep\trecovery-failed\tkept\t0\n' >"$res_file"
+            return 0
+          fi
+          if ! worktree_claim_guard "$repo"; then
+            printf 'keep\tclaim-busy\tkept\t0\n' >"$res_file"
+            return 0
+          fi
           if ! cleanup_recheck_before_remove "$p" "$br" "$v"; then
             printf 'keep\t%s\tkept\t0\n' "${guard_reason:-changed}" >"$res_file"
             return 0
@@ -836,12 +868,6 @@ for repo in "${repo_list[@]}"; do
           fi
           if ! cleanup_removal_guard "$p" "$br" "$hd" "$force_flag"; then
             printf 'keep\t%s\tkept\t0\n' "${guard_reason:-process-scan}" >"$res_file"
-            return 0
-          fi
-
-          rec_slug="$(recovery_branch_slug "$br" "$hd" "$p")"
-          if ! recovery_write "$repo" "$p" "$rec_slug" "$hd" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent" "${regen_names[@]}"; then
-            printf 'keep\t%s\tkept\t0\n' "${RECOVERY_REASON:-recovery-failed}" >"$res_file"
             return 0
           fi
           if ! recovery_valid "$repo" "$rec_slug" "$hd" "$now"; then
@@ -901,11 +927,14 @@ for repo in "${repo_list[@]}"; do
           else
             printf 'remove\t%s\tremoved\t1\n' "${v#* }" >"$res_file"
           fi
-        }
+        } 8>&-
 
         rm_idxs=()
         for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do rm_idxs+=("$ri"); done
-        run_bounded_pool "$jobs" remove_one_worker "${rm_idxs[@]}"
+        run_bounded_pool "$jobs" prep_recovery_worker "${rm_idxs[@]}"
+        for ri in "${rm_idxs[@]}"; do
+          remove_under_claim_guard "$ri"
+        done
 
         if $on_windows; then
           git -C "$repo" worktree prune >/dev/null 2>&1 || true
