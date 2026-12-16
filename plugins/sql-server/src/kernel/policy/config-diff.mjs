@@ -364,6 +364,7 @@ export const CONFIG_KEY_CLASSES = Object.freeze({
   ...blockRows('/limits', ['maxPools', 'maxInFlightPerHost']),
   '/audit': block([WIDENING, 'audit-added'], [WIDENING, 'audit-removed']),
   '/audit/dir': widening('audit-moved'),
+  '/audit/beforeImageRetentionDays': BY_DEFAULT,
   '/stats': BY_DEFAULT,
   '/stats/dir': BY_DEFAULT,
   '/allowedProjectRoots': allowedProjectRoots,

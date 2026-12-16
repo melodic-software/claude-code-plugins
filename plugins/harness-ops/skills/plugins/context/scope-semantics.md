@@ -386,26 +386,30 @@ and LSP servers in-process, but not monitors. Recommend bare `/reload-plugins` b
 a session restart only when an updated plugin ships a monitor. Pointer:
 [plugin loading: which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading#which-marketplaces-and-plugins-auto-update).
 
-**An interface install can activate itself; the installs this skill issues do not.** An install started
-from the in-session `/plugin` interface reports its activation state, and this skill reads two
-lines of that summary: `Plugin is now active.` and `Run /reload-plugins to apply.`. What the
-interface does after each line, including whether it reloads on its own or leaves the plugin
-pending, is read at the pointer below; the releases that changed it are
+**Our reload policy distinguishes installs from updates, downgrades, and enables.** An install
+started from the in-session `/plugin` interface reports its activation state, and this skill reads
+two lines of that summary: `Plugin is now active.` and `Run /reload-plugins to apply.`. What the
+interface does after each line is read at the pointer below; the releases that changed it are
 [2.1.221](https://code.claude.com/docs/en/changelog#2-1-221) and
 [2.1.268](https://code.claude.com/docs/en/changelog#2-1-268).
 
-This does **not** relax the reload guidance below, because `sync` installs through the shell
-command, not the interface, and we treat a shell install as loading only at the next start or the
-next `/reload-plugins`. So a `sync` report still ends with reload guidance for everything it
-installed. The activation line matters only for reading a user's own `/plugin` install summary.
-When they say a plugin is already active, believe the summary rather than telling them to reload
-again; and when the summary named the prompt-cache case, that is the same condition `--force` exists
-for below.
+For shell-issued installs in `sync` and `audit`, `verdict.jq` and `render-report.jq` gate
+install-only reload suppression on the detected `cli_version` in the digest (the version floor
+lives in `verdict.jq`; an older or unknown CLI keeps conservative reload guidance). In `sync`, a
+disabled-by-default install never asks for a reload until enabled; `audit` does not run `install`,
+so on an older or unknown CLI it conservatively treats predicted installs as active. Runs that
+updated, downgraded, or enabled a plugin always emit the closing reload two-step. For a user's own
+`/plugin` install summary, believe `Plugin is now active.` rather than telling them to reload again;
+and when the summary named the prompt-cache case, that is the same condition `--force` exists for
+below.
 
 - **Pointer**: for the install summary, see
   [Install a plugin](https://code.claude.com/docs/en/plugins/install#install-a-plugin); for shell
-  installs, see
-  [Install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell).
+  installs and reload behavior, see
+  [Install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell),
+  [`/reload-plugins`](https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins),
+  [2.1.337](https://code.claude.com/docs/en/changelog#2-1-337), and
+  [2.1.339](https://code.claude.com/docs/en/changelog#2-1-339).
 
 `--force` is real (Claude Code ≥ 2.1.163). We treat it as the answer to one warning only: the
 reload declining a change to the session's MCP or LSP tools because of the prompt cache. Which
@@ -413,23 +417,24 @@ changes raise that warning is read at the pointer below, not predicted here.
 
 So follow this two-step rather than predicting the cause:
 
-1. Check the install summary and, at the pointer above, what the panel already did after it; only
-   if the plugin is still not active, run bare `/reload-plugins`.
+1. Check the install summary and, at the pointer above, what the session already loaded; only if
+   the plugin is still not active (or when the `sync` report prints its closing reload line), run
+   bare `/reload-plugins`.
 2. If that warns that the reload will re-read the conversation, rerun it as
    `/reload-plugins --force`.
 
 Never recommend `--force` pre-emptively alongside every reload. It exists specifically to opt into a
 real token cost the bare command declines to pay automatically. Recommend bare; escalate on the
-warning. The `sync` and audit render closes with the bare reload and its `--force` rerun when the
-run changed what the session loads (`render-report.jq`); the install-summary check is for a user's
-own `/plugin` install.
+warning. The `sync` and audit render closes with the bare reload and its `--force` rerun when
+`verdict.reload` is true (`verdict.jq` and `render-report.jq`); the install-summary check is for a
+user's own `/plugin` install.
 
 - **Pointer**: for the cache warning and `--force`, see
   [Reloads that change MCP tools](https://code.claude.com/docs/en/plugins/cli-reference#reloads-that-change-mcp-tools)
   and [Enabling or disabling a plugin](https://code.claude.com/docs/en/prompt-caching#enabling-or-disabling-a-plugin).
-- **As of**: 2026-10-01
-- **Recheck trigger**: a release note changes when `/reload-plugins` warns, or what `--force`
-  applies.
+- **As of**: 2026-12-16
+- **Recheck trigger**: a release note changes when `/reload-plugins` warns, what `--force`
+  applies, or which plugin mutations require a reload.
 
 ## `pluginConfigs` and `enabledPlugins` have opposite scope rules
 
