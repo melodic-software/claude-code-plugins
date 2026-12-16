@@ -394,6 +394,11 @@ class ReportTests(unittest.TestCase):
     def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
         for command in (
             "curl -u " + "zq" * 4600 + " && git push origin topic",
+            "echo start\n"
+            + "x\n" * 2500
+            + "npm publish --token 'abc zqzq'"
+            + " " * 4060
+            + " && git push origin topic",
             "\x1e"
             + "x" * 4100
             + " docker login -p"
@@ -512,6 +517,7 @@ class CommandTests(unittest.TestCase):
         for command in (
             "echo" + " " * 8192 + "zqzq",
             "curl -u alice:zqzq" + " " * 8192 + "tail",
+            "npm publish --token '" + "zqzq" * 1100 + "'",
         ):
             with self.subTest(command[:18]):
                 shown = away.describe_tool("Bash", {"command": command})

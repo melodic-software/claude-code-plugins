@@ -375,7 +375,7 @@ def _redact_leaves(value: object) -> object:
 
 _SHELL_WORD = (
     r"""(?:\$\$|\\"(?:[^\\\n]|\\[^"\n])*(?:\\")?|\\'(?:[^\\\n]|\\[^'\n])*(?:\\')?"""
-    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+"""
+    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)|\\.|[^\s'"\\])+"""
 )
 _GAP = r"(?:[\s=]|\\\n)"
 
@@ -474,7 +474,11 @@ def describe_tail(command: str) -> str:
         hidden = _hide_credentials(head)
     elif cut:
         head, tail = hidden.split(_TAIL_MARK, 1)
-        tail = tail.split("\n", 1)[1] if "\n" in tail else re.sub(r"^\s*\S*", "", tail)
+        tail = (
+            tail.split("\n", 1)[1]
+            if "\n" in tail
+            else re.sub(r"""^\s*\S*(?:.*['"])?""", "", tail)
+        )
         hidden = f"{head} … {tail}"
     text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))
     return WITHHELD if text is None else "…" + text[-(DETAIL_LIMIT - 1) :]
