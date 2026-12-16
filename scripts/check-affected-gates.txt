@@ -52,6 +52,7 @@ lychee-offline ci-only ci-workflows run-checks
 lychee-online-changed ci-only network check, scripts/check-changed-links-online.sh origin/main
 marketplace-schema ci-only ci-workflows composite: check-jsonschema
 max-file-lines ci-only ci-workflows run-checks
+osv-scanner ci-only ci-workflows run-checks
 plugin-schema ci-only ci-workflows composite: check-jsonschema
 policy-ratchets ci-only ci-workflows run-checks
 ruff ci-only ci-workflows run-checks
