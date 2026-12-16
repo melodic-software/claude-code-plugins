@@ -20,12 +20,12 @@ in_use_collect_report() {
     return 0
   fi
 
-  local win_procs="" on_win=0
+  local win_procs="${IN_USE_WIN_PROCS:-}" on_win=0
   case "$(uname -s 2>/dev/null || true)" in
     MINGW* | MSYS* | CYGWIN*) on_win=1 ;;
     *) ;;
   esac
-  if ((on_win)); then
+  if ((on_win)) && [[ -z "$win_procs" ]]; then
     if declare -F holders_win_listing >/dev/null 2>&1; then
       if declare -F with_timeout >/dev/null 2>&1; then
         win_procs="$(holders_win_listing with_timeout 120 2>/dev/null)" || win_procs=""

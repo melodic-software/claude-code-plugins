@@ -405,4 +405,100 @@ assert_exit "plugin verify: surviving missing-path record fails with exit 1" 1 "
 assert_contains "plugin verify: names surviving missing-path record" "$PLUG_OUT" "missing-wt"
 assert_contains "windows WSL report: states whether WSL side was checked" "$PLUG_OUT" "wsl: not checked (running WSL distributions: Ubuntu)"
 
+IFS=$'\t' read -r REPO_TRACKED _ORG_TRACKED <<<"$(mkrepo_with_origin)"
+ROOT_TRACKED="$TEST_TMPDIR/root-tracked"
+mkdir -p "$ROOT_TRACKED"
+WT_TRACKED="$ROOT_TRACKED/wt-tracked-dirty"
+git -C "$REPO_TRACKED" worktree add -q --no-track -b feat/tracked-dirty "$WT_TRACKED" origin/main >/dev/null 2>&1
+printf 'staged-line\n' >>"$WT_TRACKED/README.md"
+git -C "$WT_TRACKED" add README.md
+printf 'unstaged-line\n' >>"$WT_TRACKED/README.md"
+age_all_files "$WT_TRACKED" "$AGE_OLD"
+set_reflog_ts "$WT_TRACKED" "$AGE_OLD"
+clean_env "$NOW_BASE" --root "$ROOT_TRACKED" --no-log --no-pr-proof >/dev/null 2>&1
+assert_exit "tracked dirty recovery: aged dirty worktree cleanup exits 0" 0 "$?"
+assert_dir_absent "tracked dirty recovery: aged dirty worktree removed" "$WT_TRACKED"
+TRK_ARCH="$(find "$XDG_STATE_HOME/worktree-reap/reaped" "$REPO_TRACKED/.work/reaped" -name '*feat-tracked-dirty*.tar.gz' 2>/dev/null | head -n 1)"
+assert_contains "tracked dirty recovery: archive contains INDEX.patch" "$(tar -tzf "$TRK_ARCH" 2>/dev/null)" "INDEX.patch"
+assert_contains "tracked dirty recovery: archive contains WORKTREE.patch" "$(tar -tzf "$TRK_ARCH" 2>/dev/null)" "WORKTREE.patch"
+assert_contains "tracked dirty recovery: INDEX.patch preserves staged edit" "$(tar -xOzf "$TRK_ARCH" INDEX.patch 2>/dev/null)" "+staged-line"
+assert_contains "tracked dirty recovery: WORKTREE.patch preserves unstaged edit" "$(tar -xOzf "$TRK_ARCH" WORKTREE.patch 2>/dev/null)" "+unstaged-line"
+
+CORRUPT_CODEX="$TEST_TMPDIR/corrupt-codex"
+mkdir -p "$CORRUPT_CODEX"
+printf 'not a sqlite database\n' >"$CORRUPT_CODEX/state_5.sqlite"
+ROOT_SQL="$TEST_TMPDIR/root-sql"
+mkdir -p "$ROOT_SQL"
+IFS=$'\t' read -r REPO_SQL _ORG_SQL <<<"$(mkrepo_with_origin)"
+WT_SQL="$ROOT_SQL/wt-sql"
+git -C "$REPO_SQL" worktree add -q --no-track -b feat/sql "$WT_SQL" origin/main >/dev/null 2>&1
+age_all_files "$WT_SQL" "$AGE_OLD"
+set_reflog_ts "$WT_SQL" "$AGE_OLD"
+SQL_OUT="$(
+  CLAUDE_CONFIG_DIR="$CFG" \
+    WORKTREE_IN_USE_CLAUDE_DIR="$CFG" \
+    WORKTREE_IN_USE_CODEX_DIR="$CORRUPT_CODEX" \
+    WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
+    HOSTNAME="$HOST_NAME" \
+    WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+    WORKTREE_REAP_NOW="$NOW_BASE" \
+    bash "$CLEANUP" --root "$ROOT_SQL" --no-log --no-pr-proof 2>&1
+)"
+assert_exit "corrupt sqlite: codex db error refuses deletion with exit 3" 3 "$?"
+assert_contains "corrupt sqlite: refusal names codex source" "$SQL_OUT" "codex"
+assert_dir_exists "corrupt sqlite: worktree survives corrupt codex db" "$WT_SQL"
+
+IFS=$'\t' read -r REPO_ORPH_PR _ORG_ORPH_PR <<<"$(mkrepo_with_origin)"
+git -C "$REPO_ORPH_PR" checkout -qb feat/orphan-open-pr origin/main >/dev/null 2>&1
+commit_at "$REPO_ORPH_PR" o.txt o "orphan pr commit" "$AGE_OLD"
+git -C "$REPO_ORPH_PR" push -q -u origin feat/orphan-open-pr >/dev/null 2>&1
+git -C "$REPO_ORPH_PR" checkout -q main >/dev/null 2>&1
+git -C "$REPO_ORPH_PR" checkout -qb feat/orphan-unlanded origin/main >/dev/null 2>&1
+commit_at "$REPO_ORPH_PR" u.txt u "orphan unlanded commit" "$AGE_OLD"
+UNLANDED_TIP="$(git -C "$REPO_ORPH_PR" rev-parse HEAD)"
+git -C "$REPO_ORPH_PR" checkout -q main >/dev/null 2>&1
+GH_ORPH_STUB="$TEST_TMPDIR/gh-orphan-pr"
+mkdir -p "$GH_ORPH_STUB"
+cat >"$GH_ORPH_STUB/gh" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == pr && "$2" == list ]]; then
+  printf 'feat/orphan-open-pr\n'
+  exit 0
+fi
+exit 1
+EOF
+chmod +x "$GH_ORPH_STUB/gh"
+PATH="$GH_ORPH_STUB:$PATH" clean_env "$NOW_BASE" --repo-dir "$REPO_ORPH_PR" --no-log >/dev/null 2>&1
+assert_exit "orphan branch open PR: cleanup exits 0" 0 "$?"
+assert_contains "orphan branch open PR: aged branch with open PR is kept even with zero linked worktrees" \
+  "$(git -C "$REPO_ORPH_PR" branch --list feat/orphan-open-pr)" "feat/orphan-open-pr"
+assert_eq "orphan branch unlanded: deleted after recovery ref" "" \
+  "$(git -C "$REPO_ORPH_PR" branch --list feat/orphan-unlanded)"
+assert_contains "orphan branch unlanded: recovery ref preserves unlanded tip" \
+  "$(git -C "$REPO_ORPH_PR" for-each-ref --format='%(objectname)' refs/reaped/)" "$UNLANDED_TIP"
+
+ROOT_STANDALONE="$TEST_TMPDIR/root-standalone"
+mkdir -p "$ROOT_STANDALONE/standalone-clone"
+git -C "$ROOT_STANDALONE/standalone-clone" init -q -b main >/dev/null 2>&1
+git -C "$ROOT_STANDALONE/standalone-clone" config user.email t@t.t
+git -C "$ROOT_STANDALONE/standalone-clone" config user.name t
+git -C "$ROOT_STANDALONE/standalone-clone" config commit.gpgsign false
+commit_at "$ROOT_STANDALONE/standalone-clone" s.txt s s "$AGE_OLD"
+age_all_files "$ROOT_STANDALONE/standalone-clone" "$AGE_OLD"
+clean_env "$NOW_BASE" --root "$ROOT_STANDALONE" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "unregistered cleanup: standalone git repository under root is never deleted" "$ROOT_STANDALONE/standalone-clone"
+
+IFS=$'\t' read -r REPO_RACE _ORG_RACE <<<"$(mkrepo_with_origin)"
+ROOT_RACE="$TEST_TMPDIR/root-race"
+mkdir -p "$ROOT_RACE"
+WT_RACE="$ROOT_RACE/wt-race-lock"
+git -C "$REPO_RACE" worktree add -q --no-track -b feat/race-lock "$WT_RACE" origin/main >/dev/null 2>&1
+age_all_files "$WT_RACE" "$AGE_OLD"
+set_reflog_ts "$WT_RACE" "$AGE_OLD"
+WT_RACE_GD="$(git -C "$WT_RACE" rev-parse --absolute-git-dir)"
+touch "$WT_RACE_GD/index.lock"
+clean_env "$NOW_BASE" --root "$ROOT_RACE" --no-log --no-pr-proof >/dev/null 2>&1
+rm -f "$WT_RACE_GD/index.lock"
+assert_dir_exists "live removal guard: worktree with index.lock is kept" "$WT_RACE"
+
 [[ $FAILED -eq 0 ]] || exit 1

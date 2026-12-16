@@ -1,6 +1,72 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2154 # sourced by worktree-cleanup.sh which owns shared cleanup state and arrays
 
+run_bounded_pool() {
+  local max_jobs="$1" active=0
+  shift
+  local fn="$1"
+  shift
+  if ((max_jobs <= 1 || $# <= 1)); then
+    local item
+    for item in "$@"; do
+      "$fn" "$item"
+    done
+    return 0
+  fi
+  local item
+  for item in "$@"; do
+    "$fn" "$item" &
+    active=$((active + 1))
+    if ((active >= max_jobs)); then
+      wait -n 2>/dev/null || wait
+      active=$((active - 1))
+    fi
+  done
+  wait
+}
+
+manifest_emit() {
+  local p="$1" repo="$2" branch="$3" head="$4" uncomm="$5" unpushed="$6" age="$7" verdict="$8" reason="$9" src="${10:-}"
+  local jp jrepo jbr jhd jv jr jsrc
+  json_str "$p"
+  jp="$REPLY"
+  json_str "$repo"
+  jrepo="$REPLY"
+  json_str "$branch"
+  jbr="$REPLY"
+  json_str "$head"
+  jhd="$REPLY"
+  json_str "$verdict"
+  jv="$REPLY"
+  json_str "$reason"
+  jr="$REPLY"
+  json_str "$src"
+  jsrc="$REPLY"
+  printf '{"type":"manifest","path":%s,"repo":%s,"branch":%s,"head":%s,"uncommitted":%s,"unpushed":%s,"age_days":%s,"verdict":%s,"reason":%s,"in_use_source":%s}\n' \
+    "$jp" "$jrepo" "$jbr" "$jhd" "${uncomm:-0}" "${unpushed:-0}" "${age:-0}" "$jv" "$jr" "$jsrc" >>"$manifest_file"
+}
+
+outcome_emit() {
+  local p="$1" repo="$2" branch="$3" head="$4" verdict="$5" reason="$6" outcome="$7"
+  local jp jrepo jbr jhd jv jr jo
+  json_str "$p"
+  jp="$REPLY"
+  json_str "$repo"
+  jrepo="$REPLY"
+  json_str "$branch"
+  jbr="$REPLY"
+  json_str "$head"
+  jhd="$REPLY"
+  json_str "$verdict"
+  jv="$REPLY"
+  json_str "$reason"
+  jr="$REPLY"
+  json_str "$outcome"
+  jo="$REPLY"
+  printf '{"type":"worktree","path":%s,"repo":%s,"branch":%s,"head":%s,"verdict":%s,"reason":%s,"outcome":%s}\n' \
+    "$jp" "$jrepo" "$jbr" "$jhd" "$jv" "$jr" "$jo" >>"$run_file"
+}
+
 discover_registrations_under() {
   local scan_dir="$1"
   [[ -d "$scan_dir" ]] || return 0
@@ -35,8 +101,52 @@ verify_discovery_control() {
   [[ "$found" == *"/worktrees/planted/gitdir"* ]]
 }
 
+cleanup_removal_guard() {
+  local wt="$1" branch="$2" expected="$3" allow_dirty="${4:-no}" ref="refs/heads/$2" gd lock listing rc=0 m_rc=0
+  guard_reason=process-scan
+  if $on_windows; then
+    listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]] || return 1
+    if holders_win_names "$listing" "$wt"; then
+      guard_reason=process-entered
+      return 1
+    fi
+  fi
+  holders_proc_hold "$wt" "$proc_root" "$find_printf" || rc=$?
+  ((rc != 0)) || guard_reason=process-entered
+  ((rc == 1)) || return 1
+  in_use_match_source "$in_use_report" "$wt" >/dev/null 2>&1 || m_rc=$?
+  if ((m_rc == 0)); then
+    guard_reason=process-entered
+    return 1
+  elif ((m_rc != 1)); then
+    guard_reason=in-use-check-failed
+    return 1
+  fi
+  guard_reason="head-moved"
+  if [[ "$branch" == "(detached)" || "$branch" == "-" ]]; then
+    [[ "$(git -C "$wt" rev-parse -q --verify HEAD 2>/dev/null)" == "$expected" ]] || return 1
+  else
+    [[ "$(git -C "$wt" symbolic-ref -q HEAD 2>/dev/null)" == "$ref" &&
+    "$(git -C "$wt" rev-parse -q --verify HEAD 2>/dev/null)" == "$expected" &&
+    "$(git -C "$repo" rev-parse -q --verify "$ref" 2>/dev/null)" == "$expected" ]] || return 1
+  fi
+  gd="$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" && [[ -d "$gd" ]] || return 1
+  if [[ "$allow_dirty" != yes ]]; then
+    guard_reason="operation-in-progress"
+    worktree_operation_idle "$gd" || return 1
+  fi
+  guard_reason="lock-changed"
+  [[ ! -e "$gd/index.lock" && ! -L "$gd/index.lock" && ! -L "$gd/locked" ]] || return 1
+  if [[ "${cand_locked[$wt]:-no}" == yes ]]; then
+    [[ -f "$gd/locked" ]] && lock="$(<"$gd/locked")" && [[ "$lock" == "${cand_reason[$wt]}" ]]
+  else
+    [[ ! -e "$gd/locked" ]]
+  fi
+}
+
 cleanup_orphaned_branches() {
-  local repo="$1" br tip ct def_br="" def_ref="" _wp _wh wb _b _wl _lk _lr _pr
+  local repo="$1" br tip ct def_br="" def_ref="" base_ref="" _wp _wh wb _b _wl _lk _lr _pr
+  local is_merged unpushed_rem rec_slug rec_ref
   local -A active_branches=()
   while IFS=$'\t' read -r _wp _wh wb _b _wl _lk _lr _pr; do
     [[ "$_wp" == path ]] && continue
@@ -45,6 +155,11 @@ cleanup_orphaned_branches() {
   done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
   if def_ref="$(git -C "$repo" symbolic-ref -q refs/remotes/origin/HEAD 2>/dev/null)"; then
     def_br="${def_ref#refs/remotes/origin/}"
+    base_ref="$def_ref"
+  elif git -C "$repo" show-ref --verify --quiet refs/heads/main; then
+    base_ref="refs/heads/main"
+  elif git -C "$repo" show-ref --verify --quiet refs/heads/master; then
+    base_ref="refs/heads/master"
   fi
   while IFS=$'\t' read -r br tip ct; do
     [[ -n "$br" ]] || continue
@@ -54,12 +169,36 @@ cleanup_orphaned_branches() {
     branch_ok "$br" || continue
     [[ "$ct" =~ ^[0-9]+$ ]] || continue
     if ((now >= ct && (now - ct) / 86400 >= stale_days)); then
-      printf '%s\t%s\t%s\n' "$repo" "$br" "$tip" >>"$deleted_branches_log"
+      is_merged=false
+      if [[ -n "$base_ref" ]] && git -C "$repo" merge-base --is-ancestor "$tip" "$base_ref" 2>/dev/null; then
+        is_merged=true
+      fi
+      if ! $is_merged && [[ "${open_prs_known:-yes}" == no && -n "${own[$br]+x}" && -z "${gone[$br]+x}" ]]; then
+        printf '  kept aged branch %s (%s) in %s: open-PR status unknown\n' "$br" "$tip" "$repo"
+        continue
+      fi
+      unpushed_rem="$(git -C "$repo" rev-list --count "$tip" --not --remotes 2>/dev/null)" || unpushed_rem=1
       if $dry_run; then
+        printf '%s\t%s\t%s\n' "$repo" "$br" "$tip" >>"$deleted_branches_log"
         printf '  would delete aged branch %s (%s) in %s\n' "$br" "$tip" "$repo"
       else
-        printf '  deleted aged branch %s (%s) in %s\n' "$br" "$tip" "$repo"
-        git -C "$repo" branch -D --end-of-options "$br" >/dev/null 2>&1 || true
+        if ! $is_merged && [[ "$unpushed_rem" != "0" ]]; then
+          rec_slug="$(recovery_branch_slug "$br" "$tip")"
+          rec_ref="refs/reaped/$(recovery_stamp "$now")/$rec_slug"
+          if ! git -C "$repo" update-ref --no-deref "$rec_ref" "$tip" "" 2>/dev/null &&
+            ! recovery_direct_ref "$repo" "$rec_ref" "$tip"; then
+            printf '  kept aged branch %s (%s) in %s: failed to write recovery ref %s\n' "$br" "$tip" "$repo" "$rec_ref"
+            failed=$((failed + 1))
+            continue
+          fi
+        fi
+        if git -C "$repo" branch -D --end-of-options "$br" >/dev/null 2>&1; then
+          printf '%s\t%s\t%s\n' "$repo" "$br" "$tip" >>"$deleted_branches_log"
+          printf '  deleted aged branch %s (%s) in %s\n' "$br" "$tip" "$repo"
+        else
+          printf '  kept aged branch %s (%s) in %s: git branch -D failed\n' "$br" "$tip" "$repo"
+          failed=$((failed + 1))
+        fi
       fi
     fi
   done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(objectname)%09%(committerdate:unix)' refs/heads)
@@ -81,10 +220,17 @@ cleanup_unregistered_entries() {
     shopt -u nullglob dotglob
   done
   local -A unreg_in_use=()
+  local unreg_match_out="" unreg_match_rc=0
   if ((${#unreg_candidates[@]} > 0)); then
+    unreg_match_out="$(printf '%s\0' "${unreg_candidates[@]}" | in_use_match_batch "$in_use_report" 2>/dev/null)" || unreg_match_rc=$?
+    if ((unreg_match_rc != 0)); then
+      printf '%s: in-use match failed for unregistered entries (exit %d); skipping unregistered cleanup\n' "$PROG" "$unreg_match_rc" >&2
+      failed=$((failed + 1))
+      return 1
+    fi
     while IFS=$'\t' read -r iu_p iu_src; do
       [[ -n "$iu_p" ]] && unreg_in_use["$iu_p"]="$iu_src"
-    done < <(printf '%s\0' "${unreg_candidates[@]}" | in_use_match_batch "$in_use_report" 2>/dev/null || true)
+    done <<<"$unreg_match_out"
   fi
   for entry in "${unreg_candidates[@]}"; do
     canon_e="$entry"
@@ -112,6 +258,10 @@ cleanup_unregistered_entries() {
       continue
     fi
     [[ -d "$entry" ]] || continue
+    if [[ -d "$entry/.git" ]]; then
+      printf '  kept standalone git repository %s\n' "$entry"
+      continue
+    fi
     is_empty_or_bare_husk=false
     entries_list="$(ls -A -- "$entry" 2>/dev/null || true)"
     if [[ -z "$entries_list" ]]; then

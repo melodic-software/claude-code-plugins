@@ -115,8 +115,15 @@ recovery_list_files() {
   return "$list_rc"
 }
 
+recovery_tracked_diff_bytes() {
+  local wt="$1" b1=0 b2=0
+  b1="$(git -C "$wt" diff --binary --cached 2>/dev/null | wc -c | tr -d '[:space:]')" || b1=0
+  b2="$(git -C "$wt" diff --binary 2>/dev/null | wc -c | tr -d '[:space:]')" || b2=0
+  printf '%s\n' "$((${b1:-0} + ${b2:-0}))"
+}
+
 recovery_bytes() {
-  local tmp bytes
+  local tmp bytes patch_bytes
   tmp="$(mktemp)" || {
     printf '0\n'
     return 0
@@ -128,17 +135,29 @@ recovery_bytes() {
     bytes=0
   fi
   rm -f -- "$tmp"
-  printf '%s\n' "${bytes:-0}"
+  patch_bytes="$(recovery_tracked_diff_bytes "$1")"
+  printf '%s\n' "$((${bytes:-0} + ${patch_bytes:-0}))"
 }
 
 recovery_archive() {
   local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries
+  local -a meta_files=(MANIFEST.txt)
   tmp="$(mktemp -d)" || return 1
   list="$tmp/list"
+  if ! git -C "$wt" diff --binary --cached >"$tmp/INDEX.patch" 2>/dev/null ||
+    ! git -C "$wt" diff --binary >"$tmp/WORKTREE.patch" 2>/dev/null; then
+    rm -rf -- "$tmp"
+    rm -f -- "$archive"
+    return 1
+  fi
+  [[ -s "$tmp/INDEX.patch" ]] && meta_files+=(INDEX.patch)
+  [[ -s "$tmp/WORKTREE.patch" ]] && meta_files+=(WORKTREE.patch)
   if ! recovery_list_files "$wt" "$list" "${@:5}" ||
     ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
+      { [[ ! -s "$tmp/INDEX.patch" ]] || printf 'tracked_patch\tINDEX.patch\n'; } &&
+      { [[ ! -s "$tmp/WORKTREE.patch" ]] || printf 'tracked_patch\tWORKTREE.patch\n'; } &&
       (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
-    ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$wt" --null -T "$list" 2>/dev/null ||
+    ! tar -czf "$archive" -C "$tmp" "${meta_files[@]}" -C "$wt" --null -T "$list" 2>/dev/null ||
     ! gzip -t -- "$archive" 2>/dev/null; then
     rm -rf -- "$tmp"
     rm -f -- "$archive"
@@ -147,7 +166,7 @@ recovery_archive() {
   n="$(tr -cd '\0' <"$list" | wc -c)"
   entries="$(tar -tzf "$archive" 2>/dev/null | awk '!/\/$/ { c++ } END { print c + 0 }')"
   rm -rf -- "$tmp"
-  ((entries == n + 1)) || {
+  ((entries == n + ${#meta_files[@]})) || {
     rm -f -- "$archive"
     return 1
   }

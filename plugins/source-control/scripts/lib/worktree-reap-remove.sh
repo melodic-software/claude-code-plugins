@@ -77,8 +77,13 @@ removal_guard() {
   holders_proc_hold "$wt" "$proc_root" "$find_printf" || rc=$?
   ((rc != 0)) || guard_reason=process-entered
   ((rc == 1)) || return 1
-  if in_use_match_source "$in_use_report" "$wt" >/dev/null 2>&1; then
+  local m_rc=0
+  in_use_match_source "$in_use_report" "$wt" >/dev/null 2>&1 || m_rc=$?
+  if ((m_rc == 0)); then
     guard_reason=process-entered
+    return 1
+  elif ((m_rc != 1)); then
+    guard_reason=in-use-check-failed
     return 1
   fi
   guard_reason="head-moved"

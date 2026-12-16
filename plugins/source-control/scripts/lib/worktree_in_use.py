@@ -238,8 +238,8 @@ def _scan_codex_sqlite(db_path: Path, cutoff: int, paths: set[str]) -> str | Non
                     add_path(paths, cwd)
         finally:
             con.close()
-    except sqlite3.Error:
-        pass
+    except sqlite3.Error as exc:
+        return f"sqlite error in {db_path}: {exc}"
     return None
 
 
@@ -319,8 +319,8 @@ def _scan_agy_db(
                 _record_agy_summary_row(row_map, wt_base, cutoff, paths)
         finally:
             con.close()
-    except sqlite3.Error:
-        pass
+    except sqlite3.Error as exc:
+        return f"sqlite error in {db_path}: {exc}"
     return None
 
 
@@ -728,7 +728,9 @@ def cmd_match(argv: list[str]) -> int:
             target, inotify_set, source_paths, extra_in_use, win_lines
         )
         if matched:
-            sys.stdout.write(f"{target}\t{matched}\n")
+            sys.stdout.buffer.write(
+                f"{target}\t{matched}\n".encode("utf-8", errors="surrogateescape")
+            )
     return 0
 
 

@@ -258,8 +258,20 @@ OUT_EMPTY="$(
     WORKTREE_REAP_PROC_ROOT="$PROC_EMPTY" WORKTREE_REAP_NOW="$NOW_TS" \
     bash "$REAP" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1
 )"
-assert_contains "unreadable/empty /proc fails closed with process-scan skip" "$OUT_EMPTY" "process-scan=1"
+assert_exit "unreadable/empty /proc fails closed with exit 3" 3 "$?"
+assert_contains "unreadable/empty /proc names processes source" "$OUT_EMPTY" "processes"
 assert_dir_exists "worktree survives unreadable /proc" "$ROOT_PROC/wt-held"
+
+BAD_REPORT="$TEST_TMPDIR/bad-in-use.json"
+printf '{not-json\n' >"$BAD_REPORT"
+OUT_BAD_RPT="$(
+  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
+    WORKTREE_IN_USE_REPORT="$BAD_REPORT" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
+    bash "$REAP" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1
+)"
+assert_exit "malformed in-use report refuses reap with exit 3" 3 "$?"
+assert_contains "malformed in-use report explains unreadable JSON" "$OUT_BAD_RPT" "unreadable"
+assert_dir_exists "worktree survives malformed in-use report" "$ROOT_PROC/wt-held"
 
 IFS=$'\t' read -r REPO_ROLL _ORIGIN_ROLL <<<"$(mkrepo_with_origin)"
 ROOT_ROLL="$TEST_TMPDIR/root-roll"

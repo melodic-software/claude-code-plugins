@@ -31,7 +31,11 @@ decide() {
     return
   }
   if [[ -n "${FACT["$p|in_use"]+x}" && "${FACT["$p|in_use"]}" != no ]]; then
-    DECISION="keep in-use"
+    if [[ "${FACT["$p|in_use"]}" == check-failed ]]; then
+      DECISION="keep in-use-check-failed"
+    else
+      DECISION="keep in-use"
+    fi
     return
   fi
   if [[ "${FACT["$p|open_pr"]:-no}" == yes ]]; then
@@ -130,6 +134,10 @@ decide() {
       ;;
   esac
   if [[ "$stale_aged" == yes && ("$is_dirty" == yes || "$risk" == STRANDED || "$risk" == UNKNOWN || "$risk" == superseded) ]]; then
+    if [[ "${FACT["$p|open_pr"]:-no}" == unknown ]]; then
+      DECISION="keep open-pr-unknown"
+      return
+    fi
     need branch_ok || return
     [[ "${FACT["$p|branch_ok"]}" == yes ]] || {
       DECISION="keep branch-name"

@@ -214,6 +214,11 @@ if ! $on_windows && realpath -e / >/dev/null 2>&1; then
 else
   canon_dir() { [[ -d "$1" ]] && (cd -P -- "$1" 2>/dev/null && pwd -P); }
 fi
+if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then
+  find_printf=true
+else
+  find_printf=false
+fi
 timeout_bin=""
 for t in timeout gtimeout; do
   command -v "$t" >/dev/null 2>&1 && {
@@ -379,30 +384,6 @@ path_under_any_root() {
 
 branch_ok() { [[ "$1" =~ ^[A-Za-z0-9._/-]+$ && "$1" != -* && "$1" != *..* ]]; }
 
-run_bounded_pool() {
-  local max_jobs="$1" active=0
-  shift
-  local fn="$1"
-  shift
-  if ((max_jobs <= 1 || $# <= 1)); then
-    local item
-    for item in "$@"; do
-      "$fn" "$item"
-    done
-    return 0
-  fi
-  local item
-  for item in "$@"; do
-    "$fn" "$item" &
-    active=$((active + 1))
-    if ((active >= max_jobs)); then
-      wait -n 2>/dev/null || wait
-      active=$((active - 1))
-    fi
-  done
-  wait
-}
-
 declare -A plugin_records=() local_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
 while IFS=$'\t' read -r p_scope p; do
@@ -418,48 +399,6 @@ done < <(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "
 
 declare -A FACT=() REGISTERED_PATHS=()
 set_fact() { FACT["$1|$2"]="$3"; }
-
-manifest_emit() {
-  local p="$1" repo="$2" branch="$3" head="$4" uncomm="$5" unpushed="$6" age="$7" verdict="$8" reason="$9" src="${10:-}"
-  local jp jrepo jbr jhd jv jr jsrc
-  json_str "$p"
-  jp="$REPLY"
-  json_str "$repo"
-  jrepo="$REPLY"
-  json_str "$branch"
-  jbr="$REPLY"
-  json_str "$head"
-  jhd="$REPLY"
-  json_str "$verdict"
-  jv="$REPLY"
-  json_str "$reason"
-  jr="$REPLY"
-  json_str "$src"
-  jsrc="$REPLY"
-  printf '{"type":"manifest","path":%s,"repo":%s,"branch":%s,"head":%s,"uncommitted":%s,"unpushed":%s,"age_days":%s,"verdict":%s,"reason":%s,"in_use_source":%s}\n' \
-    "$jp" "$jrepo" "$jbr" "$jhd" "${uncomm:-0}" "${unpushed:-0}" "${age:-0}" "$jv" "$jr" "$jsrc" >>"$manifest_file"
-}
-
-outcome_emit() {
-  local p="$1" repo="$2" branch="$3" head="$4" verdict="$5" reason="$6" outcome="$7"
-  local jp jrepo jbr jhd jv jr jo
-  json_str "$p"
-  jp="$REPLY"
-  json_str "$repo"
-  jrepo="$REPLY"
-  json_str "$branch"
-  jbr="$REPLY"
-  json_str "$head"
-  jhd="$REPLY"
-  json_str "$verdict"
-  jv="$REPLY"
-  json_str "$reason"
-  jr="$REPLY"
-  json_str "$outcome"
-  jo="$REPLY"
-  printf '{"type":"worktree","path":%s,"repo":%s,"branch":%s,"head":%s,"verdict":%s,"reason":%s,"outcome":%s}\n' \
-    "$jp" "$jrepo" "$jbr" "$jhd" "$jv" "$jr" "$jo" >>"$run_file"
-}
 
 gh_limited=false
 failed=0
@@ -553,23 +492,51 @@ for repo in "${repo_list[@]}"; do
     fi
   done <"$wt_rows_file"
 
-  if $has_origin && $has_own_remote && ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
-    pr_err="$TMP_WORK/pr.err"
-    if pr_out="$( (cd "$repo" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName') 2>"$pr_err")"; then
-      while IFS= read -r pr_br; do
-        pr_br="${pr_br%$'\r'}"
-        [[ -n "$pr_br" ]] && open_prs["$pr_br"]=1
-      done <<<"$pr_out"
-    elif grep -qi 'rate limit' "$pr_err" 2>/dev/null; then
-      gh_limited=true
+  if ! $has_own_remote && $clean_branches && $has_origin; then
+    while IFS= read -r lbr; do
+      [[ -n "$lbr" && "$lbr" != main && "$lbr" != master && -n "${own[$lbr]+x}" && -z "${gone[$lbr]+x}" ]] && {
+        has_own_remote=true
+        break
+      }
+    done < <(git -C "$repo" for-each-ref --format='%(refname:short)' refs/heads)
+  fi
+
+  open_prs_known=yes
+  if $has_origin && $has_own_remote; then
+    if ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
+      pr_err="$TMP_WORK/pr.err"
+      pr_count=0
+      if pr_out="$( (cd "$repo" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName') 2>"$pr_err")"; then
+        while IFS= read -r pr_br; do
+          pr_br="${pr_br%$'\r'}"
+          if [[ -n "$pr_br" ]]; then
+            open_prs["$pr_br"]=1
+            pr_count=$((pr_count + 1))
+          fi
+        done <<<"$pr_out"
+        ((pr_count >= 500)) && open_prs_known=no
+      else
+        open_prs_known=no
+        grep -qi 'rate limit' "$pr_err" 2>/dev/null && gh_limited=true
+      fi
+    else
+      open_prs_known=no
     fi
   fi
 
   declare -A repo_in_use=()
+  in_use_batch_ok=true
   if ((${#repo_wt_paths[@]} > 0)); then
-    while IFS=$'\t' read -r iu_p iu_src; do
-      [[ -n "$iu_p" ]] && repo_in_use["$iu_p"]="$iu_src"
-    done < <(printf '%s\0' "${repo_wt_paths[@]}" | in_use_match_batch "$in_use_report" 2>/dev/null || true)
+    iu_match_out=""
+    iu_match_rc=0
+    iu_match_out="$(printf '%s\0' "${repo_wt_paths[@]}" | in_use_match_batch "$in_use_report" 2>/dev/null)" || iu_match_rc=$?
+    if ((iu_match_rc != 0)); then
+      in_use_batch_ok=false
+    else
+      while IFS=$'\t' read -r iu_p iu_src; do
+        [[ -n "$iu_p" ]] && repo_in_use["$iu_p"]="$iu_src"
+      done <<<"$iu_match_out"
+    fi
   fi
 
   cand=()
@@ -600,7 +567,11 @@ for repo in "${repo_list[@]}"; do
     [[ "$reason" == "-" ]] && cand_reason["$path"]="" || cand_reason["$path"]="$reason"
 
     iu_src="${repo_in_use[$path]:-}"
-    if [[ "$iu_src" == processes ]]; then
+    if ! $in_use_batch_ok; then
+      set_fact "$path" held no
+      set_fact "$path" in_use check-failed
+      iu_src="check-failed"
+    elif [[ "$iu_src" == processes ]]; then
       set_fact "$path" held yes
       set_fact "$path" in_use no
     elif [[ -n "$iu_src" ]]; then
@@ -612,6 +583,8 @@ for repo in "${repo_list[@]}"; do
     fi
     if [[ -n "${open_prs[$branch]+x}" ]]; then
       set_fact "$path" open_pr yes
+    elif [[ "$open_prs_known" == no && -n "${own[$branch]+x}" && -z "${gone[$branch]+x}" ]]; then
+      set_fact "$path" open_pr unknown
     else
       set_fact "$path" open_pr no
     fi
@@ -836,26 +809,15 @@ for repo in "${repo_list[@]}"; do
           local force_flag=no rec_slug=""
           [[ "$v" == "remove aged-force" ]] && force_flag=yes
 
-          if in_use_match_source "$in_use_report" "$p" >/dev/null 2>&1; then
-            printf 'keep\tprocess-entered\tkept\t0\n' >"$res_file"
-            return 0
-          fi
+          local guard_reason=""
           if [[ "${cand_locked[$p]:-no}" == yes ]] &&
             ! bash "$scripts/worktree-claim.sh" stale "$p" --repo-dir "$repo" --idle-minutes "$idle_minutes" ${caller_sid:+--caller-session-id "$caller_sid"} >/dev/null 2>&1; then
             printf 'keep\tlock-went-live\tkept\t0\n' >"$res_file"
             return 0
           fi
-          if [[ "$br" == "(detached)" || "$br" == "-" ]]; then
-            if [[ "$(git -C "$p" rev-parse -q --verify HEAD 2>/dev/null)" != "$hd" ]]; then
-              printf 'keep\thead-moved\tkept\t0\n' >"$res_file"
-              return 0
-            fi
-          else
-            if [[ "$(git -C "$p" symbolic-ref -q HEAD 2>/dev/null)" != "refs/heads/$br" ||
-            "$(git -C "$p" rev-parse -q --verify HEAD 2>/dev/null)" != "$hd" ]]; then
-              printf 'keep\thead-moved\tkept\t0\n' >"$res_file"
-              return 0
-            fi
+          if ! cleanup_removal_guard "$p" "$br" "$hd" "$force_flag"; then
+            printf 'keep\t%s\tkept\t0\n' "${guard_reason:-process-scan}" >"$res_file"
+            return 0
           fi
 
           rec_slug="$(recovery_branch_slug "$br" "$hd")"

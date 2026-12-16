@@ -890,7 +890,25 @@ for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
   notgit="" bare="" unpushed="" landed="" method="" base="" inprog="" staged="" unstaged="" conflicted="" untracked=""
   head="" branch="" reason="" need_p2="" base_ref="" base_sha="" mb="" repo_common=""
   # shellcheck disable=SC1090
-  source "$WORKDIR/w.$idx/p1.env"
+  if [[ -s "$WORKDIR/w.$idx/p1.env" ]] && source "$WORKDIR/w.$idx/p1.env" 2>/dev/null; then
+    :
+  else
+    notgit="no"
+    bare="no"
+    unpushed="?"
+    landed="?"
+    method="worker-result-missing"
+    base="-"
+    inprog="none"
+    staged="?"
+    unstaged="?"
+    conflicted="?"
+    untracked="?"
+    head="${T_HEAD[$idx]:-}"
+    branch="${T_BRANCH[$idx]:-}"
+    reason="worker-result-missing"
+    need_p2="no"
+  fi
   R_NOTGIT+=("$notgit")
   R_BARE+=("$bare")
   R_UNPUSHED+=("$unpushed")
@@ -937,11 +955,17 @@ if ((${#P2_IDXS[@]} > 0)); then
   for idx in "${P2_IDXS[@]}"; do
     landed="" method="" base="" l_reason=""
     # shellcheck disable=SC1090
-    source "$WORKDIR/w.$idx/p2.env"
-    L_STATE="$landed"
-    L_METHOD="$method"
-    L_BASE="$base"
-    L_REASON="$l_reason"
+    if [[ -s "$WORKDIR/w.$idx/p2.env" ]] && source "$WORKDIR/w.$idx/p2.env" 2>/dev/null; then
+      L_STATE="$landed"
+      L_METHOD="$method"
+      L_BASE="$base"
+      L_REASON="$l_reason"
+    else
+      L_STATE="?"
+      L_METHOD="worker-result-missing"
+      L_BASE="-"
+      L_REASON="worker-result-missing"
+    fi
     if [[ "$USE_PR_PROOF" == "true" && "$L_STATE" != "yes" && "${T_BRANCH[$idx]}" != "(detached)" ]]; then
       merged_pr_proof "${T_PATH[$idx]}" "${T_BRANCH[$idx]}" || true
     fi
@@ -976,7 +1000,7 @@ done
 if [[ "$DO_PEERS" == "true" ]]; then
   stranded_idxs=()
   for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
-    if [[ "${R_NOTGIT[$idx]}" != "yes" && -n "${T_HEAD[$idx]}" && "${R_LANDED[$idx]}" == "no" ]]; then
+    if [[ "${R_NOTGIT[$idx]}" != "yes" && -n "${T_HEAD[$idx]}" && ("${R_LANDED[$idx]}" == "no" || "${R_LANDED[$idx]}" == "?") ]]; then
       stranded_idxs+=("$idx")
     fi
   done

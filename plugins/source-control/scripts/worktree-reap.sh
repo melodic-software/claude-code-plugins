@@ -325,26 +325,14 @@ if $on_windows; then
 fi
 
 in_use_report="$(mktemp)" || exit 2
+trap 'rm -f -- "$in_use_report"' EXIT
 caller_sid="${CLAUDE_CODE_SESSION_ID:-${CLAUDE_SESSION_ID:-}}"
-in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" || {
-  rm -f -- "$in_use_report"
+IN_USE_WIN_PROCS="$win_processes" in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" || {
   printf '%s: failed to collect in-use report; refusing\n' "$PROG" >&2
   exit 3
 }
-if [[ -n "${WORKTREE_IN_USE_REPORT:-}" ]]; then
-  if ! in_use_verify_report "$in_use_report"; then
-    rm -f -- "$in_use_report"
-    exit 3
-  fi
-else
-  if command -v jq >/dev/null 2>&1; then
-    missing_agent_sources="$(jq -r '["claude_code","codex","antigravity"] as $r | [$r[] as $s | (.sources[$s] // null) as $e | if $e == null then "\($s) (missing)" elif $e.checked != true then "\($s) (\($e.error // "not checked"))" else empty end] | join(", ")' "$in_use_report" 2>/dev/null || true)"
-    if [[ -n "$missing_agent_sources" ]]; then
-      printf '%s: refusing deletion — in-use check incomplete; unchecked source(s): %s\n' "$PROG" "$missing_agent_sources" >&2
-      rm -f -- "$in_use_report"
-      exit 3
-    fi
-  fi
+if ! in_use_verify_report "$in_use_report"; then
+  exit 3
 fi
 
 if $use_log; then
@@ -605,6 +593,7 @@ for repo in "${repo_list[@]}"; do
   done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(upstream)%09%(upstream:track)' refs/heads)
 
   declare -A open_prs=()
+  open_prs_known=yes
   has_own_remote=false
   while IFS=$'\t' read -r _p _h _b _br _lk _l _r _pr; do
     [[ "$_p" == path || "$_lk" != yes ]] && continue
@@ -614,20 +603,32 @@ for repo in "${repo_list[@]}"; do
       break
     fi
   done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
-  if $has_own_remote && ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
-    pr_err="$(mktemp)"
-    pr_out=""
-    if pr_out="$( (cd "$repo" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName') 2>"$pr_err")"; then
-      while IFS= read -r pr_br; do
-        pr_br="${pr_br%$'\r'}"
-        [[ -n "$pr_br" ]] && open_prs["$pr_br"]=1
-      done <<<"$pr_out"
-    elif grep -qi 'rate limit' "$pr_err" 2>/dev/null; then
-      gh_limited=true
-      printf '  GitHub answered with a rate limit; the merged-PR proof is off for the rest of this run\n'
+  if $has_own_remote; then
+    if ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
+      pr_err="$(mktemp)"
+      pr_out=""
+      pr_count=0
+      if pr_out="$( (cd "$repo" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName') 2>"$pr_err")"; then
+        while IFS= read -r pr_br; do
+          pr_br="${pr_br%$'\r'}"
+          if [[ -n "$pr_br" ]]; then
+            open_prs["$pr_br"]=1
+            pr_count=$((pr_count + 1))
+          fi
+        done <<<"$pr_out"
+        ((pr_count >= 500)) && open_prs_known=no
+      else
+        open_prs_known=no
+        if grep -qi 'rate limit' "$pr_err" 2>/dev/null; then
+          gh_limited=true
+          printf '  GitHub answered with a rate limit; the merged-PR proof is off for the rest of this run\n'
+        fi
+      fi
+      rm -f -- "$pr_err"
+      gh_calls=$((gh_calls + 1))
+    else
+      open_prs_known=no
     fi
-    rm -f -- "$pr_err"
-    gh_calls=$((gh_calls + 1))
   fi
 
   cand=()
@@ -638,10 +639,18 @@ for repo in "${repo_list[@]}"; do
     [[ "$_p" == path || "$_lk" != yes ]] && continue
     [[ -d "$_p" ]] && _cp="$(canon_dir "$_p")" && path_under_any_root "$_cp" && repo_wt_paths+=("$_cp")
   done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
+  in_use_batch_ok=true
   if ((${#repo_wt_paths[@]} > 0)); then
-    while IFS=$'\t' read -r iu_p iu_src; do
-      [[ -n "$iu_p" ]] && repo_in_use["$iu_p"]="$iu_src"
-    done < <(printf '%s\0' "${repo_wt_paths[@]}" | in_use_match_batch "$in_use_report" 2>/dev/null || true)
+    iu_match_out=""
+    iu_match_rc=0
+    iu_match_out="$(printf '%s\0' "${repo_wt_paths[@]}" | in_use_match_batch "$in_use_report" 2>/dev/null)" || iu_match_rc=$?
+    if ((iu_match_rc != 0)); then
+      in_use_batch_ok=false
+    else
+      while IFS=$'\t' read -r iu_p iu_src; do
+        [[ -n "$iu_p" ]] && repo_in_use["$iu_p"]="$iu_src"
+      done <<<"$iu_match_out"
+    fi
   fi
 
   while IFS=$'\t' read -r path head branch _bare linked locked reason _prunable; do
@@ -666,7 +675,10 @@ for repo in "${repo_list[@]}"; do
     else
       set_fact "$path" worktree-reap held no
     fi
-    if [[ -n "${repo_in_use[$path]:-}" && "${repo_in_use[$path]}" != processes ]]; then
+    if ! $in_use_batch_ok; then
+      set_fact "$path" worktree-reap in_use check-failed
+      DETAIL["$path"]="in-use report match failed"
+    elif [[ -n "${repo_in_use[$path]:-}" && "${repo_in_use[$path]}" != processes ]]; then
       set_fact "$path" worktree-reap in_use "${repo_in_use[$path]}"
       DETAIL["$path"]="active ${repo_in_use[$path]} session"
     else
@@ -674,6 +686,8 @@ for repo in "${repo_list[@]}"; do
     fi
     if [[ -n "${open_prs[$branch]+x}" ]]; then
       set_fact "$path" worktree-reap open_pr yes
+    elif [[ "$open_prs_known" == no && -n "${own[$branch]+x}" && -z "${gone[$branch]+x}" ]]; then
+      set_fact "$path" worktree-reap open_pr unknown
     else
       set_fact "$path" worktree-reap open_pr no
     fi
