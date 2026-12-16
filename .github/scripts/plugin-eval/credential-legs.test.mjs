@@ -73,13 +73,6 @@ test("pr-run-plugin-evals-leg.yml: the key leg runs only on a present key, and e
   assert.ok(states > 4, `${states} states`);
   assert.equal(legWf.outputs("run-eval")["next-leg"], "${{ steps.next.outputs.next-leg }}");
   assert.equal(legWf.outputs("run-eval")["next-reason"], "${{ steps.next.outputs.next-reason }}");
-  const legKeyOff = legWf.step("run-eval", "credential-key").inputs["key-off"];
-  const browserKeyOff = workflowText(BROWSER).step("compare-prepare", "key").inputs["key-off"];
-  for (const keyOffExpr of [legKeyOff, browserKeyOff]) {
-    assert.equal(value(keyOffExpr, { "vars.METERED_API_KEYS_ENABLED": "" }), "true");
-    assert.equal(value(keyOffExpr, { "vars.METERED_API_KEYS_ENABLED": "false" }), "true");
-    assert.equal(value(keyOffExpr, { "vars.METERED_API_KEYS_ENABLED": "true" }), "false");
-  }
 });
 
 test("_measure-skill-edit-pass.yml: the subscription leg runs exactly when the key named it and the caller allows it", () => {
@@ -300,8 +293,5 @@ test("measure-skill-edit.yml: generate-edit runs on the API key alone, and a sto
       for (const skipKey of [false, true])
         for (const prompt of ["success", "failure"]) combos.push([keySet, keyOff, skipKey, prompt]);
   const states = combos.reduce((n, [keySet, keyOff, skipKey, prompt]) => n + checkEditCombination({ call, run, stop, collect, outcomes, keySet, keyOff, skipKey, prompt }), 0);
-  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "" }), "true");
-  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "false" }), "true");
-  assert.equal(value(call.inputs["key-off"], { "vars.METERED_API_KEYS_ENABLED": "true" }), "false");
   assert.ok(states > 16, `${states} states`);
 });

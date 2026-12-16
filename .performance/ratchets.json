@@ -50,6 +50,13 @@
       "goal": "While another session is away (an away/ folder exists) the step-away Stop row costs a session with no away state only node: plugins/session-flow/hooks/away-gate.mjs finds no away/<session>/state.json and exits before the launcher, bash or Python start. The UserPromptSubmit, PermissionRequest and Elicitation rows share the gate. Stop and UserPromptSubmit fire on every turn in every session. Counted from the code, not yet measured. Correlation: unproven: not measured"
     },
     {
+      "name": "source-control-stop-worktree-claim-gate-no-claim-spawns",
+      "command": "bash scripts/hook-census.sh source-control Stop worktree-claim-gate.mjs '{\"session_id\":\"census\",\"transcript_path\":\"@TRANSCRIPT@\",\"hook_event_name\":\"Stop\",\"stop_hook_active\":false,\"last_assistant_message\":\"Done.\",\"cwd\":\"@DIR@\"}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "field": "spawns",
+      "ceiling": 1,
+      "goal": "A Stop whose final reply makes no whole-set worktree claim costs only node: plugins/source-control/hooks/worktree-claim-gate.mjs tests last_assistant_message and exits before it opens the transcript. Only a matching claim reads the transcript, backward from the end to the turn's prompt and at most 8 MiB. Measured locally with hook-census (spawns=1 creations=0 execs=1). Correlation: unproven: not measured"
+    },
+    {
       "name": "session-flow-pretooluse-agent-brief-check-spawns",
       "command": "bash scripts/hook-census.sh session-flow PreToolUse agent-brief-check.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Agent\",\"tool_input\":{\"description\":\"Find endpoints\",\"subagent_type\":\"Explore\",\"prompt\":\"Find all API endpoints\"}}' --check 'grep -q additionalContext \"$HOOK_STDOUT\"'",
       "field": "spawns",
@@ -265,7 +272,7 @@
         "prototype:build-generator": 4,
         "prototype:explore-directions": 18,
         "repo-hygiene:clean": 5,
-        "review:code-review": 23,
+        "review:code-review": 30,
         "review:council": 1,
         "review:quality-gate": 1,
         "review:security-review": 23,

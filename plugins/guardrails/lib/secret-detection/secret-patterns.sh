@@ -81,7 +81,7 @@ secrets::any_match() {
   for pattern in "${SECRET_PATTERNS[@]}"; do
     grep_e_args+=(-e "$pattern")
   done
-  LC_ALL=C grep -qE "${grep_e_args[@]}" < <(printf '%s' "$1") 2>/dev/null
+  LC_ALL=C grep -qE "${grep_e_args[@]}" < <(printf '%s' "$1" 2>/dev/null) 2>/dev/null
 }
 
 secrets::scan_text() {
@@ -90,7 +90,7 @@ secrets::scan_text() {
   ((rc != 1)) || return 0
   ((rc == 0)) || return "$rc"
   for i in "${!SECRET_PATTERNS[@]}"; do
-    lines=$(LC_ALL=C grep -m 3 -nE -- "${SECRET_PATTERNS[$i]}" < <(printf '%s' "$content") 2>/dev/null |
+    lines=$(LC_ALL=C grep -m 3 -nE -- "${SECRET_PATTERNS[$i]}" < <(printf '%s' "$content" 2>/dev/null) 2>/dev/null |
       cut -d: -f1 | tr '\n' ',')
     [[ -n "$lines" ]] || continue
     found=1
