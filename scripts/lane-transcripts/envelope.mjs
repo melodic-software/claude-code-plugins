@@ -22,11 +22,13 @@ const mismatch = (what) => new OpenError(`sealed-mismatch: ${what}; nothing is o
 export const keyIdOf = (raw) => crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
 export const rawPublicKey = (key) => key.export({ format: "der", type: "spki" }).subarray(-32);
 
+const formatBoundContext = (name, runId, jobId) => Buffer.from(`lane-output/v${VERSION}\0${name}\0${runId}\0${jobId}`);
+
 function boundContext(name, runId, jobId) {
   if (!NAME.test(name)) throw new SealError(`the payload name ${JSON.stringify(name)} is not a lower-case file name`);
   if (!RUN_ID.test(String(runId))) throw new SealError("GITHUB_RUN_ID is not a run id");
   if (!JOB_ID.test(jobId)) throw new SealError("the job-id input is not a job key");
-  return Buffer.from(`lane-output/v${VERSION}\0${name}\0${runId}\0${jobId}`);
+  return formatBoundContext(name, runId, jobId);
 }
 
 export function parsePublicKey(text) {
@@ -74,7 +76,7 @@ export function openRecord({ recipient, expected, name, record, runId, jobId }) 
   if (keyId !== recipient.keyId) throw mismatch(`the ${name} record is sealed to a key other than the one given`);
   const epk = header.subarray(9, 41);
   const nonce = header.subarray(41, HEADER);
-  const bound = Buffer.from(`lane-output/v${VERSION}\0${name}\0${runId}\0${jobId}`);
+  const bound = formatBoundContext(name, runId, jobId);
   try {
     const shared = crypto.diffieHellman({
       privateKey: recipient.key,

@@ -494,17 +494,25 @@ jobs:
           ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
         run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
 
-      - name: Scan staged output for credentials
-        id: stage-scan
-        if: always() && steps.stage.outputs.has-output == 'true'
+      - name: Scan unpacked bundle objects for credentials
+        id: stage-objects-scan
+        if: always() && steps.stage.outputs.has-bundle == 'true'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
+
+      - name: Scan staged output for credentials
+        id: stage-scan
+        if: always() && steps.stage.outputs.has-output == 'true' && (steps.stage.outputs.has-bundle != 'true' || steps.stage-objects-scan.outputs.clean == 'true')
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
 
       - name: Upload the staged plan and branches
         id: stage-upload
-        if: (always() && steps.stage.outputs.has-output == 'true') && steps.stage-scan.outputs.clean == 'true'
+        if: (always() && steps.stage.outputs.has-output == 'true' && (steps.stage.outputs.has-bundle != 'true' || steps.stage-objects-scan.outputs.clean == 'true')) && steps.stage-scan.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
@@ -773,17 +781,25 @@ jobs:
           ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
         run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
 
-      - name: Scan staged output for credentials
-        id: stage-scan
-        if: always() && steps.stage.outputs.has-output == 'true'
+      - name: Scan unpacked bundle objects for credentials
+        id: stage-objects-scan
+        if: always() && steps.stage.outputs.has-bundle == 'true'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
+
+      - name: Scan staged output for credentials
+        id: stage-scan
+        if: always() && steps.stage.outputs.has-output == 'true' && (steps.stage.outputs.has-bundle != 'true' || steps.stage-objects-scan.outputs.clean == 'true')
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
 
       - name: Upload the staged plan and branches
         id: stage-upload
-        if: (always() && steps.stage.outputs.has-output == 'true') && steps.stage-scan.outputs.clean == 'true'
+        if: (always() && steps.stage.outputs.has-output == 'true' && (steps.stage.outputs.has-bundle != 'true' || steps.stage-objects-scan.outputs.clean == 'true')) && steps.stage-scan.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
@@ -1036,17 +1052,25 @@ jobs:
           ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
         run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
 
-      - name: Scan staged output for credentials
-        id: stage-scan
-        if: always() && steps.stage.outputs.has-output == 'true'
+      - name: Scan unpacked bundle objects for credentials
+        id: stage-objects-scan
+        if: always() && steps.stage.outputs.has-bundle == 'true'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
+
+      - name: Scan staged output for credentials
+        id: stage-scan
+        if: always() && steps.stage.outputs.has-output == 'true' && (steps.stage.outputs.has-bundle != 'true' || steps.stage-objects-scan.outputs.clean == 'true')
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
 
       - name: Upload the staged plan and branches
         id: stage-upload
-        if: (always() && steps.stage.outputs.has-output == 'true') && steps.stage-scan.outputs.clean == 'true'
+        if: (always() && steps.stage.outputs.has-output == 'true' && (steps.stage.outputs.has-bundle != 'true' || steps.stage-objects-scan.outputs.clean == 'true')) && steps.stage-scan.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}

@@ -21,6 +21,7 @@ check_size() {
 }
 
 has_output=false
+has_bundle=false
 plan_sha=""
 bundle_sha=""
 
@@ -55,10 +56,12 @@ if ((${#refs[@]})); then
   git -C "$tmp_repo" rev-list --objects "${unbundled_shas[@]}" --not "$BASE_SHA" |
     awk '{ print $1 }' |
     git -C "$tmp_repo" cat-file --batch >>"$OUT/scan-only/staged-objects.txt"
+  has_bundle=true
   has_output=true
 fi
 
 {
   echo "has-output=$has_output"
+  echo "has-bundle=$has_bundle"
   echo "manifest=${ARTIFACT_NAME}|${plan_sha}|${bundle_sha}"
 } >>"$GITHUB_OUTPUT"
