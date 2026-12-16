@@ -38,7 +38,6 @@ for f in "$stub" "$manifest" "$settings"; do
 done
 mkdir -p "${stub%/*}" "${manifest%/*}" "${settings%/*}"
 
-# The hook is off until a settings layer turns it on.
 printf 'peer_list_enabled: true\n' >"$settings"
 
 cat >"$stub" <<'SH'

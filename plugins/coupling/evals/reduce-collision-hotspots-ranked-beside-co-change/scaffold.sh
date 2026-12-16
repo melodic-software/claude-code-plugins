@@ -37,7 +37,7 @@ base="$(git rev-parse HEAD)"
 git push -q "$hub" main
 
 prs='[]'
-open_pr() { # number, title
+open_pr() {
   local files
   git add . && git commit -q -m "$2"
   git push -q "$hub" "HEAD:refs/pull/$1/head"

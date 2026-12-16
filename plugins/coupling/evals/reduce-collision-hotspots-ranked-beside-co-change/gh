@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Offline stand-in for the GitHub CLI: serves the repository and the pull requests scaffold.sh wrote to
-# the JSON files beside its bin/ folder. Any other command exits 1 naming itself, so a run never
-# reaches GitHub through it.
 set -uo pipefail
 
 forge="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
