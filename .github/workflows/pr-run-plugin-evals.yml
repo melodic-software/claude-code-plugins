@@ -167,7 +167,7 @@ jobs:
     cache-mode: read
     permissions:
       contents: read
-    uses: ./.github/workflows/pr-run-plugin-evals-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/pr-run-plugin-evals-leg.yml
     with:
       mode: suite
       leg: key
@@ -210,7 +210,7 @@ jobs:
     cache-mode: read
     permissions:
       contents: read
-    uses: ./.github/workflows/pr-run-plugin-evals-leg.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/pr-run-plugin-evals-leg.yml
     with:
       mode: suite
       leg: subscription
@@ -532,7 +532,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
       plugin: ${{ needs.compare-prepare.outputs.plugin }}
       tags: ${{ inputs.tag }}
@@ -563,7 +563,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
       plugin: ${{ needs.compare-prepare.outputs.plugin }}
       tags: ${{ inputs.tag }}

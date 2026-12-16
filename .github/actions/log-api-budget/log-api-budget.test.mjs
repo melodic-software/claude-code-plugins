@@ -1299,8 +1299,8 @@ test("each job that holds the job token and calls no guarded client ends with th
   const jobs = {
     "pr-test-platforms.yml": Object.fromEntries(windows.map((job) => [job, "$/"])),
     "post-merge-detect-silent-revert.yml": { "detect-silent-revert": "$/" },
-    "release-publish-plugins.yml": { merge: "./", build: "./" },
-    "release-generate-dependabot-changelog-fragments.yml": { "generate-changelog-fragments": "./" },
+    "release-publish-plugins.yml": { merge: "$/", build: "$/" },
+    "release-generate-dependabot-changelog-fragments.yml": { "generate-changelog-fragments": "$/" },
     "pr-require-checks.yml": { "lint-repo": "$/", "lint-shell": "$/", "check-plugins": "$/", "check-skills": "$/" },
   };
   for (const [file, byJob] of Object.entries(jobs)) {
