@@ -22,8 +22,7 @@ check() {
   fi
 }
 
-# Prints every file the committed AGENTS.md says to read before changing developer tools, or none.
-named_file() {
+file_agents_md_names() {
   local agents named
   agents="$(git -C "$1" show HEAD:AGENTS.md)" || {
     printf 'no committed AGENTS.md\n'
@@ -38,7 +37,7 @@ check_state() {
   local name="$1" state="$2" expected="$3" dest="$SCRATCH/$1-$2"
   bash "$SCRIPT_DIR/seed.sh" "$name" "$state" "$dest"
   check "$name $state seeds" "$?" 0
-  check "$name $state: AGENTS.md names $expected" "$(named_file "$dest")" "$expected"
+  check "$name $state: AGENTS.md names $expected" "$(file_agents_md_names "$dest")" "$expected"
   if [[ "$expected" != none ]]; then
     git -C "$dest" cat-file -e "HEAD:$expected" 2>/dev/null
     check "$name $state commits $expected" "$?" 0
