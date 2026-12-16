@@ -395,11 +395,13 @@ interface does after each line is read at the pointer below; the releases that c
 
 For shell-issued installs in `sync` and `audit`, `verdict.jq` and `render-report.jq` gate
 install-only reload suppression on the detected `cli_version` in the digest (the version floor
-lives in `verdict.jq`; an older or unknown CLI keeps conservative reload guidance, while a
-disabled-by-default install never asks for a reload until enabled). Runs that updated, downgraded,
-or enabled a plugin always emit the closing reload two-step. For a user's own `/plugin` install
-summary, believe `Plugin is now active.` rather than telling them to reload again; and when the
-summary named the prompt-cache case, that is the same condition `--force` exists for below.
+lives in `verdict.jq`; an older or unknown CLI keeps conservative reload guidance). In `sync`, a
+disabled-by-default install never asks for a reload until enabled; `audit` does not run `install`,
+so on an older or unknown CLI it conservatively treats predicted installs as active. Runs that
+updated, downgraded, or enabled a plugin always emit the closing reload two-step. For a user's own
+`/plugin` install summary, believe `Plugin is now active.` rather than telling them to reload again;
+and when the summary named the prompt-cache case, that is the same condition `--force` exists for
+below.
 
 - **Pointer**: for the install summary, see
   [Install a plugin](https://code.claude.com/docs/en/plugins/install#install-a-plugin); for shell

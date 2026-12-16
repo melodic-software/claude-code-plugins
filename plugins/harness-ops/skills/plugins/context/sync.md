@@ -1093,12 +1093,13 @@ updated plugin's monitors.
 
 **End with the reload guidance when the session needs it.** Each block's `verdict.reload` is true
 when the run updated, downgraded, or enabled a plugin (in audit, would update or enable), or when
-it installed (or in audit, would install) an active plugin without a `cli_version` clearing the
-auto-load floor in `verdict.jq`; the run's is true when any block's is. The render then closes
-with a bare `/reload-plugins` and the `--force` rerun for when it warns, the two-step
+it installed an active plugin (in audit, would install any plugin, since audit does not run
+`install` to observe disabled-by-default status) without a `cli_version` clearing the auto-load
+floor in `verdict.jq`; the run's is true when any block's is. The render then closes with a bare
+`/reload-plugins` and the `--force` rerun for when it warns, the two-step
 [scope-semantics.md](scope-semantics.md#reload-plugins-bare-by-default---force-for-the-mcp-cache-invalidation-case)
-explains. Disabled-by-default installs, a normalize, a source pull, or an other-path update alone
-never set `verdict.reload`, so they print no reload line.
+explains. Disabled-by-default installs in `sync`, a normalize, a source pull, or an other-path
+update alone never set `verdict.reload`, so they print no reload line.
 
 - **Pointer**: when shell-install reload rules are in question, fetch
   [Install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell),
