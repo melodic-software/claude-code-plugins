@@ -149,6 +149,18 @@ class RunnerInputs(unittest.TestCase):
         base = call.format(uses, "windows-latest")
         self.assertIn(COST_CODE, self._change(base, call.format(uses, "big-runner")))
 
+    def test_apostrophes_in_plain_flow_values_keep_every_key(self):
+        for text, key in (
+            ("{note: don't, runner: big-runner, why: it's}", "runner"),
+            (
+                "{name: Bob's build, timeout-minutes: 600, run: echo it's done}",
+                "timeout-minutes",
+            ),
+        ):
+            with self.subTest(text=text):
+                pairs = dict(_risk._flow_pairs((), text))
+                self.assertIn((key,), pairs)
+
     def test_a_long_flow_word_without_a_colon_is_read_in_linear_time(self):
         started = time.process_time()
         for body in ("x" * 20000, 'a: "\\' * 10000):
