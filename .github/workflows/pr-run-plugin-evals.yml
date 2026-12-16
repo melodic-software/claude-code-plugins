@@ -662,7 +662,7 @@ jobs:
     if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' && inputs.probes != true }}
     concurrency: { group: "${{ format('{0}-record', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -700,6 +700,7 @@ jobs:
           PR: ${{ inputs.pr }}
           HEAD_SHA: ${{ inputs.head-sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          MAX_WAIT_SECONDS: "420"
         run: bash .base/.github/scripts/plugin-eval/compare-head.sh
 
       - name: Post the record
