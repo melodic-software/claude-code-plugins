@@ -12,7 +12,10 @@ jqs() { jq "$@" 2>/dev/null | tr -d '\r'; }
 
 jqn() { MSYS2_ARG_CONV_EXCL='*' jq -cn "$@" | tr -d '\r'; }
 
-printable() { jq -Rr 'gsub("[[:cntrl:]]"; "?")' | tr -d '\r'; }
+# shellcheck disable=SC2016  # a jq program; $s and $i are jq variables
+JQ_PRINTABLE='def printable: . as $s | [range(0; length; 500) as $i | $s[$i:$i + 500] | gsub("[\\p{Cc}\\p{Cf}]"; "?")] | add // "";
+'
+printable() { jq -Rr "$JQ_PRINTABLE"'printable' | tr -d '\r'; }
 
 json_nodes() {
   local w="$1" prog="$2"
@@ -644,7 +647,10 @@ else
     else
       echo "INVENTORY: partial — see 'Not enumerated' above. Narrowing 3 stays conditional for anything those sources could cover."
     fi
-  } | printable
+  } | printable || {
+    echo "ERROR: the hook inventory table could not be printed" >&2
+    exit 2
+  }
 fi
 
 exit $PARTIAL
