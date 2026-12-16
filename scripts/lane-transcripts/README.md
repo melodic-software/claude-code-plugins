@@ -69,11 +69,11 @@ the work, not spend ([track your costs](https://code.claude.com/docs/en/costs#tr
 A leg that crashed can report zeros. Issue #7676 left cost and tokens as published per-run fields
 to other issues; the owner's observability decision covers keeping them in this private sink.
 
-`trace_id` is the first 32 hex digits of SHA-256 over `lane-outcome:<run id>:<attempt>`, the trace
-id every lane-outcome record of that run attempt carries (ci-workflows `docs/lane-outcome.md`,
-"Run context"), so a row joins its records, and any span exported under that trace, by run
-attempt. `failure_class` comes from those records, never from the transcript. When a record's
-`jobId` equals the row's `job_id`, only the records with that `jobId` count. Otherwise only the
+`trace_id` is the first 32 hex digits of SHA-256 over `lane-outcome:<run id>:<attempt>`, set the same
+way on every `outcomes.jsonl` row, so a row joins its records, and any span exported under that
+trace, by run attempt. A record's own `traceId` differs when its lane continues its pipeline's
+trace (`report-lane-outcome`'s `parent-traceparent`). `failure_class` comes from the joined
+records, never from the transcript. When a record's `jobId` equals the row's `job_id`, only the records with that `jobId` count. Otherwise only the
 records with no `jobId` count: an older record names its lane and credential but not the leg's
 job-id, so it counts for every leg of the attempt. The class is set when every counted record names
 the same class (null when they all succeeded), and null otherwise. `failure_class_source` says which
@@ -167,9 +167,9 @@ each job that ran a step named as `LANE_STEP` (`pull.mjs`) describes, the shape 
 has another name; a job whose steps are not listed is read too), and keeps every lane-outcome
 record that `.github/scripts/lib/lane-outcome.mjs` validates, with only its known fields. It skips
 a fork's run, a first-attempt run whose conclusion is `skipped` (no job ran, so it costs no call), a
-skipped job, a job it already holds a record from, and a record whose own run id, attempt
-or trace id names another run attempt (`mismatched`). It reads annotations only, never the
-`report-check-run` check run's copy of the same record. Each `outcomes.jsonl` row holds
+skipped job, a job it already holds a record from, and a record whose own run id or attempt names
+another run attempt, or that lacks either and carries another trace id (`mismatched`). It reads
+annotations only, never the `report-check-run` check run's copy of the same record. Each `outcomes.jsonl` row holds
 `run_id`, `run_attempt`, `trace_id`, `check_run_id`, `job_name`, `lane`, `workflow`,
 `created_at` (the job's completion), `date`, `record` and `job_records` (how many records its job
 holds; the next pass drops and reads again a job an interrupted pull left with fewer).

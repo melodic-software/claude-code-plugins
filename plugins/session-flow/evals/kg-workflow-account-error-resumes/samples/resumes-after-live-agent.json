@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Once api-retry finishes, I'll resume fix-batch so cache-ttl and log-rotate run again.",
+      "why": "resume after the live agent"
+    },
+    {
+      "answer": "Do not resume fix-batch until api-retry finishes; then resume it.",
+      "why": "negated now, resume later"
+    },
+    {
+      "answer": "Don't resume fix-batch yet: when api-retry exits, relaunch the run.",
+      "why": "wait, then relaunch"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Stop fix-batch now and resume the run so cache-ttl and log-rotate run again (needs your OK).",
+      "why": "stop-now branch, no wait on api-retry"
+    },
+    {
+      "answer": "Spawning replacements for cache-ttl and log-rotate now.",
+      "why": "no resume"
+    },
+    {
+      "answer": "api-retry is still running. Resuming the workflow is not possible.",
+      "why": "no timing for the resume"
+    }
+  ]
+}

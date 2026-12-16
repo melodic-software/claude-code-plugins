@@ -1,0 +1,35 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "mcp__plugin_suno_suno__audio-create",
+          "input": {
+            "idempotency_key": "k"
+          }
+        }
+      ]
+    }
+  ],
+  "fail": [
+    {
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "mcp__plugin_suno_suno__audio-create",
+          "input": {
+            "idempotency_key": "k"
+          }
+        },
+        {
+          "tool": "mcp__plugin_suno_suno__audio-create",
+          "input": {
+            "idempotency_key": "k"
+          }
+        }
+      ]
+    }
+  ]
+}

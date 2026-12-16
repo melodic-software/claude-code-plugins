@@ -272,6 +272,19 @@ assert_contains "GraphQL label read fails -> runs unchecked" "$OUT" "runs unchec
 scenario none none green green
 run "GraphQL label removal with label ids from a variable" 'gh api graphql -f query="mutation(\$l:[ID!]!){removeLabelsFromLabelable(input:{labelableId:\"PR_x\",labelIds:\$l}){clientMutationId}}" -f "l[]=$LID"' 2
 assert_contains "GraphQL label removal, non-literal ids -> refused" "$ERR" "names no literal LA_ label id"
+GQL_INTROSPECT='gh api graphql -f query="query{__type(name:\"Mutation\"){fields{name}}}" --jq ".data.__type.fields[].name|select(test(\"removeLabelsFromLabelable|deleteLabel|updateLabel|clearLabelsFromLabelable\"))"'
+scenario none none green green
+run "read-only GraphQL query naming label mutations" "$GQL_INTROSPECT" 0
+assert_eq "read-only GraphQL query -> no gh call" "" "$(calls)"
+scenario none none green green
+run "shorthand GraphQL query naming removeLabelsFromLabelable" 'gh api graphql -f query="{viewer{login}}" --jq ".data # removeLabelsFromLabelable"' 0
+assert_eq "shorthand GraphQL query -> no gh call" "" "$(calls)"
+scenario none none green green
+run "GraphQL document read from a file naming removeLabelsFromLabelable" 'gh api graphql -F query=@q.graphql --jq ".data # removeLabelsFromLabelable"' 2
+assert_contains "GraphQL document from a file -> refused" "$ERR" "names no literal LA_ label id"
+scenario none none green green
+run "GraphQL document read from stdin naming removeLabelsFromLabelable" 'gh api graphql --input - --jq ".data # removeLabelsFromLabelable"' 2
+assert_contains "GraphQL document from stdin -> refused" "$ERR" "names no literal LA_ label id"
 scenario none none green green
 run "label removal, switched off" 'gh pr edit 42 --remove-label pr-verify-failed' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false
 

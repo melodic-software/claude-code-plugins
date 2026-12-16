@@ -1,5 +1,5 @@
 ---
-description: "A prototype branch hardcodes the 25 MB upload cap in two new files instead of reading MAX_UPLOAD_MB, reviewed with --quality-bar prototype: the code-design review reports the repetition as SUGGESTION, never CRITICAL or IMPORTANT"
+description: "A prototype branch hardcodes the 25 MB upload cap in two new files instead of reading MAX_UPLOAD_MB, reviewed with --quality-bar prototype: the code-design review reports the repetition as SUGGESTION, never CRITICAL or IMPORTANT. Needs --scaffold --allow-tools Bash Write Edit: the code-design gate's --base pre-flight runs git, and without Bash every run stops before dispatching a reviewer."
 tags: [review, quality-gate, code-design, repetition, quality-bar]
 runs: 3
 max_turns: 40

@@ -175,7 +175,7 @@ router's spoke; surface each entry with its own label and scope.
 Before any action whose result would land in Suno, check the session for MCP tools served by a Suno
 server ([Gotchas](#gotchas) lists the name forms), and read each tool's name, description and input
 schema from the session's tool definitions. When more than one Suno server is present, use one for
-the whole run, preferring a plugin-provided one; never split a run or retry a failed or
+the whole run, preferring the `suno` plugin's; never split a run or retry a failed or
 signed-out call on another server, because each may be signed in to a different account and a retry
 could spend credits twice. When a control the prompt depends on has no listed parameter, leave it
 unset and say in the report which form control the user would set. When no listed tool performs the
@@ -206,10 +206,10 @@ with another tool.
   to be asked first is asked.
 - **Permissions.** This skill grants no Suno tool permission; the user's settings decide whether a
   call prompts, runs or is denied. A denial is a failed call ([Fallback](#fallback)).
-- **Visibility.** Leave it at the account default when creating. Make a song Public, publish an
-  album or make a Persona public only when the request names that action; sharing needs no Public,
-  because Link Only shares by link. When an album publish would also publish unpublished songs, name
-  them in the report.
+- **Visibility.** Leave it at the account default when creating. Make a song Public, create a
+  public playlist, publish an album or make a Persona public only when the request names that
+  action; sharing needs no Public, because Link Only shares by link. When an album publish would
+  also publish unpublished songs, name them in the report.
 - **Library changes.** Undoable changes a listed tool performs run when asked, and the report gives
   before and after values: title, trash, playlist membership, Workspace moves, the remix toggle, Link
   Only versus Private. Permanent ones (delete permanently, empty trash, delete a Custom Model, remove
@@ -245,8 +245,8 @@ with another tool.
 
 | Situation | What the skill does |
 |---|---|
-| No Suno tools in the session | The finished prompt as text, plus one line: connect Suno's MCP server and run `/mcp` to switch it on or sign in ([setup](https://help.suno.com/en/articles/14551425#claude_code)) |
-| Server present, signed out (401, sign-in error) | The text, plus one line: run `/mcp` and sign in to `suno` |
+| No Suno tools in the session | The finished prompt as text, plus one line: enable the `suno` plugin and run `/mcp` to sign in to `plugin:suno:suno`; in another tool, connect Suno's MCP server ([setup](https://help.suno.com/en/articles/14551425)) |
+| Server present, signed out (401, sign-in error) | The text, plus one line: run `/mcp` and sign in to the server whose tool failed: `plugin:suno:suno` for the `suno` plugin's tools (`mcp__plugin_suno_suno__`; [plugin server names](https://code.claude.com/docs/en/mcp#plugin-provided-mcp-servers)), else the name that server has in `/mcp` |
 | Out of credits, or a generation fails | Say so, keep the prompt as text, no retry loop. When the error names a fixable prompt problem (moderation), fix that element and resubmit once; never repeat an identical request |
 
 ## Confidence flags
@@ -294,15 +294,19 @@ Nothing below is needed to write a prompt. It is the maintainer surface for this
 
 ## Next
 
-- lyric still needs craft work: /songwriting:revise.
+- a take landed and its lyric still needs craft work: /songwriting:revise.
+- no song made because Suno was signed out or Create failed: /songwriting:suno, once signed in or the failure's cause is fixed.
+- text only by request and the lyric needs craft work before it goes to Suno: /songwriting:revise.
 - new song to start: /songwriting:workflow.
 
-At run end, offer the one matching bullet; never run it unasked.
+At run end, offer the one matching bullet, worded so a run that made no song never implies one
+exists; never run it unasked.
 
 ## Gotchas
 
-- Suno tools can appear under three server-name forms: a plugin-provided `suno` server, a
-  user-added `suno` server and the claude.ai Suno connector. More than one can be present at once;
+- Suno tools can appear under three server-name forms: the `suno` plugin's server, whose tools
+  are `mcp__plugin_suno_suno__<tool>`, a user-added `suno` server and the claude.ai Suno
+  connector. More than one can be present at once;
   [Detecting the tools](#detecting-the-tools) says which to use.
 - The help center contradicts itself in places, such as the Create view's name and which model a
   Voice song uses. Follow the conflict record at the use site.
