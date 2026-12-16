@@ -472,6 +472,13 @@ case_core_sync_audit() {
   assert_eq "unset placeholders: install_new and source_pull run as ask, neither named invalid, no quiet names" \
     'ask null ask null []' \
     "$(jq -c -r '"\(.install_new) \(.install_new_invalid) \(.source_pull) \(.source_pull_invalid) \(.quiet_auto_update)"' <<<"$out")"
+  out_def=$(run_sync "$case_dir" --marketplace market1 --audit --install-new 'ask' \
+    --source-pull 'ask' \
+    --quiet-auto-update '')
+  assert_exit "substituted defaults: exit 0" 0 "$?"
+  assert_eq "substituted defaults: install_new and source_pull run as ask, empty quiet_auto_update is empty list" \
+    'ask null ask null []' \
+    "$(jq -c -r '"\(.install_new) \(.install_new_invalid) \(.source_pull) \(.source_pull_invalid) \(.quiet_auto_update)"' <<<"$out_def")"
   # shellcheck disable=SC2016  # another key's placeholder token is not this option's unset state
   out2=$(run_sync "$case_dir" --marketplace market1 --audit --install-new '${user_config.directory_source_pull}')
   # shellcheck disable=SC2016  # the unrendered placeholder token is the literal expected value
