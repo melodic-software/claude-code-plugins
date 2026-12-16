@@ -1547,6 +1547,11 @@ jobs:
         uses: $/.github/actions/setup-pinned-shfmt
         with:
           cache-dir: ~/.cache/ci-tools
+      - name: Install pinned gitleaks
+        if: needs.select-tests.outputs.run_tests == 'true'
+        uses: $/.github/actions/setup-pinned-gitleaks
+        with:
+          cache-dir: ~/.cache/ci-tools
       - name: Install pinned typos for the git hooks and their CI replay
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/typos@main
@@ -1900,9 +1905,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ci-tools
-          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-duckdb-v1.5.5-lefthook-2.2.2-go-1.27.4
+          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-duckdb-v1.5.5-lefthook-2.2.2-go-1.27.4-gitleaks-v8.30.1
       - name: Install pinned shfmt
         uses: $/.github/actions/setup-pinned-shfmt
+        with:
+          cache-dir: ~/.cache/ci-tools
+      - name: Install pinned gitleaks
+        uses: $/.github/actions/setup-pinned-gitleaks
         with:
           cache-dir: ~/.cache/ci-tools
       - name: Restore the pinned ffmpeg download
@@ -2056,9 +2065,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ci-tools
-          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-duckdb-v1.5.5-lefthook-2.2.2-go-1.27.4
+          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-duckdb-v1.5.5-lefthook-2.2.2-go-1.27.4-gitleaks-v8.30.1
       - name: Install pinned shfmt
         uses: $/.github/actions/setup-pinned-shfmt
+        with:
+          cache-dir: ~/.cache/ci-tools
+      - name: Install pinned gitleaks
+        uses: $/.github/actions/setup-pinned-gitleaks
         with:
           cache-dir: ~/.cache/ci-tools
       - name: Restore the pinned ffmpeg download
@@ -2367,6 +2380,9 @@ jobs:
       - name: Install pinned shfmt
         if: steps.hook_budget_scope.outputs.applies == 'true'
         uses: $/.github/actions/setup-pinned-shfmt
+      - name: Install pinned gitleaks
+        if: steps.hook_budget_scope.outputs.applies == 'true'
+        uses: $/.github/actions/setup-pinned-gitleaks
       - name: Read the Go and goimports pins the Linux job uses
         id: go_pins
         if: steps.hook_budget_scope.outputs.applies == 'true'

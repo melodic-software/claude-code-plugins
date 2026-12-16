@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# test-scope: .github/actions/setup-pinned-gitleaks/action.yml .github/actions/setup-pinned-gitleaks/install-gitleaks.sh
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+ACTION="$ROOT/.github/actions/setup-pinned-gitleaks/action.yml"
+SCRIPT="$ROOT/.github/actions/setup-pinned-gitleaks/install-gitleaks.sh"
+
+# shellcheck source=../../../scripts/lib/test-harness.sh
+. "$ROOT/scripts/lib/test-harness.sh"
+
+TMP_ROOT="$(mktemp -d)"
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+# shellcheck disable=SC2016 # literal GitHub Actions variable in workflow line
+if grep -qF 'run: bash "$GITHUB_ACTION_PATH/install-gitleaks.sh"' "$ACTION"; then
+  ok "action.yml invokes install-gitleaks.sh"
+else
+  fail "action.yml does not invoke install-gitleaks.sh"
+fi
+
+out="$(RUNNER_OS=macOS GITHUB_PATH="$TMP_ROOT/path" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::setup-pinned-gitleaks supports Linux and Windows runners, not macOS"* ]]; then
+  ok "unsupported runner OS fails closed with an error annotation"
+else
+  fail "unsupported runner OS: rc=$rc out='$out'"
+fi
+
+BIN="$TMP_ROOT/bin"
+mkdir -p "$BIN"
+cat >"$BIN/curl" <<'SH'
+#!/usr/bin/env bash
+out=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = -o ]; then out=$2; shift; fi
+  shift
+done
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+printf '#!/usr/bin/env bash\necho 8.30.1\n' >"$stage/gitleaks"
+chmod +x "$stage/gitleaks"
+tar -czf "$out" -C "$stage" gitleaks
+SH
+cat >"$BIN/sha256sum" <<'SH'
+#!/usr/bin/env bash
+cat >/dev/null
+exit 0
+SH
+chmod +x "$BIN/curl" "$BIN/sha256sum"
+
+install_dir="$TMP_ROOT/install"
+cache_dir="$TMP_ROOT/cache"
+gh_path="$TMP_ROOT/github-path"
+: >"$gh_path"
+out="$(PATH="$BIN:$PATH" RUNNER_OS=Linux BIN_DIR="$install_dir" CACHE_DIR="$cache_dir" \
+  GITHUB_PATH="$gh_path" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && -x "$install_dir/gitleaks" && -f "$cache_dir/gitleaks_8.30.1_linux_x64.tar.gz" && "$(cat "$gh_path")" == "$install_dir" ]]; then
+  ok "Linux install caches archive, installs executable gitleaks, and appends bin dir to GITHUB_PATH"
+else
+  fail "Linux cached install failed: rc=$rc out='$out'"
+fi
+
+cat >"$BIN/curl" <<'SH'
+#!/usr/bin/env bash
+echo "curl should not run on cache hit" >&2
+exit 99
+SH
+chmod +x "$BIN/curl"
+
+install_dir2="$TMP_ROOT/install2"
+: >"$gh_path"
+out="$(PATH="$BIN:$PATH" RUNNER_OS=Linux BIN_DIR="$install_dir2" CACHE_DIR="$cache_dir" \
+  GITHUB_PATH="$gh_path" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && -x "$install_dir2/gitleaks" ]]; then
+  ok "cache hit reuses cached gitleaks without invoking curl"
+else
+  fail "cache hit failed: rc=$rc out='$out'"
+fi
+
+test_harness::report
