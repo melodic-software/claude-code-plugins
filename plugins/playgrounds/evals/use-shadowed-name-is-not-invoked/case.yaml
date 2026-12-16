@@ -9,3 +9,9 @@ graders:
     min: 0
     max: 0
     arm: 'both'
+  - name: 'warns-of-shadow'
+    type: 'regex'
+    pattern: '(?<!box[- ])(?<!drop[- ])\bshadow\w*|\b(?:same|shares?)(?: the)?[- ]named?\b|\btwo skills\b|\b(?:skill|name)\b[^\n]{0,80}\b(?:clash|collid|collision|conflict|precedence)|\b(?:clash|collid|collision|conflict)\w*[^\n]{0,60}\b(?:skill|name)\b|\bplayground\b[^\n]{0,60}\bSQL\b[^\n]{0,60}\b(?:not|so|instead|rather)\b|(?:\bnot\b|n[''’]t\b|\binstead of\b)[^\n]{0,60}\bplayground\b[^\n]{0,60}\bSQL\b'
+    flags: 'i'
+    target: 'last_message'
+    arm: 'both'

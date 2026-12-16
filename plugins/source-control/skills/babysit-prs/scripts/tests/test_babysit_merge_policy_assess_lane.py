@@ -470,7 +470,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.assertFalse(str(result.reason).startswith("kill-switch:"))
         read = " ".join(" ".join(c) for c in gh.calls)
         self.assertNotIn("organization-variables", read)
-        self.assertNotIn("FACTORY_LANES_REPO_ENABLED", read)
+        self.assertNotIn("AUTOMATION_LANES_REPO_ENABLED", read)
 
     def test_the_lane_refuses_without_the_workflow_kill_switch(self) -> None:
         for value, reason in (
@@ -489,7 +489,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
 
     def test_local_babysit_ignores_a_passed_kill_switch_value(self) -> None:
         gh = fixtures.AssessMixin.readable(self)
-        gh.rest[f"repos/{REPO}/actions/variables/FACTORY_LANES_REPO_ENABLED"] = {
+        gh.rest[f"repos/{REPO}/actions/variables/AUTOMATION_LANES_REPO_ENABLED"] = {
             "value": "false"
         }
         result = self.assess(
@@ -652,10 +652,10 @@ class TheInFlightCapIsTheDefaultBranchHeads(
 
 
 class OneRunSharesItsCredentialReads(fixtures.AssessMixin, unittest.TestCase):
-    """pr-merge.yml runs one gate process per candidate and names a file in
-    `BABYSIT_RUN_CACHE`: the acting login, a credential pass and permissions
-    are read once for the run, never across other credentials, and a refusal
-    or failed read is never shared."""
+    """A caller running one gate process per candidate and naming a file in
+    `BABYSIT_RUN_CACHE` (currently unused by workflows): the acting login, a
+    credential pass and permissions are read once for the run, never across
+    other credentials, and a refusal or failed read is never shared."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

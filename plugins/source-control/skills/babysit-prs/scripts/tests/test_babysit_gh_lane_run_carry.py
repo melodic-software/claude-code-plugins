@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.json
 """`collect_lane_runs` takes a completed lane run's attempts from the run cache.
 
 A read saved in one pr-merge run is carried to the next by
@@ -44,8 +44,8 @@ TREE = "7ee1" * 10
 
 
 def carry(source: pathlib.Path, target: pathlib.Path) -> None:
-    """Carry `source`'s kept reads into `target`, as pr-merge.yml does
-    between runs."""
+    """Carry `source`'s kept reads into `target` via `carry-run-cache.mjs`
+    (the carry path is currently unused by workflows)."""
     subprocess.run(
         ["node", str(CARRY)],
         env={

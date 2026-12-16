@@ -1029,7 +1029,7 @@ def _guard_response(
     """Record the response's headroom and trip the latch when it shows its
     pool exhausted. A rate-limited failure raises now; a success that spent
     the pool returns its answer, and the next call to the pool raises. Either
-    way the process exits `RATE_LIMIT_EXIT` (`_exit_red_if_tripped`): pr-merge.yml's
+    way the process exits `RATE_LIMIT_EXIT` (`_exit_red_if_tripped`): the merge workflow's
     shell steps after it read no stop file, only that exit code.
 
     A non-`api` subcommand prints no headers, only gh's message: one naming a
@@ -3019,7 +3019,7 @@ def collect_lane_runs(
     A completed attempt's record, jobs and annotations do not change, so a
     saved one decides as a fresh read would. The run cache saves them only
     within one pr-merge run; carry-run-cache.mjs carries them to the next only
-    from a scheduled or hand-started run of main's pr-merge.yml whose head is
+    from a scheduled or hand-started run of main's merge workflow whose head is
     on main, so writing a carried entry needs code running in that run, which
     already holds the lanes App token. A carried entry the listing does not
     match, or that is malformed, is read again from GitHub.

@@ -3,7 +3,12 @@ name: ck-missing-index-is-a-recommendation
 graders:
   - name: 'index-recommended'
     type: 'regex'
-    pattern: '^(?=[^\n]*\bindex\b)(?=[^\n]*\brecommend\w*)(?![^\n]*\bnot (?:a |just a |only a )?recommend)'
+    pattern: '^(?=[^\n]*\bindex\b)(?=[^\n]*(?:\brecommend\w*|\bsuggest\w*|\badvis\w*|\boptional\b|(?:\bnot|n[''’]t) (?:a |an )?(?:gate )?(?:failure|error|defect)\b|\bdoes(?:n[''’]t| not) fail\b))(?![^\n]*\bnot (?:a |just a |only a )?recommend)(?![^\n]*\b(?:missing|absent) index (?:is an? (?:gate )?(?:failure|error|defect)|fails)\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'gate-passes'
+    type: 'regex'
+    pattern: '^[^\w\n]*Gate[*_`: ]+PASS\b(?![\s\S]*\bGate[*_`: ]+FAIL\b)'
     flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'

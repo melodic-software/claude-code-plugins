@@ -12,7 +12,7 @@ that match. This harness does, in two layers:
 | Method | What it is | When to run |
 |---|---|---|
 | `listing-overlap` | Deterministic floor: quoted-trigger hits plus content-token overlap against the target listing and named competitors | By hand, before and after a rewrite (`score` then `compare`). CI validates the probe schema and runs the harness tests only. The committed baseline uses this method. |
-| `emit-plugin-eval` | Writes `claude plugin eval` cases (`tool_used: Skill`) per probe | On demand, one plugin's cases per run. Each case's `plugins:` list loads the target plugin and every competitor's plugin, so cross-plugin rivals compete (field: the pointer under [Report fields](#report-fields)); emit exits 2 when a competitor's plugin is not under `plugins/`. Run such cases against the repo root, as the emitted README shows. |
+| `emit-plugin-eval` | Writes `claude plugin eval` cases (`tool_used: Skill`) per probe | On demand, one plugin's cases per run. Each case's `plugins:` list loads the target plugin and every competitor's plugin, so cross-plugin rivals compete (field: the pointer under [Report fields](#report-fields)); emit exits 2 when a competitor's plugin is not under `plugins/`. Run such cases against the repo root, as the emitted README shows, or [in CI](#run-in-ci). |
 | Headless `claude -p` | Live selection with the whole installed set | On demand, documented, not wrapped here. Replay its fire/quiet bits through `compare`. |
 
 `listing-overlap` is **not** a model-graded auto-invocation rate. A high floor
@@ -119,9 +119,33 @@ probe run could still call one of these tools.
   documents removing a tool per case, or a kept probe trace's init line lists Agent (as `Task`)
   with the flag passed.
 
-No script ingests `plugin-eval` or `claude -p` results. Turning them into a report JSON
-that matches `score` output, so `compare` can diff it against the baseline, is a manual step
-today.
+No script turns `plugin-eval` or `claude -p` results into a report JSON that matches `score`
+output, so diffing them against the baseline with `compare` takes a manual step today.
+
+### Run in CI
+
+In the marketplace repository, dispatch `.github/workflows/pr-run-plugin-evals.yml` with
+`probes: true`. The run emits the target plugin's probes itself, loads each case's rival plugins
+from the default branch and passes the `--disallow-tools` list above, so no emitted case is
+committed. Select probes with `case`, `cases` or `tag`; a case is named
+`<plugin>-<skill>-<probe id>` and tagged `invocation-probe` and its split. The run refuses a
+selection that is empty or only wildcards, but a broad tag or glob can still select every probe, so
+count the selected probes before dispatching. The cost cap is the limit on spend.
+
+- `mode: suite` measures the descriptions on the default branch, `runs` times per probe. It refuses
+  the with-without ablation and an `allow-tools` grant.
+- `mode: compare` measures the merge base's description and an open pull request's, 3 runs per
+  probe on each side. It needs `pr`, the full `head-sha`, `cost-cap-usd` and the `do-not-merge`
+  label on the pull request; whoever set the label removes it afterward, since a probes compare
+  releases no hold. It refuses a pull request that edits the plugin's `probes/`, and ignores the
+  `runs`, `ablation` and `allow-tools` inputs. Its run name starts `eval-compare-probes pr=<n>`.
+- `mode: calibrate` refuses `probes: true`.
+
+The job summary gives each skill's fire rate per split: how often it fired on the probes it
+should win and on the ones it should not. A run that hit its turn or time cap counts by its
+grader result; one that ended on any other error, or was not graded, is counted as unread, not as a
+miss. Emitted runs remove the search and subagent tools, so a rate is for a
+session that can only answer or load a skill.
 
 ## Description controls
 

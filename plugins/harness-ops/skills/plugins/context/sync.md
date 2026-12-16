@@ -40,8 +40,9 @@ What the model still owns, because the script cannot:
 
 - **The `install_new` policy.** The `user_config.install_new` placeholder substitutes only when Claude Code
   renders SKILL.md; a `context/*.md` spoke is read raw. SKILL.md's command carries the token,
-  single-quoted, as `--install-new`, so it arrives rendered; the script reads the option's own
-  unrendered token as the default `ask`. On `ask` with a non-empty install gap
+  single-quoted, as `--install-new`, so it arrives rendered (as the saved value or the manifest
+  `ask` default); the script also reads the option's own unrendered token as `ask` for older
+  Claude Code releases. On `ask` with a non-empty install gap
   the script reports the gap and its `install_offer` question groups and stops before Step 4,
   because only the model can ask them; it then re-enters with `--only-install <ids> --run-dir <the digest's run_dir>`, which
   performs Step 4, Step 5, and, when this pass skipped it, Step 5b against the same run journal
@@ -66,6 +67,8 @@ the name:
 - `digest_version` names the digest shape. `render-report.jq` formats only the contract's
   version; a digest of any other version, or one without the field, renders one line pointing at
   the `report.txt` its own run wrote. A change to the shape the renderer reads bumps it.
+- `cli_version` holds the first line of `claude --version` when the run needed a version-gated
+  decision (parallel user sweep or install-only reload gating), else `null`.
 - `source_checkout` describes a `directory` source as of the checkout's last fetch and is `null`
   for any other source kind. The script fetches or pulls that checkout only on a `--pull-source`
   request, because the user owns it; `source_pull` says what the run did or would do with a behind
@@ -1090,9 +1093,17 @@ updated plugin's monitors.
   live.
 
 **End with the reload guidance when the session needs it.** Each block's `verdict.reload` is true
-when the run updated, downgraded, installed or enabled a plugin (in audit, would), and the run's is
-true when any block's is; the render then closes with a bare `/reload-plugins` and the `--force`
-rerun for when it warns, the two-step
+when the run updated, downgraded, or enabled a plugin (in audit, would update or enable), or when
+it installed an active plugin (in audit, would install any plugin, since audit does not run
+`install` to observe disabled-by-default status) without a `cli_version` clearing the auto-load
+floor in `verdict.jq`; the run's is true when any block's is. The render then closes with a bare
+`/reload-plugins` and the `--force` rerun for when it warns, the two-step
 [scope-semantics.md](scope-semantics.md#reload-plugins-bare-by-default---force-for-the-mcp-cache-invalidation-case)
-explains. A normalize, a source pull or an other-path update alone changes nothing this session
-loads, so it prints none.
+explains. Disabled-by-default installs in `sync`, a normalize, a source pull, or an other-path
+update alone never set `verdict.reload`, so they print no reload line.
+
+- **Pointer**: when shell-install reload rules are in question, fetch
+  [Install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell),
+  [`/reload-plugins`](https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins),
+  [2.1.337](https://code.claude.com/docs/en/changelog#2-1-337), and
+  [2.1.339](https://code.claude.com/docs/en/changelog#2-1-339) live.

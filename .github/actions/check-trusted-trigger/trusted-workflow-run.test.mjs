@@ -339,7 +339,7 @@ test("trusted-workflow-run-job: proceeds only when the named upstream job or reu
       }),
     }),
     STOPPED("upstream-job-skipped"),
-    "skipped Merge job stops Factory Work wakeup",
+    "skipped Merge job stops Automation Work wakeup",
   );
 
   assert.deepEqual(

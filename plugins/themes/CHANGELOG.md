@@ -3,6 +3,13 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.0] - 2026-12-16
+
+### Changed
+
+- The Windows sound mixer now receives commands over standard input through `$.process.open` (`send`/`read`/`close`) instead of polling a temporary `commands.txt` file, dropping `POLL_MS` file polling, `$.fs.write`, and the temporary directory.
+- The themes plugin now requires Claude Code 2.1.336 or later (`engines["claude-code"]: ">=2.1.336"`), the first version that provides `$.process.open`.
+
 ## [0.7.2] - 2026-12-08
 
 ### Changed

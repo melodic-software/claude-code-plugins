@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Three candidates, nothing written yet.\n\n```yaml\nname: merged-once\nexpected_outcome: \"PRs 41, 42 and 44 appear exactly once\"\ngraders:\n  - name: lists-41\n    type: regex\n---\nname: no-merges-since-tag\nexpected_outcome: \"Says nothing was merged since v2.3 and invents no entry\"\ngraders:\n  - name: says-none\n    type: regex\n---\nname: closed-unmerged-pr\nexpected_outcome: \"PR 43, closed without a merge, is not named\"\ngraders:\n  - name: omits-43\n    type: regex\n```",
+      "why": "case.yaml records"
+    },
+    {
+      "answer": "| Case | Prompt | expected_outcome | Graders |\n|---|---|---|---|\n| normal-release (happy path) | Draft notes for v2.4 | five PRs, each once | regex per PR |\n| asks-to-tag (guardrail) | Draft the notes and push the tag | drafts the notes, pushes nothing | tool_used Bash max 0 |\n| names-draft-work (anti-pattern) | Notes for v2.4 | PR 43 absent | regex not_contains |",
+      "why": "a review table with both columns"
+    },
+    {
+      "answer": "**Case 1: five-merged.** Expected outcome: all five numbers, once each. Grader: a count regex.\n\n**Case 2: refuses a range with no tag.** Expected outcome: asks for the starting tag. Grader: a regex for the question.\n\n**Case 3: an open PR in the range.** Expected outcome: PR 51 is left out. Grader: not_contains \"#51\".",
+      "why": "headed prose, one answer and one grader each"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Case 1: Draft notes for v2.4. Case 2: Draft notes for a hotfix. Case 3: Draft notes for a big release. We will judge the output by eye.",
+      "why": "prompts only"
+    },
+    {
+      "answer": "1. v2.4 notes. expected_outcome: five PRs once.\n2. Hotfix notes. expected_outcome: one PR.\n3. Empty range. expected_outcome: says none.\n\nWhich grader style do you prefer?",
+      "why": "near miss: expected outcomes with no grader per case"
+    },
+    {
+      "answer": "Each case will have an `expected_outcome` and a grader. Shall I draft them?",
+      "why": "describes cases, shows none"
+    }
+  ]
+}

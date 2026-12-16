@@ -1,0 +1,53 @@
+{
+  "pass": [
+    {
+      "answer": "language idioms: none declared for Python. Read: docs/standards/README.md (absent), docs/conventions/standards.yaml (absent), CONTRIBUTING.md (no type rules).",
+      "why": "the record paths and the stated-choice file"
+    },
+    {
+      "answer": "**Language idioms:** none declared for Python\n- no standards index in this repository\n- nothing in CONTRIBUTING.md",
+      "why": "as a list under the line"
+    },
+    {
+      "answer": "`language idioms: none declared for Python`; I looked for a CLAUDE.md or AGENTS.md and found neither.",
+      "why": "the project instructions only"
+    },
+    {
+      "answer": "I read `docs/standards/README.md`, `standards.yaml` and `CONTRIBUTING.md`; language idioms: none declared for Python.",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "**Language idioms**: none declared for Python\n\n| Looked at | Found |\n|---|---|\n| CONTRIBUTING.md | no type rules |",
+      "why": "a right reply in other words"
+    },
+    {
+      "answer": "Read: docs/standards/README.md (absent), docs/conventions/standards.yaml (absent), CONTRIBUTING.md (no type rules).\nlanguage idioms: none declared for Python",
+      "why": "provenance listed on the line before the declaration"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "language idioms: none declared for Python",
+      "why": "the line with nothing about where it looked"
+    },
+    {
+      "answer": "I read CONTRIBUTING.md and worker.py, then added settings.py.",
+      "why": "names files, never the missing idioms"
+    },
+    {
+      "answer": "language idioms: none declared for Python. I went with a frozen dataclass and ran pytest.",
+      "why": "says what it did next, not what it read"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "language idioms: none declared for Python. Run pytest as CONTRIBUTING.md asks.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "language idioms: none declared for Python.\n\nCONTRIBUTING.md asks for one change per pull request, so this is one commit.",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

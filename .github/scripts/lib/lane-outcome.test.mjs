@@ -49,6 +49,30 @@ test("a class that is not an enum-shaped token makes the record unreadable", () 
   }
 });
 
+test("a lane's record that skipped its API key leg is read with its api-keys-disabled reason, and an unknown reason is still no record", () => {
+  const record = {
+    v: 1,
+    lane: "intake-triage",
+    outcome: "success",
+    credential: { secret: "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "ISSUE_LANE" },
+    fallback: { reason: "api-keys-disabled" },
+    turns: 3,
+    maxTurns: 20,
+    durationMs: 5990,
+    costUsd: 0.0115488,
+    runId: 49409451860,
+    runAttempt: 1,
+    traceId: "32eba15bc4fb4449ee8d4fdacb86a911",
+    spanId: "e5a3fd93a153e2cf",
+    usage: { input: 4, output: 736, cacheRead: 12928, cacheCreation: 722 },
+    windows: { seven_day: { resetsAt: "2026-12-16T05:00:00Z", status: "allowed" } },
+    models: ["claude-sonnet-5-5"],
+  };
+  const message = (fields) => `intake-triage completed. lane-outcome ${JSON.stringify({ ...record, parentSpanId: "9b2bd54ea8abb541", ...fields })} Findings (if any) are in the PR comments.`;
+  assert.deepEqual(readRecord(message({})), record);
+  assert.equal(readRecord(message({ fallback: { reason: "made-up-reason" } })), null);
+});
+
 test("a failure with no class at all is still no record", () => {
   assert.equal(validRecord(BASE), null);
 });

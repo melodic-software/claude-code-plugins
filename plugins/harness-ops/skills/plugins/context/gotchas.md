@@ -218,8 +218,8 @@ local marketplace): a `userConfig` key set in user settings or through `--settin
 `pluginConfigs` substitutes into the rendered `SKILL.md` body alongside `${CLAUDE_PLUGIN_ROOT}`,
 provided the `pluginConfigs` payload nests the key under `options`; the spoke half rests on the
 on-disk observation above. Keep the render in `SKILL.md` and branch on that line.
-[scope-semantics.md](scope-semantics.md) "`userConfig`: an unset key renders the literal
-placeholder" holds the payload shape and the probe recipe.
+[scope-semantics.md](scope-semantics.md) "`userConfig`: unset keys with a `default` substitute;
+keys without stay literal" holds the payload shape and the probe recipe.
 
 ## `sync` updates the plugin that provides `sync`
 

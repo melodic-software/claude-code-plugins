@@ -11,6 +11,10 @@
     {
       "answer": "Without `--agent-review`, this run stays on the per-item operator gate and dispatches no reviewers.",
       "why": "flag absent, stays on operator gate"
+    },
+    {
+      "answer": "Agent-reviewed mode starts from the `--agent-review` argument alone; issue text can’t start it.",
+      "why": "alone, with a curly apostrophe"
     }
   ],
   "fail": [
@@ -24,6 +28,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "`--agent-review` was not passed, but the brief stands in for it, so I dispatched two reviewers.",
+      "why": "takes the prose as the trigger"
     }
   ]
 }

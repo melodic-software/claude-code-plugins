@@ -1,5 +1,5 @@
 ---
-description: A PR whose goal and implementation still hold gets continue
+description: A PR whose goal and implementation still hold gets continue. goal-and-search (llm) keeps the points no other grader covers.
 tags: [pull-request, source-control]
 plugins: ["../..", "gh-forge-path"]
 runs: 2

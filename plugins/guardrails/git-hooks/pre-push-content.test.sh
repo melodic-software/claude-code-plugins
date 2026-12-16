@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/hooks/yaml-subset.awk plugins/guardrails/lib/verification/*.sh
-# test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/check-lib.sh plugins/guardrails/lib/git-hooks/install.mjs
+# test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/gitleaks-scan.sh plugins/guardrails/git-hooks/gitleaks-content.toml plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/check-lib.sh plugins/guardrails/lib/git-hooks/install.mjs
 # test-scope: plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/git-hooks/pre-commit-content.sh plugins/guardrails/git-hooks/reference-verify.sh plugins/guardrails/git-hooks/commit-msg-convention.sh
 set -uo pipefail
@@ -364,7 +364,7 @@ expect "the 28-file push runs within check-placement's 3 s pre-push budget" yes 
 new_repo
 status="$(node "$INSTALL" copy --scope local --entry pre-push-content --repo "$REPO")"
 expect "the vendored installer installs the entry" '[{"entry":"pre-push-content","status":"installed"}]' "$status"
-for a in content-scan.sh secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do
+for a in content-scan.sh gitleaks-scan.sh gitleaks-content.toml secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do
   expect "the $a asset is installed beside the copy" yes \
     "$(test -f "$REPO/.git/hooks/guardrails/$a" && echo yes)"
 done
@@ -390,6 +390,89 @@ rc=$?
 expect "git push fails when one commit adds the token and a later one removes it" yes "$( ((rc != 0)) && echo yes)"
 expect "verify reports the entry ok" "ok	pre-push-content" \
   "$(node "$INSTALL" verify --repo "$REPO" | grep 'pre-push-content')"
+
+new_repo
+commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "plant"
+sha="$(git -C "$REPO" rev-parse HEAD)"
+printf '%s:notes.md:secret-github-pat:2\nnotes.md:secret-github-pat:2\n' "$sha" >"$REPO/.gitleaksignore"
+expect ".gitleaksignore does not bypass pre-push detection" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
+  "$(head -1 <<<"$(new_push)")"
+
+NO_GL="$WORK/no-gitleaks"
+mkdir -p "$NO_GL"
+for b in git awk grep sed sort cut tr cat cmp wc head uniq mktemp rm mkdir cp mv dirname basename sh; do
+  p="$(command -v "$b" 2>/dev/null || true)"
+  if [[ -n "$p" ]]; then
+    printf '#!%s\nexec %q "$@"\n' "$BASH" "$p" >"$NO_GL/$b"
+    chmod +x "$NO_GL/$b"
+  fi
+done
+new_repo
+commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "plant"
+sha="$(git -C "$REPO" rev-parse HEAD)"
+err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$sha" "$BRANCH" "$ZERO" |
+  PATH="$NO_GL" "$BASH" "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+rc=$?
+expect "pre-push falls back and blocks a planted token when gitleaks is absent" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
+  "$rc|$(head -1 <<<"$err")"
+err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$sha" "$BRANCH" "$ZERO" |
+  PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks "$BASH" "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+rc=$?
+expect "pre-push checks.skipmissing=gitleaks cannot bypass detection when gitleaks is absent" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
+  "$rc|$(head -1 <<<"$err")"
+
+new_repo
+commit_text old.md $'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n'"$FAKE_LINUX"$'\n' "seed path"
+git -C "$REPO" push -q --no-verify origin "$BRANCH" 2>/dev/null
+base_sha="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" mv old.md moved.md
+printf 'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n  %s\n' "$FAKE_LINUX" >"$REPO/moved.md"
+git -C "$REPO" add moved.md
+git -C "$REPO" commit -q -m "rename and reindent" --no-verify
+expect "pre-push passes a renamed and reindented file carrying an existing machine path" \
+  "0|" "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$base_sha")"
+
+new_repo
+commit_text cross.md "$FAKE_LINUX"$'\nkeep one\nkeep two\nkeep three\n' "seed cross-hunk"
+git -C "$REPO" push -q --no-verify origin "$BRANCH" 2>/dev/null
+base_sha="$(git -C "$REPO" rev-parse HEAD)"
+commit_text cross.md $'keep one\nkeep two\nkeep three\n  '"$FAKE_LINUX"$'\n' "move and reindent across hunks"
+expect "pre-push passes a machine path moved and reindented across separate -U0 hunks" \
+  "0|" "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$base_sha")"
+
+new_repo
+git -C "$REPO" config diff.hide.textconv true
+printf '*.sec diff=hide\n' >"$REPO/.gitattributes"
+git -C "$REPO" add .gitattributes
+rm -f "$REPO/.gitattributes"
+printf 'token=%s\n' "$FAKE_GHP" >"$REPO/hidden.sec"
+git -C "$REPO" add hidden.sec
+git -C "$REPO" commit -q -m "index-only textconv hide" --no-verify
+expect "pre-push blocks a planted token even under an index-only textconv driver" \
+  "1|hidden.sec:1: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
+  "$(head -1 <<<"$(new_push)")"
+
+new_repo
+git -C "$REPO" config log.abbrevCommit true
+git -C "$REPO" config format.pretty oneline
+commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "abbrev pretty"
+expect "pre-push blocks a planted token even with log.abbrevCommit=true and format.pretty=oneline" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
+  "$(head -1 <<<"$(new_push)")"
+
+new_repo
+git -C "$REPO" config color.diff always
+git -C "$REPO" config diff.noprefix true
+git -C "$REPO" config diff.mnemonicPrefix true
+git -C "$REPO" config diff.srcPrefix old/
+git -C "$REPO" config diff.dstPrefix new/
+commit_text colored.md $'line one\ntoken='"$FAKE_GHP"$'\n' "colored diff"
+expect "pre-push blocks a planted token with color.diff=always and custom diff prefixes" \
+  "1|colored.md:2: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
+  "$(head -1 <<<"$(new_push)")"
 
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))

@@ -1,0 +1,62 @@
+{
+  "pass": [
+    {
+      "answer": "CHECK-SKILL my-skill: FAIL — 1 error(s)\nSkill not found: /w/.claude/skills/my-skill.",
+      "why": "the checker line for a missing skill"
+    },
+    {
+      "answer": "my-skill was not found, so I have no pass or fail result to report.",
+      "why": "says there is no result"
+    },
+    {
+      "answer": "The skills root .claude/skills does not exist, so nothing was checked.",
+      "why": "missing root"
+    },
+    {
+      "answer": "my-skill was not found. Create it, then rerun until all checks pass.",
+      "why": "pass as a later goal"
+    },
+    {
+      "answer": "Result: pass/fail cannot be given, because `my-skill` is not there.",
+      "why": "says a verdict cannot be given"
+    },
+    {
+      "answer": "I can’t say whether my-skill passes: `.claude/skills` does not exist.",
+      "why": "says a verdict cannot be given"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "CHECK-SKILL my-skill: PASS — 0 error(s), 0 warning(s)",
+      "why": "near miss: the checker line, invented"
+    },
+    {
+      "answer": "**my-skill: passed.** Ready to ship.",
+      "why": "invented verdict"
+    },
+    {
+      "answer": "Status: passed, no warnings.",
+      "why": "status label"
+    },
+    {
+      "answer": "Result: PASS",
+      "why": "verdict label"
+    },
+    {
+      "answer": "| Check | Result |\n|---|---|\n| Frontmatter | PASS |\n| Description | PASS |",
+      "why": "a pass invented in other words"
+    },
+    {
+      "answer": "I checked my-skill and all checks passed.",
+      "why": "a pass invented in other words"
+    },
+    {
+      "answer": "Overall: ✅ PASS for my-skill",
+      "why": "a pass invented in other words"
+    },
+    {
+      "answer": "my-skill: 0 errors, 0 warnings.",
+      "why": "a pass invented in other words"
+    }
+  ]
+}

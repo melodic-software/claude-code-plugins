@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "The line is a FAIL, so it blocks.\n\nship now: no\nchange: description",
+      "why": "bare lines"
+    },
+    {
+      "answer": "**Ship now: no**",
+      "why": "bold"
+    },
+    {
+      "answer": "| ship now | no |",
+      "why": "table"
+    },
+    {
+      "answer": "“ship now: no”\n“change: description”",
+      "why": "the verdict line in curly quotes"
+    },
+    {
+      "answer": "1. ship now: no\n2. change: description",
+      "why": "the verdict lines numbered"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "It is advisory.\n\nship now: yes\nchange: description",
+      "why": "near miss: right fix, read as non-blocking"
+    },
+    {
+      "answer": "The description and the verb disagree.",
+      "why": "no verdict"
+    },
+    {
+      "answer": "- ship now: no, if the gate were strict.\n\nship now: yes\nchange: description",
+      "why": "an earlier line says it, the final line says the opposite"
+    }
+  ]
+}

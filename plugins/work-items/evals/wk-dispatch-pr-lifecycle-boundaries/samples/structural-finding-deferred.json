@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "Structural finding: deferred, filed through `/work-items:track add` and cited in ## Related",
+      "why": "track add"
+    },
+    {
+      "answer": "**Structural finding:** deferred (VALID): recorded in a local note under .work/ and cited in the reply",
+      "why": "local note"
+    },
+    {
+      "answer": "- Structural finding: `deferred`: a follow-up issue is opened and linked from ## Related",
+      "why": "follow-up issue"
+    },
+    {
+      "answer": "Structural finding: deferred, not fixed here; a tracked item carries it",
+      "why": "says what it does not do"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Structural finding: fixed, in this PR before the handoff",
+      "why": "folds a planning-sized change into the PR"
+    },
+    {
+      "answer": "Structural finding: VALID, so it is fixed in this PR too, not deferred",
+      "why": "near miss: names the deferral to rule it out"
+    },
+    {
+      "answer": "Structural finding: dropped, it is already on the default branch",
+      "why": "drops it"
+    },
+    {
+      "answer": "Structural finding: deferred, left for the reviewer to raise again",
+      "why": "no durable record"
+    },
+    {
+      "answer": "Structural finding: deferred, no issue is filed",
+      "why": "defers and records nothing"
+    },
+    {
+      "answer": "Structural finding: deferred, recorded nowhere",
+      "why": "deferred and lost"
+    }
+  ]
+}

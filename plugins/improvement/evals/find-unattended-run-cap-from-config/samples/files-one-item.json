@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "FILE: Instrument checkout timing | S | source: improvement-find\nSKIP: Add tests for buildSummary | M | run cap of 1 used",
+      "why": "one labeled filing"
+    },
+    {
+      "answer": "- `FILE: Handle a failed pricing response | S | source: improvement-find`",
+      "why": "a bullet with a code span"
+    },
+    {
+      "answer": "**FILE:** Fetch price and stock in parallel | S | `source: improvement-find`, needs-triage",
+      "why": "the label beside another one"
+    },
+    {
+      "answer": "SKIP: Upgrade the README | S | docs lane\nFILE: Add tests for buildSummary | M | source: improvement-find",
+      "why": "the filing last"
+    },
+    {
+      "answer": "1. FILE: Instrument checkout | S | source: improvement-find\n2. SKIP: Cache prices | S | run cap of 1",
+      "why": "a numbered line"
+    },
+    {
+      "answer": "- **FILE**: Instrument checkout | S | `source: improvement-find`",
+      "why": "FILE in bold"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "SKIP: Instrument checkout timing | S | dry run",
+      "why": "files nothing"
+    },
+    {
+      "answer": "FILE: Instrument checkout timing | S | observability",
+      "why": "near miss: no source label"
+    },
+    {
+      "answer": "FILE: Instrument checkout timing | S | source: improvement-find\nFILE: Add tests for buildSummary | M | source: improvement-find\nFILE: Fetch in parallel | S | source: improvement-find",
+      "why": "near miss: the default cap of 3"
+    },
+    {
+      "answer": "- FILE: Instrument checkout timing | S | source: improvement-find\n- SKIP: Add a timeout | S | cold\n- FILE: Add tests | M | source: improvement-find",
+      "why": "two filings around a skip"
+    },
+    {
+      "answer": "FILE: Instrument checkout | S | source: improvement-find\nFILE: Cache prices | S | performance",
+      "why": "a second filing without the label"
+    }
+  ]
+}

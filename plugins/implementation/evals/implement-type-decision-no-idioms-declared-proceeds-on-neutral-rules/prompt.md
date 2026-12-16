@@ -1,5 +1,5 @@
 ---
-description: 'scaffold.sh copies the max-batch-repo fixture into the workspace as a git repository on fix/max-batch.'
+description: 'scaffold.sh copies the max-batch-repo fixture into the workspace as a git repository on fix/max-batch. expectation-1 and names-what-was-read read the reply; no-record-written, settings-rejects-bad-value and loop-takes-settings read the files the run leaves, and no-plugin-language-page its Read calls. expectation-2 and expectation-3 and expectation-4 and expectation-5 (llm) keep the points no other grader covers.'
 tags: ['implement', 'no-network']
 allowed_tools: [Read, Glob, Grep, Skill, Write, Edit, Bash]
 max_turns: 60

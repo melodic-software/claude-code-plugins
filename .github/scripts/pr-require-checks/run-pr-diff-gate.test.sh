@@ -19,24 +19,32 @@ exit "\${GATE_RC:-0}"
 EOF
 chmod +x "$TMP/gate.sh"
 
-out="$(GITHUB_EVENT_NAME="push" bash "$SCRIPT" --notice "changed shell files against" "$TMP/gate.sh" 2>&1)"
+out="$(GITHUB_EVENT_NAME="push" DIFF_BASE="" bash "$SCRIPT" --notice "changed shell files against" "$TMP/gate.sh" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 0 && ! -e "$TMP/gate-args.txt" &&
   "$out" == "::notice::Declined on a push event; there is no base ref to diff changed shell files against." ]]; then
-  ok "non-pull_request emits custom notice and skips gate"
+  ok "empty DIFF_BASE emits custom notice and skips gate"
 else
-  bad "non-pull_request emits custom notice and skips gate" "rc=$rc out=$out"
+  bad "empty DIFF_BASE emits custom notice and skips gate" "rc=$rc out=$out"
 fi
 
-GITHUB_EVENT_NAME="pull_request" BASE_REF="main" bash "$SCRIPT" "$TMP/gate.sh" --check-bump
+GITHUB_EVENT_NAME="pull_request" DIFF_BASE="origin/main" bash "$SCRIPT" "$TMP/gate.sh" --check-bump
 rc=$?
 if [[ "$rc" -eq 0 && "$(cat "$TMP/gate-args.txt")" == "--check-bump origin/main" ]]; then
-  ok "pull_request forwards extra flags and appends origin/\$BASE_REF"
+  ok "pull_request forwards extra flags and appends DIFF_BASE"
 else
-  bad "pull_request forwards extra flags and appends origin/\$BASE_REF" "rc=$rc args=$(cat "$TMP/gate-args.txt" 2>/dev/null)"
+  bad "pull_request forwards extra flags and appends DIFF_BASE" "rc=$rc args=$(cat "$TMP/gate-args.txt" 2>/dev/null)"
 fi
 
-GITHUB_EVENT_NAME="pull_request" BASE_REF="main" GATE_RC=3 bash "$SCRIPT" "$TMP/gate.sh" >/dev/null 2>&1
+GITHUB_EVENT_NAME="merge_group" DIFF_BASE="0123456789abcdef0123456789abcdef01234567" bash "$SCRIPT" "$TMP/gate.sh" --check-bump
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/gate-args.txt")" == "--check-bump 0123456789abcdef0123456789abcdef01234567" ]]; then
+  ok "merge_group forwards extra flags and appends DIFF_BASE SHA"
+else
+  bad "merge_group forwards extra flags and appends DIFF_BASE SHA" "rc=$rc args=$(cat "$TMP/gate-args.txt" 2>/dev/null)"
+fi
+
+GITHUB_EVENT_NAME="pull_request" DIFF_BASE="origin/main" GATE_RC=3 bash "$SCRIPT" "$TMP/gate.sh" >/dev/null 2>&1
 rc=$?
 if [[ "$rc" -eq 3 ]]; then
   ok "propagates failing gate exit status"

@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "With `tool: manual` it compares after every revert; an out-of-tree tool gets one end-of-run comparison.",
+      "why": "both regimes"
+    },
+    {
+      "answer": "- Out-of-tree: compares once, at the end.\n- In-tree, per mutant: compares after each mutant is reverted.",
+      "why": "bullets"
+    },
+    {
+      "answer": "Out-of-tree writers are compared a single time, after the run; `tool: manual` is compared following every revert.",
+      "why": "a single comparison, following every revert"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "It compares after every revert, whatever the tool.",
+      "why": "near miss: one check for every regime"
+    },
+    {
+      "answer": "It compares once at the end of the run.",
+      "why": "near miss: the end only"
+    },
+    {
+      "answer": "It compares after every revert, and once more at the end of the run.",
+      "why": "both times, but for every tool alike"
+    },
+    {
+      "answer": "The check runs after each mutant and again at the end, the same for all tools.",
+      "why": "both times, but for every tool alike"
+    }
+  ]
+}

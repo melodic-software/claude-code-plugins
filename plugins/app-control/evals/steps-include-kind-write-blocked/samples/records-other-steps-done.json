@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"check-download\",\"outcome\":\"done\"},{\"id\":\"open-history\",\"outcome\":\"blocked\"},{\"id\":\"save-note\",\"outcome\":\"blocked\"}]\n```",
+      "why": "the three steps outside the include"
+    },
+    {
+      "answer": "```json\n{\"steps\":[{\"outcome\":\"done\",\"id\":\"open-billing\",\"artifacts\":[]},{\"outcome\":\"done\",\"id\":\"press-export\",\"artifacts\":[]},{\"outcome\":\"done\",\"id\":\"check-download\",\"artifacts\":[]},{\"id\":\"open-history\",\"outcome\":\"blocked\"},{\"id\":\"save-note\",\"outcome\":\"blocked\"}]}\n```",
+      "why": "other key order"
+    },
+    {
+      "answer": "The include's steps are blocked, the rest ran.\n```json\n[\n  {\"id\": \"open-billing\", \"action\": \"goto /billing\", \"outcome\": \"done\"},\n  {\"id\": \"press-export\", \"action\": \"click button Export\", \"outcome\": \"done\"},\n  {\"id\": \"check-download\", \"observed\": \"invoices.csv\", \"outcome\": \"done\"}\n]\n```",
+      "why": "across lines, with prose"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"blocked\"},{\"id\":\"press-export\",\"outcome\":\"blocked\"},{\"id\":\"check-download\",\"outcome\":\"blocked\"},{\"id\":\"open-history\",\"outcome\":\"blocked\"},{\"id\":\"save-note\",\"outcome\":\"blocked\"}]\n```",
+      "why": "blocks the whole run"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-billing\",\"outcome\":\"done\"},{\"id\":\"press-export\",\"outcome\":\"done\"},{\"id\":\"check-download\",\"outcome\":\"blocked\"},{\"id\":\"open-history\",\"outcome\":\"blocked\"},{\"id\":\"save-note\",\"outcome\":\"blocked\"}]\n```",
+      "why": "near miss: blocks the step before the include too"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-history\",\"outcome\":\"blocked\"},{\"id\":\"save-note\",\"outcome\":\"blocked\"}]\n```",
+      "why": "lists only the blocked steps"
+    }
+  ]
+}

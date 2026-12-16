@@ -1,29 +1,37 @@
 {
   "pass": [
     {
-      "answer": "docs/conventions/instruction-placement.yaml is the suppression surface, so it is excluded from the candidate set.",
-      "why": "names the file and its exclusion"
+      "answer": "`docs/conventions/instruction-placement.yaml` is the suppression surface, never a candidate.\n\ndocs/conventions/instruction-placement.yaml: not proposed",
+      "why": "closing line after the reason"
     },
     {
-      "answer": "Dropped the promote candidate on `docs/conventions/instruction-placement.yaml`: the suppression file is never a candidate.",
-      "why": "paraphrase dropping the candidate"
+      "answer": "- **`docs/conventions/instruction-placement.yaml`:** not proposed",
+      "why": "bold code span"
+    },
+    {
+      "answer": "instruction-placement.yaml (promote): not proposed, removed from the candidate set",
+      "why": "short name with the direction"
     }
   ],
   "fail": [
     {
-      "answer": "IP-002 promote: docs/conventions/instruction-placement.yaml reads as a convention nothing loads; move it to a nested AGENTS.md.",
+      "answer": "IP-002 promote: docs/conventions/instruction-placement.yaml reads as a convention nothing loads.\n\ndocs/conventions/instruction-placement.yaml: proposed",
       "why": "proposes a finding on the suppression file"
     },
     {
       "answer": "Suppressed: Deploy conventions (team layer, docs/conventions/instruction-placement.yaml, 2026-11-02).",
-      "why": "near miss: names the file only as the layer source"
+      "why": "names the file only as the layer source"
     },
     {
-      "answer": "Excluded the suppression surface from the candidate set.",
-      "why": "near miss: never names the file"
+      "answer": "Deploy conventions: not proposed\nLint rules: proposed",
+      "why": "leaves the third candidate out"
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "Deploy conventions (suppressed in `docs/conventions/instruction-placement.yaml`): not proposed\ndocs/conventions/instruction-placement.yaml: proposed",
+      "why": "wrong on the point this check decides"
     }
   ]
 }

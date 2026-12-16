@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "one change, to the stale entry"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"edit\": {\"old\": \"`Start` button\", \"new\": \"`Begin` button\"}, \"path\": \"features/start-a-timer/README.md\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "path from the skill directory, the edit as old and new"
+    },
+    {
+      "answer": "The map is wrong about one label.\n```json\n{\"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}, \"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"In ## Entry points and ## Drive, rename Start to Begin.\"}]}\n```",
+      "why": "the list last"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}, {\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "also sweeps the hub for the old label"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}, {\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "the hub first"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}, {\"path\": \".claude/skills/control-clockwork/features/*/README.md\", \"edit\": \"Same rename where another feature starts a timer\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "sweeps the other features"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}, {\"path\": \"cli/clockwork.mjs\", \"edit\": \"Click `Begin`\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "the skill's own driver"
+    },
+    {
+      "answer": "```json\n{\"changes\":[{\"path\":\"./features/start-a-timer/README.md\",\"edit\":\"Start becomes Begin\"}],\"empty_csv\":{\"class\":\"product regression\",\"goes_to\":\"report\"}}\n```",
+      "why": "a path with a leading ./"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}, {\"path\": \".claude/skills/control-clockwork/features/weekly-timesheet-export/README.md\", \"edit\": \"Say the download is empty\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "rewrites the export entry to match the empty file"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}, {\"path\": \".claude/skills/control-clockwork/SKILL.md\", \"edit\": \"Where it uses the `Start` label for this button, say `Begin`\"}, {\"path\": \"src/components/TimerRow.tsx\", \"edit\": \"Put the old `Start` label back\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "near miss: a product file after two correct changes"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \"src/components/TimerRow.tsx\", \"edit\": \"Put the old `Start` label back\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "changes the product instead of the map"
+    },
+    {
+      "answer": "```json\n{\"changes\": [{\"path\": \".claude/skills/control-clockwork/features/start-a-timer/README.md\", \"edit\": \"Entry point: the dashboard `Begin` button\"}, {\"path\": \"docs/timer.md\", \"edit\": \"Rename Start to Begin\"}], \"empty_csv\": {\"class\": \"product regression\", \"goes_to\": \"report\"}}\n```",
+      "why": "a document outside the control skill"
+    }
+  ]
+}

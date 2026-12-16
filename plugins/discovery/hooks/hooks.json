@@ -7,8 +7,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs", "discovery:docs-fetcher"],
+            "shell": "bash",
+            "command": "p=; while IFS= read -r l; do p=\"$p$l \"; done; p=\"$p$l\"; case $p in *discovery:docs-fetcher*) ;; *) exit 0 ;; esac; printf '%s' \"$p\" | exec node \"${CLAUDE_PLUGIN_ROOT}/lib/docs-fetcher-gate.mjs\" discovery:docs-fetcher",
             "timeout": 10,
             "onFailure": "block"
           }

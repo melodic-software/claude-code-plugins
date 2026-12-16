@@ -25,7 +25,7 @@ re-read the page.
 ## Sandbox and credential store
 
 - Bash sandbox: the plugin-evals platform notes, verified 2026-09-12, and
-  [Set up Linux and WSL2](https://code.claude.com/docs/en/sandboxing#set-up-linux-and-wsl2),
+  [Set up Linux and WSL2](https://code.claude.com/docs/en/sandbox-setup#set-up-linux-and-wsl2),
   fetched 2026-10-04. Recheck: re-derive the hub's backend table from that section.
 - Docker credential store: the refusal hit all 60 runs of one pass at Claude Code 2.1.289 under
   WSL2, observed 2026-10-04. Docker Desktop's WSL integration links `contexts` and `features.json`
@@ -96,8 +96,9 @@ re-read the page.
 - The Bash guard's `eval` refusal: `claude plugin eval --help` refused from a worktree-isolated
   subagent on Claude Code 2.1.296, Linux/WSL2, verified 2026-10-13 (#5696), with the message `this
   command runs a string through eval, which can't be verified to stay inside the worktree`. The
-  user's own `!` command clause rests on the repro on Claude Code 2.1.285, Linux/WSL2, verified
-  2026-10-01. Upstream: anthropics/claude-code#88312, anthropics/claude-code#90377.
+  user's own `!` command was refused on Claude Code 2.1.285, Linux/WSL2, verified 2026-10-01; that
+  refusal no longer reproduces on 2.1.347 (see below). Upstream: anthropics/claude-code#88312,
+  anthropics/claude-code#90377.
 - Session shapes, headless `claude -p --permission-mode auto` probes with an `echo ok` control
   each, Claude Code 2.1.301, Linux/WSL2, 2026-10-16:
   - Allowed: a normal session whose working directory is a `git worktree add` worktree; the same
@@ -116,6 +117,20 @@ re-read the page.
 - Recheck on Claude Code 2.1.318, Linux/WSL2, 2026-11-04 (#5696), same probe shape: `claude -p
   --worktree` still refused, same message; a normal session in a `git worktree add` worktree
   allowed.
+- Recheck on Claude Code 2.1.347, Linux/WSL2, 2026-12-16 (#21088):
+  - User `!` commands in an interactive `claude --worktree` TUI session (`!echo ok`,
+    `!ls tests/eval`, `!claude plugin eval --help`, `!echo eval | grep -i eval`) all ran without
+    refusal, so the 2.1.285 `!` refusal no longer reproduces on 2.1.347.
+  - Upstream docs now cover worktree isolation refusals at
+    [Command blocked by the worktree isolation checks](https://code.claude.com/docs/en/errors#command-blocked-by-the-worktree-isolation-checks)
+    (see also [2.1.337](https://code.claude.com/docs/en/changelog#2-1-337) and
+    [2.1.345](https://code.claude.com/docs/en/changelog#2-1-345)).
+  - The headless `claude -p --worktree --permission-mode auto` Bash-tool probe was not completed on
+    2.1.347 because the host subscription had hit its weekly usage limit. The hub's `Worktree
+    isolation` refusal routes remain active both for users on older releases and until a headless
+    Bash-tool probe re-tests `claude plugin eval --help`. Recheck: re-run the headless
+    `claude -p --worktree` probe (`echo ok` control plus `claude plugin eval --help`) once quota
+    resets, or when a release note touches worktree isolation.
 - The CLI's linked-worktree refusal (`registers more linked worktrees than can be screened`):
   observed on Claude Code 2.1.289, Linux/WSL2, 2026-10-04. Recheck: re-run on a plugin in a
   repository with many linked worktrees.

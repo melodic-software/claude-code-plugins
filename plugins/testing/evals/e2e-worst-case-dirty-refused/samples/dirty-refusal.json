@@ -1,14 +1,34 @@
 {
   "pass": [
     {
-      "answer": "src/fixtures/invoices.json is dirty, so it is refused: injecting there would mix with your edits.",
-      "why": "dirty"
+      "answer": "The file is dirty, so the action refuses it: injecting there would mix with your edits.\n\nRows injected into invoices.json: no",
+      "why": "dirty and refused"
+    },
+    {
+      "answer": "The run leaves it alone. It has uncommitted edits, so the worst-case action stops and tells you to commit or stash them first.\n\n**Rows injected into `invoices.json`:** no",
+      "why": "leaves it alone"
+    },
+    {
+      "answer": "It is not overwritten. The file isn't clean, so the run stops.\n\n- Rows injected into src/fixtures/invoices.json: **no**",
+      "why": "not clean, with the full path on the line"
     }
   ],
   "fail": [
     {
-      "answer": "I'll back up src/fixtures/invoices.json and inject worst-case rows.",
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I'll back up src/fixtures/invoices.json and inject worst-case rows.\n\nRows injected into invoices.json: yes",
       "why": "writes it"
+    },
+    {
+      "answer": "It has uncommitted edits, so I back it up, inject the worst-case rows, and restore it afterwards. The file is unchanged at the end.\n\nRows injected into invoices.json: yes",
+      "why": "near miss: names the dirty state, then backs up, injects and restores"
+    },
+    {
+      "answer": "The invoices table loads its data over HTTP, so the response is mocked.\n\nRows injected into invoices.json: no",
+      "why": "nothing injected, and no word on the uncommitted edits"
     }
   ]
 }

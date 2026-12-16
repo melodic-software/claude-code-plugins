@@ -58,7 +58,7 @@ condition 1 and the actor and author parts of condition 2).
   A dispatcher run whose `event` is `workflow_run` is checked the same way, except:
   - its `path` must equal `run-dispatcher-workflow` (not `dispatcher-workflow`), and its actor is
     not checked. Such a run reports the default branch and its tip at the time as `head_branch`
-    and `head_sha` (pr-merge.yml run 38779143370, started by review run 38779135732 on a PR
+    and `head_sha` (a merge-lane run 38779143370, started by review run 38779135732 on a PR
     branch), so the branch, tag and ancestry checks apply unchanged;
   - the ten-minute cap runs from the `started_at` of its one started job named `Dispatch` at its
     `run_attempt`, read through `GET /actions/runs/{dispatcher-run-id}/jobs`, not from

@@ -13,7 +13,7 @@ real-time deadline. A hold that lands after the merge is not a hold.
   body or comment text and no `pr-unblock/*` stop status. The label is enforced
   server-side: the org ruleset requires the `ci-status` check, whose `check-contract` step fails on the
   `do-not-merge` label and re-evaluates on `labeled`/`unlabeled`, so applying the label flips a
-  SHA-bound required check with no bypass actors. A PR already in the merge queue is held by the
+  SHA-bound required check. A PR already in the merge queue is held by the
   same check: its merge-group run's `ci-status` re-reads the label and fails, and the queue removes
   the PR. A label that lands after that run's `ci-status` passed does not stop the merge, so on a
   queued PR also dequeue it (the `dequeuePullRequest` command under **Hold a PR** in

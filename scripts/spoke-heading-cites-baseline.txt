@@ -17,7 +17,7 @@ plugins/mutation-testing/skills/audit/context/config-fallback.md 1
 plugins/mutation-testing/skills/audit/context/persist-findings.md 1
 plugins/planning/skills/interview/context/ears.md 1
 plugins/planning/skills/interview/context/lane-document.md 1
-plugins/planning/skills/interview/context/lane-page.md 4
+plugins/planning/skills/interview/context/lane-page.md 3
 plugins/planning/skills/interview/context/lane-shared.md 1
 plugins/planning/skills/interview/context/lane-terminal.md 1
 plugins/planning/skills/interview/context/lightning.md 1
