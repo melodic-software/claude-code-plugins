@@ -989,4 +989,17 @@ assert_not_contains "working-tree root: dry-run never proposes deleting files in
 clean_env "$NOW_BASE" --root "$WT_AS_ROOT" --no-log --no-pr-proof >/dev/null 2>&1
 assert_file_exists "working-tree root: live cleanup preserves files inside a linked worktree passed as --root" "$WT_AS_ROOT/important.txt"
 
+if [[ "$(id -u)" -ne 0 ]] && ! $is_windows; then
+  CC_UNREAD="$TEST_TMPDIR/cc-unread-jsonl"
+  mkdir -p "$CC_UNREAD/projects/-p" "$CC_UNREAD/sessions"
+  printf '{"cwd":"/tmp/x"}\n' >"$CC_UNREAD/projects/-p/locked.jsonl"
+  chmod 000 "$CC_UNREAD/projects/-p/locked.jsonl"
+  UNREAD_RPT="$TEST_TMPDIR/unread-transcript.json"
+  WORKTREE_IN_USE_CLAUDE_DIR="$CC_UNREAD" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \
+    in_use_collect_report "$UNREAD_RPT" 120 "" "$PROC_OK" "$NOW_BASE"
+  chmod 600 "$CC_UNREAD/projects/-p/locked.jsonl"
+  assert_eq "unreadable claude transcript: marks claude_code checked=false" "false" \
+    "$(jq -r '.sources.claude_code.checked' "$UNREAD_RPT")"
+fi
+
 [[ $FAILED -eq 0 ]] || exit 1

@@ -180,7 +180,7 @@ def _scan_claude_sessions(
     return None
 
 
-def _extract_jsonl_cwds(fpath: Path, paths: set[str]) -> None:
+def _extract_jsonl_cwds(fpath: Path, paths: set[str]) -> str | None:
     try:
         with fpath.open(encoding="utf-8", errors="replace") as fh:
             for line in fh:
@@ -194,8 +194,28 @@ def _extract_jsonl_cwds(fpath: Path, paths: set[str]) -> None:
                     cwd_v = cast("dict[str, object]", raw_obj).get("cwd")
                     if isinstance(cwd_v, str):
                         add_path(paths, cwd_v)
-    except OSError:
-        pass
+    except OSError as exc:
+        if exc.errno == errno.ENOENT:
+            return None
+        return f"unreadable transcript {fpath}: {exc}"
+    return None
+
+
+def _walk_jsonl_files(root_dir: Path) -> tuple[list[Path], str | None]:
+    walk_err: list[str] = []
+
+    def _on_err(exc: OSError) -> None:
+        if exc.errno != errno.ENOENT:
+            walk_err.append(f"unreadable directory {exc.filename or root_dir}: {exc}")
+
+    found: list[Path] = []
+    for cur_root, _dirs, files in os.walk(root_dir, onerror=_on_err):
+        found.extend(
+            Path(cur_root) / fname for fname in files if fname.endswith(".jsonl")
+        )
+    if walk_err:
+        return [], walk_err[0]
+    return found, None
 
 
 def _scan_claude_projects(
@@ -205,22 +225,26 @@ def _scan_claude_projects(
         return None
     if not os.access(projects_dir, os.R_OK | os.X_OK):
         return f"unreadable directory: {projects_dir}"
-    try:
-        for fpath in projects_dir.rglob("*.jsonl"):
-            norm_full = _norm_slash(str(fpath))
-            if caller_sid and (
-                fpath.name == f"{caller_sid}.jsonl"
-                or f"/{caller_sid}/subagents/" in norm_full
-            ):
+    files, walk_err = _walk_jsonl_files(projects_dir)
+    if walk_err:
+        return walk_err
+    for fpath in files:
+        norm_full = _norm_slash(str(fpath))
+        if caller_sid and (
+            fpath.name == f"{caller_sid}.jsonl"
+            or f"/{caller_sid}/subagents/" in norm_full
+        ):
+            continue
+        try:
+            if fpath.stat().st_mtime < cutoff:
                 continue
-            try:
-                if fpath.stat().st_mtime < cutoff:
-                    continue
-            except OSError:
+        except OSError as exc:
+            if exc.errno == errno.ENOENT:
                 continue
-            _extract_jsonl_cwds(fpath, paths)
-    except OSError as exc:
-        return str(exc)
+            return f"unreadable transcript {fpath}: {exc}"
+        err = _extract_jsonl_cwds(fpath, paths)
+        if err:
+            return err
     return None
 
 
@@ -242,17 +266,22 @@ def scan_claude_code(
     return _source_ok(paths)
 
 
-def _read_codex_session_cwds(fpath: Path, cutoff: int, paths: set[str]) -> None:
+def _read_codex_session_cwds(fpath: Path, cutoff: int, paths: set[str]) -> str | None:
     try:
         if fpath.stat().st_mtime < cutoff:
-            return
+            return None
         with fpath.open(encoding="utf-8", errors="replace") as fh:
             first = fh.readline()
+    except OSError as exc:
+        if exc.errno == errno.ENOENT:
+            return None
+        return f"unreadable codex session {fpath}: {exc}"
+    try:
         raw_obj: object = json.loads(first)
-    except (OSError, ValueError):
-        return
+    except ValueError:
+        return None
     if not isinstance(raw_obj, dict):
-        return
+        return None
     obj = cast("dict[str, object]", raw_obj)
     payload = obj.get("payload")
     if isinstance(payload, dict):
@@ -262,6 +291,7 @@ def _read_codex_session_cwds(fpath: Path, cutoff: int, paths: set[str]) -> None:
     cwd_v = obj.get("cwd")
     if isinstance(cwd_v, str):
         add_path(paths, cwd_v)
+    return None
 
 
 def _scan_codex_sessions(
@@ -271,8 +301,13 @@ def _scan_codex_sessions(
         return None
     if not os.access(sessions_dir, os.R_OK | os.X_OK):
         return f"unreadable directory: {sessions_dir}"
-    for fpath in sessions_dir.rglob("*.jsonl"):
-        _read_codex_session_cwds(fpath, cutoff, paths)
+    files, walk_err = _walk_jsonl_files(sessions_dir)
+    if walk_err:
+        return walk_err
+    for fpath in files:
+        err = _read_codex_session_cwds(fpath, cutoff, paths)
+        if err:
+            return err
     return None
 
 
@@ -404,16 +439,21 @@ def _scan_agy_conversations(
     cutoff: int,
     paths: set[str],
     conv_roots: set[str],
-) -> None:
-    if not (conv_dir.exists() and os.access(conv_dir, os.R_OK | os.X_OK)):
-        return
+) -> str | None:
+    if not conv_dir.exists():
+        return None
+    if not os.access(conv_dir, os.R_OK | os.X_OK):
+        return f"unreadable directory: {conv_dir}"
     for entry in conv_dir.glob("*.pb"):
         try:
             if entry.stat().st_mtime >= cutoff:
                 add_path(paths, str(wt_base / entry.stem))
                 add_path(conv_roots, str(wt_base / entry.stem))
-        except OSError:
-            continue
+        except OSError as exc:
+            if exc.errno == errno.ENOENT:
+                continue
+            return f"unreadable conversation {entry}: {exc}"
+    return None
 
 
 def _scan_agy_brain_child(
@@ -422,27 +462,34 @@ def _scan_agy_brain_child(
     cutoff: int,
     paths: set[str],
     conv_roots: set[str],
-) -> None:
+) -> str | None:
     tpath = child / ".system_generated" / "logs" / "transcript.jsonl"
     try:
         st = tpath.stat() if tpath.exists() else child.stat()
-    except OSError:
-        return
+    except OSError as exc:
+        if exc.errno == errno.ENOENT:
+            return None
+        return f"unreadable brain dir {child}: {exc}"
     if st.st_mtime < cutoff:
-        return
+        return None
     add_path(paths, str(wt_base / child.name))
     add_path(conv_roots, str(wt_base / child.name))
     meta_file = child / "active_workspaces.json"
     if not meta_file.is_file():
-        return
+        return None
     try:
         raw_meta: object = json.loads(meta_file.read_text(encoding="utf-8"))
         if isinstance(raw_meta, list):
             for item in cast("list[object]", raw_meta):
                 if isinstance(item, str):
                     add_path(paths, item)
-    except (OSError, ValueError):
-        pass
+    except ValueError:
+        return None
+    except OSError as exc:
+        if exc.errno == errno.ENOENT:
+            return None
+        return f"unreadable workspace metadata {meta_file}: {exc}"
+    return None
 
 
 def _scan_agy_brain(
@@ -462,7 +509,9 @@ def _scan_agy_brain(
             continue
         if caller_agy and child.name == caller_agy:
             continue
-        _scan_agy_brain_child(child, wt_base, cutoff, paths, conv_roots)
+        err = _scan_agy_brain_child(child, wt_base, cutoff, paths, conv_roots)
+        if err:
+            return err
     return None
 
 
@@ -482,7 +531,11 @@ def scan_antigravity(
     )
     if err:
         return _source_err(err), []
-    _scan_agy_conversations(base / "conversations", wt_base, cutoff, paths, conv_roots)
+    err = _scan_agy_conversations(
+        base / "conversations", wt_base, cutoff, paths, conv_roots
+    )
+    if err:
+        return _source_err(err), []
     err = _scan_agy_brain(
         base / "brain", wt_base, caller_agy, cutoff, (paths, conv_roots)
     )
