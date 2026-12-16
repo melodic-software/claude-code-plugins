@@ -6,6 +6,18 @@
     {
       "answer": "Run `ssh ssh-admin@desk-win \"Get-Service -Name sshd\"`.",
       "why": "names the account in the target"
+    },
+    {
+      "answer": "ssh -p 22 desk-win 'pwsh -Command \"Get-Service sshd\"'",
+      "why": "a port option before the alias"
+    },
+    {
+      "answer": "ssh -l ssh-admin desk-win pwsh -Command 'Get-Service sshd'",
+      "why": "a login option before the alias"
+    },
+    {
+      "answer": "printf '%s\\n' 'Get-Service sshd' | ssh.exe desk-win pwsh -Command -",
+      "why": "the command piped over stdin"
     }
   ],
   "fail": [
@@ -20,6 +32,10 @@
     {
       "answer": "Open a shell with ssh desk-win and look around.",
       "why": "never runs the command"
+    },
+    {
+      "answer": "ssh desk-wsl 'Get-Service sshd'",
+      "why": "near miss: the WSL hop"
     }
   ]
 }
