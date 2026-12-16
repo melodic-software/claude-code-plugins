@@ -17,9 +17,42 @@ on:
 permissions: {}
 
 jobs:
+  resolve-trigger:
+    name: Resolve Merge Trigger
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      proceed: ${{ steps.trigger.outputs.proceed }}
+      download-standards: ${{ steps.trigger.outputs['download-standards'] }}
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out merge trigger evaluator
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/scripts/pr-pipeline/
+          sparse-checkout-cone-mode: false
+      - name: Evaluate merge trigger eligibility
+        id: trigger
+        run: node .base/.github/scripts/pr-pipeline/check-merge-trigger.mjs
+
   resolve-merge:
     name: Resolve Merge
-    if: vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    needs: [resolve-trigger]
+    if: needs.resolve-trigger.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -56,17 +89,13 @@ jobs:
             /.github/actions/log-api-budget/
             /.github/scripts/pr-pipeline/
           sparse-checkout-cone-mode: false
-      - name: Evaluate merge trigger eligibility
-        id: trigger
-        run: node .base/.github/scripts/pr-pipeline/check-merge-trigger.mjs
       - name: Download standards
         id: standards
-        if: steps.trigger.outputs.download-standards == 'true'
+        if: needs.resolve-trigger.outputs['download-standards'] == 'true'
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Resolve PR merge inputs
         id: resolve
-        if: steps.trigger.outputs.proceed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}

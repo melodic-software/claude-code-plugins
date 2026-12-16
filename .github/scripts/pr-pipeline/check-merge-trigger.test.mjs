@@ -153,3 +153,152 @@ test("workflow_run filters PR Require Checks and sets download-standards for Dep
     { proceed: "false", "download-standards": "false" },
   );
 });
+
+test("pull_request_target rejects drafts, forks, non-hold unlabels, non-release bot branches, and sender mismatches", () => {
+  const dependabotSender = { ...CAPTURED_PR.user, id: DEPENDABOT_ID, login: "dependabot[bot]" };
+  const releaseSender = { ...CAPTURED_PR.user, id: RELEASE_BOT_ID, login: "melodic-release[bot]" };
+
+  const forkPr = prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" });
+  forkPr.head.repo.full_name = "outsider/claude-code-plugins";
+  forkPr.head.repo.id = 999999999;
+
+  const wrongIdPr = prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" });
+  wrongIdPr.head.repo.id = 999999999;
+
+  const cases = [
+    ["draft PR", { action: "opened", sender: dependabotSender, pull_request: prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]", draft: true }) }],
+    ["fork full_name mismatch", { action: "opened", sender: dependabotSender, pull_request: forkPr }],
+    ["fork repo id mismatch", { action: "opened", sender: dependabotSender, pull_request: wrongIdPr }],
+    ["unlabeled non-hold label", { action: "unlabeled", label: { name: "documentation" }, sender: dependabotSender, pull_request: prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" }) }],
+    ["release bot on non-release branch", { action: "opened", sender: releaseSender, pull_request: prWith({ ref: "feat/not-release", userId: RELEASE_BOT_ID, login: "melodic-release[bot]" }) }],
+    ["sender/author ID mismatch", { action: "opened", sender: { ...CAPTURED_PR.user, id: 12345, login: "other-user" }, pull_request: prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" }) }],
+    ["non-bot human author", { action: "opened", sender: { ...CAPTURED_PR.user, id: 12345, login: "kyle-sexton" }, pull_request: prWith({ ref: "feat/human", userId: 12345, login: "kyle-sexton" }) }],
+  ];
+
+  for (const [name, event] of cases) {
+    assert.deepEqual(
+      evaluateMergeTrigger({ eventName: "pull_request_target", ref: "refs/heads/main", repository: REPO, repositoryId: REPO_ID, event }),
+      { proceed: "false", "download-standards": "false" },
+      name,
+    );
+  }
+
+  assert.deepEqual(
+    evaluateMergeTrigger({
+      eventName: "pull_request_target",
+      ref: "refs/heads/main",
+      repository: REPO,
+      repositoryId: REPO_ID,
+      event: {
+        action: "unlabeled",
+        label: { name: "do-not-merge" },
+        sender: dependabotSender,
+        pull_request: prWith({ ref: "dependabot/pip/ruff", userId: DEPENDABOT_ID, login: "dependabot[bot]" }),
+      },
+    }),
+    { proceed: "true", "download-standards": "true" },
+    "unlabeling do-not-merge on a Dependabot PR by Dependabot proceeds",
+  );
+});
+
+test("workflow_run handles ignored conclusions, disallowed events, PR Require Checks failure, and On Pull Request Review paths", () => {
+  for (const conclusion of ["skipped", "cancelled", "neutral"]) {
+    assert.deepEqual(
+      evaluateMergeTrigger({
+        eventName: "workflow_run",
+        ref: "refs/heads/main",
+        repository: REPO,
+        repositoryId: REPO_ID,
+        event: {
+          workflow_run: workflowRunWith({
+            name: "On Pull Request Review",
+            path: ".github/workflows/on-pull-request-review.yml",
+            event: "pull_request_target",
+            conclusion,
+          }),
+        },
+      }),
+      { proceed: "false", "download-standards": "false" },
+      `ignored conclusion ${conclusion}`,
+    );
+  }
+
+  assert.deepEqual(
+    evaluateMergeTrigger({
+      eventName: "workflow_run",
+      ref: "refs/heads/main",
+      repository: REPO,
+      repositoryId: REPO_ID,
+      event: {
+        workflow_run: workflowRunWith({
+          name: "On Pull Request Review",
+          path: ".github/workflows/on-pull-request-review.yml",
+          event: "schedule",
+          conclusion: "success",
+        }),
+      },
+    }),
+    { proceed: "false", "download-standards": "false" },
+    "disallowed workflow_run event",
+  );
+
+  assert.deepEqual(
+    evaluateMergeTrigger({
+      eventName: "workflow_run",
+      ref: "refs/heads/main",
+      repository: REPO,
+      repositoryId: REPO_ID,
+      event: {
+        workflow_run: workflowRunWith({
+          name: "PR Require Checks",
+          path: ".github/workflows/pr-require-checks.yml",
+          event: "pull_request",
+          conclusion: "failure",
+          head_branch: "dependabot/pip/ruff",
+        }),
+      },
+    }),
+    { proceed: "true", "download-standards": "false" },
+    "PR Require Checks failure proceeds without downloading standards so resolve-merge can reconcile state",
+  );
+
+  assert.deepEqual(
+    evaluateMergeTrigger({
+      eventName: "workflow_run",
+      ref: "refs/heads/main",
+      repository: REPO,
+      repositoryId: REPO_ID,
+      event: {
+        workflow_run: workflowRunWith({
+          name: "On Pull Request Review",
+          path: ".github/workflows/on-pull-request-review.yml",
+          event: "pull_request_target",
+          conclusion: "success",
+          head_branch: "feat/human-pr",
+        }),
+      },
+    }),
+    { proceed: "true", "download-standards": "false" },
+    "On Pull Request Review completion on human branch proceeds without standards download",
+  );
+
+  assert.deepEqual(
+    evaluateMergeTrigger({
+      eventName: "workflow_run",
+      ref: "refs/heads/main",
+      repository: REPO,
+      repositoryId: REPO_ID,
+      event: {
+        workflow_run: workflowRunWith({
+          name: "On Pull Request Review",
+          path: ".github/workflows/on-pull-request-review.yml",
+          event: "pull_request_target",
+          conclusion: "success",
+          head_branch: "dependabot/pip/ruff",
+        }),
+      },
+    }),
+    { proceed: "true", "download-standards": "true" },
+    "On Pull Request Review completion on Dependabot branch proceeds and downloads standards",
+  );
+});

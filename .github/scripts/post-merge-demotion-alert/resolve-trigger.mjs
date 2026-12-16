@@ -7,13 +7,13 @@ const GITHUB_ACTIONS_BOT_ID = "41898282"; // magic-id: allow GitHub platform git
 const PR_CHECKS_WORKFLOW = "PR Require Checks";
 const SILENT_REVERT_WORKFLOW = "Post Merge Detect Silent Revert";
 
-const ALLOWED_WORKFLOW_EVENTS = new Set([
+export const ALLOWED_WORKFLOW_EVENTS = new Set([
   `${PR_CHECKS_WORKFLOW}:schedule`,
   `${PR_CHECKS_WORKFLOW}:workflow_dispatch`,
   `${SILENT_REVERT_WORKFLOW}:push`,
 ]);
 
-const RED_CONCLUSIONS = new Set([
+export const RED_CONCLUSIONS = new Set([
   "failure",
   "timed_out",
   "startup_failure",
