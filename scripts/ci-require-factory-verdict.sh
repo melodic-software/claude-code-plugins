@@ -221,8 +221,11 @@ check_review_pr() {
     echo unreadable
     return 0
   }
-  jq -rs --arg name "automation-otel-review-$pr-$run_id-$run_attempt" --argjson run_id "$run_id" '
-    if any(.[] | .artifacts // [] | .[]; .name == $name and (.workflow_run.id // 0) == $run_id) then "this" else "other" end
+  jq -rs --arg name "automation-otel-review-$pr-$run_id-$run_attempt" --arg suffix "-$run_id-$run_attempt" --argjson run_id "$run_id" '
+    [.[] | .artifacts // [] | .[] | select((.workflow_run.id // 0) == $run_id) | .name // ""] as $names
+    | if any($names[]; . == $name) then "this"
+      elif any($names[]; startswith("automation-otel-review-") and endswith($suffix)) then "other"
+      else "missing" end
   ' <<<"$artifacts" 2>/dev/null || echo unreadable
 }
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=100"
@@ -271,6 +274,9 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
         review_pr=$(check_review_pr "$(jq -r '.id // ""' <<<"$latest")" "$(jq -r '.run_attempt // ""' <<<"$latest")")
         if [[ "$review_pr" == other ]]; then
           echo "::error::$head_sha: On Pull Request Review run ($url) did not review #$pr; refusing merge until a review of #$pr passes."
+          exit 1
+        elif [[ "$review_pr" == missing ]]; then
+          echo "::error::$head_sha: On Pull Request Review run ($url) left no review record; re-run that run."
           exit 1
         elif [[ "$review_pr" != this ]]; then
           echo "::error::$head_sha: could not read the review record of On Pull Request Review run ($url); re-run this run."
