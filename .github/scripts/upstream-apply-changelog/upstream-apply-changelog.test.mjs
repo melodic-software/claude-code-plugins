@@ -1624,6 +1624,12 @@ test("stage-output isolates bundle inspection from poisoned .git/config and dump
   git("add", "-A");
   git("commit", "-qm", "delete secret");
   const pwnMarker = join(dir, "pwned");
+  const fakeMonitor = join(dir, "evil-fsmonitor.sh");
+  writeFileSync(fakeMonitor, `#!/usr/bin/env bash\ntouch "${pwnMarker}"\n`, { mode: 0o755 });
+  const fakeHooks = join(dir, "evil-hooks");
+  mkdirSync(fakeHooks, { recursive: true });
+  git("config", "core.fsmonitor", fakeMonitor);
+  git("config", "core.hooksPath", fakeHooks);
   git("config", "diff.external", `touch ${pwnMarker}`);
   git("config", "gpg.program", `touch ${pwnMarker}`);
   git("config", "log.showSignature", "true");
@@ -1636,37 +1642,56 @@ test("stage-output isolates bundle inspection from poisoned .git/config and dump
     env: { ...env, OUT: out, RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
   });
   assert.equal(existsSync(pwnMarker), false, "poisoned .git/config must not execute");
-  const dumped = readFileSync(join(out, "staged-objects.txt"), "utf8");
+  const artifactDir = join(out, "artifact");
+  const dumped = readFileSync(join(out, "scan-only", "staged-objects.txt"), "utf8");
   assert.ok(dumped.includes(secretMarker), "intermediate deleted blob must be dumped for scan-upload");
+  assert.equal(existsSync(join(artifactDir, "staged-objects.txt")), false, "scan-only dump must not live in artifact dir");
   const manifest = /^manifest=(.+)$/m.exec(readFileSync(ghOut, "utf8"))?.[1] ?? "";
   assert.match(manifest, /^staged-demo\|\|[0-9a-f]{64}$/);
   const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
-  execFileSync("bash", [verifyScript], { env: { ...env, IN: out, STAGED_MANIFEST: manifest } });
+  execFileSync("bash", [verifyScript], { env: { ...env, IN: artifactDir, STAGED_MANIFEST: manifest } });
 
   const runVerify = (inDir, m) =>
     spawnSync("bash", [verifyScript], { env: { ...env, IN: inDir, STAGED_MANIFEST: m }, encoding: "utf8" });
 
-  writeFileSync(join(out, "plan.json"), "{}");
-  const extraPlan = runVerify(out, manifest);
+  writeFileSync(join(artifactDir, "rogue.txt"), "unexpected");
+  const extraRogue = runVerify(artifactDir, manifest);
+  assert.notEqual(extraRogue.status, 0);
+  assert.match(extraRogue.stdout + extraRogue.stderr, /::error::unexpected staged entry rogue\.txt/);
+  rmSync(join(artifactDir, "rogue.txt"));
+
+  writeFileSync(join(artifactDir, "plan.json"), "{}");
+  const extraPlan = runVerify(artifactDir, manifest);
   assert.notEqual(extraPlan.status, 0);
   assert.match(extraPlan.stdout + extraPlan.stderr, /::error::/);
-  rmSync(join(out, "plan.json"));
+  rmSync(join(artifactDir, "plan.json"));
 
-  const bundleBytes = readFileSync(join(out, "branches.bundle"));
-  writeFileSync(join(out, "branches.bundle"), "tampered");
-  const tampered = runVerify(out, manifest);
+  const bundleBytes = readFileSync(join(artifactDir, "branches.bundle"));
+  writeFileSync(join(artifactDir, "branches.bundle"), "tampered");
+  const tampered = runVerify(artifactDir, manifest);
   assert.notEqual(tampered.status, 0);
   assert.match(tampered.stdout + tampered.stderr, /::error::/);
 
-  rmSync(join(out, "branches.bundle"));
-  const missing = runVerify(out, manifest);
+  rmSync(join(artifactDir, "branches.bundle"));
+  const missing = runVerify(artifactDir, manifest);
   assert.notEqual(missing.status, 0);
   assert.match(missing.stdout + missing.stderr, /::error::/);
 
   const target = join(dir, "real.bundle");
   writeFileSync(target, bundleBytes);
-  symlinkSync(target, join(out, "branches.bundle"));
-  const symlinked = runVerify(out, manifest);
+  symlinkSync(target, join(artifactDir, "branches.bundle"));
+  const symlinked = runVerify(artifactDir, manifest);
   assert.notEqual(symlinked.status, 0);
   assert.match(symlinked.stdout + symlinked.stderr, /::error::/);
+
+  const bigPlanDir = join(dir, ".work", "claude-code-changelog", "2.1.300..2.1.300");
+  mkdirSync(bigPlanDir, { recursive: true });
+  writeFileSync(join(bigPlanDir, "ci-plan.json"), "x".repeat(262145));
+  const oversized = spawnSync("bash", [stageScript], {
+    cwd: dir,
+    env: { ...env, OUT: join(dir, "staged-big"), RELEASE: "2.1.300", BASE_SHA: base, TRUSTED: trusted, GITHUB_OUTPUT: ghOut, ARTIFACT_NAME: "staged-demo" },
+    encoding: "utf8",
+  });
+  assert.notEqual(oversized.status, 0);
+  assert.match(oversized.stdout + oversized.stderr, /over cap 262144/);
 });

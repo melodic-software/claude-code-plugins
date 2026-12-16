@@ -49,6 +49,13 @@ test("envelope round-trips sealed payload and rejects tampered, truncated, wrong
     () => openRecord({ recipient: priv, expected: [priv.keyId], name: "other.jsonl", record: sealed, runId: "12345", jobId: "run_job" }),
     /does not open/,
   );
+
+  const tampered = Buffer.from(sealed);
+  tampered[tampered.length - 1] ^= 1;
+  assert.throws(
+    () => openRecord({ recipient: priv, expected: [priv.keyId], name: "transcript.jsonl", record: tampered, runId: "12345", jobId: "run_job" }),
+    /does not open/,
+  );
 });
 
 test("parsePublicKey, parsePrivateKey, and sealRecord enforce key type, key id, and bound-context validation", () => {

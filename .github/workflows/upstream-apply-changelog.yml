@@ -508,7 +508,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
           retention-days: 1
           if-no-files-found: error
 
@@ -787,7 +787,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
           retention-days: 1
           if-no-files-found: error
 
@@ -1050,7 +1050,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
           retention-days: 1
           if-no-files-found: error
 

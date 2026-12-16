@@ -29,5 +29,16 @@ verify_file() {
   fi
 }
 
+while IFS= read -r -d '' entry; do
+  base="${entry##*/}"
+  case "$base" in
+    plan.json | branches.bundle) ;;
+    *)
+      echo "::error::unexpected staged entry $base"
+      exit 1
+      ;;
+  esac
+done < <(find "$IN" -mindepth 1 -maxdepth 1 -print0)
+
 verify_file "plan.json" "$plan_sha"
 verify_file "branches.bundle" "$bundle_sha"
