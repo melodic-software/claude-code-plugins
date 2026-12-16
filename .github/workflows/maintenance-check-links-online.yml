@@ -14,7 +14,7 @@ jobs:
     name: Check Links
     permissions:
       contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/maintenance-check-links-online.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/check-links-online.yml@main
     with:
       runner: ubuntu-24.04
       # Eval case directories hold made-up URLs in prompts, graders and fixtures; suite docs directly under evals/ stay checked:

@@ -3,6 +3,26 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.9.2] - 2026-12-16
+
+### Fixed
+
+- **The pull-request skill prose names its CI gate the same way throughout.** The `SKILL.md` boundary entry and the `watch-handoff.md` matrix now say "evidence-backed", matching the `monitor.md` §3.2 heading.
+
+## [19.9.1] - 2026-12-16
+
+### Fixed
+
+- **`worktree-audit.py` lists a worktree whose pull request was closed without merging.** Its work never landed, so only a merged pull request that holds HEAD, on a clean tree, settles a worktree; any such merged pull request counts, even behind a newer closed one, and one whose head cannot be checked leaves the row unresolved.
+- **`worktree-audit.py` reports a directory it cannot read.** Each one is its own `UNREADABLE` row with its path and error, and the run exits 4, so a whole-set claim cannot rest on a partial set.
+
+## [19.9.0] - 2026-12-16
+
+### Added
+
+- **`scripts/worktree-audit.py` gives every worktree under every configured root a verdict.** It lists only the worktrees that are dirty (untracked `.work/` aside) or whose HEAD is not in a merged or closed pull request's head, marking each branch `pushed`, `in-PR-head` (so a squash merge whose remote branch was deleted reads as merged) or `NOT-ON-REMOTE`, and skips detached HEADs. It changes nothing.
+- **The `worktree-claim-gate` Stop hook blocks a whole-set worktree claim made without the audit.** When the final reply says every, all or no worktrees are clean, pushed or merged and the turn ran no `worktree-audit.py`, the stop is blocked once with the command to run. It never blocks a stop Claude Code is already continuing for a Stop hook. Turn it off with `worktree_claim_gate_enabled`.
+
 ## [19.8.11] - 2026-12-16
 
 ### Fixed

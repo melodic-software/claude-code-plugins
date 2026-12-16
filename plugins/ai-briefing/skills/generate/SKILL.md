@@ -162,8 +162,8 @@ personal override:
 6. Categorize into provider buckets and rank by practical impact, availability, novelty,
    source confidence, and relevance to `audience.md`. Apply the apolitical filter in
    `reference/audience-defaults.md` "Apolitical filter: drop partisan content": drop
-   partisan-only items, keep industry-wide controversy. Never invent details or silently turn
-   rumors into facts.
+   partisan-only items, keep industry-wide controversy. Report only details a cited source
+   states, keep impact notes recognizable as analysis, and label a rumor as a rumor.
 7. Write the current markdown briefing. Every requested provider bucket appears in it,
    including one the window produced no items for; say that the bucket is empty rather than
    omitting it silently. Update the seen-item registry under the selected profile's

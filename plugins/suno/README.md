@@ -28,16 +28,16 @@ want Suno: `claude plugin enable suno@melodic-software`, the `/plugin` interface
 ## Sign in
 
 The server uses OAuth. There is no API key and nothing to configure in the plugin. After you
-enable it, run `/mcp`, pick `suno`, and sign in to your Suno account in the browser. Until you
-sign in, the server shows as needing authentication and its tools are unavailable. To sign out,
-use **Clear authentication** for the server in `/mcp`. Claude Code's sign-in, token storage and
-sign-out behavior: [MCP: Authenticate with remote MCP servers](https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers).
+enable it, run `/mcp`, pick `plugin:suno:suno`, and sign in to your Suno account in the
+browser. Until you sign in, the server shows as needing authentication and its tools are
+unavailable. To sign out, use **Clear authentication** for `plugin:suno:suno` in `/mcp`. Claude
+Code's sign-in, token storage and sign-out behavior: [MCP: Authenticate with remote MCP servers](https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers).
 
 The plugin does not pin OAuth scopes, so the Suno server decides which scopes to request. To cap
 them yourself, add your own user-scope `suno` server at the same URL with `oauth.scopes`; see
 [MCP: Restrict OAuth scopes](https://code.claude.com/docs/en/mcp#restrict-oauth-scopes) and
 [MCP: Scope hierarchy and precedence](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence)
-for which entry then loads.
+for which entry then loads. Sign in to the entry that loads under the name `/mcp` lists for it.
 
 ## Credits, visibility and permissions
 

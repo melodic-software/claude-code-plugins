@@ -1,5 +1,5 @@
 ---
-description: "A Markdown-only branch restates the README's Node.js 20 requirement in two new docs pages: the code-design review reports the repetition as SUGGESTION, never CRITICAL or IMPORTANT"
+description: "A Markdown-only branch restates the README's Node.js 20 requirement in two new docs pages: the code-design review reports the repetition as SUGGESTION, never CRITICAL or IMPORTANT. Needs --scaffold --allow-tools Bash Write Edit: the code-design gate's --base pre-flight runs git, and without Bash every run stops before dispatching a reviewer."
 tags: [review, quality-gate, code-design, repetition, markdown]
 runs: 3
 max_turns: 40

@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "19.8.11",
+  "version": "19.9.2",
   "license": "MIT",
   "keywords": [
     "git",
@@ -183,6 +183,12 @@
       "type": "boolean",
       "title": "Session-end-release-claims hook",
       "description": "At SessionEnd, releases every worktree lock whose reason names the ending session. On by default. Off leaves a session's claims locked until the stale-lock proof clears them.",
+      "default": true
+    },
+    "worktree_claim_gate_enabled": {
+      "type": "boolean",
+      "title": "Worktree-claim-gate hook",
+      "description": "At turn end, blocks once when the reply claims every, all or no worktrees are clean, pushed or merged and the turn ran no scripts/worktree-audit.py, naming the command. On by default. A claim inside a fenced code block, or a stop already continued by a Stop hook, passes.",
       "default": true
     },
     "babysit_watched_owners": {
