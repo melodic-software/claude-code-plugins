@@ -1,7 +1,7 @@
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -1579,7 +1579,7 @@ test("stage-output isolates bundle inspection from poisoned .git/config and dump
   git("commit", "-qm", "base");
   const base = git("rev-parse", "HEAD");
   const trusted = join(dir, "trusted");
-  execFileSync("git", ["clone", "-q", dir, trusted], { env });
+  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${dir}`, trusted], { env });
   git("checkout", "-q", "-b", "changelog/demo/v2.1.300");
   const secretMarker = "synthetic-intermediate-token-marker-987654321";
   writeFileSync(join(dir, "leak.txt"), `${secretMarker}\n`);
@@ -1607,4 +1607,31 @@ test("stage-output isolates bundle inspection from poisoned .git/config and dump
   assert.match(manifest, /^staged-demo\|\|[0-9a-f]{64}$/);
   const verifyScript = fileURLToPath(new URL("./verify-staged.sh", import.meta.url));
   execFileSync("bash", [verifyScript], { env: { ...env, IN: out, STAGED_MANIFEST: manifest } });
+
+  const runVerify = (inDir, m) =>
+    spawnSync("bash", [verifyScript], { env: { ...env, IN: inDir, STAGED_MANIFEST: m }, encoding: "utf8" });
+
+  writeFileSync(join(out, "plan.json"), "{}");
+  const extraPlan = runVerify(out, manifest);
+  assert.notEqual(extraPlan.status, 0);
+  assert.match(extraPlan.stdout + extraPlan.stderr, /::error::/);
+  rmSync(join(out, "plan.json"));
+
+  const bundleBytes = readFileSync(join(out, "branches.bundle"));
+  writeFileSync(join(out, "branches.bundle"), "tampered");
+  const tampered = runVerify(out, manifest);
+  assert.notEqual(tampered.status, 0);
+  assert.match(tampered.stdout + tampered.stderr, /::error::/);
+
+  rmSync(join(out, "branches.bundle"));
+  const missing = runVerify(out, manifest);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stdout + missing.stderr, /::error::/);
+
+  const target = join(dir, "real.bundle");
+  writeFileSync(target, bundleBytes);
+  symlinkSync(target, join(out, "branches.bundle"));
+  const symlinked = runVerify(out, manifest);
+  assert.notEqual(symlinked.status, 0);
+  assert.match(symlinked.stdout + symlinked.stderr, /::error::/);
 });

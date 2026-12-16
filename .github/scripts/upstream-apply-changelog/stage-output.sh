@@ -28,7 +28,7 @@ if ((${#refs[@]})); then
   trap 'rm -rf -- "$tmp_dir"' EXIT
   tmp_repo="$tmp_dir/inspect.git"
   git init --bare -q "$tmp_repo"
-  git -C "$tmp_repo" fetch --quiet --no-tags "$TRUSTED" HEAD
+  git -C "$tmp_repo" fetch --quiet --no-tags --depth=1 --update-shallow "$TRUSTED" '+HEAD:refs/trusted/base'
   mapfile -t unbundled_shas < <(git -C "$tmp_repo" bundle unbundle "$OUT/branches.bundle" | awk '{ print $1 }')
   : >"$OUT/staged-objects.txt"
   if ((${#unbundled_shas[@]})); then
