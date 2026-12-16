@@ -91,9 +91,9 @@ a regular file). `apply` is the fix.
    `native_suggestions`: `on`, the default, unless the team wants no line suggesting a Claude Code
    command only the person can run;
    `loosened_check_decision_record`: unset, the default, unless the team keeps a record of the
-   decisions that allow a loosened check, in which case its https URL prefix ending in `/`). Never
-   invent a key the schema
-   does not list. `downstream_probe` and `loosened_check_decision_record` are read from the default
+   decisions that allow a loosened check, in which case its https URL prefix ending in `/`). Write
+   only keys the schema
+   lists. `downstream_probe` and `loosened_check_decision_record` are read from the default
    branch, so a value written here takes effect once it is merged there.
 2. **Write.** One call with every value:
 

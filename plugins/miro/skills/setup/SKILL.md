@@ -154,4 +154,4 @@ reveal the contents of wherever it keeps them.
   marketplace repository).
 - Make a Miro API request only when the invocation passed `verify-api`, and only the read-only call in Task step 5.
 - Do not invoke a mutating Miro tool during setup.
-- Do not claim success from tool presence alone when the user requested API verification.
+- When the user asked for API verification, report success only after an API call returns; tool presence alone is not evidence.

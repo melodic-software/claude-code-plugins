@@ -50,8 +50,8 @@ machine-local state and generated artifacts.
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then
 scaffolds; `apply install-build-deps` additionally authorizes the build-toolchain install
 below. `--profile <name>` selects the profile for either action and wins over the configured
-active profile. All actions are non-interactive when the profile is unambiguous. Never
-prompt when the action and profile are given.
+active profile. All actions are non-interactive when the profile is unambiguous. When
+the action and profile are given, run it without asking.
 
 ## Profile contents
 
@@ -229,7 +229,7 @@ nothing and reports "already configured".
    authoritative). The launch probe runs before the runtime swap.
 
    After the install, re-run the `check` build-toolchain probe and report its actual result.
-   Never claim the toolchain is ready on the swap's exit code alone.
+   Report the toolchain ready only after its probe passes again; the swap's exit code alone is not evidence.
 
 4. **Confirm.** Report the profile path, whether `sources.md` was created or preserved, which
    optional profile files were created, and whether build dependencies were installed or
