@@ -109,9 +109,12 @@ run_reap() {
 path_without() {
   local farm="$1" d f n real_py="" real_jq=""
   local -a dirs files
-  local -A skip=() have=()
+  local -A req_skip=() skip=() have=()
   shift
-  for n in "$@"; do skip[$n]=1; done
+  for n in "$@"; do
+    req_skip[$n]=1
+    skip[$n]=1
+  done
   skip[python3]=1
   skip[python]=1
   skip[jq]=1
@@ -129,11 +132,11 @@ path_without() {
     done
     ((${#files[@]})) && ln -s "${files[@]}" "$farm/"
   done
-  if real_py="$(command -v python3 2>/dev/null)" && [[ -n "$real_py" ]]; then
+  if [[ -z "${req_skip[python3]+x}" ]] && real_py="$(command -v python3 2>/dev/null)" && [[ -n "$real_py" ]]; then
     printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$real_py" >"$farm/python3"
     chmod +x "$farm/python3"
   fi
-  if real_jq="$(command -v jq 2>/dev/null)" && [[ -n "$real_jq" ]]; then
+  if [[ -z "${req_skip[jq]+x}" ]] && real_jq="$(command -v jq 2>/dev/null)" && [[ -n "$real_jq" ]]; then
     printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$real_jq" >"$farm/jq"
     chmod +x "$farm/jq"
   fi

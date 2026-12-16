@@ -143,7 +143,7 @@ remove_if_unchanged() {
     printf '  kept branch %s: it moved off the analyzed %s\n' "$branch" "$head"
   elif [[ "$verdict" == "remove aged" || "$verdict" == "remove aged-force" ]]; then
     printf '  deleting aged branch %s at commit %s\n' "$branch" "$head"
-    git -C "$repo" branch -D --end-of-options "$branch" ||
+    worktree_delete_branch_at_tip "$repo" "$branch" "$head" ||
       printf '  kept branch %s: git refused to delete it\n' "$branch"
   else
     git -C "$repo" branch -d --end-of-options "$branch" ||

@@ -938,7 +938,7 @@ for repo in "${repo_list[@]}"; do
               cur_tip="$(git -C "$repo" rev-parse -q --verify "refs/heads/$br" 2>/dev/null || true)"
               if [[ "$cur_tip" == "$hd" ]]; then
                 if [[ "$rv $rr" == "remove aged" || "$rv $rr" == "remove aged-force" ]]; then
-                  if git -C "$repo" branch -D --end-of-options "$br" >/dev/null 2>&1; then
+                  if worktree_delete_branch_at_tip "$repo" "$br" "$hd"; then
                     printf '%s\t%s\t%s\n' "$repo" "$br" "$hd" >>"$deleted_branches_log"
                   fi
                 elif git -C "$repo" branch -d --end-of-options "$br" >/dev/null 2>&1; then

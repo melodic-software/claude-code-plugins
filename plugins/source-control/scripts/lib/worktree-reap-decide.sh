@@ -56,8 +56,26 @@ decide() {
       DECISION="keep detached"
       return
     fi
-    if [[ "${FACT["$p|inprogress"]:-none}" != none ]]; then
+    need landed_work || return
+    case "${FACT["$p|landed_work"]}" in
+      failed)
+        DECISION="keep landed-work-failed"
+        return
+        ;;
+      no-row)
+        DECISION="keep no-landed-work-row"
+        return
+        ;;
+      *) ;;
+    esac
+    need inprogress || return
+    if [[ "${FACT["$p|inprogress"]}" != none ]]; then
       DECISION="keep operation-in-progress"
+      return
+    fi
+    need changes || return
+    if [[ ! "${FACT["$p|changes"]}" =~ ^[0-9]+$ ]]; then
+      DECISION="keep unknown"
       return
     fi
     need locked || return
@@ -68,7 +86,7 @@ decide() {
         return
       }
     fi
-    if [[ "${FACT["$p|changes"]:-0000}" == 0000 ]]; then
+    if [[ "${FACT["$p|changes"]}" == 0000 ]]; then
       DECISION="remove aged"
     else
       DECISION="remove aged-force"
@@ -348,4 +366,19 @@ worktree_sweep_empty_parents() {
     rmdir -- "$parent_dir" 2>/dev/null || break
     parent_dir="${parent_dir%/*}"
   done
+}
+
+worktree_delete_branch_at_tip() {
+  local repo="$1" br="$2" expected_tip="$3" wf_script wt_list="" _wp _wh wb _b _wl _lk _lr _pr
+  [[ -n "$br" && -n "$expected_tip" ]] || return 1
+  [[ "$(git -C "$repo" symbolic-ref -q HEAD 2>/dev/null || true)" == "refs/heads/$br" ]] && return 1
+  wf_script="${scripts:-${BASH_SOURCE[0]%/*}/..}/lib/worktree-facts.sh"
+  wt_list="$(bash "$wf_script" list "$repo" 2>/dev/null)" || return 1
+  while IFS=$'\t' read -r _wp _wh wb _b _wl _lk _lr _pr; do
+    [[ "$_wp" == path ]] && continue
+    [[ "${wb#refs/heads/}" == "$br" ]] && return 1
+  done <<<"$wt_list"
+  git -C "$repo" update-ref -d "refs/heads/$br" "$expected_tip" >/dev/null 2>&1 || return 1
+  git -C "$repo" config --remove-section "branch.$br" >/dev/null 2>&1 || true
+  return 0
 }
