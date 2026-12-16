@@ -134,7 +134,7 @@ dispatch, PR or babysit step. It works in place:
        (`origin/HEAD` or `origin/<default-branch>`), else the pre-edit starting `HEAD` SHA recorded
        in step 3 when `issue.json` has no `resume`. If `issue.json` has `resume` and no local
        target-base ref exists, or `<base-rev>` cannot be resolved cleanly, treat venue as `local`.
-     - Read all three config surfaces from `<base-rev>` via read-only git object reads
+     - Read all three config files from `<base-rev>` via read-only git object reads
        (`git-read show`, or `git show` when `git-read` is absent):
        - Read `<base-rev>:automation.json` (else `<base-rev>:.github/automation.json`). Verify
          valid JSON and that `code-review` is affirmatively enabled per pipeline precedence: inspect
