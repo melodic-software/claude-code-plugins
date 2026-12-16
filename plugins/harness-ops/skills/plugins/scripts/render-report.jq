@@ -447,9 +447,8 @@ def format_run:
         | [rows_lines])),
 
     # A two-step, not a guess at which change makes the bare reload warn.
-    # $v.run.reload covers updates, downgrades, and enables; newly installed
-    # enabled plugins load automatically on Claude Code >= 2.1.337, and
-    # disabled-by-default installs load nothing until enabled.
+    # verdict.jq sets $v.run.reload for updates, downgrades, enables, and
+    # active installs when cli_version is absent or below its auto-load floor.
     (if $v.run.reload | not then empty
      else
        [(if $audit then "Reload: after sync applies these, run /reload-plugins"

@@ -33,6 +33,14 @@ def gap_listed($head; $items; $field; $d):
         else "ids: jq -r '.marketplaces[] | select(.name == \(.name | @json)) | \($field)[]' \("\($d.run_dir)/digest.json" | @sh)" end]
   end;
 
+# True when a `claude --version` string parses to at least $min ([major, minor, patch]).
+def cli_version_ge($min):
+  if type != "string" then false
+  else
+    [match("^([0-9]+)\\.([0-9]+)\\.([0-9]+)").captures[].string | tonumber] as $v
+    | if ($v | length) == 3 then $v >= $min else false end
+  end;
+
 # One marketplace block's facts: its status, the pending actions and their
 # kinds, whether the run changed (in audit, would change) anything, the install
 # and enable outcomes, and every `Action needed` item as {kind, lines}.
@@ -55,6 +63,8 @@ def classify_block($d):
   # enable at user scope.
   | ([$enabled_ok[] | select(.scope == "user") | .id]) as $on
   | [$installed_ok[] | select(.disabled_by_default == true) | .id | select(IN($on[]) | not)] as $installed_disabled
+  | ([$installed_ok[] | select(.disabled_by_default != true)]) as $installed_active
+  | (($d.cli_version // null) | cli_version_ge([2, 1, 337])) as $install_auto_loads
   | (.normalize // {}) as $norm
   | (.normalize.project_report // {}) as $pnorm
   | (.enable_gap - ($enabled_ok | map(.id)) - ($would_enable | map(.id))
@@ -148,11 +158,15 @@ def classify_block($d):
         or ($enabled_ok | length) > 0 or $norm.status == "normalized" or $pull.status == "pulled")
      end) as $changed
   # A change this session only picks up on a reload: a plugin it loads was
-  # updated, downgraded, or enabled (in audit, would be). Newly installed
-  # enabled plugins activate on their own in Claude Code >= 2.1.337, and a
-  # disabled-by-default install loads nothing until enabled.
-  | (if $audit then ($would | length) > 0 or ($would_enable | length) > 0
-     else ($updated | length) > 0 or (.downgraded | length) > 0 or ($enabled_ok | length) > 0
+  # updated, downgraded, or enabled (in audit, would be), or an active install
+  # ran (in audit, would run) without a cli_version clearing 2.1.337. A
+  # disabled-by-default install loads nothing on any version until enabled.
+  | (if $audit then
+       ($would | length) > 0 or ($would_enable | length) > 0
+       or (($install_auto_loads | not) and ($would_install | length) > 0)
+     else
+       ($updated | length) > 0 or (.downgraded | length) > 0 or ($enabled_ok | length) > 0
+       or (($install_auto_loads | not) and ($installed_active | length) > 0)
      end) as $reload
   | [
       (if $behind then
