@@ -548,9 +548,12 @@ download source.
 
 ## Review record: `suno` (third-party remote MCP server)
 
-Owner acceptance: "approve 1, 3, 5, Q26, Q27; the eval key uses promo credits.", `kyle-sexton`,
-2026-12-14T02:38:19Z, recorded on
-[PR #21942](https://github.com/melodic-software/claude-code-plugins/pull/21942#issuecomment-7685763120).
+Owner acceptance, typed by the owner on
+[PR #21942](https://github.com/melodic-software/claude-code-plugins/pull/21942#issuecomment-7756061673)
+(`kyle-sexton`, 2026-12-16T01:40:44Z): "I accept the Suno MCP trust record (decision 1): Suno,
+Inc. remote MCP at api.suno.com/mcp over OAuth, data egress to Suno under its terms, all advertised
+scopes, defaultEnabled false." It confirms the owner's earlier "approve 1, 3, 5, Q26, Q27"
+(2026-12-14T02:38:19Z).
 Its "1" is the decision to accept this record: vendor Suno, Inc., the data egress in criterion 5,
 and the token scope below (all advertised scopes, no `oauth.scopes` pin). The one acceptance
 covers the `suno` plugin, the dotfiles rows that connect the same server for Cursor, Codex, Grok,
