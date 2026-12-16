@@ -326,6 +326,22 @@ class Audit(unittest.TestCase):
             (row["pr"], row["attention"]), ({"number": 14, "state": "MERGED"}, False)
         )
 
+    def test_merged_pull_request_with_a_missing_head_is_unresolved(self):
+        p = self.worktree(self.root1, "gone", "feat/gone")
+        self.commit(p, "g")
+        other = self.commit(self.main, "elsewhere")
+        self.prs["feat/gone"] = [
+            {"number": 17, "state": "CLOSED", "headRefOid": other},
+            {"number": 16, "state": "MERGED", "headRefOid": "2" * 40},
+        ]
+        result = self.run_audit("--json")
+        self.assertEqual(result.returncode, 4, result.stderr)
+        (row,) = json.loads(result.stdout)["rows"]
+        self.assertEqual(
+            (row["pr"], row["head"], row["unresolved"]),
+            ({"number": 16, "state": "MERGED"}, "unknown", True),
+        )
+
     @unittest.skipIf(
         hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a mode-000 directory"
     )

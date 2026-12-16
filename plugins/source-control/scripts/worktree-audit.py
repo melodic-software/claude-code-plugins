@@ -211,9 +211,17 @@ def pick(
         return "unknown", False
     if not prs:
         return None, False
+    undecided: PullRequest | None = None
     for pr in prs:
-        if pr["state"] == LANDED and holds(path, sha, pr) is True:
+        if pr["state"] != LANDED:
+            continue
+        held = holds(path, sha, pr)
+        if held is True:
             return pr, True
+        if held is None and undecided is None:
+            undecided = pr
+    if undecided is not None:
+        return undecided, None
     return prs[0], holds(path, sha, prs[0])
 
 
