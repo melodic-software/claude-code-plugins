@@ -11,6 +11,11 @@ import textwrap
 import unittest
 from pathlib import Path
 
+for _inherited in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_inherited, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
 PROGRAM = Path(__file__).with_name("worktree-audit.py").resolve()
 SLUG = "acme/widgets"
 URL = f"https://github.com/{SLUG}.git"
@@ -66,7 +71,9 @@ class Audit(unittest.TestCase):
         self.git(None, "config", "--global", "commit.gpgsign", "false")
         self.git(None, "config", "--global", "include.path", str(include))
         self.git(None, "config", "--global", "worktreeroot.path", str(self.root1))
-        self.git(None, "config", "--file", str(include), "worktreeroot.path", str(self.root2))
+        self.git(
+            None, "config", "--file", str(include), "worktreeroot.path", str(self.root2)
+        )
         self.git(None, "config", "--global", f"url.{self.origin}.insteadOf", URL)
         self.git(None, "init", "-q", "--bare", "-b", "main", str(self.origin))
         self.git(None, "init", "-q", "-b", "main", str(self.main))
@@ -76,7 +83,7 @@ class Audit(unittest.TestCase):
 
     def git(self, repo: Path | None, *args: str) -> str:
         cmd = ["git", *(["-C", str(repo)] if repo else []), *args]
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603
             cmd, env=self.env, check=True, capture_output=True, text=True
         ).stdout.strip()
 
@@ -91,12 +98,14 @@ class Audit(unittest.TestCase):
         if branch is None:
             self.git(self.main, "worktree", "add", "-q", "--detach", str(path), "main")
         else:
-            self.git(self.main, "worktree", "add", "-q", "-b", branch, str(path), "main")
+            self.git(
+                self.main, "worktree", "add", "-q", "-b", branch, str(path), "main"
+            )
         return path
 
-    def run_audit(self, *args: str) -> subprocess.CompletedProcess:
+    def run_audit(self, *args: str) -> subprocess.CompletedProcess[str]:
         (self.top / "prs.json").write_text(json.dumps(self.prs), encoding="utf-8")
-        return subprocess.run(
+        return subprocess.run(  # noqa: S603
             [sys.executable, str(PROGRAM), *args],
             env=self.env,
             cwd=self.main,
@@ -106,14 +115,26 @@ class Audit(unittest.TestCase):
         )
 
     def build(self) -> dict[str, Path]:
-        paths = {}
+        paths: dict[str, Path] = {}
         p = paths["squashed"] = self.worktree(self.root1, "squashed", "feat/squashed")
-        self.prs["feat/squashed"] = {"number": 1, "state": "MERGED", "headRefOid": self.commit(p, "a")}
+        self.prs["feat/squashed"] = {
+            "number": 1,
+            "state": "MERGED",
+            "headRefOid": self.commit(p, "a"),
+        }
         p = paths["dirty"] = self.worktree(self.root2, "dirty", "feat/dirty")
-        self.prs["feat/dirty"] = {"number": 2, "state": "MERGED", "headRefOid": self.commit(p, "b")}
+        self.prs["feat/dirty"] = {
+            "number": 2,
+            "state": "MERGED",
+            "headRefOid": self.commit(p, "b"),
+        }
         (p / "b.txt").write_text("changed", encoding="utf-8")
         p = paths["scratch"] = self.worktree(self.root2, "scratch", "feat/scratch")
-        self.prs["feat/scratch"] = {"number": 3, "state": "MERGED", "headRefOid": self.commit(p, "c")}
+        self.prs["feat/scratch"] = {
+            "number": 3,
+            "state": "MERGED",
+            "headRefOid": self.commit(p, "c"),
+        }
         (p / ".work").mkdir()
         (p / ".work" / "notes.md").write_text("x", encoding="utf-8")
         p = paths["open"] = self.worktree(self.root1, "open", "feat/open")
@@ -124,7 +145,11 @@ class Audit(unittest.TestCase):
         self.commit(p, "e")
         p = paths["behind"] = self.worktree(self.root2, "behind", "feat/behind")
         self.commit(p, "f1")
-        self.prs["feat/behind"] = {"number": 6, "state": "MERGED", "headRefOid": self.commit(p, "f2")}
+        self.prs["feat/behind"] = {
+            "number": 6,
+            "state": "MERGED",
+            "headRefOid": self.commit(p, "f2"),
+        }
         self.git(p, "reset", "-q", "--hard", "HEAD~1")
         paths["detached"] = self.worktree(self.root1, "detached", None)
         return paths
@@ -197,12 +222,18 @@ class Audit(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertEqual(report["detached_skipped"], 0)
         (row,) = report["rows"]
-        self.assertEqual((row["path"], row["unresolved"], row["attention"]), (str(p), True, True))
+        self.assertEqual(
+            (row["path"], row["unresolved"], row["attention"]), (str(p), True, True)
+        )
 
     def test_pr_head_missing_locally_is_unresolved(self):
         p = self.worktree(self.root1, "moved", "feat/moved")
         self.commit(p, "m")
-        self.prs["feat/moved"] = {"number": 9, "state": "MERGED", "headRefOid": "1" * 40}
+        self.prs["feat/moved"] = {
+            "number": 9,
+            "state": "MERGED",
+            "headRefOid": "1" * 40,
+        }
         result = self.run_audit("--json")
         self.assertEqual(result.returncode, 4, result.stderr)
         (row,) = json.loads(result.stdout)["rows"]
@@ -224,11 +255,22 @@ class Audit(unittest.TestCase):
     def test_repository_ssh_command_never_runs(self):
         other = self.top / "other"
         self.git(None, "init", "-q", "-b", "main", str(other))
-        self.git(other, "remote", "add", "origin", "ssh://git@example.invalid/acme/other.git")
+        self.git(
+            other, "remote", "add", "origin", "ssh://git@example.invalid/acme/other.git"
+        )
         self.commit(other, "o")
         marker = self.top / "ssh-ran"
         self.git(other, "config", "core.sshCommand", f"touch '{marker}'; false")
-        self.git(other, "worktree", "add", "-q", "-b", "feat/ssh", str(self.root1 / "ssh"), "main")
+        self.git(
+            other,
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat/ssh",
+            str(self.root1 / "ssh"),
+            "main",
+        )
         self.run_audit("--json")
         self.assertFalse(marker.exists())
 

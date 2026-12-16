@@ -19,27 +19,63 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Literal, TypedDict, cast
 
 HERE = Path(__file__).resolve().parent
 GITHUB = re.compile(r"github\.com[:/]+([^/]+)/([^/]+?)(?:\.git)?/?$")
 SHA = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
 DONE = {"MERGED", "CLOSED"}
 ENV = {
-    **{k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")},
+    **{k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE"}},
     "GIT_TERMINAL_PROMPT": "0",
     "GIT_OPTIONAL_LOCKS": "0",
 }
 OUTSIDE_EVERY_REPOSITORY = os.path.abspath(os.sep)
 UNTRUSTED_CHECKOUT = (
-    "-c", "core.fsmonitor=false",
-    "-c", "core.hooksPath=/dev/null",
-    "-c", "protocol.ext.allow=never",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "protocol.ext.allow=never",
 )
+
+Unknown = Literal["unknown"]
+
+
+class PullRequest(TypedDict):
+    number: int
+    state: str
+    headRefOid: str
+
+
+class PullRequestSummary(TypedDict):
+    number: int
+    state: str
+
+
+class Facts(TypedDict):
+    path: str
+    detached: bool
+    branch: str | None
+    sha: str | None
+    dirty: bool | None
+    url: str
+
+
+class Row(TypedDict):
+    path: str
+    branch: str | None
+    dirty: bool | None
+    head: str
+    pr: PullRequestSummary | Unknown | None
+    attention: bool
+    unresolved: bool
 
 
 def run(args: list[str], cwd: str | None = None, timeout: int = 30) -> tuple[int, str]:
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603
             args,
             cwd=cwd,
             env=ENV,
@@ -47,6 +83,7 @@ def run(args: list[str], cwd: str | None = None, timeout: int = 30) -> tuple[int
             capture_output=True,
             text=True,
             timeout=timeout,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return 127, ""
@@ -64,7 +101,10 @@ def find_bash(given: str | None) -> str | None:
         git_exe = shutil.which("git")
         if git_exe:
             top = Path(git_exe).resolve().parent.parent
-            for candidate in (top / "bin" / "bash.exe", top / "usr" / "bin" / "bash.exe"):
+            for candidate in (
+                top / "bin" / "bash.exe",
+                top / "usr" / "bin" / "bash.exe",
+            ):
                 if candidate.is_file():
                     return str(candidate)
         return None
@@ -82,13 +122,13 @@ def configured_roots(bash: str) -> list[Path]:
 
 
 def checkouts(root: Path) -> list[Path]:
-    found = []
+    found: list[Path] = []
     for here, dirs, files in os.walk(root):
         if ".git" in dirs or ".git" in files:
             found.append(Path(here))
             dirs[:] = []
         else:
-            dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(here, d)))
+            dirs[:] = sorted(d for d in dirs if not (Path(here) / d).is_symlink())
     return found
 
 
@@ -97,10 +137,38 @@ def dirty(path: Path) -> bool | None:
     if code:
         return None
     for field in filter(None, out.split("\0")):
-        if field[:2] == "??" and (field[3:] == ".work/" or field[3:].startswith(".work/")):
+        if field[:2] == "??" and (
+            field[3:] == ".work/" or field[3:].startswith(".work/")
+        ):
             continue
         return True
     return False
+
+
+def parse_pull_request(raw: str) -> PullRequest | Unknown | None:
+    try:
+        found: object = json.loads(raw)
+    except ValueError:
+        return "unknown"
+    if not isinstance(found, list):
+        return "unknown"
+    items = cast("list[object]", found)
+    if not items:
+        return None
+    first = items[0]
+    if not isinstance(first, dict):
+        return "unknown"
+    fields = cast("dict[str, object]", first)
+    number, state, head = (
+        fields.get("number"),
+        fields.get("state"),
+        fields.get("headRefOid"),
+    )
+    if not (
+        isinstance(number, int) and isinstance(state, str) and isinstance(head, str)
+    ):
+        return "unknown"
+    return PullRequest(number=number, state=state, headRefOid=head)
 
 
 class Audit:
@@ -116,7 +184,7 @@ class Audit:
                     cwd=OUTSIDE_EVERY_REPOSITORY,
                     timeout=60,
                 )
-            heads = None
+            heads: dict[str, str] | None = None
             if not code:
                 heads = {}
                 for line in out.splitlines():
@@ -125,55 +193,74 @@ class Audit:
             self.heads[url] = heads
         return self.heads[url]
 
-    def facts(self, path: Path) -> dict:
+    @staticmethod
+    def facts(path: Path) -> Facts:
         code, branch = git(path, "symbolic-ref", "-q", "--short", "HEAD")
         if code == 1:
-            return {"path": str(path), "detached": True}
-        row: dict = {"path": str(path), "branch": branch.strip() if not code else None, "detached": False}
-        code, head = git(path, "rev-parse", "HEAD")
-        row["sha"] = head.strip() if not code else None
-        row["dirty"] = dirty(path)
+            return Facts(
+                path=str(path), detached=True, branch=None, sha=None, dirty=None, url=""
+            )
+        head_code, head = git(path, "rev-parse", "HEAD")
         _, url = git(path, "config", "--get", "remote.origin.url")
-        row["url"] = url.strip()
-        return row
+        return Facts(
+            path=str(path),
+            detached=False,
+            branch=branch.strip() if not code else None,
+            sha=head.strip() if not head_code else None,
+            dirty=dirty(path),
+            url=url.strip(),
+        )
 
-    def pr(self, row: dict) -> dict | str | None:
-        match = GITHUB.search(row["url"])
+    @staticmethod
+    def pull_request(url: str, branch: str) -> PullRequest | Unknown | None:
+        match = GITHUB.search(url)
         if not match:
             return None
         code, out = run(
             [
-                "gh", "pr", "list", "-R", f"{match[1]}/{match[2]}",
-                "--head", row["branch"], "--state", "all", "--limit", "1",
-                "--json", "number,state,headRefOid",
+                "gh",
+                "pr",
+                "list",
+                "-R",
+                f"{match[1]}/{match[2]}",
+                "--head",
+                branch,
+                "--state",
+                "all",
+                "--limit",
+                "1",
+                "--json",
+                "number,state,headRefOid",
             ],
             timeout=60,
         )
-        try:
-            found = json.loads(out) if not code else None
-        except ValueError:
-            found = None
-        if not isinstance(found, list):
-            return "unknown"
-        return found[0] if found else None
+        return "unknown" if code else parse_pull_request(out)
 
-    def verdict(self, row: dict) -> dict:
-        path, sha = Path(row["path"]), row["sha"]
-        if row["branch"] is None:
+    def verdict(self, facts: Facts) -> Row:
+        path, sha, branch, url = (
+            Path(facts["path"]),
+            facts["sha"],
+            facts["branch"],
+            facts["url"],
+        )
+        heads: dict[str, str] | None = {}
+        pr: PullRequest | Unknown | None = None
+        if branch is None:
             heads, pr = None, "unknown"
-        else:
-            heads = self.remote_heads(row["url"]) if row["url"] else {}
-            pr = self.pr(row) if row["url"] else None
+        elif url:
+            heads, pr = self.remote_heads(url), self.pull_request(url, branch)
         in_pr: bool | None = False
-        if isinstance(pr, dict) and sha and SHA.match(str(pr.get("headRefOid", ""))):
+        if isinstance(pr, dict) and sha and SHA.match(pr["headRefOid"]):
             if pr["headRefOid"] == sha:
                 in_pr = True
             else:
-                ancestor = git(path, "merge-base", "--is-ancestor", sha, pr["headRefOid"])[0]
+                ancestor = git(
+                    path, "merge-base", "--is-ancestor", sha, pr["headRefOid"]
+                )[0]
                 in_pr = {0: True, 1: False}.get(ancestor)
-        if sha is None or heads is None:
+        if sha is None or heads is None or branch is None:
             head = "unknown"
-        elif heads.get(row["branch"]) == sha:
+        elif heads.get(branch) == sha:
             head = "pushed"
         elif in_pr is None:
             head = "unknown"
@@ -181,20 +268,25 @@ class Audit:
             head = "in-PR-head"
         else:
             head = "NOT-ON-REMOTE"
-        unresolved = head == "unknown" or pr == "unknown" or row["dirty"] is None
-        settled = isinstance(pr, dict) and pr.get("state") in DONE and in_pr is True
-        return {
-            "path": row["path"],
-            "branch": row["branch"],
-            "dirty": row["dirty"],
-            "head": head,
-            "pr": {"number": pr["number"], "state": pr["state"]} if isinstance(pr, dict) else pr,
-            "attention": unresolved or not (settled and row["dirty"] is False),
-            "unresolved": unresolved,
-        }
+        unresolved = head == "unknown" or pr == "unknown" or facts["dirty"] is None
+        settled = isinstance(pr, dict) and pr["state"] in DONE and in_pr is True
+        summary: PullRequestSummary | Unknown | None = (
+            PullRequestSummary(number=pr["number"], state=pr["state"])
+            if isinstance(pr, dict)
+            else pr
+        )
+        return Row(
+            path=facts["path"],
+            branch=branch,
+            dirty=facts["dirty"],
+            head=head,
+            pr=summary,
+            attention=unresolved or not (settled and facts["dirty"] is False),
+            unresolved=unresolved,
+        )
 
 
-def pr_text(pr: dict | str | None) -> str:
+def pr_text(pr: PullRequestSummary | Unknown | None) -> str:
     if pr is None:
         return "no PR"
     if pr == "unknown":
@@ -203,31 +295,50 @@ def pr_text(pr: dict | str | None) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--root", action="append", default=[], help="audit this root instead of the configured ones (repeatable)")
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument(
+        "--root",
+        action="append",
+        default=[],
+        help="audit this root instead of the configured ones (repeatable)",
+    )
     parser.add_argument("--json", action="store_true", help="print every row as JSON")
-    parser.add_argument("--bash", help="bash used to resolve the configured roots (Git for Windows bash on Windows)")
+    parser.add_argument(
+        "--bash",
+        help="bash used to resolve the configured roots (Git for Windows bash on Windows)",
+    )
     args = parser.parse_args()
+    given_roots: list[str] = args.root
+    as_json: bool = args.json
+    given_bash: str | None = args.bash
 
-    if args.root:
-        roots = [Path(r).resolve() for r in dict.fromkeys(args.root)]
+    if given_roots:
+        roots = [Path(r).resolve() for r in dict.fromkeys(given_roots)]
     else:
-        bash = find_bash(args.bash)
+        bash = find_bash(given_bash)
         if not bash:
-            print("worktree-audit: no bash found; pass --bash or --root", file=sys.stderr)
+            print(
+                "worktree-audit: no bash found; pass --bash or --root", file=sys.stderr
+            )
             return 2
         roots = configured_roots(bash)
     for missing in [r for r in roots if not r.is_dir()]:
-        print(f"worktree-audit: configured root is not a directory, skipped: {missing}", file=sys.stderr)
+        print(
+            f"worktree-audit: configured root is not a directory, skipped: {missing}",
+            file=sys.stderr,
+        )
     roots = [r for r in roots if r.is_dir()]
     if not roots:
-        print("worktree-audit: no worktree root resolved (git config worktreeroot.path)", file=sys.stderr)
+        print(
+            "worktree-audit: no worktree root resolved (git config worktreeroot.path)",
+            file=sys.stderr,
+        )
         return 3
 
     paths = [p for root in roots for p in checkouts(root)]
     audit = Audit()
     with ThreadPoolExecutor(max_workers=8) as pool:
-        facts = list(pool.map(audit.facts, paths))
+        facts = list(pool.map(Audit.facts, paths))
         live = [f for f in facts if not f["detached"]]
         list(pool.map(audit.remote_heads, {f["url"] for f in live if f["url"]}))
         rows = list(pool.map(audit.verdict, live))
@@ -235,17 +346,30 @@ def main() -> int:
 
     listed = [r for r in rows if r["attention"]]
     unresolved = sum(r["unresolved"] for r in rows)
-    if args.json:
-        print(json.dumps({
-            "roots": [str(r) for r in roots],
-            "rows": rows,
-            "detached_skipped": detached,
-            "unresolved": unresolved,
-        }, indent=1))
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "roots": [str(r) for r in roots],
+                    "rows": rows,
+                    "detached_skipped": detached,
+                    "unresolved": unresolved,
+                },
+                indent=1,
+            )
+        )
     else:
         for r in listed:
-            state = "dirty" if r["dirty"] else "clean" if r["dirty"] is False else "status unknown"
-            print(f"{r['path']}\t{r['branch'] or 'branch unknown'}\t{state}\t{r['head']}\t{pr_text(r['pr'])}")
+            state = (
+                "dirty"
+                if r["dirty"]
+                else "clean"
+                if r["dirty"] is False
+                else "status unknown"
+            )
+            print(
+                f"{r['path']}\t{r['branch'] or 'branch unknown'}\t{state}\t{r['head']}\t{pr_text(r['pr'])}"
+            )
         print(
             f"worktree-audit: {len(rows)} worktrees under {len(roots)} roots "
             f"({', '.join(map(str, roots))}); {len(listed)} need attention; "

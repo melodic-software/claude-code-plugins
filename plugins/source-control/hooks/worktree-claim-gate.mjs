@@ -98,7 +98,7 @@ export function turnCommands(transcriptPath) {
 }
 
 export function decide(payload, readCommands = turnCommands) {
-  if (payload?.hook_event_name !== 'Stop' || payload.stop_hook_active === true) return null
+  if (payload?.hook_event_name !== 'Stop' || payload.stop_hook_active) return null
   if (!claims(payload.last_assistant_message)) return null
   if (typeof payload.transcript_path !== 'string' || !payload.transcript_path) return null
   let commands
