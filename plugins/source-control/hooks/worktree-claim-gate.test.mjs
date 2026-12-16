@@ -1,0 +1,122 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const hook = join(here, 'worktree-claim-gate.mjs')
+const fixture = (name, file) =>
+  readFileSync(join(here, 'fixtures', 'worktree-claim-gate', name, file), 'utf8').trim()
+
+const prompt = text => ({ type: 'user', message: { role: 'user', content: text } })
+const bash = command => ({
+  type: 'assistant',
+  message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command } }] },
+})
+const result = () => ({
+  type: 'user',
+  message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'ok' }] },
+})
+const say = text => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text }] } })
+
+function fire(message, entries, extra = {}, env = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'worktree-claim-gate-'))
+  try {
+    const transcript = join(dir, 'session.jsonl')
+    writeFileSync(transcript, entries.map(e => JSON.stringify(e)).join('\n') + '\n')
+    const payload = {
+      session_id: 's',
+      transcript_path: transcript,
+      cwd: dir,
+      hook_event_name: 'Stop',
+      stop_hook_active: false,
+      last_assistant_message: message,
+      ...extra,
+    }
+    const run = spawnSync(process.execPath, [hook], {
+      input: JSON.stringify(payload),
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: dir, ...env },
+    })
+    assert.equal(run.status, 0, run.stderr)
+    return run.stdout.trim() ? JSON.parse(run.stdout) : null
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const turn = commands => [prompt('earlier'), say('ok'), prompt('check the worktrees'), ...commands.flatMap(c => [bash(c), result()])]
+const blocks = out => out?.decision === 'block' && /worktree-audit/.test(out.reason)
+
+test('with-mistake fixture: a whole-set claim after a partial loop blocks', () => {
+  const commands = fixture('with-mistake', 'commands.txt').split('\n')
+  const out = fire(fixture('with-mistake', 'message.txt'), turn(commands))
+  assert.ok(blocks(out), JSON.stringify(out))
+})
+
+test('without-mistake fixture: the same claim after worktree-audit passes', () => {
+  const commands = fixture('without-mistake', 'commands.txt').split('\n')
+  assert.equal(fire(fixture('without-mistake', 'message.txt'), turn(commands)), null)
+})
+
+test('the shipped script invocation counts as the audit', () => {
+  const command = 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/worktree-audit.py" --json'
+  assert.equal(fire('All worktrees are merged and clean.', turn([command])), null)
+})
+
+test('stop_hook_active=true never blocks', () => {
+  const commands = fixture('with-mistake', 'commands.txt').split('\n')
+  const out = fire(fixture('with-mistake', 'message.txt'), turn(commands), { stop_hook_active: true })
+  assert.equal(out, null)
+})
+
+test('"no worktrees changed" is not a claim', () => {
+  assert.equal(fire('Done: no worktrees changed.', turn(['git status'])), null)
+})
+
+test('"all three worktrees I created are pushed" needs the audit', () => {
+  assert.ok(blocks(fire('All three worktrees I created are pushed.', turn(['git push']))))
+})
+
+test('a claim only inside a fenced code block is quoted, not made', () => {
+  const message = 'The old report said:\n```\nEvery worktree is clean with nothing unpushed.\n```\nI did not re-check it.'
+  assert.equal(fire(message, turn(['git status'])), null)
+})
+
+test('an audit from an earlier turn does not cover this turn', () => {
+  const entries = [prompt('first'), bash('python3 worktree-audit.py'), result(), prompt('second'), bash('git status'), result()]
+  assert.ok(blocks(fire('Every worktree is clean.', entries)))
+})
+
+test('tool results inside the turn do not end it', () => {
+  const entries = [prompt('go'), bash('python3 scripts/worktree-audit.py'), result(), bash('git log -1'), result()]
+  assert.equal(fire('Every worktree is merged.', entries), null)
+})
+
+test('a turn longer than one read chunk is read back to its prompt', () => {
+  const big = { ...result(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'é'.repeat(150000) }] } }
+  const covered = [prompt('go'), bash('python3 worktree-audit.py'), big, bash('git log -1'), big]
+  assert.equal(fire('Every worktree is merged.', covered), null)
+  const stale = [prompt('first'), bash('python3 worktree-audit.py'), big, prompt('second'), bash('git status'), big]
+  assert.ok(blocks(fire('Every worktree is merged.', stale)))
+})
+
+test('a word that merely ends in "all" is not a quantifier', () => {
+  assert.equal(fire('Reinstall worktrees as clean copies later.', turn(['git status'])), null)
+})
+
+test('an unreadable transcript never blocks', () => {
+  const out = fire('Every worktree is clean.', [], { transcript_path: join(tmpdir(), 'no-such-transcript.jsonl') })
+  assert.equal(out, null)
+})
+
+test('the on/off setting turns the hook off', () => {
+  const commands = fixture('with-mistake', 'commands.txt').split('\n')
+  const out = fire(fixture('with-mistake', 'message.txt'), turn(commands), {}, {
+    CLAUDE_PLUGIN_OPTION_WORKTREE_CLAIM_GATE_ENABLED: 'false',
+  })
+  assert.equal(out, null)
+})
