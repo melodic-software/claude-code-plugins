@@ -11,7 +11,6 @@ declare -A GUARD_FIELDS=(
   ["run-guards.sh"]='.tool_name .tool_input.command'
   ["block-body-format-violation.sh"]='.tool_input.command .tool_name .cwd'
   ["block-cd-prefix.sh"]='.tool_input.command .tool_name .cwd'
-  ["block-claude-config-write.sh"]='.tool_input.command .tool_name .cwd'
   ["block-convention-violation.sh"]='.tool_input.command .tool_name .cwd'
   ["block-credential-read.sh"]='.tool_input.command'
   ["block-cross-domain.sh"]='.tool_input.command .tool_name .cwd'

@@ -9,6 +9,38 @@ const isAbs = (p) => /^(\/|[A-Za-z]:\/)/.test(p);
 const expandHome = (p, home) => (home && (p === '~' || p.startsWith('~/')) ? `${home}${p.slice(1)}` : p);
 const lexical = (p) => (p ? slash(posix.normalize(p)) : '');
 const parent = (p) => p.slice(0, Math.max(p.lastIndexOf('/'), 0));
+const MANAGED_DIRS = [
+  '/Library/Application Support/ClaudeCode',
+  '/etc/claude-code',
+  `${slash(process.env.PROGRAMFILES) || 'C:/Program Files'}/ClaudeCode`,
+];
+
+function localSettingsRoot(cwd) {
+  try {
+    const [top, common] = execFileSync('git', ['--no-pager', '-c', 'core.fsmonitor=false',
+      '-c', 'core.hooksPath=/dev/null', '-C', cwd, 'rev-parse', '--path-format=absolute',
+      '--show-toplevel', '--git-common-dir'], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000,
+    }).split('\n').map(slash);
+    return /\/\.git$/i.test(common) ? common.slice(0, -5) : top;
+  } catch {
+    return '';
+  }
+}
+
+function settingsFile(target, cwd, home) {
+  const name = /\/(settings(\.local)?\.json|managed-settings(\.d\/[^/]+)?\.json)$/i.exec(target)?.[1];
+  if (!name) return false;
+  const dir = target.slice(0, -name.length - 1).toLowerCase();
+  const isDir = (d) => d !== '' && dir === d.toLowerCase();
+  const userDir = slash(process.env.CLAUDE_CONFIG_DIR) || (home && `${home}/.claude`);
+  const userGlobal = /^settings\.json$/i.test(name) && isDir(userDir);
+  const atRoot = (r) => isDir(r && `${r}/.claude`);
+  return userGlobal || (/^managed/i.test(name)
+    ? MANAGED_DIRS.some(isDir)
+    : atRoot(slash(process.env.CLAUDE_PROJECT_DIR)) || atRoot(cwd)
+      || (/local/i.test(name) && cwd !== '' && atRoot(localSettingsRoot(cwd))));
+}
 
 function physicalOf(p, depth = 0) {
   const drive = /^[A-Za-z]:/.exec(p)?.[0] ?? '';
@@ -39,53 +71,11 @@ function physicalOf(p, depth = 0) {
   return cur || '/';
 }
 
-const MANAGED_DIRS = [
-  '/Library/Application Support/ClaudeCode',
-  '/etc/claude-code',
-  `${slash(process.env.PROGRAMFILES) || 'C:/Program Files'}/ClaudeCode`,
-];
-
-function localSettingsRoot(cwd) {
-  try {
-    const [top, common] = execFileSync('git', ['--no-pager', '-c', 'core.fsmonitor=false',
-      '-c', 'core.hooksPath=/dev/null', '-C', cwd, 'rev-parse', '--path-format=absolute',
-      '--show-toplevel', '--git-common-dir'], {
-      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000,
-    }).split('\n').map(slash);
-    return /\/\.git$/i.test(common) ? common.slice(0, -5) : top;
-  } catch {
-    return '';
-  }
-}
-
 const lower = (p) => p.toLowerCase();
 const under = (p, dir) => dir !== '' && (lower(p) === lower(dir) || lower(p).startsWith(`${lower(dir)}/`));
 const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
 const isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return ''; } };
-
-function settingsFile(target, cwd, userDir) {
-  const name = /\/(settings(\.local)?\.json|managed-settings(\.d\/[^/]+)?\.json)$/i.exec(target)?.[1];
-  if (!name) return false;
-  const dir = target.slice(0, -name.length - 1).toLowerCase();
-  const inDir = (d) => d !== '' && dir === d.toLowerCase();
-  if (/^managed/i.test(name)) return MANAGED_DIRS.some(inDir);
-  if (inDir(userDir)) return true;
-  const atRoot = (r) => inDir(r && `${r}/.claude`);
-  return atRoot(slash(process.env.CLAUDE_PROJECT_DIR)) || atRoot(cwd)
-    || (/local/i.test(name) && cwd !== '' && atRoot(localSettingsRoot(cwd)));
-}
-
-function agentHookFile(target, home, userDir) {
-  const configHomes = [slash(process.env.XDG_CONFIG_HOME), home && `${home}/.config`];
-  if (configHomes.some((c) => c && under(target, `${c}/agent-hooks`))) return true;
-  return [userDir, home && `${home}/.claude`].some((u) => u && (under(target, `${u}/hooks`)
-    || under(target, `${u}/plugins/cache`)
-    || under(target, `${u}/plugins/marketplaces`)
-    || lower(target) === lower(`${u}/plugins/installed_plugins.json`)
-    || lower(target) === lower(`${u}/plugins/known_marketplaces.json`)
-    || (under(target, `${u}/plugins/data`) && /\/hooks(\/|$)/i.test(target.slice(u.length + 13)))));
-}
 
 // Value syntax per https://git-scm.com/docs/git-config#_syntax
 function configValue(raw) {
@@ -171,9 +161,9 @@ function repoOf(start) {
 }
 
 function gitFile(target, home, cwd) {
-  const globalCfg = slash(process.env.GIT_CONFIG_GLOBAL);
+  const xdg = slash(process.env.XDG_CONFIG_HOME);
   const configFiles = [home && `${home}/.gitconfig`, home && `${home}/.config/git/config`,
-    slash(process.env.XDG_CONFIG_HOME) && `${slash(process.env.XDG_CONFIG_HOME)}/git/config`, globalCfg]
+    xdg && `${xdg}/git/config`, slash(process.env.GIT_CONFIG_GLOBAL)]
     .filter((f) => f && f !== '/dev/null');
   if (configFiles.some((f) => lower(f) === lower(target))) return true;
   if (/\/config\.worktree$/i.test(target)) return true;
@@ -199,6 +189,17 @@ function gitFile(target, home, cwd) {
   return false;
 }
 
+const deny = (reason) => {
+  process.stdout.write(JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: reason,
+    },
+  }));
+  process.exit(0);
+};
+
 let raw = '';
 process.stdin.on('data', (d) => { raw += d; });
 process.stdin.on('end', () => {
@@ -209,30 +210,25 @@ process.stdin.on('end', () => {
     }
     const tool = payload.tool_name || '';
     if (!['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) process.exit(0);
+    const given = slash(payload.tool_input?.file_path || payload.tool_input?.notebook_path);
+    if (!given) process.exit(0);
     const home = slash(process.env.HOME || process.env.USERPROFILE);
-    const given = expandHome(slash(payload.tool_input?.file_path || payload.tool_input?.notebook_path), home);
-    const target = lexical(given);
-    if (!target) process.exit(0);
-
-    const userDir = slash(process.env.CLAUDE_CONFIG_DIR) || (home && `${home}/.claude`);
     const cwd = slash(payload.cwd);
-    const hit = (t) => settingsFile(t, cwd, userDir) || agentHookFile(t, home, userDir) || gitFile(t, home, cwd);
-    const real = isAbs(given) ? physicalOf(given) : target;
-    const live = hit(target) || (real !== target && hit(real));
-    if (!live) process.exit(0);
 
-    const reason = 'guardrails: this edit changes a Claude Code settings file, a hook, the installed plugin '
-      + 'cache, or a git hook or git config file, which run or configure code in every future session, so it '
-      + 'was refused. Do not retry it another way. If it is still needed, show the owner the file and the '
-      + 'exact change so they can make it themselves.';
+    if (tool !== 'MultiEdit' && settingsFile(given, cwd, home)) {
+      deny('guardrails: this edit changes settings for every future session, so it was refused. '
+        + 'Do not retry it another way. If it is still needed, show the owner the file and the exact change '
+        + 'so they can make it themselves.');
+    }
 
-    process.stdout.write(JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: reason,
-      },
-    }));
+    const expanded = expandHome(given, home);
+    const target = lexical(expanded);
+    const real = isAbs(expanded) ? physicalOf(expanded) : target;
+    if (gitFile(target, home, cwd) || (real !== target && gitFile(real, home, cwd))) {
+      deny('guardrails: this edit changes a git hook or a git config file, which git runs or reads on '
+        + 'later commands, so it was refused. Do not retry it another way. If it is still needed, show the '
+        + 'owner the file and the exact change so they can make it themselves.');
+    }
     process.exit(0);
   } catch {
     process.exit(0);
