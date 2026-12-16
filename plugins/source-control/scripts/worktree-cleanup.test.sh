@@ -46,6 +46,15 @@ set_reflog_ts() {
   printf '0000000000000000000000000000000000000000 %s Test <t@t.t> %s +0000\tcheckout: moving\n' "$hd" "$ts" >"$gd/logs/HEAD"
 }
 
+set_branch_reflog_ts() {
+  local repo="$1" br="$2" ts="$3" gd hd
+  gd="$(git -C "$repo" rev-parse --git-common-dir)"
+  [[ "$gd" == /* || "$gd" =~ ^[A-Za-z]:[/\\] ]] || gd="$repo/$gd"
+  hd="$(git -C "$repo" rev-parse "refs/heads/$br")"
+  mkdir -p "$(dirname "$gd/logs/refs/heads/$br")"
+  printf '0000000000000000000000000000000000000000 %s Test <t@t.t> %s +0000\tbranch: Created\n' "$hd" "$ts" >"$gd/logs/refs/heads/$br"
+}
+
 age_all_files() {
   local dir="$1" ts="$2"
   find -P "$dir" -exec touch -d "@$ts" {} + 2>/dev/null || true
@@ -279,6 +288,7 @@ rm -rf -- "$WT_DEAD"
 git -C "$REPO_PAR" checkout -q -b feat/orphan-old origin/main
 commit_at "$REPO_PAR" o1.txt o1 o1 "$AGE_OLD"
 ORPHAN_OLD_SHA="$(git -C "$REPO_PAR" rev-parse HEAD)"
+set_branch_reflog_ts "$REPO_PAR" feat/orphan-old "$AGE_OLD"
 git -C "$REPO_PAR" checkout -q -b feat/orphan-recent origin/main
 commit_at "$REPO_PAR" o2.txt o2 o2 "$AGE_RECENT"
 git -C "$REPO_PAR" checkout -q main
@@ -302,7 +312,7 @@ assert_eq "live cleanup deleted aged orphaned local branch" "" \
   "$(git -C "$REPO_PAR" rev-parse -q --verify refs/heads/feat/orphan-old 2>/dev/null || true)"
 assert_contains "live cleanup logged commit SHA of deleted aged local branch" "$LIVE_OUT" "$ORPHAN_OLD_SHA"
 assert_eq "live cleanup kept recent orphaned local branch" "refs/heads/feat/orphan-recent" \
-  "$(git -C "$REPO_PAR" rev-parse -q --symbolic-full-name refs/heads/feat/orphan-recent 2>/dev/null || true)"
+  "$(git -C "$REPO_PAR" rev-parse -q --verify --symbolic-full-name refs/heads/feat/orphan-recent 2>/dev/null || true)"
 assert_contains "live cleanup wrote recovery ref for removed aged detached worktree" \
   "$(git -C "$REPO_PAR" for-each-ref --format='%(refname) %(objectname)' refs/reaped/)" "$DET_OLD_HEAD"
 assert_contains "live cleanup wrote recovery ref for removed aged dirty worktree" \
@@ -451,11 +461,13 @@ assert_dir_exists "corrupt sqlite: worktree survives corrupt codex db" "$WT_SQL"
 IFS=$'\t' read -r REPO_ORPH_PR _ORG_ORPH_PR <<<"$(mkrepo_with_origin)"
 git -C "$REPO_ORPH_PR" checkout -qb feat/orphan-open-pr origin/main >/dev/null 2>&1
 commit_at "$REPO_ORPH_PR" o.txt o "orphan pr commit" "$AGE_OLD"
+set_branch_reflog_ts "$REPO_ORPH_PR" feat/orphan-open-pr "$AGE_OLD"
 git -C "$REPO_ORPH_PR" push -q -u origin feat/orphan-open-pr >/dev/null 2>&1
 git -C "$REPO_ORPH_PR" checkout -q main >/dev/null 2>&1
 git -C "$REPO_ORPH_PR" checkout -qb feat/orphan-unlanded origin/main >/dev/null 2>&1
 commit_at "$REPO_ORPH_PR" u.txt u "orphan unlanded commit" "$AGE_OLD"
 UNLANDED_TIP="$(git -C "$REPO_ORPH_PR" rev-parse HEAD)"
+set_branch_reflog_ts "$REPO_ORPH_PR" feat/orphan-unlanded "$AGE_OLD"
 git -C "$REPO_ORPH_PR" checkout -q main >/dev/null 2>&1
 GH_ORPH_STUB="$TEST_TMPDIR/gh-orphan-pr"
 mkdir -p "$GH_ORPH_STUB"
@@ -757,5 +769,19 @@ printf 'gitdir: %s/.work/evil/worktrees/w\n' "$REPO_EVIL" >"$REPO_EVIL/.work/evi
 printf '%s/.work/evil-wt/.git\n' "$REPO_EVIL" >"$REPO_EVIL/.work/evil/worktrees/w/gitdir"
 clean_env "$NOW_BASE" --root "$ROOT_EVIL" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
 assert_file_absent "security: committed bare-shaped evil repo under .work/ is rejected and sshCommand never runs" "$EVIL_MARKER"
+
+IFS=$'\t' read -r REPO_FRESH_BR _ORG_FRESH_BR <<<"$(mkrepo_with_origin)"
+ROOT_FRESH_BR="$TEST_TMPDIR/root-fresh-branch"
+mkdir -p "$ROOT_FRESH_BR"
+WT_FRESH_BR="$ROOT_FRESH_BR/wt-anchor"
+git -C "$REPO_FRESH_BR" worktree add -q -b feat/anchor "$WT_FRESH_BR" origin/main >/dev/null 2>&1
+git -C "$REPO_FRESH_BR" branch feat/fresh-from-old origin/main >/dev/null 2>&1
+git -C "$REPO_FRESH_BR" branch feat/aged-from-old origin/main >/dev/null 2>&1
+set_branch_reflog_ts "$REPO_FRESH_BR" feat/aged-from-old "$AGE_OLD"
+clean_env "$NOW_BASE" --root "$ROOT_FRESH_BR" --no-log --no-pr-proof >/dev/null 2>&1
+assert_eq "orphan branch reflog: newly created branch pointing at old commit is kept" "refs/heads/feat/fresh-from-old" \
+  "$(git -C "$REPO_FRESH_BR" rev-parse -q --verify --symbolic-full-name refs/heads/feat/fresh-from-old 2>/dev/null || true)"
+assert_eq "orphan branch reflog: genuinely aged branch pointing at same old commit is deleted" "" \
+  "$(git -C "$REPO_FRESH_BR" rev-parse -q --verify --symbolic-full-name refs/heads/feat/aged-from-old 2>/dev/null || true)"
 
 [[ $FAILED -eq 0 ]] || exit 1

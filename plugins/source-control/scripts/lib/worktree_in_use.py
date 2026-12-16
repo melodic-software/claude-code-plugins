@@ -382,7 +382,9 @@ def _scan_agy_db(
             if "conversation_id" not in col_names:
                 return None
             for row in cur:
-                row_map = dict(zip(col_names, row, strict=False))
+                row_map = {
+                    col_names[i]: row[i] for i in range(min(len(col_names), len(row)))
+                }
                 _record_agy_summary_row(row_map, wt_base, cutoff, paths, conv_roots)
         finally:
             con.close()

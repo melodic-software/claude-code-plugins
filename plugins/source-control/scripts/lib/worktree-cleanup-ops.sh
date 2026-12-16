@@ -157,8 +157,10 @@ cleanup_recheck_before_remove() {
 
 cleanup_orphaned_branches() {
   local repo="$1" br tip ct def_br="" def_ref="" base_ref="" _wp _wh wb _b _wl _lk _lr _pr
-  local is_merged unpushed_rem rec_slug rec_ref
+  local is_merged rec_slug rec_ref common_dir=""
   local -A active_branches=()
+  common_dir="$(git -C "$repo" rev-parse --git-common-dir 2>/dev/null || true)"
+  [[ -n "$common_dir" && "$common_dir" != /* && ! "$common_dir" =~ ^[A-Za-z]:[/\\] ]] && common_dir="$repo/$common_dir"
   while IFS=$'\t' read -r _wp _wh wb _b _wl _lk _lr _pr; do
     [[ "$_wp" == path ]] && continue
     wb="${wb#refs/heads/}"
@@ -179,7 +181,21 @@ cleanup_orphaned_branches() {
     [[ -n "${open_prs[$br]+x}" ]] && continue
     branch_ok "$br" || continue
     [[ "$ct" =~ ^[0-9]+$ ]] || continue
-    if ((now >= ct && (now - ct) / 86400 >= stale_days)); then
+    local br_age_ts="$ct" reflog_file="" reflog_line="" reflog_head="" reflog_ts=""
+    if [[ -n "$common_dir" ]]; then
+      reflog_file="$common_dir/logs/refs/heads/$br"
+      if [[ -f "$reflog_file" && -r "$reflog_file" && -s "$reflog_file" ]]; then
+        reflog_line="$(awk 'NF { last = $0 } END { print last }' "$reflog_file" 2>/dev/null || true)"
+        reflog_head="${reflog_line%%$'\t'*}"
+        if [[ "$reflog_head" =~ ([0-9]{9,})[[:space:]]+[+-][0-9]{4}$ ]]; then
+          reflog_ts="${BASH_REMATCH[1]}"
+        fi
+      fi
+    fi
+    if [[ "$reflog_ts" =~ ^[0-9]+$ ]] && ((reflog_ts > br_age_ts)); then
+      br_age_ts="$reflog_ts"
+    fi
+    if ((now >= br_age_ts && (now - br_age_ts) / 86400 >= stale_days)); then
       is_merged=false
       if [[ -n "$base_ref" ]] && git -C "$repo" merge-base --is-ancestor "$tip" "$base_ref" 2>/dev/null; then
         is_merged=true
@@ -188,12 +204,11 @@ cleanup_orphaned_branches() {
         printf '  kept aged branch %s (%s) in %s: open-PR status unknown\n' "$br" "$tip" "$repo"
         continue
       fi
-      unpushed_rem="$(git -C "$repo" rev-list --count "$tip" --not --remotes 2>/dev/null)" || unpushed_rem=1
       if $dry_run; then
         printf '%s\t%s\t%s\n' "$repo" "$br" "$tip" >>"$deleted_branches_log"
         printf '  would delete aged branch %s (%s) in %s\n' "$br" "$tip" "$repo"
       else
-        if ! $is_merged && [[ "$unpushed_rem" != "0" ]]; then
+        if ! $is_merged; then
           rec_slug="$(recovery_branch_slug "$br" "$tip")"
           rec_ref="refs/reaped/$(recovery_stamp "$now")/$rec_slug"
           if ! git -C "$repo" update-ref --no-deref "$rec_ref" "$tip" "" 2>/dev/null &&
@@ -266,7 +281,7 @@ cleanup_unregistered_entries() {
   home_canon="$(canon_dir "$HOME" 2>/dev/null || printf '%s' "$HOME")"
   for r in "${roots[@]}"; do
     root_unsafe=false
-    if [[ "$r" == "/" || "$r" == "$HOME" || "$r" == "$home_canon" ]]; then
+    if [[ "$r" == "/" || "$r" == "$HOME" || "$r" == "$home_canon" || "$HOME" == "$r"/* || "$home_canon" == "$r"/* ]]; then
       root_unsafe=true
     else
       for repo_item in "${repo_list[@]}"; do
@@ -283,7 +298,7 @@ cleanup_unregistered_entries() {
     shopt -s nullglob dotglob
     for entry in "$r"/*; do
       base_name="${entry##*/}"
-      [[ "$base_name" == "." || "$base_name" == ".." || "$base_name" == ".npm-seed" || "$base_name" == ".heavy-run.lock" || "$base_name" == .cleanup-trash-* ]] && continue
+      [[ "$base_name" == "." || "$base_name" == ".." || "$base_name" == ".npm-seed" || "$base_name" == ".heavy-run.lock" || "$base_name" == .cleanup-trash-* || "$base_name" == *.cleanup-trash-* ]] && continue
       [[ -L "$entry" ]] && continue
       unreg_candidates+=("$entry")
     done
@@ -321,7 +336,7 @@ cleanup_unregistered_entries() {
       if [[ "$ft" =~ ^[0-9]+$ ]] && ((now >= ft && (now - ft) / 86400 >= stale_days)); then
         if $dry_run; then
           printf '  would delete loose file %s\n' "$entry"
-        else
+        elif [[ ! -L "$entry" && -f "$entry" ]]; then
           rm -f -- "$entry" && unreg_removed=$((unreg_removed + 1)) || failed=$((failed + 1))
         fi
       fi
@@ -359,9 +374,9 @@ cleanup_unregistered_entries() {
     if $should_rm; then
       if $dry_run; then
         printf '  would delete unregistered folder %s\n' "$entry"
-      else
+      elif [[ ! -L "$entry" && -d "$entry" ]]; then
         chmod -R u+w -- "$entry" 2>/dev/null || true
-        if rm -rf -- "$entry"; then
+        if [[ ! -L "$entry" ]] && rm -rf -- "$entry"; then
           unreg_removed=$((unreg_removed + 1))
           removed_paths+=("$canon_e")
         else
