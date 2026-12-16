@@ -86,6 +86,7 @@ SCRUBBED_ENV = (
     "CLAUDE_CODE_MESSAGING_SOCKET",
     "CLAUDE_CODE_MESSAGING_TOKEN",
     "CLAUDE_CODE_BRIDGE_SESSION_ID",
+    "CLAUDE_CODE_OAUTH_TOKEN",
     "GH_TOKEN",
     "GITHUB_TOKEN",
     *CREDENTIAL_ENV,
@@ -304,6 +305,16 @@ def move_codex_rollouts(threads: list[str], store: Path, keep: Path) -> int:
     return moved
 
 
+# A sandboxed child can write a repository's `.git`, and git runs hooks and fsmonitor from it
+# outside the sandbox: https://code.claude.com/docs/en/sandbox-reference
+GIT_CONFIG = (
+    ("commit.gpgsign", "false"),
+    ("tag.gpgsign", "false"),
+    ("core.hooksPath", os.devnull),
+    ("core.fsmonitor", "false"),
+)
+
+
 def child_env(
     parent: dict, *, tmpdir: str, stub_bin: str | None, gh_config: str
 ) -> dict:
@@ -318,10 +329,10 @@ def child_env(
         for key, value in parent.items()
         if key not in SCRUBBED_ENV and not key.startswith("GIT_CONFIG_")
     }
-    for index, key in enumerate(("commit.gpgsign", "tag.gpgsign")):
+    for index, (key, value) in enumerate(GIT_CONFIG):
         env[f"GIT_CONFIG_KEY_{index}"] = key
-        env[f"GIT_CONFIG_VALUE_{index}"] = "false"
-    env["GIT_CONFIG_COUNT"] = "2"
+        env[f"GIT_CONFIG_VALUE_{index}"] = value
+    env["GIT_CONFIG_COUNT"] = str(len(GIT_CONFIG))
     env["TMPDIR"] = tmpdir
     env["GH_CONFIG_DIR"] = gh_config
     if stub_bin:
@@ -349,20 +360,34 @@ def resolve_programs(
     return programs, problems
 
 
+def harness_dir(cfg: "RunConfig", run_dir: Path) -> Path:
+    """Where a run's `--settings`, `--mcp-config` and stub `gh` live: under `--root` beside the
+    run directories, so no child can write what a later call loads outside the sandbox."""
+    return cfg.root / "stubs" / run_dir.relative_to(cfg.root)
+
+
 def stub_dir(cfg: "RunConfig", run_dir: Path) -> Path:
-    """Where a run's stub `gh` lives: under `--root` beside the run directories, so no child
-    can write it."""
-    return cfg.root / "stubs" / run_dir.relative_to(cfg.root) / "bin"
+    return harness_dir(cfg, run_dir) / "bin"
 
 
-def writable_root_problem(root: Path, tmpdir: str) -> str | None:
-    root = root.resolve()
-    for writable in (tmpdir, *SANDBOX_WRITABLE):
-        if root.is_relative_to(Path(writable).resolve()):
-            return (
-                f"--root {root} is inside {writable}, which a run's sandbox can write"
-            )
-    return None
+def writable_root_problems(root: Path, tmpdir: str, path: str) -> list[str]:
+    """`--root` or a `PATH` entry a run's sandbox can write: a child could plant there what a
+    later call loads or runs outside the sandbox."""
+    writable = [Path(each).resolve() for each in (tmpdir, *SANDBOX_WRITABLE)]
+    problems = [
+        f"--root {root} is inside {each}, which a run's sandbox can write"
+        for each in writable
+        if root.resolve().is_relative_to(each)
+    ]
+    for entry in path.split(os.pathsep):
+        if not entry or not os.path.isabs(entry):
+            problems.append(f"PATH entry {entry!r} is not an absolute path")
+        elif any(
+            Path(entry).resolve().is_relative_to(each)
+            for each in (*writable, root.resolve())
+        ):
+            problems.append(f"PATH entry {entry} is inside --root, --tmpdir or /tmp")
+    return problems
 
 
 def claude_status_refusal(code: int, out: str) -> str | None:
@@ -386,7 +411,9 @@ def claude_status_refusal(code: int, out: str) -> str | None:
 def codex_status_refusal(code: int, out: str, err: str) -> str | None:
     """Why `codex login status` does not show a ChatGPT login, or None. It prints one line on
     stderr per login kind (https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/cli/src/login.rs#L565-L630);
-    an API key, access token, Bedrock or workload identity login bills per use."""
+    an API key, access token, Bedrock or workload identity login bills per use. `CODEX_STATUS`
+    names the credential store `codex exec --ignore-user-config` reads, the default `file`
+    (https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/config/defaults.toml#L7)."""
     lines = [line.strip() for line in f"{out}\n{err}".splitlines() if line.strip()]
     if code != 0 or lines != ["Logged in using ChatGPT"]:
         return (
@@ -395,14 +422,25 @@ def codex_status_refusal(code: int, out: str, err: str) -> str | None:
     return None
 
 
-def subscription_refusals(call, cwd: str, env: dict, *, codex: bool) -> list[str]:
+CLAUDE_STATUS = ["claude", "auth", "status", "--json"]
+CODEX_STATUS = ["codex", "login", "status", "-c", "cli_auth_credentials_store=file"]
+
+
+class LoginRefusedError(RuntimeError):
+    """A login a call would use is not verifiably a subscription login."""
+
+
+def subscription_refusals(
+    call, cwd: str, env: dict, *, codex: bool, claude: bool = True
+) -> list[str]:
     """Refusals for each login a batch would use that is not verifiably a subscription."""
     refusals = []
-    code, out, _ = call(["claude", "auth", "status", "--json"], cwd, env)
-    if why := claude_status_refusal(code, out):
-        refusals.append(f"claude: {why}")
+    if claude:
+        code, out, _ = call(CLAUDE_STATUS, cwd, env)
+        if why := claude_status_refusal(code, out):
+            refusals.append(f"claude: {why}")
     if codex:
-        code, out, err = call(["codex", "login", "status"], cwd, env)
+        code, out, err = call(CODEX_STATUS, cwd, env)
         if why := codex_status_refusal(code, out, err):
             refusals.append(f"codex: {why}")
     return refusals
@@ -934,6 +972,31 @@ def _resolved_call(
     return call(cmd, *args, **kwargs)
 
 
+def _guarded_call(
+    call: Callable[..., tuple[int, str, str]],
+    cmd: list[str],
+    cwd: str,
+    env: dict[str, str],
+    *args: Any,
+) -> tuple[int, str, str]:
+    name = Path(cmd[0]).name
+    if name in ("claude", "codex") and cmd[1:2] not in (["auth"], ["login"]):
+        kind = {"claude": name == "claude", "codex": name == "codex"}
+        if refusals := subscription_refusals(call, cwd, env, **kind):
+            raise LoginRefusedError("; ".join(refusals))
+    return call(cmd, cwd, env, *args)
+
+
+def with_logins(
+    call: Callable[..., tuple[int, str, str]],
+) -> Callable[..., tuple[int, str, str]]:
+    """`call` that checks, in the call's own folder and environment, that the login a `claude`
+    or `codex` call would use is a subscription login, and raises `LoginRefusedError` if not: a
+    stored login that lapses mid-batch hands requests to the next saved credential
+    (https://code.claude.com/docs/en/authentication#after-the-login-expires)."""
+    return functools.partial(_guarded_call, call)
+
+
 def with_programs(
     call: Callable[..., tuple[int, str, str]], programs: dict[str, str]
 ) -> Callable[..., tuple[int, str, str]]:
@@ -1354,7 +1417,10 @@ def seed_remote_refs(call, repo: Path, bare: Path, env: dict, refs: list[str]) -
 
 
 def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
-    (run_dir / "settings.json").write_text(
+    config = harness_dir(cfg, run_dir)
+    config.mkdir(parents=True, exist_ok=True)
+    (config / "mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
+    (config / "settings.json").write_text(
         json.dumps(
             run_settings(
                 case["seed"].get("plugin_configs"),
@@ -1435,7 +1501,6 @@ def seed_run(
     )
     (run_dir / "gh-calls.log").write_text("", encoding="utf-8")
     write_run_settings(case, run_dir, cfg)
-    (run_dir / "mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
     sid = str(uuid.uuid4())
     turns = resume_cases.seed_history(case, chain, repo, head=head)
     keydir = (
@@ -1456,6 +1521,7 @@ def seed_run(
         "gh_fixture": gh_fixture,
         "chain": chain,
         "keydir": keydir,
+        "config": harness_dir(cfg, run_dir),
         "seed_hash": seed_hash,
     }
 
@@ -1474,8 +1540,8 @@ def _claude(
     cmd = claude_command(
         prompt,
         plugin_dir=cfg.copies.get(arm, cfg.copies.get(arm_base(arm))),
-        settings=str(run["repo"].parent / "settings.json"),
-        mcp_config=str(run["repo"].parent / "mcp.json"),
+        settings=str(run["config"] / "settings.json"),
+        mcp_config=str(run["config"] / "mcp.json"),
         resume=resume,
     )
     cmd[-1:-1] = [*(["--fork-session"] if fork else []), *extra]
@@ -1814,6 +1880,7 @@ class JudgeError(Exception):
 
 def make_judge(cfg: RunConfig, workdir: Path, votes: int = 3):
     call = cfg.call or default_call
+    workdir.mkdir(parents=True, exist_ok=True)
     env = child_env(
         dict(os.environ), tmpdir=cfg.tmpdir, stub_bin=None, gh_config=str(workdir)
     )
@@ -1876,6 +1943,7 @@ def _reader_workspace(
         run["gh_fixture"],
         cfg.python,
     )
+    (copy_dir / "gh-calls.log").unlink(missing_ok=True)
     (copy_dir / "gh-calls.log").write_text("", encoding="utf-8")
     write_run_settings(case, copy_dir, cfg)
     repo = copy_dir / "repo"
@@ -1901,6 +1969,7 @@ def _reader_workspace(
         **run,
         "repo": repo,
         "env": env,
+        "config": harness_dir(cfg, copy_dir),
         "chain": [rebase(p) for p in run["chain"]],
         "rebase": rebase,
     }
@@ -1984,7 +2053,7 @@ def run_once(
                     space,
                     mine,
                     read,
-                    make_judge(cfg, space["repo"].parent),
+                    make_judge(cfg, cfg.root / "judge"),
                 )
             except JudgeError as exc:
                 mark_excluded(
@@ -2006,7 +2075,9 @@ def run_once(
             (keep / "followup.txt").write_text(read["followup_text"], encoding="utf-8")
             if (space["repo"].parent / "gh-calls.log").is_file():
                 shutil.copy(
-                    space["repo"].parent / "gh-calls.log", keep / "gh-calls.log"
+                    space["repo"].parent / "gh-calls.log",
+                    keep / "gh-calls.log",
+                    follow_symlinks=False,
                 )
     finally:
         seconds = round(time.monotonic() - start, 1)
@@ -2015,13 +2086,17 @@ def run_once(
         if run is not None:
             if run["keydir"].is_dir():
                 for transcript in run["keydir"].glob("*.jsonl"):
-                    shutil.copy(transcript, keep_root / transcript.name)
+                    shutil.copy(
+                        transcript, keep_root / transcript.name, follow_symlinks=False
+                    )
             handoffs = run["repo"] / ".work" / "handoffs"
             for produced in (
                 handoffs.glob("*-handoff-*.md") if handoffs.is_dir() else ()
             ):
                 if produced not in run["chain"]:
-                    shutil.copy(produced, keep_root / produced.name)
+                    shutil.copy(
+                        produced, keep_root / produced.name, follow_symlinks=False
+                    )
             if written and written.get("delivery"):
                 (keep_root / "delivery.txt").write_text(
                     written["delivery"], encoding="utf-8"
@@ -2045,12 +2120,9 @@ def run_once(
     return results
 
 
-def remove_run_dirs(run_dir: Path, cfg: RunConfig | None = None) -> None:
-    """Remove a run's directory, its readers' copies and, given `cfg`, their stub folders."""
-    dirs = [run_dir]
-    if cfg is not None:
-        dirs.append(stub_dir(cfg, run_dir).parent)
-    for each in dirs:
+def remove_run_dirs(run_dir: Path, cfg: RunConfig) -> None:
+    """Remove a run's directory, its readers' copies and their harness folders."""
+    for each in (run_dir, harness_dir(cfg, run_dir)):
         for path in [each, *each.parent.glob(f"{each.name}-*")]:
             shutil.rmtree(path, ignore_errors=True)
 
@@ -2122,15 +2194,18 @@ def cmd_run(args) -> int:
     programs, problems = resolve_programs(
         os.environ.get("PATH", ""), [p for p in PROGRAMS if codex or p != "codex"]
     )
-    if problem := writable_root_problem(Path(args.root), args.tmpdir):
-        problems.append(problem)
+    problems += writable_root_problems(
+        Path(args.root), args.tmpdir, os.environ.get("PATH", "")
+    )
     cfg = RunConfig(
         root=Path(args.root),
         tmpdir=args.tmpdir,
         copies=dict(item.split("=", 1) for item in args.copy),
         codex_model=args.codex_model,
-        call=with_programs(
-            functools.partial(default_call, timeout=args.timeout_seconds), programs
+        call=with_logins(
+            with_programs(
+                functools.partial(default_call, timeout=args.timeout_seconds), programs
+            )
         ),
         python=sys.executable,
     )
@@ -2143,8 +2218,8 @@ def cmd_run(args) -> int:
         print("resource guard STOP: " + "; ".join(stops), file=sys.stderr)
         return 3
     base = build_base(Path(args.repo_root), cfg.root, cfg)
-    if refusals := login_refusals(cfg, base, codex=codex):
-        return refusals
+    if refused := refuse_unsubscribed(cfg, base, codex=codex):
+        return refused
     cases = load_cases(Path(args.evals_dir), args.case)
     jobs = []
     for case in cases:
@@ -2165,14 +2240,18 @@ def cmd_run(args) -> int:
     )
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    return run_jobs(
-        jobs,
-        lambda *job: run_once(*job[:4], base, cfg, job[4]),
-        out_dir,
-        args.jobs,
-        max_new=args.max_writer_runs,
-        max_reruns=args.max_reruns,
-    )
+    try:
+        return run_jobs(
+            jobs,
+            lambda *job: run_once(*job[:4], base, cfg, job[4]),
+            out_dir,
+            args.jobs,
+            max_new=args.max_writer_runs,
+            max_reruns=args.max_reruns,
+        )
+    except LoginRefusedError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
 
 
 def _usage_limited(row: dict[str, Any]) -> bool:
@@ -2783,8 +2862,7 @@ def cmd_report(args) -> int:
     return 1 if lines.failed else 0
 
 
-@stopping_calls()
-def login_refusals(cfg: RunConfig, cwd: Path, *, codex: bool) -> int:
+def refuse_unsubscribed(cfg: RunConfig, cwd: Path, *, codex: bool) -> int:
     """2 after printing why, unless every login the batch uses is a subscription login."""
     env = child_env(
         dict(os.environ), tmpdir=cfg.tmpdir, stub_bin=None, gh_config=str(cfg.root)
@@ -2795,6 +2873,7 @@ def login_refusals(cfg: RunConfig, cwd: Path, *, codex: bool) -> int:
     return 2 if refusals else 0
 
 
+@stopping_calls()
 def cmd_calibrate(args) -> int:
     """Judge every text probe's sample answers; each grader must agree on 90% or more."""
     programs, problems = resolve_programs(os.environ.get("PATH", ""), ["claude"])
@@ -2806,12 +2885,12 @@ def cmd_calibrate(args) -> int:
         tmpdir=args.tmpdir,
         copies={},
         codex_model="",
-        call=with_programs(default_call, programs),
+        call=with_logins(with_programs(default_call, programs)),
     )
     workdir = cfg.root / "judge"
     workdir.mkdir(parents=True, exist_ok=True)
-    if refusals := login_refusals(cfg, workdir, codex=False):
-        return refusals
+    if refused := refuse_unsubscribed(cfg, workdir, codex=False):
+        return refused
     judge = make_judge(cfg, workdir)
     failed = 0
     for case in load_cases(Path(args.evals_dir), args.case):
@@ -2833,6 +2912,9 @@ def cmd_calibrate(args) -> int:
                     except JudgeError as exc:
                         print(f"calibrate: stopped, {exc}", file=sys.stderr)
                         return 4
+                    except LoginRefusedError as exc:
+                        print(f"refused: {exc}", file=sys.stderr)
+                        return 2
                     agree += got == want
                     total += 1
                     if got != want:

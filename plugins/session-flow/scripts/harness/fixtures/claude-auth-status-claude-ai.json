@@ -1,0 +1,17 @@
+{
+  "analyticsDisabled": false,
+  "apiProvider": "firstParty",
+  "authMethod": "claude.ai",
+  "configDirectory": "placeholder",
+  "consoleProfileSignInOffered": true,
+  "email": "placeholder",
+  "loggedIn": true,
+  "loginExpiresAt": "2000-01-01T00:00:00.000Z",
+  "orgId": "placeholder",
+  "orgName": "placeholder",
+  "planTier": "placeholder",
+  "projectsDirectory": "placeholder",
+  "storedClaudeAiLogin": true,
+  "storedLoginOrganizationUuid": "placeholder",
+  "subscriptionType": "placeholder"
+}

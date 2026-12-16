@@ -139,8 +139,11 @@ handoff, and on a Claude Code release that changes compaction, Read or context b
 No CI lane, schedule or skill action runs the harness; it stays committed, by the owner's
 exception to the root `AGENTS.md` rule for harnesses, because these triggers re-run it by hand.
 Run from a plain `claude` session (not `--worktree`), with every directory outside any
-repository, `--root` outside `--tmpdir` and `/tmp` (both writable from a run's sandbox) and a short
-`TMPDIR` (a long one breaks the sandbox's Bash bridge sockets):
+repository, `--root` and every `PATH` entry absolute and outside `--tmpdir` and `/tmp` (both
+writable from a run's sandbox), and a short `TMPDIR` (a long one breaks the sandbox's Bash bridge
+sockets). Before a run, turn off Claude extra usage and Codex credit purchases: a subscription
+login that runs past its limit on either still reports as a subscription login, so the harness
+cannot see that overage bills.
 
 ```bash
 env TMPDIR=<short-dir> python3 -I plugins/session-flow/scripts/harness/resume_eval.py run \
@@ -155,10 +158,10 @@ python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
 
 `run` resumes: it skips runs already graded without error and stops after the first
 usage-limit exclusion, so the same command continues after a reset. It exits 2 when an arm
-has no plugin copy to seed from, the session is worktree-isolated, `claude`, `git` or (with a Codex
-reader) `codex` is not on `PATH`, `--root` is inside `--tmpdir` or `/tmp`, or a login is not a
-subscription login (below), 3 on the resource guard,
-4 on a usage limit, 5 when a case and arm's seed hash differs between runs, 6 while
+has no plugin copy to seed from, the session is worktree-isolated, `claude`, `git` or (with a
+Codex reader) `codex` is not on `PATH`, `--root` or a `PATH` entry is not where the rule above
+puts it, or a login is not a subscription login (below), 3 on the resource guard, 4 on a usage
+limit, 5 when a case and arm's seed hash differs between runs, 6 while
 infrastructure exclusions remain (re-run the same command), and 7 when runs are at the re-run cap and
 no other exclusion remains. A run left without a grade is started again at most `--max-reruns` times
 (default 3). Each start is written to `starts.jsonl` first, so a crash or an interrupt counts; a usage
@@ -168,28 +171,37 @@ fails on each one excluded and on each started run that wrote no row, so keep `s
 
 Each child call is stopped, with what it started, after `--timeout-seconds` (default 900): SIGTERM
 first, then SIGKILL. SIGTERM, SIGHUP or Ctrl-C to the harness stops every running child the same
-way; a SIGKILL of the harness does not. Claude Code and Codex start each command in a session of
-its own, which a process group signal misses, and Codex ends a command on SIGTERM only through
-an interrupt that a SIGKILL can cut short. So every call carries a `RESUME_EVAL_CALL` mark in its
-environment, and once the call ends the harness kills every process that still holds it. A call stopped at the limit is an infrastructure exclusion
-unless its last turn had already printed a result, as is a run that ends without a result, with a failed Codex
+way; a SIGKILL of the harness does not. Claude Code and Codex start each command in a session
+of its own ([Codex](https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/core/src/spawn.rs#L113-L127)), which a process group signal misses.
+Codex ends a command on SIGTERM only through a turn interrupt
+([handler](https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/exec/src/lib.rs#L1420-L1436),
+[command stop](https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/core/src/exec.rs#L1017-L1047)) that the SIGKILL after the grace period can
+cut short. So every call carries a `RESUME_EVAL_CALL` mark in its environment, and once the call
+ends the harness kills every process that still holds it. A call stopped at the limit is an
+infrastructure exclusion unless its last turn had already printed a result, as is a run that ends without a result, with a failed Codex
 turn or with an error result other than the turn cap. So is a Claude run that ended because the
 API was out of reach: `api_error_status` 401, 403, 429 or 5xx, or no status because the connection
 failed or there is no login. Any other API error, such as 400, is the arm's own and scores 0. A Claude reader's two turns run under
 `reader.max_turns` and `reader.followup.max_turns`; a turn stopped at its cap is a non-delivery.
 `codex exec` has no turn cap, so only the time limit bounds it.
 
-Children receive none of the credential variables in `CREDENTIAL_ENV` (`resume_eval.py`), so they
-use the saved Claude and Codex logins. `run` and `calibrate` refuse to start unless those are
-subscription logins: `claude auth status` must report `authMethod` `claude.ai`
-([CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands)), which rules out an
-API key from the environment, a settings file's `env` or a saved Console login (`api_key`),
-`apiKeyHelper` (`api_key_helper`), a bearer token or an Anthropic profile (`oauth_token`) and a
-cloud provider (`third_party`); and `codex login status` must print only `Logged in using ChatGPT`
-(`run_login_status` in openai/codex `codex-rs/cli/src/login.rs`). A status that cannot be read
-refuses the batch too. The harness runs `claude`, `codex` and `git` by the absolute paths found on
-its own `PATH` at the start, and the stub `gh` lives under `<eval-root>/stubs`, outside what a run
-can write. When either product
+Children receive none of the credential variables in `CREDENTIAL_ENV` (`resume_eval.py`) or
+`CLAUDE_CODE_OAUTH_TOKEN`, so they use the saved Claude and Codex logins. `run` and `calibrate`
+refuse to start, and stop the batch before any later `claude` or `codex` call, unless those are
+subscription logins, checked in that call's own folder and environment. `claude auth status` must
+report `authMethod` `claude.ai`
+([CLI reference](https://code.claude.com/docs/en/cli-reference#cli-commands)). Claude Code 2.1.348
+reports an API key from the environment or a settings file's `env` as `api_key`, `apiKeyHelper`
+as `api_key_helper`, a bearer token, a subscription token or an Anthropic profile as
+`oauth_token`, and a cloud provider as `third_party`; the test fixtures hold that output with the
+account values replaced. `codex login status` must print only `Logged in using ChatGPT`
+([`run_login_status`](https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/cli/src/login.rs#L565-L630)); the harness passes it
+`cli_auth_credentials_store=file`, the store `codex exec --ignore-user-config` reads. A status
+that cannot be read refuses too. The harness calls `claude`, `codex` and `git` by the absolute
+paths found on its own `PATH` at the start (the base snapshot's `git archive | tar` pipeline finds
+them on that same checked `PATH`). Each run's `--settings`, `--mcp-config` and stub `gh` live
+under `<eval-root>/stubs`, and the judge runs in `<eval-root>/judge`, outside what a run can
+write; every git call gets `core.hooksPath` and `core.fsmonitor` turned off. When either product
 changes which variables select a credential, update the list from Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
 [variables](https://code.claude.com/docs/en/env-vars) and

@@ -1,0 +1,9 @@
+{
+  "analyticsDisabled": true,
+  "apiProvider": "bedrock",
+  "authMethod": "third_party",
+  "configDirectory": "placeholder",
+  "loggedIn": true,
+  "loginExpiresAt": null,
+  "projectsDirectory": "placeholder"
+}

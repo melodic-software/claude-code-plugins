@@ -1,0 +1,11 @@
+{
+  "analyticsDisabled": false,
+  "apiKeySource": "apiKeyHelper",
+  "apiProvider": "firstParty",
+  "authMethod": "api_key_helper",
+  "configDirectory": "placeholder",
+  "consoleProfileSignInOffered": true,
+  "loggedIn": true,
+  "loginExpiresAt": null,
+  "projectsDirectory": "placeholder"
+}
