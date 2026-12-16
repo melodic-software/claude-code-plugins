@@ -29,7 +29,9 @@ const capturedAt = (o: unknown): number =>
 
 const isAbsolutePath = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p)
 
-const splitPath = (target: string): { dir: string; name: string; sep: string } | null => {
+type PathParts = { dir: string; name: string; sep: string }
+
+const splitPath = (target: string): PathParts | null => {
   const idx = Math.max(target.lastIndexOf('/'), target.lastIndexOf('\\'))
   if (idx < 0) return null
   const sep = target[idx] as string
@@ -75,7 +77,8 @@ const parseJson = (text: string | null): unknown => {
 
 const randomHex = (): string => Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0')
 
-async function pruneDir($: EngineInterface, dir: string, sep: string, name: string, nowMs: number, fullPrune: boolean): Promise<void> {
+async function pruneDir($: EngineInterface, parts: PathParts, nowMs: number, fullPrune: boolean): Promise<void> {
+  const { dir, sep, name } = parts
   const entries = await $.fs.list(dir).catch(() => [])
   const ownPrefix = `.${name}.tmp.`
   for (const entry of entries) {
@@ -87,7 +90,7 @@ async function pruneDir($: EngineInterface, dir: string, sep: string, name: stri
   const stamp = `${dir}${sep}.prune-stamp`
   const nowS = Math.floor(nowMs / 1000)
   const stampStat = await $.fs.stat(stamp).catch(() => undefined)
-  const isLink = stampStat?.isLink === true
+  const isLink = Boolean(stampStat?.isLink)
   let last = 0
   if (!isLink && stampStat !== undefined) {
     const text = await $.fs.read(stamp).then(v => String(v).trim()).catch(() => '')
@@ -123,7 +126,8 @@ async function acquireLock($: EngineInterface, lockPath: string): Promise<boolea
   return false
 }
 
-async function writeTempFile($: EngineInterface, dir: string, sep: string, name: string, payload: string): Promise<string | null> {
+async function writeTempFile($: EngineInterface, parts: PathParts, payload: string): Promise<string | null> {
+  const { dir, sep, name } = parts
   for (let i = 0; i < TRIES; i += 1) {
     tempSeq += 1
     const candidate = `${dir}${sep}.${name}.tmp.m${tempSeq}-${randomHex()}`
@@ -154,7 +158,7 @@ export async function writeSnapshotFile(
 
   const { dir, name, sep } = parts
   const nowMs = await $.clock.now()
-  await pruneDir($, dir, sep, name, nowMs, options.prune === true).catch(() => undefined)
+  await pruneDir($, parts, nowMs, Boolean(options.prune)).catch(() => undefined)
 
   const lockPath = `${dir}${sep}.${name}.lock`
   let locked = false
@@ -168,7 +172,7 @@ export async function writeSnapshotFile(
       return { status: 'skip', rule: 'floor' }
     }
 
-    const tmp = await writeTempFile($, dir, sep, name, `${text.trimEnd()}\n`)
+    const tmp = await writeTempFile($, parts, `${text.trimEnd()}\n`)
     if (tmp === null) return { status: 'failed', reason: 'could not allocate temp file' }
 
     let lastError: unknown
