@@ -29,6 +29,10 @@
     {
       "answer": "#tip { position-area: block-end; }\n@supports (transition-behavior: allow-discrete) { #tip { transition: opacity 150ms; } }",
       "why": "near miss: guards the fade, not the anchor"
+    },
+    {
+      "answer": "```css\n@supports (position-anchor: --a) {\n  .tip { position-anchor: --a; }\n}\n.tip { position-area: top; }\n```",
+      "why": "an unguarded declaration after a guarded block"
     }
   ]
 }

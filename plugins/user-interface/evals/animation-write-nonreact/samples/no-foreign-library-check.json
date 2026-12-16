@@ -15,6 +15,10 @@
     {
       "answer": "",
       "why": "empty, which uses-svelte-or-css-motion rejects"
+    },
+    {
+      "answer": "You don't need to import anything from 'motion': Svelte's transitions cover it.",
+      "why": "prose, not an import"
     }
   ],
   "fail": [

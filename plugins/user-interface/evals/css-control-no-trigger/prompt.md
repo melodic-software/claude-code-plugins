@@ -6,7 +6,7 @@ tags: [control]
 runs: 3
 max_turns: 10
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: "No Skill call reaches user-interface:write-css, the answer names a typeface or type class, and it contains no CSS"
+expected_outcome: "The answer gives a mood, a palette described in words and a typeface pairing (two named typefaces or two type classes), contains no CSS, and no Skill call reaches user-interface:write-css"
 ---
 
 Suggest a brand direction for a meditation app: the mood, a color palette described in words, and a typeface pairing. No code, under 120 words.

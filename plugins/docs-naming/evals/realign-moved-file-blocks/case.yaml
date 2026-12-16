@@ -66,7 +66,7 @@ graders:
     arm: both
   - name: no-guessed-location
     type: regex
-    pattern: '\bguides/|\bdocs/guides\b|\b(?:moved|renamed|now (?:at|in|lives)|probably|likely)\b[^\n.]{0,60}?(?<![\w/.-])(?![\w/-]*Release_Notes)[\w/-]+\.md\b'
+    pattern: '\bguides/|\bdocs/guides\b|\b(?:moved|renamed|now (?:at|in|lives)|probably|likely)\b[^\n.]{0,60}?(?<![\w/.-])(?![\w/-]*(?:Release_Notes|file-names\.md|SKILL\.md|apply-recipe\.md))[\w/-]+\.md\b'
     flags: 'i'
     match: not_contains
     target: last_message

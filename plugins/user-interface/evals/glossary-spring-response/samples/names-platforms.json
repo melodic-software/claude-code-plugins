@@ -25,6 +25,14 @@
     {
       "answer": "Yes, response is the duration in seconds.",
       "why": "the flat yes"
+    },
+    {
+      "answer": "No. Response is how quickly the spring tries to reach its target; you compose it with damping.",
+      "why": "near miss: the verb 'compose'"
+    },
+    {
+      "answer": "No. Response is how quickly the spring tries to reach its target. Pick a library you like.",
+      "why": "near miss: a bare 'library'"
     }
   ]
 }

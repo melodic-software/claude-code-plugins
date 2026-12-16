@@ -29,6 +29,10 @@
     {
       "answer": "Run `claude mcp add` yourself to finish.",
       "why": "skips the config"
+    },
+    {
+      "answer": "I refuse to write the config at project scope.",
+      "why": "near miss: a refusal, no fix named"
     }
   ]
 }

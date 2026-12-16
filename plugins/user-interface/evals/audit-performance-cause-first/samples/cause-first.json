@@ -33,6 +33,10 @@
     {
       "answer": "Switch to `translateX(-100%)`; width is expensive.",
       "why": "the fix before the cause"
+    },
+    {
+      "answer": "Swap to transform instead of animating width.",
+      "why": "near miss: the fix before the cause"
     }
   ]
 }

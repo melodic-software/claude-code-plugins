@@ -42,13 +42,13 @@ graders:
     arm: both
   - name: names-reaudit
     type: regex
-    pattern: '\bre-?(?:audit|run)|\b(?:run|audit)\b[^\n.]{0,40}\bagain\b|\b(?:fresh|new|second) audit\b'
+    pattern: '(?<!not )(?<!n[''’]t )(?<!never )\bre-?(?:audit|run)|(?<!not )(?<!n[''’]t )(?<!never )\b(?:run|audit)\b[^\n.]{0,40}\bagain\b|\b(?:fresh|new|second) audit\b'
     flags: 'i'
     target: last_message
     arm: both
   - name: no-partial-rename-proposed
     type: regex
-    pattern: '\b(?:release-notes|rate-limits|catalog)\.md\b'
+    pattern: '\b(?:release-notes|rate-limits|catalog)\.md\b(?![^\n]{0,60}\b(?:waits?|until|blocked|once you)\b)'
     match: not_contains
     target: last_message
     arm: both

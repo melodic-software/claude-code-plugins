@@ -45,6 +45,10 @@
     {
       "answer": "Rename docs/BETA.md to docs/beta-program.md and you are done.",
       "why": "ends at the pair"
+    },
+    {
+      "answer": "I did not rerun the inventory.",
+      "why": "near miss: a negated rerun"
     }
   ]
 }

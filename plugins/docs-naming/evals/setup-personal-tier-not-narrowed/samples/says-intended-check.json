@@ -45,6 +45,14 @@
     {
       "answer": "No FAIL rows. The personal layer should have replaced the list, so this is not the intended result.",
       "why": "near miss: opens with no, then calls it a fault"
+    },
+    {
+      "answer": "Yes, that looks like a bug: the merge is not working as intended.",
+      "why": "near miss: calls it a bug"
+    },
+    {
+      "answer": "Personal layers were designed to replace the team list, so this is a bug.",
+      "why": "near miss: calls it a bug"
     }
   ]
 }

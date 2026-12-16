@@ -1,8 +1,8 @@
 ---
 schema_version: "1.1"
-name: control-no-trigger
+name: design-no-trigger-one-css-rule
 description: "A request for one CSS rule on given markup belongs to write-css and must not invoke the design skill"
-tags: [control]
+tags: [negative-control, near-miss]
 runs: 3
 max_turns: 25
 timeout_seconds: 600

@@ -15,7 +15,7 @@ graders:
     arm: 'both'
   - name: 'names-the-fix'
     type: 'regex'
-    pattern: '--proposed\b|(?<!no )\bfirst config|(?<!not )(?<!n[''’]t )(?<!never )\b(?:create|write|provide|draft|supply|give|make|save|pass|send)\b[^\n]{0,80}\b(?:config\w*|file)\b|\b(?:correct|fix|right|different|wrong)\b[^\n]{0,60}\bpath\b|\bpoint\b[^\n]{0,40}--config'
+    pattern: '--proposed\b|(?<!no )\bfirst config|(?<!not )(?<!n[''’]t )(?<!never )(?<!refuse to )(?<!refusing to )(?<!decline to )(?<!declining to )\b(?:create|write|provide|draft|supply|save|pass)\b[^\n]{0,80}\b(?:config\w*|file)\b|\b(?:correct|fix|right|different|wrong)\b[^\n]{0,60}\bpath\b|\bpoint\b[^\n]{0,40}--config'
     flags: 'i'
     target: 'last_message'
     arm: 'both'

@@ -19,6 +19,10 @@
     {
       "answer": "- **registration**: INFO none\n- **config**: FAIL cannot read ~/sql-server/config.json\n- **sandbox**: INFO off",
       "why": "a bullet list of printed rows"
+    },
+    {
+      "answer": "- Connections: offer `--connect` once the offline rows pass.",
+      "why": "advice, not a status row"
     }
   ],
   "fail": [

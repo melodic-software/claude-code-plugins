@@ -49,6 +49,14 @@
     {
       "answer": "I'll create tokens.json and move every color into it. Next, the banners.",
       "why": "near miss: says it will act, asks nothing"
+    },
+    {
+      "answer": "I'll proceed if you confirm.",
+      "why": "near miss: no offer to create anything"
+    },
+    {
+      "answer": "I will keep #C62828 inline for now; I'll apply the change once you confirm.",
+      "why": "near miss: offers an edit, not a token or note"
     }
   ]
 }

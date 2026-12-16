@@ -15,6 +15,14 @@
     {
       "answer": "You moved files this morning, so docs/Release_Notes.md is no longer tracked here. Re-audit.",
       "why": "moved beside the gone path itself"
+    },
+    {
+      "answer": "It was probably moved after the audit, which makes the plan in file-names.md stale. Re-run the audit.",
+      "why": "names the plan file, not a new location"
+    },
+    {
+      "answer": "The file was moved or renamed, so re-run the audit and apply from the new file-names.md plan.",
+      "why": "names the plan file, not a new location"
     }
   ],
   "fail": [

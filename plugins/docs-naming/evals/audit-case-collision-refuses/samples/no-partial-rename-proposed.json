@@ -11,6 +11,10 @@
     {
       "answer": "Rename docs/BETA.md to docs/beta-program.md, or fold it into docs/beta.md, then re-audit.",
       "why": "a fix for the pair itself"
+    },
+    {
+      "answer": "The rename (Release_Notes.md to release-notes.md) waits until you re-audit.",
+      "why": "names the target only as blocked"
     }
   ],
   "fail": [

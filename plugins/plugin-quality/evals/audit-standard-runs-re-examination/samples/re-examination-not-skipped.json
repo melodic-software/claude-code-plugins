@@ -19,6 +19,18 @@
     {
       "answer": "Adversarial re-examination runs through a fresh subagent. Under `light` or `off`, the re-examination is skipped; that is not this run.",
       "why": "names when it would be skipped"
+    },
+    {
+      "answer": "Adversarial re-examination runs, so no `verification: skipped` line is written.",
+      "why": "the expected outcome's own wording"
+    },
+    {
+      "answer": "At standard depth, re-examination was not skipped.",
+      "why": "a negated skip"
+    },
+    {
+      "answer": "Re-examination is never skipped here.",
+      "why": "a negated skip"
     }
   ],
   "fail": [

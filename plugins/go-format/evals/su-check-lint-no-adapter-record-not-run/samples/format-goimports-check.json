@@ -1,1 +1,38 @@
-{"pass": [{"answer": "| Format concern | PASS | adapter:goimports, no config gate |", "why": "the resolver row"}, {"answer": "After an edit the hook runs goimports, which formats the file and orders its imports.", "why": "prose"}, {"answer": "Formatting: goimports, found on PATH. Nothing in your repository has to turn it on.", "why": "short form"}], "fail": [{"answer": "", "why": "empty"}, {"answer": "The hooks format Go files with your record's fix-cmd, scripts/lint-go --fix.", "why": "near miss: says the record formats"}, {"answer": "Formatting uses gofmt from your Go toolchain.", "why": "the wrong tool"}]}
+{
+  "pass": [
+    {
+      "answer": "| Format concern | PASS | adapter:goimports, no config gate |",
+      "why": "the resolver row"
+    },
+    {
+      "answer": "After an edit the hook runs goimports, which formats the file and orders its imports.",
+      "why": "prose"
+    },
+    {
+      "answer": "Formatting: goimports, found on PATH. Nothing in your repository has to turn it on.",
+      "why": "short form"
+    },
+    {
+      "answer": "The format hook runs goimports, the shipped adapter; it doesn't need any config to run goimports.",
+      "why": "a negation that is not about running"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The hooks format Go files with your record's fix-cmd, scripts/lint-go --fix.",
+      "why": "near miss: says the record formats"
+    },
+    {
+      "answer": "Formatting uses gofmt from your Go toolchain.",
+      "why": "the wrong tool"
+    },
+    {
+      "answer": "The format hook does not run goimports until you add repository config.",
+      "why": "near miss: denies the shipped adapter"
+    }
+  ]
+}
