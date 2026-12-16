@@ -599,6 +599,39 @@ clean_env "$NOW_BASE" --root "$ROOT_RACE" --no-log --no-pr-proof >/dev/null 2>&1
 assert_dir_exists "in-progress rebase: aged detached worktree with rebase-merge/autostash is kept" "$WT_REBASE"
 rm -rf "$WT_REBASE_GD/rebase-merge"
 
+WT_SUBMOD="$ROOT_RACE/wt-aged-submodule"
+git -C "$REPO_RACE" worktree add -q -b feat/aged-submod "$WT_SUBMOD" origin/main >/dev/null 2>&1
+age_all_files "$WT_SUBMOD" "$AGE_OLD"
+set_reflog_ts "$WT_SUBMOD" "$AGE_OLD"
+WT_SUBMOD_GD="$(git -C "$WT_SUBMOD" rev-parse --absolute-git-dir)"
+mkdir -p "$WT_SUBMOD_GD/modules/sub"
+clean_env "$NOW_BASE" --root "$ROOT_RACE" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "initialized submodule: aged worktree with gitdir/modules entries is kept" "$WT_SUBMOD"
+rm -rf "$WT_SUBMOD_GD/modules"
+
+WT_SUBMOD_GM="$ROOT_RACE/wt-aged-gitmodules"
+git -C "$REPO_RACE" worktree add -q -b feat/aged-gitmodules "$WT_SUBMOD_GM" origin/main >/dev/null 2>&1
+printf '[submodule "sub"]\n\tpath = sub\n\turl = https://example.invalid/sub.git\n' >"$WT_SUBMOD_GM/.gitmodules"
+mkdir -p "$WT_SUBMOD_GM/sub/.git"
+age_all_files "$WT_SUBMOD_GM" "$AGE_OLD"
+set_reflog_ts "$WT_SUBMOD_GM" "$AGE_OLD"
+clean_env "$NOW_BASE" --root "$ROOT_RACE" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "initialized submodule (.gitmodules): aged worktree with populated submodule path is kept" "$WT_SUBMOD_GM"
+rm -rf "$WT_SUBMOD_GM/sub" "$WT_SUBMOD_GM/.gitmodules"
+
+IFS=$'\t' read -r REPO_VICTIM _ORG_VICTIM <<<"$(mkrepo_with_origin)"
+ROOT_VICTIM_OUTSIDE="$TEST_TMPDIR/root-victim-outside"
+mkdir -p "$ROOT_VICTIM_OUTSIDE"
+WT_VICTIM="$ROOT_VICTIM_OUTSIDE/wt-victim-aged"
+git -C "$REPO_VICTIM" worktree add -q -b feat/victim-aged "$WT_VICTIM" origin/main >/dev/null 2>&1
+age_all_files "$WT_VICTIM" "$AGE_OLD"
+set_reflog_ts "$WT_VICTIM" "$AGE_OLD"
+ROOT_FORGED="$TEST_TMPDIR/root-forged-gitfile"
+mkdir -p "$ROOT_FORGED/fake-wt"
+printf 'gitdir: %s/.git/worktrees/nonexistent\n' "$REPO_VICTIM" >"$ROOT_FORGED/fake-wt/.git"
+clean_env "$NOW_BASE" --root "$ROOT_FORGED" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "forged gitfile: unregistered .git pointer does not pull unrelated repo into cleanup" "$WT_VICTIM"
+
 IFS=$'\t' read -r REPO_TWIN _ORG_TWIN <<<"$(mkrepo_with_origin)"
 ROOT_TWIN="$TEST_TMPDIR/root-twin-detached"
 mkdir -p "$ROOT_TWIN"
@@ -618,19 +651,52 @@ assert_eq "twin detached: two distinct recovery refs written" "2" \
   "$(git -C "$REPO_TWIN" for-each-ref --format='%(refname)' refs/reaped/ | grep -c 'detached-')"
 
 python3 -I - "$SCRIPT_DIR/lib" <<'PY'
-import os, sys
+import ctypes, os, sys
 sys.path.insert(0, sys.argv[1])
 import worktree_in_use
+
 def _forbid_kill(*_args, **_kwargs):
     raise AssertionError("os.kill must never be called on win32")
+
+seen_use_last_error = []
+err_box = [5]
+
+class _FakeKernel32:
+    def OpenProcess(self, *_args):
+        return 0
+    def GetLastError(self):
+        return 0
+
+def _fake_win_dll(name, use_last_error=False):
+    assert name == "kernel32"
+    seen_use_last_error.append(use_last_error)
+    return _FakeKernel32()
+
 orig_kill, orig_plat = os.kill, sys.platform
+orig_windll = getattr(ctypes, "WinDLL", None)
+orig_get_err = getattr(ctypes, "get_last_error", None)
 try:
     os.kill = _forbid_kill
     sys.platform = "win32"
-    worktree_in_use._pid_alive("/proc", 12345, "")
+    ctypes.WinDLL = _fake_win_dll
+    ctypes.get_last_error = lambda: err_box[0]
+    assert worktree_in_use._pid_alive("/proc", 12345, "") is True
+    err_box[0] = 87
+    assert worktree_in_use._pid_alive("/proc", 12345, "") is False
+    err_box[0] = 0
+    assert worktree_in_use._pid_alive("/proc", 12345, "") is True
+    assert seen_use_last_error == [True, True, True]
 finally:
     os.kill, sys.platform = orig_kill, orig_plat
+    if orig_windll is None:
+        delattr(ctypes, "WinDLL")
+    else:
+        ctypes.WinDLL = orig_windll
+    if orig_get_err is None:
+        delattr(ctypes, "get_last_error")
+    else:
+        ctypes.get_last_error = orig_get_err
 PY
-assert_exit "win32 _pid_alive: never calls os.kill on Windows" 0 "$?"
+assert_exit "win32 _pid_alive: uses WinDLL(use_last_error=True) and treats ACCESS_DENIED as alive, INVALID_PARAMETER as dead" 0 "$?"
 
 [[ $FAILED -eq 0 ]] || exit 1

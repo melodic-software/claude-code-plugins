@@ -101,7 +101,7 @@ EOF
 WRAP_SCRIPTS="$TEST_TMPDIR/wrap-scripts"
 STALE_LOG="$TEST_TMPDIR/stale-calls.log"
 mkdir -p "$WRAP_SCRIPTS/lib" "$TEST_TMPDIR/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$WRAP_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$WRAP_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/../lib/gh.sh" "$TEST_TMPDIR/lib/"
 cp -p "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" \
   "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$WRAP_SCRIPTS/"
@@ -503,7 +503,7 @@ assert_eq "record: stranded work is review" "review stranded kept" "$(row "$RUN_
 
 WEIRD_SCRIPTS="$TEST_TMPDIR/weird-scripts"
 mkdir -p "$WEIRD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$WEIRD_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$WEIRD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
   "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$WEIRD_SCRIPTS/"
 cat >"$WEIRD_SCRIPTS/landed-work.sh" <<EOF
@@ -531,7 +531,7 @@ assert_eq "record: a [gone] worktree whose commits a remote holds (risk ok) is r
 
 ODD_SCRIPTS="$TEST_TMPDIR/odd-scripts"
 mkdir -p "$ODD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$ODD_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$ODD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
   "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$ODD_SCRIPTS/"
 printf '#!/usr/bin/env bash\nprintf '"'"'ODDSTATUS\\tx\\ty\\n'"'"'\nexit 1\n' >"$ODD_SCRIPTS/worktree-include.sh"
@@ -850,33 +850,6 @@ assert_exit "a reap without lib/worktree-holders.sh beside it refuses with exit 
 assert_contains "the refusal names the missing holder library" "$LONE_ERR" "lib/worktree-holders.sh not found"
 assert_dir_exists "the reap refused for its holder library leaves the held worktree" "$ROOT_PROC/wt-held"
 
-path_without() {
-  local farm="$1" d f n real_py=""
-  local -a dirs files
-  local -A skip=() have=()
-  shift
-  for n in "$@"; do skip[$n]=1; done
-  skip[python3]=1
-  skip[python]=1
-  mkdir -p "$farm"
-  IFS=: read -ra dirs <<<"$PATH"
-  for d in "${dirs[@]}"; do
-    files=()
-    for f in "$d"/*; do
-      n="${f##*/}"
-      n="${n,,}"
-      n="${n%.exe}"
-      [[ -f "$f" && -x "$f" && -z "${skip[$n]+x}" && -z "${have[$n]+x}" ]] || continue
-      have[$n]=1
-      files+=("$f")
-    done
-    ((${#files[@]})) && ln -s "${files[@]}" "$farm/"
-  done
-  if real_py="$(command -v python3 2>/dev/null)" && [[ -n "$real_py" ]]; then
-    printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$real_py" >"$farm/python3"
-    chmod +x "$farm/python3"
-  fi
-}
 PS_PATH=""
 $is_windows && PS_PATH=":$(dirname "$(command -v powershell.exe)")"
 FARM="$TEST_TMPDIR/path-no-gnu"
@@ -1010,7 +983,7 @@ fi
 CACHE_SCRIPTS="$TEST_TMPDIR/cache-scripts"
 LW_LOG="$TEST_TMPDIR/cache-landed-work.log"
 mkdir -p "$CACHE_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$CACHE_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$CACHE_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" \
   "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$CACHE_SCRIPTS/"
 cat >"$CACHE_SCRIPTS/landed-work.sh" <<EOF

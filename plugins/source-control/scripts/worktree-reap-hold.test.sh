@@ -76,7 +76,7 @@ mkdir -p "$TEST_TMPDIR/lib"
 cp -p "$SCRIPT_DIR/../lib/gh.sh" "$TEST_TMPDIR/lib/"
 HOLD_COUNT="$TEST_TMPDIR/hold-count"
 mkdir -p "$HOLD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$HOLD_SCRIPTS/lib/"
+cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$HOLD_SCRIPTS/lib/"
 cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/landed-work.sh" \
   "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/reap-stale-plugin-records.sh" "$HOLD_SCRIPTS/"
 cat >"$HOLD_SCRIPTS/worktree-held-files.sh" <<EOF

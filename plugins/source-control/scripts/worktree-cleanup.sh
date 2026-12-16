@@ -345,18 +345,31 @@ for r in "${cli_repos[@]}"; do
 done
 
 scan_gitfiles_under() {
-  local dir="$1" gitfile gitdir common repo_dir
+  local dir="$1" gitfile gitdir common repo_dir wt_dir wt_canon line reg_wt reg_canon matched
   [[ -d "$dir" ]] || return 0
   while IFS= read -r -d '' gitfile; do
     [[ -f "$gitfile" && ! -L "$gitfile" ]] || continue
+    wt_dir="${gitfile%/.git}"
     gitdir="$(sed -n 's/^gitdir: //p' "$gitfile")"
     gitdir="${gitdir%$'\r'}"
-    [[ "$gitdir" == /* || "$gitdir" =~ ^[A-Za-z]:[/\\] ]] || gitdir="${gitfile%/.git}/$gitdir"
+    [[ "$gitdir" == /* || "$gitdir" =~ ^[A-Za-z]:[/\\] ]] || gitdir="$wt_dir/$gitdir"
     common="${gitdir%/worktrees/*}"
     [[ -d "$common" && -f "$common/HEAD" && -d "$common/objects" ]] || continue
     repo_dir="$common"
     [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
-    add_repo_path "$repo_dir"
+    wt_canon="$(canon_dir "$wt_dir")" || wt_canon="$wt_dir"
+    matched=false
+    while IFS= read -r line; do
+      line="${line%$'\r'}"
+      [[ "$line" == "worktree "* ]] || continue
+      reg_wt="${line#worktree }"
+      reg_canon="$(canon_dir "$reg_wt")" || reg_canon="$reg_wt"
+      if [[ "$reg_canon" == "$wt_canon" ]]; then
+        matched=true
+        break
+      fi
+    done < <(git -C "$repo_dir" worktree list --porcelain 2>/dev/null)
+    $matched && add_repo_path "$repo_dir"
   done < <(find -P "$dir" -maxdepth 4 \( -name node_modules -o -name .venv \) -prune -o -name .git -type f -print0 2>/dev/null)
 }
 
@@ -872,8 +885,8 @@ for repo in "${repo_list[@]}"; do
         if $on_windows; then
           git -C "$repo" worktree prune >/dev/null 2>&1 || true
           trash_items=()
-          for tf in "$rm_res_dir"/trash.*; do
-            [[ -f "$tf" ]] && trash_items+=("$(<"$tf")")
+          for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do
+            [[ -f "$rm_res_dir/trash.$ri" ]] && trash_items+=("$(<"$rm_res_dir/trash.$ri")")
           done
           if ((${#trash_items[@]} > 0)); then
             rm_trash_item() {
@@ -882,6 +895,18 @@ for repo in "${repo_list[@]}"; do
             }
             run_bounded_pool "$jobs" rm_trash_item "${trash_items[@]}"
           fi
+          for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do
+            [[ -f "$rm_res_dir/trash.$ri" ]] || continue
+            trash_path="$(<"$rm_res_dir/trash.$ri")"
+            if [[ -e "$trash_path" ]]; then
+              if [[ -f "$rm_res_dir/r.$ri" ]]; then
+                IFS=$'\t' read -r rv rr _rout _del_br <"$rm_res_dir/r.$ri"
+              else
+                rv=remove rr=aged
+              fi
+              printf '%s\t%s\thusk\t0\n' "$rv" "$rr" >"$rm_res_dir/r.$ri"
+            fi
+          done
         fi
 
         for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do

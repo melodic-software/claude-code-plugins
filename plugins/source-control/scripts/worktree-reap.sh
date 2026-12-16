@@ -401,7 +401,7 @@ run_file="$runs_dir/$run_stamp.${t_now#*[.,]}Z.jsonl"
 
 cache_init "$state_dir" "$now" "$run_file" "$use_cache" "$no_pr_proof" "${BASH_SOURCE[0]}" "$SCRIPT_DIR/lib/worktree-reap-cache.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" \
   "$SCRIPT_DIR/lib/worktree-age.sh" "$SCRIPT_DIR/lib/worktree-in-use.sh" \
-  "$scripts/landed-work.sh" "$scripts/worktree-include.sh" "$scripts/worktree-held-files.sh" "$scripts/lib/worktree-facts.sh" "$scripts/../lib/gh.sh"
+  "$scripts/landed-work.sh" "$scripts/lib/landed-work-parallel.sh" "$scripts/worktree-include.sh" "$scripts/worktree-held-files.sh" "$scripts/lib/worktree-facts.sh" "$scripts/../lib/gh.sh"
 
 mode=reap
 $dry_run && mode=dry-run
@@ -943,11 +943,7 @@ for repo in "${repo_list[@]}"; do
     remove_if_unchanged "$head" "$rec_slug" || continue
     [[ -z "${REL_FOR[$path]+x}" ]] || rm -f -- "$(lane_verdict_file "$state_dir" "$path")"
     printf '  removed %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
-    parent_dir="${path%/*}"
-    while path_under_any_root "$parent_dir"; do
-      rmdir -- "$parent_dir" 2>/dev/null || break
-      parent_dir="${parent_dir%/*}"
-    done
+    worktree_sweep_empty_parents "$path"
     if ((records)); then
       if [[ "$outcome" == husk ]]; then
         printf '    leaves %s project-scope plugin record(s): a husk remains\n' "$records"

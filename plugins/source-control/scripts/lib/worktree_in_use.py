@@ -10,7 +10,7 @@ import sqlite3
 import sys
 import urllib.parse
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 PATH_RE = re.compile(r'(?:[A-Za-z]:[/\\]|/)[^\s"\'`<>|;,()\[\]{}]{2,}')
 INOTIFY_RE = re.compile(r"inotify\s+wd:\d+\s+ino:([0-9a-fA-F]+)\s+sdev:([0-9a-fA-F]+)")
@@ -73,22 +73,28 @@ def proc_start_linux(proc_base: str, pid: int) -> str | None:
 
 
 def _win_pid_alive(pid: int) -> bool:
-    windll = getattr(ctypes, "windll", None)
-    if windll is None:
-        return True
-    kernel32 = getattr(windll, "kernel32", None)
+    win_dll: Any = getattr(ctypes, "WinDLL", None)
+    use_ctypes_err = callable(win_dll)
+    kernel32: Any
+    if use_ctypes_err:
+        kernel32 = win_dll("kernel32", use_last_error=True)
+    else:
+        windll: Any = getattr(ctypes, "windll", None)
+        kernel32 = getattr(windll, "kernel32", None) if windll is not None else None
     if kernel32 is None:
         return True
     process_query_limited_info = 0x1000
     still_active = 259
-    error_access_denied = 5
-    handle = kernel32.OpenProcess(process_query_limited_info, False, pid)
+    error_invalid_parameter = 87
+    handle: Any = kernel32.OpenProcess(process_query_limited_info, False, pid)
     if not handle:
-        get_last_error = getattr(ctypes, "get_last_error", None)
+        get_last_error: Any = getattr(ctypes, "get_last_error", None)
         raw_err: object = (
-            get_last_error() if callable(get_last_error) else kernel32.GetLastError()
+            get_last_error()
+            if use_ctypes_err and callable(get_last_error)
+            else kernel32.GetLastError()
         )
-        return isinstance(raw_err, int) and raw_err == error_access_denied
+        return not (isinstance(raw_err, int) and raw_err == error_invalid_parameter)
     try:
         exit_code = ctypes.c_ulong(0)
         if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):

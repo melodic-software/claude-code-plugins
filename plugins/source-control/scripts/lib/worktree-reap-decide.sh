@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2154 # sourced by worktree-reap.sh and worktree-cleanup.sh which own FACT, DECISION, and guard state
+_wt_decide_gh_sh="${BASH_SOURCE[0]%/*}/../../lib/gh.sh"
+if [[ -f "$_wt_decide_gh_sh" ]] && ! declare -F gh >/dev/null 2>&1; then
+  # shellcheck source=../../lib/gh.sh
+  . "$_wt_decide_gh_sh"
+fi
+unset _wt_decide_gh_sh
+
 decide() {
   local p="$1" final="$2" risk up aged stale_aged rel is_dirty
   DECISION=""
@@ -275,6 +282,20 @@ worktree_removal_guard() {
     "$(git -C "$repo" rev-parse -q --verify "$ref" 2>/dev/null)" == "$expected" ]] || return 1
   fi
   gd="$(git -C "$wt" rev-parse --absolute-git-dir 2>/dev/null)" && [[ -d "$gd" ]] || return 1
+  if [[ -d "$gd/modules" ]] && [[ -n "$(ls -A -- "$gd/modules" 2>/dev/null)" ]]; then
+    guard_reason="submodules-initialized"
+    return 1
+  fi
+  if [[ -f "$wt/.gitmodules" ]]; then
+    local _sub_key _sub_path
+    while IFS=' ' read -r _sub_key _sub_path; do
+      _sub_path="${_sub_path%$'\r'}"
+      if [[ -n "$_sub_path" && -e "$wt/$_sub_path/.git" ]]; then
+        guard_reason="submodules-initialized"
+        return 1
+      fi
+    done < <(git -C "$wt" config --file "$wt/.gitmodules" --get-regexp '^submodule\..*\.path$' 2>/dev/null)
+  fi
   guard_reason="operation-in-progress"
   worktree_operation_idle "$gd" || return 1
   guard_reason="lock-changed"
@@ -290,7 +311,13 @@ worktree_fetch_open_prs() {
   local target_repo="$1" notify_rl="${2:-no}" pr_err="" pr_out="" pr_br="" pr_count=0
   open_prs_known=yes
   $has_own_remote || return 0
-  if ! $no_pr_proof && ! $gh_limited && command -v gh >/dev/null 2>&1; then
+  local has_gh=false
+  if declare -F gh_present >/dev/null 2>&1; then
+    gh_present && has_gh=true
+  elif command -v gh >/dev/null 2>&1; then
+    has_gh=true
+  fi
+  if ! $no_pr_proof && ! $gh_limited && $has_gh; then
     pr_err="$(mktemp)"
     if pr_out="$( (cd "$target_repo" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName') 2>"$pr_err")"; then
       while IFS= read -r pr_br; do
