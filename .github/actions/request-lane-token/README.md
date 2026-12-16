@@ -154,13 +154,13 @@ This repository's own workflows mint in their own jobs, through
 - `upstream-apply-changelog.yml`, on its `schedule` or a `workflow_dispatch`, sends `release`, the
   Claude Code release it works as `MAJOR.MINOR.PATCH`; the broker refuses `release` from any other
   caller.
-- `maintenance-tidy-code-upkeep.yml`, on its `schedule` or a `workflow_dispatch`, gets a branch push
+- `on-tidy-code.yml`, on its `schedule` or a `workflow_dispatch`, gets a branch push
   or a pull request open only.
-- `maintenance-measure-skill-edit.yml`, on a `workflow_dispatch` only, has the same limits; the broker
+- `measure-skill-edit.yml`, on a `workflow_dispatch` only, has the same limits; the broker
   sees neither its branch nor the draft flag, so
   [`hill-climb-publish.mjs`](../../scripts/plugin-eval/hill-climb-publish.mjs) holds it to
   `chore/hill-climb-*` and a draft pull request.
-- `maintenance-scan-architecture.yml`, on its `schedule` or a `workflow_dispatch`, for its
+- `on-scan-architecture.yml`, on its `schedule` or a `workflow_dispatch`, for its
   `file-architecture-findings` activity only, with issues write and nothing else.
 
 A dispatch, and a re-run of any of them, must be started by a listed human; a scheduled run has no

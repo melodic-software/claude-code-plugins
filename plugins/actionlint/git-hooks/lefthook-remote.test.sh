@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/actionlint/git-hooks/lefthook-remote.yml plugins/actionlint/git-hooks/entries.json plugins/actionlint/lib/git-hooks/install.mjs plugins/actionlint/git-hooks/lint.sh .lefthook/*/actionlint-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
+# test-scope: plugins/actionlint/.claude-plugin/plugin.json plugins/actionlint/git-hooks/adapters.sh plugins/actionlint/prerequisites.json
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh

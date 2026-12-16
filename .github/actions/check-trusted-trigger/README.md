@@ -89,7 +89,7 @@ condition 1 and the actor and author parts of condition 2).
 
   A dispatcher run whose `event` is `pull_request_target` reports the PR's branch and head as
   `head_branch` and `head_sha`, so it is checked the same way, except:
-  - this run's `path` must be `.github/workflows/pr-refine.yml`, whatever `dispatched-workflow`
+  - this run's `path` must be `.github/workflows/on-pull-request-unblock.yml`, whatever `dispatched-workflow`
     says;
   - its `head_repository` is this repository, and in place of the branch check one entry of its
     `pull_requests` has this PR's `number`, `base.ref` the default branch, `base.repo.id` and
@@ -102,7 +102,7 @@ condition 1 and the actor and author parts of condition 2).
     tag and ancestry checks read that commit, read after the record, in place of `head_sha`.
     Since 2025-12-08 a `pull_request_target` run takes its workflow file and checkout commit
     from the default branch, so only that branch's dispatcher can upload the record
-    ([ADR 0090](../../../docs/adr/0090-let-a-pull-request-target-dispatcher-start-pr-refine.md)).
+    (ADR 0090).
 
   Each record name is read only for its own dispatcher event.
 
@@ -246,8 +246,8 @@ condition 1 and the actor and author parts of condition 2).
   past the pages read, which refuses the re-run: a denial, never a pass.
 - **Denied ids.** When `sender` or a `workflow_run` actor has an id in `denied-actor-ids`, the
   lane stops with `bot-actor`, even though that actor is listed; a re-run by a denied id stops
-  with `untrusted-rerunner`. `maintenance-measure-skill-edit.yml`,
-  `maintenance-scan-architecture.yml`, `maintenance-tidy-code-upkeep.yml` and
+  with `untrusted-rerunner`. `measure-skill-edit.yml`,
+  `on-scan-architecture.yml`, `on-tidy-code.yml` and
   `upstream-apply-changelog.yml` deny the lanes App bot (`vars.AUTOMATION_LANES_APP_SENDER_ID`),
   so a run of those lanes that the bot dispatches or re-runs stops; every other caller denies
   nothing. A value that is not a list of positive integers stops with `list-unreadable`.
