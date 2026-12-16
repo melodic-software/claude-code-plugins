@@ -93,7 +93,7 @@ remove_if_unchanged() {
     emit_record "$path" "$repo" "$branch" "$head" keep lock-went-live kept
     return 1
   fi
-  if ! removal_guard "$path" "$branch" "$head" "$force_flag"; then
+  if ! removal_guard "$path" "$branch" "$head"; then
     emit_record "$path" "$repo" "$branch" "$head" keep "$guard_reason" kept
     return 1
   fi

@@ -847,32 +847,13 @@ git -C "$REPO_CAS" checkout -q main >/dev/null 2>&1
 WT_CAS_CHK="$TEST_TMPDIR/wt-cas-checkedout"
 git -C "$REPO_CAS" worktree add -q -b feat/cas-checkedout "$WT_CAS_CHK" origin/main >/dev/null 2>&1
 CHK_CAS_TIP="$(git -C "$WT_CAS_CHK" rev-parse HEAD)"
-bash -c '
-  source "$1"
-  worktree_delete_branch_at_tip "$2" feat/cas-moved "$3"
-' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$REPO_CAS" "$OLD_CAS_TIP"
+bash -c 'source "$1"; worktree_delete_branch_at_tip "$2" feat/cas-moved "$3"' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$REPO_CAS" "$OLD_CAS_TIP"
 assert_exit "CAS branch delete: refuses when branch tip advanced past preserved SHA" 1 "$?"
 assert_eq "CAS branch delete: advanced branch retains its new tip" "$NEW_CAS_TIP" \
   "$(git -C "$REPO_CAS" rev-parse -q --verify refs/heads/feat/cas-moved 2>/dev/null || true)"
-bash -c '
-  source "$1"
-  worktree_delete_branch_at_tip "$2" feat/cas-checkedout "$3"
-' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$REPO_CAS" "$CHK_CAS_TIP"
+bash -c 'source "$1"; worktree_delete_branch_at_tip "$2" feat/cas-checkedout "$3"' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$REPO_CAS" "$CHK_CAS_TIP"
 assert_exit "CAS branch delete: refuses when branch is checked out in a worktree" 1 "$?"
-DET_NOROW_DEC="$(bash -c '
-  declare -A FACT=(
-    ["/wt|held"]=no
-    ["/wt|in_use"]=no
-    ["/wt|open_pr"]=no
-    ["/wt|stale_aged"]=yes
-    ["/wt|detached"]=yes
-    ["/wt|landed_work"]=no-row
-    ["/wt|locked"]=no
-  )
-  source "$1"
-  decide /wt 1
-  printf "%s" "$DECISION"
-' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh")"
+DET_NOROW_DEC="$(bash -c 'declare -A FACT=(["/wt|held"]=no ["/wt|in_use"]=no ["/wt|open_pr"]=no ["/wt|stale_aged"]=yes ["/wt|detached"]=yes ["/wt|landed_work"]=no-row ["/wt|locked"]=no); source "$1"; decide /wt 1; printf "%s" "$DECISION"' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh")"
 assert_eq "detached aged rubric: missing landed-work row is kept as keep no-landed-work-row" "keep no-landed-work-row" "$DET_NOROW_DEC"
 
 ROOT_UNRES="$TEST_TMPDIR/root-unresolved-git"
@@ -892,6 +873,26 @@ sys.path.insert(0, sys.argv[1])
 import worktree_in_use
 
 tmp = Path(sys.argv[2])
+def mk_rpt(out: Path, on_win: bool = False, inotify: list[str] | None = None, proc_paths: list[str] | None = None, cc_paths: list[str] | None = None) -> None:
+    empty = {"checked": True, "error": "", "paths": []}
+    out.write_text(json.dumps({
+        "on_win": on_win,
+        "sources": {"processes": {**empty, "paths": proc_paths or []}, "claude_code": {**empty, "paths": cc_paths or []}, "codex": empty, "antigravity": empty},
+        "in_use": [], "antigravity_conv_roots": [], "inotify_inodes": inotify or [], "win_lines": [],
+    }), encoding="utf-8")
+
+def run_match(rpt: Path, target: str) -> str:
+    orig_in, orig_out = sys.stdin, sys.stdout
+    try:
+        raw_out = io.BytesIO()
+        sys.stdin = io.TextIOWrapper(io.BytesIO(f"{target}\0".encode()))
+        sys.stdout = io.TextIOWrapper(raw_out)
+        assert worktree_in_use.cmd_match([str(rpt)]) == 0
+        sys.stdout.flush()
+        return raw_out.getvalue().decode().strip()
+    finally:
+        sys.stdin, sys.stdout = orig_in, orig_out
+
 wt_desc = tmp / "wt-desc-inotify"
 child = wt_desc / "src" / "pkg"
 child.mkdir(parents=True)
@@ -899,58 +900,40 @@ st = child.stat()
 if hasattr(os, "major") and hasattr(os, "minor"):
     ino_key = f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}:{st.st_ino}"
     rpt = tmp / "desc-inotify.json"
-    rpt.write_text(json.dumps({
-        "on_win": False,
-        "sources": {
-            "processes": {"checked": True, "error": "", "paths": []},
-            "claude_code": {"checked": True, "error": "", "paths": []},
-            "codex": {"checked": True, "error": "", "paths": []},
-            "antigravity": {"checked": True, "error": "", "paths": []},
-        },
-        "in_use": [],
-        "antigravity_conv_roots": [],
-        "inotify_inodes": [ino_key],
-        "win_lines": [],
-    }), encoding="utf-8")
-    orig_in, orig_out = sys.stdin, sys.stdout
-    try:
-        raw_out = io.BytesIO()
-        sys.stdin = io.TextIOWrapper(io.BytesIO(f"{wt_desc}\0".encode()))
-        sys.stdout = io.TextIOWrapper(raw_out)
-        assert worktree_in_use.cmd_match([str(rpt)]) == 0
-        sys.stdout.flush()
-        assert raw_out.getvalue().decode().strip() == f"{wt_desc}\tprocesses"
-    finally:
-        sys.stdin, sys.stdout = orig_in, orig_out
+    mk_rpt(rpt, inotify=[ino_key])
+    assert run_match(rpt, str(wt_desc)) == f"{wt_desc}\tprocesses"
 
 sep = chr(92)
 rpt_msys = tmp / "msys-onwin-flag.json"
-rpt_msys.write_text(json.dumps({
-    "on_win": True,
-    "sources": {
-        "processes": {"checked": True, "error": "", "paths": []},
-        "claude_code": {"checked": True, "error": "", "paths": [f"C:{sep}Worktrees{sep}Msys-Py"]},
-        "codex": {"checked": True, "error": "", "paths": []},
-        "antigravity": {"checked": True, "error": "", "paths": []},
-    },
-    "in_use": [],
-    "antigravity_conv_roots": [],
-    "inotify_inodes": [],
-    "win_lines": [],
-}), encoding="utf-8")
-orig_plat, orig_in, orig_out = sys.platform, sys.stdin, sys.stdout
+mk_rpt(rpt_msys, on_win=True, cc_paths=[f"C:{sep}Worktrees{sep}Msys-Py"])
+orig_plat = sys.platform
 try:
     sys.platform = "msys"
-    raw_out = io.BytesIO()
-    sys.stdin = io.TextIOWrapper(io.BytesIO(b"/c/worktrees/msys-py\0"))
-    sys.stdout = io.TextIOWrapper(raw_out)
-    assert worktree_in_use.cmd_match([str(rpt_msys)]) == 0
-    sys.stdout.flush()
-    assert raw_out.getvalue().decode().strip() == "/c/worktrees/msys-py\tclaude_code"
+    assert run_match(rpt_msys, "/c/worktrees/msys-py") == "/c/worktrees/msys-py\tclaude_code"
 finally:
-    sys.platform, sys.stdin, sys.stdout = orig_plat, orig_in, orig_out
+    sys.platform = orig_plat
+
+wt_sp1 = tmp / "worktree space 1"
+wt_sp2 = tmp / "worktree space 2"
+wt_sp3 = tmp / "worktree space 3"
+for d in (wt_sp1 / "sub", wt_sp2, wt_sp3):
+    d.mkdir(parents=True)
+pdir = tmp / "proc-spaces" / "4242"
+pdir.mkdir(parents=True)
+(pdir / "cmdline").write_bytes(
+    b"editor\0" + str(wt_sp1 / "sub" / "f.py").encode()
+    + b"\0--cwd=" + str(wt_sp2).encode()
+    + b"\0sh\0-c\0cd '" + str(wt_sp3).encode() + b"' && ls\0/\0"
+)
+sp_paths: set[str] = set()
+worktree_in_use._scan_proc_cmdline(pdir, sp_paths)
+assert "/" not in sp_paths
+rpt_sp = tmp / "proc-spaces.json"
+mk_rpt(rpt_sp, proc_paths=sorted(sp_paths))
+for d in (wt_sp1, wt_sp2, wt_sp3):
+    assert run_match(rpt_sp, str(d)) == f"{d}\tprocesses"
 PY
-assert_exit "descendant inotify watch and MSYS on_win flag protect worktrees cleanly" 0 "$?"
+assert_exit "descendant inotify, MSYS on_win, and spaces in /proc cmdline protect worktrees" 0 "$?"
 
 IFS=$'\t' read -r REPO_DEL _ORG_DEL <<<"$(mkrepo_with_origin)"
 WT_DEL="$TEST_TMPDIR/wt-recent-delete"
@@ -1019,5 +1002,9 @@ FP_BEFORE="$(bash -c 'source "$1"; source "$2"; worktree_content_fingerprint "$3
 printf 'post-archive edit\n' >>"$WT_CG/README.md"
 FP_AFTER="$(bash -c 'source "$1"; source "$2"; worktree_content_fingerprint "$3"' _ "$SCRIPT_DIR/lib/worktree-age.sh" "$SCRIPT_DIR/lib/worktree-reap-decide.sh" "$WT_CG")"
 assert_not_contains "post-archive fingerprint: tracked edit changes fingerprint" "$FP_AFTER" "$FP_BEFORE"
+BAD_MAN_RC=0
+clean_env "$NOW_BASE" --root "$ROOT_CG" --no-log --no-pr-proof --manifest "$TEST_TMPDIR/no-such-dir/m.jsonl" >/dev/null 2>&1 || BAD_MAN_RC=$?
+assert_eq "unwritable manifest: fails closed with exit 2" "2" "$BAD_MAN_RC"
+assert_dir_exists "unwritable manifest: preserves worktree when manifest cannot be created" "$WT_CG"
 
 [[ $FAILED -eq 0 ]] || exit 1

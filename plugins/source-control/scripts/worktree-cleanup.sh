@@ -289,13 +289,18 @@ if ! in_use_verify_report "$in_use_report"; then
   exit 3
 fi
 
-mkdir -p "$runs_dir"
+mkdir -p "$runs_dir" || {
+  printf '%s: cannot create state directory %s\n' "$PROG" "$runs_dir" >&2
+  exit 2
+}
 t_now="$EPOCHREALTIME"
 TZ=UTC0 printf -v run_stamp '%(%Y%m%dT%H%M%S)T' "${t_now%[.,]*}"
 [[ -n "$manifest_file" ]] || manifest_file="$runs_dir/cleanup-manifest-$run_stamp.${t_now#*[.,]}Z.jsonl"
 run_file="$runs_dir/cleanup-$run_stamp.${t_now#*[.,]}Z.jsonl"
-: >"$manifest_file"
-: >"$run_file"
+if ! (: >"$manifest_file" && : >"$run_file") 2>/dev/null || [[ ! -w "$manifest_file" || ! -w "$run_file" ]]; then
+  printf '%s: cannot write manifest or run log (%s, %s)\n' "$PROG" "$manifest_file" "$run_file" >&2
+  exit 2
+fi
 
 raw_roots=()
 explicit_scope=false
@@ -826,11 +831,10 @@ for repo in "${repo_list[@]}"; do
 
         prep_recovery_worker() {
           local idx="$1" p="${to_remove[$1]}"
-          local br="${cand_branch[$p]}" hd="${cand_head[$p]}" v="${rm_verdict[$p]}"
+          local br="${cand_branch[$p]}" hd="${cand_head[$p]}"
           local res_file="$rm_res_dir/r.$idx"
-          local force_flag=no rec_slug="" guard_reason="" pre_fp=""
-          [[ "$v" == "remove aged-force" ]] && force_flag=yes
-          if ! cleanup_removal_guard "$p" "$br" "$hd" "$force_flag"; then
+          local rec_slug="" guard_reason="" pre_fp=""
+          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
             printf 'keep\t%s\tkept\t0\n' "${guard_reason:-process-scan}" >"$res_file"
             return 0
           fi
@@ -875,7 +879,7 @@ for repo in "${repo_list[@]}"; do
             printf 'keep\tlock-went-live\tkept\t0\n' >"$res_file"
             return 0
           fi
-          if ! cleanup_removal_guard "$p" "$br" "$hd" "$force_flag"; then
+          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
             printf 'keep\t%s\tkept\t0\n' "${guard_reason:-process-scan}" >"$res_file"
             return 0
           fi

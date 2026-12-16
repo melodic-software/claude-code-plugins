@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import Any, cast
 
 PATH_RE = re.compile(r'(?:[A-Za-z]:[/\\]|/)[^\s"\'`<>|;,()\[\]{}]{2,}')
+QUOTED_PATH_RE = re.compile(
+    r"'((?:[A-Za-z]:[/\\]|/)[^'\r\n]+)'|\"((?:[A-Za-z]:[/\\]|/)[^\"\r\n]+)\""
+)
 INOTIFY_RE = re.compile(
     r"inotify\s+wd:[0-9a-fA-F]+\s+ino:([0-9a-fA-F]+)\s+sdev:([0-9a-fA-F]+)"
 )
@@ -159,8 +162,12 @@ def _scan_claude_sessions(
     for entry in sessions_dir.glob("*.json"):
         try:
             raw_data: object = json.loads(entry.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except ValueError:
             continue
+        except OSError as exc:
+            if exc.errno == errno.ENOENT:
+                continue
+            return f"unreadable session {entry}: {exc}"
         if not isinstance(raw_data, dict):
             continue
         data = cast("dict[str, object]", raw_data)
@@ -626,6 +633,14 @@ def _scan_proc_cmdline(entry: Path, paths: set[str]) -> None:
         if not part:
             continue
         s = part.decode("utf-8", errors="ignore")
+        if len(s) > 1:
+            add_path(paths, s)
+        if "=" in s:
+            rhs = s.split("=", 1)[1].strip("\"'")
+            if len(rhs) > 1:
+                add_path(paths, rhs)
+        for q1, q2 in QUOTED_PATH_RE.findall(s):
+            add_path(paths, q1 or q2)
         for m in PATH_RE.findall(s):
             if "/" in m or "\\" in m:
                 add_path(paths, m)
@@ -770,6 +785,14 @@ def cmd_collect(argv: list[str]) -> int:
     return 0
 
 
+def _norm_str_list(raw: object, is_win: bool) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return [
+        _norm_match(str(item), is_win) for item in cast("list[object]", raw) if item
+    ]
+
+
 def _extract_source_paths(
     report: dict[str, object], is_win: bool
 ) -> list[tuple[str, list[str]]]:
@@ -780,15 +803,11 @@ def _extract_source_paths(
     out: list[tuple[str, list[str]]] = []
     for name in ("processes", "claude_code", "codex", "antigravity"):
         raw_entry = sources.get(name)
-        plist: list[str] = []
-        if isinstance(raw_entry, dict):
-            raw_pl = cast("dict[str, object]", raw_entry).get("paths")
-            if isinstance(raw_pl, list):
-                plist = [
-                    _norm_match(str(raw), is_win)
-                    for raw in cast("list[object]", raw_pl)
-                    if raw
-                ]
+        plist = (
+            _norm_str_list(cast("dict[str, object]", raw_entry).get("paths"), is_win)
+            if isinstance(raw_entry, dict)
+            else []
+        )
         out.append((name, plist))
     return out
 
@@ -943,16 +962,7 @@ def cmd_match(argv: list[str]) -> int:
     )
     inotify_ctx = (inotify_set, _parse_inotify_by_dev(inotify_set))
     source_paths = _extract_source_paths(d, is_win)
-    raw_extra = d.get("in_use")
-    extra_in_use = (
-        [
-            _norm_match(str(raw), is_win)
-            for raw in cast("list[object]", raw_extra)
-            if raw
-        ]
-        if isinstance(raw_extra, list)
-        else []
-    )
+    extra_in_use = _norm_str_list(d.get("in_use"), is_win)
     raw_win = d.get("win_lines")
     win_lines = (
         [
@@ -963,16 +973,7 @@ def cmd_match(argv: list[str]) -> int:
         if isinstance(raw_win, list)
         else []
     )
-    raw_agy_roots = d.get("antigravity_conv_roots")
-    agy_conv_roots = (
-        [
-            _norm_match(str(raw), is_win)
-            for raw in cast("list[object]", raw_agy_roots)
-            if raw
-        ]
-        if isinstance(raw_agy_roots, list)
-        else []
-    )
+    agy_conv_roots = _norm_str_list(d.get("antigravity_conv_roots"), is_win)
     extra_ctx = (extra_in_use, win_lines, agy_conv_roots, is_win)
 
     raw_in = sys.stdin.buffer.read()

@@ -927,9 +927,7 @@ for repo in "${repo_list[@]}"; do
       continue
     fi
 
-    force_flag=no
-    [[ "$DECISION" == "remove aged-force" ]] && force_flag=yes
-    if ! removal_guard "$path" "$branch" "$head" "$force_flag"; then
+    if ! removal_guard "$path" "$branch" "$head"; then
       emit_record "$path" "$repo" "$branch" "$head" keep "$guard_reason" kept
       continue
     fi

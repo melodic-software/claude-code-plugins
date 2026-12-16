@@ -271,7 +271,7 @@ decide() {
 }
 
 worktree_removal_guard() {
-  local wt="$1" branch="$2" expected="$3" _allow_dirty="${4:-no}" ref="refs/heads/$2" gd lock listing rc=0 m_rc=0
+  local wt="$1" branch="$2" expected="$3" ref="refs/heads/$2" gd lock listing rc=0 m_rc=0
   guard_reason=process-scan
   if $on_windows; then
     listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]] || return 1
