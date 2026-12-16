@@ -835,7 +835,7 @@ command -v gh >/dev/null 2>&1 || _bupm_unchecked "gh is not on PATH"
 _bupm_set_host() {
   BUPM_HOST="${1,,}" _bupm_hosted=1
   BUPM_HOST="${BUPM_HOST#www.}"
-  [[ "$BUPM_HOST" == github.com || "$BUPM_HOST" == *.github.com ]] && BUPM_HOST=""
+  [[ "$BUPM_HOST" == github.com || "$BUPM_HOST" == *.github.com ]] && BUPM_HOST="${GH_HOST:+github.com}"
   _mg_host_known "$BUPM_HOST" ||
     _bupm_refuse_target "gh is not signed in to $BUPM_HOST (no entry in its hosts.yml, and GH_HOST is not that host), and the guard sends nothing to such a host"
 }
@@ -863,7 +863,7 @@ _bupm_check_repo() {
 _bupm_check_repo
 
 ((BUPM_HOSTNAMED && ! _bupm_hosted)) && [[ ! ("$BUPM_FORM" == gh-pr-merge && "$BUPM_SEL" =~ ^https?://) ]] &&
-  _bupm_refuse_target "the command names GH_HOST or --hostname, but the merge's own repository names no host, so the guard cannot tell which host it merges on"
+  _bupm_refuse_target "the command names GH_HOST or --hostname, but the merge's own repository names no host, so the guard cannot tell which host it merges on; on github.com write -R github.com/owner/repo"
 
 if [[ "$BUPM_FORM" == graphql ]]; then
   # shellcheck disable=SC2016  # GraphQL variables, not shell expansions

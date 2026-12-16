@@ -211,6 +211,11 @@ done
 scenario none none green green
 run "a merge on the host GH_HOST sets for the session" 'gh pr merge 42 -R ghe.corp.example/acme/widgets' 0 GH_HOST=GHE.corp.example
 assert_contains "a merge on the host GH_HOST sets for the session -> asked there" "$(calls)" "host ghe.corp.example"
+scenario none none green green
+run "a github.com merge in a session whose GH_HOST is another host" 'gh pr merge 42 -R github.com/acme/widgets' 0 GH_HOST=ghe.example.com
+assert_eq "a github.com merge in a session whose GH_HOST is another host -> asked of github.com" "host github.com" "$(calls | grep '^host' | sort -u)"
+scenario none none green green
+run "a github.com merge beside a word that names --hostname" 'gh auth status --hostname github.com && gh pr merge 42 -R github.com/acme/widgets' 0
 for c in 'gh pr merge https://www.github.com/acme/widgets/pull/42' 'gh pr merge https://github.com:443/acme/widgets/pull/42' 'gh pr merge https://x@GitHub.com/acme/widgets/pull/42' \
   'gh pr merge 42 -R www.github.com/acme/widgets' 'gh pr merge 42 -R api.github.com/acme/widgets' 'GH_HOST=ghe.example.com gh pr merge 42 -R github.com/acme/widgets'; do
   scenario unresolved none green green
@@ -220,6 +225,7 @@ for c in 'gh pr merge https://www.github.com/acme/widgets/pull/42' 'gh pr merge 
 done
 for c in 'GH_HOST=ghe.example.com gh pr merge 42 -R acme/widgets' 'gh api --hostname ghe.example.com -X PUT repos/acme/widgets/pulls/42/merge' 'gh api -X PUT repos/acme/widgets/pulls/42/merge --hostname=ghe.example.com'; do
   refused "a merge whose host is named apart from its repository: $c" "$c" "names GH_HOST or --hostname"
+  assert_contains "a merge whose host is named apart from its repository: $c -> names the form that passes" "$ERR" "-R github.com/owner/repo"
   assert_eq "a merge whose host is named apart from its repository: $c -> no request" "" "$(calls)"
 done
 refused "a hold label on a host gh is not signed in to" 'gh issue edit 7 -R evil.example/acme/widgets --remove-label needs-human' "gh is not signed in to evil.example"
