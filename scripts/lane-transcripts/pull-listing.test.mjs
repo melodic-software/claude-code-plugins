@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { generate } from "../../.github/actions/open-lane-output/keygen.mjs";
+import { generate } from "./keygen.mjs";
 import { REPO, RUN_WORKFLOWS, TRANSCRIPT_CALLERS, TRANSCRIPT_JOB_IDS, TRANSCRIPT_NAMES } from "./pull.mjs";
 import { artifact, fakeDeps, FOREVER, iso, listings, NOW, run, sealed, seedState, sinkDir, stateOf, WORKFLOWS, workflowLines } from "./pull-fixtures.mjs";
 import { laneOf, readRows, writeRows } from "./store.mjs";

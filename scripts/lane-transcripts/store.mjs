@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { JOB_ID } from "../../.github/actions/seal-lane-output/seal.mjs";
+import { JOB_ID } from "./envelope.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const TRANSCRIPT_DAYS = 30;

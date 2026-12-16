@@ -27,7 +27,11 @@ source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 _bupm_enabled="${CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED:-true}"
 start=${EPOCHREALTIME:-}
 
-hook::buffer_stdin_to INPUT || exit 0
+hook::buffer_stdin_to INPUT || {
+  rc=$?
+  ((rc == 2)) && exit 2
+  exit 0
+}
 [[ "$_bupm_enabled" == true ]] ||
   guard::bad_switch_notice merge_guard_enabled "$_bupm_enabled" "$INPUT"
 

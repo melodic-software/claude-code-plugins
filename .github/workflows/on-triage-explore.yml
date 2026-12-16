@@ -1,7 +1,7 @@
 name: On Triage Explore
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
+  workflow_run:
     workflows: [On Issue Triage]
     types: [completed]
     branches: [main]

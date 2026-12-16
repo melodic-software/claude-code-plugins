@@ -227,13 +227,7 @@ jobs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
       lane-class: ${{ steps.run.outputs.lane-class }}
-      sealed-length: ${{ steps.seal.outputs.sealed-length }}
-      sealed-1: ${{ steps.seal.outputs.sealed-1 }}
-      sealed-2: ${{ steps.seal.outputs.sealed-2 }}
-      sealed-3: ${{ steps.seal.outputs.sealed-3 }}
-      sealed-4: ${{ steps.seal.outputs.sealed-4 }}
-      sealed-5: ${{ steps.seal.outputs.sealed-5 }}
-      sealed-6: ${{ steps.seal.outputs.sealed-6 }}
+      staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@v7
@@ -378,7 +372,7 @@ jobs:
         if: always() && steps.models.outcome != 'skipped'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
-      - name: Check out the base for the sealer
+      - name: Check out trusted base after model step
         if: always() && steps.models.outcome != 'skipped'
         uses: actions/checkout@v7
         with:
@@ -489,35 +483,39 @@ jobs:
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ""
 
-      - name: Seal the plan and the branches
-        id: seal
+      - name: Stage the plan and the branches
+        id: stage
         if: always() && steps.run.outcome != 'skipped'
         env:
           RELEASE: ${{ needs.select-release.outputs.release }}
           BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
           TRUSTED: ${{ github.workspace }}/.lane-trusted
           OUT: ${{ runner.temp }}/upstream-apply-changelog-out
-          JOB_ID: apply-changelog
-          MAX_CHUNKS: "6"
-        run: |
-          rm -rf "$OUT"
-          mkdir -p "$OUT"
-          plan=".work/claude-code-changelog/$RELEASE..$RELEASE/ci-plan.json"
-          if [ -f "$plan" ] && [ ! -L "$plan" ]; then
-            cp "$plan" "$OUT/plan.json"
-          fi
-          # Only branches with a commit past the base: one a stopped leg
-          # created but never committed would make the bundle empty, which
-          # git refuses, and the plan would go unsealed with it.
-          mapfile -t refs < <(git -c core.fsmonitor=false for-each-ref --no-merged "$BASE_SHA" --format='%(refname)' "refs/heads/changelog/*/v$RELEASE")
-          if ((${#refs[@]})); then
-            git -c core.fsmonitor=false bundle create "$OUT/branches.bundle" "^$BASE_SHA" "${refs[@]}"
-          fi
-          PUBLIC_KEY_FILE="$TRUSTED/.github/lane-keys/scan-carrier.pub"
-          PAYLOADS=$(printf 'plan.json=%s\nbranches.bundle=%s\n' "$OUT/plan.json" "$OUT/branches.bundle")
-          export PUBLIC_KEY_FILE PAYLOADS
-          node "$TRUSTED/.github/actions/seal-lane-output/seal.mjs"
-
+          ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
+        run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
+      - name: Scan unpacked bundle objects for credentials
+        id: stage-objects-scan
+        if: always() && steps.stage.outputs.has-output == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
+      - name: Scan staged output for credentials
+        id: stage-scan
+        if: always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
+      - name: Upload the staged plan and branches
+        id: stage-upload
+        if: (always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true') && steps.stage-scan.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
+          retention-days: 1
+          if-no-files-found: error
       - name: Pick the next leg
         id: next
         if: ${{ always() }}
@@ -555,13 +553,7 @@ jobs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
       lane-class: ${{ steps.run.outputs.lane-class }}
-      sealed-length: ${{ steps.seal.outputs.sealed-length }}
-      sealed-1: ${{ steps.seal.outputs.sealed-1 }}
-      sealed-2: ${{ steps.seal.outputs.sealed-2 }}
-      sealed-3: ${{ steps.seal.outputs.sealed-3 }}
-      sealed-4: ${{ steps.seal.outputs.sealed-4 }}
-      sealed-5: ${{ steps.seal.outputs.sealed-5 }}
-      sealed-6: ${{ steps.seal.outputs.sealed-6 }}
+      staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@v7
@@ -698,7 +690,7 @@ jobs:
         if: always() && steps.models.outcome != 'skipped'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
-      - name: Check out the base for the sealer
+      - name: Check out trusted base after model step
         if: always() && steps.models.outcome != 'skipped'
         uses: actions/checkout@v7
         with:
@@ -774,35 +766,39 @@ jobs:
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
 
-      - name: Seal the plan and the branches
-        id: seal
+      - name: Stage the plan and the branches
+        id: stage
         if: always() && steps.run.outcome != 'skipped'
         env:
           RELEASE: ${{ needs.select-release.outputs.release }}
           BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
           TRUSTED: ${{ github.workspace }}/.lane-trusted
           OUT: ${{ runner.temp }}/upstream-apply-changelog-out
-          JOB_ID: apply-changelog-subscription
-          MAX_CHUNKS: "6"
-        run: |
-          rm -rf "$OUT"
-          mkdir -p "$OUT"
-          plan=".work/claude-code-changelog/$RELEASE..$RELEASE/ci-plan.json"
-          if [ -f "$plan" ] && [ ! -L "$plan" ]; then
-            cp "$plan" "$OUT/plan.json"
-          fi
-          # Only branches with a commit past the base: one a stopped leg
-          # created but never committed would make the bundle empty, which
-          # git refuses, and the plan would go unsealed with it.
-          mapfile -t refs < <(git -c core.fsmonitor=false for-each-ref --no-merged "$BASE_SHA" --format='%(refname)' "refs/heads/changelog/*/v$RELEASE")
-          if ((${#refs[@]})); then
-            git -c core.fsmonitor=false bundle create "$OUT/branches.bundle" "^$BASE_SHA" "${refs[@]}"
-          fi
-          PUBLIC_KEY_FILE="$TRUSTED/.github/lane-keys/scan-carrier.pub"
-          PAYLOADS=$(printf 'plan.json=%s\nbranches.bundle=%s\n' "$OUT/plan.json" "$OUT/branches.bundle")
-          export PUBLIC_KEY_FILE PAYLOADS
-          node "$TRUSTED/.github/actions/seal-lane-output/seal.mjs"
-
+          ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
+        run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
+      - name: Scan unpacked bundle objects for credentials
+        id: stage-objects-scan
+        if: always() && steps.stage.outputs.has-output == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
+      - name: Scan staged output for credentials
+        id: stage-scan
+        if: always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
+      - name: Upload the staged plan and branches
+        id: stage-upload
+        if: (always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true') && steps.stage-scan.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
+          retention-days: 1
+          if-no-files-found: error
       - name: Pick the next leg
         id: next
         if: ${{ always() }}
@@ -838,13 +834,7 @@ jobs:
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
       lane-class: ${{ steps.run.outputs.lane-class }}
-      sealed-length: ${{ steps.seal.outputs.sealed-length }}
-      sealed-1: ${{ steps.seal.outputs.sealed-1 }}
-      sealed-2: ${{ steps.seal.outputs.sealed-2 }}
-      sealed-3: ${{ steps.seal.outputs.sealed-3 }}
-      sealed-4: ${{ steps.seal.outputs.sealed-4 }}
-      sealed-5: ${{ steps.seal.outputs.sealed-5 }}
-      sealed-6: ${{ steps.seal.outputs.sealed-6 }}
+      staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@v7
@@ -979,7 +969,7 @@ jobs:
         if: always() && steps.models.outcome != 'skipped'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
-      - name: Check out the base for the sealer
+      - name: Check out trusted base after model step
         if: always() && steps.models.outcome != 'skipped'
         uses: actions/checkout@v7
         with:
@@ -1043,34 +1033,39 @@ jobs:
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
 
-      - name: Seal the plan and the branches
-        id: seal
+      - name: Stage the plan and the branches
+        id: stage
         if: always() && steps.run.outcome != 'skipped'
         env:
           RELEASE: ${{ needs.select-release.outputs.release }}
           BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
           TRUSTED: ${{ github.workspace }}/.lane-trusted
           OUT: ${{ runner.temp }}/upstream-apply-changelog-out
-          JOB_ID: apply-changelog-fallback
-          MAX_CHUNKS: "6"
-        run: |
-          rm -rf "$OUT"
-          mkdir -p "$OUT"
-          plan=".work/claude-code-changelog/$RELEASE..$RELEASE/ci-plan.json"
-          if [ -f "$plan" ] && [ ! -L "$plan" ]; then
-            cp "$plan" "$OUT/plan.json"
-          fi
-          # Only branches with a commit past the base: one a stopped leg
-          # created but never committed would make the bundle empty, which
-          # git refuses, and the plan would go unsealed with it.
-          mapfile -t refs < <(git -c core.fsmonitor=false for-each-ref --no-merged "$BASE_SHA" --format='%(refname)' "refs/heads/changelog/*/v$RELEASE")
-          if ((${#refs[@]})); then
-            git -c core.fsmonitor=false bundle create "$OUT/branches.bundle" "^$BASE_SHA" "${refs[@]}"
-          fi
-          PUBLIC_KEY_FILE="$TRUSTED/.github/lane-keys/scan-carrier.pub"
-          PAYLOADS=$(printf 'plan.json=%s\nbranches.bundle=%s\n' "$OUT/plan.json" "$OUT/branches.bundle")
-          export PUBLIC_KEY_FILE PAYLOADS
-          node "$TRUSTED/.github/actions/seal-lane-output/seal.mjs"
+          ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
+        run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
+      - name: Scan unpacked bundle objects for credentials
+        id: stage-objects-scan
+        if: always() && steps.stage.outputs.has-output == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
+      - name: Scan staged output for credentials
+        id: stage-scan
+        if: always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
+      - name: Upload the staged plan and branches
+        id: stage-upload
+        if: (always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true') && steps.stage-scan.outputs.clean == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Log the API budget at the end
         if: always() && steps.run.outcome != 'skipped'
@@ -1944,13 +1939,10 @@ jobs:
   scan:
     name: Scan
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback]
-    if: ${{ !cancelled() && (needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.sealed-length || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.sealed-length || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.sealed-length || '') != '' }}
+    if: ${{ !cancelled() && (needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.staged-manifest || '') != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
-    environment:
-      name: pr-pipeline-scan-carrier
-      deployment: false
     permissions:
       contents: read
     outputs:
@@ -1974,23 +1966,28 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Open the apply-changelog job's sealed payloads
-        id: open
-        uses: $/.github/actions/setup-maintenance-scan
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
-          private-key: ${{ secrets.SCAN_CARRIER_PRIVATE_KEY }}
-          job-id: ${{ needs.apply-changelog-fallback.result != 'skipped' && 'apply-changelog-fallback' || needs.apply-changelog-subscription.result != 'skipped' && 'apply-changelog-subscription' || 'apply-changelog' }}
-          max-bytes: |
-            plan.json=262144
-            branches.bundle=393216
-          directory: ${{ runner.temp }}/scan-in
-          sealed-length: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.sealed-length || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.sealed-length || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.sealed-length || '' }}
-          sealed-1: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.sealed-1 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.sealed-1 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.sealed-1 || '' }}
-          sealed-2: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.sealed-2 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.sealed-2 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.sealed-2 || '' }}
-          sealed-3: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.sealed-3 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.sealed-3 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.sealed-3 || '' }}
-          sealed-4: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.sealed-4 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.sealed-4 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.sealed-4 || '' }}
-          sealed-5: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.sealed-5 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.sealed-5 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.sealed-5 || '' }}
-          sealed-6: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.sealed-6 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.sealed-6 || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.sealed-6 || '' }}
+          node-version-file: .base/.node-version
+
+      - name: Resolve staged artifact name
+        id: staged
+        env:
+          MANIFEST: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.staged-manifest || '' }}
+        run: printf 'artifact=%s\nmanifest=%s\n' "${MANIFEST%%|*}" "$MANIFEST" >>"$GITHUB_OUTPUT"
+
+      - name: Download the staged plan and branches
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ steps.staged.outputs.artifact }}
+          path: ${{ runner.temp }}/scan-in
+
+      - name: Verify staged payload hashes
+        env:
+          IN: ${{ runner.temp }}/scan-in
+          STAGED_MANIFEST: ${{ steps.staged.outputs.manifest }}
+        run: bash .base/.github/scripts/upstream-apply-changelog/verify-staged.sh
 
       - name: Check the plan and write the diffs
         id: check
