@@ -27,14 +27,17 @@ self="${0##*/}"
 remote="${1:-origin}"
 zero=0000000000000000000000000000000000000000
 hook_budget_ms=3000
+default_deadline_ms=1500
 budget_ms="${PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS:-}"
 if [[ "$budget_ms" =~ ^[0-9]+$ ]]; then
   budget_ms=$((10#$budget_ms))
+  deadline_ms=$budget_ms
   budget_text="the ${budget_ms} ms deadline"
 else
   [[ -z "$budget_ms" ]] ||
     echo "$self: PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$budget_ms is not a whole number of ms, so it is ignored." >&2
   budget_ms=$hook_budget_ms
+  deadline_ms=$default_deadline_ms
   budget_text="the ${budget_ms} ms hook budget"
 fi
 started="${EPOCHREALTIME:-}"
@@ -112,16 +115,15 @@ fi
 
 IDX_PARITY=0
 IDX_OPTIONS_DOCS=1
-IDX_CONTRACTS=2
-IDX_MARKETPLACE=3
-IDX_CATALOG=4
-IDX_CHEATSHEET=5
-declare -a need=(0 0 0 0 0 0)
+IDX_MARKETPLACE=2
+IDX_CATALOG=3
+IDX_CHEATSHEET=4
+declare -a need=(0 0 0 0 0)
 mark_checks() {
   local p="$1"
   case "$p" in
     plugins/*/.claude-plugin/plugin.json | scripts/pre-push-branch-checks.sh)
-      need=(1 1 1 1 1 1)
+      need=(1 1 1 1 1)
       return
       ;;
     *) ;;
@@ -135,12 +137,6 @@ mark_checks() {
   case "$p" in
     plugins/*/README.md | scripts/sync-plugin-options-docs.py)
       need[IDX_OPTIONS_DOCS]=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    plugins/* | docs/contracts/config-cascade/* | docs/conventions/config-cascade/* | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/fragment-plugins.txt | docs/contracts/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
-      need[IDX_CONTRACTS]=1
       ;;
     *) ;;
   esac
@@ -178,7 +174,7 @@ if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HE
   done
 else
   [[ -z "$diff_file" ]] || rm -f "$diff_file"
-  need=(1 1 1 1 1 1)
+  need=(1 1 1 1 1)
   need_any=1
 fi
 
@@ -190,20 +186,18 @@ if [[ -n "$(git status --porcelain -z --untracked-files=normal 2>/dev/null | tr 
 fi
 
 parity() {
-  local p="$SCRIPT_DIR/check-changelog-parity.sh"
+  local p="$SCRIPT_DIR/check-changelog-parity.sh" order rc=0 order_rc=0
+  "$p" --check-order >"$work/changelog-parity-order" 2>&1 &
+  order=$!
   "$p" --check &&
     CHANGELOG_PARITY_COLLISIONS=advisory "$p" --check-bump "$default" &&
-    "$p" --check-preserved "$default" &&
-    "$p" --check-order
-}
-
-contracts() {
-  local out rc=0
-  out="$(VALIDATE_CONTRACTS_BASE_REF="$default" VALIDATE_CONTRACTS_CLEAN_TREE=1 node "$SCRIPT_DIR/validate-plugin-contracts.mjs" 2>&1)" || rc=$?
-  printf '%s\n' "$out"
-  if ((rc == 0)) && grep -q '^warning: ' <<<"$out"; then
-    echo "a contract warning fails like an error (scripts/validate-plugins.sh)."
+    "$p" --check-preserved "$default" || rc=$?
+  wait "$order" || order_rc=$?
+  cat "$work/changelog-parity-order"
+  if ((rc == 1 || order_rc == 1)); then
     rc=1
+  elif ((rc == 0)); then
+    rc=$order_rc
   fi
   return "$rc"
 }
@@ -229,12 +223,11 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-names=(changelog-parity plugin-options-docs plugin-contracts marketplace catalog cheatsheet)
-tools=(bash python3 node node node node)
+names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet)
+tools=(bash python3 node node node)
 fixes=(
   "fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
   "python3 scripts/sync-plugin-options-docs.py"
-  "fix the manifest or skill finding, then re-run VALIDATE_CONTRACTS_BASE_REF=$default node scripts/validate-plugin-contracts.mjs (without the base ref its checks against the base are skipped)"
   "node scripts/generate-marketplace.mjs"
   "node scripts/generate-catalog.mjs"
   "node scripts/generate-cheatsheet.mjs --root ."
@@ -251,7 +244,6 @@ for i in "${!names[@]}"; do
   case "${names[i]}" in
     changelog-parity) parity ;;
     plugin-options-docs) python3 "$SCRIPT_DIR/sync-plugin-options-docs.py" --check ;;
-    plugin-contracts) contracts ;;
     marketplace) node "$SCRIPT_DIR/generate-marketplace.mjs" --check ;;
     catalog) node "$SCRIPT_DIR/generate-catalog.mjs" --check ;;
     cheatsheet) node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . ;;
@@ -260,7 +252,7 @@ for i in "${!names[@]}"; do
   pids[i]=$!
 done
 if [[ -n "$started" ]]; then
-  left=$((budget_ms - $(since_ms "$started")))
+  left=$((deadline_ms - $(since_ms "$started")))
   ((left > 0)) || left=0
   printf -v left '%d.%03d' $((left / 1000)) $((left % 1000))
   {
@@ -290,7 +282,7 @@ for i in "${!names[@]}"; do
       } >&2
       blocked=1
       ;;
-    over) echo "$self: ${names[i]} is left to CI (over $budget_text)." >&2 ;;
+    over) echo "$self: ${names[i]} is left to CI (over the $deadline_ms ms deadline)." >&2 ;;
     *) echo "$self: ${names[i]} could not run (exit $rc); left to CI." >&2 ;;
   esac
 done

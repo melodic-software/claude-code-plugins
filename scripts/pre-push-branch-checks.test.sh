@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-changelog-fragments.sh scripts/check-changelog-parity.sh scripts/sync-plugin-options-docs.py
-# test-scope: scripts/validate-plugin-contracts.mjs scripts/generate-marketplace.mjs scripts/generate-catalog.mjs
+# test-scope: scripts/generate-marketplace.mjs scripts/generate-catalog.mjs
 # test-scope: scripts/generate-cheatsheet.mjs scripts/cheatsheet-config.mjs scripts/fragment-plugins.txt scripts/lib/*
 # test-scope: .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json docs/catalog.md docs/skill-cheat-sheet.md
 set -uo pipefail
@@ -122,13 +122,10 @@ PLAIN="${PLAIN%%/*}"
 OPTIONS_README="$(cd "$f" && git grep -l -F '<!-- END GENERATED: plugin options -->' -- 'plugins/*/README.md' | first_plugin)"
 OPTIONS_PLUGIN="${OPTIONS_README#plugins/}"
 OPTIONS_PLUGIN="${OPTIONS_PLUGIN%%/*}"
-HINT_SKILL="$(cd "$f" && git grep -l -E '^\*\*Arguments\.\*\*' -- 'plugins/*/SKILL.md' | xargs grep -l -E '^argument-hint: *"?[a-z<[]' | first_plugin)"
-HINT_PLUGIN="${HINT_SKILL#plugins/}"
-HINT_PLUGIN="${HINT_PLUGIN%%/*}"
 PARITY_LOG="$(cd "$f" && grep -Hc '^## \[' plugins/*/CHANGELOG.md | awk -F: '$2 >= 2 { print $1 }' | first_plugin)"
 PARITY_PLUGIN="${PARITY_LOG#plugins/}"
 PARITY_PLUGIN="${PARITY_PLUGIN%%/*}"
-for v in PLAIN OPTIONS_PLUGIN HINT_PLUGIN PARITY_PLUGIN; do
+for v in PLAIN OPTIONS_PLUGIN PARITY_PLUGIN; do
   [[ -n "${!v}" ]] || fail "no fragment-mode plugin in HEAD has the shape $v needs"
 done
 
@@ -206,6 +203,15 @@ expect "a dropped released CHANGELOG heading stops the push" 1 "lost release sec
   "changelog-parity failed; fix: fix the CHANGELOG or version finding"
 
 topic
+fragment "$PARITY_PLUGIN" 00000011
+awk '/^## \[/ && n < 2 { h[++n] = NR } { line[NR] = $0 } END { t = line[h[1]]; line[h[1]] = line[h[2]]; line[h[2]] = t; for (i = 1; i <= NR; i++) print line[i] }' \
+  "$f/$PARITY_LOG" >"$f/.git/parity.tmp" && mv "$f/.git/parity.tmp" "$f/$PARITY_LOG"
+commit "$f" parity-order
+run_hook
+expect "a misordered CHANGELOG stops the push" 1 "MISORDERED CHANGELOG: $PARITY_LOG" \
+  "changelog-parity failed; fix: fix the CHANGELOG or version finding"
+
+topic
 fragment "$OPTIONS_PLUGIN" 0000000c
 awk '/<!-- END GENERATED: plugin options -->/ { print "stale row" } { print }' "$f/$OPTIONS_README" >"$f/.git/readme.tmp" && mv "$f/.git/readme.tmp" "$f/$OPTIONS_README"
 commit "$f" options
@@ -218,21 +224,12 @@ fragment "$PLAIN" 0000000d
 jq '. + {defaultEnabled: true}' "$f/plugins/$PLAIN/.claude-plugin/plugin.json" >"$f/.git/m.tmp" && mv "$f/.git/m.tmp" "$f/plugins/$PLAIN/.claude-plugin/plugin.json"
 commit "$f" contract-error
 run_hook
-expect "a plugin contract error stops the push" 1 "must not set defaultEnabled" \
-  "plugin-contracts failed; fix: fix the manifest or skill finding, then re-run VALIDATE_CONTRACTS_BASE_REF=origin/main node scripts/validate-plugin-contracts.mjs"
-if [[ "$out" != *"VALIDATE_CONTRACTS_BASE_REF unset"* ]]; then
-  ok "the contract check runs with the push's base, so the retirements append-only check is not skipped"
+expect "a plugin contract error does not stop the push; Check Catalog runs the contract validator" 0
+if [[ "$out" != *"defaultEnabled"* && "$out" != *"plugin-contracts"* ]]; then
+  ok "the push neither runs the contract validator nor reports leaving it to CI"
 else
-  fail "the contract check ran without VALIDATE_CONTRACTS_BASE_REF: $out"
+  fail "the push ran or named the contract validator: $out"
 fi
-
-topic
-fragment "$HINT_PLUGIN" 0000000e
-sed 's/^\*\*Arguments\.\*\*.*/**Arguments.** not-the-hint/' "$f/$HINT_SKILL" >"$f/.git/skill.tmp" && mv "$f/.git/skill.tmp" "$f/$HINT_SKILL"
-commit "$f" contract-warning
-run_hook
-expect "a plugin contract warning stops the push like an error" 1 "warning: " "a contract warning fails like an error" \
-  "plugin-contracts failed"
 
 topic
 jq '.plugins[0].tags = ["drift"]' "$f/.claude-plugin/marketplace.json" >"$f/.git/mp.tmp" && mv "$f/.git/mp.tmp" "$f/.claude-plugin/marketplace.json"
@@ -386,8 +383,15 @@ for state in missing stale fresh; do
   esac
   before="$(cat "$cache" 2>/dev/null)"
   run_hook
-  expect "a 3.5 s check is left to CI past the fixed 3000 ms budget with a $state 10 ms host reference cache" 0 \
-    "cheatsheet is left to CI (over the 3000 ms hook budget)" "over the 3000 ms hook budget (owner-decisions L413)"
+  expect "a 3.5 s check is left to CI past the fixed 1500 ms deadline with a $state 10 ms host reference cache" 0 \
+    "cheatsheet is left to CI (over the 1500 ms deadline)"
+  if [[ "$out" =~ fragment\ checks\ ([0-9]+)\ ms,\ whole-branch\ checks\ ([0-9]+)\ ms ]] && ((BASH_REMATCH[1] >= 1500 && BASH_REMATCH[2] < 500)); then
+    ok "the 3.5 s check is stopped within ${BASH_REMATCH[2]} ms; the ${BASH_REMATCH[1]} ms before the checks started is what put this push over 3000 ms"
+  elif [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
+    fail "a 3.5 s check stopped at 1500 ms should leave the push within the 3000 ms hook budget with a $state host reference cache: $out"
+  else
+    ok "a 3.5 s check stopped at 1500 ms leaves the push within the 3000 ms hook budget with a $state host reference cache"
+  fi
   after="$(cat "$cache" 2>/dev/null)"
   if [[ "$after" == "$before" ]] && { [[ "$state" != missing ]] || ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; }; then
     ok "a push with a $state host reference cache writes no cache file"
@@ -427,20 +431,32 @@ printf '\nTopic.\n' >>"$f/$README"
 fragment "$PLAIN" 0000000f
 commit "$f" plugin-change
 run_hook
-expect "a plugin branch triggers changelog-parity and plugin-contracts" 1 "changelog-parity failed" "plugin-contracts failed"
+expect "a plugin branch triggers changelog-parity" 1 "changelog-parity failed"
+if [[ "$out" != *"plugin-contracts"* ]]; then
+  ok "a plugin branch leaves the contract validator to Check Catalog"
+else
+  fail "a plugin branch ran or named the contract validator: $out"
+fi
 git_test_config "$f" reset --hard "$stub_base" >/dev/null
 mkdir -p "$f/docs/contracts/sample"
 printf '# Changelog\n' >"$f/docs/contracts/sample/CHANGELOG.md"
 commit "$f" contract-changelog-change
 run_hook
 expect "a docs/contracts/*/CHANGELOG.md branch triggers changelog-parity" 1 "changelog-parity failed"
+# shellcheck disable=SC2016  # the stub expands these when it runs
+printf '#!/usr/bin/env bash\n[[ "$1" != --check-order ]] || { echo "MISORDERED CHANGELOG: stub"; exit 1; }\nexit 2\n' \
+  >"$f/scripts/check-changelog-parity.sh"
+commit "$f" parity-order-fails-beside-unrunnable-mode
+run_hook
+expect "a misorder found beside a parity mode that could not run still stops the push" 1 \
+  "MISORDERED CHANGELOG: stub" "changelog-parity failed"
 git_test_config "$f" reset --hard "$stub_base" >/dev/null
 mkdir -p "$f/docs"
 printf '# Catalog\n' >"$f/docs/catalog.md"
 commit "$f" catalog-only-change
 run_hook
 expect "a docs/catalog.md branch triggers catalog only" 1 "catalog failed"
-if [[ "$out" != *"plugin-contracts failed"* && "$out" != *"changelog-parity failed"* && "$out" != *"cheatsheet failed"* ]]; then
+if [[ "$out" != *"plugin-contracts"* && "$out" != *"changelog-parity failed"* && "$out" != *"cheatsheet failed"* ]]; then
   ok "a docs/catalog.md branch skips unrelated whole-branch checks"
 else
   fail "a docs/catalog.md branch ran unrelated whole-branch checks: $out"
@@ -457,9 +473,14 @@ printf '{"name":"%s"}\n' "$PLAIN" >"$f/plugins/$PLAIN/.claude-plugin/plugin.json
 fragment "$PLAIN" 00000010
 commit "$f" manifest-change
 run_hook
-expect "a plugin.json branch triggers all six whole-branch checks" 1 \
-  "changelog-parity failed" "plugin-options-docs failed" "plugin-contracts failed" \
+expect "a plugin.json branch triggers all five whole-branch checks" 1 \
+  "changelog-parity failed" "plugin-options-docs failed" \
   "marketplace failed" "catalog failed" "cheatsheet failed"
+if [[ "$out" != *"plugin-contracts"* ]]; then
+  ok "a plugin.json branch leaves the contract validator to Check Catalog"
+else
+  fail "a plugin.json branch ran or named the contract validator: $out"
+fi
 git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
 
 unfetched_base_case

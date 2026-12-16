@@ -196,4 +196,45 @@ else
   fail "bad ablation: rc=$rc out='$out'"
 fi
 
+mkdir -p "$TMP_ROOT/ep/pair"
+printf 'partner\n' >"$TMP_ROOT/ep/pair.siblings"
+rm -f "$args_file"
+out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+  MAX_COST=5 DISPATCH=true MODEL="" EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
+  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE=solo CASES="" REAL_SERVERS=false ABLATION=with-without \
+  SUITES="$(printf '%s\tevals\n' "$TMP_ROOT/ep/pair")" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+rc=$?
+if [[ $rc -eq 0 && "$(cat "$args_file")" == "plugin eval $TMP_ROOT/ep --eval-dir pair/evals --output-dir $out_dir/pair "* ]] &&
+  grep -qF -- '--case solo --ablation none' "$args_file" && ! grep -qF -- 'with-without' "$args_file" &&
+  [[ "$out" == *"::notice::a case in pair/evals loads a sibling plugin, so the whole run, case and tag filters included, goes from $TMP_ROOT/ep with --ablation none"* &&
+    -f "$out_dir/pair/exit-code" ]]; then
+  ok "a suite listing a sibling plugin runs from the copies' parent with --eval-dir <plugin>/<eval dir> and no ablation, and says a case filter keeps it so"
+else
+  fail "sibling suite: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+fi
+
+for mode in true:true:yes true:false:no false:true:no; do
+  IFS=: read -r dispatch probes want <<<"$mode"
+  rm -f "$args_file"
+  out="$(run_dispatch env DISPATCH="$dispatch" PROBES="$probes" CASE="demo-*")"
+  rc=$?
+  got=no
+  if grep -qF -- '--disallow-tools' "$args_file"; then got=partly; fi
+  if grep -qF -- '--disallow-tools Read Glob Grep Agent --case demo-*' "$args_file"; then got=yes; fi
+  if [[ $rc -eq 0 && "$got" == "$want" ]]; then
+    ok "dispatch=$dispatch probes=$probes removes the search and subagent tools: $want"
+  else
+    fail "probes tools, $mode: rc=$rc got=$got out='$out' args='$(cat "$args_file" 2>/dev/null)'"
+  fi
+done
+
+rm -f "$args_file"
+out="$(run_dispatch env PROBES=true MAX_COST=13)"
+rc=$?
+if [[ $rc -ne 0 && "$out" == *"::error::max-cost-usd must be a whole number from 1 to 12"* && ! -e "$args_file" ]]; then
+  ok "a probes run keeps the cost ceiling"
+else
+  fail "probes max-cost: rc=$rc out='$out'"
+fi
+
 test_harness::report

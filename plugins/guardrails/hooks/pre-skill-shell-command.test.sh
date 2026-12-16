@@ -102,14 +102,9 @@ assert_exit "a refusal holds whatever skill, source and invoker the payload name
 run_row PreSkillShellCommand Bash "git status --short" source-control:commit projectSettings other
 assert_exit "an allow holds whatever skill, source and invoker the payload names" 0 "$ROW_RC"
 
-# An ask blocks an injected command the same as a deny:
-# https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control
 export CLAUDE_CODE_SESSION_ATTENDED=1
 run_row PreSkillShellCommand Bash "git reset --hard"
-assert_exit "attended: git reset --hard exits 0 with its ask" 0 "$ROW_RC"
-assert_eq "attended: the decision is ask, which blocks an injected command" ask "$ROW_DECISION"
-assert_eq "attended: the reply names hookEventName PreToolUse" PreToolUse \
-  "$(jq -rs 'map(.hookSpecificOutput.hookEventName // empty) | join(",")' <<<"$ROW_OUT")"
+assert_exit "attended: git reset --hard is refused" 2 "$ROW_RC"
 export CLAUDE_CODE_SESSION_ATTENDED=0
 
 event_identity_reads() {
@@ -128,7 +123,11 @@ for f in "$HOOK_DIR"/*.sh "$HOOK_DIR"/*.mjs "$PLUGIN_DIR"/lib/powershell/*; do
   [[ "$f" == *.test.* || "$f" == */guardrails-test-helpers.sh ]] && continue
   loaded+=("$f")
 done
-assert_silent "no hook script or library reads the event or skill identity fields" \
-  "$(event_identity_reads "${loaded[@]}")"
+REWRITE_EVENT_READ_RE="/(block-foreground-wait|block-pr-poller)\\.sh:[0-9]+:[[:space:]]*hook::jq_fields \"\\\$INPUT\" '\\.hook_event_name'"
+assert_eq "each rewriting guard reads the event once" "2" \
+  "$(event_identity_reads "$HOOK_DIR/block-foreground-wait.sh" "$HOOK_DIR/block-pr-poller.sh" | grep -cE "$REWRITE_EVENT_READ_RE")"
+REWRITE_EVENT_DECL_RE='/guard-requires\.sh:[0-9]+:[[:space:]]*\["(block-foreground-wait|block-pr-poller)\.sh"\]='
+assert_silent "no other hook script or library reads the event or skill identity fields" \
+  "$(event_identity_reads "${loaded[@]}" | grep -vE "$REWRITE_EVENT_READ_RE" | grep -vE "$REWRITE_EVENT_DECL_RE")"
 
 report

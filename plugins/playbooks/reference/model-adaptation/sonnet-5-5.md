@@ -90,7 +90,9 @@ the pointers. `[CC: direct]`
 
 Our decision: the verification chapter governs unchanged, and the effort floor above applies to
 verifying work. We do not add the guide's verification paragraph to this repository's agents,
-skills, or briefs by default. `[CC: direct]` `[CC: prompt-authoring]`
+skills, or briefs by default. Where a surface does adopt it, its default permission to install
+dependencies comes with an explicit no-install line wherever installs are unwanted; permission
+rules stay the control. `[CC: direct]` `[CC: prompt-authoring]`
 
 Trigger: when transcripts from a surface we own show a code change marked finished with no check run
 behind it, read the guide's section at the pointer before changing that surface.
@@ -158,7 +160,9 @@ needed, read the guide's section at the pointer. `[CC: prompt-authoring]`
 ## JSON output and tool-call handling
 
 Our decision: this repository ships no code that parses model text into JSON and no tool dispatcher
-of its own, so neither topic has a home here beyond this pointer. `[CC: direct]`
+of its own, so neither topic has a home here beyond this pointer. `[CC: direct]` No
+organization clone has a custom agent loop either, so the prompting guide's tolerant tool-call
+handling stays reference-only.
 
 Trigger: before you write an integration that asks this model for JSON or runs its own tool loop,
 read the guide's sections at the pointers. `[CC: API-side]`
@@ -173,7 +177,10 @@ read the guide's sections at the pointers. `[CC: API-side]`
 ## API requests carried over from Sonnet 5
 
 Our decision: no code in this repository sends API requests, so there are no Sonnet 5 request
-settings to carry over. `[CC: direct]`
+settings to carry over. `[CC: direct]` Neither an organization clone nor the dotfiles source has
+a real caller (eval fixtures, test scaffolds and doc samples excluded) sending a Messages API
+request with a setting the migration guide lists, so the guide is reference-only and no request
+lint is built.
 
 Trigger: before you move an API integration you author from Sonnet 5 to this model, or when a
 request that worked on Sonnet 5 is rejected on this one, read the migration guide at the pointer.
@@ -189,6 +196,10 @@ Trigger: before you answer from a dense chart, a technical drawing, or another i
 depends on fine detail, or build a harness that feeds such images to a model, read the playbook's
 [reading-dense-images.md](../../skills/fable-5/context/reading-dense-images.md) note and the guide's
 section at the pointer. `[CC: direct]` `[CC: API-side]`
+
+Our decision: this repository builds no crop or zoom tool. When a session needs one, crop with
+ImageMagick through Bash before building an MCP crop tool, naming the input format (`png:in.png`)
+so an untrusted image cannot pick its own decoder. `[CC: direct]`
 
 - **Pointer**: see
   [Tools for complex visual inputs](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#tools-for-complex-visual-inputs).

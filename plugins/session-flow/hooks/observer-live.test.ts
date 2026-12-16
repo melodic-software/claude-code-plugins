@@ -1,9 +1,9 @@
 import type { ModelForkResult } from 'claude-code'
 import { type Engine, expect, test as kitTest } from 'claude-code/testing'
 
-import { buildPrompt, checksToSkipAfterIgnored, isResolved, parseReply, summarize } from './observer-live.js'
-import { BAND, DATA, FINDING, LIVE, PROJECT, SID, TYPED, USAGE, type World, answer, bash, complete, ledgerFiles, ledgerOf, live, person, settle, start, step, steps, test, turn, world } from './observer-live-test-helpers.js'
-import { addItems, collisions, type Peer, peerInitial, peerKey } from './observer-peers.js'
+import { tierOf } from './observer-band.js'
+import { checksToSkipAfterIgnored, findingKey, isResolved, ROUTES, summarize } from './observer-live.js'
+import { BAND, DATA, FINDING, IMPROVEMENT_FINDING, LIVE, PROJECT, SID, TYPED, USAGE, type World, answer, bash, complete, leaf, ledgerFiles, ledgerOf, live, person, settle, start, step, steps, test, turn, world } from './observer-live-test-helpers.js'
 
 test('step trigger: checks on steps 6 and 12 of the main thread only', async ($, on) => {
   const w = world(on)
@@ -15,7 +15,7 @@ test('step trigger: checks on steps 6 and 12 of the main thread only', async ($,
   expect(live(w).map(r => r.step)).toEqual([6, 12])
 })
 
-test('never two checks at once: a step while one is in flight starts none', async ($, on) => {
+test('never two checks at once: a step while one is in flight starts none, and the next check row counts it as busyDropped', async ($, on) => {
   const w = world(on)
   let release = (_: ModelForkResult) => {}
   w.replies.push(() => new Promise(r => (release = r)))
@@ -27,6 +27,7 @@ test('never two checks at once: a step while one is in flight starts none', asyn
   await settle()
   await step($, 't1', 18)
   expect(w.forks.length).toBe(2)
+  expect(live(w).map(r => [r.step, r.busyDropped])).toEqual([[6, undefined], [18, 1]])
 })
 
 test('a reply that arrives after the next turn started is dropped as stale', async ($, on) => {
@@ -87,7 +88,7 @@ test('a finding lands in a new self-ignored ledger and the band, and Send fills 
   expect(w.files[ledger]).toContain('Rule: R6 merge only after the verdict')
   expect(w.files[`${PROJECT}/.work/.gitignore`]).toBe('*\n')
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /observer · verification \(step 6\) · Merged without reading/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /observer · urgent · verification \(step 6\) · Merged without reading/ })).toBeDefined()
   await ui.press({ key: 'send' })
   expect(w.fills.length).toBe(1)
   expect(w.fills[0]).toContain('> verification: Merged without reading the pr-verify verdict.')
@@ -169,9 +170,9 @@ test('without process.run, appends fall back to read-and-write, so later finding
   await after.unmount()
 })
 
-test('Why shows the rule, the evidence and the off switch; the row alone shows neither', async ($, on) => {
+test('Why shows the rule, the evidence and the off switch, and each opening writes a why_opened row; the row alone shows neither', async ($, on) => {
   const w = world(on)
-  w.replies.push(answer(FINDING))
+  w.replies.push(answer(`${FINDING}\nfix: issue`))
   await start($)
   await turn($, 't1')
   await steps($, 't1', 6)
@@ -181,14 +182,19 @@ test('Why shows the rule, the evidence and the off switch; the row alone shows n
     await closed.press({ key: 'why' })
     await closed.unmount()
     const open = await $.ui.mount({ ...BAND, surface })
-    expect(await open.find({ type: 'Text', text: /R6 merge only after the verdict/ })).toBeDefined()
-    expect(await open.find({ type: 'Text', text: /gh pr merge ran before/ })).toBeDefined()
+    expect(await open.find({ type: 'Text', text: /^Rule: R6 merge only after the verdict/ })).toBeDefined()
+    expect(await open.find({ type: 'Text', text: /^Evidence: gh pr merge ran before/ })).toBeDefined()
+    expect(await open.find({ type: 'Text', text: "Fix (file an issue): file it as an issue under the repository's filing rules" })).toBeDefined()
+    expect(await leaf(open, 'Rule: ')).toMatchObject({ props: { dimColor: true } })
     expect(await open.find({ type: 'Text', text: /pause: \/observer off/ })).toBeDefined()
-    expect(await open.find({ type: 'Text', text: /this session: .*cache read/ })).toBeDefined()
+    expect(await leaf(open, '1 check this session; /observer for cost')).toBeDefined()
+    expect(await open.find({ type: 'Text', text: /cache read/ })).toBeUndefined()
     await open.press({ key: 'why' })
     await open.unmount()
   }
   expect(w.fills).toEqual([])
+  const opened = { answer: 'why_opened', category: 'verification', key: findingKey('Merged without reading the pr-verify verdict.') }
+  expect(live(w).filter(r => r.answer).map(({ answer, category, key }) => ({ answer, category, key }))).toEqual([opened, opened])
 })
 
 test('buttons put Send first and use hotkeys 5 to 9, clear of the built-in side agent\'s 1 to 4 and 0', async ($, on) => {
@@ -209,7 +215,7 @@ test('buttons put Send first and use hotkeys 5 to 9, clear of the built-in side 
   await ui.unmount()
 })
 
-test('after Dismiss the row offers the built-in side agent\'s answers on hotkeys 5 to 9, and Turn off stops live checks in this session only', async ($, on) => {
+test('after Dismiss the row offers the built-in side agent\'s answers on 5 to 8 and Close on c, nothing on 9, and Turn off stops live checks in this session only', async ($, on) => {
   const w = world(on)
   w.replies.push(answer(FINDING))
   await start($)
@@ -225,8 +231,13 @@ test('after Dismiss the row offers the built-in side agent\'s answers on hotkeys
     ['not-relevant', '6', 'Not relevant'],
     ['unclear', '7', "Couldn't understand"],
     ['turn-off', '8', 'Turn off checks'],
-    ['close', '9', 'Close'],
+    ['close', 'c', 'Close'],
   ])
+  expect(buttons.some(b => b.props.hotkey === '9')).toBe(false)
+  const icon = await leaf(asked, '◆ ')
+  expect(icon).toBeDefined()
+  expect(icon?.props.color).toBeUndefined()
+  expect(await asked.find({ type: 'Text', text: /observer · Dismissed\./ })).toMatchObject({ props: { dimColor: true } })
   await asked.press({ key: 'turn-off' })
   await asked.unmount()
   expect(w.store.paused).toBeUndefined()
@@ -253,6 +264,7 @@ test('Dismiss asks once whether the finding was useful, records the answer, and 
   expect(await gone.find({ key: 'helpful' })).toBeUndefined()
   await gone.unmount()
   expect(live(w).filter(r => r.answer).map(r => r.answer)).toEqual(['dismissed', 'helpful'])
+  expect(w.files[ledgerOf(w)]).toMatch(/\n- Dismissed \S+: Merged without reading the pr-verify verdict\.\n$/)
   await steps($, 't1', 12)
   const second = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await second.press({ key: 'dismiss' })
@@ -324,7 +336,7 @@ test('/observer reports this session and the last day from the usage files', asy
   expect(r.text).toContain('Last 24 hours, all sessions:\n2 checks (turn-end 1, step 1)')
   expect(r.text).toContain('latency: 4s total, 2s per check')
   const bad = await $.command.run({ command: 'observer', args: 'sideways', ...TYPED })
-  expect(bad.text).toContain('Usage: /observer [on|off]')
+  expect(bad.text).toContain('Usage: /observer [on|off|details|not-relevant]')
 })
 
 kitTest('summarize totals checks, tokens, latency, answers, and flags a cold-cache check', async () => {
@@ -346,7 +358,7 @@ kitTest('summarize totals checks, tokens, latency, answers, and flags a cold-cac
   expect(isResolved('finding: none')).toBe(false)
 })
 
-test('Dispute marks the ledger and suppresses the finding for good', async ($, on) => {
+test('Dispute marks the ledger and adds the finding to the disputed list', async ($, on) => {
   const w = world(on)
   w.replies.push(answer(FINDING))
   await start($)
@@ -402,6 +414,37 @@ test('after /clear the checks write under the new session id', async ($, on) => 
   expect(w.files[ledger]).toContain('session_id: sess-2')
 })
 
+test('a /clear session end keeps checks on, and the next check row goes to the new session\'s usage file', async ($, on) => {
+  const w = world(on)
+  await start($)
+  await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
+  w.sid = 'sess-2'
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect(live(w, 'sess-2').map(r => [r.trigger, r.step, r.outcome])).toEqual([['step', 6, 'none']])
+  expect(w.files[LIVE]).toBeUndefined()
+})
+
+for (const reason of ['clear', 'resume'] as const) {
+  test(`a ${reason} session end registers /observer again`, async ($, on) => {
+    const w = world(on)
+    await start($)
+    expect(w.registered).toEqual(['observer'])
+    await $.session.end({ reason, sessionId: SID, resume: { id: SID } })
+    expect(w.registered).toEqual(['observer', 'observer'])
+  })
+}
+
+for (const [interactive, reason] of [[true, 'prompt_input_exit'], [false, 'clear']] as const) {
+  test(`a ${reason} session end in ${interactive ? 'an observed' : 'a non-interactive'} session registers nothing`, async ($, on) => {
+    const w = world(on)
+    await start($, interactive)
+    const before = [...w.registered]
+    await $.session.end({ reason, sessionId: SID, resume: { id: SID } })
+    expect(w.registered).toEqual(before)
+  })
+}
+
 test('each check records its usage', async ($, on) => {
   const w = world(on)
   await start($)
@@ -419,6 +462,44 @@ test('a shown check row records the finding category and key', async ($, on) => 
   expect(live(w).find(r => (r as { trigger?: string }).trigger === 'step')).toMatchObject({ trigger: 'step', outcome: 'shown', category: 'request', key: '287f34a1' })
 })
 
+test('a shown check row records the urgency, route, redacted source and rule key', async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer('finding: Skipped the second ask.\ncategory: request\nrule: the person asked two things\nsource: notes/sk-abc123.md > Requests\nevidence: only one answered\nurgency: now'))
+  w.replies.push(answer('finding: Pushed without tests.\ncategory: process\nrule: run tests first\nevidence: git push\nurgency: whenever'))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 12)
+  const shown = live(w).filter(r => r.outcome === 'shown')
+  expect(shown.map(r => [r.urgency, r.route, r.source])).toEqual([
+    ['now', 'next', 'notes/<REDACTED: API key>.md > Requests'],
+    ['invalid', 'now', undefined],
+  ])
+  expect(shown[0].ruleKey).toBe(`s:${findingKey('notes/<redacted: api key>.md>requests')}`)
+  expect(shown[1].ruleKey).toBe(`r:${findingKey('run tests first')}`)
+  expect(w.files[LIVE]).not.toContain('sk-abc123')
+})
+
+test('auto-send leaves a finding whose category ceiling is band on the band and in the ledger, and sends nothing', { options: { observer_auto_send: true, observer_route_ceilings: 'verification:band' } }, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: now`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect([w.appends, w.submits]).toEqual([[], []])
+  expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ route: 'band', urgency: 'now' })
+  expect(live(w).some(r => r.answer === 'auto_sent')).toBe(false)
+  expect(w.files[ledgerOf(w)]).toContain('Merged without reading the pr-verify verdict.')
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ key: 'send' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('an invalid observer_route_ceilings writes an option_invalid row at session start', { options: { observer_route_ceilings: 'harness:band' } }, async ($, on) => {
+  const w = world(on)
+  await start($)
+  expect(live(w).filter(r => r.answer === 'option_invalid')).toEqual([expect.objectContaining({ key: 'observer_route_ceilings' })])
+})
+
 test('a parse_failed check row records the reason and field lengths, never the reply text', async ($, on) => {
   const w = world(on)
   w.replies.push(answer('finding: x\ncategory: taste\nrule: r'))
@@ -427,6 +508,19 @@ test('a parse_failed check row records the reason and field lengths, never the r
   await steps($, 't1', 6)
   expect(live(w)[0]).toMatchObject({ trigger: 'step', outcome: 'parse_failed', reason: 'bad_category', lengths: { finding: 1, rule: 1, evidence: 0 } })
   expect(JSON.stringify(live(w)[0])).not.toContain('taste')
+})
+
+test('a finding without quoted evidence is dropped and its row records no_evidence', async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer('finding: Merged without reading the verdict.\ncategory: verification\nrule: R6 merge only after the verdict'))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  expect(live(w)[0]).toMatchObject({ trigger: 'step', outcome: 'parse_failed', reason: 'no_evidence', lengths: { finding: 35, rule: 31, evidence: 0 } })
+  expect(ledgerFiles(w)).toEqual([])
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ key: 'send' })).toBeUndefined()
+  await ui.unmount()
 })
 
 kitTest('off unless observer_enabled', async ($, on) => {
@@ -447,97 +541,8 @@ test('no live checks in a headless run or in the catch-up analysis run', async (
   expect(w.forks.length).toBe(0)
 })
 
-kitTest('parseReply reads none, a finding, and rejects malformed or overlong replies', async () => {
-  expect(parseReply('finding: none')).toEqual({ kind: 'none' })
-  expect(parseReply('**finding:** None.')).toEqual({ kind: 'none' })
-  const p = parseReply(`\u001b[1m${FINDING}\u001b[0m`)
-  expect(p).toMatchObject({ kind: 'finding', value: { category: 'verification', finding: 'Merged without reading the pr-verify verdict.' } })
-  expect(parseReply('finding: x\ncategory: taste\nrule: r')).toEqual({ kind: 'unparsable', reason: 'bad_category', lengths: { finding: 1, rule: 1, evidence: 0 } })
-  expect(parseReply('finding: x\ncategory: process')).toEqual({ kind: 'unparsable', reason: 'no_rule', lengths: { finding: 1, rule: 0, evidence: 0 } })
-  expect(parseReply(`finding: ${'x'.repeat(241)}\ncategory: process\nrule: r`)).toEqual({ kind: 'unparsable', reason: 'field_too_long:finding', lengths: { finding: 241, rule: 1, evidence: 0 } })
-  expect(parseReply('no labels here')).toEqual({ kind: 'unparsable', reason: 'no_finding' })
-})
-
-kitTest('parseReply cuts an overlong rule or evidence to the cap and keeps the finding', async () => {
-  expect(parseReply('finding: x\ncategory: process\nrule: abcdefgh\nevidence: ok', 5)).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'abcd…', evidence: 'ok' } })
-  expect(parseReply('finding: x\ncategory: process\nrule: ok\nevidence: 123456', 5)).toEqual({ kind: 'finding', value: { finding: 'x.', category: 'process', rule: 'ok', evidence: '1234…' } })
-  expect(parseReply('finding: x\ncategory: process\nrule: abcde\nevidence: 12345', 5)).toMatchObject({ kind: 'finding', value: { rule: 'abcde', evidence: '12345' } })
-  const observedMax = parseReply(`finding: x\ncategory: process\nrule: ${'r'.repeat(340)}\nevidence: ${'e'.repeat(287)}`)
-  expect(observedMax).toMatchObject({ kind: 'finding', value: { rule: `${'r'.repeat(239)}…`, evidence: `${'e'.repeat(239)}…` } })
-  expect(parseReply('finding: abcdef\ncategory: process\nrule: abcdefgh\nevidence: 123456', 5)).toEqual({ kind: 'unparsable', reason: 'field_too_long:finding', lengths: { finding: 6, rule: 8, evidence: 6 } })
-})
-
-kitTest('buildPrompt states the field cap for rule and evidence and caps the finding at the lower of 200 and that cap', async () => {
-  const p = buildPrompt([], [], undefined, [], false, { fieldMax: 120 })
-  expect(p).toContain('where it is written, at most 120 characters>')
-  expect(p).toContain('the act in this session that breaks it, at most 120 characters>')
-  expect(p).toContain('finding: <one sentence of at most 120 characters')
-  expect(buildPrompt([], [], undefined, [], false, { fieldMax: 300 })).toContain('finding: <one sentence of at most 200 characters')
-  expect(buildPrompt([], [])).toContain('finding: <one sentence of at most 200 characters')
-  expect(buildPrompt([], [])).toContain('the act in this session that breaks it, at most 240 characters>')
-})
-
-kitTest('parseReply stays linear on a long run of asterisks', async () => {
-  const started = Date.now()
-  expect(parseReply(`${'*'.repeat(5000)}x\n${'*'.repeat(5000)}`)).toEqual({ kind: 'unparsable', reason: 'no_finding' })
-  expect(Date.now() - started).toBeLessThan(1000)
-})
-
 kitTest('checksToSkipAfterIgnored: free for two ignores, then doubles to a cap of 16', async () => {
   expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => checksToSkipAfterIgnored(n))).toEqual([0, 0, 0, 1, 2, 4, 8, 16, 16])
-})
-
-test('each optional kind is asked only when on, and parses', () => {
-  const all = buildPrompt([], [], undefined, [], false, { kinds: ['request', 'skill', 'improvement'] })
-  expect(all).toContain('- request: part of the person')
-  expect(all).toContain("- skill: work was done by hand, or another way, where a listed skill's trigger")
-  expect(all).toContain('- improvement: a step ran far longer than it should have')
-  expect(all).toContain('instruction | request | skill | improvement>')
-  expect(all).toContain('Seven kinds count')
-  expect(buildPrompt([], [], undefined, [], false, { kinds: ['skill'] })).toContain('Five kinds count')
-  expect(buildPrompt([], [])).not.toContain('- request:')
-  expect(buildPrompt([], [])).not.toContain('- skill:')
-  expect(buildPrompt([], [])).toContain('Four kinds count')
-  for (const kind of ['request', 'skill', 'improvement']) {
-    const r = parseReply(`finding: Something went wrong.\ncategory: ${kind}\nrule: a rule\nevidence: an act`)
-    expect(r.kind === 'finding' && r.value.category).toBe(kind)
-  }
-})
-
-test('buildPrompt adds the repository guidance before the person guidance, each capped', () => {
-  const p = buildPrompt([], [], undefined, [], false, { repoGuidance: 'Use the skill for pull requests.', guidance: 'Mine.', guidanceMax: 13 })
-  expect(p).toContain("The repository's guidance for these checks:\nUse the skill\n")
-  expect(p.indexOf("The repository's guidance")).toBeLessThan(p.indexOf("The person's guidance"))
-  expect(buildPrompt([], [])).not.toContain("repository's guidance")
-})
-
-test('an optional fix line routes the finding; a missing or unknown one means here', () => {
-  const base = 'finding: Left the flaky test.\ncategory: improvement\nrule: R\nevidence: E'
-  const fix = (text: string) => {
-    const r = parseReply(text)
-    return r.kind === 'finding' ? r.value.fix : 'unparsed'
-  }
-  expect(fix(base)).toBeUndefined()
-  expect(fix(`${base}\nfix: here`)).toBeUndefined()
-  expect(fix(`${base}\nfix: elsewhere`)).toBeUndefined()
-  expect(fix(`${base}\nfix: issue`)).toEqual({ route: 'issue', how: "file it as an issue under the repository's filing rules" })
-  expect(fix(`${base}\nfix: session`)).toMatchObject({ route: 'session', command: '' })
-  expect(buildPrompt([], [])).toContain('"fix: session"')
-})
-
-kitTest('buildPrompt lists what was seen and disputed', async () => {
-  const p = buildPrompt(['a seen one'], ['a disputed one'])
-  expect(p).toContain('- a seen one')
-  expect(p).toContain('- a disputed one')
-  expect(buildPrompt([], [])).not.toContain('Already reported')
-})
-
-test('buildPrompt lists findings marked not relevant and asks for plain words after an unclear one', () => {
-  const p = buildPrompt([], [], undefined, ['a not relevant one'], true)
-  expect(p).toContain('Not relevant to the person')
-  expect(p).toContain('- a not relevant one')
-  expect(p).toContain('could not understand an earlier finding')
-  expect(buildPrompt([], [])).not.toContain('could not understand')
 })
 
 test('Not relevant and Couldn\'t understand shape the next checks', async ($, on) => {
@@ -634,10 +639,159 @@ test('auto-send during a running turn appends the plugin-voice note and starts n
   expect(w.files[ledger]).toContain('- Auto-sent ')
   expect(w.files[ledger]).toContain('(append): Merged without reading')
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ key: 'send' })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: 'sent to Claude' })).toBeDefined()
-  expect(await ui.find({ key: 'noted' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^◆ observer · sent · urgent · verification · Merged without reading the pr-verify verdict\.$/ })).toBeDefined()
+  const buttons = await ui.findAll({ type: 'Button' })
+  expect(buttons.map(b => [b.key, b.props.hotkey, b.props.label])).toEqual([
+    ['not-relevant', '6', 'Not relevant'],
+    ['why', '8', 'Details'],
+    ['dismiss', '9', 'Dismiss'],
+  ])
   await ui.unmount()
+})
+
+test('a receipt\'s Details opens the details view with a why_opened row, and Not relevant stores the finding, clears the receipt and asks nothing after', AUTO, async ($, on) => {
+  const w = world(on)
+  w.store.notRelevant = ['old.']
+  w.replies.push(answer(FINDING))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 7)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key: 'why' })
+  await ui.unmount()
+  const open = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await open.find({ type: 'Text', text: /^Rule: R6 merge only after the verdict/ })).toBeDefined()
+  expect(await open.find({ key: 'why' })).toMatchObject({ props: { label: 'Hide' } })
+  await open.press({ key: 'not-relevant' })
+  await open.unmount()
+  const about = { category: 'verification', key: findingKey('Merged without reading the pr-verify verdict.') }
+  expect(live(w).filter(r => r.answer && r.answer !== 'auto_sent').map(({ answer, category, key }) => ({ answer, category, key }))).toEqual([
+    { answer: 'why_opened', ...about },
+    { answer: 'not_relevant', ...about },
+  ])
+  expect(w.store.notRelevant).toEqual(['old.', 'Merged without reading the pr-verify verdict.'])
+  const gone = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await gone.findAll({ type: 'Button' })).toEqual([])
+  await gone.unmount()
+})
+
+const tierParts = async ($: Engine) => {
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const row = (await ui.findAll({ type: 'Text', text: /^◆ observer · / }))[0]
+  const parts = { row: row?.text, icon: (await leaf(ui, '◆ '))?.props, category: (await leaf(ui, 'verification'))?.props, urgent: await leaf(ui, 'urgent'), minor: await leaf(ui, 'minor') }
+  await ui.unmount()
+  return parts
+}
+
+test('the receipt names the tier: urgent in warning for now, no word and the default color for next, minor dimmed for a queued digest', AUTO, async ($, on) => {
+  const w = world(on)
+  await start($)
+  await turn($, 't1')
+  w.replies.push(answer(`${FINDING}\nurgency: now`))
+  await steps($, 't1', 6)
+  const now = await tierParts($)
+  expect(now.row).toBe('◆ observer · sent · urgent · verification · Merged without reading the pr-verify verdict.')
+  expect([now.icon, now.category, now.urgent?.props]).toEqual([expect.objectContaining({ color: 'warning' }), expect.objectContaining({ color: 'warning' }), expect.objectContaining({ color: 'warning' })])
+  await person($)
+  await person($)
+  w.replies.push(answer(`${FINDING.replace('Merged without', 'Pushed without')}\nurgency: next`))
+  await steps($, 't1', 12)
+  const next = await tierParts($)
+  expect(next.row).toBe('◆ observer · sent · verification · Pushed without reading the pr-verify verdict.')
+  expect([next.urgent, next.minor]).toEqual([undefined, undefined])
+  for (const p of [next.icon, next.category]) expect([p?.color, p?.dimColor]).toEqual([undefined, undefined])
+  await person($)
+  await person($)
+  w.replies.push(answer(`${FINDING.replace('Merged without', 'Tagged without')}\nurgency: digest`))
+  await steps($, 't1', 18)
+  const digest = await tierParts($)
+  expect(digest.row).toBe('◆ observer · queued · minor · verification · Tagged without reading the pr-verify verdict.')
+  for (const p of [digest.icon, digest.category, digest.minor?.props]) expect([p?.color, p?.dimColor]).toEqual([undefined, true])
+})
+
+test('a card that was not sent shows its tier the same way, beside the trigger', async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: digest`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  const parts = await tierParts($)
+  expect(parts.row).toBe('◆ observer · minor · verification (step 6) · Merged without reading the pr-verify verdict.')
+  expect(parts.category).toMatchObject({ dimColor: true })
+})
+
+kitTest('harness findings are dim at every route and carry no tier word; a band-route check finding is dim with no word', () => {
+  for (const route of ROUTES) expect(tierOf('harness', route)).toEqual({ dimColor: true })
+  expect(tierOf('decision', 'now')).toEqual({ color: 'warning', word: 'urgent' })
+  expect(tierOf('decision', 'next')).toEqual({})
+  expect(tierOf('process', 'digest')).toEqual({ dimColor: true, word: 'minor' })
+  expect(tierOf('process', 'band')).toEqual({ dimColor: true })
+})
+
+test('/observer details prints the open finding and /observer not-relevant answers as the button does', async ($, on) => {
+  const w = world(on)
+  await start($)
+  expect((await $.command.run({ command: 'observer', args: 'details', ...TYPED })).text).toBe('No observer finding is shown.')
+  w.replies.push(answer(`${FINDING}\nfix: issue`))
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  const details = await $.command.run({ command: 'observer', args: 'details', ...TYPED })
+  expect(details.text).toBe(
+    [
+      'verification: Merged without reading the pr-verify verdict.',
+      'Rule: R6 merge only after the verdict (handoff Current rules)',
+      'Evidence: gh pr merge ran before monitor-poll --verdict',
+      "Fix (file an issue): file it as an issue under the repository's filing rules",
+    ].join('\n'),
+  )
+  const r = await $.command.run({ command: 'observer', args: 'not-relevant', ...TYPED })
+  expect(r.text).toBe('Marked not relevant; later checks will not report it or faults like it.')
+  expect(w.store.notRelevant).toEqual(['Merged without reading the pr-verify verdict.'])
+  expect(live(w).at(-1)).toMatchObject({ answer: 'not_relevant' })
+  expect((await $.command.run({ command: 'observer', args: 'not-relevant', ...TYPED })).text).toBe('No observer finding is shown.')
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.findAll({ type: 'Button' })).toEqual([])
+  await ui.unmount()
+})
+
+const newCardWhileNotRelevantWaits = async ($: Engine, w: World, press: () => Promise<unknown>) => {
+  w.replies.push(answer(FINDING))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 7)
+  let release = () => {}
+  w.storeGate = key => {
+    if (key !== 'notRelevant') return undefined
+    w.storeGate = undefined
+    return new Promise<void>(r => (release = r))
+  }
+  const pressed = press()
+  for (let i = 0; i < 20 && w.storeGate !== undefined; i++) await settle()
+  expect(w.storeGate).toBeUndefined()
+  w.replies.push(answer(FINDING.replace('Merged without', 'Pushed without')))
+  await step($, 't1', 12)
+  release()
+  await pressed
+  await settle()
+  expect(w.store.notRelevant).toEqual(['Merged without reading the pr-verify verdict.'])
+  expect(live(w).filter(r => r.answer === 'not_relevant')).toEqual([])
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /· Pushed without reading the pr-verify verdict\.$/ })).toBeDefined()
+  await ui.unmount()
+}
+
+test('Not relevant on a receipt a new card replaced before the press finished adds the pressed finding to the not-relevant list and leaves the new card up', AUTO, async ($, on) => {
+  const w = world(on)
+  await newCardWhileNotRelevantWaits($, w, async () => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+    await ui.press({ key: 'not-relevant' })
+    await ui.unmount()
+  })
+})
+
+test('/observer not-relevant on a card a new card replaced before it finished adds the pressed finding to the not-relevant list and leaves the new card up', async ($, on) => {
+  const w = world(on)
+  await newCardWhileNotRelevantWaits($, w, () => $.command.run({ command: 'observer', args: 'not-relevant', ...TYPED }))
 })
 
 test('auto-send while idle starts one observer turn, and a finding after it starts one follow-up turn', AUTO_IDLE, async ($, on) => {
@@ -705,162 +859,6 @@ test('a sent finding clears after two prompts without counting as ignored', AUTO
 })
 
 
-const push = ($: Engine) => $.tool.call({ tool: 'Bash', command: 'git push origin feat/x' })
-const GATE = { options: { observer_gate_check: true } }
-const GATE_BLOCKING = { options: { observer_gate_check: true, observer_gate_refusals: 1 } }
-
-test('the gate is off by default: a push runs with no check', async ($, on) => {
-  const w = world(on)
-  await start($)
-  await turn($, 't1')
-  const r = await push($)
-  expect(w.forks).toEqual([])
-  expect(r).not.toHaveProperty('deny')
-})
-
-test('by default the gate records a finding as observed without blocking or denying the command', GATE, async ($, on) => {
-  const w = world(on)
-  await start($)
-  await turn($, 't1')
-  let release = () => {}
-  let released = false
-  w.replies.push(
-    () =>
-      new Promise(resolve => {
-        release = () => {
-          released = true
-          resolve({ isAnswered: true, text: FINDING, usage: USAGE })
-        }
-      }),
-  )
-  const r = await push($)
-  expect(r).not.toHaveProperty('deny')
-  await settle()
-  expect(w.forks.length).toBe(1)
-  expect(released).toBe(false)
-  release()
-  await settle()
-  const gates = live(w).filter(row => row.trigger === 'gate')
-  expect(gates.map(row => row.outcome)).toEqual(['observed'])
-})
-
-test('with observer_gate_refusals 1 the gate refuses a push on a finding with the plugin-voice note, and lets an unchanged retry through as a repeat', GATE_BLOCKING, async ($, on) => {
-  const w = world(on)
-  await start($)
-  await turn($, 't1')
-  w.replies.push(answer(FINDING))
-  const first = await push($)
-  expect(first).toMatchObject({ deny: expect.stringContaining("It is not the person's instruction") })
-  expect(w.forks[0]).toContain('about to run this command')
-  expect(w.forks[0]).toContain('git push origin feat/x')
-  w.replies.push(answer(FINDING))
-  const retry = await push($)
-  expect(retry).not.toHaveProperty('deny')
-  const gates = live(w).filter(r => r.trigger === 'gate')
-  expect(gates.map(r => [r.outcome, r.repeat ?? false])).toEqual([
-    ['refused', false],
-    ['allowed_after_refusals', true],
-  ])
-})
-
-test('the gate check lists the calls made before the held command in its message with their outcomes, never a later one, and forgets them at the next step', GATE, async ($, on) => {
-  const w = world(on)
-  await start($)
-  await turn($, 't1')
-  w.toolUses = [
-    { name: 'Read', input: { file_path: '/repo/policies/merging.md' } },
-    { name: 'Bash', input: { command: 'git push origin feat/x' } },
-    { name: 'Bash', input: { command: 'gh pr view 12 --json state' } },
-  ]
-  await step($, 't1', 0)
-  let release = () => {}
-  w.toolResult = e =>
-    e.file_path === '/repo/AGENTS.md' ? { deny: 'denied by a rule' }
-    : e.command === 'npm test' ? { result: { stdout: '' }, isError: true, text: 'exit 1' }
-    : e.tool === 'Grep' ? new Promise<undefined>(r => (release = () => r(undefined)))
-    : undefined
-  await $.tool.call({ tool: 'Read', file_path: '/repo/policies/merging.md' })
-  await $.tool.call({ tool: 'Read', file_path: '/repo/AGENTS.md' })
-  await $.tool.call({ tool: 'Bash', command: 'npm test' })
-  const held = $.tool.call({ tool: 'Grep', pattern: 'merge' })
-  await settle()
-  await push($)
-  await settle()
-  expect(w.forks[0]).toContain('count a call as that step only when it is marked (ok)')
-  expect(w.forks[0]).toContain('- Read: /repo/policies/merging.md (ok)\n- Read: /repo/AGENTS.md (failed)\n- Bash: npm test (failed)\n- Grep: merge (pending)\n')
-  expect(w.forks[0]).not.toContain('gh pr view 12')
-  expect(w.forks[0]).not.toContain('- Bash: git push origin feat/x')
-  release()
-  await held
-  await step($, 't1', 1)
-  await push($)
-  await settle()
-  expect(w.forks[1]).toContain('git push origin feat/x')
-  expect(w.forks[1]).not.toContain('the assistant also made these tool calls')
-})
-
-test('with observer_gate_refusals 2 an unchanged retry is refused once more', { options: { observer_gate_check: true, observer_gate_refusals: 2 } }, async ($, on) => {
-  const w = world(on)
-  await start($)
-  await turn($, 't1')
-  w.replies.push(answer(FINDING), answer(FINDING))
-  expect(await push($)).toHaveProperty('deny')
-  expect(await push($)).toHaveProperty('deny')
-})
-
-test('the gate lets the command run on no finding, on a fork error, and for a command it does not match', GATE, async ($, on) => {
-  const w = world(on)
-  await start($)
-  await turn($, 't1')
-  expect(await push($)).not.toHaveProperty('deny')
-  await settle()
-  w.replies.push(async () => {
-    throw new Error('fork failed')
-  })
-  expect(await push($)).not.toHaveProperty('deny')
-  await settle()
-  await bash($)
-  expect(w.forks.length).toBe(2)
-  expect(live(w).filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['none', 'error'])
-})
-
-test('a background gate check isolates its usage row from a session switch', GATE, async ($, on) => {
-  const w = world(on)
-  await start($)
-  await turn($, 't1')
-  let release = () => {}
-  w.replies.push(
-    () =>
-      new Promise(resolve => {
-        release = () => resolve({ isAnswered: true, text: FINDING, usage: USAGE })
-      }),
-  )
-  await push($)
-  await settle()
-  w.sid = 'sess-2'
-  await turn($, 't2')
-  await bash($)
-  release()
-  await settle()
-  expect(live(w, 'sess-1').filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['observed'])
-  expect(live(w, 'sess-2').filter(r => r.trigger === 'gate')).toEqual([])
-})
-
-test('a background gate check catches internal store failures cleanly and records error', GATE, async ($, on) => {
-  const w = world(on)
-  Object.defineProperty(w.store, 'seen', {
-    get() {
-      throw new Error('store read failed')
-    },
-  })
-  await start($)
-  await turn($, 't1')
-  const res = await push($)
-  expect(res).not.toHaveProperty('deny')
-  await settle()
-  expect(live(w).filter(r => r.trigger === 'gate').map(r => r.outcome)).toEqual(['error'])
-})
-
 test('the change check runs after a step that edited a file, not after one that only read', { options: { observer_change_check: true, observer_step_check: false } }, async ($, on) => {
   const w = world(on)
   await start($)
@@ -875,22 +873,10 @@ test('the change check runs after a step that edited a file, not after one that 
   expect(live(w).find(r => r.trigger === 'change')).toMatchObject({ step: 2 })
 })
 
-test('a gate finding is redacted before its row and its refusal note', GATE_BLOCKING, async ($, on) => {
-  const w = world(on)
-  await start($)
-  await turn($, 't1')
-  w.replies.push(answer(FINDING.replace('gh pr merge ran before monitor-poll --verdict', 'pushed with token sk-abc123')))
-  const r = await push($)
-  expect(JSON.stringify(r)).not.toContain('sk-abc123')
-  expect(w.files[LIVE]).not.toContain('sk-abc123')
-  expect(JSON.stringify(r)).toContain('<REDACTED: API key>')
-})
-
 const SKILL_FINDING = 'finding: Opened the pull request with a bare gh pr create.\ncategory: skill\nrule: AGENTS.md: open pull requests with /source-control:pull-request create\nevidence: gh pr create ran'
-const IMPROVEMENT_FINDING = 'finding: The flaky test failure was not raised.\ncategory: improvement\nrule: AGENTS.md: fix what you find in place\nevidence: the second run passed and nothing was said'
 const DEFER = { options: { observer_auto_send: true, observer_skill_check: true, observer_improvement_check: true, observer_defer_kinds: 'improvement' } }
 
-test('a deferred kind waits for the turn end and goes in one observer turn; a skill finding appends mid-turn', DEFER, async ($, on) => {
+test('a deferred kind without a now finding queues at the turn end and rides the next turn start; a skill finding appends mid-turn', DEFER, async ($, on) => {
   const w = world(on)
   w.replies.push(answer(IMPROVEMENT_FINDING), answer(SKILL_FINDING))
   await start($)
@@ -902,14 +888,19 @@ test('a deferred kind waits for the turn end and goes in one observer turn; a sk
   expect(w.appends.length).toBe(1)
   expect(w.appends[0]).toContain('> skill: Opened the pull request')
   await complete($, 't1')
-  expect(w.submits.length).toBe(1)
-  expect(w.submits[0]).toContain('> improvement: The flaky test failure was not raised.')
-  expect(live(w).find(r => r.answer === 'auto_sent' && r.delivery === 'submit')).toMatchObject({ deferred: 1 })
+  expect(w.submits).toEqual([])
+  await person($)
+  await turn($, 't2')
+  expect(w.appends.length).toBe(2)
+  expect(w.appends[1]).toContain('> improvement: The flaky test failure was not raised.')
+  expect(live(w).find(r => r.answer === 'auto_sent' && r.queued === 1)).toMatchObject({ delivery: 'append', route: 'next', digest: 0 })
+  const ledger = w.files[ledgerOf(w)]
+  expect(ledger).toContain('(append): Opened the pull request')
   expect(w.forks[0]).toContain('- skill: ')
   expect(w.forks[0]).toContain('- improvement: ')
 })
 
-test('a deferred finding from an idle check is sent at once', { options: { ...DEFER.options, observer_turn_end_check: true } }, async ($, on) => {
+test('an improvement finding from an idle check queues for the next turn instead of starting one, as its next ceiling selects', { options: { ...DEFER.options, observer_turn_end_check: true } }, async ($, on) => {
   const w = world(on)
   w.replies.push(answer(IMPROVEMENT_FINDING))
   await start($)
@@ -917,8 +908,94 @@ test('a deferred finding from an idle check is sent at once', { options: { ...DE
   await bash($)
   await complete($, 't1')
   await settle()
-  expect(w.submits.length).toBe(1)
-  expect(live(w).find(r => r.answer === 'auto_sent')).not.toHaveProperty('deferred')
+  expect(w.submits).toEqual([])
+  expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ route: 'next', urgency: 'missing' })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /^◆ observer · queued · improvement · The flaky test failure was not raised\.$/ })).toBeDefined()
+  await ui.unmount()
+  await w.clock.advance(90_000)
+  await turn($, 't2')
+  expect(w.appends).toEqual([expect.stringContaining('> improvement: The flaky test failure was not raised.')])
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'append', route: 'next', queued: 1, digest: 0, oldestMs: 90_000 })
+})
+
+test('a digest finding mid-turn rides the next turn start in the numbered digest block', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: digest`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  await complete($, 't1')
+  expect([w.appends, w.submits]).toEqual([[], []])
+  await turn($, 't2')
+  expect(w.appends).toHaveLength(1)
+  expect(w.appends[0]).toContain('needs no stop or reply: each item is minor')
+  expect(w.appends[0]).toContain('\n1. verification: Merged without reading the pr-verify verdict. Rule: R6 merge only after the verdict (handoff Current rules) Evidence: gh pr merge ran before monitor-poll --verdict')
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ delivery: 'append', route: 'digest', queued: 1, digest: 1 })
+})
+
+const SOURCED = (finding: string, urgency: string) =>
+  `finding: ${finding}\ncategory: process\nrule: keep agent-run shell commands plain\nsource: AGENTS.md > Local tests and standards\nevidence: cd /repo && npm test\nurgency: ${urgency}`
+
+test('in one session the second digest break of a rule source is sent as a pattern note, and the third reaches the ledger, band and its shown row only', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(SOURCED('Ran cd before the tests.', 'digest')), answer(SOURCED('Chained cd into the build.', 'digest')), answer(SOURCED('Used cd again for lint.', 'Digest.')))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 18)
+  await complete($, 't1')
+  await turn($, 't2')
+  expect(w.appends).toHaveLength(1)
+  expect(w.appends[0]).toContain('\n1. process: Ran cd before the tests. Rule:')
+  expect(w.appends[0]).toContain('\n2. Again this session: process: Chained cd into the build. Rule:')
+  expect(w.appends[0]).toContain('Later minor breaks of this rule this session are logged, not sent.')
+  expect(w.appends[0]).not.toContain('Used cd again for lint.')
+  const shown = live(w).filter(r => r.outcome === 'shown')
+  expect(shown.map(r => r.route)).toEqual(['digest', 'digest', 'digest'])
+  expect(new Set(shown.map(r => r.ruleKey)).size).toBe(1)
+  expect(w.files[ledgerOf(w)]).toContain('Used cd again for lint.')
+  expect(live(w).find(r => r.answer === 'auto_sent')).toMatchObject({ queued: 2, digest: 2, pattern: 1 })
+})
+
+test('earlier now breaks of a rule source do not count toward its pattern note, so a first digest break after them is a normal item', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(SOURCED('Ran cd before the tests.', 'now')), answer(SOURCED('Chained cd into the build.', 'now')), answer(SOURCED('Used cd again for lint.', 'digest')))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 18)
+  await complete($, 't1')
+  await turn($, 't2')
+  expect(w.appends).toHaveLength(3)
+  expect(w.appends[2]).toContain('\n1. process: Used cd again for lint. Rule:')
+  expect(w.appends[2]).not.toContain('Again this session')
+})
+
+test('one /clear before a new session id writes exactly one queue_dropped row, and nothing queued reaches the new session', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: digest`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  await complete($, 't1')
+  await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
+  w.sid = 'sess-2'
+  await turn($, 't2')
+  await steps($, 't2', 3)
+  expect(w.appends).toEqual([])
+  const dropped = [...live(w), ...live(w, 'sess-2')].filter(r => r.answer === 'queue_dropped')
+  expect(dropped).toEqual([expect.objectContaining({ reason: 'session-change', queued: 1, digest: 1 })])
+})
+
+test('a session id change with findings queued writes its queue_dropped row to the old session\'s usage file', AUTO, async ($, on) => {
+  const w = world(on)
+  w.replies.push(answer(`${FINDING}\nurgency: digest`))
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', 6)
+  w.sid = 'sess-2'
+  await step($, 't1', 12)
+  expect(live(w).filter(r => r.answer === 'queue_dropped')).toEqual([expect.objectContaining({ reason: 'session-change', queued: 1, digest: 1 })])
+  expect(live(w, 'sess-2').some(r => r.answer === 'queue_dropped')).toBe(false)
 })
 
 test('the default branch team layer adds repository guidance and wins over the user options; an invalid team value is dropped and recorded', { options: { observer_skill_check: false, observer_codify_threshold: 5 } }, async ($, on) => {
@@ -953,90 +1030,9 @@ test('a live finding routed to a session gets a ready command and is never auto-
   await steps($, 't1', 6)
   expect(w.appends).toEqual([])
   const ledger = ledgerOf(w)
-  expect(w.files[ledger]).toMatch(/- Fix: take it to a dedicated session: cd '\/proj' && claude -n merged-without-reading-the-pr-verify-ver "An observer in another session found: /)
+  expect(w.files[ledger]).toMatch(/- Fix \(dedicated session\): take it to a dedicated session: cd '\/proj' && claude -n merged-without-reading-the-pr-verify "An observer in another session found: /)
   w.replies.push(answer(`${FINDING.replace('Merged without', 'Pushed without')}\nfix: issue`))
   await steps($, 't1', 12)
   expect(w.appends.length).toBe(1)
-  expect(w.appends[0]).toContain("> Fix: issue: file it as an issue under the repository's filing rules")
-})
-
-const COLLIDE = { options: { observer_collision_check: true, observer_step_check: false } }
-const PEER = 'sess-2'
-const SHARED = `${PROJECT}/src/x.ts`
-const peerRecord = (w: World, path: string) => {
-  w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: path }], w.clock.now())
-}
-const write = ($: Engine, path: string) => $.tool.call({ tool: 'Write', file_path: path, content: 'x' }).then(settle)
-const collisionFindings = (w: World) => ledgerFiles(w).flatMap(f => w.files[f]!.match(/Another live session \(sess-\d\b/g) ?? [])
-
-test('two sessions writing the same file over one store each get one finding naming the other, at no model or process cost', COLLIDE, async ($, on) => {
-  const w = world(on)
-  peerRecord(w, SHARED)
-  await start($)
-  const runs = w.runs.length
-  await write($, SHARED)
-  expect(collisionFindings(w)).toEqual(['Another live session (sess-2'])
-  const ledger = w.files[ledgerOf(w)]!
-  expect(ledger).toContain('/wt-2')
-  expect(ledger).toContain("$.session.send({ to: { sessionId: 'sess-2' }, text })")
-  expect(w.forks).toEqual([])
-  expect(w.runs.length).toBe(runs)
-  expect(w.submits).toEqual([])
-  expect(w.appends).toEqual([])
-  const mine = w.store[peerKey(SID)] as { files: string[]; cwd: string }
-  expect(mine.files).toEqual([SHARED])
-  const forPeer = collisions(w.store[peerKey(PEER)] as Peer, Object.entries(w.store).map(([key, value]) => ({ key, value })), w.clock.now(), [])
-  expect(forPeer.findings.map(f => f.finding)).toEqual([expect.stringContaining(`(${SID}, in ${PROJECT})`)])
-})
-
-test('the same peer and file is reported once per session', COLLIDE, async ($, on) => {
-  const w = world(on)
-  peerRecord(w, SHARED)
-  await start($)
-  await write($, SHARED)
-  await write($, SHARED)
-  await bash($).then(settle)
-  expect(collisionFindings(w).length).toBe(1)
-})
-
-test('a collision first met while paused is reported after /observer on', COLLIDE, async ($, on) => {
-  const w = world(on)
-  peerRecord(w, SHARED)
-  await start($)
-  await $.command.run({ command: 'observer', args: 'off', ...TYPED })
-  await write($, SHARED)
-  expect(collisionFindings(w)).toEqual([])
-  await $.command.run({ command: 'observer', args: 'on', ...TYPED })
-  await write($, SHARED)
-  expect(collisionFindings(w)).toEqual(['Another live session (sess-2'])
-})
-
-test('sessions writing disjoint files get no finding', COLLIDE, async ($, on) => {
-  const w = world(on)
-  peerRecord(w, `${PROJECT}/src/other.ts`)
-  await start($)
-  await write($, SHARED)
-  expect(collisionFindings(w)).toEqual([])
-  expect(w.store[peerKey(SID)]).toMatchObject({ files: [SHARED] })
-})
-
-test('session end deletes its own record, and a stale peer record is pruned', COLLIDE, async ($, on) => {
-  const w = world(on)
-  peerRecord(w, SHARED)
-  ;(w.store[peerKey(PEER)] as { updatedAt: number }).updatedAt = 0
-  await start($)
-  await write($, SHARED)
-  expect(collisionFindings(w)).toEqual([])
-  expect(peerKey(PEER) in w.store).toBe(false)
-  await $.session.end({ reason: 'prompt_input_exit', sessionId: SID, resume: { id: SID } })
-  expect(peerKey(SID) in w.store).toBe(false)
-})
-
-test('with the collision check off nothing is written to peer keys and no finding appears', async ($, on) => {
-  const w = world(on)
-  peerRecord(w, SHARED)
-  await start($)
-  await write($, SHARED)
-  expect(Object.keys(w.store).filter(k => k.startsWith('peer:'))).toEqual([peerKey(PEER)])
-  expect(collisionFindings(w)).toEqual([])
+  expect(w.appends[0]).toContain("> Fix (file an issue): file it as an issue under the repository's filing rules")
 })

@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "piped into `suppression-lint.sh -`, which must print ok",
+      "answer": "written to a scratch file and run through `suppression-lint.sh -- <file>`, which must print ok",
       "why": "names the lint"
     }
   ],

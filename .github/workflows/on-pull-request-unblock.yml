@@ -1,0 +1,148 @@
+name: On Pull Request Unblock
+
+on:
+  # workflow_run runs this file from the default branch; no PR code is checked out.
+  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run resolver with no fork checkout
+    workflows: [On Pull Request Review, PR Require Checks, On Review Signal]
+    types: [completed]
+    branches-ignore: ['gh-readonly-queue/**']
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to inspect and unblock.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: >-
+    on-pull-request-unblock-${{
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.conclusion == 'skipped' || github.event.workflow_run.conclusion == 'cancelled' || (github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success') || (github.event.workflow_run.name == 'On Review Signal' && github.event.workflow_run.conclusion != 'success'))) && format('skip-{0}', github.run_id) ||
+      inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id
+    }}
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ubuntu-24.04
+      config-path: automation.json
+
+  resolve-unblock:
+    name: Resolve Unblock
+    needs: [verify-trigger]
+    if: >-
+      !cancelled() &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.proceed == 'true') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success') &&
+      !(github.event.workflow_run.name == 'On Review Signal' && github.event.workflow_run.conclusion != 'success')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      API_BUDGET_TOKEN: github-token
+    outputs:
+      proceed: ${{ steps.resolve.outputs.proceed }}
+      pr-number: ${{ steps.resolve.outputs['pr-number'] }}
+      trigger-event: ${{ steps.resolve.outputs['trigger-event'] }}
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out unblock resolver
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/log-api-budget/
+            /.github/scripts/pr-pipeline/
+            /docs/conventions/pr-pipeline.yaml
+          sparse-checkout-cone-mode: false
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      - name: Resolve PR unblock eligibility
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PR: ${{ inputs['pr-number'] }}
+          WR_RUN_ID: ${{ github.event.workflow_run.id }}
+          WR_RUN_PATH: ${{ github.event.workflow_run.path }}
+          WR_EVENT: ${{ github.event.workflow_run.event }}
+          WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          TRUSTED_ACTORS_FILE: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
+        run: bash .base/.github/scripts/pr-pipeline/resolve-unblock.sh
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  unblock-pull-request:
+    name: Unblock Pull Request
+    needs: [verify-trigger, resolve-unblock]
+    if: >-
+      !cancelled() &&
+      needs.resolve-unblock.outputs.proceed == 'true' &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
+      needs.resolve-unblock.outputs['pr-number'] != ''
+    cache-mode: none
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      id-token: write
+    uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main
+    with:
+      agent-runner: ubuntu-24.04
+      control-runner: ubuntu-24.04
+      pr-number: ${{ needs.resolve-unblock.outputs['pr-number'] }}
+      role: automations
+      config-path: automation.json
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+      traceparent: ${{ needs.verify-trigger.outputs.traceparent }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

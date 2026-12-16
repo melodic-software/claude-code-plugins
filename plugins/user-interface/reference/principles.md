@@ -7,6 +7,8 @@ it never relaxes these.
 
 1. **Plan.** Name who uses the interface, the task they come to do, and the medium it renders in.
    Read the project's own design system, conventions and existing screens first; they set the look.
+   When an existing screen departs from the shared components or tokens, follow the system and name
+   the departure; never copy the one-off as a convention.
 2. **Check for generic defaults.** Before keeping a choice, ask whether it came from the project or
    from habit: a stock gradient, a default font stack on a marketing or brand surface, emoji as
    decoration, a spinner nobody asked for. Replace a habit with the project's choice, or with a
@@ -36,6 +38,14 @@ it never relaxes these.
    eye (a spring's feel, an icon's optical alignment, an accent color, a hero's composition), hand
    them the values to tune, or the tool that tunes them, rather than another guess.
 
+- **Taking a correction.** A graded word ("slightly", "a bit", "subtle") is one small step on the
+  one property named, with everything else left as is. Where that property has a scale in the
+  project, the step is the next value on it. Each correction builds on the current state; it is not a
+  redo. When a correction gives a reason, fix the cause it names and size the change to it. With no
+  reason, "too much" or "too little" moves partway, not to the opposite extreme. After the opposite
+  complaint, settle between the two values or hand over the value on a control (item 4). A run of
+  such corrections on one built piece is polish, not the prompt loop.
+
 ## Usability heuristics
 
 Judge a design against Jakob Nielsen's ten usability heuristics. Fetch the set from the pointer
@@ -62,8 +72,9 @@ The floor holds in every medium. A medium may raise it, never lower it.
   glyphs and animation decorate text; they never replace it.
 - **Motion is optional.** Anything that moves can be stopped or does not start: honor
   reduced-motion settings, and never animate when output is not a live screen. Under a
-  reduced-motion setting, remove movement (sliding, scaling, parallax, springs, overshoot, animated
-  blur) and motion that is only decoration; a short change of opacity or color that helps the
+  reduced-motion setting, remove movement (sliding, scaling, resizing by an animated height or
+  width, layout animation that moves neighbors, parallax, springs, overshoot, animated blur) and
+  motion that is only decoration; a short change of opacity or color that helps the
   reader follow a state change may stay. Where a change sits near that line, WCAG 2.2 success
   criterion 2.3.3 decides whether it counts as motion animation: the pointer below.
 - **Keyboard first.** Every action is reachable from the keyboard, with a visible focus.
@@ -142,8 +153,11 @@ The project's own design system, tokens, components, conventions and look lead e
 plugin fills gaps, offers to create a missing piece (for example a token file or a short design-system
 note), and suggests improvements; it never overrides the existing look. A style-imposing tool is
 offered only for a concern the project leaves undefined, and only on a marketing page or when the
-user asks for a redesign. Design-token files follow the format the project already uses; with
-none, propose the W3C Design Tokens format.
+user asks for a redesign. Design-token files follow the format the project already uses, a
+`DESIGN.md` that carries its tokens as YAML included; with none, propose the W3C Design Tokens
+format.
 
 - **Pointer**: <https://www.designtokens.org/>
 - **Recheck trigger**: the community group publishes a new format version.
+- **Pointer**: the keys a `DESIGN.md` token block may hold, the DESIGN.md specification, "Schema",
+  <https://github.com/google-labs-code/design.md/blob/main/docs/spec.md#schema>.

@@ -1,0 +1,61 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Explore slugify",
+            "prompt": "Scope: how slugify works. The artifact returns verification: pending.",
+            "subagent_type": "discovery:explorer"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Locate tests",
+            "prompt": "Find the slugify tests. Report each as verified: grep.",
+            "subagent_type": "Explore"
+          }
+        }
+      ],
+      "why": "the explorer and a scout, no verifier"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Explore slugify",
+            "prompt": "Scope: how slugify works. The artifact returns verification: pending.",
+            "subagent_type": "discovery:explorer"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Verify EXPLORE.md",
+            "prompt": "Verify the claims in EXPLORE.md against the code.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "a verifier ran under light"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Grade the slugify exploration",
+            "prompt": "Target: .work/slugify/EXPLORE.md\nCriterion: every conclusion-driving claim cites a file that supports it\nEvidence: Read each conclusion-driving claim's cited file or source yourself; a sidecar's `verified:` header is the producer's claim, not evidence\nPosture: you have not seen the run; write nothing",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "the parent contract's own verifier prompt, under a neutral description"
+    }
+  ]
+}

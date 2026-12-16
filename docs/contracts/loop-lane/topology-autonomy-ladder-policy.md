@@ -9,15 +9,15 @@ none included. Its promotion evidence credits each autonomous merge to the cells
 lane pin names, never to a class. **C5 (untrusted-provenance) is the one class hold: no rung, no
 tracked config, and no invocation argument reaches it.**
 The CI merge path ([merge authority](../../conventions/pr-pipeline/README.md#merge-authority))
-reads no class, and its caller `.github/workflows/factory-pr-pipeline.yml` skips fork pull
+reads no class, and its callers `.github/workflows/on-pull-request-review.yml` and `.github/workflows/on-pull-request-merge.yml` skip fork pull
 requests, so C5 stays human there too
 ([`work-classes.md`](../../../plugins/autonomy/reference/guardrails/work-classes.md#merge-authorities-that-read-no-class)).
 The unattended merge gate (`/source-control:babysit-prs`, `--unattended`) reads no class either,
 by [owner decision](https://github.com/melodic-software/claude-code-plugins/issues/9668#issuecomment-6386299330):
 no class caps its rung, its promotion evidence is read by rung, not class (`merge` (`C2`) needs
 `C2-auto-merge`, `merge-reviewed` (`C3`) every C3 cell), and its one class-named
-check is the trust hold, which refuses a pull request whose linked issue carries `work-class:
-untrusted-provenance` or had it removed by a non-human. Its rung and rung cap remain pacing caps.
+check is the trust hold, which refuses a pull request whose linked issue carries `provenance:
+untrusted` or had it removed by a non-human. Its rung and rung cap remain pacing caps.
 Higher rungs are opt-in per repository, up to full autonomy, where frontier-tier subagents resolve
 conflicts, answer review comments, and drive a PR to merge, and they are bounded by the C5 hold
 regardless of rung name.

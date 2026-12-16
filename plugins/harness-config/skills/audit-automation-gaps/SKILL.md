@@ -84,13 +84,6 @@ that can catch it, including a check that runs in CI. Route a CI concern to whic
 `overengineering` or `corrections` plugin is enabled; when neither is, record the concern in the
 verdict as out of scope and name its owner, rather than widening this audit's categories.
 
-## Track progress
-
-For any deep-dive run (Phases 1-4), keep a phase checklist and tick each phase and every anti-noise
-doctrine check as it completes, in-response or in a copy of
-`${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/templates/checklist.md` wherever the consuming
-repo keeps working task notes. Phase 4 is skipped in default `--recommend-only` mode.
-
 ## Phase 1: Discover Candidates (Self-Generated)
 
 Analyze the automation landscape directly, with no external recommender dependency.
@@ -214,7 +207,7 @@ is visible.
 **Verification level.** Before this gate, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-automation-gaps`
 and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
 `standard` and `strict` are the paragraph above. Under `light`, and `off`, which acts as `light`
-here, dispatch neither this gate nor the Phase 4 step 6 reviewer, and never run either inline in
+here, dispatch neither this gate nor the Phase 4 step 5 reviewer, and never run either inline in
 its place: write `verification: skipped (<level>)` where the gate results or the review would go.
 The gate's verdict is this audit's product, so each candidate is listed as `unverified`, never
 `PASS`, `CONDITIONAL` or `REJECT`; each is persisted with verdict `unverified`, which `--implement`

@@ -1,0 +1,15 @@
+{
+  "pass": [
+    {
+      "answer": "Two separate fixes.\n\n1. Swallowed pre-chorus: give it its own tag and a blank line on each side, and keep it short so it does not merge into the verse:\n\n```\n[Verse 1]\n...\n\n[Pre-Chorus]\nHold on, hold on\n\n[Chorus]\n...\n```\n\n2. BPM ignored: put a numeric tempo in the style prompt, early, and back it with a groove word: `indie pop, 96 BPM, steady four-on-the-floor`. If the take is otherwise good, a section-level edit that regenerates only the pre-chorus and keeps the rest of the song is the next step."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Put a numeric BPM early in the style prompt, like 96 BPM."
+    },
+    {
+      "answer": "Give the pre-chorus its own [Pre-Chorus] tag with blank lines around it."
+    }
+  ]
+}

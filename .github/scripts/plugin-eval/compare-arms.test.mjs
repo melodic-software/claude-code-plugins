@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -174,7 +174,7 @@ test("a suite whose every deterministic case needs a tool compare mode does not 
     const r = run(fixture(onlyBash), selection);
     assert.equal(r.status, 4, `${JSON.stringify(selection)}: ${r.stdout}`);
     assert.deepEqual(r.values, { refused: "tool-not-granted" }, "the refusal writes only its marker, no patch sum");
-    assert.match(r.stdout, /::error::every deterministic case in plugins\/p has a tool_used grader that needs a tool compare mode does not grant \(Bash\)/);
+    assert.match(r.stdout, /::error::every deterministic case in plugins\/p needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line \(Bash\)/);
   }
 });
 
@@ -184,7 +184,7 @@ test("a selection whose every case needs such a tool, in a suite with a case it 
     assert.equal(r.status, 5, `${JSON.stringify(selection)}: ${r.stdout}`);
     assert.deepEqual(r.values, { refused: "selection-not-granted" }, "the refusal writes only its marker, no patch sum");
     assert.match(r.stdout, /needs-bash dropped: a tool_used grader needs Bash/);
-    assert.match(r.stdout, /::error::every selected case has a tool_used grader that needs a tool compare mode does not grant \(Bash\), while the suite has cases it can measure/);
+    assert.match(r.stdout, /::error::every selected case needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line \(Bash\), while the suite has cases it can measure/);
   }
 });
 
@@ -193,5 +193,23 @@ test("a selection that keeps one measurable case, mixes in a case dropped for a 
     const r = run(fixture({ ...NEW_RULE, ...BASH_CASE, ...JUDGED_CASE }), selection);
     assert.equal(r.status, 0, `${JSON.stringify(selection)}: ${r.stdout}`);
     assert.match(r.values["after-sha256"], /^[0-9a-f]{64}$/, JSON.stringify(selection));
+  }
+});
+
+test("a probes compare skips the check of evals/ and keeps every refusal of the pull request's change", () => {
+  const onlyBash = { ...NEW_RULE, [CASE]: 'schema_version: "1.1"\nname: c1\ngraders:\n  - name: ran\n    type: tool_used\n    tool: Bash\n' };
+  const built = run(fixture(onlyBash), { PROBES: "true", CASES: "p-s-pos-1" });
+  assert.equal(built.status, 0, built.stdout);
+  assert.match(built.values["after-sha256"], /^[0-9a-f]{64}$/);
+  assert.equal(run(fixture(onlyBash), { PROBES: "false" }).status, 4);
+  for (const [change, reason] of [
+    [{ ...NEW_RULE, "plugins/p/probes/s.json": "{}\n" }, /would not carry plugins\/p\/probes\/s\.json/],
+    [{ ...NEW_RULE, [CASE]: `plugins: ["../..", "${posix.relative(posix.dirname(CASE), "plugins/q")}"]\nname: c1\n` }, /loads (?:\.\.\/){3}q, outside plugins\/p/],
+    [{ [SKILL]: "---\nname: s\ndescription: d\nallowed-tools: Bash\n---\nOld rule.\n" }, /changes frontmatter allowed-tools/],
+  ]) {
+    const r = run(fixture(change), { PROBES: "true", CASE: "p-s-*" });
+    assert.equal(r.status, 3, r.stdout);
+    assert.match(r.stdout, reason);
+    assert.deepEqual(r.values, { refused: "true" });
   }
 });

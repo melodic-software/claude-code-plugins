@@ -26,12 +26,12 @@ collision check reads them to tell a resume from a slug collision.
 - [ ] Phase 2: Inventory, with `SOURCES.md` written (headings of both forms, `#` lines and
       `<hN id>` tags, outside code fences; themes, digest map, status rows, relied-on links read
       from the snapshot); a unit boundary is an H2 in either form
-- [ ] Phase 3: Digest fan-out, one agent per digest unit → `digests/NN-slug.md` (fixed
+- [ ] Phase 3: Digest fan-out, one file per digest unit (subagent or inline) → `digests/NN-slug.md` (fixed
       structure; verbatim quotes in column-0 fences under bold `**CN.**` labels, figure rows
       under `## Figure claims` as `**FN.**`; each unit's
       model recorded as mapped and actual; refusals and waits recorded)
-- [ ] Phase 4: Dual verification: pin-manifest written on agent-reported completion; standing
-      gates (`check-fences-exact.py`, `check-snippets.py`, `check-prose-terms.py`,
+- [ ] Phase 4: Dual verification: pin-manifest written once every digest unit is complete
+      (dispatched agents returned, inline units written); standing gates (`check-fences-exact.py`, `check-snippets.py`, `check-prose-terms.py`,
       `check-sources-parity.py`, and `check-html-rows.py` when digests carry `**FN.**` rows
       quoted from `source.html`) PASS; Verifier A (same-vendor) +
       Verifier B (cross-vendor) verdicts in `verification/` (append-only; each arm states the

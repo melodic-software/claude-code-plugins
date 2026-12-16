@@ -43,7 +43,7 @@ test("emits paired OTLP resourceSpans and lane-outcome records with cases[].maxT
     captured.cases[0].arms.with[0].tracePath = tracePath;
     writeFileSync(join(suiteDir, "results.json"), JSON.stringify(captured));
 
-    const outFile = join(work, "factory-otel-evals/telemetry.jsonl");
+    const outFile = join(work, "automation-otel-evals/telemetry.jsonl");
     const fixedNow = new Date("2026-12-10T01:02:03.000Z");
     const record = writeEvalTelemetry(
       {
@@ -97,7 +97,7 @@ test("emits paired OTLP resourceSpans and lane-outcome records with cases[].maxT
     const span = spanDoc.resourceSpans[0].scopeSpans[0].spans[0];
     assert.equal(span.traceId, parsed.traceId);
     assert.equal(span.spanId, parsed.spanId);
-    assert.equal(span.name, "factory.evals.plugin-eval");
+    assert.equal(span.name, "automation.evals.plugin-eval");
     assert.equal(span.status.code, 1);
     const attrMap = Object.fromEntries(
       span.attributes.map((a) => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.doubleValue ?? a.value.boolValue]),
@@ -106,7 +106,7 @@ test("emits paired OTLP resourceSpans and lane-outcome records with cases[].maxT
     assert.equal(attrMap["cicd.pipeline.task.name"], "plugin-eval");
     assert.equal(attrMap["cicd.pipeline.stage"], "evals");
     assert.equal(attrMap["cicd.pipeline.task.run.result"], "success");
-    assert.equal(attrMap["factory.credential.name"], "EVALS_CLAUDE_API_KEY");
+    assert.equal(attrMap["automation.credential.name"], "EVALS_CLAUDE_API_KEY");
     assert.equal(attrMap["gen_ai.response.finish_reason"], "end_turn");
     assert.equal(attrMap["gen_ai.usage.cache_creation.input_tokens"], "98015");
   } finally {

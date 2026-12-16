@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
+import { keySwitch, launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const TEXT = readFileSync(new URL("../../workflows/upstream-apply-changelog.yml", import.meta.url), "utf8");
@@ -12,6 +12,8 @@ const S = await loadSelect(selectPin(TEXT));
 const KEY = "ISSUE_LANE_CLAUDE_API_KEY";
 const TOKEN = "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
+
+const KEY_OFF = Object.fromEntries(["true", ""].map((set) => [set, keySwitch(wf.step("apply-changelog", "key-switch"), set)]));
 
 const CHAINS = [
   { legs: ["apply-changelog", "apply-changelog-subscription", "apply-changelog-fallback"], launcher: "run", record: true },
@@ -91,6 +93,7 @@ function newChain(chain, s) {
     [`secrets.${KEY}`]: s.key ? "set" : "",
     [`secrets.${TOKEN}`]: s.sub ? "set" : "",
     [`secrets.${FALLBACK}`]: s.fallback ? "set" : "",
+    "steps.key-switch.outputs.key-off": KEY_OFF[s.meteredEnabled ?? "true"],
   };
   const out = { started: [], legs: {} };
   const [key, sub, fb] = chain.legs;
@@ -152,6 +155,15 @@ for (const chain of CHAINS) {
 test("a step that fails after a handoff still starts the next leg, as the old job outputs did", () => {
   const s = { proceed: "true", gate: "ok", applies: true, key: true, sub: true, fallback: true, failAt: "after-run", keyOutcome: { handoff: "true", reason: "credit-stop" }, subOutcome: { handoff: "false", reason: "" } };
   for (const chain of CHAINS) assert.deepEqual(newChain(chain, s).started, chain.legs.slice(0, 2));
+});
+
+test("unset or non-true METERED_API_KEYS_ENABLED fails closed on the metered key leg", () => {
+  const s = { proceed: "true", gate: "ok", applies: true, key: true, sub: true, fallback: true, failAt: "none", keyOutcome: { handoff: "false", reason: "" }, subOutcome: { handoff: "false", reason: "" }, meteredEnabled: "" };
+  for (const chain of CHAINS) {
+    const out = newChain(chain, s);
+    assert.equal(out.legs[chain.legs[0]].present, "false", `${chain.legs[0]} fails closed when METERED_API_KEYS_ENABLED is unset`);
+    assert.equal(out.started.includes(chain.legs[1]), true, `${chain.legs[1]} runs fallback subscription leg`);
+  }
 });
 
 test("a job that hits its own timeout after a handoff still starts the next leg, as the old job outputs did", () => {

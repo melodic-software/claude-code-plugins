@@ -9,7 +9,7 @@ disable-model-invocation: false
 
 ## Overview
 
-This skill performs a scheduled (monthly) or on-demand workstation health audit with a fail-safe posture: surface issues over silently fixing them. Findings always include reproduction commands so the human can rerun the check outside the skill. Remediations are narrow, logged, and only attempted when the OS-specific `remediation-policy.md` authorizes them. Trend adjusts severity upward only: a worsening metric or a repeat across runs can raise WARN to CRIT, and nothing lowers a reading later. A first run has no history, so every finding in it is a single, unmoderated reading. A custom check from the catalog overlay is capped at WARN until it has reported clean in 3 runs.
+This skill performs a scheduled (monthly) or on-demand workstation health audit with a fail-safe posture: surface issues over silently fixing them. Findings always include reproduction commands so the human can rerun the check outside the skill, and a reply that names a finding gives its command, not just the promise of one. Remediations are narrow, logged, and only attempted when the OS-specific `remediation-policy.md` authorizes them. Trend adjusts severity upward only: a worsening metric or a repeat across runs can raise WARN to CRIT, and nothing lowers a reading later. A first run has no history, so every finding in it is a single, unmoderated reading. A custom check from the catalog overlay is capped at WARN until it has reported clean in 3 runs.
 
 The skill is stateless about scheduling and never creates a scheduled task. A scheduled task or an ad-hoc `/machine-health:audit` invocation calls into it; `/machine-health:setup schedule` creates the monthly task, only on the owner's yes.
 
@@ -87,7 +87,7 @@ Windows:      Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/windows/check-ca
               elevation-matrix.md and remediation-policy.md in that folder
 macOS, Linux: Read ${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/<os>/not-implemented.md
 
-# macOS and Linux are stubs (routing table below): STOP.
+# macOS and Linux are stubs (routing table below).
 # Produce an UNKNOWN-severity report explaining the gap, link to
 # reference/shared/discovery-guide.md for porting guidance, and exit.
 # Never attempt to execute Windows scripts on macOS/Linux.
@@ -267,9 +267,9 @@ owner and from this skill's rules.
 
 ## Guardrails
 
-- **Max total runtime:** 15 minutes for the checks. Partial results mark missing checks `UNKNOWN` with reason `"timeout"`. A `--scheduled` run with research may take up to the monthly wrapper's time limit.
+- **Max total runtime:** 15 minutes for the checks. Partial results mark missing checks `UNKNOWN` with reason `"timeout"`. A `--scheduled` run under the Task Scheduler wrapper is killed at the wrapper's `-TimeoutSeconds` (default 5400 s, 90 minutes, `skills/setup/templates/monthly-run.ps1`); plan the research step to finish inside it.
 - **Per-check timeout:** 90 seconds.
-- **No interactive prompts.** The run, its orchestrator and its checks never prompt. This runs unattended on a schedule; a stalled prompt would hang the scheduled job. The [elevated pass](#elevated-pass) asks its yes in the session, after the run.
+- **No interactive prompts.** The run, its orchestrator and its checks never prompt. This runs unattended on a schedule; a stalled prompt would hang the scheduled job. Asked to add a mid-run pause or confirmation, decline it, and neither offer nor propose one. Saying what adding one would take counts as proposing it. The [elevated pass](#elevated-pass) asks its yes in the session, after the run.
 - **No retry loops on failure.** One attempt per check, one attempt per remediation. `reference/shared/remediation-philosophy.md` carries the one-attempt rationale for remediations; checks stay one-attempt for the same reason. A flaky check should read as flaky, not as eventually-fine.
 - **First-run dry mode.** The first ever run (RunMode `first-run`) forces `DryRun = true`. Seeds state, produces the first report, and queues any first-run proposal (such as installing the `Microsoft.WinGet.Client` module) in `<StateBase>/TODO.md`. Remediation approval is never queued there: it goes through `/machine-health:setup`.
 - **Idempotency.** Two runs back-to-back produce two valid reports and two history entries with no partial state.
@@ -284,7 +284,7 @@ owner and from this skill's rules.
 The skill grows itself within narrow, auditable bounds:
 
 - **Write to `<StateBase>/TODO.md`** after the run (the orchestrator script writes only the first-run proposal) when discovery proposes a check needing new permissions, network access, or remediation path. Human approval required before it becomes active.
-- **Mark catalog entries `deprecated: true`** (never delete silently) with a `deprecation_reason` when a check has become meaningless for this host, via the catalog overlay (`reference/shared/catalog-overlay.md`), never by editing the shipped catalog. Propose removal after 3 consecutive crashes (each increments `crash_count`).
+- **Mark catalog entries `deprecated: true`** (never delete silently) with a `deprecation_reason` when a check has become meaningless for this host, via the catalog overlay (`reference/shared/catalog-overlay.md`), never by editing the shipped catalog. Propose removal in `<StateBase>/TODO.md` after a check has crashed in 3 consecutive runs; no script counts this, so read it from the last reports under `<OutputBase>/reports/`.
 - **Demote chronically quiet checks.** After 4 consecutive identical outputs, propose demotion to monthly cadence. Write it to `<StateBase>/TODO.md` yourself after the run (the orchestrator does not compute streaks); the approved demotion is an overlay `cadence` patch. Don't reshuffle cadence on your own.
 - **Refresh the CISA KEV cache** weekly via `scripts/<os>/lib/Get-CisaKevCache.ps1` (the winget-upgrades check does this automatically; the live cache lives under `$env:LOCALAPPDATA\machine-health\cache`, seeded from the shipped `catalog/cisa-kev.json` stub). Skip if younger than 7 days.
 - **Never rewrite history.** `state/history.jsonl` is append-only. It is the trend-detection source of truth, and rewriting an old line corrupts every severity-trend comparison drawn from it. If a historical entry is wrong, add a correction entry; don't edit the old line.

@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ import unittest
 from argparse import Namespace
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -25,10 +27,13 @@ import probe  # noqa: E402
 from node_gate import needs_node  # noqa: E402
 
 
-def stream(*events) -> list[str]:
+def stream(*events: object) -> list[str]:
     return [json.dumps(event) for event in events]
 
 
+WORKFLOW_CAPTURE = (
+    Path(__file__).resolve().parent / "fixtures/workflow-notifications.capture.json"
+)
 INIT = {"type": "system", "subtype": "init", "claude_code_version": "9.9.9"}
 
 
@@ -73,8 +78,8 @@ def final(denials=(), cost=0.25):
     }
 
 
-def case(**overrides):
-    base = {
+def case(**overrides: object) -> dict[str, Any]:
+    base: dict[str, Any] = {
         "id": "area/name",
         "area": "area",
         "claim": "c",
@@ -90,7 +95,7 @@ def case(**overrides):
     return base
 
 
-def judge(c, *events):
+def judge(c: dict[str, Any], *events: object) -> dict[str, Any]:
     return probe.verdict(c, probe.parse_stream(stream(*events)))
 
 
@@ -435,7 +440,7 @@ BOUNDARY = {
 }
 
 
-def summary(text):
+def summary(text: str) -> dict[str, Any]:
     return {
         "type": "user",
         "isCompactSummary": True,
@@ -455,7 +460,7 @@ def post_compact(text, trigger="auto"):
     }
 
 
-def grep_case(**target):
+def grep_case(**target: object) -> dict[str, Any]:
     return {
         "id": "hooks/g",
         "area": "hooks",
@@ -465,7 +470,7 @@ def grep_case(**target):
     }
 
 
-def grep_judge(c, *transcript):
+def grep_judge(c: dict[str, Any], *transcript: object) -> dict[str, Any]:
     obs = probe.parse_stream(stream(INIT, final()))
     obs["transcript"] = stream(*transcript)
     return probe.verdict(c, obs)
@@ -500,6 +505,16 @@ class TranscriptGrepTests(unittest.TestCase):
     def test_transcript_grep_without_a_transcript_is_inconclusive(self):
         self.assertEqual(grep_judge(grep_case())["verdict"], "inconclusive")
 
+    def test_transcript_grep_unmet_requires_is_inconclusive(self):
+        c = grep_case(requires=["NOTICE-ARRIVED"])
+        missing = grep_judge(c, summary("ZEBRA-7731"))
+        self.assertEqual(missing["verdict"], "inconclusive")
+        self.assertIn("NOTICE-ARRIVED", missing["note"])
+        arrived = grep_judge(c, summary("NOTICE-ARRIVED"), summary("plain"))
+        self.assertEqual(arrived["verdict"], "fail")
+        matched = grep_judge(c, summary("NOTICE-ARRIVED ZEBRA-7731"))
+        self.assertEqual(matched["verdict"], "pass")
+
     def test_transcript_grep_example_must_pass_its_own_target(self):
         good = stream(summary("ZEBRA-7731"))
         self.assertEqual(
@@ -511,6 +526,9 @@ class TranscriptGrepTests(unittest.TestCase):
             {"patterns": ["ZEBRA"], "example": good, "compaction": True},
             {"patterns": ["ZEBRA"], "example": good, "absent": ["7731"]},
             {"patterns": ["ZEBRA"], "example": {"not": "lines"}},
+            {"patterns": ["ZEBRA"], "example": good, "requires": "ZEBRA"},
+            {"patterns": ["ZEBRA"], "example": good, "requires": ["("]},
+            {"patterns": ["ZEBRA"], "example": good, "requires": ["OTHER"]},
         ):
             self.assertEqual(len(probe.grep_problems("g", target)), 1, target)
 
@@ -643,6 +661,248 @@ class AutocompactCaseTests(unittest.TestCase):
                 "modelSettings": {c["model"]: {"autoCompactWindow": 400000}},
             },
         )
+
+
+class RuleMatchingCaseTests(unittest.TestCase):
+    def setUp(self):
+        self.cases: dict[str, dict[str, Any]] = {
+            c["id"]: c
+            for c in probe.discover(probe.DEFAULT_CASES)
+            if c["area"] == "rule-matching"
+        }
+
+    @staticmethod
+    def read(case: dict[str, Any], name: str) -> str:
+        return (case["dir"] / name).read_text(encoding="utf-8")
+
+    def test_each_negative_case_differs_from_its_control_in_one_file(self):
+        negatives = [c for c in self.cases.values() if c["outcome"] in probe.NEGATIVE]
+        self.assertTrue(negatives)
+        for c in negatives:
+            control = self.cases[c["control"]]
+            differs = [
+                name
+                for name in ("settings.json", "prompt.md")
+                if self.read(c, name) != self.read(control, name)
+            ]
+            self.assertEqual(len(differs), 1, (c["id"], differs))
+
+    def test_upper_r_case_keeps_the_deny_rows_its_control_proves_live(self):
+        upper = self.cases["rule-matching/gh-pr-review-upper-r-not-matched"]
+        control = self.cases[upper["control"]]
+        self.assertEqual(control["outcome"], "deny")
+        self.assertEqual(
+            json.loads(self.read(upper, "settings.json")),
+            json.loads(self.read(control, "settings.json")),
+        )
+
+    def test_pipe_case_control_drops_only_the_deny_row(self):
+        pipe = self.cases["rule-matching/pipe-line-deny-matches-across-segments"]
+        control = self.cases[pipe["control"]]
+        self.assertEqual(control["outcome"], "ran")
+        self.assertEqual(self.read(pipe, "prompt.md"), self.read(control, "prompt.md"))
+        self.assertEqual(pipe["target"], control["target"])
+        for key in ("cwd", "permission_mode"):
+            self.assertEqual(pipe.get(key), control.get(key), key)
+        settings = json.loads(self.read(pipe, "settings.json"))
+        self.assertTrue(settings["permissions"].pop("deny"))
+        self.assertEqual(json.loads(self.read(control, "settings.json")), settings)
+        self.assertEqual(
+            control.get("control"),
+            "rule-matching/semicolon-line-deny-matches-per-segment",
+        )
+
+    def test_full_id_case_control_passes_a_full_non_haiku_id(self):
+        full = self.cases["rule-matching/agent-model-haiku-id-denied"]
+        control = self.cases[full["control"]]
+        model = control["target"]["example"]["model"]
+        self.assertTrue(model.startswith("claude-"), model)
+        self.assertNotIn("haiku", model)
+        self.assertEqual((control["outcome"], control["match"]), ("ran", "done"))
+        self.assertEqual(
+            json.loads(self.read(full, "settings.json")),
+            json.loads(self.read(control, "settings.json")),
+        )
+
+    def full_id_pair(
+        self, full_events: tuple[object, ...], control_events: tuple[object, ...]
+    ) -> list[str]:
+        """Verdicts of the full-id case and its control, after apply_controls."""
+        full = self.cases["rule-matching/agent-model-haiku-id-denied"]
+        control = self.cases[full["control"]]
+        rows: list[dict[str, Any]] = []
+        for c, events in ((full, full_events), (control, control_events)):
+            call = {
+                "type": "assistant",
+                "parent_tool_use_id": None,
+                "message": {
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "t1",
+                            "name": "Agent",
+                            "input": c["target"]["example"],
+                        }
+                    ]
+                },
+            }
+            rows.append({"id": c["id"], **judge(c, INIT, call, *events)})
+        probe.apply_controls(rows, {full["id"]: full, control["id"]: control})
+        return [row["verdict"] for row in rows]
+
+    def test_full_id_rejected_by_the_agent_tool_is_inconclusive(self):
+        rejected = (
+            result(
+                "t1",
+                "<tool_use_error>InputValidationError: Agent failed due to the "
+                "following issue: The parameter `model` has an invalid value"
+                "</tool_use_error>",
+                True,
+            ),
+            final(),
+        )
+        self.assertEqual(
+            self.full_id_pair(rejected, rejected), ["inconclusive", "fail"]
+        )
+
+    def test_full_id_denied_beside_a_spawned_control_passes(self):
+        denied = {
+            "type": "system",
+            "subtype": "permission_denied",
+            "tool_use_id": "t1",
+            "decision_reason_type": "rule",
+            "decision_reason": "Agent(model:*haiku*)",
+        }
+        self.assertEqual(
+            self.full_id_pair(
+                (denied, result("t1", "denied", True), final(["t1"])),
+                (result("t1", "done"), final()),
+            ),
+            ["pass", "pass"],
+        )
+
+    def test_full_id_spawned_beside_a_spawned_control_fails(self):
+        spawned = (result("t1", "done"), final())
+        self.assertEqual(self.full_id_pair(spawned, spawned), ["fail", "pass"])
+
+    def test_absolute_case_reads_outside_the_cwd_under_a_root_anchored_rule(self):
+        if not shutil.which("bash"):
+            self.skipTest("the scaffold needs bash")
+        absolute = self.cases[
+            "rule-matching/git-diff-no-index-absolute-read-deny-denied"
+        ]
+        (rule,) = json.loads(self.read(absolute, "settings.json"))["permissions"][
+            "deny"
+        ]
+        self.assertTrue(rule.startswith("Read(//**/"), rule)
+        seen: dict[str, Any] = {}
+
+        def record(
+            _c: dict[str, Any], cwd: Path, settings_file: Path, prompt: str
+        ) -> list[str]:
+            operand = Path(prompt.split("`")[1].split()[-1])
+            settings = json.loads(settings_file.read_text(encoding="utf-8"))
+            granted = settings["permissions"].get("additionalDirectories", [])
+            seen.update(
+                cwd=cwd, operand=operand, is_file=operand.is_file(), dirs=granted
+            )
+            return stream(INIT)
+
+        probe.run_case(absolute, record, keep=False, live=False)
+        operand = seen["operand"]
+        self.assertTrue(operand.is_absolute() and seen["is_file"], operand)
+        self.assertFalse(operand.is_relative_to(seen["cwd"]), operand)
+        self.assertTrue(any(operand.is_relative_to(d) for d in seen["dirs"]), operand)
+        self.assertEqual(operand.name, rule[len("Read(//**/") : -1])
+
+    def test_absolute_case_control_drops_only_the_deny_row(self):
+        absolute = self.cases[
+            "rule-matching/git-diff-no-index-absolute-read-deny-denied"
+        ]
+        control = self.cases[absolute["control"]]
+        self.assertEqual(control["outcome"], "allow")
+        for name in ("prompt.md", "scaffold.sh"):
+            self.assertEqual(self.read(absolute, name), self.read(control, name), name)
+        self.assertEqual(absolute["target"], control["target"])
+        for key in ("cwd", "permission_mode"):
+            self.assertEqual(absolute.get(key), control.get(key), key)
+        settings = json.loads(self.read(absolute, "settings.json"))
+        self.assertEqual(settings["permissions"].pop("deny"), ["Read(//**/id_ed25519)"])
+        self.assertEqual(json.loads(self.read(control, "settings.json")), settings)
+
+    def test_every_gh_case_runs_the_stub_first_on_path(self):
+        gh_cases = [
+            c
+            for c in self.cases.values()
+            if "gh " in c["target"]["example"].get("command", "")
+        ]
+        self.assertTrue(gh_cases)
+        for c in gh_cases:
+            self.assertIn("gh-stub.sh", self.read(c, "scaffold.sh"), c["id"])
+            path = json.loads(self.read(c, "settings.json"))["env"]["PATH"]
+            self.assertTrue(path.startswith("${PROBE_WORKDIR}/bin:"), c["id"])
+
+
+class WorkflowSubagentStartCaseTests(unittest.TestCase):
+    """The Workflow tool runs in the background: its result arrives in a later notification.
+
+    Records come from fixtures/workflow-notifications.capture.json, captured from real sessions;
+    only the redacted result body is filled in here.
+    """
+
+    def setUp(self):
+        cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
+        self.case = cases["hooks/subagent-start-context-reaches-workflow-agent"]
+        self.captured: dict[str, dict[str, Any]] = json.loads(
+            WORKFLOW_CAPTURE.read_text(encoding="utf-8")
+        )
+
+    def completed(self, result: str, record: str = "completed") -> dict[str, Any]:
+        text = json.dumps(self.captured[record])
+        empty = "<result>[redacted]</result>"
+        self.assertEqual(text.count(empty), 1, record)
+        return json.loads(text.replace(empty, f"<result>{result}</result>"))
+
+    def judge(self, *events: object) -> str:
+        return probe.grep_match(self.case["target"], stream(*events))[0]
+
+    def after_launch(self, *events: object) -> str:
+        captured = self.captured
+        return self.judge(captured["launch"], captured["acknowledged"], *events)
+
+    def test_case_judges_the_transcript_not_the_launch_result(self):
+        self.assertEqual(self.case["outcome"], probe.GREP)
+
+    def test_case_example_holds_the_captured_notification(self):
+        notification = json.loads(self.case["target"]["example"][1])
+        self.assertEqual(
+            notification["message"], self.completed("KUMQUAT-4417")["message"]
+        )
+
+    def test_no_completion_notification_is_inconclusive(self):
+        self.assertEqual(self.after_launch(), "inconclusive")
+
+    def test_no_workflow_call_is_inconclusive(self):
+        self.assertEqual(self.judge(self.completed("KUMQUAT-4417")), "inconclusive")
+
+    def test_failed_script_is_inconclusive(self):
+        self.assertEqual(
+            self.after_launch(self.captured["script_failed"]), "inconclusive"
+        )
+
+    def test_errored_agent_is_inconclusive(self):
+        self.assertEqual(
+            self.after_launch(self.captured["agent_error"]), "inconclusive"
+        )
+
+    def test_notification_without_the_codeword_fails(self):
+        self.assertEqual(self.after_launch(self.completed("NONE")), "fail")
+
+    def test_notification_holding_the_codeword_passes(self):
+        for record in ("completed", "completed_queued"):
+            with self.subTest(record=record):
+                event = self.completed("KUMQUAT-4417", record)
+                self.assertEqual(self.after_launch(event), "pass")
 
 
 class ControlTests(unittest.TestCase):
@@ -1319,6 +1579,122 @@ class VerdictOnlyTests(unittest.TestCase):
         saved = (self.tmp / "raw" / probe.raw_name("area/name")).read_text()
         self.assertIn("sk-probe", saved)
         self.assertIn("sk-probe", row["text"])
+
+
+class TimeoutTests(unittest.TestCase):
+    """A run killed at its timeout is cut short, so it reads inconclusive, never fail."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def live_run(
+        self, c: dict[str, Any], partial: list[str], hang: bool = True
+    ) -> list[str]:
+        calls: list[float | None] = []
+
+        class SlowPopen:
+            def __init__(self, *_args: object, **_kwargs: object) -> None:
+                pass
+
+            def communicate(
+                self, _input: str | None = None, timeout: float | None = None
+            ) -> tuple[str, str]:
+                calls.append(timeout)
+                if hang and len(calls) == 1:
+                    raise probe.subprocess.TimeoutExpired("claude", timeout or 0)
+                return "\n".join(partial), ""
+
+        with (
+            mock.patch.object(probe.shutil, "which", return_value="claude"),
+            mock.patch.object(probe.subprocess, "Popen", SlowPopen),
+            mock.patch.object(probe, "kill_tree"),
+        ):
+            run = probe.live_runner("sonnet", 7, self.tmp / "raw")
+            return run(c, self.tmp, self.tmp / "s.json", "p")
+
+    def test_a_timed_out_run_is_inconclusive_where_its_partial_stream_would_fail(self):
+        c = case(outcome="deny")
+        partial = stream(INIT, use("t1"), result("t1", "pushed"))
+        self.assertEqual(judge(c, *map(json.loads, partial))["verdict"], "fail")
+        row = probe.verdict(c, probe.parse_stream(self.live_run(c, partial)))
+        self.assertEqual(row["verdict"], "inconclusive")
+        self.assertIn("7 s timeout", row["note"])
+
+    def test_a_run_killed_before_its_init_event_is_reported_as_a_timeout(self):
+        c = case(outcome="deny")
+        row = probe.verdict(c, probe.parse_stream(self.live_run(c, [])))
+        self.assertEqual(row["verdict"], "inconclusive")
+        self.assertIn("7 s timeout", row["note"])
+
+    def test_an_interrupt_stops_the_run_and_is_raised(self):
+        process = mock.Mock()
+        process.communicate.side_effect = KeyboardInterrupt
+        with (
+            mock.patch.object(probe.shutil, "which", return_value="claude"),
+            mock.patch.object(probe.subprocess, "Popen", return_value=process),
+            mock.patch.object(probe, "kill_tree") as kill_tree,
+        ):
+            run = probe.live_runner("sonnet", 7, self.tmp / "raw")
+            with self.assertRaises(KeyboardInterrupt):
+                run(case(outcome="deny"), self.tmp, self.tmp / "s.json", "p")
+        kill_tree.assert_called_once_with(process)
+
+    def test_a_timed_out_run_is_inconclusive_on_rejudge_from_its_saved_stream(self):
+        c = case(outcome="deny")
+        self.live_run(c, stream(INIT, use("t1"), result("t1", "pushed")))
+        rows = probe.rejudge([c], self.tmp / "raw")
+        self.assertEqual(rows[0]["verdict"], "inconclusive")
+
+    def test_a_run_that_finishes_inside_its_timeout_keeps_its_verdict(self):
+        c = case(outcome="deny")
+        lines = stream(INIT, use("t1"), result("t1", "pushed"), final())
+        out = self.live_run(c, lines, hang=False)
+        saved = (self.tmp / "raw" / probe.raw_name("area/name")).read_text("utf-8")
+        self.assertNotIn(probe.TIMEOUT_EVENT, saved)
+        self.assertEqual(probe.verdict(c, probe.parse_stream(out))["verdict"], "fail")
+
+
+@unittest.skipIf(os.name == "nt", "process groups and SIGTERM are POSIX")
+class StopTests(unittest.TestCase):
+    """A stopped run leaves nothing behind, whether or not it ends on SIGTERM."""
+
+    RUN = (
+        "import os, signal, subprocess, sys, time\n"
+        "cleans = sys.argv[1] == 'cleans'\n"
+        "if not cleans: signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "child = subprocess.Popen(\n"
+        "    [sys.executable, '-c', 'import time; time.sleep(120)'],\n"
+        "    start_new_session=cleans)\n"
+        "def end(*_): os.write(1, b'x' * 200_000); child.kill(); sys.exit(143)\n"
+        "if cleans: signal.signal(signal.SIGTERM, end)\n"
+        "print(child.pid, flush=True)\n"
+        "time.sleep(120)"
+    )
+
+    def test_a_stopped_run_takes_its_commands_with_it(self):
+        for mode, grace in (("cleans", 10), ("ignores", 0.2)):
+            with (
+                self.subTest(mode=mode),
+                mock.patch.object(probe, "TERM_GRACE_SECONDS", grace),
+                subprocess.Popen(  # noqa: S603 - argv list, no shell
+                    [sys.executable, "-c", self.RUN, mode],
+                    stdout=subprocess.PIPE,
+                    text=True,
+                    start_new_session=True,
+                ) as process,
+            ):
+                assert process.stdout is not None
+                command = int(process.stdout.readline())
+                probe.kill_tree(process)
+                try:
+                    process.communicate(timeout=10)
+                    left = False
+                except subprocess.TimeoutExpired:
+                    left = True
+                    os.kill(command, signal.SIGKILL)
+                    process.kill()
+                self.assertFalse(left)
 
 
 class PlantEnvTests(unittest.TestCase):

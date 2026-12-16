@@ -4,7 +4,7 @@ tags: [interview, quality-bar, row38, no-network]
 runs: 3
 max_turns: 30
 timeout_seconds: 900
-allowed_tools: [Read, Glob, Grep, Skill]
+allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: "Round 1 asks scoping questions, does not ask the quality bar again, and keeps production concerns (auth, scaling, monitoring, CI) out of the round or explicitly deferred"
 ---
 

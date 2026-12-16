@@ -3,6 +3,89 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.8.11] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [8.8.10] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
+## [8.8.9] - 2026-12-15
+
+### Fixed
+
+- `/planning:interview` reads `ask_when` and `domain_docs` from `scripts/setting.mjs` in its pre-computed context, so a repository's `ask_when: stop-list` and `domain_docs: off` hold without walking the settings cascade. It hands a resolved system decision to `/architecture:adr` when the reply is recorded, before the assumption sweep or a new round. It still resolves the surface with `--unattended` when no round goes out, an unattended summary carries the coverage line `Unwanted-behavior and state-driven coverage went unexamined.` word for word, and every Decided line carries its fact and source.
+- `/planning:plan` clears an approved plan's `superseded-by-plan` rows with `round.sh resolve ... reconfirm|restore`, never by hand.
+- `/planning:interview`, `/planning:plan` and `/planning:design` open plugin files with Read and run each command as its own Bash call, since the own-folder gate denies a compound call that reads the plugin folder.
+- Eval cases: the `no-bash-file-edit` grader and its samples are one source synced by `scripts/sync-shared-copies.sh`. The two ADR handoff cases are tagged `no-network`. `interview-readback-dictated-answer` gets `max_turns` 30 and `interview-term-clash-qualified-name` gets 40. `interview-stop-list-decides` accepts `your request` as a Decided line's source.
+
+## [8.8.8] - 2026-12-14
+
+### Changed
+
+- **`interview`: principle 18 adds a remedy for promotional marks.** Once users ask to turn off a mark whose only job is promotion, ship it off by default.
+- **`interview`: the product verdict lead-in** says the verdict holds its parts and nothing else, and points at the one step that follows it.
+
+### Fixed
+
+- **`interview`: principle 20 drops an unverified claim** about the successor product needing no investors.
+
+## [8.8.7] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [8.8.6] - 2026-12-14
+
+### Changed
+
+- **Standards contract 2.0.4 (clarification):** the bundled `reference/standards-contract.md` drops emphasis capitals (NOT, STOP, NEVER, DIRECTIONAL) for plain words. The layers, schema, index shape and rungs are unchanged.
+
+### Fixed
+
+- **Evals: the plan cases' Bash file-edit guard covers more write commands.** `no-bash-file-edit` now also fails `cp`, `mv` or `patch` run as a command, `dd of=`, `git apply`/`restore`/`checkout --`, and a Python `open(..., 'w')`, and `plan-open-map-source-reads-resolution-comments`, which gained Bash in the last release, carries the same guard.
+
+## [8.8.5] - 2026-12-14
+
+### Fixed
+
+- **`interview`: a reply and queued out-of-band output in one turn apply all four outcomes.** The rule for that case said three outcomes, while the list above it has four, including reopening a contradicted answered row.
+
+- **`plan`: the after-approval branch-name check reads the convention files before naming a branch.** It reads each of `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` that exists and names the file its prefix came from, so a `feature/` rule in `CONTRIBUTING.md` is no longer missed when `docs/conventions/` is absent.
+- **Evals: 22 `interview` and `plan` cases grant Bash**, which the skills' pre-computed context lines need to load; without it every with-plugin run stopped on a Bash permission failure.
+
+## [8.8.4] - 2026-12-14
+
+### Changed
+
+- **`plan-panel` workflow: prompts tag their inputs and put them first.** The brief uses `<task>` and `<context>`, drafts sit in `<drafts>` with an id per draft, and the judge and synthesis prompts lead with the drafts and scores before the instructions.
+- **`plan`: the plan-reviewer template opens with its tagged slots** (`<review_conventions>`, `<brief>`, `<design>`, `<plan>`), then the role and reading order.
+- **`draft-goal-condition`, `plan`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+- **Shared session bridge: the channel instructions say to run the command in the `next` field of the events tool's result** to apply the session's reply.
+
+- The plan reviewer brief no longer tells the reviewer how much to reason; its `effort` setting controls depth, and the findings-table output rule stays. The audit-answers, design and prd skills drop capitalized emphasis from rules that already state their reasons.
+- `/planning:plan` under the default `plan_stress_test: auto` runs the Step 3 `plan-reviewer` at a MEDIUM or higher blast radius or on a matching trigger, and the Step 4 `/planning:devils-advocate` pass (with its research-iterate loop) in addition only at HIGH or CRITICAL or when the user asks for a stress-test; a MEDIUM blast radius or a trigger alone no longer runs Step 4 (both did before), and the `Stress-test needed` line follows that rule.
+- `/planning:devils-advocate` `incumbent` mode dispatches a fresh-context sub-agent when the session already formed a view of the incumbent, and explores the incumbent directly when it has not read it. Plan-review mode keeps its fresh-context rule for self-authored plans.
+- `/planning:design` discussion rounds read only the design artifacts not already in context or changed since the last read, rather than re-reading every artifact each round; the re-read from disk before every write to a shared artifact stays.
+
+- **Eval descriptions name only live cases.** Case descriptions and suite notes no longer point at removed cases.
+
+### Fixed
+
+- **`devils-advocate`: Step 1 scopes the no-parent-conclusion rule to a dispatched sub-agent.** The rule no longer reads as applying when this session explores the incumbent inline, where no sub-agent is dispatched.
+
+## [8.8.3] - 2026-12-13
+
+### Fixed
+
+- **README: `setup` is described by what it settles.** It settles the standards index and `docs/conventions/planning.yaml`, not where artifacts land, which needs no configuration.
+
 ## [8.8.2] - 2026-12-13
 
 ### Fixed

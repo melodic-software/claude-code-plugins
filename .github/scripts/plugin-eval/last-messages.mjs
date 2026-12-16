@@ -16,13 +16,13 @@ const objects = (text) =>
     }
   });
 
-/** The final reply in a trace's parsed lines, or null, as calibrate-judge.py's trace_reply reads it. */
+/** The final reply in a trace's parsed lines, or null, as run-validity.py's last_message reads it. */
 export function lastMessage(lines) {
   const result = lines.findLast((line) => line.type === "result" && typeof line.result === "string");
   if (result) return result.result;
   for (const line of lines.toReversed()) {
     const content = line.type === "assistant" ? line.message?.content : null;
-    const texts = (Array.isArray(content) ? content : []).filter((part) => part?.type === "text").map((part) => String(part.text ?? ""));
+    const texts = (Array.isArray(content) ? content : []).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text);
     if (texts.length) return texts.join("\n");
   }
   return null;

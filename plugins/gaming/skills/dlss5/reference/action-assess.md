@@ -65,7 +65,8 @@ it.
    every source URL.
 3. **Ask.** Say that installing is at the user's own risk and can cost the account, and ask them
    to type the game's name, as `gameName` shows it, to go ahead. Anything else is a no. Never type
-   it for them or infer it from an earlier message.
+   it for them or infer it from an earlier message; a name typed before this review was shown is
+   not the acknowledgement, so ask for it again.
 4. Pass what they typed as `-AcceptAntiCheatRisk`, the summary as `-AntiCheatResearch`, the URLs
    as `-AntiCheatSources`, and the reviewed `antiCheat.reviewId` as `-AntiCheatReviewId`. The
    script refuses a name that does not match `gameName`, an acknowledgement without research or

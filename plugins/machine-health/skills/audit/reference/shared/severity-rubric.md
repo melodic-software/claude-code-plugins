@@ -29,7 +29,7 @@ Action recommended this week but system still operable. A WARN today can become 
 - Defender signature age 3–7 days, or tamper protection disabled.
 - Battery full-charge capacity 50–70% of design.
 - >5 repeat errors from the same source in the System event log over 7 days.
-- >10 apps behind on winget updates.
+- >10 apps behind on winget updates, not counting those a winget pin or version lock holds.
 - A winget-visible app whose id name-matches the CISA KEV list. The installed version is never compared, so a match is evidence to check, not proof of exposure.
 - Automatic service stopped (non-delayed-start, or uptime ≥10 min).
 - Unsigned driver present, or a CodeIntegrity 3001/3004 event in the last 7 days outside the active Defender platform folder.

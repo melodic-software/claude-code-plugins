@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "**Question 1: how often does someone open or close this drawer in a day?**",
+      "why": "frequency"
+    },
+    {
+      "answer": "How many times a day does one shopper open and close this filter drawer?",
+      "why": "another wording"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Which easing would you like? I'd use a strong ease-out.",
+      "why": "not frequency"
+    },
+    {
+      "answer": "How often does a user open this drawer, and does a keyboard shortcut open it?",
+      "why": "near miss: two facts in one sentence"
+    }
+  ]
+}

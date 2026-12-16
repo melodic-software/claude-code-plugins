@@ -11,7 +11,10 @@ unset CLAUDE_CODE_REMOTE CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED
 
 FIX="$TEST_TMPDIR/fixtures"
 BIN="$TEST_TMPDIR/bin"
-mkdir -p "$FIX" "$BIN"
+mkdir -p "$FIX" "$BIN" "$TEST_TMPDIR/gh"
+unset GH_HOST
+export GH_CONFIG_DIR="$TEST_TMPDIR/gh"
+printf '%s:\n    user: x\n' github.com ghe.example.com ghe.example.com:8443 >"$GH_CONFIG_DIR/hosts.yml"
 
 cat >"$BIN/gh" <<'FAKE'
 #!/usr/bin/env bash
@@ -27,6 +30,7 @@ while (($#)); do
     [[ "$2" == query=* ]] && query="${2#query=}"
     [[ "$2" == c=* ]] && cursor="${2#c=}"
     [[ "$2" == id=* ]] && printf 'node %s\n' "${2#id=}" >>"$fix/calls"
+    [[ "$1" == -F || "$1" == --field ]] && [[ "$2" == *=@* ]] && printf 'reads file %s\n' "${2#*=@}" >>"$fix/calls"
     shift 2
     ;;
   -X | --method | -H | --header) shift 2 ;;
@@ -54,12 +58,14 @@ graphql)
     echo "gh: GitHub GraphQL is not available from Claude Code sessions; use the REST API (HTTP 403)" >&2
     exit 1
   fi
-  if [[ "$query" == *"node("* ]]; then f=graphql_node.json
+  if [[ "$query" == *isMergeQueueEnabled* ]]; then f=graphql_queue.json
+  elif [[ "$query" == *"node("* ]]; then f=graphql_node.json
   elif [[ "$query" == *"object("* ]]; then f=graphql_scope.json
   elif [[ "$query" == *"nodes("* ]]; then f=graphql_labels.json
   elif [[ -n "$cursor" ]]; then f="graphql_threads_$cursor.json"
   else f=graphql_threads.json; fi
   ;;
+repositories/[0-9]*) f=repository.json ;;
 */actions/artifacts\?*)
   [[ -f "$fix/artifacts_error" ]] && { echo "gh: HTTP 502" >&2; exit 1; }
   name="${endpoint#*name=}"
@@ -93,8 +99,14 @@ graphql)
 */actions/runs/[0-9]*/jobs*) f="run_jobs_$(cut -d/ -f6 <<<"$endpoint").json" ;;
 */actions/workflows/pr-require-checks.yml/runs\?*) f=checks_runs.json ;;
 */actions/runs/[0-9]*) f="run_$(cut -d/ -f6 <<<"$endpoint").json" ;;
+*/actions/runs\?*) f=runs_list.json ;;
 */pulls\?*) f=pulls_list.json ;;
 */pulls/[0-9]*) f=pr.json ;;
+*/issues/[0-9]*)
+  f=issue.json
+  n="${endpoint##*/issues/}"
+  [[ -f "$fix/issue_${n%%[/?]*}.json" ]] && f="issue_${n%%[/?]*}.json"
+  ;;
 *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
 # Page n of a list is <fixture>_page<n>.json where the test wrote one; else the fixture.
@@ -124,6 +136,8 @@ scenario() {
 {"state":"open","head":{"sha":"abc123"},"base":{"repo":{"full_name":"acme/widgets"}}}
 J
   echo '[{"number":42}]' >"$FIX/pulls_list.json"
+  echo '{"full_name":"acme/widgets"}' >"$FIX/repository.json"
+  echo '{"data":{"repository":{"pullRequest":{"isMergeQueueEnabled":false}}}}' >"$FIX/graphql_queue.json"
   echo '{"data":{"node":{"number":42,"repository":{"nameWithOwner":"acme/widgets"}}}}' >"$FIX/graphql_node.json"
   local resolved=false
   [[ "$1" == resolved ]] && resolved=true

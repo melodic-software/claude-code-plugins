@@ -39,9 +39,15 @@ when a prerequisites report lists `playwright-cli` as missing. It never installs
 ## Demo videos for pull requests
 
 `/playwright:demo-video` turns a web flow into a short produced MP4 for a PR:
-it replays a written script with 4K capture, zooms in on each action, draws
-the cursor and click ripples, captions each step, cuts out page loads, and
-posts the result with `gh pr comment --attach` (or a CI artifact link).
+it replays a written script with 4K capture and 1080p output, zooms in on
+each action, draws the cursor and click ripples, captions each step, cuts out
+page loads, and posts the result with `gh pr comment --attach` (or a CI
+artifact link). With `--local`, or with no pull request, it runs the same
+checks, posts nothing and reports the MP4's path. A pull request that changes
+one component can get a frame cropped to that component, 4K output is there on
+request, and an animation can be slowed or stepped frame by frame while it is
+captured, then played at real speed. When you are there to choose and no flow
+is fixed, it shows you a few framed stills before it records anything.
 `quality_control.py` checks the rendered frames (zoom share, text cut at the
 frame edge, stillness, camera motion, cuts, crossfades, blank frames) and an independent
 reviewer looks at the frames before anything is posted.
@@ -104,7 +110,7 @@ marketplace follows:
 - Six of its ten reference files run past 100 lines (up to 433) with no
   contents list.
 
-This wrapper is a 163-line hub with trigger phrases, routes to nine
+This wrapper is a hub less than half that length, with trigger phrases, routes to nine
 topic files that each carry a contents list when long, and adds gotchas
 observed in the marketplace's browser-tools benchmark. Recheck when the
 upstream version moves: if its skill closes these gaps, plan the switch
@@ -153,6 +159,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `demo_ripple` | boolean | `true` | Draw a ring around each clicked element. |
 | `demo_captions` | boolean | `true` | Caption each step and its outcome. The plain style has none whatever this says. |
 | `demo_narration` | boolean | `false` | Add a voice-over through /speech:narrate when the speech plugin is installed. Off by default. |
+| `demo_attach_max_mb` | number | `10` | Largest demo video /playwright:demo-video attaches to a pull request from a local session, in MB of 1,000,000 bytes. A larger file is reported, not attached. The default is GitHub's limit for a video in a repository on a free plan; raise it when your plan allows more. |
 | `cli_update_hint` | string | *(none)* | Optional text shown when the daily check finds this plugin's CLI behind its latest release, such as how your machines update it. Empty shows only the version line. |
 
 ### How to set these

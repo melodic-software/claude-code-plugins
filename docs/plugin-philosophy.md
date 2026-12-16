@@ -556,10 +556,12 @@ a skill-invoked shell script) takes the value through non-sensitive `${user_conf
 in skill or agent content, an explicit argument, or a component field that substitutes it. The
 custom environment variable is retired when the migration lands.
 
-A hook kill switch is such a scalar: per-hook selectivity ships as a `userConfig` boolean with a
-`default` of `true`, read through the hook mirror. Per-project control stays whole-plugin via
-scope-level `enabledPlugins`; a genuinely project-scoped per-hook behavior graduates to the tracked
-consumer-project file on demonstrated need, never a custom env channel.
+Every hook except the gates that confine a subagent must have its own `<name>_enabled` setting, never
+a custom env channel; a few shipped hooks do not have one yet.
+[hook-enablement](contracts/hook-enablement/README.md) owns the key, its user and repository layers
+and their precedence; for a security guard, a repository value can only turn the guard on. Some
+hooks, the `guardrails` guards among them, read only the user's value today.
+`enabledPlugins` turns the whole plugin on or off.
 
 A mod follows the same ownership. Its `register` receives the plugin's `userConfig` values as
 `options`, read from `pluginConfigs` in user settings or in managed settings for an organization.
@@ -751,10 +753,10 @@ The verb set is deliberately closed at `check` and `apply`: no standalone `remov
 `migrate` verb joins the mandatory contract (teardown, where genuinely needed, rides as a `remove`
 argument to `apply`, per the teardown rule below). `apply` is *state-assessing*: it reads current
 state and converges, which the idempotency and preserve-unrelated-content requirements above already
-demand, named as a verb contract rather than a new bar. It reconciles conservatively: fill absent
-keys at current defaults, preserve keys it does not recognize, and report (never silently rewrite)
-values it cannot reconcile, so an obsolete or renamed key surfaces on re-run instead of sitting
-silently inert. Schema evolution is handled this way, without a separate `migrate` verb: a plugin
+demand, named as a verb contract rather than a new bar. It reconciles conservatively: write only
+the keys the run settled (an absent key keeps resolving to its current default), preserve keys it
+does not recognize, and report (never silently rewrite) values it cannot reconcile, so an obsolete
+or renamed key surfaces on re-run instead of sitting silently inert. Schema evolution is handled this way, without a separate `migrate` verb: a plugin
 that versions its own config contract may carry a forward, directional, user-confirmed upgrade of a
 recognized older version, still under `apply`, never a separate verb and never a silent write (the
 versioned standards index is the fleet example), while a plugin that instead takes a
@@ -1209,15 +1211,15 @@ this rule instead of restating it.
    choice a consumer can make, not a default this marketplace imposes.
    - **Pointer**: when a consumer weighs splitting tests from code across sessions, fetch
      <https://code.claude.com/docs/en/best-practices#run-sessions-in-parallel> live.
-3. **Mechanical phases keep their carve-out.** In `/implementation:implement-dispatch`, a mechanical,
-   behavior-preserving phase is verified by the orchestrator from the diff and the build and test
-   signal by default. Those phases still get a non-author verdict: the PR's verify stage, the
-   pipeline's verify verdict over the whole pull request, is their fresh-context check. A consumer
-   who wants a verifier on every phase sets `verify_mechanical_phases` to `true`, which turns the
-   carve-out off.
-   - **Pointer**: `/implementation:implement-dispatch`, its `verify_mechanical_phases` setting.
-   - **Recheck trigger**: that setting is renamed or removed, or the carve-out stops naming the PR's
-     verify stage as its verdict.
+3. **The non-author verdict on implementation comes once, at completion.** In
+   `/implementation:implement` and `/implementation:implement-dispatch`, each phase passes the
+   build and test gate, and one fresh-context verifier judges the whole run's diff against the
+   plan's acceptance criteria at completion. A phase gets its own verifier only by opt-in: a plan
+   `Verify: per-phase` line, `verification: strict`, or `verify_mechanical_phases: true`, which
+   sends every phase, mechanical ones included, to the verifier at its boundary.
+   - **Pointer**: `/implementation:implement-dispatch` Gates, its `verify_mechanical_phases` setting.
+   - **Recheck trigger**: that setting is renamed or removed, or the completion verifier stops
+     covering every phase without a per-phase verdict.
 4. **The testing plugin's judge pass is the precedent.** `/testing:audit --judge` hands the tests a
    change created or changed to a fresh-context subagent on another model class, so the session
    that wrote a test never grades it.

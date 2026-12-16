@@ -1194,7 +1194,7 @@ class TestConcurrencyCeilings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             trap = self.ceilings(Path(tmp), {})["trap"]
             self.assertIn("only removing the variable disables it", trap)
-            self.assertIn("Never advise setting one to 0", trap)
+            self.assertIn("Never advise setting it to 0", trap)
 
     def test_settings_env_wins_over_the_engines_own_environment(self):
         with tempfile.TemporaryDirectory() as tmp:

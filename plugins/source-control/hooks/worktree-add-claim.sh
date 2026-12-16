@@ -11,6 +11,7 @@ source "$HOOK_DIR/hook-json.sh"
 source "$HOOK_DIR/hook-shell-words.sh"
 # shellcheck source=hook-bash-parse.sh
 source "$HOOK_DIR/hook-bash-parse.sh"
+hook::bps_cap_timeout 10
 # shellcheck source=hook-stdin.sh
 source "$HOOK_DIR/hook-stdin.sh"
 # shellcheck source=hook-output.sh
@@ -57,16 +58,26 @@ HOOK_BPS_FAIL_OPEN=0
 ((${#CLAIM_TARGETS[@]})) || exit 0
 
 foreign=""
+failed=""
 
 for target in "${CLAIM_TARGETS[@]}"; do
   args=(claim "$target" ${SESSION:+--session-id "$SESSION"})
   claim_rc=0
   { bash "$CLAIM" "${args[@]}" >/dev/null; } 2>/dev/null || claim_rc=$?
-  [[ "$claim_rc" -eq 4 ]] && foreign+="${foreign:+, }$target"
+  case "$claim_rc" in
+    0) ;;
+    4) foreign+="${foreign:+, }$target" ;;
+    *) failed+="${failed:+, }$target" ;;
+  esac
 done
 
+message=""
 if [[ -n "$foreign" ]]; then
-  hook::emit_channels PostToolUse "source-control: $foreign already carries another session's live claim; it was not claimed for this session." ""
+  message="$foreign already carries another session's live claim; it was not claimed for this session."
 fi
+if [[ -n "$failed" ]]; then
+  message+="${message:+ }Worktree claim failed for $failed. Verify ownership and retry the claim before working there."
+fi
+[[ -z "$message" ]] || hook::emit_channels PostToolUse "source-control: $message" ""
 
 exit 0

@@ -1,0 +1,439 @@
+{
+  "$schema": "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json",
+  "schemaVersion": 1,
+  "compute": {
+    "agentRunner": "ubuntu-24.04",
+    "controlRunner": "ubuntu-24.04",
+    "tokenBrokerRunner": "ubuntu-slim"
+  },
+  "checks": {
+    "languages": [
+      "shell",
+      "javascript",
+      "typescript",
+      "python",
+      "powershell",
+      "markdown",
+      "yaml"
+    ],
+    "affectedTestCommand": "scripts/check-affected.sh --tests",
+    "tools": [
+      "shfmt",
+      "typos",
+      "ruff",
+      "shellcheck",
+      "zip",
+      "markdownlint-cli2",
+      "pyright",
+      "pytest"
+    ],
+    "ratchets": {
+      "maxInlineRunLines": 25,
+      "maxParams": 5,
+      "bidiUnicode": "warn",
+      "cantFailTests": "warn",
+      "contextBudgetsKb": {
+        "AGENTS.md": 3,
+        "prompts": 3,
+        "spokes": 5
+      }
+    }
+  },
+  "reviewers": {
+    "trustedBots": ["claude", "chatgpt-codex-connector"]
+  },
+  "execution": {
+    "policy": {
+      "blockedCapabilityTiers": ["fast"]
+    },
+    "defaultHarness": "claude-code",
+    "harnesses": ["claude-code", "codex-cli", "gemini-cli"],
+    "stages": {
+      "work-triage": {
+        "enabled": true,
+        "profile": {
+          "workType": "triage",
+          "capabilityTier": "balanced"
+        },
+        "effort": "medium",
+        "maxTurns": 20
+      },
+      "exploration": {
+        "enabled": true,
+        "profile": {
+          "workType": "exploration",
+          "capabilityTier": "balanced"
+        },
+        "effort": "medium",
+        "maxTurns": 25
+      },
+      "research": {
+        "enabled": true,
+        "profile": {
+          "workType": "research",
+          "capabilityTier": "frontier"
+        },
+        "effort": "high",
+        "maxTurns": 35
+      },
+      "work-implementation": {
+        "enabled": true,
+        "profile": {
+          "workType": "coding",
+          "capabilityTier": "frontier"
+        },
+        "effort": "medium",
+        "escalateOn": ["deterministic-failure"],
+        "maxTurns": 60,
+        "prePushSimplify": true
+      },
+      "code-review": {
+        "enabled": true,
+        "profile": {
+          "workType": "review",
+          "capabilityTier": "frontier"
+        },
+        "effort": "medium",
+        "mode": "enforcing",
+        "escalateOn": ["findings"],
+        "maxTurns": 25
+      },
+      "security-review": {
+        "enabled": true,
+        "profile": {
+          "workType": "security",
+          "capabilityTier": "frontier"
+        },
+        "effort": "high",
+        "mode": "enforcing",
+        "escalateOn": ["findings"],
+        "maxTurns": 25
+      },
+      "pull-request-unblocking": {
+        "enabled": true,
+        "profile": {
+          "workType": "coding",
+          "capabilityTier": "frontier"
+        },
+        "effort": "medium",
+        "escalateOn": ["deterministic-failure"],
+        "maxTurns": 40
+      },
+      "code-simplification": {
+        "enabled": true,
+        "profile": {
+          "workType": "simplification",
+          "capabilityTier": "balanced"
+        },
+        "effort": "medium",
+        "maxTurns": 40
+      },
+      "code-tidying": {
+        "enabled": true,
+        "profile": {
+          "workType": "tidying",
+          "capabilityTier": "balanced"
+        },
+        "effort": "low",
+        "maxTurns": 20
+      }
+    }
+  },
+  "stages": {
+    "checks": { "enabled": true },
+    "work-triage": { "enabled": true },
+    "exploration": { "enabled": true },
+    "research": { "enabled": true },
+    "work-implementation": {
+      "enabled": true,
+      "escalateOn": ["deterministic-failure"]
+    },
+    "code-review": {
+      "enabled": true,
+      "mode": "enforcing",
+      "escalateOn": ["findings"]
+    },
+    "security-review": {
+      "enabled": true,
+      "mode": "enforcing",
+      "escalateOn": ["findings"]
+    },
+    "specVerify": {
+      "enabled": true,
+      "mode": "advisory",
+      "skipPaths": ["docs/**", "**/*.md"]
+    },
+    "merge-risk": {
+      "enabled": true,
+      "mode": "tiered",
+      "escalateOn": ["security-path", "billing"]
+    },
+    "pull-request-unblocking": {
+      "enabled": true,
+      "escalateOn": ["deterministic-failure"]
+    },
+    "merge": { "enabled": true },
+    "work-admission": { "enabled": true },
+    "code-simplification": { "enabled": true },
+    "code-tidying": { "enabled": true },
+    "telemetry-analysis": { "enabled": true },
+    "scanArchitecture": { "enabled": true },
+    "mutationTesting": {
+      "enabled": true,
+      "setupCommand": "bash scripts/setup-env.sh",
+      "coveringTestCommand": "f=$(git diff --name-only HEAD | head -n 1); test -n \"$f\" || exit 0; bash scripts/run-covering-tests.sh \"$f\"; rc=$?; test \"$rc\" -eq 2 && exit 0; exit \"$rc\"",
+      "mutateGlobs": [
+        "**/*.sh",
+        "**/*.mjs",
+        "**/*.js",
+        "**/*.ts",
+        "**/*.py"
+      ],
+      "excludePaths": [
+        "**/*.test.*",
+        "**/test_*.py",
+        "**/conftest.py",
+        "**/tests/**",
+        "**/evals/**",
+        "**/fixtures/**",
+        "**/vendor/**",
+        ".claude/**",
+        "docs/conventions/**"
+      ],
+      "maxMutants": 7,
+      "timeoutMs": 115000
+    }
+  },
+  "workAdmission": {
+    "enabled": true,
+    "lowWater": 10,
+    "highWater": 25,
+    "bypassTags": ["main-red", "upstream-changelog"]
+  },
+  "investigation": {
+    "enabled": true,
+    "branchPrefix": "investigation/item-"
+  },
+  "implementation": {
+    "inlineRefine": {
+      "enabled": true
+    }
+  },
+  "simplification": {
+    "cadence": {
+      "kind": "merge-count",
+      "threshold": 15
+    },
+    "trigger": "post-merge-count",
+    "everyMerges": 15
+  },
+  "telemetry": {
+    "otel": true,
+    "stepSummary": true,
+    "sink": "jsonl-artifact"
+  },
+  "capabilities": {
+    "run-checks": {
+      "enabled": true,
+      "allowedEffects": ["read-only"],
+      "activities": {
+        "run-checks": { "enabled": true, "effect": "read-only" }
+      }
+    },
+    "admit-work-items": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "label", "issue-write"],
+      "activities": {
+        "admit-work-items": { "enabled": true, "effect": "issue-write" },
+        "admit-conwip": { "enabled": true, "effect": "issue-write" },
+        "triage": { "enabled": true, "effect": "issue-write" }
+      }
+    },
+    "triage-work-item": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "label", "issue-write"],
+      "activities": {
+        "triage-work-item": { "enabled": true, "effect": "issue-write" },
+        "triage": { "enabled": true, "effect": "issue-write" }
+      }
+    },
+    "explore": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "label", "issue-write", "branch-push"],
+      "activities": {
+        "explore": { "enabled": true, "effect": "issue-write" }
+      }
+    },
+    "research": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "label", "issue-write", "branch-push"],
+      "activities": {
+        "research": { "enabled": true, "effect": "issue-write" }
+      }
+    },
+    "_commit-investigation": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "label", "issue-write", "branch-push"],
+      "activities": {
+        "explore": { "enabled": true, "effect": "branch-push" },
+        "research": { "enabled": true, "effect": "branch-push" }
+      }
+    },
+    "implement-work-item": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "comment",
+        "label",
+        "issue-write",
+        "branch-push",
+        "pull-request-write"
+      ],
+      "activities": {
+        "implement-work-item": { "enabled": true, "effect": "branch-push" },
+        "resolve-issue": { "enabled": true, "effect": "branch-push" },
+        "open-pr": { "enabled": true, "effect": "pull-request-write" }
+      }
+    },
+    "review-pull-request": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "comment",
+        "label",
+        "issue-write",
+        "pull-request-write"
+      ],
+      "activities": {
+        "review-pull-request": { "enabled": true, "effect": "pull-request-write" },
+        "comment": { "enabled": true, "effect": "comment" },
+        "label": { "enabled": true, "effect": "label" },
+        "code-review": { "enabled": true, "effect": "read-only" },
+        "security-review": { "enabled": true, "effect": "read-only" },
+        "spec-verify": { "enabled": true, "effect": "read-only" }
+      }
+    },
+    "unblock-pull-request": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "comment",
+        "label",
+        "branch-push",
+        "pull-request-write"
+      ],
+      "activities": {
+        "unblock": { "enabled": true, "effect": "branch-push" },
+        "open-pr": { "enabled": true, "effect": "pull-request-write" },
+        "comment": { "enabled": true, "effect": "comment" }
+      }
+    },
+    "merge-pull-request": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "merge-queue"],
+      "activities": {
+        "merge": { "enabled": true, "effect": "merge-queue" }
+      }
+    },
+    "simplify-code": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "comment",
+        "branch-push",
+        "pull-request-write"
+      ],
+      "activities": {
+        "simplify-code": { "enabled": true, "effect": "branch-push" },
+        "simplify": { "enabled": true, "effect": "branch-push" },
+        "open-pr": { "enabled": true, "effect": "pull-request-write" },
+        "comment": { "enabled": true, "effect": "comment" }
+      }
+    },
+    "tidy-code": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "comment",
+        "branch-push",
+        "pull-request-write"
+      ],
+      "activities": {
+        "tidy-code": { "enabled": true, "effect": "branch-push" },
+        "tidy": { "enabled": true, "effect": "branch-push" },
+        "open-pr": { "enabled": true, "effect": "pull-request-write" },
+        "comment": { "enabled": true, "effect": "comment" }
+      }
+    },
+    "scan-architecture": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "label", "issue-write"],
+      "activities": {
+        "scan-architecture": { "enabled": true, "effect": "issue-write" },
+        "file-architecture-findings": { "enabled": true, "effect": "issue-write" }
+      }
+    },
+    "run-mutation-tests": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "label", "issue-write"],
+      "activities": {
+        "run-mutation-tests": { "enabled": true, "effect": "issue-write" }
+      }
+    },
+    "analyze-telemetry": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "issue-write"],
+      "activities": {
+        "analyze-telemetry": { "enabled": true, "effect": "issue-write" }
+      }
+    },
+    "verify-trigger": {
+      "enabled": true,
+      "allowedEffects": ["read-only"],
+      "activities": {
+        "verify-trigger": { "enabled": true, "effect": "read-only" }
+      }
+    },
+    "run-agent-stage": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "comment",
+        "label",
+        "issue-write",
+        "branch-push",
+        "pull-request-write"
+      ],
+      "activities": {
+        "run-agent-stage": { "enabled": true, "effect": "read-only" }
+      }
+    },
+    "upstream-apply-changelog": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "branch-push", "pull-request-write"],
+      "activities": {
+        "apply-changelog": { "enabled": true, "effect": "read-only" },
+        "apply-changelog-branches": { "enabled": true, "effect": "branch-push" },
+        "publish-changelog-intake": { "enabled": true, "effect": "pull-request-write" },
+        "push-native-baseline-branch": { "enabled": true, "effect": "branch-push" },
+        "publish-native-baseline-pr": { "enabled": true, "effect": "pull-request-write" }
+      }
+    },
+    "measure-skill-edit": {
+      "enabled": true,
+      "allowedEffects": ["branch-push", "pull-request-write"],
+      "activities": {
+        "apply-skill-edit-branch": { "enabled": true, "effect": "branch-push" },
+        "publish-skill-edit-pr": { "enabled": true, "effect": "pull-request-write" }
+      }
+    },
+    "file-demotion-issues": {
+      "enabled": true,
+      "allowedEffects": ["branch-push", "pull-request-write"],
+      "activities": {
+        "push-red-main-revert": { "enabled": true, "effect": "branch-push" },
+        "open-red-main-revert-pr": { "enabled": true, "effect": "pull-request-write" }
+      }
+    }
+  }
+}

@@ -296,7 +296,7 @@ Evals are model-graded behavior cases. A new case is a `claude plugin eval` suit
 `prompt.md`'s frontmatter, holds the directory name of the skill it covers, checked with no model call by `/evals:validate`. Per-skill `plugins/<plugin>/skills/<skill>/evals/evals.json`
 files (schema `plugins/skill-quality/reference/evals.schema.json`) are legacy: existing ones stay
 until `plugins/evals/skills/plugin-eval/scripts/convert-evals-json.py` converts them, and no new one
-is added. Evals are **warranted, not mandatory**: a skill ships them only when they earn their keep.
+is added. Evals are **warranted, not mandatory**: a skill ships them only when they earn their keep, and each case earns its place by [What a case must earn](review/evals.md#what-a-case-must-earn).
 
 **Warrant rule.** A skill **warrants** evals when it carries a judgment-bearing behavioral contract
 that could silently regress: how it triggers, how it routes an ambiguous request, when it refuses,
@@ -575,10 +575,13 @@ approval) and appear as standard tools. The connect cost differs by transport: a
 costs a **local process spawn on every session that enables the plugin**, used or not; an **HTTP/SSE/WS**
 server spawns no local process but still auto-connects (its trust prompt + tool-schema context cost).
 Tool-search deferral hides the tool *schema* from context until first use but does **not** defer the
-stdio spawn or the connect. That auto-start cost is why the default is **not** to ship MCP: exactly
-one marketplace plugin ships one (`miro`, the dedicated Miro board capability, per
-[ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md)), and the
-discriminator below keeps it rare, reserved for a plugin genuinely useless without its server. A
+stdio spawn or the connect. That auto-start cost is why the default is **not** to ship MCP: two
+marketplace plugins ship one, each a dedicated server plugin under rule 2 below (`miro`, the
+Miro board capability, per [ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md); and
+`suno`, Suno's vendor-hosted server, per
+[ADR 0151](adr/0151-ship-suno-s-official-mcp-server-in-a-dedicated-suno-plugin.md) and
+[its review record](plugin-acceptance-security-reviews.md#review-record-suno-third-party-remote-mcp-server)),
+and the discriminator below keeps it rare, reserved for a plugin genuinely useless without its server. A
 credentialed SHIP additionally ships `defaultEnabled: false`, so its server does not auto-start for
 consumers who never opt in.
 
@@ -740,7 +743,7 @@ For each skill/hook/agent being migrated:
 
 **Foundations first** (Fowler's Branch by Abstraction). Establish the shared foundations, meaning the
 conventions in this playbook, the shared `lib/` source of truth
-(`scripts/shared-copies.txt`, transitioning to `@factory/core` under
+(`scripts/shared-copies.txt`, transitioning to `@melodic-software/automation-core` under
 [ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)), and
 the persistence/config pattern above, in one small sequential PR *before* fanning out. Everything
 downstream builds on those conventions.
@@ -809,8 +812,10 @@ interpolation, or what a plugin may bundle.
 2. **MCP servers: `.mcp.json` / inline in `plugin.json`.** `miro` is the only plugin that ships a
    **local** `stdio`, bundled server (its record in
    [the review log](plugin-acceptance-security-reviews.md#review-record-miro-first-party-mcp-server-accept-2026-07-12));
-   no plugin ships a **remote**
-   server, which remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
+   `suno` is the only plugin that ships a **remote** server, Suno's vendor-hosted `https://api.suno.com/mcp`
+   (its record in
+   [the review log](plugin-acceptance-security-reviews.md#review-record-suno-third-party-remote-mcp-server)).
+   A remote server remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
    (subject to per-server approval), unless it ships `defaultEnabled: false`. Check: the server host/URL and who runs it (first-party vs a third party you're delegating trust
    to); transport (local `stdio` vs remote `http`/`sse`/`ws`); **what data leaves the machine**, since a remote
    server receives whatever Claude sends and, if it returns external content, is a prompt-injection vector
@@ -1089,8 +1094,8 @@ in-repo server**, picking one:
 
 - Don't pre-build cross-plugin `dependencies` graphs until two plugins genuinely share a need.
 - Don't abstract a shared library before a second consumer exists (Rule of Three); at the threshold,
-  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or `@factory/core` for
-  factory code ([ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)) rather
+  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or `@melodic-software/automation-core` for
+  automation code ([ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)) rather
   than adding unmaintained copies.
 - Don't rely on any mechanism not confirmed from current docs this session. If a customization need has
   no proven native path yet, record it here as a gap and keep the workaround in the consumer's repo until
@@ -1103,10 +1108,12 @@ here. Read the record when you are about to reopen the decision it settled, not 
 playbook:
 
 - [ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md), composable
-  `ci-workflows` factory architecture (retiring ADR 0019's vendored-copy model).
+  `ci-workflows` automation architecture (retiring ADR 0019's vendored-copy model).
 - [ADR 0022](adr/0022-consume-the-knowledge-corpus-from-a-separate-repository.md), knowledge-corpus
   consuming repo and integration flow (2026-07-13).
 - [ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md), the MCP carry verdicts for
   medley's servers (2026-07-12).
+- [ADR 0151](adr/0151-ship-suno-s-official-mcp-server-in-a-dedicated-suno-plugin.md), Suno's official
+  MCP server shipped in a dedicated `suno` plugin, a second rule-2 SHIP (2026-12-13).
 - [ADR 0101](adr/0101-resolve-ecosystem-specifics-from-the-consumer-repository.md), ecosystem
   specifics resolved from the consumer repository (2026-11-13).

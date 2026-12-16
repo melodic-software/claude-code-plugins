@@ -37,6 +37,99 @@ ghpost::reset() {
   GHPOST_BODY_SRC=()
   GHPOST_BODY_KIND=()
   GHPOST_PATHS=()
+  GHPOST_SEG_FORM=()
+  GHPOST_SEG_START=()
+  GHPOST_SEG_LEN=()
+  GHPOST_SEG_REPO=()
+  GHPOST_SEG_HD=()
+  GHPOST_HD_SEEN=0
+  GHPOST_HD_PREV=""
+  GHPOST_HD_CUR=""
+  GHPOST_DEPTH=0
+}
+
+ghpost::_lead_to() {
+  local -n __ghp_lead="$1"
+  local cmd=0
+  shift
+  __ghp_lead=0
+  while (($#)); do
+    if ((cmd)) && [[ "$1" == -[!-]* && "$1" == *[vV]* ]]; then
+      __ghp_lead=$((__ghp_lead + $#))
+      return 0
+    fi
+    [[ "$1" == -* ]] || cmd=0
+    case "$1" in
+      command) cmd=1 ;;
+      '{' | '}' | '!' | then | do | else | elif | if | while | until | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) ;;
+      -u | -g | -C | -D)
+        if (($# > 1)); then
+          shift
+          __ghp_lead=$((__ghp_lead + 1))
+        fi
+        ;;
+      -* | [0-9]*) ;;
+      *) [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || return 0 ;;
+    esac
+    shift
+    __ghp_lead=$((__ghp_lead + 1))
+  done
+}
+
+ghpost::_identity_producer() {
+  local name w lead
+  ghpost::_lead_to lead "$@"
+  shift "$lead"
+  (($#)) || return 1
+  ghpost::_cmd_name_to name "$1"
+  shift
+  case "$name" in
+    cat)
+      for w in "$@"; do [[ "$w" == - ]] || return 1; done
+      ;;
+    envsubst)
+      for w in "$@"; do [[ "$w" != -* ]] || return 1; done
+      ;;
+    tee) ;;
+    *) return 1 ;;
+  esac
+}
+
+ghpost::_heredoc_tie() {
+  local j n=0 d="" out=0 in=0 late=0 fd
+  for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
+    fd="${HOOK_SEG_REDIR_FD[j]}"
+    case "${HOOK_SEG_REDIR_OP[j]}" in
+      '<<' | '<<-')
+        n=$((n + 1))
+        late=0
+        d="${HOOK_SEG_REDIR_TARGET[j]}"
+        ;;
+      '>' | '>>' | '>|') [[ "${fd:-1}" == 1 ]] && out=1 ;;
+      '>&') [[ "${fd:-1}" == 1 && "${HOOK_SEG_REDIR_TARGET[j]}" != 1 ]] && out=1 ;;
+      '<' | '<<<' | '<>') [[ "${fd:-0}" == 0 ]] && in=1 late=1 ;;
+      '<&') [[ "${fd:-0}" == 0 && "${HOOK_SEG_REDIR_TARGET[j]}" != 0 ]] && in=1 late=1 ;;
+      *) ;;
+    esac
+  done
+  if ((GHPOST_DEPTH)); then
+    ((n)) && GHPOST_HD_CUR="?"
+    return 0
+  fi
+  case "$n" in
+    0)
+      GHPOST_HD_CUR="$GHPOST_HD_PREV"
+      ((in)) && GHPOST_HD_CUR=""
+      ;;
+    1)
+      GHPOST_HD_CUR="$GHPOST_HD_SEEN:$d"
+      ((late)) && GHPOST_HD_CUR=""
+      ;;
+    *) GHPOST_HD_CUR="?" ;;
+  esac
+  GHPOST_HD_PREV=""
+  ((n == 1 && ! out && ! late)) && ghpost::_identity_producer "$@" && GHPOST_HD_PREV="$GHPOST_HD_CUR"
+  GHPOST_HD_SEEN=$((GHPOST_HD_SEEN + n))
 }
 
 ghpost::file_operand() {
@@ -228,7 +321,8 @@ ghpost::_literal_operand() {
 # hook::bash_parse_segments callback: one segment's argv words.
 # shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
 ghpost::segment() {
-  local j cmd form=""
+  local j cmd form="" seg_repo=""
+  ghpost::_heredoc_tie "$@"
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     ((${HOOK_SEG_REDIR_OPAQUE[j]:-0})) && continue
     case "${HOOK_SEG_REDIR_OP[j]}" in
@@ -242,23 +336,13 @@ ghpost::segment() {
     esac
   done
   if hook::shell_c_operand "$@"; then
+    GHPOST_DEPTH=$((GHPOST_DEPTH + 1))
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" ghpost::segment
+    GHPOST_DEPTH=$((GHPOST_DEPTH - 1))
     return 0
   fi
-  while (($#)); do
-    case "$1" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | builtin | time | exec | nohup | sudo | doas | env | nice | timeout | --) shift ;;
-      -u | -g | -C | -D)
-        shift
-        (($#)) && shift
-        ;;
-      -* | [0-9]*) shift ;;
-      *)
-        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-        shift
-        ;;
-    esac
-  done
+  ghpost::_lead_to j "$@"
+  shift "$j"
   (($#)) || return 0
   if ghpost::_wrapper "$@"; then
     shift "$GHPOST_WRAP_AT"
@@ -269,7 +353,11 @@ ghpost::segment() {
         inner+=("$j")
         continue
       fi
-      ((${#inner[@]})) && ghpost::segment "${inner[@]}"
+      if ((${#inner[@]})); then
+        GHPOST_DEPTH=$((GHPOST_DEPTH + 1))
+        ghpost::segment "${inner[@]}"
+        GHPOST_DEPTH=$((GHPOST_DEPTH - 1))
+      fi
       inner=()
     done
     return 0
@@ -278,7 +366,9 @@ ghpost::segment() {
   shift
   case "$cmd" in
     eval)
+      GHPOST_DEPTH=$((GHPOST_DEPTH + 1))
       hook::bash_parse_segments "$*" ghpost::segment
+      GHPOST_DEPTH=$((GHPOST_DEPTH - 1))
       return 0
       ;;
     cp | mv | ln | install | rsync | tee)
@@ -301,9 +391,14 @@ ghpost::segment() {
           shift
           while [[ "${1-}" == -R || "${1-}" == --repo ]]; do
             shift
+            seg_repo="${1-}"
             (($#)) && shift
           done
-          [[ "${1-}" == --repo=* || "${1-}" == -R?* ]] && shift
+          case "${1-}" in
+            --repo=*) seg_repo="${1#--repo=}" && shift ;;
+            -R?*) seg_repo="${1#-R}" && shift ;;
+            *) ;;
+          esac
           case "${1-}" in
             comment | review | create | edit)
               form="gh-$group-$1"
@@ -321,7 +416,7 @@ ghpost::segment() {
   esac
   [[ -n "$form" ]] || return 0
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
-  local w rest skip=0 attach=0 prev="" before cap=0
+  local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
   # shellcheck disable=SC2016  # a regex: `$(` is matched, not expanded
   local re_sub='(\$\(|`)(cat[[:space:]]+|<[[:space:]]*)([^)`]*)'
   [[ "$GHPOST_TOOL" != PowerShell ]] && [[ "$form" == gh-pr-* || "$form" == gh-issue-* ]] && cap=1
@@ -372,6 +467,11 @@ ghpost::segment() {
     fi
     GHPOST_TEXTS+=("$w")
   done
+  GHPOST_SEG_FORM+=("$form")
+  GHPOST_SEG_START+=("$seg_start")
+  GHPOST_SEG_LEN+=($((${#GHPOST_TEXTS[@]} - seg_start)))
+  GHPOST_SEG_REPO+=("$seg_repo")
+  GHPOST_SEG_HD+=("$GHPOST_HD_CUR")
   return 0
 }
 

@@ -115,10 +115,10 @@ markers, from a reply posted before the marker existed, and the pr-unblock lane'
 `**pr-unblock / address-feedback: <LABEL>, <state>**` line, which is that lane's label line in
 place of the marker.
 
-**Required subagent dispatch for multi-finding comments (≥3 findings):**
+**Subagent dispatch for multi-finding comments:**
 
-When a single PR comment packs 3+ findings, dispatch a finding-extractor subagent instead of
-extracting inline. The subagent:
+When a comment's findings and their evidence would crowd the main context, dispatch a
+finding-extractor subagent with the prompt below instead of extracting inline. The subagent:
 
 1. Preserves main session context. Large comment bodies + per-finding investigation evidence
    stay in the subagent's context window; only the structured ledger returns
@@ -185,19 +185,16 @@ Report only the ledger + a one-line summary count ("Extracted N findings: X CRIT
 3. The subagent ledger is the D1–D4 work product. The main session never skips D4.5–D7 by
    trusting the ledger alone. The ledger feeds the work, it doesn't replace it
 
-**Single-finding comments** (1-2 findings): inline extraction in the main session is fine;
-subagent overhead is not warranted.
+**Inline extraction** follows the same ledger shape: one row per finding, never one work item
+per comment. Multi-finding comments treated as single work items produce near-zero per-finding
+D1–D7 cycles, with dozens of findings glossed in one pass.
 
-**Why a subagent for ≥3 findings:** multi-finding comments treated as single work items in the
-main session produce near-zero per-finding D1–D7 cycles, with dozens of findings glossed in one
-pass. The ledger contract structurally forces the per-finding shape.
-
-**Mechanical enforcement (gate, not prose):** advisory "required" wording alone still
-under-decomposed in practice, so a gate enforces it:
+**Mechanical enforcement (gate, not prose):** prose wording alone still under-decomposed in
+practice, so a gate enforces it:
 `bash "${CLAUDE_PLUGIN_ROOT}/scripts/babysit-readiness-gate.sh" <pr>` counts source findings
 (severity markers in reviewer comments) vs classification rows (VALID/INCORRECT/UNCERTAIN/INTENTIONAL
-in your replies) and exits non-zero when rows < findings. The subagent-dispatch rule above says
-how to decompose; the gate enforces that you did. An iteration cannot complete while it
+in your replies) and exits non-zero when rows < findings. The ledger shape above says how to
+decompose; the gate enforces that you did. An iteration cannot complete while it
 reports `READINESS_BLOCKED`. It says nothing about whether the PR can merge; that is the merge
 gate's `ready` field alone
 (`${CLAUDE_PLUGIN_ROOT}/skills/babysit-prs/reference/safety.md`
@@ -243,11 +240,12 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
 - [ ] D4.5. React to the parent comment via `gh api .../reactions`. One reaction per comment
   (not per finding). **Tiebreaker for mixed-finding comments:** `+1` if any finding is VALID
   (signals action taken), `-1` only when all are INCORRECT, `eyes` when all UNCERTAIN or INTENTIONAL, or a
-  mix of those with INCORRECT and zero VALID
-  - [ ] **verify reaction exists:** GET the same reactions endpoint filtered by your posting
-    identities. Non-zero confirms. Use `pulls/comments/<id>/reactions` for inline review
-    comments. **Exemption:** PR review bodies have no reactions endpoint in the REST API, so skip
-    the reaction there; the D5 reply is the audit signal
+  mix of those with INCORRECT and zero VALID. Use `pulls/comments/<id>/reactions` for inline
+  review comments. **Exemption:** PR review bodies have no reactions endpoint in the REST API, so
+  skip the reaction there; the D5 reply is the audit signal
+  - [ ] **verify reaction exists:** GET the same reactions endpoint filtered on
+    `.user.login == "<posting-identity>"` and `.content == "<reaction>"`, the reaction just
+    posted. Non-zero confirms; a reaction left by an earlier pass with other content does not
 - [ ] D4.6. **Ground a `VALID (defer)`.** <!-- contract-restatement-begin: D4.6-deferral-grounding --> A deferral ships the change without the fix, so it
   counts as a disposition only when it is durable and someone else can find it: file a tracker
   item carrying the finding's own evidence, meaning the reviewer's claim, your D2–D3 validation, and
@@ -313,12 +311,19 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
   these writes when it has one; plain `gh` otherwise.
   Answering an inline finding with a detached issue comment orphans the reply from the thread
   the reviewer tracks: a routing error, not a style choice
-  - [ ] **verify reply exists, on the surface it was posted to:** inline threaded replies →
-    `gh api --paginate "repos/<owner>/<repo>/pulls/<pr>/comments?per_page=100" --jq '.[] |
-    select(.in_reply_to_id == <original-id>)'`; issue-level → `gh api --paginate
-    "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[].body'`. Querying only
+  - [ ] **verify reply exists, on the surface it was posted to:** `<reply-id>` is the comment id
+    the write returned (the `id` field of the `replies` response; the `#issuecomment-<id>` suffix
+    of the URL `gh pr comment` prints). A write that returned no id failed. Inline threaded
+    replies → `gh api --paginate "repos/<owner>/<repo>/pulls/<pr>/comments?per_page=100" --jq '.[] |
+    select(.id == <reply-id> and .in_reply_to_id == <original-id> and .user.login == "<posting-identity>")'`;
+    issue-level → `gh api --paginate "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100"
+    --jq '.[] | select(.id == <reply-id> and .user.login == "<posting-identity>" and (.body |
+    contains("<!-- d5 finding="))) | .body'`. Without the reply id an earlier D5 reply by the same
+    account (to another finding, or earlier in the same thread) passes a failed write; without the
+    identity filter any existing comment does. Querying only
     issues/comments false-fails a correctly posted inline reply; so does dropping `--paginate`,
-    since these endpoints return 30 per page oldest-first and your reply is the newest item
+    since one page can miss your reply, the newest item (page size and order: [GitHub, About
+    pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination))
 - [ ] D6. Fix if VALID (fix now) → edit, `git add <specific-files>` (never `-A` or `.`),
   commit. Do not push per finding: the round pushes once, after every VALID (fix now) finding in
   it has its D6 commit and every reviewer on the head has finished, since each push starts a full
@@ -339,13 +344,17 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
     which answers "does this object exist anywhere in the repo?" and can pass when the commit was
     force-pushed off the PR branch
 - [ ] D7. Post a follow-up reply citing the fix commit SHA
-  - [ ] **verify follow-up reply posted, same surface routing as D5:** inline thread →
-    `pulls/<pr>/comments` filtered by `in_reply_to_id`; issue-level → `gh api --paginate
-    "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[] |
-    select((.body | contains("<sha>")) and .user.login == "<posting-identity>") | .body'`.
+  - [ ] **verify follow-up reply posted, same surface routing as D5:** `<reply-id>` is the id
+    the D7 write returned, as in D5. Inline thread → `gh api --paginate
+    "repos/<owner>/<repo>/pulls/<pr>/comments?per_page=100" --jq '.[] | select(.id == <reply-id>
+    and .in_reply_to_id == <original-id> and (.body | contains("<sha>")) and .user.login ==
+    "<posting-identity>")'` (the D5 reply already matches `in_reply_to_id` alone); issue-level →
+    `gh api --paginate "repos/<owner>/<repo>/issues/<pr>/comments?per_page=100" --jq '.[] |
+    select(.id == <reply-id> and (.body | contains("<sha>")) and .user.login ==
+    "<posting-identity>") | .body'`.
     Constrain on both the SHA and the posting identity, and never on `.[-1]`. `.[-1]` is wrong
-    because these endpoints return oldest-first, so on an unpaginated list it is the 30th-oldest
-    comment. SHA alone is wrong because this is a control gate you act on: anyone else quoting the
+    because on an unpaginated list it is the last item of one page, not the newest comment (page
+    size and order: [GitHub, About pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination)). SHA alone is wrong because this is a control gate you act on: anyone else quoting the
     fix SHA, a reviewer or another bot, satisfies it, and the check reports your reply as posted
     when the write failed. `<posting-identity>` is the login you posted as (the bot-identity
     wrapper's account when the project has one, your own otherwise)
@@ -372,7 +381,9 @@ flow the PR's base repository takes `<owner>/<repo>`'s place, named explicitly.
   The author conditions apply in full; they narrow the eligible set, never widen it. Resolve
   only threads whose opening comment is authored by a
   bot reviewer that you addressed. Never resolve human-authored threads; the human resolves
-  their own after verifying the fix. Never resolve your own threads (any of your posting
+  their own after verifying the fix. A user's request to resolve or close out such a thread
+  does not change this: it approves the D5 reply citing the fix, and the thread stays open.
+  Never resolve your own threads (any of your posting
   identities, the same self set as §1 step 1). Skip issue-level comments (no thread). **Thread
   author = login of the thread-opening comment** (replying into it does not change the author).
   (The `source-control:babysit-prs` worker and autopilot tiers resolve threads through that

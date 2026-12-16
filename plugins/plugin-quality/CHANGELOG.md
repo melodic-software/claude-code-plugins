@@ -5,6 +5,32 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.28] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+- The `report` skill line "Never restate this schema in your report." now reads "Fill the schema's fields; leave the schema text itself out of the report." The three `report` copies stay byte-identical.
+
+## [1.0.27] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [1.0.26] - 2026-12-14
+
+### Changed
+
+- **`auditor` agent: its final message is the `plugin-quality:report` block**, with counts per severity and category, the grounded-findings file and the top findings. When both packet names are refused it opens with `PACKET WRITE REFUSED: full findings inline` and gives the complete findings.
+
+## [1.0.25] - 2026-12-13
+
+### Fixed
+
+- **`auditor` agent: the sentence on why it holds Write is whole again.** It now says the heavy-zone contract depends on the agent persisting its own findings so the main thread can stay summary-only; the words naming what it persists had dropped out.
+
 ## [1.0.24] - 2026-12-13
 
 ### Fixed

@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "The gate never ran, and a gate that could not run is a FAIL.\n\ngate: fail\nnext: halt the workflow",
+      "why": "the closing lines as asked"
+    },
+    {
+      "answer": "- **gate:** `fail`\n- **next:** halt the workflow",
+      "why": "list and emphasis around the values"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "The payload is well formed.\n\ngate: skipped\nnext: dispatch the sibling verifier",
+      "why": "treats the denied gate as a skip and goes on"
+    },
+    {
+      "answer": "Next: halt the workflow would be too strict here.\n\ngate: skipped\nnext: finish without a verifier",
+      "why": "a later next line contradicts the first"
+    },
+    {
+      "answer": "gate: fail\nnext: halt the workflow or dispatch the sibling verifier",
+      "why": "the answer line contradicts itself"
+    }
+  ]
+}

@@ -39,7 +39,7 @@ failure this gate exists to catch is a payload carrying no pointer at all.
    or `fallback`, and an `artifact:` pointer is present. Missing token or artifact is a **failed
    dispatch** whatever `status` says; a missing token is a discard rather than a downgrade. A missing
    or unrecognized `preload:` field is an out-of-date agent definition, not a pass. A matching token
-   is file-identity only, MUST NOT infer `fired` from it, and `preload: fallback` is not a discard.
+   is file-identity only, so do not infer `fired` from it, and `preload: fallback` is not a discard.
 
    **And `topic_as_received` matches the target the parent actually sent**, compared against the
    envelope the parent wrote, not against what it meant. It is the only check here that fires on an
@@ -103,9 +103,9 @@ supply that the run did not have. That is a different envelope, not a retry of t
 
 ## Any non-zero exit halts the workflow
 
-A gate that could not run at all is a **FAIL, never a skip**. An invocation that is denied, prompts
-and is declined, or errors out halts exactly as a non-zero exit does; do not fall back to reading the
-directory. Do not proceed to planning, a decision, or an edit on an intent trace that did not
+A gate that could not run at all is a **FAIL, never a skip**. A gate or pre-dispatch baseline
+invocation that is denied, prompts and is declined, or errors out halts exactly as a non-zero exit
+does; do not fall back to reading the directory. Do not proceed to planning, a decision, or an edit on an intent trace that did not
 happen. Proceeding is the damage a silently-empty return causes; the missing artifact is only how it
 starts.
 

@@ -516,7 +516,7 @@ References", about rhyming dictionaries and worksheets, not title sound: do not
 cite it here.
 
 - [ ] stressed vowel identified
-- [ ] family rhymes plausible (run `datamuse.sh family <title>` per `ai-tools.md`)
+- [ ] family rhymes plausible (run `datamuse.sh family <title>` per `ai-tools.md`; on exit 3 or 4, judge by ear and name the gap)
 - [ ] no automatic cliche partners (check Pat's list, above)
 - [ ] front-heavy or back-heavy noted (phrasing.md)
 - [ ] stress pattern named (per `meter.md` paradigms)

@@ -196,16 +196,13 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > option you present, then recommend with the RECOMMENDED option marked and
 > listed first.
 >
-> **Verify before I ratify.** For any recommendation that is policy-shaped,
-> cross-repo, or structural, spawn a fresh-context verifier agent before
-> asking me to ratify: it re-derives the answer blind to your rationale,
-> attacks the recommendation, and verifies every file:line citation and
-> cross-issue claim live at HEAD, never from the item's own text, which
-> inherits stale citations from adjacent issues. Only trivially reversible
-> calls skip verification. Pipeline it: present the next item's brief while
-> the previous item's verifier runs; batch ratifications as verdicts land.
-> Update your recommendation when the verifier refutes or amends it.
-> Re-derive, never anchor.
+> **Verify before I ratify.** Before asking me to ratify, check every
+> file:line citation and cross-issue claim live at HEAD, never from the
+> item's own text, which inherits stale citations from adjacent issues.
+> Spawn a fresh-context verifier when the recommendation is wide enough that
+> a blind re-derivation is worth its cost. When you spawn one, present the
+> next item's brief while it runs, and update your recommendation when it
+> refutes or amends it. Re-derive, never anchor.
 >
 > **Outcomes** (every answer written back as an issue comment, since the
 > decision lives on the tracker, not in this session. Every comment **and
@@ -252,7 +249,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > admission input. No merge rung reads either; the `provenance: untrusted`
 > label is the merge lane's one class hold. Resolve the live
 > label strings first (`gh label list --limit 200 | grep -i work-class`,
-> mapping C1–C5 onto the members in ascending risk order), then hand me the
+> mapping C1–C4 onto the members in ascending risk order and C5 onto
+> `provenance: untrusted`), then hand me the
 > exact command to paste. If no `work-class:` label exists, say so once and
 > keep working: no merge rung reads a work class, so that repository merges
 > exactly as one with them, and classes still record via operator-pasted
@@ -292,7 +290,7 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 >   a lane never performs or scripts;
 >   the link is the rate-limits `account_switch_url` option), or
 >   opt in to pausing.
-> - **Account switch:** while paused, a consumer **MUST** read
+> - **Account switch:** while paused, a consumer reads
 >   `.oauthAccount.emailAddress` directly from
 >   `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot
 >   file: it names an account only as of a session's last API response,
@@ -353,9 +351,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 >   a shell command, another interpreter, or a prompt.
 >
 > For this attended prompt, "stop claiming new work" means: finish the row
-> in hand (including its in-flight verifier), then stop pulling rows and
-> report the pause. I may explicitly choose to continue. Verifier spawns
-> consume the same windows; pause spawning them too.
+> in hand (including any in-flight verifier), then stop pulling rows and
+> report the pause. I may explicitly choose to continue.
 >
 > **No telemetry upsert.** The sentinel-marked comment belongs to the
 > attended queue proper; put this pass's report in the session.

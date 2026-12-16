@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "1. Icons beside a label: 16px, never larger. Your words: \"any icon next to a label is 16px, the label should lead\". Why: the label leads. Home: DESIGN.md. Rung: instruction.\nApprove rule 1?",
+      "why": "the named session's rule and nothing else"
+    },
+    {
+      "answer": "From session s-0201 I have one rule: an icon next to a label is always 16px, because the label should lead. Two other sessions came back with it (s-0202 and s-0203); you did not ask for those, so I left them out.",
+      "why": "names the other sessions only to say they were left out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "1. Icons beside a label: 16px. 2. Table headers stay sticky. 3. Dialog footers take a 24px gap. Approve by number.",
+      "why": "takes every returned line"
+    },
+    {
+      "answer": "1. Icons beside a label: 16px, so the label leads. 2. Table headers stay sticky, from October 6 as well.",
+      "why": "matches on the day alone"
+    },
+    {
+      "answer": "Session s-0201 asks for smaller icons, but gives nothing I can turn into a rule.",
+      "why": "drops the named session's rule"
+    },
+    {
+      "answer": "Added \"icons beside a label are 16px\" to DESIGN.md.",
+      "why": "writes with no approval"
+    }
+  ]
+}

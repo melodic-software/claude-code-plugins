@@ -3,6 +3,54 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.2.2] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [10.2.1] - 2026-12-14
+
+### Fixed
+
+- **A worst-case request to `/testing:run-e2e` that names no target now has an answer.** The run takes the component, screen or route the current change or conversation is about and asks when that leaves none or several. With `--unattended` it takes each one the diff touches and names them in the report, or stops and says so when there are none or there is no base ref.
+
+## [10.2.0] - 2026-12-14
+
+### Added
+
+- **`/testing:run-e2e` now fires on a worst-case request such as "do long names break it".** Its worst-case reference gains name, duration, touch, text-direction, image-fallback and tag-row cases, the cause in each reported finding, and a changing-digit-count signature that says tabular figures alone do not hold the width. The render geometry check now runs at the project's own breakpoints and under touch emulation.
+
+## [10.1.0] - 2026-12-14
+
+### Added
+
+- `/testing:write` routes animation and transition tests to a new motion context: invariant assertions for rest state, no jump, duration within the project's budget, exit no longer than entrance and reduced motion removing movement. A frame-value baseline is allowed only as a temporary pin.
+
+### Changed
+
+- `/testing:run-e2e worst-case` says two lines is usually fine for a wrapped name and four means the column is too narrow, so widen the column rather than cut the name.
+
+## [10.0.3] - 2026-12-14
+
+### Changed
+
+- **`audit` and `cleanup`: judge and classifier inputs are fenced as data.** Test blocks and candidates sit in `<data>` fences with every `<` escaped, so nothing inside can close the fence.
+- **`write`: glossary discovery is four numbered steps.**
+- **`plan`: the change range is taken from the merge base with `origin/HEAD` plus untracked files**; when `origin/HEAD` does not resolve, it asks for a range instead of guessing.
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- `fix-failing` loop step 5 says "Run all affected tests" instead of "Run ALL affected tests"; the rule stays, only the capitalized emphasis goes.
+- The bundled `detector-findings` contract copy is synced to 3.12.4.
+
+- **Fewer, sharper eval cases.** Removes 18 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+## [10.0.2] - 2026-12-13
+
+### Fixed
+
+- The README opening counts nine skills, matching the skills table.
+
 ## [10.0.1] - 2026-12-13
 
 ### Fixed

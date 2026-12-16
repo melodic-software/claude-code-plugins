@@ -105,6 +105,37 @@ quiet "home path in a here-doc that feeds another command, not the post" "python
 print(open('$HOME_PATH').read())
 EOF
 gh pr comment 12 --body 'done'"
+BF="/ho""me/alice/wt/.work/pr-body-2586.md"
+quiet "python heredoc writing the --body-file it then posts" "python3 - <<'EOF'
+new = 'Closes #2586'
+open('$BF','w').write(new)
+EOF
+gh pr edit 2586 -R o/r --body-file $BF"
+deny "python heredoc writing the --body-file, its body naming that same path" "python3 - <<'EOF'
+open('$BF','w').write('draft kept at $BF')
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
+deny "a heredoc body naming its own path in prose, written by a redirect" "cat > $BF <<'EOF'
+draft kept at $BF
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
+deny "python heredoc writing the --body-file, its body naming another home path" "python3 - <<'EOF'
+new = 'log at $HOME_PATH'
+open('$BF','w').write(new)
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
+deny "a stdin body naming another post's body-file path" "gh pr edit 1 -R o/r --body-file $BF; gh issue comment 2 -R o/r --body-file - <<'EOF'
+see $BF
+EOF" path
+SBF="/ho""me/alice/b"
+deny "a short body-file path does not mask a longer home path it starts" "cat > $SBF <<'EOF'
+log at ${SBF}uild/x.log
+EOF
+gh pr edit 2586 -R o/r --body-file $SBF" path
+deny "heredoc body naming a home path that only shares the body file's prefix" "cat > $BF <<'EOF'
+see ${BF%.md}-notes.md
+EOF
+gh pr edit 2586 -R o/r --body-file $BF" path
 quiet "hosted-runner path in a quoted CI log" "gh pr comment 12 --body 'CI failed: /ho""me/runner/work/r/r/x.sh: line 3: unbound variable'"
 quiet "generic Windows checkout root in a bug report" "gh pr comment 12 --body 'Reproduced on the Windows lane in D:\\re""pos\\claude-code-plugins: the hook exits 2.'"
 quiet "home-dir body file through a quoted \$(cat)" "gh pr comment 12 --body \"\$(cat /ho""me/alice/r/.tmp/body.md)\""
@@ -215,5 +246,26 @@ assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
 rc=0
 bash "$HOOK" <<<"$(payload Bash "gh pr comment 1 --body '$TOK' $(printf 'x%.0s' {1..17000})")" >/dev/null 2>&1 || rc=$?
 assert_exit "an over-length post holding a secret is refused" 2 "$rc"
+
+mkdir -p "$TEST_TMPDIR/stub"
+# shellcheck disable=SC2016 # STUB_ONCE and the arguments expand when the stub runs
+printf '%s\n' '#!/usr/bin/env bash' \
+  'if [[ "${1-}" == -qE && "${2-}" == -e && ( -z "${STUB_ONCE-}" || ! -e "$STUB_ONCE" ) ]]; then' \
+  '  [[ -z "${STUB_ONCE-}" ]] || : >"$STUB_ONCE"' '  exit 139' 'fi' "exec \"$(command -v grep)\" \"\$@\"" >"$TEST_TMPDIR/stub/grep"
+chmod +x "$TEST_TMPDIR/stub/grep"
+dead_grep() { RC=0 && OUT=$(env PATH="$TEST_TMPDIR/stub:$PATH" "${@:2}" bash "$HOOK" <<<"$(payload Bash "$1")" 2>&1) || RC=$?; }
+NOTICE='guard did not run (internal error, rc=70)'
+dead_grep "gh pr comment 1 --body '$TOK'"
+assert_exit "the secret grep dies on a body: the call passes" 0 "$RC"
+assert_contains "the secret grep dies on a body: a notice says so" "$OUT" "$NOTICE"
+dead_grep "gh pr comment 1 --body '$TOK' $(printf 'x%.0s' {1..17000})"
+assert_exit "the secret grep dies on an over-length post: the call passes" 0 "$RC"
+assert_contains "the secret grep dies on an over-length post: a notice says so" "$OUT" "$NOTICE"
+dead_grep "gh pr comment 1 --body '$TOK'" CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH=block-github-post-content
+assert_exit "the secret grep dies, guard in deny_on_crash: the call is denied" 2 "$RC"
+dead_grep "gh pr comment 1 --body '$TOK' && gh pr comment 2 --body '$TOK'" STUB_ONCE="$TEST_TMPDIR/stub-once"
+assert_exit "the secret grep dies on the first body only: the second still blocks" 2 "$RC"
+dead_grep "gh pr comment 1 --body '$TOK $HOME_PATH'"
+assert_exit "the secret grep dies: the path half still blocks" 2 "$RC"
 
 report

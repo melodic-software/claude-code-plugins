@@ -63,7 +63,7 @@ applies to a watcher that opted in to pausing.
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
   the link is the rate-limits `account_switch_url` option), or opt in to pausing.
-- **Account switch:** while paused, a consumer **MUST** read `.oauthAccount.emailAddress` directly
+- **Account switch:** while paused, a consumer reads `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it
   names the old account or none until a session gets a response under the new one. At pause entry, record the **latched account** as the `account.email` of the snapshot that tripped, not the account
@@ -101,7 +101,7 @@ without that flag it asks.
 
 With native suggestions off (`native_suggestions`, resolved in SKILL.md), skip the `/autofix-pr` row
 and its prompt. Recommend the first row that fits and say why in one line. A local route keeps this skill's
-discipline: research-gated CI fixes and a classified reply before every fix. `/autofix-pr` fixes
+discipline: evidence-backed CI fixes and a classified reply before every fix. `/autofix-pr` fixes
 what it judges clear, so the prompt below carries that discipline to it in words. The
 matrix leaves out `/ship` and `/steward` while their overlap is undecided
 ([native-surfaces.md](native-surfaces.md)).

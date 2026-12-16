@@ -55,6 +55,11 @@ baseline.
 - **Every dependency is a coupling point.** Weigh, at adoption time, the
   cost this coupling can impose later: abandonment, a pricing pivot, a
   license change, security posture, and exit cost.
+  Size exit cost by its cheapest exit: where the dependency's source and
+  license allow it, patching it in place or forking it, which most package
+  managers and build tools support through a patch or source-override
+  mechanism; otherwise rewriting what depends on it. Count the upkeep a patch
+  or fork takes on, upstream security fixes included.
   Name all five of these costs in the reply, in those words, including when the research is still to come.
 - **Building what already exists is a finding.** Re-implementing a solved,
   well-served problem (native or vetted) is a selection error in the other
@@ -78,7 +83,7 @@ full convention: [recommendation-basis](https://github.com/melodic-software/clau
 
 ## Audit. What to look for
 
-Name concrete, located findings (per the method doc's step 2, self-audit; on load-bearing work a fresh-context subagent confirms a clean result),
+Name concrete, located findings (per the method doc's step 2, self-audit; on high-stakes or shallowly audited load-bearing work a fresh-context subagent confirms a clean result),
 both at an explicit choice-time and over choices already embedded in the
 work in flight:
 
@@ -123,6 +128,7 @@ which carves tool/dependency selection out to this skill.
 - Load-bearing field survey and vendor evaluation: /discovery:research.
 - Challenge inherited precedent generally: /discipline:reason-dont-recite.
 - Idiom or structure consistency without dependency choice: /discipline:reuse-or-replace.
+- Build or adopt an interface component (dialog, menu, date picker): /user-interface:design (if enabled).
 
 ## Gotchas
 

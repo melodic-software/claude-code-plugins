@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/spelling/git-hooks/lefthook-remote.yml plugins/spelling/git-hooks/entries.json plugins/spelling/lib/git-hooks/install.mjs plugins/spelling/git-hooks/lint.sh plugins/spelling/config/default-typos.toml .lefthook/*/spelling-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
+# test-scope: plugins/spelling/.claude-plugin/plugin.json plugins/spelling/git-hooks/adapters.sh plugins/spelling/prerequisites.json
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh

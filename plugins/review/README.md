@@ -1,6 +1,6 @@
 # review
 
-A Claude Code plugin bundling one cohesive capability: **code review**. Nine
+A Claude Code plugin bundling one cohesive capability: **code review**. Ten
 agents, read-only over the reviewed code, plus orchestration skills: a single-lens quality gate, a
 multi-surface review fan-out that normalizes every reviewer's output into one
 severity-ranked, deduplicated findings report, and the other review skills listed below.
@@ -64,7 +64,7 @@ Invoke via `@review:<agent>` or let Claude delegate.
 ### Skills
 
 - **`/review:quality-gate [mode]`**, the single-lens checkpoint between "code works"
-  and "code is ready". Modes: `self` (fresh-context self-review), `code`, `architecture`,
+  and "code is ready". Modes: `self` (fresh-context self-review), `code`, `code-design`, `architecture`,
   `security`, `spec` (spec-fidelity: did the change deliver what the originating item, plan, or
   brief asked for), `close-out` (the same fidelity lens at spec-container scale, one cumulative
   pass over everything a container shipped, across however many PRs, against the container's own
@@ -73,11 +73,16 @@ Invoke via `@review:<agent>` or let Claude delegate.
   `downstream` (what the change breaks
   outside its own diff: callers, serialization boundaries, cross-service consumers), `pr`,
   `criteria`, `slice <name>`, `restatement`.
+  Review pipeline: multi-stage. The dispatched reviewer finds and the main thread verifies each
+  finding against the diff before presenting it (Step 2), so the `slice` and `code-design` briefs
+  ask for coverage.
 - **`/review:fanout [mode]`**. Breadth review: fans out across the
   reviewer agents, the project's own per-concern review criteria docs, and optional
   orchestrator review plugins, then normalizes everything into one ranked findings report.
   Modes: default (auto-scales to diff size), `run-everything` (full roster), `fix` (applies
   the merged set of persisted findings, the only mutating mode).
+  Review pipeline: multi-stage. Leaves find and the normalization pipeline's dedup and
+  agreement/rank stages filter, so every leaf prompt carries the coverage clause.
 - **`/review:council [--yes] [--unattended]`**. Council review: a panel of configured members (provider, model,
   brief, effort), chosen for the change by ordered rules over its paths, size tier and merge
   risk, writes one ranked findings report in fanout's shape. Claude members run as
@@ -86,6 +91,8 @@ Invoke via `@review:<agent>` or let Claude delegate.
   as configured is reported, never replaced. One round by default; above one
   (`council_max_rounds`), `/review:fanout fix` runs between rounds and later rounds review only
   what it changed. Opt-in for lanes through `council_lanes`. Posts nothing.
+  Review pipeline: multi-stage. Members find and the same normalization pipeline ranks their
+  findings, so each agent member's prompt asks for every finding in its class.
 - **`/review:explain-change [pr-number|this branch] [--event ready] [--policy off|offer|always] [--quiz]`**.
   Change digest for a pull request: why, before and after, a risk map that a fresh-context
   agent checks (disputed rows stay, marked), where to focus, a run-e2e recording link when one
@@ -112,6 +119,8 @@ Invoke via `@review:<agent>` or let Claude delegate.
 - **`/review:code-review`**. CI code-review lane command for a pull request
   (correctness / maintainability; security scoped out where a separate security
   lane runs, folded back in where none does).
+  Review pipeline: single-pass. A hunter and verifier run only when the lane fans out, so the
+  prompt keeps a concrete reporting threshold ("High-signal bar") and no coverage-first wording.
 - **`/review:security-review`**. CI security-review lane command for a pull
   request (org-authored; built-in `/security-review` is unusable under Actions
   checkout).
@@ -166,6 +175,15 @@ and on the change:
 ```bash
 claude plugin eval plugins/review --case 'recall-*' --scaffold --ablation none --runs 1 --max-cost-usd <usd>
 ```
+
+Each review skill's entry under [Skills](#skills) names its review pipeline. A multi-stage flow
+has a later verify, dedup or rank stage, so its finding prompts ask for coverage: every finding,
+uncertain or low-severity ones included, with that stage handling the added volume. A single-pass flow has none, so its prompt keeps a
+concrete reporting threshold. Coverage-first wording enters a single-pass flow, or a flow that
+loses its filter stage, only after recall cases of that flow's own accept the finding volume: the
+pull request cites, from the same command run on the base and on the change, the cases found and
+the findings reported per case, and each case's false-positive grader (shape:
+`evals/fanout-diversity-*/graders/false-positive.md`) passes on the change.
 
 ## Revert cases
 

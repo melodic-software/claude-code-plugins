@@ -7,6 +7,7 @@ The skills of `plugins/instruction-placement`. Each one is driven with `<plugin-
 - `audit`: Find instruction content on the wrong surface and propose validated destinations.
 - `check`: Gate that every path-scoped rule glob resolves and the rules index is current.
 - `delta`: Report only what moved since the last placement audit.
+- `establish-hub`: Set up or check the cross-repo hub repository where agent sessions start.
 - `migrate`: Move a repository's instruction content to AGENTS.md behind an operator gate.
 - `realign`: Apply accepted placement findings behind a per-item human gate.
 - `setup`: Verify instruction-placement's prerequisites, resolve its effective configuration for this repository, and register its rules-index git pre-commit entry. No plain-words entry.

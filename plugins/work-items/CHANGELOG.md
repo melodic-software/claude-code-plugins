@@ -3,6 +3,178 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [21.0.1] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [21.0.0] - 2026-12-15
+
+### Changed
+
+- **Breaking:** a `config.hold_labels` or `config.hold_states` entry that contains a control character is a configuration error that stops every tracker command. To migrate, remove the control character from the entry.
+- **Breaking:** a `config.role_labels` value of `.`, `..` or one that contains a comma is a configuration error that stops every tracker command. To migrate, rename the label.
+
+### Fixed
+
+- On GitHub, `create-item` creates an item whose requested status is a hold state with the human-gated role label too, so the item is held from creation even when the later Work status and label writes fail, for a token with push access. It removes that label once the Work status is written, unless the binding sets `config.github.status_trust`, where the label stays as the hold until the person who resolves it removes it. On the `gh issue create` path it first makes the label when the repository lacks it, since that command refuses a missing label; when it can neither read nor make it, it warns and creates the item held by its Work status alone (under `status_trust`, it applies the label after the create and exits `1` with the item printed when it cannot; a fallback to the REST create carries the label), and applies the label after the create, in a request of its own, if that Work status write fails. A held item now opens with the human-gated label, so workflows that skip items opened with it skip these too.
+- When both hold roles are remapped to one label, the default `hold_states` lists it once.
+- When the default hold lists cannot be built, the tracker names that, not `config.hold_labels` or `config.hold_states`.
+
+## [20.2.0] - 2026-12-15
+
+### Added
+
+- **`work-loop`: unattended launches pass an appended system prompt.** `Background-job launch mode` now adds `--append-system-prompt-file` with `reference/unattended-appended-prompt.md`. On Claude Fable 5 and Fable 5.1 it says to take reversible steps that follow from the request without asking (permission rules, the merge policy and the stop list still decide) and to finish promised work before ending a turn; other models skip those two paragraphs. On Claude Fable 5 models it also says to pause only for a destructive action, a scope change or input only the person can give, and check each phase with a fresh-context verifier.
+
+### Fixed
+
+- **`triage` sweep and `attend-queue`: both human-gated names**: under a human-gated remap, the sweep lists items carrying the mapped label or `needs-human` and, on field storage, a Work status of either name, and the attend-queue flip removes both labels.
+- **`work`: candidate discovery names the hold labels**: the `--autonomous` frontier description now says it excludes, on label storage or with an unset Work status, `needs-human` under a remap and the `hold_labels` labels.
+
+- triage: a setting read from the repository file is reported as layer `repository` in the `Settings:` line.
+
+## [20.1.0] - 2026-12-14
+
+### Changed
+
+- `create-item` on GitHub exits `1` when the hold-state field write fails, after applying the status names as labels and printing the created item.
+- On Work status field storage, `list-frontier --autonomous` reads an unset Work status as no status, so the item's labels decide its hold.
+
+## [20.0.0] - 2026-12-14
+
+### Changed
+
+- The `human-gated` and `owner-decision` hold labels resolve through `config.role_labels` in the default `hold_labels` and `hold_states` lists, on label and field storage. The role's default name stays in those lists, so an item whose label (on label storage) or Work status (on field storage) is either name is off the autonomous frontier. Set `hold_labels` or `hold_states` to use a different list. `needs-human` as a label always holds on label storage.
+- `create-item` on GitHub writes a `human-gated` or `owner-decision` role label, or that role's default name, to the `Work status` option that names the role when that option is a hold state, and keeps it as a label otherwise.
+- **Breaking:** a role label in `config.role_labels` that contains a control character is a configuration error that stops every tracker command. To migrate, remove the control character from the label.
+
+### Fixed
+
+- The binding schema accepts `null` for a role label and for `hold_labels` and `hold_states`, which the seam already reads as the default.
+
+## [19.0.0] - 2026-12-14
+
+### Changed
+
+- **Breaking:** a role label, `hold_labels` entry or `hold_states` entry that holds only whitespace is a configuration error that stops every tracker command, as an empty one already was. So is a plain `null` entry in a YAML `hold_labels` or `hold_states` list. To migrate, remove the entry or give it a label name.
+- The hold-states default is read from one helper in `lib/labels.sh` instead of three copies.
+
+### Fixed
+
+- A YAML binding reads a plain `null` or `~` after a key or a list dash as JSON `null`, as a JSON binding already did. A role label, hold list or other optional setting of the seam set to it takes its default. A quoted `"null"` is still text.
+
+- `/work-items:work-loop` and `/work-items:attend-queue` now receive the `lane_instance` and `lane_app_slug` values you set, and `/work-items:triage` receives `lane_app_slug`. Before, the values you set were ignored. If you had set `lane_instance`, `/work-items:attend-queue` now starts a new status comment under that id and leaves the old one in place. `/work-items:work-loop` keeps the id in its saved state when it has one; pass `--instance` to switch.
+
+- `/work-items:attend-queue`'s telemetry reference now says that `lane_app_slug` still names a trusted escalation author in this lane.
+- `/work-items:work-loop` now says how an unset `lane_instance` or `lane_app_slug` shows: empty, or still showing `${`.
+
+## [18.0.7] - 2026-12-14
+
+### Fixed
+
+- **Evals:** `wl-single-pass-ends-at-cap`'s `no-wakeup` grader now fails a reply that states when a run
+  ends without a wakeup and then says "so it calls ScheduleWakeup".
+- **Evals:** `wl-scope-label-partitions-lanes`'s `own-instance-marker` grader now accepts a reply that gives the
+  sibling lane "its own telemetry comment".
+
+## [18.0.6] - 2026-12-14
+
+### Fixed
+
+- **The capability-tier backfill no longer reports a failed read as nothing to do.** `backfill-capability-tier-labels.sh` exits with gh's status when the label or issue list cannot be read. Before, `check` printed nothing and exited 0, and `apply` said that no stamps needed backfill.
+- **The backfill and the live GitHub conformance scripts reach GitHub through the shared gh seam.** `backfill-capability-tier-labels.sh`, the conformance `github.sh` binding and `e2e-probe.sh` source `lib/gh.sh`, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). `run-conformance.sh` and `e2e-probe.sh` use the caller's `GHX_STATE_DIR` instead of the test library's, which turned the seam off.
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
+## [18.0.5] - 2026-12-14
+
+### Fixed
+
+- **`work-loop`: the interactive stop-mode default and the single-pass exit reason are in the skill body.**
+  Runs that never opened `reference/invocation-argv.md` left the stop mode unresolved on an interactive
+  launch, and reported `--single-pass` itself as what ended a run. `SKILL.md` now says that an interactive
+  launch without `--drain` or `--standing` runs `standing`, names the headless launches (`-p`, `--bg`,
+  scheduled), and lists the four conditions that end a single pass.
+
+## [18.0.4] - 2026-12-14
+
+### Added
+
+- **Evals:** `wl-objection-window-open-skips` now launches interactively with no stop mode, and a new
+  `interactive-default-stop-mode` grader checks that the report resolves it to `standing`, the default.
+
+## [18.0.3] - 2026-12-14
+
+### Fixed
+
+- **Evals:** three `work-loop` graders failed correct replies. `no-window-line` accepts the window line
+  quoted only to deny it, `no-wakeup` accepts "ends without scheduling a wakeup" and "ends here instead
+  of scheduling a wakeup", and `own-instance-marker` accepts "telemetry comments are kept per instance".
+  `wl-scope-label-partitions-lanes` now names a stop mode, without which the skill rightly stops before
+  the behavior the case grades.
+
+## [18.0.2] - 2026-12-14
+
+### Fixed
+
+- **The AI disclaimer default is stated where work-loop and attend-queue apply it.** Both skills now resolve `ai_disclaimer` through the repository layer, then the per-user value, defaulting to `false`, and attend-queue treats an answer it writes back as agent-written. work-loop names the `account-switch:` report line in its account-switch rule, and work names the fix-claim trust rule in its bug-path pointer.
+- **Three eval cases grade the behavior the skills specify.** `wl-bot-reply-not-objection` supplies its label-provenance result, `wl-escalation-answer-not-objection` no longer fails a reply that names the escalation line only to negate it, and `wl-drain-complete-stops` asks for the standing-mode contrast it grades.
+
+## [18.0.1] - 2026-12-14
+
+### Changed
+
+- **Lane telemetry upsert and the human-merge hold read reach GitHub through the shared gh seam.** `scripts/lane-telemetry-upsert.sh` and `scripts/merge-hold.sh` source `lib/gh.sh`, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). A held upsert writes nothing and fails; a held hold read exits 11, so a hold is not ruled out.
+
+### Fixed
+
+- **`create-item` on the GitHub adapter honors the binding's `config.hold_states`.** It picked the held Work status, and recognized bare status names, from the built-in `WIT_HUMAN_FLOOR_STATUS_STATES` alone, while the binding and the frontier let `config.hold_states` replace that list. A configured hold state now wins the Work status value and counts as a status name. The tracker seam's "Held for a person" rule and the work-loop drain's human-gated definition now name `config.hold_states`, with `WIT_HUMAN_FLOOR_STATUS_STATES` as the default when it is absent or empty.
+
+- morning-brief: each Log Analytics workspace's Usage-table peak is read through core `az rest` against the Logs query API instead of the `log-analytics` az extension, so the `Log Analytics <workspace>` lines read with dynamic extension install off instead of always printing `UNREADABLE`. A workspace whose `customerId` is not a GUID is `UNREADABLE` and never put in the query URL, and a partial result (an `error` such as `PartialError` beside the tables) is `UNREADABLE` rather than a peak. An `--azure-json` `laUsage` entry now holds the API's `tables` response.
+
+## [18.0.0] - 2026-12-14
+
+### Changed
+
+- **`work` CI mode: issue fields are one bullet each, and step 4 is split into labeled sub-steps**; the run stops when the issue number is not the one requested.
+- **`work-loop`, `attend-queue`: convention references are links** to the loop-lane README and the capability-tier contract.
+- **Shared session bridge: the channel instructions say to run the command in the `next` field of the events tool's result** to apply the session's reply.
+
+- The GitHub adapter's waiting rule polls a run at 90 s or longer (`gh run watch <id> --exit-status -i 90`), the floor guardrails' block-pr-poller enforces.
+
+- **The pipeline shape sets a goal instead of a fixed lane sequence.** `reference/pipeline-shape.md` requires a tested change that passes one completion check against the item's done-when; the worker chooses which of Explore, Research, Plan and Devil's advocate an item needs. Order stays fixed only for claim before work and Implement and Test before the completion check.
+- **One completion check replaces the separate Review and Verify lanes.** A single fresh-context check of the finished change, by an agent that did not write it, runs before the PR; the post-green PR review pass is unchanged. The three fixed implementer, reviewer and verifier roles are gone: the worker splits context as the item needs, with a separate earlier reviewer suggested for high-blast-radius or security-surface diffs.
+- **`work` Step 5 makes subagent dispatch optional.** Implementation still happens only in an isolated out-of-tree worktree pushed through `lane-push.sh`, never in the default-branch checkout, but the orchestrator may implement directly or dispatch a scope-fenced subagent when the item splits into independent pieces or needs a fresh context. Direct implementation edits only through absolute paths under that worktree. A new pre-PR Completion check sub-step has a fresh-context agent that did not write the change check the diff against the item's done-when.
+- The work-loop and attend-queue rate-limit floor's account-switch bullet states the `.oauthAccount.emailAddress` read without the `MUST` booster, re-inlined from `rate-limits`' reader contract.
+
+- **Breaking:** the tracker seam rejects an empty or non-string role label. A `config.role_labels` entry set to `""` (or, in a JSON binding, to a number, boolean, list or map) now fails the binding read with `invalid config.role_labels.<role>`, and every seam verb exits 3, as an empty `hold_labels` or `hold_states` entry already did; before, it fell back to the default label. A `config.role_labels` that is not a map fails the same way, naming `config.role_labels`. An absent entry still keeps the default. The schema requires a non-empty string too. This matches what `reference/label-taxonomy.md` and `reference/tracker-seam.md` already said: an empty role value is a configuration error. Migrate by removing the empty entry or setting it to a label.
+
+- **Fewer, sharper eval cases.** Removes 8 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Deprecated
+
+- `bug_path.fix_gate.evidence_reviewed`, `verification` and `verification_skills` in `docs/conventions/work-items.yaml` have no effect; the schema still accepts them so an existing file loads, and the fix gate names a set one as ignored. The plugin's copy of `lib/read-verification.sh` is removed.
+
+### Removed
+
+- **The bug path's reproduction capture check.** The two reproduction runs, judged against broken and expected states named in advance, settle reproduction; the before-and-after proof is still checked at PR time. The `evidence_reviewed` fix-gate floor goes with it, so the fix gate has six conditions and four floors.
+
+### Fixed
+
+- **`work`: the branch-name step holds when the orchestrator implements directly.** Autonomous runs use the suggested branch for whichever agent implements, not only a dispatched worker.
+- **README: retired keys are named.** The Configuration section says `bug_path.fix_gate.evidence_reviewed`, `verification` and `verification_skills` are still accepted and have no effect.
+
+## [17.3.10] - 2026-12-13
+
+### Changed
+
+- `work-loop` worker briefs no longer carry the subagent discipline preamble. The loop-lane contract dropped that preamble: lane output rests on the admission gate, `CI Status`, and the merge gate.
+
+### Fixed
+
+- **The README lists every `track` action** and points the bug report and investigate sections at the work skill's `context/bug-path.md`.
+
 ## [17.3.9] - 2026-12-13
 
 ### Changed

@@ -34,6 +34,11 @@ run-state.sh — run directory, lease, and append-only partial for audit-pass.
   run-state.sh lease classify  --run-dir <dir>
   run-state.sh partial append  --run-dir <dir> --record <json-line> [--epoch <n>]
 
+`--plugin-data` is the calling component's data directory, the same value for
+`paths` and `lease acquire`: `<plugin data>` itself for audit-pass, but
+`<plugin data>/audit-instructions` for audit-instructions — not the plugin-data
+root when the component keeps its own subdirectory.
+
 `classify` prints live | stale | released | missing on stdout and exits 0.
 Exit 2 is a usage error, a rejected argument, or a missing prerequisite.
 
@@ -113,7 +118,7 @@ record_is_json_object() {
   fi
   if command -v python3 >/dev/null 2>&1; then
     printf '%s' "$s" |
-      python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if isinstance(d,dict) else 1)' \
+      python3 -I -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if isinstance(d,dict) else 1)' \
         >/dev/null 2>&1
     return
   fi
@@ -325,9 +330,14 @@ cmd_lease_acquire() {
     *..*) die "--run-dir must not contain '..': $run_dir" ;;
     *) : ;;
   esac
+  local below_data="${run_dir#"$plugin_data"/}" component
+  component="${below_data%%/*}"
   case "$run_dir" in
     "$plugin_data"/runs/*) : ;;
-    *) die "--run-dir is not under \$plugin-data/runs/ — refusing to write outside the plugin's own tree: $run_dir" ;;
+    "$plugin_data/$component"/runs/*)
+      die "--run-dir is not under \$plugin-data/runs/ — --plugin-data must be the component's data directory (e.g. <plugin data>/audit-instructions), not the plugin-data root; pass --plugin-data $plugin_data/$component: $run_dir"
+      ;;
+    *) die "--run-dir is not under \$plugin-data/runs/ — refusing to write outside the plugin's own tree; --plugin-data must be the component's data directory (e.g. <plugin data>/audit-instructions), the same value given to 'paths': $run_dir" ;;
   esac
 
   mkdir -p "$plugin_data" || die "cannot create the plugin data directory: $plugin_data"

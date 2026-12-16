@@ -2,7 +2,7 @@
 """Harness-agnostic command-safety evaluator and portable CLI for disk-hygiene.
 
 Evaluates a shell command against disk-hygiene's fail-closed allowlist and
-returns a structured ``allow`` / ``ask`` / ``deny`` decision with zero harness
+returns a structured ``allow`` / ``deny`` decision with zero harness
 envelope coupling. External harnesses and CI can invoke this module directly
 via ``--command`` (or ``--command-stdin``) and consume the JSON verdict on
 stdout.
@@ -30,7 +30,10 @@ import engine_grammar  # noqa: E402
 import guard_shell_rules  # noqa: E402
 import install_authority  # noqa: E402
 
-DecisionValue = Literal["allow", "ask", "deny"]
+DecisionValue = Literal["allow", "deny"]
+
+owner_run_tail = cast("Callable[[str, str], str]", guard_shell_rules.owner_run_tail)
+_display_text = cast("Callable[[str], str]", guard_shell_rules.display_text)
 
 MODE_BELT = "belt"
 MODE_ENGINE_GATE = "engine-gate"
@@ -45,13 +48,13 @@ MUTATING_ENGINE_SUBCOMMANDS = frozenset({"apply", "handoff-apply"})
 RUN_IDLE_TIMEOUT_SECONDS = data_root_state.RUN_IDLE_TIMEOUT_SECONDS
 NO_DATA_ROOT_REASON = install_authority.NO_DATA_ROOT_REASON
 
-APPLY_ASK_GENERIC_REASON = (
-    "disk-hygiene is ready to apply one exact, previewed tier. Confirm this "
-    "final mutation prompt only if it matches the tier and paths the preview just showed."
+APPLY_GENERIC_REASON = (
+    "disk-hygiene is ready to apply one exact, previewed tier. Only the owner "
+    "runs it, after checking it matches the tier and paths the preview just showed."
 )
-HANDOFF_APPLY_ASK_GENERIC_REASON = (
+HANDOFF_APPLY_GENERIC_REASON = (
     "disk-hygiene is ready to re-verify and remove the approved paths of one "
-    "tier. Confirm this final mutation prompt only if it matches the tier and "
+    "tier. Only the owner runs it, after checking it matches the tier and "
     "paths the report just showed."
 )
 APPLY_PLAN_READ_LIMIT = 1 << 20
@@ -543,7 +546,7 @@ def _read_json_file(path: str, limit: int) -> object:
         with file_path.open("rb") as handle:
             data = handle.read(limit + 1)
         return None if len(data) > limit else json.loads(data)
-    except Exception:  # noqa: BLE001 -- text only; the verdict stays "ask"
+    except Exception:  # noqa: BLE001 -- text only; the verdict stays "deny"
         return None
 
 
@@ -555,11 +558,11 @@ def _snapshot_location(snapshot_path: str) -> str:
         else None
     )
     if isinstance(target, str):
-        return f"under {guard_shell_rules.display_text(target)}"
+        return f"under {_display_text(target)}"
     return "(snapshot-relative; the snapshot target could not be read)"
 
 
-def apply_ask_reason(command: str) -> str:
+def apply_reason(command: str) -> str:
     """Tier, count, and every path of the plan an apply command names."""
     try:
         words = guard_shell_rules.literal_shell_words(command) or []
@@ -570,35 +573,35 @@ def apply_ask_reason(command: str) -> str:
         }
         raw_plan = _read_json_file(flags["--plan"], APPLY_PLAN_READ_LIMIT)
         if not isinstance(raw_plan, dict):
-            return APPLY_ASK_GENERIC_REASON
+            return APPLY_GENERIC_REASON
         plan = cast(dict[str, object], raw_plan)
         raw_candidates = plan.get("candidates")
         tier = plan.get("tier")
         if not isinstance(tier, str) or not isinstance(raw_candidates, list):
-            return APPLY_ASK_GENERIC_REASON
+            return APPLY_GENERIC_REASON
         paths: list[str] = []
         for entry in cast(list[object], raw_candidates):
             if not isinstance(entry, dict):
-                return APPLY_ASK_GENERIC_REASON
+                return APPLY_GENERIC_REASON
             path = cast(dict[str, object], entry).get("path")
             if not isinstance(path, str):
-                return APPLY_ASK_GENERIC_REASON
+                return APPLY_GENERIC_REASON
             paths.append(path)
         if not paths:
-            return APPLY_ASK_GENERIC_REASON
+            return APPLY_GENERIC_REASON
         return (
             f"disk-hygiene is ready to apply one exact, previewed tier: "
-            f"{guard_shell_rules.display_text(tier)}, "
+            f"{_display_text(tier)}, "
             f"{len(paths)} path(s) {_snapshot_location(flags['--snapshot'])}:\n"
-            + "\n".join(f"- {guard_shell_rules.display_text(path)}" for path in paths)
-            + "\nConfirm this final mutation prompt only if it matches the tier "
+            + "\n".join(f"- {_display_text(path)}" for path in paths)
+            + "\nOnly the owner runs it, after checking it matches the tier "
             "and paths the preview just showed."
         )
-    except Exception:  # noqa: BLE001 -- text only; the verdict stays "ask"
-        return APPLY_ASK_GENERIC_REASON
+    except Exception:  # noqa: BLE001 -- text only; the verdict stays "deny"
+        return APPLY_GENERIC_REASON
 
 
-def handoff_ask_reason(command: str) -> str:
+def handoff_reason(command: str) -> str:
     """Tier, count, and every path a handoff-apply command names."""
     try:
         words = guard_shell_rules.literal_shell_words(command) or []
@@ -612,7 +615,7 @@ def handoff_ask_reason(command: str) -> str:
         (tier,) = values["--tier"]
         paths = values["--path"]
         if not paths:
-            return HANDOFF_APPLY_ASK_GENERIC_REASON
+            return HANDOFF_APPLY_GENERIC_REASON
         windows = os.name == "nt"
         removal = "send to the Recycle Bin" if windows else "delete"
         loss = (
@@ -624,20 +627,20 @@ def handoff_ask_reason(command: str) -> str:
         )
         return (
             f"disk-hygiene is ready to re-verify and {removal} the approved paths of "
-            f"one tier: {guard_shell_rules.display_text(tier)}, {len(paths)} path(s) "
+            f"one tier: {_display_text(tier)}, {len(paths)} path(s) "
             f"{_snapshot_location(snapshot)}:\n"
-            + "\n".join(f"- {guard_shell_rules.display_text(path)}" for path in paths)
+            + "\n".join(f"- {_display_text(path)}" for path in paths)
             + f"\nA path that is not clear when its turn comes is skipped.{loss} "
-            "Confirm this final mutation prompt only if it matches the tier and "
+            "Only the owner runs it, after checking it matches the tier and "
             "paths the report just showed."
         )
-    except Exception:  # noqa: BLE001 -- text only; the verdict stays "ask"
-        return HANDOFF_APPLY_ASK_GENERIC_REASON
+    except Exception:  # noqa: BLE001 -- text only; the verdict stays "deny"
+        return HANDOFF_APPLY_GENERIC_REASON
 
 
-MUTATION_PROMPTS: dict[str, Callable[[str], str]] = {
-    "apply": apply_ask_reason,
-    "handoff-apply": handoff_ask_reason,
+MUTATION_REASONS: dict[str, Callable[[str], str]] = {
+    "apply": apply_reason,
+    "handoff-apply": handoff_reason,
 }
 
 
@@ -725,9 +728,12 @@ def _evaluate_engine_subcommand(
         )
     if context.enabled:
         return GuardDecision(
-            decision="ask",
+            decision="deny",
             rule=f"exact-engine-{command_kind}",
-            reason=MUTATION_PROMPTS[command_kind](command),
+            reason=(
+                f"{MUTATION_REASONS[command_kind](command)} "
+                + owner_run_tail(command, context.tool_name)
+            ),
             mode=mode,
             tool=context.tool_name,
             command_kind=command_kind,
@@ -813,13 +819,25 @@ def evaluate_command(
         )
 
     if _check_readonly_supporting(command, ctx):
-        permission: DecisionValue = "ask" if mode == MODE_ENGINE_GATE else "allow"
+        if mode != MODE_ENGINE_GATE:
+            return GuardDecision(
+                decision="allow",
+                rule="readonly-supporting-allowlist",
+                reason=(
+                    "Exact literal-form read-only supporting Bash command "
+                    "(disk-hygiene belt inspection allowlist)."
+                ),
+                mode=mode,
+                tool=ctx.tool_name,
+            )
         return GuardDecision(
-            decision=permission,
+            decision="deny",
             rule="readonly-supporting-allowlist",
             reason=(
                 "Exact literal-form read-only supporting Bash command "
-                "(disk-hygiene belt inspection allowlist)."
+                "(disk-hygiene belt inspection allowlist) that names the "
+                "disk-hygiene engine; the engine gate passes only exact engine "
+                "invocations. " + owner_run_tail(command, ctx.tool_name)
             ),
             mode=mode,
             tool=ctx.tool_name,

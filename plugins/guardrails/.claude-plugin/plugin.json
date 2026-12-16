@@ -163,7 +163,7 @@
     "block_foreground_wait_enabled": {
       "type": "boolean",
       "title": "Block-foreground-wait guard",
-      "description": "Denies a foreground Bash command that waits with an until loop or a --watch flag, with the reason to set run_in_background or use the Monitor tool. A call with run_in_background set to true passes. On by default.",
+      "description": "Moves a foreground Bash command that waits with an until loop or a --watch flag to the background (run_in_background). Denies it where that cannot apply, such as an injected skill command, and when it runs gh or monitor-poll.sh. A call with run_in_background set to true passes. On by default.",
       "default": true
     },
     "block_foreground_wait_script_runners": {
@@ -175,7 +175,7 @@
     "block_pr_poller_enabled": {
       "type": "boolean",
       "title": "Block-pr-poller guard",
-      "description": "Denies a Monitor or background Bash loop that sleeps and polls a pull request, and a gh event listen on a pull request without the monitor's full event set, pointing at /source-control:pull-request monitor or that event set. The monitor skill's monitor-poll.sh passes. On by default.",
+      "description": "Denies a Monitor or background Bash loop that sleeps and polls a pull request, a gh event listen on one without the monitor's full event set, gh pr checks --watch, and gh run watch under -i 90, pointing at /source-control:pull-request monitor. monitor-poll.sh passes. On by default.",
       "default": true
     },
     "block_root_delete_target_enabled": {
@@ -241,7 +241,7 @@
     "settings_write_ask_enabled": {
       "type": "boolean",
       "title": "Settings-write-ask hook",
-      "description": "Runs the PreToolUse hook that asks before Write, Edit, and NotebookEdit calls aimed at a Claude Code settings file. On by default. Shell writes and files rendered into place are outside its matcher.",
+      "description": "Runs the PreToolUse hook that denies Write, Edit, and NotebookEdit calls aimed at a Claude Code settings file, so the owner makes the change. On by default. Shell writes and files rendered into place are outside its matcher.",
       "default": true
     },
     "connected_page_guard_enabled": {
@@ -257,6 +257,14 @@
       "default": 2,
       "min": 1
     },
+    "shfmt_parse_timeout_seconds": {
+      "type": "number",
+      "title": "Shfmt parse timeout",
+      "description": "Seconds the Bash guards wait for shfmt to read one command before they refuse the call. Default 5; left unset on Windows, 15. A value over 15 counts as 15, and a hook row with a shorter timeout of its own lowers it further.",
+      "default": 5,
+      "min": 1,
+      "max": 15
+    },
     "deny_on_crash": {
       "type": "string",
       "title": "Guards that deny the call when they crash",
@@ -264,5 +272,5 @@
       "default": ""
     }
   },
-  "version": "6.5.11"
+  "version": "7.2.5"
 }

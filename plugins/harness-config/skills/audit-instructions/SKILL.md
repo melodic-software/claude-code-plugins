@@ -13,7 +13,7 @@ metadata:
 
 ## Purpose
 
-Report-only audit of locally-owned Claude Code instruction surfaces against **current** model capability (scar tissue, over-prescription, bare prohibitions, reasoning-echo directives, cross-surface conflicts). Catalog `I1–I42` (tiers, authority, applicability, `OPINION` policy): [reference/criteria.md](reference/criteria.md); pairwise conflict catalog (Phase B2): [reference/conflict-criteria.md](reference/conflict-criteria.md); deterministic pre-scan: `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`.
+Report-only audit of locally-owned Claude Code instruction surfaces against **current** model capability (scar tissue, over-prescription, bare prohibitions, reasoning-echo directives, cross-surface conflicts). Catalog `I1–I43` (tiers, authority, applicability, `OPINION` policy): [reference/criteria.md](reference/criteria.md); pairwise conflict catalog (Phase B2): [reference/conflict-criteria.md](reference/conflict-criteria.md); deterministic pre-scan: `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`.
 
 Every `context/`, `reference/`, and `scripts/` path below lives under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open plugin files by exact `${CLAUDE_PLUGIN_ROOT}` path with one Read each (never `cat`/`sed`/`head`, never Glob/Grep on the plugin dir: sandboxes deny plugin-dir Globs and abandoned recursive greps pin CPUs on Windows).
 
@@ -25,7 +25,7 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 
 - Missing posture guidance -> `harness-config:audit-prompting-postures` (additive lane; neither finds the other's defects).
 - Structural skill lint -> `skill-quality:check`; token brevity -> `docs-hygiene:compress`; config mechanics -> `harness-config:audit`; grant portability -> `harness-config:audit-permission-grants`; empirical bare-baseline experiment -> `harness-config:unhobble`.
-- **Memory-layer surfaces** (`CLAUDE.md`, natively read `AGENTS.md`, `CLAUDE.local.md`, `.claude/rules/`, user `rules/`): run only model-era checks `I6–I39`. Never run or report `I1–I5` hygiene checks here; route to `harness-memory:audit` (if enabled), else emit a one-line pointer to official CLAUDE.md include/exclude guidance (in [reference/criteria.md](reference/criteria.md)). On **non-memory surfaces** (skills, agents, hooks, output styles), the catalog applies bounded by each row's own surface declaration (`I13`, `I14`, `I29`, `I31–I34` never widen; `I15` runs pairwise in Phase B2).
+- **Memory-layer surfaces** (`CLAUDE.md`, natively read `AGENTS.md`, `CLAUDE.local.md`, `.claude/rules/`, user `rules/`): run only model-era checks `I6–I39` and `I43`. Never run or report `I1–I5` hygiene checks here; route to `harness-memory:audit` (if enabled), else emit a one-line pointer to official CLAUDE.md include/exclude guidance (in [reference/criteria.md](reference/criteria.md)). On **non-memory surfaces** (skills, agents, hooks, output styles), the catalog applies bounded by each row's own surface declaration (`I13`, `I14`, `I29`, `I31–I34`, `I40–I43` never widen; `I15` runs pairwise in Phase B2).
 - **`I15` conflict routing:** pairs where both halves sit in `harness-memory:audit` C6's `discover-instruction-surfaces` population (root project or user `CLAUDE.md`, `CLAUDE.local.md`, natively read `AGENTS.md`/`.claude/AGENTS.md`, rules, including user-vs-project pairs) route to `harness-memory:audit` C6; nested `CLAUDE.md`/`CLAUDE.local.md`, auto-memory, or any other instruction file stays here ([reference/conflict-criteria.md](reference/conflict-criteria.md)).
 - **Upstream-owned surfaces** (installed plugin cache, managed materializations declared in a repo sync manifest): excluded from editable set; emit routing recommendations to the owning repo's tracker, never in-place diffs.
 
@@ -37,7 +37,14 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 
 - **`doctor` (`prompt-audit`):** operator-run vendor audit ([reference/native-doctor.md](reference/native-doctor.md)); never chain into `/doctor` or ask it to apply proposals.
 
-**Native suggestions (`native_suggestions`):** on unless resolved `off`: `<home>/harness-config.local.yaml` > `<home>/harness-config.yaml` (`<home>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`; exit 1 or 4 -> `docs/conventions`; any other exit e.g. 5 -> read neither file) > `${user_config.native_suggestions}` (literal unexpanded token = unset) > default `on`. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. **When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.**
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The `native_suggestions` key of `<home>/harness-config.local.yaml`.
+2. The same key of `<home>/harness-config.yaml`.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+`<home>` comes from `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"`; exit 1 or 4 -> `docs/conventions`; any other exit e.g. 5 -> read neither file. If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. **When the result is `off`, skip the offer below and write nothing in its place, not even a note that it was skipped or why.**
 
 **Routing.** At the end of the run, offer it to the person:
 If /doctor is available in your session (gate basis: the settings that can hide it, and our rule to offer it only when the bundled `claude-api` skill also resolves; records in [reference/native-doctor.md](reference/native-doctor.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/doctor prompt-audit` alongside this skill. An unattended run omits the offer, writes `Withheld suggestion (unattended): /doctor` in the output, and does not ask.
@@ -73,7 +80,7 @@ Seed lanes once via a **central pre-scan** (extended Bash timeout/background on 
 bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh" <file>...
 ```
 
-Emits `file:line:check-id` candidates for `I6`, `I8` (`I8-a`, `I8-b`, `I8-c` minus tag-naming, `I8-f`, `I8-g`; base `I8`, `I8-d`, `I8-e` are lane-only), `I10`, `I23`, `I25`, `I27`, `I28` (`I28-a` case-sensitive, `I28-b`), `I38`, `I40` (`agents/*.md` only). Concatenate `python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/restatement-scan.py" <file>...` output with `instruction-scan.sh` (`--count` for row count) for `I29-a`/`I29-b`. All pre-scan rows are advisory; lanes refine against catalog fences and target model. `I33`, `I39`, `I41`, `I42` are lane-only.
+Emits `file:line:check-id` candidates for `I6`, `I8` (`I8-a`, `I8-b`, `I8-c` minus tag-naming, `I8-f`, `I8-g`; base `I8`, `I8-d`, `I8-e`, `I8-h` are lane-only), `I10`, `I23`, `I25`, `I27`, `I28` (`I28-a` case-sensitive, `I28-b`; `I28-c` lane-only), `I38`, `I40` (`agents/*.md` only). Concatenate `python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/restatement-scan.py" <file>...` output with `instruction-scan.sh` (`--count` for row count) for `I29-a`/`I29-b`. All pre-scan rows are advisory; lanes refine against catalog fences and target model. `I33`, `I39`, `I41`, `I42`, `I43` are lane-only.
 
 ### Lane sizing, run files, and resume
 
@@ -145,8 +152,8 @@ Tier is `mechanical` or `behavioral`. Each actionable finding includes a fenced 
 
 ## Gotchas
 
-- **Examples are not scaffolding:** flag only when pinning task approach, never output format ([use examples effectively](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#use-examples-effectively)).
-- **Bare prohibitions go positive first:** rewrite to what to do; add rationale only where a hard "never" survives.
+- **Examples are not scaffolding:** never flag output-format examples or problem-method-answer worked examples; flag only an example that pins one approach where several are valid ([use examples effectively](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#use-examples-effectively)).
+- **Bare prohibitions get their reason:** add why; for output-format prohibitions, also say what to do instead.
 - **Behavioral findings are proposals, not confident cuts** (see Deletion tiers in [criteria.md](reference/criteria.md)).
 - **Windows:** run bash pre-scans through Git Bash. **Conflict pairs need two files:** single-surface `conflict-scan.sh` always reports clean.
 

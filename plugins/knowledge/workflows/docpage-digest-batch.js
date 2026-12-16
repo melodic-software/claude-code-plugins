@@ -203,8 +203,12 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,30}-[0-9a-f]{8}$/
 const UNIT = /^\d{2}-[a-z0-9][a-z0-9-]{0,39}$/
 const LINES = /^\d{1,6}-\d{1,6}$/
 const MAX_UNITS = 100
-const PASSABLE = ['opus', 'sonnet']
-const MODEL_NAME = /^(opus|sonnet|haiku|claude-(opus|sonnet|haiku|fable)-[0-9]+(-[0-9]+)*(-[0-9]{8})?)$/
+const MODEL_NAME = /^(opus|sonnet|haiku|fable|claude-(opus|sonnet|haiku|fable)-[0-9]+(-[0-9]+)*(-[0-9]{8})?)$/
+
+const undated = m => m.replace(/-[0-9]{8}$/, '')
+const familyOf = m => (/^claude-(opus|sonnet|haiku|fable)-/.exec(m) || [null, m])[1]
+const sameModel = (mapped, reported) =>
+  mapped.startsWith('claude-') ? undated(reported) === undated(mapped) : familyOf(reported) === mapped
 
 const parseSetup = plan => v => {
   if (!isObj(v)) return null
@@ -446,6 +450,7 @@ function beforeClose(ev) {
   if (s.refusal === 'slug-mismatch') return failed('slug-mismatch')
   if (s.refusal) return unverified(s.refusal)
   if (s.status === 'failed') return unverified('setup-failed')
+  if (ev.modelGate) return unverified(ev.modelGate)
   if (!ev.digests) return unverified('digest-no-result')
   if (ev.digests.code) return unverified(ev.digests.code)
   if (ev.effortLow) return unverified('verifier-effort-low')
@@ -511,19 +516,25 @@ async function setup(url, i) {
   const plan = PLAN[i]
   if (plan.slugTaken) return { url, label, slug: plan.slug, slugTaken: true }
   const r = await call('setup',
-    'Stage: setup.' + OWNS + ' For the page below, follow ' + skill('Work root') + ' with the resolved root ' +
-    'already given here (do not re-resolve it), then the slug guard and collision check, ' +
-    skill('Emit checklist') + ', ' + skill('Phase 1. Fetch') + ' and ' + skill('Phase 2. Inventory') +
-    '. The workflow derived the canonical URL and slug below from the page URL, so the slice is the path ' +
-    'below. Before the first write, resolve the post-redirect URL and apply the slug guard: when your ' +
-    'canonical URL or slug differs from these, write nothing and return status failed with your canonical ' +
-    'URL, because the batch path does not follow a redirect. When the slice already holds this same page, keep its ' +
+    'Stage: setup.' + OWNS + ' Do these in order:\n' +
+    '1. For the page below, follow ' + skill('Work root') + ' with the resolved root ' +
+    'already given here (do not re-resolve it), then the slug guard and collision check. The workflow derived the ' +
+    'canonical URL and slug below from the page URL, so the slice is the path below. Before any write, resolve the ' +
+    'post-redirect URL and apply the slug guard:\n' +
+    '   - When your canonical URL or slug differs from these, write nothing and return status failed with your canonical ' +
+    'URL, because the batch path does not follow a redirect.\n' +
+    '   - A collision refusal returns status refused.\n' +
+    '2. When the slice already holds this same page, keep its ' +
     'snapshot as the Phase 1 resume guard says and untick Phases 3, 4 and 5 on the checklist: this workflow runs ' +
-    'them again whatever an earlier run ticked. Whether the slice is new or not, set the checklist\'s ' +
-    '"Verification status" line to ' + AWAITING + '. Return the slug, the canonical URL, the ' +
+    'them again whatever an earlier run ticked.\n' +
+    '3. Run ' + skill('Emit checklist') + ', ' + skill('Phase 1. Fetch') + ' and ' + skill('Phase 2. Inventory') +
+    ' under those guards.\n' +
+    '4. Whether the slice is new or not, set the checklist\'s ' +
+    '"Verification status" line to ' + AWAITING + '.\n' +
+    '5. Return the slug, the canonical URL, the ' +
     'digest-agent model the profile maps this page to ("none" when no mapping applies), and one entry per ' +
     'SOURCES.md digest-map row: its unit as NN-slug (the digests/NN-slug.md name without the directory or ' +
-    'extension) and its START-END lines. A collision refusal returns status refused; anything else that ' +
+    'extension) and its START-END lines. Anything else that ' +
     'stops the run returns status failed, with any explanation in notes.' +
     fence('resolved-root', WORK_ROOT) + fence('page', url) + fence('canonical-url', plan.canonical) +
     fence('slug', plan.slug) + fence('slice', sliceOf(plan.slug)),
@@ -542,14 +553,24 @@ async function digestAndVerify(ev) {
   const { label } = ev
   if (!ownsSlice(ev)) return ev
   const s = ev.setup.value
-  if (s.mappedDropped) log(label + ': mappedModel is not a model alias or model-ID-shaped name: dropped, the digest runs without a model mapping')
-  const usable = s.mapped && PASSABLE.includes(s.mapped) ? s.mapped : null
-  ev.modelMatch = { mapped: s.mapped || 'none', passed: usable || (R.worker.model === 'inherit' ? 'inherit' : R.worker.model), enforced: !s.mapped || !!usable }
-  if (s.mappedDropped) ev.modelMatch.dropped = 'the mapping failed the model-name pattern'
+  if (s.mappedDropped) {
+    log(label + ': mappedModel is not a model alias or model-ID-shaped name: the page stops before its digests')
+    ev.modelMatch = { mapped: 'none', passed: null, enforced: false, dropped: 'the mapping failed the model-name pattern' }
+    ev.modelGate = 'model-mapping-dropped'
+    return ev
+  }
+  const mapped = s.mapped
+  if (mapped && familyOf(mapped) === 'haiku') {
+    log(label + ': mappedModel ' + mapped + ' is a Haiku model, which this workflow never requests: the page stops before its digests')
+    ev.modelMatch = { mapped, passed: null, enforced: false, denied: 'a Haiku model is never passed to agent()' }
+    ev.modelGate = 'model-haiku-denied'
+    return ev
+  }
+  ev.modelMatch = { mapped: mapped || 'none', passed: mapped || (R.worker.model === 'inherit' ? 'inherit' : R.worker.model), enforced: !mapped }
   const slice = sliceOf(ev.slug)
   const at = layout(slice)
-  const framing = usable
-    ? ' This brief assumes model ' + usable + '; if you are not ' + usable + ', note the mismatch in notes and continue.'
+  const framing = mapped
+    ? ' This brief assumes model ' + mapped + '; if you are not ' + mapped + ', note the mismatch in notes and continue.'
     : ''
 
   const digests = await parallel(s.units.map(u => () => call('digest',
@@ -558,14 +579,24 @@ async function digestAndVerify(ev) {
     'other digest. Use the scratch directory below.' + framing +
     fence('slice', slice) + fence('write-to', at.digest(u.unit)) +
     fence('scratch', at.scratch(u.unit)) + fence('unit', { unit: u.unit, heading: u.heading, lines: u.lines }),
-    { label: label + ':digest:' + u.unit, phase: 'Digest', schema: DIGEST_SCHEMA, ...opts(R.worker, usable) },
+    { label: label + ':digest:' + u.unit, phase: 'Digest', schema: DIGEST_SCHEMA, ...opts(R.worker, mapped) },
     parseDigest,
   )))
   const dead = s.units.filter((u, k) => !digests[k] || digests[k].code)
   ev.deadUnits = dead.map(u => u.unit)
   ev.digests = dead.length ? { code: (digests.find(d => !d || d.code) || { code: 'digest-no-result' }).code } : { ok: true }
   if (dead.length) return ev
-  const models = s.units.map((u, k) => ({ unit: u.unit, mapped: s.mapped || 'none', reported: digests[k].value.model }))
+  const models = s.units.map((u, k) => ({ unit: u.unit, mapped: mapped || 'none', reported: digests[k].value.model }))
+  if (mapped) {
+    const off = models.filter(m => !sameModel(mapped, m.reported)).map(m => m.unit)
+    ev.modelMatch.enforced = !off.length
+    if (off.length) {
+      ev.modelMatch.mismatched = off
+      ev.modelGate = 'model-mismatch'
+      log(label + ': ' + off.length + ' digest agent(s) did not report the mapped model ' + mapped + ': the page stops before its pin')
+      return ev
+    }
+  }
 
   if (EFFORTS.indexOf(R.verifier.effort) < EFFORTS.indexOf('medium')) { ev.effortLow = true; return ev }
 
@@ -616,16 +647,23 @@ async function close(ev) {
   const early = beforeClose(ev)
   const status = early ? early.verification : AWAITING
   ev.close = await call('close',
-    'Stage: close.' + OWNS + ' Record this page\'s Phase 4 outcome on the checklist below. Then run ' + DUAL +
+    'Stage: close.' + OWNS + ' Do these in order:\n' +
+    '1. Record this page\'s Phase 4 outcome on the checklist below.\n' +
+    '2. Run ' + DUAL +
     ' section "Reconcile the digest set against itself before Phase 5" over this page\'s digests, editing no ' +
-    'digest (an edit would void the pin), and disclose each defect it finds in the handoff. Then author the interview ' +
-    'handoff at the path below as ' + skill('Phase 5. Interview handoff') + ' says, replaying its commands, but do not invoke ' +
-    '/planning:interview: the launching session runs it once over every page. On the checklist, fill the ' +
+    'digest (an edit would void the pin), and disclose each defect it finds in the handoff.\n' +
+    '3. Author the interview ' +
+    'handoff at the path below as ' + skill('Phase 5. Interview handoff') + ' says, opening with a ' +
+    '"Verification status" line that holds the status below verbatim, and replay its commands; do not invoke ' +
+    '/planning:interview: the launching session runs it once over every page.\n' +
+    '4. On the checklist, fill the ' +
     '"Verification status" line with the status below verbatim, fill both verifier effort lines from the ' +
     'verdict headers, and leave Phase 4 unticked, clearing any tick an earlier run left: a check script ' +
-    'ticks it after this workflow returns. Unless the status is ' + AWAITING + ', write ' +
+    'ticks it after this workflow returns.\n' +
+    '5. Unless the status is ' + AWAITING + ', write ' +
     'the degraded marker as ' + LADDER + ' "Subagent-death / usage-limit ladder" ' +
-    'says. The handoff opens with the same "Verification status" line. Return whether you wrote the checklist ' +
+    'says.\n' +
+    '6. Return whether you wrote the checklist ' +
     'and the handoff.' +
     fence('slice', slice) + fence('checklist', at.checklist) + fence('handoff', at.handoff) +
     fence('verification-status', status) +

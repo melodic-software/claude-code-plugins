@@ -18,9 +18,10 @@ first publish, then a per-run `--reader` argument.
 
 No `~/.claude` file, `.claude/` file or personal override sets these keys. The reading skill resolves
 each key in its own text, and reports one line naming the value and the layer that supplied it.
-`native_suggestions` has a reader script instead: `node "<plugin-root>/scripts/setting.mjs" get
-native_suggestions --user '<user value>'` prints `native_suggestions=<value> (<layer>)`, the layer
-`default`, `user`, `team` or `personal`, then one line for each dropped layer or skipped file pair.
+`native_suggestions`, `ask_when` and `domain_docs` have a reader script instead: `node
+"<plugin-root>/scripts/setting.mjs" get <key> [--user '<user value>']` prints `<key>=<value> (<layer>)`,
+the layer `default`, `user`, `team` or `personal`, then one line for each dropped layer or skipped
+file pair.
 `/planning:setup apply <key>=<value>` writes the repository file after validating it against the
 schema, and shows the diff and asks before it changes an existing one.
 
@@ -171,9 +172,10 @@ lowest first: the default, the `userConfig` option of the same name, the team fi
 
 Its values:
 
-- `auto`: the `plan-reviewer` agent and `/planning:devils-advocate` in plan-review mode when Step
-  3b's blast radius is MEDIUM or higher or a trigger matches; the `plan-reviewer` agent also when the
-  user asks for a review. A LOW plan with no trigger runs neither.
+- `auto`: the `plan-reviewer` agent when Step 3b's blast radius is MEDIUM or higher, a trigger
+  matches, or the user asks for a review; `/planning:devils-advocate` in plan-review mode in addition
+  only when the blast radius is HIGH or CRITICAL or the user asks for a stress-test. A LOW plan with
+  no trigger runs neither.
 - `reviewer`: the `plan-reviewer` agent only, whatever the blast radius.
 - `devils-advocate`: `/planning:devils-advocate` only, whatever the blast radius.
 - `both`: both, whatever the blast radius.

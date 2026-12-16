@@ -89,6 +89,8 @@ Counter semantics: convention §4. Qualifying progress, `rate_limit_latch` held 
 
 ## Telemetry and durable loop state
 
+Option values for the reference files (an empty value, or one still showing `${`, is unset): `lane_instance` is `${user_config.lane_instance}`, `lane_app_slug` is `${user_config.lane_app_slug}`.
+
 Telemetry home: tracking issue from launch config, else default open `recurring`-labeled issue with body line 1 `<!-- harness-ops:lane-telemetry marker=babysit-loop -->` (`Track babysit-loop loop-lane telemetry`) authored by the lane's write identity (skip other authors and note in cycle report). Maintain one per-instance comment via [reference/telemetry-upsert.md](reference/telemetry-upsert.md) + [reference/lane-instance-collision-check.md](reference/lane-instance-collision-check.md). Re-read durable state each cycle start:
 
 ```json
@@ -134,7 +136,7 @@ provenance only, since an installed plugin cannot read a sibling plugin's files 
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
   the link is the rate-limits `account_switch_url` option), or opt in to pausing.
-- **Account switch:** while paused, a consumer **MUST** read `.oauthAccount.emailAddress` directly
+- **Account switch:** while paused, a consumer reads `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it
   names the old account or none until a session gets a response under the new one. At pause entry, record the **latched account** as the `account.email` of the snapshot that tripped, not the account
@@ -159,7 +161,7 @@ Additional reader-contract rules (outside byte-audited block):
 
 ## Subagents
 
-Resolution dispatches use `babysit-prs` fan-out (the dispatched conflict worker never pushes; other workers push via refspec). Plugin version-bump collisions resolve via `${CLAUDE_PLUGIN_ROOT}/scripts/resolve-version-bump-conflict.sh` (for fragment-mode plugins, keep main's `plugin.json`/`CHANGELOG.md` and move the entry to a changelog fragment; [ready-for-review](../pull-request/reference/ready-for-review.md)). Subagents run at the **frontier capability tier** (runtime alias only) with the discipline sweep preamble (invoke `discipline` sweep if enabled, else inline). Pre-escalation dispatches require **context independence** (fresh subagent sharing no history with PR author or prior responder).
+Resolution dispatches use `babysit-prs` fan-out (the dispatched conflict worker never pushes; other workers push via refspec). Plugin version-bump collisions resolve via `${CLAUDE_PLUGIN_ROOT}/scripts/resolve-version-bump-conflict.sh` (for fragment-mode plugins, keep main's `plugin.json`/`CHANGELOG.md` and move the entry to a changelog fragment; [ready-for-review](../pull-request/reference/ready-for-review.md)). Subagents run at the **frontier capability tier** (runtime alias only). Pre-escalation dispatches require **context independence** (fresh subagent sharing no history with PR author or prior responder).
 
 ## Pacing and session budget
 

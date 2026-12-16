@@ -16,7 +16,7 @@ unset CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED
 
 REASON='BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor'
 EVENT_SET_REASON='pass the same `--event` list on every wait: each different event set opens another subscription, and each account has a limited number.'
-NO_PREVIEW_REASON='If `gh event listen` fails with "not enabled for this account" (it needs the GitHub Event Streams preview), run `gh run watch <run-id> --exit-status` in the background instead and read the checks, labels and review threads once when it ends.'
+NO_PREVIEW_REASON='If `gh event listen` fails with "not enabled for this account" (it needs the GitHub Event Streams preview), run `gh run watch <run-id> -i 90 --exit-status` in the background instead and read the checks, labels and review threads once when it ends.'
 NL=$'\n'
 
 bg() {
@@ -124,7 +124,158 @@ expect_both "an override event set is the one required" 0 --tool Monitor \
   -- SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.state.changed.v1
 deny_monitor "poll loop that only echoes a listen command" 'while true; do echo "next: event listen on https://github.com/o/r/pull/7"; gh pr checks 7; sleep 30; done'
 allow_bg "gh event listen on a resource that is not a pull request" 'gh event listen --resource https://github.com/o/r/issues/7 --event com.github.issue.closed.v1'
-allow_bg "the no-preview fallback it names" 'gh run watch 123 --exit-status'
+allow_bg "the no-preview fallback it names" 'gh run watch 123 -i 90 --exit-status'
+
+pre() {
+  jq -cn --arg c "$1" --argjson b "${2:-false}" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c,run_in_background:$b,description:"listen"}}'
+}
+LISTEN_URL='https://github.com/o/r/pull/7'
+STATE_EVENT='com.github.pull_request.state.changed.v1'
+REWRITE_CTX="guardrails replaced this gh event listen's --event list with the full set the pull-request monitor uses"
+listen_rewrite() {
+  local label="$1" command="$2" want="$3" bg="${4:-false}" via
+  shift 4 2>/dev/null || shift $#
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --payload "$(pre "$command" "$bg")" "$@"
+    assert_exit "$label ($via): rewritten, not refused" 0 "$GUARD_RC" "$GUARD_ERR"
+    assert_eq "$label ($via): one JSON document" "1" "$(jq -s 'length' <<<"$GUARD_OUT")"
+    assert_eq "$label ($via): the command carries the full set" "$want" "$(jq -r '.hookSpecificOutput.updatedInput.command' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_eq "$label ($via): the other input fields are carried" "$bg listen" "$(jq -r '.hookSpecificOutput.updatedInput | "\(.run_in_background) \(.description)"' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_eq "$label ($via): no permissionDecision" "null" "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$GUARD_OUT" | tr -d '\r')"
+    assert_contains "$label ($via): tells Claude what changed" "$GUARD_OUT" "$REWRITE_CTX"
+    assert_absent "$label ($via): no refusal field" "$GUARD_OUT" "_guardrailsRewriteRefusal"
+    assert_silent "$label ($via): nothing on stderr" "$GUARD_ERR"
+  done
+}
+listen_refuse() {
+  local label="$1" via
+  shift
+  for via in direct dispatched; do
+    guard_invoke --via "$via" "$@"
+    assert_exit "$label ($via)" 2 "$GUARD_RC"
+    assert_contains "$label ($via): reason" "$GUARD_ERR" "$LISTEN_REASON"
+    assert_absent "$label ($via): no rewrite" "$GUARD_OUT" "updatedInput"
+  done
+}
+
+listen_rewrite "one partial --event list" "gh event listen --resource $LISTEN_URL --event $STATE_EVENT" \
+  "gh event listen --resource $LISTEN_URL --event $FULL_EVENTS"
+listen_rewrite "one partial --event= list" "gh event listen --resource $LISTEN_URL --event=$STATE_EVENT,com.github.pull_request.head.changed.v1 --timeout 60m" \
+  "gh event listen --resource $LISTEN_URL --event=$FULL_EVENTS --timeout 60m" true
+listen_rewrite "one quoted partial --event list" "gh event listen --event '$STATE_EVENT' --resource $LISTEN_URL" \
+  "gh event listen --event $FULL_EVENTS --resource $LISTEN_URL"
+listen_rewrite "an override event set is the one written" "gh event listen --resource $LISTEN_URL --event com.github.pull_request.review.submitted.v1" \
+  "gh event listen --resource $LISTEN_URL --event $STATE_EVENT,com.github.pull_request.head.changed.v1" false \
+  -- "SOURCE_CONTROL_PR_EVENT_TYPES=$STATE_EVENT,com.github.pull_request.head.changed.v1"
+listen_refuse "two --event tokens: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT --event com.github.pull_request.head.changed.v1")"
+listen_refuse "no --event token: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --timeout 60m")"
+listen_refuse "an --event list from a variable: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event \"\$EVENTS\"")"
+listen_refuse "an event name outside the set elsewhere in the command: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT | grep -v com.github.pull_request.closed.v1")"
+listen_refuse "two listens: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh event listen --resource $LISTEN_URL")"
+listen_refuse "a Monitor listen stays refused" --payload "$(jq -cn --arg c "gh event listen --resource $LISTEN_URL --event $STATE_EVENT" '{hook_event_name:"PreToolUse",tool_name:"Monitor",tool_input:{command:$c}}')"
+listen_refuse "an injected skill command stays refused, since any updatedInput blocks there" --payload "$(jq -cn --arg c "gh event listen --resource $LISTEN_URL --event $STATE_EVENT" '{hook_event_name:"PreSkillShellCommand",tool_name:"Bash",tool_input:{command:$c}}')"
+listen_refuse "an event set override that is not a plain list: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")" \
+  -- 'SOURCE_CONTROL_PR_EVENT_TYPES=com.github.pull_request.state.changed.v1;rm x'
+listen_refuse "an event set override split across lines: refused, so the rewrite cannot put a second line in the command" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")" \
+  -- "SOURCE_CONTROL_PR_EVENT_TYPES=$STATE_EVENT${NL}com.github.pull_request.review.submitted.v1"
+listen_refuse "an --event token on a command after the listen: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL && foo --event $STATE_EVENT")"
+listen_refuse "an --event token in an earlier command's quoted text: refused" --payload "$(pre "echo \"--event $STATE_EVENT\"; gh event listen --resource $LISTEN_URL")"
+listen_refuse "an --event word inside an earlier command's quoted text: refused" --payload "$(pre "echo \"x --event $STATE_EVENT y\"; gh event listen --resource $LISTEN_URL")"
+listen_refuse "an --event token on the next line: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL${NL}--event $STATE_EVENT")"
+listen_refuse "a listen inside an echoed string: refused" --payload "$(pre "echo \"gh event listen --resource $LISTEN_URL --event $STATE_EVENT --timeout 1m\"")"
+listen_refuse "a listen after a separator inside a quoted string: refused" --payload "$(pre "echo \"a; gh event listen --resource $LISTEN_URL --event $STATE_EVENT --timeout 1m\"")"
+listen_refuse "a listen after a comment marker: refused" --payload "$(pre "true # x; gh event listen --resource $LISTEN_URL --event $STATE_EVENT")"
+listen_refuse "a listen inside a heredoc body: refused" --payload "$(pre "cat <<EOF${NL}gh event listen --resource $LISTEN_URL --event $STATE_EVENT${NL}EOF")"
+listen_refuse "a line continuation before --event: refused" --payload "$(pre "gh event listen --resource $LISTEN_URL \\${NL}  --event $STATE_EVENT")"
+listen_refuse "a quoted argument before --event: refused" --payload "$(pre "gh event listen --resource \"$LISTEN_URL\" --event $STATE_EVENT")"
+listen_refuse "a listen on a resource that is not a pull request, with a pull URL elsewhere: refused" --payload "$(pre "gh event listen --resource https://github.com/o/r/issues/7 --event $STATE_EVENT; echo $LISTEN_URL")"
+listen_rewrite "a listen after another command" "cd /tmp && gh event listen --resource $LISTEN_URL --event $STATE_EVENT --timeout 30m" \
+  "cd /tmp && gh event listen --resource $LISTEN_URL --event $FULL_EVENTS --timeout 30m"
+listen_rewrite "a listen before a command with quoted text" "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh pr view 7 --json state --jq '.state'" \
+  "gh event listen --resource $LISTEN_URL --event $FULL_EVENTS; gh pr view 7 --json state --jq '.state'"
+for via in direct dispatched; do
+  guard_invoke --via "$via" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT --timeout 1m; while true; do gh pr checks 7; sleep 30; done" true)"
+  assert_exit "a partial listen beside a sleep-poll loop: the loop is still refused ($via)" 2 "$GUARD_RC"
+  assert_contains "a partial listen beside a sleep-poll loop: the loop's reason ($via)" "$GUARD_ERR" "$REASON"
+done
+for via in direct dispatched; do
+  guard_invoke --via "$via" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh run watch 1")"
+  assert_exit "a partial listen beside a fast gh run watch: still refused ($via)" 2 "$GUARD_RC"
+done
+
+CO_NOTICE="$TEST_TMPDIR/co-notice.sh"
+printf '%s\n' '#!/usr/bin/env bash' "source \"$HOOK_DIR/hook-output.sh\"" \
+  'hook::emit_channels PreToolUse "a co-row notice" "a co-row system message"' 'exit 0' >"$CO_NOTICE"
+guard_invoke --via dispatched --hook "$CO_NOTICE" --also "$GUARD_UNDER_TEST" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")"
+if ((GUARD_RC == 0)); then
+  assert_eq "beside a co-row notice: the run carries the rewrite" "gh event listen --resource $LISTEN_URL --event $FULL_EVENTS" \
+    "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$GUARD_OUT" | tr -d '\r')"
+  assert_contains "beside a co-row notice: the notice is kept" "$GUARD_OUT" "a co-row notice"
+  assert_contains "beside a co-row notice: the system message is kept" "$GUARD_OUT" "a co-row system message"
+else
+  assert_exit "beside a co-row notice: refused" 2 "$GUARD_RC"
+fi
+
+CHECKS_WATCH_REASON='BLOCKED: `gh pr checks --watch` re-reads every check every 10 seconds'
+RUN_WATCH_REASON='BLOCKED: `gh run watch` re-reads the run every 3 seconds unless `-i` (`--interval`) sets 90 or more'
+deny_watch_in() {
+  local reason="$1" label="$2" payload via
+  shift 2
+  for payload in "$(bg "$1")" "$(jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}')" \
+    "$(jq -cn --arg c "$1" '{tool_name:"Monitor",tool_input:{command:$c}}')"; do
+    for via in direct dispatched; do
+      guard_invoke --via "$via" --payload "$payload"
+      assert_exit "$label ($(jq -r '.tool_name + (if .tool_input.run_in_background then " background" else "" end)' <<<"$payload"), $via)" 2 "$GUARD_RC"
+      assert_contains "$label ($via): reason" "$GUARD_ERR" "$reason"
+      assert_contains "$label ($via): names the monitor or event listen" "$GUARD_ERR" "/source-control:pull-request monitor"
+      assert_contains "$label ($via): names the full event set" "$GUARD_ERR" "com.github.pull_request.check_suite.status.changed.v1"
+    done
+  done
+}
+deny_checks_watch() { deny_watch_in "$CHECKS_WATCH_REASON" "$@"; }
+deny_run_watch() { deny_watch_in "$RUN_WATCH_REASON" "$@"; }
+allow_watch() {
+  allow_bg "$1" "$2"
+  allow_monitor "$1" "$2"
+  expect_both "$1 (foreground Bash)" 0 --command "$2"
+}
+
+deny_checks_watch "gh pr checks --watch" 'gh pr checks 7 --watch'
+deny_checks_watch "gh pr checks --watch with a long interval" 'gh pr checks 7 -R o/r --watch -i 300'
+deny_checks_watch "gh pr checks --watch=true" 'gh pr checks 7 --watch=true'
+deny_checks_watch "gh pr checks --watch after a push" 'git push && gh pr checks --watch --fail-fast'
+deny_checks_watch "gh pr checks --watch by path with an env prefix" 'GH_PAGER= /usr/bin/gh pr checks --watch'
+allow_watch "gh pr checks --watch=false" 'gh pr checks 7 --watch=false'
+allow_watch "gh pr checks without --watch" 'gh pr checks 7 --json name,bucket'
+allow_watch "gh pr checks --watch inside a commit message" 'git commit -m "docs: never run gh pr checks --watch"'
+allow_watch "gh pr checks --watch printed by echo" 'echo gh pr checks --watch'
+
+deny_run_watch "gh run watch at the default interval" 'gh run watch 123 --exit-status'
+deny_run_watch "gh run watch with no run id" 'gh run watch'
+deny_run_watch "gh run watch -i below the floor" 'gh run watch 123 -i 30 --exit-status'
+deny_run_watch "gh run watch --interval= below the floor" 'gh run watch 123 --interval=60'
+deny_run_watch "gh run watch -i from a variable" 'gh run watch 123 -i "$N"'
+deny_run_watch "gh run watch where a later -i lowers it" 'gh run watch 123 -i 120 -i 5'
+allow_watch "gh run watch -i 90" 'gh run watch 123 -i 90 --exit-status'
+allow_watch "gh run watch --interval 120" 'gh run watch 123 --interval 120 --compact'
+allow_watch "gh run watch --interval=90" 'gh run watch 123 --interval=90'
+allow_watch "gh run watch -i90" 'gh run watch 123 -i90 -R o/r'
+allow_watch "gh run watch -i=600" 'gh run watch 123 -i=600'
+allow_watch "gh run watch named in a quoted search" 'git grep -n "gh run watch" -- docs'
+deny_checks_watch "gh pr checks --watch with -R before the subcommand" 'gh -R o/r pr checks 7 --watch'
+deny_checks_watch "gh pr checks --watch with -R between pr and checks" 'gh pr -R o/r checks 7 --watch'
+deny_checks_watch "gh pr checks --watch with --repo= before the subcommand" 'gh --repo=o/r pr checks 7 --watch'
+deny_run_watch "gh run watch with -R before the subcommand" 'gh -R o/r run watch 123'
+deny_run_watch "gh run watch with --repo between run and watch" 'gh run --repo o/r watch 123 -i 30'
+deny_run_watch "gh run watch with -Ro/r before the subcommand" 'gh -Ro/r run watch 123'
+allow_watch "gh run watch with -R before the subcommand and -i 90" 'gh -R o/r run watch 123 -i 90'
+allow_watch "gh run watch --help" 'gh run watch --help'
+allow_watch "gh run watch -h" 'gh run watch -h'
+allow_watch "gh pr checks --help" 'gh pr checks --watch --help'
+deny_run_watch "gh run watch with --help after --" 'gh run watch 123 -- --help'
+expect_both "gh pr checks --watch from the PowerShell tool" 0 --tool PowerShell --command 'gh pr checks 7 --watch'
+expect_both "kill switch off: gh pr checks --watch allowed" 0 --payload "$(bg 'gh pr checks 7 --watch')" \
+  -- CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED=false
 allow_monitor "loop with no gh call" 'while true; do tail -n 1 build.log; sleep 5; done'
 allow_bg "loop with no gh call" 'until test -f done.flag; do sleep 1; done'
 allow_monitor "loop over an unrelated gh read" 'while true; do gh run list -L 1; sleep 60; done'
@@ -141,6 +292,8 @@ for matcher in 'Bash|PowerShell' 'Monitor'; do
   row=$(jq -r --arg m "$matcher" '.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[].args | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
   assert_contains "hooks.json runs the guard on the $matcher row" "$row" " block-pr-poller.sh"
 done
+assert_eq "the Bash|PowerShell row, which carries the --event rewrite, blocks when the hook fails" "block" \
+  "$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[].onFailure' "$HOOK_DIR/hooks.json")"
 assert_eq "plugin.json declares the kill switch, default on" "true" \
   "$(jq -r '.userConfig.block_pr_poller_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")"
 

@@ -188,9 +188,11 @@ mkdir -p "$ROOT_AGE/wt-faildist/dist"
 printf 'locked\n' >"$ROOT_AGE/wt-faildist/dist/locked.js"
 chmod 000 "$ROOT_AGE/wt-faildist/dist/locked.js"
 AGED_HEAD="$(git -C "$ROOT_AGE/wt-aged" rev-parse HEAD)"
-git -C "$REPO_HOLD" update-ref refs/reaped/20200101T000000Z/old "$AGED_HEAD"
-mkdir -p "$REPO_HOLD/.work/reaped"
-: >"$REPO_HOLD/.work/reaped/20200101T000000Z-old.tar.gz"
+# shellcheck source=lib/worktree-recovery.sh
+source "$SCRIPT_DIR/lib/worktree-recovery.sh"
+recovery_write "$REPO_HOLD" "$ROOT_AGE/wt-aged" old "$AGED_HEAD" "$REPO_HOLD/.work/reaped" 1577836800 2 1 || exit 1
+OLD_ARCHIVE="$RECOVERY_ARCHIVE"
+touch -d '@1577836800' "$OLD_ARCHIVE"
 AGE_NOW=$(($(date +%s) + 31 * 86400))
 reap_age() {
   CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$AGE_NOW" \
@@ -237,7 +239,7 @@ else
   pass "recovery: skipped the unreadable build-output case; this platform cannot make a file unreadable"
 fi
 assert_eq "recovery: a ref past 90 days is deleted" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x refs/reaped/20200101T000000Z/)"
-assert_dir_absent "recovery: an archive past 30 days is deleted" "$REPO_HOLD/.work/reaped/20200101T000000Z-old.tar.gz"
+assert_dir_absent "recovery: an archive past 30 days is deleted" "$OLD_ARCHIVE"
 COLL_A="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat_coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 COLL_B="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat-coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
 assert_eq "recovery: branches that slug alike get separate archives" "feat/coll|feat-coll" \

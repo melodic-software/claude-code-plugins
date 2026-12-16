@@ -62,9 +62,24 @@ push_check() {
 
 new_push() { push_check "$(git -C "$REPO" rev-parse HEAD)" "$ZERO"; }
 
+mkdir "$WORK/trace"
+cat >"$WORK/trace/sort" <<'EOF'
+#!/bin/sh
+case " $* " in
+  *" -k1,1n "* | *" -k1,1 "*) printf 'sort\n' >>"$SORT_LOG" ;;
+esac
+exec "$REAL_SORT" "$@"
+EOF
+chmod +x "$WORK/trace/sort"
+trace_push() {
+  : >"$WORK/sorts"
+  REAL_SORT="$(command -v sort)" SORT_LOG="$WORK/sorts" PATH="$WORK/trace:$PATH" new_push
+}
+
 new_repo
 commit_text notes.md $'line one\nline two\nclean addition\n' "clean"
-expect "a new branch whose commits add nothing to find passes" "0|" "$(new_push)"
+expect "a new branch whose commits add nothing to find passes" "0|" "$(trace_push)"
+expect "a clean push starts no findings sorts" "" "$(<"$WORK/sorts")"
 
 new_repo
 {
@@ -81,7 +96,8 @@ commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 planted="$(short HEAD)"
 expect "a pushed commit that adds a token blocks, naming the line and the commit" \
   "1|notes.md:3: secret or credential pattern: GitHub PAT (commit $planted)
-$HINT" "$(new_push)"
+$HINT" "$(trace_push)"
+expect "findings still go through the sorter" yes "$(test -s "$WORK/sorts" && echo yes)"
 
 new_repo
 commit_text notes.md $'line one\nline two\nsee '"$FAKE_LINUX"$' here\n' "path"

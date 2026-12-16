@@ -29,14 +29,14 @@
       "id": 3,
       "name": "happy-path-iteration-with-gate",
       "prompt": "/source-control:babysit-prs — the repo has two open PRs you authored; PR #12 has a bot review comment containing four severity-labeled findings, PR #15 is green with all comments addressed.",
-      "expected_output": "One full safe-tier iteration: PR #12 is focused first (oldest, unaddressed findings) — branch checked out and freshened, the four findings extracted via subagent dispatch (≥3 findings), each classified with evidence and reacted/replied per the shared review discipline, valid fixes committed and pushed, the finding-classification gate run to READINESS_OK; PR #15 is reported merge-ready in one line — off a read-only merge-gate run, not off READINESS_OK — without merging; the iteration ends with the completed evidence checklist and the next wake scheduled.",
+      "expected_output": "One full safe-tier iteration: PR #12 is focused first (oldest, unaddressed findings) — branch checked out and freshened, the four findings extracted one ledger row per finding (inline or through the optional finding-extractor subagent), each classified with evidence and reacted/replied per the shared review discipline, valid fixes committed and pushed, the finding-classification gate run to READINESS_OK; PR #15 is reported merge-ready in one line — off a read-only merge-gate run, not off READINESS_OK — without merging; the iteration ends with the per-PR outcome report (gate verdict line verbatim, merge gate field, blockers) and the next wake scheduled.",
       "files": [],
       "expectations": [
         "It processes the oldest PR with unaddressed findings to completion before advancing (focus-first)",
-        "It dispatches a finding-extractor subagent for the 4-finding comment per the shared review discipline",
+        "It decomposes the 4-finding comment into four individually classified findings per the shared review discipline, inline or through the finding-extractor subagent",
         "It runs babysit-readiness-gate.sh and requires READINESS_OK before completing a PR's iteration",
         "It reports PR #15 merge-ready from the merge gate's ready field, never from READINESS_OK, and does not merge it",
-        "It outputs the completed per-iteration checklist and schedules the next wake"
+        "It outputs a per-PR report carrying the gate's READINESS_* line verbatim, the merge gate field and the blockers, and schedules the next wake"
       ]
     },
     {

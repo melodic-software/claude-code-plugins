@@ -3,6 +3,18 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.31.12] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+## [0.31.11] - 2026-12-13
+
+### Fixed
+
+- **The `confirm-lists-every-verifier-verdict` eval case cites the current verdict-record step.** Its description cited a "Record the verdict for the head it judged" section that `confirm`'s SKILL.md does not have; it now cites Stage 2 step 7, "Record verdict".
+
 ## [0.31.10] - 2026-12-13
 
 ### Fixed

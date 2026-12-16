@@ -313,7 +313,14 @@ removed must be re-set.
   transcript-demonstrable condition sourced from the live docs and passed through the length
   counter. It sets nothing.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`, the value Step 4 prints: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `If /goal is available in your session` sentence below and write nothing in its place, not even a note that it was skipped or why; the Step 4 condition is still emitted.
+**Native suggestions.** Resolve `native_suggestions` (the value Step 4 prints) by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `<home>/planning.local.yaml` value.
+2. The team `<home>/planning.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+`<home>` is resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys". If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the `If /goal is available in your session` sentence below and write nothing in its place, not even a note that it was skipped or why; the Step 4 condition is still emitted.
 
 **Routing.** At the end of the run, always offer the `/goal` sentence:
 If /goal is available in your session (when it is not:

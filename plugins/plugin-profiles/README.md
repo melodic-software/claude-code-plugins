@@ -150,7 +150,9 @@ folder profile left from before as not in force, with `clear` to remove it.
 Before writing, apply prints the plugins it switches on and off, the ones a higher level pins
 (managed settings, or the folder when you set the initial profile), the ones that are not installed
 with their install command, and the plugins of marketplaces the profile does not name, which it
-leaves alone. It also names each plugin it switches off that ships hooks or a mod. It writes after
+leaves alone. When a plugin the profile switches on depends on one of those left-alone plugins and
+it is installed but off, apply warns that the member needs it and how to turn it on, and still
+leaves it alone. It also names each plugin it switches off that ships hooks or a mod. It writes after
 you answer yes, or with `--yes` when nobody is there to ask; with neither it writes nothing.
 
 When a plugin it would switch on lacks a tool its `prerequisites.json` marks required, the preview

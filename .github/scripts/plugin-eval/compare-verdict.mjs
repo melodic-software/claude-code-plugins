@@ -43,7 +43,22 @@ export const recordLines = (head, runId) => [`<!-- eval-pair verdict=no-loss val
 /** The record line naming the cases a PASS graded, the coverage release-eval-hold.mjs reads for a split hold. */
 export const gradedLine = (cases) => `<!-- eval-pair-cases names=${cases.filter((c) => c.verdict === "PASS" && CASE_NAME.test(c.name)).map((c) => c.name).join(" ")} -->`;
 
-const valid = (validity) => /^verdict: VALID(?: |$)/.test(String(validity ?? "").trimEnd().split("\n").at(-1) ?? "");
+const verdictOf = (validity) => String(validity ?? "").trimEnd().split("\n").at(-1) ?? "";
+const valid = (validity) => /^verdict: VALID(?: |$)/.test(verdictOf(validity));
+const SCOPED = /^verdict: INVALID \(.*\) case-scoped: ([A-Za-z0-9][A-Za-z0-9._-]{0,80}(?: [A-Za-z0-9][A-Za-z0-9._-]{0,80})*)$/;
+
+/**
+ * The cases an INVALID arm's verdict line scopes its only failure to, a
+ * permission denial in their own runs (run-validity.py's `case-scoped:`
+ * suffix), else null. Each run is its own session, so every other case of
+ * that arm still reads as VALID. The names follow the reasons' closing
+ * parenthesis and hold none, so denied command text inside the reasons
+ * cannot end the line with a name list.
+ */
+export const scopedCases = (validity) => {
+  const match = SCOPED.exec(verdictOf(validity));
+  return match ? new Set(match[1].split(" ")) : null;
+};
 
 /**
  * Per case name: { runs, scores, graders, passes: grader -> passing runs,
@@ -82,11 +97,17 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
  * { verdict: "PASS" | "LOSS" | "VOID", reasons, cases: [{ name, before, after, verdict, lost, voided }], blind, cost }
  * where a case loses when its mean score, or any grader's pass rate, falls by
  * lossFloor or more. Both checks and the blind count leave out a voided grader.
+ * A case an arm's case-scoped INVALID names is VOID and the rest are judged, so
+ * a PASS records only the cases it graded (gradedLine).
  */
 export function judge({ before, after, beforeValidity, afterValidity }) {
   const reasons = [];
-  if (!valid(beforeValidity)) reasons.push("the before arm did not read VALID");
-  if (!valid(afterValidity)) reasons.push("the after arm did not read VALID");
+  const denied = new Set();
+  for (const [arm, validity] of [["before", beforeValidity], ["after", afterValidity]]) {
+    const scoped = valid(validity) ? null : scopedCases(validity);
+    if (scoped) for (const name of scoped) denied.add(name);
+    else if (!valid(validity)) reasons.push(`the ${arm} arm did not read VALID`);
+  }
   const b = readArm(before);
   const a = readArm(after);
   const names = [...new Set([...b.keys(), ...a.keys()])].sort();
@@ -98,6 +119,10 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
   for (const name of names) {
     const sides = { before: b.get(name), after: a.get(name) };
     cost += (sides.before?.cost ?? 0) + (sides.after?.cost ?? 0);
+    if (denied.has(name)) {
+      cases.push({ name, verdict: "VOID", lost: [], denied: true });
+      continue;
+    }
     if (!sides.before?.runs || !sides.after?.runs) {
       reasons.push(`a case ran on one arm only`);
       cases.push({ name, verdict: "VOID", lost: [] });
@@ -126,6 +151,7 @@ export function judge({ before, after, beforeValidity, afterValidity }) {
     const loss = before - after >= floor || lost.length > 0;
     cases.push({ name, before, after, runs: [sides.before.runs, sides.after.runs], verdict: loss ? "LOSS" : "PASS", lost, voided });
   }
+  if (cases.length > 0 && cases.every((c) => c.denied)) reasons.push("a permission denial in its own runs voided every case");
   const verdict = reasons.length > 0 ? "VOID" : cases.some((c) => c.verdict === "LOSS") ? "LOSS" : "PASS";
   return { verdict, reasons, cases, blind, cost };
 }
@@ -138,6 +164,8 @@ const verdictLine = (result) => {
   const count = (verdict) => result.cases.filter((c) => c.verdict === verdict).length;
   if (result.verdict === "VOID") return `Voided: ${[...new Set(result.reasons)].join("; ")}.`;
   if (result.verdict === "LOSS") return `Failed: ${count("LOSS")} of ${result.cases.length} case(s) lose two runs' worth of mean score or grader pass rate.`;
+  const denied = count("VOID");
+  if (denied > 0) return `Passed: none of the ${result.cases.length - denied} graded case(s) loses two runs' worth of mean score or grader pass rate; ${denied} case(s) a permission denial in their own runs voided are not covered, so dispatch them again.`;
   return `Passed: none of ${result.cases.length} case(s) loses two runs' worth of mean score or grader pass rate.`;
 };
 
@@ -145,13 +173,13 @@ const verdictLine = (result) => {
  * The comment for `result`, in the lane output format
  * (docs/contracts/loop-lane/lane-output-format.md): the writer marker, the
  * `<lane> / <activity>` heading, the verdict line, at most five bullets, the
- * record lines only on PASS, then the case details collapsed.
+ * record lines only on PASS and never with `record: false`, then the case details collapsed.
  */
-export function comment(result, { base, head, runId, runUrl }) {
+export function comment(result, { base, head, runId, runUrl, record = true }) {
   const label = (name, i) => (CASE_NAME.test(name) ? `\`${name}\`` : `case ${i + 1}`);
   const rows = result.cases.map((c, i) =>
     c.verdict === "VOID"
-      ? `| ${label(c.name, i)} | - | - | VOID |`
+      ? `| ${label(c.name, i)} | - | - | VOID${c.denied ? ": a permission denial in its own runs" : ""} |`
       : `| ${label(c.name, i)} | ${c.before.toFixed(3)} (${c.runs[0]} runs) | ${c.after.toFixed(3)} (${c.runs[1]} runs) | ${c.verdict}${c.lost.length ? `: ${c.lost.length} grader(s) lose two runs' worth of pass rate` : ""} |`,
   );
   const voided = result.cases.flatMap((c, i) =>
@@ -169,7 +197,7 @@ export function comment(result, { base, head, runId, runUrl }) {
     `- Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
     `- Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
     `- Run: ${runUrl}`,
-    ...(result.verdict === "PASS" ? ["", ...recordLines(head, runId), gradedLine(result.cases)] : []),
+    ...(record && result.verdict === "PASS" ? ["", ...recordLines(head, runId), gradedLine(result.cases)] : []),
     "",
     "<details><summary>Cases</summary>",
     "",
@@ -193,6 +221,7 @@ export function main(argv = process.argv.slice(2)) {
       options: {
         ...Object.fromEntries(["before", "after", "base", "head", "run-id", "run-url", "out"].map((k) => [k, { type: "string" }])),
         advisory: { type: "boolean", default: false },
+        "no-record": { type: "boolean", default: false },
       },
     }));
   } catch (error) {
@@ -212,7 +241,7 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   const result = judge({ before: arms.before.results, after: arms.after.results, beforeValidity: arms.before.validity, afterValidity: arms.after.validity });
-  writeFileSync(values.out, comment(result, { base: values.base, head: values.head, runId: values["run-id"], runUrl: values["run-url"] }));
+  writeFileSync(values.out, comment(result, { base: values.base, head: values.head, runId: values["run-id"], runUrl: values["run-url"], record: !values["no-record"] }));
   console.log(`compare-verdict: ${result.verdict} cases=${result.cases.length} blind=${result.blind} cost=${result.cost.toFixed(2)}`);
   if (result.verdict !== "PASS" && values.advisory) {
     console.log(`::warning title=Compare Verdict (advisory)::${verdictLine(result)}`);

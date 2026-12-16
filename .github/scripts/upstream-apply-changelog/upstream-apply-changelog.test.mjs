@@ -359,7 +359,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   assert.match(nativeScript, /--previous docs\/upstream\/claude-code-native-surfaces\.min\.json/);
   assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
   const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
-  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-factory-grant\.mjs\n/);
+  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-automation-grant\.mjs\n/);
   assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
   for (const [job, stepName, activity, command] of [
     ["push-native-baseline", "Prepare the baseline branch push", "push-native-baseline-branch", "push"],
@@ -1525,4 +1525,17 @@ test("record-failure job records max-turns and non-transient failures with 30-da
   }
   assert.equal(execClassify("max-turns"), "record=true\nsuffix=-max-turns\n");
   assert.equal(execClassify("timeout"), "record=true\nsuffix=\n");
+});
+
+test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-trigger before select-release", () => {
+  const trigger = jobOf("verify-trigger");
+  assert.match(trigger, /^ {4}needs: check-latest-release$/m);
+  assert.doesNotMatch(trigger, /github\.run_attempt != '1'/);
+  assert.match(trigger, /^ {4}uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main$/m);
+  assert.match(trigger, /^ {6}runner: ubuntu-24\.04$/m);
+  assert.match(trigger, /^ {6}allow-schedule: \$\{\{ github\.run_attempt == '1' \}\}$/m);
+  const gate = jobOf("select-release");
+  assert.match(gate, /^ {4}needs: \[check-latest-release, verify-trigger\]$/m);
+  assert.match(gate, /^ {6}&& needs\.verify-trigger\.outputs\.proceed == 'true' \}\}$/m);
+  assert.doesNotMatch(gate, /check-trusted-trigger/);
 });

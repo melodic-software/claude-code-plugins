@@ -3,6 +3,35 @@
 All notable changes to the `python-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.7] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [5.1.6] - 2026-12-14
+
+### Fixed
+
+- **The manifest, README and `setup` describe the edit hook.** They said Ruff runs once per batch of
+  tool calls; the `PostToolUse` hook runs after each `Write` or `Edit` of a `.py` or `.pyi` file.
+  The plugin and `python_format_enabled` descriptions, the README options row, the `setup` skill and
+  the eval grader, prompt and sample that quote it now say so.
+- **`setup apply`: the toggle line names both directions.** It said only "toggle off"; it now says to
+  set `python_format_enabled` to `false` or `true` to turn the hook off or back on.
+
+## [5.1.5] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+## [5.1.4] - 2026-12-13
+
+### Fixed
+
+- **The README says the format hook reads only the file path from its payload.** Its "Pre-existing drift is rewritten whole" item described a batch payload; the hook reads the file path and never the pre-edit content.
+
 ## [5.1.3] - 2026-12-12
 
 ### Changed

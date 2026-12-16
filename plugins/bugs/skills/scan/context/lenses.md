@@ -1,13 +1,13 @@
 # Hunter lenses: the recall stage of `/bugs:scan`
 
-Loaded on demand by `/bugs:scan` Step 2. Each lens below is a **dispatch contract for one
-fresh-context hunter subagent**, written in the four-part shape that keeps a fan-out from duplicating
+Loaded on demand by `/bugs:scan` Step 2. Each lens below is a **dispatch contract for
+fresh-context hunter subagents**, written in the four-part shape that keeps a fan-out from duplicating
 work or leaving gaps: **objective**, **output format**, **tool and source guidance**, **task
 boundaries**.
 
-Dispatch one subagent per lens over the resolved scope. Do not merge two lenses into one agent. The
-decomposition exists so that each hunter reads a narrow context and finds whatever lives
-there.
+Split the lenses across hunters by the context each needs; a small scope can run several lenses in
+one hunter. A hunter covering more than one lens gets each lens's full contract and tags every
+candidate with the lens id that found it.
 
 ## Rules that apply to every lens (paste into every hunter prompt)
 

@@ -250,7 +250,7 @@ function checkFiled(filed) {
 
 function fieldIdFromLaneConfig() {
   try {
-    const configPath = new URL("../../lane-config.json", import.meta.url);
+    const configPath = new URL("../../automation-lanes.json", import.meta.url);
     const doc = JSON.parse(readFileSync(configPath, "utf8"));
     const id = doc?.issueStatus?.["field-id"];
     return Number.isInteger(id) && id > 0 ? id : null;

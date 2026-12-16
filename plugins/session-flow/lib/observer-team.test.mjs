@@ -1,7 +1,24 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { homeOf, observerMap, section, team } from "./observer-team.mjs";
+import { homeOf, observerMap, reader, section, team } from "./observer-team.mjs";
+
+const READER = join(dirname(fileURLToPath(import.meta.url)), "observer-team.mjs");
+const SCRIPT = join(dirname(READER), "default-branch-file.sh");
+
+const spawnLog = () => {
+  const calls = [];
+  const spawn = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    return { status: 1, stdout: "", stderr: "" };
+  };
+  return { calls, spawn };
+};
 
 const AT = (file) => `default-branch-file: ${file} at origin/main, commit ${"a".repeat(40)}\n`;
 
@@ -41,4 +58,64 @@ test("team reports an unreadable default branch or a broken yaml and keeps going
   const broken = team((args) => (args[0] === "--plugin" ? { code: 0, out: "observer: [\n", err: AT("docs/conventions/session-flow.yaml") } : { code: 1, out: "", err: "" }));
   assert.equal(broken.notes.length, 1);
   assert.match(broken.notes[0], /^session-flow\.yaml: /);
+});
+
+test("team writes no note outside a repository or at $HOME", () => {
+  const empty = { observer: {}, guidance: "", notes: [] };
+  assert.deepEqual(team(() => ({ code: 2, out: "", err: "default-branch-file: the root is $HOME or an ancestor of it\n" })), empty);
+  assert.deepEqual(team(() => ({ code: 2, out: "", err: "default-branch-file: the root is not inside a git working tree\n" })), empty);
+});
+
+test("on Windows the reader runs Git Bash and never the WSL relay on PATH", () => {
+  const relay = "C:\\Windows\\System32\\bash.exe";
+  const git = "C:\\Program Files\\Git\\bin\\bash.exe";
+  const env = { PATH: "C:\\Windows\\System32;C:\\Program Files\\Git\\cmd", ProgramFiles: "C:\\Program Files" };
+  const { calls, spawn } = spawnLog();
+  assert.equal(reader({ env, platform: "win32", exists: (p) => p === relay, spawn }), null);
+  reader({ env, platform: "win32", exists: (p) => p === relay || p === git, spawn })(["--plugin", "session-flow"]);
+  assert.deepEqual(calls, [[git, SCRIPT, "--plugin", "session-flow"]]);
+});
+
+test("on macOS and Linux the reader runs the first bash on PATH", () => {
+  for (const platform of ["darwin", "linux"]) {
+    const { calls, spawn } = spawnLog();
+    const exists = (p) => p === "/opt/homebrew/bin/bash" || p === "/bin/bash";
+    reader({ env: { PATH: "/usr/local/bin:/opt/homebrew/bin:/bin" }, platform, exists, spawn })(["--path", "x.md"]);
+    assert.deepEqual(calls, [["/opt/homebrew/bin/bash", SCRIPT, "--path", "x.md"]], platform);
+  }
+});
+
+test("with no bash found, team skips the repository layer and says why in a note", () => {
+  const { calls, spawn } = spawnLog();
+  const none = (platform) => team(reader({ env: { PATH: "/usr/bin" }, platform, exists: () => false, spawn }), platform);
+  assert.deepEqual(none("win32"), {
+    observer: {},
+    guidance: "",
+    notes: [
+      "observer-team: no bash found, so the repository layer was skipped. Set CLAUDE_CODE_GIT_BASH_PATH to Git's bash.exe (System32\\bash.exe is the WSL relay and is never used).",
+    ],
+  });
+  assert.deepEqual(none("linux").notes, ["observer-team: no bash found, so the repository layer was skipped. Install bash or put it on PATH."]);
+  assert.deepEqual(calls, []);
+});
+
+test("a bash that fails to start or times out leaves a note naming the error", () => {
+  const failed = (message) => () => ({ error: new Error(message), status: null, stdout: null, stderr: null });
+  const run = reader({ env: { PATH: "/bin" }, platform: "linux", exists: (p) => p === "/bin/bash", spawn: failed("spawnSync /bin/bash EACCES") });
+  assert.deepEqual(team(run), { observer: {}, guidance: "", notes: ["observer-team: the default-branch read failed: spawnSync /bin/bash EACCES"] });
+});
+
+test("the reader run outside a git tree, and at $HOME, returns no note", () => {
+  const project = mkdtempSync(join(tmpdir(), "observer-team-project-"));
+  const home = mkdtempSync(join(tmpdir(), "observer-team-home-"));
+  try {
+    for (const [label, HOME] of [["outside a git tree", home], ["at $HOME", project]]) {
+      const r = spawnSync("node", [READER], { encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: project, HOME } });
+      assert.equal(r.status, 0, `${label}: reader exit ${r.status}, stderr ${r.stderr}`);
+      assert.deepEqual(JSON.parse(r.stdout).notes, [], `${label}: notes`);
+    }
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
 });

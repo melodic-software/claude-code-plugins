@@ -58,7 +58,7 @@ here. Rules come from the repository's own markdownlint config, and the tunables
 Action routing: no argument or `check` runs the check; `check inspect` runs only the
 `check inspect` section; `apply` runs the check first, then
 remediation; `apply install-lint` additionally authorizes the consumer-repo dependency
-install described below. All are non-interactive. Never prompt when the action is given.
+install described below. All are non-interactive. When the action is given, run it without asking.
 `apply install-git-hooks` asks only where its section says to.
 
 ## `check` (read-only)
@@ -211,8 +211,8 @@ dev dependency in the consumer repository, by these principles, in order:
 The verify-after-remediation rule below is the backstop when an install still yields no
 usable shim. After any remediation, re-run the
 relevant `check` probe live via Bash (a pre-computed row predates the remediation) and report
-its actual result. Never claim resolved on the
-install command's exit code alone. For everything else `apply` only points:
+its actual result. Report it resolved only after
+the rerun probe passes; the install command's exit code alone is not evidence. For everything else `apply` only points:
 
 - missing `jq` / Bash / Node.js: platform install instructions from the README Requirements section;
   this skill never installs system packages.

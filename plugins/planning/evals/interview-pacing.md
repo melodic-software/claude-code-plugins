@@ -74,7 +74,7 @@ lets Claude work until it finishes or hits the case's turn or time limit"; `cont
 resumes a fixed transcript and "the case's prompt becomes the next user turn"
 ([What happens in a run](https://code.claude.com/docs/en/plugin-evals#what-happens-in-a-run),
 [case.yaml fields](https://code.claude.com/docs/en/plugin-evals#case-yaml-fields)). A
-resumed history carries no skill body (`plugins/discipline/evals/hmh-cancel-ends-phasing`), and its
+resumed history carries no skill body, and its
 assistant turns are written by the case author, not produced by the run. So no case drives an
 interview to a locked Brief, and turn counts are derived.
 

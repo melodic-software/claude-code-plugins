@@ -3,6 +3,24 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.16] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [0.9.15] - 2026-12-14
+
+### Changed
+
+- **`audit`: the checklist records a tool-results rule no criterion grades:** tools we write return no base64-encoded data into the model's context.
+
+## [0.9.14] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 3 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.9.13] - 2026-12-10
 
 ### Changed

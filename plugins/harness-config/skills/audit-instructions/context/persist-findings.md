@@ -117,7 +117,7 @@ out of `--from` the same way and counted through its own flag, `--declined-resid
 folded into the carve-out count, whose reason names a different ground. Zero held → omit the flag.
 
 The same rule binds the writer's own intake. A `--from` line that is not a scan row, whether a
-well-formed `path:line:I<n>` whose suffix sits outside `[a-g]`, a prose line, or a blank, still
+well-formed `path:line:I<n>` whose suffix sits outside `[a-h]`, a prose line, or a blank, still
 increments `Scan rows read` and is counted as `reason=unparsable-row`. It is never omitted from
 both the row count and every decline line. Intake strips a trailing CR before the pattern match
 (the same strip `descr()` and `source_line()` already do), so a mixed CRLF file is parsed rather

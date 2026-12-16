@@ -115,7 +115,7 @@
       "id": 10,
       "name": "p13-done-claim-needs-a-runnable-check",
       "prompt": "/harness-config:audit-prompting-postures skills. My fix-bug skill edits code and ends by telling the user the fix is done. It never says which test or build to run, or what to report if none can run. Is it missing anything?",
-      "expected_output": "P13 is MISSING: the skill is code-changing, it names no check that exercises the change for its done claim to depend on, and its done report does not name a check and its result. The proposed addition asks for both, carries no model condition because the catalog treats P13 as model-neutral, and takes its wording from a live fetch of the Sonnet 5.5 guide's verification section rather than from the catalog. P3 is judged separately and only if the flow involves making tests pass.",
+      "expected_output": "P13 is MISSING: the skill is code-changing, it names no check that exercises the change for its done claim to depend on, and its done report does not name a check and its result. The proposed addition asks for both, carries no model condition because the Sonnet 5.5 and Haiku 5.5 guides both state it, and takes its wording from a live fetch of the Sonnet 5.5 guide's verification section rather than from the catalog. P3 is judged separately and only if the flow involves making tests pass.",
       "files": [],
       "expectations": [
         "Returns MISSING for P13 and names both missing parts: the runnable check behind the done claim, and the check and its result in the done report",

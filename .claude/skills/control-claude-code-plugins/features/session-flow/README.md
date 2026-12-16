@@ -9,6 +9,7 @@ The skills of `plugins/session-flow`. Each one is driven with `<plugin-dir>` set
 - `clean-stop`: Make everything durable before the machine goes away.
 - `continue-in-background`: Delegate the task to a fresh background agent now.
 - `find-handoff`: Recover a lost handoff or resume prompt after /clear.
+- `go-with-recommendations`: Accept the agent's latest recommendations after checking each against the code and sources. No plain-words entry.
 - `handoff`: Write a mid-session save-point for clear-and-resume.
 - `keep-going`: Recover after an interruption and continue where work stood.
 - `orchestrate`: Arm the session with proactive-orchestration imperatives.
@@ -20,6 +21,7 @@ The skills of `plugins/session-flow`. Each one is driven with `<plugin-dir>` set
 - `retro`: Structured session retrospective with codified learnings.
 - `running-retro`: In-flight retro checkpoint appended to a running ledger.
 - `setup`: Verify the session-flow observer's runtime prerequisites and configuration for this machine, and write the repository's docs/conventions/session-flow.yaml after confirmation. No plain-words entry.
+- `step-away`: Run the session alone while the person is away, park their decisions and keep a return report. No plain-words entry.
 - `tidy-work`: Report, normalize, and clean stale .work memory items. No plain-words entry.
 - `workflow`: Navigate the staged dev workflow and suggest the next stage.
 

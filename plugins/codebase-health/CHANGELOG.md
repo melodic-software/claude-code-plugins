@@ -3,6 +3,29 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.18] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+### Fixed
+
+- **`audit --fix` names the manual handoff when the fix skills are off.** When the implementation and verification plugins are not enabled, the reply says those skills are unavailable and that the Phase 3 findings table is the handoff, then stops.
+
+## [2.0.17] - 2026-12-14
+
+### Fixed
+
+- **`audit` names `/external-agents:codex` as the cross-vendor validator example.** It named the
+  OpenAI Codex plugin, which the marketplace replaced with the `external-agents` plugin (ADR 0117).
+
+## [2.0.16] - 2026-12-14
+
+### Changed
+
+- **`audit`: discovery and validator briefs name what they carry.** A discovery agent's brief carries the claim-extraction method, the loaded repo conventions as text, the dimension's example claims, its allowed and forbidden paths and the report format; a validator's brief carries the findings, the conventions as text and the confidence tags.
+
 ## [2.0.15] - 2026-12-13
 
 ### Fixed

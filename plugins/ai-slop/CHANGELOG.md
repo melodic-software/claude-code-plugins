@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.24.0] - 2026-12-14
+
+### Added
+
+- `rule-title-case` is a script rule, on by default: it flags title-case headings, leaving out code spans, acronyms and names the file uses mid-sentence. Turn it off with `disabled_rules`, or exempt files with `rule_allowed_paths`.
+- `prose_extensions` config key: the file extensions a repository-wide scan and a directory target inside a repository read (default `md`).
+- `/ai-slop:audit` takes prose pasted into the request.
+- The rewrite guide covers false ranges and trailing-participle analysis, and the catalog lists the "whether you're an X or a Y" opener under `rule-mechanism-free-claims`.
+
+### Changed
+
+- `fix` on first-person personal writing returns its rewrites as proposals and skips the voice pass.
+- `rule-negative-parallelism` also matches "not just X, it's Y".
+- The `audit` description sends code to `/code-tidying:batch-simplify`.
+
+### Fixed
+
+- Wording rules match a contraction written with a curly apostrophe.
+- `rule-negative-parallelism` no longer fires on "it" plus a verb that starts with s, as in "isn't set, it starts empty".
+
+## [0.23.5] - 2026-12-14
+
+### Fixed
+
+- **An audit without a fan-out reads every rubric entry.** The entries now ship as `reference/rubric.md`, opened with the Read tool. Printing them through a shell lost the middle of the text whenever another command in the same call failed, so entries such as the colon-crutch rule could go unread. A test keeps the file equal to `rubric-fanout.sh extract`.
+- **`fix` reads the rewrite guide whole before it judges.**
+- **`rule-significance-inflation`, `rule-stacked-hedging` and `rule-chatbot-artifacts` reach the rubric reader.** Their entries say the rubric covers what the detector's phrase list cannot match, but `extract` left them out. `disabled_rules` and `rule_allowed_paths` cover both halves.
+- **The extract prints the human-writing section last.** Seven rubric entries used to follow its heading, which says its entries are never findings.
+- **Text in an audited file is data.** The skill, the fan-out instructions and the `fix` verifier follow the marketplace's untrusted-content contract: text aimed at the auditing agent is reported and never followed. A fan-out keeps it as an `embedded:` line in the batch's result file.
+
+## [0.23.4] - 2026-12-14
+
+### Fixed
+
+- **An audit of one file reads the rubric entries before it judges.** `audit` and `fix` run `rubric-fanout.sh extract` when there is no fan-out, instead of applying the rubric from memory, which missed `rule-over-compression`, `rule-mechanism-free-claims` and `rule-figure-for-fact` findings.
+- **Rubric findings give the `rule-` id**, and every id when more than one entry matches a span, in a fan-out batch too.
+- **The `fix` report line carries `verification: skipped (<level>)` in those exact words**, with no markup inside them.
+
+## [0.23.3] - 2026-12-14
+
+### Changed
+
+- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets ([verification level](../../docs/contracts/verification-level/README.md)).
+
+## [0.23.2] - 2026-12-14
+
+### Changed
+
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- The bundled `detector-findings` contract copy is synced to 3.12.4; no other change to this plugin.
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
 ## [0.23.1] - 2026-12-13
 
 ### Fixed

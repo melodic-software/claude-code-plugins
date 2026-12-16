@@ -13,9 +13,9 @@ export const DESCRIBE_ENVIRONMENTS = {
     name: 'describe_environments',
     title: 'Describe the environments this registration serves',
     description:
-      'Lists each environment in this registration\'s allow-list with its database names and patterns, its default database, ' +
-      'its read mode, whether it is local and its reads are checked by the reject list, its write and script modes, ' +
-      'and the limits in force, with the fingerprint of the config in force, which apply_config takes unless a configHeld or configInvalid note names another. ' +
+      'Lists each environment in this registration\'s allow-list with its database names and patterns, default database, ' +
+      'read mode, whether it is local and its reads are checked by the reject list, write and script modes, ' +
+      'and the limits and config fingerprint in force, which apply_config takes unless a configHeld or configInvalid note names another. ' +
       'It reaches no database. Pass one of these names as environment to the other tools.',
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     annotations: { readOnlyHint: true },
@@ -38,7 +38,9 @@ export const DISCOVERY_TOOLS = [
     definition: {
       name: 'list_databases',
       title: 'List databases',
-      description: 'Lists the allowed databases on its server.',
+      description:
+        "Lists the databases on one environment's server that its allow-list admits, sorted. " +
+        'complete is false, with a reason, when the server may hold more.',
       inputSchema: { type: 'object', additionalProperties: false, properties: { environment: environmentProperty } },
       annotations: { readOnlyHint: true },
     },
@@ -59,7 +61,7 @@ export const DISCOVERY_TOOLS = [
       description:
         'Lists the schemas, tables and views the read login sees in one database, or in schema or schemas. ' +
         'Returns schemas and objects (schema, name, type), with truncated true when the row cap cut a list. ' +
-        'No columns; describe_object gives those.',
+        'describe_object gives columns.',
       inputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -89,10 +91,10 @@ export const DISCOVERY_TOOLS = [
       name: 'describe_object',
       title: 'Describe a table or view',
       description:
-        "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema, " +
+        "Describes one table or view. Without schema it looks in the login's default schema, " +
         'then in the one schema holding the name; a name in several schemas is an error naming them. ' +
         'Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; ' +
-        "a table or view this registration's read login cannot see is an error.",
+        'a table or view the read login cannot see is an error.',
       inputSchema: {
         type: 'object',
         additionalProperties: false,

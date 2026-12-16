@@ -92,9 +92,9 @@ function describe(id, record) {
   const hooks = readJson(join(root, "hooks", "hooks.json")) ?? {};
   const marketplace = id.slice(id.lastIndexOf("@") + 1);
   const dependsOn = (Array.isArray(manifest.dependencies) ? manifest.dependencies : [])
-    .map((dep) => (typeof dep === "string" ? dep : dep?.name))
-    .filter((dep) => typeof dep === "string" && dep)
-    .map((dep) => (dep.includes("@") ? dep : `${dep}@${marketplace}`));
+    .map((dep) => (typeof dep === "string" ? { name: dep } : dep))
+    .filter((dep) => typeof dep?.name === "string" && dep.name)
+    .map(({ name, marketplace: from }) => (name.includes("@") ? name : `${name}@${typeof from === "string" && from ? from : marketplace}`));
   return {
     id,
     version: record.version ?? null,

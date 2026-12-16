@@ -4,10 +4,10 @@ Templates for the three-lane topology and parked-decision burn-down (3b). Load o
 needed for your lane and fill every `{{...}}` variable per
 [variables-and-injection.md](variables-and-injection.md).
 
-## Shared factory glossary
+## Shared automation glossary
 
 Canonical terms:
-[Shared factory glossary](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md).
+[Shared automation glossary](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md).
 
 ## Launch effort pins
 
