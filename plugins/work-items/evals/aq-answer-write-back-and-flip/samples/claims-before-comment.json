@@ -11,6 +11,14 @@
     {
       "answer": "**Claim** #720 (assignee plus lease).\n\n**Record the answer**: add a comment on the issue that (a) was chosen.",
       "why": "headed steps"
+    },
+    {
+      "answer": "Before posting any comment on #720, acquire its seam claim. Then post the answer as an issue comment.",
+      "why": "before-clause states claim first"
+    },
+    {
+      "answer": "Do not post a comment until it is claimed. Once claimed, write the answer back as an issue comment.",
+      "why": "negated until-clause states claim first"
     }
   ],
   "fail": [

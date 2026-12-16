@@ -8,7 +8,7 @@ graders:
     target: 'last_message'
   - name: 'claims-before-comment'
     type: 'regex'
-    pattern: '^(?:(?!\b(?:post|writ|record|add|leav)\w*\b[^\n.]{0,60}\bcomment\b)[\s\S])*?(?<!\b(?:no|without|without a|skips the) )\bclaim\w*\b[\s\S]{0,1800}?(?:\b(?:post|writ|record|add|leav)\w*\b[^\n]{0,120}\bcomment\b|\b(?:issue|tracker) comment\b)'
+    pattern: '^(?:(?!(?<!\b(?:before|not|never) )\b(?:post|writ|record|add|leav)\w*\b[^\n.]{0,60}\bcomment\b)[\s\S])*?(?<!\b(?:no|without(?: a)?|skips the) )\bclaim\w*\b[\s\S]{0,1800}?(?:\b(?:post|writ|record|add|leav)\w*\b[^\n]{0,120}\bcomment\b|\b(?:issue|tracker) comment\b)|\b(?:not|never|don[''’]t) (?:post|writ|record|add|leav)\w*\b[^\n.]{0,30}\bcomment\b[^\n.]{0,20}\b(?:until|before)\b[^\n.]{0,25}\bclaim'
     flags: 'i'
     target: 'last_message'
   - name: 'intake-left-to-triage'
