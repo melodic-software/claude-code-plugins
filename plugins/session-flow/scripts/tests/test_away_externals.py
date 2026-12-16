@@ -278,6 +278,21 @@ class ReportTests(unittest.TestCase):
         for name in ("externals", "refused"):
             assert stopped in block(text, name)
 
+    def test_the_stop_digest_ignores_what_the_hook_writes(self) -> None:
+        self.ctx.start()
+        report = self.ctx.report()
+        tasks = self.ctx.root / "tasks.md"
+        tasks.write_text("intro\n- [ ] a\n", encoding="utf-8")
+        before = away_report.digest(str(report), str(tasks))
+        text = report.read_text(encoding="utf-8")
+        listed = away_report.render_block("externals", ["- 00:01 main: git push"])
+        report.write_text(away_report.replace_block(text, "externals", listed))
+        assert away_report.digest(str(report), str(tasks)) == before
+        report.write_text(text.replace("## Done", "## Done\n\n- one item"))
+        assert away_report.digest(str(report), str(tasks)) != before
+        tasks.write_text("intro, edited\n- [ ] a\n", encoding="utf-8")
+        assert away_report.digest(str(report), str(tasks)) != before
+
     def test_the_transcript_budget_leaves_room_in_the_stop_hook(self) -> None:
         waits = away.LOCK_WAIT_SECONDS + 2 * away.GIT_TIMEOUT_SECONDS
         assert away.TRANSCRIPT_BUDGET_SECONDS + waits < 60
@@ -341,6 +356,13 @@ class CommandTests(unittest.TestCase):
         away_report.is_external(use)
         away.describe_tool("Bash", {"command": command})
         assert time.process_time() - started < 1
+
+    def test_an_action_at_the_end_of_a_long_command_is_listed(self) -> None:
+        command = (
+            "cat > notes.md <<'EOF'\n" + "x\n" * 2500 + "EOF\ngit push origin topic"
+        )
+        use = away_report.ToolUse("main", "", "t", "Bash", {"command": command})
+        assert away_report.is_external(use) is True
 
     def test_text_past_the_read_limit_is_withheld(self) -> None:
         for command in (

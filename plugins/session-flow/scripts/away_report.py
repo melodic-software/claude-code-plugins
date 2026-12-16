@@ -159,16 +159,20 @@ def replace_block(text: str, name: str, rendered: str) -> str:
     return text.rstrip("\n") + "\n\n" + rendered + "\n"
 
 
-def digest(*paths: str | None) -> str:
-    """One digest over the files; a path that is None or unreadable counts as absent."""
+def digest(report: str, task_file: str | None) -> str:
+    """One digest over the report without the parts this script writes, and the task file; a
+    path that is None or unreadable counts as absent. A scan cut short at another point then
+    never reads as the run's own progress."""
     parts: list[str] = []
-    for path in paths:
+    for path, owned in ((report, True), (task_file, False)):
         try:
-            parts.append(
-                hashlib.sha256(Path(path).read_bytes()).hexdigest() if path else ""
-            )
+            data = Path(path).read_bytes() if path else b""
         except OSError:
-            parts.append("")
+            data = b""
+        if owned:
+            text = data.decode("utf-8", "surrogateescape")
+            data = SCRIPT_OWNED_RE.sub("", text).encode("utf-8", "surrogateescape")
+        parts.append(hashlib.sha256(data).hexdigest() if data else "")
     return " ".join(parts)
 
 
@@ -384,8 +388,13 @@ def is_external(use: ToolUse) -> bool:
     command = use.input.get("command") if isinstance(use.input, dict) else None
     if not isinstance(command, str):
         return False
-    command = command[: away.COMMAND_READ_LIMIT]
-    forms = {command, away.join_continued(command), command.replace("\\\n", " ")}
+    limit = away.COMMAND_READ_LIMIT
+    parts = {command[:limit], command[-limit:]}
+    forms = {
+        form
+        for part in parts
+        for form in (part, away.join_continued(part), part.replace("\\\n", " "))
+    }
     return any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms)
 
 
