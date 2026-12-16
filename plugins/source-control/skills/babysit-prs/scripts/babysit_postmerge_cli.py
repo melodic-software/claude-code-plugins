@@ -138,8 +138,10 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="REPORT",
         help=(
             "post the identity's settled marker on each merge the check report "
-            "REPORT lists in `settle` (the only write); a failed post is a "
-            "warning, exit 0, or 2 on a refused identity"
+            "REPORT lists in `settle` (the only write; trusts REPORT directly, "
+            "so pass only a local report from the current check, never an "
+            "untrusted artifact); a failed post is a warning, exit 0, or 2 on a "
+            "refused identity"
         ),
     )
     mode.add_argument(

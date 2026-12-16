@@ -1594,10 +1594,15 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
             "covers an unverified auto-merge; turns off native auto-merge the agent "
             "identity armed on its own pull requests; dequeues the agent identity's "
             "merge-queue entries; files, reopens, or comments on the demotion issue; "
-            "files or comments on a quarantine issue"
+            "files or comments on a quarantine issue; posts settled markers on merges "
+            "listed in a local report"
         ),
-        gate="--remediate, --file-quarantine",
-        claim="Read-only without --remediate or --file-quarantine.",
+        gate="--remediate, --file-quarantine, --settle-from",
+        claim=(
+            "Read-only without --remediate, --file-quarantine, or --settle-from. "
+            "--settle-from trusts its report file directly (never feed an untrusted "
+            "artifact or another run's report)."
+        ),
         backed_by=(
             "postmerge.remediate-gates-every-write",
             "postmerge.file-quarantine-gates-its-writes",

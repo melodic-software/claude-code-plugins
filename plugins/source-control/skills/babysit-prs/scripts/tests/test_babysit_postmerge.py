@@ -4542,6 +4542,76 @@ class SharedAnswer(CheckCase):
             },
         )
 
+    def test_a_shared_answer_keeps_the_policy_floor_it_was_computed_from(
+        self,
+    ) -> None:
+        later_floor = datetime(2026, 10, 12, 9, 30, tzinfo=UTC)
+        gate = pm.gate_from_report({"readable": False, "reason": "unreadable: x"})
+        shared = pm.policy.SharedPostMerge(
+            main_sha=TIP_SHA,
+            config_sha=HEAD_SHA,
+            identity=IDENTITY,
+            self_logins=frozenset(),
+            lane_merges_only=True,
+            computed_at=datetime.now(UTC),
+            demotion=pm.policy.Demotion(False, None, (), None, None),
+            floor=later_floor,
+            gate=gate,
+            policy_floor=SINCE,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(pathlib.Path(tmp) / "post-merge.json")
+            self.assertTrue(pm.write_shared(path, shared))
+            data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+            data["readable"] = True
+            pathlib.Path(path).write_text(json.dumps(data), encoding="utf-8")
+            read = pm.read_shared(path)
+            assert read is not None
+            self.assertEqual((read.floor, read.policy_floor), (later_floor, SINCE))
+            data["readable"] = False
+            pathlib.Path(path).write_text(json.dumps(data), encoding="utf-8")
+            for floor, found in ((SINCE, True), (later_floor, False)):
+                known = pm._unreadable_at(path, TIP_SHA, floor, IDENTITY, True)
+                self.assertEqual(known is not None, found, floor)
+
+    def test_a_long_history_past_the_page_limit_is_unreadable(self) -> None:
+        self.all_green()
+        recent = identity_merge()
+        older = merged_pr(
+            number=6001,
+            mergedAt="2026-10-11T09:00:00Z",
+            updatedAt="2026-10-12T08:00:00Z",
+        )
+        endless = {
+            "pageInfo": {"hasNextPage": True, "endCursor": "c"},
+            "nodes": [older],
+        }
+        first = {
+            "pageInfo": {"hasNextPage": True, "endCursor": "c"},
+            "nodes": [recent, older],
+        }
+        old_floor = datetime(2026, 10, 1, tzinfo=UTC)
+        later_floor = datetime(2026, 10, 12, 9, 30, tzinfo=UTC)
+        check_now = datetime(2026, 10, 12, 10, 30, tzinfo=UTC)
+        for since, pages, readable in (
+            (old_floor, [first] + [endless] * pm.MERGED_PAGE_LIMIT, False),
+            (later_floor, [first, first], True),
+        ):
+            with self.subTest(since=since):
+                self.gh.merged_pages = list(pages)
+                verdict = pm.check(
+                    REPO,
+                    agent_identity=IDENTITY,
+                    is_human=human,
+                    merged_since=since,
+                    now=check_now,
+                    pinned_sha=lambda merge: HEAD_SHA,
+                    lane_merges_only=True,
+                )
+                self.assertEqual(verdict.readable, readable, verdict.reason)
+                if not readable:
+                    self.assertIn("longer than the read limit", verdict.reason or "")
+
 
 class SharedHumanTest(unittest.TestCase):
     def test_the_cli_judges_actors_with_the_shared_human_test(self) -> None:

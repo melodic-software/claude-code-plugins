@@ -20,6 +20,7 @@ export function rotate(candidates, last) {
   return start <= 0 ? sorted : [...sorted.slice(start), ...sorted.slice(0, start)];
 }
 
+// Legacy PR-scoped wake-run title filter; replace if a future CARRY_WORKFLOW_PATH adopts a new prefix.
 export const WAKE_TITLE = /^PR Merge: arm #(.*)$/s;
 
 export function trustedRun(run, path = "") {
