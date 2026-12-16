@@ -14,7 +14,10 @@ FLAG_FIRST="$CAPTURED/merge-guard-flag-first.cases.jsonl"
 CHECKS_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
 GATE="gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true"
 
-cases_valid() { jq -es 'length > 0 and all(.[]; (.set | type) == "string" and (.command | type) == "string")' "$1" >/dev/null 2>&1; }
+cases_valid() {
+  jq -es 'length > 0 and all(.[]; (.set | type) == "string" and (.command | type) == "string"
+    and (.set != "refused" or ((.reason | type) == "string" and .reason != "")))' "$1" >/dev/null 2>&1
+}
 cases_valid "$FLAG_FIRST" || {
   echo "merge-guard-d: a line of the flag-first fixture is not a case" >&2
   exit 1
@@ -26,6 +29,11 @@ assert_exit "a flag-first fixture whose last line is cut short is not valid" 1 "
 printf '%s\n%s\n' "$fixture_text" '{"set":"quiet"}' >"$TEST_TMPDIR/no-command.jsonl"
 cases_valid "$TEST_TMPDIR/no-command.jsonl"
 assert_exit "a flag-first fixture line with no command is not valid" 1 "$(($? != 0))"
+for l in '{"set":"refused","command":"x"}' '{"set":"refused","command":"x","reason":""}' '{"set":"refused","command":"x","reasons":"y"}'; do
+  printf '%s\n%s\n' "$fixture_text" "$l" >"$TEST_TMPDIR/no-reason.jsonl"
+  cases_valid "$TEST_TMPDIR/no-reason.jsonl"
+  assert_exit "a refused flag-first fixture line with no reason is not valid: $l" 1 "$(($? != 0))"
+done
 
 cases_of() {
   local c l r
@@ -460,7 +468,9 @@ named_issue 'gh issue edit 7 --repo=acme/widgets --remove-label needs-session'
 named_issue 'gh issue edit 7 -R github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R GitHub.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R www.github.com/acme/widgets --remove-label needs-human' github.com
-named_issue 'gh issue edit 7 -R WWW.GitHub.com/acme/widgets --remove-label needs-human' www.github.com
+named_issue 'gh issue edit 7 -R WWW.GitHub.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R foo.github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R https://api.github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R https://github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R https://github.com/acme/widgets/ --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R https://github.com/acme/widgets.git --remove-label needs-human' github.com

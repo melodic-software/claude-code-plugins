@@ -15,9 +15,12 @@ _bupm_hold_set() {
 
 _bupm_checks_jq='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")'
 
+# gh reads every *.github.com host as github.com: https://github.com/cli/go-gh/blob/v2.17.1/pkg/auth/auth.go (NormalizeHostname)
 _bupm_norm_host() {
   _bupm_rhost="${_bupm_rhost#www.}"
   _bupm_rhost="${_bupm_rhost,,}"
+  [[ "$_bupm_rhost" == *.github.com ]] && _bupm_rhost=github.com
+  return 0
 }
 
 # _bupm_gh_repo <value>: _bupm_rhost and _bupm_rrepo get the host and owner/repo gh reads from a -R value:
