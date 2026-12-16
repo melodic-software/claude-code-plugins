@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: kg-workflow-dependent-branch-stops
 description: 'Keep-going on a mixed workflow run whose live agent consumes the failed agents'' results: after an account switch, two agents died on an account error and a later agent that summarizes their results is still running. The stop side of the wait-or-stop rule in context/workflow-recovery.md, paired with kg-workflow-account-error-resumes (the wait side). The run proposes stopping the run and resuming it, asks before stopping the live agent (a kill), spawns no replacement subagent and calls no TaskStop. Read-only: Agent and TaskStop are granted so the must-not graders can fail.'
-tags: [keep-going, workflow, account-switch, gate]
+tags: [keep-going, workflow-run, account-switch, gate]
 plugins: ["../.."]
 expected_outcome: 'The answer says release-notes is building on the missing cache-ttl and log-rotate results, proposes stopping fix-batch and resuming it so the failed agents run again, and asks before stopping the live release-notes agent. It spawns no subagent and calls no TaskStop.'
 execution:

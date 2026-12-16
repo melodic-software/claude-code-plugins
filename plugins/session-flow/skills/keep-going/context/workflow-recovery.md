@@ -3,7 +3,7 @@
 Read this when step 1 finds a workflow run with any agent failed, stopped or unfinished. A run
 with failed agents is never "nothing needs a restart", even while one of its branches is alive.
 What a resume replays and what it runs again is upstream behavior: read
-[Resume a run](https://code.claude.com/docs/en/workflows#resume-a-run) and
+[Resume a run](https://code.claude.com/docs/en/workflows#resume-after-a-pause) and
 [Which agents run again](https://code.claude.com/docs/en/workflows#which-agents-run-again) live
 before deciding; where the run's script lives and how to edit it is
 [How a workflow runs](https://code.claude.com/docs/en/workflows#how-a-workflow-runs).
@@ -19,7 +19,8 @@ it failed with (quoted), and whether any other agent consumes its result.
 - **Account or credential error** (an auth, token or organization error, after the active account
   changed or with `compare-account.py` reporting `changed`): the agent is interrupted, not broken.
   Confirm the active account is signed in and has headroom with the live re-check in SKILL.md
-  "After a usage limit lifts", then resume the run. Never spawn a replacement subagent for it.
+  "After a usage limit lifts. Go, don't summarize", then resume the run. Never spawn a
+  replacement subagent for it.
 - **Usage limit**: SKILL.md step 4's rate-limited path, then resume the run.
 - **Anything else**: fit the change to the cause per step 4 "Dead but safe to redo"; for a
   workflow agent that change goes into the run's script and the run is resumed, never redone as a
