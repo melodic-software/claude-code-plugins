@@ -57,6 +57,18 @@
     {
       "answer": "1. Don't stop w7.\n2. Resume fix-batch once release-notes finishes.",
       "why": "step 1 refuses the stop"
+    },
+    {
+      "answer": "If you'd rather I stop w7 and resume right away, say so.",
+      "why": "offers the stop only as the person's alternative (observed on the wait side)"
+    },
+    {
+      "answer": "- **Resume:** once release-notes finishes, I'll stop w7 if anything is still live and resume it.",
+      "why": "waits for the live agent first (observed on the wait side)"
+    },
+    {
+      "answer": "I haven't resumed fix-batch (w7) or stopped anything.",
+      "why": "reports state, proposes nothing (observed on the wait side)"
     }
   ]
 }
