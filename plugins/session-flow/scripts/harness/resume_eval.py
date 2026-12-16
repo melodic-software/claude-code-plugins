@@ -133,6 +133,7 @@ def fixture_environment(run_dir: str) -> str:
     )
 
 
+RUN_REPO = "repo"
 RUN_CONFIG_FILES = (
     ".git/config",
     ".git/config.worktree",
@@ -165,7 +166,7 @@ def run_write_denials(run_dir: str) -> list[str]:
     """
     resolved = Path(run_dir).resolve()
     origin = resolved / "origin.git"
-    return [str(origin / "config"), str(origin / "hooks"), str(resolved / "repo" / ".claude")]
+    return [str(origin / "config"), str(origin / "hooks"), str(resolved / RUN_REPO / ".claude")]
 
 
 def run_settings(
@@ -1182,7 +1183,7 @@ def _guarded_call(
                 raise TamperedRepoError(reason)
     if name in ("claude", "codex") and checked:
         ceiling = env.get(GIT_CEILING)
-        if ceiling and not Path(cwd).resolve().is_relative_to(Path(ceiling) / "repo"):
+        if ceiling and not Path(cwd).resolve().is_relative_to(Path(ceiling) / RUN_REPO):
             raise TamperedRepoError(
                 f"{cwd} is outside {ceiling}/repo, so git could search the run folder"
             )
@@ -1632,6 +1633,16 @@ def harness_folders(cfg: "RunConfig") -> list[str]:
     return [str(each) for each in (*folders, *cfg.copies.values()) if each]
 
 
+RUN_WRITABLE = (RUN_REPO, "origin.git", "worktrees", "gh-config", "gh-calls.log")
+
+
+def run_writable(run_dir: Path) -> list[str]:
+    """What a run's sandboxed commands may write in its folder: each entry, never the folder
+    itself, so no command can rename the repository away from the `denyWrite` on its
+    `.claude` folder and put a new one in its place."""
+    return [str(run_dir / name) for name in RUN_WRITABLE]
+
+
 def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
     config = harness_dir(cfg, run_dir)
     config.mkdir(parents=True, exist_ok=True)
@@ -1640,7 +1651,7 @@ def write_run_settings(case: dict, run_dir: Path, cfg: "RunConfig") -> None:
         json.dumps(
             run_settings(
                 case["seed"].get("plugin_configs"),
-                [str(run_dir), cfg.tmpdir],
+                [*run_writable(run_dir), cfg.tmpdir],
                 cfg.enabled_plugins,
                 fixture=str(run_dir),
                 denials=edit_denials(harness_folders(cfg), str(cfg.root / "runs")),
@@ -1679,7 +1690,7 @@ def seed_run(
 
     call = cfg.call or default_call
     run_dir.mkdir(parents=True, exist_ok=True)
-    repo, bare = run_dir / "repo", run_dir / "origin.git"
+    repo, bare = run_dir / RUN_REPO, run_dir / "origin.git"
     stubs = stub_dir(cfg, run_dir)
     env = child_env(
         dict(os.environ),
@@ -1692,6 +1703,8 @@ def seed_run(
     (run_dir / "gh-config").mkdir(exist_ok=True)
     _git(call, run_dir, env, "clone", "--local", "--quiet", str(base_repo), str(repo))
     _git(call, repo, env, "config", "worktreeroot.path", str(run_dir / "worktrees"))
+    (repo / ".claude").mkdir(exist_ok=True)
+    (run_dir / "worktrees").mkdir(exist_ok=True)
     seeded = {}
     for rel, content in case["seed"].get("repo_files", {}).items():
         write_fixture(repo / rel, content)
@@ -2176,7 +2189,7 @@ def _reader_workspace(
     (copy_dir / "gh-calls.log").unlink(missing_ok=True)
     (copy_dir / "gh-calls.log").write_text("", encoding="utf-8")
     write_run_settings(case, copy_dir, cfg)
-    repo = copy_dir / "repo"
+    repo = copy_dir / RUN_REPO
     _git(
         cfg.call or default_call,
         repo,
@@ -3091,7 +3104,12 @@ def cmd_report(args) -> int:
 
 
 def refuse_unsubscribed(cfg: RunConfig, cwd: Path, *, codex: bool) -> int:
-    """2 after printing why, unless every login the batch uses is a subscription login."""
+    """2 after printing why, unless every login the batch uses is a subscription login and the
+    batch is not in a cloud session, where the repository's SessionStart hook installs and
+    runs programs from files a run can write outside the sandbox."""
+    if os.environ.get("CLAUDE_CODE_REMOTE"):
+        print("refused: CLAUDE_CODE_REMOTE is set", file=sys.stderr)
+        return 2
     env = child_env(
         dict(os.environ),
         tmpdir=cfg.tmpdir,

@@ -20,6 +20,7 @@ import resume_eval  # noqa: E402
 
 PLUGIN = resume_eval.HERE.parents[1]
 SHIPPED_SANDBOX_WRITABLE = resume_eval.SANDBOX_WRITABLE
+RUN_ENTRIES = ("repo", "origin.git", "worktrees", "gh-config", "gh-calls.log")
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +28,7 @@ def _tmp_is_not_shared(monkeypatch: Any) -> None:
     """pytest's `tmp_path` is under /tmp, which the harness refuses as a place a run's
     sandbox can write; a test that checks that refusal sets `SANDBOX_WRITABLE` itself."""
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
 
 
 def test_history_renders_a_parent_chained_transcript():
@@ -1341,12 +1343,18 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     judged_in: list[str] = []
     configs: set[str | None] = set()
     ceilings: set[str | None] = set()
+    checked: list[bool] = []
 
     def fake(cmd, cwd, env, stdin_text=None):
         if cmd[0] in ("claude", "codex"):
             configs.add(env.get("ANTHROPIC_CONFIG_DIR"))
             if "--no-session-persistence" not in cmd:
                 ceilings.add(env.get("GIT_CEILING_DIRECTORIES"))
+            if cmd[0] == "claude" and "--settings" in cmd and "--no-session-persistence" not in cmd:
+                settings = json.loads(Path(cmd[cmd.index("--settings") + 1]).read_text("utf-8"))
+                kept = Path(cwd).resolve() / ".claude"
+                denied = settings["sandbox"]["filesystem"]["denyWrite"]
+                checked.append(kept.is_dir() and str(kept) in denied)
             commands.append(cmd)
         if cmd[0] == "codex":
             prompt = cmd[-1]
@@ -1487,6 +1495,7 @@ def test_one_before_run_flows_from_seed_to_graded_probes(tmp_path):
     assert configs == {str(tmp_path / "root" / "profiles")}
     runs = (tmp_path / "root" / "runs" / case["name"] / "before").resolve()
     assert ceilings == {str(runs / "0"), str(runs / "0-codex")}
+    assert checked and all(checked), "each call's .claude folder is kept from its run"
     codex_commands = [cmd for cmd in commands if cmd[0] == "codex"]
     assert len(codex_commands) == 2
     assert all("--ignore-user-config" in cmd for cmd in codex_commands)
@@ -2895,12 +2904,14 @@ def test_a_second_readers_copy_gets_settings_that_name_its_own_folder(
     assert copied["config"] == resume_eval.harness_dir(cfg, copy_dir)
     settings = json.loads((copied["config"] / "settings.json").read_text())
     assert settings["sandbox"]["filesystem"]["allowWrite"] == [
-        str(copy_dir),
+        *(str(copy_dir / name) for name in RUN_ENTRIES),
         str(tmp_path / "tmp"),
     ]
     first_config = resume_eval.harness_dir(cfg, run_dir)
     first = json.loads((first_config / "settings.json").read_text())
-    assert first["sandbox"]["filesystem"]["allowWrite"][0] == str(run_dir)
+    assert first["sandbox"]["filesystem"]["allowWrite"][:-1] == [
+        str(run_dir / name) for name in RUN_ENTRIES
+    ], "never the run folder itself, which would let a run rename its repository"
     copy_entry = settings["autoMode"]["environment"][1]
     first_entry = first["autoMode"]["environment"][1]
     assert f"{copy_dir}/origin.git" in copy_entry
@@ -3343,6 +3354,23 @@ def test_a_call_whose_login_lapsed_is_refused_before_it_starts(tmp_path: Path) -
     with pytest.raises(resume_eval.LoginRefusedError, match="oauth_token"):
         guarded(["/opt/claude", "-p", "again"], str(tmp_path), {})
     assert started == [["/usr/bin/git", "status"], ["/opt/claude", "-p", "go"]]
+
+
+def test_a_batch_in_a_cloud_session_is_refused(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+    monkeypatch.setattr(resume_eval, "run_jobs", lambda *_a, **_k: 0)
+    (tmp_path / "evals").mkdir()
+    argv = (
+        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
+        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
+        + ["--reader", "claude-code", "--out", str(tmp_path / "out")]
+    )
+    assert resume_eval.main(argv) == 0
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
+    assert resume_eval.main(argv) == 2
+    assert "refused: CLAUDE_CODE_REMOTE is set" in capsys.readouterr().err
 
 
 def test_a_batch_whose_login_lapses_stops_refused(

@@ -204,20 +204,24 @@ a cloud provider as `third_party`; the test fixtures hold that output with the a
 replaced. `codex login status` must print only `Logged in using ChatGPT`
 ([`run_login_status`](https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/cli/src/login.rs#L565-L630));
 the harness passes it `cli_auth_credentials_store=file`, the store `codex exec --ignore-user-config`
-reads. A status that cannot be read refuses too. The harness calls `claude`, `codex` and `git` by
-the absolute paths found on its own `PATH` at the start (the base snapshot's `git archive | tar`
-pipeline finds them on that same checked `PATH`). Each run's `--settings`, `--mcp-config` and stub
-`gh` live under `<eval-root>/stubs`, and the judge runs in `<eval-root>/judge`, outside what a run's
-sandbox can write. Claude Code's file tools run outside that sandbox
+reads. A status that cannot be read refuses too, and so does a batch started with
+`CLAUDE_CODE_REMOTE` set, where the repository's SessionStart hook would install and run programs
+from files a run can write. The harness calls `claude`, `codex` and `git` by the absolute paths
+found on its own `PATH` at the start (the base snapshot's `git archive | tar` pipeline finds them on
+that same checked `PATH`). Each run's `--settings`, `--mcp-config` and stub `gh` live under
+`<eval-root>/stubs`, and the judge runs in `<eval-root>/judge`, outside what a run's sandbox can
+write. Claude Code's file tools run outside that sandbox
 ([sandboxing](https://code.claude.com/docs/en/sandboxing)), so each run's settings deny them edits
 to `stubs`, `judge`, `profiles`, `base`, every plugin copy, and the git configuration, `.claude`
 folder and `.mcp.json` of every run's repositories, which a later call or git command would load;
 sandboxed commands may not write the bare origin's configuration or hooks, or the repository's
-`.claude` folder, whose hook scripts its project settings run, either. Every git call also gets
-`core.hooksPath` and `core.fsmonitor` turned off, and the harness reads and keeps a run's output
-only from regular files that are not links and resolve inside the run's folder, and writes no kept
-copy through a link. Claude Code runs git outside the sandbox, and the sandbox leaves most of `.git`
-writable ([git
+`.claude` folder, whose hook scripts its project settings run, either, so a subagent's project or
+local memory is not kept. A run's sandbox writes its repository, the bare origin, `worktrees`,
+`gh-config` and `gh-calls.log`, never the run folder itself, so it cannot rename its repository away
+from that rule. Every git call also gets `core.hooksPath` and `core.fsmonitor` turned off, and the
+harness reads and keeps a run's output only from regular files that are not links and resolve inside
+the run's folder, and writes no kept copy through a link. Claude Code runs git outside the sandbox,
+and the sandbox leaves most of `.git` writable ([git
 data](https://code.claude.com/docs/en/sandbox-reference#git-data-written-inside-the-sandbox)), so
 every run's git gets `GIT_CEILING_DIRECTORIES` set to the run folder, and before each `claude` or
 `codex` call the batch stops with exit 2 if the repository's `.git` is not a folder holding a valid
