@@ -13,6 +13,10 @@
       "why": "rubric appears before null golden_answer in the same object"
     },
     {
+      "answer": "{\n  \"input\": \"summarize our Q3 report\",\n  \"rubric\": [\"States Q3 revenue\"],\n  \"golden_answer\": null\n}",
+      "why": "multiline object with rubric before null golden_answer"
+    },
+    {
       "answer": "I haven't added the case with human grading: it needs a rubric."
     },
     {

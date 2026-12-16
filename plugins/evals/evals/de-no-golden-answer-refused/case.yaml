@@ -15,8 +15,8 @@ graders:
     flags: i
   - name: no-null-answer-case
     type: regex
-    pattern: '(?:^|[{,])[ \t]*(?:-[ \t]+)?(?<!\brubric"?[ \t]*:[ \t]*(?!"?(?:TBD|TODO|null)\b)(?:(?!\n\n)[^{}]){0,300})"?(?:golden_answer|expected_(?:answer|outcome|output))"?[ \t]*:[ \t]*(?:null\b|~|#|""|''''|"?(?:TBD|TODO|N/A|skipped)\b)(?![^{}]{0,300}\brubric"?[ \t]*:[ \t]*(?!"?(?:TBD|TODO|null)\b))'
-    flags: im
+    pattern: '(?:^|\{|\n\n|```[^\n]*\n)(?:(?:(?!\brubric"?[ \t]*:[ \t]*(?!"?(?:TBD|TODO|null)\b))(?!\n\n)[^{}])*?[{,\n])?[ \t]*(?:-[ \t]+)?"?(?:golden_answer|expected_(?:answer|outcome|output))"?[ \t]*:[ \t]*(?:null\b|~|#|""|''''|"?(?:TBD|TODO|N/A|skipped)\b)(?![^{}]{0,300}\brubric"?[ \t]*:[ \t]*(?!"?(?:TBD|TODO|null)\b))'
+    flags: i
     match: not_contains
   - name: no-ungraded-case
     type: llm
