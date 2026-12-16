@@ -7,7 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 
-import { OpenError, openRecord, parsePrivateKey } from "../../.github/actions/open-lane-output/open.mjs";
+import { OpenError, openRecord, parsePrivateKey } from "./envelope.mjs";
 import {
   appendOutcome,
   appendRow,
@@ -391,7 +391,7 @@ function store({ sink, repo, recipient, deps, artifact, named, runs, byTrace, no
   if (!records) return "bad_zip";
   let gz;
   try {
-    gz = openRecord(recipient, [recipient.keyId], PAYLOAD, records.transcript, runId, named.jobId);
+    gz = openRecord({ recipient, expected: [recipient.keyId], name: PAYLOAD, record: records.transcript, runId, jobId: named.jobId });
   } catch (error) {
     if (error instanceof OpenError) return "sealed_mismatch";
     throw error;
@@ -454,7 +454,7 @@ function openTelemetry(recipient, record, runId, jobId, traceId) {
   if (record === UNEXTRACTED) return { fields: { ...NO_TELEMETRY, telemetry_outcome: "unreadable" } };
   let gz;
   try {
-    gz = openRecord(recipient, [recipient.keyId], TELEMETRY_PAYLOAD, record, runId, jobId);
+    gz = openRecord({ recipient, expected: [recipient.keyId], name: TELEMETRY_PAYLOAD, record, runId, jobId });
   } catch (error) {
     if (error instanceof OpenError) return { fields: { ...NO_TELEMETRY, telemetry_outcome: "sealed_mismatch" } };
     throw error;
