@@ -31,6 +31,9 @@ judge() {
 
 BASE=/c/work/project
 SHARE=//host/files/project
+up=../
+up3=$up$up$up
+up5=$up3$up$up
 
 for OSTYPE in msys cygwin linux-gnu darwin24; do
   FORM=0
@@ -41,15 +44,15 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   for path in "//host/files" "\\\\host\\files" "/\\host\\files" "///host/files" "\\\\?\\C:\\x"; do
     judge network "$path" "$BASE"
   done
-  for path in ./mkt mkt ../mkt . ./ "" .. ../../../mkt ".\\mkt" "..\\mkt" /srv/mkt /srv//mkt "C:\\mkt" C:/mkt \
+  for path in ./mkt mkt ../mkt . ./ "" .. "${up3}mkt" ".\\mkt" "..\\mkt" /srv/mkt /srv//mkt "C:\\mkt" C:/mkt \
     node /process/x /proca a/proc/b ./proc /c/proc /dev/null "/a b/*/c" ".//host/files"; do
     judge local "$path" "$BASE"
   done
-  for path in /proc/x /PROC/x "\\proc\\x" /proc//x /./proc/x /usr/../proc/x C:/../proc/x ../../../proc/x \
-    ../../../../../proc/x "a\\..\\..\\..\\..\\proc\\x" "\\??\\UNC\\host/share" /dev/fd/../../x /DEV/FD/x; do
+  for path in /proc/x /PROC/x "\\proc\\x" /proc//x /./proc/x /usr/../proc/x C:/../proc/x "${up3}proc/x" \
+    "${up5}proc/x" "a\\..\\..\\..\\..\\proc\\x" "\\??\\UNC\\host/share" /dev/fd/../../x /DEV/FD/x; do
     judge "$windows" "$path" "$BASE"
   done
-  judge "$windows" ../../../proc/x C:/work/project
+  judge "$windows" "${up3}proc/x" C:/work/project
   for path in /c/a/../../x/proc/y a/../proc/x "a\\..\\PROC" /c/a/../??/x /c/a/../dev/fd/x; do
     judge "$windows" "$path" "$BASE"
   done
@@ -61,7 +64,7 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   judge "$windows" proc/x ""
   judge local ./proc/x .
   [[ ! -d /proc/self/root ]] || judge local ./x /proc/self/root
-  judge "$windows" ../../../other/x /linked/to/a/share
+  judge "$windows" "${up3}other/x" /linked/to/a/share
   for path in ./mkt ../mkt ""; do
     judge local "$path" "$SHARE"
   done
@@ -69,7 +72,7 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   judge network "$SHARE/mkt" "$SHARE"
   judge "$windows" ../../other/mkt "$SHARE"
   judge "$windows" ../../other/mkt "\\\\host\\files\\project"
-  judge "$windows" ../../../host2/files2 "$SHARE"
+  judge "$windows" "${up3}host2/files2" "$SHARE"
 done
 
 report_and_exit
