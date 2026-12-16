@@ -22,7 +22,8 @@ and gate judge promotions on deterministic offline holdout recalibration.
   --rubric <path>          Rubric file hashed into rubricHash metadata
   --work-type <type>       Filter catalog profile checks (e.g. review)
   --capability-tier <tier> Filter catalog profile checks
-  --workload <name>        Filter catalog profile checks
+  --workload <name>        Filter catalog profile checks (unfiltered defaults to judge)
+  --all-workloads          Inspect all catalog workloads without defaulting to judge
   --min-kappa <float>      Override minimum Cohen's kappa (default: 0.60)
   --min-sensitivity <f>    Override minimum sensitivity (default: 0.85)
   --min-specificity <f>    Override minimum specificity (default: 0.85)
@@ -92,7 +93,7 @@ while (($# > 0)); do
       passthru+=("$1" "$2")
       shift 2
       ;;
-    --detect-only | --json | --allow-single-class)
+    --detect-only | --json | --allow-single-class | --all-workloads)
       passthru+=("$1")
       shift
       ;;
@@ -111,14 +112,19 @@ done
 PYTHON="${PYTHON_BIN:-}"
 if [[ -z "$PYTHON" ]]; then
   for cand in python3 python; do
-    if command -v "$cand" >/dev/null 2>&1; then
+    resolved="$(command -v "$cand" 2>/dev/null)" || continue
+    lower="$(printf '%s' "$resolved" | tr '[:upper:]' '[:lower:]')"
+    if [[ "$lower" == *windowsapps* && ! -s "$resolved" ]]; then
+      continue
+    fi
+    if "$cand" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)" 2>/dev/null; then
       PYTHON="$cand"
       break
     fi
   done
 fi
 if [[ -z "$PYTHON" ]]; then
-  echo "judge-promotion-hook: python3 not found" >&2
+  echo "judge-promotion-hook: Python 3.12+ not found" >&2
   exit 2
 fi
 
@@ -142,25 +148,28 @@ fi
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 
-if ! git -C "$repo" cat-file -e "${base_ref}:${CATALOG_REL}" 2>/dev/null; then
-  echo "judge-promotion-hook: ${CATALOG_REL} absent at ${base_ref}; no catalog diff"
-  exit 0
+if git -C "$repo" cat-file -e "${base_ref}:${CATALOG_REL}" 2>/dev/null; then
+  git -C "$repo" show "${base_ref}:${CATALOG_REL}" >"$tmp/before-catalog.json" || exit 2
+else
+  printf '{}\n' >"$tmp/before-catalog.json" || exit 2
 fi
 
-git -C "$repo" show "${base_ref}:${CATALOG_REL}" >"$tmp/before-catalog.json" || exit 2
-
 if [[ "$head_ref" == "WORKTREE" ]]; then
-  if [[ ! -f "$repo/$CATALOG_REL" ]]; then
-    echo "judge-promotion-hook: missing $repo/$CATALOG_REL" >&2
-    exit 2
+  if [[ -f "$repo/$CATALOG_REL" ]]; then
+    cp "$repo/$CATALOG_REL" "$tmp/after-catalog.json" || exit 2
+  else
+    printf '{}\n' >"$tmp/after-catalog.json" || exit 2
   fi
-  cp "$repo/$CATALOG_REL" "$tmp/after-catalog.json" || exit 2
 else
-  if ! git -C "$repo" cat-file -e "${head_ref}:${CATALOG_REL}" 2>/dev/null; then
-    echo "judge-promotion-hook: ${CATALOG_REL} absent at ${head_ref}" >&2
+  if ! git -C "$repo" rev-parse --verify "${head_ref}^{commit}" >/dev/null 2>&1; then
+    echo "judge-promotion-hook: head ref '$head_ref' not found in '$repo'" >&2
     exit 2
   fi
-  git -C "$repo" show "${head_ref}:${CATALOG_REL}" >"$tmp/after-catalog.json" || exit 2
+  if git -C "$repo" cat-file -e "${head_ref}:${CATALOG_REL}" 2>/dev/null; then
+    git -C "$repo" show "${head_ref}:${CATALOG_REL}" >"$tmp/after-catalog.json" || exit 2
+  else
+    printf '{}\n' >"$tmp/after-catalog.json" || exit 2
+  fi
 fi
 
 "$PYTHON" "$RECALIBRATE" --before-catalog "$tmp/before-catalog.json" --after-catalog "$tmp/after-catalog.json" ${passthru[@]+"${passthru[@]}"}

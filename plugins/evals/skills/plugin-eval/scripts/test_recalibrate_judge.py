@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().with_name("recalibrate-judge.py")
 
@@ -84,6 +85,31 @@ def _catalog(status: str, primary: str) -> dict[str, Any]:
             }
         ],
     }
+
+
+def _write_promotion_fixtures(
+    tmp: Path,
+) -> tuple[Path, Path, Path, Path, Path, bytes]:
+    cat_a = tmp / "before.json"
+    cat_b = tmp / "after.json"
+    rubric = tmp / "rubric.md"
+    rubric_lf = tmp / "rubric-lf.md"
+    holdout = tmp / "holdout.json"
+    cat_a.write_text(json.dumps(_catalog("active", "judge-v1")), encoding="utf-8")
+    cat_b.write_text(json.dumps(_catalog("active", "judge-v2")), encoding="utf-8")
+    rubric.write_bytes(b"line one\r\nline two\r\n")
+    lf_bytes = b"line one\nline two\n"
+    rubric_lf.write_bytes(lf_bytes)
+    holdout.write_text(
+        json.dumps(
+            {
+                "modelSnapshot": "judge-v2",
+                "pairs": _make_pairs(tp=19, fp=1, tn=19, fn=1),
+            }
+        ),
+        encoding="utf-8",
+    )
+    return cat_a, cat_b, rubric, rubric_lf, holdout, lf_bytes
 
 
 def _run_cli(argv: list[str]) -> tuple[int, str, str]:
@@ -177,8 +203,36 @@ class RecalibrateJudgeTests(unittest.TestCase):
 
         before_extra = _catalog("active", "judge-v1")
         before_extra["models"].append({"id": "codegen-v2", "status": "preview"})
+        before_extra["profiles"].append(
+            {
+                "workType": "coding",
+                "capabilityTier": "high",
+                "workload": "coding",
+                "candidates": ["codegen-v2"],
+            }
+        )
         after_extra = _catalog("active", "judge-v1")
         after_extra["models"].append({"id": "codegen-v2", "status": "active"})
+        after_extra["profiles"].append(
+            {
+                "workType": "coding",
+                "capabilityTier": "high",
+                "workload": "coding",
+                "candidates": ["codegen-v2"],
+            }
+        )
+        unfiltered_unrelated = MOD.detect_catalog_promotion(
+            before_extra, after_extra, MOD.CatalogFilter()
+        )
+        self.assertFalse(unfiltered_unrelated["promotionDetected"])
+        self.assertEqual(unfiltered_unrelated["promotedModels"], [])
+
+        all_workloads_diff = MOD.detect_catalog_promotion(
+            before_extra, after_extra, MOD.CatalogFilter(all_workloads=True)
+        )
+        self.assertTrue(all_workloads_diff["promotionDetected"])
+        self.assertEqual(all_workloads_diff["promotedModels"], ["codegen-v2"])
+
         filtered_unrelated = MOD.detect_catalog_promotion(
             before_extra, after_extra, MOD.CatalogFilter(work_type="review")
         )
@@ -288,44 +342,78 @@ class RecalibrateJudgeTests(unittest.TestCase):
             self.assertEqual(code, 2, stderr)
             self.assertIn("does not match", stderr)
 
-    def test_cli_branches_and_consistent_crlf_rubric_hash(self) -> None:
+    def test_cli_crlf_and_lf_rubric_hash_match_lf_sha256(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_str:
-            tmp = Path(tmp_str)
-            cat_a = tmp / "before.json"
-            cat_b = tmp / "after.json"
-            rubric = tmp / "rubric.md"
-            holdout = tmp / "holdout.json"
-            cat_a.write_text(
-                json.dumps(_catalog("active", "judge-v1")), encoding="utf-8"
+            cat_a, cat_b, rubric, rubric_lf, holdout, lf_bytes = (
+                _write_promotion_fixtures(Path(tmp_str))
             )
-            cat_b.write_text(
-                json.dumps(_catalog("active", "judge-v2")), encoding="utf-8"
-            )
-            rubric.write_bytes(b"line one\r\nline two\r\n")
-            holdout.write_text(
-                json.dumps(
-                    {
-                        "modelSnapshot": "judge-v2",
-                        "pairs": _make_pairs(tp=19, fp=1, tn=19, fn=1),
-                    }
+            digest_lf = f"sha256:{hashlib.sha256(lf_bytes).hexdigest()}"
+            cases = (
+                (
+                    "detect-only",
+                    [
+                        "--before-catalog",
+                        str(cat_a),
+                        "--after-catalog",
+                        str(cat_b),
+                        "--rubric",
+                        str(rubric),
+                        "--detect-only",
+                        "--json",
+                    ],
                 ),
-                encoding="utf-8",
+                (
+                    "unchanged",
+                    [
+                        "--before-catalog",
+                        str(cat_a),
+                        "--after-catalog",
+                        str(cat_a),
+                        "--rubric",
+                        str(rubric),
+                        "--json",
+                    ],
+                ),
+                (
+                    "gated",
+                    [
+                        "--before-catalog",
+                        str(cat_a),
+                        "--after-catalog",
+                        str(cat_b),
+                        "--holdout",
+                        str(holdout),
+                        "--rubric",
+                        str(rubric),
+                        "--json",
+                    ],
+                ),
+                (
+                    "lf-rubric",
+                    [
+                        "--before-catalog",
+                        str(cat_a),
+                        "--after-catalog",
+                        str(cat_b),
+                        "--rubric",
+                        str(rubric_lf),
+                        "--detect-only",
+                        "--json",
+                    ],
+                ),
             )
+            for label, argv in cases:
+                with self.subTest(label=label):
+                    code, stdout, stderr = _run_cli(argv)
+                    self.assertEqual(code, 0, stderr)
+                    self.assertEqual(
+                        json.loads(stdout)["recalibration_metadata"]["rubricHash"],
+                        digest_lf,
+                    )
 
-            code_det, out_det, _ = _run_cli(
-                [
-                    "--before-catalog",
-                    str(cat_a),
-                    "--after-catalog",
-                    str(cat_b),
-                    "--rubric",
-                    str(rubric),
-                    "--detect-only",
-                    "--json",
-                ]
-            )
-            self.assertEqual(code_det, 0)
-
+    def test_cli_unchanged_catalog_and_same_model_noop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            cat_a, _, rubric, _, _, _ = _write_promotion_fixtures(Path(tmp_str))
             code_unchanged, out_unchanged, _ = _run_cli(
                 [
                     "--before-catalog",
@@ -342,52 +430,7 @@ class RecalibrateJudgeTests(unittest.TestCase):
             self.assertTrue(unchanged["passed"])
             self.assertFalse(unchanged["recalibration_metadata"]["promotionDetected"])
 
-            code_gated, out_gated, _ = _run_cli(
-                [
-                    "--before-catalog",
-                    str(cat_a),
-                    "--after-catalog",
-                    str(cat_b),
-                    "--holdout",
-                    str(holdout),
-                    "--rubric",
-                    str(rubric),
-                    "--json",
-                ]
-            )
-            self.assertEqual(code_gated, 0)
-            expected_hash = json.loads(out_gated)["recalibration_metadata"][
-                "rubricHash"
-            ]
-            rubric_lf = tmp / "rubric-lf.md"
-            lf_bytes = b"line one\nline two\n"
-            rubric_lf.write_bytes(lf_bytes)
-            code_lf, out_lf, _ = _run_cli(
-                [
-                    "--before-catalog",
-                    str(cat_a),
-                    "--after-catalog",
-                    str(cat_b),
-                    "--rubric",
-                    str(rubric_lf),
-                    "--detect-only",
-                    "--json",
-                ]
-            )
-            self.assertEqual(code_lf, 0)
-            lf_hash = json.loads(out_lf)["recalibration_metadata"]["rubricHash"]
-            digest_lf = f"sha256:{hashlib.sha256(lf_bytes).hexdigest()}"
-            self.assertEqual(expected_hash, digest_lf)
-            self.assertEqual(lf_hash, digest_lf)
-            self.assertEqual(
-                json.loads(out_det)["recalibration_metadata"]["rubricHash"],
-                expected_hash,
-            )
-            self.assertEqual(
-                unchanged["recalibration_metadata"]["rubricHash"], expected_hash
-            )
-
-            code_same_model, out_same_model, _ = _run_cli(
+            code_same, out_same, _ = _run_cli(
                 [
                     "--before-model",
                     "judge-v1",
@@ -396,17 +439,21 @@ class RecalibrateJudgeTests(unittest.TestCase):
                     "--json",
                 ]
             )
-            self.assertEqual(code_same_model, 0)
+            self.assertEqual(code_same, 0)
             self.assertFalse(
-                json.loads(out_same_model)["recalibration_metadata"][
-                    "promotionDetected"
-                ]
+                json.loads(out_same)["recalibration_metadata"]["promotionDetected"]
             )
 
-            code_mismatch, _, _ = _run_cli(["--before-catalog", str(cat_a)])
-            self.assertEqual(code_mismatch, 2)
+    def test_cli_missing_catalog_pair_returns_exit_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            cat_a, _, _, _, _, _ = _write_promotion_fixtures(Path(tmp_str))
+            code, _, _ = _run_cli(["--before-catalog", str(cat_a)])
+            self.assertEqual(code, 2)
 
-            code_text, out_text, _ = _run_cli(
+    def test_cli_text_output_formats_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_str:
+            cat_a, cat_b, _, _, holdout, _ = _write_promotion_fixtures(Path(tmp_str))
+            code, stdout, _ = _run_cli(
                 [
                     "--before-catalog",
                     str(cat_a),
@@ -416,9 +463,19 @@ class RecalibrateJudgeTests(unittest.TestCase):
                     str(holdout),
                 ]
             )
-            self.assertEqual(code_text, 0)
-            self.assertIn("recalibrate-judge: PASS", out_text)
-            self.assertIn("metrics: kappa=", out_text)
+            self.assertEqual(code, 0)
+            self.assertIn("recalibrate-judge: PASS", stdout)
+            self.assertIn("metrics: kappa=", stdout)
+
+    def test_cli_python_floor_rejects_old_interpreter(self) -> None:
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(MOD.sys, "version_info", (3, 11, 0)),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = MOD.main([])
+        self.assertEqual(code, 2)
+        self.assertIn("3.12", stderr.getvalue())
 
 
 if __name__ == "__main__":

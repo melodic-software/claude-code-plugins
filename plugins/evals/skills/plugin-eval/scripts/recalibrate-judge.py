@@ -46,6 +46,7 @@ class CatalogFilter:
     work_type: str | None = None
     capability_tier: str | None = None
     workload: str | None = None
+    all_workloads: bool = False
 
 
 @dataclass(frozen=True)
@@ -320,9 +321,16 @@ def detect_catalog_promotion(
     """Detect promoted judge models and profile primary-candidate changes."""
     before_models = _index_models(before_catalog)
     after_models = _index_models(after_catalog)
-    before_profs = _index_profiles(before_catalog, flt)
-    after_profs = _index_profiles(after_catalog, flt)
-    has_filter = bool(flt.work_type or flt.capability_tier or flt.workload)
+    has_explicit_filter = bool(flt.work_type or flt.capability_tier or flt.workload)
+    effective_flt = (
+        flt
+        if has_explicit_filter or flt.all_workloads
+        else CatalogFilter(workload="judge")
+    )
+    before_profs = _index_profiles(before_catalog, effective_flt)
+    after_profs = _index_profiles(after_catalog, effective_flt)
+    has_profiles = bool(before_catalog.get("profiles") or after_catalog.get("profiles"))
+    filter_models = bool(has_explicit_filter or not flt.all_workloads or has_profiles)
     allowed_models = {
         cand
         for cands in (*before_profs.values(), *after_profs.values())
@@ -332,7 +340,7 @@ def detect_catalog_promotion(
     promoted_ids: list[str] = []
 
     for model_id, after_entry in sorted(after_models.items()):
-        if has_filter and model_id not in allowed_models:
+        if filter_models and model_id not in allowed_models:
             continue
         after_status = str(after_entry.get("status") or "").lower()
         before_status = str(before_models.get(model_id, {}).get("status") or "").lower()
@@ -605,6 +613,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--workload", help="Filter catalog profiles by workload")
     parser.add_argument(
+        "--all-workloads",
+        action="store_true",
+        help="Check all workloads instead of defaulting unfiltered diffs to workload=judge",
+    )
+    parser.add_argument(
         "--rubric", type=Path, help="Rubric file hashed for rubricHash drift metadata"
     )
     parser.add_argument("--rubric-hash", help="Explicit rubricHash override")
@@ -662,6 +675,7 @@ def _resolve_promotion(
             work_type=args.work_type,
             capability_tier=args.capability_tier,
             workload=args.workload,
+            all_workloads=args.all_workloads,
         )
         catalog_diff = detect_catalog_promotion(
             _load_json_object(args.before_catalog),
@@ -752,6 +766,12 @@ def _run_holdout(
 
 
 def main(argv: list[str] | None = None) -> int:
+    if sys.version_info < MIN_PYTHON:
+        print(
+            "recalibrate-judge: error: Python %d.%d or newer is required" % MIN_PYTHON,
+            file=sys.stderr,
+        )
+        return 2
     parser = _build_parser()
     args = parser.parse_args(argv)
     try:
