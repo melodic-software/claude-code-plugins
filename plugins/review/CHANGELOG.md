@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.8.11] - 2026-12-16
+
+### Fixed
+
+- `/review:quality-gate security` dispatches the `security-reviewer` agent before it runs the native `security-review` command, so the command's own report no longer ends the run without the agent's review.
+
 ## [13.8.10] - 2026-12-15
 
 ### Changed
