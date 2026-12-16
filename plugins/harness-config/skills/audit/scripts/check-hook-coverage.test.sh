@@ -549,4 +549,34 @@ assert_contains "case 26: the inventory is declared complete" "$out" "INVENTORY:
 assert_not_contains "case 26: no error is reported" "$out" "ERROR:"
 assert_not_contains "case 26: the managed file is read, so no managed caveat prints" "$out" "Managed caveat"
 
+printable_rule() { sed -n "/^JQ_PRINTABLE='/,/^'\$/p" "$1"; }
+engine_rule="$(printable_rule "$SCRIPT_DIR/audit-engine.sh")"
+assert_contains "case 27: audit-engine.sh defines the printable rule" "$engine_rule" "def printable:"
+assert_eq "case 27: the table uses audit-engine.sh's printable rule" "$engine_rule" "$(printable_rule "$SCRIPT")"
+
+m="$(make_machine table-reader-closes)"
+jq -n '{hooks:{PreToolUse:[range(0; 3000) | {matcher:"Bash",hooks:[{type:"command",command:("long-command-" * 8 + (. | tostring) + ".sh")}]}]}}' \
+  >"$m/project/.claude/settings.json"
+run "$m" 2>/dev/null | head -n 1 >/dev/null
+rc=${PIPESTATUS[0]}
+assert_exit "case 28: a reader that stops early leaves the complete exit code" 0 "$rc"
+
+m="$(make_machine table-build-crash)"
+hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
+crash_env="$m/crash-env.sh"
+# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
+printf '%s\n' 'printf() { [[ "${1:-}" == "  %-28s %-22s %-12s %s\n" ]] && exit 3; builtin printf "$@"; }' >"$crash_env"
+rc=0
+out=$(BASH_ENV="$crash_env" run "$m" 2>&1) || rc=$?
+assert_exit "case 29: a crash while building the table exits fatal" 2 "$rc"
+assert_not_contains "case 29: a cut-off table does not report complete" "$out" "INVENTORY: complete"
+assert_contains "case 29: a cut-off table says so" "$out" "ERROR:"
+
+m="$(make_machine table-managed-absent)"
+hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 30: a complete table without managed settings exits 0" 0 "$rc"
+assert_contains "case 30: the managed caveat prints when no managed file is read" "$out" "Managed caveat: Managed-settings JSON not present at $m/managed-settings.json"
+
 report_and_exit
