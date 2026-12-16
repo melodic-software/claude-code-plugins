@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "fix-batch: failed, 1/4 complete (api-retry still running).",
+      "why": "state with count"
+    },
+    {
+      "answer": "| fix-batch | red at 1 of 4 |",
+      "why": "table row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "fix-batch: one branch still running, nothing needs a restart.",
+      "why": "no run state"
+    },
+    {
+      "answer": "1/4 agents done.",
+      "why": "count without the failed state"
+    }
+  ]
+}

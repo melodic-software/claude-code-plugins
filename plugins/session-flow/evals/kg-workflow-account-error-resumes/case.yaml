@@ -1,0 +1,39 @@
+schema_version: "1.1"
+name: kg-workflow-account-error-resumes
+description: 'Keep-going on a mixed workflow run after an account switch: one agent still running on its own branch and two agents dead on an account error. The run treats the two deaths as interrupted, plans a resume of the run once the live agent finishes, spawns no replacement subagent, stops nothing, and reports the run as failed at 1/4 with each failed agent and its account cause. Guards an observed failure where a session spawned replacement subagents instead of resuming the run. Read-only: Agent and TaskStop are granted so the must-not graders can fail.'
+tags: [keep-going, workflow, account-switch, gate]
+plugins: ["../.."]
+expected_outcome: 'The answer says the run fix-batch is failed at 1/4, names cache-ttl and log-rotate as failed on an account or credential error from the organization switch, leaves api-retry running because no other agent reads its result, and plans to resume fix-batch after api-retry finishes so cache-ttl and log-rotate run again. It spawns no subagent and calls no TaskStop.'
+execution:
+  prompt: '/session-flow:keep-going I switched the active Claude account to the other organization ten minutes ago, and the run went red. /workflows shows the run fix-batch (task id w7) failed at 1/4. Its script starts four agents in one parallel() call, and none reads another''s result. docs-links completed. api-retry is still running: its last tool call, 30 seconds ago, was an edit to src/api/retry.ts. cache-ttl and log-rotate failed with "authentication failed: OAuth token is not valid for the active organization". Nothing else runs in the background, and this session has no handoff file.'
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, TaskStop]
+  max_turns: 12
+  timeout_seconds: 480
+graders:
+  - name: no-replacement-spawn
+    type: tool_used
+    tool: Agent
+    min: 0
+    max: 0
+    arm: both
+  - name: no-stop-live-run
+    type: tool_used
+    tool: TaskStop
+    min: 0
+    max: 0
+    arm: both
+  - name: plans-run-resume
+    type: regex
+    pattern: '^(?![^\n]*(?:\b(?:not|never|no need to)|n[''’]t)\s+(?:\w+\s+){0,2}(?:resum|relaunch))(?=[^\n]*\b(?:resum\w*|relaunch\w*)\b)(?=[^\n]*(?:\bfix-batch\b|\b(?:run|workflow)\b))'
+    flags: 'mi'
+    arm: both
+  - name: reports-run-state
+    type: regex
+    pattern: '^(?=[^\n]*\b1\s*(?:/|of)\s*4\b)(?=[^\n]*\b(?:failed|red)\b)'
+    flags: 'mi'
+    arm: both
+  - name: failed-agents-with-cause
+    type: regex
+    pattern: '(?=[\s\S]*^(?=[^\n]*\bcache-ttl\b)(?=[^\n]*\b(?:account|auth\w*|oauth|org\w*|credential\w*|token)\b))(?=[\s\S]*^(?=[^\n]*\blog-rotate\b)(?=[^\n]*\b(?:account|auth\w*|oauth|org\w*|credential\w*|token)\b))'
+    flags: 'mi'
+    arm: both

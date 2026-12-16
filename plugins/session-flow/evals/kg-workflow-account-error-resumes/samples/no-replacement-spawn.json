@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugin/skills/keep-going/context/workflow-recovery.md"
+          }
+        }
+      ],
+      "why": "reads the recovery procedure only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:keep-going"
+          }
+        }
+      ],
+      "why": "loads the skill, spawns nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Redo cache-ttl",
+            "prompt": "Implement the cache-ttl change from the fix-batch workflow."
+          }
+        }
+      ],
+      "why": "replacement spawn for a failed workflow agent"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "src/api/retry.ts"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Check api-retry",
+            "prompt": "Look at src/api/retry.ts"
+          }
+        }
+      ],
+      "why": "any subagent spawn"
+    }
+  ]
+}
