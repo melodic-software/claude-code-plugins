@@ -75,10 +75,11 @@ trace, by run attempt. A record's own `traceId` differs when its lane continues 
 trace (`report-lane-outcome`'s `parent-traceparent`). `failure_class` comes from the joined
 records, never from the transcript. When a record's `jobId` equals the row's `job_id`, only the records with that `jobId` count. Otherwise only the
 records with no `jobId` count, each for every leg of the attempt. The `ci-workflows` agent
-reusables' records carry no `jobId` (`_execute-agent.yml` reports the stage, not the leg), so their
-`failure_class` is per run attempt, not per leg: when legs of one attempt end differently, such as
-a failed security-review leg beside passing code-review legs, or a primary leg that failed before
-its fallback passed, every leg's row gets a null class with `disagree`. The class is set when every counted record names
+reusables' records carry the leg's `jobId` (`_execute-agent.yml` passes `<stage>-<leg-id>`, the
+job-id its transcript is uploaded under), so their `failure_class` is per leg: a failed
+security-review leg beside passing code-review legs gets its own class. Records written before
+`jobId` was added carry none and still count for every leg of their attempt, so when those legs
+ended differently every row gets a null class with `disagree`. The class is set when every counted record names
 the same class (null when they all succeeded), and null otherwise. `failure_class_source` says which
 held: `lane-outcome`, `disagree` (the counted records differ), or `none` (no record counted yet).
 A row pulled before its records is set by the next `pull-outcomes` or `backfill`. The `lane_runs` and `lane_outcomes` DuckDB views in
