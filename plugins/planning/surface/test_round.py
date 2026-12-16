@@ -1,6 +1,5 @@
 # test-scope: plugins/planning/surface/tests/fixtures/*.json
-# test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/question-shape.schema.json plugins/planning/.claude-plugin/plugin.json
-# test-scope: plugins/planning/shared/schema/event.schema.json
+# test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json plugins/planning/.claude-plugin/plugin.json
 # test-scope: plugins/planning/skills/interview/templates/checklist.md
 # test-scope: plugins/planning/scripts/check-round-codes.sh
 
