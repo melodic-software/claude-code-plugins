@@ -272,7 +272,7 @@
         "prototype:build-generator": 4,
         "prototype:explore-directions": 18,
         "repo-hygiene:clean": 5,
-        "review:code-review": 23,
+        "review:code-review": 30,
         "review:council": 1,
         "review:quality-gate": 1,
         "review:security-review": 23,
