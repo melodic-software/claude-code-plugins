@@ -45,6 +45,30 @@ rc=0
 hook::buffer_stdin_to empty <<<'' 2>/dev/null || rc=$?
 if [[ "$rc" -eq 1 ]]; then ok "buffer_stdin_to returns 1 on empty stdin"; else fail "empty stdin rc=$rc"; fi
 
+rc=0
+hook::buffer_stdin_to empty </dev/null 2>/dev/null || rc=$?
+if [[ "$rc" -eq 1 ]]; then ok "a closed stdin with no bytes is a skip (rc 1)"; else fail "closed empty stdin rc=$rc, want 1"; fi
+
+STALL_MSG="BLOCKED: hook stdin timed out before a complete JSON payload arrived."
+rc=0
+err=$(CLAUDE_PLUGIN_OPTION_STDIN_READ_TIMEOUT=0.2 hook::buffer_stdin_to stalled < <(sleep 1) 2>&1) || rc=$?
+if [[ "$rc" -eq 2 && "$err" == *"$STALL_MSG"* ]]; then
+  ok "a stdin that stays open and sends no byte is denied (rc 2, timeout message)"
+else
+  fail "stalled stdin with no bytes: rc=$rc stderr=$err, want rc 2 and the timeout message"
+fi
+
+rc=0
+err=$(CLAUDE_PLUGIN_OPTION_STDIN_READ_TIMEOUT=0.2 hook::buffer_stdin_to stalled < <(
+  printf '{"tool_name":'
+  sleep 1
+) 2>&1) || rc=$?
+if [[ "$rc" -eq 2 && "$err" == *"$STALL_MSG"* ]]; then
+  ok "a stdin that stalls after a partial payload is denied (rc 2, timeout message)"
+else
+  fail "stall after some bytes: rc=$rc stderr=$err, want rc 2 and the timeout message"
+fi
+
 if bash -c '
   set -euo pipefail
   source "$1/hook-stdin.sh"
