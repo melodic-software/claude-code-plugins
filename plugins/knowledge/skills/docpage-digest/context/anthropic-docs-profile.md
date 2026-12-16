@@ -448,8 +448,9 @@ Six rules govern what a graduated artifact may do with a slice's rows:
   targeted eval is owed only for an artifact the owner chooses to build on the row. The
   [general migration guide](https://platform.claude.com/docs/en/about-claude/models/migration-guide)'s
   line sending readers to support during a migration is such a row: it stays `cc-applicable` with
-  the marker, because the line is generic and harness users reach the same support flow, though no
-  harness page that sends readers to support names a migration.
+  the marker, because the line is generic and harness users reach the same support flow. It was
+  ruled on a standard-corpus search in which no harness page that sends readers to support named a
+  migration; recheck the tag when one does.
 - **Model scope.** An artifact carries each technique's model scope as the page states it, and
   attaches the page's rule to test a technique on a model before transferring it there. Only a docs
   statement widens a scope; a local eval result is recorded beside the technique and widens
@@ -465,8 +466,10 @@ Six rules govern what a graduated artifact may do with a slice's rows:
   general guidance goes in `CLAUDE.md`; no output style carries either. Placing general guidance
   in `CLAUDE.md` is `unverified-inference`, and that mark lives in this record, never inline in
   `CLAUDE.md`.
-- **Thinking off on Claude Haiku 5.5.** The Haiku 5.5 pages' guidance on running with thinking
-  off is API-integration material only, and its rows stay `api-only` with a note that
+- **Thinking off on Claude Haiku 5.5.** Guidance on running Haiku 5.5 with thinking off, in the
+  [Haiku 5.5 guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5),
+  its [release notes](https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5)
+  or any other platform page, is API-integration material only, and its rows stay `api-only` with a note that
   [Where you can't turn thinking off](https://code.claude.com/docs/en/model-config#where-you-cant-turn-thinking-off)
   contradicts them. Harness-facing artifacts follow that harness section. The two documents
   disagree and the evidence does not settle which is right, so each artifact follows the
@@ -475,7 +478,8 @@ Six rules govern what a graduated artifact may do with a slice's rows:
   them out of harness-facing artifacts until a harness page documents selecting a Mythos model.
   The Fable 5.1 and 5.2 guides are not read as covering the Mythos models beyond what the
   [best-practices page](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices)'s
-  model table rows state: the Fable 5.1 guide body never mentions Mythos 5.1.
+  model table rows state, because the Fable 5.1 guide body does not mention Mythos 5.1. Recheck
+  this when a Fable guide body names a Mythos model.
 
 ## Hedge preservation, and the residual-risk footer
 

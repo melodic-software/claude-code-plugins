@@ -135,20 +135,26 @@ Decided by the owner on 2026-11-15:
 Decided by the owner in the per-model prompting-guide interview, for row G5 (subagent delegation):
 
 - **No pass over subagent descriptions.** A subagent's `description` field is edited only where
-  over- or under-delegation is observed on that agent, because the
+  over- or under-delegation is observed on that agent. The
   [guide's subagent section](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#set-expectations-for-subagents)
-  advises changing a description only when the model over-delegates, and Claude Code routes
-  delegation through that field ([Subagents](https://code.claude.com/docs/en/sub-agents)).
+  advises changing the subagent tool's description only when the model starts more subagents
+  than the tasks need, and reviewing delegation-inviting lines first. Applying that to each
+  agent's `description` field, and to under-delegation, is **Inference**: Claude Code decides
+  delegation from that field
+  ([Understand automatic delegation](https://code.claude.com/docs/en/sub-agents#understand-automatic-delegation)).
 - **Resume or spawn.** A finished subagent is resumed with `SendMessage` when the next subtask
   shares its context, and a fresh one is spawned otherwise: resuming saves rework on shared
   context, and carrying unrelated context costs tokens
-  ([Subagents](https://code.claude.com/docs/en/sub-agents)).
-- **Fork default.** The fork default stays until lead-agent waiting is measured, since no
-  measurement shows the lead agent waiting on its subagents.
+  ([Resume subagents](https://code.claude.com/docs/en/sub-agents#resume-subagents)).
+- **Fork mode.** Claude Code's fork mode keeps its default
+  ([Turn fork mode on or off](https://code.claude.com/docs/en/sub-agents#turn-fork-mode-on-or-off)).
+  It is revisited when a session measurement shows the lead agent waiting on its subagents.
 - **Self-review subagents.** Subagents a session starts at `xhigh` or `max` effort to review its
   own work are curbed only on measured cost, the concern the guide's subagent section names.
-- **Caps.** The subagent spawn-depth and concurrency caps stay at Claude Code's defaults, decided
-  in [#22000](https://github.com/melodic-software/claude-code-plugins/issues/22000).
+- **Caps.** The subagent spawn-depth and concurrency caps stay at Claude Code's defaults, because
+  both are session-wide with no per-model scope, upstream recommends no values, and a pin would
+  freeze later changes to the defaults
+  ([#22000](https://github.com/melodic-software/claude-code-plugins/issues/22000)).
 
 ## Changes on the 2026-11-15 re-read
 
