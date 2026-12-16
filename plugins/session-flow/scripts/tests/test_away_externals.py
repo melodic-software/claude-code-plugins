@@ -85,6 +85,9 @@ REPETITIVE = [
     "sshpass -p ' " * 2600,
     'sshpass -p "\\" ' * 2600,
     "curl -u 'a" + " curl \\" * 400,
+    "curl" + ' -u \\"a' * 6000,
+    "curl" + " -u \\'a" * 6000,
+    'curl -u \\"' + " -u a" * 6000,
 ]
 
 HIDDEN = [
@@ -137,6 +140,13 @@ HIDDEN = [
     "sshpass -vp {pw} ssh host",
     "helm registry login -u bob -p {pw} r.io",
     "sshpass -p $$'x\\'' {pw}' ssh host",
+    'ssh host "curl -u \\"alice:abc {pw}\\" https://example.invalid"',
+    'ssh host "curl -u alice:\\"abc {pw}\\" https://example.invalid"',
+    "ssh host \"curl -u \\'alice:abc {pw}\\' https://example.invalid\"",
+    'ssh host "curl -u \\"alice:abc {pw}" https://example.invalid',
+    "curl --tlspassword {pw} https://example.invalid",
+    "curl --proxy-tlspassword {pw} https://example.invalid",
+    "sshpass -vvvvp {pw} ssh host",
 ]
 
 READABLE = [

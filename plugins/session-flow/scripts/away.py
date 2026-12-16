@@ -371,7 +371,8 @@ def _redact_leaves(value: object) -> object:
 
 
 _SHELL_WORD = (
-    r"""(?:\$\$|\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+"""
+    r"""(?:\$\$|\\"(?:[^\\\n]|\\[^"\n])*(?:\\")?|\\'(?:[^\\\n]|\\[^'\n])*(?:\\')?"""
+    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+"""
 )
 _GAP = r"(?:[\s=]|\\\n)"
 
@@ -391,12 +392,12 @@ _CREDENTIALS = (
         re.compile(r"\bcurl\b"),
         _credential_flags(
             rf"-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{{0,10}}[EUu]{_GAP}*"
-            rf"|--(?:user|oauth2-bearer|(?:proxy-)?(?:pass|cert)){_GAP}+"
+            rf"|--(?:user|oauth2-bearer|(?:proxy-)?(?:pass|cert|tlspassword)){_GAP}+"
         ),
     ),
     (
         re.compile(r"\bsshpass\b|\b(?:docker|podman|helm)\b.{0,2000}?\slogin\b", re.S),
-        _credential_flags(rf"-v{{0,3}}p{_GAP}*"),
+        _credential_flags(rf"-v*p{_GAP}*"),
     ),
 )
 
