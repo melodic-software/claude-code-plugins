@@ -2456,7 +2456,7 @@ class LaneRerun(LaneDispatch):
     def test_a_record_not_uploaded_by_pr_merge_on_main_is_red(self) -> None:
         fork = {"full_name": "outsider/example-repo"}
         for sender in (
-            {"path": ".github/workflows/pr-refine.yml"},
+            {"path": ".github/workflows/on-tidy-code.yml"},
             {"head_branch": "feature"},
             {"event": "pull_request_target"},
             {"repository": {"full_name": "example-org/other"}},

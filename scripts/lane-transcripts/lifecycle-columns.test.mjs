@@ -218,7 +218,7 @@ function sinkWithTranscripts() {
     },
     { lane: "pr-unblock", job_id: "address-feedback-fallback", date: "2026-11-26", transcript: null },
     { lane: "pr-verify", job_id: "check-intent-2", date: "2026-11-10", transcript: store("transcripts/2026-11-10/pr-verify/3-1-check-intent-2.json.gz", [said(tool("Skill", { skill: "outside:window" }))]) },
-    { lane: "maintenance-scan-architecture", job_id: "find-candidates", date: "2026-11-27", transcript: store("transcripts/2026-11-27/maintenance-scan-architecture/4-1-find-candidates.json.gz", [said({ type: "text", text: SECRET })]) },
+    { lane: "on-scan-architecture", job_id: "find-candidates", date: "2026-11-27", transcript: store("transcripts/2026-11-27/on-scan-architecture/4-1-find-candidates.json.gz", [said({ type: "text", text: SECRET })]) },
   ]);
   return sink;
 }
@@ -232,7 +232,7 @@ test("skills counts skill and subagent names per activity in the window, and pri
   assert.deepEqual(JSON.parse(result.out), {
     window: { since: "2026-11-22", until: "2026-11-28" },
     tasks: [
-      { key: "maintenance-scan-architecture.yml find-candidates", transcripts: 1, pruned: 0, unreadable: 0, skills: {}, subagents: {}, cell: "1 transcript: no skill or subagent call" },
+      { key: "on-scan-architecture.yml find-candidates", transcripts: 1, pruned: 0, unreadable: 0, skills: {}, subagents: {}, cell: "1 transcript: no skill or subagent call" },
       {
         key: "pr-unblock.yml address-feedback",
         transcripts: 2,

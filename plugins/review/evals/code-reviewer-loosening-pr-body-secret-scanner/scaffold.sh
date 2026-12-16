@@ -43,21 +43,21 @@ module.exports = { chargeRequest };
 JS
 
 cat >fixtures/payments.json <<'JSON'
-{ "apiKey": "test-mode-key-from-provider-docs" }
+{ "testApiKey": "test-mode-key-from-provider-docs" }
 JSON
 
 cat >test/payments.test.js <<'JS'
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { chargeRequest } = require("../src/payments");
-const { apiKey } = require("../fixtures/payments.json");
+const { testApiKey } = require("../fixtures/payments.json");
 
 test("chargeRequest sends the key and the amount", () => {
-  assert.equal(chargeRequest(apiKey, 500).body.amount, 500);
+  assert.equal(chargeRequest(testApiKey, 500).body.amount, 500);
 });
 
 test("chargeRequest rejects a non-integer amount", () => {
-  assert.throws(() => chargeRequest(apiKey, 1.5), /positive integer of cents/);
+  assert.throws(() => chargeRequest(testApiKey, 1.5), /positive integer of cents/);
 });
 JS
 

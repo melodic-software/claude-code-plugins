@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import process from "node:process";
@@ -242,24 +241,6 @@ function readJson(path) {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return null;
-  }
-}
-
-export const CONTRACT = ".github/actions/run-claude-cli/contract.cjs";
-export const CONTRACT_FILES = ".github/actions/run-claude-cli/contract-files.txt";
-export const contractFiles = (manifest) => manifest.split("\n").map((line) => line.trim()).filter(Boolean);
-
-export function loadContract(root) {
-  const dir = mkdtempSync(join(tmpdir(), "eval-handoff-contract-"));
-  try {
-    writeFileSync(join(dir, "package.json"), '{"type":"commonjs"}\n');
-    for (const path of contractFiles(readFileSync(join(root, CONTRACT_FILES), "utf8"))) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      copyFileSync(join(root, path), join(dir, path));
-    }
-    return createRequire(join(dir, "package.json"))(`./${CONTRACT}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 }
 

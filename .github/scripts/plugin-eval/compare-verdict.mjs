@@ -173,9 +173,9 @@ const verdictLine = (result) => {
  * The comment for `result`, in the lane output format
  * (docs/contracts/loop-lane/lane-output-format.md): the writer marker, the
  * `<lane> / <activity>` heading, the verdict line, at most five bullets, the
- * record lines only on PASS, then the case details collapsed.
+ * record lines only on PASS and never with `record: false`, then the case details collapsed.
  */
-export function comment(result, { base, head, runId, runUrl }) {
+export function comment(result, { base, head, runId, runUrl, record = true }) {
   const label = (name, i) => (CASE_NAME.test(name) ? `\`${name}\`` : `case ${i + 1}`);
   const rows = result.cases.map((c, i) =>
     c.verdict === "VOID"
@@ -197,7 +197,7 @@ export function comment(result, { base, head, runId, runUrl }) {
     `- Graders that cannot show a loss (their before pass rate is under the loss floor): ${result.blind}.`,
     `- Cost: ${result.cost.toFixed(2)} USD (the runs' costUsd).`,
     `- Run: ${runUrl}`,
-    ...(result.verdict === "PASS" ? ["", ...recordLines(head, runId), gradedLine(result.cases)] : []),
+    ...(record && result.verdict === "PASS" ? ["", ...recordLines(head, runId), gradedLine(result.cases)] : []),
     "",
     "<details><summary>Cases</summary>",
     "",
@@ -221,6 +221,7 @@ export function main(argv = process.argv.slice(2)) {
       options: {
         ...Object.fromEntries(["before", "after", "base", "head", "run-id", "run-url", "out"].map((k) => [k, { type: "string" }])),
         advisory: { type: "boolean", default: false },
+        "no-record": { type: "boolean", default: false },
       },
     }));
   } catch (error) {
@@ -240,7 +241,7 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   const result = judge({ before: arms.before.results, after: arms.after.results, beforeValidity: arms.before.validity, afterValidity: arms.after.validity });
-  writeFileSync(values.out, comment(result, { base: values.base, head: values.head, runId: values["run-id"], runUrl: values["run-url"] }));
+  writeFileSync(values.out, comment(result, { base: values.base, head: values.head, runId: values["run-id"], runUrl: values["run-url"], record: !values["no-record"] }));
   console.log(`compare-verdict: ${result.verdict} cases=${result.cases.length} blind=${result.blind} cost=${result.cost.toFixed(2)}`);
   if (result.verdict !== "PASS" && values.advisory) {
     console.log(`::warning title=Compare Verdict (advisory)::${verdictLine(result)}`);

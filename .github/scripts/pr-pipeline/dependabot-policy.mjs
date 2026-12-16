@@ -347,7 +347,7 @@ function collectPolicyReasons(input) {
 
 function collectFileAndConfigReasons(input, repoConfig) {
   const reasons = [];
-  if (input.factoryConfigError) reasons.push(`factory-config-unreadable:${input.factoryConfigError}`);
+  if (input.automationConfigError) reasons.push(`automation-config-unreadable:${input.automationConfigError}`);
   if (isFalse(repoConfig.autoTierEnabled)) reasons.push("auto-tier-disabled-by-config");
   const files = Array.isArray(input.files) ? input.files : [];
   const protectedFiles = findProtectedPaths(files, repoConfig.protectedPathPrefixes ?? []);
@@ -419,20 +419,20 @@ function loadCliPolicy(payload) {
 
 function loadCliRepoConfig(payload) {
   const initialConfig = payload.repoConfig ?? payload.overrides;
-  const factoryConfigError = payload.factoryConfigError ?? "";
+  const automationConfigError = payload.automationConfigError ?? "";
   const cfgPath = payload.automationConfigFile;
-  if (factoryConfigError || initialConfig !== undefined || !cfgPath) {
-    return { repoConfig: initialConfig, factoryConfigError };
+  if (automationConfigError || initialConfig !== undefined || !cfgPath) {
+    return { repoConfig: initialConfig, automationConfigError };
   }
   const loadedCfg = loadJsonIfPresent(cfgPath);
-  if (loadedCfg.status === "missing") return { repoConfig: initialConfig, factoryConfigError: "factory-config-missing" };
-  if (loadedCfg.status === "error") return { repoConfig: initialConfig, factoryConfigError: loadedCfg.error };
-  if (!isObject(loadedCfg.value)) return { repoConfig: initialConfig, factoryConfigError: "factory-config-not-object" };
+  if (loadedCfg.status === "missing") return { repoConfig: initialConfig, automationConfigError: "automation-config-missing" };
+  if (loadedCfg.status === "error") return { repoConfig: initialConfig, automationConfigError: loadedCfg.error };
+  if (!isObject(loadedCfg.value)) return { repoConfig: initialConfig, automationConfigError: "automation-config-not-object" };
   const dep = loadedCfg.value.dependabot;
   if (dep !== undefined && !isObject(dep)) {
-    return { repoConfig: initialConfig, factoryConfigError: "factory-config-dependabot-invalid" };
+    return { repoConfig: initialConfig, automationConfigError: "automation-config-dependabot-invalid" };
   }
-  return { repoConfig: isObject(dep) ? dep : initialConfig, factoryConfigError: "" };
+  return { repoConfig: isObject(dep) ? dep : initialConfig, automationConfigError: "" };
 }
 
 async function main() {
@@ -449,13 +449,13 @@ async function main() {
   const raw = await readInput(process.argv[2]);
   const payload = JSON.parse(raw);
   const { policy, policyError } = loadCliPolicy(payload);
-  const { repoConfig, factoryConfigError } = loadCliRepoConfig(payload);
+  const { repoConfig, automationConfigError } = loadCliRepoConfig(payload);
   const decision = classifyDependabotPolicy({
     ...payload,
     policy,
     policyError,
     repoConfig,
-    factoryConfigError,
+    automationConfigError,
   });
   process.stdout.write(`${JSON.stringify(decision)}\n`);
 }

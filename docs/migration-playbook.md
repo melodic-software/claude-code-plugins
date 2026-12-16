@@ -743,7 +743,7 @@ For each skill/hook/agent being migrated:
 
 **Foundations first** (Fowler's Branch by Abstraction). Establish the shared foundations, meaning the
 conventions in this playbook, the shared `lib/` source of truth
-(`scripts/shared-copies.txt`, transitioning to `@factory/core` under
+(`scripts/shared-copies.txt`, transitioning to `@melodic-software/automation-core` under
 [ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)), and
 the persistence/config pattern above, in one small sequential PR *before* fanning out. Everything
 downstream builds on those conventions.
@@ -1094,8 +1094,8 @@ in-repo server**, picking one:
 
 - Don't pre-build cross-plugin `dependencies` graphs until two plugins genuinely share a need.
 - Don't abstract a shared library before a second consumer exists (Rule of Three); at the threshold,
-  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or `@factory/core` for
-  factory code ([ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)) rather
+  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or `@melodic-software/automation-core` for
+  automation code ([ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md)) rather
   than adding unmaintained copies.
 - Don't rely on any mechanism not confirmed from current docs this session. If a customization need has
   no proven native path yet, record it here as a gap and keep the workaround in the consumer's repo until
@@ -1108,7 +1108,7 @@ here. Read the record when you are about to reopen the decision it settled, not 
 playbook:
 
 - [ADR 0148](adr/0148-adopt-composable-ci-workflows-factory-architecture.md), composable
-  `ci-workflows` factory architecture (retiring ADR 0019's vendored-copy model).
+  `ci-workflows` automation architecture (retiring ADR 0019's vendored-copy model).
 - [ADR 0022](adr/0022-consume-the-knowledge-corpus-from-a-separate-repository.md), knowledge-corpus
   consuming repo and integration flow (2026-07-13).
 - [ADR 0092](adr/0092-carry-only-the-miro-mcp-server-in-a-plugin.md), the MCP carry verdicts for
