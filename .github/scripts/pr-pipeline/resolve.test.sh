@@ -524,11 +524,17 @@ done
 res="$(review_tier review "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_TIMELINE_FILE="$BASE_AFTER")"
 assert_has "$res" "pipeline-outcome=hold" "auto-tier Dependabot PR is on hold after a review of an earlier base, as in CI Status"
 RUNS_NEWER_REVIEW="$(jq '.workflow_runs += [.workflow_runs[0] | .id += 1]' "$RUNS_DISPATCH" | write_json runs-newer-review.json)"
-for conclusion in success failure; do
+for conclusion in success failure cancelled; do
   RUNS_NEWER="$(jq --arg conclusion "$conclusion" '.workflow_runs[1].conclusion = $conclusion' "$RUNS_NEWER_REVIEW" | write_json "runs-newer-$conclusion.json")"
   res="$(person_review review MOCK_TIMELINE_FILE="$BASE_AFTER" MOCK_RUNS_FILE="$RUNS_NEWER")"
   assert_only "$res" "proceed=false" "a review of an earlier base that ends late leaves a newer $conclusion review's result alone"
 done
+RUNS_NEWER_DISPATCHED="$(jq '.workflow_runs[1].event = "workflow_dispatch"' "$RUNS_NEWER_REVIEW" | write_json runs-newer-dispatched.json)"
+res="$(person_review review MOCK_TIMELINE_FILE="$BASE_AFTER" MOCK_RUNS_FILE="$RUNS_NEWER_DISPATCHED")"
+assert_only "$res" "proceed=false" "a review of an earlier base that ends late leaves a newer dispatched review's result alone"
+RUNS_NEWER_SKIPPED="$(jq '.workflow_runs[1].conclusion = "skipped"' "$RUNS_NEWER_REVIEW" | write_json runs-newer-skipped.json)"
+res="$(person_review review MOCK_TIMELINE_FILE="$BASE_AFTER" MOCK_RUNS_FILE="$RUNS_NEWER_SKIPPED")"
+assert_has "$res" "pipeline-outcome=hold" "a review of an earlier base holds when the only newer run was skipped"
 RUNS_NEWER_RUNNING="$(jq '.workflow_runs[1] |= (.status = "in_progress" | .conclusion = null)' "$RUNS_NEWER_REVIEW" | write_json runs-newer-running.json)"
 res="$(person_review review MOCK_TIMELINE_FILE="$BASE_AFTER" MOCK_RUNS_FILE="$RUNS_NEWER_RUNNING")"
 assert_has "$res" "pipeline-outcome=hold" "a review of an earlier base holds while the newer review still runs"

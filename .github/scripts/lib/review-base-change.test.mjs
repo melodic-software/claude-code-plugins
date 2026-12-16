@@ -19,10 +19,13 @@ const PERSON = PULL.user;
 const DEPENDABOT = { login: DEPENDABOT_LOGIN, id: DEPENDABOT_ID };
 const PULL_EVENTS = ["pull_request", "pull_request_target"];
 
-// `changes` as documented at https://docs.github.com/en/webhooks/webhook-events-and-payloads?actionType=edited#pull_request
-const TITLE = { title: { from: "Old title" } };
-const BODY = { body: { from: "Old body" } };
-const BASE = { base: { ref: { from: "feat/parent" }, sha: { from: "b".repeat(40) } } };
+// `webhook-pull-request-edited` `changes` from https://github.com/github/rest-api-description/blob/cf8ed2dc59bc5fcffaa530230f8ddc62512a7df6/descriptions/api.github.com/api.github.com.json
+const CHANGES = JSON.parse(read("../pr-pipeline/fixtures/webhook-pull-request-edited-changes.json")).properties;
+const sample = (schema, value) =>
+  schema.type === "string" ? value : Object.fromEntries(schema.required.map((key) => [key, sample(schema.properties[key], value)]));
+const TITLE = { title: sample(CHANGES.title, "Old title") };
+const BODY = { body: sample(CHANGES.body, "Old body") };
+const BASE = { base: sample(CHANGES.base, "feat/parent") };
 
 let runId = 100;
 function start(eventName, action, { changes, sender = PERSON, author = PERSON, draft = false, labels = [] } = {}) {
