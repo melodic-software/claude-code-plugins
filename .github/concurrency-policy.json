@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "exceptions": {
+    ".github/workflows/intake-label-outside-actor-activity.yml": {
+      "reason": "delegated-job-level",
+      "justification": "Job label-outside-actor enforces per-item queue: max concurrency so outside-actor security flagging runs are serialized rather than cancelled."
+    },
     ".github/workflows/on-pull-request-merge.yml": {
       "reason": "delegated-job-level",
       "justification": "Triggers on workflow_run, pull_request_target, and workflow_dispatch; job-level concurrency on merge-pull-request keys by resolved pr-number after resolve-merge eligibility checks so skipped cross-event runs cannot cancel an active merge."
