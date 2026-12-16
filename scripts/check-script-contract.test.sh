@@ -39,6 +39,7 @@ REGISTRY=(
   "check-docs-only.sh|-|-|-"
   "check-drive-root-litter.sh|-|-|-"
   "check-eval-raw-transcripts.sh|python3|-|-"
+  "check-eval-upload-scan.sh|node|-|-"
   "check-excluded-hook-jobs.sh|-|-|-"
   "check-fixture-git-isolation.sh|-|-|-"
   "check-fleet-audit-doc-grammar.sh|-|-|-"

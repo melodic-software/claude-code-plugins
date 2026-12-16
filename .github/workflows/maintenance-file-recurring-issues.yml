@@ -11,55 +11,19 @@ concurrency:
   group: maintenance-file-recurring-issues
   cancel-in-progress: false
 
-defaults:
-  run:
-    shell: bash
-
 jobs:
   file-recurring-issues:
     name: File Recurring Issues
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    if: >-
+      github.ref == 'refs/heads/main'
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml@main
     permissions:
       contents: read
       issues: write
-    env:
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          budget: "true"
-          stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or filed"
-
-      - name: File the due rows
-        if: steps.kill.outputs.proceed == 'true'
-        working-directory: .base
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          CALL_BUDGET: "50"
-        run: node .github/scripts/recurring-schedule/file-due.mjs .github/recurring-schedule.json
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    with:
+      runner: ubuntu-24.04
+      schedule-path: .github/recurring-schedule.json
+      call-budget: "50"
+      checkout-ref: ${{ github.sha }}

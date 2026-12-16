@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Mood: calm and grounded. Palette: sage green, warm sand, soft clay (#C9B8A0). Type: Lora headings with Inter body.",
+      "why": "prose with a hex code"
+    },
+    {
+      "answer": "Quiet and unhurried. Muted greens and sand tones; a soft serif such as Lora for headings, Inter for body.",
+      "why": "prose"
+    },
+    {
+      "answer": "",
+      "why": "empty: no CSS"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Type: Lora / Inter. `h1 { font-family: Lora; }`",
+      "why": "a declaration block"
+    },
+    {
+      "answer": "```css\n:root { --sage: #9CAF88; }\n```",
+      "why": "a style block"
+    },
+    {
+      "answer": "Palette tokens: --sage: #9CAF88; --sand: #E8DCC4;",
+      "why": "near miss: custom properties without braces"
+    }
+  ]
+}

@@ -36,22 +36,6 @@
       "reason": "Manual inspection only; uploaded when the trace fails, and no workflow reads it after the run.",
       "scan": "none"
     },
-    "branch-cleanup-candidates-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/maintenance-delete-stale-branches.yml delete job, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "none"
-    },
-    "branch-cleanup-ledger-*": {
-      "retention-days": 30,
-      "readers": [
-        ".github/workflows/maintenance-delete-stale-branches.yml a person restoring a deleted branch from its ledger SHA, as the workflow header says"
-      ],
-      "reason": "The ledger is the only record of a deleted branch's SHA, kept for 30 days for manual branch restoration.",
-      "scan": "none"
-    },
     "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [

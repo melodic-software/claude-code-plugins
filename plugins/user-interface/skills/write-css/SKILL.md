@@ -52,6 +52,8 @@ Run the steps in order before writing CSS: step 3 needs what steps 1 and 2 found
    [values.md](../../reference/values.md) says. With no shell, no Write tool or no `node`, read the
    same signals by hand and take each key's value from
    `${CLAUDE_PLUGIN_ROOT}/reference/defaults.yaml`.
+   Read that file, and every other plugin file this skill names, with the Read tool, never through
+   a shell command.
 2. **Identify the stack and research what you do not know.** Name the styling mechanism from the
    files themselves, never from a framework's name alone. For what you are not sure of,
    invoke `/context7:lookup` (if enabled) with the Skill tool for the library's current docs,

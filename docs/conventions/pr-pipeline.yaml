@@ -223,8 +223,6 @@ merge:
         class: enforcement
       - glob: "scripts/upstream-drift-vendored-report.sh"
         class: enforcement
-      - glob: ".github/scripts/recurring-schedule/file-due.mjs"
-        class: enforcement
       - glob: "plugins/improvement/lib/state-key.sh"
         class: enforcement
       - glob: "plugins/improvement/scripts/filing-plan.mjs"
