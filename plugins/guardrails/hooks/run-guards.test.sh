@@ -1485,7 +1485,6 @@ if ! PATH="$NOSHFMT_BIN" HOME="$TEST_TMPDIR/empty-home" type -P shfmt >/dev/null
   assert_contains "plain-word fast path: missing shfmt reports shfmt missing" "$ns_err" "shfmt is not on PATH"
 fi
 
-# Differential test: run_guards::bps_plain_words vs hook::bash_parse_segments_uncached (shfmt+jq)
 if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   diff_out=$(
     # shellcheck source=hook-shell-words.sh
@@ -1515,6 +1514,7 @@ if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
       fi
       fast_sig="${#__rg_pw[@]}|${__rg_pw[*]}|${__rg_pw_q[*]}"
       sh_sig=""
+      # shellcheck disable=SC2329  # invoked via callback name by hook::bash_parse_segments_uncached
       _diff_cb() { sh_sig="$#|$*|${HOOK_SEG_WORD_QUOTED[*]}"; }
       hook::bash_parse_segments_uncached "$c" _diff_cb
       [[ "$fast_sig" == "$sh_sig" ]] || printf 'MISMATCH:%s:fast=%s:shfmt=%s\n' "$c" "$fast_sig" "$sh_sig"
@@ -1553,7 +1553,6 @@ if command -v shfmt >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   assert_eq "plain-word fast path matches shfmt+jq on corpus and declines non-plain inputs" "" "$diff_out"
 fi
 
-# End-to-end bash -c regression test against the exact hooks.json Bash|PowerShell command strings
 for ev in PreToolUse PreSkillShellCommand; do
   row_cmd=$(jq -r --arg ev "$ev" '.hooks[$ev][] | select(.matcher == "Bash|PowerShell") | .hooks[0].command' "$HOOK_DIR/hooks.json")
   fake_root="$TEST_TMPDIR/bash-c-$ev"

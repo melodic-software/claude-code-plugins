@@ -446,10 +446,7 @@ RUN_GUARDS_BPS_RQ=()
 RUN_GUARDS_BPS_ROPQ=()
 RUN_GUARDS_BPS_HD=()
 
-# Security-critical fast-path tokenizer for simple single-line ASCII commands;
-# any grammar change (character classes, quote rules, or reserved words) must
-# get security-owner review and pass the shfmt differential corpus in
-# run-guards.test.sh.
+# https://github.com/melodic-software/claude-code-plugins/issues/21217 grammar parity with hook-bash-parse.sh; security review required before widening
 run_guards::bps_plain_words() {
   local LC_ALL=C __rg_s="$1" __rg_nonprint=$'[^\t -~]'
   local __rg_re_ws=$'^[ \t]+'
@@ -897,6 +894,10 @@ run_guards::finish() {
         run_guards::emit_one "(merge failed)"
       fi
     fi
+  fi
+  if ((RUN_GUARDS_CLOSED && RC != 0 && RC != 2)); then
+    printf 'BLOCKED: guardrails aborted (exit %d); refusing this call rather than allowing an unchecked command.\n' "$RC" >&2
+    RC=2
   fi
   guard::abort_boundary_release
   run_guards::verdict
