@@ -679,6 +679,9 @@ class ReviewFindings(_Finding):
                 "0" * 10 + "9" * 23,
                 "retention raised to " + "9" * 23,
             ),
+            ("30", "60", "retention raised to 60"),
+            ("1" * 40, "9" * 40, "retention raised to " + "9" * 40),
+            ("1" * 41, "9" * 41, "retention raised to a 41-digit value"),
         ):
             with self.subTest(removed=len(removed), added=len(added)):
                 self.assertEqual(
@@ -688,6 +691,13 @@ class ReviewFindings(_Finding):
                 self.assertEqual(
                     diff_risk._raised_retention([key + removed], [key + added]), []
                 )
+
+    def test_a_value_the_length_of_the_default_holds_only_above_it(self):
+        key = "        retention-days: "
+        self.assertEqual(
+            diff_risk._raised_retention([key + "95"], []), ["retention raised to 95"]
+        )
+        self.assertEqual(diff_risk._raised_retention([key + "85"], []), [])
 
     def test_long_hostile_lines_are_read_in_linear_time(self):
         for line, runners in (

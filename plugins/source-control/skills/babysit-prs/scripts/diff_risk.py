@@ -1674,14 +1674,14 @@ def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
         old += gone
         top = max(old, default=_magnitude(str(DEFAULT_ARTIFACT_RETENTION_DAYS)))
         raised += [
-            f"retention raised to {digits if size <= _SHOWN_DIGITS else f'a {size}-digit value'}"
+            f"retention raised to {digits if size <= _DIGITS_SHOWN_IN_A_REASON else f'a {size}-digit value'}"
             for size, digits in new
             if (size, digits) > top
         ]
     return raised
 
 
-_SHOWN_DIGITS = 40
+_DIGITS_SHOWN_IN_A_REASON = 40
 
 
 def _magnitude(text: str) -> tuple[int, str]:
