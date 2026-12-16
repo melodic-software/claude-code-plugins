@@ -296,6 +296,22 @@ class Audit(unittest.TestCase):
         (row,) = json.loads(result.stdout)["rows"]
         self.assertEqual((row["pr"], row["attention"]), (None, True))
 
+    def test_closed_unmerged_pull_request_is_listed(self):
+        p = self.worktree(self.root1, "abandoned", "feat/abandoned")
+        self.prs["feat/abandoned"] = {
+            "number": 13,
+            "state": "CLOSED",
+            "headRefOid": self.commit(p, "z"),
+        }
+        result = self.run_audit()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = [line for line in result.stdout.splitlines() if "\t" in line]
+        self.assertEqual(len(rows), 1, result.stdout)
+        self.assertEqual(
+            rows[0].split("\t"),
+            [str(p), "feat/abandoned", "clean", "in-PR-head", "PR #13 CLOSED"],
+        )
+
     def test_root_flag_overrides_configured_roots(self):
         paths = self.build()
         result = self.run_audit("--json", "--root", str(self.root2))

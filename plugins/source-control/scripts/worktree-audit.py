@@ -1,7 +1,7 @@
 """Verdict for every worktree under the configured worktree roots.
 
-Lists each checkout that is dirty, or whose branch is not in a merged or closed pull
-request's head; only a pull request whose head repository belongs to origin's owner
+Lists each checkout that is dirty, or whose branch is not in a merged pull
+request's head (a closed, unmerged pull request never landed, so it is listed); only a pull request whose head repository belongs to origin's owner
 counts, so a fork's pull request with the same branch name never settles it. A branch counts as pushed when origin's branch equals HEAD, in-PR-head
 when HEAD is the PR head or an ancestor of it (a squash merge with its remote branch
 deleted still reads as merged), else NOT-ON-REMOTE. Detached HEADs are skipped.
@@ -25,7 +25,7 @@ from typing import Literal, TypedDict, cast
 HERE = Path(__file__).resolve().parent
 GITHUB = re.compile(r"github\.com[:/]+([^/]+)/([^/]+?)(?:\.git)?/?$")
 SHA = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
-DONE = {"MERGED", "CLOSED"}
+LANDED = "MERGED"
 ENV = {
     **{k: v for k, v in os.environ.items() if k not in {"GIT_DIR", "GIT_WORK_TREE"}},
     "GIT_TERMINAL_PROMPT": "0",
@@ -275,7 +275,7 @@ class Audit:
         else:
             head = "NOT-ON-REMOTE"
         unresolved = head == "unknown" or pr == "unknown" or facts["dirty"] is None
-        settled = isinstance(pr, dict) and pr["state"] in DONE and in_pr is True
+        settled = isinstance(pr, dict) and pr["state"] == LANDED and in_pr is True
         summary: PullRequestSummary | Unknown | None = (
             PullRequestSummary(number=pr["number"], state=pr["state"])
             if isinstance(pr, dict)

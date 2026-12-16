@@ -144,7 +144,7 @@ script through the installed plugin root, never a monorepo-relative path.
 
 `python3 scripts/worktree-audit.py [--json] [--root DIR]...` gives every worktree under the
 configured roots (`worktreeroot.path`, includes followed) a verdict and lists only the ones that
-are dirty or whose HEAD is not in a merged or closed PR's head; untracked `.work/` does not count
+are dirty or whose HEAD is not in a merged PR's head (a closed, unmerged PR is listed with state CLOSED); untracked `.work/` does not count
 as dirty, and detached HEADs are skipped and counted. A branch is `pushed` when origin's branch
 equals HEAD, `in-PR-head` when HEAD is the PR head or an ancestor of it (so a squash merge whose
 remote branch was deleted still reads as merged), else `NOT-ON-REMOTE`. It reads `gh` and
