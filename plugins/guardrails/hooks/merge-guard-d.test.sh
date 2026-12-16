@@ -483,6 +483,7 @@ named_issue 'gh issue edit 7 -R GitHub.com/acme/widgets --remove-label needs-hum
 named_issue 'gh issue edit 7 -R www.github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R WWW.GitHub.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R foo.github.com/acme/widgets --remove-label needs-human' github.com
+named_issue 'gh issue edit 7 -R mygarage.github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R https://api.github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R https://github.com/acme/widgets --remove-label needs-human' github.com
 named_issue 'gh issue edit 7 -R https://github.com/acme/widgets/ --remove-label needs-human' github.com

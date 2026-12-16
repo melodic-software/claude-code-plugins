@@ -73,7 +73,7 @@ BUPM_SEG_WORDS=()
 _bupm_norm_host() {
   _bupm_rhost="${_bupm_rhost#www.}"
   _bupm_rhost="${_bupm_rhost,,}"
-  [[ "$_bupm_rhost" == *.github.com && "$_bupm_rhost" != *garage.github.com ]] && _bupm_rhost=github.com
+  [[ "$_bupm_rhost" == *.github.com && "$_bupm_rhost" != garage.github.com && "$_bupm_rhost" != www.garage.github.com ]] && _bupm_rhost=github.com
   return 0
 }
 
