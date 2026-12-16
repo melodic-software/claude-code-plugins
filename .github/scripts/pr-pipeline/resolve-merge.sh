@@ -94,7 +94,7 @@ check_review_base() {
   }
   created="$(jq -r '.created_at // ""' <<<"$run_json")"
   jq -rs --arg created "$created" '
-    if length == 0 then error("no events") else . end
+    if all(.[]; length == 0) then error("no events") else . end
     | [.[][] | select(.event == "base_ref_changed" or .event == "automatic_base_change_succeeded") | .created_at | fromdateiso8601] as $changes
     | $changes == [] or ($created | fromdateiso8601) > ($changes | max)
     | if . then "current" else "earlier" end
@@ -239,9 +239,9 @@ TRUSTED_FILTER='
 
 find_trusted_pipeline_run() {
   local repo="$1" head_sha="$2" pr_number="$3"
-  gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20" |
-    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
-      "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}"
+  gh api --paginate "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=100" |
+    jq -cs --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
+      "[.[] | .workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}"
 }
 
 # shellcheck disable=SC2310 # the non-zero return IS the handled case
@@ -445,7 +445,12 @@ else
       fi
     fi
   fi
-  if [[ "$pipeline_outcome" == "pass" && "$tier" != "auto" ]]; then
+  release_verified="false"
+  if [[ "$pipeline_outcome" == "pass" && "$pr_author" == "melodic-release[bot]" && "$pr_author_id" == "$MELODIC_RELEASE_BOT_ID" ]]; then
+    release_verified="$(verify_release_bot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
+  fi
+  # CI Status asks neither of these for a review, so neither needs one of the current base.
+  if [[ "$pipeline_outcome" == "pass" && "$tier" != "auto" && "$release_verified" != "true" ]]; then
     review_base="$(check_review_base "$repo" "$pr_number" "$run_json")"
     [[ "$review_base" != "unreadable" ]] || skip "could not read when PR #$pr_number's base branch last changed"
     if [[ "$review_base" != "current" ]]; then

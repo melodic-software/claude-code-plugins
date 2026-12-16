@@ -59,15 +59,15 @@ check_review_pipeline_in_progress() {
   fp_active="false"
   local runs_json runs_rc
   set +e
-  runs_json="$(gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null)"
+  runs_json="$(gh api --paginate "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=100" 2>/dev/null)"
   runs_rc=$?
   set -e
   if [[ "$runs_rc" -ne 0 || -z "$runs_json" ]]; then
     return 0
   fi
   # shellcheck disable=SC2016
-  fp_active="$(jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
-    any(.workflow_runs // [] | .[];
+  fp_active="$(jq -rs --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
+    any(.[] | .workflow_runs // [] | .[];
       .path == ".github/workflows/on-pull-request-review.yml"
       and .head_sha == $sha
       and .head_repository.full_name == $repo

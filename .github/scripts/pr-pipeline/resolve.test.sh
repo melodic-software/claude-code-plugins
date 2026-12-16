@@ -32,6 +32,7 @@ if [[ "${1:-}" == "graphql" ]]; then
 fi
 method="GET"
 endpoint=""
+call=" $* "
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -X | --method) method="$2"; shift 2 ;;
@@ -49,7 +50,7 @@ case "$endpoint" in
   repos/*/pulls/*) cat "$MOCK_PR_FILE" ;;
   repos/*/issues/*/timeline*)
     [[ -z "${MOCK_TIMELINE_FAIL:-}" ]] || exit 1
-    if [[ -n "${MOCK_TIMELINE_FILE:-}" ]]; then cat "$MOCK_TIMELINE_FILE"; else echo '[]'; fi
+    cat "${MOCK_TIMELINE_FILE:-$MOCK_TIMELINE_DEFAULT}"
     ;;
   repos/*/actions/runs/*/rerun-failed-jobs)
     printf '%s %s\n' "$method" "$endpoint" >>"${MOCK_RERUN_LOG:-/dev/null}"
@@ -80,7 +81,10 @@ case "$endpoint" in
       echo '{"workflow_runs":[]}'
     fi
     ;;
-  repos/*/actions/workflows/on-pull-request-review.yml/runs*) cat "$MOCK_RUNS_FILE" ;;
+  repos/*/actions/workflows/on-pull-request-review.yml/runs*)
+    [[ "$call" == *" --paginate "* ]] || exit 1
+    cat "$MOCK_RUNS_FILE"
+    ;;
   repos/*/check-suites/*/check-runs*) cat "$MOCK_CHECKS_FILE" ;;
   *) echo "unexpected gh api endpoint: $endpoint" >&2; exit 2 ;;
 esac
@@ -108,6 +112,7 @@ with zipfile.ZipFile(sys.argv[1], "w") as zf:
   printf '%s\n' "$dst"
 }
 
+TIMELINE_NO_BASE_CHANGE="$(jq 'map(select(.event | test("base") | not))' "$FIX_DIR/timeline-22249.json" | write_json timeline-no-base-change.json)"
 PR_VALID="$(write_json pr-valid.json <"$FIX_DIR/pr-21065.json")"
 PR_FORK="$(jq '.head.repo.full_name = "fork/claude-code-plugins"' "$PR_VALID" | write_json pr-fork.json)"
 PR_DRAFT="$(jq '.draft = true' "$PR_VALID" | write_json pr-draft.json)"
@@ -197,7 +202,7 @@ run_resolve() {
   shift
   local out="$TMP_ROOT/out.txt"
   : >"$out"
-  PATH="$TMP_ROOT/bin:$PATH" GITHUB_REPOSITORY="$REPO" GITHUB_OUTPUT="$out" TRUSTED_ACTORS_FILE="$TRUSTED_ACTORS_FIXTURE" PIPELINE_CONFIG_FILE="$PIPELINE_CFG" "$@" bash "$SELF_DIR/$script" >/dev/null
+  PATH="$TMP_ROOT/bin:$PATH" GITHUB_REPOSITORY="$REPO" GITHUB_OUTPUT="$out" MOCK_TIMELINE_DEFAULT="$TIMELINE_NO_BASE_CHANGE" TRUSTED_ACTORS_FILE="$TRUSTED_ACTORS_FIXTURE" PIPELINE_CONFIG_FILE="$PIPELINE_CFG" "$@" bash "$SELF_DIR/$script" >/dev/null
   cat "$out"
 }
 
@@ -476,6 +481,7 @@ BASE_AFTER="$(base_change base-after.json automatic_base_change_succeeded 60)"
 BASE_AFTER_BY_HAND="$(base_change base-after-by-hand.json base_ref_changed 60)"
 BASE_FAILED="$(base_change base-failed.json automatic_base_change_failed 60)"
 BASE_SECOND_PAGE="$(cat "$BASE_BEFORE" "$BASE_AFTER" | write_json base-second-page.json)"
+BASE_EMPTY="$(write_json base-empty.json <<<'[]')"
 BASE_NO_TIME="$(jq 'map(if .event == "base_ref_changed" then .created_at = null else . end)' "$BASE_AFTER_BY_HAND" | write_json base-no-time.json)"
 
 for event in checks pull_request_target review workflow_dispatch; do
@@ -485,7 +491,7 @@ for event in checks pull_request_target review workflow_dispatch; do
   done
 done
 for event in checks pull_request_target; do
-  for timeline in "$BASE_AFTER" "$BASE_AFTER_BY_HAND" "$BASE_SAME_SECOND" "$BASE_SECOND_PAGE" "$BASE_NO_TIME"; do
+  for timeline in "$BASE_AFTER" "$BASE_AFTER_BY_HAND" "$BASE_SAME_SECOND" "$BASE_SECOND_PAGE" "$BASE_NO_TIME" "$BASE_EMPTY"; do
     res="$(review_tier "$event" "$JOBS_REVIEWED" "$CFG_REVIEWS_ON" MOCK_TIMELINE_FILE="$timeline")"
     assert_only "$res" "proceed=false" "review-tier Dependabot PR waits on $event for a review of the current base (${timeline##*/})"
   done
@@ -510,9 +516,9 @@ for event in review workflow_dispatch; do
     assert_has "$res" "pipeline-outcome=hold" "a person's PR is on hold on $event until the current base is reviewed (${timeline##*/})"
     assert_has "$res" "verify-hold=true" "a person's PR sets verify-hold on $event until the current base is reviewed (${timeline##*/})"
   done
-  for unreadable in MOCK_TIMELINE_FAIL=1 MOCK_TIMELINE_FILE="$BASE_NO_TIME"; do
+  for unreadable in MOCK_TIMELINE_FAIL=1 MOCK_TIMELINE_FILE="$BASE_NO_TIME" MOCK_TIMELINE_FILE="$BASE_EMPTY"; do
     res="$(person_review "$event" "$unreadable")"
-    assert_only "$res" "proceed=false" "an unreadable base history only skips on $event (${unreadable%%=*})"
+    assert_only "$res" "proceed=false" "an unreadable base history only skips on $event (${unreadable##*/})"
   done
 done
 res="$(review_tier review "$JOBS_NO_REVIEW" "$CFG_REVIEWS_ON" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_TIMELINE_FAIL=1)"
@@ -796,6 +802,37 @@ assert_has "$res" "proceed=false" "merge pull_request_target rejects melodic-rel
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT_BAD_REF" MOCK_PR_COMMITS_FILE="$COMMITS_RELEASE_BOT" MOCK_PR_FILES_FILE="$FILES_RELEASE_BOT" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge pull_request_target rejects melodic-release[bot] PR outside release/* branch"
+
+release_review() {
+  local event="$1" pr="$2" commits="$3" files="$4"
+  shift 4
+  person_review "$event" MOCK_PR_FILE="$pr" MOCK_PR_COMMITS_FILE="$commits" MOCK_PR_FILES_FILE="$files" "$@"
+}
+COMMITS_RELEASE_BOT_UNSIGNED="$(jq '.[0].commit.verification.verified = false' "$COMMITS_RELEASE_BOT" | write_json commits-release-bot-unsigned.json)"
+PR_RELEASE_BOT_OTHER_ID="$(jq '.user.id = 1' "$PR_RELEASE_BOT" | write_json pr-release-bot-other-id.json)"
+for event in review workflow_dispatch; do
+  for history in MOCK_TIMELINE_FILE="$BASE_AFTER" MOCK_TIMELINE_FAIL=1; do
+    res="$(release_review "$event" "$PR_RELEASE_BOT" "$COMMITS_RELEASE_BOT" "$FILES_RELEASE_BOT" "$history")"
+    assert_has "$res" "pipeline-outcome=pass" "a verified release PR passes on $event whatever its base history, as in CI Status (${history##*/})"
+  done
+  res="$(release_review "$event" "$PR_RELEASE_BOT" "$COMMITS_RELEASE_BOT" "$FILES_RELEASE_BOT_BAD" MOCK_TIMELINE_FILE="$BASE_AFTER")"
+  assert_has "$res" "pipeline-outcome=hold" "a release PR with other files is on hold on $event until the current base is reviewed"
+  res="$(release_review "$event" "$PR_RELEASE_BOT_BAD_REF" "$COMMITS_RELEASE_BOT" "$FILES_RELEASE_BOT" MOCK_TIMELINE_FILE="$BASE_AFTER")"
+  assert_has "$res" "pipeline-outcome=hold" "a release PR from another branch is on hold on $event until the current base is reviewed"
+  res="$(release_review "$event" "$PR_RELEASE_BOT" "$COMMITS_RELEASE_BOT_UNSIGNED" "$FILES_RELEASE_BOT" MOCK_TIMELINE_FILE="$BASE_AFTER")"
+  assert_has "$res" "pipeline-outcome=hold" "a release PR with an unverified commit is on hold on $event until the current base is reviewed"
+  res="$(release_review "$event" "$PR_RELEASE_BOT_OTHER_ID" "$COMMITS_RELEASE_BOT" "$FILES_RELEASE_BOT" MOCK_TIMELINE_FILE="$BASE_AFTER")"
+  assert_has "$res" "pipeline-outcome=hold" "a release PR by another account is on hold on $event until the current base is reviewed"
+done
+
+RUNS_SKIPPED_PAGE="$(jq '.workflow_runs = [range(100) as $n | .workflow_runs[0] | .id += 1 + $n | .status = "completed" | .conclusion = "skipped"]' "$RUNS_DISPATCH" | write_json runs-skipped-page.json)"
+RUNS_PASS_LATER_PAGE="$(cat "$RUNS_SKIPPED_PAGE" "$RUNS_DISPATCH" | write_json runs-pass-later-page.json)"
+res="$(person_review workflow_dispatch MOCK_RUNS_FILE="$RUNS_PASS_LATER_PAGE")"
+assert_has "$res" "pipeline-outcome=pass" "merge reads a review on a later page of runs"
+RUNS_ACTIVE_LATER_PAGE="$(cat "$RUNS_SKIPPED_PAGE" "$RUNS_IN_PROGRESS" | write_json runs-active-later-page.json)"
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_ACTIVE_LATER_PAGE" \
+  EVENT_NAME=workflow_run WR_RUN_ID=88888888888 WR_RUN_PATH=.github/workflows/on-review-signal.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_EVENT=pull_request_review WR_CONCLUSION=success WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock waits for a running review on a later page of runs"
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_RUNS_FILE="$RUNS_EMPTY" STANDARDS_POLICY_FILE="$POLICY_JSON" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"

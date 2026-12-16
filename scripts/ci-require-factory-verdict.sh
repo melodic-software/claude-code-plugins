@@ -204,23 +204,23 @@ check_review_base() {
     return 0
   }
   jq -rs --arg created "$created" '
-    if length == 0 then error("no events") else . end
+    if all(.[]; length == 0) then error("no events") else . end
     | [.[][] | select(.event == "base_ref_changed" or .event == "automatic_base_change_succeeded") | .created_at | fromdateiso8601] as $changes
     | $changes == [] or ($created | fromdateiso8601) > ($changes | max)
     | if . then "current" else "earlier" end
   ' <<<"$timeline" 2>/dev/null || echo unreadable
 }
-runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"
+runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=100"
 max_attempts=3
 attempt=0
 while [[ "$attempt" -lt "$max_attempts" ]]; do
   attempt=$((attempt + 1))
-  runs=$(gh_read "$runs_query") || {
+  runs=$(gh_read "$runs_query" --paginate) || {
     echo "::error::could not read On Pull Request Review workflow runs for $head_sha; re-run this run."
     exit 1
   }
-  matched=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
-    [.workflow_runs // [] | .[] | select(
+  matched=$(jq -cs --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
+    [.[] | .workflow_runs // [] | .[] | select(
       .path == ".github/workflows/on-pull-request-review.yml"
       and .head_sha == $sha
       and .head_repository.full_name == $repo
@@ -228,7 +228,13 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
       and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
     )]' <<<"$runs")
-  latest=$(jq -c '([.[] | select(.conclusion != "skipped")] | sort_by(.id) | last) // (sort_by(.id) | last) // empty' <<<"$matched")
+  # An exempt pull request doesn't wait for a running review, but its newest finished one still counts.
+  latest=$(jq -c --argjson exempt "$ai_review_exempt" '
+    sort_by(.id)
+    | map(select(.conclusion != "skipped")) as $reviews
+    | (if $exempt then $reviews | map(select(.status == "completed")) | last else null end)
+      // ($reviews | last) // last // empty
+  ' <<<"$matched")
   if [[ -n "$latest" ]]; then
     status=$(jq -r '.status // ""' <<<"$latest")
     conclusion=$(jq -r '.conclusion // ""' <<<"$latest")

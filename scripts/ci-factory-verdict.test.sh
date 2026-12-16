@@ -59,7 +59,7 @@ gh_read() {
       fi
       ;;
     repos/*/actions/workflows/on-pull-request-review.yml/runs*)
-      [[ "${STUB_FAIL:-}" != runs ]] || return 1
+      [[ "${STUB_FAIL:-}" != runs && "$*" == *--paginate* ]] || return 1
       if [[ -n "${STUB_RUNS_LATER:-}" && "$(grep -c 'on-pull-request-review.yml/runs' "$STUB_LOG")" -gt 1 ]]; then
         printf '%s\n' "$STUB_RUNS_LATER"
       else
@@ -155,7 +155,7 @@ run_case() {
     STUB_PULL_SHA="${CASE_PULL_SHA-$HEAD}" STUB_PULL_REPO="${CASE_PULL_REPO-o/r}" \
     STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_PULL_CHANGED="${CASE_CHANGED-1}" STUB_FILES="${CASE_FILES-[]}" \
     STUB_PR_DETAIL="${CASE_PR_DETAIL-$DEP_PR_AUTO}" STUB_COMMITS="${CASE_COMMITS-$DEP_COMMITS_AUTO}" \
-    STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_RUNS_LATER="${CASE_RUNS_LATER:-}" STUB_TIMELINE="${CASE_TIMELINE-[]}" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
+    STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_RUNS_LATER="${CASE_RUNS_LATER:-}" STUB_TIMELINE="${CASE_TIMELINE-$NO_BASE_CHANGE}" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
@@ -186,6 +186,7 @@ EMPTY_PR_FORK_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sh
 EMPTY_PR_WRONG_PR_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "success" | .pull_requests = [{"number": 999}]]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
 CANCELLED_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "cancelled" | .pull_requests = [{"number": 42}]]' <<<"$CAPTURED_RERUN_AS_REVIEW")"
 EMPTY_RUNS='{"workflow_runs":[]}'
+NO_BASE_CHANGE="$(jq -c 'map(select(.event | test("base") | not))' "$ROOT/.github/scripts/pr-pipeline/fixtures/timeline-22249.json")"
 
 run_case "pull_request passes on completed success with pinned referenced_workflows and passing verdict check run" 0 pull_request "$GOOD_RUN" \
   "$HEAD: .github/workflows/on-pull-request-review.yml Publish Pipeline Verdict passed"
@@ -358,8 +359,10 @@ for event in pull_request merge_group; do
     "could not read"
   CASE_FAIL=timeline run_case "$event does not count a review when the base history is unreadable" 1 "$event" "$RUN_NEW_BASE" \
     "could not read"
-  CASE_TIMELINE="" run_case "$event does not count a review when the base history is empty" 1 "$event" "$RUN_NEW_BASE" \
-    "could not read"
+  for timeline in "" "[]" "[]"$'\n'"[]"; do
+    CASE_TIMELINE="$timeline" run_case "$event does not count a review when the base history is empty" 1 "$event" "$RUN_NEW_BASE" \
+      "could not read"
+  done
   CASE_TIMELINE="$TIMELINE" CASE_RUNS_LATER="$RUN_NEW_BASE" run_case "$event reads again when the review of the current base registers late" 0 "$event" "$RUN_OLD_BASE" \
     "Publish Pipeline Verdict passed"
   QUEUED_NEWER="$(jq -c '.workflow_runs += [.workflow_runs[0] | .id = 30 | .status = "queued" | .conclusion = null]' <<<"$GOOD_RUN")"
@@ -372,6 +375,44 @@ done
 FAILED_OLD_BASE="$(created "$FAILED_RUN" -60)"
 CASE_TIMELINE="$TIMELINE" CASE_CHECKS="$FAILED_CHECKS" CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR still fails on a failed review of an earlier base" 1 pull_request "$FAILED_OLD_BASE" \
   "conclusion='failure'"
+newer_run() {
+  jq -c --arg status "$2" --argjson conclusion "$3" '.workflow_runs += [.workflow_runs[0] | .id = 99999999999999 | .status = $status | .conclusion = $conclusion]' <<<"$1"
+}
+exempt_case() {
+  case "$1" in
+    dependabot)
+      CASE_AUTHOR="dependabot[bot]" CASE_PULL_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "$1: $2" "${@:3}"
+      ;;
+    *)
+      CASE_AUTHOR="melodic-release[bot]" CASE_PULL_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_FILES="$RELEASE_FILES_VALID" CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" run_case "$1: $2" "${@:3}"
+      ;;
+  esac
+}
+for author in dependabot release; do
+  for event in pull_request merge_group; do
+    for status in queued in_progress; do
+      CASE_CHECKS="$FAILED_CHECKS" exempt_case "$author" "a failed review still counts on $event while a newer run is $status" 1 "$event" "$(newer_run "$FAILED_RUN" "$status" null)" \
+        "conclusion='failure'"
+      exempt_case "$author" "a cancelled review still counts on $event while a newer run is $status" 1 "$event" "$(newer_run "$CANCELLED_RUN" "$status" null)" \
+        "completed with conclusion 'cancelled'"
+      CASE_CHECKS="$EMPTY_CHECKS" exempt_case "$author" "a review without a verdict still counts on $event while a newer run is $status" 1 "$event" "$(newer_run "$GOOD_RUN" "$status" null)" \
+        "status='missing'"
+      exempt_case "$author" "a passing review still counts on $event while a newer run is $status" 0 "$event" "$(newer_run "$GOOD_RUN" "$status" null)" \
+        "Publish Pipeline Verdict passed"
+      exempt_case "$author" "a first review that is $status does not block on $event" 0 "$event" "$(jq -c --arg status "$status" '.workflow_runs[].status = $status' <<<"$PENDING_RUN")" \
+        "not blocking on in-progress"
+      exempt_case "$author" "a skipped run and a newer one that is $status do not block on $event" 0 "$event" "$(newer_run "$SKIPPED_RUN" "$status" null)" \
+        "not blocking on in-progress"
+    done
+    exempt_case "$author" "a newer review that passed replaces a failed one on $event" 0 "$event" "$(newer_run "$FAILED_RUN" completed '"success"')" \
+      "Publish Pipeline Verdict passed"
+  done
+done
+MANY_SKIPPED="$(jq -c '.workflow_runs = [range(100; 220) as $id | .workflow_runs[0] | .id = $id]' <<<"$SKIPPED_RUN")"
+CASE_CHECKS="$FAILED_CHECKS" exempt_case dependabot "a failed review on a later page still counts" 1 pull_request "$MANY_SKIPPED"$'\n'"$FAILED_RUN" \
+  "conclusion='failure'"
+run_case "a passing review on a later page counts" 0 pull_request "$MANY_SKIPPED"$'\n'"$GOOD_RUN" \
+  "Publish Pipeline Verdict passed"
 CASE_FAIL=timeline CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes whatever its base history" 0 pull_request "$RUN_OLD_BASE" \
   "Publish Pipeline Verdict passed"
 CASE_HEAD="not-a-sha" run_case "non-40-hex head SHA fails closed" 1 pull_request "$GOOD_RUN" \
