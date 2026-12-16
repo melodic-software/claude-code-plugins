@@ -1,0 +1,58 @@
+name: Resolve Demotion Trigger
+description: Evaluates workflow_run and workflow_dispatch trigger eligibility for File Demotion Issues without inline YAML expressions.
+
+inputs:
+  event-name:
+    description: GitHub event name (`workflow_run` or `workflow_dispatch`).
+    required: true
+  ref:
+    description: Trigger ref (`github.ref`).
+    required: true
+  repository:
+    description: Repository full name (`owner/repo`).
+    required: true
+  close-cleared:
+    description: Manual `close-cleared` dispatch input.
+    required: false
+    default: ""
+  workflow-run-json:
+    description: JSON-serialized `github.event.workflow_run` object (empty on dispatch).
+    required: false
+    default: ""
+
+outputs:
+  verify:
+    description: Whether `verify-trigger` should run (`true` or `false`).
+    value: ${{ steps.resolve.outputs.verify }}
+  run-demotion:
+    description: Whether `file-demotion-issue` is eligible to run (`true` or `false`).
+    value: ${{ steps.resolve.outputs.run-demotion }}
+  run-close-cleared:
+    description: Whether `close-cleared` is eligible to run (`true` or `false`).
+    value: ${{ steps.resolve.outputs.run-close-cleared }}
+  trusted-path:
+    description: Expected workflow path for `verify-trigger` and `check-trusted-trigger`.
+    value: ${{ steps.resolve.outputs.trusted-path }}
+  trusted-conclusions:
+    description: Space-separated allowed conclusions for `verify-trigger`.
+    value: ${{ steps.resolve.outputs.trusted-conclusions }}
+  trusted-events:
+    description: Space-separated allowed events for `verify-trigger`.
+    value: ${{ steps.resolve.outputs.trusted-events }}
+  bot-sender-ids:
+    description: Space-separated platform bot sender IDs allowed by trigger checks.
+    value: ${{ steps.resolve.outputs.bot-sender-ids }}
+
+runs:
+  using: composite
+  steps:
+    - name: Evaluate demotion trigger
+      id: resolve
+      shell: bash
+      env:
+        EVENT_NAME: ${{ inputs.event-name }}
+        GITHUB_REF: ${{ inputs.ref }}
+        REPOSITORY: ${{ inputs.repository }}
+        CLOSE_CLEARED: ${{ inputs.close-cleared }}
+        WORKFLOW_RUN_JSON: ${{ inputs.workflow-run-json }}
+      run: node "$GITHUB_ACTION_PATH/resolve.mjs"

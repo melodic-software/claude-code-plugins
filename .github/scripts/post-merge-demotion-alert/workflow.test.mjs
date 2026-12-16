@@ -6,6 +6,8 @@ import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
+import { evaluateDemotionTrigger } from "../../actions/resolve-demotion-trigger/resolve.mjs";
+
 const text = readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8");
 const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8");
 const closerScript = readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8");
@@ -148,13 +150,23 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     .replace(/fromJSON\('([^']*)'\)/g, "$1")
     .replace(/\bcontains\(/g, "C(")
     .replace(/\bformat\(/g, "F(")
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
     .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
   const evalAdmits = new Function("ctx", "C", "F", "cancelled", `return (${js});`);
-  const admits = (ctx, C, F) => evalAdmits(ctx, C, F, () => false);
+  const admits = (ctx, C, F) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctx.event_name,
+      ref: ctx.ref ?? "refs/heads/main",
+      repository: ctx.repository,
+      closeCleared: ctx.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctx.wr,
+    });
+    return evalAdmits({ ...ctx, rt: { outputs: rtOutputs } }, C, F, () => false);
+  };
   const C = (list, value) => list.includes(value);
   const F = (pattern, ...args) => pattern.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)]));
 
@@ -298,13 +310,23 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
     .join(" ")
     .replace(/^\$\{\{\s*/, "")
     .replace(/\s*\}\}$/, "")
+    .replace(/\bneeds\.resolve-trigger\.outputs\.([a-z-]+)/g, 'ctx.rt.outputs["$1"]')
     .replace(/\bneeds\.verify-trigger\./g, "ctx.vt.")
     .replace(/\binputs\.([a-z-]+)/g, 'ctx.inputs?.["$1"]')
     .replace(/github\.event\.workflow_run\./g, "ctx.wr.")
     .replace(/github\./g, "ctx.")
     .replace(/([!=])=/g, "$1==");
   const evalAdmits = new Function("ctx", "cancelled", `return (${js});`);
-  const admits = (ctxArg) => evalAdmits(ctxArg, () => false);
+  const admits = (ctxArg) => {
+    const rtOutputs = evaluateDemotionTrigger({
+      eventName: ctxArg.event_name,
+      ref: ctxArg.ref ?? "refs/heads/main",
+      repository: ctxArg.repository,
+      closeCleared: ctxArg.inputs?.["close-cleared"] ?? "",
+      workflowRun: ctxArg.wr,
+    });
+    return evalAdmits({ ...ctxArg, rt: { outputs: rtOutputs } }, () => false);
+  };
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "success", run_attempt: 1, head_branch: "main", head_repository: { full_name: "o/r" } };
   const ctx = (wr, event_name = "workflow_run", inputs, vt = { result: "success", outputs: { proceed: "true", reason: "ok" } }, ref = "refs/heads/main") => ({ event_name, ref, repository: "o/r", vt, wr: { ...base, ...wr }, inputs });
   assert.equal(admits(ctx({})), true);

@@ -1,7 +1,6 @@
 name: File Demotion Issues
 
 on:
-  # Both jobs check out main's tip and run its scripts; no code from outside main executes here.
   workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
     workflows: [PR Require Checks, Post Merge Detect Silent Revert]
     types: [completed]
@@ -25,19 +24,37 @@ on:
 permissions: {}
 
 env:
-  # The legacy FAILs file the verdict reader takes from the default branch:
-  # https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md
   BABYSIT_VERIFY_LEGACY_FAILS: ${{ github.workspace }}/.base/.github/verify-legacy-fails.json
 
 jobs:
+  resolve-trigger:
+    name: Resolve Demotion Trigger
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      verify: ${{ steps.resolve.outputs.verify }}
+      run-demotion: ${{ steps.resolve.outputs.run-demotion }}
+      run-close-cleared: ${{ steps.resolve.outputs.run-close-cleared }}
+      trusted-path: ${{ steps.resolve.outputs.trusted-path }}
+      trusted-conclusions: ${{ steps.resolve.outputs.trusted-conclusions }}
+      trusted-events: ${{ steps.resolve.outputs.trusted-events }}
+      bot-sender-ids: ${{ steps.resolve.outputs.bot-sender-ids }}
+    steps:
+      - name: Evaluate demotion trigger
+        id: resolve
+        uses: $/.github/actions/resolve-demotion-trigger
+        with:
+          event-name: ${{ github.event_name }}
+          ref: ${{ github.ref }}
+          repository: ${{ github.repository }}
+          close-cleared: ${{ inputs.close-cleared }}
+          workflow-run-json: ${{ github.event_name == 'workflow_run' && toJSON(github.event.workflow_run) || '' }}
+
   verify-trigger:
     name: Verify Trigger
-    if: >-
-      github.event_name == 'workflow_dispatch'
-      || (github.event_name == 'workflow_run'
-      && github.event.workflow_run.head_branch == 'main'
-      && github.event.workflow_run.head_repository.full_name == github.repository
-      && contains(fromJSON('["PR Require Checks:schedule", "PR Require Checks:workflow_dispatch", "Post Merge Detect Silent Revert:push"]'), format('{0}:{1}', github.event.workflow_run.name, github.event.workflow_run.event)))
+    needs: [resolve-trigger]
+    if: needs.resolve-trigger.outputs.verify == 'true'
     permissions:
       actions: read
       contents: read
@@ -46,24 +63,18 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
-      bot-sender-ids: "41898282" # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-      trusted-workflow-run-path: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'Post Merge Detect Silent Revert' && '.github/workflows/post-merge-detect-silent-revert.yml' || '.github/workflows/pr-require-checks.yml') || '' }}
-      trusted-workflow-run-conclusions: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'Post Merge Detect Silent Revert' && 'success failure timed_out startup_failure cancelled neutral skipped action_required' || 'success failure timed_out startup_failure cancelled') || 'success' }}
-      trusted-workflow-run-events: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'Post Merge Detect Silent Revert' && 'push' || 'schedule workflow_dispatch') || '' }}
+      bot-sender-ids: ${{ needs.resolve-trigger.outputs.bot-sender-ids }}
+      trusted-workflow-run-path: ${{ needs.resolve-trigger.outputs.trusted-path }}
+      trusted-workflow-run-conclusions: ${{ needs.resolve-trigger.outputs.trusted-conclusions }}
+      trusted-workflow-run-events: ${{ needs.resolve-trigger.outputs.trusted-events }}
 
   file-demotion-issue:
     name: File Demotion Issue
-    needs: [verify-trigger]
+    needs: [resolve-trigger, verify-trigger]
     if: >-
       ${{ !cancelled()
-      && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled')
-      && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.close-cleared != 'true')
-      || (github.event.workflow_run.head_branch == 'main'
-      && github.event.workflow_run.head_repository.full_name == github.repository
-      && contains(fromJSON('["PR Require Checks:schedule", "PR Require Checks:workflow_dispatch", "Post Merge Detect Silent Revert:push"]'), format('{0}:{1}', github.event.workflow_run.name, github.event.workflow_run.event))
-      && (github.event.workflow_run.name == 'Post Merge Detect Silent Revert'
-      || contains(fromJSON('["failure", "timed_out", "startup_failure", "cancelled"]'), github.event.workflow_run.conclusion)
-      || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt >= 2)))) }}
+      && needs.resolve-trigger.outputs.run-demotion == 'true'
+      && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 70 || 30 }}
     permissions:
@@ -495,16 +506,11 @@ jobs:
 
   close-cleared:
     name: Close The Records Main Cleared
-    needs: [verify-trigger]
+    needs: [resolve-trigger, verify-trigger]
     if: >-
       ${{ !cancelled()
-      && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled')
-      && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.close-cleared == 'true')
-      || (github.event_name == 'workflow_run'
-      && github.event.workflow_run.name == 'PR Require Checks'
-      && github.event.workflow_run.event == 'schedule'
-      && github.event.workflow_run.head_branch == 'main'
-      && github.event.workflow_run.head_repository.full_name == github.repository)) }}
+      && needs.resolve-trigger.outputs.run-close-cleared == 'true'
+      && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
@@ -541,9 +547,9 @@ jobs:
           require-pr: "false"
           require-kind: human
           lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-          bot-sender-ids: "41898282" # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-          trusted-workflow-run-path: ${{ github.event_name == 'workflow_run' && '.github/workflows/pr-require-checks.yml' || '' }}
-          trusted-workflow-run-conclusions: ${{ github.event_name == 'workflow_run' && 'success failure timed_out startup_failure cancelled' || 'success' }}
+          bot-sender-ids: ${{ needs.resolve-trigger.outputs.bot-sender-ids }}
+          trusted-workflow-run-path: ${{ needs.resolve-trigger.outputs.trusted-path }}
+          trusted-workflow-run-conclusions: ${{ needs.resolve-trigger.outputs.trusted-conclusions }}
           trusted-workflow-run-events: ${{ github.event_name == 'workflow_run' && 'schedule' || '' }}
       - name: Stop on untrusted trigger
         if: steps.trust.outcome != 'skipped' && steps.trust.outputs.proceed != 'true'
