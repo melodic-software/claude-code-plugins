@@ -62,7 +62,7 @@ root `CLAUDE.md`), then verify reachability:
 | Verdict | Meaning | Say |
 |---|---|---|
 | `LOADED` | Claude Code reaches it | Name the file and the path it was reached by |
-| `NATIVE` | nothing in the repository blocks it | Report it as **unblocked, never as loaded**: no `CLAUDE.md` on its path displaces it, and whether Claude Code read it also depends on version and session kind, which no static check sees. `verify-load.sh` cannot see a directly read `AGENTS.md` (`skills/migrate/reference/sources.md`, "What the loss means for measuring the cutover"); the token canary in `skills/migrate/reference/verification.md`, "Asking Claude", is what proves it loaded |
+| `NATIVE` | nothing in the repository blocks it | Report it as **unblocked, never as loaded**: no `CLAUDE.md` on its path displaces it, and whether Claude Code read it also depends on version and session kind, which no static check sees. `verify-load.sh` relies on `InstructionsLoaded` (`skills/migrate/reference/sources.md`, "What the loss means for measuring the cutover"; check [InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded) live for version coverage), so across mixed-version fleets the token canary in `skills/migrate/reference/verification.md`, "Asking Claude", is what proves it loaded |
 | `UNREACHABLE` | it exists and is never read | **The headline finding.** Name the missing import |
 | target absent | no index home yet | Not a failure. Say which file `apply` would propose |
 
