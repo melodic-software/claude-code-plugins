@@ -1,5 +1,7 @@
 # test-scope: plugins/source-control/scripts/worktree-root-resolve.sh
 # test-scope: plugins/source-control/scripts/worktree-root-legacy.sh
+# test-scope: plugins/source-control/scripts/fixtures/worktree-audit/gh-pr-list-closed.json
+# test-scope: plugins/source-control/scripts/fixtures/worktree-audit/gh-pr-list-merged.json
 """Temporary-repository fixtures for the worktree-audit verdicts."""
 
 import json
