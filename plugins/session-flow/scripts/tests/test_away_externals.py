@@ -260,10 +260,9 @@ class ReportTests(unittest.TestCase):
         target = self.ctx.install_transcript()
         self.ctx.start()
         self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
-        ticks = itertools.chain([0.0], itertools.repeat(1e9))
-        with mock.patch.object(away_report.time, "monotonic", lambda: next(ticks)):
+        with mock.patch.object(away_report.time, "monotonic", lambda: 1e9):
             scan = away_report.scan_transcripts(
-                target, datetime(2000, 1, 1, tzinfo=timezone.utc), 20.0
+                target, datetime(2000, 1, 1, tzinfo=timezone.utc), 20.0, {}
             )
         assert scan.uses == []
         assert scan.unread[0] == "main" and "subagent" in scan.unread[1]
@@ -277,6 +276,101 @@ class ReportTests(unittest.TestCase):
         stopped = "incomplete. Not read to the end: main; subagent"
         for name in ("externals", "refused"):
             assert stopped in block(text, name)
+
+    def test_a_scan_starts_where_the_absence_started(self) -> None:
+        main = self.ctx.root / "m.jsonl"
+        before = {"command": "git push origin before-the-absence"}
+        write_jsonl(
+            main,
+            [
+                tool_use(f"p{n}", "2099-01-01T00:00:00Z", f"tp{n}", "Bash", before)
+                for n in range(400)
+            ],
+        )
+        offsets = away_report.start_offsets(main)
+        during = tool_use(
+            "d0",
+            "2099-01-01T00:02:00Z",
+            "td0",
+            "Bash",
+            {"command": "git push origin during"},
+        )
+        with main.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(during) + "\n")
+        since = datetime(2099, 1, 1, 0, 1, tzinfo=timezone.utc)
+        for start, read in (({}, False), (offsets, True)):
+            with self.subTest(start=bool(start)):
+                clock = mock.Mock(side_effect=itertools.count())
+                with mock.patch.object(away_report.time, "monotonic", clock):
+                    scan = away_report.scan_transcripts(main, since, 50.0, start)
+                assert any("during" in str(use.input) for use in scan.uses) is read
+                assert (scan.unread == []) is read
+        ticks = itertools.count()
+        with mock.patch.object(away_report.time, "monotonic", lambda: next(ticks)):
+            cut = away_report.scan_transcripts(main, since, 50.0, {})
+        assert 0 < cut.offsets[str(main)] < offsets[str(main)]
+
+    def test_classification_stops_at_the_deadline(self) -> None:
+        hostile = "curl \\\n" * 600
+        uses = [
+            away_report.ToolUse(
+                f"agent {n % 3}",
+                f"2099-01-01T00:02:{n:02d}Z",
+                "t",
+                "Bash",
+                {"command": hostile},
+            )
+            for n in range(50)
+        ]
+        ticks = itertools.count()
+        with mock.patch.object(away_report.time, "monotonic", lambda: next(ticks)):
+            lines, unchecked = away_report.external_lines(uses, 10.0)
+        assert len(lines) < 50 and set(unchecked) == {"agent 0", "agent 1", "agent 2"}
+        push = {"command": "git push origin x"}
+        many = [
+            away_report.ToolUse("main", f"t{n:03d}", "t", "Bash", push)
+            for n in range(9)
+        ]
+        described = mock.Mock(return_value="git push origin x")
+        with (
+            mock.patch.object(away_report, "FILES_LIMIT", 3),
+            mock.patch.object(away, "describe_tool", described),
+        ):
+            lines, unchecked = away_report.external_lines(many, float("inf"))
+        assert described.call_count == 3 and lines[-1] == "- … and 6 more"
+        assert unchecked == []
+
+    def test_a_tail_only_match_shows_the_tail(self) -> None:
+        heredoc = "cat > notes.md <<'EOF'\n" + "x\n" * 2500 + "EOF\n"
+        for command, shown, hidden in (
+            (heredoc + "git push origin topic", "git push origin topic", None),
+            (
+                heredoc
+                + "curl -u "
+                + "alice"
+                + ":"
+                + "zqzq"
+                + " -X POST https://e.invalid",
+                "-X POST",
+                "zqzq",
+            ),
+        ):
+            with self.subTest(shown):
+                use = away_report.ToolUse(
+                    "main", "t", "t", "Bash", {"command": command}
+                )
+                lines, _ = away_report.external_lines([use], float("inf"))
+                assert len(lines) == 1 and ": …" in lines[0] and shown in lines[0]
+                assert hidden is None or hidden not in lines[0]
+
+    def test_a_command_longer_than_both_ends_is_flagged(self) -> None:
+        middle = (
+            "echo start\n" + "x\n" * 2500 + "git push origin hidden\n" + "y\n" * 2500
+        )
+        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": middle})
+        lines, _ = away_report.external_lines([use], float("inf"))
+        assert len(lines) == 1
+        assert lines[0].endswith("(long command; only its start and end were read)")
 
     def test_the_stop_digest_ignores_what_the_hook_writes(self) -> None:
         self.ctx.start()

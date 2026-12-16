@@ -412,15 +412,15 @@ def join_continued(command: str) -> str:
     return _CONTINUED.sub(r"\1", command)
 
 
-def _hide_credentials(command: str) -> str:
+def _hide_credentials(command: str, limit: int = COMMAND_READ_LIMIT) -> str:
     """Hide each credential passed by flag. A tool's own short flags are hidden from its first
     mention to the end, whatever runs after it: finding where a command ends means parsing shell
     quotes, and a wrong guess prints a password where this only hides a harmless value. All are
     found before any is hidden, so one value never hides the start of the next. The command is
     also read with its lines joined, where a tool or flag name split over two lines is whole.
-    Only the first `COMMAND_READ_LIMIT` characters are read, and the rest is withheld."""
-    withheld = len(command) - COMMAND_READ_LIMIT
-    command = command[:COMMAND_READ_LIMIT]
+    Only the first `limit` characters are read, and the rest is withheld."""
+    withheld = len(command) - limit
+    command = command[:limit]
     dropped = {
         at
         for match in _CONTINUED.finditer(command)
@@ -453,6 +453,16 @@ def describe_tool(name: object, tool_input: object) -> str:
         command = _hide_credentials(tool_input["command"])
         return redact(command.replace("\\\n", " "))
     return redact(f"{tool} {json.dumps(_redact_leaves(tool_input), sort_keys=True)}")
+
+
+def describe_tail(command: str) -> str:
+    """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
+    credentials hidden as in the whole command's first and last parts."""
+    if len(command) > 2 * COMMAND_READ_LIMIT:
+        command = f"{command[:COMMAND_READ_LIMIT]} … {command[-COMMAND_READ_LIMIT:]}"
+    hidden = _hide_credentials(command, len(command))
+    text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))
+    return WITHHELD if text is None else "…" + text[-(DETAIL_LIMIT - 1) :]
 
 
 def _git(directory: str | Path, *args: str):
@@ -490,6 +500,14 @@ def watched_folders(settings: Mapping[str, str]) -> list[str]:
     return [str(Path(folder).expanduser()) for folder in folders] or [str(Path.home())]
 
 
+def _start_offsets(session: str) -> dict[str, int]:
+    """Where each of the session's transcripts ends now, so a scan starts at the absence."""
+    import away_report
+
+    transcript = away_report.find_transcript(os.environ, session)
+    return {} if transcript is None else away_report.start_offsets(transcript)
+
+
 def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
     settings = resolve_settings(os.environ, args.setting)
     posture = posture_choice(args.setting)
@@ -521,6 +539,7 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
                 ),
                 launch_root=str(launch_root) if launch_root else None,
                 transcript_path=None,
+                scan_offsets=_start_offsets(args.session),
                 last_block_digest=None,
                 mode_warned=False,
                 scope=None,

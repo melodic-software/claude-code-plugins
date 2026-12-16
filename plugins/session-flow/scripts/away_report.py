@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
@@ -295,6 +296,7 @@ class Scan(NamedTuple):
     denials: list[dict]
     cwds: set[str]
     unread: list[str]
+    offsets: dict[str, int]
 
 
 def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]]:
@@ -305,40 +307,83 @@ def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]
     oldest = since.timestamp() - MTIME_SLACK_SECONDS
 
     yield "main", transcript
+    helpers: list[tuple[float, str, Path]] = []
     for sub in transcript_reader.iter_subagents(transcript):
         kind = (sub.meta or {}).get("agentType")
         label = f"subagent {sub.path.stem}" + (
             f" ({kind})" if isinstance(kind, str) and kind else ""
         )
-        if sub.path.stat().st_mtime >= oldest:
-            yield label, sub.path
+        helpers.append((sub.path.stat().st_mtime, label, sub.path))
     for agent in transcript_reader.iter_workflow_agents(transcript):
-        if agent.path.stat().st_mtime >= oldest:
-            yield f"workflow {agent.workflow} {agent.path.stem}", agent.path
+        label = f"workflow {agent.workflow} {agent.path.stem}"
+        helpers.append((agent.path.stat().st_mtime, label, agent.path))
+    for mtime, label, path in sorted(helpers, key=lambda helper: helper[0]):
+        if mtime >= oldest:
+            yield label, path
 
 
-def scan_transcripts(transcript: Path, since: datetime, budget: float) -> Scan:
-    """Tool calls, refusals and working folders since `since`. Past `budget` seconds the scan
-    stops, and `unread` names each agent whose transcript it did not read to the end."""
+def start_offsets(transcript: Path) -> dict[str, int]:
+    """Each transcript's size now, by path: where a scan of the absence about to start begins."""
+    offsets: dict[str, int] = {}
+    for _, path in _transcripts(transcript, datetime.fromtimestamp(0).astimezone()):
+        with contextlib.suppress(OSError):
+            offsets[str(path)] = path.stat().st_size
+    return offsets
+
+
+def _records(path: Path, start: int) -> Iterator[tuple[dict[str, Any], int]]:
+    """Each record from byte `start` on, with the offset just past it. A gzipped or JSON-array
+    transcript is read whole, at offset 0."""
+    import transcript_reader
+
+    with path.open("rb") as handle:
+        lead = handle.read(64)
+        whole = lead[:2] == b"\x1f\x8b" or lead.lstrip()[:1] == b"["
+        if not whole:
+            handle.seek(start if 0 < start <= path.stat().st_size else 0)
+            at = handle.tell()
+            for line in handle:
+                at += len(line)
+                record: dict[str, Any] | None = transcript_reader.decode_line(
+                    line.decode("utf-8", "replace")
+                )
+                if record is not None:
+                    yield record, at
+            return
+    for record in transcript_reader.iter_records(path):
+        yield record, 0
+
+
+def scan_transcripts(
+    transcript: Path, since: datetime, deadline: float, offsets: Mapping[str, int]
+) -> Scan:
+    """Tool calls, refusals and working folders since `since`, each transcript read from its offset
+    in `offsets`. `offsets` in the result moves past records from before `since`, so the next scan
+    skips them too. Past the `time.monotonic()` `deadline` the scan stops, and `unread` names each
+    agent whose transcript it did not read to the end."""
     sys.path.insert(0, str(away.SCRIPT.parent))
     import transcript_reader
 
-    deadline = time.monotonic() + budget
     uses: list[ToolUse] = []
     denials: list[dict] = []
     cwds: set[str] = set()
+    moved = dict(offsets)
     agents = _transcripts(transcript, since)
     for agent, path in agents:
         by_id: dict[str, ToolUse] = {}
-        for record in transcript_reader.iter_records(path):
+        before = True
+        for record, end in _records(path, offsets.get(str(path), 0)):
             if time.monotonic() > deadline:
                 unread = [agent, *(label for label, _ in agents)]
-                return Scan(uses, denials, cwds, unread)
+                return Scan(uses, denials, cwds, unread, moved)
             if isinstance(record.get("cwd"), str):
                 cwds.add(record["cwd"])
             stamp = _instant_or_none(record.get("timestamp"))
             if stamp is None or stamp < since:
+                if before and end:
+                    moved[str(path)] = end
                 continue
+            before = False
             content = (
                 (record.get("message") or {}).get("content")
                 if isinstance(record.get("message"), dict)
@@ -379,23 +424,64 @@ def scan_transcripts(transcript: Path, since: datetime, budget: float) -> Scan:
                         "agent": agent,
                     }
                 )
-    return Scan(uses, denials, cwds, [])
+    return Scan(uses, denials, cwds, [], moved)
+
+
+def _external_part(use: ToolUse) -> str | None:
+    """Where a call shows an external action: `whole` for an MCP tool, `head` or `tail` for the
+    first or last `COMMAND_READ_LIMIT` characters of a command, `long` for a command longer than
+    both whose ends show none, and None otherwise."""
+    if use.name.startswith("mcp__"):
+        return "whole"
+    command = use.input.get("command") if isinstance(use.input, dict) else None
+    if not isinstance(command, str):
+        return None
+    limit = away.COMMAND_READ_LIMIT
+    for part, text in (("head", command[:limit]), ("tail", command[-limit:])):
+        forms = {text, away.join_continued(text), text.replace("\\\n", " ")}
+        if any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms):
+            return part
+    return "long" if len(command) > 2 * limit else None
 
 
 def is_external(use: ToolUse) -> bool:
-    if use.name.startswith("mcp__"):
-        return True
-    command = use.input.get("command") if isinstance(use.input, dict) else None
-    if not isinstance(command, str):
-        return False
-    limit = away.COMMAND_READ_LIMIT
-    parts = {command[:limit], command[-limit:]}
-    forms = {
-        form
-        for part in parts
-        for form in (part, away.join_continued(part), part.replace("\\\n", " "))
-    }
-    return any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms)
+    return _external_part(use) in ("whole", "head", "tail")
+
+
+def _detail(use: ToolUse, part: str) -> str:
+    if part == "whole":
+        return away.one_line(use.name)
+    command = use.input["command"] if isinstance(use.input, dict) else ""
+    text = (
+        away.describe_tail(command)
+        if part == "tail"
+        else away.describe_tool(use.name, use.input)
+    )
+    if len(command) > 2 * away.COMMAND_READ_LIMIT:
+        text += " (long command; only its start and end were read)"
+    return text
+
+
+def external_lines(uses: list[ToolUse], deadline: float) -> tuple[list[str], list[str]]:
+    """The listed external actions in time order, at most `FILES_LIMIT` of them described, and
+    the agents whose calls were not all checked by the `time.monotonic()` `deadline`."""
+    ordered = sorted(uses, key=lambda use: use.ts)
+    found = 0
+    lines: list[str] = []
+    for at, use in enumerate(ordered):
+        if time.monotonic() > deadline:
+            return lines, list(dict.fromkeys(u.agent for u in ordered[at:]))
+        part = _external_part(use)
+        if part is None:
+            continue
+        found += 1
+        if found <= FILES_LIMIT:
+            lines.append(
+                f"- {away.one_line(use.ts)} {away.one_line(use.agent)}: {_detail(use, part)}"
+            )
+    if found > FILES_LIMIT:
+        lines.append(f"- … and {found - FILES_LIMIT} more")
+    return lines, []
 
 
 def _repo_of(path: str) -> str | None:
@@ -443,23 +529,28 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
     else:
         transcript = find_transcript(os.environ, state["session_id"])
     if transcript is not None and transcript.is_file():
-        scan = scan_transcripts(transcript, started, away.TRANSCRIPT_BUDGET_SECONDS)
+        deadline = time.monotonic() + away.TRANSCRIPT_BUDGET_SECONDS
+        scan = scan_transcripts(
+            transcript, started, deadline, state.get("scan_offsets") or {}
+        )
+        offsets = scan.offsets
+
+        def keep_offsets(current: dict[str, Any]) -> None:
+            current["scan_offsets"] = offsets
+
+        away.update_state(paths, keep_offsets)
         away.append_refusals(paths, scan.denials, unless_seen="tool_use_id")
-        listed = [
-            f"- {away.one_line(use.ts)} {away.one_line(use.agent)}: "
-            f"{away.one_line(use.name) if use.name.startswith('mcp__') else away.describe_tool(use.name, use.input)}"
-            for use in sorted(scan.uses, key=lambda use: use.ts)
-            if is_external(use)
-        ]
+        listed, unchecked = external_lines(scan.uses, deadline)
         externals = [
             "Found by known command patterns, so an action of another shape can be missing.",
             "",
-            *(_limited(listed, FILES_LIMIT) or ["None."]),
+            *(listed or ["None."]),
         ]
         cwds = scan.cwds
-        if scan.unread:
-            names = [away.one_line(a) for a in scan.unread[: away.LIST_LIMIT]]
-            more = len(scan.unread) - len(names)
+        unread = list(dict.fromkeys([*scan.unread, *unchecked]))
+        if unread:
+            names = [away.one_line(a) for a in unread[: away.LIST_LIMIT]]
+            more = len(unread) - len(names)
             names += [f"and {more} more"] if more > 0 else []
             stopped = [
                 f"- Transcript scan stopped after {away.TRANSCRIPT_BUDGET_SECONDS:g} s; "
