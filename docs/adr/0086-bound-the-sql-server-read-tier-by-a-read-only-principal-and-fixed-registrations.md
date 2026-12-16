@@ -723,7 +723,10 @@ Amends amendments E and F (resolving [#21235](https://github.com/melodic-softwar
   triggers, `IDENTITY`, persisted and non-persisted computed columns, `rowversion`, cascading foreign
   keys, user-defined alias types, `hierarchyid`, views, synonyms, CTEs and mixed `MERGE`, adding
   3.07 ms mean overhead per write (4.13 ms vs 1.06 ms plain over 20 runs) with database collation and
-  no temp-table cleanup on pooled connections.
+  no temp-table cleanup on pooled connections. Both the capture `SELECT` and the verdict `SELECT`
+  carry collision-avoided marker columns so preceding result sets emitted by `AFTER` triggers are
+  discarded without affecting the captured rows or row budget, and the column-description probe uses
+  its own column cap rather than the write data `rowCap`.
 - **Storage, redaction and retention.** Before-images live in an owner-only `before-images` folder
   under `<audit.dir>/sql-server/` (mode 0700 on POSIX, owner+SYSTEM ACL on Windows, refused if
   symlinked or reachable by another user), one mode-0600 JSON file per write named
@@ -732,9 +735,10 @@ Amends amendments E and F (resolving [#21235](https://github.com/melodic-softwar
   matches the redactor's password-key rule become `[redacted]`, and every other string cell passes
   through `redactor.redact` (registered password values plus the password-pattern backstop). Default
   retention is 30 days (`BEFORE_IMAGE_RETENTION_DAYS`), configurable via top-level
-  `audit.beforeImageRetentionDays` (widening on reload; requires restart). Expired before-image files
-  matching `before-YYYY-MM-DD-<id>.json` are pruned at server startup and at most once per UTC day
-  during writes, skipping symlinks and unrelated files.
+  `audit.beforeImageRetentionDays` (`BY_DEFAULT`; applies on config reload without opening a new
+  audit log file). Expired before-image files matching `before-YYYY-MM-DD-<id>.json` are pruned at
+  server startup and at most once per UTC day after `COMMIT` (never while write row locks are held),
+  skipping symlinks and unrelated files.
 - **Commit coupling: fail-closed (no durable before-image, no commit).** Between the write batch
   (which leaves the transaction open when `@affected = expectedRows`) and `COMMIT`, the server writes
   and `fsync`s the redacted before-image file. If persisting or syncing the file fails, the server

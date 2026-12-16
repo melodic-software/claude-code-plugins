@@ -418,13 +418,15 @@ write identity needs no `--env` entry: its `clientId` comes from the config.
   password-named columns become `[redacted]`, and every other string cell runs through the full
   registered-value and password-pattern redactor) and writes and syncs one owner-only JSON file
   under `<audit.dir>/sql-server/before-images/before-<UTC date>-<pendingId>.json`, linked from the
-  write's `outcome` audit line via `beforeImage` and `beforeImageRows`. Persistence is
+  write's `outcome` audit line via `beforeImage` and `beforeImageRows`. Because before-images hold
+  full pre-write row values (which may include sensitive business data or PII outside password
+  columns and credential patterns), files are kept owner-only and bounded by retention. Persistence is
   commit-coupled: if the before-image cannot be written and synced, the server rolls the transaction
   back instead of committing and fails with `audit-unavailable` (or `unknown` if the rollback itself
   fails); a write that rolls back on row-count mismatch writes no before-image. Before-image files
   older than `audit.beforeImageRetentionDays` (default `BEFORE_IMAGE_RETENTION_DAYS`, 30 days) are
-  pruned at server start and once per UTC day during writes; audit JSONL files themselves are not
-  pruned.
+  pruned at server start and at most once per UTC day after a write commits; audit JSONL files
+  themselves are not pruned.
 - **Stats.** With a top-level `stats.dir`, each tool call appends one line, best effort and never
   waited on, to an owner-only JSON-lines file in a `sql-server` folder there, made as the audit
   folder is: the tool, environment, client name, outcome,

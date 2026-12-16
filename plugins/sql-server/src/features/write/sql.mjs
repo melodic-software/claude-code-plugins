@@ -77,6 +77,15 @@ export function writeBatch(statement, expectedRows, kind, { unapproved = false }
 /** Table variable holding pre-write rows inside the write batch. */
 export const BEFORE_IMAGE_VAR = '@__sql_server_before';
 
+/** Leading marker column identifying the before-image capture result set inside a multi-set write batch. */
+export const BEFORE_IMAGE_MARKER_BASE = '__sql_server_before_image';
+
+/** Trailing marker column identifying the write-batch verdict result set when triggers may emit rows. */
+export const VERDICT_MARKER_COLUMN = '__sql_server_verdict';
+
+/** Upper bound on columns returned by DESCRIBE_TARGET_COLUMNS (SQL Server wide-table maximum). */
+export const MAX_DESCRIBE_COLUMNS = 30_000;
+
 /** Resolves the target's exact columns and SQL types before BEGIN TRANSACTION without executing DML. */
 export const DESCRIBE_TARGET_COLUMNS =
   'SELECT column_ordinal AS [ordinal], name AS [name], system_type_name AS [systemType], ' +
@@ -128,18 +137,22 @@ export function beforeImageColumns(rows) {
   return { ok: true, columns: Object.freeze(columns) };
 }
 
-/** Picks an action column name for MERGE OUTPUT $action that does not collide with any target column. */
-function actionColumnName(columns) {
+/** Picks a column name that does not collide with any target column. */
+function uniqueColumnName(columns, base) {
   const taken = new Set(columns.map(({ name }) => name.toLowerCase()));
-  let candidate = '__sql_server_action';
-  for (let suffix = 1; taken.has(candidate); suffix += 1) candidate = `__sql_server_action_${suffix}`;
+  let candidate = base;
+  for (let suffix = 1; taken.has(candidate); suffix += 1) candidate = `${base}_${suffix}`;
   return candidate;
 }
+
+/** Picks the leading marker column name for the before-image capture result set. */
+export const beforeImageMarkerColumn = (columns) => uniqueColumnName(columns, BEFORE_IMAGE_MARKER_BASE);
 
 /**
  * The write batch with before-image capture into a batch-scoped table variable. Returns the
  * captured before-image rows only when `@affected = expectedRows` (for MERGE, only UPDATE and
- * DELETE rows), followed by the verdict result set.
+ * DELETE rows), tagged with a leading marker column so preceding trigger result sets cannot be
+ * mistaken for the capture set, followed by the tagged verdict result set.
  *
  * @param {string} statement A prepared, terminated write with OUTPUT ... INTO @__sql_server_before.
  * @param {number} expectedRows
@@ -152,12 +165,14 @@ export function writeBatchWithBeforeImage(statement, expectedRows, kind, columns
     throw new RangeError(`expectedRows must be an integer from 0 to ${WRITE_MAX_ROWS_CEILING}`);
   }
   const withAction = kind === 'MERGE';
-  const actionCol = withAction ? actionColumnName(columns) : undefined;
+  const actionCol = withAction ? uniqueColumnName(columns, '__sql_server_action') : undefined;
+  const markerCol = beforeImageMarkerColumn(columns);
   const defs = [
     ...(withAction ? [`${quoteIdent(actionCol)} nvarchar(10) NULL`] : []),
     ...columns.map(({ name, sqlType }) => `${quoteIdent(name)} ${sqlType} NULL`),
   ];
   const selectCols = [
+    `CAST(1 AS bit) AS ${quoteIdent(markerCol)}`,
     ...(withAction ? [quoteIdent(actionCol)] : []),
     ...columns.map(({ name }) => quoteIdent(name)),
   ].join(', ');
@@ -174,7 +189,7 @@ export function writeBatchWithBeforeImage(statement, expectedRows, kind, columns
     'SET @affected = ROWCOUNT_BIG();',
     `IF @affected <> ${expectedRows} ROLLBACK TRANSACTION;`,
     `IF @affected = ${expectedRows} SELECT ${selectCols} FROM ${BEFORE_IMAGE_VAR}${whereAction};`,
-    `SELECT CAST(CASE WHEN @affected = ${expectedRows} THEN 1 ELSE 0 END AS bit) AS [matched], @affected AS [affected];`,
+    `SELECT CAST(CASE WHEN @affected = ${expectedRows} THEN 1 ELSE 0 END AS bit) AS [matched], @affected AS [affected], CAST(1 AS bit) AS ${quoteIdent(VERDICT_MARKER_COLUMN)};`,
   ].join('\n');
 }
 

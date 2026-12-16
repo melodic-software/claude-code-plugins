@@ -181,7 +181,7 @@ describe('S85 no resolved secret reaches any server output', () => {
           writes += 1;
           return writes === 1
             ? new DriverError(`Login context lost; password ${SENTINEL} was refused`, { kind: 'server', number: 18456 })
-            : { sets: [[{ id: 1, note: `copied ${SENTINEL}` }], [{ matched: true, affected: 1 }]] };
+            : { sets: [[{ __sql_server_before_image: true, id: 1, note: `copied ${SENTINEL}` }], [{ matched: true, affected: 1, __sql_server_verdict: true }]] };
         }
         if (/COMMIT TRANSACTION;/.test(sql)) return [{ committed: true }];
         return undefined;

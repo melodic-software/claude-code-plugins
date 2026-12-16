@@ -48,7 +48,7 @@ function parseLine(line) {
  *
  * @param {{ dir: string, pid: number, now: () => number, refuseInside?: string[], fs?: object,
  *   protectDirectory?: (dir: string) => Promise<void>, protectFile?: (file: string) => Promise<void>,
- *   retentionDays?: number, redact?: (text: string) => string }} options
+ *   retentionDays?: number | (() => number | undefined), redact?: (text: string) => string }} options
  *   `now` is ms since the epoch; `refuseInside` lists roots the directory may not resolve inside,
  *   and each must resolve; `fs` is the subset of node:fs/promises this calls; `retentionDays` sets
  *   how many days before-image files stay before pruning; `redact` scrubs credential values in
@@ -161,12 +161,18 @@ export function createJsonlAuditSink({
     }
   }
 
-  async function pruneExpired() {
+  async function pruneExpired({ daily = false } = {}) {
+    const day = new Date(now()).toISOString().slice(0, 10);
+    if (daily && lastPrunedDay === day) return { removed: 0 };
+    const days = (typeof retentionDays === 'function' ? retentionDays() : retentionDays) ?? BEFORE_IMAGE_RETENTION_DAYS;
     let dirStats;
     try {
       dirStats = await fs.lstat(imagesDir);
     } catch (error) {
-      if (error?.code === 'ENOENT') return { removed: 0 };
+      if (error?.code === 'ENOENT') {
+        lastPrunedDay = day;
+        return { removed: 0 };
+      }
       throw new AuditUnavailableError('read failed', dir, { cause: error });
     }
     if (dirStats.isSymbolicLink() || !dirStats.isDirectory() || !ownedPrivately(dirStats)) {
@@ -175,7 +181,7 @@ export function createJsonlAuditSink({
     const names = await fs.readdir(imagesDir).catch((error) => {
       throw new AuditUnavailableError('read failed', dir, { cause: error });
     });
-    const cutoff = now() - retentionDays * MS_PER_DAY;
+    const cutoff = now() - days * MS_PER_DAY;
     let removed = 0;
     for (const name of names) {
       const match = BEFORE_IMAGE_FILE.exec(name);
@@ -190,6 +196,7 @@ export function createJsonlAuditSink({
       });
       removed += 1;
     }
+    lastPrunedDay = day;
     return { removed };
   }
 
@@ -265,14 +272,10 @@ export function createJsonlAuditSink({
         if (created) await fs.unlink(file).catch(() => undefined);
         throw new AuditUnavailableError(causeClass, dir, { cause: error });
       }
-      if (lastPrunedDay !== day) {
-        lastPrunedDay = day;
-        await pruneExpired().catch(() => undefined);
-      }
       return { file: `${BEFORE_IMAGES_DIR}/${fileName}`, rowCount: rows.length };
     },
 
-    /** Removes before-image files whose UTC date is strictly older than retentionDays. */
+    /** Removes before-image files whose UTC date is strictly older than retentionDays (at most once per UTC day when daily is true). */
     pruneBeforeImages: pruneExpired,
 
     /** Pending lines in any process's file with no outcome line, and the count of lines that do not parse. */

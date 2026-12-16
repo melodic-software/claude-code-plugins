@@ -107,9 +107,12 @@ export function createFakeDriver({
               else {
                 if (Array.isArray(reply)) emitRows(reply, request, onColumns, onRow);
                 else if (Array.isArray(reply?.sets)) {
-                  for (const set of reply.sets) emitRows(set, request, onColumns, onRow);
+                  for (const set of reply.sets) {
+                    if (request.canceled) break;
+                    emitRows(set, request, onColumns, onRow);
+                  }
                 }
-                finish();
+                finish(request.canceled ? new DriverError('Canceled.', { kind: 'cancel', code: 'ECANCEL' }) : undefined);
               }
             });
             return;
@@ -180,6 +183,14 @@ export function createFakeDriver({
   }
 
   function emitRows(reply, request, onColumns, onRow) {
+    if (reply && !Array.isArray(reply) && Array.isArray(reply.columns) && Array.isArray(reply.rows)) {
+      onColumns?.(reply.columns);
+      for (const row of reply.rows) {
+        if (request.canceled) return;
+        onRow?.(row);
+      }
+      return;
+    }
     const list = reply ?? [];
     const names = Object.keys(list[0] ?? {});
     onColumns?.(names);

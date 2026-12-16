@@ -10,10 +10,13 @@ import {
   COMMIT_BATCH,
   DESCRIBE_TARGET_COLUMNS,
   GUARD_REFUSALS,
+  MAX_DESCRIBE_COLUMNS,
   PREVIEW_CASCADES,
   PREVIEW_TRIGGERS,
   ROLLBACK_BATCH,
+  VERDICT_MARKER_COLUMN,
   beforeImageColumns,
+  beforeImageMarkerColumn,
   writeBatch,
   writeBatchWithBeforeImage,
 } from './sql.mjs';
@@ -177,6 +180,8 @@ export const WRITE_TOOLS = [
           environment,
         });
       }
+      const sql = statement.terminated ? statement.statement : `${statement.statement}\n;`;
+      const capturePlan = audit?.beforeImage !== undefined ? prepareBeforeImageCapture(sql, statement.kind) : undefined;
       const callId = randomUUID();
       const pendingId =
         audit === undefined
@@ -188,7 +193,7 @@ export const WRITE_TOOLS = [
               tool: 'write',
               statementKind: statement.kind,
               statementText: args.sql,
-              keepText: binding.audit?.keepText === true,
+              keepText: Boolean(binding.audit?.keepText),
               expectedRows: args.expectedRows,
               ...(binding.expect === undefined ? {} : { serverIdentity: { ...binding.expect } }),
             });
@@ -198,10 +203,8 @@ export const WRITE_TOOLS = [
         await closeRecord(audit, pendingId, { outcome: 'failed-before-send' });
         throw error;
       }
-      const sql = statement.terminated ? statement.statement : `${statement.statement}\n;`;
-      const capturePlan = audit?.beforeImage !== undefined && pendingId !== undefined ? prepareBeforeImageCapture(sql, statement.kind) : undefined;
       const beforeImage =
-        capturePlan === undefined
+        capturePlan === undefined || pendingId === undefined
           ? undefined
           : {
               ...capturePlan,
@@ -224,7 +227,7 @@ export const WRITE_TOOLS = [
           { signal, startedAt },
         );
       } catch (error) {
-        const cancelled = error?.cancelled === true;
+        const cancelled = Boolean(error?.cancelled);
         await closeRecord(audit, pendingId, cancelled ? { outcome: 'failed-before-send', cancelled } : { outcome: 'unknown' });
         throw error;
       }
@@ -233,6 +236,7 @@ export const WRITE_TOOLS = [
         ...(result.rowCount === undefined ? {} : { actualRows: result.rowCount }),
         ...(result.beforeImage === undefined ? {} : { beforeImage: result.beforeImage, beforeImageRows: result.beforeImageRows }),
       });
+      if (result.beforeImage !== undefined) void audit?.pruneBeforeImages?.({ daily: true }).catch(() => undefined);
       if (result.outcome === 'committed') return { committed: true, outcome: 'committed', rowCount: result.rowCount, ...(recorded ? {} : { auditFailed: true }) };
       if (!recorded) result.error.auditFailed = true;
       throw result.error;
@@ -267,8 +271,14 @@ export const previewOperations = (session) => ({
   },
 });
 
-const isTrue = (value) => value === true || value === 1;
+const isTrue = (value) => value === 1 || (typeof value === 'boolean' && value);
 const unknown = (message, cause) => new OutcomeError(`${message}, so whether the write committed is not known`, { code: 'unknown', sent: true, cause });
+const isVerdictColumns = (columns) =>
+  Array.isArray(columns) &&
+  columns.length === 3 &&
+  columns[0] === 'matched' &&
+  columns[1] === 'affected' &&
+  columns[2] === VERDICT_MARKER_COLUMN;
 
 /** What each guard refusal tells the caller; the guards throw before BEGIN TRANSACTION, so nothing changed. */
 const REFUSED = new Map([
@@ -296,16 +306,21 @@ function failed(error, { writeStatementIndex = 0, saved } = {}) {
   return { outcome: 'unknown', ...imageFields, error: unknown(`the write was sent and then failed: ${error.message}`, error) };
 }
 
-/** Extracts target columns, rows, and optional MERGE actions from the captured before-image set. */
+/** Extracts target columns, rows, and optional MERGE actions from the marker-tagged before-image set. */
 function extractCapturedRows(capturedSet, fallbackColumns, withAction) {
-  const rawColumns = capturedSet?.columns?.length ? capturedSet.columns : fallbackColumns.map(({ name }) => name);
-  const rawRows = capturedSet?.rows ?? [];
-  if (!withAction) return { columns: rawColumns, rows: rawRows };
-  const hasActionCol = capturedSet?.columns?.length > fallbackColumns.length;
+  const unmarkedColumns = capturedSet.columns.slice(1);
+  const unmarkedRows = capturedSet.rows.map((row) => row.slice(1));
+  if (!withAction) {
+    return {
+      columns: unmarkedColumns.length ? unmarkedColumns : fallbackColumns.map(({ name }) => name),
+      rows: unmarkedRows,
+    };
+  }
+  const hasActionCol = unmarkedColumns.length > fallbackColumns.length;
   return {
-    columns: hasActionCol ? rawColumns.slice(1) : fallbackColumns.map(({ name }) => name),
-    rows: hasActionCol ? rawRows.map((row) => row.slice(1)) : rawRows,
-    actions: hasActionCol ? rawRows.map((row) => row[0]) : [],
+    columns: hasActionCol ? unmarkedColumns.slice(1) : fallbackColumns.map(({ name }) => name),
+    rows: hasActionCol ? unmarkedRows.map((row) => row.slice(1)) : unmarkedRows,
+    actions: hasActionCol ? unmarkedRows.map((row) => row[0]) : [],
   };
 }
 
@@ -328,7 +343,7 @@ export const writeOperations = (session) => ({
           holdAfterSend: true,
         });
       } catch (error) {
-        if (error?.cancelled === true) throw error;
+        if (error?.cancelled) throw error;
         return failed(error);
       }
       const [verdictSet, commitSet] = sets;
@@ -346,29 +361,40 @@ export const writeOperations = (session) => ({
     }
 
     let describedColumns = [];
+    let markerCol = '';
     /** @type {{ file: string, rowCount: number } | undefined} */
     let saved;
     /** @type {unknown} */
     let saveError;
     let rolledBackForSave = false;
+    let captureMissing = false;
     let sets;
     try {
       sets = await session.run(
         database,
         [
-          { sql: DESCRIBE_TARGET_COLUMNS, params: { tsql: beforeImage.probeSql }, batch: false, trackSent: false },
           {
+            sql: DESCRIBE_TARGET_COLUMNS,
+            params: { tsql: beforeImage.probeSql },
+            batch: false,
+            rowLimit: MAX_DESCRIBE_COLUMNS,
+            trackSent: false,
+          },
+          {
+            hashText: sql,
             resolve(previous) {
               const described = beforeImageColumns(previous[0]?.rows);
               if (!described.ok) {
                 throw new OutcomeError(described.reason, { code: described.outcome, sent: false });
               }
               describedColumns = described.columns;
+              markerCol = beforeImageMarkerColumn(describedColumns);
               const statementWithOutput = beforeImage.outputSql(BEFORE_IMAGE_VAR);
               return {
                 sql: writeBatchWithBeforeImage(statementWithOutput, expectedRows, kind, describedColumns, { unapproved }),
                 batch: true,
                 multiSet: true,
+                keepSet: (columns) => columns[0] === markerCol || isVerdictColumns(columns),
                 rowLimit: expectedRows + 2,
                 trackSent: true,
               };
@@ -378,11 +404,16 @@ export const writeOperations = (session) => ({
             async resolve(previous) {
               const writeResult = previous[1];
               const resultSets = writeResult?.sets ?? [];
-              const verdict = resultSets.at(-1)?.rows.at(-1);
-              if (verdict?.length !== 2) return { sql: ROLLBACK_BATCH, batch: true };
+              const verdictIndex = resultSets.findLastIndex((set) => isVerdictColumns(set.columns));
+              const verdict = verdictIndex >= 0 ? resultSets[verdictIndex].rows.at(-1) : undefined;
+              if (verdict?.length !== 3) return { sql: ROLLBACK_BATCH, batch: true };
               if (!isTrue(verdict[0])) return { sql: COMMIT_BATCH, batch: true };
-              const capturedSet = resultSets.length >= 2 ? resultSets[0] : undefined;
-              const captured = extractCapturedRows(capturedSet, describedColumns, beforeImage.withAction);
+              const candidate = verdictIndex > 0 ? resultSets[verdictIndex - 1] : undefined;
+              if (candidate?.columns[0] !== markerCol) {
+                captureMissing = true;
+                return { sql: ROLLBACK_BATCH, batch: true };
+              }
+              const captured = extractCapturedRows(candidate, describedColumns, beforeImage.withAction);
               try {
                 saved = await beforeImage.save(captured);
               } catch (error) {
@@ -397,16 +428,35 @@ export const writeOperations = (session) => ({
         { signal, startedAt, holdAfterSend: true },
       );
     } catch (error) {
-      if (error?.cancelled === true) throw error;
+      if (error?.cancelled) throw error;
       return failed(error, { writeStatementIndex: 1, saved });
     }
 
+    if (sets[0]?.truncated) {
+      return {
+        outcome: 'refused',
+        error: new OutcomeError(`cannot capture before-images: the target has more than ${MAX_DESCRIBE_COLUMNS} columns; nothing was sent`, {
+          code: 'refused',
+          sent: false,
+        }),
+      };
+    }
     const writeResult = sets[1];
     const finalizeSet = sets[2];
     if (writeResult?.truncated) return { outcome: 'unknown', error: unknown('the write batch returned more rows than the row cap, so its verdict was not read') };
     const resultSets = writeResult?.sets ?? [];
-    const verdict = resultSets.at(-1)?.rows.at(-1);
+    const verdictIndex = resultSets.findLastIndex((set) => isVerdictColumns(set.columns));
+    const verdict = verdictIndex >= 0 ? resultSets[verdictIndex].rows.at(-1) : undefined;
     const finalized = finalizeSet?.rows.at(-1)?.[0];
+    if (captureMissing) {
+      if (isTrue(finalized)) {
+        return {
+          outcome: 'audit-unavailable',
+          error: new ToolInputError('the write batch returned no before-image result set, so the write was rolled back', { code: 'audit-unavailable' }),
+        };
+      }
+      return { outcome: 'unknown', error: unknown('the write batch returned no before-image result set and whether the rollback finished is not known') };
+    }
     if (rolledBackForSave) {
       if (isTrue(finalized)) {
         return {
@@ -418,7 +468,7 @@ export const writeOperations = (session) => ({
       }
       return { outcome: 'unknown', error: unknown('saving the before-image failed and whether the rollback finished is not known', saveError) };
     }
-    if (verdict?.length !== 2 || finalized === undefined) return { outcome: 'unknown', ...(saved ? { beforeImage: saved.file, beforeImageRows: saved.rowCount } : {}), error: unknown('the write batch returned no verdict') };
+    if (verdict?.length !== 3 || finalized === undefined) return { outcome: 'unknown', ...(saved ? { beforeImage: saved.file, beforeImageRows: saved.rowCount } : {}), error: unknown('the write batch returned no verdict') };
     const affected = Number(verdict[1]);
     if (isTrue(verdict[0]) && isTrue(finalized)) {
       return { outcome: 'committed', rowCount: affected, ...(saved ? { beforeImage: saved.file, beforeImageRows: saved.rowCount } : {}) };

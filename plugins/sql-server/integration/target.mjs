@@ -98,7 +98,7 @@ export function writeBoundBatches({ reader, writer }) {
       notes nvarchar(120) NULL
     );`,
     'CREATE TABLE dbo.before_img_log (log_id int IDENTITY(1,1) PRIMARY KEY, src_id int NOT NULL);',
-    'CREATE TRIGGER dbo.before_img_after ON dbo.before_img AFTER UPDATE, DELETE AS BEGIN SET NOCOUNT ON; INSERT INTO dbo.before_img_log (src_id) SELECT id FROM deleted; END;',
+    "CREATE TRIGGER dbo.before_img_after ON dbo.before_img AFTER UPDATE, DELETE AS BEGIN SET NOCOUNT ON; INSERT INTO dbo.before_img_log (src_id) SELECT id FROM deleted; SELECT N'trigger-output' AS msg, n FROM (VALUES (1), (2), (3), (4)) AS v(n); END;",
     "INSERT INTO dbo.before_img (name, amount, password, notes) VALUES (N'alpha', 10, N'secret-row-pw', N'Server=x;Password=inline-pw;'), (N'beta', 20, N'secret-row-pw-2', N'plain'), (N'gamma', 30, NULL, N'keep');",
     `CREATE USER [${reader}] FOR LOGIN [${reader}];`,
     `ALTER ROLE db_datareader ADD MEMBER [${reader}];`,

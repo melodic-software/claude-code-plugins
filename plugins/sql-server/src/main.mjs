@@ -342,29 +342,25 @@ export async function main({
     if (!sinks.has(dir)) sinks.set(dir, make(dir));
     return sinks.get(dir);
   };
+  const auditRetention = new Map();
   const auditFor = (config) => {
     const dir = config.audit?.dir;
     if (dir === undefined) return undefined;
-    const retentionDays = config.audit?.beforeImageRetentionDays;
-    const key = `${dir}\0${retentionDays ?? ''}`;
-    if (!audits.has(key)) {
-      audits.set(
-        key,
-        conforming(
-          'audit',
-          createJsonlAuditSink({
-            dir,
-            pid: process.pid,
-            now: () => clock.now(),
-            refuseInside: [projectDir],
-            redact: redactor.redact,
-            ...(retentionDays === undefined ? {} : { retentionDays }),
-            ...protect,
-          }),
-        ),
-      );
-    }
-    return audits.get(key);
+    auditRetention.set(dir, config.audit?.beforeImageRetentionDays);
+    return sinkFor(audits, dir, () =>
+      conforming(
+        'audit',
+        createJsonlAuditSink({
+          dir,
+          pid: process.pid,
+          now: () => clock.now(),
+          refuseInside: [projectDir],
+          redact: redactor.redact,
+          retentionDays: () => auditRetention.get(dir),
+          ...protect,
+        }),
+      ),
+    );
   };
   const statsFor = (config) =>
     sinkFor(statsSinks, config.stats?.dir, (dir) =>

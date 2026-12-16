@@ -76,7 +76,7 @@ export const revertBatch = (database, cookie) =>
 
 /**
  * @typedef {{ columns: string[], rows: unknown[][], truncated: boolean, truncatedBy?: 'rows' | 'chars', sets?: { columns: string[], rows: unknown[][] }[] }} ResultSet
- * @typedef {{ sql?: string, params?: Record<string, string | undefined>, batch?: boolean, multiSet?: boolean, rowLimit?: number, trackSent?: boolean, resolve?: (previous: (ResultSet | null)[]) => Promise<Statement | null> | Statement | null }} Statement
+ * @typedef {{ sql?: string, hashText?: string, params?: Record<string, string | undefined>, batch?: boolean, multiSet?: boolean, keepSet?: (columns: string[]) => boolean, rowLimit?: number, trackSent?: boolean, resolve?: (previous: (ResultSet | null)[]) => Promise<Statement | null> | Statement | null }} Statement
  *   batch sends the text as a plain batch rather than a parameterized statement, so a transaction it opens
  *   may stay open into the next statement.
  * @typedef {object} RunOptions
@@ -256,7 +256,7 @@ export function createSession(binding, { registry, driver, identity, clock, role
   }
 
   async function runOnce(database, statements, { signal, startedAt, holdAfterSend = false, charBound, refusalExpected } = {}, retried = false) {
-    const hash = queryHash(statements.map((statement) => statement.sql ?? '').join('\n'));
+    const hash = queryHash(statements.map((statement) => statement.sql ?? statement.hashText ?? '').join('\n'));
     const { deadline, lease: pending } = checkout(database, { signal, startedAt, retried, refusalExpected });
     const lease = await pending.catch((error) => {
       if (error instanceof CallCancelled) emit({ event: 'cancelled', environment, role, phase: 'before-send', hash });
@@ -315,10 +315,11 @@ export function createSession(binding, { registry, driver, identity, clock, role
           results.push(null);
           continue;
         }
-        const { sql, params, batch = false, multiSet = false, rowLimit = settings.limits.rowCap, trackSent = true } = resolved;
+        const { sql, params, batch = false, multiSet = false, keepSet, rowLimit = settings.limits.rowCap, trackSent = true } = resolved;
         const result = { columns: [], rows: [], truncated: false, ...(multiSet ? { sets: [] } : {}) };
         results.push(result);
         let currentSet;
+        let keeping = !multiSet || keepSet === undefined;
         let used = 0;
         let limit = Number.POSITIVE_INFINITY;
         if (trackSent) state.sent = true;
@@ -328,10 +329,17 @@ export function createSession(binding, { registry, driver, identity, clock, role
             statement: !batch,
             params,
             onColumns: (columns) => {
-              result.columns = columns;
               if (multiSet) {
-                currentSet = { columns, rows: [] };
-                result.sets.push(currentSet);
+                keeping = keepSet === undefined || keepSet(columns);
+                if (keeping) {
+                  result.columns = columns;
+                  currentSet = { columns, rows: [] };
+                  result.sets.push(currentSet);
+                } else {
+                  currentSet = undefined;
+                }
+              } else {
+                result.columns = columns;
               }
               if (index === 0 && charBound !== undefined) limit = charBound.max - charBound.envelope(columns);
               if (limit < 0 && !state.rowError) {
@@ -345,6 +353,7 @@ export function createSession(binding, { registry, driver, identity, clock, role
             },
             onRow: (values) => {
               if (result.truncated || state.rowError) return;
+              if (multiSet && !keeping) return;
               if (result.rows.length >= rowLimit) {
                 Object.assign(result, { truncated: true, truncatedBy: 'rows' });
                 state.capped = true;

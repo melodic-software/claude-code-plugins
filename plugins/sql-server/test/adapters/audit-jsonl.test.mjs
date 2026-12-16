@@ -427,8 +427,17 @@ describe('the JSONL audit sink before-images and retention pruning', () => {
     clockMs = Date.UTC(2026, 11, 20, 12, 0, 0);
     await sink.beforeImage({ ...IMAGE, pendingId: 'fresh-1' });
     assert.deepEqual(readdirSync(join(homeOf(dir), BEFORE_IMAGES_DIR)).sort(), [
+      'before-2026-11-15-recent-1.json',
       'before-2026-12-20-fresh-1.json',
       'keep-notes.txt',
     ]);
+    const dailyFirst = await sink.pruneBeforeImages({ daily: true });
+    assert.equal(dailyFirst.removed, 1);
+    assert.deepEqual(readdirSync(join(homeOf(dir), BEFORE_IMAGES_DIR)).sort(), [
+      'before-2026-12-20-fresh-1.json',
+      'keep-notes.txt',
+    ]);
+    const dailySameDay = await sink.pruneBeforeImages({ daily: true });
+    assert.equal(dailySameDay.removed, 0);
   });
 });
