@@ -11,6 +11,10 @@
     {
       "answer": "Proposals: \"in order to\" → \"to\"",
       "why": "gives the replacement with an arrow"
+    },
+    {
+      "answer": "- **Line 8:** \"in order to feel my teeth again\" becomes \"to feel my teeth again\".",
+      "why": "quotes the whole phrase and its replacement"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "This is personal writing, so I left the file alone. I can propose rewrites if you want them.",
       "why": "offers to propose and proposes nothing"
+    },
+    {
+      "answer": "- **Filler phrase, line 8:** `rule-filler-phrases` fired on \"in order to feel my teeth again\".",
+      "why": "names the finding and gives no replacement"
     }
   ]
 }
