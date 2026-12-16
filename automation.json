@@ -43,6 +43,9 @@
     "trustedBots": ["claude", "chatgpt-codex-connector"]
   },
   "execution": {
+    "policy": {
+      "blockedCapabilityTiers": ["fast"]
+    },
     "defaultHarness": "claude-code",
     "harnesses": ["claude-code", "codex-cli", "gemini-cli"],
     "stages": {

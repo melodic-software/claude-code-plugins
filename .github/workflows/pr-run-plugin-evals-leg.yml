@@ -262,7 +262,7 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
           lane: ${{ inputs.lane-block }}
       - name: Check upstream status
@@ -276,7 +276,7 @@ jobs:
         env:
           REASON: ${{ steps.kill.outputs.reason }}
         run: |
-          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
+          echo "::error::the lanes kill switch or the Anthropic provider switch stops this run (reason: ${REASON:-unreadable})"
           exit 1
       - name: Stop while upstream is degraded
         if: inputs.mode == 'suite' && steps.upstream.outputs.degraded == 'true'
@@ -312,6 +312,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check the key switch
+        id: key-switch
+        if: inputs.leg == 'key'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
       - name: Check the API key
         id: credential-key
         if: inputs.leg == 'key'
@@ -321,7 +330,7 @@ jobs:
           role: evals
           credential-set: ${{ secrets.credential != '' }}
           selected: ${{ inputs.credit-next-leg }}
-          key-off: ${{ vars.METERED_API_KEYS_ENABLED != 'true' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
       - name: Check the OAuth token
         id: credential-subscription
         if: inputs.leg == 'subscription'

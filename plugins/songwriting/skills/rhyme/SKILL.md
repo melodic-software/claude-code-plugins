@@ -48,7 +48,9 @@ No action → generate rhymes for the word/line in context (the `rhyme` default)
   Surface 8-15 labeled candidates across tiers, never a single winner.
 - Internal generation is primary. Use [ai-tools](../../context/pat-pattison/research/ai-tools.md)
   (Datamuse) only as a supplement for vocabulary breadth, syllable verification, or semantic-field
-  mining. If the script fails (it needs `bash`, `curl` and `jq`), continue with internal generation.
+  mining. If the script fails (exit 3 for a missing or malformed `DATAMUSE_API_KEY`, exit 4 for a
+  failed request), continue with internal generation and name the gap per ai-tools "When Datamuse is
+  unavailable".
 - Proper nouns and polysyllabic/rare words are mosaic territory: route to `mosaic`.
 
 ## Persistence and template overrides

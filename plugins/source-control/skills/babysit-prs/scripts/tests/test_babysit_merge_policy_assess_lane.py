@@ -470,7 +470,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
         self.assertFalse(str(result.reason).startswith("kill-switch:"))
         read = " ".join(" ".join(c) for c in gh.calls)
         self.assertNotIn("organization-variables", read)
-        self.assertNotIn("FACTORY_LANES_REPO_ENABLED", read)
+        self.assertNotIn("AUTOMATION_LANES_REPO_ENABLED", read)
 
     def test_the_lane_refuses_without_the_workflow_kill_switch(self) -> None:
         for value, reason in (
@@ -489,7 +489,7 @@ class LaneAssess(fixtures.LaneAssessMixin, unittest.TestCase):
 
     def test_local_babysit_ignores_a_passed_kill_switch_value(self) -> None:
         gh = fixtures.AssessMixin.readable(self)
-        gh.rest[f"repos/{REPO}/actions/variables/FACTORY_LANES_REPO_ENABLED"] = {
+        gh.rest[f"repos/{REPO}/actions/variables/AUTOMATION_LANES_REPO_ENABLED"] = {
             "value": "false"
         }
         result = self.assess(

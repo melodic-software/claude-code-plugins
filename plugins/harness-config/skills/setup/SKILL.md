@@ -201,8 +201,8 @@ The network row stays INFO and has no `apply` entry on purpose: a failed fetch d
 design, so there is nothing to remediate.
 
 After any install, re-run the relevant probe via Bash (`command -v <tool>`; the pre-computed rows
-predate the install) and report its actual result. Never claim resolved
-on the install command's exit code alone. Re-running `apply` once every probe passes changes nothing and
+predate the install) and report its actual result. Report it resolved
+only after the rerun probe passes; the install command's exit code alone is not evidence. Re-running `apply` once every probe passes changes nothing and
 reports "already configured".
 
 Then converge the one surface this plugin owns, conservatively:

@@ -169,7 +169,7 @@ boilerplate.
   note.
 - **What we can reasonably infer**. `Inferred` claims, hedged, each showing its inference chain.
 - **Competing hypotheses**. `Speculative` claims, presented together with the evidence for and
-  against each. Do not force a winner the record does not support.
+  against each. Name a winner only when the record supports one; otherwise leave the hypotheses open.
 - **What we do not know**. `Unknown`. Specific: name the searches that came back empty.
 - **Sources consulted**. One line per category, including those that found nothing:
 
