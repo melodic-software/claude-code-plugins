@@ -344,8 +344,9 @@ for r in "${cli_repos[@]}"; do
   add_repo_path "$r"
 done
 
+declare -A _scan_repo_listed=() _scan_repo_wts=()
 scan_gitfiles_under() {
-  local dir="$1" gitfile gitdir common repo_dir wt_dir wt_canon reg_wt _rest reg_canon matched
+  local dir="$1" gitfile gitdir common repo_dir wt_dir wt_canon reg_wt _rest reg_canon repo_canon
   [[ -d "$dir" ]] || return 0
   while IFS= read -r -d '' gitfile; do
     [[ -f "$gitfile" && ! -L "$gitfile" ]] || continue
@@ -357,17 +358,17 @@ scan_gitfiles_under() {
     [[ -d "$common" && -f "$common/HEAD" && -d "$common/objects" ]] || continue
     repo_dir="$common"
     [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
+    repo_canon="$(canon_dir "$repo_dir")" || repo_canon="$repo_dir"
+    if [[ -z "${_scan_repo_listed[$repo_canon]+x}" ]]; then
+      _scan_repo_listed["$repo_canon"]=1
+      while IFS=$'\t' read -r reg_wt _rest; do
+        [[ -n "$reg_wt" ]] || continue
+        reg_canon="$(canon_dir "$reg_wt")" || reg_canon="$reg_wt"
+        _scan_repo_wts["$repo_canon|$reg_canon"]=1
+      done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo_canon" 2>/dev/null)
+    fi
     wt_canon="$(canon_dir "$wt_dir")" || wt_canon="$wt_dir"
-    matched=false
-    while IFS=$'\t' read -r reg_wt _rest; do
-      [[ -n "$reg_wt" ]] || continue
-      reg_canon="$(canon_dir "$reg_wt")" || reg_canon="$reg_wt"
-      if [[ "$reg_canon" == "$wt_canon" ]]; then
-        matched=true
-        break
-      fi
-    done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo_dir" 2>/dev/null)
-    $matched && add_repo_path "$repo_dir"
+    [[ -n "${_scan_repo_wts["$repo_canon|$wt_canon"]+x}" ]] && add_repo_path "$repo_canon"
   done < <(find -P "$dir" -maxdepth 4 \( -name node_modules -o -name .venv \) -prune -o -name .git -type f -print0 2>/dev/null)
 }
 

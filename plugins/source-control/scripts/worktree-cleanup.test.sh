@@ -873,4 +873,81 @@ DET_NOROW_DEC="$(bash -c '
 ' _ "$SCRIPT_DIR/lib/worktree-reap-decide.sh")"
 assert_eq "detached aged rubric: missing landed-work row is kept as keep no-landed-work-row" "keep no-landed-work-row" "$DET_NOROW_DEC"
 
+ROOT_UNRES="$TEST_TMPDIR/root-unresolved-git"
+mkdir -p "$ROOT_UNRES/moved-wt"
+printf 'gitdir: /nonexistent-offline-vol/moved-repo/.git/worktrees/moved-wt\n' >"$ROOT_UNRES/moved-wt/.git"
+printf 'precious uncommitted\n' >"$ROOT_UNRES/moved-wt/work.txt"
+age_all_files "$ROOT_UNRES/moved-wt" "$AGE_OLD"
+UNRES_DRY="$(clean_env "$NOW_BASE" --root "$ROOT_UNRES" --dry-run --no-log --no-pr-proof 2>&1)"
+assert_not_contains "unresolved git tree: dry-run does not propose deleting aged folder with unavailable gitdir" "$UNRES_DRY" "would delete unregistered folder $ROOT_UNRES/moved-wt"
+clean_env "$NOW_BASE" --root "$ROOT_UNRES" --no-log --no-pr-proof >/dev/null 2>&1
+assert_dir_exists "unresolved git tree: live cleanup preserves aged worktree whose main repo moved or is offline" "$ROOT_UNRES/moved-wt"
+
+python3 -I - "$SCRIPT_DIR/lib" "$TEST_TMPDIR" <<'PY'
+import io, json, os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import worktree_in_use
+
+tmp = Path(sys.argv[2])
+wt_desc = tmp / "wt-desc-inotify"
+child = wt_desc / "src" / "pkg"
+child.mkdir(parents=True)
+st = child.stat()
+if hasattr(os, "major") and hasattr(os, "minor"):
+    ino_key = f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}:{st.st_ino}"
+    rpt = tmp / "desc-inotify.json"
+    rpt.write_text(json.dumps({
+        "on_win": False,
+        "sources": {
+            "processes": {"checked": True, "error": "", "paths": []},
+            "claude_code": {"checked": True, "error": "", "paths": []},
+            "codex": {"checked": True, "error": "", "paths": []},
+            "antigravity": {"checked": True, "error": "", "paths": []},
+        },
+        "in_use": [],
+        "antigravity_conv_roots": [],
+        "inotify_inodes": [ino_key],
+        "win_lines": [],
+    }), encoding="utf-8")
+    orig_in, orig_out = sys.stdin, sys.stdout
+    try:
+        raw_out = io.BytesIO()
+        sys.stdin = io.TextIOWrapper(io.BytesIO(f"{wt_desc}\0".encode()))
+        sys.stdout = io.TextIOWrapper(raw_out)
+        assert worktree_in_use.cmd_match([str(rpt)]) == 0
+        sys.stdout.flush()
+        assert raw_out.getvalue().decode().strip() == f"{wt_desc}\tprocesses"
+    finally:
+        sys.stdin, sys.stdout = orig_in, orig_out
+
+sep = chr(92)
+rpt_msys = tmp / "msys-onwin-flag.json"
+rpt_msys.write_text(json.dumps({
+    "on_win": True,
+    "sources": {
+        "processes": {"checked": True, "error": "", "paths": []},
+        "claude_code": {"checked": True, "error": "", "paths": [f"C:{sep}Worktrees{sep}Msys-Py"]},
+        "codex": {"checked": True, "error": "", "paths": []},
+        "antigravity": {"checked": True, "error": "", "paths": []},
+    },
+    "in_use": [],
+    "antigravity_conv_roots": [],
+    "inotify_inodes": [],
+    "win_lines": [],
+}), encoding="utf-8")
+orig_plat, orig_in, orig_out = sys.platform, sys.stdin, sys.stdout
+try:
+    sys.platform = "msys"
+    raw_out = io.BytesIO()
+    sys.stdin = io.TextIOWrapper(io.BytesIO(b"/c/worktrees/msys-py\0"))
+    sys.stdout = io.TextIOWrapper(raw_out)
+    assert worktree_in_use.cmd_match([str(rpt_msys)]) == 0
+    sys.stdout.flush()
+    assert raw_out.getvalue().decode().strip() == "/c/worktrees/msys-py\tclaude_code"
+finally:
+    sys.platform, sys.stdin, sys.stdout = orig_plat, orig_in, orig_out
+PY
+assert_exit "descendant inotify watch and MSYS on_win flag protect worktrees cleanly" 0 "$?"
+
 [[ $FAILED -eq 0 ]] || exit 1

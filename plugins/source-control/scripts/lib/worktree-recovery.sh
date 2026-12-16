@@ -186,6 +186,7 @@ recovery_archive() {
 }
 
 recovery_publish() (
+  umask 077
   local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" ref="$6" tmp archive kib pct name b keep=()
   local max_mib="$7" min_pct="$8" file="$9" common identity
   shift 9

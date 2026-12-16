@@ -232,15 +232,16 @@ cleanup_orphaned_branches() {
   done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(objectname)%09%(committerdate:unix)' refs/heads)
 }
 
-_gitfile_points_live() {
-  local gf="$1" dir="${1%/.git}" line="" target=""
+_gitfile_is_verified_husk() {
+  local gf="$1" dir="${1%/.git}" line="" target="" common=""
   [[ -f "$gf" && ! -L "$gf" ]] || return 1
   IFS= read -r line <"$gf" || return 1
   [[ "$line" == "gitdir: "* ]] || return 1
   target="${line#gitdir: }"
   target="${target%$'\r'}"
   [[ "$target" == /* || "$target" =~ ^[A-Za-z]:[/\\] ]] || target="$dir/$target"
-  [[ -e "$target" ]]
+  common="${target%/worktrees/*}"
+  [[ ! -e "$target" && "$target" == */worktrees/* && -f "$common/HEAD" && -d "$common/objects" ]]
 }
 
 _dir_is_bare_repo() {
@@ -254,14 +255,12 @@ _entry_holds_live_git() {
   [[ -d "$entry/.git" ]] && return 0
   _dir_is_bare_repo "$entry" && return 0
   if [[ -f "$entry/.git" && ! -L "$entry/.git" ]]; then
-    _gitfile_points_live "$entry/.git" && return 0
-    git -C "$entry" rev-parse --is-inside-work-tree >/dev/null 2>&1 && return 0
+    _gitfile_is_verified_husk "$entry/.git" || return 0
   fi
   while IFS= read -r -d '' marker; do
     if [[ "${marker##*/}" == ".git" ]]; then
       [[ -d "$marker" ]] && return 0
-      _gitfile_points_live "$marker" && return 0
-      git -C "${marker%/.git}" rev-parse --is-inside-work-tree >/dev/null 2>&1 && return 0
+      _gitfile_is_verified_husk "$marker" || return 0
     elif [[ "${marker##*/}" == "HEAD" ]]; then
       parent="${marker%/HEAD}"
       _dir_is_bare_repo "$parent" && return 0
@@ -353,16 +352,9 @@ cleanup_unregistered_entries() {
     entries_list="$(ls -A -- "$entry" 2>/dev/null || true)"
     if [[ -z "$entries_list" ]]; then
       is_empty_or_bare_husk=true
-    elif [[ "$entries_list" == ".git" && -f "$entry/.git" && ! -L "$entry/.git" ]]; then
-      gf_line=""
-      IFS= read -r gf_line <"$entry/.git" || true
-      gf_target="${gf_line#gitdir: }"
-      gf_target="${gf_target%$'\r'}"
-      [[ "$gf_target" == /* || "$gf_target" =~ ^[A-Za-z]:[/\\] ]] || gf_target="$entry/$gf_target"
-      gf_common="${gf_target%/worktrees/*}"
-      if [[ "$gf_line" == "gitdir: "* && ! -e "$gf_target" && "$gf_target" == */worktrees/* && -f "$gf_common/HEAD" && -d "$gf_common/objects" ]]; then
-        is_empty_or_bare_husk=true
-      fi
+    elif [[ "$entries_list" == ".git" && -f "$entry/.git" && ! -L "$entry/.git" ]] &&
+      _gitfile_is_verified_husk "$entry/.git"; then
+      is_empty_or_bare_husk=true
     fi
     should_rm=false
     if $is_empty_or_bare_husk; then

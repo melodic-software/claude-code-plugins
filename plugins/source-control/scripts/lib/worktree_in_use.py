@@ -35,8 +35,12 @@ def _norm_slash(raw: str) -> str:
     return p
 
 
-def _to_win_drive(p: str) -> str:
-    if sys.platform != "win32":
+def _is_win(on_win: bool = False) -> bool:
+    return on_win or sys.platform in ("win32", "cygwin", "msys")
+
+
+def _to_win_drive(p: str, is_win: bool = False) -> str:
+    if not _is_win(is_win):
         return p
     m = MSYS_DRIVE_RE.match(p)
     if not m:
@@ -46,9 +50,9 @@ def _to_win_drive(p: str) -> str:
     return f"{drive}:/{rest}" if rest else f"{drive}:/"
 
 
-def _norm_match(raw: str) -> str:
-    p = _to_win_drive(_norm_slash(raw))
-    if sys.platform == "win32":
+def _norm_match(raw: str, is_win: bool = False) -> str:
+    p = _to_win_drive(_norm_slash(raw), is_win)
+    if _is_win(is_win):
         return p.lower()
     return p
 
@@ -697,6 +701,7 @@ def cmd_collect(argv: list[str]) -> int:
                     all_in_use.add(p)
 
     report = {
+        "on_win": on_win,
         "sources": {
             "claude_code": cc,
             "codex": cx,
@@ -714,7 +719,9 @@ def cmd_collect(argv: list[str]) -> int:
     return 0
 
 
-def _extract_source_paths(report: dict[str, object]) -> list[tuple[str, list[str]]]:
+def _extract_source_paths(
+    report: dict[str, object], is_win: bool
+) -> list[tuple[str, list[str]]]:
     raw_sources = report.get("sources")
     sources = (
         cast("dict[str, object]", raw_sources) if isinstance(raw_sources, dict) else {}
@@ -727,28 +734,93 @@ def _extract_source_paths(report: dict[str, object]) -> list[tuple[str, list[str
             raw_pl = cast("dict[str, object]", raw_entry).get("paths")
             if isinstance(raw_pl, list):
                 plist = [
-                    _norm_match(str(raw)) for raw in cast("list[object]", raw_pl) if raw
+                    _norm_match(str(raw), is_win)
+                    for raw in cast("list[object]", raw_pl)
+                    if raw
                 ]
         out.append((name, plist))
     return out
 
 
-def _target_candidates(target: str) -> tuple[set[str], str]:
-    norm_t = _to_win_drive(_norm_slash(target))
-    cands = {_norm_match(target), _norm_match(norm_t)}
+def _parse_inotify_by_dev(inotify_set: set[str]) -> dict[tuple[int, int], set[int]]:
+    by_dev: dict[tuple[int, int], set[int]] = {}
+    for item in inotify_set:
+        parts = item.split(":")
+        if len(parts) != 3:
+            continue
+        try:
+            maj, minor, ino = int(parts[0]), int(parts[1]), int(parts[2])
+        except ValueError:
+            continue
+        by_dev.setdefault((maj, minor), set()).add(ino)
+    return by_dev
+
+
+def _descendant_inotify_match(
+    target: Path, inotify_set: set[str], dev_inodes: set[int]
+) -> bool:
+    if not dev_inodes:
+        return False
+    skip = {".git", "node_modules", ".venv"}
+    stack = [target]
+    visited = 0
+    max_dirs = 4096
+    while stack and visited < max_dirs:
+        cur = stack.pop()
+        visited += 1
+        try:
+            with os.scandir(cur) as it:
+                for ent in it:
+                    if _scandir_entry_matches(ent, inotify_set, dev_inodes):
+                        return True
+                    try:
+                        if ent.is_dir(follow_symlinks=False) and ent.name not in skip:
+                            stack.append(Path(ent.path))
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return False
+
+
+def _scandir_entry_matches(
+    ent: os.DirEntry[str], inotify_set: set[str], dev_inodes: set[int]
+) -> bool:
+    try:
+        if ent.inode() not in dev_inodes:
+            return False
+        st = ent.stat(follow_symlinks=False)
+    except OSError:
+        return False
+    if hasattr(os, "major") and hasattr(os, "minor"):
+        key = f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}:{st.st_ino}"
+        return key in inotify_set
+    return False
+
+
+def _target_candidates(
+    target: str, is_win: bool
+) -> tuple[set[str], str, Path | None, tuple[int, int] | None]:
+    norm_t = _to_win_drive(_norm_slash(target), is_win)
+    cands = {_norm_match(target, is_win), _norm_match(norm_t, is_win)}
     dev_ino = ""
+    real_path: Path | None = None
+    dev_pair: tuple[int, int] | None = None
     path_obj = Path(norm_t)
     if path_obj.exists():
         try:
             real_path = path_obj.resolve()
-            cands.add(_norm_match(str(real_path)))
+            cands.add(_norm_match(str(real_path), is_win))
             st = real_path.stat()
             if hasattr(os, "major") and hasattr(os, "minor"):
-                dev_ino = f"{os.major(st.st_dev)}:{os.minor(st.st_dev)}:{st.st_ino}"
+                maj = os.major(st.st_dev)
+                minor = os.minor(st.st_dev)
+                dev_pair = (maj, minor)
+                dev_ino = f"{maj}:{minor}:{st.st_ino}"
         except OSError:
             pass
     cands.discard("")
-    return cands, dev_ino
+    return cands, dev_ino, real_path, dev_pair
 
 
 def _paths_match(plist: list[str], cands: set[str]) -> bool:
@@ -769,13 +841,21 @@ def _ancestors_match(roots: list[str], cands: set[str]) -> bool:
 
 def _match_one_target(
     target: str,
-    inotify_set: set[str],
+    inotify_ctx: tuple[set[str], dict[tuple[int, int], set[int]]],
     source_paths: list[tuple[str, list[str]]],
-    extra_ctx: tuple[list[str], list[str], list[str]],
+    extra_ctx: tuple[list[str], list[str], list[str], bool],
 ) -> str:
-    extra_in_use, win_lines, agy_conv_roots = extra_ctx
-    cands, dev_ino = _target_candidates(target)
+    inotify_set, inotify_by_dev = inotify_ctx
+    extra_in_use, win_lines, agy_conv_roots, is_win = extra_ctx
+    cands, dev_ino, real_path, dev_pair = _target_candidates(target, is_win)
     if dev_ino and dev_ino in inotify_set:
+        return "processes"
+    if (
+        real_path is not None
+        and dev_pair is not None
+        and dev_pair in inotify_by_dev
+        and _descendant_inotify_match(real_path, inotify_set, inotify_by_dev[dev_pair])
+    ):
         return "processes"
     for name, plist in source_paths:
         if _paths_match(plist, cands):
@@ -802,6 +882,7 @@ def cmd_match(argv: list[str]) -> int:
     if not isinstance(raw_d, dict):
         return 2
     d = cast("dict[str, object]", raw_d)
+    is_win = _is_win(bool(d.get("on_win")))
 
     raw_inodes = d.get("inotify_inodes")
     inotify_set: set[str] = (
@@ -809,10 +890,15 @@ def cmd_match(argv: list[str]) -> int:
         if isinstance(raw_inodes, list)
         else set()
     )
-    source_paths = _extract_source_paths(d)
+    inotify_ctx = (inotify_set, _parse_inotify_by_dev(inotify_set))
+    source_paths = _extract_source_paths(d, is_win)
     raw_extra = d.get("in_use")
     extra_in_use = (
-        [_norm_match(str(raw)) for raw in cast("list[object]", raw_extra) if raw]
+        [
+            _norm_match(str(raw), is_win)
+            for raw in cast("list[object]", raw_extra)
+            if raw
+        ]
         if isinstance(raw_extra, list)
         else []
     )
@@ -828,18 +914,22 @@ def cmd_match(argv: list[str]) -> int:
     )
     raw_agy_roots = d.get("antigravity_conv_roots")
     agy_conv_roots = (
-        [_norm_match(str(raw)) for raw in cast("list[object]", raw_agy_roots) if raw]
+        [
+            _norm_match(str(raw), is_win)
+            for raw in cast("list[object]", raw_agy_roots)
+            if raw
+        ]
         if isinstance(raw_agy_roots, list)
         else []
     )
-    extra_ctx = (extra_in_use, win_lines, agy_conv_roots)
+    extra_ctx = (extra_in_use, win_lines, agy_conv_roots, is_win)
 
     raw_in = sys.stdin.buffer.read()
     targets = [
         t.decode("utf-8", errors="surrogateescape") for t in raw_in.split(b"\0") if t
     ]
     for target in targets:
-        matched = _match_one_target(target, inotify_set, source_paths, extra_ctx)
+        matched = _match_one_target(target, inotify_ctx, source_paths, extra_ctx)
         if matched:
             sys.stdout.buffer.write(
                 f"{target}\t{matched}\n".encode("utf-8", errors="surrogateescape")
