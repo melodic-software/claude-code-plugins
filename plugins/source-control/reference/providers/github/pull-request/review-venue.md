@@ -100,9 +100,9 @@ caller workflow, claude-code-action skipped itself, and the run is passed over l
 Any other class, `rate-limit` included, or a failed run with no failed job, keeps its verdict.
 After 10 such runs in a row the lane reads `local stale`. Pointer: the annotation is written by
 ci-workflows [`report-lane-outcome`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/report.cjs)
-(called from [`review-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/review-pull-request.yml);
-retired `pr-review-cli.yml` and `.github/actions/publish-review/publish.cjs`, plus retired
-`pr-review.yml` and `pr-review-security.yml`, wrote `failure-class=...`); the reads are at
+(called from `review-pull-request.yml`; retired `pr-review-cli.yml` and
+`.github/actions/publish-review/publish.cjs`, plus retired `pr-review.yml` and
+`pr-review-security.yml`, wrote `failure-class=...`); the reads are at
 [REST API: list jobs for a workflow run](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run)
 and [REST API: list check run annotations](https://docs.github.com/en/rest/checks/runs#list-check-run-annotations).
 As of: 2026-10-21, read from runs 39610040287 and 39610040502. Recheck trigger: the reusable

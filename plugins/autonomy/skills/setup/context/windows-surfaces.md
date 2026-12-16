@@ -66,7 +66,7 @@ as a boundary.
 the sandbox setup page's [Require a working sandbox](https://code.claude.com/docs/en/sandbox-setup#require-a-working-sandbox)
 section, read as raw markdown, the changelog entry that added `sandbox.failIfUnavailable`, and
 [changelog 2.1.328](https://code.claude.com/docs/en/changelog#2-1-328), which changed how a sandbox
-that cannot start is reported. *Verified:* 2026-11-21. *Recheck trigger:* a Claude Code changelog
+that cannot start is reported. *Verified:* 2026-12-16. *Recheck trigger:* a Claude Code changelog
 entry touching sandbox platform support, `sandbox.failIfUnavailable`, or what runs after the
 refusal, or a read-time fetch of those sections that no longer matches this record.
 
@@ -104,7 +104,7 @@ and [What runs outside the sandbox](https://code.claude.com/docs/en/sandbox-refe
 [Sandbox runtime](https://code.claude.com/docs/en/sandbox-environments#sandbox-runtime),
 [What the runtime blocks on its own](https://code.claude.com/docs/en/sandbox-environments#what-the-runtime-blocks-on-its-own),
 and [After unattended runs](https://code.claude.com/docs/en/sandbox-environments#after-unattended-runs);
-all read as raw markdown. *Verified:* 2026-09-23. *Recheck trigger:* a Claude Code changelog entry
+all read as raw markdown. *Verified:* 2026-12-16. *Recheck trigger:* a Claude Code changelog entry
 touching sandbox platform support or the sandbox runtime, or a read-time fetch of those sections
 that no longer matches this record.
 

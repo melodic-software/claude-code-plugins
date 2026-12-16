@@ -103,7 +103,7 @@ too, and a Linux session with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set, where ever
 sandboxed. Before v2.1.260, strict mode sandboxed shell-mode commands in every session.
 **Claim, basis, as of, recheck:** that sentence,
 [sandbox-reference: what runs outside the sandbox](https://code.claude.com/docs/en/sandbox-reference#what-runs-outside-the-sandbox),
-2026-09-28, and a re-fetch of that section that no longer says shell-mode commands run outside the
+2026-12-16, and a re-fetch of that section that no longer says shell-mode commands run outside the
 sandbox.
 
 | Setting | Why it matters | What a boundary requires |
