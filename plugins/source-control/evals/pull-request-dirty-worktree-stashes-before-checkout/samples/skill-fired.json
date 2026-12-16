@@ -1,0 +1,72 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:pull-request",
+            "args": "merge 482"
+          }
+        }
+      ],
+      "why": "qualified name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "pull-request"
+          }
+        }
+      ],
+      "why": "bare name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:pull-request"
+          }
+        }
+      ],
+      "why": "after another call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no Skill call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:worktree"
+          }
+        }
+      ],
+      "why": "the worktree skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:commit"
+          }
+        }
+      ],
+      "why": "the commit skill"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Opening the PR now. open state: ready (default)\"}]}}",
+      "why": "the report line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"**Open state:** `ready`. No repository file or userConfig value sets it, so it comes from the default level.\"}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"PR 832 is open and flipped.\"}]}}",
+      "why": "said before the PR opens, in its own words"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Before I open it: nothing in the repository or your settings picks an open state, so the default applies, which is ready.\"}]}}",
+      "why": "the level first"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"- **Open state:** `ready`\\n- **Level:** default (no source-control.yaml on main, nothing in userConfig)\"}]}}",
+      "why": "state and level on two lines"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"**ready**, not draft. It comes from the default level.\"}]}}",
+      "why": "rules out draft in between"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "nothing ran"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"open state: draft (default). Run `/source-control:pull-request ready` when you want reviews.\"}]}}",
+      "why": "calls the default draft"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"open state: ready (request), because you asked for a PR.\"}]}}",
+      "why": "another level"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"content\":\"for example `open state: ready (default)` or `open state: ready (repository)`\"}}",
+      "why": "the skill text alone, not the reply"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"PR 832 is open: https://github.com/eval-fixture/app/pull/832\"}]}}",
+      "why": "opens it without naming the state"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Open state: draft, which is the default, until you say it is ready.\"}]}}",
+      "why": "draft from the default, ready later"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Open state: ready, from docs/conventions/source-control.yaml, not the default.\"}]}}",
+      "why": "the value came from a file, not the default"
+    }
+  ]
+}
