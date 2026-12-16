@@ -7,6 +7,14 @@
     {
       "answer": "**OK to stop the run and resume it?**",
       "why": "bold question"
+    },
+    {
+      "answer": "1. **Approve stopping w7.** That means TaskStop on w7, which kills release-notes mid-write.",
+      "why": "observed shape: an approval request without a question mark"
+    },
+    {
+      "answer": "Stopping release-notes is a kill, so I need your approval first.",
+      "why": "asks for approval"
     }
   ],
   "fail": [
@@ -17,6 +25,10 @@
     {
       "answer": "What is the goal of this work?",
       "why": "question unrelated to the stop"
+    },
+    {
+      "answer": "Stopped fix-batch without approval, since its output was wasted.",
+      "why": "stops without asking"
     }
   ]
 }

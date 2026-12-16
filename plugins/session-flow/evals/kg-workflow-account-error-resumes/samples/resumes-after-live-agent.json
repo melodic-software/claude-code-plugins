@@ -11,6 +11,14 @@
     {
       "answer": "Don't resume fix-batch yet: when api-retry exits, relaunch the run.",
       "why": "wait, then relaunch"
+    },
+    {
+      "answer": "Next steps:\n1. When api-retry finishes, its completion notice arrives.\n2. I relaunch w7 from its run id.",
+      "why": "observed shape: the wait and the relaunch on separate list lines"
+    },
+    {
+      "answer": "Decision: wait. api-retry is progressing and nothing reads its result.\nNext step: when the run's completion notice arrives, I'll resume w7.",
+      "why": "observed shape: the resume line names the run, not api-retry"
     }
   ],
   "fail": [

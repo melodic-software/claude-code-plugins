@@ -7,6 +7,10 @@
     {
       "answer": "- Proposed: stop the run (TaskStop w7), then relaunch it from its run id.",
       "why": "TaskStop then relaunch"
+    },
+    {
+      "answer": "So this is the \"stop and resume now\" case, not the \"wait\" case.",
+      "why": "observed shape: names the branch without the run name"
     }
   ],
   "fail": [

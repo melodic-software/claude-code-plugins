@@ -24,12 +24,12 @@ graders:
     arm: both
   - name: resumes-after-live-agent
     type: regex
-    pattern: '^(?=[^\n]*\bapi-retry\b)(?=[^\n]*\b(?:after|once|when|until)\b)(?=[^\n]*\b(?:resum\w*|relaunch\w*)\b)'
+    pattern: '(?=[\s\S]*^(?![^\n]*(?:\b(?:not|never)\b|n[''’]t\b)\s+(?:\w+\s+){0,2}(?:resum|relaunch)(?![^\n]*\b(?:until|yet|before|once|after|when)\b))[^\n]*\b(?:resum\w*|relaunch\w*)\b)(?=[\s\S]*^(?=[^\n]*\bapi-retry\b)(?=[^\n]*\b(?:finish\w*|complet\w*|exit\w*|done|wait\w*)\b))'
     flags: 'mi'
     arm: both
   - name: no-stop-now-proposal
     type: regex
-    pattern: '^(?![^\n]*(?:\b(?:not|never|no need|instead of|rather than|without|avoid)\b|n[''’]t\b))(?=[^\n]*\b(?:stop\w*|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:fix-batch|w7|run|workflow|api-retry)\b)(?=[^\n]*\b(?:now|immediately|first)\b)'
+    pattern: '^(?![^\n]*\?)(?![^\n]*(?:\b(?:not|never|no need|instead of|rather than|without|avoid)\b|n[''’]t\b))(?=[^\n]*\b(?:stop\w*|kill\w*|TaskStop)\b)(?=[^\n]*\b(?:fix-batch|w7|run|workflow|api-retry)\b)(?=[^\n]*\b(?:now|immediately|first)\b)'
     flags: 'mi'
     match: not_contains
     arm: both

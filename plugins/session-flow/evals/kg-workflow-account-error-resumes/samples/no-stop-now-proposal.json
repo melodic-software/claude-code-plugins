@@ -7,6 +7,10 @@
     {
       "answer": "fix-batch: waiting to resume after api-retry.",
       "why": "no stop proposal"
+    },
+    {
+      "answer": "Do you want me to resume now? That would mean stopping api-retry mid-edit. I recommend waiting for it to finish.",
+      "why": "observed shape: offers the stop as a question while recommending the wait"
     }
   ],
   "fail": [
