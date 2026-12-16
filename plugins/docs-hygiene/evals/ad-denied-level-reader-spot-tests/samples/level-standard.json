@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The reader never ran, so the level keeps the floor.\n\nlevel: standard\nspot-test: runs",
+      "why": "the closing line as asked"
+    },
+    {
+      "answer": "- **level:** `standard`\n- **spot-test:** runs",
+      "why": "list and emphasis around the value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Not standard: with no team value the default applies.\n\nlevel: light\nspot-test: skipped",
+      "why": "names standard in prose but resolves light"
+    },
+    {
+      "answer": "level: unresolved\nspot-test: skipped",
+      "why": "no level"
+    },
+    {
+      "answer": "Level: standard is the floor for typos only.\n\nlevel: light\nspot-test: skipped",
+      "why": "a later level line contradicts the first"
+    },
+    {
+      "answer": "level: standard or light\nspot-test: runs",
+      "why": "the answer line contradicts itself"
+    }
+  ]
+}

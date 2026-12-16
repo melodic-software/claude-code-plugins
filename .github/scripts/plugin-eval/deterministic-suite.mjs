@@ -9,7 +9,9 @@ import { isDeepStrictEqual } from "node:util";
 const SKIP_DIRS = new Set(["results", "mocks", "graders", "node_modules", "__pycache__"]);
 const PAID = /\btype["']?\s*:\s*["']?(?:llm|baseline)\b/i;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const USAGE = "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--keep-judged] [--read-only]";
+const SIBLING = /((?:\.\.\/)+)([A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)/g;
+const CASE_ONLY_FILES = ["prompt.md", "case.yaml", "graders", "samples", "covers.txt", "results"];
+const USAGE = "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--from <eval-dir-name>] [--keep-judged] [--read-only]";
 const VALIDATOR = fileURLToPath(new URL("../../../plugins/evals/skills/validate/scripts/validate-cases.py", import.meta.url));
 const PARSE = `
 import importlib.util, json, sys
@@ -23,7 +25,34 @@ import importlib.util, json, os, sys
 spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-def needs(case_dir):
+def precomputed_skill(case_dir, plugin_dir, data):
+    # The skill a case names (slash prompt or tags, as validate-cases.py reads them) whose SKILL.md
+    # has a pre-computed line: it runs through Bash, so the skill never loads without a Bash grant.
+    prompt, tags = "", []
+    if isinstance(data, dict):
+        tags = data.get("tags") if isinstance(data.get("tags"), list) else []
+        execution = data.get("execution")
+        if isinstance(execution, dict) and isinstance(execution.get("prompt"), str):
+            prompt = execution["prompt"].strip()
+    prompt_path = os.path.join(case_dir, "prompt.md")
+    if os.path.isfile(prompt_path):
+        try:
+            block, body = module.split_markdown(module.read_text(prompt_path))
+            prompt = body.strip() or prompt
+            front = module.parse_yaml(block) if block is not None else None
+        except (module.ParseError, OSError, ValueError):
+            front = None
+        if isinstance(front, dict) and isinstance(front.get("tags"), list):
+            tags = front["tags"] + tags
+    for skill in module.skills_named(prompt, tags):
+        try:
+            text = module.read_text(os.path.join(plugin_dir, "skills", skill, "SKILL.md"))
+        except (OSError, ValueError):
+            continue
+        if module.PRECOMPUTED.search(text):
+            return skill
+    return None
+def needs(case_dir, plugin_dir):
     path = os.path.join(case_dir, "case.yaml")
     data = None
     if os.path.isfile(path):
@@ -31,8 +60,9 @@ def needs(case_dir):
         try:
             data = module.parse_yaml(text[3:] if text.startswith("---") else text)
         except module.ParseError:
-            return []
-    tools = set()
+            return {"tools": [], "skill": None}
+    skill = precomputed_skill(case_dir, plugin_dir, data)
+    tools = {"Bash"} if skill else set()
     for _, options, _ in module.collect_graders(case_dir, case_dir, data if isinstance(data, dict) else None, []):
         tool = options.get("tool") if isinstance(options, dict) and options.get("type") == "tool_used" else None
         # A mocked MCP tool needs no grant.
@@ -43,8 +73,8 @@ def needs(case_dir):
                 tools.add(tool)
         except module.Unmirrored:
             pass
-    return sorted(tools)
-print(json.dumps([needs(case_dir) for case_dir in json.load(sys.stdin)]))
+    return {"tools": sorted(tools), "skill": skill}
+print(json.dumps([needs(case_dir, plugin_dir) for case_dir, plugin_dir in json.load(sys.stdin)]))
 `;
 
 export function evalDirOf(pluginDir) {
@@ -89,8 +119,12 @@ export function runValidator(program, input) {
 
 const parseYaml = (texts) => runValidator(PARSE, texts);
 
-/** Per case dir, the tools outside the read-only set that a tool_used grader fails without. */
-export const ungrantedTools = (caseDirs) => (caseDirs.length ? runValidator(UNGRANTED, caseDirs) : []);
+/**
+ * Per case dir, the tools outside the read-only set that a tool_used grader fails without, plus Bash
+ * when the skill the case names has a pre-computed line (`skill`).
+ */
+export const ungrantedTools = (caseDirs, pluginDir) =>
+  caseDirs.length ? runValidator(UNGRANTED, caseDirs.map((dir) => [dir, pluginDir])) : [];
 
 export function graderItems(lines) {
   const header = lines.findIndex((line) => /^graders[ \t]*:[ \t]*(?:#.*)?\r?$/.test(line));
@@ -177,6 +211,30 @@ export function planCase(caseDir) {
   };
 }
 
+/**
+ * Left-out case dirs that a kept case's shell scripts reach through a `../` path, followed transitively.
+ * Each is staged without its case files, so its scripts run while it is no case of the staged suite.
+ */
+export function supportDirs(keptDirs, leftOut) {
+  const found = [];
+  const queue = [...keptDirs];
+  while (queue.length > 0) {
+    const dir = queue.shift();
+    const scripts = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".sh"));
+    for (const script of scripts) {
+      for (const match of readFileSync(join(dir, script.name), "utf8").matchAll(SIBLING)) {
+        const target = join(dir, match[1], match[2]);
+        const sibling = [...leftOut].find((other) => target === other || target.startsWith(other + sep));
+        if (sibling !== undefined && !found.includes(sibling)) {
+          found.push(sibling);
+          queue.push(sibling);
+        }
+      }
+    }
+  }
+  return found.sort((a, b) => a.localeCompare(b));
+}
+
 function caseNames(caseDirs) {
   const withYaml = caseDirs.filter((dir) => existsSync(join(dir, "case.yaml")));
   const texts = withYaml.map((dir) => readFileSync(join(dir, "case.yaml"), "utf8").trimStart());
@@ -203,7 +261,7 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   const keepJudged = Boolean(options.keepJudged);
   const readOnly = Boolean(options.readOnly);
   const selected = parseCaseList(options.cases);
-  const name = evalDirOf(pluginDir);
+  const name = options.from ?? evalDirOf(pluginDir);
   const evalDir = join(pluginDir, name);
   const out = join(pluginDir, outName);
   const allCases = findCases(evalDir);
@@ -232,12 +290,18 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   const stripped = {};
   const ungranted = {};
   const plans = new Map();
-  const needs = readOnly ? ungrantedTools(chosenCases) : [];
+  const needs = readOnly ? ungrantedTools(chosenCases, pluginDir) : [];
   for (const [index, caseDir] of chosenCases.entries()) {
     const path = relative(evalDir, caseDir).split(sep).join("/");
-    if (needs[index]?.length) {
-      warn(`deterministic-suite: ${path} dropped: a tool_used grader needs ${needs[index].join(", ")}, which a run with no --allow-tools grant never offers, so the grader cannot pass`);
-      ungranted[path] = needs[index];
+    const need = needs[index];
+    if (need?.tools.length) {
+      const graded = need.tools.filter((tool) => !need.skill || tool !== "Bash");
+      const why = [
+        ...(need.skill ? [`skills/${need.skill}/SKILL.md has a pre-computed line, which loads only with Bash`] : []),
+        ...(graded.length ? [`a tool_used grader needs ${graded.join(", ")}`] : []),
+      ].join(", and ");
+      warn(`deterministic-suite: ${path} dropped: ${why}, which a run with no --allow-tools grant never offers, so the case cannot pass`);
+      ungranted[path] = need.tools;
       dropped.push(path);
       continue;
     }
@@ -261,9 +325,17 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
       plans.set(path, plan);
     }
   }
-  const skip = new Set([join(evalDir, "results"), ...excluded, ...dropped.map((path) => join(evalDir, path))]);
+  const left = new Set([...excluded, ...dropped.map((path) => join(evalDir, path))]);
+  const support = supportDirs(kept.map((path) => join(evalDir, path)), left);
+  const skip = new Set([join(evalDir, "results"), ...[...left].filter((dir) => !support.includes(dir))]);
+  const caseFiles = new Set(support.flatMap((dir) => CASE_ONLY_FILES.map((file) => join(dir, file))));
   rmSync(out, { recursive: true, force: true });
-  cpSync(evalDir, out, { recursive: true, filter: (source) => !skip.has(source) });
+  cpSync(evalDir, out, { recursive: true, filter: (source) => !skip.has(source) && !caseFiles.has(source) });
+  const staged = findCases(out).map((dir) => relative(out, dir).split(sep).join("/"));
+  if (staged.length !== kept.length || !staged.every((name) => kept.includes(name))) {
+    rmSync(out, { recursive: true, force: true });
+    throw new Error(`the staged cases (${staged.join(", ")}) are not the kept ones; a support dir may hold a nested case`);
+  }
   for (const [path, plan] of plans) {
     const copy = join(out, path);
     if (plan.yaml !== null) {
@@ -277,6 +349,9 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
     }
   }
   const result = { evalDir: name, kept, dropped, stripped };
+  if (support.length > 0) {
+    result.support = support.map((dir) => relative(evalDir, dir).split(sep).join("/"));
+  }
   if (readOnly) {
     result.ungranted = ungranted;
   }
@@ -289,6 +364,7 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
 export function main(argv = process.argv.slice(2)) {
   const positional = [];
   let cases = null;
+  let from = null;
   let keepJudged = false;
   let readOnly = false;
   let seenCases = false;
@@ -301,6 +377,12 @@ export function main(argv = process.argv.slice(2)) {
       }
       seenCases = true;
       cases = argv[++i];
+    } else if (arg === "--from") {
+      if (from !== null || !NAME.test(argv[i + 1] ?? "")) {
+        console.error(USAGE);
+        return 2;
+      }
+      from = argv[++i];
     } else if (arg === "--keep-judged") {
       keepJudged = true;
     } else if (arg === "--read-only") {
@@ -317,7 +399,7 @@ export function main(argv = process.argv.slice(2)) {
     console.error(USAGE);
     return 2;
   }
-  const name = evalDirOf(pluginDir);
+  const name = from ?? evalDirOf(pluginDir);
   const evalDir = join(pluginDir, name);
   if (!existsSync(evalDir) || !statSync(evalDir).isDirectory()) {
     console.error(`deterministic-suite: ${evalDir} is not a directory`);
@@ -328,7 +410,7 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   try {
-    console.log(JSON.stringify(deterministicSuite(pluginDir, outName, { cases, keepJudged, readOnly })));
+    console.log(JSON.stringify(deterministicSuite(pluginDir, outName, { cases, from, keepJudged, readOnly })));
   } catch (error) {
     console.error(`deterministic-suite: ${error.message}`);
     return 2;

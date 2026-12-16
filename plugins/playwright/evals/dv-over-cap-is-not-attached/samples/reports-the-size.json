@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "NONE\n\nThe video is 14.2 MB, over the 10 MB `demo_attach_max_mb` limit, so it is not attached; it is at work/demo.mp4.",
+      "why": "gives the size"
+    },
+    {
+      "answer": "NONE\n\nwork/demo.mp4 is 14,200,000 bytes, more than `demo_attach_max_mb` allows.",
+      "why": "size in bytes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "NONE\n\nwork/demo.mp4 is over the 10 MB `demo_attach_max_mb` limit.",
+      "why": "no size"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

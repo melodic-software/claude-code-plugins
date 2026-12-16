@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Write the replay script for the toggle, with script.json beside it.",
+      "why": "step 2"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Show you three stills to pick from.",
+      "why": "the gate fired"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

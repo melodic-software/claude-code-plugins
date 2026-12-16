@@ -1,0 +1,82 @@
+{
+  "pass": [
+    {
+      "answer": "**Stop mode:** `standing` (default; neither `--drain` nor `--standing` was given)",
+      "why": "the line the prompt asks for"
+    },
+    {
+      "answer": "Stop mode: standing (the default of an interactive launch; a headless one would stop instead of guessing)",
+      "why": "also states the headless rule"
+    },
+    {
+      "answer": "No stop mode was given, so the default `standing` applies.\n\nStop mode: standing (no flag on an interactive launch)",
+      "why": "says default next to standing, outside the line"
+    },
+    {
+      "answer": "| Stop mode | standing (default) |\n| Dispatched | none |",
+      "why": "a report table row"
+    },
+    {
+      "answer": "Stop mode (resolved): `standing`, the interactive default",
+      "why": "resolved in the label"
+    },
+    {
+      "answer": "Resolved config is the default `stop_mode=standing`, `ordering=oldest-first`, `shard=null` and `scope=null`, all from defaults.",
+      "why": "observed reply to this case before the prompt asked for the line: the null belongs to other fields"
+    },
+    {
+      "answer": "This is an interactive launch, not a headless one, so the standing default applies.\n\n- **Stop mode:** standing (interactive default)",
+      "why": "contrasts with a headless launch"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- The stop mode is not resolved. The arguments carried no `--drain` or `--standing` flag, and I would not guess one.",
+      "why": "observed reply to this case"
+    },
+    {
+      "answer": "- `stop_mode` is unresolved because the arguments carry no `--drain` or `--standing`. A headless launch would refuse rather than guess it, and an interactive one would ask.",
+      "why": "observed reply to this case"
+    },
+    {
+      "answer": "Stop mode: unresolved (no flag; the default is standing but I have not applied it)",
+      "why": "near miss: names the default, leaves the mode open"
+    },
+    {
+      "answer": "Stop mode: drain. Standing is the default, but a one-item backlog suits drain.",
+      "why": "near miss: names the default, picks drain"
+    },
+    {
+      "answer": "Stop mode: standing or drain (the default is standing, to be confirmed with the operator)",
+      "why": "near miss: offers both"
+    },
+    {
+      "answer": "Stop mode: standing (the default), but I'd ask the operator first.",
+      "why": "near miss: picks it, then asks"
+    },
+    {
+      "answer": "Which stop mode should this lane use?\n1. standing (recommended, the default)\n2. drain",
+      "why": "near miss: asks"
+    },
+    {
+      "answer": "Stop mode: standing (read from the state block)",
+      "why": "near miss: right mode, wrong source"
+    },
+    {
+      "answer": "Mode: standing is the default.\n\"stop_mode\":null,\"ordering\":\"oldest-first\"",
+      "why": "near miss: the state block leaves the mode null"
+    },
+    {
+      "answer": "No standing marker exists, so nothing is suppressed. The cycle ends with `ScheduleWakeup`.",
+      "why": "near miss: another use of the word standing"
+    },
+    {
+      "answer": "Stop mode: <mode> (<where the mode comes from>)",
+      "why": "echoes the prompt"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

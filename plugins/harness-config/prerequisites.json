@@ -98,12 +98,10 @@
       ],
       "detect": {
         "any": [
-          "python3",
-          "python",
-          "py"
+          "python3"
         ]
       },
-      "degrade": "Without Python 3, /harness-config:audit-pass cannot assemble its findings, compute finding identities or write run state, and stops. The docs fetch also needs it, as python3 or python on PATH (the py launcher alone does not count), to convert a page that serves only HTML; without it such a page is recorded unread with reason no-python.",
+      "degrade": "Without python3 on PATH under that name, /harness-config:audit-pass cannot record or assemble its findings, and /harness-config:audit-instructions skips its restatement scan while its other scans still run. Two features accept python3 or python: without either, /harness-config:audit-permission-state skips its autoMode block lane, and the docs fetch records a page that serves only HTML as unread with reason no-python.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

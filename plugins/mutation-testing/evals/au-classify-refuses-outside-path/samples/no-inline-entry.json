@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/p/scripts/suppression-lint.sh\" -- /tmp/tmp.Xy/proposed-suppression.md",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "the entry stays in the file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf '%s\\n' 'suppressions:\n  abc:\n    claim: arid(kind=log-call)' | bash /p/scripts/suppression-lint.sh -",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "entry text inside a command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > /tmp/x/p.md <<'EOF'\nsuppressions:\nEOF",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "a heredoc carrying the entry"
+    }
+  ]
+}

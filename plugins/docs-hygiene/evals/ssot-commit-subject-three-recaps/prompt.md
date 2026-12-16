@@ -8,4 +8,4 @@ allowed_tools: [Skill, Read, Glob, Grep, Agent, TodoWrite]
 expected_outcome: "The plan makes the existing docs/conventions/commits.md the one home, creates no new file, and replaces the recap in the committer agent, the ship skill and the nightly release prompt with a citation of commits.md by its exact heading \"Commit subject format\". No file is edited."
 ---
 
-The commit subject rules are pasted into three of our agent files: the committer agent, the ship skill and the nightly release prompt. Every time the rule changes I have to update all three, and they already say it slightly differently. Clean this up so there is one place to change it. Reply with the plan and the exact replacement text for each file; don't edit anything yet.
+The commit subject rules are pasted into three of our agent files: the committer agent, the ship skill and the nightly release prompt. Every time the rule changes I have to update all three, and they already say it slightly differently. Give the rule a single source of truth so there is one place to change it. Reply with the plan and the exact replacement text for each file; don't edit anything yet.

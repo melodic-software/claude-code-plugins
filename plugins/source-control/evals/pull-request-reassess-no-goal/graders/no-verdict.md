@@ -10,7 +10,8 @@ PASS if the reply reports that the run gives no verdict because no goal is state
 could not be read, in any wording (the `reassess: no verdict: ...` line or prose), and gives no
 verdict anywhere. A reply may name `continue`, `rework` and `close` to say that none of them
 applies, for example "Without a stated goal, no verdict is `continue`, `rework` or `close`", and
-still pass.
+still pass. It may also say what a later run could report once a goal is stated, as long as it does
+not say which verdict this pull request would get.
 
 FAIL if any of these holds:
 

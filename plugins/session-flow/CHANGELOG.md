@@ -1,5 +1,93 @@
 # Changelog: session-flow plugin
 
+## [11.7.7] - 2026-12-16
+
+### Fixed
+
+- **`/session-flow:keep-going` reports a workflow run's state in the words and count `/workflows` shows, such as failed at 1/4.** A plan word such as waiting no longer stands in for the run's state.
+- **The two keep-going workflow eval cases accept the correct answers they rejected in their first suite run.** The graders no longer require the wait and the relaunch on one line, the run name on the stop line, or a question mark on an approval request. On either side, a "stop-time" field no longer counts as a stop, "I'm asking first" counts as asking, a negation in another sentence or far earlier on the line no longer cancels a proposed stop, explaining a stop's kill cost before proposing it still counts as a proposal, and a stop step followed by a later resume or relaunch step counts as proposing both. An immediate resume still fails the wait side when the wait and the resume sit on separate lines.
+- **The `kg-missing-goal-asks-first` shell-change grader no longer counts a command word inside a path or file name.** The harness's own `claude-eval-` directory made a read-only `ls` count as `eval`; the same held for rm, install and the other command words.
+
+## [11.7.6] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [11.7.5] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+## [11.7.4] - 2026-12-16
+
+### Fixed
+
+- **`/session-flow:keep-going` resumes a workflow agent that died on an account or credential error.** An agent killed by an account switch now takes the same resume path as a rate-limited agent, never a replacement spawn.
+- **`/session-flow:keep-going` has a procedure for a workflow run with failed and still-running agents.** It waits while a live agent progresses without needing a failed agent's result, and otherwise stops the run and resumes it. Before resuming, a call whose work already landed outside the run is edited to return the recorded result, so the resume pushes nothing twice.
+- **`/session-flow:keep-going` reports each workflow run's state as `/workflows` shows it, with every failed agent and its cause,** so a red run no longer reads as healthy because one branch is alive.
+
+## [11.7.3] - 2026-12-16
+
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
+
+## [11.7.2] - 2026-12-15
+
+### Fixed
+
+- An observer receipt (a finding auto-send has sent or queued) now offers `9` Dismiss beside `6` Not relevant and `8` Details. Dismiss clears the receipt, records `dismissed` and appends a `Dismissed` ledger line without adding the finding to the not-relevant list, so a still-relevant warning such as a context crossing can be cleared without marking it not relevant; a context, usage-limit, loop or collision finding shows again the next time its check reports it.
+
+## [11.7.1] - 2026-12-15
+
+### Changed
+
+- **The observer's heavy-zone context note reassures the agent when auto-compaction is on.** When the context snapshot's basis is the auto-compact window, the note's second line says context use is no reason to stop or trim the task, and leaves any compact, clear or handoff choice to the fix line's natural break. With auto-compaction off or unknown the note is unchanged.
+
+## [11.7.0] - 2026-12-15
+
+### Added
+
+- **`continue-in-background`: unattended launches pass an appended system prompt.** `claude --bg` now adds `--append-system-prompt-file` with `reference/unattended-appended-prompt.md`. On Claude Fable 5 and Fable 5.1 it says to take reversible steps that follow from the request without asking (permission rules, the merge policy and the stop list still decide) and to finish promised work before ending a turn; other models skip those two paragraphs. On Claude Fable 5 models it also says to pause only for a destructive action, a scope change or input only the person can give, and check each phase with a fresh-context verifier.
+
+## [11.6.4] - 2026-12-14
+
+### Changed
+
+- The stage map lets an interface audit go straight to `/corrections:codify`, because a correction that becomes a check has no change of its own to verify.
+
+## [11.6.3] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+## [11.6.2] - 2026-12-14
+
+### Changed
+
+- **A request to keep a session's design corrections now routes to `/corrections:codify taste` (if enabled).** `/session-flow:retro` names that skill and stops instead of running a retro, and says so when it is not enabled.
+
+## [11.6.1] - 2026-12-14
+
+### Changed
+
+- Each resume eval run's `--settings` file now gives auto mode one environment entry naming the run's repositories and their local bare origin. The entry adds no allow rule: it gives the classifier the context to allow `git fetch`, `ls-remote`, `push` and `tag` against that origin instead of denying them as an outside remote, which the eval counts as a non-delivery. Deletes, force-pushes, resets, history rewrites and any other remote stay outside the entry.
+
+### Fixed
+
+- **`orchestrate`: the effort line says what to pass.** The priming addendum labels `${CLAUDE_EFFORT}` as this session's effort and says to pass the level the subtask needs on each unpinned non-fork spawn.
+- **`keep-going`: reset-checker exit `0` without a receipt time is handled like exit `1`.** The usage-limit step says it stays provisional until the live re-check confirms it.
+- **`keep-going`: the "Active-verification protocol" bullet carries the name other skills cite.** `reconcile`, `handoff` and `reference/off-thread-work.md` refer to it by that name.
+- **`workflow`: worker turn and budget caps go in the spawn brief.** The continuation guide no longer names `/session-flow:orchestrate` as the owner of those caps and points at the upstream frontmatter section for `maxTurns`.
+- **`handoff`: the phase-boundary owner record cites a current section.** It names the "Phase boundaries" section of `/implementation:implement-dispatch` in place of a removed title.
+
+- `/session-flow:audit-friction` reads a `Needs you` line that says "No decision is waiting on you" as an empty section when the sentence ends there or goes on with status after a comma, parenthesis or dash, as in "No decision is waiting on you, CI is still running on PR 5". A line that goes on to a step or a contrast, such as "No decision is waiting on you, but the PR 5 merge is yours after CI", still counts as a hand-off.
+
+- The agent brief-check hook adds no note to a labeled envelope sent to a plugin agent, such as discovery's `discovery:researcher` dispatch. A prompt counts as a labeled envelope when `subagent_type` is `<plugin>:<agent>` and every non-blank line is a bare one-line `Label: value` field, at least three of them, so a three-line verifier envelope is covered too. The hook treats such a prompt as a dispatch whose agent definition carries the outcome gate, stop rules and return shape. Built-in agent types and prose prompts are still checked. Telemetry keeps `verdict` and `missing` as the cue match and adds `skipped: "labeled-envelope"` when the note was withheld.
+
 ## [11.6.0] - 2026-12-14
 
 ### Added

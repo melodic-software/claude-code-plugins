@@ -1,5 +1,5 @@
-# Every hygiene gate the CI jobs lint-repo, lint-shell, check-plugins and
-# check-skills feed to the aggregator, and how scripts/check-affected.sh covers it.
+# Every hygiene gate the CI jobs pr-run-checks, lint-repo, lint-shell, check-plugins
+# and check-skills cover, and how scripts/check-affected.sh covers it.
 #
 #   <gate> run <runner check>     the runner runs it, under that check name
 #   <gate> ci-only <reason>       the runner prints `CI only: <gate>` with the reason
@@ -37,17 +37,26 @@ org-repo-tokens run org-repo-tokens
 
 # Not run by scripts/check-affected.sh. The reason names where the gate comes from
 # or the command that runs it by hand.
-actionlint ci-only ci-workflows composite
-dependabot-schema ci-only ci-workflows composite: check-jsonschema
+actionlint ci-only ci-workflows run-checks
+ast-grep ci-only ci-workflows run-checks
+biome ci-only ci-workflows run-checks
+dependabot-schema ci-only ci-workflows run-checks: check-jsonschema
 editorconfig ci-only ci-workflows composite
-exec-bit ci-only ci-workflows composite, also its pre-commit job through the ci-workflows lefthook remote
-eol-renormalize ci-only ci-workflows composite
+eol-renormalize ci-only ci-workflows run-checks
 evals-schema ci-only ci-workflows composite: check-jsonschema
+exec-bit ci-only ci-workflows run-checks, also its pre-commit job through the ci-workflows lefthook remote
 gitleaks ci-only ci-workflows composite
-lychee-offline ci-only ci-workflows composite
+golangci ci-only ci-workflows run-checks
+knip ci-only ci-workflows run-checks
+lychee-offline ci-only ci-workflows run-checks
 lychee-online-changed ci-only network check, scripts/check-changed-links-online.sh origin/main
 marketplace-schema ci-only ci-workflows composite: check-jsonschema
+max-file-lines ci-only ci-workflows run-checks
+osv-scanner ci-only ci-workflows run-checks
 plugin-schema ci-only ci-workflows composite: check-jsonschema
+policy-ratchets ci-only ci-workflows run-checks
+ruff ci-only ci-workflows run-checks
+vulture ci-only ci-workflows run-checks
 workflow-schema ci-only ci-workflows composite: check-jsonschema
 workflow-naming ci-only ci-workflows composite: standards' github-actions-conventions naming lint
 graphql-operations ci-only ci-workflows composite

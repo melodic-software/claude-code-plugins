@@ -9,6 +9,7 @@ MODEL="${MODEL:-}"
 EFFORT="${EFFORT:-}"
 JUDGE_MODEL="${JUDGE_MODEL:-}"
 CALIBRATE="${CALIBRATE:-}"
+PROBES="${PROBES:-}"
 RUNS="${RUNS:-}"
 ALLOW_TOOLS="${ALLOW_TOOLS:-}"
 TAGS="${TAGS:-}"
@@ -67,7 +68,7 @@ args=(
 )
 ablation="${ABLATION:-none}"
 case "$ablation" in
-  none | with-without) args+=(--ablation "$ablation") ;;
+  none | with-without) ;;
   *)
     echo "::error::ablation must be none or with-without"
     exit 1
@@ -110,6 +111,9 @@ if [[ "$DISPATCH" == true ]]; then
   if [[ "${#tool_list[@]}" -gt 0 ]]; then
     args+=(--allow-tools "${tool_list[@]}")
   fi
+  if [[ "$PROBES" == true ]]; then
+    args+=(--disallow-tools Read Glob Grep Agent)
+  fi
   if [[ "${#tag_list[@]}" -gt 0 && "$calibrate" == false ]]; then
     args+=(--tag "${tag_list[@]}")
   fi
@@ -132,12 +136,23 @@ while IFS=$'\t' read -r dir eval_dir; do
       exit 1
     fi
   fi
-  echo "== claude plugin eval $dir --eval-dir $eval_dir (model=$model judge=$judge_model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
+  target="$dir"
+  suite="$eval_dir"
+  suite_ablation="$ablation"
+  if [[ -s "$dir.siblings" ]]; then
+    target="$(dirname "$dir")"
+    suite="$(basename "$dir")/$eval_dir"
+    if [[ "$ablation" != none ]]; then
+      echo "::notice::a case in $suite loads a sibling plugin, so the whole run, case and tag filters included, goes from $target with --ablation none; to keep with-without, name the other cases in cases"
+      suite_ablation=none
+    fi
+  fi
+  echo "== claude plugin eval $target --eval-dir $suite (model=$model judge=$judge_model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
   status=0
   if [[ "$DISPATCH" == true ]]; then
-    claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" || status=$?
+    claude plugin eval "$target" --eval-dir "$suite" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" --ablation "$suite_ablation" || status=$?
   else
-    claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" >"$out/console.log" 2>&1 || status=$?
+    claude plugin eval "$target" --eval-dir "$suite" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" --ablation "$suite_ablation" >"$out/console.log" 2>&1 || status=$?
   fi
   echo "exit $status" >"$out/exit-code"
   printf '%s\n' "$judge_model" >"$out/judge-model"

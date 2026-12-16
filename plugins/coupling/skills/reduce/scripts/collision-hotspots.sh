@@ -54,7 +54,10 @@ if ((unattended)); then
 fi
 
 fallback="; rank co-change from version-control history instead"
-for tool in gh jq git; do
+# shellcheck source=../../../lib/gh.sh
+. "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh"
+gh_present || die "gh not found$fallback"
+for tool in jq git; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool not found$fallback"
 done
 git rev-parse --verify -q HEAD >/dev/null 2>&1 || die "run from a git repository with at least one commit"

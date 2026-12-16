@@ -3,6 +3,18 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.5] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [5.1.4] - 2026-12-15
+
+### Fixed
+
+- The plugin description and the on/off option say formatting runs after each `Write` or `Edit`, which is what the hook does. They said once per batch of tool calls.
+
 ## [5.1.3] - 2026-12-14
 
 ### Changed

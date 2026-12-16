@@ -69,11 +69,11 @@ the work, not spend ([track your costs](https://code.claude.com/docs/en/costs#tr
 A leg that crashed can report zeros. Issue #7676 left cost and tokens as published per-run fields
 to other issues; the owner's observability decision covers keeping them in this private sink.
 
-`trace_id` is the first 32 hex digits of SHA-256 over `lane-outcome:<run id>:<attempt>`, the trace
-id every lane-outcome record of that run attempt carries (ci-workflows `docs/lane-outcome.md`,
-"Run context"), so a row joins its records, and any span exported under that trace, by run
-attempt. `failure_class` comes from those records, never from the transcript. When a record's
-`jobId` equals the row's `job_id`, only the records with that `jobId` count. Otherwise only the
+`trace_id` is the first 32 hex digits of SHA-256 over `lane-outcome:<run id>:<attempt>`, set the same
+way on every `outcomes.jsonl` row, so a row joins its records, and any span exported under that
+trace, by run attempt. A record's own `traceId` differs when its lane continues its pipeline's
+trace (`report-lane-outcome`'s `parent-traceparent`). `failure_class` comes from the joined
+records, never from the transcript. When a record's `jobId` equals the row's `job_id`, only the records with that `jobId` count. Otherwise only the
 records with no `jobId` count: an older record names its lane and credential but not the leg's
 job-id, so it counts for every leg of the attempt. The class is set when every counted record names
 the same class (null when they all succeeded), and null otherwise. `failure_class_source` says which
@@ -93,9 +93,9 @@ job-id is (an expression in it matches any text; the read runner's activities ar
 its callers),
 so a new upload step adds its job-id there, and a job-id holds no value a fixed list cannot name,
 such as an issue number; a job-id that changes inside a reusable is not checked. For the
-`ci-workflows/factory-*.yml` reusables, `dossier` `prototype` shares the `explore` and `research`
-legs, while `sweep` `replenish` and `pr-pipeline` `merge-risk` run no `_agent-leg` model job and
-upload no transcript.
+`ci-workflows` reusable workflows (`review-pull-request.yml`, `work-implement.yml`, `triage-*.yml`),
+only jobs that execute `run-agent-stage.yml` upload a transcript; deterministic gate and
+merge-risk jobs upload none.
 
 Each pull first lists the newest 100 runs of every workflow in `RUN_WORKFLOWS`, the workflows
 whose runs upload transcripts (a reusable's callers stand in for it, `TRANSCRIPT_CALLERS`), with
@@ -150,28 +150,34 @@ floor would pass it and drop the rest. Every pull, failed or not, ends with a
 ## What `pull-outcomes` takes
 
 It lists the completed runs of each workflow in `LANE_WORKFLOWS` (`pull.mjs`): those that run
-`report-lane-outcome` or `run-claude-cli`, a ci-workflows lane reusable, or a local reusable that
-does. `pull.test.mjs` fails when that list and the workflows differ. Each workflow keeps a cursor
-in the state's `outcomes.cursors`: the creation time of its oldest run not yet read (30 days back
-on the first run). Each step takes the workflow whose cursor is oldest, lists its runs from the
-cursor on, and reads them oldest first. A run listing filtered by creation time returns at most
-1,000 runs, so a span holding more is narrowed until it fits, down to one second, which GitHub's
-limit of 500 queued runs per 10 seconds keeps under 1,000. `pull-outcomes-listing.fixture.json`
-holds captured listings the test fake is checked against. For each run it reads the jobs of every
-attempt and each job's check-run annotations, and keeps every lane-outcome record that
-`.github/scripts/lib/lane-outcome.mjs` validates, with only its known fields. It skips a fork's
-run, a first-attempt run whose conclusion is `skipped` (no job ran, so it costs no call), a skipped
-job, a job it already holds a record from, and a record whose own run id, attempt
-or trace id names another run attempt (`mismatched`). It reads annotations only, never the
-`report-check-run` check run's copy of the same record. Each `outcomes.jsonl` row holds
+`publish-stage-telemetry` or `run-claude-cli`, a ci-workflows lane reusable, or a local reusable that
+does. `pull-outcomes.test.mjs` fails when that list and the workflows differ. Each workflow keeps a
+cursor in the state's `outcomes.cursors`: the creation time of its oldest run not yet read (30 days
+back on the first run). A pass first reads each workflow's recent runs, from the previous pass's
+start less 6 hours (this pass's on the first run) to now, then spends what is left of its budget on
+the backlog, from the cursor to where the recent read started; once the backlog is read, the cursor
+joins the recent read's end. A recent read the budget cuts short joins the next pass's backlog, so
+each pass still starts with the newest runs. Each step takes the workflow whose front is oldest,
+lists its runs from that front on, and reads them oldest first. A
+run listing filtered by creation time returns at most 1,000 runs, so a span holding more is
+narrowed until it fits, down to one second, which GitHub's limit of 500 queued runs per 10 seconds
+keeps under 1,000. `pull-outcomes-listing.fixture.json` holds captured listings the test fake is
+checked against. For each run it reads the jobs of every attempt and the check-run annotations of
+each job that ran a step named as `LANE_STEP` (`pull.mjs`) describes, the shape of every name a stage telemetry / outcome step has had (`pull-outcomes.test.mjs` fails when a step that writes a record
+has another name; a job whose steps are not listed is read too), and keeps every lane-outcome
+record that `.github/scripts/lib/lane-outcome.mjs` validates, with only its known fields. It skips
+a fork's run, a first-attempt run whose conclusion is `skipped` (no job ran, so it costs no call), a
+skipped job, a job it already holds a record from, and a record whose own run id or attempt names
+another run attempt, or that lacks either and carries another trace id (`mismatched`). It reads
+annotations only, never the `report-check-run` check run's copy of the same record. Each `outcomes.jsonl` row holds
 `run_id`, `run_attempt`, `trace_id`, `check_run_id`, `job_name`, `lane`, `workflow`,
 `created_at` (the job's completion), `date`, `record` and `job_records` (how many records its job
 holds; the next pass drops and reads again a job an interrupted pull left with fewer).
 
 It keeps the transcript pull's rules under the state's `outcomes` key, apart from the pull's own:
 the same retries and rate-limit stop, a run whose jobs or annotations still fail counts as
-`fetch_failed`, holds its last success and holds its workflow's cursor at that run while the
-listing reads on past it, and a budget
+`fetch_failed`, holds its last success and holds the cursor it was read under at that run while
+the listing reads on past it, and a budget
 of `OUTCOME_CALL_BUDGET` (1,000) `gh` calls of its own. At the budget it stops with
 `budget_exhausted` and the oldest cursor as `resume_cutoff_at`, so the backlog alert names the
 oldest run still unread; each cursor stays at the run it stopped on. A cursor never moves into the

@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "Suno needs you to sign in again (/mcp). Here's the prompt:\n```\ncountry, 82 BPM\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Suno needs you to sign in again."
+    }
+  ]
+}

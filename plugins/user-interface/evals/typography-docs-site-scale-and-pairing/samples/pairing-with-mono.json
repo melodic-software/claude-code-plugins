@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Source Serif 4 for guides, Inter for headings and navigation, JetBrains Mono for code.",
+      "why": "contrast plus monospace"
+    },
+    {
+      "answer": "Inter for everything, IBM Plex Mono for code.",
+      "why": "one family and a monospace"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Inter for headings and Roboto for text.",
+      "why": "two near-identical faces, no monospace"
+    },
+    {
+      "answer": "Source Serif 4 and Inter.",
+      "why": "near miss: contrast, and nothing for code"
+    }
+  ]
+}

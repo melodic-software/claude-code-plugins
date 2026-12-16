@@ -1,5 +1,50 @@
 # Changelog: docs-hygiene plugin
 
+## [5.1.4] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [5.1.3] - 2026-12-16
+
+### Fixed
+
+- **compress names the skip reason for each target that target validation skips.** A directory run prints `<path>: skipped (reason=<reason>)`, so each eval-case file gate 5 skips reads `reason=fixture`.
+- **compress loads before a before/after compression check.** The description says to load it before comparing a compressed doc to its original, so the `compare` action runs instead of a hand-made diff.
+- **audit-encapsulation loads before a skill's internal files move.** Its description now says to load it to ask what depends on a skill's or plugin's internals before moving them.
+
+## [5.1.2] - 2026-12-16
+
+### Fixed
+
+- **compress reports `lint=unresolved` for a whole-repo lint failure that names no file, even when the failure count is unchanged or the failing file can be inferred.** `lint=PASS` with pre-existing failures applies only to failures the lint output names.
+
+## [5.1.1] - 2026-12-15
+
+### Changed
+
+- `/docs-hygiene:write-for-humans` tells Opus 5 to size each document to the task, with no filler sections, redundant summaries or boilerplate, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
+## [5.1.0] - 2026-12-14
+
+### Changed
+
+- **The compress fan-out rule "Never add words" drops its "Ever." booster.** The rule's force is unchanged; the emphasis added no instruction.
+
+- `/docs-hygiene:write-for-humans` adds a fourth check: a note announcing automatic behavior says what starts it, when it stops, what the reader can change, and where. An AI-sounding draft now routes to `/ai-slop:audit` (if enabled) instead of this skill's description.
+- `/docs-hygiene:write-for-agents` states why a skill or rule file needs more precise words than a one-off reply.
+
+### Fixed
+
+- The derivability follow-up list no longer names the harness-config checklist templates, which were removed.
+
+## [5.0.33] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
 ## [5.0.32] - 2026-12-14
 
 ### Changed

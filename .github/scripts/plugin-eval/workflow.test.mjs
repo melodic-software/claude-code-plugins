@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs plugins/evals/skills/plugin-eval/scripts/run-validity.py
+// test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/compare-verdict.mjs .github/scripts/plugin-eval/judge-compare.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py
 // test-scope: plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -203,13 +203,18 @@ test("only the compare record job writes, after the verdict and a fresh head che
   assert.doesNotMatch(record, /inputs\.head-sha \}\}\n {10}path/);
   assert.match(job("compare-verdict"), /needs: \[compare-prepare, compare-before, compare-after\]\n/);
   assert.doesNotMatch(job("compare-verdict"), /\n {4}if:/);
-  assert.match(record, /\n {4}if: \$\{\{ needs\.compare-verdict\.outputs\.verdict == 'PASS' \}\}\n/);
+  assert.match(record, /\n {4}if: \$\{\{ needs\.compare-verdict\.outputs\.verdict == 'PASS' && inputs\.probes != true \}\}\n/);
 });
 
 test("compare mode leaves the suite legs out and formats the compare run name", () => {
   assert.match(text, /name: Check Key Credit\n(?: {4}#[^\n]*\n)* {4}if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false' && github\.event_name == 'workflow_dispatch' && inputs\.mode != 'compare'\n/);
   assert.match(job("compare-prepare"), /if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false'\n {6}&& github\.event_name == 'workflow_dispatch' && inputs\.mode == 'compare'\n/);
-  assert.match(text, /format\('eval-compare pr=\{0\} head=\{1\} target=\{2\}', inputs\.pr, inputs\.head-sha, inputs\.target\)/);
+  const runName = /\nrun-name: >-\n((?: {2}.*\n)+)/.exec(text)[1].trim();
+  const named = (mode, probes) =>
+    evaluate(runName, { "github.event_name": "workflow_dispatch", "inputs.mode": mode, "inputs.probes": probes, "inputs.pr": "7", "inputs.head-sha": "abc", "inputs.target": "plugins/x" });
+  assert.equal(named("compare", false), "eval-compare pr=7 head=abc target=plugins/x");
+  assert.equal(named("compare", true), "eval-compare-probes pr=7 head=abc target=plugins/x", "a resumed session must not take a probes compare for the one an eval hold needs");
+  assert.equal(named("suite", true), "");
 });
 
 test("a compare run records that compare mode refuses the pull request, after its dispatcher, input and head checks, and runs no arm", async () => {
@@ -264,14 +269,12 @@ test("a compare run records that compare mode refuses the pull request, after it
     assert.equal(evaluate(jobIf(name), ctx("compare-key-stopped")), false, name);
   }
   const CANNOT_START_JOB = "Compare Cannot Start";
-  const CANNOT_START_CAUSES = ["compare-refused", "compare-tool-not-granted", "compare-key-stopped"];
-  const recorded = [...CANNOT_START_CAUSES, "compare-selection-not-granted"];
-  assert.ok(!CANNOT_START_CAUSES.includes("compare-selection-not-granted"), "a selection-only refusal is recorded but never releases the hold");
+  const CANNOT_START_CAUSES = ["compare-refused", "compare-tool-not-granted", "compare-selection-not-granted", "compare-key-stopped"];
   assert.match(job("compare-cannot-start"), new RegExp(`^ {2}compare-cannot-start:\\n {4}name: "${CANNOT_START_JOB}: \\$\\{\\{ needs\\.compare-prepare\\.outputs\\.cannot-start \\}\\}"\\n {4}needs: compare-prepare\\n`));
   assert.match(job("compare-cannot-start"), /\n {4}permissions: \{\}\n/);
-  for (const cause of [...recorded, "evals-disabled", "", "other"]) {
+  for (const cause of [...CANNOT_START_CAUSES, "evals-disabled", "", "other"]) {
     const ctx = { "needs.compare-prepare.result": "success", "needs.compare-prepare.outputs.cannot-start": cause };
-    assert.equal(evaluate(jobIf("compare-cannot-start"), ctx), recorded.includes(cause), JSON.stringify(cause));
+    assert.equal(evaluate(jobIf("compare-cannot-start"), ctx), CANNOT_START_CAUSES.includes(cause), JSON.stringify(cause));
   }
   assert.equal(evaluate(jobIf("compare-cannot-start"), { "needs.compare-prepare.result": "failure", "needs.compare-prepare.outputs.cannot-start": "compare-refused" }), false);
 });
@@ -286,7 +289,7 @@ test("a compare run whose arms may not use the subscription token records a stop
   }
   assert.ok(names.indexOf(key.name) < names.indexOf(stopped.name));
   assert.match(key.text, /uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@main\n/);
-  const armStartStep = workflowText(readFileSync(new URL("../../workflows/maintenance-measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history");
+  const armStartStep = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history");
   const armStart = armStartStep.inputs;
   const setting = (s, name) => new RegExp(`\\n {8}${name}: (.*)\\n`).exec(s.text)?.[1];
   for (const name of ["continue-on-error", "timeout-minutes"]) {
@@ -519,7 +522,7 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
 });
 
 test("both legs of a compare pass upload each run's final reply under the manifest, and a hill-climb pass uploads none", () => {
-  const pass = workflowText(readFileSync(new URL("../../workflows/maintenance-measure-skill-edit-pass.yml", import.meta.url), "utf8"));
+  const pass = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8"));
   const leg = workflowText(legText);
   const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
   const capturedTrace = join(repoRoot, "plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl");
@@ -636,10 +639,7 @@ test("judge-model and calibrate mode ride the suite legs, and the calibration sc
     assert.match(wf.job(id), /\n {6}judge-model: \$\{\{ inputs\.judge-model \}\}\n/, id);
     assert.match(wf.job(id), /\n {6}calibrate: \$\{\{ inputs\.mode == 'calibrate' \}\}\n/, id);
   }
-  const block = /\nconcurrency:\n {2}group: (.*)\n {2}cancel-in-progress: (.*)\n/.exec(text);
-  const calibrate = { "inputs.mode": "calibrate", "inputs.pr": "", "inputs.target": "plugins/testing", "inputs.cases": "", "inputs.case": "", "inputs.tag": "", "github.run_id": "777" };
-  assert.equal(evaluate(block[1], calibrate), "eval-run-777", "calibrate runs isolate by run_id like suite runs");
-  assert.equal(evaluate(block[2], calibrate), false);
+  assert.doesNotMatch(text, /\nconcurrency:/, "calibrate runs share no group with any other run, like suite runs");
 
   const leg = workflowText(legText);
   const gate = "${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}";
@@ -654,32 +654,80 @@ test("judge-model and calibrate mode ride the suite legs, and the calibration sc
   assert.ok(legText.indexOf("- name: Score the judge calibration") < legText.indexOf("- name: Scan the upload for credentials"));
 });
 
-test("compare mode cancels superseded PR heads while suite mode isolates parallel runs by run_id", () => {
-  const block = /\nconcurrency:\n {2}group: (.*)\n {2}cancel-in-progress: (.*)\n/.exec(text);
-  assert.ok(block, "top-level concurrency block");
-  const [, groupExpr, cancelExpr] = block;
-  assert.equal(
-    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21322", "inputs.target": "plugins/testing", "inputs.cases": "c1 c2", "inputs.case": "", "inputs.tag": "", "github.run_id": "999" }),
-    "eval-compare-21322-plugins/testing-c1 c2",
+test("compare mode cancels a superseded run's stages by a bounded key of pr, target and selection, while suite runs share no group", () => {
+  assert.doesNotMatch(text, /\nconcurrency:/, "no workflow-level group, which can read only inputs: GitHub refuses one of 400 characters or more before any job starts");
+  const { stepNamed, outputs } = workflowText(text);
+  const inputs = stepNamed("compare-prepare", "Check the compare inputs");
+  assert.equal(outputs("compare-prepare")["concurrency-group"], "${{ steps.inputs.outputs.concurrency-group }}");
+  const body = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(inputs.text)[1].replace(/^ {10}/gm, "");
+  const work = mkdtempSync(join(tmpdir(), "compare-group-"));
+  try {
+    const check = (dispatch) => {
+      const ctx = Object.fromEntries(Object.entries({ case: "", cases: "", tag: "", ...dispatch }).map(([k, v]) => [`inputs.${k}`, v]));
+      const env = Object.fromEntries(Object.entries(inputs.env).map(([k, v]) => [k, String(evaluate(v, ctx))]));
+      const output = join(work, `out-${Math.random().toString(36).slice(2)}`);
+      writeFileSync(output, "");
+      const result = spawnSync("bash", ["-e", "-c", body], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...env }, encoding: "utf8" });
+      return { status: result.status, stdout: result.stdout, output: readFileSync(output, "utf8") };
+    };
+    const group = (dispatch) => {
+      const result = check(dispatch);
+      assert.equal(result.status, 0, result.stdout);
+      return /^concurrency-group=(.*)$/m.exec(result.output)[1];
+    };
+    const base = { pr: "21322", "head-sha": "a".repeat(40), target: "plugins/testing", "cost-cap-usd": "5", cases: "c1 c2" };
+    const long = Array.from({ length: 40 }, (_, i) => `su-a-long-deterministic-case-name-${i}`).join(" ");
+    assert.ok(long.length > 400);
+    const key = group({ ...base, cases: long });
+    assert.match(key, /^eval-compare-21322-[0-9a-f]{64}$/);
+    for (const same of [{ "head-sha": "b".repeat(40) }, { target: "plugins/testing/" }, { "cost-cap-usd": "7" }]) {
+      assert.equal(group({ ...base, ...same }), group(base), `${JSON.stringify(same)}: same pr, target, case, cases and tag`);
+    }
+    for (const other of [{ cases: "c1" }, { cases: "c2 c1" }, { tag: "smoke" }, { cases: "", case: "c1 c2" }, { cases: "", tag: "c1 c2" }, { target: "plugins/review" }, { pr: "21323" }, { probes: true }]) {
+      assert.notEqual(group({ ...base, ...other }), group(base), JSON.stringify(other));
+    }
+    assert.notEqual(group({ ...base, cases: "", case: "p1-*" }), group({ ...base, cases: "", case: "p2-*" }), "two case globs");
+    for (const wildcard of ["*", "**", "* ?"]) {
+      const refused = check({ ...base, cases: "", case: wildcard, probes: true });
+      assert.equal(refused.status, 1, wildcard);
+      assert.match(refused.stdout, /^::error::a probes compare needs cases, tag, or a case that is more than wildcards/, wildcard);
+      assert.equal(refused.output, "", wildcard);
+    }
+    for (const kept of [{ case: "*", probes: false }, { case: "p1-*", probes: true }, { case: "*", tag: "train", probes: true }]) {
+      assert.equal(check({ ...base, cases: "", ...kept }).status, 0, JSON.stringify(kept));
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  const suffixes = [];
+  for (const id of ["compare-before", "compare-after", "compare-verdict", "compare-record"]) {
+    const block = /\n {4}concurrency: \{ group: "(.*)", cancel-in-progress: (.*) \}\n/.exec(job(id));
+    assert.ok(block, `${id} concurrency`);
+    const ctx = (value) => ({ "needs.compare-prepare.outputs.concurrency-group": value, "github.run_id": "999" });
+    const name = evaluate(block[1], ctx("eval-compare-7-abc"));
+    assert.match(name, /^eval-compare-7-abc-[a-z]+$/, id);
+    suffixes.push(name);
+    assert.match(evaluate(block[1], ctx("")), /^999-/, `${id} falls back to the run id, never a shared group`);
+    assert.equal(evaluate(block[2], {}), true, id);
+  }
+  assert.equal(new Set(suffixes).size, suffixes.length, "each stage has its own group, so a run's arms never cancel each other");
+  for (const id of ["check-key-credit", "run-eval", "run-eval-subscription", "compare-cannot-start"]) {
+    assert.doesNotMatch(job(id), /\n {4}concurrency:/, id);
+  }
+  assert.match(
+    job("compare-prepare"),
+    /\n {4}concurrency: \{ group: "eval-compare-prepare-\$\{\{ inputs\.pr \}\}", queue: max \}/,
+    "one pull request's prepares run one at a time, so two runs of one selection join the arm groups in the order they queued",
   );
-  assert.equal(
-    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21434", "inputs.target": "plugins/review", "inputs.cases": "", "inputs.case": "p1-*", "inputs.tag": "", "github.run_id": "999" }),
-    "eval-compare-21434-plugins/review-p1-*",
-  );
-  assert.equal(
-    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21434", "inputs.target": "plugins/review", "inputs.cases": "", "inputs.case": "", "inputs.tag": "smoke", "github.run_id": "999" }),
-    "eval-compare-21434-plugins/review-smoke",
-  );
-  assert.equal(
-    evaluate(groupExpr, { "inputs.mode": "compare", "inputs.pr": "21434", "inputs.target": "plugins/review", "inputs.cases": "", "inputs.case": "", "inputs.tag": "", "github.run_id": "999" }),
-    "eval-compare-21434-plugins/review-all",
-  );
-  assert.equal(evaluate(cancelExpr, { "inputs.mode": "compare" }), true);
-  assert.equal(
-    evaluate(groupExpr, { "inputs.mode": "suite", "inputs.pr": "", "inputs.target": "plugins/testing", "inputs.cases": "", "inputs.case": "", "inputs.tag": "", "github.run_id": "12345" }),
-    "eval-run-12345",
-  );
-  assert.equal(evaluate(cancelExpr, { "inputs.mode": "suite" }), false);
+});
+
+test("a compare run starts only on a pull request the do-not-merge label holds, and its record step does not read the hold", () => {
+  const { stepNamed } = workflowText(text);
+  const prepare = stepNamed("compare-prepare", "Check the pull request head");
+  assert.equal(prepare.env.REQUIRE_HOLD, '"true"');
+  assert.match(prepare.text, /run: bash \.base\/\.github\/scripts\/plugin-eval\/compare-head\.sh\n/);
+  const record = stepNamed("compare-record", "Check the pull request head has not moved");
+  assert.equal(record.env.REQUIRE_HOLD, undefined);
 });
 
 test("suite mode defaults ablation to none, wires ablation to both legs, and keeps EVAL_JUDGE_MODEL at claude-sonnet-5-5", () => {
@@ -694,7 +742,7 @@ test("suite mode defaults ablation to none, wires ablation to both legs, and kee
   assert.doesNotMatch(legText, /EVAL_JUDGE_MODEL:\s*.*haiku/i);
 });
 
-test("eval leg emits, scans, and uploads factory-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {
+test("eval leg emits, scans, and uploads automation-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {
   const emit = step("Emit eval telemetry");
   const scan = step("Scan eval telemetry for credentials");
   const upload = step("Upload eval telemetry");
@@ -702,18 +750,98 @@ test("eval leg emits, scans, and uploads factory-otel-evals telemetry under alwa
   assert.match(emit, /LANE: \$\{\{ inputs\.lane \}\}\n/);
   assert.match(emit, /HANDOFF: \$\{\{ steps\.judge\.outputs\.handoff \}\}\n/);
   assert.match(emit, /HANDOFF_REASON: \$\{\{ steps\.judge\.outputs\.handoff-reason \}\}\n/);
-  assert.match(emit, /OUT_FILE: \$\{\{ runner\.temp \}\}\/factory-otel-evals\/telemetry\.jsonl\n/);
+  assert.match(emit, /OUT_FILE: \$\{\{ runner\.temp \}\}\/automation-otel-evals\/telemetry\.jsonl\n/);
   assert.match(emit, /\n {8}run: node \.base\/\.github\/scripts\/plugin-eval\/emit-eval-otel\.mjs$/m);
   assert.match(scan, /if: always\(\) && !cancelled\(\) && steps\.eval-otel\.outcome == 'success'\n/);
   assert.match(scan, /uses: melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main\n/);
-  assert.match(scan, /path: \$\{\{ runner\.temp \}\}\/factory-otel-evals\/$/m);
+  assert.match(scan, /path: \$\{\{ runner\.temp \}\}\/automation-otel-evals\/$/m);
   assert.match(upload, /if: \(always\(\) && !cancelled\(\) && steps\.eval-otel\.outcome == 'success'\) && steps\.eval-otel-scan\.outputs\.clean == 'true'\n/);
-  assert.match(upload, /name: factory-otel-evals-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ inputs\.pass \|\| inputs\.mode \}\}-\$\{\{ inputs\.leg \}\}\n/);
+  assert.match(upload, /name: automation-otel-evals-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ inputs\.pass \|\| inputs\.mode \}\}-\$\{\{ inputs\.leg \}\}\n/);
   assert.match(upload, /retention-days: 7\n/);
   assert.match(upload, /if-no-files-found: ignore$/m);
   assert.ok(legText.indexOf("- name: Emit eval telemetry") < legText.indexOf("- name: Scan eval telemetry for credentials"));
   assert.ok(legText.indexOf("- name: Scan eval telemetry for credentials") < legText.indexOf("- name: Upload eval telemetry"));
   const retention = JSON.parse(readFileSync(new URL("../../artifact-retention.json", import.meta.url), "utf8"));
-  assert.equal(retention.families["factory-otel-evals-*"]?.["retention-days"], 7);
-  assert.equal(retention.families["factory-otel-evals-*"]?.scan, "upload");
+  assert.equal(retention.families["automation-otel-evals-*"]?.["retention-days"], 7);
+  assert.equal(retention.families["automation-otel-evals-*"]?.scan, "upload");
+});
+
+test("probes is a boolean that reaches both suite legs and both compare arms through env, and no pull request run", () => {
+  assert.match(text, /\n {6}probes:\n {8}description: [^\n]+\n {8}required: false\n {8}type: boolean\n {8}default: false\n/);
+  const wf = workflowText(text);
+  for (const id of ["run-eval", "run-eval-subscription", "compare-before", "compare-after"]) {
+    assert.match(wf.job(id), /\n {6}probes: \$\{\{ inputs\.probes == true \}\}\n/, id);
+  }
+  const pass = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8"));
+  for (const id of ["run-eval", "run-eval-subscription"]) {
+    assert.match(pass.job(id), /\n {6}probes: \$\{\{ inputs\.probes \}\}\n/, id);
+  }
+  const leg = workflowText(legText);
+  for (const id of ["stage", "eval"]) {
+    const value = leg.step("run-eval", id).env.PROBES;
+    for (const [event, probes, want] of [["workflow_dispatch", true, true], ["workflow_dispatch", false, false], ["workflow_run", true, false]]) {
+      assert.equal(evaluate(value, { "inputs.event-name": event, "inputs.probes": probes }), want, `${id} ${event} ${probes}`);
+    }
+  }
+  for (const id of ["stage-pass", "eval-pass"]) {
+    assert.equal(leg.step("run-eval", id).env.PROBES, "${{ inputs.probes }}", id);
+  }
+  assert.equal(leg.step("run-eval", "stage").env.ABLATION, "${{ inputs.ablation }}");
+  assert.equal(leg.step("run-eval", "stage").env.ALLOW_TOOLS, "${{ inputs.allow-tools }}");
+  assert.equal(wf.stepNamed("compare-prepare", "Build the arm patches").env.PROBES, "${{ inputs.probes == true }}");
+});
+
+test("a probes compare shows each arm's fire rates and leaves no record for a merge gate to read", () => {
+  const judge = workflowText(text).step("compare-verdict", "verdict");
+  assert.equal(judge.env.PROBES, "${{ inputs.probes == true }}");
+  const command = /\n {8}run: (bash \.base\/\.github\/scripts\/plugin-eval\/judge-compare\.sh)\n/.exec(judge.text)[1];
+  const work = mkdtempSync(join(tmpdir(), "compare-probes-"));
+  try {
+    symlinkSync(fileURLToPath(new URL("../../..", import.meta.url)), join(work, ".base"));
+    const row = { score: 1, costUsd: 0, graders: [{ name: "skill-fired", passed: true }] };
+    const manifest = {};
+    for (const side of ["before", "after"]) {
+      mkdirSync(join(work, side));
+      writeFileSync(join(work, side, "results.json"), JSON.stringify({ cases: [{ name: "p-s-a", arms: { with: [row, row, row] } }] }));
+      writeFileSync(join(work, side, "validity.txt"), "verdict: VALID\n");
+      writeFileSync(join(work, side, "summary.md"), `| Case |\n\nInvocation probe fire rates, with-arm runs:\n\n| p:s | train | ${side} |\n\nResult: FAIL\n`);
+      const sums = spawnSync("bash", ["-c", "sha256sum results.json validity.txt summary.md | tee manifest.sha256 | sha256sum"], { cwd: join(work, side), encoding: "utf8" });
+      manifest[side] = sums.stdout.split(" ")[0];
+    }
+    for (const probes of ["true", "false"]) {
+      const output = join(work, `output-${probes}`);
+      const summary = join(work, `summary-${probes}`);
+      const out = spawnSync("bash", ["-eo", "pipefail", "-c", command], {
+        cwd: work,
+        env: {
+          PATH: process.env.PATH,
+          NODE_OPTIONS: "--preserve-symlinks --preserve-symlinks-main",
+          PROBES: probes,
+          ADVISORY: "true",
+          BEFORE: join(work, "before"),
+          AFTER: join(work, "after"),
+          BEFORE_MANIFEST: manifest.before,
+          AFTER_MANIFEST: manifest.after,
+          BASE: "a".repeat(40),
+          HEAD_SHA: "b".repeat(40),
+          GITHUB_RUN_ID: "7",
+          RUN_URL: "https://github.com/o/r/actions/runs/7",
+          RUNNER_TEMP: work,
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: summary,
+        },
+        encoding: "utf8",
+      });
+      assert.equal(out.status, 0, out.stdout + out.stderr);
+      const shown = readFileSync(summary, "utf8");
+      const written = readFileSync(output, "utf8");
+      assert.match(written, /^verdict=PASS$/m);
+      assert.equal((written + shown).includes("eval-pair"), probes === "false", `probes=${probes}`);
+      const rates = /#### The before arm\n\nInvocation probe fire rates[\s\S]*\| before \|[\s\S]*#### The after arm\n\nInvocation probe fire rates[\s\S]*\| after \|/;
+      assert.equal(rates.test(shown), probes === "true", shown);
+      assert.doesNotMatch(shown, /^Result: /m);
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });

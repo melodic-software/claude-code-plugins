@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/post-merge-file-demotion-issues.yml .github/scripts/post-merge-demotion-alert/close-cleared-records.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/handoff.bash
+// test-scope: .github/workflows/file-demotion-issues.yml .github/scripts/post-merge-demotion-alert/close-cleared-records.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/handoff.bash
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ const SOURCES = {
   "handoff.bash": readFileSync(HANDOFF, "utf8"),
   "file-demotion-issue.sh": readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8"),
   "close-cleared-records.sh": readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8"),
-  "post-merge-file-demotion-issues.yml": readFileSync(new URL("../../workflows/post-merge-file-demotion-issues.yml", import.meta.url), "utf8"),
+  "file-demotion-issues.yml": readFileSync(new URL("../../workflows/file-demotion-issues.yml", import.meta.url), "utf8"),
 };
 const LINES = [...VECTORS.markers.map((v) => v.line), ...VECTORS.not_markers.map((v) => v.line)];
 

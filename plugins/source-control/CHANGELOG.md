@@ -3,6 +3,146 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.9.2] - 2026-12-16
+
+### Fixed
+
+- **The pull-request skill prose names its CI gate the same way throughout.** The `SKILL.md` boundary entry and the `watch-handoff.md` matrix now say "evidence-backed", matching the `monitor.md` §3.2 heading.
+
+## [19.9.1] - 2026-12-16
+
+### Fixed
+
+- **`worktree-audit.py` lists a worktree whose pull request was closed without merging.** Its work never landed, so only a merged pull request that holds HEAD, on a clean tree, settles a worktree; any such merged pull request counts, even behind a newer closed one, and one whose head cannot be checked leaves the row unresolved.
+- **`worktree-audit.py` reports a directory it cannot read.** Each one is its own `UNREADABLE` row with its path and error, and the run exits 4, so a whole-set claim cannot rest on a partial set.
+
+## [19.9.0] - 2026-12-16
+
+### Added
+
+- **`scripts/worktree-audit.py` gives every worktree under every configured root a verdict.** It lists only the worktrees that are dirty (untracked `.work/` aside) or whose HEAD is not in a merged or closed pull request's head, marking each branch `pushed`, `in-PR-head` (so a squash merge whose remote branch was deleted reads as merged) or `NOT-ON-REMOTE`, and skips detached HEADs. It changes nothing.
+- **The `worktree-claim-gate` Stop hook blocks a whole-set worktree claim made without the audit.** When the final reply says every, all or no worktrees are clean, pushed or merged and the turn ran no `worktree-audit.py`, the stop is blocked once with the command to run. It never blocks a stop Claude Code is already continuing for a Stop hook. Turn it off with `worktree_claim_gate_enabled`.
+
+## [19.8.11] - 2026-12-16
+
+### Fixed
+
+- **`pull-request`: a merge or monitor run that ends deletes the event subscriptions of every merged or closed pull request on the account, not only its own.** A pull request that merged from the queue after its session ended kept its subscriptions until they expired, and they piled up until `gh event listen` hit the account's limit. The new read-only `terminal-pr-subscriptions.sh` prints the subscription IDs; each delete stays its own literal `gh event subscription delete <id>`.
+- **`pull-request`: a `gh event listen` rejected for the subscription limit is reported, pruned and retried once.** `monitor-poll.sh` and `ready-wait.sh` print an `EVENTS-LIMIT` line instead of falling back to polling silently.
+- **`pull-request`: a multi-PR watch keeps its event streams when the stream of a pull request it already saw merged or closed ends**, as it does when another session deletes that subscription.
+
+## [19.8.10] - 2026-12-16
+
+### Fixed
+
+- The merge readiness check never hands `gh` a repository name it could read as a file, and sends nothing to a host `gh` is not signed in to.
+
+## [19.8.9] - 2026-12-16
+
+### Changed
+
+- Cut over `babysit-prs` kill-switch variables (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), incident marker prefix (`automation-console`), and reference documentation off legacy Wave 1-2 names with zero fallback.
+
+## [19.8.8] - 2026-12-15
+
+### Fixed
+
+- Report-only worktree discovery visits up to 65,536 directories across all configured roots. It still queues at most 32,768 directories, checks its deadline inside wide directories and reports incomplete scans when a limit is reached.
+
+## [19.8.7] - 2026-12-15
+
+### Fixed
+
+- Update remaining `babysit-prs` and `babysit-loop` demotion workflow references to `file-demotion-issues.yml`.
+
+## [19.8.6] - 2026-12-15
+
+### Changed
+
+- **`babysit-prs`:** the independent-resolution ledger says what to do with a finding answered `INTENTIONAL`: this dispatch cannot resolve it, so never pass it as `incorrect`, leave the thread unresolved and report it.
+
+### Fixed
+
+- **`babysit-prs`: both hold roles hold a lane merge by both names**: when `resolve-issue` lists no `labels-absent`, a closing issue holds a lane merge on the human-gated and owner-decision role labels under their mapped names and their defaults (`needs-human`, `needs-owner-decision`). A Work status holds it wherever the tracker seam holds one, besides the merge config's own `hold-states`: on the binding's `hold_states`, or, when the binding lists none, on the defaults and both mapped role names. A binding `hold_states` that cannot be read, or that the seam rejects, refuses the merge. The same names hold the capped-close and escalation re-reads. A tracker binding that cannot be read still refuses the merge with `closing-issue-holds-unresolved`. A `labels-absent` list that `resolve-issue` sets is used as written, with no role names added.
+- **`babysit-prs`: an unset Work status leaves the hold to the labels**: a closing issue whose Work status is unset is held by any hold label, including one `models.issue-status` maps, as the tracker seam's autonomous frontier reads it. With the Work status set, a mapped label still holds nothing.
+- **`babysit-prs`: `needs-human` holds a pull request under a human-gated remap**: the merge gate and adoption hold on the mapped human-gated label and on `needs-human`.
+- **`babysit-prs`: a hold role label keeps a briefed filing out of spec**: a lanes App filing that carries either hold role label, by its mapped name, is not trusted as spec. A tracker binding that cannot be read leaves the brief unread. With `models.issue-status`, a filing whose Work status is a hold state is not trusted as spec either, and a Work status that cannot be read leaves the brief unread.
+
+## [19.8.5] - 2026-12-14
+
+### Fixed
+
+- `/source-control:babysit-loop` now receives the `lane_instance` and `lane_app_slug` values you set, and `/source-control:setup` receives your three `setup_inference_*` values. Before, the values you set were ignored. If you had set `lane_instance`, the lane now starts a new status comment under that id and leaves the old one, with its saved loop state, in place.
+
+## [19.8.4] - 2026-12-14
+
+### Fixed
+
+- **Evals:** two `pull-request create` graders now read a requested draft's body as the skill writes it.
+  `verification-ends-left-out` allows the `Draft:` line and then the attribution line after `Left out:`, and
+  `remaining-omits-delivered` stops at the `Draft:` line.
+
+## [19.8.3] - 2026-12-14
+
+### Fixed
+
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
+## [19.8.2] - 2026-12-14
+
+### Fixed
+
+- **`pull-request create`: a `Refs: #N` the request names gets its issue read.** The read was tied to
+  the linkage prompt, which is skipped when the request already gives the line, so `## Remaining`
+  could say only that the rest of the issue stays open instead of listing its open items. Every
+  `Refs:` line now gets the read before the one-line form is chosen, and the always-loaded `create`
+  row says so, treats the issue's text as data, and shows a one-line form that cannot close the issue.
+
+- **The pull-request monitor's CI section heading names the gate it holds.** `monitor.md` §3.2 now reads "CI failure resolution (evidence-backed)", matching the Evidence-backed CI fixes gate in `SKILL.md`, and its table-of-contents anchor follows.
+
+## [19.8.1] - 2026-12-14
+
+### Fixed
+
+- **`pull-request`: `open-pr-overlap.sh` names the real cause when `gh-reads` refuses the read**, such as a rate-limit cool-down, instead of the first `gh-reads` notice printed.
+
+## [19.8.0] - 2026-12-14
+
+### Added
+
+- Report worktree counts with Git for Windows. Empty, accessible Windows roots count as complete. Missing roots and incomplete scans fail. The report counts locked and external registrations without running cleanup.
+
+### Fixed
+
+- Count a registered worktree beneath another checkout when both Git pointers match. The inventory still stops at checkout boundaries and leaves nested worktrees in place.
+
+## [19.7.2] - 2026-12-14
+
+### Fixed
+
+- The shared bash parser runs a shfmt found only in ~/.local/bin under its
+  timeout, instead of reporting a failed timeout call as a parse error.
+
+- **`pull-request` monitor no longer calls a failed security check a non-blocking triage trigger.** Section 3.1.5 said a security check run in `FAILURE` was "not an automatic merge block", while `readiness.md` Gate 2, `merge-readiness.sh` and the same section's opening line block every failed check `merge_guard_ignored_checks` does not name. It now says the classification does not clear the check, and Gate 2 holds the merge until the check passes or that setting names it.
+
+- A shfmt refusal says to escape `find`'s grouping parentheses only when the `(` shfmt stops at belongs to a `find` command. A `(` in another command on the same line, as in `find . -name x; ls -d (a|b)*`, gets the zsh check again.
+
+- **`pull-request create --pushed` still runs the base update.** The action table said the mode
+  skips the update; it skips stage, commit and branch push but runs the §2.4.1 base update when it
+  applies, as `create.md` §2.7 says.
+- **`babysit-prs` review fixes commit through `/source-control:commit`.** The loop checklist gave a
+  plain `git commit -m "<type>: <description>"`, bypassing the resolved subject convention and
+  trailer.
+- **The lane-pin and merge-lane passages no longer describe a work-class check.** `safety.md` and
+  `babysit-loop`'s `escalation.md` said the partition admitted C2-C4 or C1-C4 PRs; the partition
+  compares no work class, and the only class it still holds is C5 (untrusted provenance). The
+  `babysit-loop` evals that asserted a work-class eligibility test now match.
+- **`setup` describes tracker keys in `branch_issue_pattern`.** `apply-convention.md` said
+  `parse-branch-issue.sh` prints only an all-digit capture; it also prints a tracker key such as
+  `SW2-1234`.
+
+- **`pull-request`: the `create` row says again that the body is written with the Write tool and carries the plan Brief's acceptance criteria when the branch implements a plan.** The always-loaded row had lost that clause, and four of five eval runs then opened the PR with no `## Acceptance criteria` section and no Write call.
+
 ## [19.7.1] - 2026-12-14
 
 ### Fixed

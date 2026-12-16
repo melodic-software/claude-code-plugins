@@ -176,7 +176,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `find_run_item_cap_ceiling` | number, *min 1* | *(none)* | Highest value the per-run filing cap adapts to. Unset: 5. |
 | `find_size_band` | string | *(none)* | Candidate sizes an unattended run ranks: all, small, medium or large. Unset: all. |
 | `find_scope` | string | *(none)* | What an unattended run scans: repo, or a target /improvement:find accepts. Unset: repo. |
-| `find_suppress_dismissed` | boolean | *(none)* | Whether an unattended run leaves out candidates an operator dismissed before. Unset: true. |
+| `find_suppress_dismissed` | boolean | *(none)* | Whether an unattended or interactive run leaves out candidates an operator dismissed before. Unset: true. |
 | `find_dismissal_breaker_percent` | number, *min 5, max 100* | *(none)* | Per-signal dismissal-rate percentage above which unattended /improvement:find demotes a signal to report-only once 10 decisions exist (5 to 100). Unset: 15. |
 | `find_stage2_lane_cap` | number, *min 1, max 10* | *(none)* | Maximum number of Stage 2 owning-skill subagents /improvement:find dispatches per run, in both interactive and unattended modes, unless --deep or --dimension overrides. Unset: 3. |
 | `publish_posture` | string | *(none)* | How /improvement:improve publishes its fix: pr pushes and opens a PR; local commits on a new local branch and never pushes or opens a PR. A repository's docs/conventions/improvement.yaml overrides it. Unset: pr. |

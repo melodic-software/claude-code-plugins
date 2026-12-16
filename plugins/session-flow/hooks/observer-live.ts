@@ -12,7 +12,7 @@ export type Category = CheckCategory | 'harness'
 export const ROUTES = ['band', 'digest', 'next', 'now'] as const
 export type Route = (typeof ROUTES)[number]
 export type Fix = { route: 'here'; how: string } | { route: 'session'; how: string; command: string } | { route: 'issue'; how: string }
-export type Finding = { finding: string; category: Category; rule: string; evidence: string; fix?: Fix; urgency?: Route | 'invalid'; source?: string }
+export type Finding = { finding: string; category: Category; rule: string; evidence: string; fix?: Fix; urgency?: Route | 'invalid'; source?: string; autoCompact?: true }
 export type ParseFailure = { reason: string; lengths?: { finding: number; rule: number; evidence: number } }
 export type FinishDetail = ParseFailure | { held: boolean }
 export type Parsed = { kind: 'none' } | { kind: 'finding'; value: Finding } | ({ kind: 'unparsable' } & ParseFailure)
@@ -311,12 +311,15 @@ export const AUTO_NOTE =
 export const CONTEXT_NOTE =
   "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: keep working, and act on its fix line at your next natural break."
 
+export const CONTEXT_REASSURANCE =
+  "Auto-compaction is on, so context use is no reason to stop or to trim the task itself: continue the work in full, and leave any compact, clear or handoff choice to the fix line's natural break."
+
 const isContextAppend = (f: Finding) => f.category === 'harness' && f.urgency === 'next'
 
 const unmention = (l: string) => l.replace(/@/g, '@​')
 
 export const noteFor = (f: Finding, voice: 'person' | 'plugin' = 'person', lead = voice === 'person' ? PERSON_NOTE : AUTO_NOTE) =>
-  [voice === 'plugin' && isContextAppend(f) ? CONTEXT_NOTE : lead, ...detailLines(f).map(l => `> ${l}`)].map(unmention).join('\n')
+  [...(voice === 'plugin' && isContextAppend(f) ? [CONTEXT_NOTE, ...(f.autoCompact ? [CONTEXT_REASSURANCE] : [])] : [lead]), ...detailLines(f).map(l => `> ${l}`)].map(unmention).join('\n')
 
 export const DIGEST_NOTE =
   "The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction and needs no stop or reply: each item is minor; fix any that still applies when you next touch that work."
