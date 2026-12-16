@@ -29,6 +29,7 @@ ENV = {
     "GIT_TERMINAL_PROMPT": "0",
     "GIT_OPTIONAL_LOCKS": "0",
 }
+OUTSIDE_EVERY_REPOSITORY = os.path.abspath(os.sep)
 UNTRUSTED_CHECKOUT = (
     "-c", "core.fsmonitor=false",
     "-c", "core.hooksPath=/dev/null",
@@ -71,10 +72,9 @@ def find_bash(given: str | None) -> str | None:
 
 
 def configured_roots(bash: str) -> list[Path]:
-    outside_every_includeif_gitdir = os.path.abspath(os.sep)
     code, out = run(
         [bash, (HERE / "worktree-root-resolve.sh").as_posix(), "--all"],
-        cwd=outside_every_includeif_gitdir,
+        cwd=OUTSIDE_EVERY_REPOSITORY,
     )
     if code:
         return []
@@ -107,17 +107,23 @@ class Audit:
     def __init__(self) -> None:
         self.heads: dict[str, dict[str, str] | None] = {}
 
-    def remote_heads(self, path: Path, common: str) -> dict[str, str] | None:
-        if common not in self.heads:
-            code, out = git(path, "ls-remote", "--heads", "origin", timeout=60)
+    def remote_heads(self, url: str) -> dict[str, str] | None:
+        if url not in self.heads:
+            code, out = 127, ""
+            if not url.startswith("-"):
+                code, out = run(
+                    ["git", *UNTRUSTED_CHECKOUT, "ls-remote", "--heads", url],
+                    cwd=OUTSIDE_EVERY_REPOSITORY,
+                    timeout=60,
+                )
             heads = None
             if not code:
                 heads = {}
                 for line in out.splitlines():
                     sha, _, ref = line.partition("\t")
                     heads[ref.removeprefix("refs/heads/")] = sha
-            self.heads[common] = heads
-        return self.heads[common]
+            self.heads[url] = heads
+        return self.heads[url]
 
     def facts(self, path: Path) -> dict:
         code, branch = git(path, "symbolic-ref", "-q", "--short", "HEAD")
@@ -127,8 +133,6 @@ class Audit:
         code, head = git(path, "rev-parse", "HEAD")
         row["sha"] = head.strip() if not code else None
         row["dirty"] = dirty(path)
-        _, common = git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
-        row["common"] = common.strip() or str(path)
         _, url = git(path, "config", "--get", "remote.origin.url")
         row["url"] = url.strip()
         return row
@@ -158,7 +162,7 @@ class Audit:
         if row["branch"] is None:
             heads, pr = None, "unknown"
         else:
-            heads = self.remote_heads(path, row["common"]) if row["url"] else {}
+            heads = self.remote_heads(row["url"]) if row["url"] else {}
             pr = self.pr(row) if row["url"] else None
         in_pr: bool | None = False
         if isinstance(pr, dict) and sha and SHA.match(str(pr.get("headRefOid", ""))):
@@ -225,8 +229,7 @@ def main() -> int:
     with ThreadPoolExecutor(max_workers=8) as pool:
         facts = list(pool.map(audit.facts, paths))
         live = [f for f in facts if not f["detached"]]
-        stores = {f["common"]: Path(f["path"]) for f in live if f["url"]}
-        list(pool.map(audit.remote_heads, stores.values(), stores.keys()))
+        list(pool.map(audit.remote_heads, {f["url"] for f in live if f["url"]}))
         rows = list(pool.map(audit.verdict, live))
     detached = len(facts) - len(live)
 

@@ -221,6 +221,17 @@ class Audit(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(marker.exists())
 
+    def test_repository_ssh_command_never_runs(self):
+        other = self.top / "other"
+        self.git(None, "init", "-q", "-b", "main", str(other))
+        self.git(other, "remote", "add", "origin", "ssh://git@example.invalid/acme/other.git")
+        self.commit(other, "o")
+        marker = self.top / "ssh-ran"
+        self.git(other, "config", "core.sshCommand", f"touch '{marker}'; false")
+        self.git(other, "worktree", "add", "-q", "-b", "feat/ssh", str(self.root1 / "ssh"), "main")
+        self.run_audit("--json")
+        self.assertFalse(marker.exists())
+
     def test_root_flag_overrides_configured_roots(self):
         paths = self.build()
         result = self.run_audit("--json", "--root", str(self.root2))

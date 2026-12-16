@@ -148,8 +148,9 @@ are dirty or whose HEAD is not in a merged or closed PR's head; untracked `.work
 as dirty, and detached HEADs are skipped and counted. A branch is `pushed` when origin's branch
 equals HEAD, `in-PR-head` when HEAD is the PR head or an ancestor of it (so a squash merge whose
 remote branch was deleted still reads as merged), else `NOT-ON-REMOTE`. It reads `gh` and
-`git ls-remote` and changes nothing, and it runs git with the repository's fsmonitor and hooks
-turned off. A checkout git cannot read, or a PR head that is not in the local object store, is
+`git ls-remote` and changes nothing. It runs git with the repository's fsmonitor and hooks
+turned off, and runs `ls-remote` on the origin URL from outside every repository, so no
+checkout's own `core.sshCommand`, credential helper or askpass runs. A checkout git cannot read, or a PR head that is not in the local object store, is
 listed as unresolved; the script then exits 4. It exits 3 when no root resolves.
 
 ### `/source-control:setup`
