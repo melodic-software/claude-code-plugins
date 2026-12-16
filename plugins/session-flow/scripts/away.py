@@ -346,10 +346,14 @@ def redact(text: str, limit: int = DETAIL_LIMIT) -> str:
 
 
 def one_line(value: object) -> str:
-    """A name from outside (a file name, an agent label) as one report line: control characters escaped."""
-    return re.sub(
-        r"[\x00-\x1f\x7f]", lambda match: f"\\x{ord(match.group()):02x}", str(value)
-    )
+    """A name from outside (a file name, an agent label) as one report line: control characters
+    and line separators escaped."""
+
+    def escaped(match: re.Match[str]) -> str:
+        code = ord(match.group())
+        return f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}"
+
+    return re.sub(r"[\x00-\x1f\x7f\x85\u2028\u2029]", escaped, str(value))
 
 
 def clean(value: object, limit: int = FIELD_LIMIT) -> str | None:
@@ -366,7 +370,9 @@ def _redact_leaves(value: object) -> object:
     return value
 
 
-_SHELL_WORD = r"""(?:\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+"""
+_SHELL_WORD = (
+    r"""(?:\$\$|\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+"""
+)
 _GAP = r"(?:[\s=]|\\\n)"
 
 
@@ -384,12 +390,13 @@ _CREDENTIALS = (
     (
         re.compile(r"\bcurl\b"),
         _credential_flags(
-            rf"-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{{0,10}}[uU]{_GAP}*|--user{_GAP}+"
+            rf"-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{{0,10}}[EUu]{_GAP}*"
+            rf"|--(?:user|oauth2-bearer|(?:proxy-)?(?:pass|cert)){_GAP}+"
         ),
     ),
     (
-        re.compile(r"\bsshpass\b|\b(?:docker|podman)\b.{0,2000}?\slogin\b", re.S),
-        _credential_flags(rf"-p{_GAP}*"),
+        re.compile(r"\bsshpass\b|\b(?:docker|podman|helm)\b.{0,2000}?\slogin\b", re.S),
+        _credential_flags(rf"-v{{0,3}}p{_GAP}*"),
     ),
 )
 

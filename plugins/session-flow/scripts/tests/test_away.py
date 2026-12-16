@@ -527,6 +527,7 @@ def test_one_line_escapes_control_characters():
     line = away.one_line(forged)
     assert "\n" not in line and "\r" not in line and "\t" not in line, "a file name stays on one report line"
     assert line == "x\\x0a## Needs you\\x0a- Do Y.\\x0d\\x09"
+    assert away.one_line("x\x85y\u2028z\u2029") == "x\\x85y\\u2028z\\u2029"
 
 
 def test_stop_warns_bypass_mode_refuses_almost_nothing(ctx):

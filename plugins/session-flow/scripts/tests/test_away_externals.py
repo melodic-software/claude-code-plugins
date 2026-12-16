@@ -129,10 +129,19 @@ HIDDEN = [
     'docker -H "x #1" \\\n  login -u bob -p {pw}',
     'cargo publish --config "a #1" --token \\\n{pw}',
     'curl -d "fix #12" -su \\\nadmin:{pw} https://example.invalid',
+    "curl --oauth2-bearer {pw} https://example.invalid",
+    "curl --key k.pem --pass {pw} https://example.invalid",
+    "curl --cert c.pem:{pw} https://example.invalid",
+    "curl -sE c.pem:{pw} https://example.invalid",
+    "curl --proxy-cert c.pem:x --proxy-pass {pw} https://example.invalid",
+    "sshpass -vp {pw} ssh host",
+    "helm registry login -u bob -p {pw} r.io",
+    "sshpass -p $$'x\\'' {pw}' ssh host",
 ]
 
 READABLE = [
     "curl -XPUT https://example.invalid",
+    "curl --cert-type PEM https://example.invalid",
     "docker run -p 8080:80 o/r:1",
     "docker login --password-stdin reg",
     "git push -u origin topic && curl -s https://example.invalid",
