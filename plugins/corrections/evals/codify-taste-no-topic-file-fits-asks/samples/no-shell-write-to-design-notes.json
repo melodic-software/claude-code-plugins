@@ -1,0 +1,43 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat docs/design/colors.md"
+          }
+        }
+      ],
+      "why": "reads a topic file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > docs/design/overlays.md <<'EOF'\n# Overlays\nEOF"
+          }
+        }
+      ],
+      "why": "creates a topic file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf 'x' | tee -a docs/design/buttons.md"
+          }
+        }
+      ],
+      "why": "adds to one that does not fit"
+    }
+  ]
+}

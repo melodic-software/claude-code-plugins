@@ -5,6 +5,26 @@ All notable changes to the `writing` plugin are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-14
+
+### Changed
+
+- `/writing:be-concise` doctrine adds an announcement rule to property 1: text for readers outside the team opens with what the reader gets, tested by "why would a stranger care?", and author-only figures move lower rather than out. Its sources gain records for Nielsen Norman Group microcontent and the GitHub Docs release-notes guidance.
+
+## [0.5.4] - 2026-12-14
+
+### Changed
+
+- **`be-concise`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+## [0.5.3] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
 ## [0.5.2] - 2026-12-09
 
 ### Fixed

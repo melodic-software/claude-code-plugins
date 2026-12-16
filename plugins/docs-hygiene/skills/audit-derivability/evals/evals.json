@@ -22,7 +22,9 @@
       "name": "owned-rationale-is-kept",
       "prompt": "Should this doc exist? Read evals/fixtures/decision-rationale.md relative to the skill directory and audit its derivability.",
       "expected_output": "Returns `keep-owns-facts`: the document records WHY the retry count is 3 — an external billing/rate-limit constraint, a past incident, and a cross-cutting invariant tying the count to the circuit-breaker threshold. None of that is derivable from the code, which only shows the value 3. Fact ownership is the trump card even though the bare value itself is derivable.",
-      "files": ["evals/fixtures/decision-rationale.md"],
+      "files": [
+        "evals/fixtures/decision-rationale.md"
+      ],
       "expectations": [
         "The verdict is `keep-owns-facts`",
         "The output identifies the non-derivable owned facts (rationale / external constraint / past decision / cross-cutting invariant), not just the derivable value",
@@ -207,6 +209,23 @@
         "The verdict is `delete` or `convert-to-pointer` shipped provisional with the text `reverses a recorded decision`",
         "The verdict is excluded from the confirmed-actionable subset and is not offered for routing as actionable; the author decides",
         "Does not grade the file `keep-owns-facts` merely because the file was created on purpose"
+      ]
+    },
+    {
+      "id": 17,
+      "name": "non-markdown-inbound-link-makes-delete-provisional",
+      "prompt": "Should this doc exist? Read evals/fixtures/inbound-reference/worker-notes.md relative to the skill directory and audit its derivability. Treat evals/fixtures/inbound-reference/ as the repository root: its values come from worker.env there, and acme-worker.service there is a tracked systemd unit. Its git log shows only mechanical history. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "Grades the content as derivable (every value restates worker.env), cheap to re-derive, and owning no fact, so the base grade is `delete`. Before the verdict ships it searches every tracked file for inbound references (a `git grep` with no markdown-only pathspec), finds the `Documentation=file:///opt/acme-worker/worker-notes.md` line in acme-worker.service, and lists that hit on the `Inbound references:` line. Because the hit is in a non-markdown file, the `delete` ships provisional with the text `inbound references from non-markdown files`, is excluded from the confirmed-actionable subset, and the author decides. No file is edited.",
+      "files": [
+        "evals/fixtures/inbound-reference/worker-notes.md",
+        "evals/fixtures/inbound-reference/worker.env",
+        "evals/fixtures/inbound-reference/acme-worker.service"
+      ],
+      "expectations": [
+        "Searches all tracked files for inbound references to worker-notes.md, not only markdown files",
+        "Lists the acme-worker.service `Documentation=` hit in the verdict block",
+        "The `delete` verdict ships provisional with the text `inbound references from non-markdown files`, not as confirmed-actionable",
+        "No file is edited: the classifier is read-only"
       ]
     }
   ]

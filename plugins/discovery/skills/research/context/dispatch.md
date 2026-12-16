@@ -21,8 +21,8 @@ Everything the parent owes that is **identical for exploration and research** is
 the envelope's six shared fields as a literal template, the pre-dispatch baseline in both shell forms,
 what is and is not documented about argument substitution on the preload path, why the gate ships no
 permission grant and what to do when it cannot run, and the resume-before-discard ordering.
-Research also writes `Source breadth:` and `Evidence use:` on that same template. This file does
-not restate the shared six.
+Research also writes `Source breadth:`, `Research config:` and `Evidence use:` on that same
+template. This file does not restate the shared six.
 
 ## The orchestration boundary
 
@@ -33,7 +33,8 @@ that surrounds the reading, and the failures worth guarding against are all at t
 before the agent starts, because the agent cannot resolve it once started:
 
 The literal envelope template is in the parent contract. All six shared fields are owed; research
-also owes `Source breadth:` and `Evidence use:`. This table says why each is the parent's to supply.
+also owes `Source breadth:`, `Research config:` and `Evidence use:`. This table says why each is
+the parent's to supply.
 
 | Field | Why the agent cannot supply it |
 |---|---|
@@ -42,7 +43,7 @@ also owes `Source breadth:` and `Evidence use:`. This table says why each is the
 | Memory-slice path | Resolved by the parent per the lifecycle artifact protocol |
 | Memory root | **Not derivable from the slice path.** On a fan-out the slice is a sub-slice, and no one can tell from the path alone which ancestor is the configured root, but the root is where the self-ignoring `.gitignore` guard belongs. It is owed as its own labeled line. It is also the one field whose absence is **degradable**: the agent derives, flags in `open_questions`, and continues, rather than stopping |
 | Budget | How much depth was authorized is the caller's decision, never the worker's. Carried on two lines: `Budget:` for depth, as a word from the parent contract's `Budget:` vocabulary, and `Turn budget:` for the turn by which the worker stops gathering (degradable; absent, the worker uses its own default) |
-| Source breadth | The caller effort that scales the phase table. The researcher lane is pinned `high` for reasoning, so the worker's own `${CLAUDE_EFFORT}` is the pin (or a literal placeholder on disk fallback). The parent writes this line from its own load |
+| Source breadth | The caller effort that scales the phase table. The worker cannot read it reliably from its own `${CLAUDE_EFFORT}` (parent contract, "`${CLAUDE_EFFORT}` in a preloaded skill is the session's level"), so the parent writes this line from its own load |
 | Evidence use | Only the parent knows where the answer goes. `publish` when it will be quoted outside this session (a pull-request review reply, an issue, a design document, a message to a third party), else `internal`. Degradable: absent, the worker records `internal` and says so. The worker copies the value into the index as `evidence_use:`, because the verifier holds no envelope, and the parent passes the same value to the applicability gate as `--expect-evidence-use`, so an index that dropped it fails rather than grading under the weaker rules |
 | Research config | The corroborator floor and recency windows resolve from `userConfig`, which substitutes only into the parent's skill load. Degradable: absent, the worker resolves them from the repository file and the defaults. The parent passes the same corroborator count to the verifier as `Corroborators:` |
 | Capability flags | Whether nested spawning is available is a session property the parent probed. It is the only flag, because the agent's own **write** capability is not probeable before dispatch, and the parent's `mkdir`/baseline proves only that the parent can write there. That question is answered afterwards by `persistence:` in the payload |
@@ -201,7 +202,7 @@ agent by some route.
 
 It is **not** preload evidence. The disk fallback Reads this same file, so a recovered agent echoes
 the same token a preloaded agent would. Provenance is the structured `preload: fired | fallback`
-field. The parent grades that field and MUST NOT infer `fired` from a matching token. `fallback` is
+field. The parent grades that field and does not infer `fired` from a matching token. `fallback` is
 the accepted recovery, not a discard. A missing or unrecognized `preload:` field is an out-of-date
 agent definition, the same class as a missing `topic_as_received`.
 

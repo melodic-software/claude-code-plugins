@@ -46,19 +46,22 @@ accuracy:
   more; that separation is deliberate.
 - **`accuracy`**: the verification-depth dials. `judge_samples` is not one of them (`SKILL.md`, "The keys").
 
-## The test-fixture exclusion
+## The default exclusions
 
-With no layer setting `excluded_paths`, its bundled default declines test-fixture trees:
+With no layer setting `excluded_paths`, its bundled default declines test-fixture trees, eval
+trees, and changelogs:
 
 ```yaml
 excluded_paths:
   - "**/fixtures/**"
   - "**/__fixtures__/**"
   - "**/testdata/**"
+  - "**/evals/**"
+  - "**/CHANGELOG.md"
 ```
 
 The default is matched below the scan target and never declines a named file, so a run aimed at
-a fixture tree, or given a fixture file, reads it. A layer that sets `excluded_paths` replaces
+a fixture or eval tree, or given one of its files or a changelog, reads it. A layer that sets `excluded_paths` replaces
 the default whole: keep these globs in its list to keep declining the trees, or set `[]` to scan
 them.
 

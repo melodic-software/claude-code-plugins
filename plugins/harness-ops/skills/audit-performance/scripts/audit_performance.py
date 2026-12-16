@@ -485,7 +485,11 @@ def history_state(root: Path) -> dict:
         "present": True,
         "mb": round(st.st_size / 1048576, 2),
         "mtime": iso_utc(st.st_mtime),
-        "note": "stat-only (contains every prompt ever typed); not covered by any retention sweep",
+        "note": (
+            "stat-only (holds typed prompts); the age sweep does not remove it, but one documented "
+            "configuration trims it, so read the claude-directory kept-paths row before saying it "
+            "grows forever"
+        ),
     }
 
 
@@ -2075,9 +2079,11 @@ def concurrency_ceilings(root: Path, process_env: dict | None = None) -> dict:
         ),
     }
     ceilings["trap"] = (
-        "These flags are read through a JavaScript truthiness test on the raw string, and the "
-        'string "0" is truthy. Setting one to 0 reads like a disable in a settings file and is '
-        "a silent no-op; only removing the variable disables it. Never advise setting one to 0."
+        "CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS is read through a JavaScript truthiness test on "
+        'the raw string, and the string "0" is truthy. Setting it to 0 reads like a disable in a '
+        "settings file and is a silent no-op; only removing the variable disables it. Never advise "
+        "setting it to 0. The two numeric caps are compared as integers: never present any value "
+        "or unsetting as disabling either cap."
     )
     return ceilings
 
@@ -2338,9 +2344,10 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=SUBPROCESS_TIMEOUT_S,
         help=(
-            f"per-subprocess timeout in seconds (default {SUBPROCESS_TIMEOUT_S}). Raise it on a "
-            "machine so contended that the probes themselves time out; a timeout is recorded as "
-            "a finding, never dropped."
+            f"timeout in seconds for each no-op spawn in the spawn-cost baseline (default "
+            f"{SUBPROCESS_TIMEOUT_S}). Raise it on a machine so contended that those spawns time "
+            "out; a timeout is recorded as a finding, never dropped. The `claude --version` and "
+            f"`ps` probes keep their own {SUBPROCESS_TIMEOUT_S} s limit."
         ),
     )
     return ap

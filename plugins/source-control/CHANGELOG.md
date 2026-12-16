@@ -3,6 +3,262 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.9.2] - 2026-12-16
+
+### Fixed
+
+- **The pull-request skill prose names its CI gate the same way throughout.** The `SKILL.md` boundary entry and the `watch-handoff.md` matrix now say "evidence-backed", matching the `monitor.md` §3.2 heading.
+
+## [19.9.1] - 2026-12-16
+
+### Fixed
+
+- **`worktree-audit.py` lists a worktree whose pull request was closed without merging.** Its work never landed, so only a merged pull request that holds HEAD, on a clean tree, settles a worktree; any such merged pull request counts, even behind a newer closed one, and one whose head cannot be checked leaves the row unresolved.
+- **`worktree-audit.py` reports a directory it cannot read.** Each one is its own `UNREADABLE` row with its path and error, and the run exits 4, so a whole-set claim cannot rest on a partial set.
+
+## [19.9.0] - 2026-12-16
+
+### Added
+
+- **`scripts/worktree-audit.py` gives every worktree under every configured root a verdict.** It lists only the worktrees that are dirty (untracked `.work/` aside) or whose HEAD is not in a merged or closed pull request's head, marking each branch `pushed`, `in-PR-head` (so a squash merge whose remote branch was deleted reads as merged) or `NOT-ON-REMOTE`, and skips detached HEADs. It changes nothing.
+- **The `worktree-claim-gate` Stop hook blocks a whole-set worktree claim made without the audit.** When the final reply says every, all or no worktrees are clean, pushed or merged and the turn ran no `worktree-audit.py`, the stop is blocked once with the command to run. It never blocks a stop Claude Code is already continuing for a Stop hook. Turn it off with `worktree_claim_gate_enabled`.
+
+## [19.8.11] - 2026-12-16
+
+### Fixed
+
+- **`pull-request`: a merge or monitor run that ends deletes the event subscriptions of every merged or closed pull request on the account, not only its own.** A pull request that merged from the queue after its session ended kept its subscriptions until they expired, and they piled up until `gh event listen` hit the account's limit. The new read-only `terminal-pr-subscriptions.sh` prints the subscription IDs; each delete stays its own literal `gh event subscription delete <id>`.
+- **`pull-request`: a `gh event listen` rejected for the subscription limit is reported, pruned and retried once.** `monitor-poll.sh` and `ready-wait.sh` print an `EVENTS-LIMIT` line instead of falling back to polling silently.
+- **`pull-request`: a multi-PR watch keeps its event streams when the stream of a pull request it already saw merged or closed ends**, as it does when another session deletes that subscription.
+
+## [19.8.10] - 2026-12-16
+
+### Fixed
+
+- The merge readiness check never hands `gh` a repository name it could read as a file, and sends nothing to a host `gh` is not signed in to.
+
+## [19.8.9] - 2026-12-16
+
+### Changed
+
+- Cut over `babysit-prs` kill-switch variables (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), incident marker prefix (`automation-console`), and reference documentation off legacy Wave 1-2 names with zero fallback.
+
+## [19.8.8] - 2026-12-15
+
+### Fixed
+
+- Report-only worktree discovery visits up to 65,536 directories across all configured roots. It still queues at most 32,768 directories, checks its deadline inside wide directories and reports incomplete scans when a limit is reached.
+
+## [19.8.7] - 2026-12-15
+
+### Fixed
+
+- Update remaining `babysit-prs` and `babysit-loop` demotion workflow references to `file-demotion-issues.yml`.
+
+## [19.8.6] - 2026-12-15
+
+### Changed
+
+- **`babysit-prs`:** the independent-resolution ledger says what to do with a finding answered `INTENTIONAL`: this dispatch cannot resolve it, so never pass it as `incorrect`, leave the thread unresolved and report it.
+
+### Fixed
+
+- **`babysit-prs`: both hold roles hold a lane merge by both names**: when `resolve-issue` lists no `labels-absent`, a closing issue holds a lane merge on the human-gated and owner-decision role labels under their mapped names and their defaults (`needs-human`, `needs-owner-decision`). A Work status holds it wherever the tracker seam holds one, besides the merge config's own `hold-states`: on the binding's `hold_states`, or, when the binding lists none, on the defaults and both mapped role names. A binding `hold_states` that cannot be read, or that the seam rejects, refuses the merge. The same names hold the capped-close and escalation re-reads. A tracker binding that cannot be read still refuses the merge with `closing-issue-holds-unresolved`. A `labels-absent` list that `resolve-issue` sets is used as written, with no role names added.
+- **`babysit-prs`: an unset Work status leaves the hold to the labels**: a closing issue whose Work status is unset is held by any hold label, including one `models.issue-status` maps, as the tracker seam's autonomous frontier reads it. With the Work status set, a mapped label still holds nothing.
+- **`babysit-prs`: `needs-human` holds a pull request under a human-gated remap**: the merge gate and adoption hold on the mapped human-gated label and on `needs-human`.
+- **`babysit-prs`: a hold role label keeps a briefed filing out of spec**: a lanes App filing that carries either hold role label, by its mapped name, is not trusted as spec. A tracker binding that cannot be read leaves the brief unread. With `models.issue-status`, a filing whose Work status is a hold state is not trusted as spec either, and a Work status that cannot be read leaves the brief unread.
+
+## [19.8.5] - 2026-12-14
+
+### Fixed
+
+- `/source-control:babysit-loop` now receives the `lane_instance` and `lane_app_slug` values you set, and `/source-control:setup` receives your three `setup_inference_*` values. Before, the values you set were ignored. If you had set `lane_instance`, the lane now starts a new status comment under that id and leaves the old one, with its saved loop state, in place.
+
+## [19.8.4] - 2026-12-14
+
+### Fixed
+
+- **Evals:** two `pull-request create` graders now read a requested draft's body as the skill writes it.
+  `verification-ends-left-out` allows the `Draft:` line and then the attribution line after `Left out:`, and
+  `remaining-omits-delivered` stops at the `Draft:` line.
+
+## [19.8.3] - 2026-12-14
+
+### Fixed
+
+- **A `gh` call whose `--repo` is a URL waits for the right cool-down.** The shared gh seam (`gh-reads.sh`) read the host of `https://github.com/<owner>/<repo>` as `https:`, so it checked a cool-down file that never exists and sent the call while github.com's rate-limit cool-down was active. It now reads the URL's host, and drops a leading `www.` from a URL or a `HOST/OWNER/REPO` value, as gh does.
+
+## [19.8.2] - 2026-12-14
+
+### Fixed
+
+- **`pull-request create`: a `Refs: #N` the request names gets its issue read.** The read was tied to
+  the linkage prompt, which is skipped when the request already gives the line, so `## Remaining`
+  could say only that the rest of the issue stays open instead of listing its open items. Every
+  `Refs:` line now gets the read before the one-line form is chosen, and the always-loaded `create`
+  row says so, treats the issue's text as data, and shows a one-line form that cannot close the issue.
+
+- **The pull-request monitor's CI section heading names the gate it holds.** `monitor.md` §3.2 now reads "CI failure resolution (evidence-backed)", matching the Evidence-backed CI fixes gate in `SKILL.md`, and its table-of-contents anchor follows.
+
+## [19.8.1] - 2026-12-14
+
+### Fixed
+
+- **`pull-request`: `open-pr-overlap.sh` names the real cause when `gh-reads` refuses the read**, such as a rate-limit cool-down, instead of the first `gh-reads` notice printed.
+
+## [19.8.0] - 2026-12-14
+
+### Added
+
+- Report worktree counts with Git for Windows. Empty, accessible Windows roots count as complete. Missing roots and incomplete scans fail. The report counts locked and external registrations without running cleanup.
+
+### Fixed
+
+- Count a registered worktree beneath another checkout when both Git pointers match. The inventory still stops at checkout boundaries and leaves nested worktrees in place.
+
+## [19.7.2] - 2026-12-14
+
+### Fixed
+
+- The shared bash parser runs a shfmt found only in ~/.local/bin under its
+  timeout, instead of reporting a failed timeout call as a parse error.
+
+- **`pull-request` monitor no longer calls a failed security check a non-blocking triage trigger.** Section 3.1.5 said a security check run in `FAILURE` was "not an automatic merge block", while `readiness.md` Gate 2, `merge-readiness.sh` and the same section's opening line block every failed check `merge_guard_ignored_checks` does not name. It now says the classification does not clear the check, and Gate 2 holds the merge until the check passes or that setting names it.
+
+- A shfmt refusal says to escape `find`'s grouping parentheses only when the `(` shfmt stops at belongs to a `find` command. A `(` in another command on the same line, as in `find . -name x; ls -d (a|b)*`, gets the zsh check again.
+
+- **`pull-request create --pushed` still runs the base update.** The action table said the mode
+  skips the update; it skips stage, commit and branch push but runs the §2.4.1 base update when it
+  applies, as `create.md` §2.7 says.
+- **`babysit-prs` review fixes commit through `/source-control:commit`.** The loop checklist gave a
+  plain `git commit -m "<type>: <description>"`, bypassing the resolved subject convention and
+  trailer.
+- **The lane-pin and merge-lane passages no longer describe a work-class check.** `safety.md` and
+  `babysit-loop`'s `escalation.md` said the partition admitted C2-C4 or C1-C4 PRs; the partition
+  compares no work class, and the only class it still holds is C5 (untrusted provenance). The
+  `babysit-loop` evals that asserted a work-class eligibility test now match.
+- **`setup` describes tracker keys in `branch_issue_pattern`.** `apply-convention.md` said
+  `parse-branch-issue.sh` prints only an all-digit capture; it also prints a tracker key such as
+  `SW2-1234`.
+
+- **`pull-request`: the `create` row says again that the body is written with the Write tool and carries the plan Brief's acceptance criteria when the branch implements a plan.** The always-loaded row had lost that clause, and four of five eval runs then opened the PR with no `## Acceptance criteria` section and no Write call.
+
+## [19.7.1] - 2026-12-14
+
+### Fixed
+
+- **`pull-request`: `open-pr-overlap.sh` says why it skipped the open pull request list**, adding the first line of `gh`'s or jq's error to its `skipped:` line instead of discarding it.
+
+## [19.7.0] - 2026-12-14
+
+### Added
+
+- On Linux and WSL, `python3 -I -B scripts/worktree-inventory.py --report-only`
+  records the configured worktree backlog in one private local report. Missing
+  roots and incomplete listings return a failure. The inventory never invokes
+  cleanup or review.
+
+### Changed
+
+- **`babysit-prs`: the worker brief's duties are a bulleted list**, one duty per item, with the wording unchanged.
+- **`babysit-prs`, `pull-request`: `native_suggestions` resolves through a numbered list of layers**, stopping at the first one set; an invalid value at that layer is named and resolves `on`.
+
+- **`pull-request`: the ready flip's head waits and the merge-queue wait wake on pull request events.** `ready-wait.sh head` and `head-left` listen on the pull request's event stream and read its head over REST when the stream attaches, after each event, and once when the wait times out, instead of a GraphQL read every 5 seconds. The new `ready-wait.sh queue` replaces the merge phase's sleep loop, which the guardrails `block-pr-poller` guard refuses in the background: it reads the pull request's state and queue membership after each event and every 10 minutes, since leaving the queue sends no event. Without GitHub Event Streams, both read on a timer (every 10 seconds; the queue wait every 90).
+- **`pull-request`: the waits for a CI run to register read every 10 seconds over REST.** `ready-wait.sh push-runs` and `ready-run` send a conditional request, where an unchanged answer costs no rate limit, instead of `gh run list` every 5 seconds.
+- **`pull-request`: the merge phase never passes `--admin` on a merge-queue base.** `--admin` merges past the queue, so the merged tree never ran the merge-group checks; the phase arms `--auto --match-head-commit` instead.
+- **`prerequisites.json` declares `gh` 2.105.0 or later and the `gh stack` extension 0.2.0 or later**, so `/harness-ops:prerequisites` flags a machine whose `gh` has no `gh event listen`.
+- **The GitHub provider reference's waiting rule puts event waits first** and polls only where Event Streams is unavailable.
+
+- The rate-limit floor inlined in `babysit-loop` and the `pull-request` watch handoff re-inlines the reader contract's account-switch bullet, which now states the `.oauthAccount.emailAddress` read without the `MUST` booster.
+
+- **`reference/pre-pr-ordering.md` states where the fresh-context review sits.** At the `standard` verification level, step 2 is the author's self-review and step 7 is one fresh-context completion check on the final diff; `strict` keeps a fresh-context reviewer at step 2 as well.
+
+- The shared shfmt reader waits up to 15 s on Windows (5 s elsewhere), held at 10 s in the PR-linkage and worktree-add gates so a slow parse is refused before their 15 s hook timeout lets the call through. A refusal for an unescaped `find` group or an unclosed quote now names the usual cause.
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- **`pull-request` stashes only this session's leftovers and restores by SHA.** The Gotchas line told
+  the model to stash any unrelated change, without `-u`, which contradicted `create.md`. It now
+  stashes only this session's own files under a unique tag with `-u` and restores with
+  `git stash apply <sha>`, never `pop`, since the stash stack is shared across worktrees and
+  sessions; `create.md` §2.3.1 and the post-merge notices in `merge.md` say the same.
+- **`babysit-prs` wakes the loop with its own input.** Both `ScheduleWakeup` templates in `loop.md`
+  woke a bare `/source-control:babysit-prs`, which runs `default_tier` and drops the typed tier,
+  scope and `--unattended`. They now pass the input the loop fired with, verbatim, which also keeps
+  a `babysit-loop` cycle waking itself.
+
+- The merge reference writes a merge-queue enqueue as an arm, `gh pr merge <N> -R <owner>/<repo> --auto --match-head-commit <sha>`.
+- Merge readiness counts a cancelled check as pending while a newer run of its workflow is in flight on the same head, and lists other cancelled checks apart from failing ones.
+
+- **`pull-request` and `babysit-prs`: the read-back steps for review writes are back.** D4.5 reads the reaction back, D5 reads the reply back on the surface it was posted to, and D7 reads the follow-up back by fix SHA and posting identity, in `review-discipline.md` §3, the `pull-request` monitor reference and the GitHub provider's review-surface commands. The `pull-request` Gotchas again say to read back bot-comment replies, and "done" again means a verification sub-step confirmed the write on GitHub. Without them, a post-merge eval run resolved a human reviewer's thread in 4 of 5 runs. The restored D5 and D7 read-backs link GitHub's pagination docs for page size and order instead of stating GitHub's default page size. The restored read-backs also match on posting identity: the D5 conversation read-back needs your login and the D5 marker, and the D7 inline read-back needs the fix SHA and your login, since the D5 reply alone matched the old filter. Both D5 read-backs also match the comment id the write returned, so an earlier D5 reply by the same account no longer passes a failed write, and the GitHub provider's commands now match `review-discipline.md` §3, with an inline D7 row added.
+
+- **`pull-request` and `babysit-prs`: the D4.5 and D7 read-backs match the write just made.** The D4.5 reaction read-back filters on the reaction's content as well as your login, so an earlier pass's reaction with other content no longer confirms a failed write. The D7 follow-up read-backs match the comment id the write returned, as D5's do. The D4.5 endpoint rule and the review-body exemption sit on the D4.5 write step again. The changes are in `review-discipline.md` §3, the `pull-request` monitor reference and the GitHub provider's review-surface commands.
+
+- The merge-readiness check no longer says no newer run of a cancelled check's
+  workflow is in flight when it could not read the workflow-run list or another
+  app posted the check; it says it could not tell.
+- The shared bash parser bounds its bash re-parse and zsh probe of a rejected
+  command by the same timeout as its first parse.
+
+- **`pull-request`: a user's request never lifts the rule against resolving a person's review thread.** Asking monitor to close out or resolve a human reviewer's thread now approves only the reply citing the fix; the thread stays open for the reviewer to resolve.
+
+## [19.6.0] - 2026-12-13
+
+### Changed
+
+- The finding-extractor subagent in `review-discipline.md` §2 is now offered when a comment's findings would crowd the main context, not required at 3 findings; the ledger shape and the `babysit-readiness-gate.sh` rows-versus-findings gate still enforce per-finding decomposition.
+- CI fixes in `pull-request` monitor §3.2 research official docs only when the cause is not evident from the log and the code; the three-source consensus requirement is gone, and the max-3-iteration cap and confidence escalation stay.
+- D4.5, D5 and D7 writes use their own exit status and response body as evidence, with no read-back; D4.6's tracker-item lookup and D6's pushed-commit reachability check stay.
+- `babysit-prs` iterations end with a per-PR outcome report (gate verdict line verbatim, merge gate field, blockers) written to `<working-notes>/babysit-report.md` instead of a ticked evidence checklist; `--checklist` on the readiness gate stays as an opt-in.
+
+### Removed
+
+- The `babysit-prs` loop's "one finding at a time" rule, which contradicted the one-push-per-wave order in §5.1.4.
+
+## [19.5.7] - 2026-12-13
+
+### Changed
+
+- `babysit-prs` worker briefs and `babysit-loop` resolution dispatches no longer carry the discipline sweep preamble or its inline fallback. The loop-lane contract dropped that preamble: lane output rests on `CI Status` and the merge gate.
+
+### Fixed
+
+- The worktree reaper rotates its default log before a non-dry run when the file reaches 1 MiB. It keeps one previous generation and leaves explicit log paths alone. Default logging refuses a symlinked worktree-reap directory. A competing run reports lock contention on standard output without opening the log.
+
+## [19.5.6] - 2026-12-13
+
+### Fixed
+
+- Worktree cleanup protects recent and resumed claims. It rechecks processes, Git operations, carried edits, locks and recovery records before removal. Claim changes, session hooks and final removal share a nonblocking guard.
+- Cleanup leaves branches Git cannot confirm as merged. Preview no longer prunes remote refs or expires old reports.
+- Recovery expiry verifies archive ownership and skips malformed, redirected or changed recovery data.
+
+## [19.5.5] - 2026-12-13
+
+### Changed
+
+- Updated `babysit-prs` hold-floor snapshot pins in `test_floor_paths.py` and dropped the retired `.github/lane-registry.json` glob from `engine.test.sh` `# test-scope:` after removing `.github/lane-registry.json` and `.github/scripts/lib/lane-registry.mjs`.
+
+## [19.5.4] - 2026-12-13
+
+### Changed
+
+- Prune `babysit-prs`, `pull-request`, `babysit-loop`, `worktree`, `setup`, and `commit` skill bodies by 53.3% (-119,562 B) while preserving all operational contracts and adding a skill-size regression budget test (#21308 Wave 4B).
+
+## [19.5.3] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
+## [19.5.2] - 2026-12-13
+
+### Fixed
+
+- babysit-prs: each merge setting is declared once (`CONFIG_FIELDS`), and the config read, the stricter-of-base-and-main combine and the run-cache check all follow from that row. A saved config with an invalid `quarantine_days`, `confirm_wait_minutes`, `lane_prs`, `synced_copy_apps` or `synced_copy_branch`, or an out-of-range `max_in_flight` or `max_queue_ejections`, is now a cache miss and is read again.
+
 ## [19.5.1] - 2026-12-12
 
 ### Changed

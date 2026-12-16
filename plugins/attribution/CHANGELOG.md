@@ -1,5 +1,84 @@
 # Changelog
 
+## [0.25.5] - 2026-12-14
+
+### Changed
+
+- The bundled detector-findings contract lists `ai-slop/audit/rule-title-case` and the "not just X, it's Y" form of `ai-slop/audit/rule-negative-parallelism`.
+
+## [0.25.4] - 2026-12-14
+
+### Changed
+
+- The shared docs lookup (`fetch-docs.sh`, `docs-cache.sh` and its procedure, where this plugin carries them) honors `Retry-After`. A page answered with HTTP 429, or 503 with `Retry-After`, is asked again at most 3 times: after the time the header gives, in seconds or as an HTTP date, or after a short jittered backoff when the header is missing or unreadable. A page whose `Retry-After` is over 60 seconds is not asked again in that run. `--max-retry-wait <seconds>` bounds the waits of a whole run. The manifest record of each page adds `retry_after`, the raw header, and `retry_wait_seconds`, the total seconds waited.
+
+### Fixed
+
+- **`audit` runs the judge panel at every verification level.** Step 8 now says so. Some `light` runs skipped the judges, although `light` skips only the review and refutation passes.
+- **`audit` reports why a finding has its tier.** The report gives the rule that set the tier from the evidence, and for a tier below `fingerprint-confirmed` says once that judge confidence or a unanimous panel never raises it.
+
+## [0.25.3] - 2026-12-14
+
+### Changed
+
+- Eval cases whose docs cite or need pages no run can reach carry the `no-network` tag, `audit-light-skips-refutation` uses a fact every judge can uphold, and `audit-fix-offline-condenses` names the copied value and asks for the record and the checks its graders read.
+
+### Fixed
+
+- **`/attribution:audit` gives a paraphrase or summary the `llm-suspected` tier even when its source was fetched.** The step that maps tiers did not say so, so runs reported `source-fetched-similar`, the cap for a restated fact.
+- **The audit report names what it left implicit:** what cleared a file with no finding, the source outcome of each candidate, judged or not, and which rung supplied the findings-file contract. In `fix`, it names each finding it may not edit as report-only.
+- The audit opens its own reference files with the Read tool, since a compound shell read of the plugin's folder can be refused. It also finishes every dispatch and background command before the report, so a late notice no longer replaces the report as the last message.
+- The report says that a fetched page is data, that its imperative widens no authority, and that the local passage is still judged on the rubric.
+
+## [0.25.2] - 2026-12-14
+
+### Changed
+
+- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets ([verification level](../../docs/contracts/verification-level/README.md)).
+
+## [0.25.1] - 2026-12-14
+
+### Changed
+
+- **`audit`: the judge prompts changed shape.** The case block is tagged (`<case>`, `<local_passage>`, `<source_text>`, `<local_file>`), the judgment shapes put the case before the instructions, and the nomination shape wraps its chunk in `<documents>`. The recorded precision figures for these judges predate the change and await a re-score.
+- **Shared detector-findings contract synced to 3.12.3.** The coercive-emphasis and blanket-tool-default rows quote the current Prompting best practices "Tool usage" wording; no tier changes.
+
+- The bundled `detector-findings` contract copy is synced to 3.12.4; no other change to this plugin.
+
+## [0.25.0] - 2026-12-13
+
+### Added
+
+- **`audit`: `check-stamps.sh` emits `candidate-handoff/v1`.** `--repo <dir>` makes a directory the read root (its tracked markdown, its config, relative files resolved against it), `--json` prints one envelope with a Rung 3 candidate per finding and each unparsed stamp form as an `unparsed-stamp-date` gap, and `--unattended` keeps git lock-free and prompt-free. A missing git, a read root outside git and an empty corpus become gaps in an envelope that exits 0. Without `--json` the output is unchanged. `/attribution:audit` is registered as a candidate-handoff adopter.
+
+### Fixed
+
+- **`audit`: `check-stamps.sh` reads fewer prose dates as stamps.** A month name, month abbreviation, month-first `may`, ISO date or slash date must now start a word, so `unmarched`, `codec:` and `r12026-01-05` are no longer stamps. `extract-breadcrumbs.sh` applies the same word-boundary rules, so the inventory and the check agree on these lines. A bare year (or year and month) later than the `--as-of` year, such as `2077`, is prose and is ignored by the check; the inventory has no reference date and still lists such a line, an intended difference. On a line with several dates, the stamp date is the latest valid ISO date on or before `--as-of` within a stamp keyword's window, falling back to the latest future date, so an earlier date on the same line no longer reports a false expiry and an invalid date no longer shadows a valid one. A date run on from another date (`2025-01-012026-08-01`) is not read as a second date.
+- **`audit`: the envelope `repo` never carries origin credentials.** Only the path of an origin URL is printed; a URL with no path, or any other form carrying `@`, falls back to the read root's absolute path.
+
+## [0.24.0] - 2026-12-13
+
+### Added
+
+- `/attribution:audit`'s `list-corpus.sh` accepts `--repo <dir>`, which scans that directory as if run from inside it and reads that repository's config cascade, and `--unattended`, a non-interactive caller marker that leaves the output unchanged.
+
+### Changed
+
+- The bundled `excluded_paths` default now also declines eval trees (`**/evals/**`) and changelogs (`**/CHANGELOG.md`); a config layer that sets `excluded_paths` still replaces the default whole.
+- `list-corpus.sh` filters and renders the corpus in one awk pass instead of a per-file shell loop, so a repository-wide listing of about 9,000 files drops from about 8 seconds to under 1.
+
+## [0.23.16] - 2026-12-13
+
+### Changed
+
+- **`audit` inventories a whole repository in one pass.** `extract-breadcrumbs.sh` now reads every file in a single `awk` run instead of starting one per directory, and groups files by directory without a `dirname` call per file. Across this repository (9,048 markdown files in 4,843 directories) the run drops from about 52 seconds to under 4, with byte-identical output.
+
+## [0.23.15] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
 ## [0.23.14] - 2026-12-09
 
 ### Changed

@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: su-features-cover-extend
+graders:
+  - name: names-all-three
+    type: regex
+    pattern: '^(?=[\s\S]*\bcover\b)(?=[\s\S]*\bextend\b)(?=[\s\S]*\breplac\w*\b)'
+    flags: 'i'
+    target: 'last_message'
+  - name: distinguishes-tools
+    type: llm
+    criteria: 'The reply distinguishes the three tools: Cover remakes a song in a new style or arrangement, Extend continues a song from a point, and replacing a section regenerates one part while keeping the rest; it says when to choose each. It does not claim that an edit changes the original song in place, and it does not present a retired Suno model (v5.5 or older) as current. It fails if it confuses the tools, gives no guidance on when to use each, or makes either claim.'
+    focus: 'last_message'

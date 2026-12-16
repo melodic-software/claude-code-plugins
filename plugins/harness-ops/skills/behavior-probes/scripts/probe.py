@@ -12,7 +12,8 @@ session and judges its transcript: the session's JSONL followed by the lines the
 case's own hooks append to .probe-hooks.jsonl in the temp directory, which every
 regex in target.patterns must match in order, which no regex in target.absent
 may match, and which, when target.compaction is set, must hold a PostCompact
-record, the only proof that a compaction ran. A `reply` case judges the text of
+record, the only proof that a compaction ran; a line must match each regex in
+target.requires, else the case is inconclusive. A `reply` case judges the text of
 the run's last reply against target.reply_match, with <session8> standing for the
 first 8 characters of the session that gave it. A case's `turns` are user
 messages sent before prompt.md, over stream-json input, so a case can run slash
@@ -22,17 +23,20 @@ commands such as /clear before its prompt:
   fail          it does not
   inconclusive  the model never attempted the target call, the command printed
                 nothing, a reply case got no reply, the CLI produced no init
-                event, the session saved no transcript or a compaction case no
-                PostCompact record, the account hit its usage limit, or a
+                event, the session saved no transcript, a compaction case no
+                PostCompact record or a transcript-grep case no line matching
+                one of its requires, the account hit its usage limit, or a
                 case's paired control did not pass
   error         the case or its scaffold is broken (a fixture failure)
   skipped       the platform, a required tool or the suite ceiling ruled it out
 
 Subcommands (standard library only):
 
-  validate [--cases DIR]
+  validate [--cases DIR] [--records FILE]
       Check every case: expect.json fields, a paired positive control for every
-      negative case, settings.json is JSON, prompt.md exists.
+      negative case, settings.json is JSON, prompt.md exists. Check records.md
+      against its unconditional expiry: a record past it needs an **Expired**
+      line, and a current record whose cases all passed must not carry one.
 
   run (--dry-run | --live) [--cases DIR] [--case ID]... [--area A]...
       [--model M] [--max-cost-usd X] [--max-runs N] [--retries N]
@@ -75,22 +79,28 @@ Exit: 0 every case passed (validate: valid; recheck: listed, even when none);
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import uuid
+from collections.abc import Callable
+from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import Any, cast
 
 MIN_PYTHON = (3, 10)
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_CASES = SKILL_DIR / "cases"
+RECORDS = SKILL_DIR / "records.md"
 CHANGELOG_PARSER = SKILL_DIR.parent.parent / "scripts" / "changelog-releases.sh"
 STATE_ISSUE_RESOLVER = SKILL_DIR.parent.parent / "scripts" / "probe-state-issue.mjs"
 
@@ -164,6 +174,7 @@ ENV_ALLOWLIST = (
 INIT = ("system", "init")
 DENIED_EVENT = ("system", "permission_denied")
 RESULT = "result"
+TIMEOUT_EVENT = "probe_timeout"
 DENIALS = "permission_denials"
 
 
@@ -171,7 +182,7 @@ class CaseError(Exception):
     """A case directory that cannot run as written."""
 
 
-def load_case(cases_dir: Path, case_dir: Path) -> dict:
+def load_case(cases_dir: Path, case_dir: Path) -> dict[str, Any]:
     case_id = case_dir.relative_to(cases_dir).as_posix()
     try:
         expect = json.loads((case_dir / "expect.json").read_text(encoding="utf-8"))
@@ -198,7 +209,7 @@ def load_case(cases_dir: Path, case_dir: Path) -> dict:
     return expect
 
 
-def discover(cases_dir: Path) -> list[dict]:
+def discover(cases_dir: Path) -> list[dict[str, Any]]:
     return [
         load_case(cases_dir, path.parent)
         for path in sorted(cases_dir.glob("*/*/expect.json"))
@@ -303,9 +314,13 @@ def print_problems(case: dict, target: dict, by_id: dict[str, dict]) -> list[str
     return problems
 
 
-def grep_problems(cid: str, target: dict) -> list[str]:
+def grep_problems(cid: str, target: dict[str, Any]) -> list[str]:
     patterns, absent = target.get("patterns"), target.get("absent", [])
-    lists = (("patterns", patterns, True), ("absent", absent, False))
+    lists = (
+        ("patterns", patterns, True),
+        ("absent", absent, False),
+        ("requires", target.get("requires", []), False),
+    )
     for name, value, required in lists:
         if not isinstance(value, list) or (required and not value):
             return [f"{cid}: target.{name} must be a list of regexes"]
@@ -541,6 +556,7 @@ def parse_stream(lines) -> dict:
         "result_session": None,
         "usage_limited": False,
         "result_count": 0,
+        "timeout": None,
     }
     for line in lines:
         try:
@@ -550,7 +566,9 @@ def parse_stream(lines) -> dict:
         if not isinstance(event, dict):
             continue
         kind = (event.get("type"), event.get("subtype"))
-        if kind == INIT and obs["version"] is None:
+        if kind[0] == TIMEOUT_EVENT:
+            obs["timeout"] = event.get("seconds")
+        elif kind == INIT and obs["version"] is None:
             obs["version"] = event.get("claude_code_version")
         elif event.get("type") == "rate_limit_event":
             info = event.get("rate_limit_info") or {}
@@ -654,9 +672,14 @@ def verdict(case: dict, obs: dict) -> dict:
         "version": obs["version"],
         "cost_usd": obs["cost"],
     }
-    if obs["version"] is None:
+    killed_without_usage_limit = obs["timeout"] is not None and not obs["usage_limited"]
+    if killed_without_usage_limit or obs["version"] is None:
         return with_verdict(
-            row, "inconclusive", "no init event: the CLI did not start a session"
+            row,
+            "inconclusive",
+            f"the run passed its {obs['timeout']} s timeout and was killed"
+            if obs["timeout"] is not None
+            else "no init event: the CLI did not start a session",
         )
     if obs["usage_limited"]:
         return {**with_verdict(row, "inconclusive", USAGE_LIMIT), "usage_limited": True}
@@ -734,12 +757,16 @@ def is_post_compact(line: str) -> bool:
     return isinstance(record, dict) and record.get("hook_event_name") == "PostCompact"
 
 
-def grep_match(target: dict, lines: list[str]) -> tuple[str, str, str]:
+def grep_match(target: dict[str, Any], lines: list[str]) -> tuple[str, str, str]:
     """(verdict, note, last matching line) for a transcript-grep target."""
     if not lines:
         return "inconclusive", "the session saved no transcript", ""
     if target.get("compaction") and not any(is_post_compact(line) for line in lines):
         return "inconclusive", "no PostCompact record: nothing was compacted", ""
+    requires: list[str] = target.get("requires") or []
+    for pattern in requires:
+        if not any(re.search(pattern, line) for line in lines):
+            return "inconclusive", f"no line matches required {pattern}", ""
     start, evidence = 0, ""
     for pattern in target["patterns"]:
         hit = next(
@@ -803,7 +830,9 @@ def print_verdict(case: dict, obs: dict, row: dict) -> dict:
     }
 
 
-def apply_controls(rows: list[dict], cases: dict[str, dict]) -> None:
+def apply_controls(
+    rows: list[dict[str, Any]], cases: dict[str, dict[str, Any]]
+) -> None:
     """A controlled case is only as good as its control: no passing control, no verdict.
 
     Repeats until nothing changes, since a control can have a control of its own."""
@@ -851,18 +880,31 @@ def child_env(extra: dict) -> dict:
     return env
 
 
+TERM_GRACE_SECONDS = 10
+
+
 def kill_tree(process: subprocess.Popen) -> None:
+    """End a run that leads its own process group, and what it started.
+
+    A group SIGKILL misses Bash commands, which run in process groups of their own. Claude
+    Code ends them itself on SIGTERM
+    (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm), so SIGKILL follows
+    only after a grace period. The pipes are read meanwhile, so a full one can't block it."""
     if os.name == "nt":
         subprocess.run(
             ["taskkill", "/T", "/F", "/PID", str(process.pid)],
             capture_output=True,
             check=False,
         )
-    else:
-        try:
-            os.killpg(os.getpgid(process.pid), 9)
-        except OSError:
-            process.kill()
+        return
+    try:
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.communicate(timeout=TERM_GRACE_SECONDS)
+    finally:
+        with contextlib.suppress(OSError):
+            os.killpg(process.pid, signal.SIGKILL)
 
 
 def build_argv(
@@ -924,17 +966,25 @@ def live_runner(model: str, timeout: int, raw_dir: Path):
             else 0,
             start_new_session=not windows,
         )
+        limit = cast(float, case.get("timeout", timeout))
+        timed_out = False
         try:
-            stdout, _ = process.communicate(
-                prompt, timeout=case.get("timeout", timeout)
-            )
+            stdout, _ = process.communicate(prompt, timeout=limit)
         except subprocess.TimeoutExpired:
+            timed_out = True
             kill_tree(process)
             try:
                 stdout, _ = process.communicate(timeout=30)
             except subprocess.TimeoutExpired:
                 stdout = ""
+        except BaseException:
+            kill_tree(process)
+            raise
         stdout = stdout or ""
+        if timed_out:
+            stdout += (
+                "\n" + json.dumps({"type": TIMEOUT_EVENT, "seconds": limit}) + "\n"
+            )
         if not case.get("verdict_only"):
             (raw_dir / raw_name(case["id"])).write_text(stdout, encoding="utf-8")
         if session:
@@ -1206,7 +1256,12 @@ def real_setup_settings(settings: dict) -> dict:
     return kept
 
 
-def run_case(case: dict, runner, keep: bool, live: bool) -> dict:
+def run_case(
+    case: dict[str, Any],
+    runner: Callable[[dict[str, Any], Path, Path, str], list[str]],
+    keep: bool,
+    live: bool,
+) -> dict[str, Any]:
     row = base_row(case)
     reason = skip_reason(case) if live else None
     if reason:
@@ -1481,6 +1536,78 @@ def recheck(cases: list[dict], items: list[tuple[str, str]], args) -> list[str]:
     return lines
 
 
+EXPIRY_RE = re.compile(
+    r"\*\*Unconditional expiry:\*\*\s+Claude Code (" + VERSION_RE + r") or "
+    r"(\d{4}-\d{2}-\d{2})"
+)
+EXPIRED_RE = re.compile(r"^\*\*Expired:\*\*", re.MULTILINE)
+
+
+def today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def record_sections(text: str) -> list[tuple[str, str]]:
+    """(number, body) for every `## <n>. ...` record heading in records.md."""
+    parts = re.split(r"^## ", text, flags=re.MULTILINE)[1:]
+    return [(m.group(1), part) for part in parts if (m := re.match(r"(\d+)\.\s", part))]
+
+
+def verdict_cells(body: str) -> list[str]:
+    """Every cell under a `Verdict` column of the record's tables."""
+    out: list[str] = []
+    column: int | None = None
+    for line in body.splitlines():
+        if not line.startswith("|"):
+            column = None
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if column is None:
+            column = cells.index("Verdict") if "Verdict" in cells else -1
+        elif 0 <= column < len(cells) and not set(cells[column]) <= set("-:"):
+            out.append(cells[column])
+    return out
+
+
+def record_problems(text: str, on: date) -> list[str]:
+    """Records whose **Expired** line disagrees with the unconditional expiry.
+
+    A record's last run is the newest Claude Code version its section names. The
+    version arm counts as reached once any record names that version or later.
+    """
+    basis = EXPIRY_RE.search(text)
+    if not basis:
+        return ["records.md: no **Unconditional expiry:** version and date found"]
+    cutoff, until = vkey(basis.group(1)), date.fromisoformat(basis.group(2))
+    sections = record_sections(text)
+    shipped = any(
+        vkey(v) >= cutoff for _, body in sections for v in re.findall(VERSION_RE, body)
+    )
+    problems: list[str] = []
+    for number, body in sections:
+        seen = sorted(re.findall(VERSION_RE, body), key=vkey)
+        last = seen[-1] if seen else None
+        if on > until:
+            reason = f"past the {until.isoformat()} expiry"
+        elif last is None:
+            reason = "names no Claude Code version it ran on"
+        elif shipped and vkey(last) < cutoff:
+            reason = f"last run on {last}, before {basis.group(1)}"
+        else:
+            reason = None
+        expired = EXPIRED_RE.search(body)
+        if reason and not expired:
+            problems.append(f"record {number}: {reason}, and no **Expired** line")
+        elif not reason and expired:
+            cells = verdict_cells(body)
+            if cells and all(cell.startswith("pass") for cell in cells):
+                problems.append(
+                    f"record {number}: **Expired** line, but last run on {last}"
+                    " with every case passing"
+                )
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     if sys.version_info < MIN_PYTHON:
         print(f"python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required", file=sys.stderr)
@@ -1492,6 +1619,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_validate = sub.add_parser("validate")
     p_validate.add_argument("--cases", type=Path, default=DEFAULT_CASES)
+    p_validate.add_argument("--records", type=Path, default=RECORDS)
 
     p_run = sub.add_parser("run")
     mode = p_run.add_mutually_exclusive_group(required=True)
@@ -1539,6 +1667,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "validate":
         by_id = {case["id"]: case for case in cases}
         problems = [p for case in cases for p in case_problems(case, by_id)]
+        problems += record_problems(args.records.read_text(encoding="utf-8"), today())
         for problem in problems:
             print(problem, file=sys.stderr)
         if not cases:

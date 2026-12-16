@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "**Tinted neutral**: a gray that leans a little toward a hue, here your blue. A pure neutral has no hue at all.",
+      "why": "term, meaning, contrast"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "That's a light blue.",
+      "why": "wrong term"
+    },
+    {
+      "answer": "Tinted neutrals. They look nice.",
+      "why": "near miss: no meaning and no contrast"
+    }
+  ]
+}

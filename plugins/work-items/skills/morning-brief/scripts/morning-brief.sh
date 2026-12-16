@@ -3166,10 +3166,19 @@ cost_azure() {
     cost_row INFO Azure "Log Analytics" "no workspaces on this subscription"
   else
     while IFS= read -r id; do
-      if ! az_read "$WORK/az-la.json" "laUsage/$id" monitor log-analytics query --workspace "$id" --analytics-query "$LA_PEAK_QUERY" ||
+      LAST_ERR=""
+      [[ "$id" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] || LAST_ERR="workspace customerId is not a GUID"
+      if [[ -n "$LAST_ERR" ]] ||
+        ! az_read "$WORK/az-la.json" "laUsage/$id" rest --method post --url "https://api.loganalytics.azure.com/v1/workspaces/$id/query" \
+          --resource https://api.loganalytics.io --body "$(jq -cn --arg q "$LA_PEAK_QUERY" '{query: $q}')" ||
         ! jq -n --slurpfile w "$ws_file" --slurpfile r "$WORK/az-la.json" --arg id "$id" \
-          '{ws: ($w[0][] | select(.customerId == $id)), rows: $r[0]}' >"$WORK/az-la-one.json" 2>/dev/null ||
+          '{ws: ($w[0][] | select(.customerId == $id)),
+            rows: ($r[0] | if .error != null then error("partial") else .tables[0] end
+              | [.columns[].name] as $n | .rows | map([$n, .] | transpose | map({(.[0]): .[1]}) | add))}' \
+          >"$WORK/az-la-one.json" 2>/dev/null ||
         ! cost_jq "$WORK/az-la-one.json" "$LA_JQ" ""; then
+        [[ -n "$LAST_ERR" ]] ||
+          LAST_ERR="$(jq -r '(.error.code? // empty) | "the Log Analytics query returned \(.)"' "$WORK/az-la.json" 2>/dev/null)"
         [[ -n "$LAST_ERR" ]] || LAST_ERR="could not parse the Log Analytics response"
         cost_row UNREADABLE Azure "Log Analytics $(jq -r --arg id "$id" '.[] | select(.customerId == $id) | .name' "$ws_file")" "$LAST_ERR"
       fi

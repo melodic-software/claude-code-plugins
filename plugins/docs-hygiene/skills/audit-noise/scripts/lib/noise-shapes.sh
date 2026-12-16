@@ -269,13 +269,15 @@ AUDIT_NOISE_CLAUSE_STOPWORDS=" the a an and or but nor so yet if unless until wh
 
 AUDIT_NOISE_CLAUSE_TRANSPARENT=" just simply always then also still only first next now again finally "
 
+AUDIT_NOISE_CLAUSE_COMMA_CUES=" use prefer "
+
 audit_noise_clause_names_alternative() {
-  local body="$1" seg first
+  local body="$1" seg first comma_seg
   body="${body//\*\*/}"
   body="${body//__/}"
   body="${body//; /$'\n'}"
   body="${body//: /$'\n'}"
-  body="${body//, /$'\n'}"
+  body="${body//, /$'\n\x1e'}"
   body="${body//—/$'\n'}"
   body="${body//–/$'\n'}"
   body="${body// -- /$'\n'}"
@@ -284,6 +286,11 @@ audit_noise_clause_names_alternative() {
     if ((firstseg)); then
       firstseg=0
       continue
+    fi
+    comma_seg=0
+    if [[ "$seg" == $'\x1e'* ]]; then
+      comma_seg=1
+      seg="${seg#$'\x1e'}"
     fi
     while :; do
       seg="${seg#"${seg%%[![:space:]]*}"}"
@@ -308,6 +315,7 @@ audit_noise_clause_names_alternative() {
     [[ -n "$first" ]] || continue
     [[ "$AUDIT_NOISE_CLAUSE_TRANSPARENT" == *" $first "* ]] && continue
     [[ "$AUDIT_NOISE_CLAUSE_STOPWORDS" == *" $first "* ]] && continue
+    ((comma_seg)) && [[ "$AUDIT_NOISE_CLAUSE_COMMA_CUES" != *" $first "* ]] && continue
     if audit_noise_sentence_opens_with_prohibition "$seg"; then
       continue
     fi

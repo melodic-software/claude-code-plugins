@@ -92,9 +92,14 @@ when 2-4 named options exist (e.g. "which `flush()`? There are 3 in the repo: â€
 | Fix location | (do not ask. Derive from the survey; if unknown, use the placeholder) |
 | Title | (do not ask. Derive from symptom + symbol) |
 
-When the defect is visual and no screenshot came with the description, ask the reporter for one.
+When the defect is visual and no screenshot came with the description, ask the reporter for one
+with the defect marked (an arrow or a box). With `/playwright:playwright` (if enabled), also point
+to marking it on the live page: `show --annotate`, under
+[DevTools in the `@playwright/cli` README](https://github.com/microsoft/playwright-cli#devtools).
 A pasted screenshot or image path backs Expected vs actual like the reporter's own words; name it
-under Notes so it is attached when filed. Ask for a screenshot or a few still frames, not a video
+under Notes so it is attached when filed. When the report goes somewhere public, have the reporter
+crop or mask account data, personal data and private URLs in the image first.
+Ask for a screenshot or a few still frames, not a video
 (which file types Read handles:
 [tools reference: Read tool behavior](https://code.claude.com/docs/en/tools-reference#read-tool-behavior)). A repo that wants a screenshot on every rendered-output report says so in its consumer
 gotchas.
@@ -186,7 +191,14 @@ severity cannot be calibrated from context, ask one question rather than invent 
 - **This skill**: a five-field report for a defect in the person's code, grounded in their
   repository, filed nowhere unless they ask.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `docs/conventions/bugs.local.md` value (in its fenced YAML block) wins over the team `docs/conventions/bugs.yaml` value, which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
+
+1. The personal `docs/conventions/bugs.local.md` value (in its fenced YAML block).
+2. The team `docs/conventions/bugs.yaml` value.
+3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
+4. None set: `on`.
+
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
 When the defect is in Claude Code itself (the CLI, a built-in command, a bundled skill), offer it to
 the person: If /bug is available in your session (gate basis: the records in
@@ -195,8 +207,8 @@ can run it instead of or alongside this skill. When the caller passes `--unatten
 asks. Never run `/bug` on the person's behalf: it sends material from this session to someone
 outside this repository (what it includes and where it goes: the `/bug` row above), and only the
 person decides what goes and where.
-Never assume `/bug` is
-present in their host.
+Offer `/bug` only in the conditional
+form above, since it may not resolve in their host.
 
 ## Next
 

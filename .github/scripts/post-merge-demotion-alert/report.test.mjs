@@ -441,11 +441,11 @@ test("a note is no report: its run stays unreported and unlogged, and it neither
   assert.equal(decisionOf(result.body), "auto-revert", "two decisions and a note stay under the cap of three");
 });
 
-test("main reads .github/lane-config.json under BASE_PATH", (t) => {
+test("main reads .github/automation-lanes.json under BASE_PATH", (t) => {
   const base = mkdtempSync(join(tmpdir(), "report-base-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   mkdirSync(join(base, ".github"), { recursive: true });
-  writeFileSync(join(base, ".github/lane-config.json"), "{ invalid json");
+  writeFileSync(join(base, ".github/automation-lanes.json"), "{ invalid json");
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./report.mjs", import.meta.url))], {
     env: { BASE_PATH: base, REPOSITORY: REPO, RUN_SHA: "a".repeat(40), RUN_ID: "41", RUN_CREATED: "2026-10-21T12:00:00Z" },
     encoding: "utf8",

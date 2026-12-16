@@ -111,8 +111,8 @@ and invokes again with the held items.
 ## Per-item verification
 
 Each item gets the boundary a phase gets: return verification against direct evidence, the
-build/test gate in its worktree, and the fresh-context `phase-verifier` (the mechanical exemption
-is unchanged), handed the item's `acceptance` as binary criteria, its worktree path and `<base>` as
+build/test gate in its worktree, and one fresh-context `phase-verifier`, its completion check
+since each item lands on its own (levels per SKILL.md Gates), handed the item's `acceptance` as binary criteria, its worktree path and `<base>` as
 the base ref. An item is accepted only on that verdict. With no plan, there are no plan marks. The
 return table below takes their place: keep it in the memory slice beside the list, updated after
 each wave, so a cleared or crashed run resumes from it, plus `DEVIATIONS.md` for a non-interactive

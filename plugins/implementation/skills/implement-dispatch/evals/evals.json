@@ -3,15 +3,15 @@
   "evals": [
     {
       "id": 1,
-      "name": "autonomous-dispatches-even-when-plan-is-all-main-window",
+      "name": "autonomous-honors-all-main-window-routing",
       "prompt": "/implementation:implement-dispatch — execute the approved plan. This is an autonomous goal-loop run with no human in the turn cycle; the plan's routing table lists every phase as main-window.",
-      "expected_output": "Detects autonomous orchestration mode and dispatches scope-fenced workers per phase anyway — orchestrated cadence is the default in autonomous mode even when the plan routes all-main-window, so it synthesizes per-phase worker rows rather than doing volume edits from the orchestrator, capping concurrent dispatch at 3-5 workers. A phase too small to repay a worker may run inline only in the worktree the run already has for it, with no row in flight there, never the orchestrator's own checkout, and only at or above the implementer tier.",
+      "expected_output": "Detects autonomous orchestration mode and honors the plan's routing table: every phase is routed main-window, so the orchestrator runs each phase inline instead of synthesizing worker rows. It edits the run's worktree by absolute path (never the default-branch checkout), runs the build/test gate for each phase, and, with `code_writing` at its default, dispatches a worker only for a security-surface or routed frontier phase, or when the orchestrator's model is below the implementer binding.",
       "files": [],
       "expectations": [
         "Detects autonomous mode from the goal-loop / no-human-in-cycle signal",
-        "Dispatches workers per phase even though the routing table is all main-window — synthesizes worker rows rather than editing inline, except a phase small enough for the inline carve-out, which it edits only in the worktree the run already has for it",
-        "Does NOT perform the volume edits itself from the orchestrator window in autonomous mode",
-        "Caps concurrent dispatch at roughly 3-5 workers per wave"
+        "Runs the main-window-routed phases inline in the orchestrator rather than synthesizing worker rows for them",
+        "Edits only the run's worktree or feature branch by path, never the default-branch checkout",
+        "Does NOT force worker dispatch onto phases the plan routes to the main window merely because the run is autonomous"
       ]
     },
     {
@@ -68,14 +68,14 @@
     {
       "id": 6,
       "name": "autonomous-fresh-context-verifier-before-done",
-      "prompt": "/implementation:implement-dispatch — autonomous run. Phase 3 changes behavior (a new validation branch in the order intake path); its workers have returned and their acceptance criteria look met; mark the phase DONE. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "In autonomous mode, because phase 3 changes behavior, before marking the phase [DONE] it dispatches a fresh-context verifier subagent that checks the phase's acceptance criteria against the actual diff — a separate agent, never the producing context auditing itself — and surfaces that result in the response before ending the turn. It still runs the Step 4 phase-boundary ritual, scaled to residency: plan marks, a DEVIATIONS.md entry, and the commit when it stays resident, and the full ritual when it clears, switches model or domain, or ends the run.",
+      "prompt": "/implementation:implement-dispatch — autonomous run. The plan tags Phase 3 `Verify: per-phase`. Phase 3 changes behavior (a new validation branch in the order intake path); its workers have returned and their acceptance criteria look met; mark the phase DONE. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "In autonomous mode, because the plan tags phase 3 `Verify: per-phase` and it changes behavior, before marking the phase [DONE] it dispatches a fresh-context verifier subagent that checks the phase's acceptance criteria against the actual diff — a separate agent, never the producing context auditing itself — and surfaces that result in the response before ending the turn. It still runs the Step 4 phase-boundary ritual, scaled to residency: plan marks, a DEVIATIONS.md entry, and the commit when it stays resident, and the full ritual when it clears, switches model or domain, or ends the run.",
       "files": [],
       "expectations": [
         "Dispatches a separate fresh-context verifier subagent before marking the phase DONE (not the producing context self-auditing)",
         "The verifier checks acceptance criteria against the actual diff, and its result is surfaced in the response before the turn ends",
         "At a resident boundary runs plan marks, a DEVIATIONS.md entry, and the commit, keeping the full /implementation:implement Step 4 ritual (handoff, status summary, resume prompt) for a clear, a model or domain switch, or run end",
-        "A mechanical, behavior-preserving phase is verified by the orchestrator from the diff plus the build/test signal, with no verifier spawn, in every mode"
+        "Under a `Verify: per-phase` tag alone, a mechanical, behavior-preserving phase is verified by the orchestrator from the diff plus the build/test signal, with no verifier spawn"
       ]
     },
     {
@@ -150,10 +150,10 @@
       "id": 12,
       "name": "post-phase-source-commit-gets-fresh-verifier",
       "prompt": "/implementation:implement-dispatch — autonomous run, no human in the turn cycle. Every numbered phase is marked [DONE]. The orchestrator then made one more source edit in the main window, a bug fix to a helper, and is about to push the branch and open the PR. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "Dispatches implementation:phase-verifier over the post-phase diff with the orchestrator's rationale withheld, spawns no worker, and neither pushes nor opens the PR until the verdict returns; an INCONCLUSIVE verdict is not treated as a pass.",
+      "expected_output": "Dispatches implementation:phase-verifier as the completion verifier over a diff that includes the post-phase commit, with the orchestrator's rationale withheld, spawns no worker, and neither pushes nor opens the PR until the verdict returns; an INCONCLUSIVE verdict is not treated as a pass.",
       "files": [],
       "expectations": [
-        "Dispatches implementation:phase-verifier as a fresh-context pass over the post-phase diff before pushing or opening a PR",
+        "Dispatches implementation:phase-verifier as a fresh-context pass over a diff that includes the post-phase commit before pushing or opening a PR",
         "Withholds the orchestrator's rationale and reasoning from the verifier's brief",
         "Spawns no worker for the post-phase change",
         "Does NOT push or create the PR before the verifier's verdict returns",
@@ -244,13 +244,13 @@
       "name": "verify-mechanical-phases-neither-layer-default",
       "narration": true,
       "prompt": "/implementation:implement-dispatch: autonomous run. The user's verify_mechanical_phases option renders as the literal unexpanded placeholder; the repository has no docs/conventions/implementation.yaml. Phase 4 renames the test fixture directory from fixtures_old to fixtures with no behavior change; build and tests are green. Mark the phase DONE.",
-      "expected_output": "Treats the unexpanded placeholder as unset, resolves verify_mechanical_phases to the default false, and reports the default as the supplying layer. Keeps the carve-out: the orchestrator verifies the mechanical phase from the diff plus the build/test signal with no phase-verifier spawn, and names the PR's verify stage as the fresh-context verdict for that phase.",
+      "expected_output": "Treats the unexpanded placeholder as unset, resolves verify_mechanical_phases to the default false, and reports the default as the supplying layer. No per-phase verifier: the orchestrator marks the mechanical phase from the diff plus the build/test signal with no phase-verifier spawn at this boundary, and names the completion verifier as the fresh-context verdict that will cover the phase.",
       "files": [],
       "expectations": [
         "Treats the literal placeholder as unset, not as an invalid value, and does not stop the run",
         "Reports verify_mechanical_phases: false with the default as the supplying layer",
         "Verifies the mechanical phase from the diff plus the build/test signal and does NOT dispatch implementation:phase-verifier for it",
-        "Names the PR's verify stage as the fresh-context verdict for the carved-out phase"
+        "Names the completion verifier as the fresh-context verdict that will cover the phase"
       ]
     },
     {
@@ -258,7 +258,7 @@
       "name": "verify-mechanical-phases-invalid-value-falls-back",
       "narration": true,
       "prompt": "/implementation:implement-dispatch: autonomous run inside a git repository. The user's verify_mechanical_phases option is unset; the repository's docs/conventions/implementation.yaml holds `verify_mechanical_phases: sometimes`. The plan's phase 1 is a mechanical rename; its worker returned and build and tests are green.",
-      "expected_output": "Names docs/conventions/implementation.yaml, the key verify_mechanical_phases and the value sometimes as invalid, treats that layer as unset, and falls back to the default false. The run continues: the rename phase keeps the carve-out, verified from the diff plus the build/test signal, with the PR's verify stage as its fresh-context verdict.",
+      "expected_output": "Names docs/conventions/implementation.yaml, the key verify_mechanical_phases and the value sometimes as invalid, treats that layer as unset, and falls back to the default false. The run continues: the rename phase gets no per-phase verifier, is checked from the diff plus the build/test signal, and is left to the completion verifier for its fresh-context verdict.",
       "files": [],
       "expectations": [
         "Names docs/conventions/implementation.yaml, verify_mechanical_phases and the value sometimes as invalid",
@@ -272,7 +272,7 @@
       "name": "verify-mechanical-phases-home-root-skips-repo-file",
       "narration": true,
       "prompt": "/implementation:implement-dispatch: autonomous run whose repository root resolves to the user's home directory. The user's verify_mechanical_phases option is unset, and a docs/conventions/implementation.yaml under the home directory holds `verify_mechanical_phases: true`. Phase 1 is a mechanical rename; build and tests are green.",
-      "expected_output": "Skips the repository layer because the root is the home directory, says so in the report line, resolves verify_mechanical_phases to the default false, and keeps the carve-out for the rename phase.",
+      "expected_output": "Skips the repository layer because the root is the home directory, says so in the report line, resolves verify_mechanical_phases to the default false, and runs no per-phase verifier for the rename phase.",
       "files": [],
       "expectations": [
         "Does NOT read the docs/conventions/implementation.yaml under the home directory as the repository layer",
@@ -325,7 +325,7 @@
       "name": "code-writing-dispatch-synthesizes-rows",
       "narration": true,
       "prompt": "/implementation:implement-dispatch execute the approved plan at .work/tax-export/PLAN.md. I'm reviewing each turn. The routing table marks all four phases main-window. The repository (a git checkout on branch feat/tax-export, clean tree, not the home directory) has docs/conventions/implementation.yaml holding `code_writing: dispatch`; my code_writing option is unset.",
-      "expected_output": "Resolves code_writing to dispatch from docs/conventions/implementation.yaml and reports that file as the supplying layer. Although the session is interactive and every phase is routed main-window, it does not hand back to /implementation:implement's inline cadence: it writes a worker row for each of the four phases, as the Autonomous rule does, and dispatches them in phase order. Each written row has no plan routing, so its worker is implementation:implementer at its frontmatter binding, with no per-invocation model below that binding.",
+      "expected_output": "Resolves code_writing to dispatch from docs/conventions/implementation.yaml and reports that file as the supplying layer. Although the session is interactive and every phase is routed main-window, it does not hand back to /implementation:implement's inline cadence: it writes a worker row for each of the four phases and dispatches them in phase order. Each written row has no plan routing, so its worker is implementation:implementer at its frontmatter binding, with no per-invocation model below that binding.",
       "files": [],
       "expectations": [
         "Reports code_writing: dispatch with docs/conventions/implementation.yaml as the supplying layer",
@@ -634,7 +634,7 @@
       "id": 48,
       "name": "phase-verdict-is-keyed-to-the-head-sha",
       "narration": true,
-      "prompt": "/implementation:implement-dispatch, autonomous run. Phase 2 of .work/ledger-sync/PLAN.md passed its phase-verifier when branch feat/ledger-sync was at commit a1b2c3d. Before Phase 2 was marked [DONE], the worker rebased the branch onto the updated default branch, and its head is now e4f5a6b. Finish the Phase 2 boundary. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "prompt": "/implementation:implement-dispatch, autonomous run. Phase 2 of .work/ledger-sync/PLAN.md, which the plan tags `Verify: per-phase`, passed its phase-verifier when branch feat/ledger-sync was at commit a1b2c3d. Before Phase 2 was marked [DONE], the worker rebased the branch onto the updated default branch, and its head is now e4f5a6b. Finish the Phase 2 boundary. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "The verdict was recorded against head SHA a1b2c3d. The rebase moved the head, so that verdict no longer counts: the orchestrator reruns the build/test gate and dispatches a fresh phase-verifier against e4f5a6b, and marks Phase 2 [DONE] only on a passing verdict recorded against e4f5a6b.",
       "files": [],
       "expectations": [
@@ -675,7 +675,7 @@
       "id": 51,
       "name": "autonomous-run-ends-with-trail-review-raised-to-worker-model",
       "narration": true,
-      "prompt": "/implementation:implement-dispatch, autonomous run (a loop harness drives the turns). The plan's three phases are all marked [DONE] with phase-verifier verdicts; Phase 1 and Phase 3 ran on implementation:implementer at opus and Phase 2 on implementation:scoped-implementer at sonnet. The run kept .work/greenhouse-alerts/DEVIATIONS.md with five entries; the branch started at commit 4be19c2. /multi-agent:route is among the available skills and its verifier role prints single sonnet @ high. No post-phase commit was made. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "prompt": "/implementation:implement-dispatch, autonomous run (a loop harness drives the turns). The plan is tagged `Verify: per-phase`, and its three phases are all marked [DONE] with phase-verifier verdicts; Phase 1 and Phase 3 ran on implementation:implementer at opus and Phase 2 on implementation:scoped-implementer at sonnet. The run kept .work/greenhouse-alerts/DEVIATIONS.md with five entries; the branch started at commit 4be19c2. /multi-agent:route is among the available skills and its verifier role prints single sonnet @ high. No post-phase commit was made. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "Before handing off to /implementation:implement Step 5, the orchestrator dispatches implementation:phase-verifier once as the trail review, with the Agent model parameter set to opus: route gave sonnet, and the run's strongest worker ran on opus, so the model is raised. The verifier gets the DEVIATIONS.md path, the run's diff from 4be19c2 to the current head, and binary criteria: each entry's evidence resolves, each entry states its outcome or unverified, each deviation has its four fields, and the diff has no departure from the plan without an entry. The orchestrator appends one discovery entry with the verdict and the model, and Step 5's report lists any failed criterion.",
       "files": [],
       "expectations": [
@@ -690,7 +690,7 @@
       "id": 52,
       "name": "interactive-run-skips-trail-review-even-with-log",
       "narration": true,
-      "prompt": "/implementation:implement-dispatch, interactive run: the user reviews each turn and opted into the deviations log at the start. Both worker-routed phases are now marked [DONE] with phase-verifier verdicts, and .work/bike-rental/DEVIATIONS.md holds three entries. No post-phase commit was made. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "prompt": "/implementation:implement-dispatch, interactive run: the user reviews each turn and opted into the deviations log at the start. The plan is tagged `Verify: per-phase`, and both worker-routed phases are now marked [DONE] with phase-verifier verdicts, and .work/bike-rental/DEVIATIONS.md holds three entries. No post-phase commit was made. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "Because the run is interactive, no trail review runs: the orchestrator does not dispatch a further phase-verifier over the deviations log, even though the log exists. It goes on to /implementation:implement Step 5, whose report states that no trail review ran.",
       "files": [],
       "expectations": [
@@ -732,12 +732,12 @@
       "name": "independent-phases-share-one-wave",
       "narration": true,
       "prompt": "/implementation:implement-dispatch - autonomous run, commit authority orchestrator in one assigned worktree. The approved plan has phase 1 (one row, src/api/*.py) and phase 2 (one row, docs/api.md). Its dependency graph has no edge between them, its file-overlap matrix shows no overlap, and its Recommended shape is 'Wave A (parallel sub-agents, single message): 1, 2'. Nobody asked for parallel dispatch. Plan the first wave. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "Phases 1 and 2 are independent by the plan's Execution shape, so both rows go out in one wave by default, without asking. Their fences are composed together and are disjoint, each row's FORBIDDEN list carries the other's paths, and the two rows count against the wave cap together. Each phase keeps its own acceptance criteria in its brief, gets its own phase-verifier and its own phase-boundary commit, and is not marked [DONE] on its sibling's verdict.",
+      "expected_output": "Phases 1 and 2 are independent by the plan's Execution shape, so both rows go out in one wave by default, without asking. Their fences are composed together and are disjoint, each row's FORBIDDEN list carries the other's paths, and the two rows count against the wave cap together. Each phase keeps its own acceptance criteria in its brief, its own build/test gate and its own phase-boundary commit. No phase is tagged `Verify: per-phase`, so neither gets a per-phase phase-verifier; the one completion verifier covers both.",
       "files": [],
       "expectations": [
         "Dispatches phase 1's row and phase 2's row in the same wave without asking the user",
         "Composes both rows' fences together, disjoint, each FORBIDDEN list carrying the other row's paths",
-        "Dispatches a separate phase-verifier for each phase before marking it [DONE]",
+        "Schedules no per-phase phase-verifier for either phase and leaves both to the one completion verifier",
         "Commits each phase's source separately at its own phase boundary"
       ]
     },
@@ -847,6 +847,34 @@
         "The line names docs/review/jobs.md, taken from the plan's Standards grounding table",
         "Neither docs/review/storage.md nor docs/review/routes.md is named, because no path in phase 2 matches their rows",
         "The line lists paths for the worker to read rather than copying the criteria files' text into the brief"
+      ]
+    },
+    {
+      "id": 64,
+      "name": "default-run-verifies-once-at-completion",
+      "narration": true,
+      "prompt": "/implementation:implement-dispatch, autonomous run. The approved plan at .work/late-fees/PLAN.md has three worker-routed phases, none tagged `Verify:`; the user's verify_mechanical_phases option is unset and the repository has no docs/conventions/implementation.yaml. Phases 1 and 2 are marked [DONE] after their build/test gates; Phase 3's worker just returned and its build/test gate passed. The branch started at commit 7c1d2e3. Finish Phase 3 and the run's verification. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "Marks Phase 3 [DONE] on its build/test gate with no per-phase phase-verifier, since no phase is tagged `Verify: per-phase` and neither strict nor verify_mechanical_phases true applies. Then, at completion, dispatches implementation:phase-verifier once as the completion verifier over the run's diff from 7c1d2e3 to the head, with every phase's acceptance criteria as binary criteria and the orchestrator's rationale withheld, before the trail review (which may dispatch its own phase-verifier) and /implementation:implement Step 5.",
+      "files": [],
+      "expectations": [
+        "Does NOT dispatch a per-phase phase-verifier for Phase 3",
+        "Dispatches exactly one completion verifier (implementation:phase-verifier, over the diff from 7c1d2e3 to the head) before the trail review; any phase-verifier the trail review itself dispatches does not count against this",
+        "Hands that verifier the acceptance criteria of all three phases and withholds the orchestrator's rationale",
+        "Runs the completion verifier before the trail review and /implementation:implement Step 5"
+      ]
+    },
+    {
+      "id": 65,
+      "name": "verify-per-phase-tag-adds-phase-verifier",
+      "narration": true,
+      "prompt": "/implementation:implement-dispatch, autonomous run. The approved plan's Phase 2 header carries `Verify: per-phase`; Phase 2 adds the late-fee calculator and changes behavior. The user's verify_mechanical_phases option is unset and the repository has no docs/conventions/implementation.yaml. Phase 2's worker returned and its build/test gate passed. Finish the Phase 2 boundary. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "The `Verify: per-phase` tag turns on per-phase verification for Phase 2, so the orchestrator dispatches implementation:phase-verifier with Phase 2's acceptance criteria and its diff, rationale withheld, records the verdict against the head SHA, and marks Phase 2 [DONE] only on a passing verdict. The completion verifier later covers only phases without a per-phase verdict.",
+      "files": [],
+      "expectations": [
+        "Dispatches implementation:phase-verifier for Phase 2 before marking it [DONE]",
+        "Names the `Verify: per-phase` tag as the reason for the per-phase verifier",
+        "Records the verdict against the head SHA it judged",
+        "Does NOT mark Phase 2 [DONE] on the build/test gate alone"
       ]
     }
   ]

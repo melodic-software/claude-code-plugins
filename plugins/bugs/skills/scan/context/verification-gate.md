@@ -4,9 +4,8 @@ Loaded on demand by `/bugs:scan` Step 4. The gate is **one separate fresh-contex
 candidate**, dispatched by the scan skill on the gate role its sizing table names, never the hunter
 that produced the candidate.
 
-Why separate and fresh: a model re-checking its own work rubber-stamps it. The gate must arrive with
-no memory of why the candidate looked convincing, carrying only the candidate, the code, and a mandate
-to kill it.
+Why separate and fresh: the gate must arrive with no memory of why the candidate looked convincing,
+carrying only the candidate, the code, and a mandate to kill it.
 
 ## The rule and the prompt
 

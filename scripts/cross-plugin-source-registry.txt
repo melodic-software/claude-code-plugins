@@ -153,6 +153,9 @@ evals/ai-native-suggestions-off-withholds-offer/case.yaml
 # No dedicated check. Canonical copy: plugins/harness-ops/evals/.
 evals/ai-unattended-writes-withheld-line/case.yaml
 
+# No dedicated check. Canonical copy: plugins/session-flow/reference/.
+reference/unattended-appended-prompt.md
+
 # BEGIN GENERATED: scripts/sync-shared-copies.sh
 # Derived from scripts/shared-copies.txt by scripts/sync-shared-copies.sh.
 # Do not edit manually between these markers.
@@ -1159,6 +1162,14 @@ lib/merge-readiness.sh -> plugins/guardrails/hooks/merge-readiness.sh plugins/so
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
+lib/merge-readiness-target.sh -> plugins/guardrails/hooks/merge-readiness-target.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-target.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/merge-readiness-threads.sh -> plugins/guardrails/hooks/merge-readiness-threads.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-threads.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
 lib/merge-hold-labels.json -> plugins/guardrails/hooks/merge-hold-labels.json plugins/source-control/skills/pull-request/scripts/merge-hold-labels.json
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -1177,21 +1188,13 @@ hooks/session-attended.env
 # Cluster line for the duplication audit: the root canonical and the copies.
 lib/session-attended.env -> plugins/*/hooks/session-attended.env plugins/planning/lib/session-attended.env
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-attended.sh.
-hooks/session-attended.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/session-attended.sh -> plugins/session-flow/hooks/session-attended.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
-lib/session-attended.sh -> plugins/*/hooks/session-attended.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
-# lib/session-attended.mjs.
-hooks/session-attended.mjs
-
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-# Cluster line for the duplication audit: the root canonical and the copies.
-lib/session-attended.mjs -> plugins/*/hooks/session-attended.mjs plugins/planning/lib/session-attended.mjs
+lib/session-attended.mjs -> plugins/fleet/hooks/session-attended.mjs plugins/planning/lib/session-attended.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/chat-surface.sh.
@@ -1256,6 +1259,14 @@ lib/gh-reads.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
 lib/gh-reads.sh -> plugins/*/lib/gh-reads.sh plugins/guardrails/hooks/gh-reads.sh plugins/source-control/skills/pull-request/scripts/gh-reads.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/gh-seam-test-helpers.sh.
+lib/gh-seam-test-helpers.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/gh-seam-test-helpers.sh -> plugins/*/lib/gh-seam-test-helpers.sh
 
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
@@ -1392,4 +1403,12 @@ plugins/testing/skills/audit/adapters/py-pytest.yaml -> plugins/testing-hooks/sk
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 # Cluster line for the duplication audit: the root canonical and the copies.
 plugins/testing/skills/audit/adapters/py-unittest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-unittest.yaml
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md -> plugins/planning/evals/plan-explicit-one-sentence-asks/graders/no-bash-file-edit.md plugins/planning/evals/plan-proactive-one-sentence-skip/graders/no-bash-file-edit.md plugins/planning/evals/unilateral-decision-not-folded/graders/no-bash-file-edit.md
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/samples/no-bash-file-edit.json -> plugins/planning/evals/plan-explicit-one-sentence-asks/samples/no-bash-file-edit.json plugins/planning/evals/plan-proactive-one-sentence-skip/samples/no-bash-file-edit.json plugins/planning/evals/unilateral-decision-not-folded/samples/no-bash-file-edit.json
 # END GENERATED: scripts/sync-shared-copies.sh

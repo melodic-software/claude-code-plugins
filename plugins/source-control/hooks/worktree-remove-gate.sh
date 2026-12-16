@@ -86,11 +86,11 @@ common_dir="${common_dir%$'\r'}"
   gate::refuse 'this is a main working tree, never removed by this hook; leave it' \
     "its git dir is its common dir: $path"
 
-for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer; do
-  [[ ! -e "$git_dir/$marker" ]] ||
-    gate::refuse 'finish or abort the operation in progress, then remove the worktree again' \
-      "$marker exists in $git_dir: an operation is in progress in $path"
-done
+# shellcheck source=../scripts/lib/worktree-facts.sh
+source "$HOOK_DIR/../scripts/lib/worktree-facts.sh"
+worktree_operation_idle "$git_dir" ||
+  gate::refuse 'finish or abort the operation in progress, then remove the worktree again' \
+    "$WORKTREE_OPERATION exists in $git_dir: an operation is in progress in $path"
 
 status="$(hook::git_untrusted -C "$path" status --porcelain --ignore-submodules=none 2>/dev/null)" ||
   gate::refuse 'run git status in the worktree, fix what it reports, then remove it again' \
@@ -114,14 +114,14 @@ if ! hook::git_untrusted -C "$path" symbolic-ref -q HEAD >/dev/null 2>&1; then
       "HEAD is detached in $path and holds commits no branch, tag or remote-tracking ref holds"
 fi
 
+worktree_claim_guard_at "$common_dir" ||
+  gate::refuse 'retry when the claim is idle' "worktree claim guard busy or unavailable in $common_dir"
 locked=0
 lock_reason=""
 if [[ -f "$git_dir/locked" ]]; then
   locked=1
   lock_reason="$(<"$git_dir/locked")"
   lock_reason="${lock_reason//$'\r'/}"
-  # shellcheck source=../scripts/lib/worktree-facts.sh
-  source "$HOOK_DIR/../scripts/lib/worktree-facts.sh"
   worktree_reason_is_ours "$lock_reason" "$session_id" ||
     gate::refuse 'if the owning session is done, run /source-control:worktree cleanup, which proves the lock stale before unlocking it' \
       "the lock on $path does not name this session (${session_id:-none}): ${lock_reason:-no reason}"
@@ -143,6 +143,10 @@ fi
 cd -- "$common_dir" 2>/dev/null || cd / || true
 
 if ((locked)); then
+  current=""
+  [[ -f "$git_dir/locked" && ! -L "$git_dir/locked" ]] && current="$(<"$git_dir/locked")"
+  [[ "${current//$'\r'/}" == "$lock_reason" ]] ||
+    gate::refuse 'check the current owner before retrying' "the lock on $path changed during removal"
   unlock_err="$(hook::git_untrusted -C "$common_dir" worktree unlock "$path" 2>&1)" ||
     gate::refuse 'run git worktree unlock on the path, then remove the worktree again' \
       "git worktree unlock failed for $path (its records are already reaped): ${unlock_err//$'\n'/ }"

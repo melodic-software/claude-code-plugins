@@ -217,17 +217,26 @@ done
 
 unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_DISCOVERY_ACROSS_FILESYSTEM \
   GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
+release_claim() {
+  local current="" wt
+  worktree_claim_guard_at "$common" || return 1
+  [[ -f "$locked" && ! -L "$locked" ]] || return 1
+  IFS= read -r -d '' current <"$locked"
+  [[ "$current" == "$reason" ]] || return 1
+  IFS= read -r wt <"${locked%/locked}/gitdir" || return 1
+  wt="${wt%$'\r'}"
+  wt="${wt%/.git}"
+  hook::git_untrusted -C "$common" worktree unlock "$wt" >/dev/null 2>&1 ||
+    printf 'source-control: could not release session %s claim on %s\n' "$SESSION" "$wt" >&2
+} 8>&-
+
 for common in ${COMMONS[@]+"${COMMONS[@]}"}; do
   for locked in "$common"/worktrees/*/locked; do
     [[ -f "$locked" ]] || continue
     reason=""
     IFS= read -r -d '' reason <"$locked"
     worktree_reason_is_ours "$reason" "$SESSION" || continue
-    IFS= read -r wt <"${locked%/locked}/gitdir" || continue
-    wt="${wt%$'\r'}"
-    wt="${wt%/.git}"
-    hook::git_untrusted -C "$common" worktree unlock "$wt" >/dev/null 2>&1 ||
-      printf 'source-control: could not release session %s claim on %s\n' "$SESSION" "$wt" >&2
+    release_claim || continue
   done
 done
 

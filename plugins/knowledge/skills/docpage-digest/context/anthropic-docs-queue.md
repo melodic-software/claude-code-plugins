@@ -12,6 +12,21 @@ Ranked (recorded, no dispatch):
   memory-slice questions.
 - <https://code.claude.com/docs/en/self-hosted-environments>
   Second.
+- <https://platform.claude.com/docs/en/models/opus-5-5/migration-guide>
+  Opus 5.5 migration steps, the guide for a current model
+- <https://platform.claude.com/docs/en/models/fable-5-2/migration-guide>
+  Fable 5.2 and Mythos 5.2 migration steps, one shared guide
+- <https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide>
+  Haiku 4.5 to 5.5 breaking changes and keeping earlier turns unchanged, which the Haiku 5.5 guide
+  points to
+- <https://platform.claude.com/docs/en/build-with-claude/effort-per-message>
+  The per-message effort mechanism and its platform availability, which the Haiku 5.5 guide's
+  effort section points to
+- <https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages>
+  Mid-conversation system messages and their platform availability, the route the Haiku 5.5 guide
+  gives for changes during a conversation
+- <https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/change-tools-or-instructions>
+  Where mid-conversation changes to tools or instructions go, which the Haiku 5.5 guide points to
 
 Thinking (completes the set's custody map, troubleshooting first):
 
@@ -44,7 +59,7 @@ is a separate scope decision nobody has taken):
 
 Models:
 
-- <https://platform.claude.com/docs/en/about-claude/models/overview>
+- <https://platform.claude.com/docs/en/models/overview>
   The canonical model-fact freshness source; re-fetching this one page *is* the freshness check,
   where a release-notes corpus would grow monotonically and age entry by entry
 - <https://platform.claude.com/docs/en/about-claude/models/introducing-claude-fable-5-and-claude-mythos-5>
@@ -61,6 +76,50 @@ Models:
   The release notes and prompting guide for Opus 5.5, and the first-party
   sources for the `playbooks` Opus 5.5 model-adaptation chapter. Both resolved to their titled
   pages on 2026-10-01; one page per run
+
+Prompting best-practices links (pages that the best-practices page,
+<https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices>,
+links for detail it does not state itself and that are not yet digested here):
+
+- <https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5>
+  Sonnet 5.5 release notes; the best-practices page's tip points here for its capabilities and API changes
+- <https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5>
+  Haiku 5.5 release notes; bear on the thinking-off disagreement ruled on in the profile's
+  [Artifact targets](anthropic-docs-profile.md#artifact-targets)
+- <https://platform.claude.com/docs/en/build-with-claude/thinking>
+  Thinking configuration and preserved thinking, which the best-practices page's thinking table is checked against
+- <https://platform.claude.com/docs/en/build-with-claude/thinking-steering-and-cost>
+  Steering thinking, and the cost control behind the best-practices page's thinking-cost advice
+- <https://platform.claude.com/docs/en/build-with-claude/effort>
+  Recommended effort levels behind the best-practices page's `output_config.effort` migration step
+- <https://platform.claude.com/docs/en/build-with-claude/structured-outputs>
+  The feature the best-practices page names as the replacement for prefill in format control
+- <https://platform.claude.com/docs/en/build-with-claude/compaction>
+  Context compaction, which the best-practices page's prefill-migration scenarios rely on
+- <https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview>
+  Tool definitions; settles an open question about the best-practices page's tool-use advice
+- <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback>
+  Why some models decline prompts that ask for written-out reasoning
+- <https://platform.claude.com/docs/en/build-with-claude/context-windows>
+  Context awareness, which the best-practices page limits to two models
+- <https://platform.claude.com/docs/en/test-and-evaluate/develop-tests>
+  The evaluation method behind the best-practices page's test-before-transfer rule
+- <https://platform.claude.com/docs/en/about-claude/model-deprecations>
+  The Sonnet 4.5 retirement record that two of the best-practices page's claims rest on
+- <https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool>
+  The memory tool pairing the best-practices page describes
+- <https://platform.claude.com/docs/en/managed-agents/secure-deployment>
+  Managed Agents guidance on approving risky actions, which `/claude-api managed-agents-secure`
+  checks against
+- <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview>
+  The target of the best-practices page's overview card, linked nowhere else on that page
+- <https://platform.claude.com/cookbook/multimodal-crop-tool>
+  The crop-tool recipe; same host, but a cookbook page outside `/docs/`, so the profile's `.md`
+  channel is unverified for it
+- <https://www.claude.com/blog/improving-frontend-design-through-skills> (not a pointer; correlate only)
+  The vendor post behind the best-practices page's frontend design block; the profile's blog
+  rules apply. Docs pointer:
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices>
 
 Claude Code companion docs (digest in this order):
 

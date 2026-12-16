@@ -4,6 +4,25 @@ Notable changes to the detector-findings contract (SemVer). Changing a producer-
 the coexistence obligations, or an enforceability verdict is a major bump; additive guidance or a new
 adopter row is a minor bump; docs-only clarification is a patch.
 
+## [3.13.0] - 2026-12-14
+
+**Minor, additive.** New adopter row `ai-slop/audit/rule-title-case`: a title-case heading,
+SUGGESTION, not auto-applicable. The `rule-negative-parallelism` row names its "not just X, it's Y"
+selection. No existing tier, producer-owned field's rule or enforceability verdict moves.
+
+## [3.12.4] - 2026-12-13
+
+**Patch, docs-only.** The `mutation-testing:audit` row and the mapping-determinism paragraph say its
+survivor classification is a model judgment, since that skill now offers a fresh-context subagent
+for the judgment rather than requiring one. No producer-owned field's rule, coexistence obligation
+or enforceability verdict moves.
+
+## [3.12.3] - 2026-12-13
+
+**Patch, docs-only.** The coercive-emphasis and blanket-tool-default rows quote the current
+Prompting best practices "Tool usage" wording and point at `/harness-config:audit-instructions`
+check I28 for its scope. No tier, producer-owned field's rule or enforceability verdict moves.
+
 ## [3.12.2] - 2026-12-08
 
 **Patch, docs-only.** The severity crosswalk states that a producer's rows carry different tiers

@@ -4,6 +4,7 @@ The skills of `plugins/evals`. Each one is driven with `<plugin-dir>` set to `pl
 
 ## Parts
 
+- `audit`: Read-only health report on a plugin's eval suite; edits nothing.
 - `design`: Interview for success criteria and scaffold an eval suite in the consumer repo.
 - `methodology`: Answer LLM-evaluation design questions from Anthropic's official guidance.
 - `plugin-eval`: Preflight, price, run, and read a plugin eval suite around the CLI.

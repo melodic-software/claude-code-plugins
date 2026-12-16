@@ -28,7 +28,7 @@ about work items, tickets, issues, tracked work, or what to do next):
 
 | Skill | What it does |
 |---|---|
-| `/work-items:track` | Backlog CRUD, the sub-action router over `stats`, `list`, `add`, `start`, `done`, `due`, `recheck`, `search`, `audit` (default: the stats dashboard). |
+| `/work-items:track` | Backlog CRUD, the sub-action router over `stats`, `list`, `add`, `start`, `release`, `done`, `due`, `recheck`, `search`, `audit`, `publish-plan`, `link`, `view`, `edit`, `changes`, `labels`, `wayfind-labels` and `dossier-branches` (default: the stats dashboard). |
 | `/work-items:work` | Auto-select one item by priority tiers, claim it race-safe (assignee + lease), and execute it end-to-end. |
 | `/work-items:work-loop` | Drain the backlog as a self-paced autonomous loop launched via `/loop`: each cycle triages raw intake, admits items through the fail-closed admission gate, runs them through `/work-items:work` under an adaptive cap, and checks the drain exit. Authors PRs, never merges. |
 | `/work-items:attend-queue` | Attend the loop-lane attended queue: drive escalated items to resolution and list untriaged intake beside them, handing each intake row to `/work-items:triage`. Answers escalations by interview and flips unblocked items autonomous-eligible. Never executes or merges. |
@@ -65,8 +65,17 @@ routing worse, so the claim is scoped instead.
 | `list` / `search` | Filtered listing / full-text search across open + closed items |
 | `add` | Create a work item with a label taxonomy, duplicate pre-flight, and an authorization gate against model-initiated filing |
 | `start` / `done` | Claim an item / close it with a completion comment and PR linkage |
+| `release` | End this session's lease on an item early (via the seam) |
 | `due` / `recheck` | Recurring-schedule checks and cadence advancement (optional consumer infrastructure) |
 | `audit` | Detect stale leases, orphaned recurring entries, label hygiene issues |
+| `publish-plan` | Post an approved PLAN.md to an item as one marked comment, edited in place on re-publish |
+| `link` | The adapter's text linking a change to an item, from an id or a branch name |
+| `view` | One item's title, state, labels and body, and its comments with `--comments` |
+| `edit` | Change an item's title, body or labels, add a blocked-by edge, or comment |
+| `changes` | Change requests the tracker links as closing an item |
+| `labels` | The live label set, or which named labels are missing |
+| `wayfind-labels` | The wayfind label prefix and human-gated label the binding sets |
+| `dossier-branches` | Delete or report one item's remote dossier branch |
 
 ## The tracker seam
 
@@ -226,10 +235,10 @@ they create with the AI disclaimer. The key, its layers and the prefix are
 stated once in [`reference/ai-disclaimer.md`](reference/ai-disclaimer.md).
 
 `bug_path.fix_gate` lives only in the repository file and is read from the
-default branch, so a branch cannot loosen it. It holds the seven conditions a
+default branch, so a branch cannot loosen it. It holds the six conditions a
 bug item passes, in full mode, before `/work-items:work` dispatches a fix:
-`confirmed_repro`, `evidence_reviewed`, `no_fix_artifact`, `no_human_claim`
-and `root_cause_evidenced` are floors, always on (a `false` is named and
+`confirmed_repro`, `no_fix_artifact`, `no_human_claim` and
+`root_cause_evidenced` are floors, always on (a `false` is named and
 ignored); `before_after_runnable` (default `true`) may be turned off;
 `budget_minutes` (default 90) and `scope` (path prefixes, default the paths the
 root cause names) bound the fix. A failing condition stops the run with no fix
@@ -242,6 +251,10 @@ bug_path:
     before_after_runnable: false
     budget_minutes: 45
 ```
+
+`bug_path.fix_gate.evidence_reviewed` and the top-level `verification` and
+`verification_skills` keys are retired: the schema still accepts them, so a file
+that sets them loads, but they have no effect.
 
 `triage_cluster` lives only in the repository file and sets how
 `/work-items:triage` clusters items that share a signature under one parent, the
@@ -295,23 +308,13 @@ the item, edited in place: a status line, the outcome, the reproduction
 evidence, the ranked causes, a test-gap line, an instruction to the fixing
 agent, the access that was missing and the quoted report. CI mode
 (`--issue <n> --ci`) does not read the key and runs a bug item through to a
-fix. The work skill's "Bug report" and "Investigate mode" sections say how it
-is read.
+fix. The "Bug report" and "Investigate mode" sections of the work skill's
+`context/bug-path.md` say how it is read.
 
 ```yaml
 bug_path:
   mode: investigate
 ```
-
-`verification` and `verification_skills.<skill>` (`off`, `light`, `standard`
-or `strict`, default `light`) also live only in the repository file, and are
-read from the default branch through `lib/read-verification.sh`, so a branch
-cannot lower them. `/work-items:work` reads them for the bug path's capture
-check: at `standard` and `strict` a fresh-context subagent confirms each
-reproduction capture shows the named broken state; `light` and `off` dispatch
-none and record `verification: skipped (<level>)`. A skill entry beats the
-plugin value
-([verification level](../../docs/contracts/verification-level/README.md)).
 
 `delivery_deploy_signal` also lives only in the repository file. It sets what
 `/work-items:measure-delivery` counts as a deployment, and its one value, the
@@ -351,6 +354,10 @@ declared default would collapse into a hard cap.
 **`lane_instance`.** Follows the loop-lane convention's lane-instance identity rule. Each lane
 instance owning its own comment keeps one machine's durable state, such as its adaptive item cap,
 from being overwritten by another's.
+
+**`lane_app_slug`.** `/work-items:attend-queue` and `/work-items:triage` also trust `<slug>[bot]` as
+the author of an escalation marker
+([trusted escalation authors](reference/escalation-marker.md#trusted-escalation-authors)).
 
 **`work_loop_frontier_item_cap_ceiling`.** A quota guard: items carrying `capability-tier: frontier`
 are bounded by this ceiling instead of the general one.

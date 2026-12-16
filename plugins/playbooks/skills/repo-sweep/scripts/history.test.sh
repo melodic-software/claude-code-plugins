@@ -122,6 +122,13 @@ esac
 run >/dev/null 2>&1
 assert_eq "no catalog: usage exit 2" "2" "$?"
 
+out=$(cd "$repo" && run_under_gh_cool_down "$TMP/cool" env CLAUDE_CONFIG_DIR="$TMP/cfg" \
+  REPO_SWEEP_INSTALLED_PLUGINS="$TMP/installed.json" REPO_SWEEP_PLUGIN_DIRS="" \
+  GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT" "$TMP/cat.md" 2>&1)
+assert_contains "a live GitHub cool-down falls back to commit trailers" "$out" "gh unavailable or unauthenticated"
+assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent \
+  "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
+
 if ((FAILED)); then
   printf '%d FAILED\n' "$FAILED" >&2
   exit 1

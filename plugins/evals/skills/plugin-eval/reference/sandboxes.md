@@ -123,21 +123,24 @@ one for removal only when all of these hold:
 
 List every other candidate for the user with the condition it failed, and remove nothing for it.
 Remove exactly the kept ones by literal path, each single-quoted. The loop checks the symlink,
-location, name and layout conditions again itself, so it confines `chmod -R` and `rm -rf` to
-layout-bearing `claude-eval-*` directories directly under `<tmp>`. It does not check the other
-conditions again (the `tracePath` segments, that the sandbox is the one the `tracePath` names, the
-quoting), and a concurrent run's `--keep-temp` sandbox passes it, so picking the right sandboxes
-remains the selection step's job. It opens the sandbox directory before the layout test, since a
-kept sandbox can be one the test cannot read, and it prints each skipped path with the reason:
+location, name and layout conditions again itself, so it confines `chmod -R`, and the `ok:` lines
+the removal acts on, to layout-bearing `claude-eval-*` directories directly under `<tmp>`. It does
+not check the other conditions again (the `tracePath` segments, that the sandbox is the one the
+`tracePath` names, the quoting), and a concurrent run's `--keep-temp` sandbox passes it, so picking
+the right sandboxes remains the selection step's job. It opens the sandbox directory before the
+layout test, since a kept sandbox can be one the test cannot read, and it prints each skipped path
+with the reason:
 
 ```bash
-t=$(realpath "${TMPDIR:-/tmp}"); for d in '<sandbox>' '<sandbox>'; do r=$(realpath "$d"); if [ -L "$d" ] || [ ! -d "$d" ] || [ "$(dirname "$r")" != "$t" ]; then echo "skipped (not a directory directly under $t): $d"; continue; fi; case $(basename "$r") in claude-eval-*) ;; *) echo "skipped (not named claude-eval-*): $d"; continue;; esac; if ! chmod u+rwx "$r"; then echo "skipped (chmod cannot open it): $d"; continue; fi; if [ ! -d "$r/out" ] || [ ! -d "$r/sealed" ]; then echo "skipped (no out/ and sealed/): $d"; continue; fi; chmod 700 "$r/sealed"; chmod -R u+rwx "$r"; rm -rf "$r"; done
+t=$(realpath "${TMPDIR:-/tmp}"); for d in '<sandbox>' '<sandbox>'; do r=$(realpath "$d"); if [ -L "$d" ] || [ ! -d "$d" ] || [ "$(dirname "$r")" != "$t" ]; then echo "skipped (not a directory directly under $t): $d"; continue; fi; case $(basename "$r") in claude-eval-*) ;; *) echo "skipped (not named claude-eval-*): $d"; continue;; esac; if ! chmod u+rwx "$r"; then echo "skipped (chmod cannot open it): $d"; continue; fi; if [ ! -d "$r/out" ] || [ ! -d "$r/sealed" ]; then echo "skipped (no out/ and sealed/): $d"; continue; fi; chmod 700 "$r/sealed"; chmod -R u+rwx "$r" && echo "ok: $r"; done
 ```
 
-Then check each path. A `chmod cannot open it` skip is a path left behind that needs the
+Then remove each path the loop printed after `ok:` with its own call, `rm -rf '<path>'`, the literal
+path single-quoted, one path per call, so the delete names a path a reader and a delete guard can
+check instead of a loop variable. A `chmod cannot open it` skip is a path left behind that needs the
 `sudo rm -rf` fallback below; any other skip is a deliberate refusal, so remove nothing for it. A
-path the loop did not print as skipped that still exists was left behind too, since the loop's
-exit status is only the last `rm`'s. Remove nothing else: never a glob over
+path printed `ok:` that still exists after its `rm -rf`, or one the loop printed neither as `ok:` nor
+as skipped, was left behind too. Remove nothing else: never a glob over
 `<tmp>/claude-eval-*`, which also holds other runs' sandboxes, and nothing for a `tracePath` with
 no `claude-eval-*` directory on it. A run
 without `--keep-temp` has none left to remove; say so. When the removal is refused (a declined
@@ -167,18 +170,20 @@ on a path only when all of these hold, and prints every other one with the reaso
 
 The path holds no `'` and no control character, since it goes inside single quotes. Each sandbox in
 the root gets the same handling as the loop in [Removing a read's sandboxes](#removing-a-reads-sandboxes):
-`chmod u+rwx` on the sandbox, `chmod 700` on its `sealed/`, then `chmod -R u+rwx` and `rm -rf` on
-the root. A `claude-eval-*` entry that is a symlink is not opened; `rm -rf` removes the link, not
-its target.
+`chmod u+rwx` on the sandbox, `chmod 700` on its `sealed/`, then `chmod -R u+rwx` on the root, which
+the loop prints as `ok: <path>`. Then remove that root with its own call, `rm -rf '<path>'`, the
+literal path single-quoted. A `claude-eval-*` entry that is a symlink is not opened; `rm -rf`
+removes the link, not its target.
 
 ```bash
-e=$(realpath "$HOME/.ev"); for d in '<run-root>'; do d=${d%/}; r=$(realpath "$d"); if [ -L "$d" ] || [ ! -d "$d" ] || [ "$(dirname "$r")" != "$e" ]; then echo "skipped (not a directory directly under $e): $d"; continue; fi; if ! chmod u+rwx "$r"; then echo "skipped (chmod cannot open it): $d"; continue; fi; if [ -z "$(find "$r" -mindepth 1 -maxdepth 1 -type d -name 'claude-eval-*' -print -quit)" ]; then echo "skipped (holds no claude-eval-* sandbox): $d"; continue; fi; find "$r" -mindepth 1 -maxdepth 1 -type d -name 'claude-eval-*' -exec chmod u+rwx {} \; -exec sh -c '[ ! -d "$1/sealed" ] || chmod 700 "$1/sealed"' sh {} \;; chmod -R u+rwx "$r"; rm -rf "$r"; done
+e=$(realpath "$HOME/.ev"); for d in '<run-root>'; do d=${d%/}; r=$(realpath "$d"); if [ -L "$d" ] || [ ! -d "$d" ] || [ "$(dirname "$r")" != "$e" ]; then echo "skipped (not a directory directly under $e): $d"; continue; fi; if ! chmod u+rwx "$r"; then echo "skipped (chmod cannot open it): $d"; continue; fi; if [ -z "$(find "$r" -mindepth 1 -maxdepth 1 -type d -name 'claude-eval-*' -print -quit)" ]; then echo "skipped (holds no claude-eval-* sandbox): $d"; continue; fi; find "$r" -mindepth 1 -maxdepth 1 -type d -name 'claude-eval-*' -exec chmod u+rwx {} \; -exec sh -c '[ ! -d "$1/sealed" ] || chmod 700 "$1/sealed"' sh {} \;; chmod -R u+rwx "$r" && echo "ok: $r"; done
 ```
 
 Then check each path. A `not a directory directly under` skip is a deliberate refusal: remove
-nothing for it. A `chmod cannot open it` skip, or a path the loop did not print as skipped that
-still exists, was left behind: print the loop with it for the user, and note that a directory
-`chmod` cannot enter still needs `sudo rm -rf`. A `holds no claude-eval-* sandbox` skip is a run
+nothing for it. A `chmod cannot open it` skip, a path printed `ok:` that still exists after its
+`rm -rf`, or one the loop printed neither as `ok:` nor as skipped, was left behind: print the loop
+with it for the user, and note that a directory `chmod` cannot enter still needs `sudo rm -rf`. A
+`holds no claude-eval-* sandbox` skip is a run
 that stopped before its first case started: `rmdir '<run-root>'` removes it when it is empty;
 otherwise list its contents for the user and remove nothing. Never remove `$HOME/.ev` itself or a
 glob over its children, which holds other runs' roots.

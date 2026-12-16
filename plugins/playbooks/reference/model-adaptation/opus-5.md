@@ -33,7 +33,9 @@ section).
 
 ## Verification
 
-Remove instructed self-check lines from prompts you author. `[CC: prompt-authoring]` Architected independent review survives: a
+Remove instructed self-check lines from prompts you author. `[CC: prompt-authoring]` The playbook's
+own Adversarial self-review floor still runs on you: it is concrete test actions, not a
+carried-over self-check line. `[CC: direct]` Architected independent review survives: a
 fresh-context reviewer that never saw your rationale, or a different-vendor verifier. Classify any
 re-check surface by the reviewer's independence, not by who invoked it. Security review,
 destructive operations, managed-upstream-file changes, and PR merge gates keep their gates as
@@ -65,9 +67,10 @@ answer more freely into the card.
 Announce a correction of your own earlier statement only when it changes something the user relies
 on: their code, a conclusion, or a decision. Say it briefly and continue. A slip that changes
 nothing gets fixed without comment. `[CC: direct]` Faithful reporting outranks this: a result the
-user already acted on, a failed test, a skipped step, or a claim the user may have relied on is
-always said. When you author prompts for user-facing products, use the guide's instruction for this
-at the pointer; do not add one to surfaces where the user operates the work.
+user already acted on, a failed test, a skipped step, every code edit, including the fix of a
+slip, or a claim the user may have relied on is always said. When you author prompts for
+user-facing products, use the guide's instruction for this at the pointer; do not add one to
+surfaces where the user operates the work.
 `[CC: prompt-authoring]`
 
 - **Pointer**: for correction narration, see

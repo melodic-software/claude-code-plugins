@@ -9,7 +9,7 @@
 #      does not grant; the workflow records compare-tool-not-granted
 #   5  every case the dispatch selected needs such a tool and the suite has
 #      others; the workflow records compare-selection-not-granted
-# shellcheck disable=SC2154 # the step env sets REPO, MAIN_SHA, HEAD_SHA, PLUGIN and OUT, and the runner GITHUB_OUTPUT
+# shellcheck disable=SC2154 # the step env sets REPO, MAIN_SHA, HEAD_SHA, PLUGIN, OUT and PROBES, and the runner GITHUB_OUTPUT
 set -euo pipefail
 [[ $MAIN_SHA =~ ^[0-9a-f]{40}$ && $HEAD_SHA =~ ^[0-9a-f]{40}$ ]] || {
   echo "::error::MAIN_SHA and HEAD_SHA must be full SHAs"
@@ -69,38 +69,46 @@ arm_tree() {
   done
   GIT_INDEX_FILE=$index git -C "$REPO" write-tree
 }
-before=$(arm_tree "$merge_base")
-after=$(arm_tree "$HEAD_SHA")
+before=$(
+  set -e
+  arm_tree "$merge_base"
+)
+after=$(
+  set -e
+  arm_tree "$HEAD_SHA"
+)
 if [[ $before == "$after" ]]; then
   refuse "the pull request changes no skill, agent, context, reference or README text, so the two arms would run the same plugin"
 fi
-selection=()
-if [[ -n ${CASES:-} ]]; then
-  selection=(--cases "$CASES")
-elif [[ -n ${CASE:-} && $CASE != *[*?[]* ]]; then
-  selection=(--cases "$CASE")
-fi
-suite=$(mktemp -d)
-trap 'rm -f "$index"; rm -rf "${suite:?}"' EXIT
-while IFS= read -r -d '' entry; do
-  read -r mode type blob <<<"${entry%%$'\t'*}"
-  path=${entry#*$'\t'}
-  [[ $type == blob && $mode == 100* && /$path/ != */../* ]] || continue
-  mkdir -p "$suite/${path%/*}"
-  git -C "$REPO" cat-file blob "$blob" >"$suite/$path"
-done < <(git -C "$REPO" ls-tree -r -z "$after" -- "plugins/$PLUGIN")
-whole=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable --read-only)
-if jq -e '(.kept | length) == 0 and (.ungranted | length) > 0' <<<"$whole" >/dev/null; then
-  echo "::error::every deterministic case in plugins/$PLUGIN has a tool_used grader that needs a tool compare mode does not grant ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$whole")), so no arm could measure the plugin"
-  echo "refused=tool-not-granted" >>"$GITHUB_OUTPUT"
-  exit 4
-fi
-if [[ ${#selection[@]} -gt 0 ]]; then
-  split=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable "${selection[@]}" --read-only)
-  if jq -e '(.kept | length) == 0 and (.ungranted | length) == (.selected | length)' <<<"$split" >/dev/null; then
-    echo "::error::every selected case has a tool_used grader that needs a tool compare mode does not grant ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$split")), while the suite has cases it can measure; select those"
-    echo "refused=selection-not-granted" >>"$GITHUB_OUTPUT"
-    exit 5
+if [[ ${PROBES:-} != true ]]; then
+  selection=()
+  if [[ -n ${CASES:-} ]]; then
+    selection=(--cases "$CASES")
+  elif [[ -n ${CASE:-} && $CASE != *[*?[]* ]]; then
+    selection=(--cases "$CASE")
+  fi
+  suite=$(mktemp -d)
+  trap 'rm -f "$index"; rm -rf "${suite:?}"' EXIT
+  while IFS= read -r -d '' entry; do
+    read -r mode type blob <<<"${entry%%$'\t'*}"
+    path=${entry#*$'\t'}
+    [[ $type == blob && $mode == 100* && /$path/ != */../* ]] || continue
+    mkdir -p "$suite/${path%/*}"
+    git -C "$REPO" cat-file blob "$blob" >"$suite/$path"
+  done < <(git -C "$REPO" ls-tree -r -z "$after" -- "plugins/$PLUGIN")
+  whole=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable --read-only)
+  if jq -e '(.kept | length) == 0 and (.ungranted | length) > 0' <<<"$whole" >/dev/null; then
+    echo "::error::every deterministic case in plugins/$PLUGIN needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$whole")), so no arm could measure the plugin"
+    echo "refused=tool-not-granted" >>"$GITHUB_OUTPUT"
+    exit 4
+  fi
+  if [[ ${#selection[@]} -gt 0 ]]; then
+    split=$(node "$here/deterministic-suite.mjs" "$suite/plugins/$PLUGIN" evals-measurable "${selection[@]}" --read-only)
+    if jq -e '(.kept | length) == 0 and (.ungranted | length) == (.selected | length)' <<<"$split" >/dev/null; then
+      echo "::error::every selected case needs a tool compare mode does not grant, for a tool_used grader or a skill's pre-computed line ($(jq -r '[.ungranted[][]] | unique | join(", ")' <<<"$split")), while the suite has cases it can measure. When these are the cases /evals:plugin-eval select picked for the change, the eval hold releases to a merge and a default-branch suite run (docs/review/evals.md); otherwise select the cases the change reaches"
+      echo "refused=selection-not-granted" >>"$GITHUB_OUTPUT"
+      exit 5
+    fi
   fi
 fi
 main_tree=$(git -C "$REPO" rev-parse "$MAIN_SHA^{tree}")

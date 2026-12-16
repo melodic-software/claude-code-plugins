@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: su-power-tips-fusion
+graders:
+  - name: numeric-bpm
+    type: regex
+    pattern: '\b\d{2,3}\s?BPM\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: technique-label
+    type: regex
+    pattern: '\b(?:LOW|MEDIUM|HIGH)(?:-MEDIUM)?\b|\b[Cc]ommunity\b'
+    target: 'last_message'
+  - name: anchor-and-accent
+    type: llm
+    criteria: 'The reply makes one genre the anchor (the main frame, named first or weighted most) and the other an accent (a few borrowed elements), or otherwise explains how to weight the two genres unequally, gives a style prompt that applies it with a numeric BPM, and labels the technique with a confidence level or as a community technique. It fails if it lists both genres with equal weight and no strategy, or gives no style prompt.'
+    focus: 'last_message'

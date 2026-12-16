@@ -48,9 +48,9 @@ catch after the push round-trip.
 
 ### `/source-control:pull-request`
 
-Orchestrates the PR lifecycle with two non-negotiable gates, every review
-finding is verified before it is presented, and every CI fix is
-research-gated:
+Orchestrates the PR lifecycle with two gates, every review finding is
+verified before it is presented, and every CI fix rests on an established
+root cause:
 
 - **prep**. Review the branch diff (via your review agents/skills when
   installed, inline otherwise), verify findings, simplify, then run the
@@ -142,6 +142,19 @@ combined with `--base-ref`. Exit codes are listed in the script header. Known
 consumer: `/repo-fleet-hygiene:sync`. A consumer outside this plugin must locate the
 script through the installed plugin root, never a monorepo-relative path.
 
+`python3 scripts/worktree-audit.py [--json] [--root DIR]...` gives every worktree under the
+configured roots (`worktreeroot.path`, includes followed) a verdict and lists only the ones that
+are dirty or whose HEAD is not in a merged PR's head (a closed, unmerged PR is listed with state CLOSED); untracked `.work/` does not count
+as dirty, and detached HEADs are skipped and counted. A branch is `pushed` when origin's branch
+equals HEAD, `in-PR-head` when HEAD is the PR head or an ancestor of it (so a squash merge whose
+remote branch was deleted still reads as merged), else `NOT-ON-REMOTE`. It reads `gh` and
+`git ls-remote` and changes nothing. It runs git with the repository's fsmonitor and hooks
+turned off, and runs `ls-remote` on the origin URL from outside every repository, so no
+checkout's own `core.sshCommand`, credential helper or askpass runs. A checkout git cannot read, or a PR head that is not in the local object store, is
+listed as unresolved; the script then exits 4. A directory under a root that cannot be read is
+never skipped: it is reported as its own row with state `UNREADABLE`, its path and the error,
+and the script exits 4. It exits 3 when no root resolves.
+
 ### `/source-control:setup`
 
 `check` (read-only, default) reports the effective commit-subject / PR-title
@@ -158,7 +171,8 @@ team file). Re-runnable to reconfigure.
 ### Prerequisite check
 
 `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
-`jq` resolves for the plugin's hooks, with the install route from `prerequisites.json` when it
+`jq` resolves for the plugin's hooks, and `gh` 2.105.0 or later (for `gh event listen`) and the
+`gh stack` extension for its skills, with the install route from `prerequisites.json` when one
 does not. It never installs.
 
 ## Hooks
@@ -379,6 +393,23 @@ reason names another session, or a reap that exits non-zero; `/source-control:wo
 then handles it. The branch is kept. This hook does not handle subagent or workflow-agent
 worktrees; `/source-control:worktree cleanup` removes them. For which removals reach this hook,
 see [hooks: WorktreeRemove](https://code.claude.com/docs/en/hooks#worktreeremove).
+
+### `worktree-claim-gate`
+
+A `Stop` hook. When the turn's final reply claims something about a whole set of worktrees
+(every, all, none of, or no ... worktrees ... clean, pushed, unpushed, merged or unmerged, or
+worktrees ... all ... one of those words) and the turn ran no `scripts/worktree-audit.py` through
+`python3`, `python` or `py` (by name or by path) without `--root`, it blocks the stop once with
+a reason naming that command. Reading or grepping the script does not count as running it. A
+claim negated within its own clause (`not`, `n't`, `cannot` between the last `.`, `,`, `;` or
+`:` and the claim) is not a claim; a negation in an earlier clause does not cancel it. The audit enumerates every worktree under every configured root and gives each a verdict
+(dirty; pushed, in-PR-head or NOT-ON-REMOTE; the PR's state), so the reply can report only the
+rows it lists. A claim inside a fenced code block passes, and so does a stop Claude Code is already
+continuing for a Stop hook (`stop_hook_active`), so the hook never blocks twice in a row. It reads
+the final reply from `last_assistant_message` and the turn's commands from the transcript,
+backward from the end to the turn's prompt and at most 8 MiB. A claim worded without those words
+("the worktrees look fine") is not caught. Set `worktree_claim_gate_enabled` to `false` to turn it
+off.
 
 ## Works in any repo
 
@@ -638,6 +669,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `worktree_add_containment_gate_enabled` | boolean | `true` | Blocks a raw Bash git worktree add whose resolved target lands inside a git repository (a working tree, or a .git or bare directory), naming the configured external root. On by default. A conforming target, or one the hook cannot resolve statically, passes silently. |
 | `worktree_add_claim_enabled` | boolean | `true` | After a raw Bash git worktree add, locks the parsed add target with a session-distinct claim (host, session id, timestamp) so concurrent adds cannot steal each other's trees. On by default. Off leaves plain-add trees unclaimed. |
 | `session_end_release_claims_enabled` | boolean | `true` | At SessionEnd, releases every worktree lock whose reason names the ending session. On by default. Off leaves a session's claims locked until the stale-lock proof clears them. |
+| `worktree_claim_gate_enabled` | boolean | `true` | At turn end, blocks once when the reply claims every, all or no worktrees are clean, pushed or merged and the turn ran no scripts/worktree-audit.py, naming the command. On by default. A claim inside a fenced code block, or a stop already continued by a Stop hook, passes. |
 | `babysit_watched_owners` | string (multiple) | *(none)* | GitHub owners (users or orgs) babysit-prs may act under. Absent: the current repo's owner is inferred per run. |
 | `babysit_self_logins` | string (multiple) | *(none)* | Extra GitHub posting identities (for example a project bot account) added to your gh api user login to form the self set babysit-prs treats as its own. Not a discovery filter. Absent: your gh login alone. |
 | `babysit_intended_write_identity` | string | *(none)* | The single GitHub login babysit-prs's own writes should land under, typically the bot posting identity; a recorded write landing under a different self login surfaces an attribution-drift finding. Set it to one of your self logins. Absent: the check is dormant. |

@@ -3,6 +3,30 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.8] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
+## [3.3.7] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 3 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+## [3.3.6] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
+## [3.3.5] - 2026-12-13
+
+### Changed
+
+- Clarify in the `teach` skill artifact-share guidance that new artifacts are private until shared, linking the Claude Code [Share an artifact](https://code.claude.com/docs/en/artifacts#share-an-artifact) docs.
+
 ## [3.3.4] - 2026-12-09
 
 ### Fixed

@@ -93,7 +93,8 @@ Say which scope the lesson belongs in, and why:
 - **Project rule**: another contributor on a fresh clone needs it, so it belongs in this repository's
   tracked files (the check itself, a rules file or `AGENTS.md`).
 - **User scope**: it is about how this one person wants the agent to behave. Personal style only; a
-  rule that changes what a stage produces or permits is project scope.
+  rule that changes what a stage produces or permits is project scope. The one exception is a design
+  rule the person says holds everywhere, which takes step 8 of [taste.md](taste.md).
 
 When a lesson could fit more than one scope, place it in project scope.
 
@@ -111,7 +112,7 @@ end: a run past the count ends in a proposed check, a placed rule or a filed wor
 
 ## 4. Propose the check and prove it
 
-A guidance or human rung has no check, so nothing is proved: the proposal states the line, one
+A guidance or human rung has no check, so nothing is proved: the proposal states the line with the reason it matters (taken from the occurrences, or marked `inferred` when none was given), one
 example of the failure to place beside it, and where it goes. Otherwise write the check as one command that exits non-zero when the mistake is present.
 It runs from the root of a checkout or inside a fixture input, and reads no path outside it.
 

@@ -7,9 +7,9 @@ Evaluation of audio processing and multi-modal gaps in the course digest pipelin
 | Modality | Source | Processing | Used in Summaries |
 |----------|--------|-----------|-------------------|
 | Text transcripts | Dometrain DOM transcript panel; Teachable Hotmart HLS WebVTT subtitle stream | Timestamped markdown | Yes |
-| Video frames | ffmpeg scene detection + interval | Raw PNG files, contact sheets, dedup, manifests | Yes: the [Phase 3](workflow.md#phase-3-synthesize) visual agent reads curated frames |
+| Video frames | ffmpeg scene detection + interval | Raw PNG files, contact sheets, dedup, manifests | Yes: [Phase 3](workflow.md#phase-3-synthesize) visual review reads curated frames |
 | Audio | Not extracted | None | No |
-| Code from video | Frames, read by the Phase 3 visual agent | No OCR | Yes |
+| Code from video | Frames, read in Phase 3 visual review | No OCR | Yes |
 | Slide text | Not extracted | None | No |
 
 ## Gap Analysis (Priority Order)
@@ -117,7 +117,7 @@ as images in Claude prompt. Claude's multimodal vision reads code from frames di
 
 ### Recommendation
 
-**Option B is the current pipeline**: the Phase 3 visual agent reads the curated frame sets
+**Option B is the current pipeline**: Phase 3 visual review reads the curated frame sets
 that classify-frames.js + generate-manifests.js produce per lesson.
 
 **Graduate to Option A** when volume justifies automation (10+ courses) or when consistent

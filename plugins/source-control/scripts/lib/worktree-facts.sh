@@ -1,5 +1,40 @@
 # shellcheck shell=bash
 
+worktree_claim_guard() {
+  local common
+  common="$(
+    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
+    git -C "$1" rev-parse --path-format=absolute --git-common-dir
+  )" && [[ -d "$common" ]] || return 1
+  worktree_claim_guard_at "$common"
+}
+
+worktree_claim_guard_at() {
+  local file="$1/worktree-claim.guard"
+  [[ -f "$1/HEAD" && -d "$1/objects" ]] || return 1
+  [[ ! -L "$file" && (! -e "$file" || -f "$file") ]] || return 1
+  exec 8>>"$file" || return 1
+  if command -v flock >/dev/null 2>&1; then
+    flock -n 8
+  elif command -v perl >/dev/null 2>&1; then
+    perl -MFcntl=:flock -e 'open(my $fh, ">&=", 8) or exit 2; flock($fh, LOCK_EX | LOCK_NB) or exit 1'
+  else
+    return 1
+  fi
+}
+
+worktree_operation_idle() {
+  local marker
+  for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer; do
+    if [[ -e "$1/$marker" || -L "$1/$marker" ]]; then
+      # shellcheck disable=SC2034 # The removal hook reports the blocking marker.
+      WORKTREE_OPERATION="$marker"
+      return 1
+    fi
+  done
+  return 0
+}
+
 worktree_host_name() {
   local host="${HOSTNAME:-}"
   [[ -n "$host" ]] || host="$(hostname 2>/dev/null || printf 'unknown-host')"
@@ -17,6 +52,23 @@ worktree_lock_reason() {
     printf '%s: lane active on %s since %s; unlock when the owning lane is done' \
       "$creator" "$host" "$utc"
   fi
+}
+
+worktree_timestamp_valid() {
+  local since="$1" year month day days
+  [[ "$since" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$ ]] || return 1
+  year=$((10#${since:0:4}))
+  month=$((10#${since:5:2}))
+  day=$((10#${since:8:2}))
+  case "$month" in
+    2)
+      days=28
+      ((year % 4 == 0 && (year % 100 != 0 || year % 400 == 0))) && days=29
+      ;;
+    4 | 6 | 9 | 11) days=30 ;;
+    *) days=31 ;;
+  esac
+  ((year >= 1970 && day <= days))
 }
 
 worktree_reason_is_ours() {

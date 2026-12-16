@@ -5,6 +5,72 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [22.2.0] - 2026-12-14
+
+Minor. Two more compare outcomes release the eval hold; no topology, escalation contract,
+capability tier or invariant changes.
+
+- **A selection-only tool refusal releases the eval hold.** A compare run whose selected cases all
+  need a tool compare mode does not grant records `compare-selection-not-granted`. It now releases the
+  hold the way `compare-tool-not-granted` does: the PR merges once `/evals:validate` passes, and the
+  cases run in a default-branch suite, the only run that grants their tools.
+- **A compare VOID on main's arm alone releases it too.** A compare whose only void reason is `the
+  before arm did not read VALID` takes the same route, since main's text, not the PR, failed.
+- `operator-steering-confirm.md` points to the cannot-compare route in `docs/review/evals.md`
+  instead of listing the outcomes that release an eval hold.
+
+## [22.1.1] - 2026-12-14
+
+Patch. The "No standing discipline pass" invariant names the gates per lane: `CI Status` and the
+merge gate for every lane, and the admission gate for the Worker lane only, since the Merge lane has
+none; `capability-aliases-windows.md` says the same. No topology, escalation contract or capability
+tier changes, and no invariant's meaning changes.
+
+## [22.1.0] - 2026-12-13
+
+Minor. A compare run requires the eval hold; no topology, escalation contract, capability tier or
+invariant changes.
+
+- **A compare run starts only on a held pull request (Cross-lane PR hold).** `Compare Prepare`
+  fails before any arm runs unless the pull request carries `do-not-merge`, so no lane merges it
+  while the arms run and the record still finds it open.
+- **The compare group is bounded.** `pr-run-plugin-evals` keys each stage after `compare-prepare`
+  by a hash of the target, `case`, `cases` and `tag`, since GitHub refuses a group of 400 characters
+  or more and a long `cases` list started no job.
+- **Compare prepares queue per pull request (`queue: max`).** Several dispatches on one pull request
+  prepare one at a time, and a newer run of the same selection cancels an older run's arms once its
+  own prepare finishes. An older run already past its arms can still post a record for an unmoved
+  head.
+
+## [22.0.1] - 2026-12-13
+
+Patch. The autonomy-ladder policy names the trust-hold label as `provenance: untrusted`, the label
+the merge-hold code defines, in place of `work-class: untrusted-provenance`. The babysit trust hold
+already refused both, since it matches any linked-issue label containing `untrusted`; checks that
+match the exact label, such as the briefed-issue admission check, read only `provenance: untrusted`.
+No topology, escalation contract, capability tier or invariant changes.
+
+## [22.0.0] - 2026-12-13
+
+Major. The subagent discipline preamble invariant is gone: a lane runs no once-per-cycle
+`/discipline:sweep-all` batch pass, and its dispatch briefs carry no discipline preamble or inline
+fallback. Lane output rests on the admission gate, `CI Status`, and the merge gate, the premise
+`capability-aliases-windows.md` already gives for no routine per-cycle review. The merge-lane prompt
+drops the second-opinion subagent on every non-trivial resolution; the fresh-context independence
+requirement stays on the explicit-`autopilot` merge-authority exception only. The Worker and Merge
+lane prompts, `work-loop`, `babysit-loop` and `babysit-prs` follow.
+
+## [21.4.5] - 2026-12-13
+
+Patch. The capability-tier alias note states the pending Fable decision itself instead of pointing
+at a PR pipeline paragraph that no longer exists. The posting-lanes table gives
+`pr-run-plugin-evals` its compare-mode PR comment and adds the seven workflows with external writes
+it was missing (`upstream-apply-changelog`, `maintenance-tidy-code-upkeep`,
+`maintenance-scan-architecture`, `maintenance-measure-skill-edit`, `maintenance-file-dead-links`,
+`maintenance-delete-stale-branches`, `intake-label-outside-actor-activity`), and the details page
+gives `post-merge-test-mutation` its single concurrency group. No topology, escalation contract,
+capability tier or invariant changes.
+
 ## [21.4.4] - 2026-12-12
 
 Patch. The scheduled reader's rows for live re-check, config store and run cap cite the live

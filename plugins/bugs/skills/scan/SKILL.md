@@ -191,7 +191,7 @@ Apply in this order.
 Agent tool's per-spawn `model` parameter, and the gates' effort through its `effort` parameter. Name
 roles, never aliases. Run `/multi-agent:route all session=<this session's model alias>` (if enabled) once per run. Pass the role's `fanout`
 variant model when the stage dispatches more than one agent and its `single` variant when it
-dispatches one (a one-lens run, a one-candidate wave); omit the model when `omit_model` is true.
+dispatches one (a one-hunter run, a one-candidate wave); omit the model when `omit_model` is true.
 Hunters pass no `effort`: any level passed would lower some run's hunters, a cut to recall with no
 eval behind it, so the [Effort](#effort) row scales their breadth instead. This skill claims no
 level for a hunter. Gates are non-fork spawns of a generic subagent with no pin of their own, so each gate always passes an
@@ -236,7 +236,7 @@ A targeted run over one file is small; a full focus area is usually large. The s
 and models used go in the run metadata.
 
 **Effort as the ceiling.** The [Effort](#effort) row bounds lenses and refill waves; scope picks
-within it, never above it. A `low` run over a large focus area still dispatches one lens.
+within it, never above it. A `low` run over a large focus area still covers one lens.
 
 ### Effort
 
@@ -250,7 +250,7 @@ Effort scales the **recall stage only**. The gate never relaxes with effort: eve
 fresh-context refuting subagent at every effort level, and "if uncertain, it is not a finding" binds at
 `low` exactly as at `max`. Only the `verification` level can turn the gate off (Step 4).
 
-| Effort | Lenses dispatched (step 2) | Refill waves | Stop condition |
+| Effort | Lenses covered (step 2) | Refill waves | Stop condition |
 |---|---|---|---|
 | `low` | 1, the highest-ranked lens for the scope | 0 | first verified finding |
 | `medium` | 2 | 1 | 2 verified findings |
@@ -279,17 +279,18 @@ the [sizing table](#sizing-model-by-stage-breadth-by-scope-effort-as-the-ceiling
 
 ### Step 2. Dispatch hunters (recall stage)
 
-Dispatch **one subagent per lens** over the scope, on the hunter role, each with the four-part
-contract (objective, output format, tool and source guidance, task boundaries) in
-[`context/lenses.md`](context/lenses.md). The scope class picks the lens count; the [Effort](#effort)
-row is the ceiling. Dispatch lens 5 only when the scope renders user-facing data (components,
+Dispatch hunters over the scope on the hunter role, splitting the lenses across them by the context
+each needs (a small scope can run several lenses in one hunter). Each hunter gets the four-part
+contract (objective, output format, tool and source guidance, task boundaries) of every lens it
+covers, in [`context/lenses.md`](context/lenses.md). The scope class picks the lens count; the [Effort](#effort)
+row is the ceiling. Cover lens 5 only when the scope renders user-facing data (components,
 templates, views, messages, reports). Every hunter is read-only, attaches a verbatim evidence quote
 to every candidate, may follow one hop outside the scope (a direct caller or callee of a scoped
 file) and tags such a candidate `out-of-area`, and is told that **returning no candidate is a valid
 and expected outcome**. Each hunter prompt also carries the scanned-source framing in
 [`context/lenses.md`](context/lenses.md).
 
-**Done when** every dispatched lens has returned.
+**Done when** every dispatched hunter has returned.
 
 ### Step 3. Triage the candidate list (main thread, before any gate)
 
@@ -433,8 +434,9 @@ person asks it for patch files. The pointers behind these decisions are in
 
 ## Gotchas
 
-- **The hunter never grades itself.** Collapse Steps 2 and 4 into one agent and precision collapses
-  with them: a model re-checking its own work rubber-stamps it.
+- **The hunter never grades itself.** Keep Steps 2 and 4 in separate agents: the gate must arrive
+  with no memory of why the candidate looked convincing, carrying only the candidate, the code, and
+  a mandate to kill it.
 - **A cheaper hunter is fine; a cheaper gate is not.** The gate's reproduction argument is the whole
   precision claim, so it stays on the `verifier` role whatever the hunters ran on, and no scope
   class lowers its stance.

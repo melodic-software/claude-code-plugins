@@ -3,6 +3,29 @@
 All notable changes to the `kindle-dedrm` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.46] - 2026-12-14
+
+### Changed
+
+- **`manage`: `check-drift.sh` reaches GitHub through the shared gh seam.** It sources the plugin's new `lib/gh.sh` and `lib/gh-reads.sh` copies, so outside CI every gh call is written to the call log and held while the machine-wide rate-limit cool-down is active (exit 75, gh not called). On a held call it reports the DeDRM release lookup as `[UNREACH]`, as it does on any failed read. The copies come with `lib/yaml-subset.awk` and `lib/resolve-convention-home.sh`, so the seam follows the repository's `github-access` settings.
+
+## [0.8.45] - 2026-12-14
+
+### Fixed
+
+- **`manage` references and the drift report say the techy-notes tutorial was removed, not
+  paywalled.** `reference/sources.md` stated both that the successor article sat behind a
+  subscription and that it returned HTTP 404; the 404 probe is current. The Primary tutorial notes,
+  the Kindle_Key_Finder rows, `reference/troubleshooting.md` and the `check-drift.sh` messages no
+  longer send a subscriber to read an article that no longer exists, and the pointer to an
+  MSIX-successor note that no reference file holds is gone.
+
+## [0.8.44] - 2026-12-13
+
+### Fixed
+
+- **`check-drift.sh` reports an unreachable host as `[UNREACH]`.** `http_status` printed `000000` when a host could not be reached (curl's own `000` plus the fallback's), so no `000)` arm matched: the installer and zip probes printed `[STALE] ... (unexpected)`, and the tutorial probe printed "article moved again" with advice to update `reference/sources.md`. The 0.7.14 entry's claim that the doubled form never mattered was wrong for those arms. It now prints `000` whether curl cannot reach the host or is absent, and `check-drift.test.sh` covers a reachable host and an unreachable one.
+
 ## [0.8.43] - 2026-12-09
 
 ### Fixed

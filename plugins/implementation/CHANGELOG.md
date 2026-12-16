@@ -3,6 +3,61 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.5] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope, so the model reads the exception the rule meant rather than an absolute ban, without loosening any rule.
+
+- The `report` skill line "Never restate this schema in your report." now reads "Fill the schema's fields; leave the schema text itself out of the report." The three `report` copies stay byte-identical.
+
+## [1.3.4] - 2026-12-16
+
+### Fixed
+
+- **`/implementation:implement` stops for an interview when a change sets a contract and no plan exists.** Without an approved plan, a change that adds public or shared types, public contracts, module boundaries, or cross-cutting scope now stops before any `Write` or `Edit` and tells the user to lock the contract with `/planning:interview` first (or lists the open contract questions when no interview or plan skill is available), instead of building the change.
+
+## [1.3.3] - 2026-12-14
+
+### Fixed
+
+- **An implement-dispatch eval expectation matches the routing rule.** With every phase routed main-window, the expectation no longer lets a phase dispatch on worker-pays grounds, which apply only to unrouted phases.
+
+## [1.3.2] - 2026-12-14
+
+### Fixed
+
+- With `native_suggestions` off, `/implementation:implement-dispatch` now names an invalid, dropped `native_suggestions` layer on its own line, so the Settings line stays exactly `native_suggestions: off (<layer>)`.
+
+## [1.3.1] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- With `native_suggestions` off, `/implementation:implement-dispatch` no longer names `/batch` anywhere in its reply, including a note beside the settings report that it was skipped or why.
+
+- `/implementation:implement-dispatch` offers `/batch`, or writes the withheld line under `--unattended`, for a large change split into independent units even when each unit needs its own rewrite, and asks no question in that unattended reply.
+
+- With `native_suggestions` off, `/implementation:implement-dispatch` writes that key's Settings line as exactly `native_suggestions: off (<layer>)` and never mentions Routing.
+
+- With `native_suggestions` off, `/implementation:implement-dispatch` now also names an invalid, dropped `native_suggestions` layer next to its exact `native_suggestions: off (<layer>)` Settings line, instead of letting the exact-line rule hide it.
+
+## [1.3.0] - 2026-12-13
+
+### Changed
+
+- **One fresh-context verifier at completion by default.** `/implementation:implement-dispatch` and `/implementation:implement` keep the build/test gate at every phase boundary, and by default run the fresh-context verifier once at completion, over the diff no per-phase verdict covers (post-phase source commits included), against those phases' acceptance criteria. A phase gets its own verifier at its boundary only when the plan tags it (or the whole plan) `Verify: per-phase`, when `verification` resolves `strict`, or when `verify_mechanical_phases` resolves `true`. `light` and `off` skip the completion verifier too, unless `verify_mechanical_phases` is `true`. The `verify_mechanical_phases` option title is now "Verifier on every phase".
+- **Autonomous runs honor the plan's routing.** In an autonomous run, `/implementation:implement-dispatch` runs main-window phases inline and dispatches worker-routed ones; a worker pays for independent parallel phases, a phase large enough to repay a worker's start-up reading, or a different model/effort route. Security-surface and routed `frontier` phases still always dispatch. `/implementation:implement` no longer chains to `/implementation:implement-dispatch` because a run is autonomous; it chains when the plan routes phases to workers or `code_writing` resolves `dispatch`.
+
+## [1.2.1] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
 ## [1.2.0] - 2026-12-12
 
 ### Changed

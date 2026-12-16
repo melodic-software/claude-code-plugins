@@ -176,10 +176,11 @@ class SkillContractTests(unittest.TestCase):
     def test_loop_md_reports_the_two_gates_as_separate_fields(self) -> None:
         loop = _reference("loop.md")
 
-        self.assertIn("- [ ] Finding-classification gate:", loop)
+        self.assertIn("\n- Finding-classification gate:", loop)
         self.assertIn("the captured stdout line exactly as printed", loop)
         self.assertNotIn("gate: READINESS_OK / READINESS_BLOCKED", loop)
-        self.assertIn("- [ ] Merge gate: `ready: true` / `ready: false`", loop)
+        self.assertIn("\n- Merge gate: `ready: true` / `ready: false`", loop)
+        self.assertNotIn("Every `- [ ]` must be ticked", loop)
         self.assertNotIn("Readiness: ready for merge", loop)
         self.assertIn("Never report a PR MERGE-READY off `READINESS_OK`", loop)
 

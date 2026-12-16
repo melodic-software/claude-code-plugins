@@ -102,7 +102,7 @@ entry and pass it to every later `gh` call in that phase.
 | Check out the PR head | `gh pr checkout <N>`, or `gh pr checkout <N> --detach` when the branch is locked in another worktree. It is fork-safe: a fork's head branch is not fetchable from `origin` by name |
 | Merge the base into the head | `gh api --method PUT repos/<owner>/<repo>/pulls/<N>/update-branch -f expected_head_sha=<sha>`, pinned to the decision's head (pull-request `ready-for-review.md`) |
 | Flip a draft ready | `gh pr ready <N> -R <owner>/<repo>`, run only inside `/source-control:pull-request ready`, never bare |
-| Merge a PR | `gh pr merge <N> -R <owner>/<repo>` with the PR number and repository written literally, plus the flags the repository needs: `--squash`, `--auto` on a merge-queue or auto-merge base, `--admin` only where a code-owner review or merge queue blocks an otherwise ready merge and the consumer's policy allows it. An immediate merge runs after `gh pr checks <N> -R <owner>/<repo> --required &&` in the same command; an `--auto` arm or queue enqueue does not. `--match-head-commit <sha>` is optional for an immediate merge and required with `--auto`. A refused merge is reported, never handed to the user or retried in another shape ([pull-request/merge.md](pull-request/merge.md#merge-command); pull-request `merge.md` §4.2.1 owns when to merge without asking). A babysit lane merges only through its merge-gate wrapper (babysit-prs `safety.md`) |
+| Merge a PR | `gh pr merge <N> -R <owner>/<repo>` with the PR number and repository written literally, plus the flags the repository needs: `--squash`, `--auto` on a merge-queue or auto-merge base, `--admin` only where a code-owner review blocks an otherwise ready merge and the consumer's policy allows it, and never on a merge-queue base, where it merges past the queue (arm `--auto --match-head-commit <sha>` instead). An immediate merge runs after `gh pr checks <N> -R <owner>/<repo> --required &&` in the same command; an `--auto` arm or queue enqueue does not. `--match-head-commit <sha>` is optional for an immediate merge and required with `--auto`. A refused merge is reported, never handed to the user or retried in another shape ([pull-request/merge.md](pull-request/merge.md#merge-command); pull-request `merge.md` §4.2.1 owns when to merge without asking). A babysit lane merges only through its merge-gate wrapper (babysit-prs `safety.md`) |
 | Open a tracking issue | `gh issue create -R <owner>/<repo>` |
 
 ## Checks and CI logs
@@ -134,12 +134,13 @@ conversation comments carry only `created_at`.
 
 | Operation | GitHub command |
 |---|---|
-| React to a comment | `POST` to the comment's `/reactions` endpoint (`+1`, `-1`, `eyes`); verify with a `GET` on the same endpoint. Review bodies have no reactions endpoint |
+| React to a comment | `POST` to the comment's `/reactions` endpoint (`+1`, `-1`, `eyes`); verify with a `GET` on the same endpoint filtered on `<posting-identity>` and the reaction's `content`. Review bodies have no reactions endpoint |
 | Reply on an inline thread | `gh api repos/<owner>/<repo>/pulls/<N>/comments/<id>/replies -F body=@<body-file>` |
 | Reply on the conversation | `gh pr comment <N> -R <owner>/<repo> --body-file <body-file>` |
-| Verify an inline reply | the inline surface filtered with `--jq '.[] \| select(.in_reply_to_id == <original-id>)'` |
-| Verify a conversation reply (D5, before any fix) | the conversation surface filtered with `--jq '.[] \| select(.user.login == "<posting-identity>") \| .body'` |
-| Verify a follow-up reply citing the fix | the conversation surface filtered with `--jq '.[] \| select((.body \| contains("<sha>")) and .user.login == "<posting-identity>") \| .body'`, never `.[-1]` |
+| Verify an inline reply (D5, before any fix) | the inline surface filtered with `--jq '.[] \| select(.id == <reply-id> and .in_reply_to_id == <original-id> and .user.login == "<posting-identity>")'`, `<reply-id>` being the `id` the `replies` write returned |
+| Verify a conversation reply (D5, before any fix) | the conversation surface filtered with `--jq '.[] \| select(.id == <reply-id> and .user.login == "<posting-identity>" and (.body \| contains("<!-- d5 finding="))) \| .body'`, `<reply-id>` being the `#issuecomment-<id>` suffix of the URL `gh pr comment` printed |
+| Verify an inline follow-up citing the fix | the inline surface filtered with `--jq '.[] \| select(.id == <reply-id> and .in_reply_to_id == <original-id> and (.body \| contains("<sha>")) and .user.login == "<posting-identity>")'`, `<reply-id>` from the follow-up write, never `.[-1]` |
+| Verify a conversation follow-up citing the fix | the conversation surface filtered with `--jq '.[] \| select(.id == <reply-id> and (.body \| contains("<sha>")) and .user.login == "<posting-identity>") \| .body'`, `<reply-id>` being the `#issuecomment-<id>` suffix of the URL the follow-up's `gh pr comment` printed, never `.[-1]` |
 | Tell a bot from a person | REST `user.type == "Bot"`; GraphQL `author.__typename == "Bot"` |
 | Resolve a review thread | the GraphQL `resolveReviewThread` mutation, then confirm `isResolved == true` over GraphQL |
 
@@ -198,12 +199,17 @@ follows this cadence:
 - **Which bucket.** GraphQL: `gh pr view`, `gh pr list`, `gh pr checks` (`--watch` re-queries every
   10 s), `gh pr create`, `edit`, `ready` and `merge`, `gh issue`, `gh api graphql`. REST: `gh run`,
   `gh api <path>`.
-- **Waiting.** In the background, polling at 90 s or longer: `gh run watch <id> --exit-status -i 90`
-  for one run (the default is every 3 s), or REST reads of `repos/<owner>/<repo>/pulls/<n>` and
-  `commits/<sha>/check-runs`. A session waiting on several PRs of one repository runs one watch
-  over all of them, since the pull-request monitor's `monitor-poll.sh` takes several `--pr`
-  values. Never loop `gh pr view` and
-  never run `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
+- **Waiting.** In the background, on events: the pull-request monitor's `monitor-poll.sh`, the
+  pull-request skill's `ready-wait.sh`, or `gh event listen` on the pull request with the one
+  event set `GH_PR_EVENT_TYPES` in `lib/gh.sh` names, reading the state once the stream attaches
+  and after each event ([pull-request/monitor.md](pull-request/monitor.md#poll-checks-over-rest)).
+  A session waiting on several PRs of one repository runs one watch over all of them, since
+  `monitor-poll.sh` takes several `--pr` values. Poll only where Event Streams is unavailable, at
+  90 s or longer: `gh run watch <id> --exit-status -i 90` for one run (the default is every 3 s),
+  or REST reads of `repos/<owner>/<repo>/pulls/<n>` and `commits/<sha>/check-runs`. The one
+  exception is a wait of two minutes or less that no event can end, such as `ready-wait.sh`'s
+  waits around the ready flip for a CI run to register: it reads every 10 s over REST, where an
+  unchanged answer is a `304` that costs nothing. Never loop `gh pr view` and never run `gh pr checks --watch`. 90 s is a floor per watcher, not a budget: with several
   watchers, poll every 2 s × watchers × counted requests per poll or slower, which keeps them near
   a third of the hourly REST budget. A `304 Not Modified` answer to a conditional request is not
   counted, so the pull-request monitor's seven reads count only when their answer changed; its three
@@ -224,9 +230,13 @@ follows this cadence:
   until `x-ratelimit-reset`, or `retry-after` when a secondary limit sends it, else at least one
   minute, then back off exponentially and give up after a few tries. `gh api rate_limit` does not
   show secondary limits and can count against them.
-- **Event subscriptions.** On `Subscription limit exceeded` from `gh event listen`, delete the
-  subscriptions of PRs confirmed `MERGED` or `CLOSED`, one literal command each
-  ([Delete the event subscriptions of a merged or closed PR](pull-request/merge.md#delete-the-event-subscriptions-of-a-merged-or-closed-pr)).
+- **Event subscriptions.** When `gh event listen` fails with "request rejected, or the subscription
+  limit may have been reached", or `monitor-poll.sh` or `ready-wait.sh` prints an `EVENTS-LIMIT`
+  line, delete the event subscriptions of merged and closed PRs
+  ([Delete the event subscriptions of merged and closed PRs](pull-request/merge.md#delete-the-event-subscriptions-of-merged-and-closed-prs)),
+  then retry the listen once (the pull-request monitor re-arms its watch; `ready-wait.sh` has
+  already read on a timer, so it takes no retry). When it fails that way again, wait without events
+  as **Waiting** says and report that the wait polls.
 
 Pointer: [best practices for using the REST API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api),
 [REST rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api),

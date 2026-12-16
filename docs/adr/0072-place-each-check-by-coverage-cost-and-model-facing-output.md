@@ -300,3 +300,75 @@ amends the 2026-11-22 addendum's "Budgets" and "Over budget":
   work its machine-path checks share ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7398359436)).
   [Issue #20992](https://github.com/melodic-software/claude-code-plugins/issues/20992) moves both
   checks to one gitleaks pass and ends the exemption.
+
+## Addendum (2026-12-13): the contract validator leaves pre-push
+
+This applies the 2026-11-24 changelog-fragment addendum's "Over budget: optimize first, then
+move" to `branch-checks`, and amends its "Seven whole-branch checks":
+
+- **Optimized.** `check-changelog-fragments.sh --check` reads the em-dash list only for a
+  fragment that has an em dash; it matched every fragment against every glob in the list (median
+  390 ms to 95 ms). The changelog order scan skips lines that open no fence, `##` heading or
+  comment and computes each version's sort key once, and `branch-checks` runs it beside the other
+  three parity modes instead of after them.
+- **Moved.** `validate-plugin-contracts.mjs` leaves `branch-checks`, already optimized by the
+  2026-11-28 addendum. On one CPU's share (`CPUQuota=100%`) it alone took 1.8 to 2.6 s (1.7 to
+  2.6 CPU-s), leaving too little of the 3 s for the rest of the hook, which takes 1,420 ms there;
+  on a loaded host (load average 28 to 54 on 32 cores) it took 3.05 to 3.5 s, so the deadline
+  stopped it on most pushes there while every push still paid for it. Check Catalog runs it with
+  the base ref set on every pull request out of draft, and a warning fails there too
+  (`scripts/validate-plugins.sh`); a contract error pushed to a draft now surfaces when the pull
+  request is marked ready. The whole-branch checks are now the changelog-parity modes,
+  `sync-plugin-options-docs.py --check`, and the marketplace, catalog and cheat-sheet generators.
+- **Evidence.** One changed skill line with its fragment, the hook run at both commits
+  interleaved, nothing pushed (WSL2, 2026-12-13): medians 3,020 ms to 1,420 ms under
+  `systemd-run --user --scope -p CPUQuota=100%`, where the old hook left a check to CI on 4 of 7
+  runs and the new one on none; 1,530 ms to 830 ms at load average 13, with CPU time 3,030 ms
+  to 1,460 ms. At `CPUQuota=50%` the parity job still reaches the deadline and is left to CI.
+
+## Addendum (2026-12-14): the gate judges jobs other repositories run
+
+This adds to the 2026-12-04 addendum's "Over budget moves to CI here"; the 3 s hook total stays the
+rule for every repository. `exclude_tags` in this repository's `lefthook.yml` takes a job out of
+this repository's hook only: every repository that pulls `lefthook-remote.yml` still runs it, and
+the gate timed it without judging it.
+
+- **Judged on its own.** A plugin job excluded here fails the hook budget gate when it alone takes
+  longer than its hook's scaled 3 s budget, at every size the gate runs. A job over it once is timed
+  again after the others and fails when over both times, or when it exits non-zero the second time:
+  one Windows job measured 79%, 83% and 103% of its budget in three CI runs of the same code.
+- **A floor, not the total.** The gate does not yet hold the sum of those jobs to 3 s, so a
+  repository whose commit stages several file types can still go over with every job passing here.
+- **Formatting rules on.** This repository has no PSScriptAnalyzer settings, so the fixture timed the
+  PowerShell formatter with every rule off. It now turns on common formatting rules.
+- **Known overruns are listed.** `scripts/git-hook-over-budget.txt` names each job known to run over
+  or within 15% of its budget, its platform and the size it starts at; the gate still judges it at
+  smaller sizes. Shell lint cannot move to CI for every consumer: not every one lints shell there.
+
+## Addendum (2026-12-14): the branch checks stop at 1.5 s
+
+This amends the 2026-12-03 "Fixed budget", which set the push-time warning and the deadline both to
+3000 ms. Guardrails `pre-push-content` runs after `branch-checks`, so a `branch-checks` that used its
+whole 3 s left no time for the scan and the push went over.
+
+- **Deadline.** The whole-branch checks stop 1500 ms after the hook starts, on every host. That is
+  the 3 s less the scan's 1,440 ms p90 below and the time to stop the checks. A stopped check is still
+  named as left to CI, where Check Plugins and Check Catalog run it once the pull request is out of
+  draft.
+- **Warning.** It stays at 3000 ms, the hook's budget, so only the git reads and fragment checks, which
+  run outside the deadline, can reach it. `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS` still sets both.
+- **Evidence.** lefthook's own times for 146 real pushes from one host over three days (WSL2, 32
+  CPUs, 2026-12-11 to 2026-12-14): p50 and p90 were 1,630 and 3,110 ms for `branch-checks`, 370 and
+  1,440 ms for the scan, 2,020 and 4,180 ms together; 52 pushes took over 3 s. With each push's
+  `branch-checks` cut at 1500 ms, 15 of them would still be over 3 s, from the scan or the fragment
+  checks alone. A 2000 ms deadline would leave 21 over and 2500 ms would leave 41.
+- **Cost.** 76 of those 146 pushes ran `branch-checks` past 1500 ms, so about half the pushes from a
+  host that busy leave at least one check to CI.
+- **The gate runs the checks.** The hook budget gate's push fixture changed no path that turns a
+  whole-branch check on, so the gate timed `branch-checks` with every check skipped (49 to 83 ms in
+  CI) and could not see one grow. Its fixture commit now also adds a blank line to
+  `scripts/pre-push-branch-checks.sh`, which turns on all five, and the gate sets the deadline to
+  the hook's own 1500 ms default times its push reference ratio. A check that would be stopped on a
+  push, in any of the gate's runs, prints that it is left to CI, which fails the gate in CI. The
+  gate's push total now includes the checks; on Windows the hook runs none of them, so only the
+  Linux gate gains this.

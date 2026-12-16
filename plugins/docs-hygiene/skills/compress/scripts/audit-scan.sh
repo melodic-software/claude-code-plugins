@@ -58,10 +58,29 @@ emit_row() {
   printf '| `%s` | %s | %s | %s |\n' "$1" "$2" "$3" "$4"
 }
 
+chezmoi_target_path() {
+  local seg segs=() out=()
+  IFS=/ read -ra segs <<<"$1"
+  for seg in "${segs[@]}"; do
+    while [[ "$seg" == private_* || "$seg" == readonly_* || "$seg" == executable_* ]]; do
+      seg="${seg#*_}"
+    done
+    [[ "$seg" == dot_* ]] && seg=".${seg#dot_}"
+    out+=("${seg%.tmpl}")
+  done
+  (
+    IFS=/
+    printf '%s' "${out[*]}"
+  )
+}
+
 is_signal1_path() {
-  local f="$1" base="${1##*/}"
+  local f base
+  f="$(chezmoi_target_path "$1")"
+  base="${f##*/}"
   [[ "$f" == '.claude/rules' || "$f" == '.claude/rules/'* ||
     "$f" == *'/.claude/rules' || "$f" == *'/.claude/rules/'* ]] && return 0
+  [[ "$f" == '.claude/agents/'*.md || "$f" == *'/.claude/agents/'*.md ]] && return 0
   [[ "$base" == 'AGENTS.md' || "$base" == 'CLAUDE.md' || "$base" == 'SKILL.md' ]] && return 0
   return 1
 }

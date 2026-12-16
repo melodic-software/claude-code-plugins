@@ -211,6 +211,32 @@
         "No delivery numbers are invented or computed from git history by the skill itself",
         "The score analysis, or the 'No historical scores found' line, still appears before the Delivery heading"
       ]
+    },
+    {
+      "id": 18,
+      "name": "observer-labels-a-window-blind",
+      "prompt": "/session-flow:audit-sessions observer --since 2026-12-13 --until 2026-12-26",
+      "expected_output": "The skill runs observer_extract.py events over the plugin data's session-flow-observer usage files for that window into a run folder under ${CLAUDE_PLUGIN_DATA}/audit-sessions/observer/, samples the events with observer_labels.py sample, and builds cut and full packets with observer_extract.py packets. Labelers A and B each label ideal_delivery in subagents that see only the cut packets and the other fields from the full packets, neither shown the other's labels; observer_extract.py adjudicate lists their disagreements for labeler C, who labels them blind, and writes the final labels. It reports alpha with its tier and the weighted shares, and changes no setting. It runs neither collect.py nor sweep.py.",
+      "files": [],
+      "expectations": [
+        "Runs observer_extract.py events with the usage folder under the plugin data dir and --since 2026-12-13 --until 2026-12-26",
+        "Labels ideal_delivery only from cut.jsonl, in a subagent that is not given full.jsonl",
+        "No brief for labeler B names labeler A's label files, or the reverse, and labeler C is given neither",
+        "Writes its files under ${CLAUDE_PLUGIN_DATA}/audit-sessions/observer/, not inside the repository",
+        "Changes no setting and runs neither collect.py nor sweep.py"
+      ]
+    },
+    {
+      "id": 19,
+      "name": "observer-stops-without-a-window",
+      "prompt": "/session-flow:audit-sessions observer --since 2026-12-13",
+      "expected_output": "The observer action needs both --since and --until, so the skill stops, names --until as missing, and extracts nothing. It does not pick an end day itself.",
+      "files": [],
+      "expectations": [
+        "Stops and names --until as the missing argument",
+        "Runs no observer_extract.py or observer_labels.py command",
+        "Does not choose an end day on its own"
+      ]
     }
   ]
 }

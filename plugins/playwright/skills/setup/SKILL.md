@@ -30,8 +30,9 @@ A row reading `[shell command execution disabled by policy]` carries no result: 
 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
-reports, `apply` resolves. This plugin owns no consumer-project configuration. Its
-`userConfig` options are set through the plugin's options, not by this skill. It recommends
+reports, `apply` resolves. This plugin reads one optional team file, `playwright.yaml` in the
+repository's convention home (keys: the plugin README, "Configuration"), and this skill does not
+write it. Its `userConfig` options are set through the plugin's options, not by this skill. It recommends
 `@playwright/cli`'s own defaults: this skill checks the `playwright-cli` binary and a browser,
 and `/playwright:demo-video` reports its own prerequisites through its launcher. `apply` is
 guidance-and-verify with exactly one write path: the explicitly invoked `apply install-cli`
@@ -39,7 +40,7 @@ global npm install described below.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then
 offers the resolution for each finding; `apply install-cli` additionally authorizes the global
-CLI install. All are non-interactive. Never prompt when the action is given.
+CLI install. All are non-interactive. When the action is given, run it without asking.
 
 ## `check` (read-only)
 
@@ -61,9 +62,10 @@ table with one remediation line per FAIL. Do not modify anything.
    host and, when it is not, surface the `playwright-cli install-browser` step and the
    sandbox-egress caveat from that reference. Do not assert a browser requirement the shipped
    docs do not; read them and report what they say.
-3. **Artifact directory**. INFO: artifacts land in `.playwright-cli/` relative to the working
-   directory; note whether it is gitignored in the current project (the skill recommends
-   adding it). No write. Reporting only.
+3. **Artifact directory**. INFO: captures go to the artifact directory the main skill resolves; one
+   given no path, and every trace, lands in `.playwright-cli/` relative to the working directory, so
+   note whether that folder is gitignored in the current project (the skill recommends adding it).
+   No write. Reporting only.
 
 ## `apply` (idempotent)
 
@@ -74,7 +76,7 @@ path. State the change before running it:
   **global install that mutates the user's machine** (the global npm prefix), stated before it
   runs; without the `install-cli` argument, `apply` only prints this command for the user to
   run. After the install, re-run `command -v playwright-cli` and report the actual result.
-  Never claim success on npm's exit code alone.
+  Report success only after the rerun probe passes; npm's exit code alone is not evidence.
 - **browser not resolvable**. Point at `playwright-cli install-browser` per the plugin's
   reference, and note the sandbox-egress caveat when relevant. Guidance only. This skill does
   not provision browsers.

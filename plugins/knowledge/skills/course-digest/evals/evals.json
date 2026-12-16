@@ -47,7 +47,7 @@
       "files": [],
       "expectations": [
         "Runs Phases 3-5 (synthesize, analyze, recommend) only — does NOT re-run Phase 1-2 browser extraction for an already-extracted course",
-        "Confirms all context (transcripts, frames, code repo) is gathered before beginning Phase 3 synthesis (critical ordering rule)",
+        "Confirms all context (transcripts, frames, code repo) is gathered before beginning Phase 3 synthesis (ordering rule)",
         "Tags each module summary with a context-level marker: `[transcript-only]`, `[transcript+frames]`, or `[full-context]`"
       ]
     },

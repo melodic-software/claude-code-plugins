@@ -234,10 +234,9 @@ using the apply lane's bottom-up ordering key. They are not in the approved list
 needs its own approval and is removable only after every path beneath it is gone. Verification
 still mutates nothing. It deliberately does not apply platform execution blockers, since
 it exists exactly where `execution-platform-unsupported` blocks the engine lane, and it has no
-deletion capability of any kind: the model deletes only verdict-`clear` paths in the manual lane,
-per item, under the hook-issued `ask` the PowerShell guard returns. Add a `permissions.ask`
-rule for the deletion spellings if that prompt must appear in `bypassPermissions`;
-leave `dontAsk` first, because that mode auto-denies an `ask` rule instead of prompting.
+deletion capability of any kind: only verdict-`clear` paths are deleted in the manual lane, per
+item, and the PowerShell guard denies each deletion spelling from the session, handing the owner
+the command to run themselves in PowerShell.
 
 ### Standalone Git checkout evidence
 
@@ -287,18 +286,19 @@ lost.
 
 Passing this bundle does not relax any non-Git protected name, non-Git VCS marker, mount,
 link/reparse, consumer protection, identity/descendant, or live-handle check. `handoff-verify` with
-evidence is read-only. On macOS, deletion remains a per-path manual handoff under the existing
-hook-issued `ask`. On Linux and Windows, `handoff-apply` consumes the same evidence file, runs the
-`handoff-verify` checks for each approved path in the same process immediately before removing it,
-and removes it only on `clear`, under the same `ask`: Linux deletes it, Windows recycles it. It
+evidence is read-only. On macOS, deletion remains a per-path manual handoff the owner runs. On
+Linux and Windows, `handoff-apply` consumes the same evidence file, runs the `handoff-verify`
+checks for each approved path in the same process immediately before removing it, and removes it
+only on `clear`, run by the owner after the guard denies it from the session: Linux deletes it,
+Windows recycles it. It
 removes on any `clear` verdict, with or without `accept_unpublished` on the entry; preview and
 token apply never evaluate the acknowledgement. The verdict still expires immediately.
 
 The command for an approved standalone checkout (`<skill-dir>` is the directory whose `scripts/`
 path `SKILL.md`'s engine commands give). `--tier` may not rank above the lowest
 `confidence_ceiling` among the checkout's hints, and a checkout with no hint is refused, removing
-nothing. Any verdict but `clear` removes nothing; confirm the guard's `ask` only for the tier and
-paths it lists.
+nothing. Any verdict but `clear` removes nothing; the owner runs the command the guard's denial
+names only for the tier and paths it lists.
 
 ```text
 "<hook-python>" "<skill-dir>/scripts/hygiene.py" handoff-apply --execute \
@@ -317,7 +317,7 @@ paths it lists.
 Fail-closed mapping: every unverifiable condition (handle tool missing or timing out, unreadable
 state, truncated coverage) lands in `contested`, never `clear`. A `clear` verdict authorizes
 nothing by itself. It reports that revalidation found no change and no contest at that instant;
-the human approval and the per-item prompt remain the authorization. Verdicts expire immediately:
+the human approval and the owner running each deletion remain the authorization. Verdicts expire immediately:
 any delay or interruption means re-running handoff-verify. Managed-state exclusion stays where it
 always was in the manual lane, with model judgment plus human review of the audit report, because
 snapshot entries carry no owner claim for the engine to check.
@@ -508,9 +508,10 @@ Verification records for the directory channel:
 The same guard also covers the PowerShell tool with the inverse tradeoff: PowerShell stays open for
 read-only support work, while engine invocations are hard-denied (Bash is the only engine lane) and
 known deletion spellings and .NET Delete calls resolve against the `disk_hygiene_enabled` kill <!-- portability-ok: R2 safety floor - .NET Delete guard -->
-switch. When the guard sees execution enabled they are downgraded to a hook-issued `ask`;
-when it sees a configured `false` (audit-only mode) they are denied outright, so the kill switch would
-block deletions on the PowerShell lane too and not only the Bash engine apply.
+switch. When the guard sees execution enabled they are denied with the command for the owner to
+run themselves in PowerShell; when it sees a configured `false` (audit-only mode) they are denied as
+disabled, so the kill switch blocks deletions on the PowerShell lane too and not only the Bash
+engine apply.
 
 The flagged set is not deletion-shaped only. It also covers destructive
 **non-deletion** spellings: `Move-Item`/`mv`/`move`, `Rename-Item`/`ren`/`rename`, the overwriting
@@ -518,7 +519,7 @@ writers (`Set-Content`, `Out-File`, `Add-Content`, `New-Item -Force`, and both `
 and `>>` append, with PowerShell's stream merges and `$null` discards excluded),
 and the volume operations (`Format-Volume`, `Clear-Disk`, `Initialize-Disk`), alongside `robocopy`
 mirror/purge/move and .NET `Delete`. Each resolves against the kill switch on the same terms as a <!-- portability-ok: R2 safety floor - .NET Delete guard -->
-deletion spelling: `ask` when execution is enabled, denied outright in audit-only.
+deletion spelling: denied with the owner's command when execution is enabled, denied as disabled in audit-only.
 
 Because the lane still **enumerates** spellings rather than denying unknown commands, its coverage
 remains knowingly partial: a raised bar, not a fail-closed lane. Concrete residuals: the
@@ -566,7 +567,7 @@ that is root-owned and not writable by the current user, checked per file includ
 same descriptor the value is read from, and never from a symlink; a managed value that restricts is honored from any file, and an untrusted enabling value is skipped so the
 user setting decides. The one honored source the guard cannot read is a session's `--settings` file
 (a runtime CLI flag no hook observes); a value supplied only there is not enforced. When the value
-resolves `false` (audit-only mode), `false` is guard-enforced as an outright deny with no prompt fallback, but
+resolves `false` (audit-only mode), `false` is guard-enforced as an outright deny with no owner handoff, but
 the two surfaces reach different lanes. The **always-on engine gate** enforces it against every Bash
 engine invocation **whether or not the clean skill is active**; it defers (no output) on any command that
 does not reference the engine, so it does **not** see PowerShell deletion spellings. Those are enforced by
@@ -580,7 +581,7 @@ the plugin data directory. Admitting a `preview` writes it, and so does admittin
 `handoff-apply`. Each records the file whose writing ends that step: the plan the preview reads (`--plan`) or
 writes (`plan-<tier>.json` beside the snapshot, in the inline `--tier`/`--path` form), or the mutation's
 `--report`. Admitting a `handoff-verify` writes it too, with no end file: a manual-lane delete
-follows each verify, and its PowerShell spelling gets its `ask` only from the belt, so only the idle
+follows each verify, and its PowerShell spelling gets its denial only from the belt, so only the idle
 timeout ends that step. While a verify's run is open, a later `preview`, `apply` or `handoff-apply`
 only restarts its idle clock and records no end file, so no engine call can end the manual lane early;
 only a `handoff-verify` opens it and only the timeout ends it. Any other admitted engine call, a `scan` included, only restarts an open run's
@@ -616,11 +617,11 @@ session cannot write without widening the belt to every file-writing tool, which
 does not do. What a forged end buys is the state a natural run end gives anyway: the engine gate and the
 approval token still gate every engine mutation, and other deletes answer to the session's own
 permission rules, the same as after a scan-only run. The difference is timing, chiefly in the manual
-lane, where the belt's `ask` is the only prompt on a PowerShell delete; a forged end there drops that
-prompt for the rest of the verify's hour.
+lane, where the belt's denial is the only check on a PowerShell delete; a forged end there drops that
+denial for the rest of the verify's hour.
 
 **Treat a resumed process as one without the belt.** Our probe found the belt absent after `claude -p --resume`,
-so a resumed session has no deny-by-default Bash lane and no PowerShell deletion prompts from this plugin; the
+so a resumed session has no deny-by-default Bash lane and no PowerShell deletion denials from this plugin; the
 always-on engine gate, the permission mode and the auto-mode classifier remain. The plugin answers with a notice: the
 `UserPromptExpansion` hook for a typed `/disk-hygiene:clean` and a `PreToolUse` hook on the `Skill` tool for a model
 load of it each write a per-session marker (`clean-invoked/<session_id>.launched` under the plugin data directory,
@@ -647,7 +648,7 @@ spellings, at any path; the notice covers Bash and PowerShell removals only insi
 that: the notice is advisory, not a gate, and relies on the model following it.
 
 An absent, unreadable, or ambiguous read fails **closed to enabled**: the guard stays
-active and forces a human prompt before every mutation **it sees**, meaning every Bash engine `apply`
+active and hands every mutation to the owner: it denies every mutation **it sees**, meaning every Bash engine `apply`
 and `handoff-apply` and, on PowerShell, only the flagged spellings above, so an unreadable toggle never silently disables
 the guard.
 
@@ -739,47 +740,19 @@ guard on the call itself (#3861), mirroring the watchdog's "could not decide" ru
 every call (exit 2), the engine gate denies any payload naming `hygiene.py` or carrying nothing, and
 the `/disk-hygiene:clean` expansion is blocked so the belt never loads. The engine gate's
 marker-free commands differ from the watchdog: they proceed unchecked with a once-per-session
-`systemMessage` notice to the user rather than an `ask`. The Stop detector is kept as the end-of-turn
-backstop. **Pointer:** when checking what each exit code does to a `PreToolUse` call, what a hook
-`ask` does in auto mode, and what a `-p` run with no permission host does with a request that
-would prompt, fetch [Exit code 2 behavior per event](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event),
-[PreToolUse `ask` decisions in auto mode](https://code.claude.com/docs/en/hooks#pretooluse-ask-decisions-in-auto-mode) and
-[Turn off permission prompts in unattended runs](https://code.claude.com/docs/en/headless#turn-off-permission-prompts-in-unattended-runs)
+`systemMessage` notice to the user rather than a denial. The Stop detector is kept as the end-of-turn
+backstop. **Pointer:** when checking what each exit code does to a `PreToolUse` call, fetch
+[Exit code 2 behavior per event](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event)
 live. The README states each surface in one table. The launch shape is asserted by
 `hooks/run-python-hook.test.sh` and `test_hygiene.py`, the no-interpreter posture by the former, and
 both are verified as step 1 of `/disk-hygiene:setup check`.
 
-**Claim:** the guard's PreToolUse `ask` on `hygiene.py apply --execute` held in every mode probed.
-Headless default mode denied the call, `--bg` default mode parked at the permission prompt, headless
-`--permission-mode bypassPermissions` and headless auto mode listed the call in
-`permission_denials` with the target intact, and an interactive `bypassPermissions` session showed
-the person a prompt and ran the delete only after they approved it. So the guard needs no gate that
-does not depend on the permission mode: in each mode its `ask` reaches a person or is denied. On the
-Windows PowerShell tool, the belt's `ask` on a manual-lane delete held in one headless auto-mode process
-(the call was denied and the target survived) but was absent after `claude -p --resume`, where the
-delete ran unprompted ([#5609 probe](https://github.com/melodic-software/claude-code-plugins/issues/5609#issuecomment-6388935329));
-the resume limit and the plugin's notice for it are stated under the kill
-switch's two surfaces above. **Basis:** the probe table in
-<https://github.com/melodic-software/claude-code-plugins/pull/5590> and
-<https://github.com/melodic-software/claude-code-plugins/pull/5590#issuecomment-5916629407>
-(Claude Code 2.1.285, Linux/WSL2, Bash tool, fresh scratch target);
-<https://github.com/melodic-software/claude-code-plugins/issues/5609#issuecomment-6332348323> (auto
-mode, 2.1.307) and
-<https://github.com/melodic-software/claude-code-plugins/issues/5609#issuecomment-6347852406>
-(interactive bypass, 2.1.308). The official docs do not name a
-hook `ask` under `bypassPermissions`: <https://code.claude.com/docs/en/permission-modes> says
-"Allow rules have no effect in `bypassPermissions`", and its "Actions no mode auto-approves" list
-names "Tools matched by an explicit ask rule" and critical-path `rm` and `rmdir`, not a hook `ask`;
-<https://code.claude.com/docs/en/hooks> lists `permissionDecision` as allow/deny/ask/defer and has
-a section on `ask` in auto mode, none on `bypassPermissions`. Upstream
-[anthropics/claude-code#37420](https://github.com/anthropics/claude-code/issues/37420) (a hook `ask`
-resets bypass mode; closed as not planned 2026-04-20) and
-[#79356](https://github.com/anthropics/claude-code/issues/79356) (a hook `ask` and `permissions.ask`
-not enforced on the PowerShell tool in default mode; closed as not planned 2026-09-21) leave the
-behavior undocumented. **As of:** 2026-10-22 for the probes; 2026-11-04 for the two doc pages.
-**Recheck:** a Claude Code changelog entry that names PreToolUse `ask` or `bypassPermissions`, a
-change to the "Actions no mode auto-approves" list, or a probe of the PowerShell tool under interactive
-resume.
+**The guard never asks.** It denies `hygiene.py apply --execute`, `handoff-apply --execute` and
+the PowerShell deletion spellings from the session in every permission mode, and each reason ends
+with the command for the owner to run themselves (with the `!` prefix, or in PowerShell). A deny
+needs no person at the keyboard to hold, so the removal approval cannot stall an unattended session
+or slide through a mode that would have approved a prompt. What is left to a mode is the resume
+gap above: a resumed process without the belt runs no guard at all.
 
 A depth-limited scan records every directory it declined to enter in `truncated_paths`. Truncated
 directories have no captured descendant set, so the preview blocks them (and anything beneath them)
@@ -1069,7 +1042,7 @@ on commands that name the engine, and the belt's PowerShell lane flags deletion 
 command line. `Start-Process -Verb RunAs` carries none, and the deletions live inside the script
 file. So the kill switch does not block this lane: offer it only when the kill-switch probe reports
 execution enabled. Nothing checks the script against the approved list except the operator, who
-reads the script's contents and then answers the UAC prompt. Making the belt `ask` or deny
+reads the script's contents and then answers the UAC prompt. Making the belt deny
 `-Verb RunAs` would be a guard change and stays with the owner.
 
 **Partly verified.** On 2026-10-01 a native PowerShell replica of this lane's per-path re-check

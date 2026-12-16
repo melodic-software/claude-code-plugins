@@ -537,17 +537,18 @@ const stubEnablementLayers = (
   }: { repoYaml?: string; userConfig?: Record<string, unknown> } = {},
 ) => {
   const repoFile = '/work/docs/conventions/context-budget.yaml'
+  const isRepoFile = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/') === repoFile
   on('settings.read', ($: unknown, e: { source?: string }) => ({
     value: e.source === 'user' && userConfig ? { pluginConfigs: { 'context-budget@melodic-software': { options: userConfig } } } : {},
   }))
   on('fs.stat', ($: unknown, e: { path: string }) => {
-    if (e.path === repoFile && repoYaml !== undefined) {
+    if (isRepoFile(e.path) && repoYaml !== undefined) {
       return { value: { kind: 'file', size: repoYaml.length, mtimeMs: 0, isLink: false } }
     }
     return { deny: `ENOENT: ${e.path}` }
   })
   on('fs.read', ($: unknown, e: { path: string }) => {
-    if (e.path === repoFile && repoYaml !== undefined) return { value: repoYaml }
+    if (isRepoFile(e.path) && repoYaml !== undefined) return { value: repoYaml }
     return { deny: `ENOENT: ${e.path}` }
   })
 }

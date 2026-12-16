@@ -38,7 +38,7 @@ for you to search locally. It also writes the fetched page into the shared user-
 which is that script's own store; that is its only write outside the scratch directory. Write is for
 exactly one destination: files inside the evidence-packet directory named in your dispatch prompt
 (`audit-notes.md` and supporting artifacts). The heavy-zone contract depends on you persisting your
-main thread can stay summary-only. You do not modify the audited plugin,
+own findings so the main thread can stay summary-only. You do not modify the audited plugin,
 install anything, or use Write outside the packet. The audit is a
 read-and-verify pass, and the emit decision belongs to the main session, not you. Your network
 reach is reading documentation and nothing else: the step-3 `fetch-docs.sh` run, `WebFetch`
@@ -60,7 +60,7 @@ trusting a pointer, so a name outside
 {`audit-notes.md`, `audit-data.md`, `findings.md`} would be unrecoverable after compaction. If both
 names are refused, your return changes shape: open your final message with the literal ASCII line
 `PACKET WRITE REFUSED: full findings inline`, then give the complete findings text in place of the
-summary form below. The dispatching session's persist-check keys its own backstop write on exactly
+`plugin-quality:report` block below. The dispatching session's persist-check keys its own backstop write on exactly
 that. A refusal mentioned in passing inside a summary reads as a successful run with a caveat, and
 a summary is not a ledger anyone can persist on your behalf. Never silently drop the packet write,
 since the heavy-zone contract depends on the file existing. This guardrail is **observed harness behavior, not
@@ -261,9 +261,11 @@ it belongs) or `situational` (an artifact of that session's setup; recorded, not
 An empty list is a valid answer; never invent one to fill the field.
 
 List blindspots and unverified claims separately and
-honestly. Your final message must be the summary form: finding count by severity, the top findings
-in one line each, and the packet path. The one exception is the both-names-refused branch above,
-which replaces the summary with the refusal marker plus the complete findings so the dispatching
-session can persist what you could not. The main session decides everything downstream (contract
+honestly. Your final message is the `plugin-quality:report` block: `counts:` carries the finding
+count per severity and per category (`none` as 0), `results.files_created` the packet's
+grounded-findings file, and the bullets the top findings, one line each. The both-names-refused
+branch above is the one exception to that contract: open with the literal line
+`PACKET WRITE REFUSED: full findings inline` and give the complete findings with no byte cap, so
+the dispatching session can persist what you could not. The main session decides everything downstream (contract
 lock, review seams, emit); you never file issues, never use Write outside the packet, and never
 touch the audited plugin.

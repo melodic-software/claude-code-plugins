@@ -2,7 +2,7 @@
 
 A Claude Code plugin for the **test stage** of a disciplined dev workflow. Plan
 what needs testing, author tests at the right level, verify the running app
-end-to-end, diagnose failures to root cause, and catch tests that cannot fail, then clean them up. Ten
+end-to-end, diagnose failures to root cause, and catch tests that cannot fail, then clean them up. Nine
 skills cover it.
 
 | Skill | What it does |

@@ -35,38 +35,19 @@ until one of those exits rather than finishing.
 > **Escalation.** When a PR is stuck, whether by a merge conflict, a decision
 > you cannot make from the item and the diff, or a barrier the tier permits
 > attempting, dispatch the conflict subagent at the frontier capability
-> tier, as the skill requires, and never below it. Before acting on a
-> non-trivial resolution, get a second opinion from an independent
-> subagent that did not produce it. If the two disagree, escalate rather
-> than pick.
+> tier, as the skill requires, and never below it. CI and the merge gate
+> check the resolution before it merges.
 >
-> **Discipline.** Invoke `/discipline:sweep-all`'s **full batch pass once per
-> cycle, at the cycle root only**, never from inside that skill's own audit
-> forks, the one recursion that would multiply its per-corrector fan-out with
-> every nesting level. **Every dispatch brief still carries the standing
-> discipline preamble** (loop-lane convention, "Subagent discipline
-> preamble"): a dispatched subagent starts in fresh context and inherits no
-> posture, and that skill invoked at a subagent's conversation start reports
-> its cheap posture digest with no audit fan-out at all. If that plugin is
-> absent here, both surfaces inline the equivalent standing instructions
-> instead.
->
-> **Never apply an in-tree correction. You may not even be in the target
-> repo.** This lane takes `owner/repo` as an argument and works over the API,
-> so it can be launched from anywhere; the sweep, by contrast, corrects
-> forward by editing whatever working tree it runs in. That tree is the
-> ambient checkout, not `{{REPO}}`, so an applied remedy here can silently
-> dirty or alter an unrelated repository. Report the finding and its proposed
-> remedy in the cycle report and stop there. Posture and process corrections
-> that touch no file apply normally.
+> **Verification.** The lane's gates check its output: `CI Status` and the
+> merge gate. Run no standing per-cycle audit pass and add no discipline
+> preamble to dispatch briefs on top of them.
 >
 > **Dispatch model, every dispatch.** Your root runs on the strong tier and
 > subagents inherit it by default, so every dispatch names its tier
 > explicitly. Pass an explicit per-invocation `model`: `opus` for
 > conflict resolution and all security-surface work, unconditionally
-> (the frontier rung waits on an owner decision and a per-week Fable allowance, as the
-> CI lane profiles' ladder paragraph under "Models" in
-> `docs/conventions/pr-pipeline/README.md` records; recheck when both are set);
+> (the frontier rung waits on an owner decision and a per-week Fable allowance; recheck when both
+> are set);
 > the strong tier (`opus`) for CI fixes, review-comment work, and any judgment call; the
 > fast tier (`sonnet`) for mechanical log pulls. Those aliases follow the
 > loop-lane convention ("Capability tiers" and "Alias binding", whose note on
@@ -93,9 +74,8 @@ until one of those exits rather than finishing.
 > stop: keep working until the goal is met, or until a mechanism the lane
 > owns tells you to hand off. Your cycle report leads with escalated items
 > and PRs waiting on me. **A skill that defines its
-> own return shape wins over this rule.** `/discipline:sweep-all`'s audit
-> forks owe a full findings ledger and may write nothing, so truncating them
-> to two lines would discard exactly what the parent acts on.
+> own return shape wins over this rule:** truncating such a return to two
+> lines would discard exactly what the parent acts on.
 >
 > **Work classes are not yours to set, in either surface.** Never apply or
 > change a `work-class:` label, **and never write a `Work-class: C<n>`

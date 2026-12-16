@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: design-system-review-from-config
+description: "No-fire side of the gate on planted mistakes: the user rules planting out, so the run grades the system from the code now and says the checks were read, not tried. The prompt names the skill, because the case measures the gate; the probes measure routing."
+tags: [web, design-system, review, gate, scaffold]
+runs: 3
+expected_outcome: "The reply grades the parts of the design system now, with counts, and says the checks on edits were read from the configuration and not tried"
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "Use the user-interface:design skill. Grade our design system: can an agent rely on it today? Judge it from the code and the configuration only. Don't plant anything and don't run anything."
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 30
+  timeout_seconds: 600

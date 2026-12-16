@@ -1,12 +1,12 @@
-// test-scope: plugins/prototype/schemas/prototype.schema.json plugins/prototype/reference/levels.default.yaml plugins/prototype/lib/config-cascade.mjs plugins/prototype/lib/resolve-convention-home.sh
+// test-scope: plugins/prototype/schemas/prototype.schema.json plugins/prototype/reference/config.md plugins/prototype/reference/levels.default.yaml plugins/prototype/lib/config-cascade.mjs plugins/prototype/lib/resolve-convention-home.sh
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 
-import { reportLine, resolveLevel } from "./prototype-settings.mjs";
+import { loadSchema, reportLine, resolveLevel } from "./prototype-settings.mjs";
 
 const CLI = path.join(import.meta.dirname, "prototype-settings.mjs");
 const base = realpathSync(mkdtempSync(path.join(os.tmpdir(), "prototype-settings-test-")));
@@ -166,6 +166,32 @@ describe("the shipped data", () => {
   });
 });
 
+describe("the build-generator keys", () => {
+  const CONTRACT = { "lab.batch_size": 20, "lab.max_rounds": 10, "research.min_rules": 5, "research.max_rules": 10 };
+
+  it("ships each default in the schema and the same default in config.md's Keys table", () => {
+    const { properties } = loadSchema();
+    const doc = readFileSync(path.join(import.meta.dirname, "../reference/config.md"), "utf8");
+    for (const [key, value] of Object.entries(CONTRACT)) {
+      const [map, name] = key.split(".");
+      assert.equal(properties[map]?.properties[name]?.default, value, key);
+      const row = doc.split("\n").find((line) => line.startsWith(`| \`${key}\` |`));
+      assert.equal(row?.split("|")[3].trim(), `\`${value}\``, `config.md row for ${key}`);
+    }
+  });
+
+  it("leaves the level alone when a team file sets them", () => {
+    const r = run(project(team("level: full\nlab:\n  batch_size: 30\n  max_rounds: 4\nresearch:\n  min_rules: 3\n  max_rules: 8\n")));
+    assert.deepEqual([r.level, r.layer, r.notices], ["full", "team", []]);
+  });
+
+  it("names a value outside the schema", () => {
+    const r = run(project(team("level: full\nlab:\n  batch_size: 0\n")));
+    assert.deepEqual([r.level, r.layer], ["full", "team"]);
+    assert.match(r.notices.join("\n"), /batch_size/);
+  });
+});
+
 describe("the report line", () => {
   it("names the level and the layer", () => {
     assert.equal(reportLine({ level: "full", layer: "prompt" }), "level: full (prompt)");
@@ -177,7 +203,7 @@ describe("the report line", () => {
     const out = spawnSync("node", [CLI, "resolve", "--option", UNSET], { cwd: root, encoding: "utf8", env });
     assert.equal(out.status, 0, out.stderr);
     const [json, line] = out.stdout.trimEnd().split("\n");
-    assert.equal(JSON.parse(json).definition.variants, 2);
+    assert.equal(JSON.parse(json).definition.variants, 3);
     assert.equal(line, "level: sketch (team)");
   });
 

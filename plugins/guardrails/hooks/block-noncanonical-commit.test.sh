@@ -47,6 +47,18 @@ run "git commit -m from a quoted-heredoc substitution (allowed: the body expands
   "git commit -m \"\$(cat <<'EOF'${NL}fix: rename \`foo\` for \$total${NL}${NL}Body.${NL}EOF${NL})\"" 0
 run "git commit -m with every \$ and backtick escaped (allowed)" \
   "git commit -m \"fix: costs \\\$5 and \\\`x\\\`\"" 0
+run "a second -m whose only \$ is backslash-escaped (allowed)" \
+  "git -C /tmp commit -q -m \"fix: a\" -m \"\\\$expand=members returns at most 25\"" 0
+run "an -m whose \$ follows three backslashes (allowed: the \$ is literal)" \
+  "git commit -m \"fix: a \\\\\\\$x\"" 0
+run "an -m whose \$ follows two backslashes (blocked: the \$ expands)" \
+  "git commit -m \"fix: a \\\\\$x\"" 2
+run "an escaped twin does not excuse an unescaped \$ in another -m (blocked)" \
+  "git commit -m \"fix: a\" -m \"see \\\$x\" -m \"see \$x\"" 2
+run "an -m with an embedded \$x (blocked)" "git commit -m \"fix: a\" -m \"see \$x\"" 2
+run "an -m with an embedded \${x} (blocked)" "git commit -m \"fix: a\" -m \"see \${x}\"" 2
+run "an -m with an embedded \$(...) (blocked)" "git commit -m \"fix: a\" -m \"see \$(date)\"" 2
+run "an -m with an unescaped backtick (blocked)" "git commit -m \"fix: a\" -m \"see \`id\`\"" 2
 run "git commit --message='...' with a \$ (allowed)" "git commit --message='has \$x'" 0
 run "a single-quoted twin elsewhere does not excuse a double-quoted -m (blocked)" \
   ": m 'fix \$x'; git commit -m \"fix \$x\"" 2

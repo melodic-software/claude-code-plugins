@@ -64,21 +64,9 @@ allowed() {
   [[ "$list" == *,"$tok",* ]]
 }
 
-# msg_count_to <var> <text>: how many times <text> occurs in RAW_COMMAND.
-# shellcheck disable=SC2329  # reached via the parse callback chain
-msg_count_to() {
-  local -n __mc_out="$1"
-  local __mc_rest="$RAW_COMMAND" __mc_n=0
-  while [[ -n "$2" && "$__mc_rest" == *"$2"* ]]; do
-    __mc_n=$((__mc_n + 1))
-    __mc_rest="${__mc_rest#*"$2"}"
-  done
-  __mc_out=$__mc_n
-}
-
 # shellcheck disable=SC2329,SC2016  # reached via the parse callback chain; literal `$` patterns
 msg_value_interpolates() {
-  local v="$1" esc d body re_hd hd rest pre close depth i n_all n_safe n_all_q
+  local v="$1" esc d body re_hd hd rest pre close depth i
   if [[ -n "${PS_HERESTRING_PLACEHOLDER+x}" && "$v" == "$PS_HERESTRING_PLACEHOLDER" ]]; then
     [[ "$RAW_COMMAND" == *'@"'* ]]
     return
@@ -89,25 +77,16 @@ msg_value_interpolates() {
     return
   fi
   [[ "$v" == *['$`']* ]] || return 1
-  msg_count_to n_all "$v"
-  if ((n_all > 0)); then
-    msg_count_to n_safe "m '$v'"
-    msg_count_to n_all_q "m'$v'"
-    n_safe=$((n_safe + n_all_q))
-    msg_count_to n_all_q "='$v'"
-    n_safe=$((n_safe + n_all_q))
-    ((n_safe == n_all)) && return 1
-  else
-    esc="${v//\\/\\\\}"
-    esc="${esc//\"/\\\"}"
-    esc="${esc//\$/\\\$}"
-    esc="${esc//\`/\\\`}"
-    msg_count_to n_all "$esc"
-    msg_count_to n_safe "m \"$esc\""
-    msg_count_to n_all_q "=\"$esc\""
-    n_safe=$((n_safe + n_all_q))
-    ((n_all > 0 && n_safe == n_all)) && return 1
-  fi
+  esc="${v//\\/\\\\}"
+  esc="${esc//\"/\\\"}"
+  esc="${esc//\$/\\\$}"
+  esc="${esc//\`/\\\`}"
+  rest="${RAW_COMMAND//"m '$v'"/}"
+  rest="${rest//"m'$v'"/}"
+  rest="${rest//"='$v'"/}"
+  rest="${rest//"m \"$esc\""/}"
+  rest="${rest//"=\"$esc\""/}"
+  [[ "$rest" != "$RAW_COMMAND" && "$rest" != *"$v"* && "$rest" != *"$esc"* ]] && return 1
   [[ "$v" =~ ^\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)$ ]] && return 1
   re_hd=$'^\\$\\(cat[[:space:]]+<<-?[[:space:]]*[\'"]([A-Za-z_][A-Za-z0-9_]*)[\'"][[:space:]]*\n'
   if [[ "$v" =~ $re_hd ]]; then

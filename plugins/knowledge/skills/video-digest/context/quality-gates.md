@@ -60,10 +60,10 @@ This table lists the **blocking artifacts per phase** (which must exist before t
 | `claim-inventory` | `research/claim-inventory.md` exists | Phase 3: landscape before research |
 | `synthesis-count-floor` | synthesis PNG count ≥ class floor | **warn**: do not promote junk; see `synthesis-contract.md` |
 | `synthesis-per-hour` | count / hours ≥ floor | **warn** |
-| `sheet-triage-coverage` | triage log sheets / contact sheets ≥ ratio | Phase 4: fan out per-sheet triage |
+| `sheet-triage-coverage` | triage log sheets / contact sheets ≥ ratio | Phase 4: triage every sheet |
 | `triage-json-present` | `key-frames/triage/manifest.json` validates | Phase 4: merge batch JSON; no markdown-only triage |
-| `triage-cell-completeness` | cells per sheet match `sheet-frame-index.json` | Phase 4: re-run sheet fan-out |
-| `triage-agentic-required` | every sheet has agentic `model` (not `selection-signals` / `heuristic` / `prng`) | Phase 4: vision subagent per sheet |
+| `triage-cell-completeness` | cells per sheet match `sheet-frame-index.json` | Phase 4: re-triage the incomplete sheets |
+| `triage-agentic-required` | every sheet has agentic `model` (not `selection-signals` / `heuristic` / `prng`) | Phase 4: vision verdict per sheet |
 | `triage-batch-files-present` | `key-frames/triage/batches/sheet_NNN.json` exists for every manifest sheet | Phase 4: write batch JSON before merge |
 | `heuristic-triage-forbidden` | markdown triage requires JSON manifest | Phase 4: do not PRNG/heuristic-fill triage log |
 | `densification-alignment` | windows with frame or gap ≥ ratio | Phase 6: pass 3 alignment |
@@ -137,15 +137,15 @@ Per cell in contact sheet (`frame-triage-checklist.json` `verdicts`):
 
 `keep-detail` | `promote-key-frame` | `duplicate` | `blur` | `talking-head-only` | `skip`
 
-**JSON SSOT:** subagents write `key-frames/triage/batches/sheet_NNN.json`; merge to `key-frames/triage/manifest.json`; render `key-frames/frame-triage-log.md` via `render-triage-log.js`. Do not treat markdown-only triage as complete.
+**JSON SSOT:** the triage writes `key-frames/triage/batches/sheet_NNN.json`; merge to `key-frames/triage/manifest.json`; render `key-frames/frame-triage-log.md` via `render-triage-log.js`. Do not treat markdown-only triage as complete.
 
 **Promotion SSOT:** `key-frames/promotion-decisions.json` → `vision-gated-promote.js` → `promotion-map.json`. **Triage SSOT:** `key-frames/triage/batches/sheet_NNN.json` → `merge-triage-json.js` → `render-triage-log.js`. No signal-derived or bulk-promote shortcuts. Verify scripts enforce agentic triage and vision-gated promotion.
 
-## High-volume fan-out
+## High-volume coverage
 
 When `watch.json` / `selection.json` sets `highVolume: true`:
 
-- Pass 1: **one subagent per contact sheet** (no band-sampling shortcut)
+- Pass 1: **a vision verdict for every contact sheet** (no band-sampling shortcut)
 - Do not truncate frames in temp session
 - Sheet triage ratio floor is 75% for long conferences. Partial triage fails the verify script
 

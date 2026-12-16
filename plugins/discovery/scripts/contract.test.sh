@@ -320,7 +320,7 @@ assert_present 'research SKILL.md demotes the token to file-identity' \
 assert_present 'research SKILL.md requires the structured preload field' \
   'skills/research/SKILL.md' 'preload: fired \| fallback'
 assert_present 'research dispatch contract forbids inferring fired from the token' \
-  'skills/research/context/dispatch.md' 'MUST NOT infer'
+  'skills/research/context/dispatch.md' 'does not infer `fired`'
 assert_present 'research evals grade matching-token-is-not-preload-proof' \
   'skills/research/evals/evals.json' 'matching-token-is-file-identity-not-preload-proof'
 assert_absent_in 'agents/explorer.md does not embed the preload token' \
@@ -344,7 +344,7 @@ assert_present 'explore SKILL.md requires the structured preload field' \
 assert_present 'explore SKILL.md gate treats a missing preload field as out-of-date' \
   'skills/explore/SKILL.md' 'A missing or unrecognized `preload:` field is an out-of-date agent definition'
 assert_present 'explore dispatch contract forbids inferring fired from the token' \
-  'skills/explore/reference/dispatch.md' 'MUST NOT infer'
+  'skills/explore/reference/dispatch.md' 'does not infer `fired`'
 assert_present 'explore evals grade matching-token-is-not-preload-proof' \
   'skills/explore/evals/evals.json' 'matching-token-is-file-identity-not-preload-proof'
 assert_absent_in 'agents/intent-tracer.md does not embed the discipline-liveness token' \
@@ -358,7 +358,7 @@ assert_present 'trace-intent SKILL.md demotes the token to file-identity' \
 assert_present 'trace-intent SKILL.md requires the structured preload field' \
   'skills/trace-intent/SKILL.md' 'preload: fired \| fallback'
 assert_present 'trace-intent dispatch contract forbids inferring fired from the token' \
-  'skills/trace-intent/context/dispatch.md' 'MUST NOT infer'
+  'skills/trace-intent/context/dispatch.md' 'do not infer `fired`'
 assert_present 'trace-intent evals grade matching-token-is-not-preload-proof' \
   'skills/trace-intent/evals/evals.json' 'matching-token-is-file-identity-not-preload-proof'
 

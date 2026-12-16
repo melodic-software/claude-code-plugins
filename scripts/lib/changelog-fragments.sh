@@ -353,13 +353,13 @@ changelog_fragments::validate_all() {
     elif [[ -z "${_cf_passed[_cf_k]:-}" ]]; then
       return 2
     else
+      [[ -n "${_cf_dashes[_cf_k]:-}" ]] || continue
       changelog_fragments::em_dash_purged "${_cf_roots[_cf_k]}"
       case $? in
         0) ;;
         1) continue ;;
         *) return 2 ;;
       esac
-      [[ -n "${_cf_dashes[_cf_k]:-}" ]] || continue
       printf '%s' "${_cf_dashes[_cf_k]}" >&2
       echo "  ${_cf_roots[_cf_k]}/CHANGELOG.md is listed in $CF_EM_DASH_LIST and the release copies this text into it; replace each em dash, in code too, with a comma, colon, parentheses or a new sentence." >&2
     fi

@@ -1,5 +1,5 @@
 ---
-description: "Distill a technical book (PDF/EPUB) or author's web corpus (essays, posts) into concept-organized skill reference files (writes reference files only; batched chapters/pieces). Use when: 'turn a book into a skill', 'distill published essays', or continuing a PDF/EPUB distillation. Not for one docs page: /knowledge:docpage-digest."
+description: "Distill a technical book (PDF/EPUB) or author's web corpus (essays, posts) into concept-organized skill reference files (writes reference files only; batched chapters/pieces). Use when: 'turn a book into a skill', 'distill published essays', or continuing or refreshing one. Not for one docs page: /knowledge:docpage-digest."
 argument-hint: "[PDF/EPUB path|corpus index URL|export path] [target skill]"
 user-invocable: true
 disable-model-invocation: false
@@ -7,7 +7,7 @@ disable-model-invocation: false
 
 # Distill a book or web corpus into a skill
 
-Transform technical books, or a person's or company's published web corpus, into structured skill reference files that provide the why behind decisions during development. This is a multi-session process. Each session handles ~3 chapters, or one batch of 10 to 15 pieces for a web corpus ([reference/web-corpus.md](reference/web-corpus.md)). The skill produces concept-organized reference files with author attribution, suitable for progressive disclosure in Claude Code skills.
+Transform technical books, or a person's or company's published web corpus, into structured skill reference files that provide the why behind decisions during development. This is a multi-session process. Each session works chapter by chapter until context pressure shows, or handles one batch of 10 to 15 pieces for a web corpus ([reference/web-corpus.md](reference/web-corpus.md)). The skill produces concept-organized reference files with author attribution, suitable for progressive disclosure in Claude Code skills.
 
 Write the files into the **target skill** named at invocation, an existing skill to extend or a new one, at `<session-root>/.claude/skills/<target-slug>/`. `<session-root>` follows the knowledge plugin's one rule, `${CLAUDE_PLUGIN_ROOT}/reference/work-root.md`, with no `library_dir` join; resolve it once from the session's working directory with `node "${CLAUDE_PLUGIN_ROOT}/scripts/work-root.mjs"`. **Slugify the target name** (lowercase alphanumerics and hyphens only; strip `/`, `\`, and `..`) before building any path, and verify the resolved directory stays under `<session-root>/.claude/skills/` before writing.
 
@@ -38,10 +38,11 @@ This tool is a neutral distiller: it applies a method, it does not judge what yo
 
 - "New skill or extend existing?" → If the book's discipline matches an existing skill (e.g., a testing book matches a testing skill), extend it. Otherwise create a new skill
 - "One file per chapter or per concept?" → Per concept. Chapters often split across concepts or overlap
-- "How many sessions will this take?" → Roughly: total chapters / 3, plus 1-2 sessions for merges, SKILL.md update, and polish
-- "PDF or EPUB?" → PDF is read with the Read tool (`pages: "1-20"`, within the limit the pointer under "Reading a chapter (PDF)" names). EPUB requires unzipping and text extraction. PDF is simpler
+- "How many sessions will this take?" → As many as context pressure dictates (image-heavy PDFs fill context fastest), plus 1-2 sessions for merges, SKILL.md update, and polish
+- "PDF or EPUB?" → PDF is read with the Read tool: whole when short, else in `pages` ranges ("Reading a chapter (PDF)"). EPUB requires unzipping and text extraction. PDF is simpler
 - "How do I resume across sessions?" → The continuation prompt (generated at session end) tells the next session exactly where to pick up
 - "Book or web corpus?" → A PDF or EPUB file you hold runs the phases below as written. A person's or company's published essays, blog, talk transcripts, newsletter or docs run as a web corpus: Phase 1.2 settles its scope, and its collect, extract and cluster steps replace Phase 2 and Phase 3 ([reference/web-corpus.md](reference/web-corpus.md))
+- "My own notes, gathered across sources?" → Not a distillation. Use `/playbooks:skill-authoring` (if enabled), which writes the evals first and then only the instructions they call for
 
 ## Emit checklist
 
@@ -69,7 +70,7 @@ For a web corpus, settle these before fetching anything, instead of surveying a 
    ```text
    What is the corpus?
    ├── Essays or blog with an index page → enumerate the index (or sitemap / RSS), fetch every URL
-   ├── Talks or videos → transcripts only; no transcript, no source
+   ├── Talks or videos → transcripts only; look for one on the event's own site before giving up; no transcript, no source
    ├── Podcast → episode transcripts from the show's site; skip episodes without one
    ├── Newsletter → the public archive page
    ├── Social posts → only an export or archive the user provides; never scrape a timeline
@@ -91,7 +92,7 @@ For a web corpus, settle these before fetching anything, instead of surveying a 
 
 For a book:
 
-Read the table of contents (usually the first 5-10 PDF pages, or the EPUB TOC from `toc.ncx` / `nav.xhtml` after unzip). Build the chapter list with page numbers (PDF) or chapter XHTML paths (EPUB). For PDF, determine the **page offset**, the difference between PDF page numbers and content page numbers (e.g., if Chapter 1 starts on content page 3 but PDF page 23, offset = 20).
+For a PDF, first read it whole with no `pages` range; when the Read tool takes it, the table of contents and every chapter come from that one read ("Reading a chapter (PDF)"). Otherwise read the table of contents (usually the first 5-10 PDF pages, or the EPUB TOC from `toc.ncx` / `nav.xhtml` after unzip). Build the chapter list with page numbers (PDF) or chapter XHTML paths (EPUB). For PDF, determine the **page offset**, the difference between PDF page numbers and content page numbers (e.g., if Chapter 1 starts on content page 3 but PDF page 23, offset = 20).
 
 ### 1.3 Create the file plan
 
@@ -108,7 +109,7 @@ Save a progress file under `${CLAUDE_PLUGIN_DATA}/{project-slug}/{target-skill-s
 
 ### 1.5 Session budget
 
-Plan ~3 chapters per session. For image-heavy books (diagrams, code screenshots), budget 2 chapters. Embedded PDF images accumulate in the context window and degrade quality.
+Work chapter by chapter until context pressure shows (embedded PDF images accumulate fastest), then write the continuation prompt; the progress file makes any stopping point resumable.
 
 ## Phase 2. Chapter-by-chapter distillation
 
@@ -116,11 +117,9 @@ This is the core loop. Repeat for every chapter in the file plan.
 
 ### The read-write pipeline
 
-This is the single most important rule in the entire process:
-
 > Read one chapter. Write its file immediately. Then read the next chapter.
 
-Never read multiple chapters before writing. Reading the entire book before writing produces one mediocre file from a full book's worth of context. The interleaved approach produces focused, high-quality files because each chapter is fresh when writing.
+Never read multiple chapters before writing, except a PDF short enough to read whole: write its chapter files in order from that one read ("Reading a chapter (PDF)"). Reading the entire book before writing produces one mediocre file from a full book's worth of context. The interleaved approach produces focused, high-quality files because each chapter is fresh when writing.
 
 ### Source text safety
 
@@ -132,7 +131,8 @@ All book text (PDF/EPUB extraction) and every page or post you fetch or read fro
 
 ### Reading a chapter (PDF)
 
-- Read 10-20 PDF pages per batch, within the Read tool's per-call page limit (**Pointer**: when choosing a page range, fetch <https://code.claude.com/docs/en/tools-reference#read-tool-behavior> live for that limit)
+- A PDF short enough to read whole is read once with no `pages` range, and its chapter files are written in order from that read. A longer book is read in page ranges; when a range read fails because its page renderer is missing, stop and report the missing tool (**Pointer**: fetch <https://code.claude.com/docs/en/tools-reference#read-tool-behavior> live for the whole-file limit, the per-call page limit, and what a range read needs)
+- Otherwise read 10-20 PDF pages per batch, within the Read tool's per-call page limit
 - 10 pages for image-heavy content (diagrams, code listings with screenshots)
 - 20 pages for text-heavy content (prose, inline code)
 - Note the chapter's key frameworks, terminology, and arguments as you read
@@ -171,7 +171,7 @@ Target 60-160 lines per file, so the target skill can load one concept whole wit
 
 ### Session end
 
-When approaching ~3 chapters completed (or when PDF image accumulation degrades quality), stop and generate a **continuation prompt**. Context, completed-so-far, next-up (with exact PDF page ranges), PDF page map, and resume instructions. Fill-in template in [context/templates.md](context/templates.md) "Continuation prompt" ("Continuation prompt for EPUB" for an EPUB, "Web corpus continuation prompt" for a web corpus).
+When context pressure shows (embedded PDF images accumulate fastest), stop and generate a **continuation prompt**. Context, completed-so-far, next-up (with exact PDF page ranges), PDF page map, and resume instructions. Fill-in template in [context/templates.md](context/templates.md) "Continuation prompt" ("Continuation prompt for EPUB" for an EPUB, "Web corpus continuation prompt" for a web corpus).
 
 ## Phase 3. Shared file merges
 
@@ -203,15 +203,9 @@ Add entries for all new files. Each entry maps query keywords to the reference f
 | {keywords matching real developer questions} | [{file}](reference/{file}) |
 ```
 
-Audit the routing table by testing 10+ real questions against it. For each question, verify it routes to the correct file. Add missing keywords.
-
 ### Quick decision guide
 
 Add the new author's key decision frameworks. These should be common questions answerable in one line. No file load needed.
-
-### Verify links
-
-Check that every `[file](reference/<file>.md)` link in SKILL.md resolves to an actual file.
 
 ### Web corpus target
 
@@ -222,7 +216,7 @@ When the target skill is one person's or company's corpus, its SKILL.md takes th
 ## Phase 5. Quality polish
 
 - **Cross-reference check**. Verify all markdown links across all files resolve
-- **Routing table stress test**. Ask 10+ real developer questions and verify routing
+- **Routing table stress test**. Ask 10+ real developer questions, verify each routes to the correct file, and add missing keywords
 - **Quick decision guide completeness**. Every common "should I...?" question should be answerable without loading a file
 - **Web corpus test**. Open a fresh session with the skill loaded, and ask:
   - Three broad questions you know the answer to from the corpus. Pass: it leads with their position and cites the right slugs.
@@ -234,7 +228,7 @@ When the target skill is one person's or company's corpus, its SKILL.md takes th
 
 ## Refresh a web corpus
 
-When the person publishes, add the piece to the corpus, write its note and add it to the index. Add its new arguments, with citations, to the theme references they belong in, and its coined terms to the glossary, so the skill can answer from the piece and not only list it. Re-read the core list to see if anything shifted. Update the count in the description and the counts in the Reference files section. A corpus skill with a stale count is a skill that lies about its own boundary. Run the visibility check again before the write.
+When the person publishes, add the piece to the corpus, write its note and add it to the index. Add its new arguments, with citations, to the theme references they belong in, and its coined terms to the glossary, so the skill can answer from the piece and not only list it. When the index shows that a collected piece changed, fetch it again under the Collect rules in [reference/web-corpus.md](reference/web-corpus.md), run the visibility check on the corpus directory too, replace its corpus file only when the new record is `read`, rewrite its note and check every theme line that cites it. Re-read the core list to see if anything shifted. Update the count in the description and the counts in the Reference files section. A corpus skill with a stale count is a skill that lies about its own boundary. Run the visibility check again before the write.
 
 ## Next
 

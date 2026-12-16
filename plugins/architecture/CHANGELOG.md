@@ -3,6 +3,41 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.26] - 2026-12-16
+
+### Changed
+
+- Skill wording: bare "never" and "do not" lines now state the positive rule with its scope (boundary rules, nested repositories, competing hypotheses, scan exit 2, OTEL divergence, design-smell candidates), without loosening any rule.
+
+## [7.2.25] - 2026-12-15
+
+### Changed
+
+- `/architecture:adr` record tells Opus 5 to keep every section of the derived set and match each one's length to what the decision needs, per the Opus 5 prompting guide's written-deliverable-length advice (#22128).
+
+## [7.2.24] - 2026-12-14
+
+### Changed
+
+- **`improve`: deepening briefs tag their inputs.** The scan briefing puts the assigned area and glossary terms, and the return schema, in their own tags; the interface-design brief puts the technical packet in its own tag, apart from the design constraint.
+- **Shared enforcement-ladder contract synced to 3.5.1.** Guidance-tier rules are stated with the reason they matter, and strengthening a loaded and ignored rule adds its missing reason.
+
+- **`setup` reports each key as `old -> new` without a fixed re-read.** The Edit or Write tool result already confirms the write; the skill re-reads a target only after a write whose result does not confirm it, such as a shell redirect.
+
+- **Fewer, sharper eval cases.** Removes 2 eval cases that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+## [7.2.23] - 2026-12-13
+
+### Fixed
+
+- `lib/config-root.sh` `resolve` now returns the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself, instead of `CLAUDE_PROJECT_DIR` verbatim, so a session started in a repository subdirectory reads the team layer from the repository root.
+
+## [7.2.22] - 2026-12-13
+
+### Fixed
+
+- `/architecture:map-landscape` no longer drops `requirements*.txt` development dependencies when a `pyproject.toml` exists, and PEP 735 `[dependency-groups]` members now appear in `dev_dependencies`.
+
 ## [7.2.21] - 2026-12-09
 
 ### Fixed

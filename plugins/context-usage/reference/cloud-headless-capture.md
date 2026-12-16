@@ -213,8 +213,8 @@ The plugin therefore does **not** ship a transcript-derived capture path.
 - **`unknown` in a session where the module does not run is the expected steady state.** Report
   it as "no instrument in this environment" (or "mods off" where that is the cause), never as a
   broken install, a missing dependency, or a reason to ask the operator to fix something.
-- **The conservative path is still correct.** Nothing here changes the fail-open rule: `unknown`
-  means take the conservative route.
+- **The fail-open rule is unchanged.** `unknown` means there is no reading, and each consumer takes
+  the path it states for it.
 - **Do not synthesize a zone from any other source.** The three reachable near-substitutes each
   require inventing or trusting something the channel does not supply: the cumulative OTel counter,
   the OTel `api_request` event with no window size, and the transcript's internal entry format.

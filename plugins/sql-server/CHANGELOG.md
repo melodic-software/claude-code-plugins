@@ -3,6 +3,29 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.15.3] - 2026-12-14
+
+### Changed
+
+- **Fewer, sharper eval cases.** Removes 1 eval case that repeated another case's contract, ran a design experiment, or could not tell a working skill from a broken one ([what a case must earn](../../docs/review/evals.md#what-a-case-must-earn)).
+
+### Fixed
+
+- **`list_databases` says what it returns.** Its description now names the environment whose allow-list filters the list, says the names are sorted, and explains `complete` and `reason`. Four other tool descriptions were tightened so the tools list stays within its byte budget.
+
+## [0.15.2] - 2026-12-13
+
+### Fixed
+
+- **`setup check` reports an environment the server closed.** When the reload-state file listed a closed environment and nothing pending, the `pending widening` row printed `PASS none held` while the server refused that environment. The row now warns and names each closed environment, and the `status` JSON line carries a `closed` list beside `keys`.
+- **The README names the right tool counts.** Six tools declare `readOnlyHint`, not five, and `script_dry_run`, `script_commit` and `apply_config` carry the approval flag along with `write`; the "Approval on every call" section and scenario S4 said only `write` did.
+
+## [0.15.1] - 2026-12-13
+
+### Fixed
+
+- Setup's `init` compares the stored registration's node, launch, config and data-dir paths as paths, so on Windows a stored `C:/...` path no longer counts as changing to the same `C:\...` path (letter case is ignored on Windows only), and an unchanged registration is no longer reported as reaching further ([#21233](https://github.com/melodic-software/claude-code-plugins/issues/21233)).
+
 ## [0.15.0] - 2026-12-13
 
 ### Added

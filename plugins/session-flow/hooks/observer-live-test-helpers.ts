@@ -11,7 +11,9 @@ export const PROJECT = '/proj'
 const TEAM_SCRIPT = '/plugin/lib/observer-team.mjs'
 export const LIVE = `${DATA}/session-flow-observer/live-${SID}.jsonl`
 const LEDGERS = `${PROJECT}/.work/running-retros`
+const fileKey = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
 export const FINDING = 'finding: Merged without reading the pr-verify verdict.\ncategory: verification\nrule: R6 merge only after the verdict (handoff Current rules)\nevidence: gh pr merge ran before monitor-poll --verdict'
+export const IMPROVEMENT_FINDING = 'finding: The flaky test failure was not raised.\ncategory: improvement\nrule: AGENTS.md: fix what you find in place\nevidence: the second run passed and nothing was said'
 export const USAGE = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 900, cache_creation_input_tokens: 0 }
 export const BAND = {
   plugin: 'session-flow',
@@ -25,6 +27,7 @@ export type World = {
   sid: string
   files: Record<string, string>
   store: Record<string, unknown>
+  storeGate?: (key: string) => Promise<void> | undefined
   forks: string[]
   replies: (() => Promise<ModelForkResult>)[]
   fills: string[]
@@ -37,16 +40,18 @@ export type World = {
   appends: string[]
   submits: string[]
   aborts: string[]
+  registered: string[]
   appendDeny?: string
   team?: object
   offsets: number[]
   readError?: string
+  redactError?: string
   toolUses?: { name: string; input: unknown }[]
   toolResult?: (e: { tool: string; file_path?: unknown; command?: unknown }) => Promise<ToolCallResult<string> | undefined> | ToolCallResult<string> | undefined
 }
 
 export const world = (on: On, env: Record<string, string> = {}, hasProcess = true) => {
-  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], offsets: [] }
+  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], registered: [], offsets: [] }
   const ran = (exitCode: number, stdout: string, stderr = '') => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
   on('process.run', ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
     if (!hasProcess) throw new Error('process.run is not available on this surface')
@@ -60,33 +65,45 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
     return ran(0, '')
   })
   on('ui.toast', ($: unknown, e: { text: string }) => (w.toasts.push(e.text), { value: undefined }))
-  on('command.register', ($: unknown, e: { name: string }) => ({ value: { command: e.name } }))
+  on('command.register', ($: unknown, e: { name: string }) => (w.registered.push(e.name), { value: { command: e.name } }))
   on('command.run', () => ({ text: 'beneath' }))
   mock.env(on, env)
   on('session.id', () => ({ value: w.sid }))
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: DATA, CLAUDE_PROJECT_DIR: PROJECT, CLAUDE_PLUGIN_ROOT: '/plugin' } }))
-  on('fs.exists', ($: unknown, e: { path: string }) => ({ value: e.path in w.files || Object.keys(w.files).some(f => f.startsWith(`${e.path}/`)) }))
+  on('fs.exists', ($: unknown, e: { path: string }) => {
+    const path = fileKey(e.path)
+    return { value: path in w.files || Object.keys(w.files).some(f => f.startsWith(`${path}/`)) }
+  })
   on('fs.read', ($: unknown, e: { path: string; offset?: number; length?: number }) => {
-    if (!(e.path in w.files) || e.path === w.readError) throw new Error(`ENOENT: ${e.path}`)
+    const path = fileKey(e.path)
+    if (!(path in w.files) || path === w.readError) throw new Error(`ENOENT: ${e.path}`)
     if (e.offset !== undefined) w.offsets.push(e.offset)
     const from = e.offset ?? 0
-    return { value: new TextDecoder().decode(new TextEncoder().encode(w.files[e.path]!).slice(from, e.length === undefined ? undefined : from + e.length)) }
+    return { value: new TextDecoder().decode(new TextEncoder().encode(w.files[path]!).slice(from, e.length === undefined ? undefined : from + e.length)) }
   })
   on('fs.stat', ($: unknown, e: { path: string }) => {
-    if (!(e.path in w.files)) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file', size: new TextEncoder().encode(w.files[e.path]!).length, mtimeMs: 1_791_050_400_000, isLink: false } }
+    const file = w.files[fileKey(e.path)]
+    if (file === undefined) throw new Error(`ENOENT: ${e.path}`)
+    return { value: { kind: 'file', size: new TextEncoder().encode(file).length, mtimeMs: 1_791_050_400_000, isLink: false } }
   })
   on('fs.write', ($: unknown, e: { path: string; text: string }) => {
-    if (e.path in w.files) w.rewrites.push(e.path)
-    w.files[e.path] = e.text
+    const path = fileKey(e.path)
+    if (path in w.files) w.rewrites.push(path)
+    w.files[path] = e.text
     return { value: undefined }
   })
-  on('fs.list', ($: unknown, e: { path: string }) => ({
-    value: Object.keys(w.files)
-      .filter(f => f.startsWith(`${e.path}/`) && !f.slice(e.path.length + 1).includes('/'))
-      .map(f => ({ name: f.slice(e.path.length + 1), kind: 'file', size: 0, mtimeMs: 1_791_050_400_000, isLink: false })),
-  }))
-  on('store.get', ($: unknown, e: { key: string }) => ({ value: w.store[e.key] }))
+  on('fs.list', ($: unknown, e: { path: string }) => {
+    const prefix = `${fileKey(e.path)}/`
+    return {
+      value: Object.keys(w.files)
+        .filter(f => f.startsWith(prefix) && !f.slice(prefix.length).includes('/'))
+        .map(f => ({ name: f.slice(prefix.length), kind: 'file', size: 0, mtimeMs: 1_791_050_400_000, isLink: false })),
+    }
+  })
+  on('store.get', ($: unknown, e: { key: string }) => {
+    const gate = w.storeGate?.(e.key)
+    return gate ? gate.then(() => ({ value: w.store[e.key] })) : { value: w.store[e.key] }
+  })
   on('store.set', ($: unknown, e: { key: string; value: unknown }) => ((w.store[e.key] = e.value), { value: undefined }))
   on('store.delete', ($: unknown, e: { key: string }) => (delete w.store[e.key], { value: undefined }))
   on('store.keys', () => ({ value: Object.keys(w.store) }))
@@ -96,7 +113,10 @@ export const world = (on: On, env: Record<string, string> = {}, hasProcess = tru
     return { value: reply ? await reply() : { isAnswered: true, text: 'finding: none', usage: USAGE } }
   })
   on('prompt.fill', ($: unknown, e: { text: string }) => (w.fills.push(e.text), { isFilled: true, text: e.text, cursor: e.text.length }))
-  on('session.redact', ($: unknown, e: { text: string }) => ({ value: e.text.replace(/sk-[a-z0-9]+/g, '<REDACTED: API key>') }))
+  on('session.redact', ($: unknown, e: { text: string }) => {
+    if (w.redactError !== undefined && e.text.includes(w.redactError)) throw new Error('redact failed')
+    return { value: e.text.replace(/sk-[a-z0-9]+/g, '<REDACTED: API key>') }
+  })
   on('ui.invalidate', () => ({ value: undefined }))
   on('session.start', () => ({ cwd: PROJECT }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
@@ -145,4 +165,6 @@ export const ledgerOf = (w: World) => {
   if (ledger === undefined) throw new Error('no running-retro ledger was written')
   return ledger
 }
-export const answer = (text: string) => async (): Promise<ModelForkResult> => ({ isAnswered: true, text, usage: USAGE })
+type Found = { text: string; props: Record<string, unknown> }
+export const leaf = async (ui: { findAll: (q: { type: string; text: string }) => Promise<Found[]> }, text: string) => (await ui.findAll({ type: 'Text', text })).find(t => t.text === text)
+export const answer = (text: string) =>async (): Promise<ModelForkResult> => ({ isAnswered: true, text, usage: USAGE })

@@ -13,11 +13,24 @@ Additive (minor bump): a linked worktree reads the personal override from the ma
 surface may declare the optional org layer. The other entries below leave `contract_version` as it
 is.
 
+- **The `bash-format` `shellcheck_severity` row names its current readers.** `lint` and
+  `lint-full.sh` read the key; the row no longer lists an end-of-turn run. Layers and precedence are
+  unchanged, so `contract_version` stays.
+- **`work-items` retires its `verification` row and the `evidence_reviewed` fix-gate floor.**
+  `/work-items:work`'s bug path no longer runs the reproduction capture check, so the plugin's
+  `verification`, `verification_skills` and `bug_path.fix_gate.evidence_reviewed` keys have no
+  reader; its settings row now names four fix-gate floors. Layers and precedence are unchanged,
+  so `contract_version` stays.
 - **Resolution algorithm step 1 names its start directory.** Absent an explicit root, every
   reader anchors at the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that
   is unset), never `CLAUDE_PROJECT_DIR` itself, which extends ADR 0075 fix 13 from hooks and lanes
   to every reader. The anchor shapes that diverge from it are recorded as undeclared deviations.
   Layers and precedence are unchanged, so `contract_version` stays.
+
+- **`lib/config-root.sh` anchors at Resolution algorithm step 1.** `config_root_resolve` returns
+  the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that
+  directory itself, never `CLAUDE_PROJECT_DIR` itself, so it and every reader that sources a copy
+  leave the undeclared deviations. `contract_version` stays.
 
 - **An optional org layer, `<home>/<concern>.org.yaml`.** It sits between `userConfig` and team,
   holds an organization baseline a sync writes into every repository, and is never edited in place.

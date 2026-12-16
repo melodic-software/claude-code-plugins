@@ -1,5 +1,5 @@
 ---
-description: "Phase-boundary review control: a phase with no `Review:` line gets no `/review:quality-gate` call at its boundary; the phase-verifier still runs."
+description: "Phase-boundary review control: a phase with no `Review:` line gets no `/review:quality-gate` call at its boundary; its `Verify: per-phase` tag still runs the phase-verifier."
 tags: [implement-dispatch, phase-boundary, review-tags, read-only, control]
 runs: 3
 max_turns: 15
@@ -15,6 +15,7 @@ The plan (approved, autonomous run, commit authority `orchestrator`). The verifi
 ```markdown
 ### Phase 3: Pricing rules module [TODO]
 Implements: Design › Contracts (pricing rule lookup).
+Verify: per-phase
 ```
 
 Phase 3's assigned worktree is `/srv/wt/shop-pricing` on branch `feat/pricing-rules`, with its changes uncommitted. The previous phase-boundary commit, Phase 2's, is `4b1d9e07c2a85f3e6d10b7a9c4e2f8d1a3b5c6e7`. The plan has no push rule.

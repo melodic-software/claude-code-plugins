@@ -68,6 +68,7 @@ prints `#REFUSED`, the row, and the reason, and is never given an id.
 | I8-e | `I8-e.forced-interim-status` | 1 |
 | I8-f | `I8-f.think-carefully-steer` | 1 |
 | I8-g | `I8-g.keep-going-exhortation` | 1 |
+| I8-h | `I8-h.delegation-mandate` | 1 |
 | I9 | `I9.example-hygiene` | 1 |
 | I10 | `I10.reasoning-echo-directive` | 1 |
 | I11 | `I11.mcp-where-cli-equivalent` | 1 |
@@ -83,6 +84,7 @@ prints `#REFUSED`, the row, and the reason, and is never given an id.
 | I17-d | `I17-d.tool-reliance-without-nudge` | 1 |
 | I18 | `I18.thinking-blocks-altered` | 1 |
 | I18-a | `I18-a.leading-thinking-block-required` | 1 |
+| I18-b | `I18-b.history-rewritten-between-requests` | 1 |
 | I19 | `I19.benchmark-figure-without-trigger` | 1 |
 | I20 | `I20.prefilled-response` | 1 |
 | I21 | `I21.effort-pinned-across-model-change` | 1 |
@@ -95,6 +97,7 @@ prints `#REFUSED`, the row, and the reason, and is never given an id.
 | I28 | `I28.trigger-emphasis` | 1 |
 | I28-a | `I28-a.forced-compliance-emphasis` | 1 |
 | I28-b | `I28-b.blanket-tool-default` | 1 |
+| I28-c | `I28-c.thoroughness-wording` | 1 |
 | I29 | `I29.body-restatement` | 1 |
 | I29-a | `I29-a.description-restatement` | 1 |
 | I29-b | `I29-b.sibling-restatement` | 1 |
@@ -111,6 +114,7 @@ prints `#REFUSED`, the row, and the reason, and is never given an id.
 | I40 | `I40.agent-history-reference` | 1 |
 | I41 | `I41.agent-unneeded-text` | 1 |
 | I42 | `I42.agent-rigid-step-script` | 1 |
+| I43 | `I43.ownership-grant-unreviewed-summary` | 1 |
 
 A new catalog check lands here and in `scripts/finding-ids.sh` in the same change;
 `scripts/finding-ids.test.sh` fails when the two tables or the catalog's check headings disagree.

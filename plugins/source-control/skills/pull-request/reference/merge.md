@@ -76,7 +76,7 @@ Re-check all check runs for any state changes, then re-check for new comments si
 Default merge mode is squash: one squashed commit per PR onto the default branch. Follow the consuming project's convention when it differs (merge commit / rebase-merge).
 
 Merge with the forge's plain merge command, with the PR number and repository written literally
-(on a triangular flow, the PR's base repository, never the fork the branch was pushed to) and the flags the repository needs; an immediate merge first confirms the required checks passed in the same command, and an auto-merge arm or queue enqueue does not ([GitHub](../../../reference/providers/github/pull-request/merge.md#merge-command)).
+(on a triangular flow, the PR's base repository, never the fork the branch was pushed to) and the flags the repository needs; an immediate merge first confirms the required checks passed in the same command, and an auto-merge arm or queue enqueue does not, a queue enqueue being written as an arm (`--auto --match-head-commit <sha>`) ([GitHub](../../../reference/providers/github/pull-request/merge.md#merge-command)).
 Pinning it to the `HEAD_SHA` captured in 4.1 step 2 (`--match-head-commit`) is optional for an
 immediate merge and required with `--auto`; an armed auto-merge is always reported. Before pushing
 to a PR with auto-merge armed, disarm it, and re-arm it only after the reviews pass on the new head
@@ -160,20 +160,23 @@ print the pinned head and the merge mode. Then run the merge command per 4.2 as 
 refusal is reported and the session moves on, as in 4.2.
 
 Behind a merge queue (claude-code-plugins) the queue sets the strategy, so pass no strategy flag.
-Pass `--auto` only on a merge-queue or auto-merge base, always pinned to `HEAD_SHA`, and `--admin` only where a code-owner
-review or merge queue blocks an otherwise ready merge and the consumer's policy allows an admin
-merge for the repository. Confirm queue entry per
-[4.2.2](#422-confirm-queue-entry), then poll the PR's state over REST every 60
-seconds, reading queue membership once when that read changes, until it reads `MERGED` or leaves
-the queue unmerged (run the loop in the background or under
-a monitor; [GitHub](../../../reference/providers/github/pull-request/merge.md#poll-the-merge-queue)).
+Pass `--auto` only on a merge-queue or auto-merge base, always pinned to `HEAD_SHA`. Never pass
+`--admin` on a merge-queue base
+([GitHub](../../../reference/providers/github/pull-request/merge.md#merge-command)); arm
+`--auto --match-head-commit` instead. On any other base, pass `--admin`
+only where a required code-owner review blocks an otherwise ready merge and the consumer's policy
+allows an admin merge for the repository. Confirm queue entry per
+[4.2.2](#422-confirm-queue-entry), then wait, in the background, until the PR reads `MERGED` or
+leaves the queue unmerged: the wait reads the PR's state and queue membership when its event
+stream attaches, after each event, and every 10 minutes, since leaving the queue sends no event
+([GitHub](../../../reference/providers/github/pull-request/merge.md#wait-on-the-merge-queue)).
 
 A PR that leaves the queue unmerged is reported to the user, not re-enqueued, and 4.3 does not run.
 Delete the head branch per 4.2 only once the PR reads `MERGED`.
 
 The CLI's merge-queue behavior and its recheck trigger, which also fires on a rename of the AI
 review lanes' check names, are recorded in the
-[GitHub provider reference](../../../reference/providers/github/pull-request/merge.md#poll-the-merge-queue).
+[GitHub provider reference](../../../reference/providers/github/pull-request/merge.md#wait-on-the-merge-queue).
 
 ### 4.2.2 Confirm queue entry
 
@@ -199,7 +202,7 @@ A non-zero exit from the read or the enqueue call is a hold: report the printed 
 run. One exception: when the error says the PR is already queued, the merge call won the race;
 re-run the script once, and a `queued` read is the result. A hold with auto-merge armed also tells
 the user that a later push could merge on `CI Status` alone and offers disarming auto-merge as their option; this phase does not disarm it. Never jump the
-queue. Only `queued` moves on to the poll in 4.2.1; `merged` moves on to 4.3.
+queue. Only `queued` moves on to the poll in 4.2.1; `merged` moves on to 4.3. A run that ends `queued` or held never reaches 4.5, so it runs the **Event subscriptions** step of 4.5 before it reports.
 
 ## 4.3 Worktree transition and next-task setup
 
@@ -242,7 +245,7 @@ git branch -D <old-branch>
 
 `--no-track` keeps the new branch from tracking `$REMOTE/$DEFAULT_BRANCH`, which git sets by default when `-b` starts from a remote-tracking ref; its first push then sets its own upstream.
 
-If a stash was created, report it and tell the user to inspect it with `git stash list` and restore it on an appropriate branch with `git stash pop`. Then report the transition and suggest `/clear` for fresh conversation context (`/clear` fires any SessionStart hooks the project registers; for the matcher values, read [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) live). Use `-D` not `-d` because squash merge changes the commit SHA.
+If a stash was created, report it and tell the user to inspect it with `git stash list` and restore it on an appropriate branch by SHA: find it by its `pre-merge-cleanup: <old-branch>` message in `git stash list --format='%H %gs'`, then `git stash apply <sha>`, never `git stash pop` (the stash stack is shared across worktrees and sessions). Then report the transition and suggest `/clear` for fresh conversation context (`/clear` fires any SessionStart hooks the project registers; for the matcher values, read [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) live). Use `-D` not `-d` because squash merge changes the commit SHA.
 
 The alternative to worktree reuse is `ExitWorktree` with `action: "keep"` (never `"remove"`) + a fresh `EnterWorktree` for a clean slate.
 
@@ -260,7 +263,7 @@ bash "<scripts-dir>/worktree-claim.sh" release <worktree-path> --session-id "${C
 2. `git checkout "$DEFAULT_BRANCH"` (the repository's default branch, resolved as in the worktree case above)
 3. `git pull --ff-only`
 4. `git branch -D <merged-branch>`
-5. If a stash was created in step 1, inform user: "Stashed N uncommitted changes. Run `git stash list` to see them, `git stash pop` to restore on a new branch."
+5. If a stash was created in step 1, inform user: "Stashed N uncommitted changes. Run `git stash list` to see them, then `git stash apply <sha>` (the SHA of the `pre-merge-cleanup: <branch-name>` entry) to restore on a new branch; never `git stash pop`."
 
 ## 4.4 Run a session retrospective (optional)
 
@@ -282,7 +285,7 @@ git branch              # merged branch gone (or left for the reaper), new branc
 
 If the latest run shows `failure`, flag it immediately as a possible regression on main. If it is still `in_progress`, note it and suggest checking back.
 
-**Event subscriptions.** Once the PR reads `MERGED`, delete the event subscriptions whose resource is this PR, one literal delete command per subscription ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-a-merged-or-closed-pr)), so the account's subscriptions do not pile up across PRs.
+**Event subscriptions.** Delete the event subscriptions of every merged or closed PR on the account, one literal delete command per subscription ([GitHub](../../../reference/providers/github/pull-request/merge.md#delete-the-event-subscriptions-of-merged-and-closed-prs)). Not only this PR's: a PR that merges from the queue after its session ended has nobody else to delete its subscriptions.
 
 Report: merge complete, transition successful, state verified.
 

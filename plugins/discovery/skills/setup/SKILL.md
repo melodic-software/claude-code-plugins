@@ -124,7 +124,7 @@ Report a PASS/INFO/WARN table. Do not write anything. No row is ever a FAIL or a
 2. **Resolve the values.** With complete `<key>=<value>` arguments, use them. Otherwise ask one key
    at a time, recommendation first, from the Keys table in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`
    (`explore_output`: `auto`, the default, unless the team wants every run pinned to `change-prep`
-   or `explain`). Never invent a key the schema does not list.
+   or `explain`). Propose and write only keys the schema lists.
 3. **Write.** One call with every value:
 
    ```bash
