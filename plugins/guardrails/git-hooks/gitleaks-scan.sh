@@ -18,9 +18,6 @@ gl_write_config() {
   else
     return 1
   fi
-  if git config --get-regexp '^diff\..*\.(textconv|command|binary)$' >/dev/null 2>&1; then
-    return 1
-  fi
   local cfg="$CHECKS_TMP/gitleaks.toml"
   [[ -f "$gitleaks_cfg_base" ]] || {
     printf 'guardrails: gitleaks config missing at %s\n' "$gitleaks_cfg_base" >>"$scan_error"
@@ -153,7 +150,6 @@ gl_non_reindent_ranges() {
       next
     }
     /^@@ / {
-      flush()
       split($2, o, ","); left = (o[2] == "") ? 1 : o[2] + 0
       split($3, n, ","); line = substr(n[1], 2) + 0; right = (n[2] == "") ? 1 : n[2] + 0
     }

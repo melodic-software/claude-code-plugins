@@ -645,6 +645,14 @@ git -C "$REPO" add moved.md
 expect "a renamed and reindented file carrying an existing machine path passes" "0|" "$(check "$REPO")"
 
 new_repo
+printf '%s\nkeep one\nkeep two\nkeep three\n' "$FAKE_LINUX" >"$REPO/cross.md"
+git -C "$REPO" add cross.md
+git -C "$REPO" commit -q -m "seed cross-hunk" --no-verify
+printf 'keep one\nkeep two\nkeep three\n  %s\n' "$FAKE_LINUX" >"$REPO/cross.md"
+git -C "$REPO" add cross.md
+expect "a machine path moved and reindented across separate -U0 hunks passes" "0|" "$(check "$REPO")"
+
+new_repo
 status="$(node "$INSTALL" copy --scope local --entry pre-commit-content --repo "$REPO")"
 expect "the vendored installer installs the entry" '[{"entry":"pre-commit-content","status":"installed"}]' "$status"
 for a in content-scan.sh gitleaks-scan.sh gitleaks-content.toml secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do

@@ -436,6 +436,14 @@ expect "pre-push passes a renamed and reindented file carrying an existing machi
   "0|" "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$base_sha")"
 
 new_repo
+commit_text cross.md "$FAKE_LINUX"$'\nkeep one\nkeep two\nkeep three\n' "seed cross-hunk"
+git -C "$REPO" push -q --no-verify origin "$BRANCH" 2>/dev/null
+base_sha="$(git -C "$REPO" rev-parse HEAD)"
+commit_text cross.md $'keep one\nkeep two\nkeep three\n  '"$FAKE_LINUX"$'\n' "move and reindent across hunks"
+expect "pre-push passes a machine path moved and reindented across separate -U0 hunks" \
+  "0|" "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$base_sha")"
+
+new_repo
 git -C "$REPO" config diff.hide.textconv true
 printf '*.sec diff=hide\n' >"$REPO/.gitattributes"
 git -C "$REPO" add .gitattributes
