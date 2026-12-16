@@ -639,6 +639,28 @@ fi
 
 CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
+if ! seed_odd_names_case "$case_dir" $'us\x1fsep.txt' $'rs\x1esep.txt' 'plain.sh'; then
+  printf 'SKIP: US/RS path case — this host cannot track those filenames as spelled\n' >&2
+else
+  cache="$case_dir/cache/alpha/1.0.0"
+  ODD_SHA=$(git -C "$case_dir/market" rev-parse HEAD)
+  out=$(run_check "$case_dir" --marketplace market1)
+  rc=$?
+  assert_exit "US/RS path: exit 0" 0 "$rc"
+  assert_eq "US/RS path: unchanged files are a match" \
+    "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  assert_eq "US/RS path: nothing missing, extra or differing" "0 0 0" \
+    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+  printf '%s' 'edited' >"$cache/"$'us\x1fsep.txt'
+  out=$(run_check "$case_dir" --marketplace market1)
+  assert_eq "US/RS path: an edited US file is one differing file, not missing+extra" "0 0 1" \
+    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+  assert_eq "US/RS path: the differing file is named whole" \
+    $'differs: us\x1fsep.txt' "$(jq -r '.installs[0].paths[0]' <<<"$out" 2>/dev/null)"
+fi
+
+CASE_NUM=$((CASE_NUM + 1))
+case_dir=$(new_case_dir)
 repo="$case_dir/market"
 init_fixture_repo "$repo"
 write "$repo/.claude-plugin/marketplace.json" \
@@ -939,6 +961,9 @@ else
   assert_eq "stat cache: only the edited file is re-hashed" "1" "$hashed3"
   assert_contains "stat cache: the hashed path is the edited file" "$(cat "$case_dir/hashed.log")" "hooks/run.sh"
 
+  git -C "$case_dir/market" show "$SHA2:plugins/alpha/hooks/run.sh" >"$cache/hooks/run.sh"
+  out4=$(run_spy_check)
+  assert_eq "stat cache: restored file returns to match" "match" "$(jq -r '.installs[0].verdict' <<<"$out4" 2>/dev/null)"
   write "$cache/hooks/run.sh" 'echo v9'
   racy_sig=$(find "$cache/hooks/run.sh" -printf '%y|%s|%T@|%C@|%i|%m')
   IFS='|' read -r _ _ racy_mt racy_ct _ _ <<<"$racy_sig"
