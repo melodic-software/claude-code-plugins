@@ -845,3 +845,15 @@ test("a probes compare shows each arm's fire rates and leaves no record for a me
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test("eval and hill-climb workflows call ci-workflows check-upstream-status fail-open", () => {
+  const gate = "melodic-software/ci-workflows/.github/actions/check-upstream-status@main";
+  for (const name of ["pr-run-plugin-evals-leg.yml", "measure-skill-edit.yml"]) {
+    const wf = readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
+    const steps = wf.split(gate).length - 1;
+    assert.ok(steps >= 1, `${name} calls ${gate}`);
+    const guarded = [...wf.matchAll(/id: upstream\n(?:\s+if: .*\n)?\s+continue-on-error: true\n/g)].length;
+    assert.equal(guarded, steps, `${name}: each check-upstream-status step sets continue-on-error: true`);
+    assert.doesNotMatch(wf, /degraded == 'false'|degraded != 'false'/, name);
+  }
+});

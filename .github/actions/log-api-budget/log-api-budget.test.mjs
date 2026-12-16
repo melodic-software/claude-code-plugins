@@ -1319,7 +1319,7 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
 });
 
 test("each job that holds the job token and calls no guarded client ends with the log-api-budget step", () => {
-  const windows = ["select-tests-windows", ...["rename-1", "rename-2", "secrets", "guards", "hooks", "lib", "worktree"].map((s) => `test-windows-${s}`), "test-macos-planning-shared"];
+  const windows = ["select-tests-windows", "test-windows", "test-macos-planning-shared"];
   const jobs = {
     "pr-test-platforms.yml": Object.fromEntries(windows.map((job) => [job, "$/"])),
     "release-publish-plugins.yml": { merge: "$/", build: "$/" },

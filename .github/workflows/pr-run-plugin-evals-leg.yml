@@ -270,7 +270,7 @@ jobs:
         if: inputs.mode == 'suite' && steps.kill.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
-        uses: $/.github/actions/check-upstream-status
+        uses: melodic-software/ci-workflows/.github/actions/check-upstream-status@main
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
         env:

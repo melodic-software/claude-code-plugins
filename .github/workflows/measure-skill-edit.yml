@@ -97,7 +97,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
-        uses: $/.github/actions/check-upstream-status
+        uses: melodic-software/ci-workflows/.github/actions/check-upstream-status@main
 
       - name: Report a budget stop
         if: steps.kill.outputs.cause == 'budget'

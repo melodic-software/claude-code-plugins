@@ -161,7 +161,7 @@ jobs:
           fi
           . .github/scripts/pr-require-checks/check-early-queue-holds.sh
       - name: Fetch base
-        uses: $/.github/actions/download-full-history
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
       - name: Resolve the diff base
         id: base
         env:
@@ -264,7 +264,6 @@ jobs:
               .python-version
             lint_shell:
               .github/workflows/pr-require-checks.yml
-              .github/actions/download-full-history/**
               .github/requirements-ci.txt
               .python-version
               .shellcheckrc
@@ -771,7 +770,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch base
-        uses: $/.github/actions/download-full-history
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -1094,7 +1093,7 @@ jobs:
           persist-credentials: false
       - name: Fetch base
         if: needs.select-tests.outputs.run_tests == 'true'
-        uses: $/.github/actions/download-full-history
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
 
       - name: Set up Python
         if: needs.select-tests.outputs.run_tests == 'true'
@@ -1321,7 +1320,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch base
-        uses: $/.github/actions/download-full-history
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -1484,7 +1483,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch base
-        uses: $/.github/actions/download-full-history
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -1609,7 +1608,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch base
-        uses: $/.github/actions/download-full-history
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
