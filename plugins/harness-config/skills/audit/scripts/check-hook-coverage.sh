@@ -12,6 +12,8 @@ jqs() { jq "$@" 2>/dev/null | tr -d '\r'; }
 
 jqn() { MSYS2_ARG_CONV_EXCL='*' jq -cn "$@" | tr -d '\r'; }
 
+printable() { jq -Rr 'gsub("[[:cntrl:]]"; "?")' | tr -d '\r'; }
+
 json_nodes() {
   local w="$1" prog="$2"
   shift 2
@@ -576,71 +578,73 @@ if [[ $EMIT_JSON -eq 1 ]]; then
     printf '\n}\n'
   }
 else
-  echo "Hook inventory"
-  echo "=============="
-  echo "Project root: $PROJECT_ROOT"
-  echo "Scopes read:  ${SCOPE_LABELS[*]}"
-  echo "Registry:     ${INSTALLED_JSON:-<none>}"
-  echo
-  if [[ ${#ROWS[@]} -eq 0 ]]; then
-    echo "Hooks: none found in any enumerated source."
-  else
-    echo "Hooks (${#ROWS[@]}):"
-    printf '  %-28s %-22s %-12s %s\n' "SOURCE" "EVENT" "MATCHER" "COMMAND"
-    for r in "${ROWS[@]}"; do
-      IFS=$'\t' read -r src event matcher cmd _extra <<<"$r"
-      printf '  %-28s %-22s %-12s %s\n' "$src" "$event" "$matcher" "$cmd"
-    done
-  fi
-  echo
-  if [[ ${#PLUGIN_STATUS[@]} -gt 0 ]]; then
-    echo "Enabled plugins (${#PLUGIN_STATUS[@]}):"
-    for p in "${PLUGIN_STATUS[@]}"; do
-      IFS=$'\t' read -r pk st note _ppath <<<"$p"
-      printf '  %-8s %-40s %s\n' "$st" "$pk" "$note"
-    done
+  {
+    echo "Hook inventory"
+    echo "=============="
+    echo "Project root: $PROJECT_ROOT"
+    echo "Scopes read:  ${SCOPE_LABELS[*]}"
+    echo "Registry:     ${INSTALLED_JSON:-<none>}"
     echo
-  fi
-  if [[ ${#DIVERGENCE[@]} -gt 0 ]]; then
-    echo "Cache-versus-loaded divergence (${#DIVERGENCE[@]}):"
-    for d in "${DIVERGENCE[@]}"; do
-      IFS=$'\t' read -r dk dl dc <<<"$d"
-      printf '  %s: loads %s; registry cache at %s\n' "$dk" "$dl" "$dc"
-    done
-    echo "  Info: the session loads the marketplace directory; the cache is what a tool resolving through the registry would read."
+    if [[ ${#ROWS[@]} -eq 0 ]]; then
+      echo "Hooks: none found in any enumerated source."
+    else
+      echo "Hooks (${#ROWS[@]}):"
+      printf '  %-28s %-22s %-12s %s\n' "SOURCE" "EVENT" "MATCHER" "COMMAND"
+      for r in "${ROWS[@]}"; do
+        IFS=$'\t' read -r src event matcher cmd _extra <<<"$r"
+        printf '  %-28s %-22s %-12s %s\n' "$src" "$event" "$matcher" "$cmd"
+      done
+    fi
     echo
-  fi
-  if [[ "$LEVER_STATE" != "complete" ]]; then
-    echo "Hook-suppression lever state: UNKNOWN — a settings scope did not parse, so a lever that switches hooks off may be set and unread."
-    echo
-  fi
-  if [[ ${#LEVERS[@]} -gt 0 ]]; then
-    echo "Hook-suppression levers set:"
-    for l in "${LEVERS[@]}"; do
-      IFS=$'\t' read -r sc lk lv <<<"$l"
-      printf '  %-8s %-32s %s\n' "$sc" "$lk" "$lv"
-    done
-    echo
-  fi
-  if [[ ${#MOD_PLANE[@]} -gt 0 ]]; then
-    echo "Mod-plane keys set:"
-    for l in "${MOD_PLANE[@]}"; do
-      IFS=$'\t' read -r sc mk mv <<<"$l"
-      printf '  %-8s %-32s %s\n' "$sc" "$mk" "$mv"
-    done
-    echo
-  fi
-  if [[ ${#UNREADABLE[@]} -gt 0 ]]; then
-    echo "Not enumerated (${#UNREADABLE[@]}) — treat the families these might cover as unsettled:"
-    for u in "${UNREADABLE[@]}"; do echo "  - $u"; done
-    echo
-  fi
-  if [[ $PARTIAL -eq 0 ]]; then
-    echo "INVENTORY: complete — every enabled plugin resolved and every hook source parsed in the scopes read (${SCOPE_LABELS[*]})."
-    [[ -n "$MANAGED_NOTE" ]] && echo "  Managed caveat: $MANAGED_NOTE"
-  else
-    echo "INVENTORY: partial — see 'Not enumerated' above. Narrowing 3 stays conditional for anything those sources could cover."
-  fi
+    if [[ ${#PLUGIN_STATUS[@]} -gt 0 ]]; then
+      echo "Enabled plugins (${#PLUGIN_STATUS[@]}):"
+      for p in "${PLUGIN_STATUS[@]}"; do
+        IFS=$'\t' read -r pk st note _ppath <<<"$p"
+        printf '  %-8s %-40s %s\n' "$st" "$pk" "$note"
+      done
+      echo
+    fi
+    if [[ ${#DIVERGENCE[@]} -gt 0 ]]; then
+      echo "Cache-versus-loaded divergence (${#DIVERGENCE[@]}):"
+      for d in "${DIVERGENCE[@]}"; do
+        IFS=$'\t' read -r dk dl dc <<<"$d"
+        printf '  %s: loads %s; registry cache at %s\n' "$dk" "$dl" "$dc"
+      done
+      echo "  Info: the session loads the marketplace directory; the cache is what a tool resolving through the registry would read."
+      echo
+    fi
+    if [[ "$LEVER_STATE" != "complete" ]]; then
+      echo "Hook-suppression lever state: UNKNOWN — a settings scope did not parse, so a lever that switches hooks off may be set and unread."
+      echo
+    fi
+    if [[ ${#LEVERS[@]} -gt 0 ]]; then
+      echo "Hook-suppression levers set:"
+      for l in "${LEVERS[@]}"; do
+        IFS=$'\t' read -r sc lk lv <<<"$l"
+        printf '  %-8s %-32s %s\n' "$sc" "$lk" "$lv"
+      done
+      echo
+    fi
+    if [[ ${#MOD_PLANE[@]} -gt 0 ]]; then
+      echo "Mod-plane keys set:"
+      for l in "${MOD_PLANE[@]}"; do
+        IFS=$'\t' read -r sc mk mv <<<"$l"
+        printf '  %-8s %-32s %s\n' "$sc" "$mk" "$mv"
+      done
+      echo
+    fi
+    if [[ ${#UNREADABLE[@]} -gt 0 ]]; then
+      echo "Not enumerated (${#UNREADABLE[@]}) — treat the families these might cover as unsettled:"
+      for u in "${UNREADABLE[@]}"; do echo "  - $u"; done
+      echo
+    fi
+    if [[ $PARTIAL -eq 0 ]]; then
+      echo "INVENTORY: complete — every enabled plugin resolved and every hook source parsed in the scopes read (${SCOPE_LABELS[*]})."
+      [[ -n "$MANAGED_NOTE" ]] && echo "  Managed caveat: $MANAGED_NOTE"
+    else
+      echo "INVENTORY: partial — see 'Not enumerated' above. Narrowing 3 stays conditional for anything those sources could cover."
+    fi
+  } | printable
 fi
 
 exit $PARTIAL
