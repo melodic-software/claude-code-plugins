@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.4] - 2026-12-16
+
+### Fixed
+
+- The secret scan no longer prints "printf: write error: Broken pipe" when its grep exits before reading the whole input, for example on an early match or a crash with SIGPIPE ignored. The broken-pipe line could reach the hook's output as a stray notice.
+
 ## [7.2.3] - 2026-12-16
 
 ### Fixed
