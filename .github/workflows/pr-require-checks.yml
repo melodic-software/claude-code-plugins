@@ -1170,7 +1170,7 @@ jobs:
       knip: true
       vulture: true
       ast-grep: true
-      osv-scanner: false
+      osv-scanner: true
       markdown: true
       markdown-extra-globs: '.changes/**/*.md'
       actionlint: true
