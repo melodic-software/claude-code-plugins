@@ -64,6 +64,15 @@ BUPM_ADMIN=0
 BUPM_ADMIN_VAR=""
 BUPM_LABELS_CLEAR=""
 BUPM_LIFTS=()
+
+# gh reads every *.github.com host but garage.github.com as github.com:
+# https://github.com/cli/go-gh/blob/v2.17.1/pkg/auth/auth.go (NormalizeHostname)
+_bupm_norm_host() {
+  _bupm_rhost="${_bupm_rhost#www.}"
+  _bupm_rhost="${_bupm_rhost,,}"
+  [[ "$_bupm_rhost" == *.github.com && "$_bupm_rhost" != garage.github.com ]] && _bupm_rhost=github.com
+  return 0
+}
 BUPM_SEG_LEN=()
 BUPM_SEG_WORDS=()
 
@@ -835,7 +844,6 @@ _bupm_set_host() {
   _bupm_rhost="$1" _bupm_hosted=1
   _bupm_norm_host
   BUPM_HOST="$_bupm_rhost"
-  [[ "$BUPM_HOST" == github.com ]] && BUPM_HOST="${GH_HOST:+github.com}"
   _mg_host_known "$BUPM_HOST" ||
     _bupm_refuse_target "gh is not signed in to $BUPM_HOST (no entry in its hosts.yml, and GH_HOST is not that host), and the guard sends nothing to such a host"
 }
