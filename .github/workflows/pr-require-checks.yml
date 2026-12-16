@@ -2038,7 +2038,7 @@ jobs:
           # The api-budget gh wrapper too: every `gh api` of a sourcing step,
           # gh_read's included, leaves its rate-limit reading for the notices
           # the job's last step writes.
-          { echo 'exec 9>&2'; declare -f gh_read pr_read pr_read_file pr_read_put pr_read_forget trusted_list baseline_only; printf '%s\n' "[ -z \"\${API_BUDGET_SCRIPT:-}\" ] || . \"\$API_BUDGET_SCRIPT\"" '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'; } >"$RUNNER_TEMP/gh-read.sh"
+          { echo 'exec 9>&2'; declare -f gh_read pr_read pr_read_file pr_read_put pr_read_forget trusted_list baseline_only; [[ -z "${API_BUDGET_SCRIPT:-}" ]] || printf '. %q\n' "$API_BUDGET_SCRIPT"; printf '%s\n' '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'; } >"$RUNNER_TEMP/gh-read.sh"
 
       - name: Record each job's runner tail
         if: github.event_name == 'merge_group' && endsWith(github.run_id, '0')

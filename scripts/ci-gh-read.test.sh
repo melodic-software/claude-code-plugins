@@ -47,11 +47,11 @@ if [[ "$(grep -c 'rate-limit-wait-seconds:' <<<"$job")" == 0 && "$(grep -c 'pr-r
 else
   fail "ci-status passes a rate-limit-wait-seconds the composite does not take, or does not call report-ci-status exactly once"
 fi
-first="$(grep -m1 '^      - name: ' <<<"$job")"
-if [[ "$first" == "      - name: Write the rate-limit-aware read helper" ]]; then
-  ok "the helper is ci-status's first step, so no failure before it skips it"
+first_two="$(grep -m2 '^      - name: ' <<<"$job")"
+if [[ "$first_two" == $'      - name: Set up API budget helper\n      - name: Write the rate-limit-aware read helper' ]]; then
+  ok "ci-status sets up API budget then writes the read helper before any API call"
 else
-  fail "ci-status's first step is '$first', not the helper"
+  fail "ci-status's first two steps are '$first_two', not setup-api-budget + read helper"
 fi
 while IFS= read -r name; do
   body="$(awk -v name="      - name: $name" '$0 == name { on = 1; next } on && /^      - / { exit } on { print }' <<<"$job")"

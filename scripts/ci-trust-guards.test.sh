@@ -17,12 +17,13 @@ permissions_of() {
 }
 
 mark_lanes="$(job_of mark-lanes)"
+mark_uses="$(grep -E '^ +(- )?uses: ' <<<"$mark_lanes" | sed -E 's/^ +(- )?uses: *//')"
 if [[ -z "$mark_lanes" ]]; then
   fail "the workflow has no mark-lanes job"
-elif grep -qE '^ +(- )?uses: ' <<<"$mark_lanes"; then
-  fail "mark-lanes, which holds statuses: write, checks out or runs an action"
+elif [[ -n "$mark_uses" && "$mark_uses" != "melodic-software/ci-workflows/.github/actions/setup-api-budget@main" ]]; then
+  fail "mark-lanes, which holds statuses: write, runs an unexpected action or checkout: $mark_uses"
 else
-  ok "mark-lanes runs no checkout and no action, so no pull request code runs beside its write token"
+  ok "mark-lanes runs no checkout and only the trusted org setup-api-budget action beside its write token"
 fi
 if [[ "$(permissions_of "$mark_lanes")" == "statuses: write" ]]; then
   ok "mark-lanes holds statuses: write and nothing else"
