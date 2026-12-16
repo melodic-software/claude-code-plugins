@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-Internal: the shared `lib/hook-enabled.mjs` copy now passes its lookup arguments as one object so no function takes more than five parameters; hook behavior is unchanged, so no release is needed.
+### Changed
+
+- Shared `hook-enabled.mjs` synced where this plugin carries it ([#22319](https://github.com/melodic-software/claude-code-plugins/pull/22319)); no other change to this plugin.
