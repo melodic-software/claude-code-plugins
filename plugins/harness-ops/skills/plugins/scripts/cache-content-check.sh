@@ -5,21 +5,6 @@
 #   2  fatal: jq or git missing, no temporary file, a usage error, a named
 #      marketplace fleet-state.sh cannot read (not in known_marketplaces.json,
 #      or no readable catalog), or fleet-state.sh failing on a state file
-#
-# Stat cache (repeat-run speedup; keeps plugin cache directories read-only):
-#   On hosts whose `find` supports `-printf` (Linux, Windows Git Bash), repeat
-#   runs skip re-hashing regular files whose `(size, mtime, ctime, inode, mode)`
-#   are unchanged since a verified run and whose `mtime` and `ctime` seconds are
-#   strictly older than that prior scan's start second (racy-git protection).
-#   The disposable cache lives outside the plugin cache under
-#   `CACHE_CONTENT_STAT_CACHE_DIR` (or `CLAUDE_PLUGIN_DATA`, `XDG_CACHE_HOME`,
-#   `LOCALAPPDATA`, or `HOME/.cache`; set `CACHE_CONTENT_STAT_CACHE_DIR=off` to
-#   disable). Every file is re-hashed on the first run per install
-#   `(installPath, version, gitCommitSha, source_dir)` and on the first run
-#   after each catalog refresh (`known_marketplaces.json` `lastUpdated` or
-#   clone HEAD change). Blind-spot bound: matching `git status`, an in-place
-#   content rewrite that preserves every stat field goes undetected until the
-#   next install version or catalog refresh triggers a full re-hash.
 
 set -uo pipefail
 
@@ -230,11 +215,12 @@ if ! command -v git >/dev/null 2>&1; then
   exit 2
 fi
 
-SPOOL=$(mktemp 2>/dev/null) || {
-  echo "ERROR: could not create a temporary file (mktemp)" >&2
+WORKDIR=$(mktemp -d 2>/dev/null) || {
+  echo "ERROR: could not create a temporary directory (mktemp)" >&2
   exit 2
 }
-trap 'rm -f -- "$SPOOL" "$SPOOL".*' EXIT
+SPOOL="$WORKDIR/spool"
+trap 'rm -rf -- "$WORKDIR"' EXIT
 
 fs_args=(--all)
 [[ "$MODE" != "single" ]] || fs_args=(--marketplace "$TARGET")
@@ -502,10 +488,12 @@ check_marketplace() {
         -v hits_out="$SPOOL.hits" \
         '
         function check_ctrl(s) {
-          if (index(s, "\001") > 0) exit 42
+          if (index(s, "\001") > 0 || index(s, "\036") > 0 || index(s, "\037") > 0) exit 42
         }
         FILENAME == f_meta {
+          if (NF != 6) exit 42
           k = $2; sha[k] = $3; sdir[k] = $4; root[k] = $5; ver[k] = $6
+          check_ctrl(sdir[k]); check_ctrl(root[k]); check_ctrl(ver[k])
           ikey[k] = $5 "\037" $6 "\037" $3 "\037" $4
           ks[++nk] = k
           sdir_ks[$4] = (sdir_ks[$4] == "" ? k : sdir_ks[$4] " " k)
@@ -572,18 +560,16 @@ check_marketplace() {
           next
         }
         FILENAME == f_find {
-          check_ctrl($0)
           if ($0 == "") next
           if (use_stat) {
-            # Split at the LAST \037 so filenames containing \037 stay intact.
-            n_f = NF
-            sig = $n_f
-            f = substr($0, 1, length($0) - length(sig) - 1)
+            if (NF != 2) exit 42
+            f = $1
+            sig = $2
           } else {
             f = $0
             sig = ""
           }
-          # Find deepest matching root ancestor of f.
+          check_ctrl(f)
           sl = f
           fr = ""
           while ((p = match(sl, /\/[^\/]*$/)) > 0) {
@@ -904,48 +890,50 @@ check_marketplace() {
               *) ;;
             esac
           done
-          if [[ -d "$STAT_CACHE_DIR" ]] || mkdir -p "$STAT_CACHE_DIR" 2>/dev/null; then
-            local tmp_cache="$stat_cache_file.tmp.$$"
-            if LC_ALL=C awk -F $'\x1f' -v f_ok="$SPOOL.ok" -v f_hits="$SPOOL.hits" -v hdr="$expected_hdr" -v now_sec="$scan_start_sec" '
-              BEGIN { print hdr; next_idx = 0 }
-              FILENAME == f_ok {
-                k = $2; ik = $3 "\037" $4 "\037" $5 "\037" $6
-                if (!(ik in seen_ik)) {
-                  seen_ik[ik] = 1
-                  ok_k[k] = ik
-                }
-                next
-              }
-              FILENAME == f_hits {
-                if ($1 == "PI") {
-                  old_i = $2
-                  keep_map[old_i] = next_idx
-                  print "I\037" next_idx "\037" $3 "\037" $4 "\037" $5 "\037" $6 "\037" $7
-                  next_idx++
-                } else if ($1 == "PF") {
-                  old_i = $2
-                  if (old_i in keep_map) {
-                    print "F\037" keep_map[old_i] "\037" $3 "\037" $4 "\037" $5
+          if [[ -d "$STAT_CACHE_DIR" ]] || (umask 077 && mkdir -p "$STAT_CACHE_DIR") 2>/dev/null; then
+            local tmp_cache=""
+            if tmp_cache=$(umask 077 && mktemp "$STAT_CACHE_DIR/.stat-cache.XXXXXX" 2>/dev/null); then
+              if LC_ALL=C awk -F $'\x1f' -v f_ok="$SPOOL.ok" -v f_hits="$SPOOL.hits" -v hdr="$expected_hdr" -v now_sec="$scan_start_sec" '
+                BEGIN { print hdr; next_idx = 0 }
+                FILENAME == f_ok {
+                  k = $2; ik = $3 "\037" $4 "\037" $5 "\037" $6
+                  if (!(ik in seen_ik)) {
+                    seen_ik[ik] = 1
+                    ok_k[k] = ik
                   }
-                } else if ($1 == "KW") {
-                  k = $2; reh = $3 + 0; lw = $4 + 0
-                  if (k in ok_k) {
-                    k_idx[k] = next_idx
-                    wsec = (reh || lw <= 0) ? now_sec : lw
-                    print "I\037" next_idx "\037" wsec "\037" ok_k[k]
+                  next
+                }
+                FILENAME == f_hits {
+                  if ($1 == "PI") {
+                    old_i = $2
+                    keep_map[old_i] = next_idx
+                    print "I\037" next_idx "\037" $3 "\037" $4 "\037" $5 "\037" $6 "\037" $7
                     next_idx++
-                  }
-                } else if ($1 == "HF") {
-                  k = $2
-                  if (k in k_idx) {
-                    print "F\037" k_idx[k] "\037" $3 "\037" $4 "\037" $5
+                  } else if ($1 == "PF") {
+                    old_i = $2
+                    if (old_i in keep_map) {
+                      print "F\037" keep_map[old_i] "\037" $3 "\037" $4 "\037" $5
+                    }
+                  } else if ($1 == "KW") {
+                    k = $2; reh = $3 + 0; lw = $4 + 0
+                    if (k in ok_k) {
+                      k_idx[k] = next_idx
+                      wsec = (reh || lw <= 0) ? now_sec : lw
+                      print "I\037" next_idx "\037" wsec "\037" ok_k[k]
+                      next_idx++
+                    }
+                  } else if ($1 == "HF") {
+                    k = $2
+                    if (k in k_idx) {
+                      print "F\037" k_idx[k] "\037" $3 "\037" $4 "\037" $5
+                    }
                   }
                 }
-              }
-            ' "$SPOOL.ok" "$SPOOL.hits" >"$tmp_cache" 2>/dev/null; then
-              mv -f "$tmp_cache" "$stat_cache_file" 2>/dev/null || rm -f "$tmp_cache" 2>/dev/null || true
-            else
-              rm -f "$tmp_cache" 2>/dev/null || true
+              ' "$SPOOL.ok" "$SPOOL.hits" >"$tmp_cache" 2>/dev/null; then
+                mv -f "$tmp_cache" "$stat_cache_file" 2>/dev/null || rm -f "$tmp_cache" 2>/dev/null || true
+              else
+                rm -f "$tmp_cache" 2>/dev/null || true
+              fi
             fi
           fi
         fi
