@@ -161,6 +161,7 @@ dead_run "$DEAD_COMBINED" "$(write_json "$ROOT_DIR/sub/x.md" "${NEEDLE_SAMPLES[1
 assert_exit "Write under an allowed root: the combined grep dies → exit 0" 0 "$RC"
 assert_silent "Write under an allowed root: the combined grep dies → no notice" "$OUT"
 closed_reader() {
+  # shellcheck disable=SC2016 # the single-quoted script expands in the child bash
   env PATH="$TEST_TMPDIR/stub:$PATH" DEAD_FAIL="$1" bash -c \
     'trap "" PIPE; source "$0"; secrets::'"$2"' "$1$(head -c 262144 /dev/zero | tr "\0" b)"' \
     "$HOOK_DIR/../lib/secret-detection/secret-patterns.sh" "$3" 2>&1
