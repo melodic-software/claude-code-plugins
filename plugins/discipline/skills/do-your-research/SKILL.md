@@ -108,9 +108,7 @@ the suspected source of bias, re-derive in a fresh-context subagent.
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill do-your-research`
 and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
 `light` and `off` skip both dispatches as the method doc and
-[`fan-out.md`](../../context/fan-out.md) say; a fan-out tier the argument or trigger chose still
-builds its inventory and ledger, each item it would have dispatched marked
-`verification: skipped (<level>)`. `strict` takes the fan-out tier at `full` depth on
+[`fan-out.md`](../../context/fan-out.md) say. `strict` takes the fan-out tier at `full` depth on
 every run, except inside a batch or a fork, where the inline audit still holds.
 
 ## Pending recommendations are an audit unit
