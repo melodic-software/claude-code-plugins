@@ -127,6 +127,26 @@ class RunnerInputs(unittest.TestCase):
         head = call + job.format("ubuntu-24.04, big-runner")
         self.assertIn(COST_CODE, self._change(base, head))
 
+    def test_an_expression_matrix_entry_holds(self):
+        job = (
+            "  a:\n    runs-on: ${{{{ matrix.os }}}}\n    strategy:\n      matrix:\n{}"
+        )
+        base = job.format("        include:\n          - os: ubuntu-24.04\n")
+        for entry in ('{os: "${{ vars.BIG }}"}', "os: ${{ vars.BIG }}"):
+            with self.subTest(entry=entry):
+                head = base + f"          - {entry}\n"
+                self.assertIn(COST_CODE, self._change(base, head))
+                found = _risk._referenced_runners(
+                    f"jobs:\n{head}", ["${{ matrix.os }}"]
+                )
+                self.assertIn("${{ vars.BIG }}", found)
+
+    def test_many_unclosed_flow_expressions_are_read_in_linear_time(self):
+        line = "{" + ", ".join(f"k{n}: ${{{{" for n in range(4000)) + "}"
+        started = time.process_time()
+        _risk._yaml_entries(f"jobs:\n  a:\n    with: {line}\n")
+        self.assertLess(time.process_time() - started, 2)
+
     def test_a_runner_named_setting_that_is_not_a_runner_does_not_hold(self):
         uses = "o/r/.github/workflows/build.yml@v1"
         for value in ("true", "false", "3"):

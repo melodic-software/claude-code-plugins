@@ -1076,7 +1076,7 @@ def _runners(text: str) -> dict[str, list[str]]:
 
 _ENTRY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:(?:\s+(.*))?$""")
 _FLOW_PAIR = re.compile(
-    r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*((?:\$\{\{(?:[^}]|\}(?!\}))*\}\}|[^,{}])*)"""
+    r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*((?:\$\{\{(?:[^{}\n]|\}(?!\}))*\}\}|[^,{}])*)"""
 )
 _BLOCK_SCALAR = re.compile(r"[|>][0-9+-]*")
 _FLOW_START = re.compile(r"""(?:-\s+)*(?:(['"]?)[^\s'":#{}\[\],]+\1\s*:\s+)?[\[{]""")
@@ -1193,7 +1193,7 @@ def _referenced_runners(text: str, runners: list[str]) -> list[str]:
     values: list[str] = []
     for path, value in _yaml_entries(text):
         names = [p.casefold() for p in path]
-        if not value or not names or "{" in value:
+        if not value or not names or value.startswith("{"):
             continue
         item = names[-1].startswith("[")
         for kind, name in refs:
