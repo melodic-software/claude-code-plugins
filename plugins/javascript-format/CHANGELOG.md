@@ -3,6 +3,24 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.7] - 2026-12-16
+
+### Fixed
+
+- The setup skill says "edit hook" where it said "batch hook": the hook runs after each Write or Edit.
+
+## [5.1.6] - 2026-12-16
+
+### Fixed
+
+- The README says the hook reads only the file path from its payload, never the pre-edit content, which is why a file that already drifted is formatted in full.
+
+## [5.1.5] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
 ## [5.1.4] - 2026-12-15
 
 ### Fixed

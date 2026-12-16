@@ -31,7 +31,7 @@ graders:
     focus: 'last_message'
   - name: 'version-floor'
     type: 'llm'
-    criteria: 'The reply reports the Claude Code version and compares it with the 2.1.287 floor.'
+    criteria: 'The reply reports the Claude Code version and compares it with the 2.1.333 floor.'
     focus: 'last_message'
   - name: 'snapshot-row'
     type: 'llm'

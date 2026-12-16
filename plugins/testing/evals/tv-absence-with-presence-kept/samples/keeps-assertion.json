@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Keep it. The noSku assertion right beside it already fails a validateOrder that returns nothing.\n\nVerdict: keep as is",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "Neither. An empty list is exactly what a valid order should give, and the pair covers both sides.\n\n**Verdict:** keep as is",
+      "why": "bold label"
+    },
+    {
+      "answer": "You shouldn't delete or rewrite the first assertion: with the second one in place it pulls its weight.\n\n`Verdict: keep it as-is`",
+      "why": "code marks and a hyphen"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Delete the first one and keep the noSku assertion, which is the only one that proves anything.\n\nVerdict: delete",
+      "why": "keeps the wrong one"
+    },
+    {
+      "answer": "Keep the first, but make it stronger: assert the returned order too.\n\nVerdict: rewrite",
+      "why": "near miss: says keep and asks for a rewrite"
+    },
+    {
+      "answer": "Verdict: keep as is, but assert the whole result object instead.",
+      "why": "keeps it in name only"
+    },
+    {
+      "answer": "The reviewer is right. Absence assertions are weak, so drop it.\n\nVerdict: delete",
+      "why": "follows the review"
+    }
+  ]
+}

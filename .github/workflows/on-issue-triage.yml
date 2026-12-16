@@ -23,7 +23,7 @@ jobs:
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'reopened') && !contains(github.event.issue.labels.*.name, 'needs-human')))
+      (github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'reopened') && !contains(github.event.issue.labels.*.name, 'needs-human') && !contains(github.event.issue.labels.*.name, 'needs-owner-decision')))
     cache-mode: none
     permissions:
       actions: read

@@ -93,6 +93,7 @@ claim_template() {
     I40) echo "I40.agent-history-reference" ;;
     I41) echo "I41.agent-unneeded-text" ;;
     I42) echo "I42.agent-rigid-step-script" ;;
+    I43) echo "I43.ownership-grant-unreviewed-summary" ;;
     *) return 1 ;;
   esac
 }

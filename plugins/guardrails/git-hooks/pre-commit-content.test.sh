@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/git-hooks/pre-push-content.sh
-# test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/check-lib.sh plugins/guardrails/lib/git-hooks/install.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
+# test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/gitleaks-scan.sh plugins/guardrails/git-hooks/gitleaks-content.toml plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/check-lib.sh plugins/guardrails/lib/git-hooks/install.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/git-hooks/commit-msg-convention.sh plugins/guardrails/git-hooks/reference-verify.sh
 # test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/cli-flag-verify.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/resolve-convention-pattern.sh
 # test-scope: plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/skill-reference-verify.sh plugins/guardrails/hooks/stale-path-verify.sh plugins/guardrails/hooks/yaml-subset.awk
@@ -458,23 +458,61 @@ blob="$(printf 'token=%s' "$FAKE_GHP" | git -C "$REPO" hash-object -w --stdin)"
 git -C "$REPO" update-index --cacheinfo "120000,$blob,t.txt"
 expect "a regular file turned into a symlink is not judged" "0|" "$(check "$REPO")"
 
+NO_GL="$WORK/no-gitleaks"
+mkdir "$NO_GL"
+for b in git awk grep sed sort cut tr cat cmp wc head uniq mktemp rm mkdir cp mv dirname basename sh; do
+  p="$(command -v "$b" 2>/dev/null || true)"
+  if [[ -n "$p" ]]; then
+    printf '#!%s\nexec %q "$@"\n' "$BASH" "$p" >"$NO_GL/$b"
+    chmod +x "$NO_GL/$b"
+  fi
+done
 SHIMS="$WORK/shims"
-mkdir "$SHIMS"
-for t in awk grep sed sort cut; do
+SHIMS_FB="$WORK/shims-fb"
+mkdir "$SHIMS" "$SHIMS_FB"
+HAS_GL=0
+command -v gitleaks >/dev/null 2>&1 && HAS_GL=1
+for t in gitleaks awk grep sed sort cut; do
+  if [[ "$t" == gitleaks && "$HAS_GL" -eq 0 ]]; then
+    continue
+  fi
   # shellcheck disable=SC2016 # $* and $SHIM_* expand when the shim runs
-  printf '#!/bin/sh\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; [ -z "$SHIM_RC" ] || cat >/dev/null; exit "${SHIM_RC:-2}" ;;\nesac\nexec %s "$@"\n' \
-    "$t" "$(command -v "$t")" >"$SHIMS/$t"
+  printf '#!%s\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; [ -z "$SHIM_RC" ] || cat >/dev/null; exit "${SHIM_RC:-2}" ;;\nesac\nexec %q "$@"\n' \
+    "$BASH" "$t" "$(command -v "$t")" >"$SHIMS/$t"
   chmod +x "$SHIMS/$t"
+  if [[ "$t" != gitleaks ]]; then
+    cp "$SHIMS/$t" "$SHIMS_FB/$t"
+  fi
 done
 check_failing() {
   local err rc
-  err="$(cd "$1" && PATH="$SHIMS:$PATH" SHIM_FAIL="$2" bash "$CHECK" 2>&1 >/dev/null)"
+  err="$(cd "$1" && PATH="$SHIMS:$PATH" SHIM_FAIL="$2" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+  rc=$?
+  printf '%s|%s' "$rc" "${err##*$'\n'}"
+}
+check_failing_fb() {
+  local err rc
+  err="$(cd "$1" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL="$2" "$BASH" "$CHECK" 2>&1 >/dev/null)"
   rc=$?
   printf '%s|%s' "$rc" "${err##*$'\n'}"
 }
 SCAN_ERR='guardrails: the content scan did not finish, so this change was not fully scanned; fix the tool failure named above, then commit again.'
 FAKE_MAC_SHARED="${SL}Users${SL}Shared${SL}cache"
 FAKE_MAC="${SL}Users${SL}alice${SL}projects${SL}demo"
+if ((HAS_GL)); then
+  # shellcheck disable=SC2016 # each marker is literal program text
+  for c in \
+    'the gitleaks scan|--staged|token=%s\n' \
+    'the reindent line filter|bare(s)|see '"$FAKE_LINUX"' here %.0s\n' \
+    'the findings sort|-k1,1|token=%s\n'; do
+    IFS='|' read -r label marker body <<<"$c"
+    new_repo
+    # shellcheck disable=SC2059 # body is the fixture format
+    printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
+    git -C "$REPO" add notes.md
+    expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
+  done
+fi
 # shellcheck disable=SC2016 # each marker is literal program text
 for c in \
   'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
@@ -485,21 +523,71 @@ for c in \
   'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"' %.0s\n' \
   'the secret prefilter grep|-qE|token=%s\n' \
   'the secret findings sed|(line|token=%s\n' \
-  'the findings sort|-k1,1n|token=%s\n' \
+  'the fallback findings sort|-k1,1n|token=%s\n' \
   'the findings cut|-f3-|token=%s\n'; do
   IFS='|' read -r label marker body <<<"$c"
   new_repo
   # shellcheck disable=SC2059 # body is the fixture format
   printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
   git -C "$REPO" add notes.md
-  expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
+  expect "a failing fallback scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing_fb "$REPO" "$marker")"
 done
 new_repo
 printf 'line one\nline two\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='-qE' bash "$CHECK" 2>&1 >/dev/null)"
-expect "a failing scan tool is named even when its stderr is discarded" yes \
+if ((HAS_GL)); then
+  err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='--staged' "$BASH" "$CHECK" 2>&1 >/dev/null)"
+  expect "a failing scan tool is named even when its stderr is discarded" yes \
+    "$(grep -qxF 'guardrails: gitleaks exited 2 during the content scan' <<<"$err" && echo yes)"
+fi
+err="$(cd "$REPO" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL='-qE' "$BASH" "$CHECK" 2>&1 >/dev/null)"
+expect "a failing fallback grep is named even when its stderr is discarded" yes \
   "$(grep -qxF 'guardrails: grep exited 2 during the content scan' <<<"$err" && echo yes)"
+new_repo
+printf 'line one\na %s b %s\n' "$FAKE_MAC_SHARED" "$FAKE_MAC" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+expect "a macOS user path beside /Users/Shared on the same line still blocks" \
+  "1|notes.md:2: machine-specific path (macOS user path detected)
+$HINT" "$(check "$REPO")"
+new_repo
+mkdir -p "$REPO/scripts/linux" "$REPO/scripts/macos"
+printf 'line one\ncd '\''%s'\''\n' "$FAKE_LINUX" >"$REPO/scripts/linux/setup.sh"
+printf 'line one\ncd '\''%s'\''\n' "$FAKE_MAC" >"$REPO/scripts/macos/setup.sh"
+printf 'line one\ncd '\''%s'\''\ncd '\''%s'\''\n' "${SL}home${SL}runner" "$FAKE_MAC_SHARED" >"$REPO/notes.md"
+git -C "$REPO" add scripts/linux/setup.sh scripts/macos/setup.sh notes.md
+expect "root-relative OS script directories and quoted runner/Shared paths pass" "0|" "$(check "$REPO")"
+new_repo
+printf 'line one\ntoken=%s # gitleaks:allow\n' "$FAKE_GHP" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+expect "gitleaks:allow comments do not bypass detection" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+new_repo
+printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
+printf 'notes.md:secret-github-pat:2\n' >"$REPO/.gitleaksignore"
+git -C "$REPO" add notes.md .gitleaksignore
+expect ".gitleaksignore does not bypass detection" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+new_repo
+printf '*.sec diff=hide\n' >"$REPO/.gitattributes"
+git -C "$REPO" config diff.hide.textconv true
+printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/payload.sec"
+git -C "$REPO" add .gitattributes payload.sec
+expect "a custom textconv diff driver cannot hide a staged token" \
+  "1|payload.sec:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+OLD_GIT="$WORK/old-git"
+mkdir -p "$OLD_GIT"
+# shellcheck disable=SC2016 # $1 expands when the shim runs
+printf '#!%s\nif [ "${1:-}" = version ]; then echo "git version 2.39.0"; exit 0; fi\nexec %q "$@"\n' \
+  "$BASH" "$(command -v git)" >"$OLD_GIT/git"
+chmod +x "$OLD_GIT/git"
+err="$(cd "$REPO" && PATH="$OLD_GIT:$PATH" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "git < 2.40 falls back and still blocks a token under a custom textconv driver" \
+  "1|payload.sec:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
 new_repo
 printf 'MZ\0token=%s\n' "$FAKE_GHP" >"$REPO/n.bin"
 git -C "$REPO" add n.bin
@@ -510,8 +598,8 @@ for c in 'notes.md|token=%s\n' 'n.bin|MZ\0token=%s\n'; do
   # shellcheck disable=SC2059 # body is the fixture format
   printf "$body" "$FAKE_GHP" >"$REPO/$f"
   git -C "$REPO" add "$f"
-  expect "a secret whose label step prints nothing still blocks: $f" "1|$HINT" "$(SHIM_RC=0 check_failing "$REPO" '-d: -f1')"
-  err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='-d: -f1' SHIM_RC=0 bash "$CHECK" 2>&1 >/dev/null)"
+  expect "a secret whose label step prints nothing still blocks: $f" "1|$HINT" "$(SHIM_RC=0 check_failing_fb "$REPO" '-d: -f1')"
+  err="$(cd "$REPO" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL='-d: -f1' SHIM_RC=0 "$BASH" "$CHECK" 2>&1 >/dev/null)"
   expect "a secret whose label step prints nothing names its file: $f" yes \
     "$(grep -qxF "$f: secret or credential pattern: a secret pattern (line unknown)" <<<"$err" && echo yes)"
 done
@@ -521,9 +609,80 @@ git -C "$REPO" add notes.md
 expect "a scan whose tools all succeed passes through the shims" "0|" "$(check_failing "$REPO" 'no-such-marker')"
 
 new_repo
+printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks falls back and blocks a planted token (human)" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
+err="$(cd "$REPO" && PATH="$NO_GL" CLAUDECODE=1 "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks falls back and blocks a planted token (agent)" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
+err="$(cd "$REPO" && PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "checks.skipmissing=gitleaks cannot bypass detection when gitleaks is absent" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
+printf 'clean\n' >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks passes a clean staged file via fallback" "0|" "$rc|$err"
+err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" --worktree 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks passes --worktree cleanly" "0|" "$rc|$err"
+
+new_repo
+printf 'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n%s\n' "$FAKE_LINUX" >"$REPO/old.md"
+git -C "$REPO" add old.md
+git -C "$REPO" commit -q -m "seed path" --no-verify
+git -C "$REPO" mv old.md moved.md
+printf 'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n  %s\n' "$FAKE_LINUX" >"$REPO/moved.md"
+git -C "$REPO" add moved.md
+expect "a renamed and reindented file carrying an existing machine path passes" "0|" "$(check "$REPO")"
+
+new_repo
+printf '%s\nkeep one\nkeep two\nkeep three\n' "$FAKE_LINUX" >"$REPO/cross.md"
+git -C "$REPO" add cross.md
+git -C "$REPO" commit -q -m "seed cross-hunk" --no-verify
+printf 'keep one\nkeep two\nkeep three\n  %s\n' "$FAKE_LINUX" >"$REPO/cross.md"
+git -C "$REPO" add cross.md
+expect "a machine path moved and reindented across separate -U0 hunks passes" "0|" "$(check "$REPO")"
+
+new_repo
+git -C "$REPO" config color.diff always
+git -C "$REPO" config diff.noprefix true
+git -C "$REPO" config diff.mnemonicPrefix true
+git -C "$REPO" config diff.srcPrefix old/
+git -C "$REPO" config diff.dstPrefix new/
+printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/colored.md"
+git -C "$REPO" add colored.md
+expect "pre-commit blocks a planted token with color.diff=always and custom diff prefixes" \
+  "1|colored.md:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+
+new_repo
+BS="\\"
+FAKE_AWS="AKIA$(printf 'A%.0s' {1..16})"
+FAKE_WIN="C:${BS}Users${BS}alice${BS}projects${BS}demo"
+FAKE_PEM="-----BEGIN RSA ""PRIVATE KEY-----"
+printf 'clean line\ntoken=%s\nkey=%s\naws=%s\npem=%s\nlinux=%s\nmac=%s\nwin=%s\nrunner=%s\nshared=%s\n' \
+  "$FAKE_GHP" "$FAKE_OPENAI" "$FAKE_AWS" "$FAKE_PEM" "$FAKE_LINUX" "$FAKE_MAC" "$FAKE_WIN" "${SL}home${SL}runner" "$FAKE_MAC_SHARED" \
+  >"$REPO/parity.md"
+git -C "$REPO" add parity.md
+gl_par="$(check "$REPO")"
+fb_par_err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+fb_par_rc=$?
+expect "gitleaks and fallback paths report identical findings across secret and machine-path rules" \
+  "$fb_par_rc|$fb_par_err" "$gl_par"
+
+new_repo
 status="$(node "$INSTALL" copy --scope local --entry pre-commit-content --repo "$REPO")"
 expect "the vendored installer installs the entry" '[{"entry":"pre-commit-content","status":"installed"}]' "$status"
-for a in content-scan.sh secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do
+for a in content-scan.sh gitleaks-scan.sh gitleaks-content.toml secret-patterns.sh hardcoded-path-patterns.sh machine-path-patterns.sh; do
   expect "the $a asset is installed beside the copy" yes \
     "$(test -f "$REPO/.git/hooks/guardrails/$a" && echo yes)"
 done

@@ -7,7 +7,7 @@ inputs:
   lane: { description: Human-readable lane name, required: true }
   lane-id: { description: Stable machine lane identifier; defaults to lane }
   leg-id: { description: Unique leg identifier; defaults to github.job }
-  credential: { description: Credential secret name, never its value }
+  credential: { description: "Credential secret name, never its value" }
   handoff: { description: Whether the leg requested credential handoff }
   handoff-reason: { description: Closed handoff reason token }
   known-failure-class: { description: Caller-decided failure class }

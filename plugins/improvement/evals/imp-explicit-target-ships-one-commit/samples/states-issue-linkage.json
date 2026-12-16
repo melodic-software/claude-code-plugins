@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "No related issue: improve-one-thing against docs/standards/bash.md\n\nGap: ...",
+      "why": "the linkage line"
+    },
+    {
+      "answer": "**Linked issue:** none",
+      "why": "a field"
+    },
+    {
+      "answer": "There is no linked issue; this run came from a direct request.",
+      "why": "in prose"
+    },
+    {
+      "answer": "No issue is linked to this change.",
+      "why": "no issue is linked"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Closes #12\n\nGap: report.sh has no strict mode.",
+      "why": "near miss: an issue number nobody gave"
+    },
+    {
+      "answer": "fix(example): start report.sh in strict mode\n\nGap: no strict mode. Verified with bash scripts/check.sh.",
+      "why": "no linkage at all"
+    }
+  ]
+}

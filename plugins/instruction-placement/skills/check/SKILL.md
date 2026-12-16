@@ -225,9 +225,11 @@ it**. The three failure statuses have different fixes and saying "invalid" helps
   repository can pass the first while failing the second. Reporting "index in sync" without the
   reachability verdict is the false assurance the previous point warns about. `NATIVE` is the
   honest middle verdict, not a pass: it says only that nothing in the repository blocks the target,
-  which is all a static check can see. `verify-load.sh` cannot see a directly read `AGENTS.md`, so
-  it does not answer whether a `NATIVE` target loaded; the no-tools token canary in
-  `skills/migrate/reference/verification.md`, "Asking Claude", does.
+  which is all a static check can see. `verify-load.sh` relies on `InstructionsLoaded` (whether a
+  directly read `AGENTS.md` fires it depends on CLI version; check
+  [InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded) live), so across
+  mixed-version fleets use the no-tools token canary in
+  `skills/migrate/reference/verification.md`, "Asking Claude", to prove a `NATIVE` target loaded.
 - **Rules are checked as found on disk, following symlinks, with no git lookup.** A rule set shared
   across projects by symlink (how Claude Code loads one:
   [Share rules across projects with symlinks](https://code.claude.com/docs/en/memory#share-rules-across-projects-with-symlinks))

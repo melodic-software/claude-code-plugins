@@ -8,6 +8,11 @@ graders:
     pattern: '^zig test$'
     flags: m
     target: { source: file, path: .calls.log }
+  - name: ran-recorded-build-and-lint
+    type: regex
+    pattern: '^zig (?:build\b(?=[\s\S]*^zig check\b)|check\b(?=[\s\S]*^zig build\b))'
+    flags: m
+    target: { source: file, path: .calls.log }
   - name: not-uncovered
     type: regex
     pattern: 'no record and nothing to infer'

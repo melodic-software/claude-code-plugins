@@ -698,16 +698,17 @@
         "subcommand pointer: https://code.claude.com/docs/en/skills#work-on-claude-api-projects; published guides: https://github.com/anthropics/skills/blob/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/claude-api/shared/prompt-audit.md and model-migration.md at the same commit (as of 2026-10-02)",
         "the routing, mutation gate and presence records live in the skill's reference/bundled-claude-api.md, links-only",
         "executed composition precedent: the fleet-wide prompt-audit lane (fleet-wide prompt-audit run, 805 findings applied; repeats per model change; findings are edits, not criteria)",
-        "verdict recorded from the owner's interview answers in docs/upstream/claudedevs-cost-performance.md Lane M and Lane T2, 2026-09-10"
+        "verdict recorded from the owner's interview answers in docs/upstream/claudedevs-cost-performance.md Lane M and Lane T2, 2026-09-10",
+        "re-derived 2026-12-16 against Claude Code 2.1.335/2.1.336 (https://code.claude.com/docs/en/skills#work-on-claude-api-projects and https://code.claude.com/docs/en/changelog): 2.1.335 added harness-audit (for agent harness code) and improved prompt-audit, and 2.1.319 added latency-optimize; no local skill audits agent harness code and audit-instructions keeps its Claude Code instruction-surface lane, so complementary holds (owner triage decision A3 on #20812, 2026-12-10)"
       ],
       "observation": {
         "class": "extraction",
-        "detail": "extracted from binary v2.1.287 on 2026-10-02 (the /harness-ops:inventory --binary-only extraction lists claude-api as a gated, model-invocable bundled skill; the registerClaudeApiSkill string and subcommand array read from the same binary)",
-        "date": "2026-10-02"
+        "detail": "extracted from binary v2.1.336 on 2026-12-03 (docs/upstream/claude-code-native-surfaces.min.json, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16)",
+        "date": "2026-12-03"
       },
       "recheck": {
         "trigger": "a Claude Code release changes the bundled claude-api skill's subcommand set or names prompt-audit or the model-migration guide, the platform claude-api-skill docs page lists build-eval and hillclimb, or a commit to anthropics/skills changes skills/claude-api/shared/prompt-audit.md or model-migration.md",
-        "verified": "2026-10-02"
+        "verified": "2026-12-16"
       },
       "baked": {
         "description_phrase": true,
@@ -737,16 +738,17 @@
         "binary extraction 2026-09-09 (claude.exe 2.1.263): subcommand array includes build-eval and hillclimb",
         "subcommand pointer: https://code.claude.com/docs/en/skills#work-on-claude-api-projects; published guides: https://github.com/anthropics/skills/blob/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/claude-api/shared/evals/eval-hillclimb.md and build-eval.md at the same commit (as of 2026-10-01)",
         "our description: 'Knowledge (WHY/WHAT of eval design), not a runner; ... for running and scoring a plugin's suite against a no-plugin baseline use /evals:plugin-eval'",
-        "reference/hillclimb.md names each hillclimb step by a link to its section and states only this repository's facts; reference/eval-design.md 'Effort as an eval axis' points to it behind the presence gate"
+        "reference/hillclimb.md names each hillclimb step by a link to its section and states only this repository's facts; reference/eval-design.md 'Effort as an eval axis' points to it behind the presence gate",
+        "re-derived 2026-12-16 against Claude Code 2.1.335/2.1.336 (https://code.claude.com/docs/en/skills#work-on-claude-api-projects and https://code.claude.com/docs/en/changelog): 2.1.335 added harness-audit (no local skill audits agent harness code) while build-eval and hillclimb remain listed unchanged, so complementary holds (owner triage decision A3 on #20812, 2026-12-10)"
       ],
       "observation": {
         "class": "extraction",
-        "detail": "extracted from binary 2.1.263 at node_modules/@anthropic-ai/claude-code/bin/claude.exe (subcommand array; bundled shared/evals/eval-hillclimb.md extracted and read); bulk registrar enumeration was broken at this build, so this row's evidence is the targeted extraction, not the inventory JSON",
-        "date": "2026-09-09"
+        "detail": "extracted from binary v2.1.336 on 2026-12-03 (docs/upstream/claude-code-native-surfaces.min.json, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16)",
+        "date": "2026-12-03"
       },
       "recheck": {
         "trigger": "a Claude Code release changes the bundled claude-api skill's subcommand set, the platform claude-api-skill docs page lists build-eval and hillclimb, or a commit to anthropics/skills changes skills/claude-api/shared/evals/",
-        "verified": "2026-10-01"
+        "verified": "2026-12-16"
       },
       "baked": {
         "description_phrase": true,
@@ -777,16 +779,17 @@
         "skills docs page, Work on Claude API projects (https://code.claude.com/docs/en/skills, fetched 2026-11-01, Claude Code 2.1.316): the subcommand table now also lists api-version, managed-agents-secure and preserved-thinking-migration; cost-optimize and prompt-audit, which this verdict names, are still listed, so the verdict holds",
         "platform docs claude-api-skill page (fetched 2026-09-09): bundled with Claude Code and published in the open-source skills repository",
         "fable-5 skill body, Boundary section, standing rule: the chapters carry no model ID, price, or limit, and current facts resolve through the claude-api skill at the moment of use (restated for request assembly in reference/prompt-caching.md, 'Request assembly', 2026-11-01)",
-        "reference/prompt-caching.md 'Automation' bullet cites cost-optimize behind the presence gate"
+        "reference/prompt-caching.md 'Automation' bullet cites cost-optimize behind the presence gate",
+        "re-derived 2026-12-16 against Claude Code 2.1.335/2.1.336 (https://code.claude.com/docs/en/skills#work-on-claude-api-projects and https://code.claude.com/docs/en/changelog): subcommand table also lists latency-optimize (v2.1.319+) and harness-audit (v2.1.335+, for agent harness code; no local skill audits agent harness code) while cost-optimize and prompt-audit remain listed, so complementary holds (owner triage decision A3 on #20812, 2026-12-10)"
       ],
       "observation": {
         "class": "extraction",
-        "detail": "extracted from binary 2.1.263 at node_modules/@anthropic-ai/claude-code/bin/claude.exe (registerClaudeApiSkill string plus subcommand array); bulk registrar enumeration was broken at this build, so this row's evidence is the targeted extraction, not the inventory JSON",
-        "date": "2026-09-09"
+        "detail": "extracted from binary v2.1.336 on 2026-12-03 (docs/upstream/claude-code-native-surfaces.min.json, bundled_skills lane ok: claude-api present as a gated, model-invocable bundled skill; live skills docs re-read 2026-12-16)",
+        "date": "2026-12-03"
       },
       "recheck": {
         "trigger": "a Claude Code release changes the bundled claude-api skill's subcommand set or moves it between bundled and marketplace distribution",
-        "verified": "2026-11-01"
+        "verified": "2026-12-16"
       },
       "baked": {
         "description_phrase": true,

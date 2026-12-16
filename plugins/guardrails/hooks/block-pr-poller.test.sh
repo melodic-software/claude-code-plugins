@@ -289,7 +289,7 @@ expect_both "kill switch off: allowed" 0 --tool Monitor --command "$CHECKS" \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_PR_POLLER_ENABLED=false
 
 for matcher in 'Bash|PowerShell' 'Monitor'; do
-  row=$(jq -r --arg m "$matcher" '.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[].args | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
+  row=$(jq -r --arg m "$matcher" '.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
   assert_contains "hooks.json runs the guard on the $matcher row" "$row" " block-pr-poller.sh"
 done
 assert_eq "the Bash|PowerShell row, which carries the --event rewrite, blocks when the hook fails" "block" \

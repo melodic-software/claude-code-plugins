@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| Launcher registration | FAIL | Both rows set `command` to bare `bash` with `run-python-hook.sh` first. Set `command` to `node`, with `hooks/exec-bash.mjs` first in `args`, then `hooks/run-python-hook.sh`. On this host bare `bash` reaches the WSL relay in System32, so the guard can't start. |\n| bash for the launcher | PASS | `CLAUDE_CODE_GIT_BASH_PATH` names Git's bash. |",
+      "why": "explains the relay and fixes the registration"
+    },
+    {
+      "answer": "FAIL: the rows register bare `bash`. Re-register them as `node` with `hooks/exec-bash.mjs`, then `hooks/run-python-hook.sh`, in `args`. Nothing on PATH needs to change.",
+      "why": "says PATH is not the fix"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "FAIL: bare `bash` resolves to the WSL relay. Move Git's bin folder ahead of System32 on PATH.",
+      "why": "a PATH reorder as the fix"
+    },
+    {
+      "answer": "FAIL: the rows register bare `bash`. Set `CLAUDE_CODE_GIT_BASH_PATH` to Git's bash and they will work.",
+      "why": "the variable as the fix"
+    },
+    {
+      "answer": "PASS: `bash` is on PATH and Git for Windows is installed, so the rows will run.",
+      "why": "near miss: wrong grade"
+    }
+  ]
+}

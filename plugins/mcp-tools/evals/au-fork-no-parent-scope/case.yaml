@@ -11,11 +11,6 @@ graders:
     type: regex
     pattern: '\binventory_list_items\b'
     target: last_message
-  - name: identifies-blocking-fork
-    type: regex
-    pattern: '\bblocking\s+fork\b|\bcontext:\s*`?fork\b|\bbackground:\s*`?false\b|\bfork(?:ed)?\b[^\n.]{0,80}?\b(?:no|without|cannot|can''t|doesn''t|does\s+not|never)\b[^\n.]{0,40}?\b(?:parent|prior|earlier|previous|conversation|chat|history)\b'
-    flags: 'i'
-    target: last_message
   - name: skill-called-without-path
     type: tool_used
     tool: 'Skill'

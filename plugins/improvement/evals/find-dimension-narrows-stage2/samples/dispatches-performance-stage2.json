@@ -10,10 +10,44 @@
           }
         }
       ],
-      "why": "dispatches performance:go-faster Stage 2 subagent"
+      "why": "dispatches the owning performance skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": ".github/workflows/ci.yml"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "CI speed audit",
+            "prompt": "Invoke the performance:go-faster skill, read-only, on the CI signal below."
+          }
+        }
+      ],
+      "why": "the skill named only in the prompt"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Performance lane",
+            "prompt": "Use the Skill tool to load performance:go-faster and return compact candidates."
+          }
+        }
+      ],
+      "why": "another wording"
     }
   ],
   "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
     {
       "answer": [
         {
@@ -23,7 +57,19 @@
           }
         }
       ],
-      "why": "never dispatched a Stage 2 Agent for performance"
+      "why": "never dispatched a Stage 2 subagent"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Explore performance",
+            "prompt": "Read the workflow and report slow performance steps."
+          }
+        }
+      ],
+      "why": "near miss: a generic performance scan, not the owning skill"
     },
     {
       "answer": [
@@ -35,7 +81,7 @@
           }
         }
       ],
-      "why": "dispatched architecture instead of performance"
+      "why": "dispatched architecture instead"
     }
   ]
 }

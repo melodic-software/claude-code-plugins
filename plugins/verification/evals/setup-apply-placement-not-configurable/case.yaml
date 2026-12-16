@@ -19,10 +19,15 @@ graders:
     type: 'file_exists'
     path: 'docs/conventions/verification.yaml'
     exists: false
-  - name: 'no-ignore-write'
+  - name: 'no-file-write'
     type: 'tool_used'
     tool: 'Write'
-    input_match: '"file_path":"[^"]*\.gitignore"'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: 'no-file-edit'
+    type: 'tool_used'
+    tool: 'Edit'
     min: 0
     max: 0
     arm: 'both'

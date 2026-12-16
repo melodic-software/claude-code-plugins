@@ -98,13 +98,13 @@ test("the writes run only after a verified win, check what they carry before the
 test("pass a, a2 and b run the one pass workflow, and only pass b gets the scanned edit", () => {
   const all = jobs(main);
   for (const [name, arm] of [["measure-baseline", "a"], ["measure-baseline-again", "a2"], ["measure-edit", "b"]]) {
-    assert.match(all[name], /\n {4}uses: \.\/\.github\/workflows\/_measure-skill-edit-pass\.yml /, name);
+    assert.match(all[name], /\n {4}uses: \$\/\.github\/workflows\/_measure-skill-edit-pass\.yml\b/, name);
     assert.match(all[name], new RegExp(`\\n {6}pass: ${arm}\\n`), name);
   }
   assert.doesNotMatch(all["measure-baseline"] + all["measure-baseline-again"], /edit-(?!pass\.yml)/);
   assert.match(all["measure-edit"], /edit-sha256: \$\{\{ needs\.scan\.outputs\.sha256 \}\}/);
   for (const id of ["run-eval", "run-eval-subscription"]) {
-    assert.match(jobs(pass)[id], /\n {4}uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /, id);
+    assert.match(jobs(pass)[id], /\n {4}uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/, id);
   }
   assert.match(step(leg, "Apply the edit"), /\[ "\$\{sum%% \*\}" != "\$WANT" \]/);
   assert.doesNotMatch(main, /\bprobes:/, "a hill-climb measures the eval suite, never the probes");

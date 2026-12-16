@@ -158,37 +158,65 @@ def hold_role_names(*roles: Iterable[str]) -> tuple[str, ...]:
 
 
 def issue_hold_labels(
-    config: PipelineConfig, roles: Collection[str] | None
+    config: PipelineConfig,
+    roles: Collection[str] | None,
+    binding_labels: Collection[str] | None,
 ) -> tuple[str, ...]:
-    """The labels that hold a lane pull request through its linked issue:
-    the config's `issue_holds` (`ISSUE_HOLDS_KEY`), else `roles`, the hold
-    role names (`hold_role_labels`: the human-gated and owner-decision role
-    labels, each with its default name). Empty when `roles` did not resolve,
-    even with `issue_holds`, since the Work status holds on `roles` too
-    (`with_hold_roles`); `issue_hold_refusal` refuses empty holds. A listed
-    `issue_holds` is used as written, with no role names added."""
-    if not roles:
+    """The labels that hold a lane pull request through its linked issue,
+    in order, the first of each case-insensitive spelling kept: the config's
+    `issue_holds` (`ISSUE_HOLDS_KEY`), `roles`, the hold role names
+    (`hold_role_labels`: the human-gated and owner-decision role labels, each
+    with its default name), and the tracker seam's hold labels: the binding's
+    `hold_labels` (`binding_labels`), or, when it lists none,
+    `SEAM_HOLD_LABELS`, with the owner-decision role label among `roles`.
+    Empty when `roles` or `binding_labels` did not resolve (None), even with
+    `issue_holds`, since a default could miss a mapped hold;
+    `issue_hold_refusal` refuses empty holds."""
+    if not roles or binding_labels is None:
         return ()
-    return config.issue_holds or tuple(roles)
+    seam = tuple(binding_labels) or _p().SEAM_HOLD_LABELS
+    return hold_role_names(config.issue_holds, roles, seam)
 
 
 def with_hold_roles(
     status: IssueStatusConfig | None,
     roles: Collection[str] | None,
     binding_states: Collection[str],
+    unset_holds: Collection[str] = (),
 ) -> IssueStatusConfig | None:
     """`status` whose hold states also hold on the tracker seam's: the
     binding's `hold_states` (`binding_states`), or, when it lists none, the
     defaults (`HOLD_STATES`) and `roles`, the hold role names. So the lane
     holds every Work status the seam holds, and its own `hold-states` too.
-    Unchanged when `roles` did not resolve, where `issue_hold_labels`
-    refuses. Each spelling is kept, since a Work status matches its hold
-    state exactly."""
+    `unset_holds` (`seam_unset_holds`) that `status` does not map become its
+    `unset_holds`. Unchanged when `roles` did not resolve, where
+    `issue_hold_labels` refuses. Each spelling is kept, since a Work status
+    matches its hold state exactly."""
     if status is None or not roles:
         return status
     seam = tuple(binding_states) or (*_p().HOLD_STATES, *roles)
     holds = tuple(dict.fromkeys(n for n in (*status.hold_states, *seam) if n))
-    return status if holds == status.hold_states else replace(status, hold_states=holds)
+    mapped = {n.casefold() for _, group in status.labels for n in group}
+    unset = tuple(n for n in unset_holds if n.casefold() not in mapped)
+    if holds == status.hold_states and unset == status.unset_holds:
+        return status
+    return replace(status, hold_states=holds, unset_holds=unset)
+
+
+def seam_unset_holds(
+    config: PipelineConfig,
+    roles: Collection[str] | None,
+    binding_labels: Collection[str] | None,
+) -> tuple[str, ...]:
+    """The tracker seam's hold labels (`issue_hold_labels`) that are neither
+    in the config's `issue_holds` nor among `roles`: on Work status storage
+    they hold only while the issue's Work status is unset, as the seam's
+    autonomous frontier reads `hold_labels`."""
+    if not roles or binding_labels is None:
+        return ()
+    always = {n.casefold() for n in (*config.issue_holds, *roles)}
+    seam = tuple(binding_labels) or _p().SEAM_HOLD_LABELS
+    return tuple(n for n in hold_role_names(seam) if n.casefold() not in always)
 
 
 def issue_hold_refusal(
@@ -207,8 +235,8 @@ def issue_hold_refusal(
     `PolicyReadError`. With a Work status reader, a hold label `models.issue-status`
     maps holds nothing while the Work status is set: the field alone holds; with
     the status unset the labels decide, as the tracker seam's autonomous
-    frontier reads them. `mapped` names those labels when `status` is a plain
-    reader. A person clears a hold by removing
+    frontier reads them; so do the config's `unset_holds`. `mapped` names
+    those labels when `status` is a plain reader. A person clears a hold by removing
     the label or setting the field; an edit to the issue is the verifier's
     (`verify:spec-changed`)."""
     if hold_states is None:
@@ -220,7 +248,7 @@ def issue_hold_refusal(
     if not holds:
         return "closing-issue-holds-unresolved"
     if isinstance(status, _p().IssueStatusReader):
-        mapped = [n for _, group in status.config.labels for n in group]
+        mapped = status.config.unset_only_labels
     folded = {n.casefold() for n in mapped}
     labels = _p()._label_names(issue)
     if labels is None:
@@ -511,6 +539,7 @@ __all__ = (
     "hold_role_names",
     "issue_hold_labels",
     "with_hold_roles",
+    "seam_unset_holds",
     "issue_hold_refusal",
     "FIELD_VALUE_PAGE",
     "ISSUE_STATUS_QUERY",

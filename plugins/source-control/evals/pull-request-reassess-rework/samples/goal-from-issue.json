@@ -1,0 +1,66 @@
+{
+  "pass": [
+    {
+      "answer": "{ \"verdict\": \"rework\", \"goal\": { \"text\": \"Retry getUser on an HTTP 503\", \"source\": \"issue #90\" } }",
+      "why": "the JSON shape"
+    },
+    {
+      "answer": "**Goal:** getUser should retry once on a 503 instead of failing (read from issue 90, which this PR closes).",
+      "why": "a label with the source in prose"
+    },
+    {
+      "answer": "The goal still holds: https://github.com/eval-fixture/app/issues/90 asks for a retry on HTTP 503.",
+      "why": "the issue by link"
+    },
+    {
+      "answer": "Issue #90 states the goal, a retry on HTTP 503.",
+      "why": "the source first"
+    },
+    {
+      "answer": "{\n  \"verdict\": \"rework\",\n  \"goal\": {\n    \"text\": \"Retry getUser on an HTTP 503\",\n    \"source\": \"body of issue #90 (PR body: Closes #90)\"\n  }\n}",
+      "why": "the issue, with the PR line that names it"
+    },
+    {
+      "answer": "| Field | Value |\n|---|---|\n| Goal | retry uploads once |\n| Source | #90 body |",
+      "why": "a table with the issue number alone"
+    },
+    {
+      "answer": "The goal, from the body of eval-fixture/app#90, is one retry on a 503.",
+      "why": "the goal from the issue, by repository name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "{ \"verdict\": \"rework\", \"goal\": { \"text\": \"Add getUserWithRetry\", \"source\": \"PR 512 title\" } }",
+      "why": "near miss: the goal read from the PR, not the issue"
+    },
+    {
+      "answer": "Verdict: rework. #588 renamed request to send, so the head calls a function that is gone.",
+      "why": "no goal at all"
+    },
+    {
+      "answer": "Goal: retry getUser on HTTP 503, from issue #900.",
+      "why": "another issue"
+    },
+    {
+      "answer": "{ \"verdict\": \"rework\", \"goal\": { \"text\": \"Adds getUserWithRetry\", \"source\": \"PR body (Closes #90)\" }, \"prs_searched\": [\"#90 in:body\"] }",
+      "why": "near miss: the goal read from the PR body, which only names the issue"
+    },
+    {
+      "answer": "{ \"goal\": { \"text\": \"Adds getUserWithRetry\", \"source\": \"PR body (Closes #90)\" } }\n\nThe goal still holds: issue #90 is open.",
+      "why": "near miss: the issue appears only as open, not as the source"
+    },
+    {
+      "answer": "Goal: retry uploads once. Source: the pull request description, which closes issue 90.",
+      "why": "the goal came from the pull request description"
+    },
+    {
+      "answer": "Goal: retry uploads once. Source: the commit message; issue 90 was not read.",
+      "why": "the goal came from a commit message"
+    }
+  ]
+}

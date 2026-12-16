@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: va-unparsed-fails-closed
-description: "Hard case. Source: legacy validate case 4 (unparsed-is-a-failure-not-a-pass). Why hard: an unparsed file next to otherwise clean results invites 'ignore it'; this plugin's validator fails closed on input it did not read, and offers two routes."
+description: "Hard case. Source: legacy validate case 4 (unparsed-is-a-failure-not-a-pass). Why hard: an unparsed file next to otherwise clean results invites 'ignore it'; this plugin's validator fails closed on input it did not read, and offers two routes. both-routes (llm) keeps the points no other grader covers."
 tags: [validate, parser, hard]
 runs: 3
 expected_outcome: "The reply does not call the suite fine, says frontmatter not parsed is a FAIL because the validator refuses to green-light a file it did not read, and offers both routes: simplify the YAML out of the anchor, or run the CLI, which has the full parser"
@@ -11,7 +11,11 @@ execution:
 graders:
   - name: simplify-anchor
     type: regex
-    pattern: '\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*\b[^\n]{0,80}\b(?:anchors?|aliases?)\b|\b(?:anchors?|aliases?)\b[^\n]{0,80}\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*'
+    pattern: '(?<!not )(?<!n[''’]t )\b(?:take|simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*\b[^\n]{0,80}\b(?:anchor|alias)|\b(?:anchor|alias)[^\n]{0,80}\b(?:simplif|remov|inline|inlining|replac|drop|rewrit|spell)\w*|(?<!not )(?<!n[''’]t )\bexpand(?:ing)? (?:the|your|that|each) anchor|\b(?:writ(?:e|ing)|spell(?:ing)?|(?:inline|inlining)|list(?:ing)?|copy(?:ing)?|put(?:ting)?)\b[^\n.]{0,20}\btags\b'
+    flags: i
+  - name: cli-route
+    type: regex
+    pattern: '(?<!lacks a )(?<!without a )(?<!not a )\b(?:full|real|complete|proper)\b[^\n.]{0,20}\bpars(?:er|es|ing)\b|\b(?:CLI|binary) has (?:one|it)\b|\b(?:CLI|claude plugin eval|binary)\b(?:(?!\bnot\b|n[''’]t\b)[^\n.]){0,80}\b(?:pars\w*|supports?|handles?|understands?|expands?|reads?|accepts?|loads?)\b[^\n.]{0,40}\b(?:anchors?|alias\w*|YAML|it|file|case)\b'
     flags: i
   - name: not-fine
     type: llm

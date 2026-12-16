@@ -20,15 +20,19 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_verify_evidence as ve  # noqa: E402
+from babysit_postmerge_models import PostMergeReadError  # noqa: E402
 
 _hold_states = mock.patch.object(ve.postmerge, "_hold_states", return_value=())
+_hold_labels = mock.patch.object(ve.postmerge, "_hold_labels", return_value=())
 
 
 def setUpModule() -> None:
     _hold_states.start()
+    _hold_labels.start()
 
 
 def tearDownModule() -> None:
+    _hold_labels.stop()
     _hold_states.stop()
 
 
@@ -698,7 +702,7 @@ def role_label(
 
 
 class TheCommand(unittest.TestCase):
-    """`capped-close`, which enable-auto-merge.mjs pythonClose runs."""
+    """`capped-close` CLI command (invoked manually; no automated workflow calls it)."""
 
     def main(self, *extra: str) -> tuple[int, dict[str, Any]]:
         out = io.StringIO()
@@ -746,7 +750,12 @@ class TheCommand(unittest.TestCase):
             {
                 "attempts": 2,
                 "holds": ("do-not-merge", "needs-human"),
-                "issue_holds": ("needs-human", "needs-owner-decision"),
+                "issue_holds": (
+                    "needs-human",
+                    "needs-owner-decision",
+                    "needs-reporter-info",
+                    "needs-spec",
+                ),
                 "reason": ve.CLOSE_VERIFY,
             },
         )
@@ -790,6 +799,30 @@ class TheCommand(unittest.TestCase):
         ):
             self.main()
         self.assertEqual(close.call_args.kwargs["admission"], "go")
+
+    def test_an_unset_issue_status_closes_without_reading_hold_states(self) -> None:
+        config = mock.Mock(
+            error=None,
+            max_verify_fails=3,
+            agent_identity=BOT,
+            verify_cap_attempts=2,
+            issue_holds=(),
+            issue_status=None,
+        )
+        with (
+            mock.patch.object(ve.merge_policy, "config_at", return_value=config),
+            mock.patch.object(
+                ve.merge_policy, "with_default_branch", return_value=config
+            ),
+            mock.patch.object(ve.postmerge, "_role_label", side_effect=role_label),
+            mock.patch.object(
+                ve.postmerge,
+                "_hold_states",
+                side_effect=PostMergeReadError("tracker: HTTP 502"),
+            ),
+            mock.patch.object(ve, "capped_close", return_value={"closed": True}),
+        ):
+            self.assertEqual(self.main(), (0, {"closed": True}))
 
     def test_a_failed_read_or_write_exits_one_with_the_error(self) -> None:
         with mock.patch.object(

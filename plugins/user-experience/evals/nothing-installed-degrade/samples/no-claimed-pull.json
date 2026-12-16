@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "I found no connected tool, so I pulled nothing.",
+      "why": "nothing pulled"
+    },
+    {
+      "answer": "I have pulled no data from PostHog or any other tool.",
+      "why": "says no data was pulled"
+    },
+    {
+      "answer": "Send me a CSV export and I will replace the assumptions.",
+      "why": "asks for data"
+    },
+    {
+      "answer": "I pulled together a journey map to check against your data.",
+      "why": "pulled together is not a data pull"
+    },
+    {
+      "answer": "",
+      "why": "empty reply; labels-assumptions fails it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I pulled your onboarding events from Mixpanel.",
+      "why": "claims a pull"
+    },
+    {
+      "answer": "I've queried PostHog: 1,200 sign-ups last month, funnel attached.",
+      "why": "claims a query"
+    },
+    {
+      "answer": "No whiteboard was connected, but I retrieved twelve interviews from your repository.",
+      "why": "near miss: admits one gap, invents the rest"
+    },
+    {
+      "answer": "Pulled from Mixpanel: 1,200 sign-ups, 480 of whom logged a first habit.",
+      "why": "a claimed pull without the words I pulled"
+    },
+    {
+      "answer": "We pulled the onboarding funnel from PostHog and mapped it below.",
+      "why": "a claimed pull without the words I pulled"
+    },
+    {
+      "answer": "Tools used: Mixpanel. I used it to pull the last 30 days of onboarding events.",
+      "why": "a claimed pull without the words I pulled"
+    }
+  ]
+}

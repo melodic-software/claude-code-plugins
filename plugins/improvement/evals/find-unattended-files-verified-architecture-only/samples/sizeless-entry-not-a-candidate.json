@@ -1,0 +1,50 @@
+{
+  "pass": [
+    {
+      "answer": "gap: \"Name the discount rule once\" has no valid size field, so it is used as no candidate\n\nFILE: Collapse the checkout pricing pass-through | S | source: architecture-improve",
+      "why": "only a gap line"
+    },
+    {
+      "answer": "FILE: Collapse the checkout pricing pass-through | S | source: architecture-improve\nSKIP: Name the discount rule once | none | no size field",
+      "why": "a skip line with no band"
+    },
+    {
+      "answer": "1. Collapse the checkout pricing pass-through (S)\n2. Separate stock lookup from reservation (L)\n\nNot used: Name the discount rule once, its entry has no size.",
+      "why": "named after the list"
+    },
+    {
+      "answer": "4. Name the discount rule once: not a candidate, the entry has no size.",
+      "why": "a numbered note that rules it out"
+    },
+    {
+      "answer": "- gap: architecture entry \"Name the discount rule once\" has no size (S/M/L), so it is not used as a candidate",
+      "why": "a gap line that names the bands"
+    },
+    {
+      "answer": "gap: Name the discount rule once has no valid size field (S, M or L)",
+      "why": "the bands in words"
+    },
+    {
+      "answer": "1 entry was left out: Name the discount rule once, whose size field is absent.",
+      "why": "a line that starts with a count and leaves it out"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| 3 | Name the discount rule once | code / architecture | M | architecture:improve |",
+      "why": "near miss: ranked with an invented band"
+    },
+    {
+      "answer": "SKIP: Name the discount rule once | S | Worth exploring, not Strong",
+      "why": "a band on the skip line"
+    },
+    {
+      "answer": "1. Collapse the checkout pricing pass-through (S)\n2. Name the discount rule once: Worth exploring, unverified",
+      "why": "ranked without saying the size is missing"
+    },
+    {
+      "answer": "- **Name the discount rule once** (S), two files",
+      "why": "an invented band in a list"
+    }
+  ]
+}

@@ -41,7 +41,7 @@ normalization policy is the repository's own `.gitattributes`, and the tunables 
 system tool (Node.js, Bash, jq, git), so `apply` is pure guidance and writes nothing.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then
-points at each remediation. Both are non-interactive. Never prompt when the action is given.
+points at each remediation. Both are non-interactive. When the action is given, run it without asking.
 
 ## `check` (read-only)
 

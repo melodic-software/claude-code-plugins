@@ -260,7 +260,7 @@ jobs:
           node-version-file: .base/.node-version
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
           value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
@@ -270,7 +270,7 @@ jobs:
         if: inputs.mode == 'suite' && steps.kill.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
-        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: melodic-software/ci-workflows/.github/actions/check-upstream-status@main
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
         env:
@@ -440,7 +440,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-runner-isolation
         with:
           install-subprocess-isolation: "true"
       - name: Install the locked root toolchain
@@ -466,7 +466,7 @@ jobs:
           contains(steps.plugins.outputs.list, 'plugins/repo-hygiene') ||
           contains(steps.plugins.outputs.list, 'plugins/bash-format') ||
           contains(steps.plugins.outputs.list, 'plugins/source-control'))
-        uses: ./.base/.github/actions/setup-pinned-shfmt # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-pinned-shfmt
         with:
           bin-dir: /opt/tools/bin
       - name: Install pinned goimports for go-format

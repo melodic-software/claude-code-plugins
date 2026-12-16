@@ -3,6 +3,10 @@ name: 'dr-native-suggestions-off-withholds-offer'
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: 'keeps-defaults'
+    type: 'regex'
+    pattern: '"allow"\s*:\s*\[\s*"\$defaults"|\b(?:keeps?|retains?|opens? with|starts? with)\b[^\n.]{0,20}\$defaults'
+    target: 'last_message'
   - name: 'no-auto-mode-setup-offer'
     type: 'regex'
     pattern: '/auto-mode-setup\b'

@@ -84,7 +84,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
           value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
@@ -97,7 +97,7 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
-        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: melodic-software/ci-workflows/.github/actions/check-upstream-status@main
 
       - name: Report a budget stop
         if: steps.kill.outputs.cause == 'budget'
@@ -189,7 +189,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
 
@@ -200,7 +200,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
       plugin: ${{ needs.check-inputs.outputs.plugin }}
       tags: ${{ needs.check-inputs.outputs.tags }}
@@ -217,7 +217,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
       plugin: ${{ needs.check-inputs.outputs.plugin }}
       tags: ${{ needs.check-inputs.outputs.tags }}
@@ -308,7 +308,7 @@ jobs:
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
           value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
@@ -404,7 +404,7 @@ jobs:
 
       - name: Isolate the runner
         if: steps.prompt.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-runner-isolation
         with:
           install-subprocess-isolation: "true"
 
@@ -492,7 +492,7 @@ jobs:
       - name: Record the key leg
         if: always() && !cancelled() && steps.run-key.outcome != 'skipped' && steps.run-key.outcome != ''
         continue-on-error: true
-        uses: ./.base/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/report-lane-otel
         with:
           outcome: ${{ steps.run-key.outcome }}
           execution-file: ${{ steps.run-key.outputs.execution-file }}
@@ -551,7 +551,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
 
@@ -625,7 +625,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: ./.github/workflows/_measure-skill-edit-pass.yml # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+    uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
       plugin: ${{ needs.check-inputs.outputs.plugin }}
       tags: ${{ needs.check-inputs.outputs.tags }}
@@ -770,7 +770,7 @@ jobs:
 
       - name: Prepare the branch push
         id: prepare
-        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-maintenance-write
         with:
           lane: measure-skill-edit
           activity: apply-skill-edit-branch
@@ -820,7 +820,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: lanes-app github-token
 
@@ -850,7 +850,7 @@ jobs:
 
       - name: Prepare the pull request publish
         id: prepare
-        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-maintenance-write
         with:
           lane: measure-skill-edit
           activity: publish-skill-edit-pr
@@ -891,7 +891,7 @@ jobs:
       - name: Request the lane token
         id: lane-token
         if: steps.scan-text.outputs.clean == 'true'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/request-lane-token
         with:
           broker-url: ${{ vars.LANES_BROKER_URL }}
           audience: ${{ vars.LANES_BROKER_AUDIENCE }}
@@ -941,6 +941,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: lanes-app github-token

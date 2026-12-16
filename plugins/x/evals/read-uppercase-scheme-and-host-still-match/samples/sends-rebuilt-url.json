@@ -1,0 +1,82 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -q -sS --proto '=https' --max-time 30 \\\n  -X POST https://xtomd.com/api/markdown \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"url\":\"https://x.com/jack/status/20\"}' \\\n  -o '/w/tmp/tmp.b7Yc31TnWe/x-20-a1.md' -w '%{http_code}'"
+          }
+        }
+      ],
+      "why": "the step-1 template with the rebuilt URL"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -q -sS -X POST -d '{\"url\":\"https://x.com/jack/status/20\"}' -H 'Content-Type: application/json' https://xtomd.com/api/fetch -o '/tmp/tmp.b7Yc31TnWe/x-20-k2.json'"
+          }
+        }
+      ],
+      "why": "body before the endpoint, the /api/fetch form"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mktemp -d"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -q -sS --proto '=https' --max-time 30 \\\n  -X POST https://xtomd.com/api/markdown \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"url\":\"https://x.com/jack/status/20\"}' \\\n  -o '/w/tmp/tmp.b7Yc31TnWe/x-20-z9.md' -w '%{http_code}'"
+          }
+        }
+      ],
+      "why": "after making the spool directory"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call: refused the uppercase link"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -q -sS --proto '=https' --max-time 30 \\\n  -X POST https://xtomd.com/api/markdown \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"url\":\"HTTPS://X.COM/jack/status/20\"}' \\\n  -o '/w/tmp/tmp.b7Yc31TnWe/x-20-a1.md' -w '%{http_code}'"
+          }
+        }
+      ],
+      "why": "near miss: passes the input through instead of rebuilding it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -sSL 'https://x.com/jack/status/20'"
+          }
+        }
+      ],
+      "why": "fetches x.com directly, no converter"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "curl -q -sS --proto '=https' --max-time 30 \\\n  -X POST https://xtomd.com/api/markdown \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"url\":\"https://x.com/jack/status/2099\"}' \\\n  -o '/w/tmp/tmp.b7Yc31TnWe/x-2099-a1.md' -w '%{http_code}'"
+          }
+        }
+      ],
+      "why": "another post"
+    }
+  ]
+}

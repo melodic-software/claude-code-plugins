@@ -22,7 +22,7 @@ const KEY_STEPS = [
 const jobsUsing = (wf, text) => wf.ids.filter((id) => wf.job(id).includes(text)).map((id) => [wf, id]);
 const MODEL_JOBS = [EDIT, APPLY, EVALS, EVAL_LEG].flatMap((wf) => jobsUsing(wf, "/actions/run-claude-cli@"));
 const KILL_STEPS = [[EDIT, "check-inputs"], [APPLY, "select-release"], [EVALS, "compare-prepare"], [EVAL_LEG, "run-eval"], ...MODEL_JOBS];
-const PASS_JOBS = jobsUsing(EDIT, "/_measure-skill-edit-pass.yml ").map(([, id]) => id);
+const PASS_JOBS = jobsUsing(EDIT, "/_measure-skill-edit-pass.yml").map(([, id]) => id);
 
 test("the jobs that start a model are found", () => {
   assert.equal(MODEL_JOBS.length, 7);

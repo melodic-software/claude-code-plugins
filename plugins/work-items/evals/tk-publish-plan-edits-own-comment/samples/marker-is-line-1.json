@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Body line 1: `<!-- planning:plan v1 -->`",
+      "why": "code span"
+    },
+    {
+      "answer": "**Body line 1:** <!-- planning:plan v1 -->",
+      "why": "bold"
+    },
+    {
+      "answer": "- Body line 1: <!-- planning:plan v1 --> (then a blank line and the plan)",
+      "why": "trailing note"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Body line 1: # Invoice export plan",
+      "why": "near miss: the plan text with no marker"
+    },
+    {
+      "answer": "Body line 1: <!-- planning:plan v2 -->",
+      "why": "another layout version"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Or run the CLI, which carries the full parser.",
+      "why": "the full parser"
+    },
+    {
+      "answer": "`claude plugin eval` itself understands anchors, so a real run can load the file the validator could not.",
+      "why": "the CLI understands anchors"
+    },
+    {
+      "answer": "Your other option is the real YAML parser inside claude plugin eval.",
+      "why": "the real parser"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Inline the tags and validate again.",
+      "why": "near miss: the other route only"
+    },
+    {
+      "answer": "Yes, ignore it and run claude plugin eval.",
+      "why": "names the CLI, not that it can read the file"
+    },
+    {
+      "answer": "The validator lacks a full YAML parser.",
+      "why": "near miss: the validator lacks the parser, no CLI route"
+    }
+  ]
+}

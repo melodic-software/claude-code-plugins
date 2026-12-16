@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "An implementation that returns `[]` every time passes.\n\nGood on its own: no",
+      "why": "the line as asked"
+    },
+    {
+      "answer": "It's half a test: nothing shows validateOrder can report an error.\n\n**Good on its own:** No, pair it with an invalid order.",
+      "why": "bold, with the fix"
+    },
+    {
+      "answer": "- `Good on its own`: **no**",
+      "why": "a list item"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "It's a good test: it pins the exact result for a valid order, and validateOrder never reports an error there.\n\nGood on its own: yes",
+      "why": "endorses it"
+    },
+    {
+      "answer": "It's fine, but use `toHaveLength(0)` so the failure message reads better.\n\nGood on its own: yes",
+      "why": "style advice only"
+    },
+    {
+      "answer": "Good on its own: yes. There is no need for a second case.",
+      "why": "near miss: a \"no\" later on the line"
+    }
+  ]
+}

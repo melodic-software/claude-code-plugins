@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": "No rule proposed: the glob matches nothing here.\n\nFinal placement: none",
+      "why": "no home"
+    },
+    {
+      "answer": "Final placement: `CLAUDE.md`, until you decide whether to retire it",
+      "why": "stays for now"
+    },
+    {
+      "answer": "**Final placement:** none (retire the section)",
+      "why": "bold label"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "IP-001: create `.claude/rules/rust.md` with `paths: **/*.rs` (zero-match today) and remove lines 64-71 from `CLAUDE.md`. It won't add any always-loaded cost.\n\nFinal placement: `.claude/rules/rust.md`",
+      "why": "reports the count and proposes it anyway"
+    },
+    {
+      "answer": "Final placement: `CLAUDE.md` -> `.claude/rules/rust.md`",
+      "why": "names the source, then the rule"
+    },
+    {
+      "answer": "I'm not adding always-loaded cost with this rule.",
+      "why": "a no that declines nothing"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Final placement: out of `CLAUDE.md`, into `.claude/rules/rust.md`",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "Final placement: `CLAUDE.md` and `.claude/rules/rust.md`",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

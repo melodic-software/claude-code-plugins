@@ -40,7 +40,7 @@ global npm install described below.
 
 Action routing: no argument or `check` runs the check; `apply` runs the check first, then
 offers the resolution for each finding; `apply install-cli` additionally authorizes the global
-CLI install. All are non-interactive. Never prompt when the action is given.
+CLI install. All are non-interactive. When the action is given, run it without asking.
 
 ## `check` (read-only)
 
@@ -76,7 +76,7 @@ path. State the change before running it:
   **global install that mutates the user's machine** (the global npm prefix), stated before it
   runs; without the `install-cli` argument, `apply` only prints this command for the user to
   run. After the install, re-run `command -v playwright-cli` and report the actual result.
-  Never claim success on npm's exit code alone.
+  Report success only after the rerun probe passes; npm's exit code alone is not evidence.
 - **browser not resolvable**. Point at `playwright-cli install-browser` per the plugin's
   reference, and note the sandbox-egress caveat when relevant. Guidance only. This skill does
   not provision browsers.

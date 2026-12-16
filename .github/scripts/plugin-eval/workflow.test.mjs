@@ -104,9 +104,9 @@ test("both legs of a dispatched suite run keep each run's final reply beside its
   const { job } = workflowText(text);
   assert.match(job("check-key-credit"), /inputs\.mode != 'compare'/);
   assert.match(job("run-eval"), /needs: check-key-credit\n[\s\S]*needs\.check-key-credit\.result == 'success'/);
-  assert.match(job("run-eval"), /uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /);
+  assert.match(job("run-eval"), /uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/);
   assert.match(job("run-eval-subscription"), /inputs\.mode != 'compare'/);
-  assert.match(job("run-eval-subscription"), /uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /);
+  assert.match(job("run-eval-subscription"), /uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/);
 });
 
 test("a pull request run redacts its summary and uploads no results", () => {
@@ -442,7 +442,7 @@ test("a compare moves to the subscription token only when its pull request's aut
   const { step, steps, outputs } = workflowText(text);
   const gate = step("compare-prepare", "author");
   const human = step("compare-prepare", "human");
-  assert.match(gate.text, /uses: \.\/\.base\/\.github\/actions\/check-trusted-trigger /);
+  assert.match(gate.text, /uses: \$\/\.github\/actions\/check-trusted-trigger\n/);
   assert.equal(gate.if, "", "the author check runs on every compare");
   assert.equal(gate.inputs["pr-number"], "${{ inputs.pr }}");
   assert.equal(gate.inputs["standards-path"], "${{ steps.standards.outputs.path }}");
@@ -528,7 +528,7 @@ test("both legs of a compare pass upload each run's final reply under the manife
   const capturedTrace = join(repoRoot, "plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl");
   const reply = "compare-arm-reply-fixture";
   for (const id of ["run-eval", "run-eval-subscription"]) {
-    assert.match(pass.job(id), /\n {4}uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /, id);
+    assert.match(pass.job(id), /\n {4}uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/, id);
     assert.match(pass.job(id), /\n {6}lane: \$\{\{ inputs\.lane \}\}\n/, id);
   }
   const read = leg.stepNamed("run-eval", "Read the pass");
@@ -562,8 +562,8 @@ test("both legs of a compare pass upload each run's final reply under the manife
         assert.deepEqual(
           readFileSync(kept, "utf8").trim().split("\n").map((line) => JSON.parse(line)),
           [
-            { case: "una-author-elevated", arm: "with", run: 1, last_message: reply },
-            { case: "una-author-elevated", arm: "without", run: 1, last_message: null },
+            { case: "una-author-elevated", arm: "with", run: 1, last_message: reply, tool_calls: { Read: 1 } },
+            { case: "una-author-elevated", arm: "without", run: 1, last_message: null, tool_calls: null },
           ],
           "keeps the reply",
         );
@@ -843,5 +843,17 @@ test("a probes compare shows each arm's fire rates and leaves no record for a me
     }
   } finally {
     rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test("eval and hill-climb workflows call ci-workflows check-upstream-status fail-open", () => {
+  const gate = "melodic-software/ci-workflows/.github/actions/check-upstream-status@main";
+  for (const name of ["pr-run-plugin-evals-leg.yml", "measure-skill-edit.yml"]) {
+    const wf = readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
+    const steps = wf.split(gate).length - 1;
+    assert.ok(steps >= 1, `${name} calls ${gate}`);
+    const guarded = [...wf.matchAll(/id: upstream\n(?:\s+if: .*\n)?\s+continue-on-error: true\n/g)].length;
+    assert.equal(guarded, steps, `${name}: each check-upstream-status step sets continue-on-error: true`);
+    assert.doesNotMatch(wf, /degraded == 'false'|degraded != 'false'/, name);
   }
 });

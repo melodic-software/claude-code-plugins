@@ -63,15 +63,17 @@ decide() {
       fi
       if [[ $ci == failure ]]; then
         held="$(node "$here/label-holds.mjs" <<<"$pr")"
+        held="${held//%/%25}"
       fi
       if [[ -n $held ]]; then
         echo "::notice::ci-status failed on release pull request #$number; not rebuilding it: ${held//$'\n'/ }"
-        echo "rebuild=false" >>"$GITHUB_OUTPUT"
+        printf 'rebuild=false\nheld=true\n' >>"$GITHUB_OUTPUT"
       elif [[ $ci == failure ]]; then
         rebuild "$head" "$ci" ::warning:: "ci-status failed on release pull request #$number and its base is behind main"
       else
         echo "Release pull request #$number changes no file main changed since its build base."
         held="$(node "$here/label-holds.mjs" --queue <<<"$pr")"
+        held="${held//%/%25}"
         if [[ -n $held ]]; then
           echo "::notice::Release pull request #$number carries a hold label; not queuing it: ${held//$'\n'/ }"
           echo "held=true" >>"$GITHUB_OUTPUT"
