@@ -68,6 +68,15 @@ INVALID = FIXTURES / "r2-invalid.json"
 CLEAN = FIXTURES / "r2-clean-runs.json"
 
 
+def load_run_validity_module() -> Any:
+    spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"could not load {SCRIPT}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -3076,9 +3085,7 @@ class RunValidityTest(unittest.TestCase):
             ]
         )
         self.assertDenials(proc, "FAIL")
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_run_validity_module()
         self.assertIn(
             "verdict: INVALID (1 permission denial in the traces: with-arm Read `%s`)"
             % module.load_redactor().redact(settings),
@@ -5666,9 +5673,7 @@ class NamedCallsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        cls.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.module)
+        cls.module = load_run_validity_module()
 
     def denial(self, tool, target, arm="with"):
         return arm, (None, None, tool, "id", (tool, json.dumps(target)), None)
@@ -5719,9 +5724,7 @@ class WindowsPathTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        cls.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.module)
+        cls.module = load_run_validity_module()
 
     def inside(self, path, root=ROOT):
         windows = SimpleNamespace(path=ntpath, sep="\\", altsep="/")
@@ -5755,9 +5758,7 @@ class PosixDoubleSlashPathTest(unittest.TestCase):
     ROOT = WindowsPathTest.ROOT
 
     def test_a_double_slash_rooted_path_is_classified(self):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_run_validity_module()
         self.assertFalse(module.inside("//tmp/claude-eval-x", [self.ROOT]))
         self.assertTrue(module.inside("//tmp/eval-r2", [self.ROOT]))
 
@@ -5770,9 +5771,7 @@ class BashPathsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        cls.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.module)
+        cls.module = load_run_validity_module()
 
     def paths(self, command):
         return self.module.bash_paths(command.replace("<d>", self.D))

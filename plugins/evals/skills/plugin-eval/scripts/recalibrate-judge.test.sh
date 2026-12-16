@@ -99,6 +99,27 @@ else
   fail "git WORKTREE hook check with good holdout should exit 0"
 fi
 
+empty_repo="$tmp/empty-repo"
+mkdir -p "$empty_repo"
+: >"$empty_repo/README.md"
+GIT_CONFIG_GLOBAL="$git_cfg" git -C "$empty_repo" init -q -b main
+GIT_CONFIG_GLOBAL="$git_cfg" git -C "$empty_repo" add README.md
+GIT_CONFIG_GLOBAL="$git_cfg" git -C "$empty_repo" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m "no catalog yet"
+if PYTHON_BIN="$PYTHON" bash "$HOOK" --repo "$empty_repo" --base main --head WORKTREE --json >"$tmp/absent-both.json" && grep -q '"promotionDetected": false' "$tmp/absent-both.json"; then
+  ok
+else
+  fail "absent catalog on both sides should emit valid JSON no-op"
+fi
+mkdir -p "$empty_repo/standards/components/model-routing"
+cp "$tmp/after.json" "$empty_repo/standards/components/model-routing/catalog.json"
+PYTHON_BIN="$PYTHON" bash "$HOOK" --repo "$empty_repo" --base main --head WORKTREE --json >"$tmp/base-absent-head-present.json"
+base_absent_rc=$?
+if [[ "$base_absent_rc" -eq 1 ]] && grep -q '"promotionDetected": true' "$tmp/base-absent-head-present.json"; then
+  ok
+else
+  fail "catalog introduced at WORKTREE with active judge should exit 1 and report promotionDetected true under --json (got rc=$base_absent_rc)"
+fi
+
 if ((FAIL > 0)); then
   echo "$PASS passed, $FAIL failed" >&2
   exit 1
