@@ -162,7 +162,8 @@ this section are in [reference/launch-scope.md](reference/launch-scope.md) "Laun
 one finding breaks interaction or the accessibility floor. Here that is any open Blocking finding,
 in `diff` and `tree` scope alike; `launch` answers **Ship** or **Not yet**. A verdict covers the
 concerns that ran: beside it, name the concerns that ran and the concerns left for a later pass,
-by concern name only (`motion` ran; `color`, `typography` left), never with what is wrong in them.
+by concern name only (the `motion` concern ran; `color` and `typography` are left), never with what
+is wrong in them.
 
 Group findings by severity, most severe first:
 
