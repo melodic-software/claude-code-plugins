@@ -27,9 +27,30 @@ printf 'f1\n' >"$repo/files/f1.json"
 printf 'f2\n' >"$repo/files/f2.json"
 printf 'f3\n' >"$repo/files/f3.json"
 printf 'broken\n' >"$repo/files/broken.json"
-printf '%s\n' '#!/usr/bin/env bash' "exit \"\${STUB_RC_S1:-0}\"" >"$repo/suites/s1.test.sh"
-printf '%s\n' '#!/usr/bin/env bash' "exit \"\${STUB_RC_S2:-0}\"" >"$repo/suites/s2.test.sh"
-printf '%s\n' '#!/usr/bin/env bash' "exit \"\${STUB_RC_S3:-0}\"" >"$repo/suites/s3.test.sh"
+cat >"$repo/suites/s1.test.sh" <<'EOF'
+#!/usr/bin/env bash
+IFS=',' read -ra items <<<"${STUB_READS_S1:-}"
+for f in "${items[@]}"; do
+  [[ -n "$f" ]] && cat "$f" >/dev/null
+done
+exit "${STUB_RC_S1:-0}"
+EOF
+cat >"$repo/suites/s2.test.sh" <<'EOF'
+#!/usr/bin/env bash
+IFS=',' read -ra items <<<"${STUB_READS_S2:-}"
+for f in "${items[@]}"; do
+  [[ -n "$f" ]] && cat "$f" >/dev/null
+done
+exit "${STUB_RC_S2:-0}"
+EOF
+cat >"$repo/suites/s3.test.sh" <<'EOF'
+#!/usr/bin/env bash
+IFS=',' read -ra items <<<"${STUB_READS_S3:-}"
+for f in "${items[@]}"; do
+  [[ -n "$f" ]] && cat "$f" >/dev/null
+done
+exit "${STUB_RC_S3:-0}"
+EOF
 
 git -C "$repo" init -q
 git -C "$repo" config user.email t@example.invalid
@@ -37,35 +58,12 @@ git -C "$repo" config user.name t
 git -C "$repo" config commit.gpgsign false
 git -C "$repo" add -A
 git -C "$repo" commit -qm seed
-real_repo="$(cd "$repo" && pwd -P)"
 
-cat >"$TMP_ROOT/bin/strace" <<'EOF'
-#!/usr/bin/env bash
-out=""
-while (($# > 0)); do
-  case "$1" in
-    -o) out="$2" && shift 2 ;;
-    -e) shift 2 ;;
-    -*) shift ;;
-    *) break ;;
-  esac
-done
-suite="${*: -1}"
-: >"$out"
-reads=""
-case "$suite" in
-  suites/s1.test.sh) reads="${STUB_READS_S1:-}" ;;
-  suites/s2.test.sh) reads="${STUB_READS_S2:-}" ;;
-  suites/s3.test.sh) reads="${STUB_READS_S3:-}" ;;
-esac
-IFS=',' read -ra items <<<"$reads"
-for f in "${items[@]}"; do
-  [[ -n "$f" ]] || continue
-  printf '100 openat(AT_FDCWD<%s>, "%s", O_RDONLY) = 3<%s/%s>\n' "$STUB_REPO" "$f" "$STUB_REPO" "$f" >>"$out"
-done
-"$@"
-EOF
-chmod +x "$TMP_ROOT/bin/strace"
+if ! strace -qq -o /dev/null -e trace=openat true >/dev/null 2>&1; then
+  fail "strace is missing or cannot trace here; the rollup producer tests cannot run"
+  test_harness::report
+  exit 1
+fi
 
 cat >"$TMP_ROOT/selector.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -104,11 +102,11 @@ EOF
 chmod +x "$TMP_ROOT/selector.sh"
 
 run_real_audit() {
-  local dir="$1" shard="$2" run_id="$3" suites_input="${4:-}" extra_path="${5:-$TMP_ROOT/bin}" budget="${6:-0}"
+  local dir="$1" shard="$2" run_id="$3" suites_input="${4:-}" extra_path="${5:-}" budget="${6:-0}"
   mkdir -p "$dir"
   (
     cd "$repo" &&
-      PATH="$extra_path:$PATH" STUB_REPO="$real_repo" \
+      PATH="${extra_path:+$extra_path:}$PATH" \
         SELECTION_AUDIT_SELECTOR="$TMP_ROOT/selector.sh" \
         SELECTION_AUDIT_BIN="$repo/scripts/selection-audit.sh" \
         SELECTION_AUDIT_JOBS=1 SELECTION_AUDIT_BUDGET="$budget" \
@@ -265,7 +263,6 @@ EOF
 chmod +x "$TMP_ROOT/bin/gh"
 
 mkdir -p "$TMP_ROOT/budget-bin"
-ln -sf "$TMP_ROOT/bin/strace" "$TMP_ROOT/budget-bin/strace"
 cat >"$TMP_ROOT/budget-bin/date" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "+%s" ]]; then
@@ -441,7 +438,7 @@ mkdir -p "$TMP_ROOT/r-large"
 cp "$TMP_ROOT/r1/selection-audit/meta.json" "$TMP_ROOT/r-large/meta.json"
 cp "$TMP_ROOT/r1/selection-audit/suites.tsv" "$TMP_ROOT/r-large/suites.tsv"
 cp "$TMP_ROOT/r1/selection-audit/verdicts.tsv" "$TMP_ROOT/r-large/verdicts.tsv"
-awk 'BEGIN { for (i = 1; i <= 1600; i++) printf "suites/s%04d.test.sh\tplugins/example/shared/schema/dependency_%04d.schema.json\tselects 18 other suite(s)\n", (i % 50) + 1, i }' >"$TMP_ROOT/r-large/gaps.tsv"
+awk -F'\t' '{ for (i = 1; i <= 1600; i++) printf "suites/s%04d.test.sh\tplugins/example/shared/schema/dependency_%04d.schema.json\t%s\n", (i % 50) + 1, i, $3 }' "$TMP_ROOT/r1/selection-audit/gaps.tsv" >"$TMP_ROOT/r-large/gaps.tsv"
 large_out="$(bash "$ROLLUP_SCRIPT" --dry-run "$TMP_ROOT/r-large" 2>&1)"
 rc=$?
 if [[ "$rc" -eq 0 && "${#large_out}" -le 60000 && "$large_out" == *'"overflow":true'* ]]; then

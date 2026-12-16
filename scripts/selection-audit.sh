@@ -80,7 +80,7 @@ fallback_corpus() {
 
 traceable() {
   grep -E '(\.test\.(sh|mjs)|(^|/)test_[^/]*\.py)$' | grep -vE '/evals/fixtures/(.*/)?test_[^/]*\.py$' |
-    grep -vxF -e scripts/selection-audit.test.sh -e scripts/hook-census.test.sh
+    grep -vxF -e scripts/selection-audit.test.sh -e scripts/selection-audit-rollup.test.sh -e scripts/hook-census.test.sh
 }
 
 cmd_changed() {
