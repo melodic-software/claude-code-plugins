@@ -230,22 +230,6 @@ cp "$ROOT/.github/scripts/pr-pipeline/dependabot-policy.mjs" "$NO_CFG_BASE/.gith
 cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$NO_CFG_BASE/scripts/ci-require-automation-verdict.sh"
 CASE_BASE="$NO_CFG_BASE" CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot PR fails closed with automation-config-missing when automation.json is absent" 1 pull_request "$EMPTY_RUNS" \
   "automation-config-missing"
-# TODO(#22292): remove these 3 transition fallback tests once main holds scripts/ci-require-automation-verdict.sh.
-PRIOR_BASE="$TMP_ROOT/prior-base"
-mkdir -p "$PRIOR_BASE/scripts"
-cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$PRIOR_BASE/scripts/ci-require-prior-verdict.sh"
-CASE_BASE="$PRIOR_BASE" run_case "workflow falls back to prior verdict script name on base during rename PR" 0 pull_request "$GOOD_RUN" \
-  "Publish Pipeline Verdict passed"
-EMPTY_VERDICT_BASE="$TMP_ROOT/empty-verdict-base"
-mkdir -p "$EMPTY_VERDICT_BASE/scripts"
-CASE_BASE="$EMPTY_VERDICT_BASE" run_case "workflow fails closed when no verdict script exists on base" 1 pull_request "$GOOD_RUN" \
-  "expected one verdict script"
-DUPE_VERDICT_BASE="$TMP_ROOT/dupe-verdict-base"
-mkdir -p "$DUPE_VERDICT_BASE/scripts"
-cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$DUPE_VERDICT_BASE/scripts/ci-require-one-verdict.sh"
-cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$DUPE_VERDICT_BASE/scripts/ci-require-two-verdict.sh"
-CASE_BASE="$DUPE_VERDICT_BASE" run_case "workflow fails closed when multiple fallback verdict scripts match on base" 1 pull_request "$GOOD_RUN" \
-  "expected one verdict script"
 CASE_AUTHOR="melodic-release[bot]" CASE_CHANGED=3 CASE_PR_DETAIL="$RELEASE_PR_VALID" CASE_COMMITS="$RELEASE_COMMITS_VALID" CASE_FILES="$RELEASE_FILES_VALID" run_case "melodic-release[bot] release PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified release branch"
 # File names and statuses from https://github.com/melodic-software/claude-code-plugins/pull/21869/files

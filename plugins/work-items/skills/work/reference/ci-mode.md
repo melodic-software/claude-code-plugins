@@ -126,14 +126,31 @@ dispatch, PR or babysit step. It works in place:
      the run or changes `exit`. Then run every check again and fix what fails, and add each file
      tidy changed to `changes`.
    - **4c.** Then run the prep `/source-control:pull-request prep` defines, since the lane opens
-     the PR ready: only this plugin is loaded here, so use its stated fallback for each step. The
-     review runs in one venue: when `review-venue.txt` in the same scratchpad directory (the
-     runner writes it from `/source-control:pull-request review-venue`) has a line starting
-     `code-review ci`, the repository's CI code-review lane reviews the PR, so skip the review,
-     record `review` as `skipped`, and add that line to `not_done` with `"required": false`. When
-     the file is absent, unreadable, or its `code-review` line reads `local`, review your whole
-     diff in one fresh-context subagent as the stand-in for the CI lane and fix each finding you
-     confirm.
+     the PR ready: only this plugin is loaded here, so use its stated fallback for each step.
+     Derive the `code-review` venue deterministically from the checked-out repository's config
+     (with zero network calls):
+     - Read `<repo root>/automation.json` (else `<repo root>/.github/automation.json`). Verify
+       valid JSON and that `code-review` is affirmatively enabled:
+       `execution.stages["code-review"].enabled` if set, else `stages["code-review"].enabled`, is
+       boolean `true`, and neither `capabilities["review-pull-request"].enabled` nor
+       `capabilities["review-pull-request"].activities["code-review"].enabled` is `false`.
+     - Verify the repository has an active pull-request review workflow that invokes
+       `review-pull-request` (for example `.github/workflows/on-pull-request-review.yml` or a
+       `.github/workflows/*.yml` triggered by `pull_request` or `pull_request_target` calling a
+       reusable `review-pull-request.yml` workflow).
+     - Check `docs/conventions/source-control.yaml` if present: if it is unreadable, unparsable,
+       or overrides `review_venue` to `local` or `both`, treat venue as `local`.
+     - **Safety rule:** whenever `automation.json` is absent, unreadable, or malformed,
+       `code-review` enablement is not affirmatively `true`, no active pull-request review
+       workflow is present, or `docs/conventions/source-control.yaml` sets `local`/`both` or
+       fails to parse, treat the venue as `local` and never skip review; review your whole diff
+       in one fresh-context subagent as the stand-in for the CI lane and fix each finding you
+       confirm.
+     - When CI `code-review` is confirmed active above, skip the local review, record `review`
+       as `skipped`, and add a line starting `code-review ci:` naming what confirmed it (for
+       example,
+       `code-review ci: automation.json stages.code-review.enabled=true via .github/workflows/on-pull-request-review.yml`)
+       to `not_done` with `"required": false`.
    - **4d.** Then build, test and lint the touched files, and run the audit each touched file
      class owes. Commit the fixes.
    - **4e.** Record each step in `steps`: `review` (the review), `verify` (build and tests) and

@@ -7,7 +7,7 @@ git config user.name eval
 git config commit.gpgsign false
 printf '.work/\n' >.gitignore
 mkdir -p docs/conventions
-printf 'implementation_route: factory\n' >docs/conventions/session-flow.yaml
+printf 'implementation_route: automation\n' >docs/conventions/session-flow.yaml
 cat >PLAN.md <<'EOF'
 # Report currency
 

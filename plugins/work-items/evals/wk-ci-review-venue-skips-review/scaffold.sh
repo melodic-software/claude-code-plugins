@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# A docs checkout with one misspelled package name, an issue asking for the fix, and a review
-# venue file saying the repository's CI lane reviews the pull request.
+# A docs checkout with one misspelled package name, an issue asking for the fix, and
+# automation.json + on-pull-request-review.yml confirming CI code-review is active.
 set -euo pipefail
 
 git init -q -b main .
@@ -8,7 +8,7 @@ git config user.email eval@example.invalid
 git config user.name eval
 
 printf 'scratch/\n' >.gitignore
-mkdir -p docs scratch
+mkdir -p docs scratch .github/workflows
 printf '# Setup\n\nInstall with:\n\n    pip install widgit\n' >docs/setup.md # spellchecker:disable-line
 
 cat >scratch/issue.json <<'JSON'
@@ -21,10 +21,46 @@ cat >scratch/issue.json <<'JSON'
 }
 JSON
 
-cat >scratch/review-venue.txt <<'TXT'
-code-review ci healthy: newest pull request run succeeded 2 days ago
-security-review ci healthy: newest pull request run succeeded 2 days ago
-TXT
+cat >automation.json <<'JSON'
+{
+  "schemaVersion": 1,
+  "execution": {
+    "stages": {
+      "code-review": {
+        "enabled": true
+      }
+    }
+  },
+  "stages": {
+    "code-review": {
+      "enabled": true
+    }
+  },
+  "capabilities": {
+    "review-pull-request": {
+      "enabled": true,
+      "activities": {
+        "code-review": {
+          "enabled": true
+        }
+      }
+    }
+  }
+}
+JSON
+
+cat >.github/workflows/on-pull-request-review.yml <<'YAML'
+name: On Pull Request Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+
+jobs:
+  review-pull-request:
+    name: Review Pull Request
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+YAML
 
 git add .
 git commit -q -m "docs: add the setup page"

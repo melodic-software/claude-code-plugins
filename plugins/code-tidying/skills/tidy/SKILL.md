@@ -156,7 +156,7 @@ Run in order. Each phase has one job, and every phase runs whatever the tidying'
 1. Resolve the focus area from `$ARGUMENTS` per the Action Router.
 2. Load the focus area per **Focus area resolution** and read the full file(s), merging both layers when the project focus area declares `## Merge semantics`. The resolved focus area owns scope globs, watch-for list, area-specific exclusions, verification commands, Conventional Commits type, and preferred research sources.
 3. Resolve the HARD-path override channels per `reference/exclusions.md` section 4 (the `override` argument, `.claude/code-tidying/exclusion-overrides.md`, then `hard_exclusions`) and write down the lifted set with the channel that lifted each entry. Empty is the normal answer.
-4. Backlog throttle (skipped under `in-place`): if the pre-computed context above reports `Throttle active: yes` (open `chore/tidy-*` PRs at the `upkeep_max_open` limit, [reference/config.md](../../reference/config.md)), stop, surface a one-line note, and exit cleanly. It is a stop signal, not a warning: reviews are backed up, so do not queue one more.
+4. Backlog throttle (skipped under `in-place`): if the pre-computed context above reports `Throttle active: yes` (open `chore/tidy-*` PRs at the `tidy_max_open` limit, [reference/config.md](../../reference/config.md)), stop, surface a one-line note, and exit cleanly. It is a stop signal, not a warning: reviews are backed up, so do not queue one more.
 5. Find the anchor commit: the most recent merged `chore/tidy-<area>-` PR for this focus area (or `git log --grep` if none merged yet), the "what has drifted since the last sweep" baseline.
 
 ### Phase B. Branch

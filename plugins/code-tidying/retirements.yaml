@@ -7,7 +7,7 @@ path: docs/conventions/code-tidying.yaml
 match: '^(comment_(posture|keep_list|lint(_allow|_exclude|_keep_opening)?|adr_dir)|class_c_max_lines)[[:space:]]*:'
 action: migrate
 successor: "The comment lint and /code-tidying:remove-comments read the comment policy keys from comment-policy.yaml in the same convention home. Copy each top-level block this record's match finds (the key with its indented list items and their indented reason comments), unchanged, to the top level of docs/conventions/comment-policy.yaml (create the file when it is absent; keep its other keys; where both files set a key, keep the comment-policy.yaml value, which already wins). Confirm with the operator that comment-settings.sh names comment-policy.yaml for every moved key, then clean: the clean removes only those blocks and keeps every other key of code-tidying.yaml, after which comment-settings.sh prints no move warning for it. When code-tidying.yaml holds no other key, rename it to comment-policy.yaml and point its schema line at comment-policy.schema.json instead; nothing is left to clean"
-note: "the comment policy keys moved from code-tidying.yaml to comment-policy.yaml; the remover and upkeep keys of code-tidying.yaml stay in use. The record checks docs/conventions only; a repository with another convention home is told by comment-settings.sh's move warning"
+note: "the comment policy keys moved from code-tidying.yaml to comment-policy.yaml; the remover, tidy_max_open and verification keys of code-tidying.yaml stay in use. The record checks docs/conventions only; a repository with another convention home is told by comment-settings.sh's move warning"
 ---
 id: code-tidying-r002
 retired: 2026-11-28
