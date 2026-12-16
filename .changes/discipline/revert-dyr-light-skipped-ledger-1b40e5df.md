@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- **`/discipline:do-your-research` no longer skips a requested fan-out under `light` or `off`.** The 0.32.1 sentence that had a `tiered` or `full` run under those levels build its ledger and mark each item `verification: skipped (<level>)` is removed, so a `full` request dispatches its subagents again.
+- **`/discipline:do-your-research` drops the 0.32.1 restatement of the skipped-ledger rule.** The sentence saying a `tiered` or `full` run under `light` or `off` still builds its inventory and ledger, each item marked `verification: skipped (<level>)`, is removed from the skill; the rule itself still lives in the shared `context/fan-out.md`. With that sentence in place, `full` runs dispatched no subagent in the post-merge suite (`dyr-fanout-full-every-item` `agent-dispatched` 0/5); without it, they did in the compare (3/3).
