@@ -3,6 +3,58 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.9.2] - 2026-12-16
+
+### Fixed
+
+- **The pull-request skill prose names its CI gate the same way throughout.** The `SKILL.md` boundary entry and the `watch-handoff.md` matrix now say "evidence-backed", matching the `monitor.md` §3.2 heading.
+
+## [19.9.1] - 2026-12-16
+
+### Fixed
+
+- **`worktree-audit.py` lists a worktree whose pull request was closed without merging.** Its work never landed, so only a merged pull request that holds HEAD, on a clean tree, settles a worktree; any such merged pull request counts, even behind a newer closed one, and one whose head cannot be checked leaves the row unresolved.
+- **`worktree-audit.py` reports a directory it cannot read.** Each one is its own `UNREADABLE` row with its path and error, and the run exits 4, so a whole-set claim cannot rest on a partial set.
+
+## [19.9.0] - 2026-12-16
+
+### Added
+
+- **`scripts/worktree-audit.py` gives every worktree under every configured root a verdict.** It lists only the worktrees that are dirty (untracked `.work/` aside) or whose HEAD is not in a merged or closed pull request's head, marking each branch `pushed`, `in-PR-head` (so a squash merge whose remote branch was deleted reads as merged) or `NOT-ON-REMOTE`, and skips detached HEADs. It changes nothing.
+- **The `worktree-claim-gate` Stop hook blocks a whole-set worktree claim made without the audit.** When the final reply says every, all or no worktrees are clean, pushed or merged and the turn ran no `worktree-audit.py`, the stop is blocked once with the command to run. It never blocks a stop Claude Code is already continuing for a Stop hook. Turn it off with `worktree_claim_gate_enabled`.
+
+## [19.8.11] - 2026-12-16
+
+### Fixed
+
+- **`pull-request`: a merge or monitor run that ends deletes the event subscriptions of every merged or closed pull request on the account, not only its own.** A pull request that merged from the queue after its session ended kept its subscriptions until they expired, and they piled up until `gh event listen` hit the account's limit. The new read-only `terminal-pr-subscriptions.sh` prints the subscription IDs; each delete stays its own literal `gh event subscription delete <id>`.
+- **`pull-request`: a `gh event listen` rejected for the subscription limit is reported, pruned and retried once.** `monitor-poll.sh` and `ready-wait.sh` print an `EVENTS-LIMIT` line instead of falling back to polling silently.
+- **`pull-request`: a multi-PR watch keeps its event streams when the stream of a pull request it already saw merged or closed ends**, as it does when another session deletes that subscription.
+
+## [19.8.10] - 2026-12-16
+
+### Fixed
+
+- The merge readiness check never hands `gh` a repository name it could read as a file, and sends nothing to a host `gh` is not signed in to.
+
+## [19.8.9] - 2026-12-16
+
+### Changed
+
+- Cut over `babysit-prs` kill-switch variables (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), incident marker prefix (`automation-console`), and reference documentation off legacy Wave 1-2 names with zero fallback.
+
+## [19.8.8] - 2026-12-15
+
+### Fixed
+
+- Report-only worktree discovery visits up to 65,536 directories across all configured roots. It still queues at most 32,768 directories, checks its deadline inside wide directories and reports incomplete scans when a limit is reached.
+
+## [19.8.7] - 2026-12-15
+
+### Fixed
+
+- Update remaining `babysit-prs` and `babysit-loop` demotion workflow references to `file-demotion-issues.yml`.
+
 ## [19.8.6] - 2026-12-15
 
 ### Changed

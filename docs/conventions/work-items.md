@@ -6,8 +6,8 @@ reads `## Triage rules` below beside its own rules: they add to the skill's, and
 
 ## Triage rules
 
-The intake lane runs `.github/workflows/factory-intake.yml`, which calls `ci-workflows`'
-`factory-intake.yml`; its scripted jobs read the verdict these rules shape.
+The intake lane runs `.github/workflows/on-issue-triage.yml`, which calls `ci-workflows`'
+`triage-work-item.yml`; its jobs read the verdict these rules shape.
 
 - **Priority.** Exactly one: `priority: critical` for a red main branch, a security exposure or a
   lane that is down; `priority: high` for something that blocks the pipeline or queued work;

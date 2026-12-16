@@ -316,7 +316,7 @@ c="$(calls)"
 expect_lacks "spoof closed: never reopens the user's issue 9" "$c" 'issue reopen'
 expect_has "spoof closed: creates its own issue" "$c" 'issue create'
 
-MONITOR_BODY='"body":"<!-- factory-monitor key=x fp=0123456789abcdef -->\n**Signal:** 1 main red"'
+MONITOR_BODY='"body":"<!-- automation-monitor key=x fp=0123456789abcdef -->\n**Signal:** 1 main red"'
 SWEEP_BODY='"body":"Filed by the lane sweep.\n\n<!-- lane-sweep:fp=0123456789abcdef -->\n"'
 LIST_OTHERS="$TMP/list-others.json"
 printf '[{"number":40,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s,%s},{"number":41,"title":"Review upstream drift in acme/widgets","body":"<!-- upstream-drift: acme/widgets -->\\nUpstream body",%s,%s,%s},{"number":42,"title":"Review upstream drift in acme/gone","body":"<!-- upstream-drift: acme/gone -->\\nUpstream body",%s,%s,%s},{"number":43,"title":"Review upstream drift in acme/gone-too","body":"<!-- upstream-drift: acme/gone-too -->\\nUpstream body",%s,%s,%s}]\n' \
