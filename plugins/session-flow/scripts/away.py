@@ -38,7 +38,7 @@ from collections.abc import Callable, Iterator, Mapping
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple, TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 SCRIPT = Path(__file__).resolve()
 sys.path.insert(0, str(SCRIPT.parent))
@@ -422,7 +422,8 @@ def _hide_credentials(command: str) -> str:
         if (named := tool.search(text))
         for match in flags.finditer(text, named.start())
     )
-    shown, at = [], 0
+    shown: list[str] = []
+    at = 0
     for start, end in spans:
         if start >= at:
             shown += [command[at:start], "<redacted:flag-credential>"]
@@ -690,7 +691,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Paths], int]] = {
 
 
 class Hook(NamedTuple):
-    payload: dict
+    payload: dict[str, Any]
     paths: Paths
     state: dict
 

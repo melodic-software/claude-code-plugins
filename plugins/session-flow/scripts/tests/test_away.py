@@ -20,6 +20,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -120,12 +121,12 @@ CLASSIFIER_TEXT = (
 HOOK_DENIAL_TEXT = "Error: PermissionRequest:Bash hook error: R1: refused because the person is away."
 
 
-def tool_use(uid: str, ts: str, tool_id: str, name: str, tool_input: dict, **extra) -> dict:
+def tool_use(uid: str, ts: str, tool_id: str, name: str, tool_input: dict[str, Any], **extra: Any) -> dict[str, Any]:
     content = [{"type": "tool_use", "id": tool_id, "name": name, "input": tool_input}]
     return {"type": "assistant", "uuid": uid, "timestamp": ts, "message": {"role": "assistant", "content": content}, **extra}
 
 
-def tool_result(uid: str, ts: str, tool_id: str, text: str, **extra) -> dict:
+def tool_result(uid: str, ts: str, tool_id: str, text: str, **extra: Any) -> dict[str, Any]:
     content = [{"type": "tool_result", "tool_use_id": tool_id, "content": text, "is_error": "Error" in text}]
     return {"type": "user", "uuid": uid, "timestamp": ts, "toolUseResult": text, "message": {"role": "user", "content": content}, **extra}
 
@@ -156,7 +157,7 @@ SUBAGENT_TRANSCRIPT = [
 SUBAGENT_META = {"agentType": "general-purpose", "description": "Push the follow-up branch"}
 
 
-def write_jsonl(path: Path, records: list[dict]) -> None:
+def write_jsonl(path: Path, records: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
 
@@ -182,7 +183,7 @@ class Away:
         env.update(extra)
         return env
 
-    def run(self, *args: str, stdin: str | None = None, cwd: Path | None = None, env: dict | None = None):
+    def run(self, *args: str, stdin: str | None = None, cwd: Path | None = None, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             input=stdin,
@@ -193,15 +194,15 @@ class Away:
             timeout=60,
         )
 
-    def cli(self, command: str, *args: str, **kwargs):
+    def cli(self, command: str, *args: str, **kwargs: Any) -> subprocess.CompletedProcess[str]:
         return self.run(command, "--session", SESSION, *args, **kwargs)
 
-    def start(self, *args: str, **kwargs):
+    def start(self, *args: str, **kwargs: Any) -> subprocess.CompletedProcess[str]:
         result = self.cli("start", *(args or ("--kind", "trip")), **kwargs)
         assert result.returncode == 0, result.stderr
         return result
 
-    def hook(self, event: str, fixture: str, session: str = SESSION, **overrides):
+    def hook(self, event: str, fixture: str, session: str = SESSION, **overrides: Any) -> str:
         payload = json.loads(json.dumps(HOOK_INPUTS[fixture]))
         payload.update(session_id=session, cwd=str(self.repo), transcript_path=str(self.root / "t.jsonl"))
         payload.update(overrides)
@@ -719,7 +720,7 @@ def test_stop_hook_active_unchanged(ctx):
     )
 
 
-def test_stop_hook_active_task_file_progress(ctx):
+def test_stop_hook_active_task_file_progress(ctx: Away) -> None:
     task = started_with_tasks(ctx, "- [ ] write the docs\n- [ ] fix the flaky test\n")
     assert json.loads(ctx.hook("Stop", "stop"))["decision"] == "block"
     task.write_text("- [x] write the docs\n- [ ] fix the flaky test\n", encoding="utf-8")
@@ -1080,7 +1081,7 @@ def test_check_needs_you_items(ctx):
         ("Choose the database before the next release.\n", "fail"),
     ],
 )
-def test_check_needs_you_text_without_a_bullet(ctx, section, status):
+def test_check_needs_you_text_without_a_bullet(ctx: Away, section: str, status: str) -> None:
     ctx.start()
     fill_report(ctx.report(), section)
     assert check_lines(ctx.cli("check"))["needs_you"] == status

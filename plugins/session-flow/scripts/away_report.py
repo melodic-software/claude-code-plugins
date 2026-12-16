@@ -11,7 +11,7 @@ import time
 from collections.abc import Iterator, Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import away
 import dialect
@@ -161,7 +161,7 @@ def replace_block(text: str, name: str, rendered: str) -> str:
 
 def digest(*paths: str | None) -> str:
     """One digest over the files; a path that is None or unreadable counts as absent."""
-    parts = []
+    parts: list[str] = []
     for path in paths:
         try:
             parts.append(
@@ -211,7 +211,9 @@ def _needs_you_ok(lines: list[str]) -> bool:
     )
 
 
-def _since(state: Mapping, entries: list[dict]) -> list[dict]:
+def _since(
+    state: Mapping[str, Any], entries: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     started = away.parse_instant(state["started"])
     return [
         entry
