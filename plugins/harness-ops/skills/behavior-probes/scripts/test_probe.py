@@ -1696,7 +1696,8 @@ class StopTests(unittest.TestCase):
                     process.kill()
                 running = not self.gone(command)
                 if running:
-                    os.kill(command, signal.SIGKILL)
+                    with contextlib.suppress(ProcessLookupError):
+                        os.kill(command, signal.SIGKILL)
                 self.assertFalse(left)
                 self.assertFalse(
                     running, "the command in its own session outlived the run"
