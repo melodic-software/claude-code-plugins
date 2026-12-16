@@ -7,6 +7,21 @@ import importlib.util
 import os
 import re
 import sys
+from pathlib import Path
+
+
+def _norm_path(raw: str) -> str:
+    p = Path(raw)
+    parts: list[str] = []
+    for part in p.parts:
+        if part in ("", "."):
+            continue
+        if part == ".." and parts and parts[-1] not in ("..", p.anchor):
+            parts.pop()
+        else:
+            parts.append(part)
+    return str(Path(*parts)) if parts else "."
+
 
 DELIM_REL_PATH_RES = (
     re.compile(r"<((?:\.\.?/)+[^<>#\r\n]+)(?:#[^<>\r\n]*)?>"),
@@ -50,9 +65,9 @@ SCRIPT_RUN_RE = re.compile(
     r"""(?P<rest>(?:\s.*)?)$"""
 )
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-VALIDATE_CASES_PY = os.path.normpath(
-    os.path.join(HERE, os.pardir, os.pardir, "validate", "scripts", "validate-cases.py")
+HERE = Path(__file__).resolve().parent
+VALIDATE_CASES_PY = str(
+    HERE.parent.parent / "validate" / "scripts" / "validate-cases.py"
 )
 
 
@@ -67,7 +82,7 @@ def _load_module(name, path):
 
 
 validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
-no_run_text = _load_module("evals_no_run_text", os.path.join(HERE, "no_run_text.py"))
+no_run_text = _load_module("evals_no_run_text", str(HERE / "no_run_text.py"))
 
 
 def _parse_case_yaml_text(text):
@@ -117,7 +132,7 @@ def _suffix_after(text, start, end):
 
 def _resolve_shell_subpath(base_dir, suffix):
     if not suffix:
-        return os.path.normpath(base_dir)
+        return _norm_path(base_dir)
     parts = [seg for seg in suffix.split("/") if seg]
     static = []
     for seg in parts:
@@ -125,8 +140,8 @@ def _resolve_shell_subpath(base_dir, suffix):
             break
         static.append(seg)
     if not static:
-        return os.path.normpath(base_dir)
-    return os.path.normpath(os.path.join(base_dir, *static))
+        return _norm_path(base_dir)
+    return _norm_path(str(Path(base_dir).joinpath(*static)))
 
 
 def _dirname_resolved(text, dn_match, base_dir):
@@ -283,7 +298,7 @@ def _line_refs(line, base_dir, var_dirs, eval_norm, wide=None):
     for dn_match in DIRNAME_INNER_RE.finditer(line):
         keep(_dirname_resolved(line, dn_match, base_dir))
     for token in _extract_relative_paths(line):
-        keep(os.path.normpath(os.path.join(base_dir, token)))
+        keep(_norm_path(str(Path(base_dir) / token)))
     for var_name, var_dir in var_dirs.items():
         var_re = re.compile(
             r"\$\{"
@@ -330,11 +345,12 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
     line after that script's path, and `wide` whether it names the suite folder or one above. With
     `visibility`, a top-level `plugins: [...]` line of a `case.yaml` or
     `prompt.md` naming the plugin the suite belongs to, which is the plugin loaded by default, is skipped."""
-    base_dir = os.path.dirname(fpath)
+    fpath_obj = Path(fpath)
+    base_dir = str(fpath_obj.parent)
     lines = text.splitlines()
     var_dirs, assign_lines = _shell_var_dirs(lines, base_dir)
-    is_shell = os.path.splitext(fpath)[1].lower() in HIDDEN_SCRIPT_EXTS
-    own_plugin = os.path.basename(fpath) in ("case.yaml", "prompt.md") and visibility
+    is_shell = fpath_obj.suffix.lower() in HIDDEN_SCRIPT_EXTS
+    own_plugin = fpath_obj.name in ("case.yaml", "prompt.md") and visibility
     sites = []
     for line_no, line in enumerate(lines):
         if line_no in assign_lines:
@@ -346,11 +362,11 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
         refs = _line_refs(line, base_dir, var_dirs, eval_norm, wide)
         if own_plugin and PLUGINS_FIELD_RE.match(line):
             entries = [
-                os.path.normpath(os.path.join(base_dir, entry))
+                _norm_path(str(Path(base_dir) / entry))
                 for entry in re.findall(r"""["']([^"']+)["']""", line)
             ]
             if all(
-                e == os.path.dirname(eval_norm) or not _holds_suite(e, eval_norm)
+                e == str(Path(eval_norm).parent) or not _holds_suite(e, eval_norm)
                 for e in entries
             ):
                 wide = set()
@@ -373,7 +389,7 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
                 wide = wide or refs
         sites.append((line, refs, runs, rest, rest_refs, bool(wide)))
 
-    if os.path.basename(fpath) == "case.yaml":
+    if fpath_obj.name == "case.yaml":
         try:
             doc = _parse_case_yaml_text(text)
         except validate_cases.ParseError:
@@ -385,7 +401,7 @@ def _suite_ref_sites(fpath, text, eval_norm, visibility=False):
                 entries = value if isinstance(value, list) else [value]
                 for entry in entries:
                     if isinstance(entry, str) and entry:
-                        resolved = os.path.normpath(os.path.join(base_dir, entry))
+                        resolved = _norm_path(str(Path(base_dir) / entry))
                         if _in_eval_suite(resolved, eval_norm):
                             runs = resolved if field == "scaffold_script" else None
                             sites.append((None, {resolved}, runs, "", set(), False))
@@ -412,7 +428,7 @@ def _case_suite_files(case, eval_norm, visibility=False):
         for filename in sorted(filenames):
             if filename.startswith("."):
                 continue
-            queue.append(os.path.normpath(os.path.join(dirpath, filename)))
+            queue.append(_norm_path(str(Path(dirpath) / filename)))
 
     files = {}
     while queue:
@@ -424,7 +440,7 @@ def _case_suite_files(case, eval_norm, visibility=False):
         files[fpath] = (text, sites)
         for site in sites:
             for ref_path in site[1]:
-                if os.path.isfile(ref_path) and ref_path not in files:
+                if Path(ref_path).is_file() and ref_path not in files:
                     queue.append(ref_path)
     return files
 
@@ -440,8 +456,8 @@ def _case_suite_references(case, eval_norm):
 
 def cases_citing_suite_file(eval_abs, target_abs, suite_cases, ref_cache=None):
     """Cases in `suite_cases` whose files or helper scripts cite `target_abs`."""
-    eval_norm = os.path.normpath(eval_abs)
-    target_norm = os.path.normpath(target_abs)
+    eval_norm = _norm_path(eval_abs)
+    target_norm = _norm_path(target_abs)
     matched = []
     for case in suite_cases:
         if ref_cache is not None and case.abs_dir in ref_cache:
@@ -451,7 +467,7 @@ def cases_citing_suite_file(eval_abs, target_abs, suite_cases, ref_cache=None):
             if ref_cache is not None:
                 ref_cache[case.abs_dir] = referenced
         hit = target_norm in referenced or any(
-            not os.path.isfile(ref_path) and target_norm.startswith(ref_path + os.sep)
+            not Path(ref_path).is_file() and target_norm.startswith(ref_path + os.sep)
             for ref_path in referenced
         )
         if hit:

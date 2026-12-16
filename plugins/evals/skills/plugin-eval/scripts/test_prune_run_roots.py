@@ -19,7 +19,7 @@ SCRIPT = HERE / "prune-run-roots.py"
 FOUR_DAYS = 4 * 24 * 60 * 60
 
 
-@unittest.skipUnless(os.path.isdir("/proc/self/fd"), "open files are read from /proc")
+@unittest.skipUnless(Path("/proc/self/fd").is_dir(), "open files are read from /proc")
 class PruneRunRootsTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -34,8 +34,8 @@ class PruneRunRootsTest(unittest.TestCase):
     def open_up(self, top):
         for dirpath, dirnames, _ in os.walk(top):
             for name in dirnames:
-                path = os.path.join(dirpath, name)
-                if not os.path.islink(path):
+                path = Path(dirpath) / name
+                if not path.is_symlink():
                     os.chmod(path, 0o700)
 
     def run_root(self, parent, name, age=FOUR_DAYS):
@@ -53,9 +53,7 @@ class PruneRunRootsTest(unittest.TestCase):
         stamp = time.time() - seconds
         for dirpath, dirnames, filenames in os.walk(top, topdown=False):
             for name in dirnames + filenames:
-                os.utime(
-                    os.path.join(dirpath, name), (stamp, stamp), follow_symlinks=False
-                )
+                os.utime(Path(dirpath) / name, (stamp, stamp), follow_symlinks=False)
         os.utime(top, (stamp, stamp))
 
     def cli(self, *args, env=None):
