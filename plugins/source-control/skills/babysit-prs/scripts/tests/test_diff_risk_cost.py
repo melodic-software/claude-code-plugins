@@ -649,17 +649,20 @@ class ReviewFindings(_Finding):
 
     def test_long_hostile_lines_are_read_in_linear_time(self):
         for line in (
-            "{runs-on:${{" * 8000,
-            " " * 100_000 + "x",
-            '!"" ' * 4000,
-            '"key":"value",' * 2000,
-            "x: " + '""' * 8000,
+            "{runs-on:${{" * 17_000,
+            " " * 200_000 + "x",
+            '!"" ' * 50_000,
+            '"key":"value",' * 14_300,
+            "x: " + '""' * 100_000,
+            "uses:" * 8000,
+            '"uses":' * 5800,
         ):
             with self.subTest(line=line[:12]):
                 started = time.process_time()
                 diff_risk._new_runners(None, [line], True)
                 diff_risk._raised_retention([line], [line])
-                self.assertLess(time.process_time() - started, 5)
+                diff_risk._new_model_legs([line], [line])
+                self.assertLess(time.process_time() - started, 2)
 
     def test_free_standard_runners_do_not_hold_on_a_public_repository(self):
         for value in (

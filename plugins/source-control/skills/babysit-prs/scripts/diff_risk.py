@@ -1238,13 +1238,18 @@ _MODEL_NAMES = (
 _MODEL_ACTION_NAME = re.compile(
     rf"{_MODEL_NAMES}|@anthropic-ai/claude-code", re.IGNORECASE
 )
-_MODEL_ACTIONS = tuple(
-    re.compile(
-        rf"\buses{quote}\s*:\s*['\"]?([^@\s'\"]*(?:{_MODEL_NAMES})[^@\s'\"]*)",
-        re.IGNORECASE,
-    )
+_MODEL_NAME = re.compile(_MODEL_NAMES, re.IGNORECASE)
+_USES_VALUES = tuple(
+    re.compile(rf"\buses{quote}\s*:\s*['\"]?([^@\s'\"]+)", re.IGNORECASE)
     for quote in ("", "['\"]")
 )
+
+
+def _model_actions(uses: re.Pattern[str]) -> Callable[[str], list[str]]:
+    return lambda line: [v for v in uses.findall(line) if _MODEL_NAME.search(v)]
+
+
+_MODEL_ACTIONS = tuple(_model_actions(uses) for uses in _USES_VALUES)
 _MODEL_PACKAGE = re.compile(r"@anthropic-ai/claude-code\b", re.IGNORECASE)
 _LOCAL_USES = re.compile(r"\buses['\"]?\s*:\s*['\"]?([.$]/[^\s'\"#]+)", re.IGNORECASE)
 _ACTIONS = (".github/actions/**/action.yml", ".github/actions/**/action.yaml")
@@ -1464,16 +1469,16 @@ def _new_model_legs(added: list[str], removed: list[str]) -> list[str]:
         [line for line in lines if not line.lstrip().startswith("#")]
         for lines in (added, removed)
     ]
-    kinds = (("leg", _MODEL_ACTIONS), ("package run", (_MODEL_PACKAGE,)))
+    kinds = (("leg", _MODEL_ACTIONS), ("package run", (_MODEL_PACKAGE.findall,)))
     return [
         f"new model {what} {n}"
-        for what, patterns in kinds
+        for what, finders in kinds
         for n in sorted(
             {
                 n
-                for pattern in patterns
+                for find in finders
                 for sides in ((added, removed), code)
-                for n in _net_added(pattern.findall, *sides)
+                for n in _net_added(find, *sides)
             }
         )
     ]
@@ -1638,15 +1643,13 @@ def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
     flow mapping never excuses an added one under a plain key."""
     raised: list[str] = []
     old: list[int] = []
+    sides = [
+        [code for line in lines for code in _code_lines([line])]
+        for lines in (added, removed)
+    ]
     for pattern in _RETENTIONS:
         new, gone = (
-            [
-                int(n)
-                for line in lines
-                for code in _code_lines([line])
-                for n in pattern.findall(code)
-            ]
-            for lines in (added, removed)
+            [int(n) for code in lines for n in pattern.findall(code)] for lines in sides
         )
         old += gone
         top = max(old, default=DEFAULT_ARTIFACT_RETENTION_DAYS)
@@ -1746,17 +1749,28 @@ def _opens_block_scalar(line: str) -> bool:
 
 def _strip_node_properties(text: str) -> str:
     """`text` without the tag and anchor a YAML node may end it with."""
-    cut = pos = len(text)
+    return text[: _node_properties_start(text, len(text))]
+
+
+def _node_properties_start(text: str, end: int) -> int:
+    """Where the tag and anchor a YAML node may end `text[:end]` with start."""
+    cut = pos = end
     for _ in range(2):
-        while pos and text[pos - 1].isspace():
-            pos -= 1
+        pos = _rstripped_end(text, pos)
         start = pos
         while start and not text[start - 1].isspace():
             start -= 1
         if not start or text[start] not in "&!":
             break
         cut = pos = start
-    return text[:cut]
+    return cut
+
+
+def _rstripped_end(text: str, end: int) -> int:
+    """The length of `text[:end].rstrip()`, read without copying the text."""
+    while end and text[end - 1].isspace():
+        end -= 1
+    return end
 
 
 def _uncommented(line: str, quote: str) -> tuple[str, str]:
@@ -1784,18 +1798,17 @@ def _uncommented(line: str, quote: str) -> tuple[str, str]:
         elif c == "#" and i and line[i - 1] in " \t":
             return line[: i - 1], ""
         elif c in "'\"":
-            head = line[:i]
+            head = i
             if word and (word == i or line[word] in "&!"):
-                head = _strip_node_properties(line[:word])
-            before = head.rstrip()
+                head = _node_properties_start(line, word)
+            before = _rstripped_end(line, head)
+            last = line[before - 1] if before else ""
+            key = _rstripped_end(line, before - 1) if last == ":" else 0
             carry = (
                 not before
-                or before[-1] in "[{,"
-                or (before[-1] in ":-?" and len(before) < len(head))
-                or (
-                    before[-1] == ":"
-                    and before[:-1].rstrip()[-1:] in ("'", '"', "]", "}")
-                )
+                or last in "[{,"
+                or (last in ":-?" and before < head)
+                or (key > 0 and line[key - 1] in "'\"]}")
             )
             quote = c
         if line[i : i + 1].isspace():
