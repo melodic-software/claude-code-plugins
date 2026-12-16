@@ -27,7 +27,7 @@ import threading
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -1091,8 +1091,12 @@ def exclusion_reason(
         if subtype.startswith("error") and subtype != "error_max_turns":
             return Kind.NO_RESULT, f"run failed: {subtype}: {_clip(said)}"
         status = int(result.get("api_error_status") or 0)
-        if result_error and (status == 429 or status >= 500):
-            return Kind.API_ERROR, f"API error {status}: {_clip(said)}"
+        no_answer = not status and result.get("terminal_reason") == "api_error"
+        if result_error and (no_answer or status in (401, 403, 429) or status >= 500):
+            return (
+                Kind.API_ERROR,
+                f"API error {status or 'without a status'}: {_clip(said)}",
+            )
         if result_error:
             label = f"{subtype} " if subtype.startswith("error") else ""
             return Kind.RESULT_ERROR, f"result error: {label}{said[:200]}"
@@ -2039,9 +2043,10 @@ def run_jobs(
     finishes; start at most `max_new` writer runs. After the first usage-limit exclusion
     submit nothing more and return 4; after a seed that differs from an earlier run of its
     case and arm, return 5; with runs excluded for infrastructure, return 6 so the same
-    command re-runs them. A run excluded again after `max_reruns` re-runs is not started
-    anymore; with only such runs left, return 7. A usage limit does not count as a re-run,
-    because it stops the batch. A run graded before a crash but missing from graded.jsonl has
+    command re-runs them. Every start is counted in starts.jsonl before it happens, so a
+    crash or an interrupt counts too; a usage limit takes its start back, because it stops
+    the batch. A run without a grade after `max_reruns` re-runs is not started again: return 7
+    when no other exclusion is left. A run graded before a crash but missing from graded.jsonl has
     its rows appended instead of re-run; a job that raises lets the running ones finish
     and append, then its exception propagates."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -2067,14 +2072,16 @@ def run_jobs(
         last = last_recorded.get(run_key(row))
         return last is None or row_cause(last) is Cause.INFRASTRUCTURE
 
-    tries = Counter(
-        run_key(row)
-        for row in recorded
-        if row_cause(row) is Cause.INFRASTRUCTURE and not _usage_limited(row)
-    )
+    starts_file = out_dir / "starts.jsonl"
+    starts: Counter[tuple[str, str, int]] = Counter()
+    for row in _read_rows(starts_file) if starts_file.is_file() else []:
+        starts[row["case"], row["arm"], row["index"]] += row["starts"]
 
-    def at_cap(keys: Iterable[RunKey]) -> bool:
-        return max(tries[key] for key in keys) > max_reruns
+    def count_start(case: str, arm: str, index: int, by: int) -> None:
+        starts[case, arm, index] += by
+        row = {"case": case, "arm": arm, "index": index, "starts": by}
+        with starts_file.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
 
     pending: list[Job] = []
     unrecorded: list[dict[str, Any]] = []
@@ -2082,8 +2089,7 @@ def run_jobs(
     for job in jobs:
         rows = graded_rows(job)
         if rows is None:
-            case, arm, readers, index = job
-            if at_cap((case["name"], arm, reader, index) for reader in readers):
+            if starts[job[0]["name"], job[1], job[3]] > max_reruns:
                 capped += 1
             else:
                 pending.append(job)
@@ -2123,7 +2129,9 @@ def run_jobs(
                 and not (limit_hit or mismatch or first_crash)
                 and len(running) < workers
             ):
-                running.add(pool.submit(runner, *pending.pop(0), out_dir))
+                job = pending.pop(0)
+                count_start(job[0]["name"], job[1], job[3], 1)
+                running.add(pool.submit(runner, *job, out_dir))
             if not running:
                 break
             finished, running = wait(running, return_when=FIRST_COMPLETED)
@@ -2166,14 +2174,16 @@ def run_jobs(
                             flush=True,
                         )
                 failed = [row for row in rows if row_cause(row) is Cause.INFRASTRUCTURE]
-                tries.update(run_key(row) for row in failed if not _usage_limited(row))
-                if failed and at_cap(map(run_key, failed)):
-                    capped += 1
-                elif failed:
-                    infrastructure += 1
+                if failed:
+                    key = failed[0]["case"], failed[0]["arm"], failed[0]["index"]
+                    if any(map(_usage_limited, failed)):
+                        count_start(*key, -1)
+                    at_cap = starts[key] > max_reruns
+                    capped += at_cap
+                    infrastructure += not at_cap
     if capped:
         print(
-            f"{capped} run{'s stay' if capped != 1 else ' stays'} excluded after {max_reruns} re-runs; raise --max-reruns to try again",
+            f"{capped} run{'s' if capped != 1 else ''} not started again after {max_reruns} re-runs; raise --max-reruns to try again",
             flush=True,
         )
     if first_crash:
@@ -2674,7 +2684,7 @@ def main(argv=None) -> int:
         "--max-reruns",
         type=int,
         default=MAX_RERUNS,
-        help=f"times a run excluded for infrastructure is started again (default {MAX_RERUNS})",
+        help=f"times a run left without a grade is started again (default {MAX_RERUNS})",
     )
     run.add_argument(
         "--timeout-seconds",

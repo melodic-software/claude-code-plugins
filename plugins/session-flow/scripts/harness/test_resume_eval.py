@@ -638,8 +638,9 @@ def test_exclusion_ignores_limit_words_in_conversation_text():
 
 
 def _recorded(run: str) -> list[dict[str, Any]]:
-    """What codex-cli 0.177.4 or Claude Code 2.1.347 printed for a run against a stand-in API,
-    ids and times replaced; of the Claude Code run, the result event without its token counts."""
+    """What codex-cli 0.177.4 or Claude Code 2.1.347 printed for a run against a stand-in API, with
+    ids, times and its address replaced; of a Claude Code run, the result event without its token
+    counts."""
     path = Path(__file__).parent / "fixtures" / "cli-run-events.json"
     return json.loads(path.read_text(encoding="utf-8"))[run]
 
@@ -2059,6 +2060,10 @@ def test_a_behavior_failure_scores_0_and_an_infrastructure_one_is_re_run():
         (S.FOLLOW_UP, 0, "", _result(is_error=True, result="boom"), C.BEHAVIOR),
         (S.READER, 1, "", _recorded("claude-api-error"), C.BEHAVIOR),
         (S.READER, 1, "", _recorded("claude-limit"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-login"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-forbidden"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-dropped"), C.INFRASTRUCTURE),
+        (S.READER, 1, "", _recorded("claude-refused"), C.INFRASTRUCTURE),
         (S.WRITER, 1, "", _recorded("claude-overloaded"), C.INFRASTRUCTURE),
         (S.FOLLOW_UP, 1, "", _recorded("claude-server-error"), C.INFRASTRUCTURE),
         (
@@ -2160,12 +2165,38 @@ def test_run_jobs_stops_re_running_a_run_at_its_cap(
     assert batch(down)[:2] == (6, [1])
     code, started, out = batch(down)
     assert (code, started) == (7, [1])
-    assert "1 run stays excluded after 2 re-runs" in out
+    assert "1 run not started again after 2 re-runs" in out
     code, started, out = batch({})
     assert (code, started) == (7, [])
-    assert "1 run stays excluded after 2 re-runs" in out
+    assert "1 run not started again after 2 re-runs" in out
     assert resume_eval.run_jobs(jobs, _job_runner({}, ran), tmp_path, 1) == 0
     assert ran == [1]
+
+
+def test_every_start_of_a_run_counts_toward_its_cap(tmp_path: Path) -> None:
+    jobs = [({"name": "re-a"}, "before", ["claude-code", "codex"], 0)]
+    started: list[int] = []
+
+    def runner(
+        case: dict[str, Any], arm: str, readers: list[str], index: int, _out: Path
+    ) -> list[dict[str, Any]]:
+        started.append(index)
+        if len(started) == 1:
+            raise RuntimeError("stopped before any row was written")
+        down = readers[len(started) % 2]
+        error = "reader: API error 529: Overloaded."
+        return [
+            {"case": case["name"], "arm": arm, "reader": reader, "index": index}
+            | {"error": error if reader == down else None}
+            for reader in readers
+        ]
+
+    with pytest.raises(RuntimeError):
+        resume_eval.run_jobs(jobs, runner, tmp_path, 1, max_reruns=2)
+    codes = [
+        resume_eval.run_jobs(jobs, runner, tmp_path, 1, max_reruns=2) for _ in range(4)
+    ]
+    assert codes == [6, 7, 7, 7] and len(started) == 3
 
 
 def test_a_seed_that_differs_between_runs_fails_the_batch(tmp_path, capsys):
