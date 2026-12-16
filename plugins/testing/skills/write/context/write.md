@@ -53,7 +53,7 @@ When invoked from `/implementation:implement` (plan already approved) or as part
    | Parsers, serializers, pure transforms, collections and stateful classes | Property, beside examples | the project's property library; see [property.md](property.md) |
    | Behavior to keep through a replace, migrate or legacy refactor | Characterization, approval or differential (pins) | the project's approval or snapshot tooling; see [characterization.md](characterization.md) |
 
-3. **Write the failing test first** (Red), and run it to see it fail. On a bug fix, the first red runs against the existing code and fails on the wrong behavior, not on a missing symbol. The test name is the specification. Use the project's documented naming pattern; when undocumented, mirror the ecosystem's idiom.
+3. **Write the failing test first** (Red), and run it to see it fail. On a bug fix, the first red runs against the existing code and fails on the wrong behavior, not on a missing symbol. A request to skip the failing test and just patch a known bug still gets this red run first: write the regression test, watch it fail, then fix, and say in one line that the red run proves the test catches the bug. The test name is the specification. Use the project's documented naming pattern; when undocumented, mirror the ecosystem's idiom.
 
 4. **Make it pass** (Green). Write the minimum code: don't design, abstract, or tidy, and don't optimize. Run the suite and see it green.
 
