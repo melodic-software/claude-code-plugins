@@ -398,7 +398,7 @@ assert_contains "case-11: reason names resolved path" "$out" \
   "directory catalog not found at $project_dir/missing/.claude-plugin/marketplace.json"
 assert_exit "case-11: skip alone does not fail (exit 0)" 0 "$exit_code"
 
-for prefix in "/" ".//" "\\\\"; do
+for prefix in "/" ".//" ".\\/" "\\\\"; do
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(make_fixture_dir)
   project_dir=$(make_project_dir "$case_dir")

@@ -494,7 +494,7 @@ assert_eq "case 22: the emitted document carries no carriage return" \
 
 m="$(make_machine table-controls)"
 jq -n '{enabledPlugins:{"gone\u001b[2J@mkt":true},
-  hooks:{PreToolUse:[{matcher:"Ba\u009bsh",hooks:[{type:"command",command:"run\u001b]0;title\u0007.sh\rhidden"}]}]}}' \
+  hooks:{PreToolUse:[{matcher:"Wr\u009bite",hooks:[{type:"command",command:"run\u001b]0;title\u0007.sh\rhidden"}]}]}}' \
   >"$m/project/.claude/settings.json"
 rc=0
 out=$(run "$m" 2>&1) || rc=$?
@@ -503,7 +503,7 @@ assert_eq "case 23: the table prints no control character but the line ends" "0"
   "$(printf '%s' "$out" | LC_ALL=C tr -d '\n' | LC_ALL=C tr -dc '\000-\037\177' | wc -c | tr -d ' ')"
 assert_not_contains "case 23: the table prints no C1 control character" "$out" $'\302\233'
 assert_contains "case 23: a control character in a command shows as a question mark" "$out" "run?]0;title?.sh hidden"
-assert_contains "case 23: a C1 control character in a matcher shows as a question mark" "$out" "Ba?sh"
+assert_contains "case 23: a C1 control character in a matcher shows as a question mark" "$out" "Wr?ite"
 assert_contains "case 23: a control character in a plugin name shows as a question mark" "$out" "gone?[2J@mkt"
 out=$(run "$m" --json 2>&1) || true
 assert_eq "case 23: --json keeps the command's own characters" $'run\e]0;title\a.sh hidden' "$(json_field "$out" '.hooks[0].command')"
