@@ -16,23 +16,24 @@ morning_brief:
   anomaly_alert: daily-cost-anomaly
   expiry_days: 30
   lane_workflows:
-    - intake-triage.yml
-    - pr-review-hosted.yml
-    - pr-review-main.yml
-    - pr-review-security-hosted.yml
-    - pr-rate-merge-risk.yml
-    - pr-verify.yml
-    - pr-refine.yml
-    - pr-unblock-resolve-conflicts.yml
-    - pr-unblock-address-feedback.yml
-    - pr-unblock-review-dependency.yml
-    - pr-unblock-fix-ci.yml
-    - pr-unblock-sync-shared-copies.yml
-    - pr-unblock-fix-test-scope.yml
-    - work-resolve-issue.yml
+    - on-issue-triage.yml
+    - on-triage-explore.yml
+    - on-triage-research.yml
+    - on-work-implement.yml
+    - on-pull-request-review.yml
+    - on-pull-request-unblock.yml
+    - on-simplify-code.yml
+    - on-tidy-code.yml
+    - on-scan-architecture.yml
+    - on-mutation-tests.yml
+    - on-command-label.yml
+    - measure-skill-edit.yml
+    - pr-run-plugin-evals.yml
+    - upstream-apply-changelog.yml
   lane_outcome_contract_ref:
-    - "https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/action.yml"
-    - "https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/classify.cjs"
+    - "https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/publish-stage-telemetry/action.yml"
+    - "https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/shared/agent-execution/failure-classifier.ts"
+    - "https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/lifecycle-event.schema.json"
     - "https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md#fields"
 tracker:
   schema_version: "1.0"

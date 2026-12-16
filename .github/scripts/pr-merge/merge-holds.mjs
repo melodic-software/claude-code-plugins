@@ -378,7 +378,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   [".github/scripts/lib/github-client.mjs", "trust"],
   [".github/scripts/lib/trusted-actors.mjs", "trust"],
   [".github/scripts/lib/lane-config.mjs", "trust"],
-  [".github/lane-config.json", "trust"],
+  [".github/automation-lanes.json", "trust"],
   [".github/actions/check-kill-switch/**", "trust"],
   [".github/actions/request-lane-token/**", "trust"],
   [".github/actions/setup-maintenance-write/**", "trust"],
@@ -1383,9 +1383,20 @@ export function trackerBindingText(path) {
   }
 }
 
+/** The binding's human-gated label, trimmed, or needs-human when it is absent or null. Throws, naming the setting, on what the tracker seam's `wit_role_label` (binding.sh) refuses. */
 export function humanGatedLabel(tracker) {
-  const label = tracker?.config?.role_labels?.["human-gated"];
-  return typeof label === "string" && label.trim() ? label.trim() : "needs-human";
+  const roles = tracker?.config?.role_labels;
+  for (const [key, value] of [["tracker", tracker], ["tracker.config", tracker?.config], ["tracker.config.role_labels", roles]]) {
+    if (typeof (value ?? {}) !== "object" || Array.isArray(value)) {
+      throw new Error(`${TRACKER_BINDING_PATH}: ${key} is not a mapping`);
+    }
+  }
+  const value = roles?.["human-gated"] ?? "needs-human";
+  const label = typeof value === "string" ? value.trim() : "";
+  if (["", ".", ".."].includes(label) || /[\p{Cc},"]/u.test(value)) {
+    throw new Error(`${TRACKER_BINDING_PATH}: tracker.config.role_labels.human-gated is not a label`);
+  }
+  return label;
 }
 
 export const DO_NOT_MERGE = "do-not-merge";
@@ -1420,10 +1431,17 @@ export function labelHolds(labels, tracker, number) {
   if (!Array.isArray(labels)) {
     throw new Error("the labels are not a list");
   }
-  const gated = humanGatedLabel(tracker);
+  let gated;
+  let unread;
+  try {
+    gated = humanGatedLabel(tracker);
+  } catch (error) {
+    unread = `#${number} is held: ${error.message}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
+  }
   const listed = mergeHoldLabels(tracker);
-  const held = new Set(heldLabels(labels, [...listed, gated]));
+  const held = new Set(heldLabels(labels, [...listed, gated].filter(Boolean)));
   return [
+    unread,
     held.has(DO_NOT_MERGE) && `#${number} carries the '${DO_NOT_MERGE}' label; the merge queue removes it. Remove the label and re-queue to merge.`,
     held.has(gated) && `#${number} carries '${gated}'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.`,
     held.has(PR_VERIFY_FAILED_LABEL) &&
@@ -1431,7 +1449,7 @@ export function labelHolds(labels, tracker, number) {
     held.has(OUTSIDE_ACTOR_LABEL) &&
       `#${number} carries '${OUTSIDE_ACTOR_LABEL}': someone outside the organization wrote on it, and only a person removes the label. Re-queue it once the label is off.`,
     ...listed
-      .filter((label) => held.has(label) && !NAMED_HOLDS.has(label.toLowerCase()) && label.toLowerCase() !== gated.toLowerCase())
+      .filter((label) => held.has(label) && !NAMED_HOLDS.has(label.toLowerCase()) && label.toLowerCase() !== gated?.toLowerCase())
       .map((label) => `#${number} carries '${label}', a hold label${MERGE_HOLD_LABELS.includes(label) ? "" : " of the tracker binding (config.merge_hold_labels)"}; the merge queue removes it. Remove the label and re-queue to merge.`),
   ].filter(Boolean);
 }
@@ -1449,7 +1467,7 @@ export function switchHold(pull, { appId, enabled, repoEnabled, items = null } =
   if (enabled === "true" && repoEnabled === "true") {
     return null;
   }
-  const switched = "the lanes kill switch is on (FACTORY_LANES_ENABLED or FACTORY_LANES_REPO_ENABLED is not 'true')";
+  const switched = "the lanes kill switch is on (AUTOMATION_LANES_ENABLED or AUTOMATION_LANES_REPO_ENABLED is not 'true')";
   return app
     ? `#${pull.number}: ${switched}, so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.`
     : `#${pull.number}: ${switched}, and the lanes App armed this pull request (its newest pin record is a pin), so it does not merge; it leaves the merge queue, and enable-auto-merge arms it again once both read 'true' and pr-verify still passes its head.`;

@@ -98,6 +98,12 @@
       "request": "Check our mobile site for tap targets that are too small and inputs that make the page zoom, and list what you find."
     },
     {
+      "id": "pos-train-15",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Here is the diff for our new quantity stepper. What would a screen reader user run into?\n\n-<button type=\"button\" aria-label=\"Add one\">+</button>\n+<span class=\"plus\" onclick=\"addOne()\">+</span>"
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -198,6 +204,12 @@
       "split": "validation",
       "expect_trigger": true,
       "request": "Our account menu jumps when I close it while it is still opening. Find out why, don't change anything."
+    },
+    {
+      "id": "pos-validation-11",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "I recorded the filter panel sliding out. The frames took 16, 17, 48, 51, 33 and 16 ms. How bad is that, and where would you look first?"
     },
     {
       "id": "neg-validation-01",

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/go-format/git-hooks/lefthook-remote.yml plugins/go-format/git-hooks/entries.json plugins/go-format/lib/git-hooks/install.mjs plugins/go-format/git-hooks/format.sh .lefthook/*/go-format-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
+# test-scope: plugins/go-format/.claude-plugin/plugin.json plugins/go-format/git-hooks/adapters.sh plugins/go-format/prerequisites.json
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh

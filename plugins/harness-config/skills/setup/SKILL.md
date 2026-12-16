@@ -79,6 +79,7 @@ The runtime scripts and their tools:
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/instruction-scan.sh`: grep, tr and awk (no jq)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/conflict-scan.sh`: awk **and** sort (no jq)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/restatement-scan.py`: python3
+- `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/scripts/lane-runs.sh`: `sha256sum` or `shasum` for `partition` and `digest` (`exit 2` naming both without either), and awk
 
 Most scripts that need `jq` probe for it, but only `conflict-scan.sh` and `instruction-scan.sh` probe
 for `awk` and `sort`; the rest call those with no guard, so read each script's actual calls rather than trusting a single script's prerequisite block to
@@ -104,7 +105,15 @@ speak for the plugin.
    `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-instructions`), not
    just `audit-instructions`. Report `awk` and `sort` by name rather than as one row, since a
    minimal shell can carry one and not the other.
-4. **`python3`**, from the pre-computed `python3` row. FAIL if absent, scoped to two skills:
+4. **`python3`**, from the pre-computed `python3` row, or the `command -v` call that replaces a disabled
+   one, and then a probe, because a path does not show that it runs as Python 3. If the lookup reads
+   `absent`, or runs and finds nothing, FAIL without running the probe. If it shows a path, run
+   `bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"` via Bash and grade only on what
+   that prints: a path alone is a PASS; `absent` or `not-python3: <path>` is a FAIL. If either call is
+   refused, disabled or gives none of these results, report the row as not verified, never as a PASS,
+   and give the probe command for the user to run. `not-python3` means a `python3` resolves but does
+   not run as Python 3, as the Microsoft Store stub and an install manager with no runtime do on
+   Windows, or that only a relative `PATH` entry holds it; name its path. A FAIL is scoped to two skills:
    `audit-pass`, whose `finding-identity.sh guarded-append` refuses every record without it, so no lane
    persists a finding and `assemble.sh` exits naming it; and `audit-instructions`, whose
    `restatement-scan.py` does not run, so the `I29` pre-scan rows are missing while the two bash scans
@@ -188,7 +197,13 @@ This skill never installs system packages:
   `conflict-scan.sh` and `instruction-scan.sh` `exit 2` cleanly, so do not offer the others as still
   working meanwhile.
 - **missing `python3`:** the platform's Python 3 install (for example `winget install
-  Python.Python.3.12`, `brew install python`, or `apt-get install python3`); rerun `check` after. The
+  Python.PythonInstallManager`, `brew install python`, or `apt-get install python3`); rerun `check` after.
+  After the winget install, add a runtime with `py install default` before that rerun
+  ([Python on Windows](https://docs.python.org/3/using/windows.html#python-install-manager)). For
+  `not-python3` on Windows, also turn off App Installer's `python3.exe` alias under Settings > Apps >
+  Advanced app settings > App execution aliases; on macOS, `/usr/bin/python3` needs
+  `xcode-select --install`, or a Homebrew Python ahead of it on `PATH`. Where only a relative `PATH`
+  entry holds it, make that entry absolute. The
   probe needs the name `python3` on `PATH`: where an install provides only `python` or `py`, say that
   the row still fails until `python3` resolves. `check` step 4 names what is blocked and what only
   degrades meanwhile.
@@ -200,9 +215,10 @@ This skill never installs system packages:
 The network row stays INFO and has no `apply` entry on purpose: a failed fetch degrades to SKIP by
 design, so there is nothing to remediate.
 
-After any install, re-run the relevant probe via Bash (`command -v <tool>`; the pre-computed rows
-predate the install) and report its actual result. Never claim resolved
-on the install command's exit code alone. Re-running `apply` once every probe passes changes nothing and
+After any install, re-run the relevant probe via Bash (`command -v <tool>`, or
+`bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/probe-python3.sh"` for `python3`; the pre-computed
+rows predate the install) and report its actual result. Report it resolved
+only after the rerun probe passes; the install command's exit code alone is not evidence. Re-running `apply` once every probe passes changes nothing and
 reports "already configured".
 
 Then converge the one surface this plugin owns, conservatively:

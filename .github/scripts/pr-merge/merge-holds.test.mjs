@@ -1851,14 +1851,33 @@ test("security: outside-actor is a hold label of its own, beside the human-gated
   assert.equal(LABEL, holdsModule.OUTSIDE_ACTOR_LABEL);
 });
 
-test("queueHolds: the human-gated label is the tracker's, trimmed, else needs-human", () => {
+test("queueHolds: the human-gated label is the tracker's, trimmed, or needs-human when absent or null", () => {
   const tracker = { config: { role_labels: { "human-gated": "  hitl " } } };
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "needs-human" }] }), tracker }), []);
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "hitl" }] }), tracker }), [
     "#7 carries 'hitl'; the merge queue removes it. Removing the label approves this pull request; re-queue it to merge.",
   ]);
-  for (const blank of [{ config: { role_labels: { "human-gated": " " } } }, { config: {} }, [], "x", null]) {
-    assert.equal(holdsModule.humanGatedLabel(blank), "needs-human", JSON.stringify(blank));
+  for (const unset of [{ config: { role_labels: { "human-gated": null } } }, { config: { role_labels: null } }, { config: {} }, { config: null }, {}, null, undefined]) {
+    assert.equal(holdsModule.humanGatedLabel(unset), "needs-human", JSON.stringify(unset));
+  }
+  for (const pad of ["\uFEFF", "\u00A0", "\u2028", "\u2029", "\u3000"]) {
+    assert.equal(holdsModule.humanGatedLabel({ config: { role_labels: { "human-gated": `${pad}hitl${pad}` } } }), "hitl", JSON.stringify(pad));
+  }
+});
+
+test("queueHolds: a human-gated setting that is no label holds every pull request and names the setting", () => {
+  const role = (label) => ({ config: { role_labels: { "human-gated": label } } });
+  const label = "tracker.config.role_labels.human-gated is not a label";
+  for (const [tracker, why] of [
+    ...["", " ", "a,b", 'a"b', "a\tb", "a\n", ".", " .. ", 7, true, false, ["a"], [], { name: "a" }].map((value) => [role(value), label]),
+    ...[["human-gated"], "x", false].map((value) => [{ config: { role_labels: value } }, "tracker.config.role_labels is not a mapping"]),
+    ...[[], "x"].map((value) => [{ config: value }, "tracker.config is not a mapping"]),
+    ...[[], "x"].map((value) => [value, "tracker is not a mapping"]),
+  ]) {
+    const held = `#7 is held: docs/conventions/work-items.yaml: ${why}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
+    assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [] }), tracker }), [held], JSON.stringify(tracker));
+    const both = holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "do-not-merge" }] }), tracker });
+    assert.deepEqual([both.length, both[0]], [2, held], JSON.stringify(tracker));
   }
 });
 
@@ -1898,7 +1917,7 @@ test("trackerBindingText: a .yaml file's tracker mapping as JSON, null when it b
 test("queueHolds: the kill switch holds only the lanes App's pull request, until both read true", () => {
   const app = { user: { id: 99, type: "Bot" } };
   const text =
-    "#7: the lanes kill switch is on (FACTORY_LANES_ENABLED or FACTORY_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
+    "#7: the lanes kill switch is on (AUTOMATION_LANES_ENABLED or AUTOMATION_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
   for (const [name, lanes] of [
     ["off", { ...ON, enabled: "false" }],
     ["repo off", { ...ON, repoEnabled: "1" }],

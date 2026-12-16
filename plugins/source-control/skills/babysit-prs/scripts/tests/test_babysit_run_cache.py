@@ -14,6 +14,17 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import babysit_run_cache as run_cache  # noqa: E402
 
 
+class NestedTracks(unittest.TestCase):
+    def test_closing_an_inner_track_leaves_the_outer_one_open(self) -> None:
+        with run_cache.track() as outer:
+            with run_cache.track():
+                pass
+            at = run_cache.now()
+            run_cache.note(at)
+        run_cache.note(run_cache.now())
+        self.assertEqual(outer, [at])
+
+
 class ParsesOncePerProcess(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

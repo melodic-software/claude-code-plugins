@@ -339,6 +339,7 @@ $formatRules = @(
     "PSAvoidUsingDoubleQuotesForConstantString", "PSAvoidSemicolonsAsLineTerminators",
     "PSAvoidExclaimOperator", "PSAvoidTrailingWhitespace"
 )
+$repeatRules = @("PSUseConsistentWhitespace", "PSAvoidUsingCmdletAliases", "PSAvoidExclaimOperator")
 
 function formatLines([string]$text, [int]$first, [int]$last, $with) {
     $lines = [regex]::Split($text, "\r?\n")
@@ -346,14 +347,28 @@ function formatLines([string]$text, [int]$first, [int]$last, $with) {
     Invoke-Formatter -ScriptDefinition $text -Settings $with -Range @($first, 1, $last, ($lines[$last - 1].Length + 1))
 }
 
+function lastLineLength([string]$text, [int]$last) {
+    $lines = [regex]::Split($text, "\r?\n")
+    if ($last -lt 1 -or $last -gt $lines.Count) { return -1 }
+    $lines[$last - 1].Length
+}
+
 function formatRange([string]$text, [int]$first, [int]$last) {
-    try { return formatLines $text $first $last $settings }
+    try {
+        $out = formatLines $text $first $last $settings
+        $outLast = $last + [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
+        if ((lastLineLength $out $outLast) -le (lastLineLength $text $last)) { return $out }
+    }
     catch [System.ArgumentException] { if ($_.Exception.ParamName -ne "range") { throw } }
     foreach ($rule in $formatRules) {
         if (-not $sd["Rules"] -or -not $sd["Rules"].ContainsKey($rule)) { continue }
-        $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } }
-        $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
-        $text = $out
+        for ($pass = 0; $pass -lt 20; $pass++) {
+            $length = lastLineLength $text $last
+            $out = formatLines $text $first $last @{ IncludeRules = @($rule); Rules = @{ $rule = $sd["Rules"][$rule] } }
+            $last += [regex]::Matches($out, "\n").Count - [regex]::Matches($text, "\n").Count
+            $text = $out
+            if ($rule -notin $repeatRules -or (lastLineLength $text $last) -le $length) { break }
+        }
     }
     $text
 }

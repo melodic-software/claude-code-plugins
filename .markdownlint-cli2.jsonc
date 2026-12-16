@@ -20,6 +20,16 @@
       "combine": "merge"
     },
     {
+      // reader: prompt.md is a live run's message and the docs-sync fragment uses the fixture's heading-free format:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/evals/long-tasks/README.md
+      "filter": [
+        "plugins/evals/long-tasks/tasks/*/prompt.md",
+        "plugins/evals/long-tasks/tasks/docs-sync-plugin/solution/.changes/*.md"
+      ],
+      "config": { "MD041": false },
+      "combine": "merge"
+    },
+    {
       // reader: an @AGENTS.md shim must be exactly that one line:
       // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/instruction-placement/skills/migrate/SKILL.md#L56
       "filter": [

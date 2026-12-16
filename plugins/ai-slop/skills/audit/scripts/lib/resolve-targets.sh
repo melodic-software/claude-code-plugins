@@ -79,6 +79,106 @@ list_repo_markdown() {
   list_tracked_or_fallback "$1" none
 }
 
+declare -gA LINK_TREES=()
+LINK_TREE=""
+AUDITED_ROOT=""
+SKIPPED_PATHS=()
+
+target_excluded() { return 1; }
+
+find_audited_root() {
+  local d
+  AUDITED_ROOT=""
+  d="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)"
+  while [[ -n "$d" ]]; do
+    if [[ -e "$d/.git" ]]; then
+      AUDITED_ROOT="$d"
+      return 0
+    fi
+    d="${d%/*}"
+  done
+}
+
+collapse_dotdot_unless_after_link() {
+  local d="$1" out="" c
+  local -a parts=()
+  if [[ "$d" != /* ]]; then
+    out="${d%%/*}"
+    d="${d#*/}"
+  fi
+  IFS=/ read -r -a parts <<<"$d"
+  for c in ${parts[@]+"${parts[@]}"}; do
+    case "$c" in
+      '' | .) ;;
+      ..)
+        if [[ -L "$out" || "$out" == */.. ]]; then out+=/..; else out="${out%/*}"; fi
+        ;;
+      *) out+="/$c" ;;
+    esac
+  done
+  COLLAPSED="${out:-/}"
+}
+
+find_link_tree() {
+  local p="$1" d key need=0 tree="" win=0
+  [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]] && win=1
+  ((win)) && p="${p//\\//}"
+  [[ -L "$p" ]] && need=1
+  if [[ "$p" == */* ]]; then
+    d="${p%/*}"
+    d="${d:-/}"
+  else
+    d=.
+  fi
+  [[ "$d" == /* ]] || { ((win)) && [[ "$d" == [A-Za-z]:* ]]; } || d="$PWD/$d"
+  if [[ "$d/" == */../* ]]; then
+    collapse_dotdot_unless_after_link "$d"
+    d="$COLLAPSED"
+  fi
+  key="$need|$d"
+  if [[ -n "${LINK_TREES["$key"]+set}" ]]; then
+    LINK_TREE="${LINK_TREES["$key"]}"
+    return 0
+  fi
+  while :; do
+    while [[ "$d" == ?*/ ]]; do d="${d%/}"; done
+    if [[ -e "$d/.git" ]]; then
+      if ((need)); then
+        tree="$d"
+        need=0
+      fi
+      [[ -n "$AUDITED_ROOT" && "$d" -ef "$AUDITED_ROOT" ]] && break
+    fi
+    [[ -L "$d" ]] && need=1
+    [[ "$d" == / || "$d" != */* ]] && break
+    d="${d%/*}"
+    d="${d:-/}"
+  done
+  LINK_TREES["$key"]="$tree"
+  LINK_TREE="$tree"
+}
+
+path_readable() {
+  local p="$1" real_top real prefix tool
+  find_link_tree "$p"
+  [[ -n "$LINK_TREE" ]] || return 0
+  for tool in realpath git; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      echo "detect.sh: $tool is not on PATH; skipped a symlinked path inside a repository: $p" >&2
+      return 1
+    fi
+  done
+  real_top="$(realpath -- "$LINK_TREE" 2>/dev/null)"
+  real="$(realpath -- "$p" 2>/dev/null)"
+  prefix="${real_top%/}/"
+  if [[ -n "$real_top" && "$real" == "$prefix"?* ]] &&
+    git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$real_top" ls-files --error-unmatch -- ":(literal)${real#"$prefix"}" >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $p -> ${real:-(unresolvable)}" >&2
+  return 1
+}
+
 resolve_targets() {
   local -n dest_ref="$1"
   local repo_root="$2" paths_file="$3" offset="$4" limit="$5" skip_window="$6"
@@ -86,6 +186,9 @@ resolve_targets() {
   local -a raw=("$@")
   local line rest t end p
   local -a expanded=() windowed=() files=()
+  LINK_TREES=()
+  SKIPPED_PATHS=()
+  find_audited_root "$repo_root"
 
   if [[ -n "$paths_file" ]]; then
     if [[ ! -r "$paths_file" ]]; then
@@ -127,6 +230,10 @@ resolve_targets() {
 
   for p in ${windowed[@]+"${windowed[@]}"}; do
     [[ -f "$p" ]] || continue
+    if ! target_excluded "$p" && ! path_readable "$p"; then
+      SKIPPED_PATHS+=("$p")
+      continue
+    fi
     files+=("$p")
   done
 
