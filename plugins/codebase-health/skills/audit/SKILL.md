@@ -189,7 +189,7 @@ form, nothing in this skill changes. What differs here:
   between repositories are measured by `/coupling:reduce` (if enabled), as the contract's "Cross-repository
   signals" says. After the report, name its read-only form
   (`/coupling:reduce dry-run --repo <repo> ...` (if enabled)) as a skill the operator can run next, the way the
-  [Boundary](#boundary-the-adjacent-drift-skills) table names a skill. Never invoke it from this run.
+  [Boundary](#boundary-the-adjacent-drift-skills) table names a skill. Name that skill in the report for the operator to run; this run stays within its own phases.
 - **One report for all repositories.** Merge the findings as "Merging findings" says, with the
   repository in the File:Line cell (`<owner>/<name>:<path>:<line>`), and write one Needs you line.
   The verification line, the dimensions effort skipped and the config-gap observations are given

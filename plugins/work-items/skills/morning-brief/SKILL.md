@@ -113,7 +113,7 @@ If native GitHub Issue Statuses (`GET /repos/{owner}/{repo}/planning-statuses`) 
 
 Full per-section upstream pointers, as-of dates, bookmark rules, and discovery details: [reference/section-sources.md](reference/section-sources.md).
 
-**Cost settings cascade** (CLI flag > gitignored `work-items.local.yaml` > tracked `work-items.yaml` in `--config-home`/convention home > schema default; invalid values named on stderr and defaulted; `schemas/work-items.schema.json`; `docs/contracts/config-cascade/README.md`). Never put `--subscription` in a tracked team file.
+**Cost settings cascade** (CLI flag > gitignored `work-items.local.yaml` > tracked `work-items.yaml` in `--config-home`/convention home > schema default; invalid values named on stderr and defaulted; `schemas/work-items.schema.json`; `docs/contracts/config-cascade/README.md`). Pass `--subscription` on the command line or in the gitignored `work-items.local.yaml`, not in a tracked team file.
 
 ## Next
 

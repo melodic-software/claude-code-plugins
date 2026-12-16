@@ -18,7 +18,7 @@ A preset (`coin`, `jump`, `laser`, `explosion`) is enough when the request names
 effect. Otherwise write a JSON object. Parameter names and the envelope shape are in
 [`${CLAUDE_PLUGIN_ROOT}/scripts/presets.py`](${CLAUDE_PLUGIN_ROOT}/scripts/presets.py) and
 [`${CLAUDE_PLUGIN_ROOT}/scripts/sfx.py`](${CLAUDE_PLUGIN_ROOT}/scripts/sfx.py). State any field you default in one line.
-Do not ask a list of questions for a one-shot effect.
+For a one-shot effect, choose defaults and generate; ask one question only when the request leaves the effect unclear.
 
 ## 2. Render
 
@@ -32,7 +32,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sfx.py" --params '<json>' --out <dir>/eff
 ## 3. Deliver
 
 Give the WAV path. If the user wants it inside a pixel-art scene, the scene skill takes that path
-as an argument. Do not open or edit the scene plugin's files from here.
+as an argument. Pass the file as an argument and leave the scene plugin's files to that plugin.
 
 ## Next
 

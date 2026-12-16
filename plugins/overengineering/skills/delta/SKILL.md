@@ -181,8 +181,8 @@ class; a "layer changed" report means an id was derived wrongly.
 
 **Evidence-only change is out of scope.** Evidence, liveness, intent, rediscovery, cost and owner are
 prose outside the spine. This lane sees evidence only through its consequences: a changed verdict,
-or a tier that appeared or vanished in the evidence-availability line. Never claim evidence updates
-are covered.
+or a tier that appeared or vanished in the evidence-availability line. State that this delta does
+not cover evidence updates.
 
 ## The noise budget
 
@@ -273,7 +273,7 @@ records why and holds the pointer.
 - **A layer-scoped cycle is not a clean bill of health.** Unwalked layers contribute no delta class
   and are named as coverage.
 - **The first run of every branch has no baseline.** That is normal.
-- **Do not diff the prose.**
+- **Diff the structured records, not the report prose.**
 - **A verdict change is not an authorization.** It is queued; nothing here reaches
   `overengineering:realign`, even on the operator's request mid-run.
 - **Counted is not hidden.** Every counted item is in the artifact with its evidence; the budget

@@ -117,7 +117,7 @@ config per the checklist's SDK entries record) appear in the inventory but are n
 it and say so.
 
 - **P1 floating version** is mechanical: the severity follows from the `pin` and `launcher`
-  columns by the checklist's table. Do not second-guess the script's classification.
+  columns by the checklist's table. Report the script's classification as emitted; put any disagreement in a separate note with its evidence.
 - **P2 local stdio where a remote exists**, **P3 publisher provenance**, and **P4 OCI image
   available but unused** need knowledge the config does not contain. Answer them from what you
   know about the named package and vendor, and label every such result `unverified`. A registry,

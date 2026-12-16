@@ -92,9 +92,9 @@ redacted markdown placeholders). Watch for Glob truncation in fan-out or workflo
 `wf_*` directory, or list only that single `<session_dir>`. Search only those named files or that
 one `<session_id>` directory with the Grep tool or `timeout` (or `gtimeout` on macOS) below the
 Bash tool call's timeout (`timeout 60` only under the default timeout); when neither `timeout` nor
-`gtimeout` exists, use the Grep tool rather than bare `grep`. Never run a recursive search (Grep tool
-or `grep`) rooted at a project directory, a projects root, the configuration directory or the home
-directory. For a remote or locally absent `projects_roots` entry, use the stored record fields and
+`gtimeout` exists, use the Grep tool rather than bare `grep`. Root every recursive search at one session
+folder or a stored record path, not at a project, projects, configuration or home
+root. For a remote or locally absent `projects_roots` entry, use the stored record fields and
 `C`/`F` output or mark the session unopened instead of widening locally. Search plugin sources with
 Grep or Glob rooted at the plugin's `installPath` in `plugins/installed_plugins.json` under the
 config directory, never the whole plugin cache; bound any other shell walk (not `C` or `F`) below
