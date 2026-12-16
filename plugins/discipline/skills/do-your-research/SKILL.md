@@ -1,5 +1,5 @@
 ---
-description: "Re-anchor research discipline: audit/correct work and pending recommendation (research properly, grounded, cite, verify, evidence not vibes, stop assuming, guessing, training-data recall, re-check what you recommended), or deep research pass to audit all claims. Use when 'do your research', 'fact-check that', 'verify every claim', or at start."
+description: "Fact-check claims and re-anchor research discipline: audit/correct work and pending recommendation (research properly, grounded, cite, evidence not vibes, stop assuming, guessing, training-data recall, re-check what you recommended), or deep pass auditing all claims. Use when 'do your research', 'fact-check that', 'verify every claim', or at start."
 argument-hint: "[tiered|full]"
 user-invocable: true
 disable-model-invocation: false
@@ -108,7 +108,9 @@ the suspected source of bias, re-derive in a fresh-context subagent.
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill do-your-research`
 and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
 `light` and `off` skip both dispatches as the method doc and
-[`fan-out.md`](../../context/fan-out.md) say. `strict` takes the fan-out tier at `full` depth on
+[`fan-out.md`](../../context/fan-out.md) say; a fan-out tier the argument or trigger chose still
+builds its inventory and ledger, each item it would have dispatched marked
+`verification: skipped (<level>)`. `strict` takes the fan-out tier at `full` depth on
 every run, except inside a batch or a fork, where the inline audit still holds.
 
 ## Pending recommendations are an audit unit
@@ -134,8 +136,8 @@ invocation argument is `tiered` or `full`, or when your own judgment is the
 suspected source of bias across many load-bearing claims, or a request to
 "fact-check everything" / "verify every claim" covers several load-bearing
 claims and wants provable coverage of all of them, however short the session.
-A session with one claim stays inline even on "verify every claim", as does a
-single fact-check: there the fan-out's subagent cost buys nothing.
+Without a `tiered` or `full` argument, a session with one claim stays inline even on
+"verify every claim", as does a single fact-check: there the fan-out's subagent cost buys nothing.
 
 **Never inside a batch or a fork.** When this skill runs as a member of a
 `/discipline:sweep-all` audit fork, or in any fork, run the inline audit only,
