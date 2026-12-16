@@ -18,6 +18,7 @@ from diff_risk import (
     PRIVILEGED_TRIGGER_CODE,
     SECRET_EXPOSURE_CODE,
     Risk,
+    RiskResult,
     holding,
     holds,
     person_reasons,
@@ -58,7 +59,7 @@ class _Finding(unittest.TestCase):
         self.assertNotIn(COST_CODE, codes)
         self.assertNotIn(COST_FINDING_CODE, codes)
 
-    def assertSecurityHold(self, result, code):
+    def assertSecurityHold(self, result: RiskResult, code: str) -> None:
         """A credential or agent-surface change: a person's hold, never cost."""
         codes = _codes(result)
         self.assertIn(code, codes)
@@ -470,7 +471,7 @@ class ReviewFindings(_Finding):
                 wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
                 self.assertIn(COST_CODE, _codes(_cost([wf], public=False)))
 
-    def _change(self, base: str, head: str, public: bool = True):
+    def _change(self, base: str, head: str, public: bool = True) -> RiskResult:
         patch = _patch(
             *(f"-{line}" for line in base.splitlines()),
             *(f"+{line}" for line in head.splitlines()),
