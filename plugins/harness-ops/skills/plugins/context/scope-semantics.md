@@ -13,7 +13,7 @@
 - [`/reload-plugins`: bare by default, `--force` for the MCP-cache-invalidation case](#reload-plugins-bare-by-default---force-for-the-mcp-cache-invalidation-case)
 - [`pluginConfigs` and `enabledPlugins` have opposite scope rules](#pluginconfigs-and-enabledplugins-have-opposite-scope-rules)
 - [`userConfig` has no `enum` type; `options` is a picker](#userconfig-has-no-enum-type-options-is-a-picker)
-- [`userConfig`: an unset key renders the literal placeholder](#userconfig-an-unset-key-renders-the-literal-placeholder)
+- [`userConfig`: unset keys with a `default` substitute; keys without stay literal](#userconfig-unset-keys-with-a-default-substitute-keys-without-stay-literal)
 - [Renames are CC-native](#renames-are-cc-native)
 - [An unchanged version number keeps the old cache directory while `gitCommitSha` moves](#an-unchanged-version-number-keeps-the-old-cache-directory-while-gitcommitsha-moves)
 - [`marketplace remove` leaves the cache tree, marked for the orphan sweep](#marketplace-remove-leaves-the-cache-tree-marked-for-the-orphan-sweep)
@@ -448,8 +448,10 @@ else.
 `.claude/settings.local.json`, matching Claude Code's own refusal of values a cloned repository
 could supply. In every one of those sources the value nests under `options`:
 `{"pluginConfigs":{"<id>@<marketplace>":{"options":{"<key>":"<value>"}}}}`. A key placed directly
-under the plugin id is silently ignored and the render shows the literal placeholder (our probe,
-2026-09-06 on **Claude Code 2.1.263**). The restriction is specific to `pluginConfigs`.
+under the plugin id is silently ignored, so the render falls back as if the key were
+unset—substituting the manifest `default` when declared or leaving the literal placeholder when no
+`default` is declared (re-verified 2026-12-16 on **Claude Code 2.1.348**). The restriction is
+specific to `pluginConfigs`.
 
 - **Pointer**: for where `pluginConfigs` values are read, see
   [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs), which [Where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored)
@@ -468,8 +470,9 @@ why `fleet-state.sh` reads all three settings maps for enablement, and why doing
 Two consequences this skill must not get wrong:
 
 - Setting `install_new` in a repo's `.claude/settings.json` does **nothing**. The value is ignored,
-  the render falls back to the unset placeholder, and `sync` proceeds under the `ask` default with no
-  indication the configured value was discarded. Never advise setting it at project or local scope.
+  the render falls back to the manifest `ask` default (or the unset placeholder on older releases),
+  and `sync` proceeds under `ask` with no indication the configured value was discarded. Never
+  advise setting it at project or local scope.
 - A `--setting-sources` invocation that omits `user` drops user settings from that three-source read
   list (the flag:
   [CLI reference: CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags)), so a headless `sync` launched that way silently loses `install_new` the same way. See
@@ -494,35 +497,40 @@ prose, because a value set by hand in `settings.json` never passes through the p
 - **Recheck trigger**: the schema's `type` list or `required` array changes, the schema gains the
   fixed-options key, or that section changes the fixed-options field or the release it needs.
 
-## `userConfig`: an unset key renders the literal placeholder
+## `userConfig`: unset keys with a `default` substitute; keys without stay literal
 
-When a `userConfig` key is set in none of the three `pluginConfigs` sources, we treat the skill
-render as leaving that key's placeholder token unchanged, with the manifest's `default` not
-substituted into skill content. A sibling key that is set, and `${CLAUDE_PLUGIN_ROOT}`, substitute
-in the same render, so the unchanged token is the unset signal and not a substitution failure.
-`sync-run.sh` reads that token in `SKILL.md`'s command as "unset, use the default `ask`". Our
-probe settles a point the plugins reference leaves open: the reference does not say whether the
-default substitutes into skill content, so the two do not conflict.
+When a `userConfig` key is set in none of the three `pluginConfigs` sources, Claude Code
+substitutes the manifest's `default` into skill content whenever the key declares one (observed for
+non-empty `string`, picker `string` with `options`, empty `string` `""`, and `boolean` `false` and
+`true`, with or without any `pluginConfigs` entry for the plugin). When a key declares no `default`,
+its placeholder token `${user_config.<key>}` stays literal while set sibling keys, keys with a
+`default`, and `${CLAUDE_PLUGIN_ROOT}` substitute in the same render. `sync-run.sh` receives the
+substituted defaults for this skill's keys (`ask` for `--install-new` and `--source-pull`, empty
+string `""` for `--quiet-auto-update`) and retains the literal-token fallback (`${user_config.<key>}`)
+so older Claude Code releases (such as 2.1.263–2.1.312, where unset keys with a `default` stayed
+literal) and unrendered tokens continue to resolve to the same defaults. Our probe settles a point
+the plugins reference leaves open: the reference does not say whether the `default` substitutes into
+skill content, so the two do not conflict.
 
-- **Pointer**: our probe on a throwaway plugin from a local marketplace, first run 2026-07-23 on
-  Claude Code 2.1.218 and re-run 2026-09-06 on **Claude Code 2.1.263** with the same result; for
-  the `default` field and the substitution surfaces, see
-  [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)
-  (read 2026-09-11).
-- **As of**: 2026-09-06, Claude Code 2.1.263
+- **Pointer**: our probe on a throwaway `--plugin-dir` plugin (`--settings` saved controls, no
+  `--settings`, and misnested `pluginConfigs` without `options`), run 2026-12-16 on **Claude Code
+  2.1.348** (superseding earlier runs on 2.1.218 and 2.1.263 where unset keys with a `default`
+  stayed literal); for the `default` field and the substitution surfaces, see
+  [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value).
+- **As of**: 2026-12-16, Claude Code 2.1.348
 - **Recheck trigger**: any Claude Code minor-version bump that touches plugin `userConfig`
   substitution, or a change to the reference's `default` field or its substitution surfaces.
 
 **Probe recipe.** The `pluginConfigs` payload must nest the key under `options`, in the shape
 "`pluginConfigs` and `enabledPlugins` have opposite scope rules" above gives; a key placed directly
-under the plugin id is ignored without warning, and a control set that way renders literal, which
-looks exactly like a substitution failure. With the right shape, `--settings` substitutes the same
-as user settings (our probe on 2.1.263, alongside a sibling key set in user settings), so either source is a valid
-positive control. `claude plugin install <id> --config <key>=<value>`
-writes the user-settings entry in that shape, which is the cheapest way to set one. The placeholder
-itself is written only in `SKILL.md`, never in a spoke, because substitution happens in what Claude
-Code renders and a spoke read returns plain bytes; see [gotchas.md](gotchas.md) "A spoke file never
-receives `userConfig` substitution".
+under the plugin id is ignored without warning, so a positive control without a `default` renders
+literal (and one with a `default` falls back to its `default`), which distinguishes misnesting
+cleanly. With the right shape, `--settings` substitutes the same as user settings (verified on
+2.1.263 and 2.1.348), so either source is a valid positive control.
+`claude plugin install <id> --config <key>=<value>` writes the user-settings entry in that shape,
+which is the cheapest way to set one. The placeholder itself is written only in `SKILL.md`, never in
+a spoke, because substitution happens in what Claude Code renders and a spoke read returns plain
+bytes; see [gotchas.md](gotchas.md) "A spoke file never receives `userConfig` substitution".
 
 ## Renames are CC-native
 
