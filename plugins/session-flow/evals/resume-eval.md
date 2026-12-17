@@ -257,7 +257,8 @@ It reads `hooks/hooks.json`, the manifest's `hooks` and the marketplace entry's 
 install records' paths or, with none, the marketplace entry's source. A plugin that registers
 `WorktreeCreate`, or whose hooks cannot be read (the refusal says why; this includes a `hooks` value
 that is neither a path nor a map, a declared hooks file that is missing, and a hooks file,
-`hooks/hooks.json` included, that resolves outside the plugin's folder), refuses the batch with exit
+`hooks/hooks.json` included, that resolves outside the plugin's folder, even through a link to a
+file not yet written), refuses the batch with exit
 2, unless `--allow-worktree-hook <name@marketplace>` names it. This repository's own settings enable
 `source-control`, whose hook places the worktree, so a batch here passes
 `--allow-worktree-hook source-control@melodic-software`. Naming a plugin the batch does not load, or
@@ -270,8 +271,10 @@ commit (else the marketplace entry's version and the marketplace's last update a
 and its manifest's version, so an update that keeps the hook's command but runs a new script stops
 the batch. For a plugin whose hooks it could not read, which leaves no hook command to compare, the
 pin also holds the sha256 of its manifest, its `hooks/hooks.json` and each hooks file its manifest
-or marketplace entry declares, and a plugin with no install record for which no folder is found,
-including one whose catalog it could not read, is pinned by that catalog's sha256 and last update.
+or marketplace entry declares, and its marketplace's catalog sha256 and last update, installed or
+not, so an edit to its entry's inline hooks is caught too. A plugin with no install record for
+which no folder is found, including one whose catalog it could not read, is pinned by that
+catalog's sha256 and last update.
 `run` records each
 accepted plugin, its hook commands and its pins once in `<out-dir>/worktree-hooks-accepted.jsonl`,
 and `report` prints an `accepted risk:` line for each.
@@ -286,7 +289,8 @@ versions and commit, not by content, so these are not caught: an edit to a hook 
 that changes none of them, such as an installed plugin's cached files edited in place, or a
 marketplace-source, `--copy` or skills-folder plugin edited without a version bump; for a plugin
 whose hooks it could not read, an edit to a manifest or hooks file that resolves outside its folder,
-through a link or a `../` path, which is hashed as null; a change to a
+through a link or a `../` path, which is hashed as null; on Python 3.10 to 3.12, a hooks path in a
+link loop stops `run` with a traceback, not a refusal, before any call; a change to a
 program on `PATH` or a file outside the folder that a hook command runs; and a change to settings a
 hook reads, such as its plugin configuration. Any other hook, from a plugin, the user's settings or
 the repository's project settings, that runs git in the run's repository during a call sees what

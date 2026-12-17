@@ -4582,8 +4582,68 @@ def test_a_hooks_value_that_is_neither_a_path_nor_a_map_cannot_be_read() -> None
         {TOOLS: True, "nulls@example": True, GUARDRAILS: True}, [], _config()
     )
     assert hooks[GUARDRAILS] == [], "a path in a list is read"
-    assert isinstance(hooks[TOOLS], str), "a number is not a hooks value"
-    assert isinstance(hooks["nulls@example"], str), "null is not a hooks value"
+    assert str(hooks[TOOLS]).startswith("ValueError"), "a number is not a hooks value"
+    assert str(hooks["nulls@example"]).startswith("ValueError"), "null is not one"
+
+
+def test_a_default_hooks_link_to_a_missing_file_outside_cannot_be_read(
+    tmp_path: Path,
+) -> None:
+    dangling = _install(TOOLS, OTHER_HOOKS)
+    (dangling / "hooks" / "hooks.json").unlink()
+    (dangling / "hooks" / "hooks.json").symlink_to(tmp_path / "written-later.json")
+    absent = _install(GUARDRAILS, OTHER_HOOKS)
+    (absent / "hooks" / "hooks.json").unlink()
+    (absent / "hooks" / "hooks.json").symlink_to(absent / "hooks" / "later.json")
+    hooks, _ = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "a link to a missing file inside is no hooks"
+    assert str(hooks[TOOLS]).startswith("ValueError"), "a link out is not followed"
+    assert "escapes" in hooks[TOOLS]
+
+
+def test_a_malformed_marketplace_record_refuses_only_its_plugin() -> None:
+    _marketplace("example", [])
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["example"]["installLocation"] = 5
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    _install(GUARDRAILS, OTHER_HOOKS)
+    hooks, pins = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "another plugin is still read"
+    assert str(hooks[TOOLS]).startswith("TypeError"), "the location is not a path"
+    assert pins[TOOLS] == [
+        {"marketplace_updated": known["example"]["lastUpdated"], "catalog_sha256": None}
+    ]
+    problems, _ = resume_eval.worktree_hook_problems(hooks, [])
+    assert [p for p in problems if TOOLS in p], "the refusal names the plugin"
+
+
+def test_an_installed_unreadable_plugin_stops_once_its_marketplace_entry_changes(
+    tmp_path: Path,
+) -> None:
+    root = _install(TOOLS, OTHER_HOOKS)
+    (root / "hooks" / "hooks.json").write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    market = _marketplace("example", [{"name": "worktree-tools", "source": "./w"}])
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert "BOM" in start[0][TOOLS], "the plugin's hooks cannot be read"
+    guarded(["claude", "-p", "nothing changed"], str(tmp_path), {})
+    assert started == [["claude", "-p", "nothing changed"]], (
+        "an unchanged plugin passes"
+    )
+    catalog = market / ".claude-plugin" / "marketplace.json"
+    doc = json.loads(catalog.read_text(encoding="utf-8"))
+    doc["plugins"][0]["hooks"] = json.loads(WORKTREE_HOOKS.read_text(encoding="utf-8"))[
+        "hooks"
+    ]
+    catalog.write_text(json.dumps(doc), encoding="utf-8")
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "entry gained a hook"], str(tmp_path), {})
+    assert started == [["claude", "-p", "nothing changed"]]
 
 
 def test_a_default_hooks_file_linked_outside_the_plugin_cannot_be_read(

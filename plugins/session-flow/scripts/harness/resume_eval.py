@@ -3276,10 +3276,10 @@ def _worktree_hooks(root: Path, declared: list) -> list[str]:
             raise ValueError(f"hooks value {each!r} is neither a path nor a map")
     files = []
     for each in _hook_files(declared):
-        if each not in declared and not (root / each).exists():
-            continue
         if not (root / each).resolve().is_relative_to(root.resolve()):
             raise ValueError(f"hooks path {each} escapes {root}")
+        if each not in declared and not (root / each).exists():
+            continue
         files.append(root / each)
     maps = [each for each in declared if isinstance(each, dict)]
     maps += [_json_at(path).get("hooks") or {} for path in files]
@@ -3324,10 +3324,10 @@ def _pin(
     root: Path, records: list, entry: dict, marketplace: dict | None = None
 ) -> dict[str, Any]:
     """What identifies the code a plugin folder holds: its resolved path, the install
-    record's version (else the marketplace entry's) and commit, and for a folder with no
-    install record its marketplace's last update and catalog sha256. It reads no file in the
-    folder, so a
-    plugin whose manifest or hooks cannot be read is still pinned."""
+    record's version (else the marketplace entry's) and commit, and, when `marketplace` is
+    given for a folder with no install record, its last update and catalog sha256. It reads
+    no file in the folder, so a plugin whose manifest or hooks cannot be read is still
+    pinned."""
     record = next(
         (r for r in records if r.get("installPath") and Path(r["installPath"]) == root),
         {},
@@ -3355,15 +3355,18 @@ def _digest(path: Path, inside: Path | None = None) -> str | None:
         return None
 
 
-def _marketplace_pin(marketplace: dict) -> dict[str, Any]:
-    """A marketplace's last update and the sha256 of its catalog, which a plugin with no
-    install record loads from."""
-    location = marketplace.get("installLocation")
+def _marketplace_pin(marketplace: Any) -> dict[str, Any]:
+    """A marketplace's last update and the sha256 of its catalog, which holds the plugin's
+    entry; null fields for a marketplace record it cannot read."""
+    known = marketplace if isinstance(marketplace, dict) else {}
+    location = known.get("installLocation")
     catalog = (
-        Path(location) / ".claude-plugin" / "marketplace.json" if location else None
+        Path(location) / ".claude-plugin" / "marketplace.json"
+        if isinstance(location, str) and location
+        else None
     )
     return {
-        "marketplace_updated": marketplace.get("lastUpdated"),
+        "marketplace_updated": known.get("lastUpdated"),
         "catalog_sha256": _digest(catalog) if catalog else None,
     }
 
@@ -3391,8 +3394,10 @@ def plugin_worktree_hooks(
 ) -> tuple[PluginHooks, PluginPins]:
     """Each plugin a run loads, mapped to what its `WorktreeCreate` hooks run, or to why its
     hooks cannot be read; and to each folder it loads from, pinned by `_pin` plus the
-    manifest's version where the manifest reads, and by `_content_pin` where the hooks
-    cannot be read. It reads, by settings precedence, the managed
+    manifest's version where the manifest reads. Where the hooks cannot be read, every
+    folder under the plugin's name, a same-named copy included, is pinned by
+    `_content_pin` and its marketplace by `_marketplace_pin`, and a plugin with no folder
+    found is pinned by `_marketplace_pin` alone. It reads, by settings precedence, the managed
     settings over `enabled` (the run's `--settings`) over the user's settings; each plugin one
     of them sets true, and each installed at user scope that none sets unless its marketplace
     entry or manifest sets `defaultEnabled` false
@@ -3416,6 +3421,7 @@ def plugin_worktree_hooks(
     result: PluginHooks = {}
     pins: PluginPins = {}
     entry_hooks: dict[str, list] = {}
+    markets: dict[str, Any] = {}
     for key in sorted(keys | unset):
         name, _, market = key.partition("@")
         if market in ("builtin", "skills-dir", "inline"):
@@ -3470,6 +3476,8 @@ def plugin_worktree_hooks(
                 key_pins = [_marketplace_pin(marketplace)]
         pins[key] = key_pins
         entry_hooks[key] = _listed(entry.get("hooks"))
+        if marketplace:
+            markets[key] = marketplace
     skills = [config / "skills", *([project / ".claude" / "skills"] if project else [])]
     folders = [(Path(c), "inline") for c in dict.fromkeys(c for c in copies if c)]
     folders += [
@@ -3493,8 +3501,11 @@ def plugin_worktree_hooks(
             result[key] = [*before, *hooks]
     for key, hooks in result.items():
         if isinstance(hooks, str):
+            market_pin = _marketplace_pin(markets[key]) if key in markets else {}
             pins[key] = [
-                pin | _content_pin(Path(pin["path"]), entry_hooks.get(key, []))
+                pin
+                | market_pin
+                | _content_pin(Path(pin["path"]), entry_hooks.get(key, []))
                 if "path" in pin
                 else pin
                 for pin in pins.get(key, [])
