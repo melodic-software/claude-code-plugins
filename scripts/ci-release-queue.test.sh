@@ -107,15 +107,28 @@ else
   fail "tripped env guard: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
 fi
 
-TRIPPED_NODE="$(jq -cn --arg sha "$SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
-  {reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:$sha}},
-  {reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:$sha}}
+TRIPPED_NODE="$(jq -cn '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:"392afb0b5572a99f08994676857b7c978dc0cc30"}},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:"4c46c12fcc0afde795976b7305b1f520a7ae2d23"}}
 ]}}}}')"
 run "" FAKE_NODE_JSON="$TRIPPED_NODE"
 if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 0 && "$LAST_OUTPUT" == *"refused re-enqueue"* ]]; then
-  ok "queue-checked-head.sh refuses to re-enqueue a head at or above trip-after-ejections"
+  ok "queue-checked-head.sh refuses to re-enqueue on synthesized merge-group beforeCommit.oid ejections"
 else
   fail "tripped timeline guard: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
+fi
+
+FORCE_PUSHED_NODE="$(jq -cn '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+  {__typename:"HeadRefForcePushedEvent",createdAt:"2026-12-17T02:30:00Z"},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T03:00:00Z",beforeCommit:{oid:"cccccccccccccccccccccccccccccccccccccccc"}}
+]}}}}')"
+run "" FAKE_NODE_JSON="$FORCE_PUSHED_NODE"
+if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 1 ]]; then
+  ok "queue-checked-head.sh excludes removals before latest HeadRefForcePushedEvent"
+else
+  fail "post-force-push timeline guard: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
 fi
 
 RELEASE_SCRIPT="$ROOT/.github/capabilities/plugin-release/run-release-plugins.ts"

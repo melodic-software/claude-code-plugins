@@ -1,12 +1,13 @@
 import type { MergeQueuePolicy } from "../merge-queue/config.ts";
 
-export type ReleasePrCiState = "success" | "pending" | "failure" | "none";
+type ReleasePrCiState = "success" | "pending" | "failure" | "none";
 
 export interface ReleaseEjectionRecord {
   readonly reason: string;
   readonly beforeCommitOid: string | null;
   readonly createdAt: string;
   readonly failingChecks?: readonly string[] | undefined;
+  readonly onCurrentHead?: boolean | undefined;
 }
 
 export interface ActiveReleaseBlocker {
@@ -31,19 +32,19 @@ export interface ReleasePrCircuitSnapshot {
   readonly activeBlocker?: ActiveReleaseBlocker | null | undefined;
 }
 
-export type TripBlockerReason =
+type TripBlockerReason =
   | "ejection-threshold-reached"
   | "same-check-failure-threshold-reached"
   | "pr-ci-failure-at-tip"
   | "rebuild-budget-exhausted";
 
-export type RebuildReason =
+type RebuildReason =
   | "merge-conflict"
   | "main-touched-release-files"
   | "pr-ci-failure-behind-main"
   | "ejected-behind-main";
 
-export type HoldReason =
+type HoldReason =
   | "already-in-merge-queue"
   | "hold-label-present"
   | "blocker-active-for-base"
@@ -123,7 +124,9 @@ function summarizeActionableEjections(
   const normalizedHead = normalizeSha(snapshot.headSha);
   const matching = snapshot.ejectionsOnHead.filter((record) => {
     const matchesHead =
-      record.beforeCommitOid === null || normalizeSha(record.beforeCommitOid) === normalizedHead;
+      record.beforeCommitOid === null ||
+      Boolean(record.onCurrentHead) ||
+      normalizeSha(record.beforeCommitOid) === normalizedHead;
     const isActionable = actionableReasons.has(record.reason.trim().toLowerCase());
     return matchesHead && isActionable;
   });

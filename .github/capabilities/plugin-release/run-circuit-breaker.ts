@@ -5,8 +5,12 @@ import { paginate } from "../../scripts/lib/github-client.mjs";
 import { blockerDedupeMarker } from "../merge-queue/blocker-issue-publisher.ts";
 import type { MergeQueuePolicy } from "../merge-queue/config.ts";
 import { DEFAULT_MERGE_QUEUE_POLICY, loadPipelineMergeQueueConfig } from "../merge-queue/config.ts";
-import type { GitHubClient } from "../merge-queue/github-queue-reader.ts";
-import { resolveGitHubClient, splitRepository } from "../merge-queue/github-queue-reader.ts";
+import type { GitHubClient, MergeQueueSnapshotReader } from "../merge-queue/github-queue-reader.ts";
+import {
+  createGitHubQueueReader,
+  resolveGitHubClient,
+  splitRepository,
+} from "../merge-queue/github-queue-reader.ts";
 import type {
   ActiveReleaseBlocker,
   ReleaseCircuitBreakerDecision,
@@ -21,8 +25,17 @@ export const STALE_RELEASE_PR_DEDUPE_KEY = "stale-release-pr:release/plugins";
 const DEFAULT_CREATOR_LOGIN = "github-actions[bot]";
 const STATE_MARKER_RE =
   /<!--\s*release-circuit-breaker-state\s+trippedBaseSha=([0-9a-f]{40})\s+trippedHeadSha=([0-9a-f]{40})\s*-->/iu;
+const FAILURE_CHECK_CONCLUSIONS = new Set([
+  "failure",
+  "timed_out",
+  "action_required",
+  "startup_failure",
+]);
+const ROLLUP_CHECK_NAMES = new Set(["ci status", "ci-status"]);
+const DEFAULT_MAX_CHECK_RUN_LOOKUPS = 6;
+const MAX_CHECK_RUN_LOOKUPS_CEILING = 20;
 
-export interface CircuitBreakerCliEnv {
+interface CircuitBreakerCliEnv {
   readonly GITHUB_REPOSITORY?: string | undefined;
   readonly BLOCKER_READ_TOKEN?: string | undefined;
   readonly GITHUB_API_URL?: string | undefined;
@@ -30,19 +43,20 @@ export interface CircuitBreakerCliEnv {
   readonly ACTIVE_BLOCKER_JSON?: string | undefined;
 }
 
-export interface CircuitBreakerCliDeps {
+interface CircuitBreakerCliDeps {
   readonly policy?: MergeQueuePolicy | undefined;
   readonly github?: GitHubClient | undefined;
+  readonly reader?: MergeQueueSnapshotReader | undefined;
   readonly activeBlocker?: ActiveReleaseBlocker | null | undefined;
   readonly writeStdout?: ((text: string) => void) | undefined;
 }
 
-export interface QueueHeadGuardInput {
+interface QueueHeadGuardInput {
   readonly headSha: string;
   readonly ejectionsOnHead: readonly ReleaseEjectionRecord[];
 }
 
-export interface QueueHeadGuardResult {
+interface QueueHeadGuardResult {
   readonly allow: boolean;
   readonly reason: string;
   readonly actionableEjectionCount: number;
@@ -63,7 +77,7 @@ export function renderCircuitBreakerStateMarker(
   return `<!-- release-circuit-breaker-state trippedBaseSha=${trippedBaseSha.trim().toLowerCase()} trippedHeadSha=${trippedHeadSha.trim().toLowerCase()} -->`;
 }
 
-export function parseCircuitBreakerStateMarker(
+function parseCircuitBreakerStateMarker(
   body: string | null | undefined,
 ): { readonly trippedBaseSha: string; readonly trippedHeadSha: string } | null {
   const match = STATE_MARKER_RE.exec(String(body ?? ""));
@@ -80,7 +94,7 @@ function firstTrimmedLine(text: string | null | undefined): string {
   return String(text ?? "").trimStart().split(/\r?\n/u)[0]?.trim() ?? "";
 }
 
-export async function findOpenReleaseBlocker(
+async function findOpenReleaseBlocker(
   github: GitHubClient,
   repository: string,
   creatorLogin: string = DEFAULT_CREATOR_LOGIN,
@@ -127,10 +141,30 @@ function resolvePolicy(env: CircuitBreakerCliEnv, override?: MergeQueuePolicy): 
   return configFile ? loadPipelineMergeQueueConfig(configFile).policy : DEFAULT_MERGE_QUEUE_POLICY;
 }
 
+function resolveOptionalGitHubClient(
+  env: CircuitBreakerCliEnv,
+  deps: CircuitBreakerCliDeps,
+): GitHubClient | null {
+  const repository = (env.GITHUB_REPOSITORY ?? "").trim();
+  if (!repository) {
+    return null;
+  }
+  if (!deps.github && !env.BLOCKER_READ_TOKEN?.trim()) {
+    return null;
+  }
+  return resolveGitHubClient({
+    repository,
+    github: deps.github,
+    token: env.BLOCKER_READ_TOKEN?.trim(),
+    apiUrl: env.GITHUB_API_URL || undefined,
+  });
+}
+
 async function resolveActiveBlocker(
   snapshotInput: ReleasePrCircuitSnapshot,
   env: CircuitBreakerCliEnv,
   deps: CircuitBreakerCliDeps,
+  github: GitHubClient | null,
 ): Promise<ActiveReleaseBlocker | null> {
   if (deps.activeBlocker !== undefined) {
     return deps.activeBlocker;
@@ -144,36 +178,185 @@ async function resolveActiveBlocker(
     return parsed && typeof parsed.issueNumber === "number" ? parsed : null;
   }
   const repository = (env.GITHUB_REPOSITORY ?? "").trim();
-  if (!repository) {
+  if (!repository || !github) {
     return null;
   }
-  if (!deps.github && !env.BLOCKER_READ_TOKEN?.trim()) {
-    return null;
-  }
-  const github = resolveGitHubClient({
-    repository,
-    github: deps.github,
-    token: env.BLOCKER_READ_TOKEN?.trim(),
-    apiUrl: env.GITHUB_API_URL || undefined,
-  });
   return findOpenReleaseBlocker(github, repository);
 }
 
-export async function evaluateCircuitBreakerCli(
+function extractFailingCheckNames(
+  checkRuns: readonly { readonly name: string; readonly conclusion: string | null }[],
+): readonly string[] {
+  const seen = new Set<string>();
+  const concrete: string[] = [];
+  const rollups: string[] = [];
+  for (const run of checkRuns) {
+    const conclusion = String(run.conclusion ?? "").trim().toLowerCase();
+    if (!FAILURE_CHECK_CONCLUSIONS.has(conclusion)) {
+      continue;
+    }
+    const name = run.name.trim();
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    if (ROLLUP_CHECK_NAMES.has(key)) {
+      rollups.push(name);
+    } else {
+      concrete.push(name);
+    }
+  }
+  return Object.freeze(concrete.length > 0 ? concrete : rollups);
+}
+
+function isEligibleForCheckEnrichment(
+  record: ReleaseEjectionRecord,
+  normalizedHead: string,
+  actionableReasons: ReadonlySet<string>,
+): boolean {
+  if (record.failingChecks && record.failingChecks.length > 0) {
+    return false;
+  }
+  if (!record.beforeCommitOid || record.beforeCommitOid.trim().length === 0) {
+    return false;
+  }
+  const matchesHead =
+    Boolean(record.onCurrentHead) ||
+    record.beforeCommitOid.trim().toLowerCase() === normalizedHead;
+  return matchesHead && actionableReasons.has(record.reason.trim().toLowerCase());
+}
+
+function activeBlockerShortCircuits(
+  snapshot: ReleasePrCircuitSnapshot,
+  activeBlocker: ActiveReleaseBlocker | null,
+  policy: MergeQueuePolicy,
+): boolean {
+  if (!policy.releaseCircuitBreaker.enabled || !activeBlocker) {
+    return false;
+  }
+  const normalizedMain = snapshot.currentMainSha.trim().toLowerCase();
+  const normalizedTrippedBase = activeBlocker.trippedBaseSha.trim().toLowerCase();
+  const mainAdvanced = normalizedMain !== normalizedTrippedBase;
+  if (!mainAdvanced || !policy.releaseCircuitBreaker.autoResumeOnMainAdvance) {
+    return true;
+  }
+  const normalizedBase = snapshot.baseSha.trim().toLowerCase();
+  return normalizedBase.length > 0 && normalizedMain.length > 0 && normalizedBase !== normalizedMain;
+}
+
+async function enrichEjectionsWithFailingChecks(
+  snapshot: ReleasePrCircuitSnapshot,
+  policy: MergeQueuePolicy,
+  reader: MergeQueueSnapshotReader | null,
+): Promise<readonly ReleaseEjectionRecord[]> {
+  if (
+    !reader ||
+    !policy.releaseCircuitBreaker.enabled ||
+    snapshot.isInMergeQueue ||
+    snapshot.hasHoldLabel ||
+    snapshot.ejectionsOnHead.length === 0
+  ) {
+    return snapshot.ejectionsOnHead;
+  }
+
+  const actionableReasons = new Set(
+    policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
+  );
+  const normalizedHead = snapshot.headSha.trim().toLowerCase();
+  const maxLookups = Math.min(
+    MAX_CHECK_RUN_LOOKUPS_CEILING,
+    Math.max(DEFAULT_MAX_CHECK_RUN_LOOKUPS, policy.releaseCircuitBreaker.tripAfterSameCheckFailures),
+  );
+  const lookupOids: string[] = [];
+  const seenOids = new Set<string>();
+
+  for (let index = snapshot.ejectionsOnHead.length - 1; index >= 0; index -= 1) {
+    const record = snapshot.ejectionsOnHead[index];
+    if (!record || !isEligibleForCheckEnrichment(record, normalizedHead, actionableReasons)) {
+      continue;
+    }
+    const oid = (record.beforeCommitOid ?? "").trim();
+    if (!oid) {
+      continue;
+    }
+    const key = oid.toLowerCase();
+    if (seenOids.has(key)) {
+      continue;
+    }
+    seenOids.add(key);
+    lookupOids.push(oid);
+    if (lookupOids.length >= maxLookups) {
+      break;
+    }
+  }
+
+  if (lookupOids.length === 0) {
+    return snapshot.ejectionsOnHead;
+  }
+
+  const failingByOid = new Map<string, readonly string[]>();
+  for (const oid of lookupOids) {
+    try {
+      const checkRuns = await reader.readCommitCheckRuns(oid);
+      const names = extractFailingCheckNames(checkRuns);
+      if (names.length > 0) {
+        failingByOid.set(oid.toLowerCase(), names);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(
+        `run-circuit-breaker: check-run lookup failed for ${oid.slice(0, 12)}: ${message}\n`,
+      );
+    }
+  }
+
+  if (failingByOid.size === 0) {
+    return snapshot.ejectionsOnHead;
+  }
+
+  return Object.freeze(
+    snapshot.ejectionsOnHead.map((record) => {
+      if (!isEligibleForCheckEnrichment(record, normalizedHead, actionableReasons)) {
+        return record;
+      }
+      const oidKey = (record.beforeCommitOid ?? "").trim().toLowerCase();
+      const names = failingByOid.get(oidKey);
+      if (!names || names.length === 0) {
+        return record;
+      }
+      return Object.freeze({
+        ...record,
+        failingChecks: names,
+      });
+    }),
+  );
+}
+
+async function evaluateCircuitBreakerCli(
   snapshotInput: ReleasePrCircuitSnapshot,
   env: CircuitBreakerCliEnv = process.env,
   deps: CircuitBreakerCliDeps = {},
 ): Promise<ReleaseCircuitBreakerDecision> {
   const policy = resolvePolicy(env, deps.policy);
-  const activeBlocker = await resolveActiveBlocker(snapshotInput, env, deps);
+  const github = resolveOptionalGitHubClient(env, deps);
+  const activeBlocker = await resolveActiveBlocker(snapshotInput, env, deps, github);
+  const repository = (env.GITHUB_REPOSITORY ?? "").trim();
+  const reader =
+    deps.reader ??
+    (github && repository ? createGitHubQueueReader({ repository, github }) : null);
+  const ejectionsOnHead = activeBlockerShortCircuits(snapshotInput, activeBlocker, policy)
+    ? snapshotInput.ejectionsOnHead
+    : await enrichEjectionsWithFailingChecks(snapshotInput, policy, reader);
   const snapshot: ReleasePrCircuitSnapshot = Object.freeze({
     ...snapshotInput,
+    ejectionsOnHead,
     activeBlocker,
   });
   return evaluateReleaseCircuitBreaker(snapshot, policy);
 }
 
-export function evaluateQueueHeadGuard(
+function evaluateQueueHeadGuard(
   input: QueueHeadGuardInput,
   env: CircuitBreakerCliEnv = process.env,
   deps: { readonly policy?: MergeQueuePolicy | undefined } = {},
@@ -195,6 +378,7 @@ export function evaluateQueueHeadGuard(
   const actionableCount = input.ejectionsOnHead.filter((record) => {
     const matchesHead =
       record.beforeCommitOid === null ||
+      Boolean(record.onCurrentHead) ||
       record.beforeCommitOid.trim().toLowerCase() === normalizedHead;
     return matchesHead && actionableReasons.has(record.reason.trim().toLowerCase());
   }).length;
@@ -214,7 +398,7 @@ export function evaluateQueueHeadGuard(
   });
 }
 
-export async function runCircuitBreakerCommand(
+async function runCircuitBreakerCommand(
   mode: string,
   stdinText: string,
   env: CircuitBreakerCliEnv = process.env,

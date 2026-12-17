@@ -12,7 +12,7 @@ import type { MergeQueueSnapshotReader } from "./github-queue-reader.ts";
 import { createGitHubQueueReader } from "./github-queue-reader.ts";
 import { parseMergeQueueBranch } from "./queue-ref.ts";
 
-export interface ClassifyEjectionCliEnv {
+interface ClassifyEjectionCliEnv {
   readonly GITHUB_REPOSITORY?: string | undefined;
   readonly GH_TOKEN?: string | undefined;
   readonly GITHUB_API_URL?: string | undefined;
@@ -26,13 +26,13 @@ export interface ClassifyEjectionCliEnv {
   readonly TRUSTED_ACTORS_FILE?: string | undefined;
 }
 
-export interface ClassifyEjectionCliDeps {
+interface ClassifyEjectionCliDeps {
   readonly reader?: MergeQueueSnapshotReader | undefined;
   readonly policy?: MergeQueuePolicy | undefined;
   readonly writeStdout?: ((text: string) => void) | undefined;
 }
 
-export interface ClassifyEjectionCliOutput {
+interface ClassifyEjectionCliOutput {
   readonly decision: MergeQueueEjectionDecision;
   readonly optionsJson: string;
 }
@@ -85,7 +85,7 @@ export function loadTrustedActorIdSet(env: ClassifyEjectionCliEnv): ReadonlySet<
   return ids;
 }
 
-export function buildUnblockOptionsJson(decision: MergeQueueEjectionDecision): string {
+function buildUnblockOptionsJson(decision: MergeQueueEjectionDecision): string {
   if (decision.kind !== "unblock") {
     return "";
   }
@@ -118,7 +118,7 @@ function resolvePolicy(env: ClassifyEjectionCliEnv, override?: MergeQueuePolicy)
   return configFile ? loadMergeQueuePolicyFile(configFile) : DEFAULT_MERGE_QUEUE_POLICY;
 }
 
-export async function evaluateMergeGroupEjectionCli(
+async function evaluateMergeGroupEjectionCli(
   env: ClassifyEjectionCliEnv,
   deps: ClassifyEjectionCliDeps = {},
 ): Promise<ClassifyEjectionCliOutput> {
@@ -221,7 +221,7 @@ export async function evaluateMergeGroupEjectionCli(
   });
 }
 
-export async function runClassifyEjectionCli(
+async function runClassifyEjectionCli(
   env: ClassifyEjectionCliEnv = process.env,
   deps: ClassifyEjectionCliDeps = {},
 ): Promise<number> {

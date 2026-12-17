@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isMergeQueueBranch, parseMergeQueueBranch } from "./queue-ref.ts";
+import { parseMergeQueueBranch } from "./queue-ref.ts";
 
 const SHA_A = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 const SHA_B = "deadbeef0123456789abcdef0123456789abcdef";
@@ -17,7 +17,6 @@ test("parseMergeQueueBranch parses standard main merge-queue ref including PR #2
     baseSha: SHA_A,
   });
   assert.equal(Object.isFrozen(parsed), true);
-  assert.equal(isMergeQueueBranch(ref), true);
 });
 
 test("parseMergeQueueBranch accepts refs/heads/ prefix and slash-delimited base branches", () => {
@@ -50,6 +49,5 @@ test("parseMergeQueueBranch rejects malformed, non-queue, short-SHA, zero-PR, an
   ];
   for (const ref of invalid) {
     assert.equal(parseMergeQueueBranch(ref), null, `expected null for ${JSON.stringify(ref)}`);
-    assert.equal(isMergeQueueBranch(ref), false);
   }
 });

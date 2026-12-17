@@ -755,6 +755,11 @@
               "default": "escalate",
               "description": "Action when an ejected regular PR touches protected files or its changed-files list is truncated."
             },
+            "escalation-label": {
+              "type": "string",
+              "default": "needs-session",
+              "description": "Label applied when merge_group ejection auto-unblock escalates a regular pull request (for example protected-file or truncated-files stops). Empty string applies no label."
+            },
             "non-actionable-hold-jobs": {
               "type": "array",
               "uniqueItems": true,

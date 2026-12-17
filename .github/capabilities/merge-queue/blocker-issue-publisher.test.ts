@@ -3,10 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  DEFAULT_PRIORITY_FIELD_ID,
-  DEFAULT_WORK_STATUS_FIELD_ID,
   blockerDedupeMarker,
-  blockerFingerprintMarker,
   createBlockerIssuePublisher,
 } from "./blocker-issue-publisher.ts";
 import { DEFAULT_MERGE_QUEUE_POLICY } from "./config.ts";
@@ -64,17 +61,19 @@ test("publishBlocker creates a locked Bug issue with bypass label, org fields, a
   assert.ok(
     createBody.body.startsWith(blockerDedupeMarker("release-circuit-breaker:release/plugins")),
   );
-  assert.ok(createBody.body.includes(blockerFingerprintMarker("sha-abc123")));
+  assert.ok(createBody.body.includes("<!-- merge-queue-blocker-fingerprint sha-abc123 -->"));
 
   const fieldsCall = calls.find((c) => c.path.endsWith("/issues/22999/issue-field-values"));
   assert.ok(fieldsCall);
   assert.equal(fieldsCall.headers?.["X-GitHub-Api-Version"], "2026-03-10");
-  assert.deepEqual(fieldsCall.body, {
-    issue_field_values: [
-      { field_id: DEFAULT_WORK_STATUS_FIELD_ID, value: "needs-triage" },
-      { field_id: DEFAULT_PRIORITY_FIELD_ID, value: "critical" },
-    ],
-  });
+  const fieldValues = (
+    fieldsCall.body as { issue_field_values: { field_id: number; value: string }[] }
+  ).issue_field_values;
+  assert.equal(fieldValues.length, 2);
+  assert.equal(fieldValues[0]?.value, "needs-triage");
+  assert.equal(fieldValues[1]?.value, "critical");
+  assert.ok(Number.isSafeInteger(fieldValues[0]?.field_id) && fieldValues[0].field_id > 0);
+  assert.ok(Number.isSafeInteger(fieldValues[1]?.field_id) && fieldValues[1].field_id > 0);
 
   const lockIdx = calls.findIndex((c) => c.method === "PUT" && c.path.endsWith("/issues/22999/lock"));
   const dispatchIdx = calls.findIndex((c) =>
@@ -89,7 +88,7 @@ test("publishBlocker creates a locked Bug issue with bypass label, org fields, a
 
 test("publishBlocker deduplicates open issues and skips duplicate fingerprint comments", async () => {
   const marker = blockerDedupeMarker("release-plugins");
-  const fp = blockerFingerprintMarker("head-1");
+  const fp = "<!-- merge-queue-blocker-fingerprint head-1 -->";
   const commentsPosted: unknown[] = [];
 
   const github: GitHubClient = async (method, path, body) => {
@@ -394,7 +393,7 @@ test("publishBlocker syncBody updates issue title and body on open fingerprint c
             number: 24001,
             state: "open",
             user: { login: "github-actions[bot]" },
-            body: `${marker}\n${blockerFingerprintMarker("base1:head1:ejection")}\n\nOld base1 body`,
+            body: `${marker}\n<!-- merge-queue-blocker-fingerprint base1:head1:ejection -->\n\nOld base1 body`,
           },
         ];
       }
@@ -423,7 +422,11 @@ test("publishBlocker syncBody updates issue title and body on open fingerprint c
   assert.equal(patches.length, 1);
   assert.equal((patches[0].body as { title: string }).title, "Updated title on base2");
   assert.ok((patches[0].body as { body: string }).body.includes("New base2 body"));
-  assert.ok((patches[0].body as { body: string }).body.includes(blockerFingerprintMarker("base2:head2:ejection")));
+  assert.ok(
+    (patches[0].body as { body: string }).body.includes(
+      "<!-- merge-queue-blocker-fingerprint base2:head2:ejection -->",
+    ),
+  );
 
   const reopenPatches: { path: string; body: unknown }[] = [];
   const reopenPublisher = createBlockerIssuePublisher({
@@ -436,7 +439,7 @@ test("publishBlocker syncBody updates issue title and body on open fingerprint c
             state: "closed",
             state_reason: "completed",
             user: { login: "github-actions[bot]" },
-            body: `${marker}\n${blockerFingerprintMarker("old")}\n\nStale Monday body`,
+            body: `${marker}\n<!-- merge-queue-blocker-fingerprint old -->\n\nStale Monday body`,
           },
         ];
       }

@@ -17,14 +17,21 @@ fi
 
 # shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 node_json="$(gh api graphql -f id="$PR_ID" \
-  -f query='query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue timelineItems(last: 25, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason createdAt beforeCommit { oid } } } } } } }' \
+  -f query='query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue timelineItems(last: 25, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { __typename ... on RemovedFromMergeQueueEvent { reason createdAt beforeCommit { oid } } ... on HeadRefForcePushedEvent { createdAt } } } } } }' \
   --jq '.data.node')"
 queued="$(jq -r '.isInMergeQueue' <<<"$node_json")"
 if [[ "$queued" == true ]]; then
   echo "Release pull request #$PR_NUMBER is already in the merge queue."
   exit 0
 fi
-ejections_json="$(jq -c '[(.timelineItems.nodes // [])[] | select(.reason != null) | {reason: .reason, createdAt: (.createdAt // ""), beforeCommitOid: (.beforeCommit.oid // null)}]' <<<"$node_json")"
+# shellcheck disable=SC2016
+ejections_json="$(jq -c '
+  (.timelineItems.nodes // []) as $nodes
+  | ([$nodes | to_entries[] | select(.value.__typename == "HeadRefForcePushedEvent") | .key] | max // -1) as $last_fp
+  | [$nodes[($last_fp + 1):][]
+    | select((.__typename == null or .__typename == "RemovedFromMergeQueueEvent") and .reason != null)
+    | {reason: .reason, createdAt: (.createdAt // ""), beforeCommitOid: (.beforeCommit.oid // null), onCurrentHead: true}]
+' <<<"$node_json")"
 pipeline_cfg="${PIPELINE_CONFIG_FILE:-docs/conventions/pr-pipeline.yaml}"
 if [[ ! -r "$pipeline_cfg" ]]; then
   pipeline_cfg=""

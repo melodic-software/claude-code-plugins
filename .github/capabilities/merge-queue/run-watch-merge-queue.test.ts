@@ -1,27 +1,47 @@
 // test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type {
-  BlockerIssuePort,
-  CloseBlockerRequest,
-  PublishBlockerRequest,
-} from "./blocker-issue-publisher.ts";
+import type { BlockerIssuePort } from "./blocker-issue-publisher.ts";
 import { DEFAULT_MERGE_QUEUE_POLICY } from "./config.ts";
 import type { MergeQueueSnapshotReader, PullRequestQueueRecord } from "./github-queue-reader.ts";
-import type { EscalatePrRequest, PrEscalationPort } from "./pr-escalation-publisher.ts";
+import type { PrEscalationPort } from "./pr-escalation-publisher.ts";
 import {
   findOldestActionableFragment,
   isActionableFragmentContent,
   runWatchMergeQueueCli,
 } from "./run-watch-merge-queue.ts";
 
-const PIPELINE_YAML_PATH = fileURLToPath(
-  new URL("../../../docs/conventions/pr-pipeline.yaml", import.meta.url),
+type PublishBlockerRequest = Parameters<BlockerIssuePort["publishBlocker"]>[0];
+type CloseBlockerRequest = Parameters<BlockerIssuePort["closeResolvedBlocker"]>[0];
+type EscalatePrRequest = Parameters<PrEscalationPort["escalatePr"]>[0];
+
+function findRepoRoot(startUrl: string): string {
+  let dir = path.dirname(fileURLToPath(startUrl));
+  while (true) {
+    if (
+      existsSync(path.join(dir, "docs", "conventions", "pr-pipeline.yaml")) ||
+      existsSync(path.join(dir, ".git"))
+    ) {
+      return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      throw new Error(`Could not locate repository root from ${startUrl}`);
+    }
+    dir = parent;
+  }
+}
+
+const PIPELINE_YAML_PATH = path.join(
+  findRepoRoot(import.meta.url),
+  "docs",
+  "conventions",
+  "pr-pipeline.yaml",
 );
 
 const REPO = "melodic-software/claude-code-plugins";
@@ -204,7 +224,7 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
         prNumber: request.prNumber,
         commentAction: "created",
         commentId: 77,
-        label: "needs-human",
+        label: request.label ?? "needs-session",
         labelAdded: true,
       });
     },
@@ -251,6 +271,7 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
   assert.equal(escalated.length, 1);
   assert.equal(escalated[0].prNumber, 22455);
   assert.equal(escalated[0].dedupeKey, "merge-queue-stranded-pr");
+  assert.equal(escalated[0].label, "needs-session");
   assert.equal(closed.length, 1);
   assert.equal(closed[0].dedupeKey, "stale-unconsumed-fragment");
 });

@@ -1,12 +1,30 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { evaluateMergeTrigger, loadSelfMergingAppIds } from "./check-merge-trigger.mjs";
 
-const PIPELINE_YAML_PATH = fileURLToPath(
-  new URL("../../../docs/conventions/pr-pipeline.yaml", import.meta.url),
+function findRepoRoot(startUrl) {
+  let dir = dirname(fileURLToPath(startUrl));
+  while (true) {
+    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error(`Could not locate repository root from ${startUrl}`);
+    }
+    dir = parent;
+  }
+}
+
+const PIPELINE_YAML_PATH = join(
+  findRepoRoot(import.meta.url),
+  "docs",
+  "conventions",
+  "pr-pipeline.yaml",
 );
 
 const CAPTURED_PR = JSON.parse(

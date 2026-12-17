@@ -1,3 +1,5 @@
+import process from "node:process";
+
 import { createGitHub, graphQLReader } from "../../scripts/lib/github-client.mjs";
 import type { FailedJobSummary, MergeQueueRemovalEvent } from "./classify-ejection.ts";
 
@@ -17,13 +19,13 @@ export interface GitHubAdapterConfig {
   readonly fetchImpl?: typeof fetch | undefined;
 }
 
-export interface PullRequestAuthor {
+interface PullRequestAuthor {
   readonly databaseId: number | null;
   readonly login: string;
   readonly type: string;
 }
 
-export interface MergeQueueAddedEvent {
+interface MergeQueueAddedEvent {
   readonly createdAt: string;
   readonly enqueuerLogin: string | null;
 }
@@ -54,21 +56,21 @@ export interface PullRequestQueueRecord {
   readonly addedEvents: readonly MergeQueueAddedEvent[];
 }
 
-export interface WorkflowRunJobsResult {
+interface WorkflowRunJobsResult {
   readonly totalCount: number;
   readonly jobs: readonly FailedJobSummary[];
   readonly failedJobs: readonly FailedJobSummary[];
   readonly truncated: boolean;
 }
 
-export interface CheckRunSummary {
+interface CheckRunSummary {
   readonly name: string;
   readonly status: string;
   readonly conclusion: string | null;
   readonly detailsUrl: string | null;
 }
 
-export interface OpenPullRequestsFilter {
+interface OpenPullRequestsFilter {
   readonly headBranch?: string | undefined;
   readonly baseBranch?: string | undefined;
   readonly limit?: number | undefined;
@@ -131,7 +133,7 @@ const PR_QUEUE_FIELDS = `
   }
 `;
 
-export const PULL_REQUEST_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+const PULL_REQUEST_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
       ${PR_QUEUE_FIELDS}
@@ -139,7 +141,7 @@ export const PULL_REQUEST_QUEUE_STATE_QUERY = `query($owner: String!, $repo: Str
   }
 }`;
 
-export const LIST_OPEN_PRS_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $headRefName: String, $baseRefName: String, $limit: Int!) {
+const LIST_OPEN_PRS_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $headRefName: String, $baseRefName: String, $limit: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequests(states: [OPEN], headRefName: $headRefName, baseRefName: $baseRefName, first: $limit, orderBy: { field: UPDATED_AT, direction: DESC }) {
       nodes {
@@ -220,6 +222,9 @@ export function resolveGitHubClient(config: GitHubAdapterConfig): GitHubClient {
     token: config.token,
     apiUrl: config.apiUrl,
     fetchImpl: config.fetchImpl,
+    log: (line: string) => {
+      process.stderr.write(`${line}\n`);
+    },
   }) as GitHubClient;
 }
 

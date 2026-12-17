@@ -1,17 +1,36 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { parse as parseYamlSubset } from "../../../lib/yaml-subset.mjs";
+function findRepoRoot(startUrl: string): string {
+  let dir = dirname(fileURLToPath(startUrl));
+  while (true) {
+    if (existsSync(join(dir, "lib", "yaml-subset.mjs")) || existsSync(join(dir, ".git"))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error(`Could not locate repository root from ${startUrl}`);
+    }
+    dir = parent;
+  }
+}
+
+const { parse: parseYamlSubset } = (await import(
+  pathToFileURL(join(findRepoRoot(import.meta.url), "lib", "yaml-subset.mjs")).href
+)) as { readonly parse: (text: string) => unknown };
 
 export type StaleBaseSyncMode = "merge" | "none";
 export type ConflictActionMode = "escalate" | "resolve";
-export type ProtectedFileActionMode = "escalate" | "ignore";
-export type BlockerPriority = "critical" | "high" | "medium" | "low";
+type ProtectedFileActionMode = "escalate" | "ignore";
+type BlockerPriority = "critical" | "high" | "medium" | "low";
 
-export interface UnblockPolicy {
+interface UnblockPolicy {
   readonly enabled: boolean;
   readonly staleBaseSync: StaleBaseSyncMode;
   readonly conflictAction: ConflictActionMode;
   readonly protectedFileAction: ProtectedFileActionMode;
+  readonly escalationLabel: string;
   readonly nonActionableHoldJobs: readonly string[];
 }
 
@@ -26,7 +45,7 @@ export interface BlockerIssuePolicy {
   readonly autoCloseOnMerge: boolean;
 }
 
-export interface ReleaseCircuitBreakerPolicy {
+interface ReleaseCircuitBreakerPolicy {
   readonly enabled: boolean;
   readonly maxRebuildsPerBase: number;
   readonly tripAfterEjections: number;
@@ -36,7 +55,7 @@ export interface ReleaseCircuitBreakerPolicy {
   readonly blockerIssue: BlockerIssuePolicy;
 }
 
-export interface WatchdogPolicy {
+interface WatchdogPolicy {
   readonly enabled: boolean;
   readonly releasePrMaxAgeHours: number;
   readonly unconsumedFragmentMaxAgeHours: number;
@@ -51,7 +70,7 @@ export interface MergeQueuePolicy {
   readonly watchdog: WatchdogPolicy;
 }
 
-export interface PipelineIssueFieldIds {
+interface PipelineIssueFieldIds {
   readonly workStatusFieldId?: number | undefined;
   readonly priorityFieldId?: number | undefined;
 }
@@ -62,11 +81,11 @@ export interface PipelineMergeQueueConfig {
   readonly selfMergingAppIds: readonly number[];
 }
 
-export type PolicyParseResult =
+type PolicyParseResult =
   | { readonly ok: true; readonly policy: MergeQueuePolicy }
   | { readonly ok: false; readonly errors: readonly string[] };
 
-export class MergeQueueConfigError extends Error {
+class MergeQueueConfigError extends Error {
   readonly errors: readonly string[];
 
   constructor(errors: readonly string[]) {
@@ -102,6 +121,7 @@ const UNBLOCK_KEYS = new Set([
   "stale-base-sync",
   "conflict-action",
   "protected-file-action",
+  "escalation-label",
   "non-actionable-hold-jobs",
 ]);
 const CIRCUIT_BREAKER_KEYS = new Set([
@@ -142,6 +162,7 @@ export const DEFAULT_MERGE_QUEUE_POLICY: MergeQueuePolicy = Object.freeze({
     staleBaseSync: "merge",
     conflictAction: "escalate",
     protectedFileAction: "escalate",
+    escalationLabel: "needs-session",
     nonActionableHoldJobs: Object.freeze(["Select Tests"]),
   }),
   releaseCircuitBreaker: Object.freeze({
@@ -358,6 +379,13 @@ function parseUnblockSection(raw: unknown, errors: string[]): UnblockPolicy {
       },
       errors,
     ),
+    escalationLabel: readOptionalString(
+      raw,
+      "escalation-label",
+      defaults.escalationLabel,
+      "merge-queue.unblock.escalation-label",
+      errors,
+    ),
     nonActionableHoldJobs: readStringArray(
       raw,
       "non-actionable-hold-jobs",
@@ -542,7 +570,7 @@ function parseWatchdogSection(raw: unknown, errors: string[]): WatchdogPolicy {
   });
 }
 
-export function parseMergeQueuePolicyResult(rawSection: unknown): PolicyParseResult {
+function parseMergeQueuePolicyResult(rawSection: unknown): PolicyParseResult {
   if (rawSection === undefined || rawSection === null) {
     return Object.freeze({ ok: true, policy: DEFAULT_MERGE_QUEUE_POLICY });
   }
@@ -590,7 +618,7 @@ export function parseMergeQueuePolicyResult(rawSection: unknown): PolicyParseRes
   return Object.freeze({ ok: true, policy });
 }
 
-export function parseMergeQueuePolicy(rawSection: unknown): MergeQueuePolicy {
+function parseMergeQueuePolicy(rawSection: unknown): MergeQueuePolicy {
   const result = parseMergeQueuePolicyResult(rawSection);
   if (!result.ok) {
     throw new MergeQueueConfigError(result.errors);
@@ -598,7 +626,7 @@ export function parseMergeQueuePolicy(rawSection: unknown): MergeQueuePolicy {
   return result.policy;
 }
 
-export function parsePipelineMergeQueuePolicy(rawPipelineDocument: unknown): MergeQueuePolicy {
+function parsePipelineMergeQueuePolicy(rawPipelineDocument: unknown): MergeQueuePolicy {
   if (rawPipelineDocument === undefined || rawPipelineDocument === null) {
     return DEFAULT_MERGE_QUEUE_POLICY;
   }
@@ -625,7 +653,7 @@ export function parsePipelineMergeQueuePolicy(rawPipelineDocument: unknown): Mer
   return policy;
 }
 
-export function parsePipelineIssueFieldIds(rawPipelineDocument: unknown): PipelineIssueFieldIds {
+function parsePipelineIssueFieldIds(rawPipelineDocument: unknown): PipelineIssueFieldIds {
   if (!isPlainRecord(rawPipelineDocument) || !isPlainRecord(rawPipelineDocument.models)) {
     return Object.freeze({});
   }
@@ -645,7 +673,7 @@ export function parsePipelineIssueFieldIds(rawPipelineDocument: unknown): Pipeli
   return Object.freeze({ workStatusFieldId, priorityFieldId });
 }
 
-export function parsePipelineSelfMergingAppIds(rawPipelineDocument: unknown): readonly number[] {
+function parsePipelineSelfMergingAppIds(rawPipelineDocument: unknown): readonly number[] {
   if (!isPlainRecord(rawPipelineDocument) || !isPlainRecord(rawPipelineDocument.adoption)) {
     return Object.freeze([]);
   }
@@ -662,7 +690,7 @@ export function parsePipelineSelfMergingAppIds(rawPipelineDocument: unknown): re
   return Object.freeze([...ids]);
 }
 
-export function loadPipelineMergeQueueConfigFromYaml(yamlText: string): PipelineMergeQueueConfig {
+function loadPipelineMergeQueueConfigFromYaml(yamlText: string): PipelineMergeQueueConfig {
   let parsed: unknown;
   try {
     parsed = parseYamlSubset(yamlText);
@@ -680,10 +708,6 @@ export function loadPipelineMergeQueueConfigFromYaml(yamlText: string): Pipeline
 export function loadPipelineMergeQueueConfig(filePath: string): PipelineMergeQueueConfig {
   const text = readFileSync(filePath, "utf8");
   return loadPipelineMergeQueueConfigFromYaml(text);
-}
-
-export function loadMergeQueuePolicyFromYaml(yamlText: string): MergeQueuePolicy {
-  return loadPipelineMergeQueueConfigFromYaml(yamlText).policy;
 }
 
 export function loadMergeQueuePolicyFile(filePath: string): MergeQueuePolicy {

@@ -1,4 +1,4 @@
-import { DEFAULT_HOLD_LABELS } from "./classify-ejection.ts";
+import { resolveDefaultHoldLabels } from "./classify-ejection.ts";
 import type { MergeQueuePolicy } from "./config.ts";
 import { matchesOwnedBranchPrefix } from "./config.ts";
 
@@ -74,9 +74,9 @@ export interface EscalateStrandedPrIntent {
   readonly detail: string;
 }
 
-export type WatchdogIntent = FileBlockerIssueIntent | EscalateStrandedPrIntent;
+type WatchdogIntent = FileBlockerIssueIntent | EscalateStrandedPrIntent;
 
-export interface WatchdogSkipRecord {
+interface WatchdogSkipRecord {
   readonly subject: string;
   readonly reason: string;
 }
@@ -130,7 +130,7 @@ function evaluateReleasePr(
     ctx.skipped.push(Object.freeze({ subject, reason: "still-in-merge-queue" }));
     return;
   }
-  if (openReleasePr.labelsTruncated === true) {
+  if (openReleasePr.labelsTruncated) {
     ctx.skipped.push(Object.freeze({ subject, reason: "labels-truncated" }));
     return;
   }
@@ -221,7 +221,7 @@ function evaluateStrandedPr(
     ctx.skipped.push(Object.freeze({ subject, reason: "pr-is-draft" }));
     return;
   }
-  if (candidate.isCrossRepository === true) {
+  if (candidate.isCrossRepository) {
     ctx.skipped.push(Object.freeze({ subject, reason: "pr-is-fork" }));
     return;
   }
@@ -233,7 +233,7 @@ function evaluateStrandedPr(
     ctx.skipped.push(Object.freeze({ subject, reason: "owned-branch" }));
     return;
   }
-  if (candidate.labelsTruncated === true) {
+  if (candidate.labelsTruncated) {
     ctx.skipped.push(Object.freeze({ subject, reason: "labels-truncated" }));
     return;
   }
@@ -246,7 +246,7 @@ function evaluateStrandedPr(
     ctx.skipped.push(Object.freeze({ subject, reason: "non-actionable-removal-reason" }));
     return;
   }
-  if (candidate.hasRecentUnblockAttempt === true) {
+  if (candidate.hasRecentUnblockAttempt) {
     ctx.skipped.push(Object.freeze({ subject, reason: "unblock-in-flight" }));
     return;
   }
@@ -299,7 +299,7 @@ export function evaluateWatchdogFindings(
   const ctx: EvaluationContext = {
     policy,
     now,
-    holdLabels: options.holdLabels ?? DEFAULT_HOLD_LABELS,
+    holdLabels: options.holdLabels ?? resolveDefaultHoldLabels(policy),
     releaseHoldLabels: options.releaseHoldLabels ?? DEFAULT_RELEASE_HOLD_LABELS,
     actionableReasons: new Set(
       policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),

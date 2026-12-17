@@ -48,7 +48,3 @@ export function parseMergeQueueBranch(ref: string): ParsedMergeQueueRef | null {
     baseSha,
   });
 }
-
-export function isMergeQueueBranch(ref: string): boolean {
-  return parseMergeQueueBranch(ref) !== null;
-}

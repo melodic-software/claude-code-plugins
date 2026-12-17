@@ -2,7 +2,7 @@ import { paginate } from "../../scripts/lib/github-client.mjs";
 import type { GitHubAdapterConfig, GitHubClient } from "./github-queue-reader.ts";
 import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
 
-export const DEFAULT_ESCALATION_LABEL = "needs-human";
+const DEFAULT_ESCALATION_LABEL = "needs-session";
 const DEFAULT_BOT_LOGINS: readonly string[] = Object.freeze(["github-actions[bot]"]);
 
 export interface PrEscalationPublisherConfig extends GitHubAdapterConfig {
@@ -10,7 +10,7 @@ export interface PrEscalationPublisherConfig extends GitHubAdapterConfig {
   readonly botLogins?: readonly string[] | undefined;
 }
 
-export interface EscalatePrRequest {
+interface EscalatePrRequest {
   readonly prNumber: number;
   readonly dedupeKey: string;
   readonly body: string;
@@ -57,11 +57,11 @@ function firstTrimmedLine(text: string | null | undefined): string {
   return String(text ?? "").trimStart().split(/\r?\n/u)[0]?.trim() ?? "";
 }
 
-export function escalationStickyMarker(dedupeKey: string): string {
+function escalationStickyMarker(dedupeKey: string): string {
   return `<!-- merge-queue-escalation key=${sanitizeMarkerValue(dedupeKey)} -->`;
 }
 
-export function escalationFingerprintMarker(fingerprint: string): string {
+function escalationFingerprintMarker(fingerprint: string): string {
   return `<!-- merge-queue-escalation-fingerprint ${sanitizeMarkerValue(fingerprint)} -->`;
 }
 

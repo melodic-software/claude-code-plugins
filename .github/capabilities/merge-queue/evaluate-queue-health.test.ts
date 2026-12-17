@@ -2,8 +2,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DEFAULT_MERGE_QUEUE_POLICY, parseMergeQueuePolicy } from "./config.ts";
+import type { MergeQueuePolicy } from "./config.ts";
+import { DEFAULT_MERGE_QUEUE_POLICY } from "./config.ts";
 import { evaluateWatchdogFindings } from "./evaluate-queue-health.ts";
+
+function watchdogPolicyWith(
+  overrides: Partial<MergeQueuePolicy["watchdog"]>,
+): MergeQueuePolicy {
+  return Object.freeze({
+    ...DEFAULT_MERGE_QUEUE_POLICY,
+    watchdog: Object.freeze({
+      ...DEFAULT_MERGE_QUEUE_POLICY.watchdog,
+      ...overrides,
+    }),
+  });
+}
 
 const NOW = new Date("2026-12-17T18:00:00Z");
 const SHA = "4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f";
@@ -192,10 +205,8 @@ test("respects human hold labels, invalid timestamps, and tunable watchdog polic
   assert.equal(skipMap.get("fragment:.changes/a/bad.md"), "invalid-timestamp");
   assert.equal(skipMap.get("pr:#22510"), "invalid-timestamp");
 
-  const tunedPolicy = parseMergeQueuePolicy({
-    watchdog: {
-      "stranded-pr-grace-minutes": 15,
-    },
+  const tunedPolicy = watchdogPolicyWith({
+    strandedPrGraceMinutes: 15,
   });
   const tunedResult = evaluateWatchdogFindings(
     {
@@ -213,6 +224,17 @@ test("respects human hold labels, invalid timestamps, and tunable watchdog polic
           lastRemovedAt: "2026-12-17T17:40:00Z",
           lastRemovalReason: "failed_checks",
         },
+        {
+          number: 22512,
+          headRefName: "feat/already-session-escalated",
+          headSha: SHA,
+          isInMergeQueue: false,
+          isDraft: false,
+          isTrustedAuthor: true,
+          labels: ["needs-session"],
+          lastRemovedAt: "2026-12-17T17:40:00Z",
+          lastRemovalReason: "failed_checks",
+        },
       ],
     },
     tunedPolicy,
@@ -220,8 +242,14 @@ test("respects human hold labels, invalid timestamps, and tunable watchdog polic
   );
   assert.equal(tunedResult.intents.length, 1);
   assert.equal(tunedResult.intents[0]?.kind, "EscalateStrandedPr");
+  assert.equal(
+    tunedResult.skipped.some(
+      (entry) => entry.subject === "pr:#22512" && entry.reason === "already-held-or-escalated",
+    ),
+    true,
+  );
 
-  const disabledPolicy = parseMergeQueuePolicy({ watchdog: { enabled: false } });
+  const disabledPolicy = watchdogPolicyWith({ enabled: false });
   const disabledResult = evaluateWatchdogFindings(
     {
       openReleasePr: null,

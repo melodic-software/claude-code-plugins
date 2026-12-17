@@ -1,4 +1,4 @@
-name: Maintenance Watch Merge Queue
+name: Maintenance Monitor Signals
 
 on:
   schedule:
@@ -13,12 +13,12 @@ on:
 permissions: {}
 
 concurrency:
-  group: maintenance-watch-merge-queue
+  group: maintenance-monitor-signals
   cancel-in-progress: false
 
 jobs:
-  watch-merge-queue:
-    name: Watch Merge Queue
+  monitor-merge-queue:
+    name: Monitor Merge Queue
     if: >-
       github.ref == 'refs/heads/main' &&
       vars.AUTOMATION_LANES_ENABLED == 'true' &&

@@ -1,14 +1,35 @@
 // test-scope: .github/capabilities/merge-queue/run-route-release-blocker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { BlockerIssuePort, PublishBlockerRequest } from "./blocker-issue-publisher.ts";
-import type { BlockerIssuePolicy } from "./config.ts";
+import type { BlockerIssuePort } from "./blocker-issue-publisher.ts";
 import { parseRoutePayload, runRouteReleaseBlockerCli } from "./run-route-release-blocker.ts";
 
-const PIPELINE_YAML_PATH = fileURLToPath(
-  new URL("../../../docs/conventions/pr-pipeline.yaml", import.meta.url),
+type PublishRequest = Parameters<BlockerIssuePort["publishBlocker"]>[0];
+type BlockerPolicy = Parameters<BlockerIssuePort["publishBlocker"]>[1];
+
+function findRepoRoot(startUrl: string): string {
+  let dir = dirname(fileURLToPath(startUrl));
+  while (true) {
+    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error(`Could not locate repository root from ${startUrl}`);
+    }
+    dir = parent;
+  }
+}
+
+const PIPELINE_YAML_PATH = join(
+  findRepoRoot(import.meta.url),
+  "docs",
+  "conventions",
+  "pr-pipeline.yaml",
 );
 
 test("dispatches release-publish-plugins.yml with action=merge for release/plugins ejections", async () => {
@@ -50,7 +71,7 @@ test("dispatches release-publish-plugins.yml with action=merge for release/plugi
 });
 
 test("publishes blocker issue with YAML-configured policy for non-release owned branches", async () => {
-  const captured: { request: PublishBlockerRequest; policy: BlockerIssuePolicy }[] = [];
+  const captured: { request: PublishRequest; policy: BlockerPolicy }[] = [];
   const blockerPublisher: BlockerIssuePort = {
     async publishBlocker(request, policy) {
       captured.push({ request, policy });

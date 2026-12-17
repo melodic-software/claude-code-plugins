@@ -5,7 +5,28 @@ import { test } from "node:test";
 import type { MergeQueueEjectionSnapshot } from "./classify-ejection.ts";
 import { classifyMergeQueueEjection } from "./classify-ejection.ts";
 import type { MergeQueuePolicy } from "./config.ts";
-import { DEFAULT_MERGE_QUEUE_POLICY, parseMergeQueuePolicy } from "./config.ts";
+import { DEFAULT_MERGE_QUEUE_POLICY } from "./config.ts";
+
+function policyWith(overrides: {
+  readonly ownedBranchPrefixes?: readonly string[];
+  readonly unblock?: Partial<MergeQueuePolicy["unblock"]>;
+  readonly releaseCircuitBreaker?: Partial<MergeQueuePolicy["releaseCircuitBreaker"]>;
+}): MergeQueuePolicy {
+  return Object.freeze({
+    ...DEFAULT_MERGE_QUEUE_POLICY,
+    ...(overrides.ownedBranchPrefixes
+      ? { ownedBranchPrefixes: Object.freeze([...overrides.ownedBranchPrefixes]) }
+      : {}),
+    unblock: Object.freeze({
+      ...DEFAULT_MERGE_QUEUE_POLICY.unblock,
+      ...overrides.unblock,
+    }),
+    releaseCircuitBreaker: Object.freeze({
+      ...DEFAULT_MERGE_QUEUE_POLICY.releaseCircuitBreaker,
+      ...overrides.releaseCircuitBreaker,
+    }),
+  });
+}
 
 const PR_HEAD_SHA = "4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f";
 const MERGE_GROUP_SHA = "9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c";
@@ -264,7 +285,7 @@ test("routes owned sync branches even when touching protected files and ignores 
 });
 
 test("config tunability changes verdicts cleanly with zero code edits", () => {
-  const disabledPolicy: MergeQueuePolicy = parseMergeQueuePolicy({
+  const disabledPolicy: MergeQueuePolicy = policyWith({
     unblock: { enabled: false },
   });
   const disabledDecision = classifyMergeQueueEjection(regularSnapshot(), disabledPolicy);
@@ -273,22 +294,22 @@ test("config tunability changes verdicts cleanly with zero code edits", () => {
     assert.equal(disabledDecision.reason, "policy-disabled");
   }
 
-  const tunedPolicy = parseMergeQueuePolicy({
-    "owned-branch-prefixes": ["feat/"],
+  const tunedPolicy = policyWith({
+    ownedBranchPrefixes: ["feat/"],
     unblock: {
-      "stale-base-sync": "none",
-      "conflict-action": "resolve",
-      "protected-file-action": "ignore",
+      staleBaseSync: "none",
+      conflictAction: "resolve",
+      protectedFileAction: "ignore",
     },
   });
   const nowOwned = classifyMergeQueueEjection(regularSnapshot(), tunedPolicy);
   assert.equal(nowOwned.kind, "route-release-blocker");
 
-  const ignoreProtectedPolicy = parseMergeQueuePolicy({
+  const ignoreProtectedPolicy = policyWith({
     unblock: {
-      "stale-base-sync": "none",
-      "conflict-action": "resolve",
-      "protected-file-action": "ignore",
+      staleBaseSync: "none",
+      conflictAction: "resolve",
+      protectedFileAction: "ignore",
     },
   });
   const ignoredProtected = classifyMergeQueueEjection(
@@ -305,6 +326,33 @@ test("config tunability changes verdicts cleanly with zero code edits", () => {
   if (tunedUnblock.kind === "unblock") {
     assert.equal(tunedUnblock.staleBaseSync, "none");
     assert.equal(tunedUnblock.conflictAction, "resolve");
+  }
+
+  const alreadySessionHeld = classifyMergeQueueEjection(
+    regularSnapshot({ pullRequest: { labels: ["needs-session"] } }),
+    DEFAULT_MERGE_QUEUE_POLICY,
+  );
+  assert.equal(alreadySessionHeld.kind, "ignore");
+  if (alreadySessionHeld.kind === "ignore") {
+    assert.equal(alreadySessionHeld.reason, "hold-label-present");
+  }
+
+  const customEscalationPolicy = policyWith({ unblock: { escalationLabel: "custom-queue" } });
+  const sessionHeldWithCustomOverride = classifyMergeQueueEjection(
+    regularSnapshot({ pullRequest: { labels: ["needs-session"] } }),
+    customEscalationPolicy,
+  );
+  assert.equal(sessionHeldWithCustomOverride.kind, "ignore");
+  if (sessionHeldWithCustomOverride.kind === "ignore") {
+    assert.equal(sessionHeldWithCustomOverride.reason, "hold-label-present");
+  }
+  const customLabelHeld = classifyMergeQueueEjection(
+    regularSnapshot({ pullRequest: { labels: ["custom-queue"] } }),
+    customEscalationPolicy,
+  );
+  assert.equal(customLabelHeld.kind, "ignore");
+  if (customLabelHeld.kind === "ignore") {
+    assert.equal(customLabelHeld.reason, "hold-label-present");
   }
 });
 
@@ -387,9 +435,9 @@ test("latest removal event governs over older matching removals and detects reta
 });
 
 test("unblock.enabled and release-circuit-breaker.enabled govern regular vs owned branches independently", () => {
-  const unblockOffPolicy = parseMergeQueuePolicy({
+  const unblockOffPolicy = policyWith({
     unblock: { enabled: false },
-    "release-circuit-breaker": { enabled: true },
+    releaseCircuitBreaker: { enabled: true },
   });
   const ownedStillRoutes = classifyMergeQueueEjection(
     regularSnapshot({ pullRequest: { headRefName: "release/plugins" } }),
@@ -397,9 +445,9 @@ test("unblock.enabled and release-circuit-breaker.enabled govern regular vs owne
   );
   assert.equal(ownedStillRoutes.kind, "route-release-blocker");
 
-  const breakerOffPolicy = parseMergeQueuePolicy({
+  const breakerOffPolicy = policyWith({
     unblock: { enabled: true },
-    "release-circuit-breaker": { enabled: false },
+    releaseCircuitBreaker: { enabled: false },
   });
   const ownedIgnored = classifyMergeQueueEjection(
     regularSnapshot({ pullRequest: { headRefName: "release/plugins" } }),

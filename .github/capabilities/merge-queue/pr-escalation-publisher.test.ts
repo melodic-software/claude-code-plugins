@@ -3,13 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { GitHubClient } from "./github-queue-reader.ts";
-import {
-  createPrEscalationPublisher,
-  escalationFingerprintMarker,
-  escalationStickyMarker,
-} from "./pr-escalation-publisher.ts";
+import { createPrEscalationPublisher } from "./pr-escalation-publisher.ts";
 
-test("escalatePr creates sticky comment and adds needs-human label when absent", async () => {
+test("escalatePr creates sticky comment and adds needs-session label by default when absent", async () => {
   const calls: { method: string; path: string; body: unknown }[] = [];
   const github: GitHubClient = async (method, path, body) => {
     calls.push({ method, path, body });
@@ -35,23 +31,23 @@ test("escalatePr creates sticky comment and adds needs-human label when absent",
     prNumber: 22510,
     commentAction: "created",
     commentId: 777,
-    label: "needs-human",
+    label: "needs-session",
     labelAdded: true,
   });
 
   const postComment = calls.find((c) => c.method === "POST" && c.path.endsWith("/comments"));
   assert.ok(postComment);
   const bodyText = (postComment.body as { body: string }).body;
-  assert.ok(bodyText.includes(escalationStickyMarker("merge-queue-ejection")));
-  assert.ok(bodyText.includes(escalationFingerprintMarker("sha-111")));
+  assert.ok(bodyText.includes("<!-- merge-queue-escalation key=merge-queue-ejection -->"));
+  assert.ok(bodyText.includes("<!-- merge-queue-escalation-fingerprint sha-111 -->"));
 
   const addLabel = calls.find((c) => c.method === "POST" && c.path.endsWith("/labels"));
-  assert.deepEqual(addLabel?.body, { labels: ["needs-human"] });
+  assert.deepEqual(addLabel?.body, { labels: ["needs-session"] });
 });
 
 test("escalatePr skips comment write when fingerprint matches and updates sticky comment when fingerprint changes", async () => {
-  const marker = escalationStickyMarker("merge-queue-ejection");
-  const fpOld = escalationFingerprintMarker("sha-111");
+  const marker = "<!-- merge-queue-escalation key=merge-queue-ejection -->";
+  const fpOld = "<!-- merge-queue-escalation-fingerprint sha-111 -->";
   const mutations: { method: string; path: string; body: unknown }[] = [];
 
   const github: GitHubClient = async (method, path, body) => {
@@ -80,13 +76,13 @@ test("escalatePr skips comment write when fingerprint matches and updates sticky
     dedupeKey: "merge-queue-ejection",
     fingerprint: "sha-111",
     body: "Same incident",
-    existingLabels: ["Needs-Human"],
+    existingLabels: ["Needs-Session"],
   });
   assert.deepEqual(unchanged, {
     prNumber: 22510,
     commentAction: "unchanged",
     commentId: 901,
-    label: "needs-human",
+    label: "needs-session",
     labelAdded: false,
   });
   assert.equal(mutations.length, 0);
@@ -96,13 +92,13 @@ test("escalatePr skips comment write when fingerprint matches and updates sticky
     dedupeKey: "merge-queue-ejection",
     fingerprint: "sha-222",
     body: "New failure on sha-222",
-    existingLabels: ["needs-human"],
+    existingLabels: ["needs-session"],
   });
   assert.deepEqual(updated, {
     prNumber: 22510,
     commentAction: "updated",
     commentId: 901,
-    label: "needs-human",
+    label: "needs-session",
     labelAdded: false,
   });
   assert.equal(mutations.length, 1);
@@ -113,19 +109,19 @@ test("escalatePr skips comment write when fingerprint matches and updates sticky
   );
 });
 
-test("escalatePr ignores comments from non-bot actors and supports custom label", async () => {
-  const calls: { method: string; path: string }[] = [];
+test("escalatePr ignores comments from non-bot actors and supports configurable escalation labels", async () => {
+  const calls: { method: string; path: string; body: unknown }[] = [];
   const publisher = createPrEscalationPublisher({
     repository: "melodic-software/claude-code-plugins",
     escalationLabel: "needs-owner-decision",
-    github: async (method, path) => {
-      calls.push({ method, path });
+    github: async (method, path, body) => {
+      calls.push({ method, path, body });
       if (method === "GET" && path.includes("/comments")) {
         return [
           {
             id: 55,
             user: { login: "outside-user" },
-            body: `${escalationStickyMarker("stranded")}\n\nSpoofed`,
+            body: "<!-- merge-queue-escalation key=stranded -->\n\nSpoofed",
           },
         ];
       }
@@ -148,26 +144,36 @@ test("escalatePr ignores comments from non-bot actors and supports custom label"
     calls.some((c) => c.method === "PATCH"),
     false,
   );
+
+  const perCallOverride = await publisher.escalatePr({
+    prNumber: 43,
+    dedupeKey: "stranded",
+    body: "Override label",
+    existingLabels: [],
+    label: "needs-human",
+  });
+  assert.equal(perCallOverride.label, "needs-human");
+  assert.equal(perCallOverride.labelAdded, true);
 });
 
 test("escalatePr validates prNumber, anchors marker matching on line 1, filters blank botLogins, supports empty label opt-out, and sanitizes double hyphens", async () => {
-  const calls: { method: string; path: string }[] = [];
+  const calls: { method: string; path: string; body: unknown }[] = [];
   const publisher = createPrEscalationPublisher({
     repository: "melodic-software/claude-code-plugins",
     botLogins: ["", "github-actions[bot]"],
-    github: async (method, path) => {
-      calls.push({ method, path });
+    github: async (method, path, body) => {
+      calls.push({ method, path, body });
       if (method === "GET" && path.includes("/comments")) {
         return [
           {
             id: 60,
             user: null,
-            body: `${escalationStickyMarker("stranded")}\n\nNull user`,
+            body: "<!-- merge-queue-escalation key=stranded -->\n\nNull user",
           },
           {
             id: 61,
             user: { login: "github-actions[bot]" },
-            body: `Quoted log line:\n${escalationStickyMarker("stranded")}\n`,
+            body: "Quoted log line:\n<!-- merge-queue-escalation key=stranded -->\n",
           },
         ];
       }
@@ -188,7 +194,7 @@ test("escalatePr validates prNumber, anchors marker matching on line 1, filters 
 
   const res = await publisher.escalatePr({
     prNumber: 77,
-    dedupeKey: "stranded",
+    dedupeKey: "a--b-->c",
     body: "Real escalation",
     label: "",
   });
@@ -200,10 +206,20 @@ test("escalatePr validates prNumber, anchors marker matching on line 1, filters 
     calls.some((c) => c.path.endsWith("/labels")),
     false,
   );
-
-  assert.equal(
-    escalationStickyMarker("a--b-->c"),
-    "<!-- merge-queue-escalation key=a-b-c -->",
+  const posted = calls.find((c) => c.method === "POST" && c.path.endsWith("/comments"));
+  assert.ok(
+    ((posted?.body as { body: string } | undefined)?.body ?? "").startsWith(
+      "<!-- merge-queue-escalation key=a-b-c -->",
+    ),
   );
-  assert.throws(() => escalationStickyMarker("---"), /at least one identifier character/u);
+
+  await assert.rejects(
+    () =>
+      publisher.escalatePr({
+        prNumber: 77,
+        dedupeKey: "---",
+        body: "Invalid key",
+      }),
+    /at least one identifier character/u,
+  );
 });

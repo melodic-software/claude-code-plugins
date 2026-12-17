@@ -1,0 +1,185 @@
+{
+  "check_runs": [
+    {
+      "conclusion": "failure",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154565887018",
+      "name": "CI Status",
+      "status": "completed"
+    },
+    {
+      "conclusion": "skipped",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561264013",
+      "name": "Check Tests",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261282",
+      "name": "Verify Test Scope / Verify Test Scope (7)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261131",
+      "name": "Verify Test Scope / Verify Test Scope (3)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261120",
+      "name": "Verify Test Scope / Verify Test Scope (9)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261112",
+      "name": "Verify Test Scope / Verify Test Scope (5)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261082",
+      "name": "Verify Test Scope / Verify Test Scope (6)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261081",
+      "name": "Verify Test Scope / Verify Test Scope (8)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261064",
+      "name": "Verify Test Scope / Verify Test Scope (2)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261048",
+      "name": "Verify Test Scope / Verify Test Scope (10)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261032",
+      "name": "Verify Test Scope / Verify Test Scope (11)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "failure",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261015",
+      "name": "Verify Test Scope / Verify Test Scope (1)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561261003",
+      "name": "Verify Test Scope / Verify Test Scope (0)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260995",
+      "name": "Test Bash / Test Bash (3)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260982",
+      "name": "Verify Test Scope / Verify Test Scope (4)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260895",
+      "name": "Test Bash / Test Bash (1)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260817",
+      "name": "Test Bash / Test Bash (0)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260798",
+      "name": "Test Bash / Test Bash (2)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260779",
+      "name": "Test Bash / Test Bash (4)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260762",
+      "name": "Test Python / Test Python (0)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260666",
+      "name": "Test Python / Test Python (3)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260662",
+      "name": "Test Python / Test Python (1)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260625",
+      "name": "Test Python / Test Python (2)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260606",
+      "name": "PR Audit Workflows / Zizmor",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260599",
+      "name": "Test Node / Test Node (0)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260450",
+      "name": "Check Skills / Check Skills",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260295",
+      "name": "Lint Repo / Lint Repo",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260212",
+      "name": "Check Catalog / Check Catalog",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260211",
+      "name": "Lint Shell / Lint Shell",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "details_url": "https://github.com/melodic-software/claude-code-plugins/actions/runs/50126065236/job/154561260146",
+      "name": "Check Plugins / Check Plugins",
+      "status": "completed"
+    }
+  ],
+  "total_count": 35
+}

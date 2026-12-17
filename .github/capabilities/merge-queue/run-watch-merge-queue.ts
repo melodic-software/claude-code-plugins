@@ -419,6 +419,7 @@ export async function runWatchMergeQueueCli(
         repository,
         token: env.GH_TOKEN,
         apiUrl: env.GITHUB_API_URL || undefined,
+        escalationLabel: policy.unblock.escalationLabel,
       });
 
     for (const intent of evaluation.intents) {
@@ -446,6 +447,7 @@ export async function runWatchMergeQueueCli(
           body: renderStrandedPrBody(intent, runUrl),
           fingerprint: `${intent.headSha}:${intent.removalReason}`,
           existingLabels: prRecord?.labels,
+          label: policy.unblock.escalationLabel,
         });
         escalatedPrs.push(result);
       }

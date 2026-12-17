@@ -3,8 +3,8 @@ import type { BlockerIssuePolicy } from "./config.ts";
 import type { GitHubAdapterConfig, GitHubClient } from "./github-queue-reader.ts";
 import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
 
-export const DEFAULT_WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-export const DEFAULT_PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+const DEFAULT_WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+const DEFAULT_PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 const DEFAULT_CREATOR_LOGIN = "github-actions[bot]";
 const DEFAULT_TRIAGE_WORKFLOW = "on-issue-triage.yml";
@@ -20,7 +20,7 @@ export interface BlockerIssuePublisherConfig extends GitHubAdapterConfig {
   readonly priorityFieldId?: number | undefined;
 }
 
-export interface PublishBlockerRequest {
+interface PublishBlockerRequest {
   readonly dedupeKey: string;
   readonly title: string;
   readonly body: string;
@@ -53,7 +53,7 @@ export type PublishBlockerResult =
       readonly warnings: readonly string[];
     };
 
-export interface CloseBlockerRequest {
+interface CloseBlockerRequest {
   readonly dedupeKey: string;
   readonly resolutionComment: string;
 }
@@ -119,7 +119,7 @@ export function blockerDedupeMarker(dedupeKey: string): string {
   return `<!-- merge-queue-blocker key=${sanitizeMarkerValue(dedupeKey)} -->`;
 }
 
-export function blockerFingerprintMarker(fingerprint: string): string {
+function blockerFingerprintMarker(fingerprint: string): string {
   return `<!-- merge-queue-blocker-fingerprint ${sanitizeMarkerValue(fingerprint)} -->`;
 }
 
@@ -271,12 +271,12 @@ async function handleExistingOpenIssue(
   const warnings: string[] = [];
   let commented = false;
   const note = request.updateComment?.trim();
-  const shouldInspectFingerprint = request.syncBody === true || Boolean(note);
+  const shouldInspectFingerprint = Boolean(request.syncBody) || Boolean(note);
   const fpMarker = request.fingerprint ? blockerFingerprintMarker(request.fingerprint) : "";
   const alreadySeen =
     shouldInspectFingerprint && fpMarker ? await hasRecordedFingerprint(rt, openIssue, fpMarker) : false;
 
-  if (request.syncBody === true && !alreadySeen) {
+  if (request.syncBody && !alreadySeen) {
     const nextBody = buildMarkedBody(marker, request.body, request.fingerprint);
     if (String(openIssue.body ?? "").trim() !== nextBody.trim()) {
       await rt.github("PATCH", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}`, {
@@ -321,7 +321,7 @@ async function handleReopenClosedIssue(
     state: "open",
     state_reason: "reopened",
   };
-  if (request.syncBody === true) {
+  if (request.syncBody) {
     reopenPatch.title = request.title;
     reopenPatch.body = buildMarkedBody(marker, request.body, request.fingerprint);
   }
@@ -435,14 +435,14 @@ export function createBlockerIssuePublisher(
       const closedMatch = matches[0];
       if (closedMatch) {
         const stateReason = String(closedMatch.state_reason ?? "completed");
-        if (MUTED_STATE_REASONS.has(stateReason) && request.reopenMuted !== true) {
+        if (MUTED_STATE_REASONS.has(stateReason) && !request.reopenMuted) {
           return Object.freeze({
             action: "muted",
             issueNumber: Number(closedMatch.number),
             stateReason,
           });
         }
-        if (request.reopenClosed !== false) {
+        if (request.reopenClosed ?? true) {
           return handleReopenClosedIssue(rt, marker, closedMatch, request, policy);
         }
       }

@@ -122,6 +122,7 @@ merge-queue:
     stale-base-sync: merge
     conflict-action: escalate
     protected-file-action: escalate
+    escalation-label: needs-session
     non-actionable-hold-jobs:
       - Select Tests
   release-circuit-breaker:
@@ -413,7 +414,7 @@ merge:
         class: gate
       - glob: ".github/workflows/file-demotion-issues.yml"
         class: gate
-      - glob: ".github/workflows/maintenance-watch-merge-queue.yml"
+      - glob: ".github/workflows/maintenance-monitor-signals.yml"
         class: gate
       - glob: ".github/workflows/measure-skill-edit.yml"
         class: gate

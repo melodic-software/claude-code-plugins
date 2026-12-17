@@ -1,6 +1,8 @@
 import process from "node:process";
 
 import type { EscalateReason } from "./classify-ejection.ts";
+import type { MergeQueuePolicy } from "./config.ts";
+import { DEFAULT_MERGE_QUEUE_POLICY, loadMergeQueuePolicyFile } from "./config.ts";
 import type { EscalatePrResult, PrEscalationPort } from "./pr-escalation-publisher.ts";
 import { createPrEscalationPublisher } from "./pr-escalation-publisher.ts";
 
@@ -19,12 +21,14 @@ export interface EscalatePrCliEnv {
   readonly GITHUB_REPOSITORY?: string | undefined;
   readonly GH_TOKEN?: string | undefined;
   readonly GITHUB_API_URL?: string | undefined;
+  readonly PIPELINE_CONFIG_FILE?: string | undefined;
   readonly ESCALATION_JSON?: string | undefined;
   readonly WR_RUN_URL?: string | undefined;
 }
 
 export interface EscalatePrCliDeps {
   readonly publisher?: PrEscalationPort | undefined;
+  readonly policy?: MergeQueuePolicy | undefined;
   readonly writeStdout?: ((text: string) => void) | undefined;
 }
 
@@ -78,9 +82,17 @@ export function renderEscalationBody(payload: EscalationPayload, runUrl: string)
   }
   lines.push(
     "",
-    payload.detail || "Human review is required before re-queuing this pull request.",
+    payload.detail || "Session review is required before re-queuing this pull request.",
   );
   return lines.join("\n");
+}
+
+function resolvePolicy(env: EscalatePrCliEnv, override?: MergeQueuePolicy): MergeQueuePolicy {
+  if (override) {
+    return override;
+  }
+  const configFile = env.PIPELINE_CONFIG_FILE?.trim();
+  return configFile ? loadMergeQueuePolicyFile(configFile) : DEFAULT_MERGE_QUEUE_POLICY;
 }
 
 export async function runEscalatePrCli(
@@ -92,12 +104,15 @@ export async function runEscalatePrCli(
     throw new Error("Missing ESCALATION_JSON");
   }
   const payload = parseEscalationPayload(rawJson);
+  const policy = resolvePolicy(env, deps.policy);
+  const escalationLabel = policy.unblock.escalationLabel;
   const publisher =
     deps.publisher ??
     createPrEscalationPublisher({
       repository: (env.GITHUB_REPOSITORY ?? "").trim(),
       token: env.GH_TOKEN,
       apiUrl: env.GITHUB_API_URL || undefined,
+      escalationLabel,
     });
   const runUrl = (env.WR_RUN_URL ?? "").trim();
   const result = await publisher.escalatePr({
@@ -105,6 +120,7 @@ export async function runEscalatePrCli(
     dedupeKey: "merge-queue-unblock-escalation",
     body: renderEscalationBody(payload, runUrl),
     fingerprint: `${payload.headSha}:${payload.reason}:${payload.removalReason}`,
+    label: escalationLabel,
   });
   const writeStdout = deps.writeStdout ?? ((text) => process.stdout.write(text));
   writeStdout(`${JSON.stringify(result)}\n`);

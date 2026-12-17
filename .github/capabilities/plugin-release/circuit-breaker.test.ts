@@ -2,9 +2,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { DEFAULT_MERGE_QUEUE_POLICY, parseMergeQueuePolicy } from "../merge-queue/config.ts";
+import type { MergeQueuePolicy } from "../merge-queue/config.ts";
+import { DEFAULT_MERGE_QUEUE_POLICY } from "../merge-queue/config.ts";
 import type { ReleasePrCircuitSnapshot } from "./circuit-breaker.ts";
 import { evaluateReleaseCircuitBreaker } from "./circuit-breaker.ts";
+
+function cbPolicyWith(
+  overrides: Partial<MergeQueuePolicy["releaseCircuitBreaker"]>,
+): MergeQueuePolicy {
+  return Object.freeze({
+    ...DEFAULT_MERGE_QUEUE_POLICY,
+    releaseCircuitBreaker: Object.freeze({
+      ...DEFAULT_MERGE_QUEUE_POLICY.releaseCircuitBreaker,
+      ...overrides,
+    }),
+  });
+}
 
 const HEAD_SHA = "4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f";
 const BASE_SHA = "1111111111111111111111111111111111111111";
@@ -238,22 +251,18 @@ test("config tunability controls thresholds, auto-resume, tip failure trip, and 
     ],
   });
 
-  const higherThresholdPolicy = parseMergeQueuePolicy({
-    "release-circuit-breaker": {
-      "trip-after-ejections": 3,
-      "trip-after-same-check-failures": 2,
-    },
+  const higherThresholdPolicy = cbPolicyWith({
+    tripAfterEjections: 3,
+    tripAfterSameCheckFailures: 2,
   });
   assert.equal(
     evaluateReleaseCircuitBreaker(twoEjectionsSnapshot, higherThresholdPolicy).action,
     "enqueue",
   );
 
-  const sameCheckTripPolicy = parseMergeQueuePolicy({
-    "release-circuit-breaker": {
-      "trip-after-ejections": 5,
-      "trip-after-same-check-failures": 2,
-    },
+  const sameCheckTripPolicy = cbPolicyWith({
+    tripAfterEjections: 5,
+    tripAfterSameCheckFailures: 2,
   });
   const sameCheckSnapshot = baseSnapshot({
     ejectionsOnHead: [
@@ -277,8 +286,8 @@ test("config tunability controls thresholds, auto-resume, tip failure trip, and 
     assert.equal(sameCheckTrip.reason, "same-check-failure-threshold-reached");
   }
 
-  const noAutoResumePolicy = parseMergeQueuePolicy({
-    "release-circuit-breaker": { "auto-resume-on-main-advance": false },
+  const noAutoResumePolicy = cbPolicyWith({
+    autoResumeOnMainAdvance: false,
   });
   const heldOnAdvance = evaluateReleaseCircuitBreaker(
     baseSnapshot({
@@ -296,8 +305,8 @@ test("config tunability controls thresholds, auto-resume, tip failure trip, and 
     assert.equal(heldOnAdvance.reason, "auto-resume-disabled");
   }
 
-  const noTipTripPolicy = parseMergeQueuePolicy({
-    "release-circuit-breaker": { "trip-on-pr-ci-failure-at-tip": false },
+  const noTipTripPolicy = cbPolicyWith({
+    tripOnPrCiFailureAtTip: false,
   });
   const heldOnTipFail = evaluateReleaseCircuitBreaker(
     baseSnapshot({ prCiState: "failure" }),
@@ -308,9 +317,7 @@ test("config tunability controls thresholds, auto-resume, tip failure trip, and 
     assert.equal(heldOnTipFail.reason, "ci-failed-awaiting-fix");
   }
 
-  const disabledBreakerPolicy = parseMergeQueuePolicy({
-    "release-circuit-breaker": { enabled: false },
-  });
+  const disabledBreakerPolicy = cbPolicyWith({ enabled: false });
   assert.equal(
     evaluateReleaseCircuitBreaker(twoEjectionsSnapshot, disabledBreakerPolicy).action,
     "enqueue",

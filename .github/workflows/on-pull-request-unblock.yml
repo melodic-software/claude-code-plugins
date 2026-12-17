@@ -148,8 +148,8 @@ jobs:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
-  escalate-merge-queue-pr:
-    name: Escalate Merge Queue Pull Request
+  report-merge-queue-escalation:
+    name: Report Merge Queue Escalation
     needs: [resolve-unblock]
     if: >-
       !cancelled() &&
@@ -183,9 +183,10 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
-      - name: Escalate pull request to needs-human
+      - name: Escalate pull request
         env:
           GH_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
           ESCALATION_JSON: ${{ needs.resolve-unblock.outputs['escalation-json'] }}
           WR_RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: node .base/.github/capabilities/merge-queue/run-escalate-pr.ts
@@ -197,8 +198,8 @@ jobs:
         with:
           tokens: github-token
 
-  route-release-blocker:
-    name: Route Release Blocker
+  dispatch-release-blocker:
+    name: Dispatch Release Blocker
     needs: [resolve-unblock]
     if: >-
       !cancelled() &&

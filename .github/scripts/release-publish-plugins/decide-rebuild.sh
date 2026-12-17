@@ -109,7 +109,14 @@ decide() {
     printf 'rebuild=false\ncircuit-action=hold-waiting-for-main\n' >>"$GITHUB_OUTPUT"
     return
   fi
-  ejections_json="$(jq -c '[(.timelineItems.nodes // [])[] | select((.__typename == "RemovedFromMergeQueueEvent" or .reason != null) and .reason != null) | {reason: .reason, createdAt: (.createdAt // ""), beforeCommitOid: (.beforeCommit.oid // null)}]' <<<"$node_json")"
+  # shellcheck disable=SC2016
+  ejections_json="$(jq -c '
+    (.timelineItems.nodes // []) as $nodes
+    | ([$nodes | to_entries[] | select(.value.__typename == "HeadRefForcePushedEvent") | .key] | max // -1) as $last_fp
+    | [$nodes[($last_fp + 1):][]
+      | select((.__typename == null or .__typename == "RemovedFromMergeQueueEvent") and .reason != null)
+      | {reason: .reason, createdAt: (.createdAt // ""), beforeCommitOid: (.beforeCommit.oid // null), onCurrentHead: true}]
+  ' <<<"$node_json")"
   rebuilds_on_base="$(jq -r --arg main "$main_sha" '[(.timelineItems.nodes // [])[] | select(.__typename == "HeadRefForcePushedEvent" and ((.afterCommit.parents.nodes[0].oid // "") | ascii_downcase) == ($main | ascii_downcase))] | length' <<<"$node_json")"
   git fetch -q --no-tags origin "$head"
   base_sha="$(git merge-base "$main_sha" "$head" 2>/dev/null || true)"

@@ -101,7 +101,8 @@ export function parseTripPayload(rawJson: string): TripBlockerPayload {
     repeatedFailingChecks: Object.freeze(
       Array.isArray(parsed.repeatedFailingChecks) ? parsed.repeatedFailingChecks.map(String) : [],
     ),
-    fileBlockerIssue: parsed.fileBlockerIssue !== false,
+    fileBlockerIssue:
+      typeof parsed.fileBlockerIssue === "boolean" ? parsed.fileBlockerIssue : true,
     detail: String(parsed.detail ?? ""),
   });
 }

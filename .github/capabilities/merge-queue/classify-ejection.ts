@@ -7,13 +7,25 @@ import type {
 import { matchesOwnedBranchPrefix } from "./config.ts";
 import { parseMergeQueueBranch } from "./queue-ref.ts";
 
-export const DEFAULT_HOLD_LABELS: readonly string[] = Object.freeze([
+const DEFAULT_HOLD_LABELS: readonly string[] = Object.freeze([
   "needs-human",
   "needs-owner-decision",
+  "needs-session",
   "security: outside-actor",
   "do-not-merge",
   "wip",
 ]);
+
+export function resolveDefaultHoldLabels(policy: MergeQueuePolicy): readonly string[] {
+  const configured = policy.unblock.escalationLabel.trim();
+  if (
+    !configured ||
+    DEFAULT_HOLD_LABELS.some((label) => label.toLowerCase() === configured.toLowerCase())
+  ) {
+    return DEFAULT_HOLD_LABELS;
+  }
+  return Object.freeze([...DEFAULT_HOLD_LABELS, configured]);
+}
 
 const FAILURE_CONCLUSIONS: ReadonlySet<string> = new Set([
   "failure",
@@ -33,7 +45,7 @@ export interface MergeQueueRemovalEvent {
   readonly createdAt: string;
 }
 
-export interface MergeQueueWorkflowRunSnapshot {
+interface MergeQueueWorkflowRunSnapshot {
   readonly runId: number;
   readonly event: string;
   readonly conclusion: string;
@@ -45,7 +57,7 @@ export interface MergeQueueWorkflowRunSnapshot {
   readonly jobsTruncated?: boolean | undefined;
 }
 
-export interface MergeQueuePullRequestSnapshot {
+interface MergeQueuePullRequestSnapshot {
   readonly number: number;
   readonly state: string;
   readonly isDraft: boolean;
@@ -72,7 +84,7 @@ export interface ClassifyEjectionOptions {
   readonly findProtectedFiles?: ((files: readonly string[]) => readonly string[]) | undefined;
 }
 
-export type IgnoreReason =
+type IgnoreReason =
   | "policy-disabled"
   | "not-merge-group"
   | "non-failure-conclusion"
@@ -324,7 +336,7 @@ export function classifyMergeQueueEjection(
   policy: MergeQueuePolicy,
   options: ClassifyEjectionOptions = {},
 ): MergeQueueEjectionDecision {
-  const holdLabels = options.holdLabels ?? DEFAULT_HOLD_LABELS;
+  const holdLabels = options.holdLabels ?? resolveDefaultHoldLabels(policy);
   const protectedFileMatcher = options.findProtectedFiles ?? defaultProtectedFiles;
 
   const gate = evaluateEligibility(snapshot, policy, holdLabels);
@@ -381,7 +393,7 @@ export function classifyMergeQueueEjection(
     (name) => !holdJobSet.has(name.toLowerCase()),
   );
   if (
-    workflowRun.jobsTruncated !== true &&
+    !workflowRun.jobsTruncated &&
     failedJobNames.length > 0 &&
     actionableFailedJobs.length === 0
   ) {

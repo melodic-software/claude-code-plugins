@@ -1,20 +1,37 @@
 // test-scope: .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { blockerDedupeMarker, blockerFingerprintMarker } from "../merge-queue/blocker-issue-publisher.ts";
+import { blockerDedupeMarker } from "../merge-queue/blocker-issue-publisher.ts";
 import {
   RELEASE_BLOCKER_DEDUPE_KEY,
   STALE_RELEASE_PR_DEDUPE_KEY,
-  findOpenReleaseBlocker,
-  parseCircuitBreakerStateMarker,
   renderCircuitBreakerStateMarker,
 } from "./run-circuit-breaker.ts";
 import { renderReleaseBlockerBody, runReleaseBlockerCli } from "./run-release-blocker.ts";
 
-const PIPELINE_YAML_PATH = fileURLToPath(
-  new URL("../../../docs/conventions/pr-pipeline.yaml", import.meta.url),
+function findRepoRoot(startUrl: string): string {
+  let dir = dirname(fileURLToPath(startUrl));
+  while (true) {
+    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error(`Could not locate repository root from ${startUrl}`);
+    }
+    dir = parent;
+  }
+}
+
+const PIPELINE_YAML_PATH = join(
+  findRepoRoot(import.meta.url),
+  "docs",
+  "conventions",
+  "pr-pipeline.yaml",
 );
 
 const BASE_SHA = "1111111111111111111111111111111111111111";
@@ -62,10 +79,7 @@ test("files locked Bug issue with models.issue-status.field-id from YAML when ci
   const createCall = calls.find((c) => c.method === "POST" && c.path === `/repos/${REPO}/issues`);
   assert.ok(createCall);
   const createdBody = (createCall.body as { body: string }).body;
-  assert.deepEqual(parseCircuitBreakerStateMarker(createdBody), {
-    trippedBaseSha: BASE_SHA,
-    trippedHeadSha: HEAD_SHA,
-  });
+  assert.ok(createdBody.includes(renderCircuitBreakerStateMarker(BASE_SHA, HEAD_SHA)));
 
   const fieldCall = calls.find((c) => c.path.endsWith("/issue-field-values"));
   assert.ok(fieldCall);
@@ -177,7 +191,7 @@ test("re-tripping on a new base updates open or reopened blocker body so findOpe
     state: "closed",
     state_reason: "completed",
     user: { login: "github-actions[bot]" },
-    body: `${marker}\n${blockerFingerprintMarker("old")}\n\n${renderCircuitBreakerStateMarker(BASE_SHA, HEAD_SHA)}\n\nOld`,
+    body: `${marker}\n<!-- merge-queue-blocker-fingerprint old -->\n\n${renderCircuitBreakerStateMarker(BASE_SHA, HEAD_SHA)}\n\nOld`,
   };
 
   const github = async (method: string, apiPath: string, body?: unknown) => {
@@ -221,13 +235,8 @@ test("re-tripping on a new base updates open or reopened blocker body so findOpe
   );
   assert.equal(reopened.mode, "tripped");
   assert.equal(reopened.publishResult.action, "reopened");
-
-  const active = await findOpenReleaseBlocker(github, REPO);
-  assert.deepEqual(active, {
-    issueNumber: 888,
-    trippedBaseSha: newBase,
-    trippedHeadSha: newHead,
-  });
+  assert.equal(storedIssue.state, "open");
+  assert.ok(storedIssue.body.includes(renderCircuitBreakerStateMarker(newBase, newHead)));
 
   const nextBase = "5555555555555555555555555555555555555555";
   const nextHead = "6666666666666666666666666666666666666666";
@@ -251,13 +260,7 @@ test("re-tripping on a new base updates open or reopened blocker body so findOpe
   );
   assert.equal(updated.mode, "tripped");
   assert.equal(updated.publishResult.action, "existing-open");
-
-  const activeAfterUpdate = await findOpenReleaseBlocker(github, REPO);
-  assert.deepEqual(activeAfterUpdate, {
-    issueNumber: 888,
-    trippedBaseSha: nextBase,
-    trippedHeadSha: nextHead,
-  });
+  assert.ok(storedIssue.body.includes(renderCircuitBreakerStateMarker(nextBase, nextHead)));
 });
 
 test("closes resolved blockers even when build already opened a successor release PR, and ignores comment-bumped older merged PRs", async () => {
