@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/testing/skills/audit/adapters/*.yaml
+# test-scope: plugins/testing/skills/audit/adapters/*.yaml .github/workflows/pr-require-checks.yml
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -136,6 +136,7 @@ gate 2 "an unknown base is an environment error" "$r" no-such-ref
 WORKFLOW="$SELF_DIR/../.github/workflows/pr-require-checks.yml"
 awk '/^      - name: Check every test for tests that cannot fail$/ { on = 1; next }
   on && /^        run: \|$/ { body = 1; next }
+  on && /^        run: / { print substr($0, 14); exit }
   on && body && /^          / { print substr($0, 11); next }
   on && body { exit }' "$WORKFLOW" >"$TMP_ROOT/check-tests.sh"
 new_repo

@@ -1,0 +1,152 @@
+name: PR Run Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-run-checks:
+    name: PR Run Checks
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    with:
+      runner: ubuntu-24.04
+      config-path: automation.json
+      policy-ratchets: true
+      comment-lint: true
+      max-file-lines: true
+      biome: true
+      ruff: true
+      golangci: true
+      knip: true
+      vulture: true
+      ast-grep: true
+      osv-scanner: true
+      markdown: true
+      markdown-extra-globs: '.changes/**/*.md'
+      actionlint: true
+      exec-bit: true
+      eol-renormalize: true
+      lychee-offline: false
+      check-jsonschema: true
+      check-jsonschema-files: .github/dependabot.yml
+      check-jsonschema-builtin-schema: vendor.dependabot
+      shellcheck: false
+      typos: false
+      gitleaks: false
+      editorconfig: false
+      machine-specific-paths: false
+      comment-hygiene: false
+      filters: |
+        comment-lint:
+          .github/**
+          docs/conventions/**
+          AGENTS.md
+          CLAUDE.md
+          **/*.sh
+          **/*.bash
+          **/*.py
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+          **/*.ps1
+          **/*.psm1
+        markdown:
+          .github/**
+          **/*.md
+          .changes/**/*.md
+          **/.markdownlint*
+        actionlint:
+          .github/**
+        check-jsonschema:
+          .github/**
+        policy-ratchets:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          automation.json
+          **/*.md
+          **/*.sh
+          **/*.bash
+          **/*.py
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+          **/*.yml
+          **/*.yaml
+        max-file-lines:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          **/*.sh
+          **/*.py
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+        biome:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          biome.json
+          package.json
+          package-lock.json
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.jsx
+          **/*.ts
+          **/*.tsx
+        ruff:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          ruff.toml
+          pyproject.toml
+          **/*.py
+        vulture:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          pyproject.toml
+          **/*.py
+        ast-grep:
+          .github/**
+          scripts/**
+          lib/**
+          plugins/**
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+          **/*.py
+        knip:
+          .github/**
+          package.json
+          package-lock.json
+          **/knip.*
+          **/*.js
+          **/*.cjs
+          **/*.mjs
+          **/*.ts
+          **/*.tsx
+        golangci:
+          **/*.go
+          **/go.mod
+          **/go.sum

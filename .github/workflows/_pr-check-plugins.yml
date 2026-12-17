@@ -1,0 +1,240 @@
+name: PR Check Plugins
+
+on:
+  workflow_call:
+    inputs:
+      lane-base:
+        required: false
+        type: string
+        default: ""
+      standards-sha:
+        required: false
+        type: string
+        default: ""
+      run-manifests:
+        required: false
+        type: string
+        default: "true"
+      run-tests:
+        required: false
+        type: string
+        default: "true"
+    outputs:
+      queued-pr-waited:
+        value: ${{ jobs.check-plugins.outputs.queued-pr-waited }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+  npm_config_audit: "false"
+  npm_config_fetch_timeout: "60000"
+  npm_config_fund: "false"
+  npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
+
+jobs:
+  check-plugins:
+    name: Check Plugins
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      queued-pr-waited: ${{ steps.queued_pr.outputs.waited }}
+    env:
+      STANDARDS_COMMIT: ${{ inputs.standards-sha }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Guard managed files
+        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
+      - name: Return the tree to the checked-out commit
+        run: bash .github/scripts/pr-require-checks/restore-checked-out-tree.sh
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Restore the pip cache
+        id: pip_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      - name: Install the pinned YAML reader
+        run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
+      - name: Save the pip cache
+        if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ steps.pip_cache.outputs.cache-primary-key }}
+      - name: Check plugin hook configs for bare userConfig argv tokens
+        id: userconfig_argv
+        continue-on-error: true
+        shell: bash scripts/run-hygiene-gate.sh userconfig-argv {0}
+        run: scripts/check-hook-userconfig-argv.sh
+      - name: Check every catalog entry resolves to a present, name-matching plugin manifest, and no plugin but external-agents has a top-level bin/
+        id: plugin_manifest_presence
+        continue-on-error: true
+        shell: bash scripts/run-hygiene-gate.sh plugin-manifest-presence {0}
+        run: scripts/check-plugin-manifest-presence.sh
+      - name: Resolve the queued pull request
+        id: queued_pr
+        if: github.event_name == 'merge_group'
+        continue-on-error: true
+        env:
+          QUEUE_HEAD_REF: ${{ github.event.merge_group.head_ref }}
+          GH_TOKEN: ${{ github.token }}
+          QUEUED_PR_WAIT_SECONDS: 600
+        shell: bash scripts/run-hygiene-gate.sh queued-pr {0}
+        run: |
+          bash .github/scripts/pr-require-checks/resolve-queued-pr.sh
+      - name: Run plugin and changelog hygiene gates
+        id: plugins_hygiene
+        continue-on-error: true
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+          CHANGELOG_HEAD_REF: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.head_ref || github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
+          CHANGELOG_PR_AUTHOR: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.author || github.event.pull_request.user.login }}
+          CHANGELOG_PR_HEAD: ${{ steps.queued_pr.outputs.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          QUEUED_PR: ${{ steps.queued_pr.outcome }}
+        shell: bash scripts/run-hygiene-gate.sh plugins-hygiene {0}
+        run: bash scripts/run-check-plugins-hygiene.sh
+      - name: Validate marketplace manifest
+        id: marketplace_schema
+        if: inputs.run-manifests == 'true'
+        continue-on-error: true
+        shell: bash scripts/run-hygiene-gate.sh marketplace-schema {0}
+        run: check-jsonschema --schemafile https://json.schemastore.org/claude-code-marketplace.json .claude-plugin/marketplace.json
+      - name: Validate plugin manifests
+        id: plugin_schema
+        if: inputs.run-manifests == 'true'
+        continue-on-error: true
+        shell: bash scripts/run-hygiene-gate.sh plugin-schema {0}
+        run: check-jsonschema --schemafile https://json.schemastore.org/claude-code-plugin-manifest.json plugins/*/.claude-plugin/plugin.json
+      - name: Detect duplicate keys in plugin/marketplace manifests
+        id: duplicate_keys
+        if: inputs.run-manifests == 'true'
+        continue-on-error: true
+        shell: bash scripts/run-hygiene-gate.sh manifest-duplicate-keys {0}
+        run: python3 scripts/check-manifest-duplicate-keys.py
+      - name: Set up Node
+        if: inputs.run-tests == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Verify carrying plugins bumped when a generated copy's canonical changed
+        if: inputs.run-tests == 'true'
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+        run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/sync-shared-copies.sh --check-bump
+      - name: Verify contract, changelog, and carrying plugins bumped together
+        if: inputs.run-tests == 'true'
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+        run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/check-standards-contract-bump.sh
+      - name: Check for unregistered or drifted cross-plugin source clusters
+        if: inputs.run-tests == 'true'
+        run: scripts/check-cross-plugin-source-drift.sh --check
+      - name: Check that no plugin loads a file from a sibling plugin
+        if: inputs.run-tests == 'true'
+        run: scripts/check-plugin-imports.sh
+      - name: Restore the pinned tool downloads
+        if: inputs.run-tests == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1
+      - name: Install pinned shfmt
+        if: inputs.run-tests == 'true'
+        uses: $/.github/actions/setup-pinned-shfmt
+        with:
+          cache-dir: ~/.cache/ci-tools
+      - name: Install pinned gitleaks
+        if: inputs.run-tests == 'true'
+        uses: $/.github/actions/setup-pinned-gitleaks
+        with:
+          cache-dir: ~/.cache/ci-tools
+      - name: Install pinned typos for the git hooks and their CI replay
+        if: inputs.run-tests == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/typos@main
+        with:
+          config: _typos.toml
+          paths: lefthook-remote.yml
+          annotations: 'false'
+      - name: Install pinned Go and goimports for the git hooks and their CI replay
+        if: inputs.run-tests == 'true'
+        run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
+      - name: Restore the npm cache for the git hooks and their CI replay
+        if: inputs.run-tests == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      - name: Install the locked biome and markdownlint-cli2 for the git hooks and their CI replay
+        if: inputs.run-tests == 'true'
+        timeout-minutes: 2
+        run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
+      - name: Verify every git hook stays within its time budget
+        id: git_hook_time_budget
+        continue-on-error: true
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+        shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
+        run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
+      - name: Check out the standards commit the hooks' tool configs come from
+        if: inputs.run-tests == 'true'
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
+      - name: Install the pinned actionlint for the CI replay
+        if: inputs.run-tests == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+        with:
+          paths: .github/workflows/on-pull-request-review.yml
+          color: 'false'
+      - name: Install and verify the pinned ShellCheck for the CI replay
+        if: inputs.run-tests == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
+        with:
+          files: scripts/check-excluded-hook-jobs.sh
+          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
+      - name: Run the pre-commit jobs lefthook.yml leaves to CI
+        if: inputs.run-tests == 'true'
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        run: scripts/check-excluded-hook-jobs.sh HEAD "${DIFF_BASE:-HEAD^1}"
+      - name: Check performance counter ceilings
+        if: inputs.run-tests == 'true'
+        run: bash .github/scripts/pr-require-checks/check-performance-ceilings.sh
+      - name: Report not applicable to a docs-only diff
+        if: inputs.run-tests == 'false'
+        run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the manifest schemas and duplicate-key detector, the shared-library bump checks, the cross-plugin drift check and the counter ceilings cannot be affected — reporting success."
+      - name: Aggregate hygiene results
+        if: always()
+        env:
+          CHECK_RESULTS: |
+            userconfig-argv=${{ steps.userconfig_argv.outcome }}
+            plugin-manifest-presence=${{ steps.plugin_manifest_presence.outcome }}
+            queued-pr=${{ github.event_name != 'merge_group' && 'success' || steps.queued_pr.outcome }}
+            plugins-hygiene=${{ steps.plugins_hygiene.outcome }}
+            git-hook-time-budget=${{ steps.git_hook_time_budget.outcome }}
+            marketplace-schema=${{ inputs.run-manifests == 'false' && 'success' || steps.marketplace_schema.outcome }}
+            plugin-schema=${{ inputs.run-manifests == 'false' && 'success' || steps.plugin_schema.outcome }}
+            manifest-duplicate-keys=${{ inputs.run-manifests == 'false' && 'success' || steps.duplicate_keys.outcome }}
+        run: scripts/aggregate-hygiene-results.sh
+      - name: Log the API budget at the end
+        if: always()
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token

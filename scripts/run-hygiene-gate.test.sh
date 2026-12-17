@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml scripts/aggregate-hygiene-results.sh
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-lint-repo.yml .github/workflows/_pr-lint-shell.yml .github/workflows/_pr-check-plugins.yml .github/workflows/_pr-check-skills.yml scripts/aggregate-hygiene-results.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -83,17 +83,18 @@ if [[ -z "$reader" ]]; then
   bad 'the workflow wiring check needs python3 with PyYAML (.github/requirements-ci.txt)'
 else
   wiring=$(
-    "$reader" - "$WORKFLOW" <<'PY' 2>&1
+    "$reader" - "$WORKFLOW" "$ROOT/.github/workflows/_pr-lint-repo.yml" "$ROOT/.github/workflows/_pr-lint-shell.yml" "$ROOT/.github/workflows/_pr-check-plugins.yml" "$ROOT/.github/workflows/_pr-check-skills.yml" <<'PY' 2>&1
 import re
 import sys
 
 import yaml
 
-doc = yaml.safe_load(open(sys.argv[1]))
 row = re.compile(r"^\s*([A-Za-z0-9._-]+)=\$\{\{.*\bsteps\.([A-Za-z0-9_-]+)\.outcome\s*\}\}\s*$")  # portability-ok: Python re in a heredoc, not grep or sed
 problems = []
 jobs = 0
-for job_id, job in doc["jobs"].items():
+for wf_path in sys.argv[1:]:
+  doc = yaml.safe_load(open(wf_path))
+  for job_id, job in doc["jobs"].items():
     steps = job.get("steps") or []
     aggregators = [s for s in steps if str(s.get("run", "")).strip() == "scripts/aggregate-hygiene-results.sh"]
     if not aggregators:

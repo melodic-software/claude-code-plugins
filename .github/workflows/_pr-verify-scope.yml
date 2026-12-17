@@ -1,0 +1,160 @@
+name: PR Verify Scope
+
+on:
+  workflow_call:
+    inputs:
+      suites:
+        required: false
+        type: string
+        default: "[]"
+      shards:
+        required: false
+        type: string
+        default: "[0]"
+      needs:
+        required: false
+        type: string
+        default: "{}"
+      playwright-cache-key:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  BABYSIT_VERIFY_LEGACY_FAILS: ${{ github.workspace }}/.base/.github/verify-legacy-fails.json
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+  npm_config_audit: "false"
+  npm_config_fetch_timeout: "60000"
+  npm_config_fund: "false"
+  npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
+
+jobs:
+  verify-test-scope:
+    name: Verify Test Scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards || '[0]') }}
+    env:
+      SHARD: ${{ strategy.job-index }}
+      SUITES: ${{ inputs.suites }}
+      TRACE_SHARDS: ${{ inputs.shards }}
+      LEG_PLAN: ${{ inputs.needs }}
+      BROWSER_CACHE_KEY: ${{ inputs.playwright-cache-key }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch base
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Resolve this leg's toolchain flags
+        id: leg_flags
+        run: node .github/capabilities/pr-checks/resolve-leg-flags.ts
+      - name: Restore the npm cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Restore the pip cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
+      - name: Install and verify ShellCheck toolchain
+        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
+        with:
+          files: scripts/aggregate-hygiene-results.sh
+          rcfile: .shellcheckrc
+      - name: Restore the pinned tool downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-duckdb-v1.5.5-lefthook-2.2.2-go-1.27.4-gitleaks-v8.30.1
+      - name: Install pinned shfmt
+        uses: $/.github/actions/setup-pinned-shfmt
+        with:
+          cache-dir: ~/.cache/ci-tools
+      - name: Install pinned gitleaks
+        uses: $/.github/actions/setup-pinned-gitleaks
+        with:
+          cache-dir: ~/.cache/ci-tools
+      - name: Restore the pinned ffmpeg download
+        if: steps.leg_flags.outputs.needs_ffmpeg == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools-ffmpeg
+          key: ci-tools-ffmpeg-${{ runner.os }}-n8.1.3-9-g29e619e767
+      - name: Restore the Playwright browser
+        id: playwright_cache
+        if: steps.leg_flags.outputs.needs_playwright == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ env.BROWSER_CACHE_KEY }}
+      - name: Install strace and dependencies
+        timeout-minutes: 5
+        env:
+          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
+        run: bash .github/scripts/pr-require-checks/install-trace-deps.sh
+      - name: Install pinned typos for the spelling remote suite
+        if: steps.leg_flags.outputs.needs_lefthook == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/typos@main
+        with:
+          config: _typos.toml
+          paths: lefthook-remote.yml
+          annotations: 'false'
+      - name: Install pinned actionlint for the actionlint remote suite
+        if: steps.leg_flags.outputs.needs_lefthook == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+        with:
+          paths: .github/workflows/on-pull-request-review.yml
+          color: 'false'
+      - name: Install pinned Go and goimports for the go-format remote suite
+        if: steps.leg_flags.outputs.needs_lefthook == 'true'
+        run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
+      - name: Trace the changed suites
+        id: trace
+        timeout-minutes: 15
+        env:
+          ANIMATION_REQUIRE_DEPS: '1'
+          SPEECH_REQUIRE_DEPS: '1'
+          DEMO_VIDEO_REQUIRE_DEPS: '1'
+          MEDIA_RENDER_REQUIRE_DEPS: '1'
+          INVENTORY_REQUIRE_ACORN: '1'
+          CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
+          PLUGIN_TEST_REQUIRE_NODE: '1'
+          VISUAL_COMPARE_REQUIRE: '1'
+          VISUAL_COMPARE_DEPS_DIR: .work
+          GUARDRAILS_REQUIRE_LEFTHOOK: '1'
+          LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
+        run: bash .github/scripts/pr-require-checks/trace-changed-suites.sh
+      - name: Upload the trace report
+        if: ${{ failure() && steps.trace.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: selection-trace-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/selection-audit/*.md
+            ${{ runner.temp }}/selection-audit/*.tsv
+            ${{ runner.temp }}/selection-audit/logs/
+          retention-days: 7
+      - name: Log the API budget at the end
+        if: always()
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
