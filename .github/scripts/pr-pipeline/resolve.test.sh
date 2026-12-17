@@ -142,8 +142,6 @@ ARTIFACTS_NONE="$(jq '.total_count = 0 | .artifacts = []' "$ARTIFACTS_VALID" | w
 ARTIFACTS_EXPIRED="$(jq '(.artifacts[] | select(.name == "automation-otel-review-21065-47405314875-1") | .expired) = true' "$ARTIFACTS_VALID" | write_json artifacts-expired.json)"
 
 TELEMETRY_HOLD="$FIX_DIR/telemetry-47405314875.jsonl"
-# telemetry.jsonl from artifact automation-otel-review-22455-49929971609-1, a passing review of #22455
-# whose run resolved ci-workflows review-pull-request.yml@main to 4e3039f9 (the first main that records baseRef).
 TELEMETRY_CAPTURED_PASS="$FIX_DIR/telemetry-49929971609.jsonl"
 TELEMETRY_PASS="$(jq -c --arg run "$RUN_ID" --arg pr 21065 --arg repo_url "https://github.com/$REPO" '
   if .schemaVersion == 1 then
