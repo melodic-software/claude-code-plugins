@@ -841,7 +841,7 @@ compile it and `mv` to put the cache in place. A map `jq` rejects is cached the 
 way, and while it stays malformed each call also pays the shared notice latch: three
 process creations, one of them a `find`. A `jq` that exits non-zero is not cached and
 runs again on the next call. A command that names no root or marker is not parsed.
-`block-cross-domain.test.sh` pins the counts with the strace census
+`block-cross-domain-census.test.sh` pins the counts with the strace census
 `block-dangerous-git.test.sh` uses, on hosts where strace runs. Measured on the same
 host and harness as the entry above, 15 interleaved rounds of `--runs 7` at guardrails
 0.61.2, against `block_cross_domain_enabled=false`: the `Bash` row's paired median

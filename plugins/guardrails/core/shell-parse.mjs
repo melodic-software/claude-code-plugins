@@ -270,8 +270,7 @@ function delimHasDblQuotedEscape(w) {
 
 const isHeredocRedirect = (o) => isHeredocOp(o) && o.Word != null;
 
-// Nodes that run onto a later line, less those that reach it only by holding a here-doc body.
-function multilineNodes(all) {
+function multilineNodesExceptBodyHolders(all) {
   return all.filter(
     (o) =>
       o.Pos?.Line != null &&
@@ -290,7 +289,7 @@ function scanHeredocBodies(all, buf) {
   const heredocs = all
     .filter(isHeredocRedirect)
     .sort((a, b) => (a.OpPos?.Offset ?? 0) - (b.OpPos?.Offset ?? 0));
-  const multiline = heredocs.length > 0 ? multilineNodes(all) : [];
+  const multiline = heredocs.length > 0 ? multilineNodesExceptBodyHolders(all) : [];
   const starts = [];
   const bodies = [];
   const more = [];
@@ -310,8 +309,6 @@ function scanHeredocBodies(all, buf) {
     const nlIdx = buf.indexOf(0x0a, opPos);
     const lineEnd = nlIdx < 0 ? buf.length : nlIdx + 1;
     let start = h.Hdoc?.Pos?.Offset ?? -1;
-    // Bash starts the text after the first newline that ends the operator's line. A
-    // here-doc stacked on that line starts where the one before it ended instead.
     if (
       multiline.some((o) => o.Pos.Offset > opPos && o.Pos.Line === opLine) ||
       (start >= 0 && start !== lineEnd && (start !== prevEnd || prevStart < lineEnd))

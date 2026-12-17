@@ -502,8 +502,6 @@ hook::_bps_tree_decode() {
         __hu_be=${__hu_bcmd:__hu_bo}
         __hu_be=${__hu_be%%$'\n'*}
         __hu_bnl=$((__hu_bo + ${#__hu_be} + 1))
-        # Bash starts the text after the first newline that ends the operator's line. A
-        # here-doc stacked on that line starts where the one before it ended instead.
         if ((${__hu_bt[__hu_bi++]})) ||
           ((__hu_bs >= 0 && __hu_bs != __hu_bnl && (__hu_bs != __hu_bp || __hu_bps < __hu_bnl))); then
           HOOK_BPS_FAIL="a here-doc whose text bash and shfmt may start on different lines"
