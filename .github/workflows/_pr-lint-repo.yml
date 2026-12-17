@@ -95,18 +95,13 @@ jobs:
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/typos@main
         with:
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-          paths: ${{ steps.typos_paths.outputs.paths }}
-          exclude: vendor/gitleaks/gitleaks-rules.json plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/** .github/verify-legacy-fails.json plugins/review/evals/revert-*/fixtures/**
+          options-json: ${{ format('{{"standards-ref":{0},"paths":{1},"exclude":"vendor/gitleaks/gitleaks-rules.json plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/** .github/verify-legacy-fails.json plugins/review/evals/revert-*/fixtures/**"}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main'), toJSON(steps.typos_paths.outputs.paths)) }}
       - name: Scan for secrets
         id: gitleaks
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
-          config: .gitleaks.toml
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-          scan-mode: git
-          log-opts: ${{ contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) && 'HEAD' || '' }}
+          options-json: ${{ format('{{"config":".gitleaks.toml","standards-ref":{0},"scan-mode":"git","log-opts":{1}}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main'), toJSON(contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) && 'HEAD' || '')) }}
       - name: Check local links and anchors
         id: lychee
         continue-on-error: true

@@ -79,10 +79,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
-      bot-sender-ids: ${{ needs.resolve-trigger.outputs.bot-sender-ids }}
-      trusted-workflow-run-path: ${{ needs.resolve-trigger.outputs.trusted-path }}
-      trusted-workflow-run-conclusions: ${{ needs.resolve-trigger.outputs.trusted-conclusions }}
-      trusted-workflow-run-events: ${{ needs.resolve-trigger.outputs.trusted-events }}
+      options-json: ${{ format('{{"bot-sender-ids":{0},"trusted-workflow-run-path":{1},"trusted-workflow-run-conclusions":{2},"trusted-workflow-run-events":{3}}}', toJSON(needs.resolve-trigger.outputs.bot-sender-ids), toJSON(needs.resolve-trigger.outputs.trusted-path), toJSON(needs.resolve-trigger.outputs.trusted-conclusions), toJSON(needs.resolve-trigger.outputs.trusted-events)) }}
 
   file-demotion-issue:
     name: File Demotion Issue
@@ -196,7 +193,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
 
@@ -224,7 +221,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with: { tokens: github-token }
 
   file-revert:
@@ -303,7 +300,7 @@ jobs:
         with: { node-version-file: .base/.node-version }
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/check-kill-switch
         with:
           value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
@@ -327,7 +324,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
 
@@ -350,7 +347,7 @@ jobs:
         with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, fetch-depth: 0, persist-credentials: false, set-safe-directory: false }
       - name: Setup the revert branch push
         id: prepare
-        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-maintenance-write
         with: { lane: file-demotion-issues, activity: push-red-main-revert, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
       - name: Push the signed revert branch
         id: push
@@ -366,7 +363,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: lanes-app github-token
 
@@ -389,7 +386,7 @@ jobs:
         with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, persist-credentials: false, set-safe-directory: false }
       - name: Setup the revert pull request publish
         id: prepare
-        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/setup-maintenance-write
         with: { lane: file-demotion-issues, activity: open-red-main-revert-pr, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
       - name: Open the revert pull request
         id: publish
@@ -405,7 +402,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: lanes-app github-token
 
@@ -434,7 +431,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: $/.github/actions/log-api-budget
         with:
           tokens: github-token
 
@@ -476,7 +473,8 @@ jobs:
         env:
           API_BUDGET_TOKEN: github-token
         uses: melodic-software/ci-workflows/.github/actions/check-trusted-trigger@main
-        with: { standards-path: "${{ steps.standards.outputs.path }}", require-pr: "false", require-kind: human, lanes-app-id: "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}", bot-sender-ids: "${{ needs.resolve-trigger.outputs.bot-sender-ids }}", trusted-workflow-run-path: "${{ needs.resolve-trigger.outputs.trusted-path }}", trusted-workflow-run-conclusions: "${{ needs.resolve-trigger.outputs.trusted-conclusions }}", trusted-workflow-run-events: "${{ github.event_name == 'workflow_run' && 'schedule' || '' }}" }
+        with:
+          options-json: ${{ format('{{"standards-path":{0},"require-pr":"false","require-kind":"human","lanes-app-id":{1},"bot-sender-ids":{2},"trusted-workflow-run-path":{3},"trusted-workflow-run-conclusions":{4},"trusted-workflow-run-events":{5}}}', toJSON(steps.standards.outputs.path), toJSON(vars.AUTOMATION_LANES_APP_SENDER_ID), toJSON(needs.resolve-trigger.outputs.bot-sender-ids), toJSON(needs.resolve-trigger.outputs.trusted-path), toJSON(needs.resolve-trigger.outputs.trusted-conclusions), toJSON(github.event_name == 'workflow_run' && 'schedule' || '')) }}
       - name: Stop on untrusted trigger
         if: steps.trust.outcome != 'skipped' && steps.trust.outputs.proceed != 'true'
         env:

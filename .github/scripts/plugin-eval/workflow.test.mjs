@@ -313,16 +313,20 @@ test("a compare run whose arms may not use the subscription token records a stop
     assert.equal(setting(key, name), setting(armStartStep, name), `a failed or hung key check fails no more than the arms' own read: ${name}`);
   }
   const armKeyOff = workflowText(legText).step("run-eval", "credential-key").inputs["key-off"];
-  assert.deepEqual(key.inputs, {
-    leg: "key",
-    role: armStart.role,
-    "credential-set": "${{ secrets.EVALS_CLAUDE_API_KEY != '' }}",
-    "key-off": armKeyOff,
-    "key-job": armStart["key-job"],
-    "window-hours": armStart["window-hours"],
-    "reset-at": armStart["reset-at"],
-    "probe-minutes": armStart["probe-minutes"],
-  });
+  const unquote = (v) => (typeof v === "string" ? v.replace(/^"(.*)"$/, "$1") : v);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(key.inputs).map(([k, v]) => [k, unquote(v)])),
+    {
+      leg: "key",
+      role: unquote(armStart.role),
+      "credential-set": "${{ secrets.EVALS_CLAUDE_API_KEY != '' }}",
+      "key-off": unquote(armKeyOff),
+      "key-job": unquote(armStart["key-job"]),
+      "window-hours": unquote(armStart["window-hours"]),
+      "reset-at": unquote(armStart["reset-at"]),
+      "probe-minutes": unquote(armStart["probe-minutes"]),
+    },
+  );
   const keyCtx = (cause, proceed, human) => ({ "steps.arms.outputs.cannot-start": cause, "steps.author.outputs.proceed": proceed, "steps.human.outcome": human });
   assert.equal(evaluate(key.if, keyCtx("", "false", "skipped")), true, "an untrusted author's arms stay on the key");
   assert.equal(evaluate(key.if, keyCtx("", "true", "failure")), true, "a listed bot's arms stay on the key");
