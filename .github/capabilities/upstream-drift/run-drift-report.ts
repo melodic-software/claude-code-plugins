@@ -58,17 +58,23 @@ export function runPinnedDriftReport(
 export function runVendoredDriftReport(
   env: DriftReportEnv = process.env,
   runner: typeof runShellScript = runShellScript,
+  writeStdout: (chunk: string) => void = (chunk) => {
+    process.stdout.write(chunk);
+  },
 ): number {
   const driftDir = path.join(env.RUNNER_TEMP || "/tmp", "drift");
   fs.mkdirSync(driftDir, { recursive: true });
   const vendoredFile = path.join(driftDir, "vendored.txt");
   const brokenFile = path.join(driftDir, "broken-contract.txt");
-  const { status } = runner("scripts/upstream-drift-vendored-report.sh", [
+  const { status, stdout } = runner("scripts/upstream-drift-vendored-report.sh", [
     "--output",
     vendoredFile,
     "--broken-contract",
     brokenFile,
   ]);
+  if (stdout) {
+    writeStdout(stdout);
+  }
   if (status >= 2) {
     return status;
   }
