@@ -261,18 +261,25 @@ install records' paths or, with none, the marketplace entry's source. A plugin t
 `--allow-worktree-hook source-control@melodic-software`. Naming a plugin the batch does not load, or
 one without the hook, is an error. `CLAUDE_CODE_PLUGIN_DIRS` refuses the batch too. Before each
 later `claude` call the harness reads the same plugins again and stops the batch with exit 2 if they
-differ from what it checked: a hook command added, removed or changed, or, for a plugin that has
-hooks, a folder or version that changed (an update that keeps the hook's command but runs a new
-script). `run` records each accepted plugin, its hook commands and its folders and versions once in
-`<out-dir>/worktree-hooks-accepted.jsonl`, and `report` prints an `accepted risk:` line for each.
+differ from what it checked: a plugin added or removed, a hook command added, removed or changed,
+or, for a plugin with a `WorktreeCreate` hook or hooks it could not read, a changed pin. A pin is
+each folder the plugin loads from, with links resolved, and its install record's version and
+commit (else the marketplace entry's version) and its manifest's version, so an update that keeps
+the hook's command but runs a new script stops the batch. `run` records each accepted plugin, its
+hook commands and its pins once in `<out-dir>/worktree-hooks-accepted.jsonl` (a row an older
+harness wrote without pins still counts for the same plugin and hooks), and `report` prints an
+`accepted risk:` line for each.
 The guard cannot see plugins synced from a claude.ai account, plugins that server-managed settings
 or OS policy (macOS managed preferences, the Windows registry) enable, or plugins that a
 `.claude/settings.local.json` the repository tracks enables, even one the user's settings disable,
 since it does not read them; check `/plugin` for them before a batch. A change to the installed
 plugins or settings outside the run's repository that a call makes is caught only before the next
-call (each run's settings already deny writes to the repository's `.claude` folder), and an edit to
-a hook script in place, at the same folder and version, is not caught. Any other hook, from a plugin, the user's settings or the
-repository's project settings, that runs git in the run's repository during a call sees what the
+call (each run's settings already deny writes to the repository's `.claude` folder). Pins cover only
+the files inside a plugin's folder and identify them by the folder, versions and commit, not by
+content, so these are not caught: an edit to a hook script in place that changes none of them,
+such as a marketplace-source, `--copy` or skills-folder plugin edited without a version bump, and a
+change to a program on `PATH` or a file outside the folder that a hook command runs. Any other
+hook, from a plugin, the user's settings or the repository's project settings, that runs git in the run's repository during a call sees what the
 call has written. Managed settings that set `disableAllHooks` or `allowManagedHooksOnly` also drop
 the harness's hook. When either product changes which variables select a credential, update the list
 from Claude Code's
