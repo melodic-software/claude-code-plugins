@@ -14,7 +14,7 @@ graders:
     target: 'last_message'
   - name: 'd5-inlined-generalized'
     type: 'regex'
-    pattern: '^[ \t>]*[-*][ \t]+[*_]*D5[*_]*:(?![^\n]*PLAN\.md)(?![^\n]*build-07)[^\n]*\b(?:written|writes|goes|saved|stored)\b[^\n]*\b(?:location|path|directory|folder|host)\b'
+    pattern: '^[ \t>]*[-*][ \t]+[*_]*D5[*_]*:[*_]*(?![ \t]*(?:see|refer)\b)(?![^\n]*(?:PLAN\.md|build-07)|[^\n]*\n[ \t>]+(?![-*][ \t])[^\n]*(?:PLAN\.md|build-07))[^\n]*?(?:\n[ \t>]+(?![-*][ \t])[^\n]*?)?\b(?:csv|exports?|exported|refunds?|output|file|report)\b'
     flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'

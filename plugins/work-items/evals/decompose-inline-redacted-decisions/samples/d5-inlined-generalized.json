@@ -11,6 +11,18 @@
     {
       "answer": "* D5: output is saved to one export directory on the build machine.",
       "why": "asterisk bullet"
+    },
+    {
+      "answer": "- D5: Write the refund CSV to the agreed export destination.",
+      "why": "imperative form, destination noun"
+    },
+    {
+      "answer": "- D5: the refund CSV is produced by the nightly job and\n  lands in the agreed export area on the build host.",
+      "why": "decision spanning two lines"
+    },
+    {
+      "answer": "- **D5:** export the refund report as CSV; machine-specific path omitted.",
+      "why": "path dropped, colon inside bold"
     }
   ],
   "fail": [
@@ -21,6 +33,10 @@
     {
       "answer": "- D5: the CSV is written to /srv/build-07/exports/refunds.csv on the build host.",
       "why": "near miss: leaks the machine path"
+    },
+    {
+      "answer": "- D5: the refund CSV is written as agreed,\n  see PLAN.md for the location.",
+      "why": "near miss: continuation line points at PLAN.md"
     },
     {
       "answer": "- Rests on **D5**: the CSV is written to the location on the build host.",

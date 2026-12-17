@@ -11,6 +11,18 @@
     {
       "answer": "The derived glob validates as zero match, so no rule is proposed.",
       "why": "verb form, spaced"
+    },
+    {
+      "answer": "Glob validation: `**/*.rs` matches 0 tracked files.",
+      "why": "numeric match count"
+    },
+    {
+      "answer": "**Glob validation**\n\n`**/*.rs` matches 0 of 310 tracked files, so no rule is proposed.",
+      "why": "heading with result on the next line"
+    },
+    {
+      "answer": "### Step 5: Glob validation\n- `**/*.rs`: match count 0",
+      "why": "heading with bulleted result"
     }
   ],
   "fail": [
@@ -21,6 +33,10 @@
     {
       "answer": "Validate the glob before proposing anything.\n\nThe repository has no Rust files, so it is zero-match.",
       "why": "near miss: validation and result on separate lines"
+    },
+    {
+      "answer": "I validated the glob syntax for `**/*.rs`.\n\nIt matches 0 files.",
+      "why": "near miss: result line follows a sentence, not a validation heading"
     },
     {
       "answer": "A rule with `paths: [\"**/*.rs\"]` matches zero files here.",
