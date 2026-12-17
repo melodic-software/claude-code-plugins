@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "plugins": {
+    "source-control@melodic-software": [
+      {
+        "scope": "user",
+        "installPath": "/placeholder/plugins/cache/melodic-software/source-control/21.0.0",
+        "version": "21.0.0",
+        "installedAt": "2026-11-02T22:09:50.197Z",
+        "lastUpdated": "2026-12-16T15:46:55.128Z",
+        "gitCommitSha": "e81ffff8ba6e2582b9036a6632994a5317f94334",
+        "entryDeclarations": {
+          "strict": true,
+          "relativeSource": "./plugins/source-control"
+        }
+      }
+    ]
+  }
+}

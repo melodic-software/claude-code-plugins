@@ -1,0 +1,11 @@
+{
+  "melodic-software": {
+    "source": {
+      "source": "github",
+      "repo": "melodic-software/claude-code-plugins"
+    },
+    "installLocation": "/placeholder/plugins/marketplaces/melodic-software",
+    "lastUpdated": "2026-12-16T16:59:25.211Z",
+    "autoUpdate": true
+  }
+}
