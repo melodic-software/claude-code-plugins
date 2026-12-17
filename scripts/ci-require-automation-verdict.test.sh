@@ -97,9 +97,6 @@ CAPTURED_REVIEW_HEAD="$(jq -r '.workflow_runs[0].head_sha' "$CAPTURED_REVIEW_RUN
 CAPTURED_REVIEW_REPO="$(jq -r '.workflow_runs[0].head_repository.full_name' "$CAPTURED_REVIEW_RUN_FILE")"
 CAPTURED_REVIEW_PR="$(jq -r '.workflow_runs[0].pull_requests[0].number' "$CAPTURED_REVIEW_RUN_FILE")"
 CAPTURED_REVIEW_SUITE="$(jq -r '.workflow_runs[0].check_suite_id' "$CAPTURED_REVIEW_RUN_FILE")"
-# Dual-event twin fixtures derive every run from the captured on-pull-request-review.yml payload so the
-# real path, head repository, pull_requests and referenced_workflows reach the twin fallback; only id,
-# check_suite_id, event, status and conclusion are controlled. Each arg is "id:suite:event:status:conclusion".
 captured_review_variants() {
   jq -c --arg spec "$*" '
     .workflow_runs[0] as $run

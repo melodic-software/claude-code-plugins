@@ -235,8 +235,6 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$checks")
       if [[ -z "$verdict" && "$conclusion" == success ]]; then
         latest_event=$(jq -r '.event // ""' <<<"$latest")
-        # Pick the newest non-skipped opposite-event run first, then require it to have completed with
-        # success or failure; never fall back past a newer in-progress or cancelled opposite-event run.
         twin=$(jq -c --arg ev "$latest_event" '[.[] | select(.event != $ev and .conclusion != "skipped")] | sort_by(.id) | last // empty' <<<"$matched")
         twin_status=$(jq -r '.status // ""' <<<"${twin:-null}")
         twin_conclusion=$(jq -r '.conclusion // ""' <<<"${twin:-null}")
