@@ -36,8 +36,45 @@ function yqToJson(yamlPath: string, expr: string): string | null {
   return res.status === 0 ? res.stdout : null;
 }
 
+function writePipelineSwitches(dir: string, pipelineYaml: string): void {
+  const pipelinePath = join(dir, "pr-pipeline.yaml");
+  writeFileSync(pipelinePath, pipelineYaml);
+  const pipelineJson = yqToJson(pipelinePath, ".");
+  if (pipelineJson === null) {
+    return;
+  }
+  const pipelineJsonPath = join(dir, "pr-pipeline.json");
+  writeFileSync(pipelineJsonPath, pipelineJson);
+  const switchesRes = spawnSync(
+    process.execPath,
+    [join(dir, "merge-holds.mjs"), "switches", pipelineJsonPath],
+    { encoding: "utf8", maxBuffer: 4 * 1024 * 1024 },
+  );
+  if (switchesRes.status !== 0) {
+    return;
+  }
+  const switchesPath = join(dir, "hold-switches.json");
+  writeFileSync(switchesPath, switchesRes.stdout);
+  try {
+    const parsed = JSON.parse(switchesRes.stdout) as Record<string, unknown>;
+    const rawPinHold = parsed["merge.pin-hold"];
+    const pinHold = typeof rawPinHold === "boolean" && rawPinHold;
+    writeFileSync(join(dir, "pin-hold"), `${pinHold ? "true" : "false"}\n`);
+  } catch {
+    writeFileSync(join(dir, "pin-hold"), "false\n");
+  }
+}
+
 export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesResult {
-  const { baseSha, runnerTemp, githubOutput, cwd = process.cwd(), log = console.log } = options;
+  const {
+    baseSha,
+    runnerTemp,
+    githubOutput,
+    cwd = process.cwd(),
+    log = (line: string) => {
+      process.stdout.write(`${line}\n`);
+    },
+  } = options;
   const dir = join(runnerTemp, "queue-rules");
 
   if (!SHA40_RE.test(baseSha)) {
@@ -75,30 +112,7 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
 
   const pipelineYaml = gitShow(cwd, `${baseSha}:docs/conventions/pr-pipeline.yaml`);
   if (pipelineYaml !== null) {
-    const pipelinePath = join(dir, "pr-pipeline.yaml");
-    writeFileSync(pipelinePath, pipelineYaml);
-    const pipelineJson = yqToJson(pipelinePath, ".");
-    if (pipelineJson !== null) {
-      const pipelineJsonPath = join(dir, "pr-pipeline.json");
-      writeFileSync(pipelineJsonPath, pipelineJson);
-      const switchesRes = spawnSync(
-        process.execPath,
-        [join(dir, "merge-holds.mjs"), "switches", pipelineJsonPath],
-        { encoding: "utf8", maxBuffer: 4 * 1024 * 1024 },
-      );
-      if (switchesRes.status === 0) {
-        const switchesPath = join(dir, "hold-switches.json");
-        writeFileSync(switchesPath, switchesRes.stdout);
-        try {
-          const parsed = JSON.parse(switchesRes.stdout) as Record<string, unknown>;
-          const rawPinHold = parsed["merge.pin-hold"];
-          const pinHold = typeof rawPinHold === "boolean" && rawPinHold;
-          writeFileSync(join(dir, "pin-hold"), `${pinHold ? "true" : "false"}\n`);
-        } catch {
-          writeFileSync(join(dir, "pin-hold"), "false\n");
-        }
-      }
-    }
+    writePipelineSwitches(dir, pipelineYaml);
   }
 
   if (githubOutput) {
@@ -111,7 +125,7 @@ export function main(): number {
   const baseSha = process.env.BASE_SHA ?? "";
   const runnerTemp = process.env.RUNNER_TEMP ?? "";
   if (!runnerTemp) {
-    console.error("::error::RUNNER_TEMP is required");
+    process.stderr.write("::error::RUNNER_TEMP is required\n");
     return 1;
   }
   readQueueRules({
