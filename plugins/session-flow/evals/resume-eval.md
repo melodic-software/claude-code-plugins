@@ -149,7 +149,8 @@ reports as a subscription login, so the harness cannot see that overage bills.
 env TMPDIR=<short-dir> python3 -I plugins/session-flow/scripts/harness/resume_eval.py run \
   --root <eval-root> --tmpdir <short-dir> --case <re-name> ... \
   --arm before --arm free-hand --arm compact --reader claude-code --reader codex \
-  --copy before=<plugin-copy> --codex-model <codex-default-model> --runs 10 -j 4 --out <out-dir>
+  --copy before=<plugin-copy> --codex-model <codex-default-model> --runs 10 -j 4 \
+  --allow-worktree-hook source-control@melodic-software --out <out-dir>
 python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
   --graded <out-dir>/graded.jsonl [--graded <out-dir-2>/graded.jsonl] --out <report-dir> \
   [--baseline <arm>.<reader>[@<n>]] [--threshold <T>] [--nondelivery-margin <M>] \
@@ -160,7 +161,8 @@ python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
 exclusion, so the same command continues after a reset. It exits 2 when an arm has no plugin copy to
 seed from, the session is worktree-isolated, `claude`, `git` or (with a Codex reader) `codex` is not
 on `PATH`, `--root`, `--tmpdir`, `--out`, a `--copy` or a `PATH` entry is not where the rule above
-puts it, or a login is not a subscription login (below) or a run left git data that git outside the
+puts it, a loaded plugin registers a `WorktreeCreate` hook that no `--allow-worktree-hook` accepts
+(below), or a login is not a subscription login (below) or a run left git data that git outside the
 sandbox would load (below), 3 on the resource guard, 4 on a usage limit, 5 when a case and arm's
 seed hash differs between runs, 6 while infrastructure exclusions remain (re-run the same command),
 and 7 when runs are at the re-run cap and no other exclusion remains. A run left without a grade is
@@ -234,10 +236,20 @@ a reader's copy, and every `claude` or `codex` call must run inside the run's `r
 run between calls; git that Claude Code runs outside the sandbox during a call sees what the call
 has written so far, so the readers get no `EnterWorktree` or `ExitWorktree`, and a failing
 `WorktreeCreate` hook fails any worktree Claude Code would create, a subagent's included. That hook
-stops Claude Code's own git; a `WorktreeCreate` hook from an enabled plugin still runs beside it,
-and any hook other than the harness's, from a plugin, the user's settings or the repository's
-project settings, that runs git in the run's repository during a call sees what the call has
-written. Managed settings that set `disableAllHooks` or `allowManagedHooksOnly` also drop the
+stops Claude Code's own git; a `WorktreeCreate` hook from a loaded plugin still runs beside it, and
+command hooks run [outside the sandbox](https://code.claude.com/docs/en/sandboxing). So before any
+run starts, `run` reads the hooks of every plugin a run loads: each `--copy`, each plugin the base
+snapshot's or the user's `enabledPlugins` sets true, and each one installed at user scope that
+neither sets, unless it defaults to off. It reads `hooks/hooks.json`, the manifest's `hooks` and the
+marketplace entry's `hooks`, from the install records' paths or, with none, the marketplace entry's
+source. A plugin that registers `WorktreeCreate`, or whose hooks cannot be read, refuses the batch
+with exit 2, unless `--allow-worktree-hook <name@marketplace>` (a `--copy` by its plugin name) names
+it. This repository's own settings enable `source-control`, whose hook places the worktree, so a
+batch here passes `--allow-worktree-hook source-control@melodic-software`. `run` appends each
+accepted plugin and its hook commands to `<out-dir>/worktree-hooks-accepted.jsonl`, and `report`
+prints an `accepted risk:` line for each. Naming a plugin the batch does not load, or one without the
+hook, is an error. Any other hook, from a plugin, the user's settings or the repository's project
+settings, that runs git in the run's repository during a call sees what the call has written. Managed settings that set `disableAllHooks` or `allowManagedHooksOnly` also drop the
 harness's hook. When either product changes which variables select a credential, update the list
 from Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),

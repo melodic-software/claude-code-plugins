@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json
+# test-scope: plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json
 
 import contextlib
 import json
@@ -29,6 +29,14 @@ def _tmp_is_not_shared(monkeypatch: Any) -> None:
     sandbox can write; a test that checks that refusal sets `SANDBOX_WRITABLE` itself."""
     monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", ())
     monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_installed_plugins(monkeypatch: Any, tmp_path_factory: Any) -> None:
+    """A batch reads the plugins Claude Code would load from its configuration directory;
+    tests start from an empty one instead of the machine's."""
+    config = tmp_path_factory.mktemp("claude-config")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
 
 
 def test_history_renders_a_parent_chained_transcript():
@@ -3921,3 +3929,236 @@ def test_only_a_judge_429_in_a_run_is_kept_as_a_usage_limit(
     )
     assert rows[0]["exclusion"]["kind"] == kind
     assert resume_eval._usage_limited(rows[0]) is limited
+
+
+REPO = resume_eval.HERE.parents[3]
+WORKTREE_HOOKS = REPO / "plugins" / "source-control" / "hooks" / "hooks.json"
+OTHER_HOOKS = REPO / "plugins" / "guardrails" / "hooks" / "hooks.json"
+MOD_HOOKS = REPO / "plugins" / "themes" / "hooks" / "hooks.json"
+SOURCE_CONTROL = "source-control@melodic-software"
+GUARDRAILS = "guardrails@melodic-software"
+
+
+def _plugin_folder(
+    root: Path, name: str, hooks: Path, *, inline: bool = False, **manifest: Any
+) -> Path:
+    """A plugin folder whose hooks are a real plugin's `hooks/hooks.json`, as that file or
+    inline in `plugin.json` as its bare event map."""
+    (root / ".claude-plugin").mkdir(parents=True)
+    manifest = {"name": name, **manifest}
+    if inline:
+        manifest["hooks"] = json.loads(hooks.read_text(encoding="utf-8"))["hooks"]
+    else:
+        (root / "hooks").mkdir()
+        (root / "hooks" / "hooks.json").write_bytes(hooks.read_bytes())
+    (root / ".claude-plugin" / "plugin.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    return root
+
+
+def _install(
+    key: str,
+    hooks: Path,
+    *,
+    scope: str = "project",
+    inline: bool = False,
+    **manifest: Any,
+) -> None:
+    """Install `key` in the test's Claude configuration the way installed_plugins.json
+    version 2 records it."""
+    config = Path(os.environ["CLAUDE_CONFIG_DIR"])
+    name, market = key.split("@")
+    root = _plugin_folder(
+        config / "plugins" / "cache" / market / name / "1.0.0",
+        name,
+        hooks,
+        inline=inline,
+        **manifest,
+    )
+    records_file = config / "plugins" / "installed_plugins.json"
+    records = (
+        json.loads(records_file.read_text(encoding="utf-8"))
+        if records_file.is_file()
+        else {"version": 2, "plugins": {}}
+    )
+    record = {"scope": scope, "installPath": str(root), "version": "1.0.0"}
+    if scope != "user":
+        record["projectPath"] = "/elsewhere"
+    records["plugins"][key] = [record]
+    records_file.write_text(json.dumps(records), encoding="utf-8")
+
+
+def _batch(
+    tmp_path: Path, monkeypatch: Any, enabled: dict[str, bool], *extra: str
+) -> int:
+    """`run` with the base snapshot enabling `enabled`, stopped before any run starts."""
+    _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
+
+    def build_base(_repo: Path, _root: Path, cfg: Any) -> Path:
+        cfg.enabled_plugins = enabled
+        return tmp_path / "base"
+
+    monkeypatch.setattr(resume_eval, "build_base", build_base)
+    monkeypatch.setattr(resume_eval, "run_jobs", _no_jobs)
+    (tmp_path / "evals").mkdir()
+    return resume_eval.main(
+        ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
+        + ["--evals-dir", str(tmp_path / "evals"), "--arm", "before"]
+        + ["--reader", "claude-code", "--out", str(tmp_path / "out"), *extra]
+    )
+
+
+def test_an_enabled_plugin_with_a_worktree_hook_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _install(GUARDRAILS, OTHER_HOOKS)
+    code = _batch(tmp_path, monkeypatch, {SOURCE_CONTROL: True, GUARDRAILS: True})
+    err = capsys.readouterr().err
+    assert code == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}: it registers a WorktreeCreate hook" in err
+    )
+    assert "worktree-create-gate.sh" in err
+    assert f"--allow-worktree-hook {SOURCE_CONTROL}" in err
+    assert GUARDRAILS not in err
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_worktree_hook_inline_in_the_manifest_or_from_a_copy_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install("worktree-tools@example", WORKTREE_HOOKS, inline=True)
+    code = _batch(tmp_path / "a", monkeypatch, {"worktree-tools@example": True})
+    assert code == 2
+    assert "plugin worktree-tools@example: it registers" in capsys.readouterr().err
+    copy = _plugin_folder(tmp_path / "copy", "session-flow", WORKTREE_HOOKS)
+    code = _batch(tmp_path / "b", monkeypatch, {}, "--copy", f"before={copy}")
+    assert code == 2
+    assert "plugin session-flow: it registers" in capsys.readouterr().err
+
+
+def test_the_allow_flag_accepts_the_named_plugin_and_records_it(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _install(GUARDRAILS, OTHER_HOOKS)
+    code = _batch(
+        tmp_path,
+        monkeypatch,
+        {SOURCE_CONTROL: True, GUARDRAILS: True},
+        "--allow-worktree-hook",
+        SOURCE_CONTROL,
+    )
+    assert code == 0, capsys.readouterr().err
+    rows = [
+        json.loads(line)
+        for line in (tmp_path / "out" / "worktree-hooks-accepted.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert [row["plugin"] for row in rows] == [SOURCE_CONTROL]
+    assert any("worktree-create-gate.sh" in hook for hook in rows[0]["hooks"])
+    graded = _graded_file(tmp_path / "out" / "graded.jsonl", SINGLE_ARM)
+    _, out = _report(tmp_path, capsys, [graded])
+    assert f"accepted risk: plugin {SOURCE_CONTROL}'s WorktreeCreate hook" in out
+
+
+def test_an_allow_flag_naming_another_plugin_still_refuses(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _install("worktree-tools@example", WORKTREE_HOOKS)
+    code = _batch(
+        tmp_path,
+        monkeypatch,
+        {SOURCE_CONTROL: True, "worktree-tools@example": True},
+        "--allow-worktree-hook",
+        "worktree-tools@example",
+    )
+    err = capsys.readouterr().err
+    assert code == 2
+    assert f"plugin {SOURCE_CONTROL}: it registers" in err
+    assert "plugin worktree-tools@example: it registers" not in err
+
+
+def test_a_disabled_plugin_with_a_worktree_hook_does_not_refuse(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS, scope="user")
+    _install("worktree-tools@example", WORKTREE_HOOKS)
+    _install(
+        "off-by-default@example", WORKTREE_HOOKS, scope="user", defaultEnabled=False
+    )
+    code = _batch(
+        tmp_path / "a",
+        monkeypatch,
+        {SOURCE_CONTROL: False, "worktree-tools@example": True},
+    )
+    err = capsys.readouterr().err
+    assert code == 2 and "plugin worktree-tools@example: it registers" in err
+    assert SOURCE_CONTROL not in err and "off-by-default" not in err
+    code = _batch(tmp_path / "b", monkeypatch, {"worktree-tools@example": True})
+    assert code == 2 and f"plugin {SOURCE_CONTROL}: it registers" in (
+        capsys.readouterr().err
+    )
+
+
+def test_an_allow_flag_for_a_plugin_without_a_worktree_hook_is_an_error(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(GUARDRAILS, OTHER_HOOKS)
+    _install("themes@melodic-software", MOD_HOOKS)
+    for index, (name, why) in enumerate(
+        (
+            ("nowhere@example", "this batch loads no plugin of that name"),
+            (GUARDRAILS, "it registers no WorktreeCreate hook"),
+        )
+    ):
+        code = _batch(
+            tmp_path / str(index),
+            monkeypatch,
+            {GUARDRAILS: True, "themes@melodic-software": True},
+            "--allow-worktree-hook",
+            name,
+        )
+        err = capsys.readouterr().err
+        assert code == 2
+        assert err == f"refused: --allow-worktree-hook {name}: {why}\n"
+
+
+def test_a_plugin_found_only_through_its_marketplace_or_not_at_all(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    config = Path(os.environ["CLAUDE_CONFIG_DIR"])
+    market = config / "plugins" / "marketplaces" / "example"
+    _plugin_folder(
+        market / "plugins" / "worktree-tools", "worktree-tools", WORKTREE_HOOKS
+    )
+    (market / ".claude-plugin").mkdir(parents=True)
+    (market / ".claude-plugin" / "marketplace.json").write_text(
+        json.dumps(
+            {
+                "name": "example",
+                "plugins": [
+                    {"name": "worktree-tools", "source": "./plugins/worktree-tools"}
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (config / "plugins" / "known_marketplaces.json").write_text(
+        json.dumps({"example": {"installLocation": str(market)}}), encoding="utf-8"
+    )
+    enabled = {
+        "worktree-tools@example": True,
+        "missing@elsewhere": True,
+        "cc-plugin-verbs@builtin": True,
+    }
+    code = _batch(tmp_path, monkeypatch, enabled)
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "plugin worktree-tools@example: it registers" in err
+    assert "plugin missing@elsewhere: its hooks cannot be read" in err
+    assert "builtin" not in err

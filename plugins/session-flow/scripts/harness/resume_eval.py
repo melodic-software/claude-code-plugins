@@ -2498,6 +2498,19 @@ def cmd_run(args) -> int:
         print("resource guard STOP: " + "; ".join(stops), file=sys.stderr)
         return 3
     base = build_base(Path(args.repo_root), cfg.root, cfg)
+    try:
+        plugins = plugin_worktree_hooks(
+            run_settings(enabled_plugins=cfg.enabled_plugins)["enabledPlugins"],
+            list(cfg.copies.values()),
+            claude_config_dir(),
+        )
+    except (OSError, ValueError, AttributeError) as exc:
+        print(f"refused: cannot read the installed plugins: {exc}", file=sys.stderr)
+        return 2
+    hook_problems, accepted = worktree_hook_problems(plugins, args.allow_worktree_hook)
+    if hook_problems:
+        print("refused: " + "; ".join(hook_problems), file=sys.stderr)
+        return 2
     if refused := refuse_unsubscribed(cfg, base, codex=codex):
         return refused
     cases = load_cases(Path(args.evals_dir), args.case)
@@ -2520,6 +2533,17 @@ def cmd_run(args) -> int:
     )
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if accepted:
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with (out_dir / WORKTREE_HOOKS_ACCEPTED).open("a", encoding="utf-8") as handle:
+            handle.writelines(
+                json.dumps({**row, "at": stamp}) + "\n" for row in accepted
+            )
+        for row in accepted:
+            print(
+                f"accepted: plugin {row['plugin']}'s WorktreeCreate hook runs outside the sandbox",
+                flush=True,
+            )
     try:
         return run_jobs(
             jobs,
@@ -3023,6 +3047,12 @@ def cmd_report(args) -> int:
         else {}
     )
     lines = Lines()
+    for graded in dict.fromkeys(args.graded):
+        accepted = Path(graded).parent / WORKTREE_HOOKS_ACCEPTED
+        for row in _read_rows(accepted) if accepted.is_file() else []:
+            lines.say(
+                f"accepted risk: plugin {row['plugin']}'s WorktreeCreate hook ran outside the sandbox in {graded} (--allow-worktree-hook, {row['at']})"
+            )
     names = sorted({case for g in groups.values() for case, _ in g.last})
     if args.subset:
         for name in names:
@@ -3172,6 +3202,164 @@ def refuse_unsubscribed(cfg: RunConfig, cwd: Path, *, codex: bool) -> int:
     return 2 if refusals else 0
 
 
+WORKTREE_HOOKS_ACCEPTED = "worktree-hooks-accepted.jsonl"
+
+
+def claude_config_dir() -> Path:
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def _json_at(path: Path, missing: Any = None) -> Any:
+    if missing is not None and not path.exists():
+        return missing
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _worktree_hooks(root: Path, declared: list) -> list[str]:
+    """What the `WorktreeCreate` hooks of the plugin at `root` run: `hooks/hooks.json`
+    merged with each declared `hooks` value, a `./` file path or an inline event map
+    (https://code.claude.com/docs/en/plugins-reference#hooks). Raises on one it cannot read."""
+    files = (
+        [root / "hooks" / "hooks.json"]
+        if (root / "hooks" / "hooks.json").exists()
+        else []
+    )
+    maps = []
+    for each in declared:
+        if isinstance(each, dict):
+            maps.append(each)
+        elif not (root / each).resolve().is_relative_to(root.resolve()):
+            raise ValueError(f"hooks path {each} escapes {root}")
+        else:
+            files.append(root / each)
+    maps += [_json_at(path).get("hooks") or {} for path in files]
+    found = []
+    for event_map in maps:
+        for group in event_map.get("WorktreeCreate") or []:
+            for hook in group.get("hooks") or [{}]:
+                ran = hook.get("command") or hook.get("url") or hook.get("type")
+                found.append(" ".join(str(p) for p in [ran, *hook.get("args", [])]))
+    return found
+
+
+def _listed(value: Any) -> list:
+    return [] if value is None else value if isinstance(value, list) else [value]
+
+
+def plugin_worktree_hooks(
+    enabled: dict, copies: list[str], config: Path
+) -> dict[str, list[str] | None]:
+    """Each plugin a run loads, mapped to what its `WorktreeCreate` hooks run, or to None
+    when its hooks cannot be read. A run loads each `--copy` folder by `--plugin-dir`, each
+    plugin `enabled` or the user's settings under it set true, and each plugin installed at
+    user scope that neither sets, unless its marketplace entry or manifest sets
+    `defaultEnabled` false (https://code.claude.com/docs/en/plugins-reference#defaultenabled). A plugin's folders
+    are its install records' paths or, with none, its marketplace entry's source, and the
+    entry's own `hooks` count too. `@builtin` plugins ship inside Claude Code."""
+    plugins = config / "plugins"
+    installed = _json_at(plugins / "installed_plugins.json", {}).get("plugins", {})
+    known = _json_at(plugins / "known_marketplaces.json", {})
+    user_enabled = _json_at(config / "settings.json", {}).get("enabledPlugins") or {}
+    enabled = {**user_enabled, **enabled}
+    keys = {key for key, on in enabled.items() if on}
+    unset = {
+        key
+        for key, records in installed.items()
+        if key not in enabled and any(r.get("scope") == "user" for r in records)
+    }
+    result: dict[str, list[str] | None] = {}
+    for key in sorted(keys | unset):
+        name, _, market = key.partition("@")
+        if market == "builtin":
+            continue
+        roots = list(
+            dict.fromkeys(
+                Path(r["installPath"])
+                for r in installed.get(key, [])
+                if r.get("installPath")
+            )
+        )
+        try:
+            entry: dict = {}
+            location = (known.get(market) or {}).get("installLocation")
+            if location:
+                catalog = _json_at(
+                    Path(location) / ".claude-plugin" / "marketplace.json"
+                )
+                entry = next(
+                    (e for e in catalog.get("plugins", []) if e.get("name") == name), {}
+                )
+                if not roots and isinstance(entry.get("source"), str):
+                    roots = [Path(location) / entry["source"]]
+            if not roots:
+                result[key] = None
+                continue
+            manifests = [
+                _json_at(r / ".claude-plugin" / "plugin.json", {}) for r in roots
+            ]
+            if key in unset and all(
+                entry.get("defaultEnabled", m.get("defaultEnabled", True)) is False
+                for m in manifests
+            ):
+                continue
+            hooks = []
+            for root, manifest in zip(roots, manifests, strict=True):
+                declared = _listed(manifest.get("hooks")) + _listed(entry.get("hooks"))
+                hooks += _worktree_hooks(root, declared)
+            result[key] = hooks
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            result[key] = None
+    for copy in dict.fromkeys(c for c in copies if c):
+        root = Path(copy)
+        try:
+            manifest = _json_at(root / ".claude-plugin" / "plugin.json", {})
+            name = manifest.get("name") or root.name
+            hooks = _worktree_hooks(root, _listed(manifest.get("hooks")))
+            if name in result and result[name] is not None and hooks is not None:
+                result[name] = [*result[name], *hooks]
+            elif name not in result:
+                result[name] = hooks
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            result[root.name] = None
+    return result
+
+
+def worktree_hook_problems(
+    plugins: dict[str, list[str] | None], allowed: list[str]
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Why the batch refuses, and the plugins `--allow-worktree-hook` accepts. A plugin's
+    `WorktreeCreate` hook is a command hook, which runs outside the sandbox
+    (https://code.claude.com/docs/en/sandboxing), so its git runs during a call, while the
+    harness checks a run's repository only between calls."""
+    hooked = {name: hooks for name, hooks in plugins.items() if hooks != []}
+    problems = [
+        f"--allow-worktree-hook {name}: "
+        + (
+            "this batch loads no plugin of that name"
+            if name not in plugins
+            else "it registers no WorktreeCreate hook"
+        )
+        for name in dict.fromkeys(allowed)
+        if name not in hooked
+    ]
+    accepted = []
+    for name, hooks in hooked.items():
+        if name in allowed:
+            accepted.append({"plugin": name, "hooks": hooks})
+            continue
+        what = (
+            "its hooks cannot be read, so it may register a WorktreeCreate hook"
+            if hooks is None
+            else f"it registers a WorktreeCreate hook ({'; '.join(hooks)})"
+        )
+        problems.append(
+            f"plugin {name}: {what}, which runs git outside the sandbox during a call "
+            "while the harness checks a run's repository only between calls "
+            f"(https://code.claude.com/docs/en/sandboxing); pass --allow-worktree-hook {name} to accept that"
+        )
+    return problems, accepted
+
+
 @stopping_calls()
 def cmd_calibrate(args) -> int:
     """Judge every text probe's sample answers; each grader must agree on 90% or more."""
@@ -3249,6 +3437,13 @@ def main(argv=None) -> int:
         "--reader", action="append", required=True, choices=("claude-code", "codex")
     )
     run.add_argument("--copy", action="append", default=[], help="arm=plugin-copy-dir")
+    run.add_argument(
+        "--allow-worktree-hook",
+        action="append",
+        default=[],
+        metavar="PLUGIN",
+        help="run although PLUGIN (name@marketplace, or a --copy plugin's name) registers a WorktreeCreate hook",
+    )
     run.add_argument("--codex-model", default="")
     run.add_argument("--runs", type=int, default=3)
     run.add_argument("-j", "--jobs", type=int, default=4)
