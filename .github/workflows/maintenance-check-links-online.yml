@@ -17,8 +17,6 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/check-links-online.yml@main
     with:
       runner: ubuntu-24.04
-      # Eval case directories hold made-up URLs in prompts, graders and fixtures; suite docs directly under evals/ stay checked:
-      # https://github.com/melodic-software/standards/pull/990
       extra-args: >-
         --exclude-path '(^|/)plugins/[^/]+/(skills/[^/]+/)?evals/[^/]+/'
         --exclude-path '(^|/)scripts/fixtures/hooks-lifecycle-table\.md$'
