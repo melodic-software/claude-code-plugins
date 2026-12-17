@@ -13,7 +13,7 @@ import { workflowText } from "../lib/workflow-text.mjs";
 
 const text = readFileSync(new URL("../../workflows/pr-run-plugin-evals.yml", import.meta.url), "utf8");
 const legText = readFileSync(new URL("../../workflows/pr-run-plugin-evals-leg.yml", import.meta.url), "utf8");
-const finalizeActionText = readFileSync(new URL("../../actions/finalize-eval-leg-results/action.yml", import.meta.url), "utf8");
+const finalizeActionText = readFileSync(new URL("../../actions/collect-eval-leg-results/action.yml", import.meta.url), "utf8");
 const telemetryActionText = readFileSync(new URL("../../actions/publish-eval-leg-telemetry/action.yml", import.meta.url), "utf8");
 const denyScript = readFileSync(new URL("./deny-runner-reads.sh", import.meta.url), "utf8");
 const probeScript = readFileSync(new URL("./probe-policy.sh", import.meta.url), "utf8");
@@ -118,7 +118,7 @@ test("both legs of a dispatched suite run keep each run's final reply beside its
 
 test("a pull request run redacts its summary and uploads no results", async () => {
   const { buildFinalizationPlan } = await import("../../capabilities/plugin-eval-leg/plan-finalization.ts");
-  assert.match(step("Finalize eval leg results"), /uses: \$\/\.github\/actions\/finalize-eval-leg-results\n/);
+  assert.match(step("Finalize eval leg results"), /uses: \$\/\.github\/actions\/collect-eval-leg-results\n/);
   assert.match(actionStep(finalizeActionText, "Summarize the results"), /REDACT: \$\{\{ steps\.plan\.outputs\.redact-flag \}\}/);
   const prPlan = buildFinalizationPlan({ MODE: "suite", EVENT_NAME: "workflow_run", STAGE_GO: "true", JUDGE_HANDOFF: "false" }, null);
   assert.equal(prPlan.redactFlag, "--redact");

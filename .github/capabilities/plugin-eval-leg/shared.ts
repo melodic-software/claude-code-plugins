@@ -53,7 +53,7 @@ export interface EvalLegVerdict {
 export const OPTIONS_FILE_NAME = "eval-leg-options.json";
 export const VERDICT_FILE_NAME = "eval-leg-verdict.json";
 
-export function formatGithubOutput(
+function formatGithubOutput(
   entries: Readonly<Record<string, string>>,
 ): string {
   const lines: string[] = [];
@@ -99,7 +99,7 @@ export function writeJsonFile(filePath: string, value: unknown): void {
   fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
-export function splitWhitespaceTokens(raw: string | undefined): readonly string[] {
+function splitWhitespaceTokens(raw: string | undefined): readonly string[] {
   const trimmed = (raw ?? "").trim();
   if (!trimmed) return [];
   return trimmed.split(/\s+/u);

@@ -16,7 +16,7 @@ const code = (text) => text.replace(/^\s*#.*$/gm, "");
 const main = read("measure-skill-edit.yml");
 const pass = read("_measure-skill-edit-pass.yml");
 const leg = read("pr-run-plugin-evals-leg.yml");
-const finalizeAction = readFileSync(new URL("../../actions/finalize-eval-leg-results/action.yml", import.meta.url), "utf8");
+const finalizeAction = readFileSync(new URL("../../actions/collect-eval-leg-results/action.yml", import.meta.url), "utf8");
 const applyEditTs = readFileSync(new URL("../../capabilities/plugin-eval-leg/apply-edit.ts", import.meta.url), "utf8");
 const readPassTs = readFileSync(new URL("../../capabilities/plugin-eval-leg/read-pass.ts", import.meta.url), "utf8");
 const actionStep = (text, name) => {

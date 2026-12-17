@@ -1,4 +1,4 @@
-name: Finalize Eval Leg Results
+name: Collect Eval Leg Results
 description: Stage, summarize, scan, and upload pass or suite eval leg artifacts.
 
 inputs:

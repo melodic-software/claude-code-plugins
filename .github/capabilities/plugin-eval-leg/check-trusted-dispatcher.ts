@@ -1,5 +1,6 @@
-import fs from "node:fs";
 import process from "node:process";
+
+import { readJsonFile } from "./shared.ts";
 
 export interface TrustedDispatcherEnv {
   readonly GITHUB_RUN_ATTEMPT?: string | undefined;
@@ -22,8 +23,8 @@ const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
 
 export function evaluateTrustedDispatcher(
   env: TrustedDispatcherEnv,
-  readText: (filePath: string) => string = (filePath) =>
-    fs.readFileSync(filePath, "utf8"),
+  readDoc: (filePath: string) => TrustedActorsDoc | null = (filePath) =>
+    readJsonFile<TrustedActorsDoc>(filePath),
 ): DispatcherGuardResult {
   if ((env.GITHUB_RUN_ATTEMPT ?? "") !== "1") {
     return {
@@ -53,10 +54,8 @@ export function evaluateTrustedDispatcher(
       message: "::error::untrusted-actor: the dispatcher is not a listed human",
     };
   }
-  let parsed: TrustedActorsDoc;
-  try {
-    parsed = JSON.parse(readText(env.LIST)) as TrustedActorsDoc;
-  } catch {
+  const parsed = readDoc(env.LIST);
+  if (!parsed) {
     return {
       ok: false,
       message: "::error::untrusted-actor: the dispatcher is not a listed human",

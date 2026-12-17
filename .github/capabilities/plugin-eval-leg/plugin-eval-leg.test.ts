@@ -160,14 +160,14 @@ test("evaluateSubscriptionGuard refuses off-default refs and wildcard-only or em
 });
 
 test("evaluateTrustedDispatcher allows listed human on attempt 1 and rejects reruns, bots, invalid sender ids, and unlisted actors", () => {
-  const listJson = JSON.stringify({
+  const listDoc = {
     version: 1,
     actors: [
       { id: 153232337, kind: "human" },
       { id: 337595936, kind: "bot" },
     ],
-  });
-  const readStub = () => listJson;
+  };
+  const readStub = () => listDoc;
 
   assert.ok(
     evaluateTrustedDispatcher(

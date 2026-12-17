@@ -419,7 +419,7 @@ jobs:
       - name: Finalize eval leg results
         id: finalize
         if: always() && !cancelled()
-        uses: $/.github/actions/finalize-eval-leg-results
+        uses: $/.github/actions/collect-eval-leg-results
         with:
           mode: ${{ inputs.mode }}
           lane: ${{ inputs.lane }}

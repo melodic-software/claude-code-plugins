@@ -1,5 +1,7 @@
 name: Maintenance Check Links Online
 
+# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
+
 on:
   schedule:
     - cron: "37 11 * * 2"
