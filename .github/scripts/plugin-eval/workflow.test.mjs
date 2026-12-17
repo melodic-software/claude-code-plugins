@@ -28,7 +28,7 @@ const step = (name) => {
 const actionStep = (actionText, name) => {
   const start = actionText.indexOf(`- name: ${name}\n`);
   assert.ok(start > 0, `action step ${name}`);
-  return actionText.slice(start).split("\n    - name:")[0];
+  return `${actionText.slice(start).split("\n    - name:")[0]}\n`;
 };
 
 test("a pull request run denies reads of /proc and runner state before sudo is removed", () => {
