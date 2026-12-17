@@ -2522,7 +2522,7 @@ def cmd_run(args) -> int:
     if hook_problems:
         print("refused: " + "; ".join(hook_problems), file=sys.stderr)
         return 2
-    cfg.call = with_unchanged_plugins(cfg.call, loaded)
+    cfg.call = with_unchanged_plugins(cfg.call, loaded, start=plugins)
     if refused := refuse_unsubscribed(cfg, base, codex=codex):
         return refused
     cases = load_cases(Path(args.evals_dir), args.case)
@@ -3275,16 +3275,16 @@ def _worktree_hooks(root: Path, declared: list) -> list[str]:
 
 
 def _managed_enabled() -> dict:
-    """`enabledPlugins` from the managed settings file and its drop-ins, which outrank every
-    other scope (https://code.claude.com/docs/en/settings#settings-precedence)."""
+    """The plugins the managed settings file or a drop-in not hidden enables, which outrank
+    every other scope (https://code.claude.com/docs/en/settings#settings-precedence). Claude
+    Code may apply another managed source instead, so a managed `false` removes nothing."""
     enabled: dict = {}
     for folder in MANAGED_SETTINGS_DIRS:
-        for path in [
-            folder / "managed-settings.json",
-            *sorted((folder / "managed-settings.d").glob("*.json")),
-        ]:
+        drop_ins = (folder / "managed-settings.d").glob("[!.]*.json")
+        for path in [folder / "managed-settings.json", *sorted(drop_ins)]:
             if path.is_file():
-                enabled |= _json_at(path).get("enabledPlugins") or {}
+                plugins = _json_at(path).get("enabledPlugins") or {}
+                enabled |= {key: True for key, on in plugins.items() if on}
     return enabled
 
 
@@ -3328,7 +3328,7 @@ def plugin_worktree_hooks(
     result: PluginHooks = {}
     for key in sorted(keys | unset):
         name, _, market = key.partition("@")
-        if market == "builtin":
+        if market in ("builtin", "skills-dir", "inline"):
             continue
         try:
             roots = list(
@@ -3392,12 +3392,14 @@ def plugin_worktree_hooks(
 
 
 def with_unchanged_plugins(
-    call: Callable[..., tuple[int, str, str]], loaded: Callable[[], PluginHooks]
+    call: Callable[..., tuple[int, str, str]],
+    loaded: Callable[[], PluginHooks],
+    *,
+    start: PluginHooks,
 ) -> Callable[..., tuple[int, str, str]]:
     """`call` that, before each `claude` call, reads `loaded()` again and raises
-    `PluginsChangedError` when it differs from what it read when wrapped: an install,
-    update or settings change mid-batch can add a `WorktreeCreate` hook."""
-    start = loaded()
+    `PluginsChangedError` when it differs from `start`, the plugins the batch checked: an
+    install, update or settings change mid-batch can add a `WorktreeCreate` hook."""
 
     def guarded(cmd: list[str], *args: Any, **kwargs: Any) -> tuple[int, str, str]:
         if Path(cmd[0]).name == "claude" and cmd[1:2] not in (["auth"], ["login"]):

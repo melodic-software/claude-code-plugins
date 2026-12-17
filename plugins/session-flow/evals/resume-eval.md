@@ -240,12 +240,15 @@ stops Claude Code's own git; a `WorktreeCreate` hook from a loaded plugin still 
 command hooks run [outside the sandbox](https://code.claude.com/docs/en/sandboxing). So before any
 run starts, `run` reads the hooks of the plugins it can find on disk:
 
-- each plugin that managed settings, the run's `--settings` (the base snapshot's `enabledPlugins`)
-  or the user's settings set true, in that order of precedence;
+- each plugin that the managed settings file or its drop-ins under `/etc/claude-code` (or the macOS
+  `/Library/Application Support/ClaudeCode`) set true, whatever the other scopes say;
+- each plugin that the run's `--settings` (the base snapshot's `enabledPlugins`) or, under it, the
+  user's settings set true;
 - each plugin installed at user scope that none of them sets, unless its marketplace entry or
   manifest sets `defaultEnabled` false;
-- each `--copy`, as `<name>@inline`, and each plugin folder under the user's or the repository's
-  `.claude/skills`, as `<name>@skills-dir`.
+- each `--copy`, as `<name>@inline`, which must hold a `.claude-plugin/plugin.json` (without one,
+  Claude Code loads the folder as a folder of plugins), and each plugin folder under the user's or
+  the repository's `.claude/skills`, as `<name>@skills-dir`.
 
 It reads `hooks/hooks.json`, the manifest's `hooks` and the marketplace entry's `hooks`, from the
 install records' paths or, with none, the marketplace entry's source. A plugin that registers
@@ -257,11 +260,14 @@ one without the hook, is an error. `CLAUDE_CODE_PLUGIN_DIRS` refuses the batch t
 later `claude` call the harness reads the same plugins again and stops the batch with exit 2 if they
 changed. `run` records each accepted plugin and its hook commands once in
 `<out-dir>/worktree-hooks-accepted.jsonl`, and `report` prints an `accepted risk:` line for each.
-Plugins synced from a claude.ai account and plugins that server-managed settings enable are not on
-disk, so the guard cannot see them; check `/plugin` for them before a batch. Any other hook, from a
-plugin, the user's settings or the repository's project settings, that runs git in the run's
-repository during a call sees what the call has written. Managed settings that set
-`disableAllHooks` or `allowManagedHooksOnly` also drop the harness's hook. When either product changes which variables select a credential, update the list
+The guard cannot see plugins synced from a claude.ai account, or plugins that server-managed
+settings or OS policy (macOS managed preferences, the Windows registry) enable, since it does not
+read them; check `/plugin` for them before a batch. The recheck compares hook commands, so a change
+a call makes is caught only before the next call, and an update that keeps a hook's command but
+changes its script is not caught. Any other hook, from a plugin, the user's settings or the
+repository's project settings, that runs git in the run's repository during a call sees what the
+call has written. Managed settings that set `disableAllHooks` or `allowManagedHooksOnly` also drop
+the harness's hook. When either product changes which variables select a credential, update the list
 from Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
 [variables](https://code.claude.com/docs/en/env-vars) and

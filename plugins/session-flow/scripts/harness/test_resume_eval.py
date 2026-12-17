@@ -4026,9 +4026,13 @@ def _marketplace(name: str, entries: list[dict[str, Any]], **metadata: Any) -> P
 
 
 def _batch(
-    tmp_path: Path, monkeypatch: Any, enabled: dict[str, bool], *extra: str
+    tmp_path: Path,
+    monkeypatch: Any,
+    enabled: dict[str, bool],
+    *extra: str,
+    jobs: Callable[..., int] = _no_jobs,
 ) -> int:
-    """`run` with the base snapshot enabling `enabled`, stopped before any run starts."""
+    """`run` with the base snapshot enabling `enabled`, its jobs run by `jobs`."""
     _logins(tmp_path, monkeypatch, SUBSCRIBED, CHATGPT)
 
     def build_base(_repo: Path, _root: Path, cfg: Any) -> Path:
@@ -4036,7 +4040,7 @@ def _batch(
         return tmp_path / "base"
 
     monkeypatch.setattr(resume_eval, "build_base", build_base)
-    monkeypatch.setattr(resume_eval, "run_jobs", _no_jobs)
+    monkeypatch.setattr(resume_eval, "run_jobs", jobs)
     (tmp_path / "evals").mkdir()
     return resume_eval.main(
         ["run", "--root", str(tmp_path / "root"), "--tmpdir", str(tmp_path / "t")]
@@ -4322,6 +4326,14 @@ def test_plugin_folders_named_in_the_environment_refuse_the_batch(
     assert "refused: CLAUDE_CODE_PLUGIN_DIRS is set" in _stderr(capsys)
 
 
+def _tools_hooks() -> Path:
+    return (
+        (_config() / "plugins" / "cache" / "example" / "worktree-tools" / "1.0.0")
+        / "hooks"
+        / "hooks.json"
+    )
+
+
 def test_a_claude_call_stops_once_the_loaded_plugins_change(tmp_path: Path) -> None:
     started: list[list[str]] = []
 
@@ -4333,19 +4345,75 @@ def test_a_claude_call_stops_once_the_loaded_plugins_change(tmp_path: Path) -> N
         return resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config())
 
     _install(TOOLS, OTHER_HOOKS)
-    guarded = resume_eval.with_unchanged_plugins(call, loaded)
+    guarded = resume_eval.with_unchanged_plugins(call, loaded, start=loaded())
     guarded(["/opt/claude", "-p", "go"], str(tmp_path), {})
-    (
-        _config()
-        / "plugins"
-        / "cache"
-        / "example"
-        / "worktree-tools"
-        / "1.0.0"
-        / "hooks"
-        / "hooks.json"
-    ).write_bytes(WORKTREE_HOOKS.read_bytes())
+    _tools_hooks().write_bytes(WORKTREE_HOOKS.read_bytes())
     guarded(["/usr/bin/git", "status"], str(tmp_path), {})
+    guarded(["/opt/claude", "auth", "status"], str(tmp_path), {})
     with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
         guarded(["/opt/claude", "-p", "again"], str(tmp_path), {})
-    assert started == [["/opt/claude", "-p", "go"], ["/usr/bin/git", "status"]]
+    assert started == [
+        ["/opt/claude", "-p", "go"],
+        ["/usr/bin/git", "status"],
+        ["/opt/claude", "auth", "status"],
+    ]
+
+
+def test_the_recheck_compares_with_what_the_batch_checked(tmp_path: Path) -> None:
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        return 0, "", ""
+
+    def unreadable() -> dict[str, Any]:
+        raise ValueError("bad records")
+
+    guarded = resume_eval.with_unchanged_plugins(call, unreadable, start={})
+    with pytest.raises(resume_eval.PluginsChangedError, match="bad records"):
+        guarded(["claude", "-p", "go"], str(tmp_path), {})
+    _install(TOOLS, OTHER_HOOKS)
+    guarded = resume_eval.with_unchanged_plugins(
+        call,
+        lambda: resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config()),
+        start={},
+    )
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "go"], str(tmp_path), {})
+
+
+def test_a_batch_whose_plugins_change_mid_run_stops_refused(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(TOOLS, OTHER_HOOKS)
+
+    def run_once(*args: Any) -> Any:
+        return args[5].call(["claude", "-p", "go"], str(tmp_path), {})
+
+    def changing_jobs(_jobs: Any, runner: Any, *_args: Any, **_kwargs: Any) -> int:
+        _tools_hooks().write_bytes(WORKTREE_HOOKS.read_bytes())
+        runner(None, None, None, None, None)
+        return 0
+
+    monkeypatch.setattr(resume_eval, "run_once", run_once)
+
+    code = _batch(tmp_path, monkeypatch, {TOOLS: True}, jobs=changing_jobs)
+    assert code == 2
+    assert "refused: the plugins a run loads changed since the batch started" in (
+        _stderr(capsys)
+    )
+
+
+def test_a_skills_folder_plugin_enabled_by_name_or_a_managed_false_is_read(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _plugin_folder(_config() / "skills" / "user-tool", "user-tool", OTHER_HOOKS)
+    assert _batch(tmp_path / "a", monkeypatch, {"user-tool@skills-dir": True}) == 0, (
+        _stderr(capsys)
+    )
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "managed-settings.json").write_text(
+        json.dumps({"enabledPlugins": {SOURCE_CONTROL: False}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(resume_eval, "MANAGED_SETTINGS_DIRS", (managed,))
+    assert _batch(tmp_path / "b", monkeypatch, {SOURCE_CONTROL: True}) == 2
+    assert f"plugin {SOURCE_CONTROL}: it registers" in _stderr(capsys)
