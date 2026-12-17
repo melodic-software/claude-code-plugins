@@ -1253,7 +1253,7 @@ test_bash_block="$(awk '
 if grep -q 'node .github/capabilities/pr-checks/run-bash-leg\.ts' <<<"$test_bash_block" &&
   grep -q 'run-plugin-tests\.sh' "$bash_leg_script" &&
   grep -q '"--jobs"' "$bash_leg_script" &&
-  grep -q '"3"' "$bash_leg_script" &&
+  grep -q 'jobs = 3' "$bash_leg_script" &&
   grep -q "leg: \${{ fromJSON(inputs\.legs || '\[0\]') }}" <<<"$test_bash_block" &&
   grep -q 'LEG: \${{ strategy\.job-index }}' <<<"$test_bash_block" &&
   grep -q 'PLAN: \${{ inputs\.plan }}' <<<"$test_bash_block"; then
