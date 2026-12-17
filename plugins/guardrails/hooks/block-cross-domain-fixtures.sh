@@ -13,6 +13,7 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_CROSS_DOMAIN_ENABLED GUARDRAILS_CROSS_DOMAIN_TRACE GH_CONFIG_DIR AZURE_CONFIG_DIR
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "FAIL: jq is required for these tests" >&2
