@@ -1,0 +1,122 @@
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": {
+          "hasNextPage": true,
+          "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0xN1QyMTowMzozNVrPAAAAAV9etys="
+        },
+        "nodes": [
+          {
+            "id": "PR_kwDOTCGFQM8AAAABX1f41g",
+            "number": 22511,
+            "state": "OPEN",
+            "isDraft": false,
+            "isCrossRepository": false,
+            "isInMergeQueue": false,
+            "headRefName": "refactor/phase2-wave3e3-evals-trigger",
+            "headRefOid": "e53ca0c6afe8d72ee1fa1e2698d065376d67d939",
+            "baseRefName": "main",
+            "baseRefOid": "433f1545ee6a59092a15788142f4c0153f8cf869",
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN",
+            "createdAt": "2026-12-17T20:05:38Z",
+            "updatedAt": "2026-12-17T21:11:31Z",
+            "headRepository": {
+              "nameWithOwner": "melodic-software/claude-code-plugins"
+            },
+            "baseRepository": {
+              "nameWithOwner": "melodic-software/claude-code-plugins"
+            },
+            "author": {
+              "__typename": "User",
+              "login": "kyle-sexton",
+              "databaseId": 153232337
+            },
+            "labels": {
+              "pageInfo": {
+                "hasNextPage": false
+              },
+              "nodes": []
+            },
+            "timelineItems": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "PR_kwDOTCGFQM8AAAABX2WVkQ",
+            "number": 22514,
+            "state": "OPEN",
+            "isDraft": false,
+            "isCrossRepository": false,
+            "isInMergeQueue": false,
+            "headRefName": "fix/watchdog-graphql-pagination",
+            "headRefOid": "fb7e28517a79bfcf515951674106eea9e52ed1a9",
+            "baseRefName": "main",
+            "baseRefOid": "433f1545ee6a59092a15788142f4c0153f8cf869",
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "BLOCKED",
+            "createdAt": "2026-12-17T21:02:25Z",
+            "updatedAt": "2026-12-17T21:06:05Z",
+            "headRepository": {
+              "nameWithOwner": "melodic-software/claude-code-plugins"
+            },
+            "baseRepository": {
+              "nameWithOwner": "melodic-software/claude-code-plugins"
+            },
+            "author": {
+              "__typename": "User",
+              "login": "kyle-sexton",
+              "databaseId": 153232337
+            },
+            "labels": {
+              "pageInfo": {
+                "hasNextPage": false
+              },
+              "nodes": []
+            },
+            "timelineItems": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "PR_kwDOTCGFQM8AAAABX163Kw",
+            "number": 22513,
+            "state": "OPEN",
+            "isDraft": false,
+            "isCrossRepository": false,
+            "isInMergeQueue": false,
+            "headRefName": "release/plugins",
+            "headRefOid": "ddcda6f1d285f8325251da6c2174c3be8241a634",
+            "baseRefName": "main",
+            "baseRefOid": "433f1545ee6a59092a15788142f4c0153f8cf869",
+            "mergeable": "MERGEABLE",
+            "mergeStateStatus": "BLOCKED",
+            "createdAt": "2026-12-17T20:32:56Z",
+            "updatedAt": "2026-12-17T21:03:35Z",
+            "headRepository": {
+              "nameWithOwner": "melodic-software/claude-code-plugins"
+            },
+            "baseRepository": {
+              "nameWithOwner": "melodic-software/claude-code-plugins"
+            },
+            "author": {
+              "__typename": "Bot",
+              "login": "melodic-release",
+              "databaseId": 337859524
+            },
+            "labels": {
+              "pageInfo": {
+                "hasNextPage": false
+              },
+              "nodes": []
+            },
+            "timelineItems": {
+              "nodes": []
+            }
+          }
+        ]
+      }
+    }
+  }
+}

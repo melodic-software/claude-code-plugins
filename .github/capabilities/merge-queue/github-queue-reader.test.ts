@@ -102,6 +102,7 @@ test("readPullRequestQueueState normalizes live captured PR #22430 GraphQL paylo
   assert.equal(calls[0]?.path, "/graphql");
   const sentQuery = (calls[0]?.body as { query?: string } | undefined)?.query ?? "";
   assert.doesNotThrow(() => parseGraphQL(sentQuery));
+  assert.ok(sentQuery.includes("files(first: 100)"));
 });
 
 test("readPullRequestQueueState returns null when PR is missing", async () => {
@@ -193,11 +194,14 @@ test("readCommitCheckRuns parses live captured commit 4c46c12 check-runs and lis
       if (query) {
         queries.push(query);
       }
+      const listPr = structuredClone(CAPTURED_PR) as Record<string, unknown>;
+      delete listPr.files;
       return {
         data: {
           repository: {
             pullRequests: {
-              nodes: [structuredClone(CAPTURED_PR)],
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [listPr],
             },
           },
         },
@@ -221,13 +225,18 @@ test("readCommitCheckRuns parses live captured commit 4c46c12 check-runs and lis
   assert.equal(prs.length, 1);
   assert.equal(prs[0]?.number, 22430);
   assert.equal(prs[0]?.headRefOid, CAPTURED_PR.headRefOid);
+  assert.deepEqual(prs[0]?.files, []);
+  assert.equal(prs[0]?.filesTruncated, false);
   assert.equal(queries.length, 1);
   assert.doesNotThrow(() => parseGraphQL(queries[0] ?? ""));
+  assert.equal(queries[0]?.includes("files("), false);
+  assert.ok(queries[0]?.includes("labels(first: 25)"));
+  assert.ok(queries[0]?.includes("timelineItems(last: 15,"));
 });
 
 test("readCommitCheckRuns stops at total_count on exact page boundaries and listOpenPullRequestsWithQueueState clamps invalid limits", async () => {
   let checkRunCalls = 0;
-  let observedLimit: unknown = null;
+  let observedFirst: unknown = null;
   const sampleRun = COMMIT_CHECK_RUNS_FIXTURE.check_runs[0];
   const reader = createGitHubQueueReader({
     repository: "melodic-software/claude-code-plugins",
@@ -244,8 +253,17 @@ test("readCommitCheckRuns stops at total_count on exact page boundaries and list
           })),
         };
       }
-      observedLimit = (body as { variables?: { limit?: unknown } } | undefined)?.variables?.limit;
-      return { data: { repository: { pullRequests: { nodes: [] } } } };
+      observedFirst = (body as { variables?: { first?: unknown } } | undefined)?.variables?.first;
+      return {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [],
+            },
+          },
+        },
+      };
     },
   });
 
@@ -254,7 +272,241 @@ test("readCommitCheckRuns stops at total_count on exact page boundaries and list
   assert.equal(checkRunCalls, 1);
 
   await reader.listOpenPullRequestsWithQueueState({ limit: Number.NaN });
-  assert.equal(observedLimit, 50);
+  assert.equal(observedFirst, 20);
   await reader.listOpenPullRequestsWithQueueState({ limit: 12.9 });
-  assert.equal(observedLimit, 12);
+  assert.equal(observedFirst, 12);
+  await reader.listOpenPullRequestsWithQueueState({ limit: 0 });
+  assert.equal(observedFirst, 1);
+});
+
+function makeRawListPrNode(prNumber: number): Record<string, unknown> {
+  const clone = structuredClone(CAPTURED_PR) as Record<string, unknown>;
+  delete clone.files;
+  return {
+    ...clone,
+    id: `PR_${prNumber}`,
+    number: prNumber,
+    headRefName: `feat/pr-${prNumber}`,
+  };
+}
+
+test("listOpenPullRequestsWithQueueState cursor-paginates across multiple pages and enforces limit", async () => {
+  const calls: {
+    query: string;
+    first: number;
+    after: string | null;
+    baseRefName: string | null;
+    headRefName: string | null;
+  }[] = [];
+  const allPrs = Array.from({ length: 60 }, (_, index) => makeRawListPrNode(1000 + index));
+
+  const reader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async (_method, _path, body) => {
+      const payload = body as {
+        query?: string;
+        variables?: {
+          first?: number;
+          after?: string | null;
+          baseRefName?: string | null;
+          headRefName?: string | null;
+        };
+      };
+      const first = payload.variables?.first ?? 0;
+      const after = payload.variables?.after ?? null;
+      calls.push({
+        query: payload.query ?? "",
+        first,
+        after,
+        baseRefName: payload.variables?.baseRefName ?? null,
+        headRefName: payload.variables?.headRefName ?? null,
+      });
+
+      const startIndex = after === null ? 0 : Number(after.replace("cursor-", ""));
+      const slice = allPrs.slice(startIndex, startIndex + first);
+      const nextIndex = startIndex + slice.length;
+      const hasNextPage = nextIndex < allPrs.length;
+      return {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: {
+                hasNextPage,
+                endCursor: hasNextPage ? `cursor-${nextIndex}` : null,
+              },
+              nodes: slice,
+            },
+          },
+        },
+      };
+    },
+  });
+
+  const prs = await reader.listOpenPullRequestsWithQueueState({ baseBranch: "main", limit: 45 });
+  assert.equal(prs.length, 45);
+  assert.equal(prs[0]?.number, 1000);
+  assert.equal(prs[44]?.number, 1044);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(
+    calls.map((call) => call.first),
+    [20, 20, 5],
+  );
+  assert.deepEqual(
+    calls.map((call) => call.after),
+    [null, "cursor-20", "cursor-40"],
+  );
+  for (const call of calls) {
+    assert.ok(call.first <= 20);
+    assert.equal(call.baseRefName, "main");
+    assert.equal(call.headRefName, null);
+    assert.equal(call.query.includes("files("), false);
+    assert.doesNotThrow(() => parseGraphQL(call.query));
+  }
+  for (const pr of prs) {
+    assert.deepEqual(pr.files, []);
+    assert.equal(pr.filesTruncated, false);
+  }
+
+  calls.length = 0;
+  const defaultLimitPrs = await reader.listOpenPullRequestsWithQueueState({ limit: Number.NaN });
+  assert.equal(defaultLimitPrs.length, 50);
+  assert.deepEqual(
+    calls.map((call) => call.first),
+    [20, 20, 10],
+  );
+});
+
+test("listOpenPullRequestsWithQueueState stops on missing cursor, repeated cursor, or null-only batch", async () => {
+  let missingCursorCalls = 0;
+  const missingCursorReader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async () => {
+      missingCursorCalls += 1;
+      return {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: true, endCursor: null },
+              nodes: [makeRawListPrNode(2001)],
+            },
+          },
+        },
+      };
+    },
+  });
+  const missingCursorPrs = await missingCursorReader.listOpenPullRequestsWithQueueState({
+    limit: 50,
+  });
+  assert.equal(missingCursorCalls, 1);
+  assert.equal(missingCursorPrs.length, 1);
+
+  let repeatedCursorCalls = 0;
+  const repeatedCursorReader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async () => {
+      repeatedCursorCalls += 1;
+      return {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: true, endCursor: "stuck-cursor" },
+              nodes: [makeRawListPrNode(3000 + repeatedCursorCalls)],
+            },
+          },
+        },
+      };
+    },
+  });
+  const repeatedCursorPrs = await repeatedCursorReader.listOpenPullRequestsWithQueueState({
+    limit: 50,
+  });
+  assert.equal(repeatedCursorCalls, 2);
+  assert.equal(repeatedCursorPrs.length, 2);
+
+  let nullBatchCalls = 0;
+  const nullBatchReader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async () => {
+      nullBatchCalls += 1;
+      return {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: true, endCursor: `cursor-${nullBatchCalls}` },
+              nodes: [null, null],
+            },
+          },
+        },
+      };
+    },
+  });
+  const nullBatchPrs = await nullBatchReader.listOpenPullRequestsWithQueueState({ limit: 50 });
+  assert.equal(nullBatchCalls, 1);
+  assert.equal(nullBatchPrs.length, 0);
+});
+
+test("listOpenPullRequestsWithQueueState deduplicates overlapping PRs across pages and caps maximum pages", async () => {
+  let overlapCalls = 0;
+  const overlapReader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async () => {
+      overlapCalls += 1;
+      if (overlapCalls === 1) {
+        return {
+          data: {
+            repository: {
+              pullRequests: {
+                pageInfo: { hasNextPage: true, endCursor: "c1" },
+                nodes: [
+                  { ...makeRawListPrNode(4001), updatedAt: "2026-12-17T12:00:00Z" },
+                  { ...makeRawListPrNode(4002), updatedAt: "2026-12-17T11:00:00Z" },
+                ],
+              },
+            },
+          },
+        };
+      }
+      return {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [
+                { ...makeRawListPrNode(4002), updatedAt: "2026-12-17T10:00:00Z" },
+                { ...makeRawListPrNode(4003), updatedAt: "2026-12-17T09:00:00Z" },
+              ],
+            },
+          },
+        },
+      };
+    },
+  });
+  const dedupedPrs = await overlapReader.listOpenPullRequestsWithQueueState({ limit: 25 });
+  assert.equal(overlapCalls, 2);
+  assert.deepEqual(
+    dedupedPrs.map((pr) => pr.number),
+    [4001, 4002, 4003],
+  );
+  assert.equal(dedupedPrs[1]?.updatedAt, "2026-12-17T11:00:00Z");
+
+  let sparseCalls = 0;
+  const sparseReader = createGitHubQueueReader({
+    repository: "melodic-software/claude-code-plugins",
+    github: async () => {
+      sparseCalls += 1;
+      return {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: true, endCursor: `sparse-${sparseCalls}` },
+              nodes: [makeRawListPrNode(5000 + sparseCalls)],
+            },
+          },
+        },
+      };
+    },
+  });
+  const cappedPrs = await sparseReader.listOpenPullRequestsWithQueueState({ limit: 100 });
+  assert.equal(sparseCalls, 10);
+  assert.equal(cappedPrs.length, 10);
 });
