@@ -33,9 +33,9 @@ function checkStop(stop, legName, present, outcomes, label) {
 }
 
 function stopScript(stop) {
-  const match = /\n {8}run: node \.base\/(\.github\/capabilities\/plugin-eval-leg\/report-credential-stop\.ts) (key|subscription)\n/.exec(stop.text);
+  const match = /\n {8}run: node \.base\/\.github\/(capabilities\/plugin-eval-leg\/report-credential-stop\.ts) (key|subscription)\n/.exec(stop.text);
   assert.ok(match, `expected TS credential stop command in step ${stop.name}`);
-  const scriptPath = fileURLToPath(new URL(`../../../${match[1]}`, import.meta.url));
+  const scriptPath = fileURLToPath(new URL(`../../${match[1]}`, import.meta.url));
   const subcommand = match[2];
   return (env) => {
     const r = spawnSync(process.execPath, [scriptPath, subcommand], { env: { PATH: process.env.PATH, REASON: "credit-stop", ...env }, encoding: "utf8" });
@@ -214,9 +214,9 @@ test("pr-run-plugin-evals.yml: the subscription leg refuses an off-default ref o
     CASES: "${{ steps.opts.outputs.cases }}",
     TAGS: "${{ steps.opts.outputs.tags }}",
   });
-  const match = /\n {8}run: node \.base\/(\.github\/capabilities\/plugin-eval-leg\/check-subscription-guard\.ts)\n/.exec(refuse.text);
+  const match = /\n {8}run: node \.base\/\.github\/(capabilities\/plugin-eval-leg\/check-subscription-guard\.ts)\n/.exec(refuse.text);
   assert.ok(match, "runs check-subscription-guard.ts");
-  const guardPath = fileURLToPath(new URL(`../../../${match[1]}`, import.meta.url));
+  const guardPath = fileURLToPath(new URL(`../../${match[1]}`, import.meta.url));
   const verdict = (env) => {
     const r = spawnSync(process.execPath, [guardPath], { env: { PATH: process.env.PATH, REF: "refs/heads/main", DEFAULT_BRANCH: "main", CASE: "", CASES: "", TAGS: "", ...env }, encoding: "utf8" });
     return { ok: r.status === 0, out: r.stdout };
