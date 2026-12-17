@@ -107,6 +107,7 @@ test("_measure-skill-edit-pass.yml: the subscription leg runs exactly when the k
         const subscription = runs(wf.jobIf("run-eval-subscription"), {
           ...ctx,
           "needs.run-eval.result": key ? keyResult : "skipped",
+          "needs.run-eval.outputs.allow-subscription": key ? String(allow) : "",
           "needs.run-eval.outputs.next-leg": key ? state.nextLeg : "",
         });
         assert.equal(subscription, on && allow && state.stopped && state.nextLeg === "subscription", `subscription allow=${allow} disabled=${disabled} ${state.label}`);

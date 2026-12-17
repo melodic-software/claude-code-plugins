@@ -182,7 +182,8 @@ jobs:
     name: Run Eval Subscription
     needs: run-eval
     if: >-
-      ${{ !cancelled() && vars.CLAUDE_EVALS_DISABLED == 'false' && inputs.allow-subscription
+      ${{ !cancelled() && vars.CLAUDE_EVALS_DISABLED == 'false'
+      && needs.run-eval.outputs.allow-subscription == 'true'
       && needs.run-eval.result == 'success' && needs.run-eval.outputs.next-leg == 'subscription' }}
     cache-mode: read
     permissions:

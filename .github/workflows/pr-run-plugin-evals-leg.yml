@@ -49,6 +49,8 @@ on:
         value: ${{ jobs.run-eval.outputs.artifact-id }}
       manifest-sha256:
         value: ${{ jobs.run-eval.outputs.manifest-sha256 }}
+      allow-subscription:
+        value: ${{ jobs.run-eval.outputs.allow-subscription }}
       next-leg:
         value: ${{ jobs.run-eval.outputs.next-leg }}
       next-reason:
@@ -71,6 +73,7 @@ jobs:
     outputs:
       artifact-id: ${{ steps.finalize.outputs.artifact-id }}
       manifest-sha256: ${{ steps.finalize.outputs.manifest-sha256 }}
+      allow-subscription: ${{ steps.opts.outputs.allow-subscription }}
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
     env:
