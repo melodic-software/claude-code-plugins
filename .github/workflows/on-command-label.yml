@@ -18,22 +18,12 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-${{ inputs['command-label'] || github.event.label.name || 'dispatch' }}
-  cancel-in-progress: false
-
 jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'issues' &&
-      github.event.action == 'labeled' &&
-      contains(fromJSON('["needs-exploration","needs-research","needs-simplification"]'), github.event.label.name) &&
-      (github.event.sender.type == 'User' ||
-      format('{0}', github.event.sender.id) == vars.AUTOMATION_LANES_APP_SENDER_ID)))
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
     permissions:
       actions: read
@@ -41,7 +31,7 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       app-label: needs-exploration,needs-research,needs-simplification
       config-path: automation.json
 
@@ -51,10 +41,10 @@ jobs:
     if: >-
       !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'workflow_dispatch' && inputs['command-label'] == 'needs-exploration') ||
-      (github.event_name == 'issues' && github.event.label.name == 'needs-exploration'))
+      (inputs['command-label'] == 'needs-exploration' || github.event.label.name == 'needs-exploration')
+    concurrency:
+      group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-explore
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       contents: read
@@ -63,7 +53,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/explore.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
       command-label: needs-exploration
       role: automations
@@ -85,10 +75,10 @@ jobs:
     if: >-
       !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'workflow_dispatch' && inputs['command-label'] == 'needs-research') ||
-      (github.event_name == 'issues' && github.event.label.name == 'needs-research'))
+      (inputs['command-label'] == 'needs-research' || github.event.label.name == 'needs-research')
+    concurrency:
+      group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-research
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       contents: read
@@ -97,7 +87,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/research.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
       command-label: needs-research
       role: automations
@@ -119,10 +109,10 @@ jobs:
     if: >-
       !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'workflow_dispatch' && inputs['command-label'] == 'needs-simplification') ||
-      (github.event_name == 'issues' && github.event.label.name == 'needs-simplification'))
+      (inputs['command-label'] == 'needs-simplification' || github.event.label.name == 'needs-simplification')
+    concurrency:
+      group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-simplify
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       contents: read
@@ -130,7 +120,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/simplify-code.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       scope: issue
       targets: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
       role: automations
