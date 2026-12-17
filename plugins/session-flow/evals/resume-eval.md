@@ -274,10 +274,10 @@ pin also holds the sha256 of its manifest, its `hooks/hooks.json` and each hooks
 or marketplace entry declares, and its marketplace's catalog sha256 and last update, installed or
 not, so an edit to its entry's inline hooks is caught too. A plugin with no install record for
 which no folder is found, including one whose catalog it could not read, is pinned by that
-catalog's sha256 and last update; a marketplace record that is not an object pins both as null. A
-plugin for which no folder is found and whose marketplace has no record, or whose install records
-themselves cannot be read, is not pinned, so nothing about it but its read error is compared; its
-accepted row shows `"pins": []`.
+catalog's sha256 and last update; a marketplace record that is not an object pins both as null,
+except an empty or false-like one, which counts as no record. A plugin for which no folder is
+found and whose marketplace has no record, or whose install records themselves cannot be read,
+is not pinned, so nothing about it but its read error is compared; its accepted row shows `"pins": []`.
 `run` records each
 accepted plugin, its hook commands and its pins once in `<out-dir>/worktree-hooks-accepted.jsonl`,
 and `report` prints an `accepted risk:` line for each.
