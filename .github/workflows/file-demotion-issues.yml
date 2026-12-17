@@ -188,6 +188,7 @@ jobs:
 
       - name: Evaluate red-main report eligibility
         id: report-gate
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
         env: { RUN_WORKFLOW: "${{ steps.run.outputs.name }}", RUN_EVENT: "${{ steps.run.outputs.event }}", RUN_CONCLUSION: "${{ steps.run.outputs.conclusion }}", RUN_BRANCH: "${{ steps.run.outputs.branch }}", RUN_REPO: "${{ steps.run.outputs.repo }}", RECOVERED: "${{ steps.file.outputs.recovered }}", EXCUSED: "${{ steps.file.outputs.excused }}", SENDER_ID: "${{ github.event.sender.id }}", APP_SENDER_ID: "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}" }
         run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts evaluate-report
 

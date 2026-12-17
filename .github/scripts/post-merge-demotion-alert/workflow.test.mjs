@@ -20,6 +20,22 @@ const job = text.slice(text.indexOf("\n  report-red-main:\n"), text.indexOf("\n 
 test("the report job runs only after the alert, for a failed full run on main", () => {
   assert.match(job, /\n {4}needs: \[file-demotion-issue\]\n/);
   assert.match(job, /needs\.file-demotion-issue\.outputs\.should-report-red-main == 'true'/);
+  const alertJob = text.slice(text.indexOf("\n  file-demotion-issue:\n"), text.indexOf("\n  label-paths:\n"));
+  const gateStep = alertJob.slice(alertJob.indexOf("- name: Evaluate red-main report eligibility"));
+  assert.match(gateStep, /\n {8}if: \$\{\{ !cancelled\(\) && steps\.run\.outcome == 'success' \}\}\n/);
+  for (const binding of [
+    'RUN_WORKFLOW: "${{ steps.run.outputs.name }}"',
+    'RUN_EVENT: "${{ steps.run.outputs.event }}"',
+    'RUN_CONCLUSION: "${{ steps.run.outputs.conclusion }}"',
+    'RUN_BRANCH: "${{ steps.run.outputs.branch }}"',
+    'RUN_REPO: "${{ steps.run.outputs.repo }}"',
+    'RECOVERED: "${{ steps.file.outputs.recovered }}"',
+    'EXCUSED: "${{ steps.file.outputs.excused }}"',
+    'SENDER_ID: "${{ github.event.sender.id }}"',
+    'APP_SENDER_ID: "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}"',
+  ]) {
+    assert.ok(gateStep.includes(binding), `missing binding: ${binding}`);
+  }
   const base = { name: "PR Require Checks", event: "schedule", conclusion: "failure", branch: "main", repo: "o/r", repository: "o/r", recovered: "false", excused: "false", senderId: "1", appSenderId: "9" };
   assert.equal(shouldReportRedMain(base), true);
   assert.equal(shouldReportRedMain({ ...base, event: "workflow_dispatch" }), true);
