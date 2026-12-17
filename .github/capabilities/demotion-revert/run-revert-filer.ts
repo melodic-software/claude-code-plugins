@@ -4,8 +4,8 @@ import process from "node:process";
 
 export const BOT_LOGIN_PATTERN = /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$/u;
 const SHA40_PATTERN = /^[0-9a-f]{40}$/u;
-const WORK_STATUS_FIELD_ID = 48484079;
-const PRIORITY_FIELD_ID = 49622037;
+const WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status
+const PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority
 
 export interface RedMainReportInput {
   readonly name: string;
