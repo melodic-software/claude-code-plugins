@@ -82,11 +82,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          budget: "true"
-          lane: measure-skill-edit
-          standards-path: ${{ steps.standards.outputs.path }}
+          options-json: ${{ format('{{"value":{0},"repo-value":{1},"budget":"true","lane":"measure-skill-edit","standards-path":{2}}}', toJSON(vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || ''), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED), toJSON(steps.standards.outputs.path)) }}
       - name: Check upstream status
         id: upstream
         if: steps.kill.outputs.proceed == 'true'
@@ -253,13 +249,7 @@ jobs:
           activity: apply-skill-edit-branch
           kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          broker-url: ${{ vars.LANES_BROKER_URL }}
-          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          artifact-id: ${{ needs.scan.outputs.artifact-id }}
-          artifact-dir: ${{ runner.temp }}/edit
-          verify-file-1: edit.patch
-          verify-sha256-1: ${{ needs.scan.outputs.sha256 }}
-          checkout-edit-sha: ${{ needs.check-inputs.outputs.base-sha }}
+          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"artifact-id":{2},"artifact-dir":{3},"verify-file-1":"edit.patch","verify-sha256-1":{4},"checkout-edit-sha":{5}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.scan.outputs.artifact-id), toJSON(format('{0}/edit', runner.temp)), toJSON(needs.scan.outputs.sha256), toJSON(needs.check-inputs.outputs.base-sha)) }}
       - name: Push the branch
         id: push
         if: steps.prepare.outputs.token != ''
@@ -332,9 +322,7 @@ jobs:
           activity: publish-skill-edit-pr
           kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          artifact-id: ${{ needs.compare-passes.outputs.artifact-id }}
-          artifact-dir: ${{ runner.temp }}/win
-          mint-token: "false"
+          options-json: ${{ format('{{"artifact-id":{0},"artifact-dir":{1},"mint-token":"false"}}', toJSON(needs.compare-passes.outputs.artifact-id), toJSON(format('{0}/win', runner.temp))) }}
       - name: Write the pull request text
         id: text
         if: steps.prepare.outcome == 'success' && steps.prepare.outputs.applies == 'true'
@@ -363,13 +351,7 @@ jobs:
           audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           lane: measure-skill-edit
           activity: publish-skill-edit-pr
-          effect: ${{ steps.prepare.outputs.effect }}
-          contents: ${{ steps.prepare.outputs.contents }}
-          pull-requests: ${{ steps.prepare.outputs.pull-requests }}
-          issues: ${{ steps.prepare.outputs.issues }}
-          actions: ${{ steps.prepare.outputs.actions }}
-          actions-variables: ${{ steps.prepare.outputs.actions-variables }}
-          kill-switch-ok: true
+          options-json: ${{ format('{{"effect":{0},"contents":{1},"pull-requests":{2},"issues":{3},"actions":{4},"actions-variables":{5},"kill-switch-ok":"true"}}', toJSON(steps.prepare.outputs.effect), toJSON(steps.prepare.outputs.contents), toJSON(steps.prepare.outputs.pull-requests), toJSON(steps.prepare.outputs.issues), toJSON(steps.prepare.outputs.actions), toJSON(steps.prepare.outputs.actions-variables)) }}
       - name: Open the draft pull request
         id: open
         if: steps.lane-token.outputs.token != ''

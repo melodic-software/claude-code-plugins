@@ -373,7 +373,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
   const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
   assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-automation-grant\.mjs\n/);
-  assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
+  assert.match(prepareAction, /uses: \$\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
   const writeAction = readFileSync(new URL("../../actions/run-upstream-write/action.yml", import.meta.url), "utf8");
   const writeRunner = readFileSync(new URL("../../capabilities/upstream-changelog/run-write.ts", import.meta.url), "utf8");
   assert.match(writeAction, /node \.base\/\.github\/capabilities\/upstream-changelog\/run-write\.ts$/m);
@@ -441,14 +441,15 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
   const probe = scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text;
   assert.match(probe, /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main\b/m);
   assert.match(probe, /^ {10}api-key: \$\{\{ inputs\.leg == 'key' && secrets\.credential \|\| '' \}\}$/m);
-  assert.match(probe, /^ {10}cli-version: \$\{\{ inputs\.release \}\}$/m);
+  assert.match(probe, /"cli-version":\{3\}[\s\S]*toJSON\(inputs\.release\)/);
   assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: \$\{\{ inputs\.key-name \}\}$/m);
-  assert.match(probe, /^ {10}permission-mode: dontAsk$/m);
+  assert.match(probe, /"permission-mode":"dontAsk"/);
   assert.match(probe, /^ {8}continue-on-error: true$/m);
-  assert.deepEqual(/^ {10}allowed-tools: \|\n((?: {12}.*\n)+)/m.exec(probe)[1].trim().split("\n").map((line) => line.trim()), ["Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)"]);
-  for (const rule of ["Read(//proc/**)", "Read(/${{ runner.temp }}/**)", "Edit", "Write", "Agent"]) {
-    assert.ok(probe.includes(`            ${rule}\n`), rule);
+  assert.match(probe, /"allowed-tools":"Bash\(node \.base\/\.github\/scripts\/upstream-apply-changelog\/capture-probe\.mjs\)"/);
+  for (const rule of ["Read(//proc/**)", "Read(/{4}/**)", "Edit", "Write", "Agent"]) {
+    assert.ok(probe.includes(rule), rule);
   }
+  assert.match(probe, /,\s*runner\.temp\)/);
   const isolate = scrubWf.stepNamed(PROBE_JOB, "Isolate the runner").text;
   assert.match(isolate, /^ {10}install-subprocess-isolation: "true"$/m);
   const scrubIndex = (name) => scrubWf.steps(PROBE_JOB).findIndex((s) => s.name === name);
@@ -540,18 +541,19 @@ const SELECT = /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/se
 
 test("the gate reads the key's credit history through select-model-credential's start call once a release is picked", () => {
   assert.doesNotMatch(ALL_WORKFLOWS, /check-key-credit@/);
-  const gate = selectWf.stepNamed("select-release", "Read the key's credit history").text;
+  const gateStep = selectWf.stepNamed("select-release", "Read the key's credit history");
+  const gate = gateStep.text;
   const selectIndex = (name) => selectWf.steps("select-release").findIndex((s) => s.name === name);
   assert.match(gate, /^ {8}id: credit$/m);
   assert.equal(ifOf(gate), "steps.gate.outputs.proceed == 'true'");
   assert.match(gate, /^ {8}continue-on-error: true$/m);
   assert.match(gate, SELECT);
   assert.doesNotMatch(gate, /secrets\./);
-  assert.match(gate, /^ {10}leg: start$/m);
-  assert.match(gate, /^ {10}key-job: model$/m);
-  assert.match(gate, /^ {10}window-hours: \$\{\{ vars\.KEY_CREDIT_WINDOW_HOURS \}\}$/m);
-  assert.match(gate, /^ {10}reset-at: \$\{\{ vars\.KEY_CREDIT_RESET_AT \}\}$/m);
-  assert.match(gate, /^ {10}probe-minutes: "0"$/m);
+  assert.equal(gateStep.inputs.leg, "start");
+  assert.equal(gateStep.inputs["key-job"], "model");
+  assert.equal(gateStep.inputs["window-hours"], "${{ vars.KEY_CREDIT_WINDOW_HOURS }}");
+  assert.equal(gateStep.inputs["reset-at"], "${{ vars.KEY_CREDIT_RESET_AT }}");
+  assert.equal(gateStep.inputs["probe-minutes"], "0");
   assert.ok(selectIndex("Pick the release") < selectIndex("Read the key's credit history"));
   assert.ok(selectIndex("Report the credit skip") > selectIndex("Read the key's credit history"));
   assert.match(selectWf.job("select-release"), /^ {6}actions: read\b/m);
@@ -659,9 +661,10 @@ test("a setup failure before the leg still writes a start record, so the cap bou
 test("each leg's model step times out before the job does, so a timed-out leg still writes its start record", () => {
   const minutes = (text, indent) => Number(new RegExp(`^ {${indent}}timeout-minutes: (\\d+)$`, "m").exec(text)?.[1]);
   const jobMinutes = minutes(legWf.job("apply-changelog").split(/\n {4}steps:\n/)[0], 4);
-  const run = legWf.stepNamed("apply-changelog", "Run the changelog apply").text;
+  const runStep = legWf.stepNamed("apply-changelog", "Run the changelog apply");
+  const run = runStep.text;
   const step = minutes(run, 8);
-  const legMinutes = Number(/^ {10}leg-timeout-minutes: "(\d+)"$/m.exec(run)?.[1]);
+  const legMinutes = Number(runStep.inputs["leg-timeout-minutes"]);
   assert.ok(legMinutes < step && step <= jobMinutes - 5, `leg ${legMinutes}, step ${step}, job ${jobMinutes}`);
   assert.match(run, /^ {8}continue-on-error: true$/m);
   for (const [job, legKind] of LEGS) {
@@ -1627,7 +1630,7 @@ test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-
   assert.doesNotMatch(trigger, /github\.run_attempt != '1'/);
   assert.match(trigger, /^ {4}uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main$/m);
   assert.match(trigger, /^ {6}runner: ubuntu-24\.04$/m);
-  assert.match(trigger, /^ {6}allow-schedule: \$\{\{ github\.run_attempt == '1' \}\}$/m);
+  assert.match(trigger, /^ {6}options-json: \$\{\{ format\('\{\{"allow-schedule":\{0\}\}\}', toJSON\(github\.run_attempt == '1'\)\) \}\}$/m);
   const gate = jobOf("select-release");
   assert.match(gate, /^ {4}needs: \[check-latest-release, verify-trigger\]$/m);
   assert.match(gate, /^ {6}&& needs\.verify-trigger\.outputs\.proceed == 'true' \}\}$/m);

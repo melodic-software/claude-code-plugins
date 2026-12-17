@@ -29,7 +29,7 @@ const restoresOf = (stepTexts, seen = new Set(), base = root) =>
     if (/^actions\/cache(?:\/restore)?@/.test(uses)) return [{ uses, prefix: /\n\s*restore-keys:/.test(s) }];
     const setupNode = /^actions\/setup-node@/.test(uses) && !/\n\s*package-manager-cache: false\b/.test(s);
     if (setupNode || (/^actions\/setup-[a-z]+@/.test(uses) && /\n\s*cache: *\S/.test(s))) return [{ uses, prefix: false }];
-    const local = /^\.\/(?:\.base\/)?(\.github\/actions\/[^@]+)$/.exec(uses)?.[1];
+    const local = /^(?:\$\/|\.\/(?:\.base\/)?)(\.github\/actions\/[^@]+)$/.exec(uses)?.[1];
     if (!local || seen.has(local)) return [];
     seen.add(local);
     const action = ["action.yml", "action.yaml"].map((f) => new URL(`${local.replace(/\/$/, "")}/${f}`, base)).find((u) => existsSync(u));

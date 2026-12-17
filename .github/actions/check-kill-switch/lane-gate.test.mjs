@@ -11,6 +11,7 @@ import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { laneGate, laneSettings, stopNotice } from "./lane-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { expandOptionsJson } from "../../scripts/lib/workflow-text.mjs";
 import { forge, run } from "./forge.fixtures.mjs";
 
 const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
@@ -151,14 +152,15 @@ test("every job whose gate reads a lane block checks out what it reads", () => {
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
       const steps = job.steps ?? [];
-      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? "") && step.with?.lane);
+      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? "") && expandOptionsJson({ ...(step.with ?? {}) }).lane);
       if (at === -1) continue;
-      gates[`${file} ${id}`] = steps[at].with.lane;
+      const expanded = expandOptionsJson({ ...(steps[at].with ?? {}) });
+      gates[`${file} ${id}`] = expanded.lane;
       const before = steps.slice(0, at);
       const sparse = before.find((step) => /actions\/checkout@/.test(step.uses ?? ""))?.with?.["sparse-checkout"];
       if (sparse === undefined) continue;
       const entries = sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
-      const reads = steps[at].with["done-job"] || CONFIG.lanes[steps[at].with.lane]?.["max-open"] !== undefined;
+      const reads = expanded["done-job"] || CONFIG.lanes[expanded.lane]?.["max-open"] !== undefined;
       for (const needed of [...LANE_PATHS, ...(reads ? REST_CLIENT_PATHS : [])]) assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
     }
   }

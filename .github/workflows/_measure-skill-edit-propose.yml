@@ -102,8 +102,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          options-json: ${{ format('{{"value":{0},"repo-value":{1}}}', toJSON(vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || ''), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
         env:
@@ -221,15 +220,8 @@ jobs:
         uses: $/.github/actions/report-lane-otel
         with:
           outcome: ${{ steps.run-key.outcome }}
-          execution-file: ${{ steps.run-key.outputs.execution-file }}
-          log-file: ${{ steps.run-key.outputs.log-file }}
           lane: measure-skill-edit
-          credential: ${{ steps.run-key.outputs.credential }}
-          handoff: ${{ steps.run-key.outputs.handoff }}
-          handoff-reason: ${{ steps.run-key.outputs.handoff-reason }}
-          known-failure-class: ${{ steps.run-key.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ""
+          options-json: ${{ format('{{"execution-file":{0},"log-file":{1},"credential":{2},"handoff":{3},"handoff-reason":{4},"known-failure-class":{5},"max-turns":{6},"fallback-reason":""}}', toJSON(steps.run-key.outputs.execution-file), toJSON(steps.run-key.outputs.log-file), toJSON(steps.run-key.outputs.credential), toJSON(steps.run-key.outputs.handoff), toJSON(steps.run-key.outputs.handoff-reason), toJSON(steps.run-key.outputs.lane-class), toJSON(steps.models.outputs.max-turns)) }}
       - name: Stop at the key's stop
         id: stop
         if: ${{ always() && steps.prompt.outcome == 'success' && (steps.key.outputs.present != 'true' || steps.run-key.outputs.handoff == 'true') }}

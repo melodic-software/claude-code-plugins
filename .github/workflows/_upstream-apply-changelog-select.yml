@@ -80,12 +80,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          budget: "true"
-          stop-notice: "{why} this run (reason {reason}, cause {cause}; a switched-off Anthropic provider counts as the kill switch); nothing read or written"
-          lane: upstream-apply-changelog
-          standards-path: ${{ steps.standards.outputs.path }}
+          options-json: ${{ format('{{"value":{0},"repo-value":{1},"budget":"true","stop-notice":"{{why}} this run (reason {{reason}}, cause {{cause}}; a switched-off Anthropic provider counts as the kill switch); nothing read or written","lane":"upstream-apply-changelog","standards-path":{2}}}', toJSON(vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || ''), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED), toJSON(steps.standards.outputs.path)) }}
 
       - name: Prepare gate context
         if: steps.kill.outputs.proceed == 'true'
@@ -113,12 +108,7 @@ jobs:
         timeout-minutes: 2
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          leg: start
-          role: issue-lane
-          key-job: model
-          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
-          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
-          probe-minutes: "0"
+          options-json: ${{ format('{{"leg":"start","role":"issue-lane","key-job":"model","window-hours":{0},"reset-at":{1},"probe-minutes":"0"}}', toJSON(vars.KEY_CREDIT_WINDOW_HOURS), toJSON(vars.KEY_CREDIT_RESET_AT)) }}
 
       - name: Report the credit skip
         if: steps.credit.outputs.next-leg == 'subscription'
@@ -137,27 +127,7 @@ jobs:
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
         with:
-          core-engine: automation
-          pipeline-name: upstream-apply-changelog
-          task-name: upstream-apply-changelog
-          stage: upstream-apply-changelog
-          lane: upstream-apply-changelog
-          capability: upstream-apply-changelog
-          leg-id: key
-          task-result: skipped
-          failure-class: credit-stop
-          handoff: "true"
-          handoff-reason: ${{ steps.credit.outputs.next-reason || 'credit-stop' }}
-          entity-kind: repo
-          entity-id: ${{ github.repository }}
-          provider: anthropic
-          provider-system: anthropic
-          harness: claude-code
-          credential: ISSUE_LANE_CLAUDE_API_KEY
-          artifact-name: automation-otel-upstream-apply-changelog-skipped-${{ github.run_id }}-${{ github.run_attempt }}
-          file-stem: upstream-apply-changelog-skipped-${{ github.run_id }}-${{ github.run_attempt }}
-          write-summary: "false"
-          retention-days: "7"
+          options-json: ${{ format('{{"core-engine":"automation","pipeline-name":"upstream-apply-changelog","task-name":"upstream-apply-changelog","stage":"upstream-apply-changelog","lane":"upstream-apply-changelog","capability":"upstream-apply-changelog","leg-id":"key","task-result":"skipped","failure-class":"credit-stop","handoff":"true","handoff-reason":{0},"entity-kind":"repo","entity-id":{1},"provider":"anthropic","provider-system":"anthropic","harness":"claude-code","credential":"ISSUE_LANE_CLAUDE_API_KEY","artifact-name":{2},"file-stem":{3},"write-summary":"false","retention-days":"7"}}', toJSON(steps.credit.outputs.next-reason || 'credit-stop'), toJSON(github.repository), toJSON(format('automation-otel-upstream-apply-changelog-skipped-{0}-{1}', github.run_id, github.run_attempt)), toJSON(format('upstream-apply-changelog-skipped-{0}-{1}', github.run_id, github.run_attempt))) }}
 
       - name: Log the API budget at the end
         if: always()

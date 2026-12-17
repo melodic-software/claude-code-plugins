@@ -487,3 +487,64 @@ test("a malformed rate_limit warns, writes no notice, and still passes", () => {
     assert.match(run.output, /^token=ghs_lane$/m);
   }
 });
+
+test("OPTIONS_JSON populates grant, release, and kill-switch-ok when dedicated env vars are empty", () => {
+  const optionsJson = JSON.stringify({
+    effect: "pull-request-write",
+    contents: "read",
+    "pull-requests": "write",
+    issues: "write",
+    actions: "read",
+    "actions-variables": "write",
+    release: "2.1.300",
+    "kill-switch-ok": true,
+  });
+  const emptyGrantEnv = {
+    EFFECT: "",
+    CONTENTS: "",
+    PULL_REQUESTS: "",
+    ISSUES: "",
+    ACTIONS: "",
+    ACTIONS_VARIABLES: "",
+    OPTIONS_JSON: optionsJson,
+  };
+  const ok = request(emptyGrantEnv, {
+    mint: {
+      effect: "pull-request-write",
+      permissions: {
+        contents: "read",
+        pull_requests: "write",
+        issues: "write",
+        actions: "read",
+        actions_variables: "write",
+      },
+    },
+  });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.deepEqual(JSON.parse(ok.body), { lane: "on-tidy-code", activity: "push-tidy-branch", release: "2.1.300" });
+  assert.match(ok.output, /^token=ghs_lane$/m);
+
+  const mismatched = request(emptyGrantEnv, {
+    mint: {
+      effect: "pull-request-write",
+      permissions: {
+        contents: "write",
+        pull_requests: "write",
+        issues: "write",
+        actions: "read",
+        actions_variables: "write",
+      },
+    },
+  });
+  assert.equal(mismatched.status, 1, mismatched.stdout + mismatched.stderr);
+
+  const ks = request(emptyGrantEnv, { status: "403", body: { reason: "kill-switch" } });
+  assert.equal(ks.status, 0, ks.stdout + ks.stderr);
+  assert.match(ks.output, /^skip-reason=kill-switch$/m);
+
+  for (const bad of ["not-json", "[]", '"str"']) {
+    const failed = request({ ...emptyGrantEnv, OPTIONS_JSON: bad });
+    assert.equal(failed.status, 1, bad);
+    assert.match(failed.stdout, /::error::options-json must be a JSON object/);
+  }
+});

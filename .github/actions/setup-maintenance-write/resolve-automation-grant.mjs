@@ -279,9 +279,80 @@ export function resolveAutomationGrant({
   return Object.freeze({ applies: true, effect, grant });
 }
 
+const OPTION_DEFAULTS = Object.freeze({
+  "config-path": DEFAULT_CONFIG_PATH,
+  "broker-url": "",
+  "broker-audience": "",
+  release: "",
+  "artifact-id": "",
+  "artifact-dir": "",
+  "verify-file-1": "",
+  "verify-sha256-1": "",
+  "verify-file-2": "",
+  "verify-sha256-2": "",
+  "optional-file-2": "false",
+  "verify-max-bytes": "1048576",
+  "checkout-edit-sha": "",
+  "mint-token": "true",
+});
+
+function parseOptionsObject(raw) {
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`options-json must be valid JSON: ${detail}`);
+  }
+  if (!isPlainObject(parsed)) {
+    throw new Error("options-json must be a JSON object");
+  }
+  return parsed;
+}
+
+function applyOptionEntry(resolved, key, value) {
+  if (!Object.hasOwn(OPTION_DEFAULTS, key)) {
+    throw new Error(`options-json has unsupported key "${key}"`);
+  }
+  if (value === undefined || value === null) return;
+  const text = String(value);
+  if (/[\r\n]/u.test(text)) {
+    throw new Error(`options-json key "${key}" must not contain newlines`);
+  }
+  if (text !== "" || key === "optional-file-2" || key === "mint-token") {
+    resolved[key] = text;
+  }
+}
+
+function assertBooleanOption(resolved, key) {
+  if (resolved[key] !== "true" && resolved[key] !== "false") {
+    throw new Error(`options-json key "${key}" must be "true" or "false"`);
+  }
+}
+
+export function parseMaintenanceOptions(rawOptions, runnerTemp = "") {
+  const resolved = { ...OPTION_DEFAULTS };
+  const raw = String(rawOptions ?? "").trim();
+  if (raw !== "" && raw !== "{}") {
+    for (const [key, value] of Object.entries(parseOptionsObject(raw))) {
+      applyOptionEntry(resolved, key, value);
+    }
+  }
+  if (!resolved["artifact-dir"] && runnerTemp) {
+    resolved["artifact-dir"] = `${runnerTemp}/plan`;
+  }
+  assertBooleanOption(resolved, "optional-file-2");
+  assertBooleanOption(resolved, "mint-token");
+  return resolved;
+}
+
 export function main(env = process.env) {
+  const hasOptions = env.OPTIONS_JSON !== undefined;
+  const options = hasOptions
+    ? parseMaintenanceOptions(env.OPTIONS_JSON, env.RUNNER_TEMP ?? "")
+    : null;
   const basePath = env.BASE_PATH || ".base";
-  const configPath = env.CONFIG_PATH || DEFAULT_CONFIG_PATH;
+  const configPath = env.CONFIG_PATH || options?.["config-path"] || DEFAULT_CONFIG_PATH;
   const lane = env.LANE || "";
   const activity = env.ACTIVITY || "";
   const resolved = resolveAutomationGrant({
@@ -290,7 +361,7 @@ export function main(env = process.env) {
     lane,
     activity,
   });
-  const outputs = resolved.applies
+  const grantOutputs = resolved.applies
     ? {
         applies: "true",
         effect: resolved.effect,
@@ -309,6 +380,24 @@ export function main(env = process.env) {
         actions: "",
         "actions-variables": "",
       };
+  const outputs = options
+    ? {
+        ...grantOutputs,
+        "broker-url": options["broker-url"],
+        "broker-audience": options["broker-audience"],
+        release: options.release,
+        "artifact-id": options["artifact-id"],
+        "artifact-dir": options["artifact-dir"],
+        "verify-file-1": options["verify-file-1"],
+        "verify-sha256-1": options["verify-sha256-1"],
+        "verify-file-2": options["verify-file-2"],
+        "verify-sha256-2": options["verify-sha256-2"],
+        "optional-file-2": options["optional-file-2"],
+        "verify-max-bytes": options["verify-max-bytes"],
+        "checkout-edit-sha": options["checkout-edit-sha"],
+        "mint-token": options["mint-token"],
+      }
+    : grantOutputs;
   if (env.GITHUB_OUTPUT) {
     const lines = Object.entries(outputs)
       .map(([key, value]) => `${key}=${value}\n`)

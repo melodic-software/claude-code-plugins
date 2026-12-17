@@ -90,8 +90,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          options-json: ${{ format('{{"value":{0},"repo-value":{1}}}', toJSON(vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || ''), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
 
       - name: Resolve the model
         id: models
@@ -113,12 +112,7 @@ jobs:
         if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          leg: ${{ inputs.leg }}
-          role: issue-lane
-          credential-set: ${{ secrets.credential != '' }}
-          fallback-set: ${{ secrets.fallback-credential != '' }}
-          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
-          reason: ${{ inputs.prev-reason }}
+          options-json: ${{ format('{{"leg":{0},"role":"issue-lane","credential-set":{1},"fallback-set":{2},"key-off":{3},"reason":{4}}}', toJSON(inputs.leg), toJSON(secrets.credential != ''), toJSON(secrets.fallback-credential != ''), toJSON(steps.key-switch.outputs.key-off != 'false'), toJSON(inputs.prev-reason)) }}
 
       - name: Stage the base plugins
         if: steps.models.outcome == 'success'
@@ -163,53 +157,10 @@ jobs:
         env:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
-          lane: upstream-apply-changelog
-          role: issue-lane
-          prompt-file: ${{ runner.temp }}/upstream-apply-changelog-prompt.md
-          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
           api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}
-          fallback-ready: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          sandbox: "false"
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Edit
-            Write
-            Bash
-            Agent
-            WebFetch
-          allowed-tools: |
-            Skill
-            Edit
-            Write
-            Bash
-            Agent
-            WebFetch(domain:code.claude.com)
-            WebFetch(domain:docs.anthropic.com)
-            WebFetch(domain:platform.claude.com)
-            WebFetch(domain:raw.githubusercontent.com)
-          disallowed-tools: |
-            Bash(git push *)
-            Bash(gh *)
-            Edit(./.lane/plugins/**)
-            Write(./.lane/plugins/**)
-            Read(//proc/**)
-            WebSearch
-            mcp__*
-          plugin-dirs: |
-            .lane/plugins/harness-ops
-            .lane/plugins/planning
-            .lane/plugins/implementation
-            .lane/plugins/verification
-          leg-timeout-minutes: "70"
+          options-json: ${{ format('{{"lane":"upstream-apply-changelog","role":"issue-lane","prompt-file":{0},"preamble":{1},"fallback-ready":{2},"model":{3},"effort":{4},"max-turns":{5},"permission-mode":"dontAsk","sandbox":"false","tools":"Read\nGrep\nGlob\nSkill\nEdit\nWrite\nBash\nAgent\nWebFetch","allowed-tools":"Skill\nEdit\nWrite\nBash\nAgent\nWebFetch(domain:code.claude.com)\nWebFetch(domain:docs.anthropic.com)\nWebFetch(domain:platform.claude.com)\nWebFetch(domain:raw.githubusercontent.com)","disallowed-tools":"Bash(git push *)\nBash(gh *)\nEdit(./.lane/plugins/**)\nWrite(./.lane/plugins/**)\nRead(//proc/**)\nWebSearch\nmcp__*","plugin-dirs":".lane/plugins/harness-ops\n.lane/plugins/planning\n.lane/plugins/implementation\n.lane/plugins/verification","leg-timeout-minutes":"70"}}', toJSON(format('{0}/upstream-apply-changelog-prompt.md', runner.temp)), toJSON(format('You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most {0} turns and 70 minutes.', steps.models.outputs.max-turns)), toJSON(inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || ''), toJSON(steps.models.outputs.model), toJSON(steps.models.outputs.effort), toJSON(steps.models.outputs.max-turns)) }}
 
       - name: Clear the trusted checkout path
         if: always() && steps.models.outcome != 'skipped'
@@ -312,16 +263,8 @@ jobs:
         uses: $/.github/actions/report-lane-otel
         with:
           outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
           lane: upstream-apply-changelog
-          leg-id: ${{ inputs.caller-job-id }}
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ${{ inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '' }}
+          options-json: ${{ format('{{"execution-file":{0},"log-file":{1},"leg-id":{2},"credential":{3},"handoff":{4},"handoff-reason":{5},"known-failure-class":{6},"max-turns":{7},"fallback-reason":{8}}}', toJSON(steps.run.outputs.execution-file), toJSON(steps.run.outputs.log-file), toJSON(inputs.caller-job-id), toJSON(steps.run.outputs.credential), toJSON(steps.run.outputs.handoff), toJSON(steps.run.outputs.handoff-reason), toJSON(steps.run.outputs.lane-class), toJSON(steps.models.outputs.max-turns), toJSON(inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '')) }}
 
       - name: Stage the plan and the branches
         id: stage
@@ -367,9 +310,7 @@ jobs:
         timeout-minutes: 1
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
+          options-json: ${{ format('{{"state":{0},"handoff":{1},"handoff-reason":{2}}}', toJSON(steps.credential.outputs.state), toJSON(steps.run.outputs.handoff), toJSON(steps.run.outputs.handoff-reason)) }}
 
       - name: Log the API budget at the end
         if: always() && steps.run.outcome != 'skipped'

@@ -77,8 +77,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          options-json: ${{ format('{{"value":{0},"repo-value":{1}}}', toJSON(vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || ''), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
 
       - name: Resolve the model
         id: models
@@ -100,12 +99,7 @@ jobs:
         if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          leg: ${{ inputs.leg }}
-          role: issue-lane
-          credential-set: ${{ secrets.credential != '' }}
-          fallback-set: ${{ secrets.fallback-credential != '' }}
-          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
-          reason: ${{ inputs.prev-reason }}
+          options-json: ${{ format('{{"leg":{0},"role":"issue-lane","credential-set":{1},"fallback-set":{2},"key-off":{3},"reason":{4}}}', toJSON(inputs.leg), toJSON(secrets.credential != ''), toJSON(secrets.fallback-credential != ''), toJSON(steps.key-switch.outputs.key-off != 'false'), toJSON(inputs.prev-reason)) }}
 
       - name: Apply the Claude managed settings
         if: steps.models.outcome == 'success'
@@ -133,43 +127,10 @@ jobs:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
           CAPTURE_PROBE_EXTRA_NAMES: ${{ inputs.key-name }}
         with:
-          lane: upstream-apply-changelog
-          role: issue-lane
-          prompt-file: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-          preamble: You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.
           api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}
-          fallback-ready: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}
-          model: ${{ steps.models.outputs.model }}
-          max-turns: "6"
-          permission-mode: dontAsk
-          sandbox: "false"
-          cli-version: ${{ inputs.release }}
-          tools: |
-            Bash
-            Read
-          allowed-tools: |
-            Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)
-          disallowed-tools: |
-            Read(//proc/**)
-            Read(//sys/**)
-            Read(/${{ runner.temp }}/**)
-            Read(~/.config/**)
-            Read(~/.git-credentials)
-            Edit(//proc/**)
-            Edit(/${{ runner.temp }}/**)
-            Edit(./.base/**)
-            Glob
-            Grep
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Agent
-            mcp__*
-          leg-timeout-minutes: "5"
+          options-json: ${{ format('{{"lane":"upstream-apply-changelog","role":"issue-lane","prompt-file":{0},"preamble":"You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.","fallback-ready":{1},"model":{2},"max-turns":"6","permission-mode":"dontAsk","sandbox":"false","cli-version":{3},"tools":"Bash\nRead","allowed-tools":"Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)","disallowed-tools":"Read(//proc/**)\nRead(//sys/**)\nRead(/{4}/**)\nRead(~/.config/**)\nRead(~/.git-credentials)\nEdit(//proc/**)\nEdit(/{4}/**)\nEdit(./.base/**)\nGlob\nGrep\nEdit\nWrite\nNotebookEdit\nWebFetch\nWebSearch\nAgent\nmcp__*","leg-timeout-minutes":"5"}}', toJSON(format('{0}/upstream-apply-changelog-probe.md', runner.temp)), toJSON(inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || ''), toJSON(steps.models.outputs.model), toJSON(inputs.release), runner.temp) }}
 
       - name: Upload the probe's sealed transcript
         if: always() && steps.probe.outputs.execution-file != ''
@@ -188,17 +149,8 @@ jobs:
         uses: $/.github/actions/report-lane-otel
         with:
           outcome: ${{ steps.probe.outcome }}
-          execution-file: ${{ steps.probe.outputs.execution-file }}
-          log-file: ${{ steps.probe.outputs.log-file }}
           lane: upstream-apply-changelog scrub probe
-          lane-id: upstream-apply-changelog-scrub-probe
-          leg-id: ${{ inputs.caller-job-id }}
-          credential: ${{ steps.probe.outputs.credential }}
-          handoff: ${{ steps.probe.outputs.handoff }}
-          handoff-reason: ${{ steps.probe.outputs.handoff-reason }}
-          known-failure-class: ${{ steps.probe.outputs.lane-class }}
-          max-turns: "6"
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
+          options-json: ${{ format('{{"execution-file":{0},"log-file":{1},"lane-id":"upstream-apply-changelog-scrub-probe","leg-id":{2},"credential":{3},"handoff":{4},"handoff-reason":{5},"known-failure-class":{6},"max-turns":"6","fallback-reason":{7}}}', toJSON(steps.probe.outputs.execution-file), toJSON(steps.probe.outputs.log-file), toJSON(inputs.caller-job-id), toJSON(steps.probe.outputs.credential), toJSON(steps.probe.outputs.handoff), toJSON(steps.probe.outputs.handoff-reason), toJSON(steps.probe.outputs.lane-class), toJSON(steps.credential.outputs.fallback-reason)) }}
 
       - name: Check the probe
         if: always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'
@@ -220,9 +172,7 @@ jobs:
         timeout-minutes: 1
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.probe.outputs.handoff }}
-          handoff-reason: ${{ steps.probe.outputs.handoff-reason }}
+          options-json: ${{ format('{{"state":{0},"handoff":{1},"handoff-reason":{2}}}', toJSON(steps.credential.outputs.state), toJSON(steps.probe.outputs.handoff), toJSON(steps.probe.outputs.handoff-reason)) }}
 
       - name: Log the API budget at the end
         if: always()

@@ -302,9 +302,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          stop-notice: "the lanes kill switch stops this report (reason {reason}); nothing read or written"
+          options-json: ${{ format('{{"value":{0},"repo-value":{1},"stop-notice":"the lanes kill switch stops this report (reason {{reason}}); nothing read or written"}}', toJSON(vars.AUTOMATION_LANES_ENABLED), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
       - name: Report the culprit and the revert it would open
         id: report
         if: steps.kill.outputs.proceed == 'true'
@@ -348,7 +346,12 @@ jobs:
       - name: Setup the revert branch push
         id: prepare
         uses: $/.github/actions/setup-maintenance-write
-        with: { lane: file-demotion-issues, activity: push-red-main-revert, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
+        with:
+          lane: file-demotion-issues
+          activity: push-red-main-revert
+          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
       - name: Push the signed revert branch
         id: push
         if: steps.prepare.outputs.token != ''
@@ -387,7 +390,12 @@ jobs:
       - name: Setup the revert pull request publish
         id: prepare
         uses: $/.github/actions/setup-maintenance-write
-        with: { lane: file-demotion-issues, activity: open-red-main-revert-pr, kill-switch-value: "${{ vars.AUTOMATION_LANES_ENABLED }}", kill-switch-repo-value: "${{ vars.AUTOMATION_LANES_REPO_ENABLED }}", broker-url: "${{ vars.LANES_BROKER_URL }}", broker-audience: "${{ vars.LANES_BROKER_AUDIENCE }}" }
+        with:
+          lane: file-demotion-issues
+          activity: open-red-main-revert-pr
+          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
       - name: Open the revert pull request
         id: publish
         if: steps.prepare.outputs.token != ''

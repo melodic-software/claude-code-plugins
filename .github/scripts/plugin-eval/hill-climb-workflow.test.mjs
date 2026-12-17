@@ -74,7 +74,7 @@ test("only push-branch and publish hold id-token, each for its one lane token; e
         if (/request-lane-token/.test(cleaned)) {
           return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
         }
-        if (/setup-maintenance-write/.test(cleaned) && !/\n {10}mint-token: "false"\n/.test(cleaned)) {
+        if (/setup-maintenance-write/.test(cleaned) && !/\n {10}mint-token: "false"\n|"mint-token":"false"/.test(cleaned)) {
           return [...cleaned.matchAll(/\n {10}activity: ([a-z-]+)\n/g)].map(([, activity]) => activity);
         }
         return [];
@@ -95,12 +95,13 @@ test("the writes run only after a verified win, check what they carry before the
     assert.doesNotMatch(block, /run-claude-cli|claude plugin eval|claude -p|secrets\./);
     assert.match(step(block, "Revoke the lane token"), /revoke-lane-token\.sh/);
   }
-  assert.match(publish, /kill-switch-ok: true\n/);
-  assert.match(prepareAction, /kill-switch-ok: true\n/);
+  assert.match(publish, /"kill-switch-ok":"true"/);
+  assert.match(prepareAction, /"kill-switch-ok":"true"/);
   assert.ok(prepareAction.indexOf("- name: Verify the artifact") < prepareAction.indexOf("- name: Request the lane token"));
   assert.match(prepareVerify, /\[\[ "\$\{sum%% \*\}" != "\$want" \]\]/);
-  assert.match(step(push, "Prepare the branch push"), /verify-file-1: edit\.patch\n/);
-  assert.match(step(push, "Prepare the branch push"), /verify-sha256-1: \$\{\{ needs\.scan\.outputs\.sha256 \}\}\n/);
+  const pushPrepare = workflowText(main).stepNamed("push-branch", "Prepare the branch push").inputs;
+  assert.equal(pushPrepare["verify-file-1"], "edit.patch");
+  assert.equal(pushPrepare["verify-sha256-1"], "${{ needs.scan.outputs.sha256 }}");
   assert.match(step(push, "Push the branch"), /hill-climb-publish\.mjs push\n/);
   assert.match(step(push, "Push the branch"), /EDIT_DIR: \$\{\{ github\.workspace \}\}\/\.edit\n/);
   assert.ok(publish.indexOf("- name: Scan the pull request text") < publish.indexOf("- name: Request the lane token"));
