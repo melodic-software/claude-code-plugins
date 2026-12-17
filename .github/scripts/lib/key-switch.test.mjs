@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/measure-skill-edit.yml .github/workflows/upstream-apply-changelog.yml .github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml
+// test-scope: .github/workflows/measure-skill-edit.yml .github/workflows/_measure-skill-edit-propose.yml .github/workflows/upstream-apply-changelog.yml .github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -8,19 +8,20 @@ import { workflowText } from "./workflow-text.mjs";
 
 const read = (name) => workflowText(readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8"));
 const EDIT = read("measure-skill-edit.yml");
+const PROPOSE = read("_measure-skill-edit-propose.yml");
 const APPLY = read("upstream-apply-changelog.yml");
 const EVALS = read("pr-run-plugin-evals.yml");
 const EVAL_LEG = read("pr-run-plugin-evals-leg.yml");
 
 const KEY_STEPS = [
-  [EDIT, "generate-edit", "key"],
+  [PROPOSE, "generate-edit", "key"],
   [APPLY, "apply-changelog", "credential"],
   [APPLY, "verify-env-scrub", "credential"],
   [EVALS, "compare-prepare", "key"],
   [EVAL_LEG, "run-eval", "credential-key"],
 ];
 const jobsUsing = (wf, text) => wf.ids.filter((id) => wf.job(id).includes(text)).map((id) => [wf, id]);
-const MODEL_JOBS = [EDIT, APPLY, EVALS, EVAL_LEG].flatMap((wf) => jobsUsing(wf, "/actions/run-claude-cli@"));
+const MODEL_JOBS = [EDIT, PROPOSE, APPLY, EVALS, EVAL_LEG].flatMap((wf) => jobsUsing(wf, "/actions/run-claude-cli@"));
 const KILL_STEPS = [[EDIT, "check-inputs"], [APPLY, "select-release"], [EVALS, "compare-prepare"], [EVAL_LEG, "run-eval"], ...MODEL_JOBS];
 const PASS_JOBS = jobsUsing(EDIT, "/_measure-skill-edit-pass.yml").map(([, id]) => id);
 
