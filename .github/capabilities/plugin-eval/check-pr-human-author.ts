@@ -42,7 +42,7 @@ function defaultFetchAuthorId(repository: string, pr: string, baseDir: string): 
 }
 
 function isListedHuman(doc: TrustedActorsDoc | null, numericId: number): boolean {
-  if (!doc || doc.version !== 1 || !Array.isArray(doc.actors)) {
+  if (doc?.version !== 1 || !Array.isArray(doc.actors)) {
     return false;
   }
   return doc.actors.some(
