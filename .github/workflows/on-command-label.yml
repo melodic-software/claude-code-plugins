@@ -23,7 +23,8 @@ jobs:
     name: Verify Trigger
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
+      (github.event_name != 'issues' || contains(',needs-exploration,needs-research,needs-simplification,', format(',{0},', github.event.label.name)))
     cache-mode: none
     permissions:
       actions: read
