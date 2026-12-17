@@ -13,6 +13,8 @@ import { workflowText } from "../lib/workflow-text.mjs";
 
 const text = readFileSync(new URL("../../workflows/pr-run-plugin-evals.yml", import.meta.url), "utf8");
 const legText = readFileSync(new URL("../../workflows/pr-run-plugin-evals-leg.yml", import.meta.url), "utf8");
+const finalizeActionText = readFileSync(new URL("../../actions/finalize-eval-leg-results/action.yml", import.meta.url), "utf8");
+const telemetryActionText = readFileSync(new URL("../../actions/publish-eval-leg-telemetry/action.yml", import.meta.url), "utf8");
 const denyScript = readFileSync(new URL("./deny-runner-reads.sh", import.meta.url), "utf8");
 const probeScript = readFileSync(new URL("./probe-policy.sh", import.meta.url), "utf8");
 const runPassScript = readFileSync(new URL("./run-pass.sh", import.meta.url), "utf8");
@@ -22,6 +24,11 @@ const step = (name) => {
   const start = legText.indexOf(`- name: ${name}\n`);
   assert.ok(start > 0, `step ${name}`);
   return legText.slice(start).split("\n      - name:")[0];
+};
+const actionStep = (actionText, name) => {
+  const start = actionText.indexOf(`- name: ${name}\n`);
+  assert.ok(start > 0, `action step ${name}`);
+  return actionText.slice(start).split("\n    - name:")[0];
 };
 
 test("a pull request run denies reads of /proc and runner state before sudo is removed", () => {
@@ -61,9 +68,9 @@ test("a pull request run proves the policy denies the reads before any case runs
 });
 
 test("each summary also reaches the job log and the results folder, with workflow commands off", () => {
-  const summarize = step("Summarize the results");
-  assert.match(summarize, /ADVISORY: \$\{\{ inputs\.advisory == true \}\}\n/);
-  assert.match(summarize, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/summarize-results\.sh\n/);
+  const summarize = actionStep(finalizeActionText, "Summarize the results");
+  assert.match(summarize, /ADVISORY: \$\{\{ steps\.plan\.outputs\.advisory \}\}\n/);
+  assert.match(summarize, /\n {6}run: bash \.base\/\.github\/scripts\/plugin-eval\/summarize-results\.sh\n/);
   assert.match(summarizeScript, /summarize\.mjs "\$results" [^\n]*>"\$summary" \|\| summarize_rc=\$\?\n/);
   assert.match(summarizeScript, /grep -qx 'Result: FAIL' "\$summary"/);
   assert.match(summarizeScript, /summary="\$OUT\/\$name\/summary\.md"\n/);
@@ -83,9 +90,9 @@ test("a red summary names the failed cases or the suite that did not run in one 
 });
 
 test("a dispatched run writes the validity bash ran and verdict lines and the noise report into its uploaded results", () => {
-  const summarize = step("Summarize the results");
-  assert.match(summarize, /DISPATCHED: \$\{\{ inputs\.event-name == 'workflow_dispatch' \}\}\n/);
-  assert.match(summarize, /RUNS: \$\{\{ inputs\.runs \}\}\n/);
+  const summarize = actionStep(finalizeActionText, "Summarize the results");
+  assert.match(summarize, /DISPATCHED: \$\{\{ steps\.plan\.outputs\.dispatched \}\}\n/);
+  assert.match(summarize, /RUNS: \$\{\{ steps\.plan\.outputs\.runs \}\}\n/);
   assert.match(summarizeScript, /if \[\[ "\$DISPATCHED" == true \]\]; then\n\s+validity=\$\(python3 \.base\/plugins\/evals\/skills\/plugin-eval\/scripts\/run-validity\.py "\$results" --runs "\$RUNS" --scaffolded --own-copy-search-warns --count-unread-denials\) \|\| true\n/);
   assert.match(summarizeScript, /bash_ran=\$\(printf '%s\\n' "\$validity" \| tail -n 2 \| head -n 1 \| grep -xE 'bash ran: \(n\/a\|\[a-z-\]\+ /);
   assert.match(summarizeScript, /\(, unknown \[0-9\]\+\)\?\)\(, absent tool \[0-9\]\+\)\?' \|\| true\)\n/);
@@ -109,18 +116,26 @@ test("both legs of a dispatched suite run keep each run's final reply beside its
   assert.match(job("run-eval-subscription"), /uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/);
 });
 
-test("a pull request run redacts its summary and uploads no results", () => {
-  assert.match(step("Summarize the results"), /REDACT: \$\{\{ inputs\.event-name == 'workflow_run' && '--redact' \|\| '' \}\}/);
+test("a pull request run redacts its summary and uploads no results", async () => {
+  const { buildFinalizationPlan } = await import("../../capabilities/plugin-eval-leg/plan-finalization.ts");
+  assert.match(step("Finalize eval leg results"), /uses: \$\/\.github\/actions\/finalize-eval-leg-results\n/);
+  assert.match(actionStep(finalizeActionText, "Summarize the results"), /REDACT: \$\{\{ steps\.plan\.outputs\.redact-flag \}\}/);
+  const prPlan = buildFinalizationPlan({ MODE: "suite", EVENT_NAME: "workflow_run", STAGE_GO: "true", JUDGE_HANDOFF: "false" }, null);
+  assert.equal(prPlan.redactFlag, "--redact");
+  assert.equal(prPlan.suiteDispatchReady, false);
+  const dispatchPlan = buildFinalizationPlan({ MODE: "suite", EVENT_NAME: "workflow_dispatch", STAGE_GO: "true", JUDGE_HANDOFF: "false" }, null);
+  assert.equal(dispatchPlan.redactFlag, "");
+  assert.equal(dispatchPlan.suiteDispatchReady, true);
   assert.match(summarizeScript, /summarize\.mjs "\$results" --plugin "\$name" "\$\{redact\[@\]\}"/);
-  const scan = step("Scan the upload for credentials");
-  assert.match(scan, /if: >-\n {10}always\(\) && inputs\.mode == 'suite' && steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_dispatch' && steps\.judge\.outputs\.handoff != 'true'\n/);
-  assert.match(scan, /\n {8}id: scan-upload\n/);
-  assert.match(scan, /\n {10}path: \$\{\{ runner\.temp \}\}\/eval-results\/\n/);
+  const scan = actionStep(finalizeActionText, "Scan the upload for credentials");
+  assert.match(scan, /if: always\(\) && steps\.plan\.outputs\.suite-dispatch-ready == 'true'\n/);
+  assert.match(scan, /\n {6}id: scan-upload\n/);
+  assert.match(scan, /\n {8}path: \$\{\{ runner\.temp \}\}\/eval-results\/\n/);
   assert.match(
-    step("Upload the eval results"),
-    /if: >-\n {10}\(always\(\) && inputs\.mode == 'suite' && steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_dispatch' && steps\.judge\.outputs\.handoff != 'true'\) && steps\.scan-upload\.outputs\.clean == 'true'\n/,
+    actionStep(finalizeActionText, "Upload the eval results"),
+    /if: \(always\(\) && steps\.plan\.outputs\.suite-dispatch-ready == 'true'\) && steps\.scan-upload\.outputs\.clean == 'true'\n/,
   );
-  assert.ok(legText.indexOf("- name: Scan the upload for credentials") < legText.indexOf("- name: Upload the eval results"));
+  assert.ok(finalizeActionText.indexOf("- name: Scan the upload for credentials") < finalizeActionText.indexOf("- name: Upload the eval results"));
 });
 
 test("each suite leg takes its cost ceiling from the checked max-cost-usd input, default 5, at most 12", () => {
@@ -128,7 +143,8 @@ test("each suite leg takes its cost ceiling from the checked max-cost-usd input,
   assert.doesNotMatch(legText + runPassScript + runEvalScript, /--max-cost-usd \d/);
   assert.equal(text.match(/max-cost-usd: \$\{\{ fromJSON\(inputs\.max-cost-usd \|\| 5\) \}\}/g)?.length, 2, "the leg's number input");
   assert.equal(text.match(/runs: \$\{\{ fromJSON\(inputs\.runs \|\| 1\) \}\}/g)?.length, 2, "the leg's number input");
-  assert.match(step("Run the plugin eval"), /MAX_COST: \$\{\{ inputs\.max-cost-usd \|\| 5 \}\}/);
+  assert.match(step("Resolve leg options"), /MAX_COST_USD: \$\{\{ inputs\.max-cost-usd \}\}/);
+  assert.match(step("Run the plugin eval"), /MAX_COST: \$\{\{ steps\.opts\.outputs\.max-cost-usd \}\}/);
   const guards = (runPassScript + runEvalScript).match(/if ! \[\[ \$MAX_COST .*?\nfi\n/gs);
   assert.equal(guards.length, 2);
   assert.equal(guards[1], guards[0]);
@@ -336,9 +352,10 @@ test("a compare run whose arms may not use the subscription token records a stop
 
 test("cases input reaches stage-suites and run-eval through env, and rejects case+cases together", () => {
   assert.match(text, /\n {6}cases:\n {8}description: Exact case names, space-separated; stages a suite copy with only these cases\. Not with case\.\n {8}required: false\n {8}type: string\n {8}default: ""\n/);
-  assert.match(step("Validate and stage the suites"), /CASES: \$\{\{ inputs\.cases \}\}\n/);
+  assert.match(step("Resolve leg options"), /CASES: \$\{\{ inputs\.cases \}\}\n/);
+  assert.match(step("Validate and stage the suites"), /CASES: \$\{\{ steps\.opts\.outputs\.cases \}\}\n/);
   const runStep = step("Run the plugin eval");
-  assert.match(runStep, /CASES: \$\{\{ inputs\.cases \}\}\n/);
+  assert.match(runStep, /CASES: \$\{\{ steps\.opts\.outputs\.cases \}\}\n/);
   assert.match(runStep, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-plugin-eval\.sh\n/);
   const runGuard = /read -ra cases <<<"\$CASES"\n\s+if \[\[ -n "\$CASE" \]\] && \[\[ "\$\{#cases\[@\]\}" -gt 0 \]\]; then.*?\n\s+fi\n/s.exec(runEvalScript)[0];
   const allows = (env) => spawnSync("bash", ["-c", runGuard], { env, encoding: "utf8" });
@@ -357,8 +374,8 @@ test("a dispatched suite run takes its tool grant from the selected cases before
   const grant = step("Derive the tool grant from the selected cases");
   assert.match(grant, /if: inputs\.mode == 'suite' && steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_dispatch'\n/);
   assert.match(grant, /SUITES: \$\{\{ steps\.stage\.outputs\.suites \}\}\n/);
-  assert.match(grant, /ALLOW_TOOLS: \$\{\{ inputs\.allow-tools \}\}\n/);
-  assert.match(grant, /ENV_SCRUB: \$\{\{ inputs\.env-scrub \}\}\n/);
+  assert.match(grant, /ALLOW_TOOLS: \$\{\{ steps\.opts\.outputs\.allow-tools \}\}\n/);
+  assert.match(grant, /ENV_SCRUB: \$\{\{ steps\.opts\.outputs\.env-scrub \}\}\n/);
   assert.match(grant, /DISPATCHER: \$\{\{ github\.actor \}\}\n/);
   assert.match(grant, /--env-scrub "\$ENV_SCRUB" --dispatcher "\$DISPATCHER"/);
   assert.doesNotMatch(grant, /secrets\.|credential/);
@@ -368,9 +385,12 @@ test("a dispatched suite run takes its tool grant from the selected cases before
   }
 });
 
-test("the default branch is checked out with its history, and its stage hooks run before the runner is isolated", () => {
+test("the default branch is checked out with its history, and its stage hooks run before the runner is isolated", async () => {
+  const { buildOptionOutputs, resolveLegOptions } = await import("../../capabilities/plugin-eval-leg/resolve-options.ts");
   assert.match(step("Check out the default branch"), /path: \.base\n {10}fetch-depth: 0\n {10}filter: blob:none\n {10}persist-credentials: false\n/);
-  assert.match(step("Validate and stage the suites"), /RUN_STAGE_HOOKS: \$\{\{ inputs\.event-name != 'workflow_run' \}\}\n/);
+  assert.match(step("Validate and stage the suites"), /RUN_STAGE_HOOKS: \$\{\{ steps\.opts\.outputs\.run-stage-hooks \}\}\n/);
+  assert.equal(buildOptionOutputs(resolveLegOptions({ EVENT_NAME: "workflow_run" }))["run-stage-hooks"], "false");
+  assert.equal(buildOptionOutputs(resolveLegOptions({ EVENT_NAME: "workflow_dispatch" }))["run-stage-hooks"], "true");
   assert.ok(legText.indexOf("- name: Validate and stage the suites") < legText.indexOf("- name: Isolate the runner"));
 });
 
@@ -523,7 +543,6 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
 
 test("both legs of a compare pass upload each run's final reply under the manifest, and a hill-climb pass uploads none", () => {
   const pass = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8"));
-  const leg = workflowText(legText);
   const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
   const capturedTrace = join(repoRoot, "plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl");
   const reply = "compare-arm-reply-fixture";
@@ -531,9 +550,10 @@ test("both legs of a compare pass upload each run's final reply under the manife
     assert.match(pass.job(id), /\n {4}uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/, id);
     assert.match(pass.job(id), /\n {6}lane: \$\{\{ inputs\.lane \}\}\n/, id);
   }
-  const read = leg.stepNamed("run-eval", "Read the pass");
-  assert.equal(read.env.LANE, "${{ inputs.lane }}", "passes the lane to the step");
-  const script = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(read.text)[1].replace(/^ {10}/gm, "");
+  const read = actionStep(finalizeActionText, "Read the pass");
+  assert.match(read, /LANE: \$\{\{ inputs\.lane \}\}\n/, "passes the lane to the step");
+  assert.match(read, /\n {6}run: node \.base\/\.github\/capabilities\/plugin-eval-leg\/read-pass\.ts\n/);
+  const readPassScript = fileURLToPath(new URL("../../capabilities/plugin-eval-leg/read-pass.ts", import.meta.url));
   for (const lane of ["eval-compare", "eval-hill-climb-pass"]) {
     const work = mkdtempSync(join(tmpdir(), "compare-replies-"));
     try {
@@ -548,7 +568,7 @@ test("both legs of a compare pass upload each run's final reply under the manife
       writeFileSync(withRun.tracePath, lines.map((line) => JSON.stringify(line)).join("\n"));
       withoutRun.tracePath = join(work, "pass/run/deleted/trace.jsonl");
       writeFileSync(join(work, "pass/results.json"), JSON.stringify(result));
-      const run = spawnSync("bash", ["-eo", "pipefail", "-c", script], {
+      const run = spawnSync(process.execPath, [readPassScript], {
         cwd: work,
         env: { PATH: process.env.PATH, NODE_OPTIONS: "--preserve-symlinks --preserve-symlinks-main", OUT: join(work, "pass"), STAGE: join(work, "upload"), PLUGIN: "testing", PASS: "compare-before", LANE: lane, GITHUB_OUTPUT: join(work, "output") },
         encoding: "utf8",
@@ -589,8 +609,10 @@ test("model and effort dispatch inputs reach both suite legs through env, keep w
   }
   const leg = workflowText(legText);
   const evalStep = leg.step("run-eval", "eval");
-  assert.equal(evalStep.env.MODEL, "${{ inputs.model }}");
-  assert.equal(evalStep.env.EFFORT, "${{ inputs.effort }}");
+  assert.equal(leg.step("run-eval", "opts").env.MODEL, "${{ inputs.model }}");
+  assert.equal(leg.step("run-eval", "opts").env.EFFORT, "${{ inputs.effort }}");
+  assert.equal(evalStep.env.MODEL, "${{ steps.opts.outputs.model }}");
+  assert.equal(evalStep.env.EFFORT, "${{ steps.opts.outputs.effort }}");
   assert.match(evalStep.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-plugin-eval\.sh\n/);
   assert.match(runEvalScript, /--model "\$model"\n/);
 
@@ -642,16 +664,17 @@ test("judge-model and calibrate mode ride the suite legs, and the calibration sc
   assert.doesNotMatch(text, /\nconcurrency:/, "calibrate runs share no group with any other run, like suite runs");
 
   const leg = workflowText(legText);
-  const gate = "${{ inputs.event-name == 'workflow_dispatch' && inputs.calibrate }}";
-  assert.equal(leg.step("run-eval", "eval").env.JUDGE_MODEL, "${{ inputs.judge-model }}");
-  assert.equal(leg.step("run-eval", "eval").env.CALIBRATE, gate);
-  assert.equal(leg.step("run-eval", "stage").env.CALIBRATE, gate);
-  const score = step("Score the judge calibration");
-  assert.match(score, /inputs\.event-name == 'workflow_dispatch' && inputs\.calibrate && steps\.stage\.outputs\.go == 'true' && steps\.judge\.outputs\.handoff != 'true'\n/);
+  assert.equal(leg.step("run-eval", "opts").env.JUDGE_MODEL, "${{ inputs.judge-model }}");
+  assert.equal(leg.step("run-eval", "opts").env.CALIBRATE, "${{ inputs.calibrate }}");
+  assert.equal(leg.step("run-eval", "eval").env.JUDGE_MODEL, "${{ steps.opts.outputs.judge-model }}");
+  assert.equal(leg.step("run-eval", "eval").env.CALIBRATE, "${{ steps.opts.outputs.effective-calibrate }}");
+  assert.equal(leg.step("run-eval", "stage").env.CALIBRATE, "${{ steps.opts.outputs.effective-calibrate }}");
+  const score = actionStep(finalizeActionText, "Score the judge calibration");
+  assert.match(score, /if: always\(\) && steps\.plan\.outputs\.score-calibration == 'true'\n/);
   assert.match(score, /OUT: \$\{\{ runner\.temp \}\}\/eval-results\n/);
-  assert.match(score, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/score-calibration\.sh\n/);
-  assert.ok(legText.indexOf("- name: Run the plugin eval") < legText.indexOf("- name: Score the judge calibration"));
-  assert.ok(legText.indexOf("- name: Score the judge calibration") < legText.indexOf("- name: Scan the upload for credentials"));
+  assert.match(score, /\n {6}run: bash \.base\/\.github\/scripts\/plugin-eval\/score-calibration\.sh\n/);
+  assert.ok(legText.indexOf("- name: Run the plugin eval") < legText.indexOf("- name: Finalize eval leg results"));
+  assert.ok(finalizeActionText.indexOf("- name: Score the judge calibration") < finalizeActionText.indexOf("- name: Scan the upload for credentials"));
 });
 
 test("compare mode cancels a superseded run's stages by a bounded key of pr, target and selection, while suite runs share no group", () => {
@@ -737,36 +760,40 @@ test("suite mode defaults ablation to none, wires ablation to both legs, and kee
     assert.match(wf.job(id), /\n {6}ablation: \$\{\{ inputs\.ablation \}\}\n/, id);
   }
   const leg = workflowText(legText);
-  assert.equal(leg.step("run-eval", "eval").env.ABLATION, "${{ inputs.ablation }}");
+  assert.equal(leg.step("run-eval", "opts").env.ABLATION, "${{ inputs.ablation }}");
+  assert.equal(leg.step("run-eval", "eval").env.ABLATION, "${{ steps.opts.outputs.ablation }}");
   assert.match(legText, /\nenv:\n {2}EVAL_MODEL: claude-sonnet-5-5\n {2}EVAL_JUDGE_MODEL: claude-sonnet-5-5\n/);
   assert.doesNotMatch(legText, /EVAL_JUDGE_MODEL:\s*.*haiku/i);
 });
 
 test("eval leg emits, scans, and uploads automation-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {
-  const emit = step("Emit eval telemetry");
-  const scan = step("Scan eval telemetry for credentials");
-  const upload = step("Upload eval telemetry");
+  assert.match(step("Publish eval leg telemetry"), /if: always\(\)\n/);
+  assert.match(step("Publish eval leg telemetry"), /uses: \$\/\.github\/actions\/publish-eval-leg-telemetry\n/);
+  const emit = actionStep(telemetryActionText, "Emit eval telemetry");
+  const scan = actionStep(telemetryActionText, "Scan eval telemetry for credentials");
+  const upload = actionStep(telemetryActionText, "Upload eval telemetry");
   assert.match(emit, /if: always\(\) && !cancelled\(\)\n/);
   assert.match(emit, /LANE: \$\{\{ inputs\.lane \}\}\n/);
-  assert.match(emit, /HANDOFF: \$\{\{ steps\.judge\.outputs\.handoff \}\}\n/);
-  assert.match(emit, /HANDOFF_REASON: \$\{\{ steps\.judge\.outputs\.handoff-reason \}\}\n/);
+  assert.match(emit, /HANDOFF: \$\{\{ steps\.meta\.outputs\.handoff \}\}\n/);
+  assert.match(emit, /HANDOFF_REASON: \$\{\{ steps\.meta\.outputs\.handoff-reason \}\}\n/);
   assert.match(emit, /OUT_FILE: \$\{\{ runner\.temp \}\}\/automation-otel-evals\/telemetry\.jsonl\n/);
-  assert.match(emit, /\n {8}run: node \.base\/\.github\/scripts\/plugin-eval\/emit-eval-otel\.mjs$/m);
+  assert.match(emit, /\n {6}run: node \.base\/\.github\/scripts\/plugin-eval\/emit-eval-otel\.mjs$/m);
   assert.match(scan, /if: always\(\) && !cancelled\(\) && steps\.eval-otel\.outcome == 'success'\n/);
   assert.match(scan, /uses: melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main\n/);
   assert.match(scan, /path: \$\{\{ runner\.temp \}\}\/automation-otel-evals\/$/m);
   assert.match(upload, /if: \(always\(\) && !cancelled\(\) && steps\.eval-otel\.outcome == 'success'\) && steps\.eval-otel-scan\.outputs\.clean == 'true'\n/);
-  assert.match(upload, /name: automation-otel-evals-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ inputs\.pass \|\| inputs\.mode \}\}-\$\{\{ inputs\.leg \}\}\n/);
+  assert.match(upload, /name: automation-otel-evals-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ steps\.meta\.outputs\.artifact-tag \}\}-\$\{\{ inputs\.leg \}\}\n/);
   assert.match(upload, /retention-days: 7\n/);
   assert.match(upload, /if-no-files-found: ignore$/m);
-  assert.ok(legText.indexOf("- name: Emit eval telemetry") < legText.indexOf("- name: Scan eval telemetry for credentials"));
-  assert.ok(legText.indexOf("- name: Scan eval telemetry for credentials") < legText.indexOf("- name: Upload eval telemetry"));
+  assert.ok(telemetryActionText.indexOf("- name: Emit eval telemetry") < telemetryActionText.indexOf("- name: Scan eval telemetry for credentials"));
+  assert.ok(telemetryActionText.indexOf("- name: Scan eval telemetry for credentials") < telemetryActionText.indexOf("- name: Upload eval telemetry"));
   const retention = JSON.parse(readFileSync(new URL("../../artifact-retention.json", import.meta.url), "utf8"));
   assert.equal(retention.families["automation-otel-evals-*"]?.["retention-days"], 7);
   assert.equal(retention.families["automation-otel-evals-*"]?.scan, "upload");
 });
 
-test("probes is a boolean that reaches both suite legs and both compare arms through env, and no pull request run", () => {
+test("probes is a boolean that reaches both suite legs and both compare arms through env, and no pull request run", async () => {
+  const { buildOptionOutputs, resolveLegOptions } = await import("../../capabilities/plugin-eval-leg/resolve-options.ts");
   assert.match(text, /\n {6}probes:\n {8}description: [^\n]+\n {8}required: false\n {8}type: boolean\n {8}default: false\n/);
   const wf = workflowText(text);
   for (const id of ["run-eval", "run-eval-subscription", "compare-before", "compare-after"]) {
@@ -777,17 +804,18 @@ test("probes is a boolean that reaches both suite legs and both compare arms thr
     assert.match(pass.job(id), /\n {6}probes: \$\{\{ inputs\.probes \}\}\n/, id);
   }
   const leg = workflowText(legText);
+  assert.equal(leg.step("run-eval", "opts").env.PROBES, "${{ inputs.probes }}");
   for (const id of ["stage", "eval"]) {
-    const value = leg.step("run-eval", id).env.PROBES;
-    for (const [event, probes, want] of [["workflow_dispatch", true, true], ["workflow_dispatch", false, false], ["workflow_run", true, false]]) {
-      assert.equal(evaluate(value, { "inputs.event-name": event, "inputs.probes": probes }), want, `${id} ${event} ${probes}`);
+    assert.equal(leg.step("run-eval", id).env.PROBES, "${{ steps.opts.outputs.effective-probes }}", id);
+    for (const [event, probes, want] of [["workflow_dispatch", true, "true"], ["workflow_dispatch", false, "false"], ["workflow_run", true, "false"]]) {
+      assert.equal(buildOptionOutputs(resolveLegOptions({ MODE: "suite", EVENT_NAME: event, PROBES: String(probes) }))["effective-probes"], want, `${id} ${event} ${probes}`);
     }
   }
   for (const id of ["stage-pass", "eval-pass"]) {
-    assert.equal(leg.step("run-eval", id).env.PROBES, "${{ inputs.probes }}", id);
+    assert.equal(leg.step("run-eval", id).env.PROBES, "${{ steps.opts.outputs.probes }}", id);
   }
-  assert.equal(leg.step("run-eval", "stage").env.ABLATION, "${{ inputs.ablation }}");
-  assert.equal(leg.step("run-eval", "stage").env.ALLOW_TOOLS, "${{ inputs.allow-tools }}");
+  assert.equal(leg.step("run-eval", "stage").env.ABLATION, "${{ steps.opts.outputs.ablation }}");
+  assert.equal(leg.step("run-eval", "stage").env.ALLOW_TOOLS, "${{ steps.opts.outputs.allow-tools }}");
   assert.equal(wf.stepNamed("compare-prepare", "Build the arm patches").env.PROBES, "${{ inputs.probes == true }}");
 });
 

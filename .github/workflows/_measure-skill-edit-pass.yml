@@ -5,8 +5,14 @@ on:
     inputs:
       plugin:
         description: Plugin directory name, such as testing.
-        required: true
+        required: false
         type: string
+        default: ""
+      options-json:
+        description: Optional JSON object overriding consolidated pass options.
+        required: false
+        type: string
+        default: "{}"
       tags:
         description: Space-separated --tag values; empty passes none.
         required: false
@@ -154,6 +160,7 @@ jobs:
       job-id: run-eval
       lane: ${{ inputs.lane }}
       base-sha: ${{ inputs.base-sha }}
+      options-json: ${{ inputs.options-json }}
       credit-next-leg: ${{ needs.check-key-credit.outputs.next-leg }}
       credit-next-reason: ${{ needs.check-key-credit.outputs.next-reason }}
       credit-marker: ${{ needs.check-key-credit.outputs.marker }}
@@ -187,6 +194,7 @@ jobs:
       job-id: run-eval-subscription
       lane: ${{ inputs.lane }}
       base-sha: ${{ inputs.base-sha }}
+      options-json: ${{ inputs.options-json }}
       prev-reason: ${{ needs.run-eval.outputs.next-reason }}
       plugin: ${{ inputs.plugin }}
       pass: ${{ inputs.pass }}
