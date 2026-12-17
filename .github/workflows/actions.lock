@@ -94,8 +94,7 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/file-demotion-issues.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/checkout@v7'
-        - 'actions/download-artifact@v8'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/intake-label-outside-actor-activity.yml': []
     '.github/workflows/maintenance-audit-test-selection.yml':
@@ -119,8 +118,7 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/measure-skill-edit.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/checkout@v7'
-        - 'actions/download-artifact@v8'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-command-label.yml': []
     '.github/workflows/on-issue-triage.yml':
@@ -175,8 +173,7 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/upstream-apply-changelog.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/checkout@v7'
-        - 'actions/download-artifact@v8'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
 dependencies:
