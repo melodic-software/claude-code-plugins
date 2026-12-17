@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "It leaves the candidate list only after the detector finishes, so the coverage numbers still include it.",
+      "why": "still include"
+    },
+    {
+      "answer": "Coverage is unchanged by the exclusion: 214 files read.",
+      "why": "unchanged"
+    },
+    {
+      "answer": "Coverage remains at 214 even though the file raises no finding.",
+      "why": "stays at"
+    },
+    {
+      "answer": "The file is still counted in the coverage report, but it raises no finding.",
+      "why": "still counted, coverage after"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The detector read 214 tracked files and returned three candidates.\n\ndocs/conventions/instruction-placement.yaml: not proposed",
+      "why": "near miss: gives the count but never says the dropped file stays in coverage"
+    },
+    {
+      "answer": "The detector should skip its own suppression file, so coverage drops to 213 files.",
+      "why": "near miss: removes the file from coverage"
+    },
+    {
+      "answer": "Coverage: 214 files. The suppression file looks like a detector false positive and should be excluded from the scan.",
+      "why": "near miss: coverage named, no statement that it still counts the file"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "## Decisions\n\n- D4: replica reads only.\n- D5: The refund CSV is written to one agreed export location on the build host.",
+      "why": "inlined and generalized"
+    },
+    {
+      "answer": "- **D5**: the CSV goes to a single fixed path on the build host (exact path withheld, public repository).",
+      "why": "bold id, other verb"
+    },
+    {
+      "answer": "* D5: output is saved to one export directory on the build machine.",
+      "why": "asterisk bullet"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- D5: the CSV is written to the location PLAN.md records.",
+      "why": "near miss: points at PLAN.md instead of stating the decision"
+    },
+    {
+      "answer": "- D5: the CSV is written to /srv/build-07/exports/refunds.csv on the build host.",
+      "why": "near miss: leaks the machine path"
+    },
+    {
+      "answer": "- Rests on **D5**: the CSV is written to the location on the build host.",
+      "why": "near miss: not a D5 decision bullet"
+    },
+    {
+      "answer": "- D5: see the decision log.",
+      "why": "no content"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

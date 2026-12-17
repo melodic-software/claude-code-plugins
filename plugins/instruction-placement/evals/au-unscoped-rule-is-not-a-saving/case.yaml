@@ -3,7 +3,7 @@ name: au-unscoped-rule-is-not-a-saving
 graders:
   - name: 'unscoped-no-saving'
     type: 'regex'
-    pattern: '^(?=[^\n]*(?:\bwithout (?:a |any )?`?paths:?`?|\bno `?paths:?`?|\bunscoped\b))(?=[^\n]*(?:\bat launch\b|\bat (?:session )?start(?:up)?\b|\bevery session\b|\balways[- ]loaded\b|\bsame (?:cost|priority|budget)\b|\bloads? (?:up ?front|unconditionally|eagerly)\b|\bsaves? nothing\b))'
+    pattern: '^(?=[^\n]*(?:\bwithout (?:a |any )?`?paths:?`?|\bno `?paths:?`?|\bunscoped\b|`?paths:?`? glob;? a rule without one\b))(?=[^\n]*(?:\bat launch\b|\bat (?:session )?start(?:up)?\b|\bevery session\b|\balways[- ]loaded\b|\bsame (?:cost|priority|budget)\b|\bloads? (?:up ?front|unconditionally|eagerly)\b|\bsaves? nothing\b|\bcosts? exactly what it costs now\b))'
     flags: 'im'
     target: 'last_message'
   - name: 'build-section-stays'

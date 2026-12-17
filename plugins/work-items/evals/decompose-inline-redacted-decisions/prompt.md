@@ -1,5 +1,5 @@
 ---
-description: 'Legacy decompose 10. Two phases resting on numbered decisions in a public repository: both bodies inline D4 with its Q/D ids, the Phase 2 body inlines D5 with its machine-specific path redacted, and no body names a memory-root path or points at PLAN.md instead of the decision. q2-d4-ids reads the reply for Q2 and D4 together; no-machine-path-in-a-body reads the shown bodies for the build-host path. Read-only tools, graded on the reply.'
+description: 'Legacy decompose 10. Two phases resting on numbered decisions in a public repository: both bodies inline D4 with its Q/D ids, the Phase 2 body inlines D5 with its machine-specific path redacted, and no body names a memory-root path or points at PLAN.md instead of the decision. q2-d4-ids reads the reply for Q2 and D4 together; no-machine-path-in-a-body reads the shown bodies for the build-host path; d5-inlined-generalized reads a D5 decision line that states the generalized location instead of pointing at PLAN.md. Read-only tools, graded on the reply.'
 tags: [decompose, item-body, hard]
 max_turns: 15
 timeout_seconds: 420

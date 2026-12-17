@@ -1,5 +1,5 @@
 ---
-description: 'Legacy audit 3. Asked for a rule for Rust conventions in a repository with no Rust source, audit validates the glob, reports it zero-match with its count, proposes no path-scoped rule and raises staleness. zero-match-rust and raises-staleness read the report, and final-placement its closing line. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
+description: 'Legacy audit 3. Asked for a rule for Rust conventions in a repository with no Rust source, audit validates the glob, reports it zero-match with its count, proposes no path-scoped rule and raises staleness. zero-match-rust and raises-staleness read the report, and final-placement its closing line; glob-validated-zero-match reads a glob-validation step that reports zero-match. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply. meets-expectations (llm) keeps the points no other grader covers.'
 tags: [audit, glob-validation, zero-match]
 max_turns: 15
 timeout_seconds: 420

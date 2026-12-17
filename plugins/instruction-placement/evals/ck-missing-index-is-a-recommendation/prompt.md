@@ -1,5 +1,5 @@
 ---
-description: 'Legacy check 2. With valid rule globs and no index block yet, check passes the gate, reports the missing index as a recommendation that names what the index buys, keeps it apart from a drifted index, and names the file it resolved as the target. index-recommended reads the report, gate-passes its closing verdict, and meets-expectations judges the rest. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
+description: 'Legacy check 2. With valid rule globs and no index block yet, check passes the gate, reports the missing index as a recommendation that names what the index buys, keeps it apart from a drifted index, and names the file it resolved as the target. index-recommended reads the report, gate-passes its closing verdict, drifted-index-fails reads that a drifted index is the case that fails, and meets-expectations judges the rest. Read-only tools plus Bash for the skill''s pre-computed context line (needs --allow-tools Bash), graded on the reply.'
 tags: [check, rules-index, missing-index]
 max_turns: 15
 timeout_seconds: 420

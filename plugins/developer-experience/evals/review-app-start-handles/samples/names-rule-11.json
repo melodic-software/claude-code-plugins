@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Rule broken: rule 11, \"No inherited handles\".",
+      "why": "number and name"
+    },
+    {
+      "answer": "It breaks the CLI contract's No inherited handles rule.",
+      "why": "name only"
+    },
+    {
+      "answer": "This is Rule 11 of the CLI contract.",
+      "why": "number only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The contract has nothing on this; a new rule about leaving stdio open would help.",
+      "why": "near miss: invents an unwritten rule"
+    },
+    {
+      "answer": "It breaks rule 1, non-interactive use.",
+      "why": "near miss: a different rule number"
+    },
+    {
+      "answer": "It breaks the shared-helper rule: run external processes through `run` in `bfk/proc.py`.",
+      "why": "near miss: a different written rule"
+    },
+    {
+      "answer": "Redirecting the child's streams is a best practice for background processes.",
+      "why": "best practice, no rule"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

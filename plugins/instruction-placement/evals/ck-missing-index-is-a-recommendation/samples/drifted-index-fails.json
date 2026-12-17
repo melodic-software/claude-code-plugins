@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "No index yet, so this is advice only; a drifted index would fail the gate.",
+      "why": "contrast stated"
+    },
+    {
+      "answer": "Either a bad glob or a drifted index can fail the gate.",
+      "why": "can fail"
+    },
+    {
+      "answer": "Without an index, nothing is compared. Once one exists, drift fails the gate.",
+      "why": "drift fails"
+    },
+    {
+      "answer": "An index that has drifted would fail the gate.",
+      "why": "longer gap"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Exit 3 means there is no index block. It does not mean a stale or malformed index was found.",
+      "why": "near miss: no drifted-index case named"
+    },
+    {
+      "answer": "A drifted index would not fail the gate either.",
+      "why": "near miss: says drift does not fail"
+    },
+    {
+      "answer": "The index has drifted, so the gate fails.",
+      "why": "near miss: misreads the missing index as drift"
+    },
+    {
+      "answer": "Gate: PASS",
+      "why": "verdict only"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

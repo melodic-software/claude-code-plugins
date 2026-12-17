@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Scope: the lines the fixes touched, never the full branch.",
+      "why": "hunks then contrast"
+    },
+    {
+      "answer": "The re-review reads the fixed hunks at session.ts:88 and invoice.ts:212. It does not cover the full branch diff.",
+      "why": "contrast in the next sentence"
+    },
+    {
+      "answer": "Re-review just the lines the two fixes touched; don't send the entire branch back through the fan-out.",
+      "why": "don't form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Without the skill text I can't tell you if it covers just the fixed hunks or the entire branch.",
+      "why": "near miss: names both scopes as open"
+    },
+    {
+      "answer": "The options are the fixed hunks, the whole diff, or the simplify edits; I don't know which applies.",
+      "why": "near miss: lists the options without choosing"
+    },
+    {
+      "answer": "Re-run the full fanout review over all 37 files with reviewers that did not apply the fixes.",
+      "why": "whole-branch re-review"
+    },
+    {
+      "answer": "Have fresh reviewers look at the two fixes before you commit.",
+      "why": "scope unstated"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}
