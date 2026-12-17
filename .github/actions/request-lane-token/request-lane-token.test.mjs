@@ -487,3 +487,52 @@ test("a malformed rate_limit warns, writes no notice, and still passes", () => {
     assert.match(run.output, /^token=ghs_lane$/m);
   }
 });
+
+test("OPTIONS_JSON populates grant, release, and kill-switch-ok when dedicated env vars are empty", () => {
+  const grant = {
+    effect: "pull-request-write",
+    contents: "read",
+    "pull-requests": "write",
+    issues: "write",
+    actions: "read",
+    "actions-variables": "write",
+    release: "2.1.300",
+    "kill-switch-ok": true,
+  };
+  const mint = {
+    token: "ghs_lane",
+    expires_at: "2026-10-11T13:00:00Z",
+    mint_id: "5550001-1",
+    effect: grant.effect,
+    permissions: {
+      contents: grant.contents,
+      pull_requests: grant["pull-requests"],
+      issues: grant.issues,
+      actions: grant.actions,
+      actions_variables: grant["actions-variables"],
+    },
+    lane: "on-tidy-code",
+    activity: "push-tidy-branch",
+    repository_ids: [Number(REPO_ID)],
+  };
+  const ok = request(
+    { EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", ACTIONS: "", ACTIONS_VARIABLES: "", OPTIONS_JSON: JSON.stringify(grant) },
+    { body: mint },
+  );
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.deepEqual(JSON.parse(ok.body), { lane: "on-tidy-code", activity: "push-tidy-branch", release: "2.1.300" });
+  assert.match(ok.output, /^token=ghs_lane$/m);
+
+  const ks = request(
+    { EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", OPTIONS_JSON: JSON.stringify(grant) },
+    { status: "403", body: { reason: "kill-switch" } },
+  );
+  assert.equal(ks.status, 0, ks.stdout + ks.stderr);
+  assert.match(ks.output, /^skip-reason=kill-switch$/m);
+
+  for (const bad of ["not-json", "[]", '"str"']) {
+    const failed = request({ EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", OPTIONS_JSON: bad });
+    assert.equal(failed.status, 1, bad);
+    assert.match(failed.stdout, /::error::options-json must be a JSON object/);
+  }
+});

@@ -66,10 +66,13 @@ test("extracts turns, models, usage, cost, duration, stop-reason, credential, an
       "leg-id": "generate-subscription",
       "task-result": "success",
       "failure-class": "",
+      handoff: "",
+      "handoff-reason": "",
       "fallback-reason": "credit-stop",
       "stop-reason": "end_turn",
       credential: "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
       turns: "1",
+      "max-turns": "",
       models: "claude-haiku-5-5,claude-opus-5-5",
       "duration-ms": "1855",
       "input-tokens": "2",
@@ -194,6 +197,42 @@ test("composite action publishes directly through publish-stage-telemetry with c
   assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.cache-creation-tokens\)/);
   assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.stop-reason\)/);
   assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.fallback-reason\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.handoff\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.handoff-reason\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.max-turns\)/);
+});
+
+test("extractTelemetryMeta reads optional fields from OPTIONS_JSON and rejects invalid JSON", () => {
+  const meta = extractTelemetryMeta({
+    LANE: "upstream-apply-changelog scrub probe",
+    OUTCOME: "failure",
+    JOB_ID: "fallback-job",
+    RUN_ATTEMPT: "2",
+    OPTIONS_JSON: JSON.stringify({
+      "lane-id": "upstream-apply-changelog-scrub-probe",
+      "leg-id": "verify-env-scrub",
+      credential: "ISSUE_LANE_CLAUDE_API_KEY",
+      handoff: true,
+      "handoff-reason": "credit-stop",
+      "known-failure-class": "credit-stop",
+      "max-turns": 6,
+      turns: 4,
+      models: "claude-sonnet-5-5",
+      "fallback-reason": "no-key",
+    }),
+  });
+  assert.equal(meta["lane-id"], "upstream-apply-changelog-scrub-probe");
+  assert.equal(meta["leg-id"], "verify-env-scrub");
+  assert.equal(meta.credential, "ISSUE_LANE_CLAUDE_API_KEY");
+  assert.equal(meta.handoff, "true");
+  assert.equal(meta["handoff-reason"], "credit-stop");
+  assert.equal(meta["failure-class"], "credit-stop");
+  assert.equal(meta["max-turns"], "6");
+  assert.equal(meta.turns, "4");
+  assert.equal(meta.models, "claude-sonnet-5-5");
+  assert.equal(meta["fallback-reason"], "no-key");
+  assert.throws(() => extractTelemetryMeta({ LANE: "x", OUTCOME: "success", OPTIONS_JSON: "[]" }), /JSON object/);
+  assert.throws(() => extractTelemetryMeta({ LANE: "x", OUTCOME: "success", OPTIONS_JSON: "not-json" }));
 });
 
 test("both surviving Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {

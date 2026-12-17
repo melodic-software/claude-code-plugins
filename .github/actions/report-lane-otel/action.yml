@@ -2,19 +2,8 @@ name: Report Lane Otel
 description: Report a Claude lane leg outcome and publish correlated automation-otel telemetry.
 inputs:
   outcome: { description: Leg step outcome, required: true }
-  execution-file: { description: Claude execution transcript path }
-  log-file: { description: Credential-scanned leg JSONL log path }
   lane: { description: Human-readable lane name, required: true }
-  lane-id: { description: Stable machine lane identifier; defaults to lane }
-  leg-id: { description: Unique leg identifier; defaults to github.job }
-  credential: { description: "Credential secret name, never its value" }
-  handoff: { description: Whether the leg requested credential handoff }
-  handoff-reason: { description: Closed handoff reason token }
-  known-failure-class: { description: Caller-decided failure class }
-  max-turns: { description: Leg turn cap }
-  turns: { description: Optional turn count override }
-  models: { description: Optional comma-separated model identifiers }
-  fallback-reason: { description: Closed fallback reason token }
+  options-json: { description: "JSON object carrying optional telemetry fields (execution-file, log-file, lane-id, leg-id, credential, handoff, handoff-reason, known-failure-class, max-turns, turns, models, fallback-reason)", default: "{}" }
 runs:
   using: composite
   steps:
@@ -23,11 +12,11 @@ runs:
       if: always() && !cancelled()
       continue-on-error: true
       shell: bash
-      env: { EXECUTION_FILE: "${{ inputs.execution-file }}", LOG_FILE: "${{ inputs.log-file }}", LANE: "${{ inputs.lane }}", LANE_ID: "${{ inputs.lane-id }}", LEG_ID: "${{ inputs.leg-id }}", JOB_ID: "${{ github.job }}", RUN_ATTEMPT: "${{ github.run_attempt }}", OUTCOME: "${{ inputs.outcome }}", KNOWN_FAILURE_CLASS: "${{ inputs.known-failure-class }}", FALLBACK_REASON: "${{ inputs.fallback-reason }}", MAX_TURNS: "${{ inputs.max-turns }}", CREDENTIAL: "${{ inputs.credential }}", TURNS_INPUT: "${{ inputs.turns }}", MODELS_INPUT: "${{ inputs.models }}" }
+      env: { LANE: "${{ inputs.lane }}", OUTCOME: "${{ inputs.outcome }}", OPTIONS_JSON: "${{ inputs.options-json }}", JOB_ID: "${{ github.job }}", RUN_ATTEMPT: "${{ github.run_attempt }}" }
       run: node "$GITHUB_ACTION_PATH/extract.mjs"
     - name: Publish leg trace telemetry
       if: always() && !cancelled() && steps.meta.outputs.artifact-name != ''
       continue-on-error: true
       uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
       with:
-        options-json: ${{ format('{{"core-engine":"automation","pipeline-name":"agent-leg","task-name":{0},"stage":"agent-leg","capability":{0},"leg-id":{1},"task-result":{2},"failure-class":{3},"handoff":{4},"handoff-reason":{5},"fallback-reason":{6},"stop-reason":{7},"credential":{8},"models":{9},"turns":{10},"max-turns":{11},"duration-ms":{12},"input-tokens":{13},"output-tokens":{14},"cache-read-tokens":{15},"cache-creation-tokens":{16},"cost-usd":{17},"artifact-name":{18},"file-stem":{19},"include-rollup":"true","retention-days":"7"}}', toJSON(steps.meta.outputs.lane-id), toJSON(steps.meta.outputs.leg-id), toJSON(steps.meta.outputs.task-result), toJSON(steps.meta.outputs.failure-class), toJSON(inputs.handoff), toJSON(inputs.handoff-reason), toJSON(steps.meta.outputs.fallback-reason), toJSON(steps.meta.outputs.stop-reason), toJSON(steps.meta.outputs.credential), toJSON(steps.meta.outputs.models), toJSON(steps.meta.outputs.turns), toJSON(inputs.max-turns), toJSON(steps.meta.outputs.duration-ms), toJSON(steps.meta.outputs.input-tokens), toJSON(steps.meta.outputs.output-tokens), toJSON(steps.meta.outputs.cache-read-tokens), toJSON(steps.meta.outputs.cache-creation-tokens), toJSON(steps.meta.outputs.cost-usd), toJSON(steps.meta.outputs.artifact-name), toJSON(steps.meta.outputs.file-stem)) }}
+        options-json: ${{ format('{{"core-engine":"automation","pipeline-name":"agent-leg","task-name":{0},"stage":"agent-leg","capability":{0},"leg-id":{1},"task-result":{2},"failure-class":{3},"handoff":{4},"handoff-reason":{5},"fallback-reason":{6},"stop-reason":{7},"credential":{8},"models":{9},"turns":{10},"max-turns":{11},"duration-ms":{12},"input-tokens":{13},"output-tokens":{14},"cache-read-tokens":{15},"cache-creation-tokens":{16},"cost-usd":{17},"artifact-name":{18},"file-stem":{19},"include-rollup":"true","retention-days":"7"}}', toJSON(steps.meta.outputs.lane-id), toJSON(steps.meta.outputs.leg-id), toJSON(steps.meta.outputs.task-result), toJSON(steps.meta.outputs.failure-class), toJSON(steps.meta.outputs.handoff), toJSON(steps.meta.outputs.handoff-reason), toJSON(steps.meta.outputs.fallback-reason), toJSON(steps.meta.outputs.stop-reason), toJSON(steps.meta.outputs.credential), toJSON(steps.meta.outputs.models), toJSON(steps.meta.outputs.turns), toJSON(steps.meta.outputs.max-turns), toJSON(steps.meta.outputs.duration-ms), toJSON(steps.meta.outputs.input-tokens), toJSON(steps.meta.outputs.output-tokens), toJSON(steps.meta.outputs.cache-read-tokens), toJSON(steps.meta.outputs.cache-creation-tokens), toJSON(steps.meta.outputs.cost-usd), toJSON(steps.meta.outputs.artifact-name), toJSON(steps.meta.outputs.file-stem)) }}

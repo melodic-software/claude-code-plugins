@@ -18,62 +18,14 @@ inputs:
   kill-switch-repo-value:
     description: Value of vars.AUTOMATION_LANES_REPO_ENABLED.
     required: true
-  config-path:
-    description: Repository-relative configuration file path (`automation.json`).
+  options-json:
+    description: >-
+      JSON object carrying optional maintenance-write settings (config-path,
+      broker-url, broker-audience, release, artifact-id, artifact-dir,
+      verify-file-1, verify-sha256-1, verify-file-2, verify-sha256-2,
+      optional-file-2, verify-max-bytes, checkout-edit-sha, mint-token).
     required: false
-    default: automation.json
-  broker-url:
-    description: Value of vars.LANES_BROKER_URL (required when mint-token is true).
-    required: false
-    default: ""
-  broker-audience:
-    description: Value of vars.LANES_BROKER_AUDIENCE (required when mint-token is true).
-    required: false
-    default: ""
-  release:
-    description: Optional Claude Code release passed to request-lane-token (upstream-apply-changelog only).
-    required: false
-    default: ""
-  artifact-id:
-    description: Optional artifact ID to download before verifying or minting.
-    required: false
-    default: ""
-  artifact-dir:
-    description: Destination directory for the downloaded artifact.
-    required: false
-    default: ""
-  verify-file-1:
-    description: First file name inside artifact-dir to verify against verify-sha256-1.
-    required: false
-    default: ""
-  verify-sha256-1:
-    description: Expected 64-hex SHA-256 of verify-file-1.
-    required: false
-    default: ""
-  verify-file-2:
-    description: Optional second file name inside artifact-dir to verify against verify-sha256-2.
-    required: false
-    default: ""
-  verify-sha256-2:
-    description: Expected 64-hex SHA-256 of verify-file-2.
-    required: false
-    default: ""
-  optional-file-2:
-    description: When true, verify-file-2 is optional when verify-sha256-2 is empty (failing if present anyway); when false, verify-file-2 is required whenever set.
-    required: false
-    default: "false"
-  verify-max-bytes:
-    description: Maximum allowed file size in bytes during verification.
-    required: false
-    default: "1048576"
-  checkout-edit-sha:
-    description: Optional commit SHA to check out into .edit after artifact verification succeeds.
-    required: false
-    default: ""
-  mint-token:
-    description: When true, call request-lane-token after verification succeeds.
-    required: false
-    default: "true"
+    default: "{}"
 
 outputs:
   kill-proceed: { description: "Output proceed from check-kill-switch.", value: "${{ steps.kill.outputs.proceed }}" }
@@ -99,10 +51,9 @@ runs:
 
     - name: Check the kill switch
       id: kill
-      uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      uses: $/.github/actions/check-kill-switch
       with:
-        value: ${{ inputs.kill-switch-value }}
-        repo-value: ${{ inputs.kill-switch-repo-value }}
+        options-json: ${{ format('{{"value":{0},"repo-value":{1}}}', toJSON(inputs.kill-switch-value), toJSON(inputs.kill-switch-repo-value)) }}
 
     - name: Resolve the capability grant
       id: config
@@ -112,53 +63,47 @@ runs:
         LANE: ${{ inputs.lane }}
         ACTIVITY: ${{ inputs.activity }}
         BASE_PATH: .base
-        CONFIG_PATH: ${{ inputs.config-path }}
+        OPTIONS_JSON: ${{ inputs.options-json }}
+        RUNNER_TEMP: ${{ runner.temp }}
       run: node .base/.github/actions/setup-maintenance-write/resolve-automation-grant.mjs
 
     - name: Download the artifact
-      if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && inputs.artifact-id != ''
-      uses: actions/download-artifact@v8
+      if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && steps.config.outputs.artifact-id != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        artifact-ids: ${{ inputs.artifact-id }}
-        path: ${{ inputs.artifact-dir != '' && inputs.artifact-dir || format('{0}/plan', runner.temp) }}
+        artifact-ids: ${{ steps.config.outputs.artifact-id }}
+        path: ${{ steps.config.outputs.artifact-dir }}
 
     - name: Verify the artifact
       id: verify
-      if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && inputs.verify-file-1 != ''
+      if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && steps.config.outputs.verify-file-1 != ''
       shell: bash
       env:
-        DIR: ${{ inputs.artifact-dir != '' && inputs.artifact-dir || format('{0}/plan', runner.temp) }}
-        MAX_BYTES: ${{ inputs.verify-max-bytes }}
-        FILE_1: ${{ inputs.verify-file-1 }}
-        SHA_1: ${{ inputs.verify-sha256-1 }}
-        FILE_2: ${{ inputs.verify-file-2 }}
-        SHA_2: ${{ inputs.verify-sha256-2 }}
-        OPTIONAL_2: ${{ inputs.optional-file-2 }}
+        DIR: ${{ steps.config.outputs.artifact-dir }}
+        MAX_BYTES: ${{ steps.config.outputs.verify-max-bytes }}
+        FILE_1: ${{ steps.config.outputs.verify-file-1 }}
+        SHA_1: ${{ steps.config.outputs.verify-sha256-1 }}
+        FILE_2: ${{ steps.config.outputs.verify-file-2 }}
+        SHA_2: ${{ steps.config.outputs.verify-sha256-2 }}
+        OPTIONAL_2: ${{ steps.config.outputs.optional-file-2 }}
       run: bash .base/.github/actions/setup-maintenance-write/verify-artifact.sh
 
     - name: Check out the base for the edit
-      if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && (inputs.verify-file-1 == '' || steps.verify.outcome == 'success') && inputs.checkout-edit-sha != ''
-      uses: actions/checkout@v7
+      if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && (steps.config.outputs.verify-file-1 == '' || steps.verify.outcome == 'success') && steps.config.outputs.checkout-edit-sha != ''
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        ref: ${{ inputs.checkout-edit-sha }}
+        ref: ${{ steps.config.outputs.checkout-edit-sha }}
         path: .edit
         persist-credentials: false
         set-safe-directory: false
 
     - name: Request the lane token
       id: lane-token
-      if: inputs.mint-token == 'true' && steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && (inputs.verify-file-1 == '' || steps.verify.outcome == 'success')
-      uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      if: steps.config.outputs.mint-token == 'true' && steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && (steps.config.outputs.verify-file-1 == '' || steps.verify.outcome == 'success')
+      uses: $/.github/actions/request-lane-token
       with:
-        broker-url: ${{ inputs.broker-url }}
-        audience: ${{ inputs.broker-audience }}
+        broker-url: ${{ steps.config.outputs.broker-url }}
+        audience: ${{ steps.config.outputs.broker-audience }}
         lane: ${{ inputs.lane }}
         activity: ${{ inputs.activity }}
-        release: ${{ inputs.release }}
-        effect: ${{ steps.config.outputs.effect }}
-        contents: ${{ steps.config.outputs.contents }}
-        pull-requests: ${{ steps.config.outputs.pull-requests }}
-        issues: ${{ steps.config.outputs.issues }}
-        actions: ${{ steps.config.outputs.actions }}
-        actions-variables: ${{ steps.config.outputs.actions-variables }}
-        kill-switch-ok: true
+        options-json: ${{ format('{{"release":{0},"effect":{1},"contents":{2},"pull-requests":{3},"issues":{4},"actions":{5},"actions-variables":{6},"kill-switch-ok":"true"}}', toJSON(steps.config.outputs.release), toJSON(steps.config.outputs.effect), toJSON(steps.config.outputs.contents), toJSON(steps.config.outputs.pull-requests), toJSON(steps.config.outputs.issues), toJSON(steps.config.outputs.actions), toJSON(steps.config.outputs.actions-variables)) }}

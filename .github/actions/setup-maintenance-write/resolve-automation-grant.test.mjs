@@ -8,6 +8,7 @@ import {
   DEFAULT_CONFIG_PATH,
   DEFAULT_GRANTS_BY_EFFECT,
   main,
+  parseMaintenanceOptions,
   resolveAutomationGrant,
 } from "./resolve-automation-grant.mjs";
 
@@ -480,4 +481,58 @@ test("canonical stage names disable mapped capability activities", () => {
       `${lane}/${activity}`,
     );
   }
+});
+
+test("parseMaintenanceOptions and main expand options-json with defaults and fail closed on invalid input", () => {
+  const defaults = parseMaintenanceOptions("{}", "/tmp/runner");
+  assert.equal(defaults["config-path"], "automation.json");
+  assert.equal(defaults["artifact-dir"], "/tmp/runner/plan");
+  assert.equal(defaults["verify-max-bytes"], "1048576");
+  assert.equal(defaults["optional-file-2"], "false");
+  assert.equal(defaults["mint-token"], "true");
+
+  assert.throws(() => parseMaintenanceOptions("not-json"), /valid JSON/);
+  assert.throws(() => parseMaintenanceOptions("[]"), /JSON object/);
+  assert.throws(() => parseMaintenanceOptions(JSON.stringify({ unknown: "x" })), /unsupported key/);
+  assert.throws(() => parseMaintenanceOptions(JSON.stringify({ release: "1.0.0\ninjected=1" })), /newlines/);
+  assert.throws(() => parseMaintenanceOptions(JSON.stringify({ "mint-token": "maybe" })), /must be "true" or "false"/);
+
+  const dir = tempDir("automation-grant-opts-");
+  writeFileSync(
+    join(dir, "custom.json"),
+    JSON.stringify({ schemaVersion: 1, capabilities: BESPOKE_CAPABILITIES }),
+  );
+  const outFile = join(dir, "out");
+  writeFileSync(outFile, "");
+  assert.equal(
+    main({
+      BASE_PATH: dir,
+      LANE: "measure-skill-edit",
+      ACTIVITY: "publish-skill-edit-pr",
+      RUNNER_TEMP: "/tmp/rt",
+      OPTIONS_JSON: JSON.stringify({
+        "config-path": "custom.json",
+        "artifact-id": "42",
+        "artifact-dir": "/tmp/rt/win",
+        "mint-token": false,
+      }),
+      GITHUB_OUTPUT: outFile,
+    }),
+    0,
+  );
+  const parsed = Object.fromEntries(
+    readFileSync(outFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => {
+        const idx = line.indexOf("=");
+        return [line.slice(0, idx), line.slice(idx + 1)];
+      }),
+  );
+  assert.equal(parsed.applies, "true");
+  assert.equal(parsed.effect, "pull-request-write");
+  assert.equal(parsed["artifact-id"], "42");
+  assert.equal(parsed["artifact-dir"], "/tmp/rt/win");
+  assert.equal(parsed["mint-token"], "false");
+  assert.equal(parsed["verify-max-bytes"], "1048576");
 });

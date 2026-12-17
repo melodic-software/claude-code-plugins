@@ -115,7 +115,7 @@ test("the kill switch is checked before the report reads anything", () => {
   const kill = job.indexOf("check-kill-switch");
   const work = job.indexOf("node .base/.github/scripts/post-merge-demotion-alert/report.mjs");
   assert.ok(kill > 0 && work > kill);
-  assert.match(job, /value: \$\{\{ vars\.AUTOMATION_LANES_ENABLED \}\}/);
+  assert.match(job, /"value":\{0\}[\s\S]*toJSON\(vars\.AUTOMATION_LANES_ENABLED\)/);
   for (const step of job.split("\n      - name: ").filter((s) => /^Report the culprit/.test(s))) {
     assert.match(step, /\n {8}if: steps\.kill\.outputs\.proceed == 'true'\n/);
   }
@@ -419,13 +419,13 @@ test("split red-main revert jobs hold only contents:read and id-token:write, min
   assert.deepEqual(permsOf(escalateJob), { contents: "read", issues: "write" });
 
   assert.match(pushJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
-  assert.match(pushJob, /lane: file-demotion-issues,\s*activity: push-red-main-revert\b/);
+  assert.match(pushJob, /lane: file-demotion-issues\n {10}activity: push-red-main-revert\b/);
   assert.match(pushJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs push\n/);
   assert.match(pushJob, /revoke-lane-token\.sh/);
 
   assert.match(openJob, /needs\.report-red-main\.outputs\.should-revert == 'true'/);
   assert.match(openJob, /needs\.push-red-main-revert\.result == 'success'/);
-  assert.match(openJob, /lane: file-demotion-issues,\s*activity: open-red-main-revert-pr\b/);
+  assert.match(openJob, /lane: file-demotion-issues\n {10}activity: open-red-main-revert-pr\b/);
   assert.match(openJob, /run: node \.base\/\.github\/scripts\/post-merge-demotion-alert\/revert\.mjs publish\n/);
   assert.match(openJob, /revoke-lane-token\.sh/);
 

@@ -55,7 +55,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
-      allow-schedule: ${{ github.run_attempt == '1' }}
+      options-json: ${{ format('{{"allow-schedule":{0}}}', toJSON(github.run_attempt == '1')) }}
 
   select-release:
     name: Select Release
@@ -218,9 +218,7 @@ jobs:
           activity: push-native-baseline-branch
           kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          broker-url: ${{ vars.LANES_BROKER_URL }}
-          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          release: ${{ needs.select-release.outputs.release }}
+          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release)) }}
       - name: Push the baseline branch and revoke token
         id: write
         if: always()
@@ -258,9 +256,7 @@ jobs:
           activity: publish-native-baseline-pr
           kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          broker-url: ${{ vars.LANES_BROKER_URL }}
-          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          release: ${{ needs.select-release.outputs.release }}
+          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release)) }}
       - name: Open the baseline pull request and revoke token
         id: write
         if: always()
@@ -363,14 +359,7 @@ jobs:
           activity: apply-changelog-branches
           kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          broker-url: ${{ vars.LANES_BROKER_URL }}
-          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          release: ${{ needs.select-release.outputs.release }}
-          artifact-id: ${{ needs.scan.outputs.artifact-id }}
-          verify-file-1: plan.json
-          verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
-          verify-file-2: branches.bundle
-          verify-sha256-2: ${{ needs.scan.outputs.bundle-sha256 }}
+          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2},"artifact-id":{3},"verify-file-1":"plan.json","verify-sha256-1":{4},"verify-file-2":"branches.bundle","verify-sha256-2":{5}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release), toJSON(needs.scan.outputs.artifact-id), toJSON(needs.scan.outputs.plan-sha256), toJSON(needs.scan.outputs.bundle-sha256)) }}
       - name: Push the branches and revoke token
         id: push
         if: steps.prepare.outputs.token != ''
@@ -423,15 +412,7 @@ jobs:
           activity: publish-changelog-intake
           kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          broker-url: ${{ vars.LANES_BROKER_URL }}
-          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          release: ${{ needs.select-release.outputs.release }}
-          artifact-id: ${{ needs.scan.outputs.artifact-id }}
-          verify-file-1: plan.json
-          verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
-          verify-file-2: branches.bundle
-          verify-sha256-2: ${{ needs.scan.outputs.bundle-sha256 }}
-          optional-file-2: "true"
+          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2},"artifact-id":{3},"verify-file-1":"plan.json","verify-sha256-1":{4},"verify-file-2":"branches.bundle","verify-sha256-2":{5},"optional-file-2":"true"}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release), toJSON(needs.scan.outputs.artifact-id), toJSON(needs.scan.outputs.plan-sha256), toJSON(needs.scan.outputs.bundle-sha256)) }}
       - name: Open the pull requests and revoke token
         id: publish
         if: steps.prepare.outputs.token != ''

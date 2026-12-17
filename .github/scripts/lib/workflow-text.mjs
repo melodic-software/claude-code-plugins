@@ -65,13 +65,17 @@ const mergeParsedEntries = (map, parsed, resolveValue) => {
   }
 };
 
-const expandOptionsJson = (map) => {
+export const expandOptionsJson = (map) => {
   const raw = map["options-json"];
   if (!raw) return map;
   const trimmed = raw.trim();
   const single = /^'([\s\S]*)'$/.exec(trimmed);
   if (single) {
     mergeParsedEntries(map, parseJsonObject(single[1].replace(/''/g, "'")), String);
+    return map;
+  }
+  if (trimmed.startsWith("{")) {
+    mergeParsedEntries(map, parseJsonObject(trimmed), String);
     return map;
   }
   const fmt = /^\$\{\{\s*format\('((?:[^']|'')*)',\s*([\s\S]+)\)\s*\}\}$/.exec(trimmed);

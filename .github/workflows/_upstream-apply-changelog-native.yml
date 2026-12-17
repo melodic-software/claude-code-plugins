@@ -52,8 +52,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          options-json: ${{ format('{{"value":{0},"repo-value":{1}}}', toJSON(vars.AUTOMATION_LANES_ENABLED), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
 
       - name: Install the release's CLI outside the checkout and verify its registry signatures
         if: steps.kill.outputs.proceed == 'true'
@@ -106,8 +105,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          options-json: ${{ format('{{"value":{0},"repo-value":{1}}}', toJSON(vars.AUTOMATION_LANES_ENABLED), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
 
       - name: Install the release's CLI outside the checkout and verify its registry signatures
         if: steps.kill.outputs.proceed == 'true'

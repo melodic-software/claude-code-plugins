@@ -140,6 +140,15 @@ inputs:
       cadence.
     required: false
     default: ""
+  options-json:
+    description: >
+      Optional JSON object carrying non-secret kebab-case kill-switch options
+      (value, repo-value, budget, project, defer, defer-minutes, defer-job,
+      resolved-config, wait-seconds, stop-notice, lane, base-path,
+      standards-path, force, done-job). Explicit legacy inputs override values
+      in this object. Secret `token` must be passed as a dedicated input.
+    required: false
+    default: "{}"
 
 outputs:
   proceed:
@@ -195,5 +204,6 @@ runs:
         FORCE: ${{ inputs.force }}
         EVENT_NAME: ${{ github.event_name }}
         DONE_JOB: ${{ inputs.done-job }}
+        OPTIONS_JSON: ${{ inputs.options-json }}
         REPOSITORY: ${{ github.repository }}
       run: node "$GITHUB_ACTION_PATH/check-kill-switch.mjs"
