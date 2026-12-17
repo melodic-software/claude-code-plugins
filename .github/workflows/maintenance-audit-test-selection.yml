@@ -64,8 +64,7 @@ jobs:
       - name: Install and verify ShellCheck toolchain
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
-          paths: plugins/bash-format
-          rcfile: .shellcheckrc
+          options-json: '{"paths":"plugins/bash-format","rcfile":".shellcheckrc"}'
       - name: Install pinned shfmt
         uses: $/.github/actions/setup-pinned-shfmt
       - name: Install pinned gitleaks

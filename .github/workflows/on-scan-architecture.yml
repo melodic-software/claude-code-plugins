@@ -33,7 +33,6 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
-      config-path: automation.json
 
   scan-architecture:
     name: Scan Architecture
@@ -53,12 +52,7 @@ jobs:
     with:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-24.04
-      partition: ${{ inputs.partition || '' }}
-      role: automations
-      config-path: automation.json
-      broker-url: ${{ vars.LANES_BROKER_URL }}
-      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-      traceparent: ${{ needs.verify-trigger.outputs.traceparent }}
+      options-json: ${{ format('{{"partition":{0},"role":"automations","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.partition || ''), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}

@@ -169,7 +169,7 @@ const LANE_GATES = {
   "measure-skill-edit.yml check-inputs": "measure-skill-edit",
   "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
-  "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
+  "_upstream-apply-changelog-select.yml select-release": "upstream-apply-changelog",
 };
 const READ_RUNNER_LANES = [];
 const UNWIRED = {

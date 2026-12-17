@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/_measure-skill-edit-propose.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_measure-skill-edit-propose.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -184,17 +184,22 @@ test("composite action publishes directly through publish-stage-telemetry with c
   assert.doesNotMatch(ACTION, /factory-[o]tel/);
   assert.match(ACTION, /uses: melodic-software\/ci-workflows\/\.github\/actions\/publish-stage-telemetry@main\n/);
   assert.match(ACTION, /if: always\(\) && !cancelled\(\) && steps\.meta\.outputs\.artifact-name != ''\n/);
-  assert.match(ACTION, /core-engine: automation\n/);
-  assert.match(ACTION, /capability: \$\{\{ steps\.meta\.outputs\.lane-id \}\}\n/);
-  assert.match(ACTION, /retention-days: "7"/);
-  assert.match(ACTION, /cache-creation-tokens: \$\{\{ steps\.meta\.outputs\.cache-creation-tokens \}\}/);
-  assert.match(ACTION, /stop-reason: \$\{\{ steps\.meta\.outputs\.stop-reason \}\}/);
-  assert.match(ACTION, /fallback-reason: \$\{\{ steps\.meta\.outputs\.fallback-reason \}\}/);
+  assert.match(ACTION, /"core-engine":"automation"/);
+  assert.match(ACTION, /"capability":\{0\}/);
+  assert.match(ACTION, /"retention-days":"7"/);
+  assert.match(ACTION, /"cache-creation-tokens":\{16\}/);
+  assert.match(ACTION, /"stop-reason":\{7\}/);
+  assert.match(ACTION, /"fallback-reason":\{6\}/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.lane-id\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.cache-creation-tokens\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.stop-reason\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.fallback-reason\)/);
 });
 
 test("both surviving Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
   const expected = [
-    ["upstream-apply-changelog.yml", 6],
+    ["_upstream-apply-changelog-leg.yml", 1],
+    ["_upstream-apply-changelog-scrub.yml", 1],
     ["_measure-skill-edit-propose.yml", 1],
   ];
   for (const [file, count] of expected) {
@@ -212,4 +217,7 @@ test("both surviving Claude maintenance workflows wire report-lane-otel on every
       }
     }
   }
+  const caller = readFileSync(new URL("upstream-apply-changelog.yml", WORKFLOWS_DIR), "utf8");
+  assert.equal((caller.match(/uses: \$\/\.github\/workflows\/_upstream-apply-changelog-leg\.yml\b/g) ?? []).length, 3);
+  assert.equal((caller.match(/uses: \$\/\.github\/workflows\/_upstream-apply-changelog-scrub\.yml\b/g) ?? []).length, 3);
 });

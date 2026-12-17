@@ -153,7 +153,7 @@ fi
 
 email="$(grep -o '49699333+dependabot[^>]*' "$SCRIPT" | head -1 | sed 's/\\//g')"
 if [[ "$email" == '49699333+dependabot[bot]@users.noreply.github.com' ]] &&
-  grep -qF "contains(github.event.commits.*.author.email, '$email')" "$wf" &&
+  grep -qF "contains(join(github.event.commits.*.author.email, ','), '+dependabot[bot]@users.noreply.github.com')" "$wf" &&
   grep -qE "^    - cron: '[^']+'" "$wf"; then
   ok "a push runs the job only with a Dependabot commit, and a schedule stays as the safety net"
 else
