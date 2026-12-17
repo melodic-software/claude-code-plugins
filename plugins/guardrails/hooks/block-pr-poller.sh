@@ -16,10 +16,12 @@ source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
 source "$_HOOK_SELF/hook-output.sh" || exit 70
+# shellcheck source=gh.sh
+source "$_HOOK_SELF/gh.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
-PRP_EVENTS="${SOURCE_CONTROL_PR_EVENT_TYPES:-com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1}"
+PRP_EVENTS="$GH_PR_EVENT_TYPES"
 PRP_EVENTS_HINT="wait with \`gh event listen --resource <pull request URL> --event $PRP_EVENTS\` and read the checks, labels and review threads after each event; pass the same \`--event\` list on every wait: each different event set opens another subscription, and each account has a limited number"
 PRP_MIN_INTERVAL=90
 PRP_NO_PREVIEW_HINT="If \`gh event listen\` fails with \"not enabled for this account\" (it needs the GitHub Event Streams preview), run \`gh run watch <run-id> -i $PRP_MIN_INTERVAL --exit-status\` in the background instead and read the checks, labels and review threads once when it ends."

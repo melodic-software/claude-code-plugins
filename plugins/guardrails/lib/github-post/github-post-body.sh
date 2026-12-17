@@ -179,6 +179,32 @@ ghpost::gh_body() {
   done
 }
 
+ghpost::gh_artifact_body() {
+  local a pos=0 flags=1
+  while (($#)); do
+    a="$1"
+    shift
+    if ((flags)); then
+      case "$a" in
+        --) flags=0 && continue ;;
+        -F | --body-file) ghpost::file_operand "${1-}" && shift && continue ;;
+        --body-file=*) ghpost::file_operand "${a#--body-file=}" && continue ;;
+        -F?*) ghpost::file_operand "${a#-F}" && continue ;;
+        -R | --repo | -b | --body | --name | --commit | --type | --restore-version | --attach)
+          (($#)) && shift
+          continue
+          ;;
+        -*) continue ;;
+        *) ;;
+      esac
+    fi
+    if ((pos >= 1)) && [[ ! "$a" =~ ^[0-9]+$ && ! "$a" =~ ^https?:// ]]; then
+      ghpost::file_operand "${a%%#*}"
+    fi
+    ((++pos))
+  done
+}
+
 ghpost::gh_api() {
   local a v method="" endpoint="" writes=0 mark=${#GHPOST_FILES[@]} stdin0=$GHPOST_STDIN
   local -a vals=()
@@ -386,7 +412,7 @@ ghpost::segment() {
       ;;
     gh)
       case "${1-}" in
-        pr | issue)
+        pr | issue | pr-artifact | discussion)
           local group="$1"
           shift
           while [[ "${1-}" == -R || "${1-}" == --repo ]]; do
@@ -399,10 +425,23 @@ ghpost::segment() {
             -R?*) seg_repo="${1#-R}" && shift ;;
             *) ;;
           esac
-          case "${1-}" in
-            comment | review | create | edit)
+          case "$group:${1-}" in
+            pr:comment | pr:review | pr:create | pr:edit | issue:comment | issue:create | issue:edit | discussion:comment | discussion:create | discussion:edit)
               form="gh-$group-$1"
               ghpost::gh_body "${@:2}"
+              ;;
+            issue:artifact)
+              case "${2-}" in
+                create | new | edit)
+                  form="gh-issue-artifact-$2"
+                  ghpost::gh_artifact_body "${@:3}"
+                  ;;
+                *) ;;
+              esac
+              ;;
+            pr-artifact:publish | pr-artifact:edit)
+              form="gh-pr-artifact-$1"
+              ghpost::gh_artifact_body "${@:2}"
               ;;
             *) ;;
           esac
@@ -419,7 +458,7 @@ ghpost::segment() {
   local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
   # shellcheck disable=SC2016  # a regex: `$(` is matched, not expanded
   local re_sub='(\$\(|`)(cat[[:space:]]+|<[[:space:]]*)([^)`]*)'
-  [[ "$GHPOST_TOOL" != PowerShell ]] && [[ "$form" == gh-pr-* || "$form" == gh-issue-* ]] && cap=1
+  [[ "$GHPOST_TOOL" != PowerShell ]] && [[ "$form" == gh-pr-* || "$form" == gh-issue-* || "$form" == gh-discussion-* ]] && cap=1
   for w in "$@"; do
     before="$prev"
     prev="$w"

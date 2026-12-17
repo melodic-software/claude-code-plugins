@@ -311,6 +311,35 @@ _bupm_gh_pr_merge() {
   BUPM_UNRESOLVED="$why"
 }
 
+# gh stack merge [<stack-number> | <pr-number>] [flags]
+# shellcheck disable=SC2329
+_bupm_gh_stack_merge() {
+  local a sel="" flags=1 why=""
+  while (($#)); do
+    a="$1"
+    shift
+    if ((flags)); then
+      case "$a" in
+        --) flags=0 && continue ;;
+        --help | -h) return 1 ;;
+        --merge-method)
+          (($#)) && shift
+          continue
+          ;;
+        --merge-method=* | -*) continue ;;
+        *) ;;
+      esac
+    fi
+    [[ -z "$sel" ]] && sel="$a"
+  done
+  BUPM_FORM=gh-pr-merge
+  BUPM_AUTO=0
+  BUPM_REPO=""
+  BUPM_SEL="$sel"
+  _bupm_literal "$sel" || why="the stack or pull request $sel is not literal"
+  BUPM_UNRESOLVED="$why"
+}
+
 # gh api <args>
 # shellcheck disable=SC2329
 _bupm_gh_api() {
@@ -481,7 +510,7 @@ _bupm_gh_at() {
 _bupm_gh() {
   local g w v merges rc=1
   local -a groups kinds
-  _bupm_gh_at '|pr|issue|label|api|' "$@"
+  _bupm_gh_at '|pr|issue|label|api|stack|' "$@"
   groups=(${BUPM_AT[@]+"${BUPM_AT[@]}"})
   for g in ${groups[@]+"${groups[@]}"}; do
     w="${*:g+1:1}"
@@ -507,12 +536,12 @@ _bupm_gh_group() {
       _bupm_gh_api "$@"
       return
       ;;
-    pr | issue | label) ;;
+    pr | issue | label | stack) ;;
     *)
       _bupm_literal "$kind" && return 1
       [[ "$_bupm_joined" =~ $_bupm_cli_re|$_bupm_gql_re ]] && merges=1
       _bupm_gh_api "$@" && merges=1
-      _bupm_gh_at '|pr|issue|label|api|' "$@"
+      _bupm_gh_at '|pr|issue|label|api|stack|' "$@"
       subs=(${BUPM_AT[@]+"${BUPM_AT[@]}"}) hits=0
       for i in ${subs[@]+"${subs[@]}"}; do
         v="${*:i+1:1}"
@@ -556,6 +585,11 @@ _bupm_gh_group() {
           ((++hits))
           ((merges++)) && ((++BUPM_EXTRA_MERGES))
           { _bupm_gh_pr_merge ${args[@]+"${args[@]}"} || [[ "$w" != merge ]]; } && rc=0
+          ;;
+        'stack merge')
+          ((++hits))
+          ((merges++)) && ((++BUPM_EXTRA_MERGES))
+          { _bupm_gh_stack_merge ${args[@]+"${args[@]}"} || [[ "$w" != merge ]]; } && rc=0
           ;;
         'label edit' | 'label delete') _bupm_label_name ${args[@]+"${args[@]}"} ;;
         issue\ *) _bupm_label_edit issue "" ${args[@]+"${args[@]}"} ;;
