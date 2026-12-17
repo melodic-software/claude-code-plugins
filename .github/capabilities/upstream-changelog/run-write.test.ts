@@ -2,11 +2,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildWriteCommand } from "./run-write.ts";
+import { buildWriteCommand, main } from "./run-write.ts";
 
-test("buildWriteCommand resolves all four write modes and returns null without token or valid mode", () => {
+test("buildWriteCommand resolves all four write modes and main fails closed on unknown mode", () => {
   assert.equal(buildWriteCommand({ WRITE_MODE: "native-push" }), null);
   assert.equal(buildWriteCommand({ GH_TOKEN: "tok", WRITE_MODE: "unknown" }), null);
+  assert.equal(main({ WRITE_MODE: "native-push" }), 0);
+  assert.equal(main({ GH_TOKEN: "tok", WRITE_MODE: "unknown" }), 1);
 
   const np = buildWriteCommand({
     GH_TOKEN: "tok",

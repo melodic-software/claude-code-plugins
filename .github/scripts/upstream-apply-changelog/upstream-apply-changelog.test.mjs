@@ -388,8 +388,8 @@ test("native surfaces compare read-only and the two writers mint separately", ()
     assert.match(writeRunner, new RegExp(`native-baseline-publish\\.mjs"[\\s\\S]*?arg: "${command}"`, "m"));
     assert.doesNotMatch(wf.job(job), /secrets\./);
   }
-  assert.match(wf.job("push-native-baseline"), /if: needs\.check-release-surfaces\.outputs\.summary != ''/);
-  assert.match(wf.job("publish-native-baseline"), /if: needs\.push-native-baseline\.outputs\.head != ''/);
+  assert.match(wf.job("push-native-baseline"), /if: \$\{\{ !cancelled\(\) && needs\.check-release-surfaces\.outputs\.summary != '' \}\}/);
+  assert.match(wf.job("publish-native-baseline"), /if: \$\{\{ !cancelled\(\) && needs\.push-native-baseline\.outputs\.head != '' \}\}/);
   for (const child of [SELECT_WORKFLOW, LEG_WORKFLOW, SCRUB_WORKFLOW, NATIVE_WORKFLOW, SCAN_WORKFLOW]) {
     assert.doesNotMatch(child, /id-token:\s*write/);
   }
@@ -417,6 +417,7 @@ test("the claude function flag check runs once per release the gate takes, again
   assert.deepEqual([...NATIVE_WORKFLOW.matchAll(/^ {4}needs: .*check-claude-function-flags.*$/gm)], []);
   const checkNeeders = [...WORKFLOW.matchAll(/^ {2}([a-z0-9-]+):\n(?: {4}name: .*\n)? {4}needs: (.*)$/gm)].filter(([, , list]) => list.includes("check-release-surfaces")).map(([, id]) => id);
   assert.deepEqual(checkNeeders, ["push-native-baseline", "publish-native-baseline"]);
+  for (const id of checkNeeders) assert.match(wf.job(id), /!cancelled\(\)/, `${id} must not be blocked by check-claude-function-flags failure`);
 });
 
 test("the scrub probe runs on each credential a model leg may use, after the same handoffs", () => {

@@ -54,17 +54,17 @@ export function buildResultsList(
 }
 
 function parseVerdictText(text: string, suites: string): EvalLegVerdict {
-  const fields: Record<string, string> = {};
+  const fields = new Map<string, string>();
   for (const line of text.split(/\r?\n/u)) {
     const idx = line.indexOf("=");
     if (idx <= 0) continue;
-    fields[line.slice(0, idx)] = line.slice(idx + 1);
+    fields.set(line.slice(0, idx), line.slice(idx + 1));
   }
   return {
-    handoff: fields.handoff === "true",
-    handoffReason: fields["handoff-reason"],
-    laneClass: fields["lane-class"],
-    outcome: fields.outcome,
+    handoff: fields.get("handoff") === "true",
+    handoffReason: fields.get("handoff-reason") ?? "",
+    laneClass: fields.get("lane-class") ?? "",
+    outcome: fields.get("outcome") ?? "failure",
     suites,
   };
 }

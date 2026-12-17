@@ -70,15 +70,14 @@ function oldChain(chain, s) {
 function callerSection(jobText, section) {
   const match = new RegExp(`^ {4}${section}:\\n((?: {6}[^\\n]*\\n?)+)`, "m").exec(jobText);
   if (!match) return {};
-  return Object.fromEntries(
-    match[1]
-      .trimEnd()
-      .split("\n")
-      .map((line) => {
-        const [, k, v] = /^ {6}([a-z0-9-]+): (.*)$/.exec(line);
-        return [k, v];
-      }),
-  );
+  const entries = [];
+  for (const line of match[1].trimEnd().split("\n")) {
+    if (!/^ {6}(?! )/.test(line)) continue;
+    const parsed = /^ {6}([a-z0-9-]+): (.*)$/.exec(line);
+    assert.ok(parsed, `expected flat key: value line in ${section}: ${line}`);
+    entries.push([parsed[1], parsed[2]]);
+  }
+  return Object.fromEntries(entries);
 }
 
 function newLeg(chain, callerId, legName, ctx, s, outcome) {

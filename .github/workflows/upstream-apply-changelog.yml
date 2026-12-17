@@ -195,7 +195,7 @@ jobs:
   push-native-baseline:
     name: Push Native Baseline
     needs: [select-release, check-release-surfaces]
-    if: needs.check-release-surfaces.outputs.summary != ''
+    if: ${{ !cancelled() && needs.check-release-surfaces.outputs.summary != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     cache-mode: read
@@ -236,7 +236,7 @@ jobs:
   publish-native-baseline:
     name: Publish Native Baseline
     needs: [select-release, check-release-surfaces, push-native-baseline]
-    if: needs.push-native-baseline.outputs.head != ''
+    if: ${{ !cancelled() && needs.push-native-baseline.outputs.head != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     cache-mode: read

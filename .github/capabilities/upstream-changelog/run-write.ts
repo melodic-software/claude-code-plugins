@@ -64,9 +64,14 @@ export function buildWriteCommand(
 }
 
 export function main(env: NodeJS.ProcessEnv = process.env): number {
+  const token = env.GH_TOKEN ?? "";
+  if (!token) {
+    return 0;
+  }
   const cmd = buildWriteCommand(env);
   if (!cmd) {
-    return 0;
+    process.stderr.write(`::error::unknown write mode: ${env.WRITE_MODE ?? ""}\n`);
+    return 1;
   }
   const run = spawnSync(process.execPath, [cmd.script, cmd.arg], {
     stdio: "inherit",
