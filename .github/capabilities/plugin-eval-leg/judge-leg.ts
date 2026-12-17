@@ -62,9 +62,9 @@ function parseVerdictText(text: string, suites: string): EvalLegVerdict {
   }
   return {
     handoff: fields.handoff === "true",
-    handoffReason: fields["handoff-reason"] ?? "",
-    laneClass: fields["lane-class"] ?? "",
-    outcome: fields.outcome ?? "failure",
+    handoffReason: fields["handoff-reason"],
+    laneClass: fields["lane-class"],
+    outcome: fields.outcome,
     suites,
   };
 }

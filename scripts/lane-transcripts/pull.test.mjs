@@ -214,7 +214,7 @@ function extractUploadJobId(file, lines, index) {
 }
 
 function recordUploadIds(found, file, job, id, callers) {
-  if (!callers?.length) {
+  if (!callers?.length || !id.includes("${{ inputs.caller-job-id }}")) {
     (found[file] ??= []).push(id.replaceAll("${{ github.job }}", job));
     return;
   }

@@ -39,51 +39,73 @@ export interface PreparedTelemetry {
   readonly artifactTag: string;
 }
 
+function resolveOutcome(
+  env: PrepareTelemetryEnv,
+  judgeOutcome: string,
+): string {
+  if (judgeOutcome) return judgeOutcome;
+  if (env.JOB_STATUS === "failure") return "failure";
+  return env.EVAL_OUTCOME || "failure";
+}
+
+function formatHandoffFlag(verdict: EvalLegVerdict | null): string {
+  if (!verdict) return "";
+  return verdict.handoff ? "true" : "false";
+}
+
+function resolveCoreFields(
+  env: PrepareTelemetryEnv,
+  options: EvalLegOptions | null,
+  verdict: EvalLegVerdict | null,
+) {
+  const mode = env.MODE || options?.mode || "";
+  const leg = env.LEG || options?.leg || "";
+  const isKeyLeg = leg === "key";
+  const isSubLeg = leg === "subscription";
+  const pass = options?.pass ?? "";
+  const judgeOutcome = verdict?.outcome ?? "";
+  const handoffReason = verdict?.handoffReason ?? "";
+  return {
+    mode,
+    isKeyLeg,
+    isSubLeg,
+    pass,
+    judgeOutcome,
+    handoffReason,
+    runnerTemp: env.RUNNER_TEMP || "/tmp",
+  };
+}
+
 export function resolveTelemetryFields(params: {
   readonly env: PrepareTelemetryEnv;
   readonly options: EvalLegOptions | null;
   readonly verdict: EvalLegVerdict | null;
 }): PreparedTelemetry {
   const { env, options, verdict } = params;
-  const mode = env.MODE || options?.mode || "";
-  const leg = env.LEG || options?.leg || "";
-  const runnerTemp = env.RUNNER_TEMP || "/tmp";
-  const judgeOutcome = verdict?.outcome ?? "";
-  const outcome =
-    judgeOutcome ||
-    (env.JOB_STATUS === "failure" ? "failure" : "") ||
-    (env.EVAL_OUTCOME ?? "") ||
-    "failure";
-  const defaultJobId = leg === "subscription" ? "run-eval-subscription" : "run-eval";
-  const pass = options?.pass ?? "";
-  const artifactTag = env.ARTIFACT_TAG || pass || mode;
-  const handoffReason = verdict?.handoffReason ?? "";
+  const core = resolveCoreFields(env, options, verdict);
   const writeCreditMarker =
-    leg === "key" &&
-    (options?.creditMarker ?? "") === "key-credit-stop-EVALS_CLAUDE_API_KEY" &&
-    handoffReason === "credit-stop";
+    core.isKeyLeg &&
+    options?.creditMarker === "key-credit-stop-EVALS_CLAUDE_API_KEY" &&
+    core.handoffReason === "credit-stop";
+  const defaultJobId = core.isSubLeg ? "run-eval-subscription" : "run-eval";
 
   return {
-    outcome,
-    judgeOutcome,
+    outcome: resolveOutcome(env, core.judgeOutcome),
+    judgeOutcome: core.judgeOutcome,
     failureClass: verdict?.laneClass ?? "",
-    handoff: verdict ? (verdict.handoff ? "true" : "false") : "",
-    handoffReason,
-    fallbackReason: leg === "subscription" ? (env.FALLBACK_REASON ?? "") : "",
-    credential:
-      leg === "key"
-        ? "EVALS_CLAUDE_API_KEY"
-        : "EVALS_CLAUDE_CODE_OAUTH_TOKEN",
+    handoff: formatHandoffFlag(verdict),
+    handoffReason: core.handoffReason,
+    fallbackReason: core.isSubLeg ? (env.FALLBACK_REASON ?? "") : "",
+    credential: core.isKeyLeg
+      ? "EVALS_CLAUDE_API_KEY"
+      : "EVALS_CLAUDE_CODE_OAUTH_TOKEN",
     writeCreditMarker,
     jobId: options?.jobId || defaultJobId,
-    pass,
+    pass: core.pass,
     model: options?.model ?? "",
     suites: verdict?.suites ?? "",
-    outDir:
-      mode === "pass"
-        ? path.join(runnerTemp, "pass")
-        : path.join(runnerTemp, "eval-results"),
-    artifactTag,
+    outDir: path.join(core.runnerTemp, core.mode === "pass" ? "pass" : "eval-results"),
+    artifactTag: env.ARTIFACT_TAG || core.pass || core.mode,
   };
 }
 

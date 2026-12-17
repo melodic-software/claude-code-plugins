@@ -1,4 +1,4 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/actions/check-trusted-trigger/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/upstream-changelog/run-write.ts plugins/harness-ops/skills/changelog/scripts/changelog-status.sh plugins/harness-ops/lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/*
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -375,6 +375,8 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-automation-grant\.mjs\n/);
   assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
   const writeAction = readFileSync(new URL("../../actions/run-upstream-write/action.yml", import.meta.url), "utf8");
+  const writeRunner = readFileSync(new URL("../../capabilities/upstream-changelog/run-write.ts", import.meta.url), "utf8");
+  assert.match(writeAction, /node \.base\/\.github\/capabilities\/upstream-changelog\/run-write\.ts$/m);
   for (const [job, stepName, activity, command] of [
     ["push-native-baseline", "Prepare the baseline branch push", "push-native-baseline-branch", "push"],
     ["publish-native-baseline", "Prepare the baseline pull request publish", "publish-native-baseline-pr", "publish"],
@@ -383,7 +385,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
     assert.ok(wf.stepNamed(job, stepName).text.includes(`activity: ${activity}`));
     assert.ok(wf.stepNamed(job, stepName).text.includes("uses: $/.github/actions/setup-maintenance-write"));
     assert.match(wf.job(job), new RegExp(`mode: native-${command}$`, "m"));
-    assert.match(writeAction, new RegExp(`native-baseline-publish\\.mjs ${command}$`, "m"));
+    assert.match(writeRunner, new RegExp(`native-baseline-publish\\.mjs"[\\s\\S]*?arg: "${command}"`, "m"));
     assert.doesNotMatch(wf.job(job), /secrets\./);
   }
   assert.match(wf.job("push-native-baseline"), /if: needs\.check-release-surfaces\.outputs\.summary != ''/);

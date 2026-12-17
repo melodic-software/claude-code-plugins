@@ -1,31 +1,15 @@
 name: Collect Eval Leg Results
 description: Stage, summarize, scan, and upload pass or suite eval leg artifacts.
 inputs:
-  mode:
-    description: Eval leg mode (suite or pass).
-    required: true
-  lane:
-    description: Lane name recorded in pass summaries and replies.
-    required: true
-  event-name:
-    description: Caller github.event_name for suite mode.
-    default: ""
-  judge-handoff:
-    description: Handoff output emitted by the leg judge step.
-    default: ""
-  stage-go:
-    description: Stage go output emitted by suite staging.
-    default: ""
-  suites:
-    description: Staged suites TSV emitted by suite staging.
-    default: ""
+  mode: { description: "Eval leg mode (suite or pass).", required: true }
+  lane: { description: "Lane name recorded in pass summaries and replies.", required: true }
+  event-name: { description: "Caller github.event_name for suite mode.", default: "" }
+  judge-handoff: { description: "Handoff output emitted by the leg judge step.", default: "" }
+  stage-go: { description: "Stage go output emitted by suite staging.", default: "" }
+  suites: { description: "Staged suites TSV emitted by suite staging.", default: "" }
 outputs:
-  artifact-id:
-    description: Uploaded pass artifact id when pass mode uploads an artifact.
-    value: ${{ steps.upload.outputs.artifact-id }}
-  manifest-sha256:
-    description: SHA-256 of manifest.sha256 in pass mode.
-    value: ${{ steps.read.outputs.manifest-sha256 }}
+  artifact-id: { description: "Uploaded pass artifact id when pass mode uploads an artifact.", value: "${{ steps.upload.outputs.artifact-id }}" }
+  manifest-sha256: { description: "SHA-256 of manifest.sha256 in pass mode.", value: "${{ steps.read.outputs.manifest-sha256 }}" }
 runs:
   using: composite
   steps:
