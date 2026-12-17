@@ -1,6 +1,6 @@
-// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
+// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -404,72 +404,72 @@ test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and
 });
 
 test("watchdog evaluates stale release PR and stranded regular PR across paginated GraphQL responses without files or per-PR hydration", async () => {
-  const graphqlCalls: { query: string; first?: number; after?: string | null }[] = [];
-  const page1Nodes = [
+  const capturedPage = JSON.parse(
+    readFileSync(new URL("./fixtures/open-prs-queue-state-page.json", import.meta.url), "utf8"),
+  ) as {
+    data: {
+      repository: {
+        pullRequests: {
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          nodes: Record<string, unknown>[];
+        };
+      };
+    };
+  };
+  const capturedCursor = capturedPage.data.repository.pullRequests.pageInfo.endCursor;
+  const capturedReleaseNode = capturedPage.data.repository.pullRequests.nodes.find(
+    (node) => node.headRefName === "release/plugins",
+  );
+  const capturedRegularNode = capturedPage.data.repository.pullRequests.nodes.find(
+    (node) => node.headRefName !== "release/plugins",
+  );
+  assert.ok(capturedReleaseNode && capturedRegularNode);
+
+  const page1Response = structuredClone(capturedPage);
+  page1Response.data.repository.pullRequests.nodes = [
     {
-      id: "PR_22430",
-      number: 22430,
-      state: "OPEN",
-      isDraft: false,
-      isCrossRepository: false,
-      isInMergeQueue: false,
-      headRefName: "release/plugins",
-      headRefOid: SHA_A,
-      baseRefName: "main",
-      baseRefOid: SHA_B,
-      headRepository: { nameWithOwner: REPO },
-      baseRepository: { nameWithOwner: REPO },
-      mergeable: "MERGEABLE",
-      mergeStateStatus: "CLEAN",
+      ...structuredClone(capturedReleaseNode),
       createdAt: "2026-12-17T02:00:00Z",
       updatedAt: "2026-12-17T04:00:00Z",
-      author: { __typename: "Bot", login: "melodic-release", databaseId: 337859524 },
-      labels: { pageInfo: { hasNextPage: false }, nodes: [] },
       timelineItems: {
         nodes: [
           {
             __typename: "RemovedFromMergeQueueEvent",
-            reason: "FAILED_CHECKS",
+            reason: "failed_checks",
             createdAt: "2026-12-17T04:00:00Z",
-            beforeCommit: { oid: SHA_A },
-          },
-        ],
-      },
-    },
-  ];
-  const page2Nodes = [
-    {
-      id: "PR_22455",
-      number: 22455,
-      state: "OPEN",
-      isDraft: false,
-      isCrossRepository: false,
-      isInMergeQueue: false,
-      headRefName: "feat/conflict",
-      headRefOid: SHA_A,
-      baseRefName: "main",
-      baseRefOid: SHA_B,
-      headRepository: { nameWithOwner: REPO },
-      baseRepository: { nameWithOwner: REPO },
-      mergeable: "CONFLICTING",
-      mergeStateStatus: "DIRTY",
-      createdAt: "2026-12-17T09:00:00Z",
-      updatedAt: "2026-12-17T10:30:00Z",
-      author: { __typename: "User", login: "kyle-sexton", databaseId: 153232337 },
-      labels: { pageInfo: { hasNextPage: false }, nodes: [] },
-      timelineItems: {
-        nodes: [
-          {
-            __typename: "RemovedFromMergeQueueEvent",
-            reason: "MERGE_CONFLICT",
-            createdAt: "2026-12-17T10:30:00Z",
-            beforeCommit: { oid: SHA_A },
+            beforeCommit: { oid: String(capturedReleaseNode.headRefOid) },
           },
         ],
       },
     },
   ];
 
+  const page2Response = structuredClone(capturedPage);
+  page2Response.data.repository.pullRequests.pageInfo = {
+    hasNextPage: false,
+    endCursor: null,
+  };
+  page2Response.data.repository.pullRequests.nodes = [
+    {
+      ...structuredClone(capturedRegularNode),
+      mergeable: "CONFLICTING",
+      mergeStateStatus: "DIRTY",
+      createdAt: "2026-12-17T09:00:00Z",
+      updatedAt: "2026-12-17T10:30:00Z",
+      timelineItems: {
+        nodes: [
+          {
+            __typename: "RemovedFromMergeQueueEvent",
+            reason: "merge_conflict",
+            createdAt: "2026-12-17T10:30:00Z",
+            beforeCommit: { oid: String(capturedRegularNode.headRefOid) },
+          },
+        ],
+      },
+    },
+  ];
+
+  const graphqlCalls: { query: string; first?: number; after?: string | null }[] = [];
   const reader = createGitHubQueueReader({
     repository: REPO,
     github: async (_method, _path, body) => {
@@ -483,28 +483,7 @@ test("watchdog evaluates stale release PR and stranded regular PR across paginat
         first: payload.variables?.first,
         after,
       });
-      if (after === null) {
-        return {
-          data: {
-            repository: {
-              pullRequests: {
-                pageInfo: { hasNextPage: true, endCursor: "page-2" },
-                nodes: page1Nodes,
-              },
-            },
-          },
-        };
-      }
-      return {
-        data: {
-          repository: {
-            pullRequests: {
-              pageInfo: { hasNextPage: false, endCursor: null },
-              nodes: page2Nodes,
-            },
-          },
-        },
-      };
+      return after === null ? page1Response : page2Response;
     },
   });
 
@@ -528,7 +507,7 @@ test("watchdog evaluates stale release PR and stranded regular PR across paginat
     graphqlCalls.map((call) => ({ first: call.first, after: call.after })),
     [
       { first: 20, after: null },
-      { first: 20, after: "page-2" },
+      { first: 20, after: capturedCursor },
     ],
   );
   for (const call of graphqlCalls) {
