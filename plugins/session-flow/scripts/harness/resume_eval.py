@@ -3397,8 +3397,8 @@ def plugin_worktree_hooks(
     manifest's version where the manifest reads. Where the hooks cannot be read, every
     folder under the key (two `--copy` folders of one name share one) is pinned by
     `_content_pin` and, for a marketplace plugin, by `_marketplace_pin`; a marketplace
-    plugin with no folder found is pinned by `_marketplace_pin` alone, and one whose install
-    records cannot be read is not pinned. It reads, by settings precedence, the managed
+    plugin with no folder found is pinned by `_marketplace_pin` alone when its marketplace
+    has a record; with none, or with install records it cannot read, it is not pinned. It reads, by settings precedence, the managed
     settings over `enabled` (the run's `--settings`) over the user's settings; each plugin one
     of them sets true, and each installed at user scope that none sets unless its marketplace
     entry or manifest sets `defaultEnabled` false

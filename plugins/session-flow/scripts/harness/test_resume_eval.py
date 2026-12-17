@@ -4752,7 +4752,7 @@ def test_each_install_of_a_plugin_is_pinned_by_its_manifest_version() -> None:
     records_file.write_text(json.dumps(records), encoding="utf-8")
     hooks, pins = resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config())
     assert str(hooks[TOOLS]).startswith("JSONDecodeError"), (
-        "the first install's is empty"
+        "the first install's hooks file is empty"
     )
     assert [pin["manifest_version"] for pin in pins[TOOLS]] == ["1.0.0", "2.0.0"]
 

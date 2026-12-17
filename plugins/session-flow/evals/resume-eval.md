@@ -274,7 +274,8 @@ pin also holds the sha256 of its manifest, its `hooks/hooks.json` and each hooks
 or marketplace entry declares, and its marketplace's catalog sha256 and last update, installed or
 not, so an edit to its entry's inline hooks is caught too. A plugin with no install record for
 which no folder is found, including one whose catalog it could not read, is pinned by that
-catalog's sha256 and last update. A plugin whose install records themselves cannot be read is not
+catalog's sha256 and last update; a marketplace record it cannot read pins both as null. A plugin
+whose install records themselves cannot be read, or whose marketplace has no record, is not
 pinned, so nothing about it but its read error is compared; its accepted row shows `"pins": []`.
 `run` records each
 accepted plugin, its hook commands and its pins once in `<out-dir>/worktree-hooks-accepted.jsonl`,
@@ -291,7 +292,7 @@ that changes none of them, such as an installed plugin's cached files edited in 
 marketplace-source, `--copy` or skills-folder plugin edited without a version bump; for a plugin
 whose hooks it could not read, an edit to a manifest or hooks file that resolves outside its folder,
 through a link or a `../` path, which is hashed as null, or a hooks file its marketplace entry
-declares when the catalog cannot be parsed; for a plugin whose install records cannot be read, any
+declares when its marketplace record or catalog cannot be read; for a plugin whose install records cannot be read, any
 edit; on Python 3.10 to 3.12, a hooks path in a link loop stops `run` with a traceback, not a
 refusal, before the next call; a change to a
 program on `PATH` or a file outside the folder that a hook command runs; and a change to settings a
