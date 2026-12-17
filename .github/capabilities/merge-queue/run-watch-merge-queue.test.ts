@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { BlockerIssuePort } from "./blocker-issue-publisher.ts";
 import { DEFAULT_MERGE_QUEUE_POLICY } from "./config.ts";
 import type { MergeQueueSnapshotReader, PullRequestQueueRecord } from "./github-queue-reader.ts";
+import { createGitHubQueueReader } from "./github-queue-reader.ts";
 import type { PrEscalationPort } from "./pr-escalation-publisher.ts";
 import {
   findOldestActionableFragment,
@@ -400,4 +401,141 @@ test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and
   assert.equal(closed.length, 1);
   assert.equal(closed[0].dedupeKey, "stale-unconsumed-fragment");
   assert.equal(report.closedFragmentBlocker?.action, "closed");
+});
+
+test("watchdog evaluates stale release PR and stranded regular PR across paginated GraphQL responses without files or per-PR hydration", async () => {
+  const graphqlCalls: { query: string; first?: number; after?: string | null }[] = [];
+  const page1Nodes = [
+    {
+      id: "PR_22430",
+      number: 22430,
+      state: "OPEN",
+      isDraft: false,
+      isCrossRepository: false,
+      isInMergeQueue: false,
+      headRefName: "release/plugins",
+      headRefOid: SHA_A,
+      baseRefName: "main",
+      baseRefOid: SHA_B,
+      headRepository: { nameWithOwner: REPO },
+      baseRepository: { nameWithOwner: REPO },
+      mergeable: "MERGEABLE",
+      mergeStateStatus: "CLEAN",
+      createdAt: "2026-12-17T02:00:00Z",
+      updatedAt: "2026-12-17T04:00:00Z",
+      author: { __typename: "Bot", login: "melodic-release", databaseId: 337859524 },
+      labels: { pageInfo: { hasNextPage: false }, nodes: [] },
+      timelineItems: {
+        nodes: [
+          {
+            __typename: "RemovedFromMergeQueueEvent",
+            reason: "FAILED_CHECKS",
+            createdAt: "2026-12-17T04:00:00Z",
+            beforeCommit: { oid: SHA_A },
+          },
+        ],
+      },
+    },
+  ];
+  const page2Nodes = [
+    {
+      id: "PR_22455",
+      number: 22455,
+      state: "OPEN",
+      isDraft: false,
+      isCrossRepository: false,
+      isInMergeQueue: false,
+      headRefName: "feat/conflict",
+      headRefOid: SHA_A,
+      baseRefName: "main",
+      baseRefOid: SHA_B,
+      headRepository: { nameWithOwner: REPO },
+      baseRepository: { nameWithOwner: REPO },
+      mergeable: "CONFLICTING",
+      mergeStateStatus: "DIRTY",
+      createdAt: "2026-12-17T09:00:00Z",
+      updatedAt: "2026-12-17T10:30:00Z",
+      author: { __typename: "User", login: "kyle-sexton", databaseId: 153232337 },
+      labels: { pageInfo: { hasNextPage: false }, nodes: [] },
+      timelineItems: {
+        nodes: [
+          {
+            __typename: "RemovedFromMergeQueueEvent",
+            reason: "MERGE_CONFLICT",
+            createdAt: "2026-12-17T10:30:00Z",
+            beforeCommit: { oid: SHA_A },
+          },
+        ],
+      },
+    },
+  ];
+
+  const reader = createGitHubQueueReader({
+    repository: REPO,
+    github: async (_method, _path, body) => {
+      const payload = body as {
+        query?: string;
+        variables?: { first?: number; after?: string | null };
+      };
+      const after = payload.variables?.after ?? null;
+      graphqlCalls.push({
+        query: payload.query ?? "",
+        first: payload.variables?.first,
+        after,
+      });
+      if (after === null) {
+        return {
+          data: {
+            repository: {
+              pullRequests: {
+                pageInfo: { hasNextPage: true, endCursor: "page-2" },
+                nodes: page1Nodes,
+              },
+            },
+          },
+        };
+      }
+      return {
+        data: {
+          repository: {
+            pullRequests: {
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: page2Nodes,
+            },
+          },
+        },
+      };
+    },
+  });
+
+  const report = await runWatchMergeQueueCli(
+    {
+      GITHUB_REPOSITORY: REPO,
+      PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
+      TRUSTED_ACTOR_IDS_JSON: "[153232337]",
+      DRY_RUN: "true",
+    },
+    {
+      reader,
+      now: () => new Date("2026-12-17T12:00:00Z"),
+      oldestFragment: null,
+      writeStdout: () => {},
+    },
+  );
+
+  assert.equal(graphqlCalls.length, 2);
+  assert.deepEqual(
+    graphqlCalls.map((call) => ({ first: call.first, after: call.after })),
+    [
+      { first: 20, after: null },
+      { first: 20, after: "page-2" },
+    ],
+  );
+  for (const call of graphqlCalls) {
+    assert.equal(call.query.includes("files("), false);
+    assert.equal(call.query.includes("pullRequest(number:"), false);
+  }
+  assert.equal(report.evaluation.intents.length, 2);
+  assert.equal(report.evaluation.intents[0]?.kind, "FileBlockerIssue");
+  assert.equal(report.evaluation.intents[1]?.kind, "EscalateStrandedPr");
 });

@@ -133,6 +133,50 @@ const PR_QUEUE_FIELDS = `
   }
 `;
 
+const PR_QUEUE_LIST_FIELDS = `
+  id
+  number
+  state
+  isDraft
+  isCrossRepository
+  isInMergeQueue
+  headRefName
+  headRefOid
+  baseRefName
+  baseRefOid
+  mergeable
+  mergeStateStatus
+  createdAt
+  updatedAt
+  headRepository { nameWithOwner }
+  baseRepository { nameWithOwner }
+  author {
+    __typename
+    login
+    ... on User { databaseId }
+    ... on Bot { databaseId }
+  }
+  labels(first: 25) {
+    pageInfo { hasNextPage }
+    nodes { name }
+  }
+  timelineItems(last: 15, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, ADDED_TO_MERGE_QUEUE_EVENT]) {
+    nodes {
+      __typename
+      ... on RemovedFromMergeQueueEvent {
+        reason
+        createdAt
+        beforeCommit { oid }
+      }
+      ... on AddedToMergeQueueEvent {
+        createdAt
+        actor { __typename login }
+        enqueuer { __typename login }
+      }
+    }
+  }
+`;
+
 const PULL_REQUEST_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
@@ -141,15 +185,22 @@ const PULL_REQUEST_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $
   }
 }`;
 
-const LIST_OPEN_PRS_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $headRefName: String, $baseRefName: String, $limit: Int!) {
+const LIST_OPEN_PRS_QUEUE_STATE_QUERY = `query($owner: String!, $repo: String!, $headRefName: String, $baseRefName: String, $first: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
-    pullRequests(states: [OPEN], headRefName: $headRefName, baseRefName: $baseRefName, first: $limit, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    pullRequests(states: [OPEN], headRefName: $headRefName, baseRefName: $baseRefName, first: $first, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
-        ${PR_QUEUE_FIELDS}
+        ${PR_QUEUE_LIST_FIELDS}
       }
     }
   }
 }`;
+
+const LIST_PAGE_SIZE = 20;
+const MAX_LIST_PAGES = 10;
 
 const FAILURE_JOB_CONCLUSIONS = new Set([
   "failure",
@@ -378,6 +429,69 @@ async function fetchCommitCheckRunPage(
   return { runs, totalCount };
 }
 
+interface OpenPullRequestsPageResult {
+  readonly records: readonly PullRequestQueueRecord[];
+  readonly hasNextPage: boolean;
+  readonly endCursor: string | null;
+}
+
+async function fetchOpenPullRequestsPage(
+  queryGraphQL: ReturnType<typeof graphQLReader>,
+  variables: {
+    readonly owner: string;
+    readonly repo: string;
+    readonly headRefName: string | null;
+    readonly baseRefName: string | null;
+    readonly first: number;
+    readonly after: string | null;
+  },
+): Promise<OpenPullRequestsPageResult> {
+  const data = (await queryGraphQL(LIST_OPEN_PRS_QUEUE_STATE_QUERY, variables)) as {
+    readonly repository?: {
+      readonly pullRequests?: {
+        readonly pageInfo?: {
+          readonly hasNextPage?: boolean;
+          readonly endCursor?: string | null;
+        } | null;
+        readonly nodes?: readonly (RawGraphQlPrNode | null)[];
+      } | null;
+    } | null;
+  } | null;
+  const connection = data?.repository?.pullRequests;
+  const rawNodes = Array.isArray(connection?.nodes) ? connection.nodes : [];
+  const records = rawNodes
+    .filter((node): node is RawGraphQlPrNode => node !== null && node !== undefined)
+    .slice(0, variables.first)
+    .map(normalizePullRequestNode);
+  const rawCursor = connection?.pageInfo?.endCursor;
+  const endCursor = typeof rawCursor === "string" && rawCursor.length > 0 ? rawCursor : null;
+  return {
+    records,
+    hasNextPage: Boolean(connection?.pageInfo?.hasNextPage),
+    endCursor,
+  };
+}
+
+function appendUniqueRecords(
+  target: PullRequestQueueRecord[],
+  incoming: readonly PullRequestQueueRecord[],
+  seenPrNumbers: Set<number>,
+  limit: number,
+): void {
+  for (const record of incoming) {
+    if (target.length >= limit) {
+      break;
+    }
+    if (record.number > 0) {
+      if (seenPrNumbers.has(record.number)) {
+        continue;
+      }
+      seenPrNumbers.add(record.number);
+    }
+    target.push(record);
+  }
+}
+
 export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueueSnapshotReader {
   const [owner, repo] = splitRepository(config.repository);
   const github = resolveGitHubClient(config);
@@ -446,21 +560,35 @@ export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueue
     ): Promise<readonly PullRequestQueueRecord[]> {
       const rawLimit = filter.limit ?? 50;
       const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, Math.trunc(rawLimit))) : 50;
-      const data = (await queryGraphQL(LIST_OPEN_PRS_QUEUE_STATE_QUERY, {
-        owner,
-        repo,
-        headRefName: filter.headBranch ?? null,
-        baseRefName: filter.baseBranch ?? null,
-        limit,
-      })) as {
-        readonly repository?: {
-          readonly pullRequests?: { readonly nodes?: readonly (RawGraphQlPrNode | null)[] } | null;
-        } | null;
-      } | null;
-      const nodes = data?.repository?.pullRequests?.nodes ?? [];
-      return Object.freeze(
-        nodes.filter((node): node is RawGraphQlPrNode => node !== null).map(normalizePullRequestNode),
-      );
+      const records: PullRequestQueueRecord[] = [];
+      let cursor: string | null = null;
+      const seenCursors = new Set<string>();
+      const seenPrNumbers = new Set<number>();
+
+      for (let pageIndex = 0; pageIndex < MAX_LIST_PAGES && records.length < limit; pageIndex += 1) {
+        const remaining = limit - records.length;
+        const page = await fetchOpenPullRequestsPage(queryGraphQL, {
+          owner,
+          repo,
+          headRefName: filter.headBranch ?? null,
+          baseRefName: filter.baseBranch ?? null,
+          first: Math.min(LIST_PAGE_SIZE, remaining),
+          after: cursor,
+        });
+        appendUniqueRecords(records, page.records, seenPrNumbers, limit);
+        if (
+          page.records.length === 0 ||
+          !page.hasNextPage ||
+          page.endCursor === null ||
+          seenCursors.has(page.endCursor)
+        ) {
+          break;
+        }
+        seenCursors.add(page.endCursor);
+        cursor = page.endCursor;
+      }
+
+      return Object.freeze(records);
     },
   });
 }
