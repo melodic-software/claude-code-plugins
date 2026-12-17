@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import hashlib
 import json
 import math
 import os
@@ -2548,6 +2549,7 @@ def cmd_run(args) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     accepted_file = out_dir / WORKTREE_HOOKS_ACCEPTED
     recorded = _read_rows(accepted_file) if accepted_file.is_file() else []
+    seen = [(row["plugin"], row["hooks"], row.get("pins")) for row in recorded]
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     with (
         accepted_file.open("a", encoding="utf-8")
@@ -2555,12 +2557,7 @@ def cmd_run(args) -> int:
         else contextlib.nullcontext() as handle
     ):
         for row in accepted:
-            # A row an older harness wrote has no pins; it matches on plugin and hooks.
-            if not any(
-                (old["plugin"], old["hooks"], old.get("pins", row["pins"]))
-                == (row["plugin"], row["hooks"], row["pins"])
-                for old in recorded
-            ):
+            if (row["plugin"], row["hooks"], row["pins"]) not in seen:
                 handle.write(json.dumps({**row, "at": stamp}) + "\n")
             ran = "may run" if isinstance(row["hooks"], str) else "runs"
             print(
@@ -3308,18 +3305,50 @@ def _folder_plugin(root: Path, market: str) -> tuple[str, "list[str] | str", dic
         return f"{root.name}@{market}", f"{type(exc).__name__}: {exc}", {}
 
 
-def _pin(root: Path, records: list, entry: dict) -> dict[str, Any]:
+def _pin(
+    root: Path, records: list, entry: dict, marketplace: dict | None = None
+) -> dict[str, Any]:
     """What identifies the code a plugin folder holds: its resolved path, the install
-    record's version (else the marketplace entry's) and commit. It reads no file in the
-    folder, so a plugin whose manifest or hooks cannot be read is still pinned."""
+    record's version (else the marketplace entry's) and commit, and for a folder with no
+    install record its marketplace's last update. It reads no file in the folder, so a
+    plugin whose manifest or hooks cannot be read is still pinned."""
     record = next(
         (r for r in records if r.get("installPath") and Path(r["installPath"]) == root),
         {},
     )
-    return {
-        "path": str(root.resolve()),
+    pin = {
+        "path": os.path.realpath(root),
         "version": record.get("version") or entry.get("version"),
         "commit": record.get("gitCommitSha"),
+    }
+    if not record and marketplace is not None:
+        pin["marketplace_updated"] = marketplace.get("lastUpdated")
+    return pin
+
+
+def _content_pin(root: Path) -> dict[str, Any]:
+    """The sha256 of the manifest and of each hooks file a plugin whose hooks cannot be read
+    declares, null for one that is missing, unreadable or outside the folder: with no hook
+    commands to compare, an edit in place is seen only through the bytes."""
+    inside = Path(os.path.realpath(root))
+
+    def digest(path: Path) -> str | None:
+        try:
+            if not Path(os.path.realpath(path)).is_relative_to(inside):
+                return None
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError:
+            return None
+
+    manifest = root / ".claude-plugin" / "plugin.json"
+    try:
+        declared = _listed(_json_at(manifest).get("hooks"))
+    except READ_ERRORS:
+        declared = []
+    files = {"./hooks/hooks.json", *(p for p in declared if isinstance(p, str))}
+    return {
+        "manifest_sha256": digest(manifest),
+        "hooks_sha256": {each: digest(root / each) for each in sorted(files)},
     }
 
 
@@ -3328,7 +3357,8 @@ def plugin_worktree_hooks(
 ) -> tuple[PluginHooks, PluginPins]:
     """Each plugin a run loads, mapped to what its `WorktreeCreate` hooks run, or to why its
     hooks cannot be read; and to each folder it loads from, pinned by `_pin` plus the
-    manifest's version where the manifest reads. It reads, by settings precedence, the managed
+    manifest's version where the manifest reads, and by `_content_pin` where the hooks
+    cannot be read. It reads, by settings precedence, the managed
     settings over `enabled` (the run's `--settings`) over the user's settings; each plugin one
     of them sets true, and each installed at user scope that none sets unless its marketplace
     entry or manifest sets `defaultEnabled` false
@@ -3355,6 +3385,7 @@ def plugin_worktree_hooks(
         name, _, market = key.partition("@")
         if market in ("builtin", "skills-dir", "inline"):
             continue
+        key_pins: list[dict[str, Any]] = []
         try:
             records = installed.get(key) or []
             roots = list(
@@ -3362,9 +3393,10 @@ def plugin_worktree_hooks(
                     Path(r["installPath"]) for r in records if r.get("installPath")
                 )
             )
-            pins[key] = [_pin(root, records, {}) for root in roots]
+            key_pins = [_pin(root, records, {}) for root in roots]
             entry: dict = {}
-            location = (known.get(market) or {}).get("installLocation")
+            marketplace = known.get(market) or {}
+            location = marketplace.get("installLocation")
             if location:
                 catalog = _json_at(
                     Path(location) / ".claude-plugin" / "marketplace.json"
@@ -3380,24 +3412,26 @@ def plugin_worktree_hooks(
                     roots = [base / source]
             if not roots:
                 raise ValueError("no install record and no local marketplace source")
-            pins[key] = [_pin(root, records, entry) for root in roots]
+            key_pins = [_pin(root, records, entry, marketplace) for root in roots]
             manifests = [
                 _json_at(r / ".claude-plugin" / "plugin.json", {}) for r in roots
             ]
+            for pin, manifest in zip(key_pins, manifests, strict=True):
+                pin["manifest_version"] = manifest.get("version")
             if key in unset and all(
                 entry.get("defaultEnabled", m.get("defaultEnabled", True)) is False
                 for m in manifests
             ):
-                del pins[key]
                 continue
             hooks = []
-            for root, manifest, pin in zip(roots, manifests, pins[key], strict=True):
-                pin["manifest_version"] = manifest.get("version")
+            for root, manifest in zip(roots, manifests, strict=True):
                 declared = _listed(manifest.get("hooks")) + _listed(entry.get("hooks"))
                 hooks += _worktree_hooks(root, declared)
             result[key] = hooks
         except READ_ERRORS as exc:
             result[key] = f"{type(exc).__name__}: {exc}"
+            key_pins = [pin | _content_pin(Path(pin["path"])) for pin in key_pins]
+        pins[key] = key_pins
     skills = [config / "skills", *([project / ".claude" / "skills"] if project else [])]
     folders = [(Path(c), "inline") for c in dict.fromkeys(c for c in copies if c)]
     folders += [
@@ -3411,8 +3445,9 @@ def plugin_worktree_hooks(
             key, manifest.get("defaultEnabled", True)
         ):
             continue
+        pin = _pin(root, [], {}) | {"manifest_version": manifest.get("version")}
         pins.setdefault(key, []).append(
-            _pin(root, [], {}) | {"manifest_version": manifest.get("version")}
+            pin | _content_pin(root) if isinstance(hooks, str) else pin
         )
         before = result.get(key, [])
         if isinstance(before, str) or isinstance(hooks, str):

@@ -4143,36 +4143,6 @@ def test_the_allow_flag_accepts_the_named_plugin_and_records_it_once(
     assert f"accepted risk: plugin {SOURCE_CONTROL}'s WorktreeCreate hook" in out
 
 
-def test_a_row_recorded_before_pins_keeps_one_accepted_risk_line(
-    tmp_path: Path, monkeypatch: Any, capsys: Any
-) -> None:
-    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
-    (tmp_path / "out").mkdir()
-    accepted = tmp_path / "out" / "worktree-hooks-accepted.jsonl"
-    old = {
-        "plugin": SOURCE_CONTROL,
-        "hooks": [
-            "node ${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs"
-            " ${CLAUDE_PLUGIN_ROOT}/hooks/worktree-create-gate.sh"
-        ],
-        "at": "2026-12-01T00:00:00Z",
-    }
-    accepted.write_text(json.dumps(old) + "\n", encoding="utf-8")
-    code = _batch(
-        tmp_path,
-        monkeypatch,
-        {SOURCE_CONTROL: True},
-        "--allow-worktree-hook",
-        SOURCE_CONTROL,
-    )
-    assert code == 0, capsys.readouterr().err
-    rows = accepted.read_text(encoding="utf-8").splitlines()
-    assert [json.loads(row) for row in rows] == [old]
-    graded = _graded_file(tmp_path / "out" / "graded.jsonl", SINGLE_ARM)
-    _, out = _report(tmp_path, capsys, [graded])
-    assert out.count("accepted risk:") == 1
-
-
 def test_an_allow_flag_naming_another_plugin_still_refuses(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
@@ -4474,12 +4444,18 @@ def test_a_hooked_plugin_whose_install_moves_mid_batch_stops_the_next_call(
     assert started == [["claude", "-p", "unhooked plugin moved"]]
 
 
+def _same_hooks(enabled: dict[str, bool], start: Any) -> None:
+    now = resume_eval.plugin_worktree_hooks(enabled, [], _config())
+    assert now[0] == start[0], "the change keeps every hook command or read error"
+
+
 def test_a_same_version_reinstall_of_a_hooked_plugin_stops_the_next_call(
     tmp_path: Path,
 ) -> None:
     _install(SOURCE_CONTROL, WORKTREE_HOOKS)
-    guarded, started, _ = _rechecked({SOURCE_CONTROL: True})
+    guarded, started, start = _rechecked({SOURCE_CONTROL: True})
     _edit_record(SOURCE_CONTROL, gitCommitSha="0" * 40)
+    _same_hooks({SOURCE_CONTROL: True}, start)
     with pytest.raises(resume_eval.PluginsChangedError, match=SOURCE_CONTROL):
         guarded(["claude", "-p", "reinstalled"], str(tmp_path), {})
     assert started == []
@@ -4515,19 +4491,101 @@ def test_a_hooked_marketplace_source_plugin_updated_in_place_stops_the_next_call
     )
     root = market / "plugins" / "worktree-tools"
     _plugin_folder(root, "worktree-tools", WORKTREE_HOOKS, version="1.0.0")
-    guarded, started, _ = _rechecked({TOOLS: True})
+    guarded, started, start = _rechecked({TOOLS: True})
     (root / ".claude-plugin" / "plugin.json").write_text(
         json.dumps({"name": "worktree-tools", "version": "1.1.0"}), encoding="utf-8"
     )
+    _same_hooks({TOOLS: True}, start)
     with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
         guarded(["claude", "-p", "manifest bumped"], str(tmp_path), {})
-    guarded, started, _ = _rechecked({TOOLS: True})
+    assert started == []
+    guarded, started, start = _rechecked({TOOLS: True})
     catalog = market / ".claude-plugin" / "marketplace.json"
     doc = json.loads(catalog.read_text(encoding="utf-8"))
     doc["plugins"][0]["version"] = "1.1.0"
     catalog.write_text(json.dumps(doc), encoding="utf-8")
+    _same_hooks({TOOLS: True}, start)
     with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
         guarded(["claude", "-p", "entry bumped"], str(tmp_path), {})
+    assert started == []
+    guarded, started, start = _rechecked({TOOLS: True})
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["example"]["lastUpdated"] = "2026-12-17T00:00:00.000Z"
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "marketplace updated"], str(tmp_path), {})
+    assert started == []
+
+
+def test_an_installed_plugin_whose_marketplace_cannot_be_read_still_moves_visibly(
+    tmp_path: Path,
+) -> None:
+    _install(TOOLS, WORKTREE_HOOKS)
+    market = _marketplace("example", [])
+    (market / ".claude-plugin" / "marketplace.json").write_text("", encoding="utf-8")
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert isinstance(start[0][TOOLS], str), "the marketplace catalog cannot be read"
+    _move_install(TOOLS, "2.0.0")
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "moved"], str(tmp_path), {})
+    assert started == []
+
+
+def test_each_install_of_a_plugin_is_pinned_by_its_manifest_version() -> None:
+    first = _install(TOOLS, OTHER_HOOKS, version="1.0.0")
+    (first / "hooks" / "hooks.json").write_text("", encoding="utf-8")
+    second = first.parent / "2.0.0"
+    _plugin_folder(second, "worktree-tools", OTHER_HOOKS, version="2.0.0")
+    records_file = _config() / "plugins" / "installed_plugins.json"
+    records = json.loads(records_file.read_text(encoding="utf-8"))
+    (record,) = records["plugins"][TOOLS]
+    records["plugins"][TOOLS].append({**record, "installPath": str(second)})
+    records_file.write_text(json.dumps(records), encoding="utf-8")
+    hooks, pins = resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config())
+    assert isinstance(hooks[TOOLS], str), "the first install's hooks cannot be read"
+    assert [pin["manifest_version"] for pin in pins[TOOLS]] == ["1.0.0", "2.0.0"]
+
+
+def test_an_unreadable_plugin_edited_in_place_stops_the_next_call(
+    tmp_path: Path,
+) -> None:
+    root = _install(TOOLS, OTHER_HOOKS)
+    hooks_file = root / "hooks" / "hooks.json"
+    hooks_file.write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert "BOM" in start[0][TOOLS], "the hooks file cannot be read"
+    hooks_file.write_bytes(b"\xef\xbb\xbf" + WORKTREE_HOOKS.read_bytes())
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "hooks file edited"], str(tmp_path), {})
+    assert started == []
+    escapes = _install("escapes@example", OTHER_HOOKS, hooks="./../outside.json")
+    guarded, started, start = _rechecked({"escapes@example": True})
+    (pin,) = start[1]["escapes@example"]
+    assert pin["hooks_sha256"]["./../outside.json"] is None, "outside the folder"
+    manifest = escapes / ".claude-plugin" / "plugin.json"
+    doc = json.loads(manifest.read_text(encoding="utf-8"))
+    doc["hooks"] = ["./../outside.json", {"WorktreeCreate": []}]
+    manifest.write_text(json.dumps(doc), encoding="utf-8")
+    _same_hooks({"escapes@example": True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match="escapes@example"):
+        guarded(["claude", "-p", "manifest edited"], str(tmp_path), {})
+    assert started == []
+    folder = _plugin_folder(
+        _config() / "skills" / "user-tool", "user-tool", OTHER_HOOKS
+    )
+    (folder / "hooks" / "hooks.json").write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    guarded, started, start = _rechecked({})
+    assert "BOM" in start[0]["user-tool@skills-dir"], "the hooks file cannot be read"
+    (folder / "hooks" / "hooks.json").write_bytes(
+        b"\xef\xbb\xbf" + WORKTREE_HOOKS.read_bytes()
+    )
+    _same_hooks({}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match="user-tool@skills-dir"):
+        guarded(["claude", "-p", "folder plugin edited"], str(tmp_path), {})
     assert started == []
 
 
@@ -4538,10 +4596,11 @@ def test_a_hooked_plugin_whose_linked_install_is_retargeted_stops_the_next_call(
     link = root.parent / "current"
     link.symlink_to(root)
     _edit_record(SOURCE_CONTROL, installPath=str(link))
-    guarded, started, _ = _rechecked({SOURCE_CONTROL: True})
+    guarded, started, start = _rechecked({SOURCE_CONTROL: True})
     shutil.copytree(root, root.parent / "other")
     link.unlink()
     link.symlink_to(root.parent / "other")
+    _same_hooks({SOURCE_CONTROL: True}, start)
     with pytest.raises(resume_eval.PluginsChangedError, match=SOURCE_CONTROL):
         guarded(["claude", "-p", "relinked"], str(tmp_path), {})
     assert started == []
