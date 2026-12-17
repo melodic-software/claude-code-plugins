@@ -4622,6 +4622,21 @@ def test_a_malformed_marketplace_record_refuses_only_its_plugin() -> None:
     assert [p for p in problems if TOOLS in p], "the refusal names the plugin"
 
 
+def test_a_marketplace_record_that_is_not_an_object_refuses_only_its_plugin() -> None:
+    _marketplace("example", [])
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["example"] = "junk"
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    _install(GUARDRAILS, OTHER_HOOKS)
+    hooks, pins = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "another plugin is still read"
+    assert str(hooks[TOOLS]).startswith("AttributeError"), "the record is not an object"
+    assert pins[TOOLS] == [{"marketplace_updated": None, "catalog_sha256": None}]
+
+
 def test_an_installed_unreadable_plugin_stops_once_its_marketplace_entry_changes(
     tmp_path: Path,
 ) -> None:
@@ -4675,8 +4690,9 @@ def test_a_declared_hooks_file_that_is_missing_cannot_be_read() -> None:
         {TOOLS: True, GUARDRAILS: True}, [], _config()
     )
     assert hooks[GUARDRAILS] == [], "no hooks file and none declared: no hooks"
-    assert isinstance(hooks[TOOLS], str), "a declared hooks file is missing"
-    assert "FileNotFoundError" in hooks[TOOLS]
+    assert str(hooks[TOOLS]).startswith("FileNotFoundError"), (
+        "a declared file is missing"
+    )
 
 
 def test_a_readable_copy_beside_an_unreadable_one_of_the_same_name_is_hashed(
@@ -4735,7 +4751,9 @@ def test_each_install_of_a_plugin_is_pinned_by_its_manifest_version() -> None:
     records["plugins"][TOOLS].append({**record, "installPath": str(second)})
     records_file.write_text(json.dumps(records), encoding="utf-8")
     hooks, pins = resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config())
-    assert isinstance(hooks[TOOLS], str), "the first install's hooks cannot be read"
+    assert str(hooks[TOOLS]).startswith("JSONDecodeError"), (
+        "the first install's is empty"
+    )
     assert [pin["manifest_version"] for pin in pins[TOOLS]] == ["1.0.0", "2.0.0"]
 
 

@@ -3357,7 +3357,7 @@ def _digest(path: Path, inside: Path | None = None) -> str | None:
 
 def _marketplace_pin(marketplace: Any) -> dict[str, Any]:
     """A marketplace's last update and the sha256 of its catalog, which holds the plugin's
-    entry; null fields for a marketplace record it cannot read."""
+    entry; null for each field it cannot read."""
     known = marketplace if isinstance(marketplace, dict) else {}
     location = known.get("installLocation")
     catalog = (
@@ -3395,9 +3395,10 @@ def plugin_worktree_hooks(
     """Each plugin a run loads, mapped to what its `WorktreeCreate` hooks run, or to why its
     hooks cannot be read; and to each folder it loads from, pinned by `_pin` plus the
     manifest's version where the manifest reads. Where the hooks cannot be read, every
-    folder under the plugin's name, a same-named copy included, is pinned by
-    `_content_pin` and its marketplace by `_marketplace_pin`, and a plugin with no folder
-    found is pinned by `_marketplace_pin` alone. It reads, by settings precedence, the managed
+    folder under the key (two `--copy` folders of one name share one) is pinned by
+    `_content_pin` and, for a marketplace plugin, by `_marketplace_pin`; a marketplace
+    plugin with no folder found is pinned by `_marketplace_pin` alone, and one whose install
+    records cannot be read is not pinned. It reads, by settings precedence, the managed
     settings over `enabled` (the run's `--settings`) over the user's settings; each plugin one
     of them sets true, and each installed at user scope that none sets unless its marketplace
     entry or manifest sets `defaultEnabled` false
