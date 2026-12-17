@@ -20,7 +20,7 @@ if out=$(
 const fs = require("node:fs");
 const [nodeWf, scriptPath, stepName, command] = process.argv.slice(2);
 const wf = fs.readFileSync(nodeWf, "utf8");
-const m = new RegExp(`- name: ${stepName}\\n\\s+run:\\s*([^\\n]+)`).exec(wf);
+const m = new RegExp(`- name: ${stepName}\\n\\s+run:\\s*([^\\n]+)`).exec(wf); // portability-ok: JS RegExp inside node heredoc, not grep/sed
 if (!m) {
   console.error(`no test-node step named ${stepName}`);
   process.exit(1);
@@ -33,9 +33,10 @@ const body = fs.readFileSync(scriptPath, "utf8");
 const token = body.indexOf('randomBytes(16).toString("hex")');
 const stop = body.indexOf("::stop-commands::${token}");
 const call = body.indexOf(command);
+const spawn = body.indexOf('spawnSync("bash", [runnerScript');
 const resume = body.indexOf("::${token}::");
-if (!(token >= 0 && stop >= 0 && call >= 0 && resume >= 0 && stop < resume)) {
-  console.error(`missing stop-commands guard in ${scriptPath}: ${token} ${stop} ${call} ${resume}`);
+if (!(token >= 0 && stop >= 0 && call >= 0 && spawn >= 0 && resume >= 0 && stop < spawn && spawn < resume)) {
+  console.error(`missing stop-commands guard in ${scriptPath}: ${token} ${stop} ${call} ${spawn} ${resume}`);
   process.exit(1);
 }
 if (body.slice(stop, resume).includes("::error")) {
@@ -66,7 +67,7 @@ if (!sel.includes("playwright_cache_key:")) {
 }
 const callerEntry = "playwright-cache-key: ${{ needs.select-tests.outputs.playwright_cache_key }}";
 for (const job of ["test-bash", "test-python"]) {
-  const m = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(main);
+  const m = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(main); // portability-ok: JS RegExp inside node heredoc, not grep/sed
   if (!m || !m[1].includes(callerEntry)) {
     errors.push(`${job} caller does not pass ${callerEntry}`);
   }
