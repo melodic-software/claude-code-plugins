@@ -3,7 +3,22 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/_measure-skill-edit-compare.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/_measure-skill-edit-pass.yml':
+        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/_measure-skill-edit-propose.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/_measure-skill-edit-scan.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/file-demotion-issues.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -26,9 +41,9 @@ workflows:
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/measure-skill-edit.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/checkout@v7'
         - 'actions/download-artifact@v8'
-        - 'actions/upload-artifact@v7'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-command-label.yml': []
     '.github/workflows/on-issue-triage.yml': []
@@ -172,7 +187,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-5d51e762d8c29d350e8612df1cad7c6de68219a8'
+        commit: 'sha1-c98df2b2d3e03c705e5f0a849bc32d3a9076315f'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
