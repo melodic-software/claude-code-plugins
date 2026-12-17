@@ -109,9 +109,9 @@ test("the writes run only after a verified win, check what they carry before the
   assert.match(runHillClimbScript, /sha256sum[\s\S]*--check[\s\S]*--strict[\s\S]*--quiet[\s\S]*manifest\.sha256/);
   assert.match(step(publish, "Request the lane token"), /if: steps\.scan-text\.outputs\.clean == 'true'\n/);
   assert.match(step(publish, "Open the draft pull request"), /hill-climb-publish\.mjs publish\n/);
-  assert.match(step(push, "Report a stop before the push"), /if: always\(\) && steps\.push\.outcome == 'skipped'\n[^]*echo "gate: push-branch: [^"]*" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
-  assert.match(step(publish, "Report a stop before the pull request"), /if: always\(\) && steps\.open\.outcome == 'skipped'\n[^]*echo "gate: publish: [^"]*" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
-  assert.match(step(compare, "Report a win that was not kept"), /steps\.upload-win\.outcome != 'success'[^]*gate: win-upload: /);
+  assert.match(step(push, "Report a stop before the push"), /if: always\(\) && steps\.push\.outcome == 'skipped'\n[\s\S]*echo "gate: push-branch: [^"]*" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
+  assert.match(step(publish, "Report a stop before the pull request"), /if: always\(\) && steps\.open\.outcome == 'skipped'\n[\s\S]*echo "gate: publish: [^"]*" \| tee -a "\$GITHUB_STEP_SUMMARY"/);
+  assert.match(step(compare, "Report a win that was not kept"), /steps\.upload-win\.outcome != 'success'[\s\S]*gate: win-upload: /);
   assert.doesNotMatch(code(main + proposeWf + compareWf), /gh pr (merge|ready)|enable-auto-merge|markPullRequestReadyForReview|draft: false/);
   assert.match(main, /^on:\n {2}workflow_dispatch:\n/m);
   assert.doesNotMatch(main, /^ {2}(schedule|push|pull_request\w*|workflow_run):/m);
@@ -124,7 +124,7 @@ test("pass a, a2 and b run the one pass workflow, and only pass b gets the scann
     assert.match(all[name], new RegExp(`\\n {6}pass: ${arm}\\n`), name);
   }
   assert.doesNotMatch(all["measure-baseline"] + all["measure-baseline-again"], /edit-(?!pass\.yml)/);
-  assert.match(all["measure-edit"], /"edit-sha256":\{4\}[^]*toJSON\(needs\.scan\.outputs\.sha256\)/);
+  assert.match(all["measure-edit"], /"edit-sha256":\{4\}[\s\S]*toJSON\(needs\.scan\.outputs\.sha256\)/);
   for (const id of ["run-eval", "run-eval-subscription"]) {
     assert.match(jobs(pass)[id], /\n {4}uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/, id);
   }
@@ -260,7 +260,7 @@ test("the model step is read-only, on the evals key alone, and frames what it re
   assert.match(key, /api-key: \$\{\{ secrets\.EVALS_CLAUDE_API_KEY \}\}\n/);
   assert.match(key, /if: steps\.prompt\.outcome == 'success' && steps\.key\.outputs\.present == 'true'\n/);
   assert.doesNotMatch(propose, /CLAUDE_CODE_OAUTH_TOKEN|subscription-token|fallback-token/);
-  assert.match(step(propose, "Check the API key"), /"selected":\{1\}[^]*toJSON\(needs\.check-key-credit\.outputs\.next-leg\)/);
+  assert.match(step(propose, "Check the API key"), /"selected":\{1\}[\s\S]*toJSON\(needs\.check-key-credit\.outputs\.next-leg\)/);
   assert.match(step(propose, "Write the key's credit-stop marker"), /'key-credit-stop-EVALS_CLAUDE_API_KEY' && steps\.run-key\.outputs\.handoff-reason == 'credit-stop'/);
   assert.match(jobs(proposeWf)["check-key-credit"], /"leg":"start","role":"evals","key-job":"propose"/);
   for (const model of [key]) {

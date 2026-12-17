@@ -39,7 +39,7 @@ jobs:
             /.github/scripts/lib/lane-vocabulary.mjs
             /.github/scripts/pr-merge/merge-holds.mjs
           sparse-checkout-cone-mode: false
-      - name: Emit Actions bot sender ID
+      - name: Emit bot sender ID
         id: actor
         run: node .github/scripts/lib/lane-vocabulary.mjs --emit-actions-bot-id
 
