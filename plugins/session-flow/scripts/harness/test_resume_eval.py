@@ -4574,6 +4574,19 @@ def test_an_unreadable_hooks_file_the_marketplace_entry_declares_is_hashed(
     assert started == []
 
 
+def test_a_declared_hooks_file_that_is_missing_cannot_be_read() -> None:
+    declared = _install(TOOLS, OTHER_HOOKS, hooks="./hooks/hooks.json")
+    (declared / "hooks" / "hooks.json").unlink()
+    undeclared = _install(GUARDRAILS, OTHER_HOOKS)
+    (undeclared / "hooks" / "hooks.json").unlink()
+    hooks, _ = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "no hooks file and none declared: no hooks"
+    assert isinstance(hooks[TOOLS], str), "a declared hooks file is missing"
+    assert "FileNotFoundError" in hooks[TOOLS]
+
+
 def test_a_readable_copy_beside_an_unreadable_one_of_the_same_name_is_hashed(
     tmp_path: Path,
 ) -> None:
