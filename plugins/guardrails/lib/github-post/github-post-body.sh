@@ -190,7 +190,7 @@ ghpost::gh_artifact_body() {
         -F | --body-file) ghpost::file_operand "${1-}" && shift && continue ;;
         --body-file=*) ghpost::file_operand "${a#--body-file=}" && continue ;;
         -F?*) ghpost::file_operand "${a#-F}" && continue ;;
-        -R | --repo | -b | --body | --name | --commit | --type | --restore-version | --attach)
+        -R | --repo | -b | --body | --name | --commit | --type | --restore-version | --attach | --pr | --issue)
           (($#)) && shift
           continue
           ;;
@@ -449,6 +449,14 @@ ghpost::segment() {
         api) ghpost::gh_api "${@:2}" && form="gh-api" ;;
         *) ;;
       esac
+      ;;
+    gh_pr_artifact_publish)
+      form="gh-pr-artifact-publish"
+      ghpost::gh_artifact_body "$@"
+      ;;
+    gh_issue_artifact_publish)
+      form="gh-issue-artifact-create"
+      ghpost::gh_artifact_body "$@"
       ;;
     curl) ghpost::curl "$@" && form="curl" ;;
     *) ;;

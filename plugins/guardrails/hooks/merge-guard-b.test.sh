@@ -73,8 +73,13 @@ jq '.labels = [{name: "pr-verify-failed"}]' "$FIX/pr.json" >"$FIX/pr.next" && mv
 run "pr-verify: FAIL label on the PR" 'gh pr merge 42 --auto' 2
 assert_contains "FAIL label -> the hold label refuses" "$ERR" "Hold labels: pr-verify-failed"
 assert_absent "FAIL label -> no verdict read" "$(calls)" "actions/artifacts"
-run "pr-verify: gh stack merge honors FAIL label on target PR" 'gh stack merge 42 --yes --squash' 2
-assert_contains "gh stack merge FAIL label -> the hold label refuses" "$ERR" "Hold labels: pr-verify-failed"
+run "gh stack merge with PR/stack selector refuses fail-closed" 'gh stack merge 42 --yes --squash' 2
+assert_contains "gh stack merge -> refused with stack explanation" "$ERR" "gh stack merge merges an entire stack"
+run "gh stack merge with stack id and -R refuses fail-closed" 'gh stack merge -R acme/widgets 7 --squash' 2
+assert_contains "gh stack merge -R -> refused with stack explanation" "$ERR" "gh stack merge merges an entire stack"
+run "gh stack merge with no selector refuses fail-closed" 'gh stack merge --squash' 2
+run "gh stack merge --help is allowed" 'gh stack merge --help' 0
+run "gh stack view is allowed" 'gh stack view --json' 0
 
 pv_scenario
 pv_artifact pr-verify-42-old999-pass 7004

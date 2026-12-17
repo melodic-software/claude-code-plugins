@@ -314,7 +314,7 @@ _bupm_gh_pr_merge() {
 # gh stack merge [<stack-number> | <pr-number>] [flags]
 # shellcheck disable=SC2329
 _bupm_gh_stack_merge() {
-  local a sel="" flags=1 why=""
+  local a sel="" repo="" flags=1
   while (($#)); do
     a="$1"
     shift
@@ -322,6 +322,13 @@ _bupm_gh_stack_merge() {
       case "$a" in
         --) flags=0 && continue ;;
         --help | -h) return 1 ;;
+        -R | --repo)
+          repo="${1-}"
+          (($#)) && shift
+          continue
+          ;;
+        --repo=*) repo="${a#--repo=}" && continue ;;
+        -R?*) repo="${a#-R}" && repo="${repo#=}" && continue ;;
         --merge-method)
           (($#)) && shift
           continue
@@ -332,12 +339,11 @@ _bupm_gh_stack_merge() {
     fi
     [[ -z "$sel" ]] && sel="$a"
   done
-  BUPM_FORM=gh-pr-merge
+  BUPM_FORM=gh-stack-merge
   BUPM_AUTO=0
-  BUPM_REPO=""
+  BUPM_REPO="$repo"
   BUPM_SEL="$sel"
-  _bupm_literal "$sel" || why="the stack or pull request $sel is not literal"
-  BUPM_UNRESOLVED="$why"
+  BUPM_UNRESOLVED="gh stack merge merges an entire stack of pull requests (and interprets a bare number as a stack ID first), so the single-PR merge guard cannot verify holds, verdicts, and merge-queue rules on every member PR; merge each PR individually with gh pr merge <pr> --squash"
 }
 
 # gh api <args>

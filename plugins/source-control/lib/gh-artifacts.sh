@@ -2,23 +2,17 @@
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
 # Composable adapter for GitHub Pull Request Artifacts (preview) and Issue Artifacts (GA).
-# Honors GH_ARTIFACTS_DISABLED=true (opt-out) and GH_ARTIFACTS_MODE=additive|artifact-only.
+# Honors GH_ARTIFACTS_DISABLED=true (opt-out).
 
 gh_artifacts_disabled() {
   [[ "${GH_ARTIFACTS_DISABLED:-}" == "true" ]]
 }
 
-gh_artifacts_mode() {
-  case "${GH_ARTIFACTS_MODE:-additive}" in
-    additive | artifact-only) printf '%s\n' "${GH_ARTIFACTS_MODE:-additive}" ;;
-    *) printf 'additive\n' ;;
-  esac
-}
-
 gh_pr_artifact_available() {
-  local gh_bin="${GHX_BIN:-gh}"
+  local gh_bin="${GHX_BIN:-gh}" list_out
   type -P "$gh_bin" >/dev/null 2>&1 || return 1
-  "$gh_bin" extension list 2>/dev/null | grep -qE '(^|[[:space:]])github/gh-pr-artifact([[:space:]]|$)'
+  list_out="$("$gh_bin" extension list 2>/dev/null || true)"
+  grep -qE '(^|[[:space:]])github/gh-pr-artifact([[:space:]]|$)' <<<"$list_out"
 }
 
 gh_pr_artifact_publish() {
@@ -27,12 +21,36 @@ gh_pr_artifact_publish() {
   gh_artifacts_disabled && return 0
   while (($#)); do
     case "$1" in
-      --pr) pr="${2-}" && shift 2 ;;
-      --name) name="${2-}" && shift 2 ;;
-      --commit) commit="${2-}" && shift 2 ;;
-      --body-file) body_file="${2-}" && shift 2 ;;
-      --repo) repo="${2-}" && shift 2 ;;
-      --attach) attachments+=("${2-}") && shift 2 ;;
+      --pr)
+        (($# >= 2)) || return 2
+        pr="$2"
+        shift 2
+        ;;
+      --name)
+        (($# >= 2)) || return 2
+        name="$2"
+        shift 2
+        ;;
+      --commit)
+        (($# >= 2)) || return 2
+        commit="$2"
+        shift 2
+        ;;
+      --body-file)
+        (($# >= 2)) || return 2
+        body_file="$2"
+        shift 2
+        ;;
+      --repo)
+        (($# >= 2)) || return 2
+        repo="$2"
+        shift 2
+        ;;
+      --attach)
+        (($# >= 2)) || return 2
+        attachments+=("$2")
+        shift 2
+        ;;
       *) return 2 ;;
     esac
   done
@@ -60,11 +78,31 @@ gh_issue_artifact_publish() {
   gh_artifacts_disabled && return 0
   while (($#)); do
     case "$1" in
-      --issue) issue="${2-}" && shift 2 ;;
-      --name) name="${2-}" && shift 2 ;;
-      --body-file) body_file="${2-}" && shift 2 ;;
-      --repo) repo="${2-}" && shift 2 ;;
-      --attach) attachments+=("${2-}") && shift 2 ;;
+      --issue)
+        (($# >= 2)) || return 2
+        issue="$2"
+        shift 2
+        ;;
+      --name)
+        (($# >= 2)) || return 2
+        name="$2"
+        shift 2
+        ;;
+      --body-file)
+        (($# >= 2)) || return 2
+        body_file="$2"
+        shift 2
+        ;;
+      --repo)
+        (($# >= 2)) || return 2
+        repo="$2"
+        shift 2
+        ;;
+      --attach)
+        (($# >= 2)) || return 2
+        attachments+=("$2")
+        shift 2
+        ;;
       *) return 2 ;;
     esac
   done

@@ -37,10 +37,6 @@ chmod +x "$TEST_TMPDIR/bin/gh"
 export GHX_BIN="$TEST_TMPDIR/bin/gh"
 export FAKE_GH_CALLS="$CALLS"
 
-assert_eq "default mode is additive" "additive" "$(gh_artifacts_mode)"
-assert_eq "artifact-only mode honored" "artifact-only" "$(GH_ARTIFACTS_MODE=artifact-only gh_artifacts_mode)"
-assert_eq "invalid mode falls back to additive" "additive" "$(GH_ARTIFACTS_MODE=bogus gh_artifacts_mode)"
-
 : >"$CALLS"
 gh_pr_artifact_publish --pr 42 --name verification-evidence --commit abc123 --body-file /tmp/e.md --repo o/r --attach /tmp/a.png
 assert_eq "pr artifact publish builds expected command" \
@@ -62,9 +58,33 @@ assert_eq "issue artifact publish builds expected command" \
   "$(cat "$CALLS")"
 
 : >"$CALLS"
+GH_ARTIFACTS_DISABLED=true gh_issue_artifact_publish --issue 10 --name mutation-report --body-file /tmp/m.md
+assert_eq "GH_ARTIFACTS_DISABLED=true skips issue artifact publish" "" "$(cat "$CALLS")"
+
+: >"$CALLS"
 FAKE_GH_EXIT=1 gh_pr_artifact_publish --pr 42 --name v --body-file /tmp/e.md 2>/dev/null
 rc=$?
 assert_eq "preview publish failure degrades gracefully (exit 0)" "0" "$rc"
+
+gh_pr_artifact_publish --pr >/dev/null 2>&1
+rc=$?
+assert_eq "gh_pr_artifact_publish rejects missing operand without looping (rc 2)" "2" "$rc"
+
+gh_pr_artifact_publish --pr 42 --name v --body-file /tmp/e.md --attach >/dev/null 2>&1
+rc=$?
+assert_eq "gh_pr_artifact_publish rejects trailing --attach without operand (rc 2)" "2" "$rc"
+
+gh_issue_artifact_publish --issue >/dev/null 2>&1
+rc=$?
+assert_eq "gh_issue_artifact_publish rejects missing operand without looping (rc 2)" "2" "$rc"
+
+gh_issue_artifact_publish --issue 10 --body-file /tmp/m.md >/dev/null 2>&1
+rc=$?
+assert_eq "gh_issue_artifact_publish rejects missing --name (rc 2)" "2" "$rc"
+
+gh_issue_artifact_publish --issue 10 --name report --body-file /tmp/m.md --unknown >/dev/null 2>&1
+rc=$?
+assert_eq "gh_issue_artifact_publish rejects unknown flag (rc 2)" "2" "$rc"
 
 printf 'gh-artifacts.test.sh: %d passed, %d failed\n' "$PASS" "$FAIL"
 [[ $FAIL -eq 0 ]]
