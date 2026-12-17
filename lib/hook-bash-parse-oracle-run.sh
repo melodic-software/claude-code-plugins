@@ -69,11 +69,12 @@ bps_oracle() {
     ';; esac)' ' case y in y) :;; esac;; z) :;; esac)'
     '|esac) :;; esac)' '|esac) :;; esac)')
   bps_or_words=('case' 'esac' 'in' '\;;' '\)' '\`' '")"' '#' '<<E'
-    ':>hook-oracle-w' 'a|b' 'x<y')
+    ':>hook-oracle-w' 'a|b' 'x<y' $'<<E \\\n' $'<<E "a\nb"' $'<<E $(\n)')
   bps_or_before=('' ': ' '' '')
   bps_or_after=('' '' $'\n:' $'\necho HIT >&2\n')
   bps_or_leads=('' 'cat <<E; ')
-  bps_or_tails=('#; echo HIT >&2' $'\necho HIT >&2' $'\nit\'s\nE\necho HIT >&2' $'\necho HIT >&2\nE')
+  bps_or_tails=('#; echo HIT >&2' $'\necho HIT >&2' $'\nit\'s\nE\necho HIT >&2' $'\necho HIT >&2\nE'
+    $'\nE\necho HIT >&2\nE')
 }
 bps_or_print() {
   printf 'S%s\1' "$*"

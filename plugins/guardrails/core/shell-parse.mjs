@@ -268,37 +268,62 @@ function delimHasDblQuotedEscape(w) {
   );
 }
 
+const isHeredocRedirect = (o) => isHeredocOp(o) && o.Word != null;
+
+// Nodes that run onto a later line, less those that reach it only by holding a here-doc body.
+function multilineNodes(all) {
+  return all.filter(
+    (o) =>
+      o.Pos?.Line != null &&
+      o.End?.Line != null &&
+      o.End.Line > o.Pos.Line &&
+      !(("Cmd" in o || "Redirs" in o) && !("Type" in o)) &&
+      o.Type !== "BinaryCmd" &&
+      !isHeredocRedirect(o),
+  );
+}
+
 function scanHeredocBodies(all, buf) {
   const substs = all
     .filter((o) => (o.Type === "CmdSubst" && !o.Backquotes) || o.Type === "ProcSubst")
     .map((o) => [o.Pos?.Offset ?? 0, o.End?.Offset ?? 0]);
   const heredocs = all
-    .filter(isHeredocOp)
+    .filter(isHeredocRedirect)
     .sort((a, b) => (a.OpPos?.Offset ?? 0) - (b.OpPos?.Offset ?? 0));
+  const multiline = heredocs.length > 0 ? multilineNodes(all) : [];
   const starts = [];
   const bodies = [];
   const more = [];
+  let prevStart = 0;
   let prevEnd = 0;
   let error = null;
 
   for (const h of heredocs) {
     const opPos = h.OpPos?.Offset ?? 0;
-    if (h.Word != null) {
-      if (delimHasDblQuotedEscape(h.Word)) return { error: DBLQUOTED_ESCAPE_DELIM };
-      const enclosing = substs.filter(([s, e]) => s < opPos && opPos < e).map(([, e]) => e);
-      if (enclosing.length > 0) {
-        const substEnd = Math.min(...enclosing);
-        if (!buf.subarray(opPos, substEnd).includes(0x0a)) return { error: HEREDOC_AFTER_SUBST };
-      }
+    const opLine = h.OpPos?.Line;
+    if (delimHasDblQuotedEscape(h.Word)) return { error: DBLQUOTED_ESCAPE_DELIM };
+    const enclosing = substs.filter(([s, e]) => s < opPos && opPos < e).map(([, e]) => e);
+    if (enclosing.length > 0) {
+      const substEnd = Math.min(...enclosing);
+      if (!buf.subarray(opPos, substEnd).includes(0x0a)) return { error: HEREDOC_AFTER_SUBST };
+    }
+    const nlIdx = buf.indexOf(0x0a, opPos);
+    const lineEnd = nlIdx < 0 ? buf.length : nlIdx + 1;
+    let start = h.Hdoc?.Pos?.Offset ?? -1;
+    // Bash starts the text after the first newline that ends the operator's line. A
+    // here-doc stacked on that line starts where the one before it ended instead.
+    if (
+      multiline.some((o) => o.Pos.Offset > opPos && o.Pos.Line === opLine) ||
+      (start >= 0 && start !== lineEnd && (start !== prevEnd || prevStart < lineEnd))
+    ) {
+      return { error: HEREDOC_LINE_SPLIT };
     }
     const quoted = wordHasQuoteOrEsc(h.Word);
     const stripTabs = h.Op === "<<-";
     const delim = stripDelimQuotes(h.Word);
-    let start = h.Hdoc?.Pos?.Offset ?? -1;
     const emptyInShfmt = start < 0;
     if (start < 0) {
-      const nlIdx = buf.indexOf(0x0a, opPos);
-      start = nlIdx < 0 ? buf.length : nlIdx + 1;
+      start = lineEnd;
       if (prevEnd > start) start = prevEnd;
     }
     let end = start;
@@ -316,8 +341,9 @@ function scanHeredocBodies(all, buf) {
       }
       firstLine = false;
     }
-    if (!closed && h.Word != null) error ??= UNCLOSED_HEREDOC;
-    if (closed && emptyInShfmt && !firstLine && h.Word != null) error ??= EMPTY_HEREDOC_CLOSES_LATER;
+    if (!closed) error ??= UNCLOSED_HEREDOC;
+    if (closed && emptyInShfmt && !firstLine) error ??= EMPTY_HEREDOC_CLOSES_LATER;
+    prevStart = start;
     prevEnd = end;
     starts.push(start);
     bodies.push({ start, end, quoted, closed, delim });
@@ -382,6 +408,7 @@ const HEREDOC_AFTER_SUBST =
   "a here-doc whose text starts after the substitution that opens it ends, which shells read differently";
 const DBLQUOTED_ESCAPE_DELIM =
   "a here-doc delimiter with a backslash inside double quotes, which bash and shfmt end on different lines";
+const HEREDOC_LINE_SPLIT = "a here-doc whose text bash and shfmt may start on different lines";
 
 function rewriteArrayHash(all, buf) {
   const arrays = all

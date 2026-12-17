@@ -544,7 +544,7 @@ const BPS_SEED_TIMEOUT_MS = 5000;
 export const bpsSeedPlatform = (platform) => platform === "win32";
 
 /** The sha256 of the HOOK_BPS_JQ program bpsTree reproduces; a library whose program differs seeds nothing. */
-export const BPS_JQ_SHA256 = "299dc308b553251ea02ca14ae1ea0711a3c21c543716e7fcdbef820794a36e89";
+export const BPS_JQ_SHA256 = "3708a59e2e0a02927a1bc3b71c4b2d89bd31cfa07fdd537c78cdb5f9e84a7a63";
 
 const bpsShape = (ok, what) => {
   if (!ok) throw new Error(`bps tree: unexpected ${what}`);
@@ -690,17 +690,47 @@ export function bpsTree(tree) {
     .map(bpsStmt)
     .filter(Boolean)
     .map((s) => ({ ...s, k: bodies.some(([a, b]) => s.o >= a && s.o < b) ? 1 : 0 }));
-  const heredocs = all.filter(isHeredocOp).map((o) => ({
-    o: bpsOff(o, "OpPos"),
-    t: [
-      "H",
-      bpsNum(jqAlt(o.Hdoc?.Pos?.Offset, -1)),
-      bpsOff(o, "OpPos"),
-      hasQuoted(o.Word) || hasEsc(o.Word) ? 1 : 0,
-      o.Op === "<<-" ? 1 : 0,
-      stripQuotes(o.Word),
-    ],
-  }));
+  const subs = all
+    .filter((o) => (o.Type === "CmdSubst" && !o.Backquotes) || o.Type === "ProcSubst")
+    .map((o) => [bpsOff(o, "Pos"), bpsOff(o, "End")]);
+  const multiline = all
+    .filter(
+      (o) =>
+        o.Pos?.Line !== null &&
+        o.Pos?.Line !== undefined &&
+        o.End?.Line !== null &&
+        o.End?.Line !== undefined &&
+        bpsNum(o.End.Line) > bpsNum(o.Pos.Line) &&
+        !(
+          ((Object.hasOwn(o, "Cmd") || Object.hasOwn(o, "Redirs")) && !Object.hasOwn(o, "Type")) ||
+          o.Type === "BinaryCmd" ||
+          (isHeredocOp(o) && o.Word !== null && o.Word !== undefined)
+        ),
+    )
+    .map((o) => [bpsOff(o, "Pos"), o.Pos.Line]);
+  const dqEsc = (w) =>
+    bpsParts(w).some((p) => p.Type === "DblQuoted" && bpsParts(p).some((x) => x.Type === "Lit" && bpsStr(x.Value).includes("\\")));
+  const heredocs = all
+    .filter((o) => isHeredocOp(o) && o.Word !== null && o.Word !== undefined)
+    .map((o) => {
+      const op = bpsOff(o, "OpPos");
+      const ln = o.OpPos.Line;
+      const inner = subs.filter(([a, b]) => a < op && op < b).map(([, b]) => b);
+      return {
+        o: op,
+        t: [
+          "H",
+          bpsNum(jqAlt(o.Hdoc?.Pos?.Offset, -1)),
+          op,
+          hasQuoted(o.Word) || hasEsc(o.Word) ? 1 : 0,
+          o.Op === "<<-" ? 1 : 0,
+          stripQuotes(o.Word),
+          inner.length > 0 ? Math.min(...inner) : -1,
+          dqEsc(o.Word) ? 1 : 0,
+          multiline.some(([p, l]) => p > op && l === ln) ? 1 : 0,
+        ],
+      };
+    });
   const arrays = all.filter((o) => o.Array !== null && o.Array !== undefined).map((o) => ["Y", bpsOff(o, "End")]);
   return [
     ...stableBy(segs, (s) => [s.k, s.o]).flatMap((s) => s.t),

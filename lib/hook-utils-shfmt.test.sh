@@ -333,9 +333,40 @@ reader_refuses 'a here-doc opened in a command substitution, text after it, is r
 reader_refuses 'a here-doc opened in a process substitution, text after it, is refused' \
   $'cat <(: <<E)\necho HIT >&2\nE' 'a here-doc whose text starts after the substitution'
 reader_refuses 'a here-doc shfmt reads as empty but whose closing line comes later is refused' \
-  $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\necho HIT >&2\nE' 'a here-doc shfmt reads as empty whose closing line comes later'
+  $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\necho HIT >&2\nE' 'a here-doc whose text bash and shfmt may start on different lines'
 reader_refuses 'a double-quoted delimiter with a backslash escape is refused' \
   $': <<"E\\$"\nE$\necho HIT >&2\nE\\$' 'a here-doc delimiter with a backslash inside double quotes'
+# Bash runs `echo HIT` in each of these, while shfmt reads that line as here-doc text.
+# shellcheck disable=SC2016  # the substitutions are the command text under test
+hd_line_split=(
+  'a backslash-newline in a regex-group substitution' $'[[ x =~ ($(: <<E \\\n)) ]]\necho HIT >&2\nE'
+  'a backslash-newline in a command substitution' $'x=$(: <<E \\\n)\necho HIT >&2\nE'
+  'a backslash-newline straight after the delimiter' $'[[ x =~ k=($(: <<E\\\n)) ]]\necho HIT >&2\nE'
+  'a double-quoted newline in the substitution' $'[[ x =~ k=($(: <<E "a\nb")) ]]\necho HIT >&2\nE'
+  'a single-quoted newline in the substitution' $'[[ x =~ k=($(: <<E \'a\nb\')) ]]\necho HIT >&2\nE'
+  'a nested substitution holding a newline' $'[[ x =~ k=($(: <<E $(\n))) ]]\necho HIT >&2\nE'
+  'a <<- here-doc and a backslash-newline' $'[[ x =~ k=($(: <<-E \\\n)) ]]\necho HIT >&2\n\tE'
+  'two here-docs and a backslash-newline' $'[[ x =~ k=($(: <<E <<F \\\n)) ]]\necho HIT >&2\nE\nF'
+  'backticks inside the substitution and a backslash-newline' $'[[ x =~ k=($(echo `echo a` <<E \\\n)) ]]\necho HIT >&2\nE'
+  'a newline in a later regex group' $'cat <<true; [[ x =~ (a\nb) ]]\ntrue\necho HIT >&2\ntrue'
+  'a process substitution spanning a newline in a later regex group' $'cat <<true; [[ x =~ k=(<(:\n:)) ]]\ntrue\necho HIT >&2\ntrue'
+  'a command substitution spanning a newline in a later regex group' $'cat <<E; [[ x =~ ($(:\n)) ]]\nE\necho HIT >&2\nE'
+  'a bare newline in a later regex group' $'cat <<E; [[ x =~ (\n) ]]\nE\necho HIT >&2\nE'
+  'a later regex group spanning a newline, closing line first' $'cat <<E; [[ x =~ k=(<(:>w\n:)) ]]\nE\necho HIT >&2\nE'
+)
+for ((i = 0; i < ${#hd_line_split[@]}; i += 2)); do
+  reader_refuses "a here-doc with ${hd_line_split[i]} on its operator line is refused" \
+    "${hd_line_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
+done
+# shellcheck disable=SC2016  # the child shell expands these
+out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
+  $'echo $((1<<2)); cat <<C <<D\nC\nd\nD\ncat <<A <<B\na\nA\nb\nB\necho OK' 2>&1)
+# shellcheck disable=SC2016  # a literal $(( in the expected segment
+if [[ "$out" == '<echo $((1<<2))><cat><cat><echo OK> rc=0' ]]; then
+  ok 'a shift before a here-doc, and two here-docs on one line, still parse'
+else
+  fail "a shift before a here-doc and stacked here-docs: [$out]"
+fi
 # shellcheck disable=SC2016  # the child shell expands these
 out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
   $'x=$(cat <<"E"\nhi\nE\n); echo $(echo $((3<<1)))' 2>&1)

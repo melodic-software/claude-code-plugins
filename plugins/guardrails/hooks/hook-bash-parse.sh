@@ -192,20 +192,26 @@ def dq_esc: any(.Parts[]?; .Type == "DblQuoted" and any(.Parts[]?; .Type == "Lit
 | [$all[] | select(.Hdoc.Pos? != null) | [.Hdoc.Pos.Offset, .Hdoc.End.Offset]] as $hb
 | [$all[] | select((.Type == "CmdSubst" and (.Backquotes | not)) or .Type == "ProcSubst")
    | [.Pos.Offset, .End.Offset]] as $subs
+# Nodes that run onto a later line, less those that reach it only by holding a here-doc body.
+| [$all[] | select(.Pos.Line? != null and .End.Line? != null and .End.Line > .Pos.Line)
+   | select((((has("Cmd") or has("Redirs")) and (has("Type") | not))
+             or .Type == "BinaryCmd" or ((.Op == "<<" or .Op == "<<-") and .Word != null)) | not)
+   | [.Pos.Offset, .Pos.Line]] as $multiline
 # A command inside a here-doc body comes after the top-level ones, so a callback
 # that reads the segment before (a pipe into a shell) still reads the top-level one.
 | ([$all[] | select(has("Cmd") or has("Redirs")) | select(has("Type") | not) | stmt
     | .k = (.o as $o | if any($hb[]; $o >= .[0] and $o < .[1]) then 1 else 0 end)]
    | sort_by([.k, .o]) | map(.t) | add // [])
-  + ([$all[] | select(.Op == "<<" or .Op == "<<-")
+  + ([$all[] | select((.Op == "<<" or .Op == "<<-") and .Word != null)
      | .OpPos.Offset as $op
+     | .OpPos.Line as $ln
      | {o: $op,
         t: ["H", (.Hdoc.Pos.Offset // -1), $op,
             (if (.Word | has_quoted or has_esc) then 1 else 0 end),
             (if .Op == "<<-" then 1 else 0 end), (.Word | strip_q),
-            (if .Word == null then -1
-             else ([$subs[] | select(.[0] < $op and $op < .[1]) | .[1]] | min // -1) end),
-            (if .Word != null and (.Word | dq_esc) then 1 else 0 end)]}]
+            ([$subs[] | select(.[0] < $op and $op < .[1]) | .[1]] | min // -1),
+            (if (.Word | dq_esc) then 1 else 0 end),
+            (if any($multiline[]; .[0] > $op and .[1] == $ln) then 1 else 0 end)]}]
      | sort_by(.o) | map(.t) | add // [])
   + (if any($all[]; .Type == "ExtGlob") then ["E"] else [] end)
   + ([$all[] | select(.Array != null) | ["Y", .End.Offset]] | sort_by(.[1]) | add // [])
@@ -454,9 +460,9 @@ hook::_bps_tree_word() {
 
 # shellcheck disable=SC2154,SC2034  # the __hu_b* names are hook::bash_parse_segments_shfmt's
 hook::_bps_tree_decode() {
-  local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst
+  local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bps __hu_bnl __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst
   local __hu_bcn=${#__hu_bcmd}
-  __hu_bp=0
+  __hu_bp=0 __hu_bps=0
   while ((__hu_bi < __hu_bn)); do
     case "${__hu_bt[__hu_bi++]}" in
       G)
@@ -495,12 +501,20 @@ hook::_bps_tree_decode() {
           HOOK_BPS_FAIL="a here-doc whose text starts after the substitution that opens it ends, which shells read differently"
           return 1
         fi
+        __hu_be=${__hu_bcmd:__hu_bo}
+        __hu_be=${__hu_be%%$'\n'*}
+        __hu_bnl=$((__hu_bo + ${#__hu_be} + 1))
+        # Bash starts the text after the first newline that ends the operator's line. A
+        # here-doc stacked on that line starts where the one before it ended instead.
+        if ((${__hu_bt[__hu_bi++]})) ||
+          ((__hu_bs >= 0 && __hu_bs != __hu_bnl && (__hu_bs != __hu_bp || __hu_bps < __hu_bnl))); then
+          HOOK_BPS_FAIL="a here-doc whose text bash and shfmt may start on different lines"
+          return 1
+        fi
         __hu_bempty=0
         if ((__hu_bs < 0)); then
           __hu_bempty=1
-          __hu_be=${__hu_bcmd:__hu_bo}
-          __hu_be=${__hu_be%%$'\n'*}
-          __hu_bs=$((__hu_bo + ${#__hu_be} + 1))
+          __hu_bs=$__hu_bnl
           ((__hu_bp > __hu_bs)) && __hu_bs=$__hu_bp
         fi
         __hu_be=$__hu_bs
@@ -519,17 +533,16 @@ hook::_bps_tree_decode() {
           fi
           __hu_bfirst=0
         done
-        if [[ -n "$__hu_bd" || "$__hu_bquoted" == 1 ]]; then
-          if ((! __hu_bc)); then
-            HOOK_BPS_FAIL="a here-doc with no closing delimiter line, so bash and the guards may disagree on where its text ends"
-            return 1
-          fi
-          if ((__hu_bempty && ! __hu_bfirst)); then
-            HOOK_BPS_FAIL="a here-doc shfmt reads as empty whose closing line comes later, so bash and the guards may disagree on where its text ends"
-            return 1
-          fi
+        if ((! __hu_bc)); then
+          HOOK_BPS_FAIL="a here-doc with no closing delimiter line, so bash and the guards may disagree on where its text ends"
+          return 1
+        fi
+        if ((__hu_bempty && ! __hu_bfirst)); then
+          HOOK_BPS_FAIL="a here-doc shfmt reads as empty whose closing line comes later, so bash and the guards may disagree on where its text ends"
+          return 1
         fi
         ((__hu_be > __hu_bcn)) && __hu_be=$__hu_bcn
+        __hu_bps=$__hu_bs
         __hu_bp=$__hu_be
         __hu_hs+=("$__hu_bs")
         __hu_hb+=("$__hu_bs $__hu_be $__hu_bquoted $__hu_bc $__hu_bd")
