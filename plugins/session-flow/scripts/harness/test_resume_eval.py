@@ -4401,12 +4401,67 @@ def test_a_batch_whose_plugins_change_mid_run_stops_refused(
     )
 
 
+def test_a_batch_whose_plugins_change_after_the_check_stops_refused(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(TOOLS, OTHER_HOOKS)
+    calls: list[list[str]] = []
+
+    def run_once(*args: Any) -> Any:
+        calls.append(["claude", "-p", "go"])
+        return args[5].call(["claude", "-p", "go"], str(tmp_path), {})
+
+    def one_call(_jobs: Any, runner: Any, *_args: Any, **_kwargs: Any) -> int:
+        runner(None, None, None, None, None)
+        return 0
+
+    monkeypatch.setattr(resume_eval, "run_once", run_once)
+    assert _batch(tmp_path / "a", monkeypatch, {TOOLS: True}, jobs=one_call) == 0, (
+        _stderr(capsys)
+    )
+    assert calls == [["claude", "-p", "go"]]
+    checked = resume_eval.worktree_hook_problems
+
+    def check_then_change(*args: Any) -> Any:
+        result = checked(*args)
+        _tools_hooks().write_bytes(WORKTREE_HOOKS.read_bytes())
+        return result
+
+    monkeypatch.setattr(resume_eval, "worktree_hook_problems", check_then_change)
+    assert _batch(tmp_path / "b", monkeypatch, {TOOLS: True}, jobs=one_call) == 2
+    assert "refused: the plugins a run loads changed since the batch started" in (
+        _stderr(capsys)
+    )
+
+
+def test_a_hidden_managed_drop_in_enables_nothing(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    managed = tmp_path / "managed"
+    (managed / "managed-settings.d").mkdir(parents=True)
+    monkeypatch.setattr(resume_eval, "MANAGED_SETTINGS_DIRS", (managed,))
+    enables = json.dumps({"enabledPlugins": {SOURCE_CONTROL: True}})
+    hidden = managed / "managed-settings.d" / ".10-plugins.json"
+    hidden.write_text(enables, encoding="utf-8")
+    assert _batch(tmp_path / "a", monkeypatch, {SOURCE_CONTROL: False}) == 0, _stderr(
+        capsys
+    )
+    hidden.rename(managed / "managed-settings.d" / "10-plugins.json")
+    assert _batch(tmp_path / "b", monkeypatch, {SOURCE_CONTROL: False}) == 2
+    assert f"plugin {SOURCE_CONTROL}: it registers" in _stderr(capsys)
+
+
 def test_a_skills_folder_plugin_enabled_by_name_or_a_managed_false_is_read(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
-    _plugin_folder(_config() / "skills" / "user-tool", "user-tool", OTHER_HOOKS)
-    assert _batch(tmp_path / "a", monkeypatch, {"user-tool@skills-dir": True}) == 0, (
-        _stderr(capsys)
+    _plugin_folder(_config() / "skills" / "user-tool", "user-tool", WORKTREE_HOOKS)
+    assert _batch(tmp_path / "a", monkeypatch, {"user-tool@skills-dir": True}) == 2
+    err = _stderr(capsys)
+    assert "plugin user-tool@skills-dir: it registers" in err
+    assert "cannot be read" not in err
+    (_config() / "skills" / "user-tool" / "hooks" / "hooks.json").write_bytes(
+        OTHER_HOOKS.read_bytes()
     )
     _install(SOURCE_CONTROL, WORKTREE_HOOKS)
     managed = tmp_path / "managed"

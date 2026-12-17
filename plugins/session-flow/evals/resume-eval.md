@@ -241,9 +241,11 @@ command hooks run [outside the sandbox](https://code.claude.com/docs/en/sandboxi
 run starts, `run` reads the hooks of the plugins it can find on disk:
 
 - each plugin that the managed settings file or its drop-ins under `/etc/claude-code` (or the macOS
-  `/Library/Application Support/ClaudeCode`) set true, whatever the other scopes say;
+  `/Library/Application Support/ClaudeCode`) set true, whatever the other scopes say (a managed
+  `false` removes nothing, since Claude Code may apply another managed source instead);
 - each plugin that the run's `--settings` (the base snapshot's `enabledPlugins`) or, under it, the
-  user's settings set true;
+  user's settings set true (a `.claude/settings.local.json` the repository tracks is not read, so
+  its `enabledPlugins` are not checked);
 - each plugin installed at user scope that none of them sets, unless its marketplace entry or
   manifest sets `defaultEnabled` false;
 - each `--copy`, as `<name>@inline`, which must hold a `.claude-plugin/plugin.json` (without one,
