@@ -4451,7 +4451,6 @@ test("options-json: strict mode ignores ambient legacy env vars and rejects unkn
     GITHUB_RUN_ATTEMPT: "1",
   };
 
-  // Ambient REQUIRE_PR=false and PR_NUMBER=999 must be ignored when OPTIONS_JSON is empty "{}"
   const defaultOut = writeJson("strict-default-out", "");
   const defaultGithub = fakeGitHub({
     [`GET /repos/${REPOSITORY}/pulls/999`]: fixture("api-pull-42.json"),
@@ -4471,7 +4470,6 @@ test("options-json: strict mode ignores ambient legacy env vars and rejects unkn
   assert.deepEqual(readOutputs(readFileSync(defaultOut, "utf8")), STOPPED("no-pr"));
   assert.deepEqual(defaultGithub.calls, []);
 
-  // Ambient REQUIRE_PR=false and PR_NUMBER=999 must not override OPTIONS_JSON pr-number=42
   const overrideOut = writeJson("strict-override-out", "");
   const overrideGithub = fakeGitHub({
     [`GET /repos/${REPOSITORY}/pulls/42`]: fixture("api-pull-42.json"),
@@ -4492,7 +4490,6 @@ test("options-json: strict mode ignores ambient legacy env vars and rejects unkn
   assert.deepEqual(readOutputs(readFileSync(overrideOut, "utf8")), PROCEED);
   assert.ok(!overrideGithub.calls.includes(`GET /repos/${REPOSITORY}/pulls/999`));
 
-  // Unknown key in strict mode fails closed with list-unreadable and logs a warning to stderr
   const unknownOut = writeJson("strict-unknown-out", "");
   const warnings = [];
   const origWrite = process.stderr.write.bind(process.stderr);
