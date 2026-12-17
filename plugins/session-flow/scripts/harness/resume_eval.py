@@ -3267,9 +3267,13 @@ def _hook_files(declared: list) -> list[str]:
 def _worktree_hooks(root: Path, declared: list) -> list[str]:
     """What the `WorktreeCreate` hooks of the plugin at `root` run: `hooks/hooks.json`
     merged with each declared `hooks` value, a `./` file path or an inline event map
-    (https://code.claude.com/docs/en/plugins-reference#hooks). Raises on one it cannot read."""
+    (https://code.claude.com/docs/en/plugins-reference#hooks). Raises on one it cannot read,
+    on any other value, and on a hooks file, the default included, outside the folder."""
     if not root.is_dir():
         raise ValueError(f"{root} is not a folder")
+    for each in declared:
+        if not isinstance(each, str | dict):
+            raise ValueError(f"hooks value {each!r} is neither a path nor a map")
     files = []
     for each in _hook_files(declared):
         if each not in declared and not (root / each).exists():

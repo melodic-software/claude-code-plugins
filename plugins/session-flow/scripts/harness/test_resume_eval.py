@@ -4574,6 +4574,38 @@ def test_an_unreadable_hooks_file_the_marketplace_entry_declares_is_hashed(
     assert started == []
 
 
+def test_a_hooks_value_that_is_neither_a_path_nor_a_map_cannot_be_read() -> None:
+    _install(TOOLS, OTHER_HOOKS, hooks=[5])
+    _install("nulls@example", OTHER_HOOKS, hooks=[None])
+    _install(GUARDRAILS, OTHER_HOOKS, hooks=["./hooks/hooks.json"])
+    hooks, _ = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, "nulls@example": True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "a path in a list is read"
+    assert isinstance(hooks[TOOLS], str), "a number is not a hooks value"
+    assert isinstance(hooks["nulls@example"], str), "null is not a hooks value"
+
+
+def test_a_default_hooks_file_linked_outside_the_plugin_cannot_be_read(
+    tmp_path: Path,
+) -> None:
+    linked = _install(TOOLS, OTHER_HOOKS)
+    outside = tmp_path / "outside-hooks.json"
+    outside.write_bytes(WORKTREE_HOOKS.read_bytes())
+    (linked / "hooks" / "hooks.json").unlink()
+    (linked / "hooks" / "hooks.json").symlink_to(outside)
+    inside = _install(GUARDRAILS, OTHER_HOOKS)
+    (inside / "hooks" / "other.json").write_bytes(OTHER_HOOKS.read_bytes())
+    (inside / "hooks" / "hooks.json").unlink()
+    (inside / "hooks" / "hooks.json").symlink_to(inside / "hooks" / "other.json")
+    hooks, _ = resume_eval.plugin_worktree_hooks(
+        {TOOLS: True, GUARDRAILS: True}, [], _config()
+    )
+    assert hooks[GUARDRAILS] == [], "a link that stays inside the plugin is read"
+    assert isinstance(hooks[TOOLS], str), "a link out of the plugin is not followed"
+    assert "escapes" in hooks[TOOLS]
+
+
 def test_a_declared_hooks_file_that_is_missing_cannot_be_read() -> None:
     declared = _install(TOOLS, OTHER_HOOKS, hooks="./hooks/hooks.json")
     (declared / "hooks" / "hooks.json").unlink()

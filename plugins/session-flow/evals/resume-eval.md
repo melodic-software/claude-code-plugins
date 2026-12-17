@@ -255,7 +255,9 @@ run starts, `run` reads the hooks of the plugins it can find on disk:
 
 It reads `hooks/hooks.json`, the manifest's `hooks` and the marketplace entry's `hooks`, from the
 install records' paths or, with none, the marketplace entry's source. A plugin that registers
-`WorktreeCreate`, or whose hooks cannot be read (the refusal says why), refuses the batch with exit
+`WorktreeCreate`, or whose hooks cannot be read (the refusal says why; this includes a `hooks` value
+that is neither a path nor a map, a declared hooks file that is missing, and a hooks file,
+`hooks/hooks.json` included, that resolves outside the plugin's folder), refuses the batch with exit
 2, unless `--allow-worktree-hook <name@marketplace>` names it. This repository's own settings enable
 `source-control`, whose hook places the worktree, so a batch here passes
 `--allow-worktree-hook source-control@melodic-software`. Naming a plugin the batch does not load, or
@@ -267,9 +269,10 @@ each folder the plugin loads from, with links resolved, and its install record's
 commit (else the marketplace entry's version and the marketplace's last update and catalog sha256)
 and its manifest's version, so an update that keeps the hook's command but runs a new script stops
 the batch. For a plugin whose hooks it could not read, which leaves no hook command to compare, the
-pin also holds the sha256 of its manifest and of each hooks file its manifest or marketplace entry
-declares, and a plugin with no install record whose catalog it could not read is pinned by that
-catalog's sha256 and last update. `run` records each
+pin also holds the sha256 of its manifest, its `hooks/hooks.json` and each hooks file its manifest
+or marketplace entry declares, and a plugin with no install record for which no folder is found,
+including one whose catalog it could not read, is pinned by that catalog's sha256 and last update.
+`run` records each
 accepted plugin, its hook commands and its pins once in `<out-dir>/worktree-hooks-accepted.jsonl`,
 and `report` prints an `accepted risk:` line for each.
 The guard cannot see plugins synced from a claude.ai account, plugins that server-managed settings
