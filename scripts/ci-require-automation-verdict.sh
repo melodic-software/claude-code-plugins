@@ -235,8 +235,12 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Review Pull Request / Publish Pipeline Verdict")] | sort_by(.id) | last // empty' <<<"$checks")
       if [[ -z "$verdict" && "$conclusion" == success ]]; then
         latest_event=$(jq -r '.event // ""' <<<"$latest")
-        twin=$(jq -c --arg ev "$latest_event" '[.[] | select(.event != $ev and .status == "completed" and (.conclusion == "success" or .conclusion == "failure"))] | sort_by(.id) | last // empty' <<<"$matched")
-        if [[ -n "$twin" ]]; then
+        # Pick the newest non-skipped opposite-event run first, then require it to have completed with
+        # success or failure; never fall back past a newer in-progress or cancelled opposite-event run.
+        twin=$(jq -c --arg ev "$latest_event" '[.[] | select(.event != $ev and .conclusion != "skipped")] | sort_by(.id) | last // empty' <<<"$matched")
+        twin_status=$(jq -r '.status // ""' <<<"${twin:-null}")
+        twin_conclusion=$(jq -r '.conclusion // ""' <<<"${twin:-null}")
+        if [[ -n "$twin" && "$twin_status" == completed && ("$twin_conclusion" == success || "$twin_conclusion" == failure) ]]; then
           twin_suite_id=$(jq -r '.check_suite_id // ""' <<<"$twin")
           twin_url=$(jq -r '.html_url // ""' <<<"$twin")
           if [[ $twin_suite_id =~ ^[0-9]+$ ]]; then
