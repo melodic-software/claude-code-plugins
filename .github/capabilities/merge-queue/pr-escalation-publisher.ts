@@ -103,6 +103,61 @@ async function ensureEscalationLabel(
   return true;
 }
 
+interface StickyCommentContext {
+  readonly github: GitHubClient;
+  readonly ownerRepo: string;
+  readonly botLoginSet: ReadonlySet<string>;
+}
+
+async function upsertStickyComment(
+  ctx: StickyCommentContext,
+  request: EscalatePrRequest,
+): Promise<{
+  readonly commentAction: "created" | "updated" | "unchanged";
+  readonly commentId: number | null;
+}> {
+  const marker = escalationStickyMarker(request.dedupeKey);
+  const renderedBody = renderStickyCommentBody(marker, request.body, request.fingerprint);
+  const fpMarker = request.fingerprint ? escalationFingerprintMarker(request.fingerprint) : "";
+  const comments = (await paginate(
+    ctx.github,
+    `/repos/${ctx.ownerRepo}/issues/${request.prNumber}/comments`,
+    10,
+  )) as readonly RawComment[];
+
+  const existing = comments
+    .filter(
+      (comment) =>
+        ctx.botLoginSet.has(String(comment.user?.login ?? "").trim().toLowerCase()) &&
+        firstTrimmedLine(comment.body) === marker,
+    )
+    .at(-1);
+
+  if (existing && typeof existing.id === "number") {
+    const currentBody = String(existing.body ?? "");
+    const unchanged = fpMarker
+      ? currentBody.includes(fpMarker)
+      : currentBody.trim() === renderedBody.trim();
+    if (unchanged) {
+      return { commentAction: "unchanged", commentId: existing.id };
+    }
+    await ctx.github("PATCH", `/repos/${ctx.ownerRepo}/issues/comments/${existing.id}`, {
+      body: renderedBody,
+    });
+    return { commentAction: "updated", commentId: existing.id };
+  }
+
+  const created = (await ctx.github(
+    "POST",
+    `/repos/${ctx.ownerRepo}/issues/${request.prNumber}/comments`,
+    { body: renderedBody },
+  )) as RawComment | null;
+  return {
+    commentAction: "created",
+    commentId: typeof created?.id === "number" ? created.id : null,
+  };
+}
+
 export function createPrEscalationPublisher(
   config: PrEscalationPublisherConfig,
 ): PrEscalationPort {
@@ -121,50 +176,10 @@ export function createPrEscalationPublisher(
       if (!Number.isSafeInteger(request.prNumber) || request.prNumber < 1) {
         throw new RangeError(`Invalid pull request number: ${String(request.prNumber)}`);
       }
-      const marker = escalationStickyMarker(request.dedupeKey);
-      const renderedBody = renderStickyCommentBody(marker, request.body, request.fingerprint);
-      const fpMarker = request.fingerprint ? escalationFingerprintMarker(request.fingerprint) : "";
-
-      const comments = (await paginate(
-        github,
-        `/repos/${ownerRepo}/issues/${request.prNumber}/comments`,
-        10,
-      )) as readonly RawComment[];
-
-      const matchingComments = comments.filter(
-        (comment) =>
-          botLoginSet.has(String(comment.user?.login ?? "").trim().toLowerCase()) &&
-          firstTrimmedLine(comment.body) === marker,
+      const { commentAction, commentId } = await upsertStickyComment(
+        { github, ownerRepo, botLoginSet },
+        request,
       );
-      const existing = matchingComments.at(-1);
-
-      let commentAction: "created" | "updated" | "unchanged";
-      let commentId: number | null;
-
-      if (existing && typeof existing.id === "number") {
-        const currentBody = String(existing.body ?? "");
-        const unchanged = fpMarker
-          ? currentBody.includes(fpMarker)
-          : currentBody.trim() === renderedBody.trim();
-        if (unchanged) {
-          commentAction = "unchanged";
-          commentId = existing.id;
-        } else {
-          await github("PATCH", `/repos/${ownerRepo}/issues/comments/${existing.id}`, {
-            body: renderedBody,
-          });
-          commentAction = "updated";
-          commentId = existing.id;
-        }
-      } else {
-        const created = (await github(
-          "POST",
-          `/repos/${ownerRepo}/issues/${request.prNumber}/comments`,
-          { body: renderedBody },
-        )) as RawComment | null;
-        commentAction = "created";
-        commentId = typeof created?.id === "number" ? created.id : null;
-      }
 
       const label = (request.label ?? defaultLabel).trim();
       const labelAdded = await ensureEscalationLabel(

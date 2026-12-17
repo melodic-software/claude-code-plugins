@@ -198,11 +198,12 @@ function findMatchingHoldLabel(
   return matched ?? null;
 }
 
-function evaluateEligibility(
+function evaluateRunAndRefEligibility(
   snapshot: MergeQueueEjectionSnapshot,
   policy: MergeQueuePolicy,
-  holdLabels: readonly string[],
-): { readonly ignore: MergeQueueEjectionDecision } | { readonly ignore: null; readonly baseSha: string } {
+):
+  | { readonly ignore: MergeQueueEjectionDecision }
+  | { readonly ignore: null; readonly baseSha: string } {
   const { workflowRun, pullRequest } = snapshot;
 
   if (!policy.unblock.enabled && !policy.releaseCircuitBreaker.enabled) {
@@ -261,97 +262,103 @@ function evaluateEligibility(
       ),
     };
   }
+  return { ignore: null, baseSha: workflowRun.baseSha?.trim() || parsedRef.baseSha };
+}
+
+function evaluatePullRequestEligibility(
+  snapshot: MergeQueueEjectionSnapshot,
+  holdLabels: readonly string[],
+): MergeQueueEjectionDecision | null {
+  const { workflowRun, pullRequest } = snapshot;
+
   if (pullRequest.state.toUpperCase() !== "OPEN") {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "pr-not-open",
-        `PR #${pullRequest.number} state is ${pullRequest.state}`,
-      ),
-    };
+    return ignoreDecision(
+      pullRequest.number,
+      "pr-not-open",
+      `PR #${pullRequest.number} state is ${pullRequest.state}`,
+    );
   }
   if (pullRequest.isDraft) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "pr-is-draft",
-        `PR #${pullRequest.number} is draft`,
-      ),
-    };
+    return ignoreDecision(pullRequest.number, "pr-is-draft", `PR #${pullRequest.number} is draft`);
   }
   if (pullRequest.isCrossRepository) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "pr-is-fork",
-        `PR #${pullRequest.number} is from a fork`,
-      ),
-    };
+    return ignoreDecision(
+      pullRequest.number,
+      "pr-is-fork",
+      `PR #${pullRequest.number} is from a fork`,
+    );
   }
   if (pullRequest.isInMergeQueue) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "still-in-merge-queue",
-        `PR #${pullRequest.number} is currently active in the merge queue`,
-      ),
-    };
+    return ignoreDecision(
+      pullRequest.number,
+      "still-in-merge-queue",
+      `PR #${pullRequest.number} is currently active in the merge queue`,
+    );
   }
   if (
     workflowRun.prHeadSha &&
     normalizeSha(workflowRun.prHeadSha) !== normalizeSha(pullRequest.headRefOid)
   ) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "stale-pr-head",
-        `PR #${pullRequest.number} moved to ${pullRequest.headRefOid} after queued head ${workflowRun.prHeadSha}`,
-      ),
-    };
+    return ignoreDecision(
+      pullRequest.number,
+      "stale-pr-head",
+      `PR #${pullRequest.number} moved to ${pullRequest.headRefOid} after queued head ${workflowRun.prHeadSha}`,
+    );
   }
   if (pullRequest.labelsTruncated) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "labels-truncated",
-        `PR #${pullRequest.number} labels list was truncated`,
-      ),
-    };
+    return ignoreDecision(
+      pullRequest.number,
+      "labels-truncated",
+      `PR #${pullRequest.number} labels list was truncated`,
+    );
   }
   const matchedHold = findMatchingHoldLabel(pullRequest.labels, holdLabels);
   if (matchedHold !== null) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "hold-label-present",
-        `PR #${pullRequest.number} carries hold label "${matchedHold}"`,
-      ),
-    };
+    return ignoreDecision(
+      pullRequest.number,
+      "hold-label-present",
+      `PR #${pullRequest.number} carries hold label "${matchedHold}"`,
+    );
   }
-  return { ignore: null, baseSha: workflowRun.baseSha?.trim() || parsedRef.baseSha };
+  return null;
 }
 
-export function classifyMergeQueueEjection(
+function evaluateEligibility(
   snapshot: MergeQueueEjectionSnapshot,
   policy: MergeQueuePolicy,
-  options: ClassifyEjectionOptions = {},
-): MergeQueueEjectionDecision {
-  const holdLabels = options.holdLabels ?? resolveDefaultHoldLabels(policy);
-  const protectedFileMatcher = options.findProtectedFiles ?? defaultProtectedFiles;
-
-  const gate = evaluateEligibility(snapshot, policy, holdLabels);
-  if (gate.ignore !== null) {
-    return gate.ignore;
+  holdLabels: readonly string[],
+): { readonly ignore: MergeQueueEjectionDecision } | { readonly ignore: null; readonly baseSha: string } {
+  const runGate = evaluateRunAndRefEligibility(snapshot, policy);
+  if (runGate.ignore !== null) {
+    return runGate;
   }
+  const prIgnore = evaluatePullRequestEligibility(snapshot, holdLabels);
+  if (prIgnore !== null) {
+    return { ignore: prIgnore };
+  }
+  return runGate;
+}
 
+function evaluateRemovalAndFailedJobs(
+  snapshot: MergeQueueEjectionSnapshot,
+  policy: MergeQueuePolicy,
+):
+  | { readonly ignore: MergeQueueEjectionDecision }
+  | {
+      readonly ignore: null;
+      readonly removalReason: string;
+      readonly failingCheckNames: readonly string[];
+    } {
   const { workflowRun, pullRequest } = snapshot;
   const latestRemoval = findLatestRemoval(pullRequest.removalEvents);
   if (!latestRemoval) {
-    return ignoreDecision(
-      pullRequest.number,
-      "no-removal-event",
-      `PR #${pullRequest.number} has no RemovedFromMergeQueueEvent`,
-    );
+    return {
+      ignore: ignoreDecision(
+        pullRequest.number,
+        "no-removal-event",
+        `PR #${pullRequest.number} has no RemovedFromMergeQueueEvent`,
+      ),
+    };
   }
 
   const normalizedPrHead = normalizeSha(pullRequest.headRefOid);
@@ -362,11 +369,13 @@ export function classifyMergeQueueEjection(
       normalizedRemovalOid !== normalizedPrHead &&
       normalizedRemovalOid !== normalizedRunHead
     ) {
-      return ignoreDecision(
-        pullRequest.number,
-        "stale-pr-head",
-        `latest merge-queue removal on PR #${pullRequest.number} was for commit ${latestRemoval.beforeCommitOid}, not current head ${pullRequest.headRefOid} or run ${workflowRun.headSha}`,
-      );
+      return {
+        ignore: ignoreDecision(
+          pullRequest.number,
+          "stale-pr-head",
+          `latest merge-queue removal on PR #${pullRequest.number} was for commit ${latestRemoval.beforeCommitOid}, not current head ${pullRequest.headRefOid} or run ${workflowRun.headSha}`,
+        ),
+      };
     }
   }
 
@@ -375,11 +384,13 @@ export function classifyMergeQueueEjection(
     policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
   );
   if (!actionableReasons.has(removalReason)) {
-    return ignoreDecision(
-      pullRequest.number,
-      "non-actionable-removal-reason",
-      `merge-queue removal reason "${removalReason}" is not configured as actionable`,
-    );
+    return {
+      ignore: ignoreDecision(
+        pullRequest.number,
+        "non-actionable-removal-reason",
+        `merge-queue removal reason "${removalReason}" is not configured as actionable`,
+      ),
+    };
   }
 
   const holdJobSet = new Set(
@@ -397,13 +408,99 @@ export function classifyMergeQueueEjection(
     failedJobNames.length > 0 &&
     actionableFailedJobs.length === 0
   ) {
+    return {
+      ignore: ignoreDecision(
+        pullRequest.number,
+        "deliberate-hold-job-only",
+        `only deliberate hold job(s) failed: ${failedJobNames.join(", ")}`,
+      ),
+    };
+  }
+
+  return {
+    ignore: null,
+    removalReason,
+    failingCheckNames: Object.freeze([...new Set(actionableFailedJobs)]),
+  };
+}
+
+function resolveProtectedFileDecision(
+  snapshot: MergeQueueEjectionSnapshot,
+  policy: MergeQueuePolicy,
+  context: {
+    readonly removalReason: string;
+    readonly failingCheckNames: readonly string[];
+    readonly protectedFileMatcher: (files: readonly string[]) => readonly string[];
+  },
+): MergeQueueEjectionDecision | null {
+  const { pullRequest } = snapshot;
+  const shouldEscalate = policy.unblock.protectedFileAction === "escalate";
+
+  if (pullRequest.filesTruncated) {
+    if (shouldEscalate) {
+      return Object.freeze({
+        kind: "escalate",
+        prNumber: pullRequest.number,
+        headBranch: pullRequest.headRefName,
+        headSha: pullRequest.headRefOid,
+        reason: "files-truncated",
+        protectedFiles: Object.freeze([]),
+        failingCheckNames: context.failingCheckNames,
+        removalReason: context.removalReason,
+        detail: `PR #${pullRequest.number} changed files list is truncated; escalating instead of auto-unblocking`,
+      });
+    }
     return ignoreDecision(
       pullRequest.number,
-      "deliberate-hold-job-only",
-      `only deliberate hold job(s) failed: ${failedJobNames.join(", ")}`,
+      "files-truncated",
+      `PR #${pullRequest.number} changed files list is truncated and protected-file-action is ignore`,
     );
   }
-  const failingCheckNames = Object.freeze([...new Set(actionableFailedJobs)]);
+
+  const protectedFiles = Object.freeze([...context.protectedFileMatcher(pullRequest.files)]);
+  if (protectedFiles.length === 0) {
+    return null;
+  }
+  if (shouldEscalate) {
+    return Object.freeze({
+      kind: "escalate",
+      prNumber: pullRequest.number,
+      headBranch: pullRequest.headRefName,
+      headSha: pullRequest.headRefOid,
+      reason: "protected-files",
+      protectedFiles,
+      failingCheckNames: context.failingCheckNames,
+      removalReason: context.removalReason,
+      detail: `PR #${pullRequest.number} touches protected file(s): ${protectedFiles.join(", ")}`,
+    });
+  }
+  return ignoreDecision(
+    pullRequest.number,
+    "protected-files",
+    `PR #${pullRequest.number} touches protected file(s) and protected-file-action is ignore`,
+  );
+}
+
+export function classifyMergeQueueEjection(
+  snapshot: MergeQueueEjectionSnapshot,
+  policy: MergeQueuePolicy,
+  options: ClassifyEjectionOptions = {},
+): MergeQueueEjectionDecision {
+  const holdLabels = options.holdLabels ?? resolveDefaultHoldLabels(policy);
+  const protectedFileMatcher = options.findProtectedFiles ?? defaultProtectedFiles;
+
+  const gate = evaluateEligibility(snapshot, policy, holdLabels);
+  if (gate.ignore !== null) {
+    return gate.ignore;
+  }
+
+  const removal = evaluateRemovalAndFailedJobs(snapshot, policy);
+  if (removal.ignore !== null) {
+    return removal.ignore;
+  }
+
+  const { workflowRun, pullRequest } = snapshot;
+  const { removalReason, failingCheckNames } = removal;
 
   if (matchesOwnedBranchPrefix(pullRequest.headRefName, policy.ownedBranchPrefixes)) {
     if (!policy.releaseCircuitBreaker.enabled) {
@@ -442,47 +539,13 @@ export function classifyMergeQueueEjection(
     );
   }
 
-  if (pullRequest.filesTruncated) {
-    if (policy.unblock.protectedFileAction === "escalate") {
-      return Object.freeze({
-        kind: "escalate",
-        prNumber: pullRequest.number,
-        headBranch: pullRequest.headRefName,
-        headSha: pullRequest.headRefOid,
-        reason: "files-truncated",
-        protectedFiles: Object.freeze([]),
-        failingCheckNames,
-        removalReason,
-        detail: `PR #${pullRequest.number} changed files list is truncated; escalating instead of auto-unblocking`,
-      });
-    }
-    return ignoreDecision(
-      pullRequest.number,
-      "files-truncated",
-      `PR #${pullRequest.number} changed files list is truncated and protected-file-action is ignore`,
-    );
-  }
-
-  const protectedFiles = Object.freeze([...protectedFileMatcher(pullRequest.files)]);
-  if (protectedFiles.length > 0) {
-    if (policy.unblock.protectedFileAction === "escalate") {
-      return Object.freeze({
-        kind: "escalate",
-        prNumber: pullRequest.number,
-        headBranch: pullRequest.headRefName,
-        headSha: pullRequest.headRefOid,
-        reason: "protected-files",
-        protectedFiles,
-        failingCheckNames,
-        removalReason,
-        detail: `PR #${pullRequest.number} touches protected file(s): ${protectedFiles.join(", ")}`,
-      });
-    }
-    return ignoreDecision(
-      pullRequest.number,
-      "protected-files",
-      `PR #${pullRequest.number} touches protected file(s) and protected-file-action is ignore`,
-    );
+  const protectedDecision = resolveProtectedFileDecision(snapshot, policy, {
+    removalReason,
+    failingCheckNames,
+    protectedFileMatcher,
+  });
+  if (protectedDecision !== null) {
+    return protectedDecision;
   }
 
   return Object.freeze({

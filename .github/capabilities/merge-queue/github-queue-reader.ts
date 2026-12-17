@@ -236,39 +236,74 @@ function normalizeActorLogin(actor: { readonly __typename?: string; readonly log
   return login;
 }
 
-function normalizePullRequestNode(node: RawGraphQlPrNode): PullRequestQueueRecord {
-  const labels = (node.labels?.nodes ?? [])
-    .map((entry) => entry?.name ?? "")
-    .filter((name) => name.length > 0);
-  const files = (node.files?.nodes ?? [])
-    .map((entry) => entry?.path ?? "")
-    .filter((path) => path.length > 0);
+type RawTimelineNode = NonNullable<
+  NonNullable<NonNullable<RawGraphQlPrNode["timelineItems"]>["nodes"]>[number]
+>;
 
+function toRemovalEvent(item: RawTimelineNode): MergeQueueRemovalEvent {
+  return Object.freeze({
+    reason: String(item.reason ?? "").trim().toLowerCase(),
+    beforeCommitOid: item.beforeCommit?.oid ?? null,
+    createdAt: String(item.createdAt ?? ""),
+  });
+}
+
+function toAddedEvent(item: RawTimelineNode): MergeQueueAddedEvent {
+  const enqueuer = item.actor ?? item.enqueuer ?? null;
+  return Object.freeze({
+    createdAt: String(item.createdAt ?? ""),
+    enqueuerLogin: enqueuer ? normalizeActorLogin(enqueuer) : null,
+  });
+}
+
+function extractTimelineQueueEvents(
+  nodes: NonNullable<RawGraphQlPrNode["timelineItems"]>["nodes"],
+): {
+  readonly removalEvents: readonly MergeQueueRemovalEvent[];
+  readonly addedEvents: readonly MergeQueueAddedEvent[];
+} {
   const removalEvents: MergeQueueRemovalEvent[] = [];
   const addedEvents: MergeQueueAddedEvent[] = [];
-  for (const item of node.timelineItems?.nodes ?? []) {
+  for (const item of nodes ?? []) {
     if (!item) {
       continue;
     }
     if (item.__typename === "RemovedFromMergeQueueEvent") {
-      removalEvents.push(
-        Object.freeze({
-          reason: String(item.reason ?? "").trim().toLowerCase(),
-          beforeCommitOid: item.beforeCommit?.oid ?? null,
-          createdAt: String(item.createdAt ?? ""),
-        }),
-      );
+      removalEvents.push(toRemovalEvent(item));
     } else if (item.__typename === "AddedToMergeQueueEvent") {
-      const enqueuer = item.actor ?? item.enqueuer ?? null;
-      addedEvents.push(
-        Object.freeze({
-          createdAt: String(item.createdAt ?? ""),
-          enqueuerLogin: enqueuer ? normalizeActorLogin(enqueuer) : null,
-        }),
-      );
+      addedEvents.push(toAddedEvent(item));
     }
   }
+  return {
+    removalEvents: Object.freeze(removalEvents),
+    addedEvents: Object.freeze(addedEvents),
+  };
+}
 
+function normalizePullRequestAuthor(
+  author: RawGraphQlPrNode["author"],
+): PullRequestQueueRecord["author"] {
+  if (!author) {
+    return null;
+  }
+  return Object.freeze({
+    databaseId: author.databaseId ?? null,
+    login: normalizeActorLogin(author),
+    type: String(author.__typename ?? ""),
+  });
+}
+
+function extractNodeStrings<T>(
+  nodes: readonly (T | null)[] | undefined,
+  pick: (entry: T | null) => string | undefined,
+): readonly string[] {
+  return Object.freeze(
+    (nodes ?? []).map((entry) => pick(entry) ?? "").filter((value) => value.length > 0),
+  );
+}
+
+function normalizePullRequestNode(node: RawGraphQlPrNode): PullRequestQueueRecord {
+  const { removalEvents, addedEvents } = extractTimelineQueueEvents(node.timelineItems?.nodes);
   return Object.freeze({
     id: String(node.id ?? ""),
     number: Number(node.number ?? 0),
@@ -286,20 +321,61 @@ function normalizePullRequestNode(node: RawGraphQlPrNode): PullRequestQueueRecor
     mergeStateStatus: node.mergeStateStatus ?? null,
     createdAt: String(node.createdAt ?? ""),
     updatedAt: String(node.updatedAt ?? ""),
-    author: node.author
-      ? Object.freeze({
-          databaseId: node.author.databaseId ?? null,
-          login: normalizeActorLogin(node.author),
-          type: String(node.author.__typename ?? ""),
-        })
-      : null,
-    labels: Object.freeze(labels),
+    author: normalizePullRequestAuthor(node.author),
+    labels: extractNodeStrings(node.labels?.nodes, (entry) => entry?.name),
     labelsTruncated: Boolean(node.labels?.pageInfo?.hasNextPage),
-    files: Object.freeze(files),
+    files: extractNodeStrings(node.files?.nodes, (entry) => entry?.path),
     filesTruncated: Boolean(node.files?.pageInfo?.hasNextPage),
-    removalEvents: Object.freeze(removalEvents),
-    addedEvents: Object.freeze(addedEvents),
+    removalEvents,
+    addedEvents,
   });
+}
+
+async function fetchWorkflowRunJobPage(
+  github: GitHubClient,
+  basePath: string,
+  page: number,
+): Promise<{ readonly jobs: readonly FailedJobSummary[]; readonly totalCount: number | null }> {
+  const payload = (await github("GET", `${basePath}?per_page=100&page=${page}`)) as {
+    readonly total_count?: number;
+    readonly jobs?: readonly { readonly name?: string; readonly conclusion?: string | null }[];
+  } | null;
+  const rawJobs = Array.isArray(payload?.jobs) ? payload.jobs : [];
+  const jobs = rawJobs.map((job) =>
+    Object.freeze({
+      name: String(job.name ?? ""),
+      conclusion: String(job.conclusion ?? ""),
+    }),
+  );
+  const totalCount = typeof payload?.total_count === "number" ? payload.total_count : null;
+  return { jobs, totalCount };
+}
+
+async function fetchCommitCheckRunPage(
+  github: GitHubClient,
+  basePath: string,
+  page: number,
+): Promise<{ readonly runs: readonly CheckRunSummary[]; readonly totalCount: number | null }> {
+  const payload = (await github("GET", `${basePath}?per_page=100&page=${page}`)) as {
+    readonly total_count?: number;
+    readonly check_runs?: readonly {
+      readonly name?: string;
+      readonly status?: string;
+      readonly conclusion?: string | null;
+      readonly details_url?: string | null;
+    }[];
+  } | null;
+  const batch = Array.isArray(payload?.check_runs) ? payload.check_runs : [];
+  const runs = batch.map((run) =>
+    Object.freeze({
+      name: String(run.name ?? ""),
+      status: String(run.status ?? ""),
+      conclusion: run.conclusion ?? null,
+      detailsUrl: run.details_url ?? null,
+    }),
+  );
+  const totalCount = typeof payload?.total_count === "number" ? payload.total_count : null;
+  return { runs, totalCount };
 }
 
 export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueueSnapshotReader {
@@ -326,26 +402,14 @@ export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueue
           ? `/repos/${owner}/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs`
           : `/repos/${owner}/${repo}/actions/runs/${runId}/jobs`;
       const jobs: FailedJobSummary[] = [];
-      const maxPages = 10;
       let totalCount: number | null = null;
-      for (let page = 1; page <= maxPages; page += 1) {
-        const payload = (await github("GET", `${basePath}?per_page=100&page=${page}`)) as {
-          readonly total_count?: number;
-          readonly jobs?: readonly { readonly name?: string; readonly conclusion?: string | null }[];
-        } | null;
-        const rawJobs = Array.isArray(payload?.jobs) ? payload.jobs : [];
-        if (typeof payload?.total_count === "number") {
-          totalCount = payload.total_count;
+      for (let page = 1; page <= 10; page += 1) {
+        const batch = await fetchWorkflowRunJobPage(github, basePath, page);
+        if (batch.totalCount !== null) {
+          totalCount = batch.totalCount;
         }
-        for (const job of rawJobs) {
-          jobs.push(
-            Object.freeze({
-              name: String(job.name ?? ""),
-              conclusion: String(job.conclusion ?? ""),
-            }),
-          );
-        }
-        if (rawJobs.length < 100 || (totalCount !== null && jobs.length >= totalCount)) {
+        jobs.push(...batch.jobs);
+        if (batch.jobs.length < 100 || (totalCount !== null && jobs.length >= totalCount)) {
           break;
         }
       }
@@ -362,35 +426,14 @@ export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueue
     },
 
     async readCommitCheckRuns(sha: string): Promise<readonly CheckRunSummary[]> {
+      const basePath = `/repos/${owner}/${repo}/commits/${encodeURIComponent(sha)}/check-runs`;
       const results: CheckRunSummary[] = [];
-      const maxPages = 10;
-      for (let page = 1; page <= maxPages; page += 1) {
-        const payload = (await github(
-          "GET",
-          `/repos/${owner}/${repo}/commits/${encodeURIComponent(sha)}/check-runs?per_page=100&page=${page}`,
-        )) as {
-          readonly total_count?: number;
-          readonly check_runs?: readonly {
-            readonly name?: string;
-            readonly status?: string;
-            readonly conclusion?: string | null;
-            readonly details_url?: string | null;
-          }[];
-        } | null;
-        const batch = Array.isArray(payload?.check_runs) ? payload.check_runs : [];
-        for (const run of batch) {
-          results.push(
-            Object.freeze({
-              name: String(run.name ?? ""),
-              status: String(run.status ?? ""),
-              conclusion: run.conclusion ?? null,
-              detailsUrl: run.details_url ?? null,
-            }),
-          );
-        }
+      for (let page = 1; page <= 10; page += 1) {
+        const batch = await fetchCommitCheckRunPage(github, basePath, page);
+        results.push(...batch.runs);
         if (
-          batch.length < 100 ||
-          (typeof payload?.total_count === "number" && results.length >= payload.total_count)
+          batch.runs.length < 100 ||
+          (batch.totalCount !== null && results.length >= batch.totalCount)
         ) {
           break;
         }

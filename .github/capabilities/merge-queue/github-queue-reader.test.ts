@@ -244,7 +244,7 @@ test("readCommitCheckRuns stops at total_count on exact page boundaries and list
           })),
         };
       }
-      observedLimit = (body as { variables?: { limit?: unknown } })?.variables?.limit;
+      observedLimit = (body as { variables?: { limit?: unknown } } | undefined)?.variables?.limit;
       return { data: { repository: { pullRequests: { nodes: [] } } } };
     },
   });

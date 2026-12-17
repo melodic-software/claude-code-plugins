@@ -373,9 +373,9 @@ async function createNewBlockerIssue(
     "POST",
     `/repos/${rt.owner}/${rt.repo}/issues`,
     payload,
-  )) as RawIssueRecord;
+  )) as RawIssueRecord | null | undefined;
   const issueNumber = Number(created?.number ?? 0);
-  if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) {
+  if (!created || !Number.isSafeInteger(issueNumber) || issueNumber < 1) {
     throw new Error("GitHub did not return a valid issue number when filing blocker issue");
   }
   const returnedType = created.type?.name ?? "";
@@ -400,6 +400,28 @@ async function createNewBlockerIssue(
     triageDispatched,
     warnings: Object.freeze(warnings),
   });
+}
+
+async function closeSingleBlockerIssue(
+  rt: PublisherRuntime,
+  issueNumber: number,
+  commentText: string,
+): Promise<string | null> {
+  try {
+    if (commentText) {
+      await rt.github("POST", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/comments`, {
+        body: commentText,
+      });
+    }
+    await rt.github("PATCH", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}`, {
+      state: "closed",
+      state_reason: "completed",
+    });
+    return null;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return `could not close resolved blocker #${issueNumber}: ${message}`;
+  }
 }
 
 export function createBlockerIssuePublisher(
@@ -475,22 +497,11 @@ export function createBlockerIssuePublisher(
       const commentText = request.resolutionComment.trim();
       for (const issue of openMatches) {
         const issueNumber = Number(issue.number);
-        try {
-          if (commentText) {
-            await rt.github(
-              "POST",
-              `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/comments`,
-              { body: commentText },
-            );
-          }
-          await rt.github("PATCH", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}`, {
-            state: "closed",
-            state_reason: "completed",
-          });
+        const warning = await closeSingleBlockerIssue(rt, issueNumber, commentText);
+        if (warning === null) {
           closedIssues.push(issueNumber);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          warnings.push(`could not close resolved blocker #${issueNumber}: ${message}`);
+        } else {
+          warnings.push(warning);
         }
       }
       return Object.freeze({

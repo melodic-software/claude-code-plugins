@@ -114,6 +114,30 @@ function normalizeSha(sha: string | null | undefined): string {
   return String(sha ?? "").trim().toLowerCase();
 }
 
+function countFailingChecks(
+  records: readonly ReleaseEjectionRecord[],
+): Map<string, { readonly display: string; count: number }> {
+  const checkCounts = new Map<string, { readonly display: string; count: number }>();
+  for (const record of records) {
+    const seenInEvent = new Set<string>();
+    for (const rawName of record.failingChecks ?? []) {
+      const display = rawName.trim();
+      const key = display.toLowerCase();
+      if (!display || seenInEvent.has(key)) {
+        continue;
+      }
+      seenInEvent.add(key);
+      const entry = checkCounts.get(key);
+      if (entry) {
+        entry.count += 1;
+      } else {
+        checkCounts.set(key, { display, count: 1 });
+      }
+    }
+  }
+  return checkCounts;
+}
+
 function summarizeActionableEjections(
   snapshot: ReleasePrCircuitSnapshot,
   policy: MergeQueuePolicy,
@@ -131,25 +155,7 @@ function summarizeActionableEjections(
     return matchesHead && isActionable;
   });
 
-  const checkCounts = new Map<string, { readonly display: string; count: number }>();
-  for (const record of matching) {
-    const seenInEvent = new Set<string>();
-    for (const rawName of record.failingChecks ?? []) {
-      const display = rawName.trim();
-      const key = display.toLowerCase();
-      if (!display || seenInEvent.has(key)) {
-        continue;
-      }
-      seenInEvent.add(key);
-      const entry = checkCounts.get(key);
-      if (entry) {
-        entry.count += 1;
-      } else {
-        checkCounts.set(key, { display, count: 1 });
-      }
-    }
-  }
-
+  const checkCounts = countFailingChecks(matching);
   let maxObserved = 0;
   for (const entry of checkCounts.values()) {
     if (entry.count > maxObserved) {
@@ -258,95 +264,53 @@ function evaluateTripCondition(
   });
 }
 
-export function evaluateReleaseCircuitBreaker(
+function evaluateActiveBlocker(
   snapshot: ReleasePrCircuitSnapshot,
-  policy: MergeQueuePolicy,
+  cb: MergeQueuePolicy["releaseCircuitBreaker"],
+  normalizedMain: string,
+  isBehindMain: boolean,
+): ReleaseCircuitBreakerDecision | null {
+  if (!cb.enabled || !snapshot.activeBlocker) {
+    return null;
+  }
+  const { issueNumber, trippedBaseSha } = snapshot.activeBlocker;
+  const mainAdvanced = normalizedMain !== normalizeSha(trippedBaseSha);
+  if (!mainAdvanced) {
+    return holdDecision(
+      snapshot,
+      "blocker-active-for-base",
+      issueNumber,
+      `blocker #${issueNumber} is open for base ${trippedBaseSha.slice(0, 12)}; waiting for main to advance`,
+    );
+  }
+  if (!cb.autoResumeOnMainAdvance) {
+    return holdDecision(
+      snapshot,
+      "auto-resume-disabled",
+      issueNumber,
+      `blocker #${issueNumber} remains active and auto-resume-on-main-advance is false`,
+    );
+  }
+  if (!isBehindMain) {
+    return null;
+  }
+  return Object.freeze({
+    action: "resume",
+    reason: "main-advanced",
+    prNumber: snapshot.prNumber,
+    headSha: snapshot.headSha,
+    previousBaseSha: trippedBaseSha,
+    newMainSha: snapshot.currentMainSha,
+    blockerIssueNumber: issueNumber,
+    shouldRebuild: true,
+    detail: `main advanced from ${trippedBaseSha.slice(0, 12)} to ${snapshot.currentMainSha.slice(0, 12)}; resuming release PR #${snapshot.prNumber} after blocker #${issueNumber}`,
+  });
+}
+
+function evaluateCiReadiness(
+  snapshot: ReleasePrCircuitSnapshot,
+  metrics: EjectionMetrics,
 ): ReleaseCircuitBreakerDecision {
-  const cb = policy.releaseCircuitBreaker;
-  const normalizedBase = normalizeSha(snapshot.baseSha);
-  const normalizedMain = normalizeSha(snapshot.currentMainSha);
-  const isBehindMain =
-    normalizedBase.length > 0 && normalizedMain.length > 0 && normalizedBase !== normalizedMain;
-
-  if (snapshot.isInMergeQueue) {
-    return holdDecision(
-      snapshot,
-      "already-in-merge-queue",
-      snapshot.activeBlocker?.issueNumber ?? null,
-      `release PR #${snapshot.prNumber} is already in the merge queue`,
-    );
-  }
-
-  if (snapshot.hasHoldLabel) {
-    return holdDecision(
-      snapshot,
-      "hold-label-present",
-      snapshot.activeBlocker?.issueNumber ?? null,
-      `release PR #${snapshot.prNumber} carries a hold label`,
-    );
-  }
-
-  if (cb.enabled && snapshot.activeBlocker) {
-    const { issueNumber, trippedBaseSha } = snapshot.activeBlocker;
-    const mainAdvanced = normalizedMain !== normalizeSha(trippedBaseSha);
-    if (mainAdvanced) {
-      if (!cb.autoResumeOnMainAdvance) {
-        return holdDecision(
-          snapshot,
-          "auto-resume-disabled",
-          issueNumber,
-          `blocker #${issueNumber} remains active and auto-resume-on-main-advance is false`,
-        );
-      }
-      if (isBehindMain) {
-        return Object.freeze({
-          action: "resume",
-          reason: "main-advanced",
-          prNumber: snapshot.prNumber,
-          headSha: snapshot.headSha,
-          previousBaseSha: trippedBaseSha,
-          newMainSha: snapshot.currentMainSha,
-          blockerIssueNumber: issueNumber,
-          shouldRebuild: true,
-          detail: `main advanced from ${trippedBaseSha.slice(0, 12)} to ${snapshot.currentMainSha.slice(0, 12)}; resuming release PR #${snapshot.prNumber} after blocker #${issueNumber}`,
-        });
-      }
-    } else {
-      return holdDecision(
-        snapshot,
-        "blocker-active-for-base",
-        issueNumber,
-        `blocker #${issueNumber} is open for base ${trippedBaseSha.slice(0, 12)}; waiting for main to advance`,
-      );
-    }
-  }
-
-  const metrics = summarizeActionableEjections(snapshot, policy);
-  const rebuildReason = determineRebuildReason(snapshot, metrics.actionableCount, isBehindMain);
-
-  const tripDecision = evaluateTripCondition(
-    snapshot,
-    policy,
-    metrics,
-    rebuildReason,
-    isBehindMain,
-  );
-  if (tripDecision !== null) {
-    return tripDecision;
-  }
-
-  if (rebuildReason !== null) {
-    return Object.freeze({
-      action: "rebuild",
-      reason: rebuildReason,
-      prNumber: snapshot.prNumber,
-      headSha: snapshot.headSha,
-      targetBaseSha: snapshot.currentMainSha,
-      rebuildsOnCurrentBase: snapshot.rebuildsOnCurrentBase,
-      detail: `rebuilding release PR #${snapshot.prNumber} onto ${snapshot.currentMainSha.slice(0, 12)} (${rebuildReason})`,
-    });
-  }
-
   if (snapshot.prCiState === "pending") {
     return holdDecision(
       snapshot,
@@ -371,7 +335,6 @@ export function evaluateReleaseCircuitBreaker(
       `release PR #${snapshot.prNumber} CI has not reported yet`,
     );
   }
-
   return Object.freeze({
     action: "enqueue",
     reason: metrics.actionableCount > 0 ? "retry-after-ejection" : "checks-green",
@@ -381,4 +344,69 @@ export function evaluateReleaseCircuitBreaker(
     actionableEjectionCount: metrics.actionableCount,
     detail: `release PR #${snapshot.prNumber} checks are green at ${snapshot.headSha.slice(0, 12)}; safe to enqueue`,
   });
+}
+
+export function evaluateReleaseCircuitBreaker(
+  snapshot: ReleasePrCircuitSnapshot,
+  policy: MergeQueuePolicy,
+): ReleaseCircuitBreakerDecision {
+  const normalizedBase = normalizeSha(snapshot.baseSha);
+  const normalizedMain = normalizeSha(snapshot.currentMainSha);
+  const isBehindMain =
+    normalizedBase.length > 0 && normalizedMain.length > 0 && normalizedBase !== normalizedMain;
+
+  if (snapshot.isInMergeQueue) {
+    return holdDecision(
+      snapshot,
+      "already-in-merge-queue",
+      snapshot.activeBlocker?.issueNumber ?? null,
+      `release PR #${snapshot.prNumber} is already in the merge queue`,
+    );
+  }
+
+  if (snapshot.hasHoldLabel) {
+    return holdDecision(
+      snapshot,
+      "hold-label-present",
+      snapshot.activeBlocker?.issueNumber ?? null,
+      `release PR #${snapshot.prNumber} carries a hold label`,
+    );
+  }
+
+  const blockerDecision = evaluateActiveBlocker(
+    snapshot,
+    policy.releaseCircuitBreaker,
+    normalizedMain,
+    isBehindMain,
+  );
+  if (blockerDecision !== null) {
+    return blockerDecision;
+  }
+
+  const metrics = summarizeActionableEjections(snapshot, policy);
+  const rebuildReason = determineRebuildReason(snapshot, metrics.actionableCount, isBehindMain);
+  const tripDecision = evaluateTripCondition(
+    snapshot,
+    policy,
+    metrics,
+    rebuildReason,
+    isBehindMain,
+  );
+  if (tripDecision !== null) {
+    return tripDecision;
+  }
+
+  if (rebuildReason !== null) {
+    return Object.freeze({
+      action: "rebuild",
+      reason: rebuildReason,
+      prNumber: snapshot.prNumber,
+      headSha: snapshot.headSha,
+      targetBaseSha: snapshot.currentMainSha,
+      rebuildsOnCurrentBase: snapshot.rebuildsOnCurrentBase,
+      detail: `rebuilding release PR #${snapshot.prNumber} onto ${snapshot.currentMainSha.slice(0, 12)} (${rebuildReason})`,
+    });
+  }
+
+  return evaluateCiReadiness(snapshot, metrics);
 }

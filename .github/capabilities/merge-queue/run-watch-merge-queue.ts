@@ -106,6 +106,57 @@ export function isActionableFragmentContent(markdown: string): boolean {
   return ACTIONABLE_BUMP_RE.test(match[1]);
 }
 
+interface FragmentCandidate {
+  readonly path: string;
+  readonly createdAt: string;
+  readonly ms: number;
+}
+
+function listActionableFragmentCandidates(changesDir: string): readonly {
+  readonly subdir: string;
+  readonly file: string;
+  readonly fullPath: string;
+}[] {
+  const subdirs = readdirSync(changesDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  const candidates: { readonly subdir: string; readonly file: string; readonly fullPath: string }[] =
+    [];
+  for (const subdir of subdirs) {
+    const subdirPath = path.join(changesDir, subdir);
+    const files = readdirSync(subdirPath, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== "README.md")
+      .map((entry) => entry.name)
+      .sort();
+    for (const file of files) {
+      candidates.push({ subdir, file, fullPath: path.join(subdirPath, file) });
+    }
+  }
+  return candidates;
+}
+
+function readActionableFragmentCandidate(
+  repoRoot: string,
+  entry: { readonly subdir: string; readonly file: string; readonly fullPath: string },
+  readTimestamp: (repoRoot: string, relativePath: string) => string | null,
+): FragmentCandidate | null {
+  const content = readFileSync(entry.fullPath, "utf8");
+  if (!isActionableFragmentContent(content)) {
+    return null;
+  }
+  const relativePath = `.changes/${entry.subdir}/${entry.file}`;
+  const createdAt = readTimestamp(repoRoot, relativePath);
+  if (!createdAt) {
+    return null;
+  }
+  const ms = Date.parse(createdAt);
+  if (Number.isNaN(ms)) {
+    return null;
+  }
+  return { path: relativePath, createdAt, ms };
+}
+
 export function findOldestActionableFragment(
   repoRoot: string,
   readTimestamp: (repoRoot: string, relativePath: string) => string | null = defaultReadFileCommitTimestamp,
@@ -114,36 +165,11 @@ export function findOldestActionableFragment(
   if (!existsSync(changesDir)) {
     return null;
   }
-  let oldest: { readonly path: string; readonly createdAt: string; readonly ms: number } | null = null;
-  const subdirs = readdirSync(changesDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-
-  for (const subdir of subdirs) {
-    const subdirPath = path.join(changesDir, subdir);
-    const files = readdirSync(subdirPath, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== "README.md")
-      .map((entry) => entry.name)
-      .sort();
-    for (const file of files) {
-      const fullPath = path.join(subdirPath, file);
-      const content = readFileSync(fullPath, "utf8");
-      if (!isActionableFragmentContent(content)) {
-        continue;
-      }
-      const relativePath = `.changes/${subdir}/${file}`;
-      const createdAt = readTimestamp(repoRoot, relativePath);
-      if (!createdAt) {
-        continue;
-      }
-      const ms = Date.parse(createdAt);
-      if (Number.isNaN(ms)) {
-        continue;
-      }
-      if (oldest === null || ms < oldest.ms) {
-        oldest = { path: relativePath, createdAt, ms };
-      }
+  let oldest: FragmentCandidate | null = null;
+  for (const entry of listActionableFragmentCandidates(changesDir)) {
+    const candidate = readActionableFragmentCandidate(repoRoot, entry, readTimestamp);
+    if (candidate !== null && (oldest === null || candidate.ms < oldest.ms)) {
+      oldest = candidate;
     }
   }
   return oldest ? Object.freeze({ path: oldest.path, createdAt: oldest.createdAt }) : null;
@@ -314,6 +340,211 @@ function resolvePipelineConfig(
   });
 }
 
+function buildDisabledWatchdogReport(
+  policy: MergeQueuePolicy,
+  now: Date,
+  dryRun: boolean,
+): WatchMergeQueueReport {
+  const disabledEval = evaluateWatchdogFindings(
+    { openReleasePr: null, oldestUnconsumedFragment: null, ejectedRegularPrs: [] },
+    policy,
+    now,
+  );
+  return Object.freeze({
+    dryRun,
+    enabled: false,
+    evaluatedAt: disabledEval.evaluatedAt,
+    evaluation: disabledEval,
+    publishedBlockers: Object.freeze([]),
+    escalatedPrs: Object.freeze([]),
+    closedFragmentBlocker: null,
+  });
+}
+
+function isSameRepoReleasePr(
+  pr: PullRequestQueueRecord,
+  releaseBranch: string,
+  repository: string,
+): boolean {
+  if (pr.headRefName !== releaseBranch || pr.isCrossRepository) {
+    return false;
+  }
+  return (
+    repository.length === 0 ||
+    (pr.headRepositoryFullName === repository && pr.baseRepositoryFullName === repository)
+  );
+}
+
+async function fetchOpenPullRequestsForWatchdog(
+  reader: MergeQueueSnapshotReader,
+  options: {
+    readonly repository: string;
+    readonly defaultBranch: string;
+    readonly releaseBranch: string;
+  },
+): Promise<readonly PullRequestQueueRecord[]> {
+  const openPrLimit = 100;
+  const listedPrs = await reader.listOpenPullRequestsWithQueueState({
+    baseBranch: options.defaultBranch,
+    limit: openPrLimit,
+  });
+  const hasReleasePr = listedPrs.some((pr) =>
+    isSameRepoReleasePr(pr, options.releaseBranch, options.repository),
+  );
+  if (hasReleasePr || listedPrs.length < openPrLimit) {
+    return listedPrs;
+  }
+  const releasePrs = await reader.listOpenPullRequestsWithQueueState({
+    headBranch: options.releaseBranch,
+    baseBranch: options.defaultBranch,
+    limit: 5,
+  });
+  if (releasePrs.length === 0) {
+    return listedPrs;
+  }
+  const seenNumbers = new Set(listedPrs.map((pr) => pr.number));
+  return Object.freeze([
+    ...listedPrs,
+    ...releasePrs.filter((pr) => !seenNumbers.has(pr.number)),
+  ]);
+}
+
+interface WatchdogPublishContext {
+  readonly blockerPublisher: BlockerIssuePort;
+  readonly escalationPublisher: PrEscalationPort;
+  readonly evaluation: WatchdogEvaluation;
+  readonly healthInput: WatchdogHealthInput;
+  readonly openPrs: readonly PullRequestQueueRecord[];
+  readonly oldestUnconsumedFragment: UnconsumedFragmentHealth | null;
+  readonly policy: MergeQueuePolicy;
+  readonly runUrl: string;
+}
+
+async function publishWatchdogActions(ctx: WatchdogPublishContext): Promise<{
+  readonly publishedBlockers: readonly {
+    readonly dedupeKey: string;
+    readonly result: PublishBlockerResult;
+  }[];
+  readonly escalatedPrs: readonly EscalatePrResult[];
+  readonly closedFragmentBlocker: CloseBlockerResult | null;
+}> {
+  const publishedBlockers: { readonly dedupeKey: string; readonly result: PublishBlockerResult }[] =
+    [];
+  const escalatedPrs: EscalatePrResult[] = [];
+
+  for (const intent of ctx.evaluation.intents) {
+    if (intent.kind === "FileBlockerIssue") {
+      const fingerprint =
+        intent.cause === "stale-release-pr"
+          ? `${intent.cause}:${intent.prNumber ?? 0}:${ctx.healthInput.openReleasePr?.headSha ?? ""}`
+          : `${intent.cause}:${intent.fragmentPath ?? ""}`;
+      const result = await ctx.blockerPublisher.publishBlocker(
+        {
+          dedupeKey: intent.dedupeKey,
+          title: intent.title,
+          body: renderWatchdogBlockerBody(intent, ctx.runUrl),
+          fingerprint,
+          updateComment: `${intent.summary}${ctx.runUrl ? ` Watchdog run: ${ctx.runUrl}` : ""}`,
+        },
+        ctx.policy.releaseCircuitBreaker.blockerIssue,
+      );
+      publishedBlockers.push(Object.freeze({ dedupeKey: intent.dedupeKey, result }));
+    } else {
+      const prRecord = ctx.openPrs.find((entry) => entry.number === intent.prNumber);
+      const result = await ctx.escalationPublisher.escalatePr({
+        prNumber: intent.prNumber,
+        dedupeKey: "merge-queue-stranded-pr",
+        body: renderStrandedPrBody(intent, ctx.runUrl),
+        fingerprint: `${intent.headSha}:${intent.removalReason}`,
+        existingLabels: prRecord?.labels,
+        label: ctx.policy.unblock.escalationLabel,
+      });
+      escalatedPrs.push(result);
+    }
+  }
+
+  const closedFragmentBlocker = await maybeCloseResolvedFragmentBlocker(ctx);
+  return {
+    publishedBlockers: Object.freeze(publishedBlockers),
+    escalatedPrs: Object.freeze(escalatedPrs),
+    closedFragmentBlocker,
+  };
+}
+
+async function maybeCloseResolvedFragmentBlocker(
+  ctx: WatchdogPublishContext,
+): Promise<CloseBlockerResult | null> {
+  const fragment = ctx.oldestUnconsumedFragment;
+  const fragmentResolved =
+    fragment === null ||
+    ctx.evaluation.skipped.some(
+      (entry) =>
+        entry.subject === `fragment:${fragment.path}` && entry.reason === "within-age-threshold",
+    );
+  if (!fragmentResolved) {
+    return null;
+  }
+  const resolutionComment =
+    fragment === null
+      ? "Resolved automatically: no unconsumed release changelog fragments remain on `main`."
+      : `Resolved automatically: oldest unconsumed release changelog fragment (\`${fragment.path}\`) is now within the ${ctx.policy.watchdog.unconsumedFragmentMaxAgeHours}h threshold.`;
+  return ctx.blockerPublisher.closeResolvedBlocker(
+    {
+      dedupeKey: "stale-unconsumed-fragment",
+      resolutionComment,
+    },
+    ctx.policy.releaseCircuitBreaker.blockerIssue,
+  );
+}
+
+interface ResolvedWatchdogOptions {
+  readonly repository: string;
+  readonly defaultBranch: string;
+  readonly releaseBranch: string;
+  readonly repoRoot: string;
+  readonly runUrl: string;
+  readonly dryRun: boolean;
+}
+
+function resolveWatchdogOptions(env: WatchMergeQueueCliEnv): ResolvedWatchdogOptions {
+  return {
+    repository: (env.GITHUB_REPOSITORY ?? "").trim(),
+    defaultBranch: (env.DEFAULT_BRANCH ?? "main").trim(),
+    releaseBranch: (env.RELEASE_BRANCH ?? DEFAULT_RELEASE_BRANCH).trim(),
+    repoRoot: (env.REPO_ROOT ?? process.cwd()).trim(),
+    runUrl: (env.WORKFLOW_RUN_URL ?? "").trim(),
+    dryRun: (env.DRY_RUN ?? "").trim().toLowerCase() === "true",
+  };
+}
+
+function resolveWatchdogPublishers(
+  env: WatchMergeQueueCliEnv,
+  deps: WatchMergeQueueCliDeps,
+  loaded: PipelineMergeQueueConfig,
+  options: ResolvedWatchdogOptions,
+): { readonly blockerPublisher: BlockerIssuePort; readonly escalationPublisher: PrEscalationPort } {
+  const apiUrl = env.GITHUB_API_URL || undefined;
+  const blockerPublisher =
+    deps.blockerPublisher ??
+    createBlockerIssuePublisher({
+      repository: options.repository,
+      token: env.GH_TOKEN,
+      apiUrl,
+      defaultBranch: options.defaultBranch,
+      workStatusFieldId: loaded.issueFieldIds.workStatusFieldId,
+      priorityFieldId: loaded.issueFieldIds.priorityFieldId,
+    });
+  const escalationPublisher =
+    deps.escalationPublisher ??
+    createPrEscalationPublisher({
+      repository: options.repository,
+      token: env.GH_TOKEN,
+      apiUrl,
+      escalationLabel: loaded.policy.unblock.escalationLabel,
+    });
+  return { blockerPublisher, escalationPublisher };
+}
+
 export async function runWatchMergeQueueCli(
   env: WatchMergeQueueCliEnv = process.env,
   deps: WatchMergeQueueCliDeps = {},
@@ -321,167 +552,70 @@ export async function runWatchMergeQueueCli(
   const loaded = resolvePipelineConfig(env, deps.config);
   const policy = loaded.policy;
   const now = deps.now ? deps.now() : new Date();
-  const dryRun = (env.DRY_RUN ?? "").trim().toLowerCase() === "true";
+  const options = resolveWatchdogOptions(env);
   const writeStdout = deps.writeStdout ?? ((text) => process.stdout.write(text));
 
   if (!policy.watchdog.enabled) {
-    const disabledEval = evaluateWatchdogFindings(
-      { openReleasePr: null, oldestUnconsumedFragment: null, ejectedRegularPrs: [] },
-      policy,
-      now,
-    );
-    const report: WatchMergeQueueReport = Object.freeze({
-      dryRun,
-      enabled: false,
-      evaluatedAt: disabledEval.evaluatedAt,
-      evaluation: disabledEval,
-      publishedBlockers: Object.freeze([]),
-      escalatedPrs: Object.freeze([]),
-      closedFragmentBlocker: null,
-    });
+    const report = buildDisabledWatchdogReport(policy, now, options.dryRun);
     writeStdout(`${JSON.stringify(report)}\n`);
     return report;
   }
 
-  const repository = (env.GITHUB_REPOSITORY ?? "").trim();
-  const defaultBranch = (env.DEFAULT_BRANCH ?? "main").trim();
-  const releaseBranch = (env.RELEASE_BRANCH ?? DEFAULT_RELEASE_BRANCH).trim();
-  const repoRoot = (env.REPO_ROOT ?? process.cwd()).trim();
-  const runUrl = (env.WORKFLOW_RUN_URL ?? "").trim();
-
   const reader =
     deps.reader ??
     createGitHubQueueReader({
-      repository,
+      repository: options.repository,
       token: env.GH_TOKEN,
       apiUrl: env.GITHUB_API_URL || undefined,
     });
 
-  const openPrLimit = 100;
-  const listedPrs = await reader.listOpenPullRequestsWithQueueState({
-    baseBranch: defaultBranch,
-    limit: openPrLimit,
-  });
-  const hasReleasePr = listedPrs.some(
-    (pr) =>
-      pr.headRefName === releaseBranch &&
-      !pr.isCrossRepository &&
-      (repository.length === 0 ||
-        (pr.headRepositoryFullName === repository && pr.baseRepositoryFullName === repository)),
-  );
-  let openPrs: readonly PullRequestQueueRecord[] = listedPrs;
-  if (!hasReleasePr && listedPrs.length >= openPrLimit) {
-    const releasePrs = await reader.listOpenPullRequestsWithQueueState({
-      headBranch: releaseBranch,
-      baseBranch: defaultBranch,
-      limit: 5,
-    });
-    if (releasePrs.length > 0) {
-      const seenNumbers = new Set(listedPrs.map((pr) => pr.number));
-      openPrs = Object.freeze([
-        ...listedPrs,
-        ...releasePrs.filter((pr) => !seenNumbers.has(pr.number)),
-      ]);
-    }
-  }
+  const openPrs = await fetchOpenPullRequestsForWatchdog(reader, options);
   const trustedActorIds = loadTrustedActorIdSet(env);
   const oldestUnconsumedFragment =
     deps.oldestFragment !== undefined
       ? deps.oldestFragment
-      : findOldestActionableFragment(repoRoot, deps.readFileCommitTimestamp);
+      : findOldestActionableFragment(options.repoRoot, deps.readFileCommitTimestamp);
 
   const healthInput = buildWatchdogHealthInput(openPrs, trustedActorIds, policy, {
-    repository,
-    releaseBranch,
+    repository: options.repository,
+    releaseBranch: options.releaseBranch,
     oldestUnconsumedFragment,
   });
   const evaluation = evaluateWatchdogFindings(healthInput, policy, now);
 
-  const publishedBlockers: { readonly dedupeKey: string; readonly result: PublishBlockerResult }[] =
-    [];
-  const escalatedPrs: EscalatePrResult[] = [];
+  let publishedBlockers: WatchMergeQueueReport["publishedBlockers"] = Object.freeze([]);
+  let escalatedPrs: WatchMergeQueueReport["escalatedPrs"] = Object.freeze([]);
   let closedFragmentBlocker: CloseBlockerResult | null = null;
 
-  if (!dryRun) {
-    const blockerPublisher =
-      deps.blockerPublisher ??
-      createBlockerIssuePublisher({
-        repository,
-        token: env.GH_TOKEN,
-        apiUrl: env.GITHUB_API_URL || undefined,
-        defaultBranch,
-        workStatusFieldId: loaded.issueFieldIds.workStatusFieldId,
-        priorityFieldId: loaded.issueFieldIds.priorityFieldId,
-      });
-    const escalationPublisher =
-      deps.escalationPublisher ??
-      createPrEscalationPublisher({
-        repository,
-        token: env.GH_TOKEN,
-        apiUrl: env.GITHUB_API_URL || undefined,
-        escalationLabel: policy.unblock.escalationLabel,
-      });
-
-    for (const intent of evaluation.intents) {
-      if (intent.kind === "FileBlockerIssue") {
-        const fingerprint =
-          intent.cause === "stale-release-pr"
-            ? `${intent.cause}:${intent.prNumber ?? 0}:${healthInput.openReleasePr?.headSha ?? ""}`
-            : `${intent.cause}:${intent.fragmentPath ?? ""}`;
-        const result = await blockerPublisher.publishBlocker(
-          {
-            dedupeKey: intent.dedupeKey,
-            title: intent.title,
-            body: renderWatchdogBlockerBody(intent, runUrl),
-            fingerprint,
-            updateComment: `${intent.summary}${runUrl ? ` Watchdog run: ${runUrl}` : ""}`,
-          },
-          policy.releaseCircuitBreaker.blockerIssue,
-        );
-        publishedBlockers.push(Object.freeze({ dedupeKey: intent.dedupeKey, result }));
-      } else {
-        const prRecord = openPrs.find((entry) => entry.number === intent.prNumber);
-        const result = await escalationPublisher.escalatePr({
-          prNumber: intent.prNumber,
-          dedupeKey: "merge-queue-stranded-pr",
-          body: renderStrandedPrBody(intent, runUrl),
-          fingerprint: `${intent.headSha}:${intent.removalReason}`,
-          existingLabels: prRecord?.labels,
-          label: policy.unblock.escalationLabel,
-        });
-        escalatedPrs.push(result);
-      }
-    }
-
-    const fragmentResolved =
-      oldestUnconsumedFragment === null ||
-      evaluation.skipped.some(
-        (entry) =>
-          entry.subject === `fragment:${oldestUnconsumedFragment.path}` &&
-          entry.reason === "within-age-threshold",
-      );
-    if (fragmentResolved) {
-      const resolutionComment =
-        oldestUnconsumedFragment === null
-          ? "Resolved automatically: no unconsumed release changelog fragments remain on `main`."
-          : `Resolved automatically: oldest unconsumed release changelog fragment (\`${oldestUnconsumedFragment.path}\`) is now within the ${policy.watchdog.unconsumedFragmentMaxAgeHours}h threshold.`;
-      closedFragmentBlocker = await blockerPublisher.closeResolvedBlocker(
-        {
-          dedupeKey: "stale-unconsumed-fragment",
-          resolutionComment,
-        },
-        policy.releaseCircuitBreaker.blockerIssue,
-      );
-    }
+  if (!options.dryRun) {
+    const { blockerPublisher, escalationPublisher } = resolveWatchdogPublishers(
+      env,
+      deps,
+      loaded,
+      options,
+    );
+    const actions = await publishWatchdogActions({
+      blockerPublisher,
+      escalationPublisher,
+      evaluation,
+      healthInput,
+      openPrs,
+      oldestUnconsumedFragment,
+      policy,
+      runUrl: options.runUrl,
+    });
+    publishedBlockers = actions.publishedBlockers;
+    escalatedPrs = actions.escalatedPrs;
+    closedFragmentBlocker = actions.closedFragmentBlocker;
   }
 
   const report: WatchMergeQueueReport = Object.freeze({
-    dryRun,
+    dryRun: options.dryRun,
     enabled: true,
     evaluatedAt: evaluation.evaluatedAt,
     evaluation,
-    publishedBlockers: Object.freeze(publishedBlockers),
-    escalatedPrs: Object.freeze(escalatedPrs),
+    publishedBlockers,
+    escalatedPrs,
     closedFragmentBlocker,
   });
   writeStdout(`${JSON.stringify(report)}\n`);

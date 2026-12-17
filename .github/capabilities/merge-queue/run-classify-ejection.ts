@@ -53,34 +53,45 @@ function parsePositiveInt(raw: string | undefined): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
+function addPositiveActorId(ids: Set<number>, candidate: unknown): void {
+  if (typeof candidate === "number" && Number.isSafeInteger(candidate) && candidate >= 1) {
+    ids.add(candidate);
+  }
+}
+
+function addActorIdsFromJson(ids: Set<number>, rawJson: string): void {
+  const parsed = JSON.parse(rawJson) as unknown;
+  if (!Array.isArray(parsed)) {
+    return;
+  }
+  for (const entry of parsed) {
+    addPositiveActorId(ids, entry);
+  }
+}
+
+function addActorIdsFromFile(ids: Set<number>, actorsFile: string): void {
+  const rawDoc = JSON.parse(readFileSync(actorsFile, "utf8")) as {
+    readonly version?: unknown;
+    readonly actors?: readonly ({ readonly id?: unknown } | null | undefined)[];
+  } | null;
+  if (rawDoc?.version !== 1 || !Array.isArray(rawDoc.actors)) {
+    return;
+  }
+  for (const actor of rawDoc.actors) {
+    addPositiveActorId(ids, actor?.id);
+  }
+}
+
 export function loadTrustedActorIdSet(env: ClassifyEjectionCliEnv): ReadonlySet<number> {
   const ids = new Set<number>();
   const rawJson = env.TRUSTED_ACTOR_IDS_JSON?.trim();
   if (rawJson) {
-    const parsed = JSON.parse(rawJson) as unknown;
-    if (Array.isArray(parsed)) {
-      for (const entry of parsed) {
-        if (typeof entry === "number" && Number.isSafeInteger(entry) && entry >= 1) {
-          ids.add(entry);
-        }
-      }
-    }
+    addActorIdsFromJson(ids, rawJson);
     return ids;
   }
   const actorsFile = env.TRUSTED_ACTORS_FILE?.trim();
-  if (!actorsFile) {
-    return ids;
-  }
-  const rawDoc = JSON.parse(readFileSync(actorsFile, "utf8")) as {
-    readonly version?: unknown;
-    readonly actors?: readonly { readonly id?: unknown }[];
-  };
-  if (rawDoc?.version === 1 && Array.isArray(rawDoc.actors)) {
-    for (const actor of rawDoc.actors) {
-      if (typeof actor?.id === "number" && Number.isSafeInteger(actor.id) && actor.id >= 1) {
-        ids.add(actor.id);
-      }
-    }
+  if (actorsFile) {
+    addActorIdsFromFile(ids, actorsFile);
   }
   return ids;
 }
@@ -118,10 +129,22 @@ function resolvePolicy(env: ClassifyEjectionCliEnv, override?: MergeQueuePolicy)
   return configFile ? loadMergeQueuePolicyFile(configFile) : DEFAULT_MERGE_QUEUE_POLICY;
 }
 
-async function evaluateMergeGroupEjectionCli(
+interface ValidatedMergeGroupInput {
+  readonly repository: string;
+  readonly wrEvent: string;
+  readonly wrConclusion: string;
+  readonly wrHeadBranch: string;
+  readonly wrHeadSha: string;
+  readonly runId: number;
+  readonly prNumber: number;
+  readonly baseSha: string;
+}
+
+function validateMergeGroupEnv(
   env: ClassifyEjectionCliEnv,
-  deps: ClassifyEjectionCliDeps = {},
-): Promise<ClassifyEjectionCliOutput> {
+):
+  | { readonly ignore: ClassifyEjectionCliOutput }
+  | { readonly ignore: null; readonly input: ValidatedMergeGroupInput } {
   const repository = (env.GITHUB_REPOSITORY ?? "").trim();
   const wrEvent = (env.WR_EVENT ?? "").trim();
   const wrConclusion = (env.WR_CONCLUSION ?? "").trim();
@@ -130,69 +153,66 @@ async function evaluateMergeGroupEjectionCli(
   const runId = parsePositiveInt(env.WR_RUN_ID);
 
   if (wrEvent !== "merge_group") {
-    return buildIgnoreOutput(0, "not-merge-group", `workflow run event is "${wrEvent}"`);
+    return { ignore: buildIgnoreOutput(0, "not-merge-group", `workflow run event is "${wrEvent}"`) };
   }
   if (!FAILURE_CONCLUSIONS.has(wrConclusion.toLowerCase())) {
-    return buildIgnoreOutput(
-      0,
-      "non-failure-conclusion",
-      `workflow run conclusion is "${wrConclusion}"`,
-    );
+    return {
+      ignore: buildIgnoreOutput(
+        0,
+        "non-failure-conclusion",
+        `workflow run conclusion is "${wrConclusion}"`,
+      ),
+    };
   }
   const parsedRef = parseMergeQueueBranch(wrHeadBranch);
   if (!parsedRef) {
-    return buildIgnoreOutput(
-      0,
-      "invalid-queue-ref",
-      `head branch "${wrHeadBranch}" is not a valid gh-readonly-queue ref`,
-    );
+    return {
+      ignore: buildIgnoreOutput(
+        0,
+        "invalid-queue-ref",
+        `head branch "${wrHeadBranch}" is not a valid gh-readonly-queue ref`,
+      ),
+    };
   }
   if (runId === null) {
     throw new Error("Missing or invalid WR_RUN_ID for merge_group classification");
   }
-
-  const policy = resolvePolicy(env, deps.policy);
-  if (!policy.unblock.enabled && !policy.releaseCircuitBreaker.enabled) {
-    return buildIgnoreOutput(
-      parsedRef.prNumber,
-      "policy-disabled",
-      "both merge-queue.unblock.enabled and merge-queue.release-circuit-breaker.enabled are false",
-    );
-  }
-
-  const reader =
-    deps.reader ??
-    createGitHubQueueReader({
+  return {
+    ignore: null,
+    input: {
       repository,
-      token: env.GH_TOKEN,
-      apiUrl: env.GITHUB_API_URL || undefined,
-    });
+      wrEvent,
+      wrConclusion,
+      wrHeadBranch,
+      wrHeadSha,
+      runId,
+      prNumber: parsedRef.prNumber,
+      baseSha: parsedRef.baseSha,
+    },
+  };
+}
 
-  const pr = await reader.readPullRequestQueueState(parsedRef.prNumber);
-  if (!pr) {
-    return buildIgnoreOutput(
-      parsedRef.prNumber,
-      "pr-not-open",
-      `PR #${parsedRef.prNumber} not found`,
-    );
-  }
-
-  const jobsResult = await reader.readWorkflowRunJobs(runId);
-  const trustedActorIds = loadTrustedActorIdSet(env);
+function buildEjectionSnapshot(
+  input: ValidatedMergeGroupInput,
+  pr: NonNullable<Awaited<ReturnType<MergeQueueSnapshotReader["readPullRequestQueueState"]>>>,
+  jobsResult: Awaited<ReturnType<MergeQueueSnapshotReader["readWorkflowRunJobs"]>>,
+  trustedActorIds: ReadonlySet<number>,
+): MergeQueueEjectionSnapshot {
   const authorId = pr.author?.databaseId ?? null;
   const isCrossRepository =
     pr.isCrossRepository ||
-    (repository.length > 0 &&
-      (pr.headRepositoryFullName !== repository || pr.baseRepositoryFullName !== repository));
+    (input.repository.length > 0 &&
+      (pr.headRepositoryFullName !== input.repository ||
+        pr.baseRepositoryFullName !== input.repository));
 
-  const snapshot: MergeQueueEjectionSnapshot = Object.freeze({
+  return Object.freeze({
     workflowRun: Object.freeze({
-      runId,
-      event: wrEvent,
-      conclusion: wrConclusion,
-      headBranch: wrHeadBranch,
-      headSha: wrHeadSha,
-      baseSha: parsedRef.baseSha,
+      runId: input.runId,
+      event: input.wrEvent,
+      conclusion: input.wrConclusion,
+      headBranch: input.wrHeadBranch,
+      headSha: input.wrHeadSha,
+      baseSha: input.baseSha,
       failedJobs: jobsResult.failedJobs,
       jobsTruncated: jobsResult.truncated,
     }),
@@ -213,7 +233,43 @@ async function evaluateMergeGroupEjectionCli(
       removalEvents: pr.removalEvents,
     }),
   });
+}
 
+async function evaluateMergeGroupEjectionCli(
+  env: ClassifyEjectionCliEnv,
+  deps: ClassifyEjectionCliDeps = {},
+): Promise<ClassifyEjectionCliOutput> {
+  const validated = validateMergeGroupEnv(env);
+  if (validated.ignore !== null) {
+    return validated.ignore;
+  }
+  const { input } = validated;
+
+  const policy = resolvePolicy(env, deps.policy);
+  if (!policy.unblock.enabled && !policy.releaseCircuitBreaker.enabled) {
+    return buildIgnoreOutput(
+      input.prNumber,
+      "policy-disabled",
+      "both merge-queue.unblock.enabled and merge-queue.release-circuit-breaker.enabled are false",
+    );
+  }
+
+  const reader =
+    deps.reader ??
+    createGitHubQueueReader({
+      repository: input.repository,
+      token: env.GH_TOKEN,
+      apiUrl: env.GITHUB_API_URL || undefined,
+    });
+
+  const pr = await reader.readPullRequestQueueState(input.prNumber);
+  if (!pr) {
+    return buildIgnoreOutput(input.prNumber, "pr-not-open", `PR #${input.prNumber} not found`);
+  }
+
+  const jobsResult = await reader.readWorkflowRunJobs(input.runId);
+  const trustedActorIds = loadTrustedActorIdSet(env);
+  const snapshot = buildEjectionSnapshot(input, pr, jobsResult, trustedActorIds);
   const decision = classifyMergeQueueEjection(snapshot, policy);
   return Object.freeze({
     decision,

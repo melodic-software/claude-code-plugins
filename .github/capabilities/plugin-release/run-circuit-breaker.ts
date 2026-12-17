@@ -245,6 +245,83 @@ function activeBlockerShortCircuits(
   return normalizedBase.length > 0 && normalizedMain.length > 0 && normalizedBase !== normalizedMain;
 }
 
+function collectCheckLookupOids(
+  ejections: readonly ReleaseEjectionRecord[],
+  normalizedHead: string,
+  actionableReasons: ReadonlySet<string>,
+  maxLookups: number,
+): readonly string[] {
+  const lookupOids: string[] = [];
+  const seenOids = new Set<string>();
+  for (let index = ejections.length - 1; index >= 0; index -= 1) {
+    const record = ejections[index];
+    if (!record || !isEligibleForCheckEnrichment(record, normalizedHead, actionableReasons)) {
+      continue;
+    }
+    const oid = (record.beforeCommitOid ?? "").trim();
+    const key = oid.toLowerCase();
+    if (!oid || seenOids.has(key)) {
+      continue;
+    }
+    seenOids.add(key);
+    lookupOids.push(oid);
+    if (lookupOids.length >= maxLookups) {
+      break;
+    }
+  }
+  return lookupOids;
+}
+
+async function fetchFailingChecksByOid(
+  reader: MergeQueueSnapshotReader,
+  lookupOids: readonly string[],
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const failingByOid = new Map<string, readonly string[]>();
+  for (const oid of lookupOids) {
+    try {
+      const checkRuns = await reader.readCommitCheckRuns(oid);
+      const names = extractFailingCheckNames(checkRuns);
+      if (names.length > 0) {
+        failingByOid.set(oid.toLowerCase(), names);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(
+        `run-circuit-breaker: check-run lookup failed for ${oid.slice(0, 12)}: ${message}\n`,
+      );
+    }
+  }
+  return failingByOid;
+}
+
+function applyFailingChecksToEjections(
+  ejections: readonly ReleaseEjectionRecord[],
+  context: {
+    readonly normalizedHead: string;
+    readonly actionableReasons: ReadonlySet<string>;
+    readonly failingByOid: ReadonlyMap<string, readonly string[]>;
+  },
+): readonly ReleaseEjectionRecord[] {
+  return Object.freeze(
+    ejections.map((record) => {
+      if (
+        !isEligibleForCheckEnrichment(record, context.normalizedHead, context.actionableReasons)
+      ) {
+        return record;
+      }
+      const oidKey = (record.beforeCommitOid ?? "").trim().toLowerCase();
+      const names = context.failingByOid.get(oidKey);
+      if (!names || names.length === 0) {
+        return record;
+      }
+      return Object.freeze({
+        ...record,
+        failingChecks: names,
+      });
+    }),
+  );
+}
+
 async function enrichEjectionsWithFailingChecks(
   snapshot: ReleasePrCircuitSnapshot,
   policy: MergeQueuePolicy,
@@ -268,69 +345,25 @@ async function enrichEjectionsWithFailingChecks(
     MAX_CHECK_RUN_LOOKUPS_CEILING,
     Math.max(DEFAULT_MAX_CHECK_RUN_LOOKUPS, policy.releaseCircuitBreaker.tripAfterSameCheckFailures),
   );
-  const lookupOids: string[] = [];
-  const seenOids = new Set<string>();
-
-  for (let index = snapshot.ejectionsOnHead.length - 1; index >= 0; index -= 1) {
-    const record = snapshot.ejectionsOnHead[index];
-    if (!record || !isEligibleForCheckEnrichment(record, normalizedHead, actionableReasons)) {
-      continue;
-    }
-    const oid = (record.beforeCommitOid ?? "").trim();
-    if (!oid) {
-      continue;
-    }
-    const key = oid.toLowerCase();
-    if (seenOids.has(key)) {
-      continue;
-    }
-    seenOids.add(key);
-    lookupOids.push(oid);
-    if (lookupOids.length >= maxLookups) {
-      break;
-    }
-  }
-
+  const lookupOids = collectCheckLookupOids(
+    snapshot.ejectionsOnHead,
+    normalizedHead,
+    actionableReasons,
+    maxLookups,
+  );
   if (lookupOids.length === 0) {
     return snapshot.ejectionsOnHead;
   }
 
-  const failingByOid = new Map<string, readonly string[]>();
-  for (const oid of lookupOids) {
-    try {
-      const checkRuns = await reader.readCommitCheckRuns(oid);
-      const names = extractFailingCheckNames(checkRuns);
-      if (names.length > 0) {
-        failingByOid.set(oid.toLowerCase(), names);
-      }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(
-        `run-circuit-breaker: check-run lookup failed for ${oid.slice(0, 12)}: ${message}\n`,
-      );
-    }
-  }
-
+  const failingByOid = await fetchFailingChecksByOid(reader, lookupOids);
   if (failingByOid.size === 0) {
     return snapshot.ejectionsOnHead;
   }
-
-  return Object.freeze(
-    snapshot.ejectionsOnHead.map((record) => {
-      if (!isEligibleForCheckEnrichment(record, normalizedHead, actionableReasons)) {
-        return record;
-      }
-      const oidKey = (record.beforeCommitOid ?? "").trim().toLowerCase();
-      const names = failingByOid.get(oidKey);
-      if (!names || names.length === 0) {
-        return record;
-      }
-      return Object.freeze({
-        ...record,
-        failingChecks: names,
-      });
-    }),
-  );
+  return applyFailingChecksToEjections(snapshot.ejectionsOnHead, {
+    normalizedHead,
+    actionableReasons,
+    failingByOid,
+  });
 }
 
 async function evaluateCircuitBreakerCli(

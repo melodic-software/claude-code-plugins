@@ -176,6 +176,84 @@ async function verifyLatestReleasePrMerged(
   return { merged: false, prNumber: null };
 }
 
+async function handleTrippedReleaseBlocker(
+  env: ReleaseBlockerCliEnv,
+  publisher: BlockerIssuePort,
+  blockerPolicy: PipelineMergeQueueConfig["policy"]["releaseCircuitBreaker"]["blockerIssue"],
+): Promise<ReleaseBlockerCliOutcome> {
+  const rawTrip = (env.TRIP_JSON ?? "").trim();
+  if (!rawTrip) {
+    throw new Error("TRIPPED=true requires TRIP_JSON");
+  }
+  const payload = parseTripPayload(rawTrip);
+  if (!payload.fileBlockerIssue) {
+    return Object.freeze({
+      mode: "noop",
+      reason: "blocker-issue-disabled",
+    });
+  }
+  const runUrl = (env.WORKFLOW_RUN_URL ?? "").trim();
+  const stateMarker = renderCircuitBreakerStateMarker(payload.trippedBaseSha, payload.headSha);
+  const publishResult = await publisher.publishBlocker(
+    {
+      dedupeKey: RELEASE_BLOCKER_DEDUPE_KEY,
+      title: `Release PR #${payload.prNumber} (release/plugins) blocked: ${payload.reason}`,
+      body: renderReleaseBlockerBody(payload, runUrl),
+      fingerprint: `${payload.trippedBaseSha}:${payload.headSha}:${payload.reason}`,
+      updateComment: `${stateMarker}\n\nCircuit breaker remains tripped for release PR #${payload.prNumber} on base \`${payload.trippedBaseSha.slice(0, 12)}\` (reason: \`${payload.reason}\`).${runUrl ? ` Run: ${runUrl}` : ""}`,
+      syncBody: true,
+    },
+    blockerPolicy,
+  );
+  return Object.freeze({
+    mode: "tripped",
+    publishResult,
+  });
+}
+
+async function handleResolvedReleaseBlocker(
+  env: ReleaseBlockerCliEnv,
+  github: GitHubClient,
+  publisher: BlockerIssuePort,
+  blockerPolicy: PipelineMergeQueueConfig["policy"]["releaseCircuitBreaker"]["blockerIssue"],
+): Promise<ReleaseBlockerCliOutcome> {
+  const repository = (env.GITHUB_REPOSITORY ?? "").trim();
+  let merged = env.RELEASE_MERGED === "true";
+  let mergedPrNumber: number | null = null;
+  if (!merged) {
+    const check = await verifyLatestReleasePrMerged(
+      github,
+      repository,
+      env.RELEASE_PR_FOUND !== "false",
+    );
+    merged = check.merged;
+    mergedPrNumber = check.prNumber;
+  }
+  if (!merged) {
+    return Object.freeze({
+      mode: "noop",
+      reason: "release-pr-not-merged",
+    });
+  }
+  const mainSha = (env.MAIN_SHA ?? "").trim();
+  const prRef = mergedPrNumber !== null ? ` (#${mergedPrNumber})` : "";
+  const shaNote = mainSha ? ` at \`main\` \`${mainSha.slice(0, 12)}\`` : "";
+  const resolutionComment = `Resolved automatically: \`release/plugins\` pull request${prRef} merged cleanly${shaNote}.`;
+  const circuitBreakerClose = await publisher.closeResolvedBlocker(
+    { dedupeKey: RELEASE_BLOCKER_DEDUPE_KEY, resolutionComment },
+    blockerPolicy,
+  );
+  const staleReleaseClose = await publisher.closeResolvedBlocker(
+    { dedupeKey: STALE_RELEASE_PR_DEDUPE_KEY, resolutionComment },
+    blockerPolicy,
+  );
+  return Object.freeze({
+    mode: "closed-resolved",
+    circuitBreakerClose,
+    staleReleaseClose,
+  });
+}
+
 export async function runReleaseBlockerCli(
   env: ReleaseBlockerCliEnv = process.env,
   deps: ReleaseBlockerCliDeps = {},
@@ -200,88 +278,20 @@ export async function runReleaseBlockerCli(
       priorityFieldId: loaded.issueFieldIds.priorityFieldId,
     });
 
+  let outcome: ReleaseBlockerCliOutcome;
   if (env.TRIPPED === "true") {
-    const rawTrip = (env.TRIP_JSON ?? "").trim();
-    if (!rawTrip) {
-      throw new Error("TRIPPED=true requires TRIP_JSON");
-    }
-    const payload = parseTripPayload(rawTrip);
-    if (!payload.fileBlockerIssue) {
-      const noop: ReleaseBlockerCliOutcome = Object.freeze({
-        mode: "noop",
-        reason: "blocker-issue-disabled",
-      });
-      writeStdout(`${JSON.stringify(noop)}\n`);
-      return noop;
-    }
-    const runUrl = (env.WORKFLOW_RUN_URL ?? "").trim();
-    const stateMarker = renderCircuitBreakerStateMarker(payload.trippedBaseSha, payload.headSha);
-    const publishResult = await publisher.publishBlocker(
-      {
-        dedupeKey: RELEASE_BLOCKER_DEDUPE_KEY,
-        title: `Release PR #${payload.prNumber} (release/plugins) blocked: ${payload.reason}`,
-        body: renderReleaseBlockerBody(payload, runUrl),
-        fingerprint: `${payload.trippedBaseSha}:${payload.headSha}:${payload.reason}`,
-        updateComment: `${stateMarker}\n\nCircuit breaker remains tripped for release PR #${payload.prNumber} on base \`${payload.trippedBaseSha.slice(0, 12)}\` (reason: \`${payload.reason}\`).${runUrl ? ` Run: ${runUrl}` : ""}`,
-        syncBody: true,
-      },
-      blockerPolicy,
-    );
-    const outcome: ReleaseBlockerCliOutcome = Object.freeze({
-      mode: "tripped",
-      publishResult,
+    outcome = await handleTrippedReleaseBlocker(env, publisher, blockerPolicy);
+  } else if (env.RELEASE_MERGED === "true" || env.RELEASE_PR_FOUND === "false") {
+    outcome = await handleResolvedReleaseBlocker(env, github, publisher, blockerPolicy);
+  } else {
+    outcome = Object.freeze({
+      mode: "noop",
+      reason: "no-blocker-action-needed",
     });
-    writeStdout(`${JSON.stringify(outcome)}\n`);
-    return outcome;
   }
 
-  if (env.RELEASE_MERGED === "true" || env.RELEASE_PR_FOUND === "false") {
-    let merged = env.RELEASE_MERGED === "true";
-    let mergedPrNumber: number | null = null;
-    if (!merged) {
-      const check = await verifyLatestReleasePrMerged(
-        github,
-        repository,
-        env.RELEASE_PR_FOUND !== "false",
-      );
-      merged = check.merged;
-      mergedPrNumber = check.prNumber;
-    }
-    if (!merged) {
-      const noop: ReleaseBlockerCliOutcome = Object.freeze({
-        mode: "noop",
-        reason: "release-pr-not-merged",
-      });
-      writeStdout(`${JSON.stringify(noop)}\n`);
-      return noop;
-    }
-    const mainSha = (env.MAIN_SHA ?? "").trim();
-    const prRef = mergedPrNumber !== null ? ` (#${mergedPrNumber})` : "";
-    const shaNote = mainSha ? ` at \`main\` \`${mainSha.slice(0, 12)}\`` : "";
-    const resolutionComment = `Resolved automatically: \`release/plugins\` pull request${prRef} merged cleanly${shaNote}.`;
-    const circuitBreakerClose = await publisher.closeResolvedBlocker(
-      { dedupeKey: RELEASE_BLOCKER_DEDUPE_KEY, resolutionComment },
-      blockerPolicy,
-    );
-    const staleReleaseClose = await publisher.closeResolvedBlocker(
-      { dedupeKey: STALE_RELEASE_PR_DEDUPE_KEY, resolutionComment },
-      blockerPolicy,
-    );
-    const outcome: ReleaseBlockerCliOutcome = Object.freeze({
-      mode: "closed-resolved",
-      circuitBreakerClose,
-      staleReleaseClose,
-    });
-    writeStdout(`${JSON.stringify(outcome)}\n`);
-    return outcome;
-  }
-
-  const noop: ReleaseBlockerCliOutcome = Object.freeze({
-    mode: "noop",
-    reason: "no-blocker-action-needed",
-  });
-  writeStdout(`${JSON.stringify(noop)}\n`);
-  return noop;
+  writeStdout(`${JSON.stringify(outcome)}\n`);
+  return outcome;
 }
 
 if (process.argv[1]?.endsWith("run-release-blocker.ts")) {
