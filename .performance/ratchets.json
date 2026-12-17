@@ -192,14 +192,14 @@
       "command": "python3 plugins/evals/skills/audit/scripts/audit-suite.py plugins/*/ --counter uncalibrated_judged",
       "field": "uncalibrated_judged",
       "goal": "Judged graders count only after calibration (docs/review/evals.md, \"What a case must earn\"): no new judged grader lands without labeled samples, and the count falls as graders are calibrated, replaced or pruned.",
-      "ceiling": 1327
+      "ceiling": 1318
     },
     {
       "name": "evals-legacy-sets",
       "command": "python3 plugins/evals/skills/audit/scripts/audit-suite.py plugins/*/ --counter legacy_sets",
       "field": "legacy_sets",
       "goal": "No new legacy skills/<skill>/evals/evals.json set (docs/migration-playbook.md, evals warrant policy); the count falls as sets are converted or retired.",
-      "ceiling": 167
+      "ceiling": 166
     },
     {
       "name": "evals-cases-over-guide",
@@ -220,7 +220,7 @@
         "code-tidying:batch-simplify": 3,
         "code-tidying:remove-comments": 19,
         "code-tidying:setup": 1,
-        "code-tidying:tidy": 5,
+        "code-tidying:tidy": 4,
         "codebase-health:audit": 5,
         "context-budget:audit": 9,
         "corrections:codify": 54,
@@ -248,7 +248,6 @@
         "implementation:implement-dispatch": 11,
         "improvement:find": 9,
         "improvement:improve": 4,
-        "instruction-placement:audit": 1,
         "instruction-placement:realign": 3,
         "javascript-format:setup": 1,
         "knowledge:absorb-upstream": 1,
@@ -282,7 +281,7 @@
         "skill-quality:check": 5,
         "songwriting:suno": 11,
         "source-control:pull-request": 31,
-        "source-control:worktree": 3,
+        "source-control:worktree": 2,
         "testing:audit": 13,
         "testing:run-e2e": 54,
         "testing:write": 10,
@@ -301,9 +300,9 @@
         "work-items:decompose": 18,
         "work-items:setup": 14,
         "work-items:ship": 9,
-        "work-items:track": 5,
+        "work-items:track": 4,
         "work-items:triage": 50,
-        "work-items:work": 31,
+        "work-items:work": 28,
         "work-items:work-loop": 35,
         "writing:be-concise": 3,
         "x:read": 19
