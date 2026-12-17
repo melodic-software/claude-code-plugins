@@ -109,6 +109,43 @@ adoption:
 review-threads:
   reviewer-ids: [199175422, 62310815] # magic-id: allow GitHub reviewer bot user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
+merge-queue:
+  actionable-removal-reasons:
+    - failed_checks
+    - merge_conflict
+    - branch_protection_failure
+  owned-branch-prefixes:
+    - release/
+    - chore/standards-sync
+  unblock:
+    enabled: true
+    stale-base-sync: merge
+    conflict-action: escalate
+    protected-file-action: escalate
+    non-actionable-hold-jobs:
+      - Select Tests
+  release-circuit-breaker:
+    enabled: true
+    max-rebuilds-per-base: 1
+    trip-after-ejections: 2
+    trip-after-same-check-failures: 2
+    trip-on-pr-ci-failure-at-tip: true
+    auto-resume-on-main-advance: true
+    blocker-issue:
+      enabled: true
+      type: Bug
+      priority: critical
+      work-status: needs-triage
+      bypass-label: main-red
+      dispatch-triage: true
+      lock: true
+      auto-close-on-merge: true
+  watchdog:
+    enabled: true
+    release-pr-max-age-hours: 6
+    unconsumed-fragment-max-age-hours: 12
+    stranded-pr-grace-minutes: 45
+
 merge:
   rung: merge
   authority: pr-merge
