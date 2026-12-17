@@ -4357,8 +4357,59 @@ test("fault-reason: every refusal on an answer GitHub gave keeps its reason", as
   assert.deepEqual(await dispatched({ github: fakeGitHub(dispatcherRoutes()), ...on }), PROCEED);
 });
 
-test("fault-reason: action.yml passes the input as FAULT_REASON, empty by default", () => {
+test("options-json: action.yml contracts to <= 7 inputs and forwards OPTIONS_JSON and OPTIONS_PAYLOAD_FILE", async () => {
   const action = readFileSync(path.join(HERE, "action.yml"), "utf8");
-  assert.match(action, /\n  fault-reason:\n(?: {4}.*\n)+? {4}default: ""\n/);
-  assert.match(action, /\n {8}FAULT_REASON: \$\{\{ inputs\.fault-reason \}\}\n/);
+  const inputsSection = /\ninputs:\n([\s\S]*?)\noutputs:\n/.exec(action)?.[1] ?? "";
+  const inputNames = [...inputsSection.matchAll(/^ {2}([a-z][a-z0-9-]*):$/gm)].map((m) => m[1]);
+  assert.ok(inputNames.length <= 7, `expected <= 7 inputs, got ${inputNames.length}: ${inputNames.join(", ")}`);
+  assert.ok(inputNames.includes("options-json"));
+  assert.ok(inputNames.includes("payload-file"));
+  assert.match(action, /\n {8}OPTIONS_JSON: \$\{\{ inputs\.options-json \}\}\n/);
+  assert.match(action, /\n {8}OPTIONS_PAYLOAD_FILE: \$\{\{ inputs\.payload-file \}\}\n/);
+
+  const outputPath = writeJson("options-json-out", "");
+  const eventPath = writeJson("options-json-event.json", fixture("event-pull-request.json"));
+  const own = { id: Number(OWN_RUN_ID), run_attempt: 1, triggering_actor: USERS["kyle-sexton"] };
+  await main({
+    env: {
+      EVENT_NAME: "pull_request",
+      OPT_DEFAULT_EVENT_NAME: "pull_request",
+      EVENT_PATH: eventPath,
+      OPT_DEFAULT_EVENT_PATH: eventPath,
+      TRIGGERING_ACTOR: "kyle-sexton",
+      OPT_DEFAULT_TRIGGERING_ACTOR: "kyle-sexton",
+      TRUSTED_ACTORS_PATH: LIST,
+      REPOSITORY,
+      GITHUB_OUTPUT: outputPath,
+      GITHUB_RUN_ID: OWN_RUN_ID,
+      GITHUB_RUN_ATTEMPT: "1",
+      OPTIONS_JSON: JSON.stringify({ "fault-reason": true }),
+    },
+    github: fakeGitHub({ [OWN_ROUTE]: new GitHubError(503, "down") }),
+    sleep: async () => {},
+  });
+  assert.deepEqual(readOutputs(readFileSync(outputPath, "utf8")), STOPPED("read-fault"));
+
+  for (const [label, extraEnv] of [
+    ["invalid options-json", { OPTIONS_JSON: "{bad" }],
+    ["forbidden github-token", { OPTIONS_JSON: JSON.stringify({ "github-token": "ghp_x" }) }],
+    ["unreadable payload-file", { OPTIONS_PAYLOAD_FILE: path.join(dir, "missing.json") }],
+  ]) {
+    const failOut = writeJson(`fail-${label.replaceAll(" ", "-")}`, "");
+    await main({
+      env: {
+        EVENT_NAME: "pull_request",
+        EVENT_PATH: eventPath,
+        TRUSTED_ACTORS_PATH: LIST,
+        REPOSITORY,
+        GITHUB_OUTPUT: failOut,
+        GITHUB_RUN_ID: OWN_RUN_ID,
+        GITHUB_RUN_ATTEMPT: "1",
+        ...extraEnv,
+      },
+      github: fakeGitHub({ [OWN_ROUTE]: own }),
+      sleep: async () => {},
+    });
+    assert.deepEqual(readOutputs(readFileSync(failOut, "utf8")), STOPPED("list-unreadable"), label);
+  }
 });

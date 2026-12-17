@@ -67,10 +67,27 @@ test("resolveLegOptions merges options-json overrides over legacy inputs and rej
   assert.equal(overridden.jobId, "run-eval-subscription");
 
   const outputs = buildOptionOutputs(legacy);
+  assert.equal(outputs["event-name"], "workflow_dispatch");
   assert.equal(outputs["env-scrub-flag"], "1");
   assert.equal(outputs["effective-calibrate"], "true");
   assert.equal(outputs["effective-probes"], "true");
   assert.equal(outputs["stage-root"], ".base");
+
+  const withLegOverrides = resolveLegOptions({
+    OPTIONS_JSON: JSON.stringify({ plugin: "testing", "max-cost-usd": 7 }),
+    LEG_OPTIONS_JSON: JSON.stringify({
+      "job-id": "run-eval-subscription",
+      pass: "compare-after",
+      "prev-reason": "credit-stop",
+    }),
+    MODE: "pass",
+    LEG: "subscription",
+  });
+  assert.equal(withLegOverrides.plugin, "testing");
+  assert.equal(withLegOverrides.maxCostUsd, "7");
+  assert.equal(withLegOverrides.pass, "compare-after");
+  assert.equal(withLegOverrides.prevReason, "credit-stop");
+  assert.equal(withLegOverrides.jobId, "run-eval-subscription");
 
   const prOutputs = buildOptionOutputs(
     resolveLegOptions({

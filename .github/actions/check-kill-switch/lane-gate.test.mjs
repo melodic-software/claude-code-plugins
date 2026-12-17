@@ -184,7 +184,7 @@ test("the eval leg reads the evals lane's block on both of pr-run-plugin-evals' 
   for (const job of Object.values(workflow("_measure-skill-edit-pass.yml").jobs)) assert.equal(job.with?.["lane-block"], undefined);
   const steps = workflow("pr-run-plugin-evals-leg.yml").jobs["run-eval"].steps;
   assert.equal(steps.find((step) => /npm ci .*resolve-config$/.test(step.run ?? "")), undefined, "the eval leg does not install resolve-config");
-  assert.equal(steps.find((step) => step.id === "standards").if, "inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'");
+  assert.equal(steps.find((step) => step.id === "standards").if, "inputs.mode == 'suite' && steps.opts.outputs.event-name == 'workflow_dispatch'");
 });
 
 test("every lane with a workflow here has a gate that reads its block, or a recorded reason it has none", () => {

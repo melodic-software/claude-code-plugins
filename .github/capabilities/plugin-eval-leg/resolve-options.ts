@@ -11,6 +11,7 @@ import {
 
 export interface ResolveOptionsEnv {
   readonly OPTIONS_JSON?: string | undefined;
+  readonly LEG_OPTIONS_JSON?: string | undefined;
   readonly RUNNER_TEMP?: string | undefined;
   readonly GITHUB_OUTPUT?: string | undefined;
   readonly MODE?: string | undefined;
@@ -110,7 +111,10 @@ function readBoolOption(
 }
 
 export function resolveLegOptions(env: ResolveOptionsEnv): EvalLegOptions {
-  const overrides = parseOptionsObject(env.OPTIONS_JSON);
+  const overrides: Readonly<Record<string, unknown>> = {
+    ...parseOptionsObject(env.OPTIONS_JSON),
+    ...parseOptionsObject(env.LEG_OPTIONS_JSON),
+  };
   const mode = readStringOption(overrides, "mode", env.MODE);
   const leg = readStringOption(overrides, "leg", env.LEG);
   const defaultJobId = leg === "subscription" ? "run-eval-subscription" : "run-eval";
@@ -205,6 +209,7 @@ export function buildOptionOutputs(
 
   return {
     "job-id": options.jobId,
+    "event-name": options.eventName,
     "pr-base-sha": options.prBaseSha,
     "pr-head-sha": options.prHeadSha,
     "credit-next-leg": options.creditNextLeg,

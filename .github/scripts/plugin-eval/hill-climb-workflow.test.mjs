@@ -217,13 +217,14 @@ test("check-inputs stops a suite whose case loads a sibling plugin before any mo
   }
 });
 
-test("every pass runs 3 runs per case per arm under --max-cost-usd 5, with no tool beyond the read-only set", () => {
+test("every pass runs 3 runs per case per arm under --max-cost-usd 5, with no tool beyond the read-only set", async () => {
+  const { resolveLegOptions } = await import("../../capabilities/plugin-eval-leg/resolve-options.ts");
   const run = step(leg, "Run the pass");
   assert.match(run, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-pass\.sh\n/);
   assert.equal(runPassScript.match(/^claude plugin eval /gm).length, 1);
   assert.match(runPassScript, /--max-cost-usd "\$MAX_COST" --runs 3 --scaffold --keep-temp/);
   assert.match(run, /MAX_COST: \$\{\{ steps\.opts\.outputs\.max-cost-usd \}\}\n/);
-  assert.match(pass, /max-cost-usd:\n(?: {8}[^\n]*\n)*? {8}default: 5\n/);
+  assert.equal(resolveLegOptions({ MODE: "pass", LEG: "key" }).maxCostUsd, "5");
   assert.doesNotMatch(main, /max-cost-usd:/);
   assert.doesNotMatch(run + runPassScript, /--allow-tools|--allow-real-servers/);
   assert.match(run, /CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"/);
@@ -372,10 +373,10 @@ test("every eval entry job runs only while CLAUDE_EVALS_DISABLED is exactly fals
 });
 
 test("pass workflow accepts cases through env, passes --cases when set, and rejects case+cases", () => {
-  assert.match(
-    pass,
-    /\n {6}cases:\n {8}description: Exact case names, space-separated; stages a suite copy with only these cases\. Not with case\.\n {8}required: false\n {8}type: string\n {8}default: ""\n/,
-  );
+  const passWf = workflowText(pass);
+  for (const id of ["run-eval", "run-eval-subscription"]) {
+    assert.equal(passWf.jobInputs(id)["options-json"], "${{ inputs.options-json }}", id);
+  }
   const stage = step(leg, "Stage the suite");
   assert.match(stage, /CASE: \$\{\{ steps\.opts\.outputs\.case \}\}\n/);
   assert.match(stage, /CASES: \$\{\{ steps\.opts\.outputs\.cases \}\}\n/);

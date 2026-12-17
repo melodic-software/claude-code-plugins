@@ -5,42 +5,11 @@ on:
     inputs:
       mode: { description: "suite runs pr-run-plugin-evals; pass runs _measure-skill-edit-pass.", required: true, type: string }
       leg: { description: "Credential leg (key or subscription).", required: true, type: string }
-      job-id: { description: "Caller job id, kept in pass artifact names.", required: false, type: string, default: "" }
       lane: { description: "Lane name recorded in lane-outcome records.", required: true, type: string }
       lane-block: { description: "Lane id whose lanes.<id> block stops the leg before its model step.", required: false, type: string, default: "" }
       base-sha: { description: "Default branch commit checked out into .base.", required: true, type: string }
-      event-name: { description: "Caller github.event_name for suite mode (workflow_dispatch or workflow_run).", required: false, type: string, default: "" }
-      options-json: { description: "Optional JSON object overriding consolidated leg options.", required: false, type: string, default: "{}" }
-      pr-base-sha: { description: "Pull request base commit for suite workflow_run plugin selection.", required: false, type: string, default: "" }
-      pr-head-sha: { description: "Pull request head commit for suite workflow_run runs.", required: false, type: string, default: "" }
-      credit-next-leg: { description: "Key-credit gate next-leg output for the key leg.", required: false, type: string, default: "" }
-      credit-next-reason: { description: "Key-credit gate next-reason output for the key leg.", required: false, type: string, default: "" }
-      credit-marker: { description: "Key-credit stop marker name for the key leg.", required: false, type: string, default: "" }
-      prev-reason: { description: "Key leg handoff reason passed to the subscription leg.", required: false, type: string, default: "" }
-      allow-subscription: { description: "Whether a pass key stop may move to the subscription leg.", required: false, type: boolean, default: false }
-      target: { description: "Plugin directory for suite mode, such as plugins/testing.", required: false, type: string, default: "" }
-      plugin: { description: "Plugin directory name for pass mode, such as testing.", required: false, type: string, default: "" }
-      pass: { description: "Pass name in pass artifact names, such as a, a2 or b.", required: false, type: string, default: "" }
-      case: { description: "Optional --case name glob.", required: false, type: string, default: "" }
-      cases: { description: "Exact case names, space-separated. Not with case.", required: false, type: string, default: "" }
-      tags: { description: "Space-separated --tag values; empty passes none.", required: false, type: string, default: "" }
-      runs: { description: "Runs per case per arm for suite dispatch runs.", required: false, type: number, default: 1 }
-      max-cost-usd: { description: "Per-run cost ceiling in whole US dollars, 1 to 12.", required: false, type: number, default: 5 }
-      deterministic-only: { description: "Run only deterministic cases in suite dispatch mode.", required: false, type: boolean, default: false }
-      allow-tools: { description: "Tools added in suite dispatch mode to those the selected cases declare in allowed_tools.", required: false, type: string, default: "" }
-      allow-real-servers: { description: "Start real MCP servers in suite dispatch mode.", required: false, type: boolean, default: false }
-      debug-errors: { description: "Print short Bash error excerpts in suite dispatch mode.", required: false, type: boolean, default: false }
-      debug-commands: { description: "Print Bash command lines in suite dispatch mode.", required: false, type: boolean, default: false }
-      env-scrub: { description: "Strip credentials from Bash subprocesses in suite dispatch mode.", required: false, type: boolean, default: true }
-      model: { description: "Optional --model override for suite dispatch runs.", required: false, type: string, default: "" }
-      effort: { description: "Optional CLAUDE_CODE_EFFORT_LEVEL for suite dispatch runs.", required: false, type: string, default: "" }
-      judge-model: { description: "Optional --judge-model override for suite dispatch runs.", required: false, type: string, default: "" }
-      calibrate: { description: "Suite dispatch only; run calibrate-judge.py's generated suite and score the judge.", required: false, type: boolean, default: false }
-      advisory: { description: "Warn without failing when a workflow_dispatch suite run writes a valid FAIL verdict.", required: false, type: boolean, default: false }
-      ablation: { description: "Ablation arm mode (none or with-without).", required: false, type: string, default: "" }
-      probes: { description: "Run the plugin's probes/*.json as emitted invocation-probe cases instead of its eval suite.", required: false, type: boolean, default: false }
-      edit-artifact-id: { description: "Artifact id holding edit.patch in pass mode.", required: false, type: string, default: "" }
-      edit-sha256: { description: "SHA-256 recorded for edit.patch in pass mode.", required: false, type: string, default: "" }
+      options-json: { description: "Optional JSON object carrying consolidated leg options.", required: false, type: string, default: "{}" }
+      leg-options-json: { description: "Optional JSON object carrying per-leg handoff and credit-gate options.", required: false, type: string, default: "{}" }
     secrets:
       credential:
         required: false
@@ -100,42 +69,11 @@ jobs:
         id: opts
         env:
           OPTIONS_JSON: ${{ inputs.options-json }}
+          LEG_OPTIONS_JSON: ${{ inputs.leg-options-json }}
           MODE: ${{ inputs.mode }}
           LEG: ${{ inputs.leg }}
-          JOB_ID: ${{ inputs.job-id }}
           LANE: ${{ inputs.lane }}
           LANE_BLOCK: ${{ inputs.lane-block }}
-          EVENT_NAME: ${{ inputs.event-name }}
-          PR_BASE_SHA: ${{ inputs.pr-base-sha }}
-          PR_HEAD_SHA: ${{ inputs.pr-head-sha }}
-          CREDIT_NEXT_LEG: ${{ inputs.credit-next-leg }}
-          CREDIT_NEXT_REASON: ${{ inputs.credit-next-reason }}
-          CREDIT_MARKER: ${{ inputs.credit-marker }}
-          PREV_REASON: ${{ inputs.prev-reason }}
-          ALLOW_SUBSCRIPTION: ${{ inputs.allow-subscription }}
-          TARGET: ${{ inputs.target }}
-          PLUGIN: ${{ inputs.plugin }}
-          PASS: ${{ inputs.pass }}
-          CASE: ${{ inputs.case }}
-          CASES: ${{ inputs.cases }}
-          TAGS: ${{ inputs.tags }}
-          RUNS: ${{ inputs.runs }}
-          MAX_COST_USD: ${{ inputs.max-cost-usd }}
-          DETERMINISTIC_ONLY: ${{ inputs.deterministic-only }}
-          ALLOW_TOOLS: ${{ inputs.allow-tools }}
-          ALLOW_REAL_SERVERS: ${{ inputs.allow-real-servers }}
-          DEBUG_ERRORS: ${{ inputs.debug-errors }}
-          DEBUG_COMMANDS: ${{ inputs.debug-commands }}
-          ENV_SCRUB: ${{ inputs.env-scrub }}
-          MODEL: ${{ inputs.model }}
-          EFFORT: ${{ inputs.effort }}
-          JUDGE_MODEL: ${{ inputs.judge-model }}
-          CALIBRATE: ${{ inputs.calibrate }}
-          ADVISORY: ${{ inputs.advisory }}
-          ABLATION: ${{ inputs.ablation }}
-          PROBES: ${{ inputs.probes }}
-          EDIT_ARTIFACT_ID: ${{ inputs.edit-artifact-id }}
-          EDIT_SHA256: ${{ inputs.edit-sha256 }}
         run: node .base/.github/capabilities/plugin-eval-leg/resolve-options.ts
 
       - name: Refuse a run off the default branch or without a case filter
@@ -150,7 +88,7 @@ jobs:
 
       - name: Download standards
         id: standards
-        if: inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'
+        if: inputs.mode == 'suite' && steps.opts.outputs.event-name == 'workflow_dispatch'
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
 
       - name: Check the kill switch
@@ -185,7 +123,7 @@ jobs:
           exit 1
 
       - name: Check the dispatcher is a trusted human
-        if: inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'
+        if: inputs.mode == 'suite' && steps.opts.outputs.event-name == 'workflow_dispatch'
         env:
           LIST: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           ACTOR_ID: ${{ github.actor_id }}
@@ -207,21 +145,14 @@ jobs:
         if: inputs.leg == 'key'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          leg: key
-          role: evals
-          credential-set: ${{ secrets.credential != '' }}
-          selected: ${{ steps.opts.outputs.credit-next-leg }}
-          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
+          options-json: ${{ format('{{"leg":"key","role":"evals","credential-set":{0},"selected":{1},"key-off":{2}}}', toJSON(secrets.credential != ''), toJSON(steps.opts.outputs.credit-next-leg), toJSON(steps.key-switch.outputs.key-off != 'false')) }}
 
       - name: Check the OAuth token
         id: credential-subscription
         if: inputs.leg == 'subscription'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          leg: subscription
-          role: evals
-          credential-set: ${{ secrets.credential != '' }}
-          reason: ${{ steps.opts.outputs.prev-reason }}
+          options-json: ${{ format('{{"leg":"subscription","role":"evals","credential-set":{0},"reason":{1}}}', toJSON(secrets.credential != ''), toJSON(steps.opts.outputs.prev-reason)) }}
 
       - name: Record the credential
         id: credential
@@ -260,7 +191,7 @@ jobs:
         run: bash .base/.github/scripts/plugin-eval/stage-pass.sh
 
       - name: Check out the pull request head
-        if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && inputs.event-name == 'workflow_run'
+        if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && steps.opts.outputs.event-name == 'workflow_run'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.opts.outputs.pr-head-sha }}
@@ -272,7 +203,7 @@ jobs:
         id: plugins
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite'
         env:
-          EVENT: ${{ inputs.event-name }}
+          EVENT: ${{ steps.opts.outputs.event-name }}
           TARGET: ${{ steps.opts.outputs.target }}
           BASE_SHA: ${{ steps.opts.outputs.pr-base-sha }}
           HEAD_SHA: ${{ steps.opts.outputs.pr-head-sha }}
@@ -297,7 +228,7 @@ jobs:
 
       - name: Derive the tool grant from the selected cases
         id: grant
-        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && steps.opts.outputs.event-name == 'workflow_dispatch'
         env:
           SUITES: ${{ steps.stage.outputs.suites }}
           CASE: ${{ steps.opts.outputs.case }}
@@ -316,7 +247,7 @@ jobs:
 
       - name: Deny the eval's reads of process and runner state
         id: deny
-        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_run')
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && steps.opts.outputs.event-name == 'workflow_run')
         run: bash .base/.github/scripts/plugin-eval/deny-runner-reads.sh
 
       - name: Isolate the runner
@@ -341,7 +272,7 @@ jobs:
 
       - name: Probe that the policy denies those reads
         id: probe
-        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_run')
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && steps.opts.outputs.event-name == 'workflow_run')
         env:
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
@@ -352,7 +283,7 @@ jobs:
         run: bash .base/.github/scripts/plugin-eval/probe-policy.sh
 
       - name: Install Chromium
-        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && steps.opts.outputs.event-name == 'workflow_dispatch'
         env:
           PLAYWRIGHT_BROWSERS_PATH: /opt/pw
         run: |
@@ -360,7 +291,7 @@ jobs:
           command -v playwright-cli claude
 
       - name: Check bwrap starts a sandbox
-        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
+        if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && steps.opts.outputs.event-name == 'workflow_dispatch'
         run: bash .base/.github/scripts/plugin-eval/check-bwrap.sh
 
       - name: Run the pass
@@ -387,7 +318,7 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: ${{ steps.opts.outputs.env-scrub-flag }}
           SUITES: ${{ steps.stage.outputs.suites }}
-          DISPATCH: ${{ inputs.event-name == 'workflow_dispatch' }}
+          DISPATCH: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' }}
           CASE: ${{ steps.opts.outputs.case }}
           CASES: ${{ steps.opts.outputs.cases }}
           TAGS: ${{ steps.opts.outputs.tags }}
@@ -426,7 +357,7 @@ jobs:
         with:
           mode: ${{ inputs.mode }}
           lane: ${{ inputs.lane }}
-          event-name: ${{ inputs.event-name }}
+          event-name: ${{ steps.opts.outputs.event-name }}
           judge-handoff: ${{ steps.judge.outputs.handoff }}
           stage-go: ${{ steps.stage.outputs.go }}
           suites: ${{ steps.stage.outputs.suites }}
@@ -451,9 +382,7 @@ jobs:
         timeout-minutes: 1
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.judge.outputs.handoff }}
-          handoff-reason: ${{ steps.judge.outputs.handoff-reason }}
+          options-json: ${{ format('{{"state":{0},"handoff":{1},"handoff-reason":{2}}}', toJSON(steps.credential.outputs.state), toJSON(steps.judge.outputs.handoff), toJSON(steps.judge.outputs.handoff-reason)) }}
 
       - name: Stop at the key's stop
         id: stop-key
@@ -462,7 +391,7 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           REASON: ${{ steps.judge.outputs.handoff-reason || steps.opts.outputs.credit-next-reason || 'no-key' }}
-          EVENT: ${{ inputs.event-name }}
+          EVENT: ${{ steps.opts.outputs.event-name }}
           NEXT: ${{ (inputs.mode == 'suite' || steps.opts.outputs.allow-subscription == 'true') && steps.next.outputs.next-leg || '' }}
           CASE: ${{ steps.opts.outputs.case }}
           CASES: ${{ steps.opts.outputs.cases }}
