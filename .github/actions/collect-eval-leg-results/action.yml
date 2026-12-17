@@ -1,6 +1,5 @@
 name: Collect Eval Leg Results
 description: Stage, summarize, scan, and upload pass or suite eval leg artifacts.
-
 inputs:
   mode:
     description: Eval leg mode (suite or pass).
@@ -10,21 +9,16 @@ inputs:
     required: true
   event-name:
     description: Caller github.event_name for suite mode.
-    required: false
     default: ""
   judge-handoff:
     description: Handoff output emitted by the leg judge step.
-    required: false
     default: ""
   stage-go:
     description: Stage go output emitted by suite staging.
-    required: false
     default: ""
   suites:
     description: Staged suites TSV emitted by suite staging.
-    required: false
     default: ""
-
 outputs:
   artifact-id:
     description: Uploaded pass artifact id when pass mode uploads an artifact.
@@ -32,7 +26,6 @@ outputs:
   manifest-sha256:
     description: SHA-256 of manifest.sha256 in pass mode.
     value: ${{ steps.read.outputs.manifest-sha256 }}
-
 runs:
   using: composite
   steps:
@@ -46,7 +39,6 @@ runs:
         JUDGE_HANDOFF: ${{ inputs.judge-handoff }}
         STAGE_GO: ${{ inputs.stage-go }}
       run: node .base/.github/capabilities/plugin-eval-leg/plan-finalization.ts
-
     - name: Read the pass
       id: read
       if: inputs.mode == 'pass' && inputs.judge-handoff == 'false'
@@ -58,7 +50,6 @@ runs:
         LANE: ${{ inputs.lane }}
         STAGE: ${{ runner.temp }}/upload
       run: node .base/.github/capabilities/plugin-eval-leg/read-pass.ts
-
     - name: Scan the pass upload for credentials
       id: scan-pass-upload
       if: inputs.mode == 'pass' && steps.read.outcome == 'success'
@@ -66,7 +57,6 @@ runs:
       with:
         gate-path: .base/lib/publish-gate.mjs
         path: ${{ runner.temp }}/upload/
-
     - name: Upload the pass
       id: upload
       if: (inputs.mode == 'pass' && steps.read.outcome == 'success') && steps.scan-pass-upload.outputs.clean == 'true'
@@ -76,7 +66,6 @@ runs:
         path: ${{ runner.temp }}/upload/
         retention-days: 1
         if-no-files-found: error
-
     - name: Summarize the results
       if: always() && steps.plan.outputs.suite-not-handed-off == 'true'
       shell: bash
@@ -88,7 +77,6 @@ runs:
         ADVISORY: ${{ steps.plan.outputs.advisory }}
         RUNS: ${{ steps.plan.outputs.runs }}
       run: bash .base/.github/scripts/plugin-eval/summarize-results.sh
-
     - name: Score the judge calibration
       if: always() && steps.plan.outputs.score-calibration == 'true'
       shell: bash
@@ -97,21 +85,18 @@ runs:
         OUT: ${{ runner.temp }}/eval-results
         ADVISORY: ${{ steps.plan.outputs.advisory }}
       run: bash .base/.github/scripts/plugin-eval/score-calibration.sh
-
     - name: Print Bash error excerpts
       if: always() && steps.plan.outputs.print-bash-errors == 'true'
       shell: bash
       env:
         OUT: ${{ runner.temp }}/eval-results
       run: bash .base/.github/scripts/plugin-eval/print-bash-traces.sh errors
-
     - name: Print Bash commands
       if: always() && steps.plan.outputs.print-bash-commands == 'true'
       shell: bash
       env:
         OUT: ${{ runner.temp }}/eval-results
       run: bash .base/.github/scripts/plugin-eval/print-bash-traces.sh commands
-
     - name: Scan the upload for credentials
       id: scan-upload
       if: always() && steps.plan.outputs.suite-dispatch-ready == 'true'
@@ -119,7 +104,6 @@ runs:
       with:
         gate-path: .base/lib/publish-gate.mjs
         path: ${{ runner.temp }}/eval-results/
-
     - name: Upload the eval results
       if: (always() && steps.plan.outputs.suite-dispatch-ready == 'true') && steps.scan-upload.outputs.clean == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

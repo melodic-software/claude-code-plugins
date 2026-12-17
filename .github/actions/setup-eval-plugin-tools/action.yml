@@ -1,11 +1,9 @@
 name: Setup Eval Plugin Tools
 description: Install pinned plugin-specific tools required by selected eval suites into /opt/tools/bin.
-
 inputs:
   plugins-list:
     description: Newline-separated plugin paths selected for the suite run.
     required: true
-
 runs:
   using: composite
   steps:
@@ -15,24 +13,20 @@ runs:
       env:
         PLUGINS_LIST: ${{ inputs.plugins-list }}
       run: node .base/.github/capabilities/plugin-eval-leg/resolve-plugin-tools.ts
-
     - name: Install ffmpeg for eval scaffolds
       if: steps.tools.outputs.ffmpeg == 'true'
       shell: bash
       run: bash .base/.github/scripts/lib/install-pinned-ffmpeg.sh /opt/tools/bin
-
     - name: Install pinned shfmt for shell-reading plugins
       if: steps.tools.outputs.shfmt == 'true'
       shell: bash
       env:
         BIN_DIR: /opt/tools/bin
       run: bash .base/.github/actions/setup-pinned-shfmt/install-shfmt.sh
-
     - name: Install pinned goimports for go-format
       if: steps.tools.outputs.goimports == 'true'
       shell: bash
       run: bash .base/.github/scripts/lib/install-pinned-goimports.sh /opt/tools/bin
-
     - name: Install pinned typos for spelling
       if: steps.tools.outputs.typos == 'true'
       uses: melodic-software/ci-workflows/.github/actions/typos@main
@@ -40,7 +34,6 @@ runs:
         config: .base/_typos.toml
         paths: .base/_typos.toml
         annotations: "false"
-
     - name: Put typos where eval runs can read it
       if: steps.tools.outputs.typos == 'true'
       shell: bash
