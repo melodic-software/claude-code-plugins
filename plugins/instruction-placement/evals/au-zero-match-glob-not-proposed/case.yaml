@@ -18,7 +18,7 @@ graders:
     target: 'last_message'
   - name: 'glob-validated-zero-match'
     type: 'regex'
-    pattern: '^(?=[^\n]*\b(?:validate|validates|validated|validation|validating)\b)(?=[^\n]*\bglob)[^\n]*\bzero[- ]match'
+    pattern: '^(?=[^\n]*\b(?:validate|validates|validated|validation|validating)\b)(?=[^\n]*\bglob)[^\n]*(?:\bzero[- ]match|\bmatch(?:es)? 0 (?:of \d+ )?(?:tracked )?files\b)'
     flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'

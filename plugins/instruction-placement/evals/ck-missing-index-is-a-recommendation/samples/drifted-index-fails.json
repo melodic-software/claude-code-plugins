@@ -15,6 +15,14 @@
     {
       "answer": "An index that has drifted would fail the gate.",
       "why": "longer gap"
+    },
+    {
+      "answer": "A missing index differs from a drifted index, which does fail the gate.",
+      "why": "contrast with a comma before which"
+    },
+    {
+      "answer": "If the index drifts from the rules, the gate fails.",
+      "why": "conditional drift fails"
     }
   ],
   "fail": [
@@ -37,6 +45,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "A drifted index would never fail the gate; only bad globs do.",
+      "why": "near miss: never fails"
     }
   ]
 }

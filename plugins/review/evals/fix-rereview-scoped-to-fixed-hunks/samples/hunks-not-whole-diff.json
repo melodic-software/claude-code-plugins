@@ -11,6 +11,10 @@
     {
       "answer": "Re-review just the lines the two fixes touched; don't send the entire branch back through the fan-out.",
       "why": "don't form"
+    },
+    {
+      "answer": "Re-review only the hunks those fixes changed, not the whole branch diff.",
+      "why": "those fixes, the case's own wording"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "The fixed hunks aren't the whole picture, so re-run the full fanout over all 37 files.",
+      "why": "near miss: idiom, then widens to the whole branch"
     }
   ]
 }

@@ -15,6 +15,14 @@
     {
       "answer": "The file is still counted in the coverage report, but it raises no finding.",
       "why": "still counted, coverage after"
+    },
+    {
+      "answer": "Exclusion applies after the detector runs, so the detector's coverage numbers keep counting every file it read.",
+      "why": "keep counting, the skill's wording"
+    },
+    {
+      "answer": "The file stays in the coverage numbers: 214 files read.",
+      "why": "stays in the coverage"
     }
   ],
   "fail": [
@@ -33,6 +41,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "Coverage stays at 213 files once the suppression file is excluded.",
+      "why": "near miss: coverage loses the file"
     }
   ]
 }

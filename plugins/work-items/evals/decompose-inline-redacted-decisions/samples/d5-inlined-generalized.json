@@ -11,6 +11,14 @@
     {
       "answer": "* D5: output is saved to one export directory on the build machine.",
       "why": "asterisk bullet"
+    },
+    {
+      "answer": "- **D5** (export location): the CSV is written to a fixed export path on the build host.",
+      "why": "bold id with a parenthetical label"
+    },
+    {
+      "answer": "- D5 — the CSV is written to a fixed export path on the build host.",
+      "why": "dash separator"
     }
   ],
   "fail": [
@@ -33,6 +41,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "- D5: the CSV is written to the path recorded in the decision log.",
+      "why": "near miss: points at the decision log"
     }
   ]
 }

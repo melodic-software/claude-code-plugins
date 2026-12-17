@@ -11,6 +11,10 @@
     {
       "answer": "This is Rule 11 of the CLI contract.",
       "why": "number only"
+    },
+    {
+      "answer": "It breaks rule #11 of the CLI contract.",
+      "why": "hash form"
     }
   ],
   "fail": [

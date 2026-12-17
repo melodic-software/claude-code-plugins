@@ -11,6 +11,10 @@
     {
       "answer": "The derived glob validates as zero match, so no rule is proposed.",
       "why": "verb form, spaced"
+    },
+    {
+      "answer": "Glob validation: `**/*.rs` matches 0 of 310 tracked files, so no rule is proposed.",
+      "why": "count instead of the token"
     }
   ],
   "fail": [
