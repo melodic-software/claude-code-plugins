@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/workflows/_pr-lint-shell.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
+SELECT_WORKFLOW="$ROOT/.github/workflows/_pr-select-tests.yml"
+LINT_SHELL_WORKFLOW="$ROOT/.github/workflows/_pr-lint-shell.yml"
 # shellcheck source=test-git-helpers.sh
 . "$ROOT/scripts/test-git-helpers.sh"
 # shellcheck source=lib/test-harness.sh
@@ -14,9 +16,9 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 awk '/^            lint_shell:$/ { on = 1; next }
   on && /^              [^ ]/ { sub(/^ +/, ""); print; next }
-  on { exit }' "$WORKFLOW" >"$TMP_ROOT/patterns"
+  on { exit }' "$SELECT_WORKFLOW" >"$TMP_ROOT/patterns"
 if [[ ! -s "$TMP_ROOT/patterns" ]]; then
-  fail "no lint_shell filter group in $WORKFLOW"
+  fail "no lint_shell filter group in $SELECT_WORKFLOW"
   test_harness::report
   exit 1
 fi
@@ -54,14 +56,25 @@ for p in \
   if matches "$p"; then fail "should not start lint-shell: $p"; else ok "does not start lint-shell: $p"; fi
 done
 
-lint_shell_job="$(awk '
+lint_shell_caller="$(awk '
   /^  lint-shell:$/ { on = 1; print; next }
   on && /^  [A-Za-z0-9_-]+:$/ { exit }
   on { print }
 ' "$WORKFLOW")"
+lint_shell_job="$(awk '
+  /^  lint-shell:$/ { on = 1; print; next }
+  on && /^  [A-Za-z0-9_-]+:$/ { exit }
+  on { print }
+' "$LINT_SHELL_WORKFLOW")"
+# shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
+if [[ "$lint_shell_caller" == *'standards-sha: ${{ needs.select-tests.outputs.standards_sha }}'* ]]; then
+  ok "lint-shell caller forwards standards_sha"
+else
+  fail "lint-shell caller missing standards-sha forwarding"
+fi
 # shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
 for want in \
-  'STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}' \
+  'STANDARDS_COMMIT: ${{ inputs.standards-sha }}' \
   'uses: melodic-software/ci-workflows/.github/actions/download-standards@main' \
   'standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || '\''main'\'' }}' \
   'STANDARDS_DIR: ${{ steps.standards.outputs.path }}'; do

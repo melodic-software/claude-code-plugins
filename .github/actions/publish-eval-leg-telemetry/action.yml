@@ -1,0 +1,135 @@
+name: Publish Eval Leg Telemetry
+description: Write key credit-stop markers, record stage telemetry, and emit credential-scanned eval OTel artifacts.
+inputs:
+  mode:
+    description: Eval leg mode (suite or pass).
+    required: true
+  leg:
+    description: Credential leg (key or subscription).
+    required: true
+  lane:
+    description: Lane name recorded in telemetry artifacts.
+    required: true
+  judge-outcome:
+    description: Outcome of the judge step.
+    default: ""
+  eval-outcome:
+    description: Outcome of the pass or suite eval step.
+    default: ""
+  job-status:
+    description: Current GitHub Actions job.status value.
+    default: ""
+  fallback-reason:
+    description: Fallback reason output from credential selection.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Prepare telemetry fields
+      id: meta
+      if: always()
+      continue-on-error: true
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        LEG: ${{ inputs.leg }}
+        LANE: ${{ inputs.lane }}
+        JOB_STATUS: ${{ inputs.job-status }}
+        EVAL_OUTCOME: ${{ inputs.eval-outcome }}
+        FALLBACK_REASON: ${{ inputs.fallback-reason }}
+      run: node .base/.github/capabilities/plugin-eval-leg/prepare-telemetry.ts
+    - name: Write the key's credit-stop marker
+      id: credit-marker
+      if: always() && steps.meta.outputs.write-credit-marker == 'true'
+      continue-on-error: true
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/key-credit-stop"
+        echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
+    - name: Scan the key's credit-stop marker for credentials
+      id: credit-marker-scan
+      if: always() && steps.credit-marker.outcome == 'success'
+      continue-on-error: true
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: ${{ runner.temp }}/key-credit-stop/run-id
+    - name: Upload the key's credit-stop marker
+      id: credit-marker-upload
+      if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: key-credit-stop-EVALS_CLAUDE_API_KEY
+        overwrite: true
+        path: ${{ runner.temp }}/key-credit-stop/run-id
+        if-no-files-found: error
+        retention-days: 1
+    - name: Record the leg
+      if: always() && inputs.judge-outcome == 'success'
+      continue-on-error: true
+      uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
+      with:
+        core-engine: automation
+        pipeline-name: ${{ inputs.lane }}
+        task-name: ${{ inputs.lane }}
+        stage: ${{ inputs.lane }}
+        lane: ${{ inputs.lane }}
+        capability: ${{ inputs.lane }}
+        leg-id: ${{ inputs.leg }}
+        task-result: ${{ steps.meta.outputs.judge-outcome }}
+        failure-class: ${{ steps.meta.outputs.failure-class }}
+        handoff: ${{ steps.meta.outputs.handoff }}
+        handoff-reason: ${{ steps.meta.outputs.handoff-reason }}
+        fallback-reason: ${{ steps.meta.outputs.fallback-reason }}
+        entity-kind: repo
+        entity-id: ${{ github.repository }}
+        provider: anthropic
+        provider-system: anthropic
+        harness: claude-code
+        credential: ${{ steps.meta.outputs.credential }}
+        artifact-name: automation-otel-eval-leg-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.meta.outputs.artifact-tag }}-${{ inputs.leg }}
+        file-stem: eval-leg-${{ steps.meta.outputs.artifact-tag }}-${{ inputs.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
+        write-summary: "false"
+        retention-days: "7"
+    - name: Emit eval telemetry
+      id: eval-otel
+      if: always() && !cancelled()
+      continue-on-error: true
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        LEG: ${{ inputs.leg }}
+        PASS: ${{ steps.meta.outputs.pass }}
+        LANE: ${{ inputs.lane }}
+        JOB_ID: ${{ steps.meta.outputs.job-id }}
+        SUITES: ${{ steps.meta.outputs.suites }}
+        OUT: ${{ steps.meta.outputs.out-dir }}
+        OUT_FILE: ${{ runner.temp }}/automation-otel-evals/telemetry.jsonl
+        OUTCOME: ${{ steps.meta.outputs.outcome }}
+        FAILURE_CLASS: ${{ steps.meta.outputs.failure-class }}
+        HANDOFF: ${{ steps.meta.outputs.handoff }}
+        HANDOFF_REASON: ${{ steps.meta.outputs.handoff-reason }}
+        FALLBACK_REASON: ${{ steps.meta.outputs.fallback-reason }}
+        MODEL: ${{ steps.meta.outputs.model }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+        REPOSITORY: ${{ github.repository }}
+      run: node .base/.github/scripts/plugin-eval/emit-eval-otel.mjs
+    - name: Scan eval telemetry for credentials
+      id: eval-otel-scan
+      if: always() && !cancelled() && steps.eval-otel.outcome == 'success'
+      continue-on-error: true
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: ${{ runner.temp }}/automation-otel-evals/
+    - name: Upload eval telemetry
+      if: (always() && !cancelled() && steps.eval-otel.outcome == 'success') && steps.eval-otel-scan.outputs.clean == 'true'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: automation-otel-evals-${{ github.run_id }}-${{ github.run_attempt }}-${{ steps.meta.outputs.artifact-tag }}-${{ inputs.leg }}
+        path: ${{ runner.temp }}/automation-otel-evals/
+        retention-days: 7
+        if-no-files-found: ignore

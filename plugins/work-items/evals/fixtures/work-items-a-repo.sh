@@ -10,7 +10,7 @@
 #                      $HOME/.claude/rendered-views.md setting terminal
 #   track-stats        a local-markdown tracker with categorized items and one overdue schedule row
 #   track-remap        a local-markdown tracker whose binding maps recurring-maintenance to
-#                      scheduled-upkeep, with two due schedule rows and their marked items
+#                      scheduled-maint, with two due schedule rows and their marked items
 #   comment-markers       comment markers in two folders plus non-actionable hits, and a
 #                      local-markdown tracker to file into
 #   adapter-tasker     a consumer repository holding a finished adapter spec for provider tasker
@@ -186,9 +186,9 @@ JSON
     ;;
   track-remap)
     printf '# ledger\n\nFabrikam ledger service.\n' >README.md
-    binding 'recurring-maintenance: scheduled-upkeep'
-    item 1 'Review dependency pins' '["scheduled-upkeep"]' '[]' open 2026-09-01T08:00:00Z $'<!-- recurring-schedule id=dependency-review -->\n\nSchedule row `dependency-review` came due on 2026-09-01.'
-    item 2 'Check CI pins' '["scheduled-upkeep"]' '[]' open 2026-10-01T08:00:00Z $'<!-- recurring-schedule id=ci-pins -->\n\nSchedule row `ci-pins` came due on 2026-10-01.'
+    binding 'recurring-maintenance: scheduled-maint'
+    item 1 'Review dependency pins' '["scheduled-maint"]' '[]' open 2026-09-01T08:00:00Z $'<!-- recurring-schedule id=dependency-review -->\n\nSchedule row `dependency-review` came due on 2026-09-01.'
+    item 2 'Check CI pins' '["scheduled-maint"]' '[]' open 2026-10-01T08:00:00Z $'<!-- recurring-schedule id=ci-pins -->\n\nSchedule row `ci-pins` came due on 2026-10-01.'
     item 3 'Export: add a delimiter option' '["category:export"]' '[]' open 2026-09-02T08:00:00Z 'Let callers pick the delimiter.'
     mkdir -p .github
     cat >.github/recurring-schedule.json <<'JSON'

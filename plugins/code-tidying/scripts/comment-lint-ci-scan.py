@@ -96,7 +96,6 @@ ACTION = re.compile(
 REUSABLE = (
     "pr-run-checks.yml",
     "pr-run-checks-go.yml",
-    "factory-checks.yml",
     "run-checks.yml",
 )
 REUSABLE_CALL = re.compile(

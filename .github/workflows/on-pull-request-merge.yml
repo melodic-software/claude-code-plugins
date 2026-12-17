@@ -37,7 +37,7 @@ jobs:
         with:
           branch: main
       - name: Check out merge trigger evaluator
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -79,7 +79,7 @@ jobs:
         with:
           branch: main
       - name: Check out merge resolver
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base

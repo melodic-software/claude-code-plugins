@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { lookupVisibility, prFromFacts } from "./repo-visibility.mjs";
+import { effectiveVisibility, prFromFacts } from "./repo-visibility.mjs";
 import { SECRET_PATTERNS, findSecret, publishGate as sharedGate } from "../../../lib/publish-gate.mjs";
 import { findRoot, gateExplicit, resolveMedium as resolveViewMedium } from "../../../lib/view-settings.mjs";
 import { mediumOf, reportLines } from "../../../lib/view-registry.mjs";
@@ -47,15 +47,30 @@ export function publishGate({ explicit, visibility, diff }) {
 }
 
 function gateMain(argv) {
-  const [flag, facts, ...rest] = argv;
-  if (flag !== "--facts" || !facts || facts.startsWith("--") || rest.some((a) => a !== "--explicit")) {
-    process.stderr.write("usage: digest-policy.mjs --publish-gate --facts <facts.json> [--explicit] < diff\n");
+  let facts = null;
+  let explicit = false;
+  const extraRepos = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    const next = argv[i + 1];
+    if (a === "--facts" && next && !next.startsWith("--")) [facts, i] = [next, i + 1];
+    else if (a === "--explicit") explicit = true;
+    else if (a === "--source-repo" && next && !next.startsWith("--")) {
+      extraRepos.push(next);
+      i += 1;
+    } else {
+      facts = null;
+      break;
+    }
+  }
+  if (!facts) {
+    process.stderr.write("usage: digest-policy.mjs --publish-gate --facts <facts.json> [--explicit] [--source-repo <owner/repo>]... < diff\n");
     return 2;
   }
   const diff = readFileSync(0, "utf8");
   const target = prFromFacts(facts);
-  const visibility = target ? lookupVisibility(target.host, target.repo) : "UNKNOWN";
-  const result = publishGate({ explicit: rest.includes("--explicit"), visibility, diff });
+  const visibility = effectiveVisibility(target, facts, { extraRepos });
+  const result = publishGate({ explicit, visibility, diff });
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   return 0;
 }

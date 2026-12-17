@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/capabilities/pr-checks/mark-lanes.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
+SELECT_WORKFLOW="$ROOT/.github/workflows/_pr-select-tests.yml"
+MARK_LANES_SCRIPT="$ROOT/.github/capabilities/pr-checks/mark-lanes.sh"
 SUT="$ROOT/scripts/merge-group-scope.sh"
 
 # shellcheck source=lib/test-harness.sh
@@ -36,9 +38,9 @@ node_plan={"0":["fixture/n1"]}
 EOF
 
 # shellcheck disable=SC2016 # the template's literal variable names
-DESC_TEMPLATE="$(sed -n 's/^ *-f description="\(full run [^"]*\)" \\$/\1/p' "$WORKFLOW")"
+DESC_TEMPLATE="$(sed -n 's/^ *-f description="\(full run [^"]*\)" \\$/\1/p' "$MARK_LANES_SCRIPT" | sed 's/\${GITHUB_RUN_ID:-}/$GITHUB_RUN_ID/g; s/\${GITHUB_SHA:-}/$GITHUB_SHA/g')"
 # shellcheck disable=SC2016 # the template's literal variable names
-if [[ "$DESC_TEMPLATE" == *'$GITHUB_RUN_ID'*'$GITHUB_SHA'* ]]; then
+if [[ "$DESC_TEMPLATE" == *'$GITHUB_RUN_ID'*'$GITHUB_SHA'* ]] && grep -qF 'description="full run $GITHUB_RUN_ID in flight, testing $GITHUB_SHA"' "$WORKFLOW"; then
   ok "Mark Lanes records the run and the merge commit it tests in its ci-lanes marker"
 else
   fail "Mark Lanes' ci-lanes description does not carry the run id and GITHUB_SHA: '$DESC_TEMPLATE'"
@@ -200,21 +202,21 @@ run_sut
 expect_line "a recorded merge commit of another head falls back" "$FALLBACK_LINE fallback=tested-merge-not-of-head"
 
 NAME='Log what a narrower merge-group run would skip'
-step="$(ci_step::read "$WORKFLOW" "$NAME" "$TMP_ROOT/body.sh")" || ci_step::abort "$WORKFLOW" "$NAME"
+step="$(ci_step::read "$SELECT_WORKFLOW" "$NAME" "$TMP_ROOT/body.sh")" || ci_step::abort "$SELECT_WORKFLOW" "$NAME"
 if [[ "$step" == *"if: github.event_name == 'merge_group'"* && "$step" == *"continue-on-error: true"* ]]; then
   ok "the step runs only in a merge group and cannot fail Select Tests"
 else
   fail "the step lost its merge_group condition or continue-on-error: $step"
 fi
 step_id="$(sed -n 's/^        id: //p' <<<"$step")"
-if [[ -n "$step_id" ]] && ! grep -qE "steps\.$step_id([^A-Za-z0-9_]|$)" "$WORKFLOW" && ! grep -q GITHUB_OUTPUT "$TMP_ROOT/body.sh"; then
+if [[ -n "$step_id" ]] && ! grep -qE "steps\.$step_id([^A-Za-z0-9_]|$)" "$SELECT_WORKFLOW" "$WORKFLOW" && ! grep -q GITHUB_OUTPUT "$TMP_ROOT/body.sh"; then
   ok "nothing reads the step and it writes no output, so no job skips on it"
 else
-  fail "the step can feed a gate (id '$step_id'): $(grep -nE "steps\.${step_id:-none}([^A-Za-z0-9_]|$)" "$WORKFLOW")"
+  fail "the step can feed a gate (id '$step_id'): $(grep -nE "steps\.${step_id:-none}([^A-Za-z0-9_]|$)" "$SELECT_WORKFLOW" "$WORKFLOW")"
 fi
-order="$(grep -nE "^  (select-tests|lint-repo):$|^      - name: (Plan the test lanes|$NAME|Log the API budget at the end)$" "$WORKFLOW" | cut -d: -f1 | head -5 | paste -sd' ')"
-read -r job_line plan_line step_line log_line next_job <<<"$order"
-if [[ -n "${next_job:-}" && "$job_line" -lt "$plan_line" && "$plan_line" -lt "$step_line" && "$step_line" -lt "$log_line" && "$log_line" -lt "$next_job" ]]; then
+order="$(grep -nE "^  select-tests:$|^      - name: (Plan the test lanes|$NAME|Log the API budget at the end)$" "$SELECT_WORKFLOW" | cut -d: -f1 | head -4 | paste -sd' ')"
+read -r job_line plan_line step_line log_line <<<"$order"
+if [[ -n "${log_line:-}" && "$job_line" -lt "$plan_line" && "$plan_line" -lt "$step_line" && "$step_line" -lt "$log_line" ]]; then
   ok "the step sits in select-tests after the plan it reads"
 else
   fail "the step is not in select-tests after the plan (lines: $order)"

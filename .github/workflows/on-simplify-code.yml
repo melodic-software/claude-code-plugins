@@ -27,26 +27,13 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: >-
-    on-simplify-code-${{
-      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.conclusion != 'success')) && format('skip-{0}', github.run_id) ||
-      inputs['pr-number'] || 'batch'
-    }}
-  cancel-in-progress: false
-
 jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
+      github.event_name != 'schedule' &&
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.repository.full_name == github.repository &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.conclusion == 'success'))
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
     permissions:
       actions: read
@@ -54,7 +41,7 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       trusted-workflow-run-path: .github/workflows/on-pull-request-merge.yml
       trusted-workflow-run-job: Merge Pull Request
       config-path: automation.json
@@ -66,8 +53,10 @@ jobs:
       !cancelled() &&
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
-      needs.verify-trigger.outputs.proceed == 'true')
+      (github.event_name == 'schedule' || needs.verify-trigger.outputs.proceed == 'true')
+    concurrency:
+      group: on-simplify-code-${{ inputs['pr-number'] || 'batch' }}
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       contents: read
@@ -75,7 +64,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/simplify-code.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       pr-number: ${{ inputs['pr-number'] || '' }}
       scope: ${{ inputs.scope || '' }}
       targets: ${{ inputs.targets || '' }}

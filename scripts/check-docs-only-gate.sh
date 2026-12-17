@@ -31,12 +31,12 @@ run_tests${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && githu
 run_bash${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.bash != 'false' }}
 run_python${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.python != 'false' }}
 run_node${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.node != 'false' }}
-run_shell${TAB}\${{ github.event.pull_request.draft != true && fromJSON(steps.match.outputs.results || '{}')['lint_shell'] != 'false' }}
+run_shell${TAB}\${{ github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',lint_shell,') }}
 run_check_tests${TAB}\${{ steps.base.outputs.ref == '' }}
 run_selection${TAB}\${{ steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.suites.outputs.any != 'false' }}
-run_workflows${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && fromJSON(steps.match.outputs.results || '{}')['workflows'] != 'false' }}
-run_skill_checker${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && fromJSON(steps.match.outputs.results || '{}')['skill_checker'] != 'false' }}
-run_manifests${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && fromJSON(steps.match.outputs.results || '{}')['manifests'] != 'false' }}"
+run_workflows${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',workflows,') }}
+run_skill_checker${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
+run_manifests${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',manifests,') }}"
 DATA_TABLE="\
 lane_base${TAB}\${{ steps.base.outputs.ref }}
 standards_sha${TAB}\${{ steps.standards.outputs.sha }}
@@ -59,7 +59,7 @@ leg: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.node_legs || '[0]') }}
 shard: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.selection_shards || '[0]') }}"
 AGGREGATE_JOB="ci-status"
 LANE_OPT_OUT="lane-coverage-ok:"
-CONTRACT_ONLY_PREDICATE="github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('[\"labeled\",\"unlabeled\"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))"
+CONTRACT_ONLY_PREDICATE="github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))"
 JOB_GATE="\${{ !(${CONTRACT_ONLY_PREDICATE}) }}"
 JOB_GATE_DRAFT="\${{ !(${CONTRACT_ONLY_PREDICATE}) && github.event.pull_request.draft != true }}"
 job_gate_skip() { printf '%s' "\${{ !(${CONTRACT_ONLY_PREDICATE}) && github.event.pull_request.draft != true && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
@@ -86,6 +86,119 @@ report() {
   echo "$1" >&2
   errors=$((errors + 1))
 }
+
+PARSE_WORKFLOW="$WORKFLOW"
+EXPANDED_TMP=""
+trap '[[ -z "$EXPANDED_TMP" ]] || rm -f "$EXPANDED_TMP"' EXIT
+if grep -qE '^    uses:[[:space:]]*(\$/|\./)\.github/workflows/_[A-Za-z0-9_.-]+\.ya?ml[[:space:]]*$' "$WORKFLOW"; then
+  EXPANDED_TMP="$(mktemp)" || exit 2
+  node - "$WORKFLOW" "$EXPANDED_TMP" <<'JS' || {
+const fs = require("node:fs");
+const path = require("node:path");
+const [wfPath, outPath] = process.argv.slice(2);
+const wfDir = path.dirname(wfPath);
+const lines = fs.readFileSync(wfPath, "utf8").split(/\r?\n/);
+const out = [];
+let inJobs = false;
+let i = 0;
+while (i < lines.length) {
+  const line = lines[i];
+  if (!inJobs) {
+    out.push(line);
+    if (/^jobs:[ \t]*$/.test(line)) inJobs = true;
+    i += 1;
+    continue;
+  }
+  if (/^[^ \t#]/.test(line)) {
+    inJobs = false;
+    out.push(line);
+    i += 1;
+    continue;
+  }
+  const jobMatch = /^  ([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(#.*)?$/.exec(line);
+  if (!jobMatch) {
+    out.push(line);
+    i += 1;
+    continue;
+  }
+  const jobLines = [line];
+  i += 1;
+  while (i < lines.length && !/^  [A-Za-z_][A-Za-z0-9_-]*:/.test(lines[i]) && !/^[^ \t#]/.test(lines[i])) {
+    jobLines.push(lines[i]);
+    i += 1;
+  }
+  let localChild = null;
+  for (const jl of jobLines) {
+    const m = /^    uses:[ \t]*(?:\$\/|\.\/)\.github\/workflows\/(_[A-Za-z0-9_.-]+\.ya?ml)[ \t]*$/.exec(jl);
+    if (m) {
+      const candidate = path.join(wfDir, m[1]);
+      if (fs.existsSync(candidate)) localChild = candidate;
+    }
+  }
+  if (!localChild) {
+    out.push(...jobLines);
+    continue;
+  }
+  const inputMap = new Map();
+  let inWith = false;
+  for (const jl of jobLines) {
+    if (/^    with:[ \t]*$/.test(jl)) {
+      inWith = true;
+      continue;
+    }
+    if (inWith) {
+      if (/^    [^ \t]/.test(jl)) {
+        inWith = false;
+      } else {
+        const wm = /^      ([A-Za-z0-9_-]+):[ \t]*\$\{\{[ \t]*([^}]+?)[ \t]*\}\}[ \t]*$/.exec(jl);
+        if (wm) inputMap.set(wm[1], wm[2]);
+      }
+    }
+  }
+  let skipWith = false;
+  for (const jl of jobLines) {
+    if (/^    uses:/.test(jl)) continue;
+    if (/^    with:[ \t]*$/.test(jl)) {
+      skipWith = true;
+      continue;
+    }
+    if (skipWith) {
+      if (/^    [^ \t]/.test(jl) || /^$/.test(jl)) skipWith = false;
+      else continue;
+    }
+    out.push(jl);
+  }
+  const childLines = fs.readFileSync(localChild, "utf8").split(/\r?\n/);
+  let childInJobs = false;
+  let childJobStarted = false;
+  for (const cl of childLines) {
+    if (!childInJobs) {
+      if (/^jobs:[ \t]*$/.test(cl)) childInJobs = true;
+      continue;
+    }
+    if (/^[^ \t#]/.test(cl)) break;
+    if (/^  [A-Za-z_][A-Za-z0-9_-]*:[ \t]*$/.test(cl)) {
+      if (childJobStarted) break;
+      childJobStarted = true;
+      continue;
+    }
+    if (!childJobStarted) continue;
+    if (/^    (name|permissions):/.test(cl)) continue;
+    if (/^      (contents|checks|pull-requests|statuses|actions):/.test(cl)) continue;
+    let rewritten = cl;
+    for (const [k, expr] of inputMap.entries()) {
+      rewritten = rewritten.replaceAll(`inputs.${k}`, expr);
+    }
+    out.push(rewritten);
+  }
+}
+fs.writeFileSync(outPath, `${out.join("\n")}\n`);
+JS
+    echo "check-docs-only-gate: failed to expand local reusable calls in $WORKFLOW" >&2
+    exit 2
+  }
+  PARSE_WORKFLOW="$EXPANDED_TMP"
+fi
 
 parsed="$(
   awk -v resolver="$RESOLVER_JOB" -v output_names="$(table_names ' ') $(data_names ' ')" -v lane_opt_out="$LANE_OPT_OUT" '
@@ -325,7 +438,7 @@ parsed="$(
     }
 
     END { if (!seen_jobs) print "ERR\tno jobs: mapping found" }
-  ' "$WORKFLOW"
+  ' "$PARSE_WORKFLOW"
 )" || {
   echo "check-docs-only-gate: failed to read $WORKFLOW" >&2
   exit 2

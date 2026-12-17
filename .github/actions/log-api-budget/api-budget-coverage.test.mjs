@@ -24,10 +24,6 @@ const ALLOWED = new Map([
     `${NO_LOG}; .github/scripts/post-merge-demotion-alert/close-cleared-records.sh does not wrap its gh calls`,
   ],
   [
-    "file-demotion-issues.yml:file-revert",
-    `${NO_LOG}; step "Check existing revert records" calls gh without api_budget_wrap_gh; step "File the revert demotion issue" calls gh without api_budget_wrap_gh`,
-  ],
-  [
     "release-generate-dependabot-changelog-fragments.yml:generate-changelog-fragments",
     ".github/scripts/release/write-dependabot-fragments-pr.sh does not wrap its gh calls",
   ],
@@ -148,7 +144,9 @@ const detector = ({ read, exists }) => {
     const { steps } = job;
     const logs = steps.some(
       (s) =>
-        (s.uses?.split(" ")[0].endsWith("/actions/log-api-budget") &&
+        (/\/actions\/(?:log|report)-api-budget(?:@|$)/u.test(
+          s.uses?.split(" ")[0] ?? "",
+        ) &&
           /always\(\)/.test(s.if ?? "")) ||
         /\bapi_budget_emit\b/.test(s.run ?? ""),
     );

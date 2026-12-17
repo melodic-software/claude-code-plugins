@@ -21,3 +21,18 @@ positives and negatives name the samples to read first. A sample with no reprodu
 `untested`, counts toward no agreement, and shows in the verdict line; raise `--runs` or tighten
 the prompt before reading the grader's score. What `build` writes and skips, and which runs
 `score` leaves out: [case-authoring.md, Calibration samples](case-authoring.md#calibration-samples).
+
+## Recalibrating after a judge model promotion
+
+When `standards/components/model-routing/catalog.json` promotes a new judge model, re-check inter-rater agreement offline over existing labeled holdout pairs (`$0` API spend, no live eval run required) before trusting the promoted judge:
+
+```bash
+bash "<plugin-root>/skills/plugin-eval/scripts/judge-promotion-hook.sh" \
+  --before-catalog <before/catalog.json> \
+  --after-catalog <after/catalog.json> \
+  --holdout <holdout-pairs.json> \
+  --rubric <rubric.md> \
+  --json
+```
+
+`recalibrate-judge.py` computes observed agreement (`>= 0.90`), Cohen's kappa (`>= 0.60`, failing closed as `NA` on single-class marginals unless `--allow-single-class`), sensitivity (`>= 0.85`), specificity (`>= 0.85`), Wilson 95% confidence intervals, and `{modelSnapshot, rubricHash}` drift metadata. By default catalog diffs scope to `workload=judge` profiles (pass `--work-type`, `--capability-tier`, `--workload`, or `--all-workloads` to target another slice). Pass `--baseline-holdout` to record per-metric deltas against the prior judge, or `--detect-only` to check catalog promotion status without gating on holdout pairs.

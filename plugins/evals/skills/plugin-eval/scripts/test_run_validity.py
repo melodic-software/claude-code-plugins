@@ -68,6 +68,15 @@ INVALID = FIXTURES / "r2-invalid.json"
 CLEAN = FIXTURES / "r2-clean-runs.json"
 
 
+def load_run_validity_module() -> Any:
+    spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"could not load {SCRIPT}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -3076,9 +3085,7 @@ class RunValidityTest(unittest.TestCase):
             ]
         )
         self.assertDenials(proc, "FAIL")
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_run_validity_module()
         self.assertIn(
             "verdict: INVALID (1 permission denial in the traces: with-arm Read `%s`)"
             % module.load_redactor().redact(settings),
@@ -5666,9 +5673,7 @@ class NamedCallsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        cls.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.module)
+        cls.module = load_run_validity_module()
 
     def denial(self, tool, target, arm="with"):
         return arm, (None, None, tool, "id", (tool, json.dumps(target)), None)
@@ -5719,9 +5724,7 @@ class WindowsPathTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        cls.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.module)
+        cls.module = load_run_validity_module()
 
     def inside(self, path, root=ROOT):
         windows = SimpleNamespace(path=ntpath, sep="\\", altsep="/")
@@ -5744,6 +5747,40 @@ class WindowsPathTest(unittest.TestCase):
         for path in ("C:tmp\\x", "tmp/x"):
             self.assertTrue(self.inside(path, "C:\\eval\\plugins\\evals"), path)
 
+    def test_a_unc_double_slash_path_on_windows_is_outside(self):
+        self.assertFalse(self.inside("//server/share/x", self.ROOT))
+
+
+@unittest.skipIf(sys.platform == "win32", "POSIX leading double-slash rule")
+class PosixDoubleSlashPathTest(unittest.TestCase):
+    """inside() on POSIX handles leading double-slash rooted paths cleanly."""
+
+    ROOT = WindowsPathTest.ROOT
+
+    def test_a_double_slash_rooted_path_is_classified(self):
+        module = load_run_validity_module()
+        self.assertFalse(module.inside("//tmp/claude-eval-x", [self.ROOT]))
+        self.assertTrue(module.inside("//tmp/eval-r2", [self.ROOT]))
+
+
+class SymlinkLoopResolveTest(unittest.TestCase):
+    """_resolve_safe() falls back to normalized paths when Path.resolve() raises
+    RuntimeError (Python 3.10-3.12 behavior on symlink loops)."""
+
+    def test_under_and_in_tool_results_tolerate_resolve_runtime_error(self):
+        module = load_run_validity_module()
+        with mock.patch.object(
+            Path, "resolve", side_effect=RuntimeError("Symlink loop")
+        ):
+            self.assertTrue(module.under("/var/eval/dir/loop", "/var/eval/dir"))
+            self.assertFalse(module.under("/var/eval/other", "/var/eval/dir"))
+            self.assertTrue(
+                module.in_tool_results(
+                    "/var/sbx/config/projects/p1/s1/tool-results/r1.txt",
+                    "/var/sbx/config/projects",
+                )
+            )
+
 
 class BashPathsTest(unittest.TestCase):
     """bash_paths on same-command shell variables: a $NAME it resolves is judged
@@ -5753,9 +5790,7 @@ class BashPathsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        spec = importlib.util.spec_from_file_location("run_validity", SCRIPT)
-        cls.module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.module)
+        cls.module = load_run_validity_module()
 
     def paths(self, command):
         return self.module.bash_paths(command.replace("<d>", self.D))

@@ -74,14 +74,17 @@ import os
 import re
 import sys
 import unicodedata
+from pathlib import Path
 
 MIN_PYTHON = (3, 8)
 
 AGREEMENT_TARGET = 0.90
 LABELS = (("pass", "PASS"), ("fail", "FAIL"))
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-VALIDATOR = os.path.join(HERE, "..", "..", "validate", "scripts", "validate-cases.py")
+HERE = Path(__file__).resolve().parent
+VALIDATOR = str(
+    (HERE / ".." / ".." / "validate" / "scripts" / "validate-cases.py").resolve()
+)
 
 SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 SKIP_DIRS = frozenset(["results", "mocks", "graders", "samples", "__pycache__"])
@@ -125,8 +128,8 @@ class UsageError(Exception):
 
 def load_validator():
     spec = importlib.util.spec_from_file_location("validate_cases", VALIDATOR)
-    if spec is None or not os.path.isfile(VALIDATOR):
-        raise UsageError("cannot load %s" % os.path.normpath(VALIDATOR))
+    if spec is None or not Path(VALIDATOR).is_file():
+        raise UsageError("cannot load %s" % VALIDATOR)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -179,10 +182,11 @@ def split_body(text):
 
 
 def source_prompt(case_dir, validator):
-    prompt_md = os.path.join(case_dir, "prompt.md")
-    if os.path.isfile(prompt_md):
-        return split_body(read_text(prompt_md))[1].strip("\n")
-    data = validator.parse_yaml(read_text(os.path.join(case_dir, "case.yaml")))
+    case_path = Path(case_dir)
+    prompt_md = case_path / "prompt.md"
+    if prompt_md.is_file():
+        return split_body(read_text(str(prompt_md)))[1].strip("\n")
+    data = validator.parse_yaml(read_text(str(case_path / "case.yaml")))
     execution = data.get("execution")
     prompt = execution.get("prompt") if isinstance(execution, dict) else None
     return prompt.strip("\n") if isinstance(prompt, str) else ""
@@ -190,9 +194,10 @@ def source_prompt(case_dir, validator):
 
 def llm_graders(case_dir, validator, notes, case):
     found = []
-    yaml_path = os.path.join(case_dir, "case.yaml")
-    if os.path.isfile(yaml_path):
-        data = validator.parse_yaml(read_text(yaml_path))
+    case_path = Path(case_dir)
+    yaml_path = case_path / "case.yaml"
+    if yaml_path.is_file():
+        data = validator.parse_yaml(read_text(str(yaml_path)))
         for entry in data.get("graders") or []:
             if isinstance(entry, dict) and entry.get("type") == "llm":
                 name = str(entry.get("name"))
@@ -208,11 +213,13 @@ def llm_graders(case_dir, validator, notes, case):
                         lines.append("%s: %s" % (key, entry[key]))
                 body = "\n".join(lines + ["---", "", str(entry.get("criteria", ""))])
                 found.append((name, entry.get("focus"), body + "\n"))
-    grader_dir = os.path.join(case_dir, "graders")
-    for filename in sorted(os.listdir(grader_dir)) if os.path.isdir(grader_dir) else []:
+    grader_dir = Path(case_dir) / "graders"
+    for filename in (
+        sorted(p.name for p in grader_dir.iterdir()) if grader_dir.is_dir() else []
+    ):
         if not filename.endswith(".md"):
             continue
-        text = read_text(os.path.join(grader_dir, filename))
+        text = read_text(str(grader_dir / filename))
         block, _ = split_body(text)
         try:
             options = validator.parse_yaml(block or "")
@@ -237,11 +244,11 @@ def discover(suite):
 
 
 def samples_for(case_dir, grader, notes, case):
-    path = os.path.join(case_dir, "samples", grader + ".json")
-    if not os.path.isfile(path):
+    path = Path(case_dir) / "samples" / (grader + ".json")
+    if not path.is_file():
         return []
     try:
-        data = json.loads(read_text(path))
+        data = json.loads(read_text(str(path)))
     except (OSError, ValueError) as error:
         notes.append("skip %s/samples/%s.json: %s" % (case, grader, error))
         return []
@@ -268,8 +275,9 @@ def samples_for(case_dir, grader, notes, case):
 
 
 def write(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
 
@@ -300,19 +308,24 @@ def case_yaml(name, sample):
 
 def build(args):
     validator = load_validator()
-    suite = os.path.abspath(args.suite)
-    out = os.path.abspath(args.out)
-    if not os.path.isdir(suite):
+    suite_path = Path(args.suite).resolve()
+    out_path = Path(args.out).resolve()
+    suite = str(suite_path)
+    out = str(out_path)
+    if not suite_path.is_dir():
         raise UsageError("not a directory: %s" % args.suite)
-    if os.path.exists(out) and (not os.path.isdir(out) or os.listdir(out)):
+    if (out_path.is_symlink() or out_path.exists()) and (
+        not out_path.is_dir() or any(out_path.iterdir())
+    ):
         raise UsageError("--out must be empty or absent: %s" % args.out)
 
     notes, entries, groups = [], [], []
     for case_dir in discover(suite):
-        case = os.path.relpath(case_dir, suite).replace(os.sep, "/")
+        case_p = Path(case_dir)
+        case = case_p.relative_to(suite_path).as_posix()
         if args.case and not (
             fnmatch.fnmatchcase(case, args.case)
-            or fnmatch.fnmatchcase(os.path.basename(case_dir), args.case)
+            or fnmatch.fnmatchcase(case_p.name, args.case)
         ):
             continue
         try:
@@ -369,10 +382,10 @@ def build(args):
                         % (case, grader, key, index, error)
                     )
                     continue
-                write(os.path.join(out, EVAL_DIR, name, "case.yaml"), yaml_text)
-                write(os.path.join(out, EVAL_DIR, name, "prompt.md"), prompt_md(prompt))
+                write(str(out_path / EVAL_DIR / name / "case.yaml"), yaml_text)
+                write(str(out_path / EVAL_DIR / name / "prompt.md"), prompt_md(prompt))
                 write(
-                    os.path.join(out, EVAL_DIR, name, "graders", grader + ".md"),
+                    str(out_path / EVAL_DIR / name / "graders" / (grader + ".md")),
                     grader_text,
                 )
                 count[key] += 1
@@ -398,7 +411,7 @@ def build(args):
         return 1
 
     write(
-        os.path.join(out, ".claude-plugin", "plugin.json"),
+        str(out_path / ".claude-plugin" / "plugin.json"),
         json.dumps(
             {
                 "name": PLUGIN_NAME,
@@ -409,7 +422,7 @@ def build(args):
         + "\n",
     )
     write(
-        os.path.join(out, MANIFEST),
+        str(out_path / MANIFEST),
         json.dumps(
             {"schemaVersion": 1, "suite": suite, "evalDir": EVAL_DIR, "cases": entries},
             indent=2,
@@ -418,9 +431,7 @@ def build(args):
         + "\n",
     )
 
-    print(
-        "wrote %d calibration cases to %s" % (len(entries), os.path.join(out, EVAL_DIR))
-    )
+    print("wrote %d calibration cases to %s" % (len(entries), out_path / EVAL_DIR))
     for case, grader, count in groups:
         print(
             "  %s/%s: %d (%d must-pass, %d must-fail)"
@@ -432,9 +443,9 @@ def build(args):
                 count["fail"],
             )
         )
-    print("manifest: %s" % os.path.join(out, MANIFEST))
+    print("manifest: %s" % (out_path / MANIFEST))
 
-    findings = validator.validate(os.path.join(out, EVAL_DIR))
+    findings = validator.validate(str(out_path / EVAL_DIR))
     failed = [f for f in findings if f.level == "FAIL"]
     for finding in failed:
         print("  " + finding.line())
@@ -451,14 +462,14 @@ def build(args):
     print(
         "run:   claude plugin eval %s --trust-plugin --ablation none --threshold 0 "
         "--runs 3 --judge-model <the judge model the suite runs with> --keep-temp "
-        "--no-publish --json %s" % (out, os.path.join(out, "results.json"))
+        "--no-publish --json %s" % (out, out_path / "results.json")
     )
     print(
         "score: python3 %s score --manifest %s %s"
         % (
-            os.path.abspath(__file__),
-            os.path.join(out, MANIFEST),
-            os.path.join(out, "results.json"),
+            Path(__file__).resolve(),
+            out_path / MANIFEST,
+            out_path / "results.json",
         )
     )
     return 0
@@ -558,9 +569,8 @@ def score_run(tally, entry, run, where, base):
     reply, source = None, "unchecked"
     trace = run.get(RUN_TRACE)
     if isinstance(trace, str) and trace:
-        reply = trace_reply(
-            trace if os.path.isabs(trace) else os.path.join(base, trace)
-        )
+        trace_p = Path(trace)
+        reply = trace_reply(trace if trace_p.is_absolute() else str(Path(base) / trace))
         source = "trace" if reply is not None else source
     evidence = grader.get(GRADER_EVIDENCE)
     if reply is None and entry["focus"] != TRACE_FOCUS and isinstance(evidence, str):
@@ -603,7 +613,7 @@ def score(args):
     entries = manifest.get("cases")
     if not isinstance(entries, list) or not entries:
         raise UsageError("manifest %s lists no cases" % args.manifest)
-    base = os.path.dirname(os.path.abspath(args.result))
+    base = str(Path(args.result).resolve().parent)
     by_name = {
         c.get(CASE_NAME): c for c in result.get(CASES) or [] if isinstance(c, dict)
     }

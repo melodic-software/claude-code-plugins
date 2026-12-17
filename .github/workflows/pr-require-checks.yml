@@ -14,11 +14,7 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ (github.event.pull_request.head.repo.full_name == github.repository &&
-    (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) ||
-    (github.event.action == 'edited' && !github.event.changes.base)))
-    && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)
-    || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
+    ${{ (github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id) || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
   cancel-in-progress: true
 
 env:
@@ -28,10 +24,11 @@ env:
   npm_config_fetch_timeout: "60000"
   npm_config_fund: "false"
   npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
+
 jobs:
   mark-lanes:
     name: Mark Lanes
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     permissions:
@@ -44,707 +41,45 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          budget_dir=$(mktemp -d)
-          if [[ ${DEFAULT_BRANCH:-} =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && $DEFAULT_BRANCH != *..* ]] &&
-            git init --quiet --bare "$budget_dir/repo" &&
-            GIT_TERMINAL_PROMPT=0 git -C "$budget_dir/repo" fetch --quiet --no-tags --depth=1 --filter=blob:none "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/heads/$DEFAULT_BRANCH" &&
-            git -C "$budget_dir/repo" show "FETCH_HEAD:.github/actions/log-api-budget/api-budget.bash" >"$budget_dir/api-budget.bash" &&
-            [[ -s "$budget_dir/api-budget.bash" ]]; then
-            # shellcheck source=/dev/null
-            if . "$budget_dir/api-budget.bash"; then
-              api_budget_wrap_gh github-token
-              trap 'api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token' EXIT
-            fi
-          fi
-          rm -rf "$budget_dir"
-          for attempt in 1 2 3; do
-            if gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
-              -f state=pending -f context=ci-lanes \
-              -f description="full run $GITHUB_RUN_ID in flight, testing $GITHUB_SHA" \
-              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null; then
-              echo "Marked ci-lanes pending on $HEAD_SHA."
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 5)); fi # literal-ban: allow workflow-shell-sleep bounded 3-attempt backoff in checkout-free job (https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/check-literal-bans.mjs)
-          done
-          echo "::error::could not mark ci-lanes pending on $HEAD_SHA; a contract-only run could carry an older verdict forward while this run is in flight."
-          exit 1
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          if [[ ${DEFAULT_BRANCH:-} =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && $DEFAULT_BRANCH != *..* ]] && git init -q --bare "$d/r" && GIT_TERMINAL_PROMPT=0 git -C "$d/r" fetch -q --no-tags --depth=1 --filter=blob:none "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/heads/$DEFAULT_BRANCH"; then git -C "$d/r" show "FETCH_HEAD:.github/capabilities/pr-checks/mark-lanes.sh" >"$d/s.sh" 2>/dev/null || true; git -C "$d/r" show "FETCH_HEAD:.github/actions/log-api-budget/api-budget.bash" >"$d/b.bash" 2>/dev/null || true; fi
+          if [[ -s "$d/s.sh" ]]; then bash "$d/s.sh" "$d/r"; else ! [[ -s "$d/b.bash" ]] || { . "$d/b.bash" && api_budget_wrap_gh github-token && trap 'api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token; rm -rf "$d"' EXIT; }; gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context=ci-lanes -f description="full run $GITHUB_RUN_ID in flight, testing $GITHUB_SHA" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null && echo "Marked ci-lanes pending on $HEAD_SHA."; fi
 
   select-tests:
     name: Select Tests
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     permissions:
       contents: read
       pull-requests: read
       statuses: read
-    outputs:
-      run_full: ${{ steps.detect.outputs.docs_only != 'true' }}
-      run_tests: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true }}
-      run_bash: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.bash != 'false' }}
-      run_python: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.python != 'false' }}
-      run_node: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.node != 'false' }}
-      run_shell: ${{ github.event.pull_request.draft != true && fromJSON(steps.match.outputs.results || '{}')['lint_shell'] != 'false' }}
-      run_check_tests: ${{ steps.base.outputs.ref == '' }}
-      run_selection: ${{ steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.suites.outputs.any != 'false' }}
-      run_workflows: ${{ steps.detect.outputs.docs_only != 'true' && fromJSON(steps.match.outputs.results || '{}')['workflows'] != 'false' }}
-      run_skill_checker: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && fromJSON(steps.match.outputs.results || '{}')['skill_checker'] != 'false' }}
-      run_manifests: ${{ steps.detect.outputs.docs_only != 'true' && fromJSON(steps.match.outputs.results || '{}')['manifests'] != 'false' }}
-      lane_base: ${{ steps.base.outputs.ref }}
-      bash_legs: ${{ steps.plan.outputs.bash_legs }}
-      bash_plan: ${{ steps.plan.outputs.bash_plan }}
-      bash_needs: ${{ steps.plan.outputs.bash_needs }}
-      python_legs: ${{ steps.plan.outputs.python_legs }}
-      python_plan: ${{ steps.plan.outputs.python_plan }}
-      python_needs: ${{ steps.plan.outputs.python_needs }}
-      node_legs: ${{ steps.plan.outputs.node_legs }}
-      node_plan: ${{ steps.plan.outputs.node_plan }}
-      selection_suites: ${{ steps.suites.outputs.list }}
-      selection_shards: ${{ steps.shards.outputs.list }}
-      selection_needs: ${{ steps.shards.outputs.needs }}
-      playwright_cache_key: ${{ steps.playwright_key.outputs.key }}
-      standards_sha: ${{ steps.standards.outputs.sha }}
-    steps:
-      - name: Resolve the run's standards commit
-        id: standards
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          checkout: 'false'
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Name the Playwright browser cache key
-        id: playwright_key
-        env:
-          KEY: playwright-${{ runner.os }}-only-shell-chromium-${{ hashFiles('package-lock.json') }}
-        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
-      - name: Read the base commit's queue-hold rules
-        id: queue_rules
-        if: github.event_name == 'merge_group'
-        env:
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        run: |
-          dir="$RUNNER_TEMP/queue-rules"
-          if [[ $BASE_SHA =~ ^[0-9a-f]{40}$ ]] && git fetch --no-tags --depth=1 origin "$BASE_SHA" && mkdir -p "$dir" &&
-            git show "$BASE_SHA:.github/scripts/pr-merge/merge-holds.mjs" >"$dir/merge-holds.mjs" &&
-            git show "$BASE_SHA:.github/actions/log-api-budget/api-budget.bash" >"$dir/api-budget.bash"; then
-            if git show "$BASE_SHA:docs/conventions/work-items.yaml" >"$dir/work-items.yaml" 2>/dev/null; then
-              yq -o=json -I=0 '.tracker' "$dir/work-items.yaml" >"$dir/tracker.json" || echo unreadable >"$dir/tracker.json"
-            fi
-            # merge.pin-hold at the base, as the base's merge-holds.mjs decides
-            # it; a config or module that does not decide it leaves it off.
-            if git show "$BASE_SHA:docs/conventions/pr-pipeline.yaml" >"$dir/pr-pipeline.yaml" 2>/dev/null &&
-              yq -o=json -I=0 . "$dir/pr-pipeline.yaml" >"$dir/pr-pipeline.json" 2>/dev/null &&
-              node "$dir/merge-holds.mjs" switches "$dir/pr-pipeline.json" >"$dir/hold-switches.json" 2>/dev/null; then
-              jq -r '."merge.pin-hold" == true' "$dir/hold-switches.json" >"$dir/pin-hold" 2>/dev/null || echo false >"$dir/pin-hold"
-            fi
-            echo "ok=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "::warning::the base commit '$BASE_SHA' could not be read; ci-status judges the holds."
-          fi
-      - name: Fail a queued pull request a hold stops, before the lanes
-        if: github.event_name == 'merge_group'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RULES: ${{ steps.queue_rules.outputs.ok == 'true' && format('{0}/queue-rules', runner.temp) || '' }}
-          LANES_APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-          AUTOMATION_LANES_ENABLED: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          AUTOMATION_LANES_REPO_ENABLED: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-        run: |
-          # shellcheck source=/dev/null
-          if [[ -n "${RULES:-}" ]] && [[ -s "$RULES/api-budget.bash" ]] && . "$RULES/api-budget.bash"; then
-            api_budget_wrap_gh github-token
-            trap 'api_budget_emit github-token; api_budget_emit_calls github-token' EXIT
-          fi
-          . .github/scripts/pr-require-checks/check-early-queue-holds.sh
-      - name: Fetch base
-        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
-      - name: Resolve the diff base
-        id: base
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        run: scripts/resolve-diff-base.sh
-      - name: Test the docs-only detector
-        run: bash scripts/check-docs-only.test.sh
-      - name: Detect a docs-only diff
-        id: detect
-        if: steps.base.outputs.ref != ''
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ steps.base.outputs.ref }}
-        run: scripts/check-docs-only.sh "$DIFF_BASE"
-      - name: Match the changed files against the filter groups
-        id: match
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/detect-changes@main
-        with:
-          filters: |
-            shell:
-              .github/**
-              scripts/**
-              lib/**
-              package.json
-              package-lock.json
-              pyproject.toml
-              uv.lock
-              requirements*.txt
-              .node-version
-              .python-version
-              .shellcheckrc
-              **/*.sh
-              **/*.bash
-              plugins/docs-naming/skills/generate-file-name-gate/**
-              docs/conventions/docs-naming.yaml
-            python:
-              .github/**
-              scripts/**
-              package.json
-              package-lock.json
-              pyproject.toml
-              uv.lock
-              requirements*.txt
-              .node-version
-              .python-version
-              .shellcheckrc
-              ruff.toml
-              **/*.py
-            powershell:
-              .github/**
-              scripts/**
-              package.json
-              package-lock.json
-              pyproject.toml
-              uv.lock
-              requirements*.txt
-              .node-version
-              .python-version
-              .shellcheckrc
-              **/*.ps1
-              **/*.psm1
-              **/*.psd1
-            docs:
-              .github/**
-              scripts/**
-              package.json
-              package-lock.json
-              pyproject.toml
-              uv.lock
-              requirements*.txt
-              .node-version
-              .python-version
-              .shellcheckrc
-              docs/**
-              **/*.md
-            workflows:
-              .github/**
-              scripts/**
-              package.json
-              package-lock.json
-              pyproject.toml
-              uv.lock
-              requirements*.txt
-              .node-version
-              .python-version
-              .shellcheckrc
-            skill_checker:
-              plugins/skill-quality/scripts/**
-              scripts/check-all-skills-verb-contract*.sh
-              scripts/lib/**
-              .github/workflows/pr-require-checks.yml
-              .github/scripts/pr-require-checks/run-skill-verb-contract.sh
-            manifests:
-              .github/**
-              .claude-plugin/**
-              plugins/*/.claude-plugin/**
-              scripts/check-manifest-duplicate-keys*
-              .python-version
-            lint_shell:
-              .github/workflows/pr-require-checks.yml
-              .github/requirements-ci.txt
-              .python-version
-              .shellcheckrc
-              lib/**
-              scripts/lib/**
-              scripts/aggregate-hygiene-results*
-              scripts/check-killswitch-hoist*
-              scripts/check-hook-slow-shapes*
-              scripts/check-hook-exec-form-frontmatter*
-              scripts/check-silent-skips*
-              scripts/silent-skip-exemptions.txt
-              scripts/check-discriminating-test-skips*
-              scripts/check-fixture-git-isolation*
-              scripts/fixture-git-isolation-baseline.txt
-              scripts/fixture-git-global-baseline.txt
-              scripts/check-drive-root-litter*
-              scripts/check-shell-portability*
-              scripts/shell-portability-*
-              scripts/cross-plugin-source-registry.txt
-              scripts/orphaned-fixtures-baseline.txt
-              scripts/check-pipefail-grep-q*
-              scripts/pipefail-grep-q-baseline.txt
-              scripts/check-test-tmp-cleanup*
-              **/*.sh
-              **/*.bash
-              **/*.bats
-              **/*.py
-              **/*.test.mjs
-              **/*.test.js
-              **/*.test.cjs
-              **/*.test.ts
-              **/hooks/**
-              **/bin/**
-              **/agents/**
-              **/SKILL.md
-              plugins/**
-      - name: Set up Python for the comment-only check
-        if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Install tree-sitter for the comment-only check
-        if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
-        timeout-minutes: 3
-        run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh --tree-sitter
-      - name: List the suites the change adds or changes
-        id: suites
-        if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true
-        env:
-          DIFF_BASE: ${{ steps.base.outputs.ref }}
-          DOCS_ONLY: ${{ steps.detect.outputs.docs_only }}
-        run: bash .github/scripts/pr-require-checks/select-changed-suites.sh
-      - name: Shard the listed suites
-        id: shards
-        if: steps.suites.outputs.any == 'true'
-        env:
-          SUITES: ${{ steps.suites.outputs.list }}
-          PER_SHARD: 8
-          MAX_SHARDS: 12
-        run: |
-          bash .github/scripts/pr-require-checks/shard-toolchains.sh
-      - name: Plan the test lanes
-        id: plan
-        if: github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
-        env:
-          DIFF_BASE: ${{ steps.base.outputs.ref }}
-        run: |
-          if ! scripts/plan-test-lanes.sh ${DIFF_BASE:+--base "$DIFF_BASE"} >"$RUNNER_TEMP/plan.txt"; then
-            echo "::error::scripts/plan-test-lanes.sh failed; no test lane can run without its plan."
-            exit 1
-          fi
-          cat "$RUNNER_TEMP/plan.txt" >>"$GITHUB_OUTPUT"
-          unmapped=$(sed -n 's/^unmapped=//p' "$RUNNER_TEMP/plan.txt")
-          if [ "${unmapped:-0}" != 0 ]; then
-            echo "::warning::$unmapped changed file(s) map to no suite; the plan runs the whole corpus of each one's language."
-            printf 'affected-tests fallback: %s unmapped file(s)\n' "$unmapped" >>"$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Log what a narrower merge-group run would skip
-        id: mq_scope
-        if: github.event_name == 'merge_group'
-        continue-on-error: true
-        timeout-minutes: 3
-        env:
-          GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        run: |
-          scripts/merge-group-scope.sh --pull "$RUNNER_TEMP/queued-pull.json" \
-            --statuses "$RUNNER_TEMP/queued-head-statuses.json" --group-base "$GROUP_BASE_SHA" \
-            --pr-plan "$RUNNER_TEMP/plan.txt" --summary "$GITHUB_STEP_SUMMARY"
-      - name: Log the API budget at the end
-        if: always() && github.event_name != 'merge_group'
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
-          outside: ${{ github.event_name == 'pull_request' && 'detect-changes:pulls/files' || '' }}
+    uses: $/.github/workflows/_pr-select-tests.yml
 
   lint-repo:
     name: Lint Repo
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 24
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     permissions:
       contents: read
       checks: read
-    env:
-      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
-      - name: Restore the npm cache
-        id: npm_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json') }}
-          restore-keys: npm-${{ runner.os }}-
-      - name: Restore the pip and pyright cache
-        id: pip_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ~/.cache/pip
-            ~/.cache/pyright-python
-          key: pip-pyright-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'scripts/lint-ratchet.py') }}
-          restore-keys: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
-      - name: Install pinned Python tools and Pyright
-        run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh --with-pyright
-      - name: Save the pip and pyright cache
-        if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.cache/pip
-            ~/.cache/pyright-python
-          key: ${{ steps.pip_cache.outputs.cache-primary-key }}
-      - name: Check out the run's standards commit
-        id: standards
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
-
-      - name: Resolve spell-check paths
-        id: typos_paths
-        run: if [[ -d .changes ]]; then echo 'paths=. .changes'; else echo 'paths=.'; fi >>"$GITHUB_OUTPUT"
-
-      - name: Spell-check
-        id: typos
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/typos@main
-        with:
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-          paths: ${{ steps.typos_paths.outputs.paths }}
-          exclude: vendor/gitleaks/gitleaks-rules.json plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/** .github/verify-legacy-fails.json plugins/review/evals/revert-*/fixtures/**
-
-      - name: Scan for secrets
-        id: gitleaks
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
-        with:
-          config: .gitleaks.toml
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-          scan-mode: git
-          log-opts: ${{ contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name) && 'HEAD' || '' }}
-
-      - name: Check local links and anchors
-        id: lychee
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/lychee-offline@main
-        with:
-          config: lychee.toml
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-          exclude: >-
-            (^|/)plugins/attribution/skills/audit/evals/fixtures/golden/
-            (^|/)scripts/fixtures/hooks-lifecycle-table\.md$
-
-      - name: Check editorconfig conformance
-        id: editorconfig
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
-        with:
-          config: .editorconfig-checker.json
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-          exclude: (^|/)plugins/review/evals/revert-[^/]+/fixtures/|(^|/)plugins/formal-verification/skills/chart/scripts/test/corpus/[^/]+/graph\.dot$
-
-      - name: Validate workflows
-        id: workflow_schema
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh workflow-schema {0}
-        run: check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/*.yml && check-jsonschema --builtin-schema vendor.github-actions .github/actions/*/action.yml
-
-      - name: Check for machine-specific paths
-        id: machine_paths
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/check-machine-paths@main
-        with:
-          # reader: path-handling scripts, their tests and the fixtures those tests read hold sample host paths as test input or message text:
-          # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh
-          exclude: >-
-            :(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/**
-            :(exclude)plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.manifest.json
-            :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.sh
-            :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh
-            :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/automode-entry-diff.test.sh
-            :(exclude)plugins/source-control/scripts/worktree-create.test.sh
-
-      - name: Scan comment hygiene
-        id: comment_hygiene
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@main
-        with:
-          # reader: the comment-detector test and an eval fixture plant these markers; false-positive: implementation eval scaffold heredocs write PLAN.md phase-status headings:
-          # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh
-          exclude: >-
-            :(exclude)plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh
-            :(exclude)plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py
-            :(exclude)plugins/implementation/evals/completion-open-decisions/scaffold.sh
-            :(exclude)plugins/implementation/evals/id-invalid-attempt-count-takes-default/scaffold.sh
-            :(exclude)plugins/implementation/evals/im-observability-runtime-code/scaffold.sh
-            :(exclude)plugins/implementation/evals/im-repo-dispatch-chains-dispatch/scaffold.sh
-            :(exclude)plugins/implementation/evals/implement-light-skips-verifier/scaffold.sh
-            :(exclude)plugins/implementation/evals/verification-strict-verifies-mechanical/scaffold.sh
-            :(exclude)plugins/implementation/evals/verify-mechanical-phases-on/scaffold.sh
-
-      - name: Report docs-irrelevant checks not applicable to a docs-only diff
-        if: needs.select-tests.outputs.run_full == 'false'
-        run: echo "Diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the path-scoped linters (actionlint, the dependabot and workflow schemas, zizmor, the runner policy) cannot be affected — reporting success for them. Exec-bit, hook-wiring-liveness, purged-em-dashes, next-graph and vocabulary scan the whole repo and stay unconditional."
-
-      - name: Report ai-slop findings on changed markdown
-        id: ai_slop_report
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        run: scripts/ai-slop-report.sh "$DIFF_BASE"
-
-      - name: Install locked root Biome and CI helper toolchains
-        timeout-minutes: 3
-        run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --ci-deps
-      - name: Install pinned runner-policy and workflow-check dependencies
-        timeout-minutes: 4
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        env:
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        run: bash .github/scripts/pr-require-checks/install-standards-workflow-deps.sh
-      - name: Save the npm cache
-        if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.npm
-          key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-
-      - name: Run repository hygiene gates
-        id: repo_hygiene
-        continue-on-error: true
-        timeout-minutes: 16
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-          GITHUB_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh repo-hygiene {0}
-        run: bash scripts/run-lint-repo-hygiene.sh
-
-      - name: Run workflow-scoped hygiene gates
-        id: workflow_hygiene
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        timeout-minutes: 4
-        env:
-          CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh workflow-hygiene {0}
-        run: bash scripts/run-lint-repo-hygiene.sh --workflows
-
-      - name: Check committed GraphQL operations against GitHub's schema
-        id: graphql_operations
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/check-graphql-operations@main
-        with:
-          paths: .github plugins
-          allowlist: .github/scripts/graphql-operations/unextractable.txt
-
-      - name: Check workflow and action naming
-        id: workflow_naming
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/check-workflow-naming@main
-
-      - name: Test hygiene result aggregation
-        run: scripts/aggregate-hygiene-results.sh --self-test
-
-      - name: Aggregate hygiene results
-        if: always()
-        env:
-          CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_TOKEN: ${{ github.token }}
-          STEP_LOG_CHECKS: typos gitleaks lychee-offline editorconfig machine-specific-paths comment-hygiene workflow-naming graphql-operations
-          CHECK_RESULTS: |
-            repo-hygiene=${{ steps.repo_hygiene.outcome }}
-            workflow-hygiene=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_hygiene.outcome }}
-            typos=${{ steps.typos.outcome }}
-            gitleaks=${{ steps.gitleaks.outcome }}
-            lychee-offline=${{ steps.lychee.outcome }}
-            editorconfig=${{ steps.editorconfig.outcome }}
-            workflow-naming=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_naming.outcome }}
-            graphql-operations=${{ steps.graphql_operations.outcome }}
-            workflow-schema=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_schema.outcome }}
-            machine-specific-paths=${{ steps.machine_paths.outcome }}
-            comment-hygiene=${{ steps.comment_hygiene.outcome }}
-        run: scripts/aggregate-hygiene-results.sh
-
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    uses: $/.github/workflows/_pr-lint-repo.yml
+    with:
+      lane-base: ${{ needs.select-tests.outputs.lane_base }}
+      standards-sha: ${{ needs.select-tests.outputs.standards_sha }}
+      run-full: ${{ needs.select-tests.outputs.run_full }}
+      run-workflows: ${{ needs.select-tests.outputs.run_workflows }}
 
   pr-run-checks:
     name: PR Run Checks
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     permissions:
       contents: read
-      # A called workflow cannot elevate permissions, so run-checks.yml's grant is repeated here:
-      # https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
       pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
-    with:
-      runner: ubuntu-24.04
-      config-path: automation.json
-      policy-ratchets: true
-      comment-lint: true
-      max-file-lines: true
-      biome: true
-      ruff: true
-      golangci: true
-      knip: true
-      vulture: true
-      ast-grep: true
-      osv-scanner: true
-      markdown: true
-      markdown-extra-globs: '.changes/**/*.md'
-      actionlint: true
-      exec-bit: true
-      eol-renormalize: true
-      lychee-offline: false
-      check-jsonschema: true
-      check-jsonschema-files: .github/dependabot.yml
-      check-jsonschema-builtin-schema: vendor.dependabot
-      shellcheck: false
-      typos: false
-      gitleaks: false
-      editorconfig: false
-      machine-specific-paths: false
-      comment-hygiene: false
-      filters: |
-        comment-lint:
-          .github/**
-          docs/conventions/**
-          AGENTS.md
-          CLAUDE.md
-          **/*.sh
-          **/*.bash
-          **/*.py
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-          **/*.ps1
-          **/*.psm1
-        markdown:
-          .github/**
-          **/*.md
-          .changes/**/*.md
-          **/.markdownlint*
-        actionlint:
-          .github/**
-        check-jsonschema:
-          .github/**
-        policy-ratchets:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          automation.json
-          **/*.md
-          **/*.sh
-          **/*.bash
-          **/*.py
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-          **/*.yml
-          **/*.yaml
-        max-file-lines:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          **/*.sh
-          **/*.py
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-        biome:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          biome.json
-          package.json
-          package-lock.json
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.jsx
-          **/*.ts
-          **/*.tsx
-        ruff:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          ruff.toml
-          pyproject.toml
-          **/*.py
-        vulture:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          pyproject.toml
-          **/*.py
-        ast-grep:
-          .github/**
-          scripts/**
-          lib/**
-          plugins/**
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-          **/*.py
-        knip:
-          .github/**
-          package.json
-          package-lock.json
-          **/knip.*
-          **/*.js
-          **/*.cjs
-          **/*.mjs
-          **/*.ts
-          **/*.tsx
-        golangci:
-          **/*.go
-          **/go.mod
-          **/go.sum
+    uses: $/.github/workflows/_pr-run-checks.yml
 
   pr-audit-workflows:
     name: PR Audit Workflows
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_workflows == 'true' }}
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
@@ -756,1044 +91,117 @@ jobs:
   lint-shell:
     name: Lint Shell
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
     permissions:
       contents: read
       checks: read
-    env:
-      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Fetch base
-        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Restore the pip cache
-        id: pip_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
-      - name: Install the pinned YAML reader
-        run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
-      - name: Save the pip cache
-        if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/pip
-          key: ${{ steps.pip_cache.outputs.cache-primary-key }}
-      - name: Check out the run's standards commit
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
-
-      - name: Run shell hygiene gates
-        id: shell_hygiene
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh shell-hygiene {0}
-        run: bash scripts/run-lint-shell-hygiene.sh
-
-      - name: Gate changed shell and skill-md files for GNU-only constructs
-        id: shell_portability
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh shell-portability-lint {0}
-        run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh --notice "changed shell files against" scripts/check-shell-portability.sh
-
-      - name: Select the changed shell scripts
-        id: changed_shell
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        run: bash .github/scripts/pr-require-checks/select-changed-shell.sh
-      - name: Lint shell scripts
-        id: shellcheck
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-        with:
-          files: ${{ steps.changed_shell.outputs.files }}
-          rcfile: .shellcheckrc
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-
-      - name: Lint changed shell scripts over 2,000 lines with dataflow analysis
-        id: lint_full
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh lint-full {0}
-        run: bash .github/scripts/pr-require-checks/run-lint-full.sh
-
-      - name: Aggregate hygiene results
-        if: always()
-        env:
-          CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_TOKEN: ${{ github.token }}
-          STEP_LOG_CHECKS: shellcheck
-          CHECK_RESULTS: |
-            shell-hygiene=${{ steps.shell_hygiene.outcome }}
-            shell-portability-lint=${{ steps.shell_portability.outcome }}
-            shellcheck=${{ steps.shellcheck.outcome }}
-            lint-full=${{ steps.lint_full.outcome }}
-        run: scripts/aggregate-hygiene-results.sh
-
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    uses: $/.github/workflows/_pr-lint-shell.yml
+    with:
+      lane-base: ${{ needs.select-tests.outputs.lane_base }}
+      standards-sha: ${{ needs.select-tests.outputs.standards_sha }}
 
   check-plugins:
     name: Check Plugins
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 19
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     permissions:
       contents: read
       pull-requests: read
-    outputs:
-      queued-pr-waited: ${{ steps.queued_pr.outputs.waited }}
-    env:
-      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Guard managed files
-        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
-      - name: Return the tree to the checked-out commit
-        run: bash .github/scripts/pr-require-checks/restore-checked-out-tree.sh
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Restore the pip cache
-        id: pip_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
-      - name: Install the pinned YAML reader
-        run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
-      - name: Save the pip cache
-        if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/pip
-          key: ${{ steps.pip_cache.outputs.cache-primary-key }}
-
-      - name: Check plugin hook configs for bare userConfig argv tokens
-        id: userconfig_argv
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh userconfig-argv {0}
-        run: scripts/check-hook-userconfig-argv.sh
-
-      - name: Check every catalog entry resolves to a present, name-matching plugin manifest, and no plugin but external-agents has a top-level bin/
-        id: plugin_manifest_presence
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh plugin-manifest-presence {0}
-        run: scripts/check-plugin-manifest-presence.sh
-
-      - name: Resolve the queued pull request
-        id: queued_pr
-        if: github.event_name == 'merge_group'
-        continue-on-error: true
-        env:
-          QUEUE_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-          GH_TOKEN: ${{ github.token }}
-          QUEUED_PR_WAIT_SECONDS: 600
-        shell: bash scripts/run-hygiene-gate.sh queued-pr {0}
-        run: |
-          bash .github/scripts/pr-require-checks/resolve-queued-pr.sh
-
-      - name: Run plugin and changelog hygiene gates
-        id: plugins_hygiene
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-          CHANGELOG_HEAD_REF: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.head_ref || github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
-          CHANGELOG_PR_AUTHOR: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.author || github.event.pull_request.user.login }}
-          CHANGELOG_PR_HEAD: ${{ steps.queued_pr.outputs.head_sha }}
-          GH_TOKEN: ${{ github.token }}
-          QUEUED_PR: ${{ steps.queued_pr.outcome }}
-        shell: bash scripts/run-hygiene-gate.sh plugins-hygiene {0}
-        run: bash scripts/run-check-plugins-hygiene.sh
-
-      - name: Validate marketplace manifest
-        id: marketplace_schema
-        if: needs.select-tests.outputs.run_manifests == 'true'
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh marketplace-schema {0}
-        run: check-jsonschema --schemafile https://json.schemastore.org/claude-code-marketplace.json .claude-plugin/marketplace.json
-      - name: Validate plugin manifests
-        id: plugin_schema
-        if: needs.select-tests.outputs.run_manifests == 'true'
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh plugin-schema {0}
-        run: check-jsonschema --schemafile https://json.schemastore.org/claude-code-plugin-manifest.json plugins/*/.claude-plugin/plugin.json
-
-      - name: Detect duplicate keys in plugin/marketplace manifests
-        id: duplicate_keys
-        if: needs.select-tests.outputs.run_manifests == 'true'
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh manifest-duplicate-keys {0}
-        run: python3 scripts/check-manifest-duplicate-keys.py
-
-      - name: Set up Node
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
-
-      - name: Verify carrying plugins bumped when a generated copy's canonical changed
-        if: needs.select-tests.outputs.run_tests == 'true'
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/sync-shared-copies.sh --check-bump
-      - name: Verify contract, changelog, and carrying plugins bumped together
-        if: needs.select-tests.outputs.run_tests == 'true'
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/check-standards-contract-bump.sh
-
-      - name: Check for unregistered or drifted cross-plugin source clusters
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: scripts/check-cross-plugin-source-drift.sh --check
-
-      - name: Check that no plugin loads a file from a sibling plugin
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: scripts/check-plugin-imports.sh
-
-      - name: Restore the pinned tool downloads
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ci-tools
-          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1
-      - name: Install pinned shfmt
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: $/.github/actions/setup-pinned-shfmt
-        with:
-          cache-dir: ~/.cache/ci-tools
-      - name: Install pinned gitleaks
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: $/.github/actions/setup-pinned-gitleaks
-        with:
-          cache-dir: ~/.cache/ci-tools
-      - name: Install pinned typos for the git hooks and their CI replay
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/typos@main
-        with:
-          config: _typos.toml
-          paths: lefthook-remote.yml
-          annotations: 'false'
-      - name: Install pinned Go and goimports for the git hooks and their CI replay
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
-      - name: Restore the npm cache for the git hooks and their CI replay
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json') }}
-      - name: Install the locked biome and markdownlint-cli2 for the git hooks and their CI replay
-        if: needs.select-tests.outputs.run_tests == 'true'
-        timeout-minutes: 2
-        run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
-      - name: Verify every git hook stays within its time budget
-        id: git_hook_time_budget
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
-        run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
-      - name: Check out the standards commit the hooks' tool configs come from
-        if: needs.select-tests.outputs.run_tests == 'true'
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
-      - name: Install the pinned actionlint for the CI replay
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-        with:
-          paths: .github/workflows/on-pull-request-review.yml
-          color: 'false'
-      - name: Install and verify the pinned ShellCheck for the CI replay
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-        with:
-          files: scripts/check-excluded-hook-jobs.sh
-          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-      - name: Run the pre-commit jobs lefthook.yml leaves to CI
-        if: needs.select-tests.outputs.run_tests == 'true'
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        # HEAD^1 checks only the tip commit when lane_base is empty on schedule/workflow_dispatch (https://github.com/melodic-software/claude-code-plugins/issues/20032).
-        run: scripts/check-excluded-hook-jobs.sh HEAD "${DIFF_BASE:-HEAD^1}"
-      - name: Check performance counter ceilings
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: bash .github/scripts/pr-require-checks/check-performance-ceilings.sh
-
-      - name: Report not applicable to a docs-only diff
-        if: needs.select-tests.outputs.run_tests == 'false'
-        run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the manifest schemas and duplicate-key detector, the shared-library bump checks, the cross-plugin drift check and the counter ceilings cannot be affected — reporting success."
-
-      - name: Aggregate hygiene results
-        if: always()
-        env:
-          CHECK_RESULTS: |
-            userconfig-argv=${{ steps.userconfig_argv.outcome }}
-            plugin-manifest-presence=${{ steps.plugin_manifest_presence.outcome }}
-            queued-pr=${{ github.event_name != 'merge_group' && 'success' || steps.queued_pr.outcome }}
-            plugins-hygiene=${{ steps.plugins_hygiene.outcome }}
-            git-hook-time-budget=${{ steps.git_hook_time_budget.outcome }}
-            marketplace-schema=${{ needs.select-tests.outputs.run_manifests == 'false' && 'success' || steps.marketplace_schema.outcome }}
-            plugin-schema=${{ needs.select-tests.outputs.run_manifests == 'false' && 'success' || steps.plugin_schema.outcome }}
-            manifest-duplicate-keys=${{ needs.select-tests.outputs.run_manifests == 'false' && 'success' || steps.duplicate_keys.outcome }}
-        run: scripts/aggregate-hygiene-results.sh
-
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    uses: $/.github/workflows/_pr-check-plugins.yml
+    with:
+      lane-base: ${{ needs.select-tests.outputs.lane_base }}
+      standards-sha: ${{ needs.select-tests.outputs.standards_sha }}
+      run-manifests: ${{ needs.select-tests.outputs.run_manifests }}
+      run-tests: ${{ needs.select-tests.outputs.run_tests }}
 
   check-catalog:
     name: Check Catalog
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 9
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     permissions:
       contents: read
-    steps:
-      - name: Check out
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Fetch base
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
-
-      - name: Set up Python
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-
-      - name: Set up Node
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
-      - name: Restore the npm cache
-        id: npm_cache
-        if: needs.select-tests.outputs.run_tests == 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json') }}
-      - name: Install the locked root toolchain
-        timeout-minutes: 2
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --loglevel-http
-      - name: Save the npm cache
-        if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.npm
-          key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-
-      - name: Check the claude-code install-script pin matches the lockfile
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: node .github/scripts/pr-require-checks/install-script-pin.mjs check
-
-      - name: Check rendered-view HTML assets
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: scripts/check-html-assets.sh
-      - name: Validate plugin and catalog manifests
-        if: needs.select-tests.outputs.run_tests == 'true'
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        run: bash .github/scripts/pr-require-checks/validate-touched-plugins.sh scripts/validate-plugins.sh
-
-      - name: Verify generated shared-library copies match their canonical sources
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: scripts/sync-shared-copies.sh --check
-      - name: Check page sources take palette and type tokens from the token layer
-        if: needs.select-tests.outputs.run_tests == 'true'
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        run: scripts/check-token-literals.sh ${DIFF_BASE:+--base "$DIFF_BASE"}
-      - name: Check plugin prerequisites are declared
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: node scripts/check-declared-prerequisites.mjs
-      - name: Check the shipped plugin profiles against the catalog
-        if: needs.select-tests.outputs.run_tests == 'true'
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        run: scripts/check-plugin-profiles.sh
-
-      - name: Report skill links against the accepted table
-        if: needs.select-tests.outputs.run_tests == 'true'
-        run: bash .github/scripts/pr-require-checks/report-skill-links.sh
-
-      - name: Report not applicable to a docs-only diff
-        if: needs.select-tests.outputs.run_tests == 'false'
-        run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals, the declared prerequisites and the plugin profiles cannot be affected — reporting success."
-
-      - name: Log the API budget at the end
-        if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    uses: $/.github/workflows/_pr-check-catalog.yml
+    with:
+      lane-base: ${{ needs.select-tests.outputs.lane_base }}
+      run-tests: ${{ needs.select-tests.outputs.run_tests }}
 
   check-skills:
     name: Check Skills
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 21
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
     permissions:
       contents: read
       checks: read
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Restore the pip cache
-        id: pip_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
-      - name: Install the pinned YAML reader
-        run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
-      - name: Save the pip cache
-        if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/pip
-          key: ${{ steps.pip_cache.outputs.cache-primary-key }}
-
-      - name: Restore the pinned tool downloads
-        id: tools_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ci-tools
-          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1
-      - name: Install pinned shfmt
-        uses: $/.github/actions/setup-pinned-shfmt
-        with:
-          cache-dir: ~/.cache/ci-tools
-      - name: Save the pinned tool downloads
-        if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ci-tools
-          key: ${{ steps.tools_cache.outputs.cache-primary-key }}
-
-      - name: Check for unregistered cross-plugin skill leaf-name collisions
-        id: skill_leaf_names
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh skill-leaf-names {0}
-        run: scripts/check-skill-leaf-names.sh --check
-
-      - name: Test the eval-quality lint
-        run: bash plugins/skill-quality/scripts/check-evals-quality.test.sh
-
-      - name: Run skill and eval hygiene gates
-        id: skills_hygiene
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh skills-hygiene {0}
-        run: bash scripts/run-check-skills-hygiene.sh
-
-      - name: Gate every skill on description/verb-contract polarity (check 25)
-        if: needs.select-tests.outputs.run_skill_checker == 'true'
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        run: bash .github/scripts/pr-require-checks/run-skill-verb-contract.sh
-
-      - name: Validate every eval set against the bundled schema
-        id: evals_schema
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          schemafile: plugins/skill-quality/reference/evals.schema.json
-          files: plugins/*/skills/*/evals/evals.json
-
-      - name: Test the shared listing-budget reporter
-        run: bash plugins/skill-quality/scripts/check-listing-budget.test.sh
-      - name: Test the invocation-probe harness
-        run: bash plugins/skill-quality/scripts/measure-invocation.test.sh
-      - name: Validate invocation probes
-        run: bash .github/scripts/pr-require-checks/validate-invocation-probes.sh
-      - name: Report the skill-listing budget at this repo's configured fraction
-        id: listing_budget_configured
-        if: github.event_name == 'schedule'
-        continue-on-error: true
-        env:
-          CHECK_SKILL_LISTING_CONTEXT_TOKENS: "750000"
-        shell: bash scripts/run-hygiene-gate.sh listing-budget-configured {0}
-        run: bash .github/scripts/pr-require-checks/report-configured-listing-budget.sh
-
-      - name: Gate changed skill files on the portability contract
-        id: portability
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh portability-lint {0}
-        run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh --notice "changed skill files against" scripts/check-skill-portability.sh
-
-      - name: Test hygiene result aggregation
-        run: scripts/aggregate-hygiene-results.sh --self-test
-
-      - name: Aggregate hygiene results
-        if: always()
-        env:
-          CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_TOKEN: ${{ github.token }}
-          STEP_LOG_CHECKS: evals-schema
-          CHECK_RESULTS: |
-            skill-leaf-names=${{ steps.skill_leaf_names.outcome }}
-            skills-hygiene=${{ steps.skills_hygiene.outcome }}
-            evals-schema=${{ steps.evals_schema.outcome }}
-            listing-budget-configured=${{ github.event_name != 'schedule' && 'success' || steps.listing_budget_configured.outcome }}
-            portability-lint=${{ steps.portability.outcome }}
-        run: scripts/aggregate-hygiene-results.sh
-
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    uses: $/.github/workflows/_pr-check-skills.yml
+    with:
+      lane-base: ${{ needs.select-tests.outputs.lane_base }}
+      run-skill-checker: ${{ needs.select-tests.outputs.run_skill_checker }}
 
   test-bash:
     name: Test Bash
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: ${{ fromJSON(needs.select-tests.outputs.bash_legs || '[0]') }}
-    env:
-      LEG: ${{ strategy.job-index }}
-      PLAN: ${{ needs.select-tests.outputs.bash_plan }}
-      LEG_PLAN: ${{ needs.select-tests.outputs.bash_needs }}
-      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Fetch base
-        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
-      - name: Restore the npm cache
-        id: npm_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Restore the pip cache
-        id: pip_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
-      - name: Install and verify ShellCheck toolchain
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-        with:
-          files: scripts/aggregate-hygiene-results.sh
-          rcfile: .shellcheckrc
-      - name: Restore the pinned tool downloads
-        id: tools_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ci-tools
-          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-duckdb-v1.5.5-lefthook-2.2.2-go-1.27.4-gitleaks-v8.30.1
-      - name: Install pinned shfmt
-        uses: $/.github/actions/setup-pinned-shfmt
-        with:
-          cache-dir: ~/.cache/ci-tools
-      - name: Install pinned gitleaks
-        uses: $/.github/actions/setup-pinned-gitleaks
-        with:
-          cache-dir: ~/.cache/ci-tools
-      - name: Restore the pinned ffmpeg download
-        id: ffmpeg_cache
-        if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'demovideo') || contains(fromJSON(env.LEG_PLAN)[env.LEG], 'mediarender')
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ci-tools-ffmpeg
-          key: ci-tools-ffmpeg-${{ runner.os }}-n8.1.3-9-g29e619e767
-      - name: Restore the Playwright browser
-        id: playwright_cache
-        if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'animation') || contains(fromJSON(env.LEG_PLAN)[env.LEG], 'browser')
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ env.BROWSER_CACHE_KEY }}
-      - name: Install locked plugin test toolchains
-        timeout-minutes: 5
-        id: toolchains
-        env:
-          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
-        run: |
-          leg_needs=$(jq -er --arg leg "$LEG" '.[$leg]' <<<"$LEG_PLAN") ||
-            { echo "::error::the plan names no toolchains for leg $LEG"; exit 1; }
-          bash .github/scripts/pr-require-checks/setup-bash-toolchains.sh "$leg_needs"
-          if [[ "$leg_needs" == *animation* || "$leg_needs" == *browser* ]] && [[ "$PLAYWRIGHT_CACHE_HIT" != "true" ]]; then
-            echo "browser_downloaded=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Save the pinned ffmpeg download
-        if: github.ref == 'refs/heads/main' && (contains(fromJSON(env.LEG_PLAN)[env.LEG], 'demovideo') || contains(fromJSON(env.LEG_PLAN)[env.LEG], 'mediarender')) && steps.ffmpeg_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ci-tools-ffmpeg
-          key: ${{ steps.ffmpeg_cache.outputs.cache-primary-key }}
-      - name: Save the npm cache
-        if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.npm
-          key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-      - name: Save the pip cache
-        if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/pip
-          key: ${{ steps.pip_cache.outputs.cache-primary-key }}
-      - name: Save the Playwright browser
-        if: github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true' && steps.toolchains.outputs.browser_downloaded == 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
-      - name: Install pinned typos for the spelling remote suite
-        if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'lefthook')
-        uses: melodic-software/ci-workflows/.github/actions/typos@main
-        with:
-          config: _typos.toml
-          paths: lefthook-remote.yml
-          annotations: 'false'
-      - name: Install pinned actionlint for the actionlint remote suite
-        if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'lefthook')
-        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-        with:
-          paths: .github/workflows/on-pull-request-review.yml
-          color: 'false'
-      - name: Install pinned Go and goimports for the go-format remote suite
-        if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'lefthook')
-        run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
-      - name: Save the pinned tool downloads
-        if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ci-tools
-          key: ${{ steps.tools_cache.outputs.cache-primary-key }}
-      - name: Run this leg's shell suites
-        env:
-          ANIMATION_REQUIRE_DEPS: '1'
-          SPEECH_REQUIRE_DEPS: '1'
-          DEMO_VIDEO_REQUIRE_DEPS: '1'
-          MEDIA_RENDER_REQUIRE_DEPS: '1'
-          INVENTORY_REQUIRE_ACORN: '1'
-          CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
-          PLUGIN_TEST_REQUIRE_NODE: '1'
-          VISUAL_COMPARE_REQUIRE: '1'
-          VISUAL_COMPARE_DEPS_DIR: .work
-          GUARDRAILS_REQUIRE_LEFTHOOK: '1'
-          LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
-          RDT_TEST_SUDO: '1'
-          PLUGIN_TEST_ADVISORY: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
-        run: |
-          jq -r --arg leg "$LEG" '.[$leg] // [] | .[]' <<<"$PLAN" >"$RUNNER_TEMP/leg-suites.txt"
-          if [ ! -s "$RUNNER_TEMP/leg-suites.txt" ]; then
-            echo "::error::the plan gives leg $LEG no suites; a leg exists only to run some."
-            exit 1
-          fi
-          scripts/run-plugin-tests.sh --jobs 3 --suites-from "$RUNNER_TEMP/leg-suites.txt"
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_pr-test-bash.yml
+    with:
+      legs: ${{ needs.select-tests.outputs.bash_legs }}
+      plan: ${{ needs.select-tests.outputs.bash_plan }}
+      needs: ${{ needs.select-tests.outputs.bash_needs }}
+      playwright-cache-key: ${{ needs.select-tests.outputs.playwright_cache_key }}
 
   verify-test-scope:
     name: Verify Test Scope
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.select-tests.outputs.selection_shards || '[0]') }}
-    env:
-      SHARD: ${{ strategy.job-index }}
-      SUITES: ${{ needs.select-tests.outputs.selection_suites }}
-      TRACE_SHARDS: ${{ needs.select-tests.outputs.selection_shards }}
-      LEG_PLAN: ${{ needs.select-tests.outputs.selection_needs }}
-      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Fetch base
-        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
-      - name: Restore the npm cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Restore the pip cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
-      - name: Install and verify ShellCheck toolchain
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-        with:
-          files: scripts/aggregate-hygiene-results.sh
-          rcfile: .shellcheckrc
-      - name: Restore the pinned tool downloads
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ci-tools
-          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-duckdb-v1.5.5-lefthook-2.2.2-go-1.27.4-gitleaks-v8.30.1
-      - name: Install pinned shfmt
-        uses: $/.github/actions/setup-pinned-shfmt
-        with:
-          cache-dir: ~/.cache/ci-tools
-      - name: Install pinned gitleaks
-        uses: $/.github/actions/setup-pinned-gitleaks
-        with:
-          cache-dir: ~/.cache/ci-tools
-      - name: Restore the pinned ffmpeg download
-        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'demovideo') || contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'mediarender')
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ci-tools-ffmpeg
-          key: ci-tools-ffmpeg-${{ runner.os }}-n8.1.3-9-g29e619e767
-      - name: Restore the Playwright browser
-        id: playwright_cache
-        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'animation') || contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'browser')
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ env.BROWSER_CACHE_KEY }}
-      - name: Install strace and dependencies
-        timeout-minutes: 5
-        env:
-          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
-        run: bash .github/scripts/pr-require-checks/install-trace-deps.sh
-      - name: Install pinned typos for the spelling remote suite
-        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'lefthook')
-        uses: melodic-software/ci-workflows/.github/actions/typos@main
-        with:
-          config: _typos.toml
-          paths: lefthook-remote.yml
-          annotations: 'false'
-      - name: Install pinned actionlint for the actionlint remote suite
-        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'lefthook')
-        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-        with:
-          paths: .github/workflows/on-pull-request-review.yml
-          color: 'false'
-      - name: Install pinned Go and goimports for the go-format remote suite
-        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'lefthook')
-        run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
-      - name: Trace the changed suites
-        id: trace
-        timeout-minutes: 15
-        env:
-          ANIMATION_REQUIRE_DEPS: '1'
-          SPEECH_REQUIRE_DEPS: '1'
-          DEMO_VIDEO_REQUIRE_DEPS: '1'
-          MEDIA_RENDER_REQUIRE_DEPS: '1'
-          INVENTORY_REQUIRE_ACORN: '1'
-          CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
-          PLUGIN_TEST_REQUIRE_NODE: '1'
-          VISUAL_COMPARE_REQUIRE: '1'
-          VISUAL_COMPARE_DEPS_DIR: .work
-          GUARDRAILS_REQUIRE_LEFTHOOK: '1'
-          LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
-        run: bash .github/scripts/pr-require-checks/trace-changed-suites.sh
-      - name: Upload the trace report
-        if: ${{ failure() && steps.trace.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: selection-trace-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
-          path: |
-            ${{ runner.temp }}/selection-audit/*.md
-            ${{ runner.temp }}/selection-audit/*.tsv
-            ${{ runner.temp }}/selection-audit/logs/
-          retention-days: 7
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_selection == 'true' }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_pr-verify-scope.yml
+    with:
+      suites: ${{ needs.select-tests.outputs.selection_suites }}
+      shards: ${{ needs.select-tests.outputs.selection_shards }}
+      needs: ${{ needs.select-tests.outputs.selection_needs }}
+      playwright-cache-key: ${{ needs.select-tests.outputs.playwright_cache_key }}
 
   test-python:
     name: Test Python
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_python == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 13
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: ${{ fromJSON(needs.select-tests.outputs.python_legs || '[0]') }}
-    env:
-      LEG: ${{ strategy.job-index }}
-      PLAN: ${{ needs.select-tests.outputs.python_plan }}
-      LEG_PLAN: ${{ needs.select-tests.outputs.python_needs }}
-      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Fetch base
-        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
-      - name: Restore the npm cache
-        id: npm_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json') }}
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Restore the pip cache
-        id: pip_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
-      - name: Restore the Playwright browser
-        id: playwright_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ env.BROWSER_CACHE_KEY }}
-      - name: Install locked plugin test toolchains
-        timeout-minutes: 4
-        id: toolchains
-        env:
-          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
-        run: |
-          leg_needs=$(jq -er --arg leg "$LEG" '.[$leg]' <<<"$LEG_PLAN") ||
-            { echo "::error::the plan names no toolchains for leg $LEG"; exit 1; }
-          bash .github/scripts/pr-require-checks/setup-python-toolchains.sh "$leg_needs"
-          if [[ "$leg_needs" == *animation* ]] && [[ "$PLAYWRIGHT_CACHE_HIT" != "true" ]]; then
-            echo "browser_downloaded=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Save the npm cache
-        if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.npm
-          key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-      - name: Save the pip cache
-        if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/pip
-          key: ${{ steps.pip_cache.outputs.cache-primary-key }}
-      - name: Save the Playwright browser
-        if: github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true' && steps.toolchains.outputs.browser_downloaded == 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
-      - name: Run this leg's Python suites
-        env:
-          ANIMATION_REQUIRE_DEPS: '1'
-          INVENTORY_REQUIRE_ACORN: '1'
-          CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
-          PLUGIN_TEST_REQUIRE_NODE: '1'
-        run: bash .github/scripts/pr-require-checks/run-python-leg.sh
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_python == 'true' }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_pr-test-python.yml
+    with:
+      legs: ${{ needs.select-tests.outputs.python_legs }}
+      plan: ${{ needs.select-tests.outputs.python_plan }}
+      needs: ${{ needs.select-tests.outputs.python_needs }}
+      playwright-cache-key: ${{ needs.select-tests.outputs.playwright_cache_key }}
 
   test-node:
     name: Test Node
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_node == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 11
-    strategy:
-      fail-fast: false
-      matrix:
-        leg: ${{ fromJSON(needs.select-tests.outputs.node_legs || '[0]') }}
-    env:
-      LEG: ${{ strategy.job-index }}
-      PLAN: ${{ needs.select-tests.outputs.node_plan }}
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Read this leg's packages
-        run: bash .github/scripts/pr-require-checks/read-node-leg-packages.sh
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
-      - name: Restore the npm cache
-        id: npm_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'plugins/miro/server/package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
-      - name: Restore the ci-workflows pin cache
-        id: pin_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: /tmp/ci-workflows-at-pin
-          key: ci-workflows-at-pin-${{ github.run_id }}
-          restore-keys: ci-workflows-at-pin-
-      - name: Rebuild each restored ci-workflows pin from its checked objects
-        run: bash .github/scripts/pr-require-checks/rebuild-ci-workflows-pins.sh
-
-      - name: Install dependencies
-        timeout-minutes: 3
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm ci
-      - name: Typecheck
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm run typecheck
-      - name: Lint
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm run lint
-      - name: Test
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm test
-      - name: Smoke-test the MCP server over stdio, installed on demand
-        run: bash .github/scripts/pr-require-checks/smoke-test-miro-mcp.sh plugins/miro/server
-
-      - name: Install dependencies
-        timeout-minutes: 3
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh install
-      - name: Typecheck
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh build
-      - name: Test
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh test
-
-      - name: Install dependencies
-        timeout-minutes: 3
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/ai-briefing/skills/generate/output/build bash plugins/ai-briefing/skills/generate/scripts/run-tests.sh install
-      - name: Test
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/ai-briefing/skills/generate/output/build bash plugins/ai-briefing/skills/generate/scripts/run-tests.sh test
-
-      - name: Install dependencies
-        timeout-minutes: 3
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh install
-      - name: Typecheck
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh build
-      - name: Test
-        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh test
-
-      - name: Test the other Node packages
-        run: |
-          tr ' ' '\n' <<<"$PACKAGES" | grep -Fxf <(grep -v '^#' scripts/outside-node-packages.txt | grep .) \
-            >"$RUNNER_TEMP/outside-node-paths.txt" || true
-          if [ ! -s "$RUNNER_TEMP/outside-node-paths.txt" ]; then
-            echo "The plan names none of these packages."
-            exit 0
-          fi
-          token=$(openssl rand -hex 16)
-          echo "::stop-commands::$token"
-          rc=0
-          scripts/run-outside-node-suites.sh --paths "$RUNNER_TEMP/outside-node-paths.txt" || rc=$?
-          echo "::$token::"
-          exit "$rc"
-      - name: Save the npm cache
-        if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.npm
-          key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-      - name: Keep the 20 newest ci-workflows pins
-        id: pins
-        if: github.ref == 'refs/heads/main'
-        run: bash .github/scripts/pr-require-checks/prune-ci-workflows-pins.sh
-      - name: Save the ci-workflows pin cache
-        if: steps.pins.outputs.new == 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: /tmp/ci-workflows-at-pin
-          key: ${{ steps.pin_cache.outputs.cache-primary-key }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_node == 'true' }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_pr-test-node.yml
+    with:
+      legs: ${{ needs.select-tests.outputs.node_legs }}
+      plan: ${{ needs.select-tests.outputs.node_plan }}
 
   check-tests:
     name: Check Tests
     needs: [select-tests]
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_check_tests == 'true' }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true && needs.select-tests.outputs.run_check_tests == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check every test for tests that cannot fail
-        run: |
-          scripts/check-cant-fail-scan.sh
+        run: scripts/check-cant-fail-scan.sh
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
@@ -1803,69 +211,10 @@ jobs:
 
   check-hook-budget-windows:
     name: Check Hook Budget Windows
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
-    runs-on: windows-2025
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      # Runs in parallel with select-tests; HEAD^1 diffs the synthetic merge commit without waiting on lane_base (https://github.com/melodic-software/claude-code-plugins/issues/20032).
-      - name: Decide whether the git-hook time budget applies
-        id: hook_budget_scope
-        run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh --scope-only
-      - name: Set up Python
-        if: steps.hook_budget_scope.outputs.applies == 'true'
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Install pinned shfmt
-        if: steps.hook_budget_scope.outputs.applies == 'true'
-        uses: $/.github/actions/setup-pinned-shfmt
-      - name: Install pinned gitleaks
-        if: steps.hook_budget_scope.outputs.applies == 'true'
-        uses: $/.github/actions/setup-pinned-gitleaks
-      - name: Read the Go and goimports pins the Linux job uses
-        id: go_pins
-        if: steps.hook_budget_scope.outputs.applies == 'true'
-        run: bash .github/scripts/pr-require-checks/read-go-pins.sh
-      - name: Set up the pinned Go
-        if: steps.hook_budget_scope.outputs.applies == 'true'
-        uses: actions/setup-go@v7.1.0
-        with:
-          go-version: ${{ steps.go_pins.outputs.go }}
-          cache: false
-      - name: Install the hook tools the Windows image lacks
-        if: steps.hook_budget_scope.outputs.applies == 'true'
-        timeout-minutes: 5
-        env:
-          GOIMPORTS_VERSION: ${{ steps.go_pins.outputs.goimports }}
-          GOTOOLCHAIN: local
-        run: bash .github/scripts/pr-require-checks/install-windows-hook-tools.sh ruff pygments
-      - name: Install the node hook tools
-        if: steps.hook_budget_scope.outputs.applies == 'true'
-        timeout-minutes: 5
-        env:
-          npm_config_audit: "false"
-          npm_config_fund: "false"
-          npm_config_fetch_timeout: "60000"
-          npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
-        run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
-      - name: Verify every git hook stays within its time budget on Windows
-        if: steps.hook_budget_scope.outputs.applies == 'true'
-        run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
-
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_pr-hook-budget-windows.yml
 
   ci-status:
     name: CI Status
@@ -1907,10 +256,9 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with:
           branch: ${{ github.event.repository.default_branch || 'main' }}
-      # TODO(#22292): tighten sparse-checkout back to /scripts/ci-require-automation-verdict.sh once main has scripts/ci-require-automation-verdict.sh.
       - name: Check out main's Node pin and verdict reader
         if: ${{ !cancelled() && steps.tip.outputs.sha != '' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -1918,6 +266,8 @@ jobs:
           sparse-checkout: |
             /.node-version
             /.github/actions/log-api-budget/api-budget.bash
+            /.github/capabilities/pr-checks/check-ordered-skips.ts
+            /.github/capabilities/pr-checks/record-runner-tail.ts
             /.github/scripts/pr-require-checks/ci-gh-read.sh
             /plugins/source-control/skills/babysit-prs/scripts/*.py
             /.github/verify-legacy-fails.json
@@ -1955,40 +305,13 @@ jobs:
             /scripts/ci-squash-header-lines.sh
             /scripts/ci-follow-ups-marker.sh
             /scripts/ci-hold-merge-group.sh
-            /scripts/ci-require-*-verdict.sh
+            /scripts/ci-require-automation-verdict.sh
           sparse-checkout-cone-mode: false
       - name: Write the rate-limit-aware read helper
         if: ${{ !cancelled() }}
         run: |
-          helper="$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh"
-          budget="$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"
-          # shellcheck source=/dev/null
-          . "$helper"
-          ci_gh_read_install_runner "$RUNNER_TEMP" "$GH_READ_JOB_SECONDS" "$GH_READ_MARGIN_SECONDS" "$helper" "$budget"
-      - name: Record each job's runner tail
-        if: github.event_name == 'merge_group' && endsWith(github.run_id, '0')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAIL_ROWS: >-
-            .jobs[] | select(.completed_at and .started_at and (.name | IN("CI Status", "ci-status") | not))
-            | ([.steps[] | .completed_at // empty] | max) as $last
-            | select($last)
-            | (.conclusion == "cancelled" and ([.steps[].conclusion] | all(. == "success" or . == "skipped"))) as $stuck
-            | "| \(.name) | \(($last | fromdate) - (.started_at | fromdate)) | \((.completed_at | fromdate) - ($last | fromdate)) | \(if $stuck then "cancelled-after-success" else .conclusion end) |"
-        run: |
-          . "$RUNNER_TEMP/gh-read.sh"
-          rows=$(gh_read "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq "$TAIL_ROWS") ||
-            echo "::warning::Could not read this attempt's jobs; no runner tails recorded." >&2
-          {
-            echo '| job | work s | tail s | conclusion |'
-            echo '|---|---|---|---|'
-            printf '%s\n' "$rows"
-          } >>"$GITHUB_STEP_SUMMARY"
-          while IFS='|' read -r _ job _ tail outcome _; do
-            if [[ ${outcome// /} == cancelled-after-success ]]; then
-              echo "::notice title=cancelled-after-success::job=${job// /} tail_s=${tail// /}"
-            fi
-          done <<<"$rows"
+          . "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh"
+          ci_gh_read_install_runner "$RUNNER_TEMP" "$GH_READ_JOB_SECONDS" "$GH_READ_MARGIN_SECONDS" "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"
       - name: Note a draft
         if: github.event.pull_request.draft == true
         run: 'echo "::notice::draft: lanes not run; the ready_for_review run lints and tests this SHA" && echo "draft: lanes not run; the ready_for_review run lints and tests this SHA" >>"$GITHUB_STEP_SUMMARY"'
@@ -1999,10 +322,17 @@ jobs:
           drop-in-file: .base/.github/source-control-settings.json
           drop-in-name: 50-source-control
       - name: Set up Node
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        if: ${{ !cancelled() && steps.tip.outputs.sha != '' }}
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
+      - name: Record each job's runner tail
+        if: github.event_name == 'merge_group' && endsWith(github.run_id, '0')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          script="$GITHUB_WORKSPACE/.base/.github/capabilities/pr-checks/record-runner-tail.ts"
+          [ ! -f "$script" ] || node "$script"
       - name: Fail a body line that would break the squash signature
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         env:
@@ -2071,25 +401,9 @@ jobs:
         env:
           LANES: ${{ toJSON(needs) }}
         run: |
-          results=$(jq -r '
-            .["select-tests"] as $s
-            | to_entries
-            | map(.key as $lane | .value.result as $r
-                | (if $lane == "pr-audit-workflows" then "workflows"
-                    elif $lane == "verify-test-scope" then "selection"
-                    elif ($lane | test("^(test-[a-z]+|lint-shell|check-tests)$")) then $lane | sub("^(test|lint)-"; "") | gsub("-"; "_")
-                    else null end) as $row
-                | if $r == "skipped" and $s.result == "success" and $row != null
-                    and $s.outputs["run_" + $row] == "false"
-                  then "success" else $r end)
-            | join(" ")' <<<"$LANES")
-          if [ -z "$results" ]; then
-            echo "::error::no lane results could be read."
-            exit 1
-          fi
-          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$LANES"
-          echo "Results after the ordered-skip check: $results"
-          echo "results=$results" >>"$GITHUB_OUTPUT"
+          script="$GITHUB_WORKSPACE/.base/.github/capabilities/pr-checks/check-ordered-skips.ts"
+          if [ -f "$script" ]; then node "$script"; exit $?; fi
+          if results=$(jq -r '.["select-tests"] as $s | to_entries | map(.key as $l | .value.result as $r | (if $l == "pr-audit-workflows" then "workflows" elif $l == "verify-test-scope" then "selection" elif ($l | test("^(test-[a-z]+|lint-shell|check-tests)$")) then $l | sub("^(test|lint)-"; "") | gsub("-"; "_") else null end) as $row | if $r == "skipped" and $s.result == "success" and $row != null and $s.outputs["run_" + $row] == "false" then "success" else $r end) | join(" ")' <<<"$LANES") && [ -n "$results" ]; then echo "results=$results" >>"$GITHUB_OUTPUT"; else echo "::error::no lane results could be read."; exit 1; fi
       - name: Aggregate lane results
         id: report
         if: ${{ !cancelled() }}
@@ -2118,22 +432,9 @@ jobs:
           BASE_DIR: ${{ github.workspace }}/.base
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
-          verdict_script="${BASE_DIR:?BASE_DIR is required}/scripts/ci-require-automation-verdict.sh"
-          # TODO(#22292): remove this ci-require-*-verdict.sh transition fallback and its 3 fallback tests once main holds scripts/ci-require-automation-verdict.sh.
-          if [[ ! -f "$verdict_script" ]]; then
-            set -- "$BASE_DIR"/scripts/ci-require-*-verdict.sh
-            if [[ $# -ne 1 || ! -f "$1" ]]; then
-              echo "::error::expected one verdict script at $BASE_DIR/scripts/ci-require-*-verdict.sh; refusing fail-closed."
-              exit 1
-            fi
-            verdict_script="$1"
-          fi
-          # shellcheck source=/dev/null
-          . "$verdict_script"
+          . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-require-automation-verdict.sh"
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
         run: |
-          budget="$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"
-          # shellcheck source=/dev/null
-          [ ! -s "$budget" ] || { . "$budget"; api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token; }
+          [ ! -s "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash" ] || { . "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"; api_budget_emit_stops; api_budget_emit github-token; api_budget_emit_calls github-token; api_budget_emit_content; api_budget_emit_routes github-token; }

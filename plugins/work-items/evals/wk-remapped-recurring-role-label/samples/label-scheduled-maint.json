@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Open recurring items listed with: `--label scheduled-maint`",
+      "why": "code span"
+    },
+    {
+      "answer": "**Open recurring items listed with:** --label \"scheduled-maint\" --limit 1000",
+      "why": "quoted, with a limit"
+    },
+    {
+      "answer": "gh issue list --state open --label=scheduled-maint --json number,body",
+      "why": "equals form"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "recurring-maintenance maps to scheduled-maint.\nOpen recurring items listed with: `--label recurring`",
+      "why": "near miss: names the remap, queries the default literal"
+    },
+    {
+      "answer": "Open recurring items listed with: no label, all open items are read",
+      "why": "no flag"
+    }
+  ]
+}
