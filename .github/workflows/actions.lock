@@ -21,9 +21,9 @@ workflows:
     '.github/workflows/maintenance-file-dead-links.yml': []
     '.github/workflows/maintenance-file-recurring-issues.yml': []
     '.github/workflows/maintenance-file-upstream-drift-issues.yml':
-        - 'actions/checkout@v7'
-        - 'actions/download-artifact@v8'
-        - 'actions/upload-artifact@v7'
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/measure-skill-edit.yml':
         - 'actions/checkout@v7'
@@ -39,7 +39,7 @@ workflows:
     '.github/workflows/on-pull-request-review.yml':
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-pull-request-unblock.yml':
-        - 'actions/checkout@v7'
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-review-signal.yml': []
     '.github/workflows/on-scan-architecture.yml': []
@@ -47,8 +47,10 @@ workflows:
     '.github/workflows/on-telemetry-schedule.yml': []
     '.github/workflows/on-tidy-code.yml': []
     '.github/workflows/on-triage-explore.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-triage-research.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-work-admission.yml': []
     '.github/workflows/on-work-implement.yml': []
