@@ -1,0 +1,168 @@
+name: Upstream Apply Changelog Select
+
+on:
+  workflow_call:
+    inputs:
+      base-sha:
+        description: Default branch commit checked out into .base.
+        required: true
+        type: string
+      release-input:
+        description: Explicit Claude Code release version from workflow_dispatch.
+        required: false
+        type: string
+        default: ""
+    outputs:
+      proceed:
+        description: Whether a release was selected to apply.
+        value: ${{ jobs.select-release.outputs.proceed }}
+      release:
+        description: Selected Claude Code release version.
+        value: ${{ jobs.select-release.outputs.release }}
+      base-sha:
+        description: Default branch commit SHA checked out for the run.
+        value: ${{ jobs.select-release.outputs.base-sha }}
+      next-leg:
+        description: Initial credential leg override when key credit gate skips the key leg.
+        value: ${{ jobs.select-release.outputs.next-leg }}
+      next-reason:
+        description: Reason for skipping the key leg at start.
+        value: ${{ jobs.select-release.outputs.next-reason }}
+      credit-marker:
+        description: Credit-stop marker artifact name for the key leg.
+        value: ${{ jobs.select-release.outputs.credit-marker }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  select-release:
+    name: Select Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      proceed: ${{ steps.gate.outputs.proceed }}
+      release: ${{ steps.gate.outputs.release }}
+      base-sha: ${{ inputs.base-sha }}
+      next-leg: ${{ steps.credit.outputs.next-leg }}
+      next-reason: ${{ steps.credit.outputs.next-reason }}
+      credit-marker: ${{ steps.credit.outputs.marker }}
+    env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: $/.github/actions/check-kill-switch
+        with:
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          budget: "true"
+          stop-notice: "{why} this run (reason {reason}, cause {cause}; a switched-off Anthropic provider counts as the kill switch); nothing read or written"
+          lane: upstream-apply-changelog
+          standards-path: ${{ steps.standards.outputs.path }}
+
+      - name: Prepare gate context
+        if: steps.kill.outputs.proceed == 'true'
+        working-directory: .base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          STATUS_FILE: ${{ runner.temp }}/changelog-status.txt
+        run: node .github/capabilities/upstream-changelog/prepare-gate.ts
+
+      - name: Pick the release
+        id: gate
+        if: steps.kill.outputs.proceed == 'true'
+        working-directory: .base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_INPUT: ${{ inputs.release-input }}
+          STATUS_FILE: ${{ runner.temp }}/changelog-status.txt
+        run: node .github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs gate
+
+      - name: Read the key's credit history
+        id: credit
+        if: steps.gate.outputs.proceed == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: start
+          role: issue-lane
+          key-job: model
+          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
+          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
+          probe-minutes: "0"
+
+      - name: Report the credit skip
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          ORIGIN_RUN: ${{ steps.credit.outputs.origin-run }}
+          RELEASE: ${{ steps.gate.outputs.release }}
+        run: |
+          line="ISSUE_LANE_CLAUDE_API_KEY hit a credit stop in run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_RUN; release $RELEASE runs on the subscription token, and the key is skipped until the credit gate's window ends"
+          echo "::notice::$line"
+          echo "$line" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Report the skipped key leg
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
+        with:
+          core-engine: automation
+          pipeline-name: upstream-apply-changelog
+          task-name: upstream-apply-changelog
+          stage: upstream-apply-changelog
+          lane: upstream-apply-changelog
+          capability: upstream-apply-changelog
+          leg-id: key
+          task-result: skipped
+          failure-class: credit-stop
+          handoff: "true"
+          handoff-reason: ${{ steps.credit.outputs.next-reason || 'credit-stop' }}
+          entity-kind: repo
+          entity-id: ${{ github.repository }}
+          provider: anthropic
+          provider-system: anthropic
+          harness: claude-code
+          credential: ISSUE_LANE_CLAUDE_API_KEY
+          artifact-name: automation-otel-upstream-apply-changelog-skipped-${{ github.run_id }}-${{ github.run_attempt }}
+          file-stem: upstream-apply-changelog-skipped-${{ github.run_id }}-${{ github.run_attempt }}
+          write-summary: "false"
+          retention-days: "7"
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token

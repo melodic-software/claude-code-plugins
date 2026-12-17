@@ -1,0 +1,150 @@
+name: Upstream Apply Changelog Scan
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Claude Code release version being scanned.
+        required: true
+        type: string
+      base-sha:
+        description: Default branch commit checked out into .base.
+        required: true
+        type: string
+      staged-manifest:
+        description: Pipe-delimited staged artifact manifest from the winning apply leg.
+        required: true
+        type: string
+      staged-artifact:
+        description: Staged artifact name extracted from staged-manifest.
+        required: true
+        type: string
+    outputs:
+      clean:
+        description: Whether the scanned plan and branches uploaded cleanly.
+        value: ${{ jobs.scan.outputs.clean }}
+      branches:
+        description: Number of planned branches verified by check-plan.
+        value: ${{ jobs.scan.outputs.branches }}
+      synthetic:
+        description: JSON array of synthetic commit and tree hashes for push-branches.
+        value: ${{ jobs.scan.outputs.synthetic }}
+      artifact-id:
+        description: Uploaded scanned plan artifact ID.
+        value: ${{ jobs.scan.outputs.artifact-id }}
+      plan-sha256:
+        description: SHA-256 of the scanned plan.json.
+        value: ${{ jobs.scan.outputs.plan-sha256 }}
+      bundle-sha256:
+        description: SHA-256 of the scanned branches.bundle, when present.
+        value: ${{ jobs.scan.outputs.bundle-sha256 }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  scan:
+    name: Scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    cache-mode: read
+    permissions:
+      contents: read
+    outputs:
+      clean: ${{ steps.upload.outcome == 'success' }}
+      branches: ${{ steps.check.outputs.branches }}
+      synthetic: ${{ steps.check.outputs.synthetic }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      plan-sha256: ${{ steps.hash.outputs.plan }}
+      bundle-sha256: ${{ steps.hash.outputs.bundle }}
+    env:
+      API_BUDGET_TOKEN: github-token
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: "1"
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-sha }}
+          path: .base
+          fetch-depth: 0
+          persist-credentials: false
+          set-safe-directory: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Download the staged plan and branches
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.staged-artifact }}
+          path: ${{ runner.temp }}/scan-in
+
+      - name: Verify staged payload hashes
+        env:
+          IN: ${{ runner.temp }}/scan-in
+          STAGED_MANIFEST: ${{ inputs.staged-manifest }}
+        run: bash .base/.github/scripts/upstream-apply-changelog/verify-staged.sh
+
+      - name: Check the plan and write the diffs
+        id: check
+        env:
+          IN: ${{ runner.temp }}/scan-in
+          OUT: ${{ runner.temp }}/scan-out
+          RELEASE: ${{ inputs.release }}
+          BASE_SHA: ${{ inputs.base-sha }}
+          REPO_DIR: .base
+        run: bash .base/.github/scripts/upstream-apply-changelog/check-plan.sh
+
+      - name: Scan the plan for credentials
+        id: scan-plan
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/scan-in/plan.json
+
+      - name: Scan the branch diffs for credentials
+        id: scan-diffs
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/scan-in/diffs.txt
+
+      - name: Scan the pull request and issue text for credentials
+        id: scan-publish
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/scan-in/publish.txt
+
+      - name: Hash the plan and the branches
+        id: hash
+        if: >-
+          steps.scan-plan.outputs.clean == 'true' && steps.scan-diffs.outputs.clean == 'true'
+          && steps.scan-publish.outputs.clean == 'true'
+        env:
+          OUT: ${{ runner.temp }}/scan-out
+        run: node .base/.github/capabilities/upstream-changelog/hash-scan-output.ts
+
+      - name: Upload the plan and the branches
+        id: upload
+        if: steps.hash.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upstream-apply-changelog-plan-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scan-out/
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token

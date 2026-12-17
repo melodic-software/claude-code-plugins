@@ -115,6 +115,7 @@
   },
   "files": {
     "includes": [
+      ".github/capabilities/**/*.ts",
       ".github/scripts/**/*.js",
       ".github/scripts/**/*.mjs",
       ".github/scripts/**/*.cjs",
@@ -139,6 +140,7 @@
     {
       "includes": [
         ".github/actions/**",
+        ".github/capabilities/**",
         ".github/scripts/**"
       ],
       "linter": {

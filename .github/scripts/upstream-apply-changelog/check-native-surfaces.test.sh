@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/upstream-apply-changelog/check-native-surfaces.sh .github/workflows/upstream-apply-changelog.yml
+# test-scope: .github/scripts/upstream-apply-changelog/check-native-surfaces.sh .github/workflows/_upstream-apply-changelog-native.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/upstream-apply-changelog/check-native-surfaces.sh"
-WORKFLOW="$ROOT/.github/workflows/upstream-apply-changelog.yml"
+WORKFLOW="$ROOT/.github/workflows/_upstream-apply-changelog-native.yml"
 
 # shellcheck source=../../../scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
