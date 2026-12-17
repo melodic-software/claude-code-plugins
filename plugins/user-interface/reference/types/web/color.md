@@ -8,7 +8,9 @@ override them.
 An `oklch()` value describes a color by what the eye sees. Lightness is how bright the color
 looks, chroma is how vivid it is, and hue is where it sits on the wheel. Unlike HSL's channels,
 none of the three misreports perception, so palette math, contrast repair, and dark mode become
-arithmetic instead of eyeballing. Default to oklch for anything new.
+arithmetic instead of eyeballing. Default to oklch for anything new. A method the user describes
+("I usually tweak RGB values by hand") is not a project token: with no existing tokens or scale in
+that format, write the new colors in oklch anyway and say in one line why it beats their method.
 
 The CSS that implements these rules is in `/user-interface:write-css`: its `foundations.md`
 recipes `oklch-color` and `one-set-of-color-tokens-for-light-and-dark`, and its `interaction.md`
