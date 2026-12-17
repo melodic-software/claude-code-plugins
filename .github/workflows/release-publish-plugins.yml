@@ -37,7 +37,7 @@ jobs:
   merge:
     name: Merge
     if: >-
-      github.ref == 'refs/heads/main' && (inputs.action || 'merge') == 'merge'
+      github.ref == 'refs/heads/main' && inputs.action != 'build'
       && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.head_branch == 'release/plugins')
     environment:
@@ -52,7 +52,7 @@ jobs:
     steps:
       - name: Mint the release App token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
@@ -61,7 +61,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Check out release scripts
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .base
           sparse-checkout: |
@@ -75,13 +75,13 @@ jobs:
           TIP_TOKEN: ${{ github.token }}
         run: bash .base/.github/scripts/release/resolve-main-tip.sh
       - name: Check out main
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tip.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -123,7 +123,7 @@ jobs:
     steps:
       - name: Mint the release App token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
@@ -132,7 +132,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Check out release scripts
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .base
           sparse-checkout: |
@@ -146,13 +146,13 @@ jobs:
           TIP_TOKEN: ${{ github.token }}
         run: bash .base/.github/scripts/release/resolve-main-tip.sh
       - name: Check out main
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tip.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -167,28 +167,7 @@ jobs:
       - name: Release the pending fragments
         id: release
         if: steps.decide.outputs.rebuild == 'true'
-        run: |
-          set -o pipefail
-          report="$RUNNER_TEMP/release-report.txt"
-          errors="$RUNNER_TEMP/release-errors.txt"
-          rc=0
-          scripts/release-plugins.sh 2>"$errors" | tee "$report" || rc=$?
-          cat "$errors" >&2
-          [ "$rc" = 0 ] || exit "$rc"
-          skipped="$(sed -n 's/^release-plugins\.sh: skipped \([^:]*\):.*/\1/p' "$errors" | paste -sd ' ' -)"
-          read -ra names <<<"$skipped"
-          for name in "${names[@]}"; do
-            echo "::warning::Skipped $name: a fragment under .changes/$name failed validation, so it is not in this release. Fix the fragment on main."
-          done
-          released="$(grep -c ' -> ' "$report" || true)"
-          {
-            echo "released=$released"
-            echo "report=$report"
-            echo "skipped=$skipped"
-          } >>"$GITHUB_OUTPUT"
-          if [ "$released" = 0 ] && [ -z "$skipped" ]; then
-            echo "::notice::No fragment on main asks for a release; nothing to write. A bump: none fragment waits for the next release."
-          fi
+        run: node .github/capabilities/plugin-release/run-release-plugins.ts
       - name: Write the release commit
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released != '0'
         env:
