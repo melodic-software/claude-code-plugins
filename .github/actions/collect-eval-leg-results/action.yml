@@ -50,6 +50,7 @@ runs:
         LANE: ${{ inputs.lane }}
         STAGE: ${{ runner.temp }}/upload
       run: node .base/.github/capabilities/plugin-eval-leg/read-pass.ts
+
     - name: Scan the pass upload for credentials
       id: scan-pass-upload
       if: inputs.mode == 'pass' && steps.read.outcome == 'success'
