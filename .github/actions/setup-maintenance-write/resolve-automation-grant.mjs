@@ -296,42 +296,52 @@ const OPTION_DEFAULTS = Object.freeze({
   "mint-token": "true",
 });
 
+function parseOptionsObject(raw) {
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`options-json must be valid JSON: ${String(error?.message ?? error)}`);
+  }
+  if (!isPlainObject(parsed)) {
+    throw new Error("options-json must be a JSON object");
+  }
+  return parsed;
+}
+
+function applyOptionEntry(resolved, key, value) {
+  if (!Object.hasOwn(OPTION_DEFAULTS, key)) {
+    throw new Error(`options-json has unsupported key "${key}"`);
+  }
+  if (value === undefined || value === null) return;
+  const text = String(value);
+  if (/[\r\n]/u.test(text)) {
+    throw new Error(`options-json key "${key}" must not contain newlines`);
+  }
+  if (text !== "" || key === "optional-file-2" || key === "mint-token") {
+    resolved[key] = text;
+  }
+}
+
+function assertBooleanOption(resolved, key) {
+  if (resolved[key] !== "true" && resolved[key] !== "false") {
+    throw new Error(`options-json key "${key}" must be "true" or "false"`);
+  }
+}
+
 export function parseMaintenanceOptions(rawOptions, runnerTemp = "") {
   const resolved = { ...OPTION_DEFAULTS };
   const raw = String(rawOptions ?? "").trim();
   if (raw !== "" && raw !== "{}") {
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (error) {
-      throw new Error(`options-json must be valid JSON: ${String(error?.message ?? error)}`);
-    }
-    if (!isPlainObject(parsed)) {
-      throw new Error("options-json must be a JSON object");
-    }
-    for (const [key, value] of Object.entries(parsed)) {
-      if (!Object.hasOwn(OPTION_DEFAULTS, key)) {
-        throw new Error(`options-json has unsupported key "${key}"`);
-      }
-      if (value === undefined || value === null) continue;
-      const text = String(value);
-      if (/[\r\n]/u.test(text)) {
-        throw new Error(`options-json key "${key}" must not contain newlines`);
-      }
-      if (text !== "" || key === "optional-file-2" || key === "mint-token") {
-        resolved[key] = text;
-      }
+    for (const [key, value] of Object.entries(parseOptionsObject(raw))) {
+      applyOptionEntry(resolved, key, value);
     }
   }
   if (!resolved["artifact-dir"] && runnerTemp) {
     resolved["artifact-dir"] = `${runnerTemp}/plan`;
   }
-  if (resolved["optional-file-2"] !== "true" && resolved["optional-file-2"] !== "false") {
-    throw new Error('options-json key "optional-file-2" must be "true" or "false"');
-  }
-  if (resolved["mint-token"] !== "true" && resolved["mint-token"] !== "false") {
-    throw new Error('options-json key "mint-token" must be "true" or "false"');
-  }
+  assertBooleanOption(resolved, "optional-file-2");
+  assertBooleanOption(resolved, "mint-token");
   return resolved;
 }
 
