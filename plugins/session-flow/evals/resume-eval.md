@@ -264,10 +264,12 @@ later `claude` call the harness reads the same plugins again and stops the batch
 differ from what it checked: a plugin added or removed, a hook command added, removed or changed,
 or, for a plugin with a `WorktreeCreate` hook or hooks it could not read, a changed pin. A pin is
 each folder the plugin loads from, with links resolved, and its install record's version and
-commit (else the marketplace entry's version and the marketplace's last update) and its manifest's
-version, so an update that keeps the hook's command but runs a new script stops the batch. For a
-plugin whose hooks it could not read, which leaves no hook command to compare, the pin also holds
-the sha256 of its manifest and of each hooks file it declares inside its folder. `run` records each
+commit (else the marketplace entry's version and the marketplace's last update and catalog sha256)
+and its manifest's version, so an update that keeps the hook's command but runs a new script stops
+the batch. For a plugin whose hooks it could not read, which leaves no hook command to compare, the
+pin also holds the sha256 of its manifest and of each hooks file its manifest or marketplace entry
+declares, and a plugin with no install record whose catalog it could not read is pinned by that
+catalog's sha256 and last update. `run` records each
 accepted plugin, its hook commands and its pins once in `<out-dir>/worktree-hooks-accepted.jsonl`,
 and `report` prints an `accepted risk:` line for each.
 The guard cannot see plugins synced from a claude.ai account, plugins that server-managed settings
@@ -279,7 +281,9 @@ call (each run's settings already deny writes to the repository's `.claude` fold
 the files inside a plugin's folder and, apart from the hashes above, identify them by the folder,
 versions and commit, not by content, so these are not caught: an edit to a hook script in place
 that changes none of them, such as an installed plugin's cached files edited in place, or a
-marketplace-source, `--copy` or skills-folder plugin edited without a version bump; a change to a
+marketplace-source, `--copy` or skills-folder plugin edited without a version bump; for a plugin
+whose hooks it could not read, an edit to a manifest or hooks file that resolves outside its folder,
+through a link or a `../` path, which is hashed as null; a change to a
 program on `PATH` or a file outside the folder that a hook command runs; and a change to settings a
 hook reads, such as its plugin configuration. Any other hook, from a plugin, the user's settings or
 the repository's project settings, that runs git in the run's repository during a call sees what

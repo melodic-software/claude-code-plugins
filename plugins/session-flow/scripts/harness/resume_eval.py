@@ -3251,22 +3251,33 @@ def _listed(value: Any) -> list:
     return [] if value is None else value if isinstance(value, list) else [value]
 
 
+DEFAULT_HOOKS_FILE = "./hooks/hooks.json"
+
+
+def _hook_files(declared: list) -> list[str]:
+    """The hooks files a plugin's `hooks` declarations (the manifest's and its marketplace
+    entry's) name, after the default `hooks/hooks.json`, as paths relative to its folder."""
+    return list(
+        dict.fromkeys(
+            [DEFAULT_HOOKS_FILE, *(each for each in declared if isinstance(each, str))]
+        )
+    )
+
+
 def _worktree_hooks(root: Path, declared: list) -> list[str]:
     """What the `WorktreeCreate` hooks of the plugin at `root` run: `hooks/hooks.json`
     merged with each declared `hooks` value, a `./` file path or an inline event map
     (https://code.claude.com/docs/en/plugins-reference#hooks). Raises on one it cannot read."""
     if not root.is_dir():
         raise ValueError(f"{root} is not a folder")
-    default = root / "hooks" / "hooks.json"
-    files = [default] if default.exists() else []
-    maps = []
-    for each in declared:
-        if isinstance(each, dict):
-            maps.append(each)
-        elif not (root / each).resolve().is_relative_to(root.resolve()):
+    files = []
+    for each in _hook_files(declared):
+        if each not in declared and not (root / each).exists():
+            continue
+        if not (root / each).resolve().is_relative_to(root.resolve()):
             raise ValueError(f"hooks path {each} escapes {root}")
-        else:
-            files.append(root / each)
+        files.append(root / each)
+    maps = [each for each in declared if isinstance(each, dict)]
     maps += [_json_at(path).get("hooks") or {} for path in files]
     found = []
     for event_map in maps:
@@ -3310,7 +3321,8 @@ def _pin(
 ) -> dict[str, Any]:
     """What identifies the code a plugin folder holds: its resolved path, the install
     record's version (else the marketplace entry's) and commit, and for a folder with no
-    install record its marketplace's last update. It reads no file in the folder, so a
+    install record its marketplace's last update and catalog sha256. It reads no file in the
+    folder, so a
     plugin whose manifest or hooks cannot be read is still pinned."""
     record = next(
         (r for r in records if r.get("installPath") and Path(r["installPath"]) == root),
@@ -3322,33 +3334,51 @@ def _pin(
         "commit": record.get("gitCommitSha"),
     }
     if not record and marketplace is not None:
-        pin["marketplace_updated"] = marketplace.get("lastUpdated")
+        pin |= _marketplace_pin(marketplace)
     return pin
 
 
-def _content_pin(root: Path) -> dict[str, Any]:
-    """The sha256 of the manifest and of each hooks file a plugin whose hooks cannot be read
-    declares, null for one that is missing, unreadable or outside the folder: with no hook
-    commands to compare, an edit in place is seen only through the bytes."""
-    inside = Path(os.path.realpath(root))
-
-    def digest(path: Path) -> str | None:
-        try:
-            if not Path(os.path.realpath(path)).is_relative_to(inside):
-                return None
-            return hashlib.sha256(path.read_bytes()).hexdigest()
-        except OSError:
+def _digest(path: Path, inside: Path | None = None) -> str | None:
+    """The sha256 of the file at `path`, or null when it is missing, unreadable or resolves
+    outside `inside`."""
+    try:
+        if inside is not None and not Path(os.path.realpath(path)).is_relative_to(
+            os.path.realpath(inside)
+        ):
             return None
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
 
+
+def _marketplace_pin(marketplace: dict) -> dict[str, Any]:
+    """A marketplace's last update and the sha256 of its catalog, which a plugin with no
+    install record loads from."""
+    location = marketplace.get("installLocation")
+    catalog = (
+        Path(location) / ".claude-plugin" / "marketplace.json" if location else None
+    )
+    return {
+        "marketplace_updated": marketplace.get("lastUpdated"),
+        "catalog_sha256": _digest(catalog) if catalog else None,
+    }
+
+
+def _content_pin(root: Path, entry_declared: list) -> dict[str, Any]:
+    """The sha256 of the manifest and of each hooks file the manifest or the marketplace
+    entry declares, for a plugin whose hooks cannot be read: with no hook commands to
+    compare, an edit in place is seen only through the bytes."""
     manifest = root / ".claude-plugin" / "plugin.json"
     try:
         declared = _listed(_json_at(manifest).get("hooks"))
     except READ_ERRORS:
         declared = []
-    files = {"./hooks/hooks.json", *(p for p in declared if isinstance(p, str))}
     return {
-        "manifest_sha256": digest(manifest),
-        "hooks_sha256": {each: digest(root / each) for each in sorted(files)},
+        "manifest_sha256": _digest(manifest, root),
+        "hooks_sha256": {
+            each: _digest(root / each, root)
+            for each in _hook_files(declared + entry_declared)
+        },
     }
 
 
@@ -3381,11 +3411,14 @@ def plugin_worktree_hooks(
     }
     result: PluginHooks = {}
     pins: PluginPins = {}
+    entry_hooks: dict[str, list] = {}
     for key in sorted(keys | unset):
         name, _, market = key.partition("@")
         if market in ("builtin", "skills-dir", "inline"):
             continue
         key_pins: list[dict[str, Any]] = []
+        entry: dict = {}
+        marketplace: dict = {}
         try:
             records = installed.get(key) or []
             roots = list(
@@ -3394,7 +3427,6 @@ def plugin_worktree_hooks(
                 )
             )
             key_pins = [_pin(root, records, {}) for root in roots]
-            entry: dict = {}
             marketplace = known.get(market) or {}
             location = marketplace.get("installLocation")
             if location:
@@ -3430,8 +3462,10 @@ def plugin_worktree_hooks(
             result[key] = hooks
         except READ_ERRORS as exc:
             result[key] = f"{type(exc).__name__}: {exc}"
-            key_pins = [pin | _content_pin(Path(pin["path"])) for pin in key_pins]
+            if not key_pins and marketplace:
+                key_pins = [_marketplace_pin(marketplace)]
         pins[key] = key_pins
+        entry_hooks[key] = _listed(entry.get("hooks"))
     skills = [config / "skills", *([project / ".claude" / "skills"] if project else [])]
     folders = [(Path(c), "inline") for c in dict.fromkeys(c for c in copies if c)]
     folders += [
@@ -3445,15 +3479,22 @@ def plugin_worktree_hooks(
             key, manifest.get("defaultEnabled", True)
         ):
             continue
-        pin = _pin(root, [], {}) | {"manifest_version": manifest.get("version")}
         pins.setdefault(key, []).append(
-            pin | _content_pin(root) if isinstance(hooks, str) else pin
+            _pin(root, [], {}) | {"manifest_version": manifest.get("version")}
         )
         before = result.get(key, [])
         if isinstance(before, str) or isinstance(hooks, str):
             result[key] = before if isinstance(before, str) else hooks
         else:
             result[key] = [*before, *hooks]
+    for key, hooks in result.items():
+        if isinstance(hooks, str):
+            pins[key] = [
+                pin | _content_pin(Path(pin["path"]), entry_hooks.get(key, []))
+                if "path" in pin
+                else pin
+                for pin in pins.get(key, [])
+            ]
     return result, pins
 
 

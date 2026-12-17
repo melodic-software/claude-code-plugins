@@ -4517,6 +4517,91 @@ def test_a_hooked_marketplace_source_plugin_updated_in_place_stops_the_next_call
     with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
         guarded(["claude", "-p", "marketplace updated"], str(tmp_path), {})
     assert started == []
+    guarded, started, start = _rechecked({TOOLS: True})
+    doc = json.loads(catalog.read_text(encoding="utf-8"))
+    doc["plugins"][0]["description"] = "edited without a version bump"
+    catalog.write_text(json.dumps(doc), encoding="utf-8")
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "catalog edited"], str(tmp_path), {})
+    assert started == []
+
+
+def test_a_plugin_whose_only_catalog_cannot_be_read_stops_once_it_changes(
+    tmp_path: Path,
+) -> None:
+    market = _marketplace("example", [])
+    catalog = market / ".claude-plugin" / "marketplace.json"
+    catalog.write_bytes(b"\xef\xbb\xbf" + b'{"plugins": []}')
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert "BOM" in start[0][TOOLS], "the catalog cannot be read"
+    catalog.write_bytes(
+        b"\xef\xbb\xbf"
+        + json.dumps(
+            {"plugins": [{"name": "worktree-tools", "source": "./w"}]}
+        ).encode()
+    )
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "catalog edited"], str(tmp_path), {})
+    assert started == []
+
+
+def test_an_unreadable_hooks_file_the_marketplace_entry_declares_is_hashed(
+    tmp_path: Path,
+) -> None:
+    market = _marketplace(
+        "example",
+        [
+            {
+                "name": "worktree-tools",
+                "source": "./plugins/worktree-tools",
+                "hooks": "./extra.json",
+            }
+        ],
+    )
+    root = _plugin_folder(
+        market / "plugins" / "worktree-tools", "worktree-tools", OTHER_HOOKS
+    )
+    extra = root / "extra.json"
+    extra.write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    guarded, started, start = _rechecked({TOOLS: True})
+    assert "BOM" in start[0][TOOLS], "the entry's hooks file cannot be read"
+    extra.write_bytes(b"\xef\xbb\xbf" + WORKTREE_HOOKS.read_bytes())
+    _same_hooks({TOOLS: True}, start)
+    with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
+        guarded(["claude", "-p", "entry hooks file edited"], str(tmp_path), {})
+    assert started == []
+
+
+def test_a_readable_copy_beside_an_unreadable_one_of_the_same_name_is_hashed(
+    tmp_path: Path,
+) -> None:
+    broken = _plugin_folder(
+        tmp_path / "a" / "session-flow", "session-flow", OTHER_HOOKS
+    )
+    (broken / "hooks" / "hooks.json").write_bytes(b"\xef\xbb\xbf" + b'{"hooks": {}}')
+    readable = _plugin_folder(
+        tmp_path / "b" / "session-flow", "session-flow", OTHER_HOOKS
+    )
+    copies = [str(broken), str(readable)]
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, "", ""
+
+    def loaded() -> Any:
+        return resume_eval.plugin_worktree_hooks({}, copies, _config())
+
+    start = loaded()
+    assert "BOM" in start[0]["session-flow@inline"], "one copy cannot be read"
+    guarded = resume_eval.with_unchanged_plugins(call, loaded, start=start)
+    (readable / "hooks" / "hooks.json").write_bytes(WORKTREE_HOOKS.read_bytes())
+    assert loaded()[0] == start[0], "the key still reports the same read error"
+    with pytest.raises(resume_eval.PluginsChangedError, match="session-flow@inline"):
+        guarded(["claude", "-p", "readable copy edited"], str(tmp_path), {})
+    assert started == []
 
 
 def test_an_installed_plugin_whose_marketplace_cannot_be_read_still_moves_visibly(
@@ -4563,6 +4648,7 @@ def test_an_unreadable_plugin_edited_in_place_stops_the_next_call(
         guarded(["claude", "-p", "hooks file edited"], str(tmp_path), {})
     assert started == []
     escapes = _install("escapes@example", OTHER_HOOKS, hooks="./../outside.json")
+    (escapes.parent / "outside.json").write_text('{"hooks": {}}', encoding="utf-8")
     guarded, started, start = _rechecked({"escapes@example": True})
     (pin,) = start[1]["escapes@example"]
     assert pin["hooks_sha256"]["./../outside.json"] is None, "outside the folder"
