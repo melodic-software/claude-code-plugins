@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/resolve-queued-pr.sh
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-*.yml .github/scripts/pr-require-checks/resolve-queued-pr.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORKFLOW="${1:-$ROOT/.github/workflows/pr-require-checks.yml}"
+WORKFLOWS=("$WORKFLOW")
+if [[ -z "${1:-}" ]]; then
+  for child in "$ROOT"/.github/workflows/_pr-*.yml; do
+    [[ -f "$child" ]] && WORKFLOWS+=("$child")
+  done
+fi
+PLUGINS_WORKFLOW="${1:-$ROOT/.github/workflows/_pr-check-plugins.yml}"
+[[ -f "$PLUGINS_WORKFLOW" ]] || PLUGINS_WORKFLOW="$WORKFLOW"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 job_of() {
-  awk -v job="  $1:" '$0 == job { on = 1; print; next } on && /^  [A-Za-z0-9_-]+:$/ { exit } on { print }' "$WORKFLOW"
+  local target="${2:-$WORKFLOW}"
+  awk -v job="  $1:" '$0 == job { on = 1; print; next } on && /^  [A-Za-z0-9_-]+:$/ { exit } on { print }' "$target"
 }
 
 permissions_of() {
@@ -44,7 +53,7 @@ else
   fail "ci-status lost its job-level if: \${{ !cancelled() }}"
 fi
 
-plugins="$(job_of check-plugins)"
+plugins="$(job_of check-plugins "$PLUGINS_WORKFLOW")"
 if [[ "$(permissions_of "$plugins" | paste -sd, -)" == "contents: read,pull-requests: read" ]]; then
   ok "check-plugins, which runs the managed-files guard, holds read-only contents and pull-requests"
 else
@@ -65,12 +74,13 @@ else
 fi
 
 missing="$(awk '
-  /^ +(- )?uses: actions\/checkout@/ { if (open) print at; open = 1; at = NR; indent = match($0, /[^ -]/); next }
+  FNR == 1 { if (open) print prevfile ":" at; open = 0; prevfile = FILENAME }
+  /^ +(- )?uses: actions\/checkout@/ { if (open) print FILENAME ":" at; open = 1; at = FNR; indent = match($0, /[^ -]/); next }
   open && /persist-credentials: false$/ { open = 0; next }
-  open && /^ *- / && match($0, /[^ -]/) <= indent { print at; open = 0 }
-  END { if (open) print at }
-' "$WORKFLOW" | paste -sd, -)"
-total="$(grep -cE '^ +(- )?uses: actions/checkout@' "$WORKFLOW")"
+  open && /^ *- / && match($0, /[^ -]/) <= indent { print FILENAME ":" at; open = 0 }
+  END { if (open) print prevfile ":" at }
+' "${WORKFLOWS[@]}" | paste -sd, -)"
+total="$(grep -chE '^ +(- )?uses: actions/checkout@' "${WORKFLOWS[@]}" | awk '{ s += $1 } END { print s + 0 }')"
 if ((total == 0)); then
   fail "the workflow has no actions/checkout step"
 elif [[ -z "$missing" ]]; then
@@ -81,7 +91,7 @@ fi
 
 # shellcheck disable=SC2016 # jq program to match, not shell
 queued_pr_script="$ROOT/.github/scripts/pr-require-checks/resolve-queued-pr.sh"
-if grep -qF "bash .github/scripts/pr-require-checks/resolve-queued-pr.sh" "$WORKFLOW" &&
+if grep -qF "bash .github/scripts/pr-require-checks/resolve-queued-pr.sh" "$PLUGINS_WORKFLOW" &&
   grep -qF "head_ref=\"\$(jq -r --arg repo \"\$GITHUB_REPOSITORY\" 'if .head.repo.full_name == \$repo then .head.ref else \"\" end' <<<\"\$pr\")\"" "$queued_pr_script"; then
   ok "a queued pull request's head branch counts only from this repository, never a fork's same-named branch"
 else

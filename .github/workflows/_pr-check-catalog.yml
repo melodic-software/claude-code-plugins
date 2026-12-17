@@ -1,0 +1,106 @@
+name: PR Check Catalog
+
+on:
+  workflow_call:
+    inputs:
+      lane-base:
+        required: false
+        type: string
+        default: ""
+      run-tests:
+        required: false
+        type: string
+        default: "true"
+
+permissions:
+  contents: read
+
+env:
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+  npm_config_audit: "false"
+  npm_config_fetch_timeout: "60000"
+  npm_config_fund: "false"
+  npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
+
+jobs:
+  check-catalog:
+    name: Check Catalog
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        if: inputs.run-tests == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch base
+        if: inputs.run-tests == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+      - name: Set up Python
+        if: inputs.run-tests == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Set up Node
+        if: inputs.run-tests == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Restore the npm cache
+        id: npm_cache
+        if: inputs.run-tests == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      - name: Install the locked root toolchain
+        timeout-minutes: 2
+        if: inputs.run-tests == 'true'
+        run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --loglevel-http
+      - name: Save the npm cache
+        if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+      - name: Check the claude-code install-script pin matches the lockfile
+        if: inputs.run-tests == 'true'
+        run: node .github/scripts/pr-require-checks/install-script-pin.mjs check
+      - name: Check rendered-view HTML assets
+        if: inputs.run-tests == 'true'
+        run: scripts/check-html-assets.sh
+      - name: Validate plugin and catalog manifests
+        if: inputs.run-tests == 'true'
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+        run: bash .github/scripts/pr-require-checks/validate-touched-plugins.sh scripts/validate-plugins.sh
+      - name: Verify generated shared-library copies match their canonical sources
+        if: inputs.run-tests == 'true'
+        run: scripts/sync-shared-copies.sh --check
+      - name: Check page sources take palette and type tokens from the token layer
+        if: inputs.run-tests == 'true'
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+        run: scripts/check-token-literals.sh ${DIFF_BASE:+--base "$DIFF_BASE"}
+      - name: Check plugin prerequisites are declared
+        if: inputs.run-tests == 'true'
+        run: node scripts/check-declared-prerequisites.mjs
+      - name: Check the shipped plugin profiles against the catalog
+        if: inputs.run-tests == 'true'
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+        run: scripts/check-plugin-profiles.sh
+      - name: Report skill links against the accepted table
+        if: inputs.run-tests == 'true'
+        run: bash .github/scripts/pr-require-checks/report-skill-links.sh
+      - name: Report not applicable to a docs-only diff
+        if: inputs.run-tests == 'false'
+        run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals, the declared prerequisites and the plugin profiles cannot be affected — reporting success."
+      - name: Log the API budget at the end
+        if: always() && hashFiles('.github/actions/log-api-budget/action.yml') != ''
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
