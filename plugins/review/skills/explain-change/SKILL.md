@@ -103,6 +103,8 @@ The script reads the repository, host and pull request number from the pull requ
 - Exit 4: say "refused: credential-shaped content", give the path and the `reason`, and keep the file. No layer overrides this.
 - Any other exit, `pages-publish` missing included: keep the page as a file and give the path and the `reason`.
 
+When `medium` is `pr-artifact` (or when additive Pull Request Artifact publishing is requested and `GH_ARTIFACTS_DISABLED` is not `"true"`), run `--publish-gate` first: publish only when the gate permits leaving the machine (never bypassing a credential refusal). Use `gh pr-artifact publish <pr> --name change-digest --commit <headRefOid> --body-file <file> -R <owner>/<repo>` (defaulting to Markdown unless the target host's sandboxed iframe has been verified for interactive HTML). Because Pull Request Artifacts is per-user opt-in preview and per-actor scoped, treat this as additive alongside the local/hosted digest and degrade gracefully with a warning if `github/gh-pr-artifact` or the preview is unavailable.
+
 ### Answer the reader's questions from the page
 
 The reader can ask this session questions from the page instead of pasting them. Only when the page stays a local file (`medium.publishes` is `false`, or the `--publish-gate` run returned `file`) and the reader is at this machine: the page is served from `127.0.0.1`. A connected page is never published: the gate that denies an Artifact publish of one runs only when the guardrails plugin is enabled, so say so when you build one and give `claude plugin enable guardrails@<marketplace>`. Skip this in every other case, and when python3 or curl is missing. The copy and save buttons still close the loop.

@@ -23,14 +23,15 @@ verb skills, never skills of their own. Routing rules:
 | `codespaces` | standard | Codespaces: org policies, machine types, spending, access | <https://docs.github.com/en/codespaces> |
 | `cloud-sandboxes` | standard | Cloud sandboxes for agents: availability, policy, spend (no stable docs hub, so resolve live via docs search; recheck when docs.github.com gains a cloud-sandboxes hub) | <https://docs.github.com/en/search> |
 | `projects-and-issues` | primary ([recipe](recipes/projects-and-issues.md)) | Projects, repository boards, native issue statuses, issue artifacts, issue links, issue types, fields, templates, and label archiving | <https://docs.github.com/en/issues> |
-| `actions` | primary ([recipe](recipes/actions-policy.md)) | Actions policy: allowed actions/workflows, action lockfiles, event policies, runners, runner groups, custom images, caches, retention, OIDC | <https://docs.github.com/en/actions> |
-| `webhooks` | standard | Webhooks: org/repo hooks, delivery health, secret hygiene, dead endpoints | <https://docs.github.com/en/webhooks> |
+| `actions` | primary ([recipe](recipes/actions-policy.md)) | Actions policy: allowed actions/workflows, action lockfiles (`gh actions-lock`), agentic workflows (`gh aw`), event policies, runners, runner groups, custom images, caches, retention, OIDC | <https://docs.github.com/en/actions> |
+| `pull-requests` | standard | Pull request experience & extensions: Pull Request Artifacts (`gh pr-artifact`), Stacked PRs (`gh stack`), PR batching (`gh combine` vs automated Dependabot auto-merge), and Event Streams (`gh event`) | <https://docs.github.com/en/pull-requests> |
+| `webhooks` | standard | Webhooks: org/repo hooks, delivery health, secret hygiene, dead endpoints, and local forwarding (`gh webhook`) | <https://docs.github.com/en/webhooks> |
 | `discussions` | standard | Discussions: enablement, categories, moderation posture | <https://docs.github.com/en/discussions> |
 | `packages` | standard | Packages: registries, visibility, retention, access | <https://docs.github.com/en/packages> |
 | `pages` | standard | Pages: enablement policy, custom domains, HTTPS enforcement | <https://docs.github.com/en/pages> |
 | `hosted-compute-networking` | standard | Hosted compute networking: network configurations for hosted runners/compute | <https://docs.github.com/en/actions> |
 | `authentication-security` | primary ([recipe](recipes/security-posture.md)) | Authentication security: 2FA requirements, SSO, session/credential policy | <https://docs.github.com/en/authentication> |
-| `advanced-security` | primary ([recipe](recipes/security-posture.md)) | Advanced security: security configurations, global settings, feature enablement | <https://docs.github.com/en/code-security> |
+| `advanced-security` | primary ([recipe](recipes/security-posture.md)) | Advanced security: security configurations, global settings, public-repo CodeQL & Secret Scanning (including Actions logs), and `$0` private-repo spend boundaries | <https://docs.github.com/en/code-security> |
 | `code-quality` | standard | Code quality: enablement and posture (evolving surface, so re-verify live) | <https://docs.github.com/en/code-security> |
 | `deploy-keys` | standard | Deploy keys: inventory, read/write split, staleness | <https://docs.github.com/en/authentication> |
 | `compliance` | standard | Compliance: reports and attestations access | <https://docs.github.com/en/organizations> |
