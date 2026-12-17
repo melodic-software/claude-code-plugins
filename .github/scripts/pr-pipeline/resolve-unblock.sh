@@ -134,9 +134,69 @@ wr_run_id="${WR_RUN_ID:-}"
 wr_run_path="${WR_RUN_PATH:-}"
 wr_event="${WR_EVENT:-}"
 wr_conclusion="${WR_CONCLUSION:-}"
+wr_head_branch="${WR_HEAD_BRANCH:-}"
 wr_head_sha="${WR_HEAD_SHA:-}"
 pr_number=""
 trigger_event="$event"
+
+resolve_merge_group_ejection() {
+  case "$wr_conclusion" in
+    failure | timed_out | action_required | startup_failure) ;;
+    *) skip "merge_group workflow_run conclusion is $wr_conclusion" ;;
+  esac
+  [[ "$wr_run_id" =~ ^[1-9][0-9]*$ ]] || skip "missing valid merge_group workflow_run id"
+  [[ -n "$wr_head_branch" ]] || skip "missing WR_HEAD_BRANCH for merge_group workflow_run"
+  local classify_cli="${MERGE_QUEUE_CLASSIFY_CLI:-${BASH_SOURCE[0]%/*}/../../capabilities/merge-queue/run-classify-ejection.ts}"
+  local mq_result decision_kind decision_pr decision_detail options_json
+  mq_result="$(
+    GITHUB_REPOSITORY="$repo" \
+      GH_TOKEN="${GH_TOKEN:-}" \
+      WR_RUN_ID="$wr_run_id" \
+      WR_EVENT="$wr_event" \
+      WR_CONCLUSION="$wr_conclusion" \
+      WR_HEAD_BRANCH="$wr_head_branch" \
+      WR_HEAD_SHA="$wr_head_sha" \
+      TRUSTED_ACTOR_IDS_JSON="$trusted_actor_ids_json" \
+      PIPELINE_CONFIG_FILE="${PIPELINE_CONFIG_FILE:-}" \
+      node "$classify_cli"
+  )"
+  decision_kind="$(jq -r '.decision.kind // "ignore"' <<<"$mq_result")"
+  decision_pr="$(jq -r '.decision.prNumber // ""' <<<"$mq_result")"
+  decision_detail="$(jq -r '.decision.detail // .decision.reason // ""' <<<"$mq_result")"
+  case "$decision_kind" in
+    unblock)
+      options_json="$(jq -r '.optionsJson // ""' <<<"$mq_result")"
+      emit proceed true
+      emit decision unblock
+      emit pr-number "$decision_pr"
+      emit trigger-event merge_group
+      emit options-json "$options_json"
+      exit 0
+      ;;
+    escalate)
+      emit proceed false
+      emit decision escalate
+      emit pr-number "$decision_pr"
+      emit trigger-event merge_group
+      emit escalation-json "$(jq -c '.decision' <<<"$mq_result")"
+      echo "Escalated merge_group ejection for PR #$decision_pr: $decision_detail"
+      exit 0
+      ;;
+    route-release-blocker)
+      emit proceed false
+      emit decision route-release-blocker
+      emit pr-number "$decision_pr"
+      emit trigger-event merge_group
+      emit route-json "$(jq -c '.decision' <<<"$mq_result")"
+      echo "Routed merge_group ejection for PR #$decision_pr away from unblock-pull-request: $decision_detail"
+      exit 0
+      ;;
+    *)
+      emit decision ignore
+      skip "${decision_detail:-merge_group ejection ignored}"
+      ;;
+  esac
+}
 
 wr_run_attempt="1"
 wr_suite_id=""
@@ -147,6 +207,9 @@ if [[ "$event" == "workflow_run" ]]; then
   esac
   [[ "${WR_HEAD_REPO:-}" == "$repo" ]] || skip "fork or mismatched head repository"
   [[ "$wr_head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "missing valid workflow_run head SHA"
+  if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "$wr_event" == "merge_group" ]]; then
+    resolve_merge_group_ejection
+  fi
   if [[ "$wr_run_path" == ".github/workflows/on-review-signal.yml" ]]; then
     trigger_event="pull_request_review"
     [[ "$wr_event" == "pull_request_review" ]] || skip "on-review-signal event is $wr_event"
@@ -340,5 +403,7 @@ if [[ "$event" == "workflow_run" ]]; then
 fi
 
 emit proceed true
+emit decision unblock
 emit pr-number "$pr_number"
 emit trigger-event "$trigger_event"
+emit options-json "$(jq -cn --arg te "$trigger_event" '{"trigger-event": $te}')"

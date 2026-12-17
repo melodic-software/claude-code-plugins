@@ -51,6 +51,17 @@ export interface MergeQueuePolicy {
   readonly watchdog: WatchdogPolicy;
 }
 
+export interface PipelineIssueFieldIds {
+  readonly workStatusFieldId?: number | undefined;
+  readonly priorityFieldId?: number | undefined;
+}
+
+export interface PipelineMergeQueueConfig {
+  readonly policy: MergeQueuePolicy;
+  readonly issueFieldIds: PipelineIssueFieldIds;
+  readonly selfMergingAppIds: readonly number[];
+}
+
 export type PolicyParseResult =
   | { readonly ok: true; readonly policy: MergeQueuePolicy }
   | { readonly ok: false; readonly errors: readonly string[] };
@@ -614,7 +625,44 @@ export function parsePipelineMergeQueuePolicy(rawPipelineDocument: unknown): Mer
   return policy;
 }
 
-export function loadMergeQueuePolicyFromYaml(yamlText: string): MergeQueuePolicy {
+export function parsePipelineIssueFieldIds(rawPipelineDocument: unknown): PipelineIssueFieldIds {
+  if (!isPlainRecord(rawPipelineDocument) || !isPlainRecord(rawPipelineDocument.models)) {
+    return Object.freeze({});
+  }
+  const models = rawPipelineDocument.models;
+  const issueStatus = isPlainRecord(models["issue-status"]) ? models["issue-status"] : null;
+  const issuePriority = isPlainRecord(models["issue-priority"]) ? models["issue-priority"] : null;
+  const rawWorkStatus = issueStatus?.["field-id"];
+  const rawPriority = issuePriority?.["field-id"];
+  const workStatusFieldId =
+    typeof rawWorkStatus === "number" && Number.isSafeInteger(rawWorkStatus) && rawWorkStatus >= 1
+      ? rawWorkStatus
+      : undefined;
+  const priorityFieldId =
+    typeof rawPriority === "number" && Number.isSafeInteger(rawPriority) && rawPriority >= 1
+      ? rawPriority
+      : undefined;
+  return Object.freeze({ workStatusFieldId, priorityFieldId });
+}
+
+export function parsePipelineSelfMergingAppIds(rawPipelineDocument: unknown): readonly number[] {
+  if (!isPlainRecord(rawPipelineDocument) || !isPlainRecord(rawPipelineDocument.adoption)) {
+    return Object.freeze([]);
+  }
+  const rawList = rawPipelineDocument.adoption["self-merging-apps"];
+  if (!Array.isArray(rawList)) {
+    return Object.freeze([]);
+  }
+  const ids = new Set<number>();
+  for (const item of rawList) {
+    if (typeof item === "number" && Number.isSafeInteger(item) && item >= 1) {
+      ids.add(item);
+    }
+  }
+  return Object.freeze([...ids]);
+}
+
+export function loadPipelineMergeQueueConfigFromYaml(yamlText: string): PipelineMergeQueueConfig {
   let parsed: unknown;
   try {
     parsed = parseYamlSubset(yamlText);
@@ -622,12 +670,24 @@ export function loadMergeQueuePolicyFromYaml(yamlText: string): MergeQueuePolicy
     const message = error instanceof Error ? error.message : String(error);
     throw new MergeQueueConfigError([`YAML parse error: ${message}`]);
   }
-  return parsePipelineMergeQueuePolicy(parsed);
+  return Object.freeze({
+    policy: parsePipelineMergeQueuePolicy(parsed),
+    issueFieldIds: parsePipelineIssueFieldIds(parsed),
+    selfMergingAppIds: parsePipelineSelfMergingAppIds(parsed),
+  });
+}
+
+export function loadPipelineMergeQueueConfig(filePath: string): PipelineMergeQueueConfig {
+  const text = readFileSync(filePath, "utf8");
+  return loadPipelineMergeQueueConfigFromYaml(text);
+}
+
+export function loadMergeQueuePolicyFromYaml(yamlText: string): MergeQueuePolicy {
+  return loadPipelineMergeQueueConfigFromYaml(yamlText).policy;
 }
 
 export function loadMergeQueuePolicyFile(filePath: string): MergeQueuePolicy {
-  const text = readFileSync(filePath, "utf8");
-  return loadMergeQueuePolicyFromYaml(text);
+  return loadPipelineMergeQueueConfig(filePath).policy;
 }
 
 export function matchesOwnedBranchPrefix(

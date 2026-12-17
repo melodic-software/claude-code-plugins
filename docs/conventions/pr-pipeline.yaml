@@ -413,6 +413,8 @@ merge:
         class: gate
       - glob: ".github/workflows/file-demotion-issues.yml"
         class: gate
+      - glob: ".github/workflows/maintenance-watch-merge-queue.yml"
+        class: gate
       - glob: ".github/workflows/measure-skill-edit.yml"
         class: gate
       - glob: ".github/workflows/on-command-label.yml"

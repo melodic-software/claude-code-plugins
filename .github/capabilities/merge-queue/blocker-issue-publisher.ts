@@ -29,6 +29,7 @@ export interface PublishBlockerRequest {
   readonly extraLabels?: readonly string[] | undefined;
   readonly reopenClosed?: boolean | undefined;
   readonly reopenMuted?: boolean | undefined;
+  readonly syncBody?: boolean | undefined;
 }
 
 export type PublishBlockerResult =
@@ -262,6 +263,7 @@ function collectLabels(policy: BlockerIssuePolicy, extraLabels?: readonly string
 
 async function handleExistingOpenIssue(
   rt: PublisherRuntime,
+  marker: string,
   openIssue: RawIssueRecord,
   request: PublishBlockerRequest,
 ): Promise<PublishBlockerResult> {
@@ -269,16 +271,27 @@ async function handleExistingOpenIssue(
   const warnings: string[] = [];
   let commented = false;
   const note = request.updateComment?.trim();
-  if (note) {
-    const fpMarker = request.fingerprint ? blockerFingerprintMarker(request.fingerprint) : "";
-    const alreadySeen = fpMarker ? await hasRecordedFingerprint(rt, openIssue, fpMarker) : false;
-    if (!alreadySeen) {
-      const commentBody = fpMarker ? `${fpMarker}\n\n${note}` : note;
-      await rt.github("POST", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/comments`, {
-        body: commentBody,
+  const shouldInspectFingerprint = request.syncBody === true || Boolean(note);
+  const fpMarker = request.fingerprint ? blockerFingerprintMarker(request.fingerprint) : "";
+  const alreadySeen =
+    shouldInspectFingerprint && fpMarker ? await hasRecordedFingerprint(rt, openIssue, fpMarker) : false;
+
+  if (request.syncBody === true && !alreadySeen) {
+    const nextBody = buildMarkedBody(marker, request.body, request.fingerprint);
+    if (String(openIssue.body ?? "").trim() !== nextBody.trim()) {
+      await rt.github("PATCH", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}`, {
+        title: request.title,
+        body: nextBody,
       });
-      commented = true;
     }
+  }
+
+  if (note && !alreadySeen) {
+    const commentBody = fpMarker ? `${fpMarker}\n\n${note}` : note;
+    await rt.github("POST", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/comments`, {
+      body: commentBody,
+    });
+    commented = true;
   }
   return Object.freeze({
     action: "existing-open",
@@ -290,6 +303,7 @@ async function handleExistingOpenIssue(
 
 async function handleReopenClosedIssue(
   rt: PublisherRuntime,
+  marker: string,
   closedIssue: RawIssueRecord,
   request: PublishBlockerRequest,
   policy: BlockerIssuePolicy,
@@ -303,10 +317,15 @@ async function handleReopenClosedIssue(
   await rt.github("POST", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/comments`, {
     body: commentBody,
   });
-  await rt.github("PATCH", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}`, {
+  const reopenPatch: Record<string, unknown> = {
     state: "open",
     state_reason: "reopened",
-  });
+  };
+  if (request.syncBody === true) {
+    reopenPatch.title = request.title;
+    reopenPatch.body = buildMarkedBody(marker, request.body, request.fingerprint);
+  }
+  await rt.github("PATCH", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}`, reopenPatch);
 
   const labels = collectLabels(policy, request.extraLabels);
   if (labels.length > 0) {
@@ -410,7 +429,7 @@ export function createBlockerIssuePublisher(
       const matches = await listMatchingIssues(rt, marker, "all");
       const openMatch = matches.find((issue) => issue.state === "open");
       if (openMatch) {
-        return handleExistingOpenIssue(rt, openMatch, request);
+        return handleExistingOpenIssue(rt, marker, openMatch, request);
       }
 
       const closedMatch = matches[0];
@@ -424,7 +443,7 @@ export function createBlockerIssuePublisher(
           });
         }
         if (request.reopenClosed !== false) {
-          return handleReopenClosedIssue(rt, closedMatch, request, policy);
+          return handleReopenClosedIssue(rt, marker, closedMatch, request, policy);
         }
       }
 

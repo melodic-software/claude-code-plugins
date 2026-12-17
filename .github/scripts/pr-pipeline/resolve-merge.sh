@@ -7,9 +7,41 @@ set -euo pipefail
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
-DEPENDABOT_BOT_ID="49699333"       # magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-MELODIC_RELEASE_BOT_ID="337859524" # magic-id: allow melodic-release[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-WEB_FLOW_BOT_ID="19864447"         # magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+DEPENDABOT_BOT_ID="49699333" # magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+
+load_self_merging_app_ids() {
+  local pipeline_file="${PIPELINE_CONFIG_FILE:-}"
+  self_merging_app_ids_json="[]"
+  if [[ -z "$pipeline_file" || ! -r "$pipeline_file" ]]; then
+    return 0
+  fi
+  local raw_ids
+  raw_ids="$(awk '
+    /^adoption:[[:space:]]*$/ { in_ad = 1; in_list = 0; next }
+    in_ad && /^[^[:space:]#]/ { in_ad = 0; in_list = 0 }
+    in_ad && /^[[:space:]]+self-merging-apps:[[:space:]]*\[/ {
+      sub(/^[^[]*\[/, "")
+      sub(/\].*$/, "")
+      print
+      exit
+    }
+    in_ad && /^[[:space:]]+self-merging-apps:[[:space:]]*(#.*)?$/ {
+      in_list = 1
+      next
+    }
+    in_list && /^[[:space:]]*-[[:space:]]*/ {
+      line = $0
+      sub(/^[[:space:]]*-[[:space:]]*/, "", line)
+      sub(/[[:space:]]*#.*$/, "", line)
+      print line
+      next
+    }
+    in_list && !/^[[:space:]]*(#.*)?$/ { in_list = 0 }
+  ' "$pipeline_file")"
+  if [[ -n "$raw_ids" ]]; then
+    self_merging_app_ids_json="$(printf '%s\n' "$raw_ids" | tr ', ' '\n' | awk '/^[1-9][0-9]*$/' | jq -s -c 'unique')"
+  fi
+}
 
 emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
@@ -89,57 +121,6 @@ list_missing_reviews() {
   ' <<<"$jobs_json" || printf 'unreadable job list\n'
 }
 
-verify_release_bot_pr() {
-  local repo="$1" pr_number="$2" head_sha="$3" pr_json="$4"
-  local changed_files commits_pages commits_json files_pages files_json
-  changed_files="$(jq -r '.changed_files // -1' <<<"$pr_json")"
-  [[ "$changed_files" =~ ^[1-9][0-9]*$ ]] || {
-    printf 'false\n'
-    return 0
-  }
-  commits_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/commits?per_page=100")"
-  commits_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$commits_pages")"
-  files_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/files?per_page=100")"
-  files_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$files_pages")"
-  printf '%s\n' "$pr_json" "$commits_json" "$files_json" | jq -rs \
-    --arg repo "$repo" \
-    --arg sha "$head_sha" \
-    --argjson bot_id "$MELODIC_RELEASE_BOT_ID" \
-    --argjson web_flow_id "$WEB_FLOW_BOT_ID" \
-    --argjson changed_files "$changed_files" \
-    '
-    if length != 3 then "false" else
-    .[1] as $commits | .[2] as $files | .[0] |
-    (
-      (.user.login // "") == "melodic-release[bot]"
-      and (.user.id // 0) == $bot_id
-      and ((.head.ref // "") | startswith("release/"))
-      and (.head.sha // "") == $sha
-      and (.head.repo.full_name // "") == $repo
-      and (.commits // -1) > 0
-      and (($commits | length) == (.commits // -1))
-      and (($commits | last | .sha // "") == $sha)
-      and all($commits[];
-        (.author.id // 0) == $bot_id
-        and (.author.login // "") == "melodic-release[bot]"
-        and ((.committer.id // 0) == $bot_id or (.committer.id // 0) == $web_flow_id)
-        and (.commit.verification.verified // false) == true
-        and (.commit.verification.reason // "") == "valid"
-      )
-      and ((.changed_files // -1) == $changed_files)
-      and (($files | length) == $changed_files)
-      and all($files[];
-        ((.status == "modified") and (
-          ((.filename // "") | test("^plugins/[^/]+/\\.claude-plugin/plugin\\.json$"))
-          or ((.filename // "") | test("^(?:plugins|docs/contracts|docs/conventions)/[^/]+/CHANGELOG\\.md$"))
-          or ((.filename // "") == ".claude-plugin/marketplace.json")
-        ))
-        or ((.status == "removed") and ((.filename // "") | test("^\\.changes/[^/]+/[^/]+\\.md$")))
-      )
-    ) | tostring
-    end'
-}
-
 repo="${GITHUB_REPOSITORY:-}"
 event="${EVENT_NAME:-}"
 [[ "$repo" == */* ]] || {
@@ -208,6 +189,16 @@ pr_author_id="${pr_fields[6]:-0}"
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is from a fork"
 [[ "$is_draft" == "false" ]] || skip "PR #$pr_number is draft"
 [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "PR #$pr_number has invalid head SHA"
+
+self_merging_app_ids_json="[]"
+load_self_merging_app_ids
+if [[ "$event" != "workflow_dispatch" && "$pr_author_id" =~ ^[1-9][0-9]*$ ]]; then
+  # shellcheck disable=SC2016
+  is_self_merging="$(jq -rn --argjson id "$pr_author_id" --argjson apps "$self_merging_app_ids_json" '($apps | index($id)) != null')"
+  if [[ "$is_self_merging" == "true" ]]; then
+    skip "PR #$pr_number author id $pr_author_id is a self-merging app (adoption.self-merging-apps)"
+  fi
+fi
 
 if [[ "$event" == "workflow_run" && "$head_sha" != "$wr_head_sha" ]]; then
   skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
@@ -279,13 +270,8 @@ if [[ "$event" == "pull_request_target" ]]; then
       missing_reviews="$(list_missing_reviews "$repo" "$fp_run_id")"
       [[ -z "$missing_reviews" ]] || skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); reviews not confirmed in run $fp_run_id: $missing_reviews"
     fi
-  elif [[ "$pr_author" == "melodic-release[bot]" && "$pr_author_id" == "$MELODIC_RELEASE_BOT_ID" ]]; then
-    release_verified="$(verify_release_bot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
-    if [[ "$release_verified" != "true" ]]; then
-      skip "melodic-release[bot] PR #$pr_number failed release-branch provenance verification"
-    fi
   else
-    skip "pull_request_target merge trigger applies only to verified dependabot[bot] or melodic-release[bot] PRs"
+    skip "pull_request_target merge trigger applies only to verified dependabot[bot] PRs"
   fi
   emit proceed true
   emit pr-number "$pr_number"

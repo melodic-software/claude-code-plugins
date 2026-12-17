@@ -44,9 +44,13 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.github/scripts/pr-pipeline/
+            /docs/conventions/pr-pipeline.yaml
+            /lib/yaml-subset.mjs
           sparse-checkout-cone-mode: false
       - name: Evaluate merge trigger eligibility
         id: trigger
+        env:
+          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
         run: node .base/.github/scripts/pr-pipeline/check-merge-trigger.mjs
 
   resolve-merge:
@@ -88,6 +92,7 @@ jobs:
             /automation.json
             /.github/actions/log-api-budget/
             /.github/scripts/pr-pipeline/
+            /docs/conventions/pr-pipeline.yaml
           sparse-checkout-cone-mode: false
       - name: Download standards
         id: standards
@@ -108,6 +113,7 @@ jobs:
           WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           STANDARDS_POLICY_FILE: ${{ steps.standards.outputs.path != '' && format('{0}/components/dependabot-policy/policy.json', steps.standards.outputs.path) || '' }}
           AUTOMATION_CONFIG_FILE: .base/automation.json
+          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
           PR_REVIEW_DISABLED: ${{ vars.PR_REVIEW_DISABLED == 'true' }}
           SECURITY_REVIEW_DISABLED: ${{ vars.SECURITY_REVIEW_DISABLED == 'true' }}
           ANTHROPIC_PROVIDER_DISABLED: ${{ vars.ANTHROPIC_PROVIDER_DISABLED == 'true' }}

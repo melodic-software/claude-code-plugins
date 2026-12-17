@@ -1,0 +1,62 @@
+name: Maintenance Watch Merge Queue
+
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "true: report watchdog findings without filing issues or escalating PRs"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: maintenance-watch-merge-queue
+  cancel-in-progress: false
+
+jobs:
+  watch-merge-queue:
+    name: Watch Merge Queue
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      - name: Evaluate merge-queue health
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
+          TRUSTED_ACTORS_FILE: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs['dry-run'] || false }}
+          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/capabilities/merge-queue/run-watch-merge-queue.ts
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/report-api-budget@main
+        with:
+          tokens: github-token

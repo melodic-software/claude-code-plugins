@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs
+// test-scope: .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -379,4 +379,89 @@ test("closeResolvedBlocker reports failed when open blocker close errors, and ma
   assert.equal(blockerDedupeMarker("foo--bar-->baz"), "<!-- merge-queue-blocker key=foo-bar-baz -->");
   assert.throws(() => blockerDedupeMarker("---"), /at least one identifier character/u);
   assert.throws(() => blockerDedupeMarker("!!!"), /at least one identifier character/u);
+});
+
+test("publishBlocker syncBody updates issue title and body on open fingerprint changes and closed reopens", async () => {
+  const marker = blockerDedupeMarker("release-circuit-breaker:release/plugins");
+  const patches: { path: string; body: unknown }[] = [];
+
+  const openPublisher = createBlockerIssuePublisher({
+    repository: "melodic-software/claude-code-plugins",
+    github: async (method, apiPath, body) => {
+      if (method === "GET" && apiPath.includes("/issues?")) {
+        return [
+          {
+            number: 24001,
+            state: "open",
+            user: { login: "github-actions[bot]" },
+            body: `${marker}\n${blockerFingerprintMarker("base1:head1:ejection")}\n\nOld base1 body`,
+          },
+        ];
+      }
+      if (method === "GET" && apiPath.includes("/comments")) {
+        return [];
+      }
+      if (method === "PATCH") {
+        patches.push({ path: apiPath, body });
+      }
+      return null;
+    },
+  });
+
+  const openRes = await openPublisher.publishBlocker(
+    {
+      dedupeKey: "release-circuit-breaker:release/plugins",
+      title: "Updated title on base2",
+      body: "New base2 body",
+      fingerprint: "base2:head2:ejection",
+      updateComment: "Retripped on base2",
+      syncBody: true,
+    },
+    DEFAULT_BLOCKER_POLICY,
+  );
+  assert.equal(openRes.action, "existing-open");
+  assert.equal(patches.length, 1);
+  assert.equal((patches[0].body as { title: string }).title, "Updated title on base2");
+  assert.ok((patches[0].body as { body: string }).body.includes("New base2 body"));
+  assert.ok((patches[0].body as { body: string }).body.includes(blockerFingerprintMarker("base2:head2:ejection")));
+
+  const reopenPatches: { path: string; body: unknown }[] = [];
+  const reopenPublisher = createBlockerIssuePublisher({
+    repository: "melodic-software/claude-code-plugins",
+    github: async (method, apiPath, body) => {
+      if (method === "GET" && apiPath.includes("/issues?")) {
+        return [
+          {
+            number: 24002,
+            state: "closed",
+            state_reason: "completed",
+            user: { login: "github-actions[bot]" },
+            body: `${marker}\n${blockerFingerprintMarker("old")}\n\nStale Monday body`,
+          },
+        ];
+      }
+      if (method === "PATCH") {
+        reopenPatches.push({ path: apiPath, body });
+      }
+      return null;
+    },
+  });
+
+  const reopenRes = await reopenPublisher.publishBlocker(
+    {
+      dedupeKey: "release-circuit-breaker:release/plugins",
+      title: "Wednesday release blocked",
+      body: "Fresh Wednesday body",
+      fingerprint: "base3:head3:ejection",
+      syncBody: true,
+    },
+    DEFAULT_BLOCKER_POLICY,
+  );
+  assert.equal(reopenRes.action, "reopened");
+  assert.equal(reopenPatches.length, 1);
+  const patchBody = reopenPatches[0].body as { state: string; state_reason: string; title: string; body: string };
+  assert.equal(patchBody.state, "open");
+  assert.equal(patchBody.state_reason, "reopened");
+  assert.equal(patchBody.title, "Wednesday release blocked");
+  assert.ok(patchBody.body.includes("Fresh Wednesday body"));
 });

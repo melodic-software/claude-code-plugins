@@ -9,10 +9,14 @@ import {
   MergeQueueConfigError,
   loadMergeQueuePolicyFile,
   loadMergeQueuePolicyFromYaml,
+  loadPipelineMergeQueueConfig,
+  loadPipelineMergeQueueConfigFromYaml,
   matchesOwnedBranchPrefix,
   parseMergeQueuePolicy,
   parseMergeQueuePolicyResult,
+  parsePipelineIssueFieldIds,
   parsePipelineMergeQueuePolicy,
+  parsePipelineSelfMergingAppIds,
 } from "./config.ts";
 
 const PIPELINE_YAML_PATH = fileURLToPath(
@@ -34,8 +38,13 @@ test("omitted merge-queue section produces deeply immutable safe defaults", () =
 });
 
 test("loads live docs/conventions/pr-pipeline.yaml cleanly and matches schema defaults", () => {
+  const loaded = loadPipelineMergeQueueConfig(PIPELINE_YAML_PATH);
   const policy = loadMergeQueuePolicyFile(PIPELINE_YAML_PATH);
   assert.deepEqual(policy, DEFAULT_MERGE_QUEUE_POLICY);
+  assert.deepEqual(loaded.policy, DEFAULT_MERGE_QUEUE_POLICY);
+  assert.equal(typeof loaded.issueFieldIds.workStatusFieldId, "number");
+  assert.ok((loaded.issueFieldIds.workStatusFieldId ?? 0) > 0);
+  assert.ok(loaded.selfMergingAppIds.length >= 1);
 
   const schema = JSON.parse(readFileSync(SCHEMA_JSON_PATH, "utf8")) as {
     $defs: { "merge-queue": { properties: Record<string, { default?: unknown }> } };
@@ -43,6 +52,28 @@ test("loads live docs/conventions/pr-pipeline.yaml cleanly and matches schema de
   const mqSchema = schema.$defs["merge-queue"].properties;
   assert.deepEqual(policy.actionableRemovalReasons, mqSchema["actionable-removal-reasons"]?.default);
   assert.deepEqual(policy.ownedBranchPrefixes, mqSchema["owned-branch-prefixes"]?.default);
+});
+
+test("parsePipelineIssueFieldIds and parsePipelineSelfMergingAppIds extract valid IDs and ignore malformed entries", () => {
+  const loaded = loadPipelineMergeQueueConfigFromYaml(`
+version: 2
+models:
+  issue-status:
+    field-id: 111222
+  issue-priority:
+    field-id: 333444
+adoption:
+  self-merging-apps: [101, 202, 101]
+`);
+  assert.deepEqual(loaded.issueFieldIds, { workStatusFieldId: 111222, priorityFieldId: 333444 });
+  assert.deepEqual(loaded.selfMergingAppIds, [101, 202]);
+
+  assert.deepEqual(parsePipelineIssueFieldIds(null), {});
+  assert.deepEqual(parsePipelineIssueFieldIds({ models: { "issue-status": { "field-id": -1 } } }), {
+    workStatusFieldId: undefined,
+    priorityFieldId: undefined,
+  });
+  assert.deepEqual(parsePipelineSelfMergingAppIds({ adoption: { "self-merging-apps": ["bad", 0, 7] } }), [7]);
 });
 
 test("partial overrides merge cleanly with defaults and compose merge.synced-copy.branch when owned prefixes are omitted", () => {
