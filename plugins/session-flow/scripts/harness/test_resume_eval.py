@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import shutil
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -4110,7 +4111,7 @@ def test_a_copy_without_a_manifest_or_one_of_two_with_the_hook_refuses(
 def test_the_allow_flag_accepts_the_named_plugin_and_records_it_once(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
-    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    hooked = _install(SOURCE_CONTROL, WORKTREE_HOOKS)
     _install(GUARDRAILS, OTHER_HOOKS)
     enabled = {SOURCE_CONTROL: True, GUARDRAILS: True}
     for _ in range(2):
@@ -4128,6 +4129,7 @@ def test_the_allow_flag_accepts_the_named_plugin_and_records_it_once(
     ]
     assert [row["plugin"] for row in rows] == [SOURCE_CONTROL]
     assert any("worktree-create-gate.sh" in hook for hook in rows[0]["hooks"])
+    assert rows[0]["pins"] == [{"path": str(hooked), "version": "21.0.0"}]
     graded = _graded_file(tmp_path / "out" / "graded.jsonl", SINGLE_ARM)
     _, out = _report(tmp_path, capsys, [graded])
     assert out.count("accepted risk:") == 1
@@ -4341,7 +4343,7 @@ def test_a_claude_call_stops_once_the_loaded_plugins_change(tmp_path: Path) -> N
         started.append(cmd)
         return 0, "", ""
 
-    def loaded() -> dict[str, Any]:
+    def loaded() -> Any:
         return resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config())
 
     _install(TOOLS, OTHER_HOOKS)
@@ -4360,23 +4362,66 @@ def test_a_claude_call_stops_once_the_loaded_plugins_change(tmp_path: Path) -> N
 
 
 def test_the_recheck_compares_with_what_the_batch_checked(tmp_path: Path) -> None:
+    started: list[list[str]] = []
+
     def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
         return 0, "", ""
 
-    def unreadable() -> dict[str, Any]:
+    def unreadable() -> Any:
         raise ValueError("bad records")
 
-    guarded = resume_eval.with_unchanged_plugins(call, unreadable, start={})
+    guarded = resume_eval.with_unchanged_plugins(call, unreadable, start=({}, {}))
     with pytest.raises(resume_eval.PluginsChangedError, match="bad records"):
         guarded(["claude", "-p", "go"], str(tmp_path), {})
     _install(TOOLS, OTHER_HOOKS)
     guarded = resume_eval.with_unchanged_plugins(
         call,
         lambda: resume_eval.plugin_worktree_hooks({TOOLS: True}, [], _config()),
-        start={},
+        start=({}, {}),
     )
     with pytest.raises(resume_eval.PluginsChangedError, match=TOOLS):
         guarded(["claude", "-p", "go"], str(tmp_path), {})
+    assert started == [], "a refused recheck must stop the claude call before it runs"
+
+
+def _move_install(key: str, version: str) -> None:
+    """Point `key`'s install record at a copy of its folder under `version`, as an update
+    that keeps every hook command would."""
+    records_file = _config() / "plugins" / "installed_plugins.json"
+    records = json.loads(records_file.read_text(encoding="utf-8"))
+    (record,) = records["plugins"][key]
+    moved = Path(record["installPath"]).parent / version
+    shutil.copytree(record["installPath"], moved)
+    record.update(installPath=str(moved), version=version)
+    records_file.write_text(json.dumps(records), encoding="utf-8")
+
+
+def test_an_accepted_plugin_whose_install_moves_mid_batch_stops_the_next_call(
+    tmp_path: Path,
+) -> None:
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, "", ""
+
+    def loaded() -> Any:
+        return resume_eval.plugin_worktree_hooks(
+            {SOURCE_CONTROL: True, GUARDRAILS: True}, [], _config()
+        )
+
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _install(GUARDRAILS, OTHER_HOOKS)
+    start = loaded()
+    guarded = resume_eval.with_unchanged_plugins(call, loaded, start=start)
+    _move_install(GUARDRAILS, "2.0.0")
+    guarded(["claude", "-p", "unhooked plugin moved"], str(tmp_path), {})
+    _move_install(SOURCE_CONTROL, "2.0.0")
+    assert loaded()[0] == start[0], "the update keeps every hook command"
+    with pytest.raises(resume_eval.PluginsChangedError, match=SOURCE_CONTROL):
+        guarded(["claude", "-p", "hooked plugin moved"], str(tmp_path), {})
+    assert started == [["claude", "-p", "unhooked plugin moved"]]
 
 
 def test_a_batch_whose_plugins_change_mid_run_stops_refused(
@@ -4408,8 +4453,9 @@ def test_a_batch_whose_plugins_change_after_the_check_stops_refused(
     calls: list[list[str]] = []
 
     def run_once(*args: Any) -> Any:
+        result = args[5].call(["claude", "-p", "go"], str(tmp_path), {})
         calls.append(["claude", "-p", "go"])
-        return args[5].call(["claude", "-p", "go"], str(tmp_path), {})
+        return result
 
     def one_call(_jobs: Any, runner: Any, *_args: Any, **_kwargs: Any) -> int:
         runner(None, None, None, None, None)
@@ -4429,9 +4475,12 @@ def test_a_batch_whose_plugins_change_after_the_check_stops_refused(
 
     monkeypatch.setattr(resume_eval, "worktree_hook_problems", check_then_change)
     assert _batch(tmp_path / "b", monkeypatch, {TOOLS: True}, jobs=one_call) == 2
-    assert "refused: the plugins a run loads changed since the batch started" in (
-        _stderr(capsys)
+    err = _stderr(capsys)
+    assert (
+        f"refused: the plugins a run loads changed since the batch started: {TOOLS}"
+        in err
     )
+    assert calls == [["claude", "-p", "go"]], "the refused call must not have run"
 
 
 def test_a_hidden_managed_drop_in_enables_nothing(
@@ -4455,11 +4504,15 @@ def test_a_hidden_managed_drop_in_enables_nothing(
 def test_a_skills_folder_plugin_enabled_by_name_or_a_managed_false_is_read(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
-    _plugin_folder(_config() / "skills" / "user-tool", "user-tool", WORKTREE_HOOKS)
+    _plugin_folder(
+        _config() / "skills" / "user-tool",
+        "user-tool",
+        WORKTREE_HOOKS,
+        defaultEnabled=False,
+    )
+    assert _batch(tmp_path / "off", monkeypatch, {}) == 0, _stderr(capsys)
     assert _batch(tmp_path / "a", monkeypatch, {"user-tool@skills-dir": True}) == 2
-    err = _stderr(capsys)
-    assert "plugin user-tool@skills-dir: it registers" in err
-    assert "cannot be read" not in err
+    assert "plugin user-tool@skills-dir: it registers" in _stderr(capsys)
     (_config() / "skills" / "user-tool" / "hooks" / "hooks.json").write_bytes(
         OTHER_HOOKS.read_bytes()
     )
@@ -4470,5 +4523,8 @@ def test_a_skills_folder_plugin_enabled_by_name_or_a_managed_false_is_read(
         json.dumps({"enabledPlugins": {SOURCE_CONTROL: False}}), encoding="utf-8"
     )
     monkeypatch.setattr(resume_eval, "MANAGED_SETTINGS_DIRS", (managed,))
-    assert _batch(tmp_path / "b", monkeypatch, {SOURCE_CONTROL: True}) == 2
-    assert f"plugin {SOURCE_CONTROL}: it registers" in _stderr(capsys)
+    enabled = {SOURCE_CONTROL: True, "user-tool@skills-dir": True}
+    assert _batch(tmp_path / "b", monkeypatch, enabled) == 2
+    err = _stderr(capsys)
+    assert f"plugin {SOURCE_CONTROL}: it registers" in err
+    assert "user-tool" not in err, "a skills-folder plugin without the hook passes"

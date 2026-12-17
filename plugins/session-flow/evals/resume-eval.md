@@ -242,10 +242,11 @@ run starts, `run` reads the hooks of the plugins it can find on disk:
 
 - each plugin that the managed settings file or its drop-ins under `/etc/claude-code` (or the macOS
   `/Library/Application Support/ClaudeCode`) set true, whatever the other scopes say (a managed
-  `false` removes nothing, since Claude Code may apply another managed source instead);
+  `false` removes nothing, since Claude Code may apply another managed source instead, and a
+  drop-in whose name starts with `.` is skipped, as Claude Code
+  [skips hidden drop-ins](https://code.claude.com/docs/en/managed-settings#split-a-file-based-policy-across-teams));
 - each plugin that the run's `--settings` (the base snapshot's `enabledPlugins`) or, under it, the
-  user's settings set true (a `.claude/settings.local.json` the repository tracks is not read, so
-  its `enabledPlugins` are not checked);
+  user's settings set true;
 - each plugin installed at user scope that none of them sets, unless its marketplace entry or
   manifest sets `defaultEnabled` false;
 - each `--copy`, as `<name>@inline`, which must hold a `.claude-plugin/plugin.json` (without one,
@@ -260,13 +261,17 @@ install records' paths or, with none, the marketplace entry's source. A plugin t
 `--allow-worktree-hook source-control@melodic-software`. Naming a plugin the batch does not load, or
 one without the hook, is an error. `CLAUDE_CODE_PLUGIN_DIRS` refuses the batch too. Before each
 later `claude` call the harness reads the same plugins again and stops the batch with exit 2 if they
-changed. `run` records each accepted plugin and its hook commands once in
+differ from what it checked: a hook command added, removed or changed, or, for a plugin that has
+hooks, a folder or version that changed (an update that keeps the hook's command but runs a new
+script). `run` records each accepted plugin, its hook commands and its folders and versions once in
 `<out-dir>/worktree-hooks-accepted.jsonl`, and `report` prints an `accepted risk:` line for each.
-The guard cannot see plugins synced from a claude.ai account, or plugins that server-managed
-settings or OS policy (macOS managed preferences, the Windows registry) enable, since it does not
-read them; check `/plugin` for them before a batch. The recheck compares hook commands, so a change
-a call makes is caught only before the next call, and an update that keeps a hook's command but
-changes its script is not caught. Any other hook, from a plugin, the user's settings or the
+The guard cannot see plugins synced from a claude.ai account, plugins that server-managed settings
+or OS policy (macOS managed preferences, the Windows registry) enable, or plugins that a
+`.claude/settings.local.json` the repository tracks enables, even one the user's settings disable,
+since it does not read them; check `/plugin` for them before a batch. A change to the installed
+plugins or settings outside the run's repository that a call makes is caught only before the next
+call (each run's settings already deny writes to the repository's `.claude` folder), and an edit to
+a hook script in place, at the same folder and version, is not caught. Any other hook, from a plugin, the user's settings or the
 repository's project settings, that runs git in the run's repository during a call sees what the
 call has written. Managed settings that set `disableAllHooks` or `allowManagedHooksOnly` also drop
 the harness's hook. When either product changes which variables select a credential, update the list

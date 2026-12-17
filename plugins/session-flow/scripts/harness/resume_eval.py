@@ -2505,7 +2505,7 @@ def cmd_run(args) -> int:
         )
         return 2
 
-    def loaded() -> PluginHooks:
+    def loaded() -> tuple[PluginHooks, PluginPins]:
         return plugin_worktree_hooks(
             run_settings(enabled_plugins=cfg.enabled_plugins)["enabledPlugins"],
             list(cfg.copies.values()),
@@ -2514,7 +2514,7 @@ def cmd_run(args) -> int:
         )
 
     try:
-        plugins = loaded()
+        plugins, pins = loaded()
     except READ_ERRORS as exc:
         print(f"refused: cannot read the installed plugins: {exc}", file=sys.stderr)
         return 2
@@ -2522,7 +2522,8 @@ def cmd_run(args) -> int:
     if hook_problems:
         print("refused: " + "; ".join(hook_problems), file=sys.stderr)
         return 2
-    cfg.call = with_unchanged_plugins(cfg.call, loaded, start=plugins)
+    accepted = [{**row, "pins": pins.get(row["plugin"], [])} for row in accepted]
+    cfg.call = with_unchanged_plugins(cfg.call, loaded, start=(plugins, pins))
     if refused := refuse_unsubscribed(cfg, base, codex=codex):
         return refused
     cases = load_cases(Path(args.evals_dir), args.case)
@@ -2547,7 +2548,7 @@ def cmd_run(args) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     accepted_file = out_dir / WORKTREE_HOOKS_ACCEPTED
     recorded = _read_rows(accepted_file) if accepted_file.is_file() else []
-    seen = [(row["plugin"], row["hooks"]) for row in recorded]
+    seen = [(row["plugin"], row["hooks"], row.get("pins")) for row in recorded]
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     with (
         accepted_file.open("a", encoding="utf-8")
@@ -2555,7 +2556,7 @@ def cmd_run(args) -> int:
         else contextlib.nullcontext() as handle
     ):
         for row in accepted:
-            if (row["plugin"], row["hooks"]) not in seen:
+            if (row["plugin"], row["hooks"], row["pins"]) not in seen:
                 handle.write(json.dumps({**row, "at": stamp}) + "\n")
             ran = "may run" if isinstance(row["hooks"], str) else "runs"
             print(
@@ -3228,6 +3229,7 @@ MANAGED_SETTINGS_DIRS = (
 )
 READ_ERRORS = (OSError, ValueError, TypeError, AttributeError, KeyError)
 PluginHooks = dict[str, "list[str] | str"]
+PluginPins = dict[str, list[dict[str, Any]]]
 
 
 class PluginsChangedError(RefusedError):
@@ -3277,7 +3279,9 @@ def _worktree_hooks(root: Path, declared: list) -> list[str]:
 def _managed_enabled() -> dict:
     """The plugins the managed settings file or a drop-in not hidden enables, which outrank
     every other scope (https://code.claude.com/docs/en/settings#settings-precedence). Claude
-    Code may apply another managed source instead, so a managed `false` removes nothing."""
+    Code may apply another managed source instead, so a managed `false` removes nothing.
+    Claude Code skips hidden drop-ins
+    (https://code.claude.com/docs/en/managed-settings#split-a-file-based-policy-across-teams)."""
     enabled: dict = {}
     for folder in MANAGED_SETTINGS_DIRS:
         drop_ins = (folder / "managed-settings.d").glob("[!.]*.json")
@@ -3302,12 +3306,13 @@ def _folder_plugin(root: Path, market: str) -> tuple[str, "list[str] | str", dic
 
 def plugin_worktree_hooks(
     enabled: dict, copies: list[str], config: Path, project: Path | None = None
-) -> PluginHooks:
+) -> tuple[PluginHooks, PluginPins]:
     """Each plugin a run loads, mapped to what its `WorktreeCreate` hooks run, or to why its
-    hooks cannot be read. It reads, by settings precedence, the managed settings over
-    `enabled` (the run's `--settings`) over the user's settings; each plugin one of them sets
-    true, and each installed at user scope that none sets unless its marketplace entry or
-    manifest sets `defaultEnabled` false
+    hooks cannot be read; and to the folders it loads from, each with its version (the
+    install record's, else the manifest's). It reads, by settings precedence, the managed
+    settings over `enabled` (the run's `--settings`) over the user's settings; each plugin one
+    of them sets true, and each installed at user scope that none sets unless its marketplace
+    entry or manifest sets `defaultEnabled` false
     (https://code.claude.com/docs/en/plugins-reference#defaultenabled). A plugin's folders
     are its install records' paths or, with none, its marketplace entry's source, and the
     entry's own `hooks` count too. It adds each `--copy` and each plugin folder under the
@@ -3326,16 +3331,16 @@ def plugin_worktree_hooks(
         if key not in enabled and any(r.get("scope") == "user" for r in records)
     }
     result: PluginHooks = {}
+    pins: PluginPins = {}
     for key in sorted(keys | unset):
         name, _, market = key.partition("@")
         if market in ("builtin", "skills-dir", "inline"):
             continue
         try:
+            records = installed.get(key) or []
             roots = list(
                 dict.fromkeys(
-                    Path(r["installPath"])
-                    for r in installed.get(key) or []
-                    if r.get("installPath")
+                    Path(r["installPath"]) for r in records if r.get("installPath")
                 )
             )
             entry: dict = {}
@@ -3367,6 +3372,13 @@ def plugin_worktree_hooks(
             for root, manifest in zip(roots, manifests, strict=True):
                 declared = _listed(manifest.get("hooks")) + _listed(entry.get("hooks"))
                 hooks += _worktree_hooks(root, declared)
+                recorded = [
+                    r.get("version")
+                    for r in records
+                    if r.get("installPath") and Path(r["installPath"]) == root
+                ]
+                version = next(iter(recorded), None) or manifest.get("version")
+                pins.setdefault(key, []).append({"path": str(root), "version": version})
             result[key] = hooks
         except READ_ERRORS as exc:
             result[key] = f"{type(exc).__name__}: {exc}"
@@ -3383,36 +3395,46 @@ def plugin_worktree_hooks(
             key, manifest.get("defaultEnabled", True)
         ):
             continue
+        pins.setdefault(key, []).append(
+            {"path": str(root), "version": manifest.get("version")}
+        )
         before = result.get(key, [])
         if isinstance(before, str) or isinstance(hooks, str):
             result[key] = before if isinstance(before, str) else hooks
         else:
             result[key] = [*before, *hooks]
-    return result
+    return result, pins
 
 
 def with_unchanged_plugins(
     call: Callable[..., tuple[int, str, str]],
-    loaded: Callable[[], PluginHooks],
+    loaded: Callable[[], tuple[PluginHooks, PluginPins]],
     *,
-    start: PluginHooks,
+    start: tuple[PluginHooks, PluginPins],
 ) -> Callable[..., tuple[int, str, str]]:
     """`call` that, before each `claude` call, reads `loaded()` again and raises
     `PluginsChangedError` when it differs from `start`, the plugins the batch checked: an
-    install, update or settings change mid-batch can add a `WorktreeCreate` hook."""
+    install, update or settings change mid-batch can add a `WorktreeCreate` hook. A plugin
+    the batch checked with hooks also stops it when its folders or versions change, since an
+    update can keep a hook's command and change the script it runs."""
+    start_hooks, start_pins = start
 
     def guarded(cmd: list[str], *args: Any, **kwargs: Any) -> tuple[int, str, str]:
         if Path(cmd[0]).name == "claude" and cmd[1:2] not in (["auth"], ["login"]):
             try:
-                now = loaded()
+                hooks, pins = loaded()
             except READ_ERRORS as exc:
                 raise PluginsChangedError(
                     f"cannot read the installed plugins: {exc}"
                 ) from exc
             if changed := sorted(
                 name
-                for name in start.keys() | now.keys()
-                if start.get(name) != now.get(name)
+                for name in start_hooks.keys() | hooks.keys()
+                if start_hooks.get(name) != hooks.get(name)
+                or (
+                    start_hooks.get(name, []) != []
+                    and start_pins.get(name) != pins.get(name)
+                )
             ):
                 raise PluginsChangedError(
                     "the plugins a run loads changed since the batch started: "
