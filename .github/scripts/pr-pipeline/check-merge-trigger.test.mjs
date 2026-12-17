@@ -1,8 +1,31 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { evaluateMergeTrigger } from "./check-merge-trigger.mjs";
+import { evaluateMergeTrigger, loadSelfMergingAppIds } from "./check-merge-trigger.mjs";
+
+function findRepoRoot(startUrl) {
+  let dir = dirname(fileURLToPath(startUrl));
+  while (true) {
+    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      throw new Error(`Could not locate repository root from ${startUrl}`);
+    }
+    dir = parent;
+  }
+}
+
+const PIPELINE_YAML_PATH = join(
+  findRepoRoot(import.meta.url),
+  "docs",
+  "conventions",
+  "pr-pipeline.yaml",
+);
 
 const CAPTURED_PR = JSON.parse(
   readFileSync(new URL("./fixtures/pull-request-sample.json", import.meta.url), "utf8"),
@@ -56,7 +79,10 @@ test("workflow_dispatch runs only on main and downloads standards", () => {
   );
 });
 
-test("pull_request_target admits same-repo non-draft Dependabot and release PRs without do-not-merge", () => {
+test("pull_request_target admits same-repo non-draft Dependabot PRs without do-not-merge and excludes self-merging release apps", () => {
+  const selfMergingAppIds = loadSelfMergingAppIds(PIPELINE_YAML_PATH);
+  assert.equal(selfMergingAppIds.has(RELEASE_BOT_ID), true);
+
   const dependabotPr = prWith({
     ref: "dependabot/npm_and_yarn/foo",
     userId: DEPENDABOT_ID,
@@ -69,12 +95,25 @@ test("pull_request_target admits same-repo non-draft Dependabot and release PRs 
       repository: REPO,
       repositoryId: REPO_ID,
       event: { action: "opened", sender: { ...CAPTURED_PR.user, id: DEPENDABOT_ID, login: "dependabot[bot]" }, pull_request: dependabotPr },
+      selfMergingAppIds,
     }),
     { proceed: "true", "download-standards": "true" },
   );
 
+  assert.deepEqual(
+    evaluateMergeTrigger({
+      eventName: "pull_request_target",
+      ref: "refs/heads/main",
+      repository: REPO,
+      repositoryId: REPO_ID,
+      event: { action: "opened", sender: { ...CAPTURED_PR.user, id: DEPENDABOT_ID, login: "dependabot[bot]" }, pull_request: dependabotPr },
+      selfMergingAppIds: new Set([DEPENDABOT_ID]),
+    }),
+    { proceed: "false", "download-standards": "false" },
+  );
+
   const releasePr = prWith({
-    ref: "release/v1.2.3",
+    ref: "release/plugins",
     userId: RELEASE_BOT_ID,
     login: "melodic-release[bot]",
   });
@@ -89,8 +128,9 @@ test("pull_request_target admits same-repo non-draft Dependabot and release PRs 
         sender: { ...CAPTURED_PR.user, id: RELEASE_BOT_ID, login: "melodic-release[bot]" },
         pull_request: releasePr,
       },
+      selfMergingAppIds,
     }),
-    { proceed: "true", "download-standards": "true" },
+    { proceed: "false", "download-standards": "false" },
   );
 
   const heldPr = prWith({

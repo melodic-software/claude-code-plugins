@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/conventions/work-items.yaml
+# test-scope: docs/conventions/work-items.yaml docs/conventions/pr-pipeline.yaml .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,7 +41,11 @@ case "$1 $2" in
     exit 0
   fi
   if [[ $FAKE_QUEUED == fail ]]; then exit 1; fi
-  json="{\"data\":{\"node\":{\"isInMergeQueue\":$FAKE_QUEUED}}}" ;;
+  if [[ -n "${FAKE_NODE_JSON:-}" ]]; then
+    json="$FAKE_NODE_JSON"
+  else
+    json="{\"data\":{\"node\":{\"isInMergeQueue\":$FAKE_QUEUED}}}"
+  fi ;;
 api\ repos/*)
   # Only the release head has checks, so a read of any other commit fails.
   if [[ $2 != */commits/$HEAD_SHA/* ]]; then exit 8; fi
@@ -533,5 +537,111 @@ check 'lookup failure: non-zero exit' 1 "$((RC != 0))"
 run_ahead '{"errors":[{"message":"boom"}]}'
 check 'no repository in the response: non-zero exit' 1 "$((RC != 0))"
 check 'no repository in the response: no queue line' '' "$(grep '^queue=' <<<"$OUT" || true)"
+
+echo '# circuit breaker: trips on 2 actionable merge-queue ejections at current tip'
+new_fixture no
+EJECT_NODE="$(jq -cn --arg sha "$HEAD_SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:$sha}},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:$sha}}
+]}}}}')"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=success FAKE_NODE_JSON="$EJECT_NODE"
+check 'circuit breaker 2 ejections: exit 0' 0 "$RC"
+check 'circuit breaker 2 ejections: no rebuild, tripped' 'false true trip-blocker' "$(val rebuild) $(val tripped) $(val circuit-action)"
+check 'circuit breaker 2 ejections: trip-json names reason' 'ejection-threshold-reached' "$(val trip-json | jq -r '.reason')"
+
+echo '# circuit breaker: trips on PR CI failure at tip'
+new_fixture no
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=failure
+check 'circuit breaker ci failure at tip: tripped' 'false true pr-ci-failure-at-tip' "$(val rebuild) $(val tripped) $(val trip-json | jq -r '.reason')"
+
+echo '# circuit breaker: trips on rebuild-budget-exhausted when already force-pushed onto main'
+new_fixture no
+FORCE_NODE="$(jq -cn --arg main "$MAIN_SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+  {__typename:"HeadRefForcePushedEvent",afterCommit:{parents:{nodes:[{oid:$main}]}}}
+]}}}}')"
+FAKE_PRS="$(pr_json CONFLICTING)" run_decide FAKE_NODE_JSON="$FORCE_NODE"
+check 'circuit breaker budget exhausted: no rebuild, tripped' 'false true rebuild-budget-exhausted' "$(val rebuild) $(val tripped) $(val trip-json | jq -r '.reason')"
+
+echo '# circuit breaker: holds when active blocker matches current main, resumes when main advances'
+new_fixture no
+ACTIVE_SAME="$(jq -cn --arg base "$MAIN_SHA" --arg head "$HEAD_SHA" '{issueNumber:888,trippedBaseSha:$base,trippedHeadSha:$head}')"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=success ACTIVE_BLOCKER_JSON="$ACTIVE_SAME"
+check 'circuit breaker active blocker same base: held, no rebuild' 'false true hold-waiting-for-main' "$(val rebuild) $(val held) $(val circuit-action)"
+
+new_fixture yes
+OLD_BASE="$(git -C "$R" merge-base "$MAIN_SHA" "$HEAD_SHA")"
+ACTIVE_OLD="$(jq -cn --arg base "$OLD_BASE" --arg head "$HEAD_SHA" '{issueNumber:888,trippedBaseSha:$base,trippedHeadSha:$head}')"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=success ACTIVE_BLOCKER_JSON="$ACTIVE_OLD"
+check 'circuit breaker main advanced past blocker: resumes with rebuild=true' 'true ' "$(val rebuild) $(val tripped)"
+
+echo '# circuit breaker: CONFLICTING after main advances with prior ejections rebuilds instead of falsely re-tripping'
+new_fixture yes
+OLD_BASE="$(git -C "$R" merge-base "$MAIN_SHA" "$HEAD_SHA")"
+EJECT_CONFLICT_NODE="$(jq -cn --arg sha "$HEAD_SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:$sha}},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:$sha}}
+]}}}}')"
+FAKE_PRS="$(pr_json CONFLICTING)" run_decide FAKE_NODE_JSON="$EJECT_CONFLICT_NODE"
+check 'circuit breaker conflicting behind main with 2 ejections: rebuilds instead of tripping' 'true ' "$(val rebuild) $(val tripped)"
+
+ACTIVE_CONFLICT_OLD="$(jq -cn --arg base "$OLD_BASE" --arg head "$HEAD_SHA" '{issueNumber:888,trippedBaseSha:$base,trippedHeadSha:$head}')"
+FAKE_PRS="$(pr_json CONFLICTING)" run_decide FAKE_NODE_JSON="$EJECT_CONFLICT_NODE" ACTIVE_BLOCKER_JSON="$ACTIVE_CONFLICT_OLD"
+check 'circuit breaker conflicting after main advances past blocker: resumes with rebuild=true' 'true ' "$(val rebuild) $(val tripped)"
+
+echo '# circuit breaker: enriches beforeCommitOid check runs and trips same-check-failure-threshold-reached below trip-after-ejections'
+new_fixture no
+SAME_CHECK_CFG="$TMP/same-check-pipeline.yaml"
+cat >"$SAME_CHECK_CFG" <<'YAML'
+version: 2
+merge-queue:
+  release-circuit-breaker:
+    trip-after-ejections: 5
+    trip-after-same-check-failures: 2
+YAML
+CHECK_FIXTURE="$SCRIPT_DIR/../../capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json"
+PRELOAD_JS="$TMP/mock-check-runs.mjs"
+cat >"$PRELOAD_JS" <<'EOF'
+import { readFileSync } from "node:fs";
+import process from "node:process";
+const fixture = JSON.parse(readFileSync(process.env.CHECK_FIXTURE ?? "", "utf8"));
+globalThis.fetch = async (input) => {
+  const url = typeof input === "string" ? input : input.url;
+  const headers = { "content-type": "application/json" };
+  if (url.includes("/issues?")) {
+    return new Response("[]", { status: 200, headers });
+  }
+  if (url.includes("/check-runs")) {
+    return new Response(JSON.stringify(fixture), { status: 200, headers });
+  }
+  return new Response("{}", { status: 404, headers });
+};
+EOF
+PRELOAD_URL="$(node -e 'process.stdout.write(require("node:url").pathToFileURL(process.argv[1]).href)' "$PRELOAD_JS")"
+SAME_CHECK_NODE="$(jq -cn '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T17:31:46Z",beforeCommit:{oid:"392afb0b5572a99f08994676857b7c978dc0cc30"}},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T18:35:17Z",beforeCommit:{oid:"4c46c12fcc0afde795976b7305b1f520a7ae2d23"}}
+]}}}}')"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide \
+  GATE_RC=0 \
+  FAKE_CI=success \
+  FAKE_NODE_JSON="$SAME_CHECK_NODE" \
+  PIPELINE_CONFIG_FILE="$SAME_CHECK_CFG" \
+  BLOCKER_READ_TOKEN=t \
+  CHECK_FIXTURE="$CHECK_FIXTURE" \
+  NODE_OPTIONS="--import $PRELOAD_URL"
+check 'circuit breaker same-check failure: exit 0' 0 "$RC"
+check 'circuit breaker same-check failure: tripped with same-check reason' 'false true same-check-failure-threshold-reached' "$(val rebuild) $(val tripped) $(val trip-json | jq -r '.reason')"
+check 'circuit breaker same-check failure: prefers concrete check over CI Status' '["Verify Test Scope / Verify Test Scope (1)"]' "$(val trip-json | jq -c '.repeatedFailingChecks')"
+
+echo '# circuit breaker: removals before latest HeadRefForcePushedEvent are excluded from current head'
+new_fixture no
+FORCE_THEN_ONE_NODE="$(jq -cn --arg sha "$HEAD_SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+  {__typename:"HeadRefForcePushedEvent",afterCommit:{parents:{nodes:[{oid:"cccccccccccccccccccccccccccccccccccccccc"}]}}},
+  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T03:00:00Z",beforeCommit:{oid:$sha}}
+]}}}}')"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=success FAKE_NODE_JSON="$FORCE_THEN_ONE_NODE"
+check 'circuit breaker pre-force-push removals excluded: not tripped, enqueue' 'false  enqueue' "$(val rebuild) $(val tripped) $(val circuit-action)"
 
 exit "$FAILED"

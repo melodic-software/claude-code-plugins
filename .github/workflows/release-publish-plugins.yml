@@ -46,9 +46,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      checks: read
       contents: read
+      issues: read
     outputs:
       rebuild: ${{ steps.check.outputs.rebuild }}
+      found: ${{ steps.check.outputs.found }}
+      tripped: ${{ steps.check.outputs.tripped }}
+      trip-json: ${{ steps.check.outputs['trip-json'] }}
+      merged: ${{ steps.queue.outputs.merged }}
+      main-sha: ${{ steps.tip.outputs.sha }}
     steps:
       - name: Mint the release App token
         id: app-token
@@ -89,16 +96,26 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BLOCKER_READ_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
         run: |
           git fetch -q --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
           .github/scripts/release-publish-plugins/decide-rebuild.sh "$(git rev-parse origin/main)"
       - name: Queue the checked head
-        if: steps.check.outputs.rebuild == 'false' && steps.check.outputs.deferred != 'true' && steps.check.outputs.held != 'true'
+        id: queue
+        if: >-
+          steps.check.outputs.rebuild == 'false' &&
+          steps.check.outputs.deferred != 'true' &&
+          steps.check.outputs.held != 'true' &&
+          steps.check.outputs.tripped != 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_ID: ${{ steps.check.outputs.id }}
           PR_NUMBER: ${{ steps.check.outputs.number }}
           HEAD_SHA: ${{ steps.check.outputs.head }}
+          CIRCUIT_ACTION: ${{ steps.check.outputs['circuit-action'] }}
+          CIRCUIT_TRIPPED: ${{ steps.check.outputs.tripped }}
+          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
         run: bash .github/scripts/release-publish-plugins/queue-checked-head.sh
 
       - name: Log the API budget at the end
@@ -119,7 +136,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      checks: read
       contents: read
+      issues: read
+    outputs:
+      tripped: ${{ steps.decide.outputs.tripped }}
+      trip-json: ${{ steps.decide.outputs['trip-json'] }}
+      main-sha: ${{ steps.tip.outputs.sha }}
     steps:
       - name: Mint the release App token
         id: app-token
@@ -160,6 +183,8 @@ jobs:
         id: decide
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BLOCKER_READ_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
         run: |
           main_sha="$(git rev-parse HEAD)"
           echo "main=$main_sha" >>"$GITHUB_OUTPUT"
@@ -191,6 +216,65 @@ jobs:
           SKIPPED: ${{ steps.release.outputs.skipped }}
         run: bash .github/scripts/release-publish-plugins/note-skipped-plugins.sh
 
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
+
+  file-release-blocker:
+    name: File Release Blocker
+    needs: [merge, build]
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      (needs.merge.result == 'success' || needs.merge.result == 'skipped') &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped') &&
+      (needs.merge.outputs.tripped == 'true' ||
+        needs.build.outputs.tripped == 'true' ||
+        needs.merge.outputs.found == 'false' ||
+        needs.merge.outputs.merged == 'true')
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out release blocker publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.merge.outputs['main-sha'] || needs.build.outputs['main-sha'] || github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /.node-version
+            /.github/actions/log-api-budget/
+            /.github/capabilities/merge-queue/
+            /.github/capabilities/plugin-release/
+            /.github/scripts/lib/
+            /.github/scripts/pr-pipeline/dependabot-policy.mjs
+            /docs/conventions/pr-pipeline.yaml
+            /lib/yaml-subset.mjs
+          sparse-checkout-cone-mode: false
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Reconcile release blocker issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
+          TRIPPED: ${{ needs.merge.outputs.tripped == 'true' || needs.build.outputs.tripped == 'true' }}
+          TRIP_JSON: ${{ needs.merge.outputs['trip-json'] || needs.build.outputs['trip-json'] }}
+          RELEASE_PR_FOUND: ${{ needs.merge.outputs.found }}
+          RELEASE_MERGED: ${{ needs.merge.outputs.merged }}
+          MAIN_SHA: ${{ needs.merge.outputs['main-sha'] || needs.build.outputs['main-sha'] }}
+          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/capabilities/plugin-release/run-release-blocker.ts
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true

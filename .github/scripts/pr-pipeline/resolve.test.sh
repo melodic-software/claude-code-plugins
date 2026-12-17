@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-pipeline/*.sh .github/scripts/pr-pipeline/*.mjs .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl
+# test-scope: .github/scripts/pr-pipeline/*.sh .github/scripts/pr-pipeline/*.mjs .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl docs/conventions/pr-pipeline.yaml
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -708,24 +708,25 @@ res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMM
 assert_has "$res" "proceed=true" "merge pull_request_target proceeds for review-tier dependabot[bot] PR with passing Review Pull Request verdict"
 assert_has "$res" "pipeline-outcome=pass" "merge pull_request_target sets pass for review-tier dependabot[bot] PR with passing verdict"
 
-PR_RELEASE_BOT="$(jq '.user = {"login":"melodic-release[bot]","id":337859524} | .head.ref = "release/v1.2.3" | .commits = 1 | .changed_files = 3' "$PR_VALID" | write_json pr-release-bot.json)"
-COMMITS_RELEASE_BOT="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":337859524,"login":"melodic-release[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(release): prepare v1.2.3","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-release-bot.json)"
-FILES_RELEASE_BOT="$(write_json files-release-bot.json <<<'[{"filename":"plugins/example/.claude-plugin/plugin.json","status":"modified"},{"filename":"plugins/example/CHANGELOG.md","status":"modified"},{"filename":".changes/example/item.md","status":"removed"}]')"
-FILES_RELEASE_BOT_BAD="$(write_json files-release-bot-bad.json <<<'[{"filename":"scripts/unsafe.sh","status":"modified"}]')"
-PR_RELEASE_BOT_BAD_REF="$(jq '.head.ref = "feat/not-a-release"' "$PR_RELEASE_BOT" | write_json pr-release-bot-bad-ref.json)"
+PR_RELEASE_BOT="$(jq '.user = {"login":"melodic-release[bot]","id":337859524} | .head.ref = "release/plugins" | .commits = 1 | .changed_files = 3' "$PR_VALID" | write_json pr-release-bot.json)"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" MOCK_PR_COMMITS_FILE="$COMMITS_RELEASE_BOT" MOCK_PR_FILES_FILE="$FILES_RELEASE_BOT" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
-assert_has "$res" "proceed=true" "merge pull_request_target proceeds for verified melodic-release[bot] release PR"
-assert_has "$res" "pipeline-outcome=pass" "merge pull_request_target sets pass for verified melodic-release[bot] release PR"
+assert_has "$res" "proceed=false" "merge pull_request_target skips melodic-release[bot] release PR (sole queue authority is release-publish-plugins.yml)"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" MOCK_PR_COMMITS_FILE="$COMMITS_RELEASE_BOT" MOCK_PR_FILES_FILE="$FILES_RELEASE_BOT_BAD" \
-  EVENT_NAME=pull_request_target INPUT_PR=21065)"
-assert_has "$res" "proceed=false" "merge pull_request_target rejects melodic-release[bot] PR modifying non-release files"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" MOCK_RUN_FILE="$RUN_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge workflow_run skips self-merging app PR listed in adoption.self-merging-apps"
 
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT_BAD_REF" MOCK_PR_COMMITS_FILE="$COMMITS_RELEASE_BOT" MOCK_PR_FILES_FILE="$FILES_RELEASE_BOT" \
-  EVENT_NAME=pull_request_target INPUT_PR=21065)"
-assert_has "$res" "proceed=false" "merge pull_request_target rejects melodic-release[bot] PR outside release/* branch"
+BLOCK_PIPELINE_YAML="$TMP_ROOT/block-pipeline.yaml"
+cat <<'EOF' >"$BLOCK_PIPELINE_YAML"
+adoption:
+  self-merging-apps:
+    - 337859524 # release bot
+EOF
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_RELEASE_BOT" MOCK_RUN_FILE="$RUN_PASS" PIPELINE_CONFIG_FILE="$BLOCK_PIPELINE_YAML" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge workflow_run skips self-merging app PR configured via YAML block sequence"
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_RUNS_FILE="$RUNS_EMPTY" STANDARDS_POLICY_FILE="$POLICY_JSON" \
   EVENT_NAME=pull_request_target INPUT_PR=21065)"
@@ -733,5 +734,88 @@ assert_has "$res" "proceed=false" "merge pull_request_target fails closed when a
 
 res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" EVENT_NAME=pull_request_target INPUT_PR=21065)"
 assert_has "$res" "proceed=false" "merge pull_request_target rejects non-bot human PR"
+
+MQ_STUB="$TMP_ROOT/stub-classify.mjs"
+cat <<'EOF' >"$MQ_STUB"
+process.stdout.write(`${process.env.MOCK_MQ_OUTPUT}\n`);
+EOF
+
+MQ_BASE_SHA="1111111111111111111111111111111111111111"
+MQ_BRANCH="gh-readonly-queue/main/pr-22430-$MQ_BASE_SHA"
+
+MQ_OUT_UNBLOCK="$(jq -cn --arg sha "$SHA" --arg base "$MQ_BASE_SHA" '{
+  decision: {
+    kind: "unblock",
+    prNumber: 22430,
+    headBranch: "feat/sample",
+    headSha: $sha,
+    failedRunId: 50079927212,
+    failedHeadSha: $sha,
+    mergeGroupBaseSha: $base,
+    removalReason: "failed_checks",
+    failingCheckNames: ["Test Node"],
+    staleBaseSync: "merge",
+    conflictAction: "escalate",
+    triggerEvent: "merge_group"
+  },
+  optionsJson: ({"failed-run-id":"50079927212","failed-head-sha":$sha,"trigger-event":"merge_group","merge-group-base-sha":$base,"stale-base-sync":"merge","conflict-action":"escalate"} | tojson)
+}')"
+res="$(run_resolve resolve-unblock.sh env MERGE_QUEUE_CLASSIFY_CLI="$MQ_STUB" MOCK_MQ_OUTPUT="$MQ_OUT_UNBLOCK" \
+  BROKER_URL=https://broker.example/token BROKER_AUDIENCE=lanes-broker TRACEPARENT=00-trace-1 \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=failure WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=true" "unblock merge_group proceeds on unblock classification"
+assert_has "$res" "decision=unblock" "unblock merge_group emits decision=unblock"
+assert_has "$res" "pr-number=22430" "unblock merge_group emits pr-number=22430"
+assert_has "$res" "trigger-event=merge_group" "unblock merge_group emits trigger-event=merge_group"
+assert_has "$res" "options-json={\"role\":\"automations\",\"config-path\":\"automation.json\",\"broker-url\":\"https://broker.example/token\",\"broker-audience\":\"lanes-broker\",\"traceparent\":\"00-trace-1\",\"failed-run-id\":\"50079927212\",\"failed-head-sha\":\"$SHA\",\"trigger-event\":\"merge_group\",\"merge-group-base-sha\":\"$MQ_BASE_SHA\",\"stale-base-sync\":\"merge\",\"conflict-action\":\"escalate\"}" "unblock merge_group forwards merge_group metadata and policy knobs in options-json"
+
+MQ_OUT_ESCALATE="$(jq -cn --arg sha "$SHA" '{
+  decision: {
+    kind: "escalate",
+    prNumber: 22431,
+    headBranch: "feat/protected",
+    headSha: $sha,
+    reason: "protected-files",
+    protectedFiles: [".github/workflows/ci.yml"],
+    failingCheckNames: ["Test Node"],
+    removalReason: "failed_checks",
+    detail: "touches protected file"
+  },
+  optionsJson: ""
+}')"
+res="$(run_resolve resolve-unblock.sh env MERGE_QUEUE_CLASSIFY_CLI="$MQ_STUB" MOCK_MQ_OUTPUT="$MQ_OUT_ESCALATE" \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=failure WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=false" "unblock merge_group does not invoke unblock-pull-request on escalate decision"
+assert_has "$res" "decision=escalate" "unblock merge_group emits decision=escalate"
+assert_has "$res" "pr-number=22431" "unblock merge_group emits escalated pr-number"
+
+MQ_OUT_ROUTE="$(jq -cn --arg sha "$SHA" '{
+  decision: {
+    kind: "route-release-blocker",
+    prNumber: 22430,
+    headBranch: "release/plugins",
+    headSha: $sha,
+    failedRunId: 50079927212,
+    failedHeadSha: $sha,
+    removalReason: "failed_checks",
+    failingCheckNames: ["Test Bash"],
+    detail: "owned release branch ejected"
+  },
+  optionsJson: ""
+}')"
+res="$(run_resolve resolve-unblock.sh env MERGE_QUEUE_CLASSIFY_CLI="$MQ_STUB" MOCK_MQ_OUTPUT="$MQ_OUT_ROUTE" \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=failure WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=false" "unblock merge_group routes release/* away from unblock-pull-request"
+assert_has "$res" "decision=route-release-blocker" "unblock merge_group emits decision=route-release-blocker"
+
+MQ_OUT_IGNORE='{"decision":{"kind":"ignore","reason":"still-in-merge-queue","prNumber":22430,"detail":"still queued"},"optionsJson":""}'
+res="$(run_resolve resolve-unblock.sh env MERGE_QUEUE_CLASSIFY_CLI="$MQ_STUB" MOCK_MQ_OUTPUT="$MQ_OUT_IGNORE" \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=failure WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=false" "unblock merge_group skips ignore decision"
+assert_has "$res" "decision=ignore" "unblock merge_group emits decision=ignore"
+
+res="$(run_resolve resolve-unblock.sh env \
+  EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=success WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
+assert_has "$res" "proceed=false" "unblock merge_group skips green conclusion before invoking classifier"
 
 test_harness::report

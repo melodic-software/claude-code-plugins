@@ -4,7 +4,6 @@ on:
   workflow_run:
     workflows: [On Pull Request Review, PR Require Checks, On Review Signal]
     types: [completed]
-    branches-ignore: ['gh-readonly-queue/**']
   workflow_dispatch:
     inputs:
       pr-number:
@@ -38,7 +37,12 @@ jobs:
       !cancelled() &&
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      (github.event_name == 'workflow_run' || needs.verify-trigger.outputs.proceed == 'true')
+      ((github.event_name == 'workflow_run' &&
+        (github.event.workflow_run.path != '.github/workflows/pr-require-checks.yml' ||
+          github.event.workflow_run.conclusion == 'failure' ||
+          github.event.workflow_run.conclusion == 'timed_out' ||
+          github.event.workflow_run.conclusion == 'action_required')) ||
+        needs.verify-trigger.outputs.proceed == 'true')
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -51,8 +55,13 @@ jobs:
       API_BUDGET_TOKEN: github-token
     outputs:
       proceed: ${{ steps.resolve.outputs.proceed }}
+      decision: ${{ steps.resolve.outputs.decision }}
       pr-number: ${{ steps.resolve.outputs['pr-number'] }}
       trigger-event: ${{ steps.resolve.outputs['trigger-event'] }}
+      options-json: ${{ steps.resolve.outputs['options-json'] }}
+      escalation-json: ${{ steps.resolve.outputs['escalation-json'] }}
+      route-json: ${{ steps.resolve.outputs['route-json'] }}
+      tip: ${{ steps.tip.outputs.sha }}
     steps:
       - name: Resolve main's tip
         id: tip
@@ -66,10 +75,18 @@ jobs:
           path: .base
           persist-credentials: false
           sparse-checkout: |
+            /.node-version
             /.github/actions/log-api-budget/
+            /.github/capabilities/merge-queue/
+            /.github/scripts/lib/
             /.github/scripts/pr-pipeline/
             /docs/conventions/pr-pipeline.yaml
+            /lib/yaml-subset.mjs
           sparse-checkout-cone-mode: false
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
       - name: Download standards
         id: standards
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
@@ -83,11 +100,15 @@ jobs:
           WR_RUN_PATH: ${{ github.event.workflow_run.path }}
           WR_EVENT: ${{ github.event.workflow_run.event }}
           WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WR_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           TRUSTED_ACTORS_FILE: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
+          BROKER_URL: ${{ vars.LANES_BROKER_URL }}
+          BROKER_AUDIENCE: ${{ vars.LANES_BROKER_AUDIENCE }}
+          TRACEPARENT: ${{ needs.verify-trigger.outputs.traceparent }}
         run: bash .base/.github/scripts/pr-pipeline/resolve-unblock.sh
       - name: Log the API budget at the end
         if: always()
@@ -118,7 +139,7 @@ jobs:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-slim
       pr-number: ${{ needs.resolve-unblock.outputs['pr-number'] }}
-      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+      options-json: ${{ needs.resolve-unblock.outputs['options-json'] }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -126,3 +147,102 @@ jobs:
       CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+  report-merge-queue-escalation:
+    name: Report Merge Queue Escalation
+    needs: [resolve-unblock]
+    if: >-
+      !cancelled() &&
+      needs.resolve-unblock.outputs.decision == 'escalate' &&
+      needs.resolve-unblock.outputs['pr-number'] != ''
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out escalation publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve-unblock.outputs.tip }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.node-version
+            /.github/actions/log-api-budget/
+            /.github/capabilities/merge-queue/
+            /.github/scripts/lib/
+            /.github/scripts/pr-pipeline/dependabot-policy.mjs
+            /docs/conventions/pr-pipeline.yaml
+            /lib/yaml-subset.mjs
+          sparse-checkout-cone-mode: false
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+      - name: Escalate pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
+          ESCALATION_JSON: ${{ needs.resolve-unblock.outputs['escalation-json'] }}
+          WR_RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: node .base/.github/capabilities/merge-queue/run-escalate-pr.ts
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/report-api-budget@main
+        with:
+          tokens: github-token
+
+  dispatch-release-blocker:
+    name: Dispatch Release Blocker
+    needs: [resolve-unblock]
+    if: >-
+      !cancelled() &&
+      needs.resolve-unblock.outputs.decision == 'route-release-blocker' &&
+      needs.resolve-unblock.outputs['pr-number'] != ''
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out release blocker router
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve-unblock.outputs.tip }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.node-version
+            /.github/actions/log-api-budget/
+            /.github/capabilities/merge-queue/
+            /.github/scripts/lib/
+            /docs/conventions/pr-pipeline.yaml
+            /lib/yaml-subset.mjs
+          sparse-checkout-cone-mode: false
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+      - name: Route owned branch ejection
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
+          ROUTE_JSON: ${{ needs.resolve-unblock.outputs['route-json'] }}
+          WR_RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: node .base/.github/capabilities/merge-queue/run-route-release-blocker.ts
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/report-api-budget@main
+        with:
+          tokens: github-token

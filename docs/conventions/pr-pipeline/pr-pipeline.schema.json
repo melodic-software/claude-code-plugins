@@ -140,6 +140,7 @@
       }
     },
     "merge": { "$ref": "#/$defs/merge" },
+    "merge-queue": { "$ref": "#/$defs/merge-queue" },
     "models": { "$ref": "#/$defs/models" }
   },
   "$defs": {
@@ -702,6 +703,194 @@
               "enum": ["hold", "review"],
               "default": "hold",
               "description": "hold: refuse a pull request with a major update, one whose version cannot be read, or one whose title and commit metadata disagree, whatever the review verdict says, and escalate it to a human with the tracker's human-gated role label. review: a major update is tier review and merges on the lanes App's verdict=merge marker."
+            }
+          }
+        }
+      }
+    },
+    "merge-queue": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Merge-queue self-healing policy governing merge_group ejection classification, release PR circuit breaking, blocker issue handoff, and queue-health watchdog thresholds. Every key carries a safe default when omitted.",
+      "properties": {
+        "actionable-removal-reasons": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 },
+          "default": ["failed_checks", "merge_conflict", "branch_protection_failure"],
+          "description": "RemovedFromMergeQueueEvent.reason values (lowercase) that indicate an actionable ejection rather than manual removal or a locked queue."
+        },
+        "owned-branch-prefixes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 },
+          "default": ["release/", "chore/standards-sync"],
+          "description": "Head branch prefixes owned by automated release or sync pipelines rather than regular PR unblocking."
+        },
+        "unblock": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Controls how merge_group ejections on regular pull requests are routed to auto-unblock or escalated.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "false disables merge_group ejection routing."
+            },
+            "stale-base-sync": {
+              "type": "string",
+              "enum": ["merge", "none"],
+              "default": "merge",
+              "description": "How stale PR branches are synchronized with base before unblocking: merge (POST /merges) or none."
+            },
+            "conflict-action": {
+              "type": "string",
+              "enum": ["escalate", "resolve"],
+              "default": "escalate",
+              "description": "Strategy when synchronizing base into the PR branch hits a merge conflict: escalate to human or attempt automated resolution."
+            },
+            "protected-file-action": {
+              "type": "string",
+              "enum": ["escalate", "ignore"],
+              "default": "escalate",
+              "description": "Action when an ejected regular PR touches protected files or its changed-files list is truncated."
+            },
+            "escalation-label": {
+              "type": "string",
+              "default": "needs-session",
+              "description": "Label applied when merge_group ejection auto-unblock escalates a regular pull request (for example protected-file or truncated-files stops). Empty string applies no label."
+            },
+            "non-actionable-hold-jobs": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 },
+              "default": ["Select Tests"],
+              "description": "Job names whose failures represent deliberate early queue holds (for example check-early-queue-holds.sh) and should not trigger unblocking when no other job failed."
+            }
+          }
+        },
+        "release-circuit-breaker": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Circuit breaker preventing infinite re-enqueue or rebuild loops on automated release pull requests.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "false disables tripping the release circuit breaker."
+            },
+            "max-rebuilds-per-base": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20,
+              "default": 1,
+              "description": "Maximum rebuilds permitted for the same base commit on main before tripping."
+            },
+            "trip-after-ejections": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 2,
+              "description": "Actionable merge-queue ejections on the same release PR head that trip the circuit breaker."
+            },
+            "trip-after-same-check-failures": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 2,
+              "description": "Repeated failures of the same check across ejections on the same head that trip the circuit breaker."
+            },
+            "trip-on-pr-ci-failure-at-tip": {
+              "type": "boolean",
+              "default": true,
+              "description": "true trips the circuit breaker immediately when PR-head CI fails while the release PR is already built at current main tip."
+            },
+            "auto-resume-on-main-advance": {
+              "type": "boolean",
+              "default": true,
+              "description": "true automatically resumes release rebuilding once main advances past the tripped base commit."
+            },
+            "blocker-issue": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Blocker Bug issue filing, triage dispatch, and recovery lifecycle settings.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "false suppresses filing blocker issues."
+                },
+                "type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "default": "Bug",
+                  "description": "GitHub Issue Type name assigned to filed blocker issues."
+                },
+                "priority": {
+                  "type": "string",
+                  "enum": ["critical", "high", "medium", "low"],
+                  "default": "critical",
+                  "description": "Org Priority field value written to blocker issues."
+                },
+                "work-status": {
+                  "$ref": "#/$defs/name",
+                  "default": "needs-triage",
+                  "description": "Org Work status field value written to blocker issues."
+                },
+                "bypass-label": {
+                  "type": "string",
+                  "default": "main-red",
+                  "description": "Admission bypass label applied to blocker issues; empty string applies no bypass label."
+                },
+                "dispatch-triage": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "true dispatches on-issue-triage.yml after filing and locking the blocker issue."
+                },
+                "lock": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "true locks the blocker issue before dispatching intake triage."
+                },
+                "auto-close-on-merge": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "true automatically closes open blocker issues once the blocked release merges cleanly."
+                }
+              }
+            }
+          }
+        },
+        "watchdog": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Scheduled merge-queue health watchdog thresholds.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "false disables scheduled queue-health remediation intents."
+            },
+            "release-pr-max-age-hours": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 168,
+              "default": 6,
+              "description": "Hours an unqueued release pull request may remain open before filing a stale-release blocker issue."
+            },
+            "unconsumed-fragment-max-age-hours": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 168,
+              "default": 12,
+              "description": "Hours an unconsumed .changes/ fragment may wait before filing a release-pipeline blocker issue."
+            },
+            "stranded-pr-grace-minutes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1440,
+              "default": 45,
+              "description": "Minutes after an actionable merge-queue removal before an unrecovered regular PR is escalated."
             }
           }
         }
