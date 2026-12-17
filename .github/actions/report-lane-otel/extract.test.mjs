@@ -184,12 +184,16 @@ test("composite action publishes directly through publish-stage-telemetry with c
   assert.doesNotMatch(ACTION, /factory-[o]tel/);
   assert.match(ACTION, /uses: melodic-software\/ci-workflows\/\.github\/actions\/publish-stage-telemetry@main\n/);
   assert.match(ACTION, /if: always\(\) && !cancelled\(\) && steps\.meta\.outputs\.artifact-name != ''\n/);
-  assert.match(ACTION, /core-engine: automation\n/);
-  assert.match(ACTION, /capability: \$\{\{ steps\.meta\.outputs\.lane-id \}\}\n/);
-  assert.match(ACTION, /retention-days: "7"/);
-  assert.match(ACTION, /cache-creation-tokens: \$\{\{ steps\.meta\.outputs\.cache-creation-tokens \}\}/);
-  assert.match(ACTION, /stop-reason: \$\{\{ steps\.meta\.outputs\.stop-reason \}\}/);
-  assert.match(ACTION, /fallback-reason: \$\{\{ steps\.meta\.outputs\.fallback-reason \}\}/);
+  assert.match(ACTION, /"core-engine":"automation"/);
+  assert.match(ACTION, /"capability":\{0\}/);
+  assert.match(ACTION, /"retention-days":"7"/);
+  assert.match(ACTION, /"cache-creation-tokens":\{16\}/);
+  assert.match(ACTION, /"stop-reason":\{7\}/);
+  assert.match(ACTION, /"fallback-reason":\{6\}/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.lane-id\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.cache-creation-tokens\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.stop-reason\)/);
+  assert.match(ACTION, /toJSON\(steps\.meta\.outputs\.fallback-reason\)/);
 });
 
 test("both surviving Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {

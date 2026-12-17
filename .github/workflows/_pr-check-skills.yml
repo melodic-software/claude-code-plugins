@@ -99,8 +99,7 @@ jobs:
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
-          schemafile: plugins/skill-quality/reference/evals.schema.json
-          files: plugins/*/skills/*/evals/evals.json
+          options-json: '{"schemafile":"plugins/skill-quality/reference/evals.schema.json","files":"plugins/*/skills/*/evals/evals.json"}'
       - name: Test the shared listing-budget reporter
         run: bash plugins/skill-quality/scripts/check-listing-budget.test.sh
       - name: Test the invocation-probe harness

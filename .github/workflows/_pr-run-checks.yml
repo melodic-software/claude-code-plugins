@@ -16,32 +16,6 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
       runner: ubuntu-24.04
-      config-path: automation.json
-      policy-ratchets: true
-      comment-lint: true
-      max-file-lines: true
-      biome: true
-      ruff: true
-      golangci: true
-      knip: true
-      vulture: true
-      ast-grep: true
-      osv-scanner: true
-      markdown: true
-      markdown-extra-globs: '.changes/**/*.md'
-      actionlint: true
-      exec-bit: true
-      eol-renormalize: true
-      lychee-offline: false
-      check-jsonschema: true
-      check-jsonschema-files: .github/dependabot.yml
-      check-jsonschema-builtin-schema: vendor.dependabot
-      shellcheck: false
-      typos: false
-      gitleaks: false
-      editorconfig: false
-      machine-specific-paths: false
-      comment-hygiene: false
       filters: |
         comment-lint:
           .github/**

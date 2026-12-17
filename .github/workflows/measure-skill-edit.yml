@@ -39,8 +39,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
-      switch-name: CLAUDE_EVALS_DISABLED
-      switch-expected-value: "false"
+      options-json: '{"switch-name":"CLAUDE_EVALS_DISABLED","switch-expected-value":"false"}'
 
   check-inputs:
     name: Check Inputs
@@ -141,11 +140,9 @@ jobs:
       actions: read
     uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
-      plugin: ${{ needs.check-inputs.outputs.plugin }}
-      tags: ${{ needs.check-inputs.outputs.tags }}
-      case: ${{ needs.check-inputs.outputs.case }}
       pass: a
       base-sha: ${{ needs.check-inputs.outputs.base-sha }}
+      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2}}}', toJSON(needs.check-inputs.outputs.plugin), toJSON(needs.check-inputs.outputs.tags), toJSON(needs.check-inputs.outputs.case)) }}
     secrets:
       EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -158,11 +155,9 @@ jobs:
       actions: read
     uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
-      plugin: ${{ needs.check-inputs.outputs.plugin }}
-      tags: ${{ needs.check-inputs.outputs.tags }}
-      case: ${{ needs.check-inputs.outputs.case }}
       pass: a2
       base-sha: ${{ needs.check-inputs.outputs.base-sha }}
+      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2}}}', toJSON(needs.check-inputs.outputs.plugin), toJSON(needs.check-inputs.outputs.tags), toJSON(needs.check-inputs.outputs.case)) }}
     secrets:
       EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -208,13 +203,9 @@ jobs:
       actions: read
     uses: $/.github/workflows/_measure-skill-edit-pass.yml
     with:
-      plugin: ${{ needs.check-inputs.outputs.plugin }}
-      tags: ${{ needs.check-inputs.outputs.tags }}
-      case: ${{ needs.check-inputs.outputs.case }}
       pass: b
       base-sha: ${{ needs.check-inputs.outputs.base-sha }}
-      edit-artifact-id: ${{ needs.scan.outputs.artifact-id }}
-      edit-sha256: ${{ needs.scan.outputs.sha256 }}
+      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2},"edit-artifact-id":{3},"edit-sha256":{4}}}', toJSON(needs.check-inputs.outputs.plugin), toJSON(needs.check-inputs.outputs.tags), toJSON(needs.check-inputs.outputs.case), toJSON(needs.scan.outputs.artifact-id), toJSON(needs.scan.outputs.sha256)) }}
     secrets:
       EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 

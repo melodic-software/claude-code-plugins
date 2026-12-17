@@ -30,29 +30,4 @@ runs:
       continue-on-error: true
       uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
       with:
-        core-engine: automation
-        pipeline-name: agent-leg
-        task-name: ${{ steps.meta.outputs.lane-id }}
-        stage: agent-leg
-        capability: ${{ steps.meta.outputs.lane-id }}
-        leg-id: ${{ steps.meta.outputs.leg-id }}
-        task-result: ${{ steps.meta.outputs.task-result }}
-        failure-class: ${{ steps.meta.outputs.failure-class }}
-        handoff: ${{ inputs.handoff }}
-        handoff-reason: ${{ inputs.handoff-reason }}
-        fallback-reason: ${{ steps.meta.outputs.fallback-reason }}
-        stop-reason: ${{ steps.meta.outputs.stop-reason }}
-        credential: ${{ steps.meta.outputs.credential }}
-        models: ${{ steps.meta.outputs.models }}
-        turns: ${{ steps.meta.outputs.turns }}
-        max-turns: ${{ inputs.max-turns }}
-        duration-ms: ${{ steps.meta.outputs.duration-ms }}
-        input-tokens: ${{ steps.meta.outputs.input-tokens }}
-        output-tokens: ${{ steps.meta.outputs.output-tokens }}
-        cache-read-tokens: ${{ steps.meta.outputs.cache-read-tokens }}
-        cache-creation-tokens: ${{ steps.meta.outputs.cache-creation-tokens }}
-        cost-usd: ${{ steps.meta.outputs.cost-usd }}
-        artifact-name: ${{ steps.meta.outputs.artifact-name }}
-        file-stem: ${{ steps.meta.outputs.file-stem }}
-        include-rollup: "true"
-        retention-days: "7"
+        options-json: ${{ format('{{"core-engine":"automation","pipeline-name":"agent-leg","task-name":{0},"stage":"agent-leg","capability":{0},"leg-id":{1},"task-result":{2},"failure-class":{3},"handoff":{4},"handoff-reason":{5},"fallback-reason":{6},"stop-reason":{7},"credential":{8},"models":{9},"turns":{10},"max-turns":{11},"duration-ms":{12},"input-tokens":{13},"output-tokens":{14},"cache-read-tokens":{15},"cache-creation-tokens":{16},"cost-usd":{17},"artifact-name":{18},"file-stem":{19},"include-rollup":"true","retention-days":"7"}}', toJSON(steps.meta.outputs.lane-id), toJSON(steps.meta.outputs.leg-id), toJSON(steps.meta.outputs.task-result), toJSON(steps.meta.outputs.failure-class), toJSON(inputs.handoff), toJSON(inputs.handoff-reason), toJSON(steps.meta.outputs.fallback-reason), toJSON(steps.meta.outputs.stop-reason), toJSON(steps.meta.outputs.credential), toJSON(steps.meta.outputs.models), toJSON(steps.meta.outputs.turns), toJSON(inputs.max-turns), toJSON(steps.meta.outputs.duration-ms), toJSON(steps.meta.outputs.input-tokens), toJSON(steps.meta.outputs.output-tokens), toJSON(steps.meta.outputs.cache-read-tokens), toJSON(steps.meta.outputs.cache-creation-tokens), toJSON(steps.meta.outputs.cost-usd), toJSON(steps.meta.outputs.artifact-name), toJSON(steps.meta.outputs.file-stem)) }}

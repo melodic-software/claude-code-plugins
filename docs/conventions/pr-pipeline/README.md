@@ -33,9 +33,9 @@ A `./.base/` call moves to `$/` (dropping the inline ignore) only when every tri
 
 | File | Triggers or callers | `./.base/` calls | Disposition | Deciding trigger and commit check |
 | --- | --- | ---: | --- | --- |
-| `.github/workflows/file-demotion-issues.yml` | `workflow_run`, `workflow_dispatch` | 9 | keep | Both triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
+| `.github/workflows/file-demotion-issues.yml` | `workflow_run`, `workflow_dispatch` | 9 | convert | Both triggers execute from trusted `main` (`workflow_run` runs on default branch; `workflow_dispatch` gates on `refs/heads/main`), so `$/` loads trusted `main` without inline zizmor ignores. |
 | `.github/workflows/intake-label-outside-actor-activity.yml` | `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment`, `pull_request_target` | 1 | keep | All five triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
-| `.github/workflows/on-pull-request-merge.yml` | `workflow_run`, `pull_request_target`, `workflow_dispatch` | 1 | keep | All three triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
+| `.github/workflows/on-pull-request-merge.yml` | `workflow_run`, `pull_request_target`, `workflow_dispatch` | 1 | convert | Switched API budget reporting to `melodic-software/ci-workflows/.github/actions/report-api-budget@main`, removing the `./.base/` action call. |
 | `.github/workflows/on-pull-request-unblock.yml` | `workflow_run`, `workflow_dispatch` | 1 | keep | Both triggers check out `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
 | `.github/actions/setup-maintenance-write/action.yml` | `file-demotion-issues.yml`, `measure-skill-edit.yml`, `upstream-apply-changelog.yml` | 2 | keep | `file-demotion-issues.yml` (`workflow_run`, `workflow_dispatch`) passes `.base` at `resolve-branch-tip` (`main` tip), which can differ from `github.sha`. |
 | `.github/workflows/maintenance-delete-stale-branches.yml` | `schedule`, `workflow_dispatch` | 4 | convert | Both jobs gate on `refs/heads/main` and check out `github.sha` into `.base`; both triggers match `$/`. |

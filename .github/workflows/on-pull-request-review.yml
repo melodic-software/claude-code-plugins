@@ -99,11 +99,7 @@ jobs:
       control-runner: ubuntu-24.04
       pr-number: ${{ needs.resolve-trigger.outputs.pr-number }}
       head-sha: ${{ needs.resolve-trigger.outputs.head-sha }}
-      stage: ${{ inputs.stage || 'all' }}
-      role: reviews
-      config-path: automation.json
-      broker-url: ${{ vars.LANES_BROKER_URL }}
-      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+      options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}

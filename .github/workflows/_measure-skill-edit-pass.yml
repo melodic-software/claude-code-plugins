@@ -113,38 +113,14 @@ jobs:
         timeout-minutes: 2
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          leg: start
-          role: evals
-          key-job: pass
-          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
-          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
-          probe-minutes: "0"
+          options-json: ${{ format('{{"leg":"start","role":"evals","key-job":"pass","window-hours":{0},"reset-at":{1},"probe-minutes":"0"}}', toJSON(vars.KEY_CREDIT_WINDOW_HOURS), toJSON(vars.KEY_CREDIT_RESET_AT)) }}
 
       - name: Report the skipped key leg
         if: steps.credit.outputs.next-leg == 'subscription'
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
         with:
-          core-engine: automation
-          pipeline-name: ${{ inputs.lane }}
-          task-name: ${{ inputs.lane }}
-          stage: ${{ inputs.lane }}
-          lane: ${{ inputs.lane }}
-          capability: ${{ inputs.lane }}
-          leg-id: key
-          task-result: skipped
-          failure-class: credit-stop
-          handoff: "false"
-          entity-kind: repo
-          entity-id: ${{ github.repository }}
-          provider: anthropic
-          provider-system: anthropic
-          harness: claude-code
-          credential: EVALS_CLAUDE_API_KEY
-          artifact-name: automation-otel-${{ inputs.lane }}-${{ inputs.pass }}-skipped-${{ github.run_id }}-${{ github.run_attempt }}
-          file-stem: ${{ inputs.lane }}-${{ inputs.pass }}-skipped-${{ github.run_id }}-${{ github.run_attempt }}
-          write-summary: "false"
-          retention-days: "7"
+          options-json: ${{ format('{{"core-engine":"automation","pipeline-name":{0},"task-name":{0},"stage":{0},"lane":{0},"capability":{0},"leg-id":"key","task-result":"skipped","failure-class":"credit-stop","handoff":"false","entity-kind":"repo","entity-id":{1},"provider":"anthropic","provider-system":"anthropic","harness":"claude-code","credential":"EVALS_CLAUDE_API_KEY","artifact-name":{2},"file-stem":{3},"write-summary":"false","retention-days":"7"}}', toJSON(inputs.lane), toJSON(github.repository), toJSON(format('automation-otel-{0}-{1}-skipped-{2}-{3}', inputs.lane, inputs.pass, github.run_id, github.run_attempt)), toJSON(format('{0}-{1}-skipped-{2}-{3}', inputs.lane, inputs.pass, github.run_id, github.run_attempt))) }}
 
   run-eval:
     name: Run Eval

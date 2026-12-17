@@ -17,11 +17,70 @@ export const stepsOf = (jobBlock) =>
     .slice(1)
     .map((text) => ({ name: /^ {6}- name: (.*)$/m.exec(text)[1], text: text.replace(/\s*(?:\n {6}#.*)*\s*$/, "\n") }));
 
+const parseFormatArgs = (raw) => {
+  const args = [];
+  let i = 0;
+  while (i < raw.length) {
+    while (i < raw.length && /[\s,]/.test(raw[i])) i += 1;
+    if (!raw.startsWith("toJSON(", i)) return null;
+    i += "toJSON(".length;
+    const start = i;
+    let depth = 1;
+    let inQuote = false;
+    while (i < raw.length && depth > 0) {
+      const ch = raw[i];
+      if (inQuote) {
+        if (ch === "'" && raw[i + 1] === "'") i += 1;
+        else if (ch === "'") inQuote = false;
+      } else if (ch === "'") inQuote = true;
+      else if (ch === "(") depth += 1;
+      else if (ch === ")") depth -= 1;
+      i += 1;
+    }
+    if (depth !== 0) return null;
+    args.push(raw.slice(start, i - 1).trim());
+  }
+  return args;
+};
+
+const expandOptionsJson = (map) => {
+  const raw = map["options-json"];
+  if (!raw) return map;
+  const trimmed = raw.trim();
+  const single = /^'([\s\S]*)'$/.exec(trimmed);
+  if (single) {
+    try {
+      const parsed = JSON.parse(single[1].replace(/''/g, "'"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [k, v] of Object.entries(parsed)) if (!(k in map)) map[k] = String(v);
+      }
+    } catch {}
+    return map;
+  }
+  const fmt = /^\$\{\{\s*format\('((?:[^']|'')*)',\s*([\s\S]+)\)\s*\}\}$/.exec(trimmed);
+  if (!fmt) return map;
+  const args = parseFormatArgs(fmt[2]);
+  if (!args) return map;
+  const template = fmt[1].replace(/''/g, "'").replace(/\{\{/g, "{").replace(/\}\}/g, "}");
+  const materialized = template.replace(/\{(\d+)\}/g, (_, idx) => JSON.stringify(`__EXPR_${idx}__`));
+  try {
+    const parsed = JSON.parse(materialized);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      for (const [k, v] of Object.entries(parsed)) {
+        if (k in map) continue;
+        const placeholder = typeof v === "string" && /^__EXPR_(\d+)__$/.exec(v);
+        map[k] = placeholder ? `\${{ ${args[Number(placeholder[1])]} }}` : String(v);
+      }
+    }
+  } catch {}
+  return map;
+};
+
 const stepFields = ({ name, text }) => ({
   name,
   text,
   if: ifOf(text, 8),
-  inputs: fields(/^ {8}with:\n((?: {10}.*\n?)+)/m.exec(text)?.[1], 10),
+  inputs: expandOptionsJson(fields(/^ {8}with:\n((?: {10}.*\n?)+)/m.exec(text)?.[1], 10)),
   env: fields(/^ {8}env:\n((?: {10}.*\n?)+)/m.exec(text)?.[1], 10),
 });
 
