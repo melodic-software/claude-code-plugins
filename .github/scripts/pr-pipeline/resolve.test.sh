@@ -761,12 +761,13 @@ MQ_OUT_UNBLOCK="$(jq -cn --arg sha "$SHA" --arg base "$MQ_BASE_SHA" '{
   optionsJson: ({"failed-run-id":"50079927212","failed-head-sha":$sha,"trigger-event":"merge_group","merge-group-base-sha":$base,"stale-base-sync":"merge","conflict-action":"escalate"} | tojson)
 }')"
 res="$(run_resolve resolve-unblock.sh env MERGE_QUEUE_CLASSIFY_CLI="$MQ_STUB" MOCK_MQ_OUTPUT="$MQ_OUT_UNBLOCK" \
+  BROKER_URL=https://broker.example/token BROKER_AUDIENCE=lanes-broker TRACEPARENT=00-trace-1 \
   EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=failure WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
 assert_has "$res" "proceed=true" "unblock merge_group proceeds on unblock classification"
 assert_has "$res" "decision=unblock" "unblock merge_group emits decision=unblock"
 assert_has "$res" "pr-number=22430" "unblock merge_group emits pr-number=22430"
 assert_has "$res" "trigger-event=merge_group" "unblock merge_group emits trigger-event=merge_group"
-assert_has "$res" "options-json={\"failed-run-id\":\"50079927212\",\"failed-head-sha\":\"$SHA\",\"trigger-event\":\"merge_group\",\"merge-group-base-sha\":\"$MQ_BASE_SHA\",\"stale-base-sync\":\"merge\",\"conflict-action\":\"escalate\"}" "unblock merge_group forwards merge_group metadata and policy knobs in options-json"
+assert_has "$res" "options-json={\"role\":\"automations\",\"config-path\":\"automation.json\",\"broker-url\":\"https://broker.example/token\",\"broker-audience\":\"lanes-broker\",\"traceparent\":\"00-trace-1\",\"failed-run-id\":\"50079927212\",\"failed-head-sha\":\"$SHA\",\"trigger-event\":\"merge_group\",\"merge-group-base-sha\":\"$MQ_BASE_SHA\",\"stale-base-sync\":\"merge\",\"conflict-action\":\"escalate\"}" "unblock merge_group forwards merge_group metadata and policy knobs in options-json"
 
 MQ_OUT_ESCALATE="$(jq -cn --arg sha "$SHA" '{
   decision: {

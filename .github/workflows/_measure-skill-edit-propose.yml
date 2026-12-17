@@ -65,37 +65,13 @@ jobs:
         timeout-minutes: 2
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          leg: start
-          role: evals
-          key-job: propose
-          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
-          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
-          probe-minutes: "0"
+          options-json: ${{ format('{{"leg":"start","role":"evals","key-job":"propose","window-hours":{0},"reset-at":{1},"probe-minutes":"0"}}', toJSON(vars.KEY_CREDIT_WINDOW_HOURS), toJSON(vars.KEY_CREDIT_RESET_AT)) }}
       - name: Report the skipped key leg
         if: steps.credit.outputs.next-leg == 'subscription'
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
         with:
-          core-engine: automation
-          pipeline-name: measure-skill-edit
-          task-name: measure-skill-edit
-          stage: measure-skill-edit
-          lane: measure-skill-edit
-          capability: measure-skill-edit
-          leg-id: key
-          task-result: skipped
-          failure-class: credit-stop
-          handoff: "false"
-          entity-kind: repo
-          entity-id: ${{ github.repository }}
-          provider: anthropic
-          provider-system: anthropic
-          harness: claude-code
-          credential: EVALS_CLAUDE_API_KEY
-          artifact-name: automation-otel-measure-skill-edit-skipped-${{ github.run_id }}-${{ github.run_attempt }}
-          file-stem: measure-skill-edit-skipped-${{ github.run_id }}-${{ github.run_attempt }}
-          write-summary: "false"
-          retention-days: "7"
+          options-json: ${{ format('{{"core-engine":"automation","pipeline-name":"measure-skill-edit","task-name":"measure-skill-edit","stage":"measure-skill-edit","lane":"measure-skill-edit","capability":"measure-skill-edit","leg-id":"key","task-result":"skipped","failure-class":"credit-stop","handoff":"false","entity-kind":"repo","entity-id":{0},"provider":"anthropic","provider-system":"anthropic","harness":"claude-code","credential":"EVALS_CLAUDE_API_KEY","artifact-name":{1},"file-stem":{2},"write-summary":"false","retention-days":"7"}}', toJSON(github.repository), toJSON(format('automation-otel-measure-skill-edit-skipped-{0}-{1}', github.run_id, github.run_attempt)), toJSON(format('measure-skill-edit-skipped-{0}-{1}', github.run_id, github.run_attempt))) }}
 
   generate-edit:
     name: Generate Edit
@@ -181,11 +157,7 @@ jobs:
         if: steps.prompt.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
-          leg: key
-          role: evals
-          credential-set: ${{ secrets.EVALS_CLAUDE_API_KEY != '' }}
-          selected: ${{ needs.check-key-credit.outputs.next-leg }}
-          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
+          options-json: ${{ format('{{"leg":"key","role":"evals","credential-set":{0},"selected":{1},"key-off":{2}}}', toJSON(secrets.EVALS_CLAUDE_API_KEY != ''), toJSON(needs.check-key-credit.outputs.next-leg), toJSON(steps.key-switch.outputs.key-off != 'false')) }}
       - name: Apply the Claude managed settings
         if: steps.prompt.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
@@ -203,35 +175,8 @@ jobs:
         env:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
-          lane: measure-skill-edit
-          role: evals
-          prompt-file: ${{ runner.temp }}/hill-climb-prompt.md
-          preamble: You run unattended as the eval hill-climb CI lane. No one can answer a question during this run, and you change nothing. You have at most ${{ steps.models.outputs.max-turns }} turns and 25 minutes.
           api-key: ${{ secrets.EVALS_CLAUDE_API_KEY }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          tools: |
-            Read
-            Grep
-            Glob
-          allowed-tools: |
-            Read(./hill-climb-data/**)
-            Read(./.base/plugins/**)
-          disallowed-tools: |
-            Bash
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Agent
-            Skill
-            Read(//proc/**)
-            mcp__*
-          json-schema-file: ${{ runner.temp }}/hill-climb-schema.json
-          leg-timeout-minutes: "25"
+          options-json: ${{ format('{{"lane":"measure-skill-edit","role":"evals","prompt-file":{0},"preamble":{1},"model":{2},"effort":{3},"max-turns":{4},"permission-mode":"dontAsk","tools":"Read\nGrep\nGlob","allowed-tools":"Read(./hill-climb-data/**)\nRead(./.base/plugins/**)","disallowed-tools":"Bash\nEdit\nWrite\nNotebookEdit\nWebFetch\nWebSearch\nAgent\nSkill\nRead(//proc/**)\nmcp__*","json-schema-file":{5},"leg-timeout-minutes":"25"}}', toJSON(format('{0}/hill-climb-prompt.md', runner.temp)), toJSON(format('You run unattended as the eval hill-climb CI lane. No one can answer a question during this run, and you change nothing. You have at most {0} turns and 25 minutes.', steps.models.outputs.max-turns)), toJSON(steps.models.outputs.model), toJSON(steps.models.outputs.effort), toJSON(steps.models.outputs.max-turns), toJSON(format('{0}/hill-climb-schema.json', runner.temp))) }}
       - name: Upload the key leg's sealed transcript
         if: always() && steps.run-key.outputs.execution-file != ''
         continue-on-error: true

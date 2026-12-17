@@ -139,6 +139,24 @@ wr_head_sha="${WR_HEAD_SHA:-}"
 pr_number=""
 trigger_event="$event"
 
+merge_unblock_options_json() {
+  local extra="${1:-}"
+  [[ -n "$extra" ]] || extra='{}'
+  # shellcheck disable=SC2016
+  jq -cn \
+    --arg broker_url "${BROKER_URL:-}" \
+    --arg broker_audience "${BROKER_AUDIENCE:-}" \
+    --arg traceparent "${TRACEPARENT:-}" \
+    --argjson extra "$extra" \
+    '{
+      "role": "automations",
+      "config-path": "automation.json",
+      "broker-url": $broker_url,
+      "broker-audience": $broker_audience,
+      "traceparent": $traceparent
+    } + $extra'
+}
+
 resolve_merge_group_ejection() {
   case "$wr_conclusion" in
     failure | timed_out | action_required | startup_failure) ;;
@@ -165,7 +183,7 @@ resolve_merge_group_ejection() {
   decision_detail="$(jq -r '.decision.detail // .decision.reason // ""' <<<"$mq_result")"
   case "$decision_kind" in
     unblock)
-      options_json="$(jq -r '.optionsJson // ""' <<<"$mq_result")"
+      options_json="$(merge_unblock_options_json "$(jq -r '.optionsJson // "{}"' <<<"$mq_result")")"
       emit proceed true
       emit decision unblock
       emit pr-number "$decision_pr"
@@ -406,4 +424,4 @@ emit proceed true
 emit decision unblock
 emit pr-number "$pr_number"
 emit trigger-event "$trigger_event"
-emit options-json "$(jq -cn --arg te "$trigger_event" '{"trigger-event": $te}')"
+emit options-json "$(merge_unblock_options_json "$(jq -cn --arg te "$trigger_event" '{"trigger-event": $te}')")"

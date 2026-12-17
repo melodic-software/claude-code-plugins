@@ -77,8 +77,7 @@ jobs:
       - name: Install and verify ShellCheck toolchain
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
-          files: scripts/aggregate-hygiene-results.sh
-          rcfile: .shellcheckrc
+          options-json: '{"files":"scripts/aggregate-hygiene-results.sh","rcfile":".shellcheckrc"}'
       - name: Restore the pinned tool downloads
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -114,15 +113,12 @@ jobs:
         if: steps.leg_flags.outputs.needs_lefthook == 'true'
         uses: melodic-software/ci-workflows/.github/actions/typos@main
         with:
-          config: _typos.toml
-          paths: lefthook-remote.yml
-          annotations: 'false'
+          options-json: '{"config":"_typos.toml","paths":"lefthook-remote.yml","annotations":"false"}'
       - name: Install pinned actionlint for the actionlint remote suite
         if: steps.leg_flags.outputs.needs_lefthook == 'true'
         uses: melodic-software/ci-workflows/.github/actions/actionlint@main
         with:
-          paths: .github/workflows/on-pull-request-review.yml
-          color: 'false'
+          options-json: '{"paths":".github/workflows/on-pull-request-review.yml","color":"false"}'
       - name: Install pinned Go and goimports for the go-format remote suite
         if: steps.leg_flags.outputs.needs_lefthook == 'true'
         run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"

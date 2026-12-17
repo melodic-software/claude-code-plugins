@@ -29,7 +29,6 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-slim
-      config-path: automation.json
 
   resolve-unblock:
     name: Resolve Unblock
@@ -107,6 +106,9 @@ jobs:
           WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           TRUSTED_ACTORS_FILE: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
+          BROKER_URL: ${{ vars.LANES_BROKER_URL }}
+          BROKER_AUDIENCE: ${{ vars.LANES_BROKER_AUDIENCE }}
+          TRACEPARENT: ${{ needs.verify-trigger.outputs.traceparent }}
         run: bash .base/.github/scripts/pr-pipeline/resolve-unblock.sh
       - name: Log the API budget at the end
         if: always()
@@ -137,11 +139,6 @@ jobs:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-slim
       pr-number: ${{ needs.resolve-unblock.outputs['pr-number'] }}
-      role: automations
-      config-path: automation.json
-      broker-url: ${{ vars.LANES_BROKER_URL }}
-      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-      traceparent: ${{ needs.verify-trigger.outputs.traceparent }}
       options-json: ${{ needs.resolve-unblock.outputs['options-json'] }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}

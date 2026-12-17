@@ -33,9 +33,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-slim
-      trusted-workflow-run-path: .github/workflows/on-issue-triage.yml
-      trusted-workflow-run-job: Triage Work Item
-      config-path: automation.json
+      options-json: '{"trusted-workflow-run-path":".github/workflows/on-issue-triage.yml","trusted-workflow-run-job":"Triage Work Item"}'
 
   resolve-handoff:
     name: Resolve Handoff
@@ -102,12 +100,7 @@ jobs:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-slim
       issue-number: ${{ needs.resolve-handoff.outputs['issue-number'] }}
-      command-label: ${{ needs.resolve-handoff.outputs['command-label'] }}
-      role: automations
-      config-path: automation.json
-      broker-url: ${{ vars.LANES_BROKER_URL }}
-      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-      traceparent: ${{ needs.resolve-handoff.outputs.traceparent }}
+      options-json: ${{ format('{{"command-label":{0},"role":"automations","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(needs.resolve-handoff.outputs['command-label']), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.resolve-handoff.outputs.traceparent)) }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}

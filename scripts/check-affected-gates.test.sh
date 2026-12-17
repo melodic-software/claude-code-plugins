@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/workflows/_pr-*.yml
+# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/workflows/_pr-*.yml automation.json
 # The fixture gate rows hold literal `${{ steps.<id>.outcome }}` text, never shell expansions.
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -46,6 +46,17 @@ workflow_gates() {
       inwith && /^      check-jsonschema-builtin-schema: vendor\.dependabot[ \t]*$/ { has_dep = 1 }
       END { if (has_js && has_dep) print "dependabot-schema" }
     ' "${wfs[@]}"
+    if [[ "$wf" == "$WORKFLOW" && -f "$SELF_DIR/../automation.json" ]] && grep -qF "ci-workflows/.github/workflows/run-checks.yml" "${wfs[@]}"; then
+      jq -r '
+        (.checks.runChecks // {}) as $rc |
+        (
+          $rc | to_entries[] | select(.value == true) | .key
+          | gsub("(?<a>[A-Z])"; "-" + (.a | ascii_downcase))
+          | select(. != "check-jsonschema")
+        ),
+        (if ($rc.checkJsonschema == true and $rc.checkJsonschemaBuiltinSchema == "vendor.dependabot") then "dependabot-schema" else empty end)
+      ' "$SELF_DIR/../automation.json"
+    fi
     local runner
     for runner in \
       run-lint-repo-hygiene.sh \

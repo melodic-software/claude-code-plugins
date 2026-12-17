@@ -76,6 +76,8 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/file-demotion-issues.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/checkout@v7'
+        - 'actions/download-artifact@v8'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/intake-label-outside-actor-activity.yml': []
     '.github/workflows/maintenance-audit-test-selection.yml':
@@ -100,7 +102,8 @@ workflows:
         - 'actions/download-artifact@v8'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-command-label.yml': []
-    '.github/workflows/on-issue-triage.yml': []
+    '.github/workflows/on-issue-triage.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/on-mutation-tests.yml': []
     '.github/workflows/on-pull-request-merge.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -227,7 +230,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-511c5a780d1264099ccfa1edc81292d57a9a3c1e'
+        commit: 'sha1-5e17738e1fe78a9bc7636e40b5a3da54fca5d8e7'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
