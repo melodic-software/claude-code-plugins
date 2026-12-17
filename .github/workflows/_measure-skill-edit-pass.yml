@@ -3,80 +3,24 @@ name: Measure Skill Edit Pass
 on:
   workflow_call:
     inputs:
-      plugin:
-        description: Plugin directory name, such as testing.
-        required: false
-        type: string
-        default: ""
-      options-json:
-        description: Optional JSON object overriding consolidated pass options.
-        required: false
-        type: string
-        default: "{}"
-      tags:
-        description: Space-separated --tag values; empty passes none.
-        required: false
-        type: string
-        default: ""
-      case:
-        description: Optional --case name glob.
-        required: false
-        type: string
-        default: ""
-      cases:
-        description: Exact case names, space-separated; stages a suite copy with only these cases. Not with case.
-        required: false
-        type: string
-        default: ""
       pass:
         description: The pass's name in its artifact, unique in the run, such as a, a2 or b.
         required: true
         type: string
-      max-cost-usd:
-        description: Per-run cost ceiling in whole US dollars, 1 to 12.
-        required: false
-        type: number
-        default: 5
-      ablation:
-        description: >-
-          Empty runs both arms; none runs the with-plugin arm only, for a
-          caller whose verdict reads only that arm.
-        required: false
+      base-sha:
+        description: The default branch commit every pass measures.
+        required: true
         type: string
-        default: ""
-      probes:
-        description: Run the plugin's probes/*.json as emitted invocation-probe cases instead of its eval suite.
-        required: false
-        type: boolean
-        default: false
       lane:
         description: The lane name in the pass's lane-outcome records.
         required: false
         type: string
         default: eval-hill-climb-pass
-      base-sha:
-        description: The default branch commit every pass measures.
-        required: true
-        type: string
-      edit-artifact-id:
-        description: The artifact holding edit.patch, applied before the run; empty runs the default branch as is.
+      options-json:
+        description: Optional JSON object carrying consolidated pass options.
         required: false
         type: string
-        default: ""
-      edit-sha256:
-        description: The SHA-256 recorded for edit.patch, with edit-artifact-id.
-        required: false
-        type: string
-        default: ""
-      allow-subscription:
-        description: >-
-          The pass runs on EVALS_CLAUDE_API_KEY behind the key-credit gate.
-          true moves it to EVALS_CLAUDE_CODE_OAUTH_TOKEN, with no fallback,
-          when the key stops; set it only where the subscription limits hold
-          (docs/review/evals.md).
-        required: false
-        type: boolean
-        default: false
+        default: "{}"
     secrets:
       EVALS_CLAUDE_API_KEY:
         description: The evals role's Console API key, the key leg's credential.
@@ -133,24 +77,10 @@ jobs:
     with:
       mode: pass
       leg: key
-      job-id: run-eval
       lane: ${{ inputs.lane }}
       base-sha: ${{ inputs.base-sha }}
       options-json: ${{ inputs.options-json }}
-      credit-next-leg: ${{ needs.check-key-credit.outputs.next-leg }}
-      credit-next-reason: ${{ needs.check-key-credit.outputs.next-reason }}
-      credit-marker: ${{ needs.check-key-credit.outputs.marker }}
-      allow-subscription: ${{ inputs.allow-subscription }}
-      plugin: ${{ inputs.plugin }}
-      pass: ${{ inputs.pass }}
-      case: ${{ inputs.case }}
-      cases: ${{ inputs.cases }}
-      tags: ${{ inputs.tags }}
-      max-cost-usd: ${{ inputs.max-cost-usd }}
-      ablation: ${{ inputs.ablation }}
-      probes: ${{ inputs.probes }}
-      edit-artifact-id: ${{ inputs.edit-artifact-id }}
-      edit-sha256: ${{ inputs.edit-sha256 }}
+      leg-options-json: ${{ format('{{"job-id":"run-eval","pass":{0},"credit-next-leg":{1},"credit-next-reason":{2},"credit-marker":{3}}}', toJSON(inputs.pass), toJSON(needs.check-key-credit.outputs.next-leg), toJSON(needs.check-key-credit.outputs.next-reason), toJSON(needs.check-key-credit.outputs.marker)) }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -168,20 +98,9 @@ jobs:
     with:
       mode: pass
       leg: subscription
-      job-id: run-eval-subscription
       lane: ${{ inputs.lane }}
       base-sha: ${{ inputs.base-sha }}
       options-json: ${{ inputs.options-json }}
-      prev-reason: ${{ needs.run-eval.outputs.next-reason }}
-      plugin: ${{ inputs.plugin }}
-      pass: ${{ inputs.pass }}
-      case: ${{ inputs.case }}
-      cases: ${{ inputs.cases }}
-      tags: ${{ inputs.tags }}
-      max-cost-usd: ${{ inputs.max-cost-usd }}
-      ablation: ${{ inputs.ablation }}
-      probes: ${{ inputs.probes }}
-      edit-artifact-id: ${{ inputs.edit-artifact-id }}
-      edit-sha256: ${{ inputs.edit-sha256 }}
+      leg-options-json: ${{ format('{{"job-id":"run-eval-subscription","pass":{0},"prev-reason":{1}}}', toJSON(inputs.pass), toJSON(needs.run-eval.outputs.next-reason)) }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}

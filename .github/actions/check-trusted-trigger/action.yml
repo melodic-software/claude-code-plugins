@@ -10,27 +10,6 @@ description: >
   proceed=false.
 
 inputs:
-  event-name:
-    description: The triggering event name.
-    required: false
-    default: ${{ github.event_name }}
-  event-path:
-    description: Path to the event payload file.
-    required: false
-    default: ${{ github.event_path }}
-  standards-path:
-    description: >
-      A melodic-software/standards checkout (download-standards' `path`
-      output), checked out before any head code ran. The trusted-actor list
-      is read from it only: unset, or without the list,
-      the action fails closed. The list is its
-      `components/trusted-actors/trusted-actors.json`.
-    required: false
-    default: ""
-  pr-number:
-    description: The PR number on workflow_dispatch; ignored for other events.
-    required: false
-    default: ""
   github-token:
     description: >
       Token that can read the PR and this run's own record. It reads the
@@ -42,70 +21,13 @@ inputs:
       ref.
     required: false
     default: ${{ github.token }}
-  denied-actor-ids:
+  standards-path:
     description: >
-      Comma- or space-separated user ids that stop the lane with bot-actor
-      when any event actor has one, or with untrusted-rerunner when the
-      triggering actor has one, even if listed.
-    required: false
-    default: ""
-  triggering-actor:
-    description: >
-      The login that started this run attempt. Only `github-actions[bot]`
-      with reconciler-workflow set routes to the reconciler check; every other
-      re-runner is checked by the id in this run's own record.
-    required: false
-    default: ${{ github.triggering_actor }}
-  dispatcher-run-id:
-    description: >
-      On a workflow_dispatch sent by github-actions[bot], the
-      id of the dispatcher run that sent it. Empty keeps the bot unlisted, so
-      such a dispatch stops with untrusted-actor.
-    required: false
-    default: ""
-  dispatcher-workflow:
-    description: >
-      The workflow path the dispatcher run must have, such as
-      .github/workflows/<name>.yml. Empty stops every dispatcher-sent run.
-    required: false
-    default: ""
-  run-dispatcher-workflow:
-    description: >
-      The workflow path a dispatcher run started by workflow_run must have.
-      Such a run is trusted through the upstream run its record names, not
-      its actor. Empty stops every workflow_run dispatcher.
-    required: false
-    default: ""
-  run-dispatcher-upstreams:
-    description: >
-      Space-separated workflow paths the upstream run of a workflow_run
-      dispatcher may have. It must also be a pull_request run of this
-      repository, started (and any re-run) by the lanes App or a listed
-      human, at the PR's current head. Empty stops every such dispatcher.
-    required: false
-    default: ""
-  run-dispatcher-relay:
-    description: >
-      The workflow path of a review-comment relay a workflow_run dispatcher's
-      upstream may have instead. It must be a pull_request_review_comment run
-      of this repository naming the PR in its pull_requests, started (and any
-      re-run) by a listed human, never the lanes App, at the PR's current
-      head. Empty accepts no relay.
-    required: false
-    default: ""
-  expected-upstream-head:
-    description: >
-      For a job after pr-unblock's model job, the head that job was gated on.
-      With a workflow_run dispatcher the upstream must have reviewed it, and
-      the PR must be at it or at pushed-commit. Empty keeps the current-head
-      rule; set on any other path, it stops the run.
-    required: false
-    default: ""
-  pushed-commit:
-    description: >
-      With expected-upstream-head, the commit apply-feedback-patch pushed onto
-      it, the one other head the PR may be at; empty when it pushed none. Set
-      without expected-upstream-head, or not a lowercase SHA, it stops the run.
+      A melodic-software/standards checkout (download-standards' `path`
+      output), checked out before any head code ran. The trusted-actor list
+      is read from it only: unset, or without the list,
+      the action fails closed. The list is its
+      `components/trusted-actors/trusted-actors.json`.
     required: false
     default: ""
   lanes-app-id:
@@ -114,130 +36,18 @@ inputs:
       vouches.
     required: false
     default: ""
-  dispatched-workflow:
-    description: >
-      The workflow path this run must have when a dispatcher run sent it, and
-      it must be a workflow_dispatch run on the default branch. Empty stops
-      every dispatcher-sent run.
+  options-json:
+    description: >-
+      Optional JSON object carrying kebab-case trigger options. Secrets such as
+      github-token must be passed as dedicated inputs.
+    required: false
+    default: "{}"
+  payload-file:
+    description: >-
+      Optional path to a JSON file carrying kebab-case trigger options.
+      options-json overrides values in this file.
     required: false
     default: ""
-  reconciler-workflow:
-    description: >
-      The workflow path of the lost-run reconciler. A re-run github-actions[bot]
-      started proceeds only as that workflow's recorded re-run, at attempt 2
-      or 3 with a record naming that attempt (the README's reconciler
-      section). Empty keeps every
-      github-actions[bot] re-run stopped with untrusted-rerunner.
-    required: false
-    default: ""
-  ci-status-rerun-workflow:
-    description: >
-      The workflow path of the job that re-runs ci-status once the review
-      lanes finish. On workflow_run, an upstream attempt 2 or later
-      github-actions[bot] started proceeds only through that workflow's
-      record of it (the README's reconciler section). Empty keeps every such
-      attempt past the reconciler's stopped with untrusted-actor.
-    required: false
-    default: ""
-  require-kind:
-    description: >
-      Empty accepts any listed actor. `human` narrows the actor-only checks
-      (require-pr false) to actors listed with kind human, matched by id.
-    required: false
-    default: ""
-  app-label:
-    description: >
-      With require-kind human on an issues event, one or more comma- or
-      space-separated label names the lanes App (lanes-app-id) may apply to
-      start the lane, with that App or a listed human as re-runner. Any other
-      App event stops. Empty keeps every App event stopped.
-    required: false
-    default: ""
-  app-field-id:
-    description: >
-      With require-kind human on an issues event, the issue field the lanes
-      App (lanes-app-id) may set to app-field-option to start the lane
-      (field_added), with that App or a listed human as re-runner. Needs
-      app-field-option; either empty or not a positive integer keeps every
-      App field event stopped.
-    required: false
-    default: ""
-  app-field-option:
-    description: >
-      The single-select option id of app-field-id that starts the lane.
-    required: false
-    default: ""
-  app-field-name:
-    description: >
-      With require-kind human on an issues event, the org issue field name
-      (for example Work status) resolved from app-field-config alongside
-      app-field-option-name so callers do not hardcode numeric field or option
-      ids.
-    required: false
-    default: ""
-  app-field-option-name:
-    description: >
-      The single-select option name of app-field-name (for example
-      agent-ready) resolved from app-field-config alongside app-field-name.
-    required: false
-    default: ""
-  app-field-config:
-    description: >
-      Path to the trusted config (.github/automation-lanes.json issueStatus or
-      pr-pipeline.yaml models.issue-status) used to resolve app-field-name and
-      app-field-option-name without requiring organization-level API permissions
-      on GITHUB_TOKEN.
-    required: false
-    default: ""
-  bot-sender-ids:
-    description: >
-      With require-pr false, bot ids (comma- or space-separated positive
-      integers) whose sender, of type Bot, the actor check admits beside the
-      pool require-kind picks: the intake lane's github-actions[bot] and
-      lanes App. Such a sender is also its first attempt's triggering actor.
-      Re-runners are still held to that pool. Malformed stops the
-      run with list-unreadable.
-    required: false
-    default: ""
-  trusted-workflow-run-path:
-    description: >
-      With require-pr false on a workflow_run event, the exact workflow path
-      (for example .github/workflows/on-pull-request-merge.yml) whose
-      successful default-branch run in this repository may start the lane.
-      Empty keeps every require-pr false workflow_run stopped.
-    required: false
-    default: ""
-  trusted-workflow-run-job:
-    description: >
-      Optional job name (exact match or `<name> / ...` for a reusable workflow
-      job) that must have completed with conclusion `success` on the trusted
-      workflow_run attempt.
-    required: false
-    default: ""
-  issue-author:
-    description: >
-      `true`, with require-pr false: an issues event starts the lane only
-      when its action is `opened` and its sender is the issue's author. Any
-      other issues event stops with untrusted-actor.
-    required: false
-    default: ""
-  fault-reason:
-    description: >
-      `true` writes reason `read-fault` for a stop a read GitHub failed to
-      answer caused (a 5xx or 429, a rate-guard stop, or no answer), where
-      the reason is otherwise the one a refusal at that read gives. proceed
-      stays `false` either way, and a refusal on an answer GitHub gave keeps
-      its reason. Empty keeps every stop's own reason.
-    required: false
-    default: ""
-  require-pr:
-    description: >
-      `true` gates a PR as described above. `false` checks only the actors
-      of a push, workflow_dispatch or issues event: the sender on
-      workflow_dispatch and issues, and the triggering actor on all three;
-      any other event stops; no PR is read and the PR outputs stay empty.
-    required: false
-    default: "true"
 
 outputs:
   proceed:
@@ -272,36 +82,17 @@ runs:
       id: check
       shell: bash
       env:
-        EVENT_NAME: ${{ inputs.event-name }}
-        EVENT_PATH: ${{ inputs.event-path }}
+        CHECK_TRUSTED_TRIGGER_STRICT_OPTIONS: "true"
+        EVENT_NAME: ${{ github.event_name }}
+        OPT_DEFAULT_EVENT_NAME: ${{ github.event_name }}
+        EVENT_PATH: ${{ github.event_path }}
+        OPT_DEFAULT_EVENT_PATH: ${{ github.event_path }}
+        TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        OPT_DEFAULT_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         STANDARDS_DIR: ${{ inputs.standards-path }}
-        PR_NUMBER: ${{ inputs.pr-number }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
-        DENIED_ACTOR_IDS: ${{ inputs.denied-actor-ids }}
-        TRIGGERING_ACTOR: ${{ inputs.triggering-actor }}
-        DISPATCHER_RUN_ID: ${{ inputs.dispatcher-run-id }}
-        DISPATCHER_WORKFLOW: ${{ inputs.dispatcher-workflow }}
-        RUN_DISPATCHER_WORKFLOW: ${{ inputs.run-dispatcher-workflow }}
-        RUN_DISPATCHER_UPSTREAMS: ${{ inputs.run-dispatcher-upstreams }}
-        RUN_DISPATCHER_RELAY: ${{ inputs.run-dispatcher-relay }}
-        EXPECTED_UPSTREAM_HEAD: ${{ inputs.expected-upstream-head }}
-        PUSHED_COMMIT: ${{ inputs.pushed-commit }}
         LANES_APP_ID: ${{ inputs.lanes-app-id }}
-        DISPATCHED_WORKFLOW: ${{ inputs.dispatched-workflow }}
-        RECONCILER_WORKFLOW: ${{ inputs.reconciler-workflow }}
-        CI_STATUS_RERUN_WORKFLOW: ${{ inputs.ci-status-rerun-workflow }}
-        REQUIRE_KIND: ${{ inputs.require-kind }}
-        APP_LABEL: ${{ inputs.app-label }}
-        APP_FIELD_ID: ${{ inputs.app-field-id }}
-        APP_FIELD_OPTION: ${{ inputs.app-field-option }}
-        APP_FIELD_NAME: ${{ inputs.app-field-name }}
-        APP_FIELD_OPTION_NAME: ${{ inputs.app-field-option-name }}
-        APP_FIELD_CONFIG: ${{ inputs.app-field-config }}
-        REQUIRE_PR: ${{ inputs.require-pr }}
-        BOT_SENDER_IDS: ${{ inputs.bot-sender-ids }}
-        TRUSTED_WORKFLOW_RUN_PATH: ${{ inputs.trusted-workflow-run-path }}
-        TRUSTED_WORKFLOW_RUN_JOB: ${{ inputs.trusted-workflow-run-job }}
-        ISSUE_AUTHOR: ${{ inputs.issue-author }}
-        FAULT_REASON: ${{ inputs.fault-reason }}
+        OPTIONS_JSON: ${{ inputs.options-json }}
+        OPTIONS_PAYLOAD_FILE: ${{ inputs.payload-file }}
         REPOSITORY: ${{ github.repository }}
       run: node "$GITHUB_ACTION_PATH/check-trusted-trigger.mjs"

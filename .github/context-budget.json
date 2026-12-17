@@ -4,10 +4,6 @@
     "AGENTS.md": {
       "maxBytes": 3000,
       "reason": "Root instruction hub budget ratcheted after blinded 3-condition ablation."
-    },
-    ".github/workflows/pr-run-plugin-evals.yml": {
-      "maxLines": 732,
-      "reason": "Legacy >500L workflow pending #20855."
     }
   }
 }

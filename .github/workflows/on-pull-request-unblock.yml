@@ -35,14 +35,10 @@ jobs:
     needs: [verify-trigger]
     if: >-
       !cancelled() &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'workflow_run' &&
-        (github.event.workflow_run.path != '.github/workflows/pr-require-checks.yml' ||
-          github.event.workflow_run.conclusion == 'failure' ||
-          github.event.workflow_run.conclusion == 'timed_out' ||
-          github.event.workflow_run.conclusion == 'action_required')) ||
-        needs.verify-trigger.outputs.proceed == 'true')
+      format('{0}:{1}', vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED) == 'true:true' &&
+      (needs.verify-trigger.outputs.proceed == 'true' ||
+        format('{0}:{1}', github.event_name, github.event.workflow_run.path != '.github/workflows/pr-require-checks.yml') == 'workflow_run:true' ||
+        contains(',workflow_run:failure,workflow_run:timed_out,workflow_run:action_required,', format(',{0}:{1},', github.event_name, github.event.workflow_run.conclusion)))
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:

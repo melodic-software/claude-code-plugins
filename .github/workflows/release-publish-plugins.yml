@@ -230,12 +230,9 @@ jobs:
     if: >-
       !cancelled() &&
       github.ref == 'refs/heads/main' &&
-      (needs.merge.result == 'success' || needs.merge.result == 'skipped') &&
-      (needs.build.result == 'success' || needs.build.result == 'skipped') &&
-      (needs.merge.outputs.tripped == 'true' ||
-        needs.build.outputs.tripped == 'true' ||
-        needs.merge.outputs.found == 'false' ||
-        needs.merge.outputs.merged == 'true')
+      contains(',success,skipped,', format(',{0},', needs.merge.result)) &&
+      contains(',success,skipped,', format(',{0},', needs.build.result)) &&
+      contains(format(',{0},{1},{2},{3},', needs.merge.outputs.tripped, needs.build.outputs.tripped, needs.merge.outputs.found == 'false', needs.merge.outputs.merged), ',true,')
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:

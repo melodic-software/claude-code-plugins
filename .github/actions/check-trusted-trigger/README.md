@@ -9,7 +9,40 @@ condition 1 and the actor and author parts of condition 2).
 
 ## Inputs
 
-[`action.yml`](action.yml) declares each input with its default and description.
+[`action.yml`](action.yml) declares five top-level `with:` inputs with their defaults and
+descriptions:
+
+| Input | Purpose |
+| --- | --- |
+| `github-token` | Read-only token for fetching the PR, this run's record, and dispatcher/reconciler records (default `${{ github.token }}`). Must be passed as a dedicated input, never in `options-json` or `payload-file`. |
+| `standards-path` | Path to a `melodic-software/standards` checkout containing `components/trusted-actors/trusted-actors.json`. |
+| `lanes-app-id` | Numeric user id of the lanes App bot when it vouches for an upstream review or App-triggered issue event. |
+| `options-json` | Optional JSON object carrying kebab-case policy and gate options (default `{}`). Overrides values from `payload-file`. |
+| `payload-file` | Optional path to a JSON file carrying kebab-case policy and gate options. |
+
+Pass all policy and gate options as kebab-case keys inside `options-json` (or `payload-file`),
+including `pr-number`, `require-pr`, `require-kind`, `denied-actor-ids`, `fault-reason`,
+`app-label`, `app-field-id`, `app-field-option`, `app-field-name`, `app-field-option-name`,
+`app-field-config`, `bot-sender-ids`, `issue-author`, `dispatcher-run-id`, `dispatcher-workflow`,
+`dispatched-workflow`, `run-dispatcher-workflow`, `run-dispatcher-upstreams`,
+`run-dispatcher-relay`, `expected-upstream-head`, `pushed-commit`, `reconciler-workflow`,
+`ci-status-rerun-workflow`, `trusted-workflow-run-path`, `trusted-workflow-run-job`, `event-name`,
+`event-path`, and `triggering-actor` (as well as `standards-path` and `lanes-app-id` when not
+passed as top-level inputs). Unknown keys, invalid JSON, unreadable `payload-file` paths, and
+`github-token` inside `options-json` or `payload-file` fail closed with `list-unreadable`. When
+invoked through `action.yml`, ambient legacy environment variables are ignored.
+
+```yaml
+- name: Check trusted trigger
+  id: gate
+  uses: ./.github/actions/check-trusted-trigger
+  with:
+    standards-path: ${{ steps.standards.outputs.path }}
+    lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+    options-json: >-
+      ${{ format('{{"pr-number":{0},"require-pr":true,"denied-actor-ids":{1},"fault-reason":true}}',
+          toJSON(inputs.pr), toJSON(vars.AUTOMATION_LANES_APP_SENDER_ID)) }}
+```
 
 ## Rules
 

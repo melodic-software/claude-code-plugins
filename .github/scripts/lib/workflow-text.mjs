@@ -65,29 +65,34 @@ const mergeParsedEntries = (map, parsed, resolveValue) => {
   }
 };
 
-export const expandOptionsJson = (map) => {
-  const raw = map["options-json"];
-  if (!raw) return map;
+const expandOptionsField = (map, raw) => {
   const trimmed = raw.trim();
   const single = /^'([\s\S]*)'$/.exec(trimmed);
   if (single) {
     mergeParsedEntries(map, parseJsonObject(single[1].replace(/''/g, "'")), String);
-    return map;
+    return;
   }
   if (trimmed.startsWith("{")) {
     mergeParsedEntries(map, parseJsonObject(trimmed), String);
-    return map;
+    return;
   }
   const fmt = /^\$\{\{\s*format\('((?:[^']|'')*)',\s*([\s\S]+)\)\s*\}\}$/.exec(trimmed);
-  if (!fmt) return map;
+  if (!fmt) return;
   const args = parseFormatArgs(fmt[2]);
-  if (!args) return map;
+  if (!args) return;
   const template = fmt[1].replace(/''/g, "'").replace(/\{\{/g, "{").replace(/\}\}/g, "}");
   const materialized = template.replace(/\{(\d+)\}/g, (_, idx) => JSON.stringify(`__EXPR_${idx}__`));
   mergeParsedEntries(map, parseJsonObject(materialized), (v) => {
     const placeholder = typeof v === "string" && /^__EXPR_(\d+)__$/.exec(v);
     return placeholder ? `\${{ ${args[Number(placeholder[1])]} }}` : String(v);
   });
+};
+
+export const expandOptionsJson = (map) => {
+  for (const field of ["leg-options-json", "options-json"]) {
+    const raw = map[field];
+    if (raw) expandOptionsField(map, raw);
+  }
   return map;
 };
 
@@ -108,6 +113,7 @@ export function workflowText(text) {
     return match[0];
   };
   const jobIf = (id) => ifOf(job(id), 4) || "true";
+  const jobInputs = (id) => expandOptionsJson(fields(/^ {4}with:\n((?: {6}.*\n?)+)/m.exec(job(id))?.[1], 6));
   const outputs = (id) => fields(/^ {4}outputs:\n((?: {6}.*\n)+)/m.exec(job(id))?.[1], 6);
   const steps = (jobId) => stepsOf(job(jobId));
   const only = (found, what) => {
@@ -116,5 +122,5 @@ export function workflowText(text) {
   };
   const step = (jobId, stepId) => only(steps(jobId).filter((s) => new RegExp(`^ {8}id: ${stepId}$`, "m").test(s.text)), `${jobId} step ${stepId}`);
   const stepNamed = (jobId, name) => only(steps(jobId).filter((s) => s.name === name), `${jobId} step ${name}`);
-  return { ids, job, jobIf, outputs, steps, step, stepNamed };
+  return { ids, job, jobIf, jobInputs, outputs, steps, step, stepNamed };
 }
