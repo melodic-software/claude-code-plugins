@@ -311,7 +311,39 @@ async function runPublish(env) {
   console.log(`red-main revert publish: ${result.status} #${result.prNumber} (${result.prUrl})`);
 }
 
+export function resolveRevertEscalation(env) {
+  if (env.STAGE || env.ERROR_MESSAGE) {
+    return {
+      shouldEscalate: true,
+      stage: env.STAGE || "revert",
+      error: env.ERROR_MESSAGE || "rollback failed",
+    };
+  }
+  const pushResult = env.PUSH_RESULT || "";
+  const pushSkip = env.PUSH_SKIP_REASON || "";
+  const pushSha = env.PUSH_HEAD_SHA || "";
+  const publishResult = env.PUBLISH_RESULT || "";
+  const publishSkip = env.PUBLISH_SKIP_REASON || "";
+  const pushFailed = pushResult === "failure" || Boolean(pushSkip) || !pushSha;
+  const publishFailed = publishResult === "failure" || Boolean(publishSkip);
+  if (!pushFailed && !publishFailed) {
+    return { shouldEscalate: false, stage: "", error: "" };
+  }
+  const stage = pushFailed ? "push" : "publish";
+  let error = "open-red-main-revert-pr failed";
+  if (pushSkip) error = `push-red-main-revert skipped (${pushSkip})`;
+  else if (pushResult === "failure") error = "push-red-main-revert failed";
+  else if (!pushSha) error = "push-red-main-revert produced no head SHA (kill switch or disabled grant)";
+  else if (publishSkip) error = `open-red-main-revert-pr skipped (${publishSkip})`;
+  return { shouldEscalate: true, stage, error };
+}
+
 async function runEscalate(env) {
+  const decision = resolveRevertEscalation(env);
+  if (!decision.shouldEscalate) {
+    console.log("red-main revert succeeded; no escalation needed");
+    return;
+  }
   const call = budgetedClient(env, { budget: Number(env.CALL_BUDGET ?? 20), pace: () => delay(300) });
   await escalateRevertFailure({
     call,
@@ -320,8 +352,8 @@ async function runEscalate(env) {
     culprit: { sha: env.CULPRIT_SHA, number: Number(env.CULPRIT_NUMBER) || null },
     revert: { branch: env.REVERT_BRANCH || "" },
     run: { id: env.RUN_ID || "", attempt: env.RUN_ATTEMPT || "2", url: env.RUN_URL || "" },
-    stage: env.STAGE || "revert",
-    error: env.ERROR_MESSAGE || "rollback failed",
+    stage: decision.stage,
+    error: decision.error,
   });
   console.log(`red-main revert escalated on #${env.LOG_NUMBER}`);
 }
