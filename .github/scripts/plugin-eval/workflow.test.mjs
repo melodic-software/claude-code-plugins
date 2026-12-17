@@ -130,7 +130,7 @@ test("a pull request run redacts its summary and uploads no results", async () =
   const scan = actionStep(finalizeActionText, "Scan the upload for credentials");
   assert.match(scan, /if: always\(\) && steps\.plan\.outputs\.suite-dispatch-ready == 'true'\n/);
   assert.match(scan, /\n {6}id: scan-upload\n/);
-  assert.match(scan, /\n {8}path: \$\{\{ runner\.temp \}\}\/eval-results\/\n/);
+  assert.match(scan, /\n {8}path: \$\{\{ runner\.temp \}\}\/eval-results\/(?:\n|$)/);
   assert.match(
     actionStep(finalizeActionText, "Upload the eval results"),
     /if: \(always\(\) && steps\.plan\.outputs\.suite-dispatch-ready == 'true'\) && steps\.scan-upload\.outputs\.clean == 'true'\n/,
