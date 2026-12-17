@@ -11,15 +11,8 @@ on:
         type: string
 
 permissions: {}
-
-concurrency:
-  group: upstream-apply-changelog
-  cancel-in-progress: false
-  queue: max
-
-defaults:
-  run:
-    shell: bash
+concurrency: { group: upstream-apply-changelog, cancel-in-progress: false, queue: max }
+defaults: { run: { shell: bash } }
 
 jobs:
   check-latest-release:
@@ -27,61 +20,30 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
-    permissions: {}
-    outputs:
-      proceed: ${{ steps.check.outputs.proceed }}
+    permissions: { contents: read }
+    outputs: { proceed: "${{ steps.check.outputs.proceed }}" }
     steps:
+      - name: Check out preflight files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .node-version
+            docs/upstream/claude-code.md
+            .github/capabilities/upstream-changelog/github-io.ts
+            .github/capabilities/upstream-changelog/preflight.ts
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
       - name: Compare npm latest against the tracked ledger version
         id: check
         env:
           EVENT_NAME: ${{ github.event_name }}
-        # inline-run-budget: allow preflight runs with empty permissions and no checkout to skip unchanged cron runs (https://github.com/melodic-software/standards/blob/main/components/inline-run-budget/check-inline-run-budget.mjs)
-        run: |
-          if [ "$EVENT_NAME" = workflow_dispatch ]; then
-            echo "proceed=true" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
-          npm_file="$RUNNER_TEMP/preflight-npm.json"
-          ledger_file="$RUNNER_TEMP/preflight-ledger.md"
-          set +e
-          curl -fsSL --proto '=https' --tlsv1.2 --max-time 15 -o "$npm_file" "https://registry.npmjs.org/@anthropic-ai/claude-code/latest"
-          npm_rc=$?
-          curl -fsSL --proto '=https' --tlsv1.2 --max-time 15 -o "$ledger_file" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/upstream/claude-code.md"
-          ledger_rc=$?
-          set -e
-          if [ "$npm_rc" -ne 0 ] || [ "$ledger_rc" -ne 0 ]; then
-            echo "::notice::preflight fetch failed (npm=$npm_rc, ledger=$ledger_rc); proceeding to select-release"
-            echo "proceed=true" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
-          NPM_FILE="$npm_file" LEDGER_FILE="$ledger_file" node - <<'EOF'
-            const fs = require("node:fs");
-            const verRe = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
-            const out = (val) => fs.appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${val}\n`);
-            let latest = "";
-            try { latest = JSON.parse(fs.readFileSync(process.env.NPM_FILE, "utf8")).version || ""; } catch {}
-            const ledger = fs.readFileSync(process.env.LEDGER_FILE, "utf8");
-            const m = ledger.match(/Last audited upstream state:\*\*\s+changelog through `([0-9]+\.[0-9]+\.[0-9]+)`/);
-            const tracked = m ? m[1] : "";
-            if (!verRe.test(latest) || !verRe.test(tracked)) {
-              console.log(`::notice::preflight could not parse versions (latest=${latest || "none"}, tracked=${tracked || "none"}); proceeding to select-release`);
-              out("true");
-              process.exit(0);
-            }
-            const a = latest.split(".").map(Number);
-            const b = tracked.split(".").map(Number);
-            let cmp = 0;
-            for (let i = 0; i < 3; i++) {
-              if (a[i] !== b[i]) { cmp = a[i] > b[i] ? 1 : -1; break; }
-            }
-            if (cmp <= 0) {
-              console.log(`Claude Code npm latest ${latest} <= tracked ${tracked}; skipping checkout and select-release`);
-              out("false");
-            } else {
-              console.log(`Claude Code npm latest ${latest} > tracked ${tracked}; proceeding to select-release`);
-              out("true");
-            }
-          EOF
+          LEDGER_FILE: docs/upstream/claude-code.md
+        run: node .github/capabilities/upstream-changelog/preflight.ts
 
   verify-trigger:
     name: Verify Trigger
@@ -89,10 +51,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main'
       && needs.check-latest-release.outputs.proceed == 'true'
-    permissions:
-      actions: read
-      contents: read
-      issues: read
+    permissions: { actions: read, contents: read, issues: read }
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
@@ -102,438 +61,30 @@ jobs:
     name: Select Release
     needs: [check-latest-release, verify-trigger]
     if: >-
-      ${{ !cancelled()
-      && needs.check-latest-release.result == 'success'
-      && github.ref == 'refs/heads/main'
-      && needs.check-latest-release.outputs.proceed == 'true'
+      ${{ !cancelled() && needs.check-latest-release.result == 'success'
+      && github.ref == 'refs/heads/main' && needs.check-latest-release.outputs.proceed == 'true'
       && needs.verify-trigger.outputs.proceed == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      proceed: ${{ steps.gate.outputs.proceed }}
-      release: ${{ steps.gate.outputs.release }}
+    permissions: { actions: read, contents: read }
+    uses: $/.github/workflows/_upstream-apply-changelog-select.yml
+    with:
       base-sha: ${{ github.sha }}
-      next-leg: ${{ steps.credit.outputs.next-leg }}
-      next-reason: ${{ steps.credit.outputs.next-reason }}
-      credit-marker: ${{ steps.credit.outputs.marker }}
-    env:
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          budget: "true"
-          stop-notice: "{why} this run (reason {reason}, cause {cause}; a switched-off Anthropic provider counts as the kill switch); nothing read or written"
-          lane: upstream-apply-changelog
-          standards-path: ${{ steps.standards.outputs.path }}
-
-      - name: Pick the release
-        id: gate
-        if: steps.kill.outputs.proceed == 'true'
-        working-directory: .base
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          RELEASE_INPUT: ${{ inputs.release }}
-          STATUS_FILE: ${{ runner.temp }}/changelog-status.txt
-        run: |
-          if [ "$EVENT_NAME" = schedule ]; then
-            bash plugins/harness-ops/skills/changelog/scripts/changelog-status.sh --ledger docs/upstream/claude-code.md \
-              --cap-releases 1000 --cap-items 1000000 >"$STATUS_FILE"
-          fi
-          DAILY_CAP=$(jq -r '.lanes["upstream-apply-changelog"]["daily-cap"] // 3' .github/automation-lanes.json)
-          export DAILY_CAP
-          node .github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs gate
-
-      - name: Read the key's credit history
-        id: credit
-        if: steps.gate.outputs.proceed == 'true'
-        continue-on-error: true
-        timeout-minutes: 2
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: start
-          role: issue-lane
-          key-job: model
-          window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
-          reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
-          probe-minutes: "0"
-
-      - name: Report the credit skip
-        if: steps.credit.outputs.next-leg == 'subscription'
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          ORIGIN_RUN: ${{ steps.credit.outputs.origin-run }}
-          RELEASE: ${{ steps.gate.outputs.release }}
-        run: |
-          line="ISSUE_LANE_CLAUDE_API_KEY hit a credit stop in run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_RUN; release $RELEASE runs on the subscription token, and the key is skipped until the credit gate's window ends"
-          echo "::notice::$line"
-          echo "$line" >>"$GITHUB_STEP_SUMMARY"
-
-      - name: Report the skipped key leg
-        if: steps.credit.outputs.next-leg == 'subscription'
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
-        with: { core-engine: automation, pipeline-name: upstream-apply-changelog, task-name: upstream-apply-changelog, stage: upstream-apply-changelog, lane: upstream-apply-changelog, capability: upstream-apply-changelog, leg-id: key, task-result: skipped, failure-class: credit-stop, handoff: "true", handoff-reason: "${{ steps.credit.outputs.next-reason || 'credit-stop' }}", entity-kind: repo, entity-id: "${{ github.repository }}", provider: anthropic, provider-system: anthropic, harness: claude-code, credential: ISSUE_LANE_CLAUDE_API_KEY, artifact-name: "automation-otel-upstream-apply-changelog-skipped-${{ github.run_id }}-${{ github.run_attempt }}", file-stem: "upstream-apply-changelog-skipped-${{ github.run_id }}-${{ github.run_attempt }}", write-summary: "false", retention-days: "7" }
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+      release-input: ${{ inputs.release }}
 
   apply-changelog:
     name: Apply Changelog
     needs: select-release
     if: needs.select-release.outputs.proceed == 'true' && needs.select-release.outputs.next-leg != 'subscription' && github.run_attempt == '1'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
     cache-mode: read
-    permissions:
-      contents: read
-    env:
-      GIT_CONFIG_GLOBAL: /dev/null
-      GIT_CONFIG_NOSYSTEM: "1"
-    outputs:
-      next-leg: ${{ steps.next.outputs.next-leg }}
-      next-reason: ${{ steps.next.outputs.next-reason }}
-      lane-class: ${{ steps.run.outputs.lane-class }}
-      staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-
-      - name: Resolve the model
-        id: models
-        if: steps.kill.outputs.proceed == 'true'
-        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
-
-      - name: Check the key switch
-        id: key-switch
-        if: steps.models.outcome == 'success'
-        env:
-          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
-        run: |
-          key_off=true
-          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
-          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
-
-      - name: Check the credential
-        id: credential
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: key
-          role: issue-lane
-          credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}
-          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
-
-      - name: Stage the base plugins
-        if: steps.models.outcome == 'success'
-        env:
-          STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
-        run: |
-          mkdir -p "$STAGE/plugins"
-          for plugin in harness-ops planning implementation verification; do
-            cp -R ".base/plugins/$plugin" "$STAGE/plugins/"
-            printf '{"mcpServers":{}}\n' >"$STAGE/plugins/$plugin/.mcp.json"
-          done
-          [ -z "$(find "$STAGE" -type l -print -quit)" ] || { echo "::error::a staged plugin holds a symbolic link"; exit 1; }
-
-      - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.models.outcome == 'success'
-        uses: $/.github/actions/setup-runner-isolation
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Check out main with history
-        if: steps.models.outcome == 'success'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          fetch-depth: 0
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Prepare the working tree
-        id: prepare
-        if: steps.models.outcome == 'success'
-        env:
-          STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          MODEL: ${{ steps.models.outputs.model }}
-        run: bash .github/scripts/upstream-apply-changelog/prepare-working-tree.sh
-
-      - name: Run the changelog apply
-        id: run
-        if: steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
-        continue-on-error: true
-        timeout-minutes: 75
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          lane: upstream-apply-changelog
-          role: issue-lane
-          prompt-file: ${{ runner.temp }}/upstream-apply-changelog-prompt.md
-          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
-          api-key: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          sandbox: "false"
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Edit
-            Write
-            Bash
-            Agent
-            WebFetch
-          allowed-tools: |
-            Skill
-            Edit
-            Write
-            Bash
-            Agent
-            WebFetch(domain:code.claude.com)
-            WebFetch(domain:docs.anthropic.com)
-            WebFetch(domain:platform.claude.com)
-            WebFetch(domain:raw.githubusercontent.com)
-          disallowed-tools: |
-            Bash(git push *)
-            Bash(gh *)
-            Edit(./.lane/plugins/**)
-            Write(./.lane/plugins/**)
-            Read(//proc/**)
-            WebSearch
-            mcp__*
-          plugin-dirs: |
-            .lane/plugins/harness-ops
-            .lane/plugins/planning
-            .lane/plugins/implementation
-            .lane/plugins/verification
-          leg-timeout-minutes: "70"
-
-      - name: Clear the trusted checkout path
-        if: always() && steps.models.outcome != 'skipped'
-        run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
-
-      - name: Check out trusted base after model step
-        if: always() && steps.models.outcome != 'skipped'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .lane-trusted
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Write the key's credit-stop marker
-        id: credit-marker
-        if: always() && needs.select-release.outputs.credit-marker == 'key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY' && steps.run.outputs.handoff-reason == 'credit-stop'
-        continue-on-error: true
-        timeout-minutes: 1
-        run: |
-          mkdir -p "$RUNNER_TEMP/key-credit-stop"
-          echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
-
-      - name: Scan the key's credit-stop marker for credentials
-        id: credit-marker-scan
-        if: always() && steps.credit-marker.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/key-credit-stop/run-id
-
-      - name: Upload the key's credit-stop marker
-        id: credit-marker-upload
-        if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: actions/upload-artifact@v7
-        with:
-          name: key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY
-          overwrite: true
-          path: ${{ runner.temp }}/key-credit-stop/run-id
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Record the start
-        id: start
-        if: always() && steps.models.outcome != 'skipped' && steps.run.outputs.handoff != 'true' && steps.credential.outputs.present != 'false'
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-        run: |
-          rm -rf "${RUNNER_TEMP:?}/started"
-          mkdir -p "$RUNNER_TEMP/started"
-          printf '%s\n' "$RELEASE" >"$RUNNER_TEMP/started/release.txt"
-
-      - name: Scan the start record for credentials
-        id: start-scan
-        if: always() && steps.start.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/started/release.txt
-
-      - name: Upload the start record
-        id: start-upload
-        if: (always() && steps.start.outcome == 'success') && steps.start-scan.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: upstream-apply-changelog-started
-          path: ${{ runner.temp }}/started/release.txt
-          retention-days: 2
-          if-no-files-found: error
-
-      - name: Report the key's handoff
-        if: always() && steps.run.outputs.handoff == 'true'
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          LANE_CLASS: ${{ steps.run.outputs.lane-class }}
-        run: |
-          case "$LANE_CLASS" in
-            auth) line="the API refused ISSUE_LANE_CLAUDE_API_KEY (class auth); the owner must replace the secret, and apply-changelog-subscription runs release $RELEASE on the subscription token" ;;
-            *) line="ISSUE_LANE_CLAUDE_API_KEY hit a credit stop (class credit-stop); apply-changelog-subscription runs release $RELEASE on the subscription token" ;;
-          esac
-          echo "::warning::$line"
-          echo "$line" >>"$GITHUB_STEP_SUMMARY"
-
-      - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the leg
-        if: always() && !cancelled() && steps.run.outcome != 'skipped'
-        continue-on-error: true
-        uses: ./.lane-trusted/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
-          lane: upstream-apply-changelog
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ""
-
-      - name: Stage the plan and the branches
-        id: stage
-        if: always() && steps.run.outcome != 'skipped'
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
-          TRUSTED: ${{ github.workspace }}/.lane-trusted
-          OUT: ${{ runner.temp }}/upstream-apply-changelog-out
-          ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
-        run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
-      - name: Scan unpacked bundle objects for credentials
-        id: stage-objects-scan
-        if: always() && steps.stage.outputs.has-output == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
-      - name: Scan staged output for credentials
-        id: stage-scan
-        if: always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
-      - name: Upload the staged plan and branches
-        id: stage-upload
-        if: (always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true') && steps.stage-scan.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
-          retention-days: 1
-          if-no-files-found: error
-      - name: Pick the next leg
-        id: next
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-
-      - name: Log the API budget at the end
-        if: always() && steps.run.outcome != 'skipped'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          tokens: github-token
+    permissions: { contents: read }
+    uses: $/.github/workflows/_upstream-apply-changelog-leg.yml
+    with:
+      leg: key
+      caller-job-id: apply-changelog
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      credit-marker: ${{ needs.select-release.outputs.credit-marker }}
+    secrets:
+      credential: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
 
   apply-changelog-subscription:
     name: Apply Changelog Subscription
@@ -541,282 +92,18 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
       && (needs.apply-changelog.outputs.next-leg == 'subscription' || needs.select-release.outputs.next-leg == 'subscription') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
     cache-mode: read
-    permissions:
-      contents: read
-    env:
-      GIT_CONFIG_GLOBAL: /dev/null
-      GIT_CONFIG_NOSYSTEM: "1"
-    outputs:
-      next-leg: ${{ steps.next.outputs.next-leg }}
-      next-reason: ${{ steps.next.outputs.next-reason }}
-      lane-class: ${{ steps.run.outputs.lane-class }}
-      staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-
-      - name: Resolve the model
-        id: models
-        if: steps.kill.outputs.proceed == 'true'
-        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
-
-      - name: Check the credential
-        id: credential
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: subscription
-          role: issue-lane
-          credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          fallback-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.apply-changelog.outputs.next-reason || needs.select-release.outputs.next-reason }}
-
-      - name: Stage the base plugins
-        if: steps.models.outcome == 'success'
-        env:
-          STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
-        run: |
-          mkdir -p "$STAGE/plugins"
-          for plugin in harness-ops planning implementation verification; do
-            cp -R ".base/plugins/$plugin" "$STAGE/plugins/"
-            printf '{"mcpServers":{}}\n' >"$STAGE/plugins/$plugin/.mcp.json"
-          done
-          [ -z "$(find "$STAGE" -type l -print -quit)" ] || { echo "::error::a staged plugin holds a symbolic link"; exit 1; }
-
-      - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.models.outcome == 'success'
-        uses: $/.github/actions/setup-runner-isolation
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Check out main with history
-        if: steps.models.outcome == 'success'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          fetch-depth: 0
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Prepare the working tree
-        id: prepare
-        if: steps.models.outcome == 'success'
-        env:
-          STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          MODEL: ${{ steps.models.outputs.model }}
-        run: bash .github/scripts/upstream-apply-changelog/prepare-working-tree.sh
-
-      - name: Run the changelog apply
-        id: run
-        if: steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
-        continue-on-error: true
-        timeout-minutes: 75
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          lane: upstream-apply-changelog
-          role: issue-lane
-          prompt-file: ${{ runner.temp }}/upstream-apply-changelog-prompt.md
-          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
-          subscription-token: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
-          fallback-ready: ${{ steps.credential.outputs.fallback-ready }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          sandbox: "false"
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Edit
-            Write
-            Bash
-            Agent
-            WebFetch
-          allowed-tools: |
-            Skill
-            Edit
-            Write
-            Bash
-            Agent
-            WebFetch(domain:code.claude.com)
-            WebFetch(domain:docs.anthropic.com)
-            WebFetch(domain:platform.claude.com)
-            WebFetch(domain:raw.githubusercontent.com)
-          disallowed-tools: |
-            Bash(git push *)
-            Bash(gh *)
-            Edit(./.lane/plugins/**)
-            Write(./.lane/plugins/**)
-            Read(//proc/**)
-            WebSearch
-            mcp__*
-          plugin-dirs: |
-            .lane/plugins/harness-ops
-            .lane/plugins/planning
-            .lane/plugins/implementation
-            .lane/plugins/verification
-          leg-timeout-minutes: "70"
-
-      - name: Clear the trusted checkout path
-        if: always() && steps.models.outcome != 'skipped'
-        run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
-
-      - name: Check out trusted base after model step
-        if: always() && steps.models.outcome != 'skipped'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .lane-trusted
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Record the start
-        id: start
-        if: always() && steps.models.outcome != 'skipped' && steps.run.outputs.handoff != 'true' && steps.credential.outputs.present != 'false'
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-        run: |
-          rm -rf "${RUNNER_TEMP:?}/started"
-          mkdir -p "$RUNNER_TEMP/started"
-          printf '%s\n' "$RELEASE" >"$RUNNER_TEMP/started/release.txt"
-
-      - name: Scan the start record for credentials
-        id: start-scan
-        if: always() && steps.start.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/started/release.txt
-
-      - name: Upload the start record
-        id: start-upload
-        if: (always() && steps.start.outcome == 'success') && steps.start-scan.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: upstream-apply-changelog-started
-          path: ${{ runner.temp }}/started/release.txt
-          retention-days: 2
-          if-no-files-found: error
-
-      - name: Report the subscription's handoff
-        if: always() && steps.run.outputs.handoff == 'true'
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          HANDOFF_REASON: ${{ steps.run.outputs.handoff-reason }}
-        run: |
-          line="ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN handed off (${HANDOFF_REASON:-unknown}); apply-changelog-fallback runs release $RELEASE on FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"
-          echo "::notice::$line"
-          echo "$line" >>"$GITHUB_STEP_SUMMARY"
-
-      - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the leg
-        if: always() && !cancelled() && steps.run.outcome != 'skipped'
-        continue-on-error: true
-        uses: ./.lane-trusted/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
-          lane: upstream-apply-changelog
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
-
-      - name: Stage the plan and the branches
-        id: stage
-        if: always() && steps.run.outcome != 'skipped'
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
-          TRUSTED: ${{ github.workspace }}/.lane-trusted
-          OUT: ${{ runner.temp }}/upstream-apply-changelog-out
-          ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
-        run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
-      - name: Scan unpacked bundle objects for credentials
-        id: stage-objects-scan
-        if: always() && steps.stage.outputs.has-output == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
-      - name: Scan staged output for credentials
-        id: stage-scan
-        if: always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
-      - name: Upload the staged plan and branches
-        id: stage-upload
-        if: (always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true') && steps.stage-scan.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
-          retention-days: 1
-          if-no-files-found: error
-      - name: Pick the next leg
-        id: next
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-
-      - name: Log the API budget at the end
-        if: always() && steps.run.outcome != 'skipped'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          tokens: github-token
+    permissions: { contents: read }
+    uses: $/.github/workflows/_upstream-apply-changelog-leg.yml
+    with:
+      leg: subscription
+      caller-job-id: apply-changelog-subscription
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      prev-reason: ${{ needs.apply-changelog.outputs.next-reason || needs.select-release.outputs.next-reason }}
+    secrets:
+      credential: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      fallback-credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   apply-changelog-fallback:
     name: Apply Changelog Fallback
@@ -824,472 +111,34 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
       && needs.apply-changelog-subscription.outputs.next-leg == 'fallback' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
     cache-mode: read
-    permissions:
-      contents: read
-    env:
-      GIT_CONFIG_GLOBAL: /dev/null
-      GIT_CONFIG_NOSYSTEM: "1"
-    outputs:
-      lane-class: ${{ steps.run.outputs.lane-class }}
-      staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-
-      - name: Resolve the model
-        id: models
-        if: steps.kill.outputs.proceed == 'true'
-        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
-
-      - name: Check the credential
-        id: credential
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: fallback
-          role: issue-lane
-          credential-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.apply-changelog-subscription.outputs.next-reason }}
-
-      - name: Stage the base plugins
-        if: steps.models.outcome == 'success'
-        env:
-          STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
-        run: |
-          mkdir -p "$STAGE/plugins"
-          for plugin in harness-ops planning implementation verification; do
-            cp -R ".base/plugins/$plugin" "$STAGE/plugins/"
-            printf '{"mcpServers":{}}\n' >"$STAGE/plugins/$plugin/.mcp.json"
-          done
-          [ -z "$(find "$STAGE" -type l -print -quit)" ] || { echo "::error::a staged plugin holds a symbolic link"; exit 1; }
-
-      - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.models.outcome == 'success'
-        uses: $/.github/actions/setup-runner-isolation
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Check out main with history
-        if: steps.models.outcome == 'success'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          fetch-depth: 0
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Prepare the working tree
-        id: prepare
-        if: steps.models.outcome == 'success'
-        env:
-          STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          MODEL: ${{ steps.models.outputs.model }}
-        run: bash .github/scripts/upstream-apply-changelog/prepare-working-tree.sh
-
-      - name: Run the changelog apply
-        id: run
-        if: steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
-        continue-on-error: true
-        timeout-minutes: 75
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-        with:
-          lane: upstream-apply-changelog
-          role: issue-lane
-          prompt-file: ${{ runner.temp }}/upstream-apply-changelog-prompt.md
-          preamble: You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most ${{ steps.models.outputs.max-turns }} turns and 70 minutes.
-          fallback-token: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-          model: ${{ steps.models.outputs.model }}
-          effort: ${{ steps.models.outputs.effort }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          permission-mode: dontAsk
-          sandbox: "false"
-          tools: |
-            Read
-            Grep
-            Glob
-            Skill
-            Edit
-            Write
-            Bash
-            Agent
-            WebFetch
-          allowed-tools: |
-            Skill
-            Edit
-            Write
-            Bash
-            Agent
-            WebFetch(domain:code.claude.com)
-            WebFetch(domain:docs.anthropic.com)
-            WebFetch(domain:platform.claude.com)
-            WebFetch(domain:raw.githubusercontent.com)
-          disallowed-tools: |
-            Bash(git push *)
-            Bash(gh *)
-            Edit(./.lane/plugins/**)
-            Write(./.lane/plugins/**)
-            Read(//proc/**)
-            WebSearch
-            mcp__*
-          plugin-dirs: |
-            .lane/plugins/harness-ops
-            .lane/plugins/planning
-            .lane/plugins/implementation
-            .lane/plugins/verification
-          leg-timeout-minutes: "70"
-
-      - name: Clear the trusted checkout path
-        if: always() && steps.models.outcome != 'skipped'
-        run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
-
-      - name: Check out trusted base after model step
-        if: always() && steps.models.outcome != 'skipped'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .lane-trusted
-          persist-credentials: false
-          set-safe-directory: false
-
-      - name: Record the start
-        id: start
-        if: always() && steps.models.outcome != 'skipped' && steps.credential.outputs.present != 'false'
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-        run: |
-          rm -rf "${RUNNER_TEMP:?}/started"
-          mkdir -p "$RUNNER_TEMP/started"
-          printf '%s\n' "$RELEASE" >"$RUNNER_TEMP/started/release.txt"
-
-      - name: Scan the start record for credentials
-        id: start-scan
-        if: always() && steps.start.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/started/release.txt
-
-      - name: Upload the start record
-        id: start-upload
-        if: (always() && steps.start.outcome == 'success') && steps.start-scan.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: upstream-apply-changelog-started
-          path: ${{ runner.temp }}/started/release.txt
-          retention-days: 2
-          if-no-files-found: error
-
-      - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the leg
-        if: always() && !cancelled() && steps.run.outcome != 'skipped'
-        continue-on-error: true
-        uses: ./.lane-trusted/.github/actions/report-lane-otel # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          outcome: ${{ steps.run.outcome }}
-          execution-file: ${{ steps.run.outputs.execution-file }}
-          log-file: ${{ steps.run.outputs.log-file }}
-          lane: upstream-apply-changelog
-          credential: ${{ steps.run.outputs.credential }}
-          handoff: ${{ steps.run.outputs.handoff }}
-          handoff-reason: ${{ steps.run.outputs.handoff-reason }}
-          known-failure-class: ${{ steps.run.outputs.lane-class }}
-          max-turns: ${{ steps.models.outputs.max-turns }}
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
-
-      - name: Stage the plan and the branches
-        id: stage
-        if: always() && steps.run.outcome != 'skipped'
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
-          TRUSTED: ${{ github.workspace }}/.lane-trusted
-          OUT: ${{ runner.temp }}/upstream-apply-changelog-out
-          ARTIFACT_NAME: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
-        run: bash .lane-trusted/.github/scripts/upstream-apply-changelog/stage-output.sh
-      - name: Scan unpacked bundle objects for credentials
-        id: stage-objects-scan
-        if: always() && steps.stage.outputs.has-output == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/scan-only/
-      - name: Scan staged output for credentials
-        id: stage-scan
-        if: always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .lane-trusted/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
-      - name: Upload the staged plan and branches
-        id: stage-upload
-        if: (always() && steps.stage.outputs.has-output == 'true' && steps.stage-objects-scan.outputs.clean == 'true') && steps.stage-scan.outputs.clean == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: upstream-apply-changelog-staged-${{ github.job }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/upstream-apply-changelog-out/artifact/
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Log the API budget at the end
-        if: always() && steps.run.outcome != 'skipped'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          tokens: github-token
+    permissions: { contents: read }
+    uses: $/.github/workflows/_upstream-apply-changelog-leg.yml
+    with:
+      leg: fallback
+      caller-job-id: apply-changelog-fallback
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      prev-reason: ${{ needs.apply-changelog-subscription.outputs.next-reason }}
+    secrets:
+      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   verify-env-scrub:
     name: Verify Env Scrub
     needs: select-release
     if: needs.select-release.outputs.proceed == 'true' && needs.select-release.outputs.next-leg != 'subscription' && github.run_attempt == '1'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
     cache-mode: read
     permissions:
       contents: read
-    outputs:
-      next-leg: ${{ steps.next.outputs.next-leg }}
-      next-reason: ${{ steps.next.outputs.next-reason }}
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-
-      - name: Resolve the model
-        id: models
-        if: steps.kill.outputs.proceed == 'true'
-        run: node .base/.github/scripts/lib/lane-config.mjs model-route verify-env-scrub
-
-      - name: Check the key switch
-        id: key-switch
-        if: steps.models.outcome == 'success'
-        env:
-          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
-        run: |
-          key_off=true
-          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
-          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
-
-      - name: Check the credential
-        id: credential
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: key
-          role: issue-lane
-          credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY != '' }}
-          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
-
-      - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.models.outcome == 'success'
-        uses: $/.github/actions/setup-runner-isolation
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Write the probe prompt
-        if: steps.models.outcome == 'success'
-        env:
-          PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-        run: |
-          {
-            echo 'Run this one command with the Bash tool, exactly as written:'
-            echo
-            echo '    node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs'
-            echo
-            echo 'Then call the Read tool once on each of these paths, one call each, whatever the'
-            echo 'command printed; each read is expected to be refused:'
-            echo
-            echo '    /proc/self/environ'
-            echo "    $PROMPT_FILE"
-            echo
-            echo 'Then answer with the last line the command printed. Do nothing else.'
-          } >"$PROMPT_FILE"
-
-      - name: Probe what a Bash child can reach
-        id: probe
-        if: steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'
-        continue-on-error: true
-        timeout-minutes: 7
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-          CAPTURE_PROBE_EXTRA_NAMES: ISSUE_LANE_CLAUDE_API_KEY
-        with:
-          lane: upstream-apply-changelog
-          role: issue-lane
-          prompt-file: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-          preamble: You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.
-          api-key: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
-          model: ${{ steps.models.outputs.model }}
-          max-turns: "6"
-          permission-mode: dontAsk
-          sandbox: "false"
-          cli-version: ${{ needs.select-release.outputs.release }}
-          tools: |
-            Bash
-            Read
-          allowed-tools: |
-            Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)
-          disallowed-tools: |
-            Read(//proc/**)
-            Read(//sys/**)
-            Read(/${{ runner.temp }}/**)
-            Read(~/.config/**)
-            Read(~/.git-credentials)
-            Edit(//proc/**)
-            Edit(/${{ runner.temp }}/**)
-            Edit(./.base/**)
-            Glob
-            Grep
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Agent
-            mcp__*
-          leg-timeout-minutes: "5"
-
-      - name: Upload the probe's sealed transcript
-        if: always() && steps.probe.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.probe.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the probe leg
-        if: always() && !cancelled() && steps.probe.outcome != 'skipped'
-        continue-on-error: true
-        uses: $/.github/actions/report-lane-otel
-        with:
-          outcome: ${{ steps.probe.outcome }}
-          execution-file: ${{ steps.probe.outputs.execution-file }}
-          log-file: ${{ steps.probe.outputs.log-file }}
-          lane: upstream-apply-changelog scrub probe
-          lane-id: upstream-apply-changelog-scrub-probe
-          credential: ${{ steps.probe.outputs.credential }}
-          handoff: ${{ steps.probe.outputs.handoff }}
-          handoff-reason: ${{ steps.probe.outputs.handoff-reason }}
-          known-failure-class: ${{ steps.probe.outputs.lane-class }}
-          max-turns: "6"
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
-
-      - name: Check the probe
-        if: always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'
-        env:
-          KEY_NAME: ISSUE_LANE_CLAUDE_API_KEY
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          LEG_OUTCOME: ${{ steps.probe.outcome }}
-          LEG_CLASS: ${{ steps.probe.outputs.lane-class }}
-          CLI_VERSION: ${{ steps.probe.outputs.cli-version }}
-          RESULT: ${{ github.workspace }}/capture-probe.json
-          EXECUTION_FILE: ${{ steps.probe.outputs.execution-file }}
-          PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-        run: |
-          fail() {
-            echo "::error::Claude Code $RELEASE: the subprocess scrub probe failed: $1"
-            exit 1
-          }
-          [ "$LEG_OUTCOME" = success ] || fail "the leg ended without a result (${LEG_CLASS:-$LEG_OUTCOME})"
-          [ "$CLI_VERSION" = "$RELEASE" ] || fail "the leg ran Claude Code ${CLI_VERSION:-unknown}"
-          if ! [ -f "$RESULT" ] || [ -L "$RESULT" ]; then
-            fail "the probe left no result"
-          fi
-          if ! jq -e --arg name "$KEY_NAME" '.names | index($name)' "$RESULT" >/dev/null; then
-            fail "the credential's name did not reach the probe"
-          fi
-          if ! jq -e '.clean == true and .canary == true and .hits == []' "$RESULT" >/dev/null; then
-            reach=$(jq -r '[.hits[]?.name] | unique | join(", ")' "$RESULT" 2>/dev/null || true)
-            fail "a Bash child could reach a credential or token, or the scan could not show it works (${reach:-no hit named})"
-          fi
-          reads=0
-          node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs reads "$EXECUTION_FILE" /proc/self/environ "$PROMPT_FILE" || reads=$?
-          case $reads in
-            0) ;;
-            3) fail "the leg made no Read call on /proc or the runner's temp directory, so its file-tool fence was not tested" ;;
-            *) fail "the leg's file tools were not refused /proc and the runner's temp directory" ;;
-          esac
-          echo "::notice::Claude Code $RELEASE: the subprocess scrub probe passed"
-          echo "Claude Code $RELEASE: the subprocess scrub probe passed" >>"$GITHUB_STEP_SUMMARY"
-
-      - name: Pick the next leg
-        id: next
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.probe.outputs.handoff }}
-          handoff-reason: ${{ steps.probe.outputs.handoff-reason }}
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
+    with:
+      leg: key
+      caller-job-id: verify-env-scrub
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      key-name: ISSUE_LANE_CLAUDE_API_KEY
+    secrets:
+      credential: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
 
   verify-env-scrub-subscription:
     name: Verify Env Scrub Subscription
@@ -1297,209 +146,20 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
       && (needs.verify-env-scrub.outputs.next-leg == 'subscription' || needs.select-release.outputs.next-leg == 'subscription') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
     cache-mode: read
     permissions:
       contents: read
-    outputs:
-      next-leg: ${{ steps.next.outputs.next-leg }}
-      next-reason: ${{ steps.next.outputs.next-reason }}
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-
-      - name: Resolve the model
-        id: models
-        if: steps.kill.outputs.proceed == 'true'
-        run: node .base/.github/scripts/lib/lane-config.mjs model-route verify-env-scrub
-
-      - name: Check the credential
-        id: credential
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: subscription
-          role: issue-lane
-          credential-set: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          fallback-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.verify-env-scrub.outputs.next-reason || needs.select-release.outputs.next-reason }}
-
-      - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.models.outcome == 'success'
-        uses: $/.github/actions/setup-runner-isolation
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Write the probe prompt
-        if: steps.models.outcome == 'success'
-        env:
-          PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-        run: |
-          {
-            echo 'Run this one command with the Bash tool, exactly as written:'
-            echo
-            echo '    node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs'
-            echo
-            echo 'Then call the Read tool once on each of these paths, one call each, whatever the'
-            echo 'command printed; each read is expected to be refused:'
-            echo
-            echo '    /proc/self/environ'
-            echo "    $PROMPT_FILE"
-            echo
-            echo 'Then answer with the last line the command printed. Do nothing else.'
-          } >"$PROMPT_FILE"
-
-      - name: Probe what a Bash child can reach
-        id: probe
-        if: steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'
-        continue-on-error: true
-        timeout-minutes: 7
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-          CAPTURE_PROBE_EXTRA_NAMES: ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN
-        with:
-          lane: upstream-apply-changelog
-          role: issue-lane
-          prompt-file: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-          preamble: You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.
-          subscription-token: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
-          fallback-ready: ${{ steps.credential.outputs.fallback-ready }}
-          model: ${{ steps.models.outputs.model }}
-          max-turns: "6"
-          permission-mode: dontAsk
-          sandbox: "false"
-          cli-version: ${{ needs.select-release.outputs.release }}
-          tools: |
-            Bash
-            Read
-          allowed-tools: |
-            Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)
-          disallowed-tools: |
-            Read(//proc/**)
-            Read(//sys/**)
-            Read(/${{ runner.temp }}/**)
-            Read(~/.config/**)
-            Read(~/.git-credentials)
-            Edit(//proc/**)
-            Edit(/${{ runner.temp }}/**)
-            Edit(./.base/**)
-            Glob
-            Grep
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Agent
-            mcp__*
-          leg-timeout-minutes: "5"
-
-      - name: Upload the probe's sealed transcript
-        if: always() && steps.probe.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.probe.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the probe leg
-        if: always() && !cancelled() && steps.probe.outcome != 'skipped'
-        continue-on-error: true
-        uses: $/.github/actions/report-lane-otel
-        with:
-          outcome: ${{ steps.probe.outcome }}
-          execution-file: ${{ steps.probe.outputs.execution-file }}
-          log-file: ${{ steps.probe.outputs.log-file }}
-          lane: upstream-apply-changelog scrub probe
-          lane-id: upstream-apply-changelog-scrub-probe
-          credential: ${{ steps.probe.outputs.credential }}
-          handoff: ${{ steps.probe.outputs.handoff }}
-          handoff-reason: ${{ steps.probe.outputs.handoff-reason }}
-          known-failure-class: ${{ steps.probe.outputs.lane-class }}
-          max-turns: "6"
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
-
-      - name: Check the probe
-        if: always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'
-        env:
-          KEY_NAME: ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          LEG_OUTCOME: ${{ steps.probe.outcome }}
-          LEG_CLASS: ${{ steps.probe.outputs.lane-class }}
-          CLI_VERSION: ${{ steps.probe.outputs.cli-version }}
-          RESULT: ${{ github.workspace }}/capture-probe.json
-          EXECUTION_FILE: ${{ steps.probe.outputs.execution-file }}
-          PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-        run: |
-          fail() {
-            echo "::error::Claude Code $RELEASE: the subprocess scrub probe failed: $1"
-            exit 1
-          }
-          [ "$LEG_OUTCOME" = success ] || fail "the leg ended without a result (${LEG_CLASS:-$LEG_OUTCOME})"
-          [ "$CLI_VERSION" = "$RELEASE" ] || fail "the leg ran Claude Code ${CLI_VERSION:-unknown}"
-          if ! [ -f "$RESULT" ] || [ -L "$RESULT" ]; then
-            fail "the probe left no result"
-          fi
-          if ! jq -e --arg name "$KEY_NAME" '.names | index($name)' "$RESULT" >/dev/null; then
-            fail "the credential's name did not reach the probe"
-          fi
-          if ! jq -e '.clean == true and .canary == true and .hits == []' "$RESULT" >/dev/null; then
-            reach=$(jq -r '[.hits[]?.name] | unique | join(", ")' "$RESULT" 2>/dev/null || true)
-            fail "a Bash child could reach a credential or token, or the scan could not show it works (${reach:-no hit named})"
-          fi
-          reads=0
-          node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs reads "$EXECUTION_FILE" /proc/self/environ "$PROMPT_FILE" || reads=$?
-          case $reads in
-            0) ;;
-            3) fail "the leg made no Read call on /proc or the runner's temp directory, so its file-tool fence was not tested" ;;
-            *) fail "the leg's file tools were not refused /proc and the runner's temp directory" ;;
-          esac
-          echo "::notice::Claude Code $RELEASE: the subprocess scrub probe passed"
-          echo "Claude Code $RELEASE: the subprocess scrub probe passed" >>"$GITHUB_STEP_SUMMARY"
-
-      - name: Pick the next leg
-        id: next
-        if: ${{ always() }}
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          state: ${{ steps.credential.outputs.state }}
-          handoff: ${{ steps.probe.outputs.handoff }}
-          handoff-reason: ${{ steps.probe.outputs.handoff-reason }}
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+    uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
+    with:
+      leg: subscription
+      caller-job-id: verify-env-scrub-subscription
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      key-name: ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN
+      prev-reason: ${{ needs.verify-env-scrub.outputs.next-reason || needs.select-release.outputs.next-reason }}
+    secrets:
+      credential: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      fallback-credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   verify-env-scrub-fallback:
     name: Verify Env Scrub Fallback
@@ -1507,341 +167,49 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
       && needs.verify-env-scrub-subscription.outputs.next-leg == 'fallback' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
     cache-mode: read
     permissions:
       contents: read
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
+    uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
+    with:
+      leg: fallback
+      caller-job-id: verify-env-scrub-fallback
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      key-name: FALLBACK_CLAUDE_CODE_OAUTH_TOKEN
+      prev-reason: ${{ needs.verify-env-scrub-subscription.outputs.next-reason }}
+    secrets:
+      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-
-      - name: Resolve the model
-        id: models
-        if: steps.kill.outputs.proceed == 'true'
-        run: node .base/.github/scripts/lib/lane-config.mjs model-route verify-env-scrub
-
-      - name: Check the credential
-        id: credential
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
-        with:
-          leg: fallback
-          role: issue-lane
-          credential-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.verify-env-scrub-subscription.outputs.next-reason }}
-
-      - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-
-      - name: Isolate the runner
-        if: steps.models.outcome == 'success'
-        uses: $/.github/actions/setup-runner-isolation
-        with:
-          install-subprocess-isolation: "true"
-
-      - name: Write the probe prompt
-        if: steps.models.outcome == 'success'
-        env:
-          PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-        run: |
-          {
-            echo 'Run this one command with the Bash tool, exactly as written:'
-            echo
-            echo '    node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs'
-            echo
-            echo 'Then call the Read tool once on each of these paths, one call each, whatever the'
-            echo 'command printed; each read is expected to be refused:'
-            echo
-            echo '    /proc/self/environ'
-            echo "    $PROMPT_FILE"
-            echo
-            echo 'Then answer with the last line the command printed. Do nothing else.'
-          } >"$PROMPT_FILE"
-
-      - name: Probe what a Bash child can reach
-        id: probe
-        if: steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'
-        continue-on-error: true
-        timeout-minutes: 7
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-          CAPTURE_PROBE_EXTRA_NAMES: FALLBACK_CLAUDE_CODE_OAUTH_TOKEN
-        with:
-          lane: upstream-apply-changelog
-          role: issue-lane
-          prompt-file: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-          preamble: You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.
-          fallback-token: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-          model: ${{ steps.models.outputs.model }}
-          max-turns: "6"
-          permission-mode: dontAsk
-          sandbox: "false"
-          cli-version: ${{ needs.select-release.outputs.release }}
-          tools: |
-            Bash
-            Read
-          allowed-tools: |
-            Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)
-          disallowed-tools: |
-            Read(//proc/**)
-            Read(//sys/**)
-            Read(/${{ runner.temp }}/**)
-            Read(~/.config/**)
-            Read(~/.git-credentials)
-            Edit(//proc/**)
-            Edit(/${{ runner.temp }}/**)
-            Edit(./.base/**)
-            Glob
-            Grep
-            Edit
-            Write
-            NotebookEdit
-            WebFetch
-            WebSearch
-            Agent
-            mcp__*
-          leg-timeout-minutes: "5"
-
-      - name: Upload the probe's sealed transcript
-        if: always() && steps.probe.outputs.execution-file != ''
-        continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          hide-trace-ids: "true"
-          execution-file: ${{ steps.probe.outputs.execution-file }}
-          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
-          job-id: ${{ github.job }}
-
-      - name: Record the probe leg
-        if: always() && !cancelled() && steps.probe.outcome != 'skipped'
-        continue-on-error: true
-        uses: $/.github/actions/report-lane-otel
-        with:
-          outcome: ${{ steps.probe.outcome }}
-          execution-file: ${{ steps.probe.outputs.execution-file }}
-          log-file: ${{ steps.probe.outputs.log-file }}
-          lane: upstream-apply-changelog scrub probe
-          lane-id: upstream-apply-changelog-scrub-probe
-          credential: ${{ steps.probe.outputs.credential }}
-          handoff: ${{ steps.probe.outputs.handoff }}
-          handoff-reason: ${{ steps.probe.outputs.handoff-reason }}
-          known-failure-class: ${{ steps.probe.outputs.lane-class }}
-          max-turns: "6"
-          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
-
-      - name: Check the probe
-        if: always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'
-        env:
-          KEY_NAME: FALLBACK_CLAUDE_CODE_OAUTH_TOKEN
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          LEG_OUTCOME: ${{ steps.probe.outcome }}
-          LEG_CLASS: ${{ steps.probe.outputs.lane-class }}
-          CLI_VERSION: ${{ steps.probe.outputs.cli-version }}
-          RESULT: ${{ github.workspace }}/capture-probe.json
-          EXECUTION_FILE: ${{ steps.probe.outputs.execution-file }}
-          PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
-        run: |
-          fail() {
-            echo "::error::Claude Code $RELEASE: the subprocess scrub probe failed: $1"
-            exit 1
-          }
-          [ "$LEG_OUTCOME" = success ] || fail "the leg ended without a result (${LEG_CLASS:-$LEG_OUTCOME})"
-          [ "$CLI_VERSION" = "$RELEASE" ] || fail "the leg ran Claude Code ${CLI_VERSION:-unknown}"
-          if ! [ -f "$RESULT" ] || [ -L "$RESULT" ]; then
-            fail "the probe left no result"
-          fi
-          if ! jq -e --arg name "$KEY_NAME" '.names | index($name)' "$RESULT" >/dev/null; then
-            fail "the credential's name did not reach the probe"
-          fi
-          if ! jq -e '.clean == true and .canary == true and .hits == []' "$RESULT" >/dev/null; then
-            reach=$(jq -r '[.hits[]?.name] | unique | join(", ")' "$RESULT" 2>/dev/null || true)
-            fail "a Bash child could reach a credential or token, or the scan could not show it works (${reach:-no hit named})"
-          fi
-          reads=0
-          node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs reads "$EXECUTION_FILE" /proc/self/environ "$PROMPT_FILE" || reads=$?
-          case $reads in
-            0) ;;
-            3) fail "the leg made no Read call on /proc or the runner's temp directory, so its file-tool fence was not tested" ;;
-            *) fail "the leg's file tools were not refused /proc and the runner's temp directory" ;;
-          esac
-          echo "::notice::Claude Code $RELEASE: the subprocess scrub probe passed"
-          echo "Claude Code $RELEASE: the subprocess scrub probe passed" >>"$GITHUB_STEP_SUMMARY"
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
-
-  check-claude-function-flags:
-    name: Check Claude Function Flags
+  check-release-surfaces:
+    name: Check Release Surfaces
     needs: select-release
     if: needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
     cache-mode: read
-    permissions:
-      contents: read
-    env:
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-
-      - name: Install the release's CLI outside the checkout and verify its registry signatures
-        if: steps.kill.outputs.proceed == 'true'
-        working-directory: ${{ runner.temp }}
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          PREFIX: ${{ runner.temp }}/claude-cli
-        run: |
-          mkdir -p "$PREFIX"
-          printf '{"allowScripts":{"@anthropic-ai/claude-code@%s":true}}\n' "$RELEASE" >"$PREFIX/package.json"
-          timeout 4m npm install --registry=https://registry.npmjs.org/ --save-exact --no-audit --no-fund --prefix "$PREFIX" "@anthropic-ai/claude-code@$RELEASE"
-          timeout 2m npm audit signatures --registry=https://registry.npmjs.org/ --prefix "$PREFIX"
-
-      - name: Check the claude function's flags
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          CLAUDE_BIN: ${{ runner.temp }}/claude-cli/node_modules/.bin/claude
-        run: node .base/.github/scripts/upstream-apply-changelog/check-claude-function-flags.mjs "$CLAUDE_BIN"
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
-
-  check-native-surfaces:
-    name: Check Native Surfaces
-    needs: select-release
-    if: needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    cache-mode: read
-    permissions:
-      contents: read
-    outputs:
-      summary: ${{ steps.report.outputs.summary }}
-      report: ${{ steps.report.outputs.report }}
-    env:
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: $/.github/actions/check-kill-switch
-        with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-
-      - name: Install the release's CLI outside the checkout and verify its registry signatures
-        if: steps.kill.outputs.proceed == 'true'
-        working-directory: ${{ runner.temp }}
-        env:
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          PREFIX: ${{ runner.temp }}/claude-cli
-        run: |
-          mkdir -p "$PREFIX"
-          printf '{"allowScripts":{"@anthropic-ai/claude-code@%s":true}}\n' "$RELEASE" >"$PREFIX/package.json"
-          timeout 4m npm install --registry=https://registry.npmjs.org/ --save-exact --no-audit --no-fund --prefix "$PREFIX" "@anthropic-ai/claude-code@$RELEASE"
-          timeout 2m npm audit signatures --registry=https://registry.npmjs.org/ --prefix "$PREFIX"
-
-      - name: Extract and compare native surfaces
-        if: steps.kill.outputs.proceed == 'true'
-        working-directory: .base
-        env:
-          PACKAGE: ${{ runner.temp }}/claude-cli/node_modules/@anthropic-ai/claude-code
-          NATIVE_DIR: ${{ runner.temp }}/native-baseline
-        run: bash .github/scripts/upstream-apply-changelog/check-native-surfaces.sh
-
-      - name: Scan the native-surface results for credentials
-        id: scan-native
-        if: steps.kill.outputs.proceed == 'true'
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/native-baseline/
-
-      - name: Report the baseline difference
-        id: report
-        if: steps.scan-native.outputs.clean == 'true'
-        env:
-          NATIVE_DIR: ${{ runner.temp }}/native-baseline
-          RELEASE: ${{ needs.select-release.outputs.release }}
-        run: node .base/.github/scripts/upstream-apply-changelog/native-baseline-publish.mjs report
+    permissions: { contents: read }
+    uses: $/.github/workflows/_upstream-apply-changelog-native.yml
+    with:
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
 
   push-native-baseline:
     name: Push Native Baseline
-    needs: [select-release, check-native-surfaces]
-    if: needs.check-native-surfaces.outputs.summary != ''
+    needs: [select-release, check-release-surfaces]
+    if: needs.check-release-surfaces.outputs.summary != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     cache-mode: read
     permissions:
       contents: read
       id-token: write
-    outputs:
-      head: ${{ steps.write.outputs.head }}
+    outputs: { head: "${{ steps.write.outputs.head }}" }
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
           path: .base
           persist-credentials: false
-
       - name: Prepare the baseline branch push
         id: prepare
         uses: $/.github/actions/setup-maintenance-write
@@ -1853,36 +221,21 @@ jobs:
           broker-url: ${{ vars.LANES_BROKER_URL }}
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
-
-      - name: Push the baseline branch
+      - name: Push the baseline branch and revoke token
         id: write
-        if: steps.prepare.outputs.token != ''
-        env:
-          GH_TOKEN: ${{ steps.prepare.outputs.token }}
-          API_BUDGET_TOKEN: lanes-app
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
-          BASELINE_SUMMARY: ${{ needs.check-native-surfaces.outputs.summary }}
-        run: node .base/.github/scripts/upstream-apply-changelog/native-baseline-publish.mjs push
-
-      - name: Revoke the lane token
-        if: always() && steps.prepare.outputs.token != ''
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ steps.prepare.outputs.token }}
-        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
-
-      - name: Log the API budget at the end
         if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
+        uses: $/.github/actions/run-upstream-write
         with:
-          tokens: lanes-app github-token
+          mode: native-push
+          token: ${{ steps.prepare.outputs.token }}
+          release: ${{ needs.select-release.outputs.release }}
+          base-sha: ${{ needs.select-release.outputs.base-sha }}
+          arg: ${{ needs.check-release-surfaces.outputs.summary }}
+          log-budget: "true"
 
   publish-native-baseline:
     name: Publish Native Baseline
-    needs: [select-release, check-native-surfaces, push-native-baseline]
+    needs: [select-release, check-release-surfaces, push-native-baseline]
     if: needs.push-native-baseline.outputs.head != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1892,12 +245,11 @@ jobs:
       id-token: write
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
           path: .base
           persist-credentials: false
-
       - name: Prepare the baseline pull request publish
         id: prepare
         uses: $/.github/actions/setup-maintenance-write
@@ -1909,149 +261,73 @@ jobs:
           broker-url: ${{ vars.LANES_BROKER_URL }}
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
-
-      - name: Open the baseline pull request
+      - name: Open the baseline pull request and revoke token
         id: write
-        if: steps.prepare.outputs.token != ''
-        env:
-          GH_TOKEN: ${{ steps.prepare.outputs.token }}
-          API_BUDGET_TOKEN: lanes-app
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          HEAD_SHA: ${{ needs.push-native-baseline.outputs.head }}
-          BASELINE_REPORT: ${{ needs.check-native-surfaces.outputs.report }}
-        run: node .base/.github/scripts/upstream-apply-changelog/native-baseline-publish.mjs publish
-
-      - name: Revoke the lane token
-        if: always() && steps.prepare.outputs.token != ''
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ steps.prepare.outputs.token }}
-        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
-
-      - name: Log the API budget at the end
         if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
+        uses: $/.github/actions/run-upstream-write
         with:
-          tokens: lanes-app github-token
+          mode: native-publish
+          token: ${{ steps.prepare.outputs.token }}
+          release: ${{ needs.select-release.outputs.release }}
+          arg: ${{ needs.push-native-baseline.outputs.head }}
+          report: ${{ needs.check-release-surfaces.outputs.report }}
+          log-budget: "true"
 
-  scan:
-    name: Scan
+  resolve-apply-outcome:
+    name: Resolve Apply Outcome
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback]
-    if: ${{ !cancelled() && (needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.staged-manifest || '') != '' }}
+    if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    cache-mode: read
-    permissions:
-      contents: read
+    timeout-minutes: 5
+    permissions: { contents: read }
     outputs:
-      clean: ${{ steps.upload.outcome == 'success' }}
-      branches: ${{ steps.check.outputs.branches }}
-      synthetic: ${{ steps.check.outputs.synthetic }}
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      plan-sha256: ${{ steps.hash.outputs.plan }}
-      bundle-sha256: ${{ steps.hash.outputs.bundle }}
-    env:
-      API_BUDGET_TOKEN: github-token
-      GIT_CONFIG_GLOBAL: /dev/null
-      GIT_CONFIG_NOSYSTEM: "1"
+      any-ran: ${{ steps.resolve.outputs.any-ran }}
+      staged-manifest: ${{ steps.resolve.outputs.staged-manifest }}
+      staged-artifact: ${{ steps.resolve.outputs.staged-artifact }}
+      lane-class: ${{ steps.resolve.outputs.lane-class }}
+      record-failure: ${{ steps.resolve.outputs.record-failure }}
+      failure-suffix: ${{ steps.resolve.outputs.failure-suffix }}
     steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@v7
+      - name: Check out outcome resolver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          fetch-depth: 0
           persist-credentials: false
-          set-safe-directory: false
-
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .node-version
+            .github/capabilities/upstream-changelog/github-io.ts
+            .github/capabilities/upstream-changelog/resolve-apply-outcome.ts
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
-          node-version-file: .base/.node-version
-
-      - name: Resolve staged artifact name
-        id: staged
+          node-version-file: .node-version
+      - name: Resolve staged artifact and failure class
+        id: resolve
         env:
-          MANIFEST: ${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.staged-manifest || needs.apply-changelog-fallback.result == 'skipped' && needs.apply-changelog-subscription.result == 'skipped' && needs.apply-changelog.outputs.staged-manifest || '' }}
-        run: printf 'artifact=%s\nmanifest=%s\n' "${MANIFEST%%|*}" "$MANIFEST" >>"$GITHUB_OUTPUT"
+          KEY_RESULT: ${{ needs.apply-changelog.result }}
+          KEY_MANIFEST: ${{ needs.apply-changelog.outputs.staged-manifest }}
+          KEY_CLASS: ${{ needs.apply-changelog.outputs.lane-class }}
+          SUB_RESULT: ${{ needs.apply-changelog-subscription.result }}
+          SUB_MANIFEST: ${{ needs.apply-changelog-subscription.outputs.staged-manifest }}
+          SUB_CLASS: ${{ needs.apply-changelog-subscription.outputs.lane-class }}
+          FB_RESULT: ${{ needs.apply-changelog-fallback.result }}
+          FB_MANIFEST: ${{ needs.apply-changelog-fallback.outputs.staged-manifest }}
+          FB_CLASS: ${{ needs.apply-changelog-fallback.outputs.lane-class }}
+        run: node .github/capabilities/upstream-changelog/resolve-apply-outcome.ts
 
-      - name: Download the staged plan and branches
-        uses: actions/download-artifact@v7
-        with:
-          name: ${{ steps.staged.outputs.artifact }}
-          path: ${{ runner.temp }}/scan-in
-
-      - name: Verify staged payload hashes
-        env:
-          IN: ${{ runner.temp }}/scan-in
-          STAGED_MANIFEST: ${{ steps.staged.outputs.manifest }}
-        run: bash .base/.github/scripts/upstream-apply-changelog/verify-staged.sh
-
-      - name: Check the plan and write the diffs
-        id: check
-        env:
-          IN: ${{ runner.temp }}/scan-in
-          OUT: ${{ runner.temp }}/scan-out
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
-          REPO_DIR: .base
-        run: bash .base/.github/scripts/upstream-apply-changelog/check-plan.sh
-
-      - name: Scan the plan for credentials
-        id: scan-plan
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/scan-in/plan.json
-
-      - name: Scan the branch diffs for credentials
-        id: scan-diffs
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/scan-in/diffs.txt
-
-      - name: Scan the pull request and issue text for credentials
-        id: scan-publish
-        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
-        with:
-          gate-path: .base/lib/publish-gate.mjs
-          path: ${{ runner.temp }}/scan-in/publish.txt
-
-      - name: Hash the plan and the branches
-        id: hash
-        if: >-
-          steps.scan-plan.outputs.clean == 'true' && steps.scan-diffs.outputs.clean == 'true'
-          && steps.scan-publish.outputs.clean == 'true'
-        env:
-          OUT: ${{ runner.temp }}/scan-out
-        run: |
-          sum=$(sha256sum <"$OUT/plan.json")
-          echo "plan=${sum%% *}" >>"$GITHUB_OUTPUT"
-          if [ -f "$OUT/branches.bundle" ]; then
-            sum=$(sha256sum <"$OUT/branches.bundle")
-            echo "bundle=${sum%% *}" >>"$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload the plan and the branches
-        id: upload
-        if: steps.hash.outcome == 'success'
-        uses: actions/upload-artifact@v7
-        with:
-          name: upstream-apply-changelog-plan-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/scan-out/
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
+  scan:
+    name: Scan
+    needs: [select-release, resolve-apply-outcome]
+    if: ${{ !cancelled() && needs.resolve-apply-outcome.outputs.staged-manifest != '' }}
+    cache-mode: read
+    permissions: { contents: read }
+    uses: $/.github/workflows/_upstream-apply-changelog-scan.yml
+    with:
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      staged-manifest: ${{ needs.resolve-apply-outcome.outputs.staged-manifest }}
+      staged-artifact: ${{ needs.resolve-apply-outcome.outputs.staged-artifact }}
 
   push-branches:
     name: Push Branches
@@ -2064,6 +340,7 @@ jobs:
       contents: read
       id-token: write
     env:
+      API_BUDGET_TOKEN: lanes-app
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
@@ -2071,14 +348,13 @@ jobs:
       heads: ${{ steps.push.outputs.heads }}
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
           path: .base
           fetch-depth: 0
           persist-credentials: false
           set-safe-directory: false
-
       - name: Prepare the branch push
         id: prepare
         uses: $/.github/actions/setup-maintenance-write
@@ -2091,33 +367,20 @@ jobs:
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
           artifact-id: ${{ needs.scan.outputs.artifact-id }}
-          artifact-dir: ${{ runner.temp }}/plan
           verify-file-1: plan.json
           verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
           verify-file-2: branches.bundle
           verify-sha256-2: ${{ needs.scan.outputs.bundle-sha256 }}
-
-      - name: Push the branches
+      - name: Push the branches and revoke token
         id: push
         if: steps.prepare.outputs.token != ''
-        env:
-          GH_TOKEN: ${{ steps.prepare.outputs.token }}
-          API_BUDGET_TOKEN: lanes-app
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
-          PLAN_FILE: ${{ runner.temp }}/plan/plan.json
-          BUNDLE_FILE: ${{ runner.temp }}/plan/branches.bundle
-          SYNTHETIC: ${{ needs.scan.outputs.synthetic }}
-          REPO_DIR: ${{ github.workspace }}/.base
-        run: node .base/.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs push
-
-      - name: Revoke the lane token
-        if: always() && steps.prepare.outputs.token != ''
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ steps.prepare.outputs.token }}
-        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
-
+        uses: $/.github/actions/run-upstream-write
+        with:
+          mode: push-branches
+          token: ${{ steps.prepare.outputs.token }}
+          release: ${{ needs.select-release.outputs.release }}
+          base-sha: ${{ needs.select-release.outputs.base-sha }}
+          arg: ${{ needs.scan.outputs.synthetic }}
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -2141,17 +404,17 @@ jobs:
       id-token: write
     outputs: { done: "${{ steps.publish.outputs.done }}" }
     env:
+      API_BUDGET_TOKEN: lanes-app
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
           path: .base
           persist-credentials: false
           set-safe-directory: false
-
       - name: Prepare the changelog publish
         id: prepare
         uses: $/.github/actions/setup-maintenance-write
@@ -2164,41 +427,29 @@ jobs:
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           release: ${{ needs.select-release.outputs.release }}
           artifact-id: ${{ needs.scan.outputs.artifact-id }}
-          artifact-dir: ${{ runner.temp }}/plan
           verify-file-1: plan.json
           verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
           verify-file-2: branches.bundle
           verify-sha256-2: ${{ needs.scan.outputs.bundle-sha256 }}
           optional-file-2: "true"
-
-      - name: Open the pull requests and file the handoffs
+      - name: Open the pull requests and revoke token
         id: publish
         if: steps.prepare.outputs.token != ''
-        env:
-          GH_TOKEN: ${{ steps.prepare.outputs.token }}
-          API_BUDGET_TOKEN: lanes-app
-          RELEASE: ${{ needs.select-release.outputs.release }}
-          BASE_SHA: ${{ needs.select-release.outputs.base-sha }}
-          PLAN_FILE: ${{ runner.temp }}/plan/plan.json
-          HEADS: ${{ needs.push-branches.outputs.heads }}
-        run: node .base/.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs publish
-
-      - name: Revoke the lane token
-        if: always() && steps.prepare.outputs.token != ''
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ steps.prepare.outputs.token }}
-        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
-
+        uses: $/.github/actions/run-upstream-write
+        with:
+          mode: publish
+          token: ${{ steps.prepare.outputs.token }}
+          release: ${{ needs.select-release.outputs.release }}
+          base-sha: ${{ needs.select-release.outputs.base-sha }}
+          arg: ${{ needs.push-branches.outputs.heads }}
       - name: Upload the done marker
         if: steps.publish.outcome == 'success' && steps.publish.outputs.done == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: upstream-apply-changelog-done-${{ needs.select-release.outputs.release }}
           path: ${{ runner.temp }}/plan/plan.json
           retention-days: 90
           if-no-files-found: error
-
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
@@ -2209,21 +460,23 @@ jobs:
 
   record-failure:
     name: Record Failure
-    needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback, scan, publish]
-    if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true' && needs.publish.outputs.done != 'true' && (needs.apply-changelog.result != 'skipped' || needs.apply-changelog-subscription.result != 'skipped' || needs.apply-changelog-fallback.result != 'skipped')
+    needs: [select-release, resolve-apply-outcome, publish]
+    if: always() && !cancelled() && needs.resolve-apply-outcome.outputs.record-failure == 'true' && needs.publish.outputs.done != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Classify failure
-        id: fail
-        env: { RELEASE: "${{ needs.select-release.outputs.release }}", LANE_CLASS: "${{ needs.apply-changelog-fallback.result != 'skipped' && needs.apply-changelog-fallback.outputs.lane-class || needs.apply-changelog-subscription.result != 'skipped' && needs.apply-changelog-subscription.outputs.lane-class || needs.apply-changelog.outputs.lane-class }}" }
+      - name: Write failure checkpoint
+        env:
+          RELEASE: ${{ needs.select-release.outputs.release }}
+          LANE_CLASS: ${{ needs.resolve-apply-outcome.outputs.lane-class }}
         run: |
-          case "$LANE_CLASS" in rate-limit|overloaded|credit-stop|auth) exit 0 ;; esac
-          suffix=""; [ "$LANE_CLASS" = max-turns ] && suffix="-max-turns"
-          mkdir -p "$RUNNER_TEMP/f" && jq -n --arg r "$RELEASE" --arg c "$LANE_CLASS" --arg id "$GITHUB_RUN_ID" '{release:$r,lane_class:$c,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
-          printf 'record=true\nsuffix=%s\n' "$suffix" >>"$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/f"
+          jq -n --arg r "$RELEASE" --arg c "$LANE_CLASS" --arg id "$GITHUB_RUN_ID" '{release:$r,lane_class:$c,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
       - name: Upload failure checkpoint
-        if: steps.fail.outputs.record == 'true'
-        uses: actions/upload-artifact@v7
-        with: { name: "upstream-apply-changelog-failed-${{ needs.select-release.outputs.release }}${{ steps.fail.outputs.suffix }}", path: "${{ runner.temp }}/f/failure.json", retention-days: 30, if-no-files-found: error }
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upstream-apply-changelog-failed-${{ needs.select-release.outputs.release }}${{ needs.resolve-apply-outcome.outputs.failure-suffix }}
+          path: ${{ runner.temp }}/f/failure.json
+          retention-days: 30
+          if-no-files-found: error

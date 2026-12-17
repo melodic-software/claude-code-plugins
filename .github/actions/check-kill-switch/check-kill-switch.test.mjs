@@ -559,19 +559,23 @@ const GATES = {
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
   "upstream-apply-changelog.yml": {
-    "select-release": "start",
-    "apply-changelog": "switch",
-    "apply-changelog-subscription": "switch",
-    "apply-changelog-fallback": "switch",
-    "verify-env-scrub": "switch",
-    "verify-env-scrub-subscription": "switch",
-    "verify-env-scrub-fallback": "switch",
-    "check-claude-function-flags": "switch",
-    "check-native-surfaces": "switch",
     "push-native-baseline": "switch",
     "publish-native-baseline": "switch",
     "push-branches": "switch",
     publish: "switch",
+  },
+  "_upstream-apply-changelog-select.yml": {
+    "select-release": "start",
+  },
+  "_upstream-apply-changelog-leg.yml": {
+    "apply-changelog": "switch",
+  },
+  "_upstream-apply-changelog-scrub.yml": {
+    "verify-env-scrub": "switch",
+  },
+  "_upstream-apply-changelog-native.yml": {
+    "check-claude-function-flags": "switch",
+    "check-native-surfaces": "switch",
   },
 };
 

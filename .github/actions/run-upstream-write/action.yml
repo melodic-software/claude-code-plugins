@@ -1,0 +1,116 @@
+name: Run Upstream Write
+description: >-
+  Run one upstream-apply-changelog write command using a minted lane token,
+  always revoke the token afterward, and optionally log the job API budget.
+
+inputs:
+  mode:
+    description: Write command mode (native-push, native-publish, push-branches, or publish).
+    required: true
+  token:
+    description: Minted lane token from setup-maintenance-write.
+    required: true
+  release:
+    description: Claude Code release version being processed.
+    required: true
+  base-sha:
+    description: Default branch commit SHA checked out into .base.
+    required: false
+    default: ""
+  arg:
+    description: Mode-specific input (BASELINE_SUMMARY, HEAD_SHA, SYNTHETIC, or HEADS).
+    required: false
+    default: ""
+  report:
+    description: Baseline diff report for native-publish mode.
+    required: false
+    default: ""
+  log-budget:
+    description: When true, run log-api-budget.sh for lanes-app and github-token after revoking.
+    required: false
+    default: "false"
+
+outputs:
+  head:
+    description: Pushed baseline head SHA from native-push mode.
+    value: ${{ steps.native-push.outputs.head }}
+  heads:
+    description: Pushed branch heads map from push-branches mode.
+    value: ${{ steps.push-branches.outputs.heads }}
+  done:
+    description: Whether publish marked the release done.
+    value: ${{ steps.publish.outputs.done }}
+
+runs:
+  using: composite
+  steps:
+    - name: Push the baseline branch
+      id: native-push
+      if: inputs.token != '' && inputs.mode == 'native-push'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        API_BUDGET_TOKEN: lanes-app
+        RELEASE: ${{ inputs.release }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        BASELINE_SUMMARY: ${{ inputs.arg }}
+      run: node .base/.github/scripts/upstream-apply-changelog/native-baseline-publish.mjs push
+
+    - name: Open the baseline pull request
+      id: native-publish
+      if: inputs.token != '' && inputs.mode == 'native-publish'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        API_BUDGET_TOKEN: lanes-app
+        RELEASE: ${{ inputs.release }}
+        HEAD_SHA: ${{ inputs.arg }}
+        BASELINE_REPORT: ${{ inputs.report }}
+      run: node .base/.github/scripts/upstream-apply-changelog/native-baseline-publish.mjs publish
+
+    - name: Push the branches
+      id: push-branches
+      if: inputs.token != '' && inputs.mode == 'push-branches'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        API_BUDGET_TOKEN: lanes-app
+        RELEASE: ${{ inputs.release }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        PLAN_FILE: ${{ runner.temp }}/plan/plan.json
+        BUNDLE_FILE: ${{ runner.temp }}/plan/branches.bundle
+        SYNTHETIC: ${{ inputs.arg }}
+        REPO_DIR: ${{ github.workspace }}/.base
+      run: node .base/.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs push
+
+    - name: Open the pull requests and file the handoffs
+      id: publish
+      if: inputs.token != '' && inputs.mode == 'publish'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        API_BUDGET_TOKEN: lanes-app
+        RELEASE: ${{ inputs.release }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        PLAN_FILE: ${{ runner.temp }}/plan/plan.json
+        HEADS: ${{ inputs.arg }}
+      run: node .base/.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs publish
+
+    - name: Revoke the lane token
+      if: always() && inputs.token != ''
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash .base/.github/scripts/lib/revoke-lane-token.sh
+
+    - name: Log the API budget at the end
+      if: always() && inputs.log-budget == 'true'
+      continue-on-error: true
+      shell: bash
+      env:
+        TOKENS: lanes-app github-token
+      run: |
+        if [ -f .base/.github/actions/log-api-budget/log-api-budget.sh ]; then
+          bash .base/.github/actions/log-api-budget/log-api-budget.sh
+        fi

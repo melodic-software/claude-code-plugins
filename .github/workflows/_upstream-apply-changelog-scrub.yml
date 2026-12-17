@@ -1,0 +1,233 @@
+name: Upstream Apply Changelog Scrub
+
+on:
+  workflow_call:
+    inputs:
+      leg:
+        description: Credential leg (key, subscription, or fallback).
+        required: true
+        type: string
+      caller-job-id:
+        description: Caller job id preserved in transcript and telemetry names.
+        required: true
+        type: string
+      release:
+        description: Claude Code release version being probed.
+        required: true
+        type: string
+      base-sha:
+        description: Default branch commit checked out into .base.
+        required: true
+        type: string
+      key-name:
+        description: Credential secret name verified by the scrub probe.
+        required: true
+        type: string
+      prev-reason:
+        description: Previous leg handoff reason passed to subscription or fallback.
+        required: false
+        type: string
+        default: ""
+    secrets:
+      credential:
+        description: Credential secret for this probe leg.
+        required: false
+      fallback-credential:
+        description: Fallback subscription secret checked for presence on the subscription leg.
+        required: false
+    outputs:
+      next-leg:
+        description: Next credential leg to invoke, if any.
+        value: ${{ jobs.verify-env-scrub.outputs.next-leg }}
+      next-reason:
+        description: Reason for handing off to the next leg.
+        value: ${{ jobs.verify-env-scrub.outputs.next-reason }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify-env-scrub:
+    name: Verify Env Scrub Leg
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    cache-mode: read
+    permissions:
+      contents: read
+    outputs:
+      next-leg: ${{ steps.next.outputs.next-leg }}
+      next-reason: ${{ steps.next.outputs.next-reason }}
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: $/.github/actions/check-kill-switch
+        with:
+          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+
+      - name: Resolve the model
+        id: models
+        if: steps.kill.outputs.proceed == 'true'
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route verify-env-scrub
+
+      - name: Check the key switch
+        id: key-switch
+        if: steps.models.outcome == 'success'
+        env:
+          METERED_ON: ${{ vars.METERED_API_KEYS_ENABLED }}
+        run: |
+          key_off=true
+          if [[ "$METERED_ON" == "true" ]]; then key_off=false; fi
+          echo "key-off=$key_off" >>"$GITHUB_OUTPUT"
+
+      - name: Check the credential
+        id: credential
+        if: steps.models.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          leg: ${{ inputs.leg }}
+          role: issue-lane
+          credential-set: ${{ secrets.credential != '' }}
+          fallback-set: ${{ secrets.fallback-credential != '' }}
+          key-off: ${{ steps.key-switch.outputs.key-off != 'false' }}
+          reason: ${{ inputs.prev-reason }}
+
+      - name: Apply the Claude managed settings
+        if: steps.models.outcome == 'success'
+        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
+
+      - name: Isolate the runner
+        if: steps.models.outcome == 'success'
+        uses: $/.github/actions/setup-runner-isolation
+        with:
+          install-subprocess-isolation: "true"
+
+      - name: Write the probe prompt
+        if: steps.models.outcome == 'success'
+        env:
+          PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
+        run: node .base/.github/capabilities/upstream-changelog/write-probe-prompt.ts
+
+      - name: Probe what a Bash child can reach
+        id: probe
+        if: steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'
+        continue-on-error: true
+        timeout-minutes: 7
+        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
+          CAPTURE_PROBE_EXTRA_NAMES: ${{ inputs.key-name }}
+        with:
+          lane: upstream-apply-changelog
+          role: issue-lane
+          prompt-file: ${{ runner.temp }}/upstream-apply-changelog-probe.md
+          preamble: You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.
+          api-key: ${{ inputs.leg == 'key' && secrets.credential || '' }}
+          subscription-token: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
+          fallback-token: ${{ inputs.leg == 'fallback' && secrets.credential || '' }}
+          fallback-ready: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}
+          model: ${{ steps.models.outputs.model }}
+          max-turns: "6"
+          permission-mode: dontAsk
+          sandbox: "false"
+          cli-version: ${{ inputs.release }}
+          tools: |
+            Bash
+            Read
+          allowed-tools: |
+            Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)
+          disallowed-tools: |
+            Read(//proc/**)
+            Read(//sys/**)
+            Read(/${{ runner.temp }}/**)
+            Read(~/.config/**)
+            Read(~/.git-credentials)
+            Edit(//proc/**)
+            Edit(/${{ runner.temp }}/**)
+            Edit(./.base/**)
+            Glob
+            Grep
+            Edit
+            Write
+            NotebookEdit
+            WebFetch
+            WebSearch
+            Agent
+            mcp__*
+          leg-timeout-minutes: "5"
+
+      - name: Upload the probe's sealed transcript
+        if: always() && steps.probe.outputs.execution-file != ''
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          hide-trace-ids: "true"
+          execution-file: ${{ steps.probe.outputs.execution-file }}
+          public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+          job-id: ${{ inputs.caller-job-id }}
+
+      - name: Record the probe leg
+        if: always() && !cancelled() && steps.probe.outcome != 'skipped'
+        continue-on-error: true
+        uses: $/.github/actions/report-lane-otel
+        with:
+          outcome: ${{ steps.probe.outcome }}
+          execution-file: ${{ steps.probe.outputs.execution-file }}
+          log-file: ${{ steps.probe.outputs.log-file }}
+          lane: upstream-apply-changelog scrub probe
+          lane-id: upstream-apply-changelog-scrub-probe
+          leg-id: ${{ inputs.caller-job-id }}
+          credential: ${{ steps.probe.outputs.credential }}
+          handoff: ${{ steps.probe.outputs.handoff }}
+          handoff-reason: ${{ steps.probe.outputs.handoff-reason }}
+          known-failure-class: ${{ steps.probe.outputs.lane-class }}
+          max-turns: "6"
+          fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
+
+      - name: Check the probe
+        if: always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'
+        env:
+          KEY_NAME: ${{ inputs.key-name }}
+          RELEASE: ${{ inputs.release }}
+          LEG_OUTCOME: ${{ steps.probe.outcome }}
+          LEG_CLASS: ${{ steps.probe.outputs.lane-class }}
+          CLI_VERSION: ${{ steps.probe.outputs.cli-version }}
+          RESULT: ${{ github.workspace }}/capture-probe.json
+          EXECUTION_FILE: ${{ steps.probe.outputs.execution-file }}
+          PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
+        run: node .base/.github/capabilities/upstream-changelog/check-probe.ts
+
+      - name: Pick the next leg
+        id: next
+        if: ${{ always() }}
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          state: ${{ steps.credential.outputs.state }}
+          handoff: ${{ steps.probe.outputs.handoff }}
+          handoff-reason: ${{ steps.probe.outputs.handoff-reason }}
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
