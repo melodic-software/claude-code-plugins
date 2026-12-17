@@ -17,30 +17,52 @@ export const stepsOf = (jobBlock) =>
     .slice(1)
     .map((text) => ({ name: /^ {6}- name: (.*)$/m.exec(text)[1], text: text.replace(/\s*(?:\n {6}#.*)*\s*$/, "\n") }));
 
+const readToJsonArg = (raw, startIndex) => {
+  let i = startIndex;
+  let depth = 1;
+  let inQuote = false;
+  while (i < raw.length && depth > 0) {
+    const ch = raw[i];
+    if (inQuote && ch === "'" && raw[i + 1] === "'") {
+      i += 2;
+      continue;
+    }
+    if (ch === "'") inQuote = !inQuote;
+    else if (!inQuote && ch === "(") depth += 1;
+    else if (!inQuote && ch === ")") depth -= 1;
+    i += 1;
+  }
+  return depth === 0 ? { arg: raw.slice(startIndex, i - 1).trim(), nextIndex: i } : null;
+};
+
 const parseFormatArgs = (raw) => {
   const args = [];
   let i = 0;
   while (i < raw.length) {
     while (i < raw.length && /[\s,]/.test(raw[i])) i += 1;
     if (!raw.startsWith("toJSON(", i)) return null;
-    i += "toJSON(".length;
-    const start = i;
-    let depth = 1;
-    let inQuote = false;
-    while (i < raw.length && depth > 0) {
-      const ch = raw[i];
-      if (inQuote) {
-        if (ch === "'" && raw[i + 1] === "'") i += 1;
-        else if (ch === "'") inQuote = false;
-      } else if (ch === "'") inQuote = true;
-      else if (ch === "(") depth += 1;
-      else if (ch === ")") depth -= 1;
-      i += 1;
-    }
-    if (depth !== 0) return null;
-    args.push(raw.slice(start, i - 1).trim());
+    const read = readToJsonArg(raw, i + "toJSON(".length);
+    if (!read) return null;
+    args.push(read.arg);
+    i = read.nextIndex;
   }
   return args;
+};
+
+const parseJsonObject = (text) => {
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const mergeParsedEntries = (map, parsed, resolveValue) => {
+  if (!parsed) return;
+  for (const [k, v] of Object.entries(parsed)) {
+    if (!(k in map)) map[k] = resolveValue(v);
+  }
 };
 
 const expandOptionsJson = (map) => {
@@ -49,12 +71,7 @@ const expandOptionsJson = (map) => {
   const trimmed = raw.trim();
   const single = /^'([\s\S]*)'$/.exec(trimmed);
   if (single) {
-    try {
-      const parsed = JSON.parse(single[1].replace(/''/g, "'"));
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        for (const [k, v] of Object.entries(parsed)) if (!(k in map)) map[k] = String(v);
-      }
-    } catch {}
+    mergeParsedEntries(map, parseJsonObject(single[1].replace(/''/g, "'")), String);
     return map;
   }
   const fmt = /^\$\{\{\s*format\('((?:[^']|'')*)',\s*([\s\S]+)\)\s*\}\}$/.exec(trimmed);
@@ -63,16 +80,10 @@ const expandOptionsJson = (map) => {
   if (!args) return map;
   const template = fmt[1].replace(/''/g, "'").replace(/\{\{/g, "{").replace(/\}\}/g, "}");
   const materialized = template.replace(/\{(\d+)\}/g, (_, idx) => JSON.stringify(`__EXPR_${idx}__`));
-  try {
-    const parsed = JSON.parse(materialized);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      for (const [k, v] of Object.entries(parsed)) {
-        if (k in map) continue;
-        const placeholder = typeof v === "string" && /^__EXPR_(\d+)__$/.exec(v);
-        map[k] = placeholder ? `\${{ ${args[Number(placeholder[1])]} }}` : String(v);
-      }
-    }
-  } catch {}
+  mergeParsedEntries(map, parseJsonObject(materialized), (v) => {
+    const placeholder = typeof v === "string" && /^__EXPR_(\d+)__$/.exec(v);
+    return placeholder ? `\${{ ${args[Number(placeholder[1])]} }}` : String(v);
+  });
   return map;
 };
 
