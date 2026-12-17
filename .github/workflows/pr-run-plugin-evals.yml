@@ -184,9 +184,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          lane: pr-run-plugin-evals
+          options-json: ${{ format('{{"value":{0},"repo-value":{1},"lane":"pr-run-plugin-evals"}}', toJSON(vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || ''), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
         env:
@@ -449,8 +447,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+          options-json: ${{ format('{{"value":{0},"repo-value":{1}}}', toJSON(vars.AUTOMATION_LANES_ENABLED), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
         env:

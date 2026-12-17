@@ -25,85 +25,6 @@ description: >
   output also keeps the lane stopped.
 
 inputs:
-  value:
-    description: >
-      The org kill-switch value, normally `vars.AUTOMATION_LANES_ENABLED`. Only
-      the exact string `true` lets the lane proceed.
-    required: false
-    default: ""
-  repo-value:
-    description: >
-      The repository kill-switch value, normally
-      `vars.AUTOMATION_LANES_REPO_ENABLED`. Only the exact string `true` lets
-      the lane proceed.
-    required: false
-    default: ""
-  budget:
-    description: >
-      `true` also reads the GITHUB_TOKEN budget. Set it only on a gate that
-      starts new work; a gate that finishes or judges existing work keeps the
-      default, switches only, so a low budget never throws that work away.
-    required: false
-    default: "false"
-  project:
-    description: >
-      `true`, with budget "true", also stops the lane while the pacer's
-      projection of the window's spend to github-token's start-run-minutes
-      ahead leaves under start-project of the limit, both from
-      rate-limits.json; with the reset sooner, the share is scaled by the
-      seconds to the reset over the run's seconds. Set only on the issue lane's first call.
-    required: false
-    default: "false"
-  defer:
-    description: >
-      `true` stops a job whose work a later run recovers while the window's
-      burn rate, projected defer-minutes ahead, leaves under github-token's
-      defer-project share of the limit (limits.api in resolved-config over
-      rate-limits.json); with the reset sooner, the share is scaled by the
-      seconds to the reset over the horizon's seconds. Reads no
-      start-gate floor and never waits. Never defers when the run attempt is
-      over 1, so a re-run always does its work. defer-project 0 turns it off.
-    required: false
-    default: "false"
-  defer-minutes:
-    description: >
-      With defer "true", the job's horizon in whole minutes, the p90 of its
-      measured run time, over any config value. Empty (the default): the
-      resolved config's horizon (defer-job).
-    required: false
-    default: ""
-  defer-job:
-    description: >
-      With defer "true", the suffix of the job's horizon key: github-token's
-      defer-run-minutes-<defer-job> (limits.api in resolved-config over
-      rate-limits.json), else defer-run-minutes when that key is unset.
-    required: false
-    default: ""
-  resolved-config:
-    description: >
-      With defer "true", a JSON file holding `limits.api`, whose github-token
-      defer-project and defer-run-minutes override rate-limits.json's. Empty or
-      unreadable: rate-limits.json's.
-    required: false
-    default: ""
-  wait-seconds:
-    description: >
-      With budget "true", a budget stop whose reset is within this many
-      seconds waits for it and reads the budget once more, so the start goes
-      ahead after the reset. Whole seconds over 60, at most rate-guard.mjs's
-      WAIT_BUDGET_SECONDS.workResolveIssue; empty (the default) never waits.
-      The job's timeout must hold the wait.
-    required: false
-    default: ""
-  stop-notice:
-    description: >
-      The notice a stop writes, as `::notice::` and one line: `{why}` becomes
-      "the GITHUB_TOKEN budget is low until <reset> (epoch seconds), which
-      stops" on a budget stop, "the lane's lanes block stops" on lane-off,
-      at-cap or not-due, and "the lanes kill switch stops" otherwise, and `{reason}` and `{cause}` the outputs of the same names. Empty (the
-      default) writes none.
-    required: false
-    default: ""
   token:
     description: >
       The token whose GET /rate_limit answer is the budget reading, and that
@@ -111,42 +32,13 @@ inputs:
       job's GITHUB_TOKEN.
     required: false
     default: ${{ github.token }}
-  lane:
-    description: >
-      The lane id. Set, the gate also reads the lane's lanes.<id> block in
-      .github/automation-lanes.json and stops with cause lane-off (enabled false, or
-      a block it cannot read), at-cap (max-open reached) or not-due (inside
-      every-days of the last done-job success). Empty reads no block.
-    required: false
-    default: ""
-  base-path:
-    description: With lane, the checkout holding .github/automation-lanes.json.
-    required: false
-    default: .base
-  standards-path:
-    description: Deprecated unused input kept for caller compatibility.
-    required: false
-    default: ""
-  force:
-    description: >
-      `true` on a workflow_dispatch run skips lane-off and not-due; never the
-      switches, the budget or at-cap. Any other event never reads it.
-    required: false
-    default: "false"
-  done-job:
-    description: >
-      With lane, the job whose success on a completed main run of
-      <lane>.yml marks the lane's last run, for every-days. Empty: no
-      cadence.
-    required: false
-    default: ""
   options-json:
     description: >
-      Optional JSON object carrying non-secret kebab-case kill-switch options
-      (value, repo-value, budget, project, defer, defer-minutes, defer-job,
+      JSON object carrying non-secret kebab-case kill-switch options (value,
+      repo-value, budget, project, defer, defer-minutes, defer-job,
       resolved-config, wait-seconds, stop-notice, lane, base-path,
-      standards-path, force, done-job). Explicit legacy inputs override values
-      in this object. Secret `token` must be passed as a dedicated input.
+      standards-path, force, done-job). Secret `token` must be passed as a
+      dedicated input.
     required: false
     default: "{}"
 
@@ -186,24 +78,24 @@ runs:
       id: check
       shell: bash
       env:
-        KILL_SWITCH_VALUE: ${{ inputs.value }}
-        REPO_KILL_SWITCH_VALUE: ${{ inputs.repo-value }}
-        BUDGET_CHECK: ${{ inputs.budget }}
-        PROJECT_CHECK: ${{ inputs.project }}
-        DEFER_CHECK: ${{ inputs.defer }}
-        DEFER_MINUTES: ${{ inputs.defer-minutes }}
-        DEFER_JOB: ${{ inputs.defer-job }}
-        RESOLVED_CONFIG: ${{ inputs.resolved-config }}
+        KILL_SWITCH_VALUE: ""
+        REPO_KILL_SWITCH_VALUE: ""
+        BUDGET_CHECK: "false"
+        PROJECT_CHECK: "false"
+        DEFER_CHECK: "false"
+        DEFER_MINUTES: ""
+        DEFER_JOB: ""
+        RESOLVED_CONFIG: ""
         RUN_ATTEMPT: ${{ github.run_attempt }}
-        WAIT_SECONDS: ${{ inputs.wait-seconds }}
+        WAIT_SECONDS: ""
         BUDGET_TOKEN: ${{ inputs.token }}
-        STOP_NOTICE: ${{ inputs.stop-notice }}
-        LANE: ${{ inputs.lane }}
-        BASE_PATH: ${{ inputs.base-path }}
-        STANDARDS_DIR: ${{ inputs.standards-path }}
-        FORCE: ${{ inputs.force }}
+        STOP_NOTICE: ""
+        LANE: ""
+        BASE_PATH: .base
+        STANDARDS_DIR: ""
+        FORCE: "false"
         EVENT_NAME: ${{ github.event_name }}
-        DONE_JOB: ${{ inputs.done-job }}
+        DONE_JOB: ""
         OPTIONS_JSON: ${{ inputs.options-json }}
         REPOSITORY: ${{ github.repository }}
       run: node "$GITHUB_ACTION_PATH/check-kill-switch.mjs"

@@ -95,9 +95,7 @@ jobs:
         id: kill
         uses: $/.github/actions/check-kill-switch
         with:
-          value: ${{ vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || '' }}
-          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          lane: ${{ inputs.lane-block }}
+          options-json: ${{ format('{{"value":{0},"repo-value":{1},"lane":{2}}}', toJSON(vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || ''), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED), toJSON(inputs.lane-block)) }}
 
       - name: Check upstream status
         id: upstream
