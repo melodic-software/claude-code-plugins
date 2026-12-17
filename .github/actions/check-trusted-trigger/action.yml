@@ -82,6 +82,7 @@ runs:
       id: check
       shell: bash
       env:
+        CHECK_TRUSTED_TRIGGER_STRICT_OPTIONS: "true"
         EVENT_NAME: ${{ github.event_name }}
         OPT_DEFAULT_EVENT_NAME: ${{ github.event_name }}
         EVENT_PATH: ${{ github.event_path }}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -88,6 +88,10 @@ function writeJson(name, value) {
   return file;
 }
 
+function optionalEnv(entries) {
+  return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
+}
+
 async function gate({
   eventName,
   event,
@@ -149,34 +153,32 @@ async function gate({
       TRIGGERING_ACTOR: triggeringActor,
       REPOSITORY,
       GITHUB_OUTPUT: outputPath,
-      ...(dispatcherRunId === undefined ? {} : { DISPATCHER_RUN_ID: dispatcherRunId }),
-      ...(dispatcherWorkflow === undefined ? {} : { DISPATCHER_WORKFLOW: dispatcherWorkflow }),
-      ...(runDispatcherWorkflow === undefined
-        ? {}
-        : { RUN_DISPATCHER_WORKFLOW: runDispatcherWorkflow }),
-      ...(runDispatcherUpstreams === undefined
-        ? {}
-        : { RUN_DISPATCHER_UPSTREAMS: runDispatcherUpstreams }),
-      ...(runDispatcherRelay === undefined ? {} : { RUN_DISPATCHER_RELAY: runDispatcherRelay }),
-      ...(expectedUpstreamHead === undefined ? {} : { EXPECTED_UPSTREAM_HEAD: expectedUpstreamHead }),
-      ...(pushedCommit === undefined ? {} : { PUSHED_COMMIT: pushedCommit }),
-      ...(lanesAppId === undefined ? {} : { LANES_APP_ID: lanesAppId }),
-      ...(requirePr === undefined ? {} : { REQUIRE_PR: requirePr }),
-      ...(runId === undefined ? {} : { GITHUB_RUN_ID: runId }),
-      ...(dispatchedWorkflow === undefined ? {} : { DISPATCHED_WORKFLOW: dispatchedWorkflow }),
-      ...(requireKind === undefined ? {} : { REQUIRE_KIND: requireKind }),
-      ...(appLabel === undefined ? {} : { APP_LABEL: appLabel }),
-      ...(appFieldId === undefined ? {} : { APP_FIELD_ID: appFieldId }),
-      ...(appFieldOption === undefined ? {} : { APP_FIELD_OPTION: appFieldOption }),
-      ...(appFieldName === undefined ? {} : { APP_FIELD_NAME: appFieldName }),
-      ...(appFieldOptionName === undefined ? {} : { APP_FIELD_OPTION_NAME: appFieldOptionName }),
-      ...(appFieldConfig === undefined ? {} : { APP_FIELD_CONFIG: appFieldConfig }),
-      ...(reconcilerWorkflow === undefined ? {} : { RECONCILER_WORKFLOW: reconcilerWorkflow }),
-      ...(ciStatusRerunWorkflow === undefined ? {} : { CI_STATUS_RERUN_WORKFLOW: ciStatusRerunWorkflow }),
-      ...(runAttempt === undefined ? {} : { GITHUB_RUN_ATTEMPT: runAttempt }),
-      ...(faultReason === undefined ? {} : { FAULT_REASON: faultReason }),
-      ...(botSenderIds === undefined ? {} : { BOT_SENDER_IDS: botSenderIds }),
-      ...(issueAuthor === undefined ? {} : { ISSUE_AUTHOR: issueAuthor }),
+      ...optionalEnv({
+        DISPATCHER_RUN_ID: dispatcherRunId,
+        DISPATCHER_WORKFLOW: dispatcherWorkflow,
+        RUN_DISPATCHER_WORKFLOW: runDispatcherWorkflow,
+        RUN_DISPATCHER_UPSTREAMS: runDispatcherUpstreams,
+        RUN_DISPATCHER_RELAY: runDispatcherRelay,
+        EXPECTED_UPSTREAM_HEAD: expectedUpstreamHead,
+        PUSHED_COMMIT: pushedCommit,
+        LANES_APP_ID: lanesAppId,
+        REQUIRE_PR: requirePr,
+        GITHUB_RUN_ID: runId,
+        DISPATCHED_WORKFLOW: dispatchedWorkflow,
+        REQUIRE_KIND: requireKind,
+        APP_LABEL: appLabel,
+        APP_FIELD_ID: appFieldId,
+        APP_FIELD_OPTION: appFieldOption,
+        APP_FIELD_NAME: appFieldName,
+        APP_FIELD_OPTION_NAME: appFieldOptionName,
+        APP_FIELD_CONFIG: appFieldConfig,
+        RECONCILER_WORKFLOW: reconcilerWorkflow,
+        CI_STATUS_RERUN_WORKFLOW: ciStatusRerunWorkflow,
+        GITHUB_RUN_ATTEMPT: runAttempt,
+        FAULT_REASON: faultReason,
+        BOT_SENDER_IDS: botSenderIds,
+        ISSUE_AUTHOR: issueAuthor,
+      }),
     },
     github: withOwnRun,
     sleep,
@@ -4203,6 +4205,15 @@ test("reconciler record: no record does not vouch, after one re-read", async () 
 });
 
 const RECORD_LISTING = listing(rerunRecord({ name: rerunRecordAt(2) }));
+function listingResponse(entry, ifNoneMatch) {
+  const { etag = null, body, status } = entry;
+  const headers = etag === null ? {} : { etag };
+  if (status === 304 || (etag !== null && ifNoneMatch === etag)) {
+    return new Response(null, { status: 304, headers });
+  }
+  return Response.json(body, { headers });
+}
+
 function conditionalClient(listings, { runFailsFirst = true } = {}) {
   const routes = rerunRoutes();
   const sent = [];
@@ -4212,12 +4223,13 @@ function conditionalClient(listings, { runFailsFirst = true } = {}) {
     const ifNoneMatch = init.headers["If-None-Match"];
     if (key === rerunArtifactsRouteAt(2)) {
       sent.push(ifNoneMatch);
-      const { etag = null, body, status } = listings.shift();
-      const headers = etag === null ? {} : { etag };
-      return status === 304 || (etag !== null && ifNoneMatch === etag) ? new Response(null, { status: 304, headers }) : Response.json(body, { headers });
+      return listingResponse(listings.shift(), ifNoneMatch);
     }
-    if (key === reconcilerRoute && runFailsFirst && (runReads += 1) === 1) {
-      return Response.json({ message: "Not Found" }, { status: 404 });
+    if (key === reconcilerRoute && runFailsFirst) {
+      runReads += 1;
+      if (runReads === 1) {
+        return Response.json({ message: "Not Found" }, { status: 404 });
+      }
     }
     return key in routes ? Response.json(routes[key]) : Response.json({ message: "Not Found" }, { status: 404 });
   };
@@ -4364,6 +4376,7 @@ test("options-json: action.yml contracts to <= 7 inputs and forwards OPTIONS_JSO
   assert.ok(inputNames.length <= 7, `expected <= 7 inputs, got ${inputNames.length}: ${inputNames.join(", ")}`);
   assert.ok(inputNames.includes("options-json"));
   assert.ok(inputNames.includes("payload-file"));
+  assert.match(action, /\n {8}CHECK_TRUSTED_TRIGGER_STRICT_OPTIONS: "true"\n/);
   assert.match(action, /\n {8}OPTIONS_JSON: \$\{\{ inputs\.options-json \}\}\n/);
   assert.match(action, /\n {8}OPTIONS_PAYLOAD_FILE: \$\{\{ inputs\.payload-file \}\}\n/);
 
@@ -4390,9 +4403,12 @@ test("options-json: action.yml contracts to <= 7 inputs and forwards OPTIONS_JSO
   });
   assert.deepEqual(readOutputs(readFileSync(outputPath, "utf8")), STOPPED("read-fault"));
 
+  const unknownPayload = writeJson("unknown-payload.json", { "bogus-key": "x" });
   for (const [label, extraEnv] of [
     ["invalid options-json", { OPTIONS_JSON: "{bad" }],
     ["forbidden github-token", { OPTIONS_JSON: JSON.stringify({ "github-token": "ghp_x" }) }],
+    ["unknown option in options-json", { OPTIONS_JSON: JSON.stringify({ "unknown-flag": true }) }],
+    ["unknown option in payload-file", { OPTIONS_PAYLOAD_FILE: unknownPayload }],
     ["unreadable payload-file", { OPTIONS_PAYLOAD_FILE: path.join(dir, "missing.json") }],
   ]) {
     const failOut = writeJson(`fail-${label.replaceAll(" ", "-")}`, "");
@@ -4412,4 +4428,91 @@ test("options-json: action.yml contracts to <= 7 inputs and forwards OPTIONS_JSO
     });
     assert.deepEqual(readOutputs(readFileSync(failOut, "utf8")), STOPPED("list-unreadable"), label);
   }
+});
+
+test("options-json: strict mode ignores ambient legacy env vars and rejects unknown keys", async () => {
+  const standardsDir = path.join(dir, "standards");
+  mkdirSync(path.join(standardsDir, "components/trusted-actors"), { recursive: true });
+  writeFileSync(path.join(standardsDir, "components/trusted-actors/trusted-actors.json"), readFileSync(LIST, "utf8"));
+  const dispatchEventPath = writeJson("strict-dispatch.json", fixture("event-workflow-dispatch.json"));
+  const own = { id: Number(OWN_RUN_ID), run_attempt: 1, triggering_actor: USERS["kyle-sexton"] };
+  const baseStrictEnv = {
+    CHECK_TRUSTED_TRIGGER_STRICT_OPTIONS: "true",
+    EVENT_NAME: "workflow_dispatch",
+    OPT_DEFAULT_EVENT_NAME: "workflow_dispatch",
+    EVENT_PATH: dispatchEventPath,
+    OPT_DEFAULT_EVENT_PATH: dispatchEventPath,
+    TRIGGERING_ACTOR: "kyle-sexton",
+    OPT_DEFAULT_TRIGGERING_ACTOR: "kyle-sexton",
+    STANDARDS_DIR: standardsDir,
+    LANES_APP_ID: "",
+    REPOSITORY,
+    GITHUB_RUN_ID: OWN_RUN_ID,
+    GITHUB_RUN_ATTEMPT: "1",
+  };
+
+  // Ambient REQUIRE_PR=false and PR_NUMBER=999 must be ignored when OPTIONS_JSON is empty "{}"
+  const defaultOut = writeJson("strict-default-out", "");
+  const defaultGithub = fakeGitHub({
+    [`GET /repos/${REPOSITORY}/pulls/999`]: fixture("api-pull-42.json"),
+    [OWN_ROUTE]: own,
+  });
+  await main({
+    env: {
+      ...baseStrictEnv,
+      GITHUB_OUTPUT: defaultOut,
+      OPTIONS_JSON: "{}",
+      REQUIRE_PR: "false",
+      PR_NUMBER: "999",
+    },
+    github: defaultGithub,
+    sleep: async () => {},
+  });
+  assert.deepEqual(readOutputs(readFileSync(defaultOut, "utf8")), STOPPED("no-pr"));
+  assert.deepEqual(defaultGithub.calls, []);
+
+  // Ambient REQUIRE_PR=false and PR_NUMBER=999 must not override OPTIONS_JSON pr-number=42
+  const overrideOut = writeJson("strict-override-out", "");
+  const overrideGithub = fakeGitHub({
+    [`GET /repos/${REPOSITORY}/pulls/42`]: fixture("api-pull-42.json"),
+    [`GET /repos/${REPOSITORY}/pulls/999`]: { ...fixture("api-pull-42.json"), number: 999 },
+    [OWN_ROUTE]: own,
+  });
+  await main({
+    env: {
+      ...baseStrictEnv,
+      GITHUB_OUTPUT: overrideOut,
+      OPTIONS_JSON: JSON.stringify({ "pr-number": "42" }),
+      REQUIRE_PR: "false",
+      PR_NUMBER: "999",
+    },
+    github: overrideGithub,
+    sleep: async () => {},
+  });
+  assert.deepEqual(readOutputs(readFileSync(overrideOut, "utf8")), PROCEED);
+  assert.ok(!overrideGithub.calls.includes(`GET /repos/${REPOSITORY}/pulls/999`));
+
+  // Unknown key in strict mode fails closed with list-unreadable and logs a warning to stderr
+  const unknownOut = writeJson("strict-unknown-out", "");
+  const warnings = [];
+  const origWrite = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (chunk) => {
+    warnings.push(String(chunk));
+    return true;
+  };
+  try {
+    await main({
+      env: {
+        ...baseStrictEnv,
+        GITHUB_OUTPUT: unknownOut,
+        OPTIONS_JSON: JSON.stringify({ "not-a-real-option": "1" }),
+      },
+      github: fakeGitHub({ [OWN_ROUTE]: own }),
+      sleep: async () => {},
+    });
+  } finally {
+    process.stderr.write = origWrite;
+  }
+  assert.deepEqual(readOutputs(readFileSync(unknownOut, "utf8")), STOPPED("list-unreadable"));
+  assert.ok(warnings.some((line) => line.includes("::warning::check-trusted-trigger:") && line.includes("not-a-real-option")));
 });

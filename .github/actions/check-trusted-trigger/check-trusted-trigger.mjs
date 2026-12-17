@@ -287,6 +287,190 @@ async function requireRecorded({ github, repository, dispatcherRunId, runId, kin
   }
 }
 
+function hasValidDispatcherInputs({ dispatcherRunId, runId, dispatchedWorkflow, defaultBranch, eventRef }) {
+  return (
+    RUN_ID.test(dispatcherRunId) &&
+    RUN_ID.test(runId) &&
+    dispatchedWorkflow !== "" &&
+    typeof defaultBranch === "string" &&
+    HEAD_REF.test(defaultBranch) &&
+    eventRef === `refs/heads/${defaultBranch}`
+  );
+}
+
+function dispatcherTargetsPull(dispatcher, pullNumber, defaultBranch, repositoryId) {
+  return (
+    Number.isInteger(repositoryId) &&
+    typeof dispatcher.head_branch === "string" &&
+    Array.isArray(dispatcher.pull_requests) &&
+    dispatcher.pull_requests.some(
+      (entry) =>
+        entry?.number === pullNumber &&
+        entry.base?.ref === defaultBranch &&
+        entry.base?.repo?.id === repositoryId &&
+        entry.head?.repo?.id === repositoryId &&
+        entry.head?.ref === dispatcher.head_branch,
+    )
+  );
+}
+
+function dispatcherMatchesEventAndBranch({
+  dispatcher,
+  own,
+  repository,
+  defaultBranch,
+  pullNumber,
+  repositoryId,
+  viaRun,
+  viaTarget,
+  isListedHuman,
+  vouches,
+}) {
+  if (viaTarget) {
+    return (
+      own.path === TARGET_DISPATCHED &&
+      dispatcher.head_repository?.full_name === repository &&
+      dispatcherTargetsPull(dispatcher, pullNumber, defaultBranch, repositoryId) &&
+      vouches(dispatcher.actor) &&
+      vouches(dispatcher.triggering_actor)
+    );
+  }
+  if (dispatcher.head_branch !== defaultBranch) {
+    return false;
+  }
+  if (viaRun) {
+    return true;
+  }
+  return DISPATCHER_EVENTS.has(dispatcher.event) && (dispatcher.event !== "workflow_dispatch" || isListedHuman(dispatcher.actor));
+}
+
+function isTrustedDispatcherRun({
+  own,
+  dispatcher,
+  expectedPath,
+  repository,
+  defaultBranch,
+  pullNumber,
+  repositoryId,
+  viaRun,
+  viaTarget,
+  windowStart,
+  isListedHuman,
+  vouches,
+  dispatchedWorkflow,
+}) {
+  const created = timeOf(own.created_at);
+  const started = timeOf(dispatcher.run_started_at);
+  const attempt = dispatcher.run_attempt;
+  return (
+    own.path === dispatchedWorkflow &&
+    own.event === "workflow_dispatch" &&
+    dispatcher.repository?.full_name === repository &&
+    expectedPath !== "" &&
+    dispatcher.path === expectedPath &&
+    dispatcherMatchesEventAndBranch({
+      dispatcher,
+      own,
+      repository,
+      defaultBranch,
+      pullNumber,
+      repositoryId,
+      viaRun,
+      viaTarget,
+      isListedHuman,
+      vouches,
+    }) &&
+    SHA.test(dispatcher.head_sha ?? "") &&
+    Number.isInteger(attempt) &&
+    attempt >= 1 &&
+    (attempt === 1 || isListedHuman(dispatcher.triggering_actor)) &&
+    started <= created &&
+    created <= Math.min(timeOf(dispatcher.updated_at), windowStart + WINDOW_MS)
+  );
+}
+
+function hasInvalidExpectedHead({ viaRun, expectedUpstreamHead, pushedCommit }) {
+  const badExpected = expectedUpstreamHead !== "" && (!viaRun || !SHA.test(expectedUpstreamHead));
+  const badPushed = pushedCommit !== "" && (expectedUpstreamHead === "" || !SHA.test(pushedCommit));
+  return badExpected || badPushed;
+}
+
+function dispatcherKind(viaRun, viaTarget) {
+  if (viaRun) return "run";
+  if (viaTarget) return "target";
+  return "push";
+}
+
+function upstreamStartedBy({ upstream, pullNumber, runDispatcherUpstreams, relayed, recordedRerun, isListedHuman, vouches }) {
+  if (relayed) {
+    return (
+      upstream.event === RELAY_EVENT &&
+      Array.isArray(upstream.pull_requests) &&
+      upstream.pull_requests.some((entry) => entry?.number === pullNumber) &&
+      isListedHuman(upstream.actor) &&
+      isListedHuman(upstream.triggering_actor)
+    );
+  }
+  return (
+    runDispatcherUpstreams.includes(upstream.path) &&
+    upstream.event === "pull_request" &&
+    vouches(upstream.actor) &&
+    (recordedRerun || vouches(upstream.triggering_actor))
+  );
+}
+
+async function verifyRunDispatcherUpstream({
+  github,
+  repository,
+  event,
+  list,
+  deniedIds,
+  pull,
+  found,
+  runDispatcherUpstreams,
+  runDispatcherRelay,
+  expectedUpstreamHead,
+  pushedCommit,
+  reconcilerWorkflow,
+  isListedHuman,
+  vouches,
+  sleep,
+}) {
+  const upstream = await readOrRefuse(github, `/repos/${repository}/actions/runs/${found}`);
+  const relayed = runDispatcherRelay !== "" && upstream.path === runDispatcherRelay;
+  const reconciler = reconcilerRecorder(reconcilerWorkflow);
+  const recordedRerun =
+    !relayed &&
+    reconcilerWorkflow !== "" &&
+    upstream.triggering_actor?.id === ACTIONS_BOT_ID &&
+    Number.isInteger(upstream.run_attempt) &&
+    reconciler.attempts(upstream.run_attempt);
+  const reviewed =
+    String(upstream.id) === found &&
+    upstreamStartedBy({ upstream, pullNumber: pull.number, runDispatcherUpstreams, relayed, recordedRerun, isListedHuman, vouches }) &&
+    upstream.repository?.full_name === repository &&
+    upstream.head_repository?.full_name === repository &&
+    upstreamHeadHolds({ upstreamSha: upstream.head_sha, pullSha: pull.head.sha, expectedUpstreamHead, pushedCommit });
+  if (!reviewed) {
+    throw new Stop("untrusted-actor");
+  }
+  if (recordedRerun) {
+    await verifyRecordedRerun({
+      github,
+      repository,
+      event,
+      list,
+      deniedIds,
+      recorders: [reconciler],
+      runId: found,
+      runAttempt: String(upstream.run_attempt),
+      sleep,
+      reconcilerWorkflow,
+      refuse: "untrusted-actor",
+    });
+  }
+}
+
 async function verifyDispatcher({
   github,
   repository,
@@ -308,125 +492,66 @@ async function verifyDispatcher({
   sleep,
 }) {
   const defaultBranch = event.repository?.default_branch;
-  if (
-    !RUN_ID.test(dispatcherRunId) ||
-    !RUN_ID.test(runId) ||
-    dispatchedWorkflow === "" ||
-    typeof defaultBranch !== "string" ||
-    !HEAD_REF.test(defaultBranch) ||
-    event.ref !== `refs/heads/${defaultBranch}`
-  ) {
+  if (!hasValidDispatcherInputs({ dispatcherRunId, runId, dispatchedWorkflow, defaultBranch, eventRef: event.ref })) {
     throw new Stop("untrusted-actor");
   }
   const isListedHuman = listedHuman(list, deniedIds);
   const dispatcher = await readOrRefuse(github, `/repos/${repository}/actions/runs/${dispatcherRunId}`);
   const own = await readOrRefuse(github, `/repos/${repository}/actions/runs/${runId}`);
-  const created = timeOf(own.created_at);
-  const started = timeOf(dispatcher.run_started_at);
-  const attempt = dispatcher.run_attempt;
   const viaRun = dispatcher.event === "workflow_run";
   const viaTarget = dispatcher.event === TARGET_EVENT;
-  const windowStart = viaRun ? await dispatchJobStart(github, repository, dispatcherRunId, attempt) : started;
+  const windowStart = viaRun
+    ? await dispatchJobStart(github, repository, dispatcherRunId, dispatcher.run_attempt)
+    : timeOf(dispatcher.run_started_at);
   const expectedPath = viaRun ? runDispatcherWorkflow : dispatcherWorkflow;
-  const vouches = (user) =>
-    Number.isInteger(user?.id) && (user.id === lanesAppId || isListedHuman(user));
-  const repositoryId = event.repository?.id;
-  const onThisPull = () =>
-    Number.isInteger(repositoryId) &&
-    typeof dispatcher.head_branch === "string" &&
-    Array.isArray(dispatcher.pull_requests) &&
-    dispatcher.pull_requests.some(
-      (entry) =>
-        entry?.number === pull.number &&
-        entry.base?.ref === defaultBranch &&
-        entry.base?.repo?.id === repositoryId &&
-        entry.head?.repo?.id === repositoryId &&
-        entry.head?.ref === dispatcher.head_branch,
-    );
-  const trusted =
-    own.path === dispatchedWorkflow &&
-    own.event === "workflow_dispatch" &&
-    dispatcher.repository?.full_name === repository &&
-    expectedPath !== "" &&
-    dispatcher.path === expectedPath &&
-    (viaTarget
-      ? own.path === TARGET_DISPATCHED &&
-        dispatcher.head_repository?.full_name === repository &&
-        onThisPull() &&
-        vouches(dispatcher.actor) &&
-        vouches(dispatcher.triggering_actor)
-      : dispatcher.head_branch === defaultBranch) &&
-    (viaRun ||
-      viaTarget ||
-      (DISPATCHER_EVENTS.has(dispatcher.event) &&
-        (dispatcher.event !== "workflow_dispatch" || isListedHuman(dispatcher.actor)))) &&
-    SHA.test(dispatcher.head_sha ?? "") &&
-    Number.isInteger(attempt) &&
-    attempt >= 1 &&
-    (attempt === 1 || isListedHuman(dispatcher.triggering_actor)) &&
-    started <= created &&
-    created <= Math.min(timeOf(dispatcher.updated_at), windowStart + WINDOW_MS);
+  const vouches = (user) => Number.isInteger(user?.id) && (user.id === lanesAppId || isListedHuman(user));
+  const trusted = isTrustedDispatcherRun({
+    own,
+    dispatcher,
+    expectedPath,
+    repository,
+    defaultBranch,
+    pullNumber: pull.number,
+    repositoryId: event.repository?.id,
+    viaRun,
+    viaTarget,
+    windowStart,
+    isListedHuman,
+    vouches,
+    dispatchedWorkflow,
+  });
   if (!trusted) {
     throw new Stop("untrusted-actor");
   }
   if (!viaTarget) {
     await requireOnDefaultBranch(github, repository, defaultBranch, dispatcher.head_sha, "untrusted-actor");
   }
-  if (
-    (expectedUpstreamHead !== "" && (!viaRun || !SHA.test(expectedUpstreamHead))) ||
-    (pushedCommit !== "" && (expectedUpstreamHead === "" || !SHA.test(pushedCommit)))
-  ) {
+  if (hasInvalidExpectedHead({ viaRun, expectedUpstreamHead, pushedCommit })) {
     throw new Stop("untrusted-actor");
   }
-  const kind = viaRun ? "run" : viaTarget ? "target" : "push";
+  const kind = dispatcherKind(viaRun, viaTarget);
   const found = await requireRecorded({ github, repository, dispatcherRunId, runId, kind, sleep });
   if (viaTarget) {
     await requireOnDefaultBranch(github, repository, defaultBranch, found, "untrusted-actor");
   }
   if (viaRun) {
-    const upstream = await readOrRefuse(github, `/repos/${repository}/actions/runs/${found}`);
-    const relayed = runDispatcherRelay !== "" && upstream.path === runDispatcherRelay;
-    const reconciler = reconcilerRecorder(reconcilerWorkflow);
-    const recordedRerun =
-      !relayed &&
-      reconcilerWorkflow !== "" &&
-      upstream.triggering_actor?.id === ACTIONS_BOT_ID &&
-      Number.isInteger(upstream.run_attempt) &&
-      reconciler.attempts(upstream.run_attempt);
-    const startedBy = relayed
-      ? upstream.event === RELAY_EVENT &&
-        Array.isArray(upstream.pull_requests) &&
-        upstream.pull_requests.some((entry) => entry?.number === pull.number) &&
-        isListedHuman(upstream.actor) &&
-        isListedHuman(upstream.triggering_actor)
-      : runDispatcherUpstreams.includes(upstream.path) &&
-        upstream.event === "pull_request" &&
-        vouches(upstream.actor) &&
-        (recordedRerun || vouches(upstream.triggering_actor));
-    const reviewed =
-      String(upstream.id) === found &&
-      startedBy &&
-      upstream.repository?.full_name === repository &&
-      upstream.head_repository?.full_name === repository &&
-      upstreamHeadHolds({ upstreamSha: upstream.head_sha, pullSha: pull.head.sha, expectedUpstreamHead, pushedCommit });
-    if (!reviewed) {
-      throw new Stop("untrusted-actor");
-    }
-    if (recordedRerun) {
-      await verifyRecordedRerun({
-        github,
-        repository,
-        event,
-        list,
-        deniedIds,
-        recorders: [reconciler],
-        runId: found,
-        runAttempt: String(upstream.run_attempt),
-        sleep,
-        reconcilerWorkflow,
-        refuse: "untrusted-actor",
-      });
-    }
+    await verifyRunDispatcherUpstream({
+      github,
+      repository,
+      event,
+      list,
+      deniedIds,
+      pull,
+      found,
+      runDispatcherUpstreams,
+      runDispatcherRelay,
+      expectedUpstreamHead,
+      pushedCommit,
+      reconcilerWorkflow,
+      isListedHuman,
+      vouches,
+      sleep,
+    });
   }
   return own;
 }
@@ -467,6 +592,161 @@ function checkDispatchedRerunner({ ids }, deniedIds, own) {
   }
 }
 
+function isValidRecordedRerunAttempt({ own, runId, attempt, repository, ownStarted }) {
+  return (
+    String(own.id) === runId &&
+    own.run_attempt === attempt &&
+    own.triggering_actor?.id === ACTIONS_BOT_ID &&
+    own.repository?.full_name === repository &&
+    SHA.test(own.head_sha ?? "") &&
+    !Number.isNaN(ownStarted)
+  );
+}
+
+function isCandidateRerunArtifact(artifact, name, ownStarted) {
+  const recorded = timeOf(artifact?.created_at);
+  return (
+    isPlainObject(artifact) &&
+    artifact.name === name &&
+    artifact.expired === false &&
+    Number.isSafeInteger(artifact.workflow_run?.id) &&
+    recorded <= ownStarted
+  );
+}
+
+function isTrustedRecordingRun({ run, artifact, recorder, repository, defaultBranch, ownStarted, recorded, isListedHuman }) {
+  const started = timeOf(run.run_started_at);
+  const withinWindow = recorder.fromRecord
+    ? started <= recorded && ownStarted <= recorded + WINDOW_MS
+    : ownStarted <= started + WINDOW_MS;
+  return (
+    run.id === artifact.workflow_run.id &&
+    run.repository?.full_name === repository &&
+    run.path === recorder.workflow &&
+    run.head_branch === defaultBranch &&
+    recorder.started(run, isListedHuman) &&
+    SHA.test(run.head_sha ?? "") &&
+    Number.isInteger(run.run_attempt) &&
+    run.run_attempt >= 1 &&
+    started <= ownStarted &&
+    withinWindow
+  );
+}
+
+async function isRecordingRunRerunTrusted({
+  github,
+  repository,
+  defaultBranch,
+  list,
+  deniedIds,
+  reconcilerWorkflow,
+  run,
+  isListedHuman,
+  sleep,
+}) {
+  if (run.run_attempt === 1 || isListedHuman(run.triggering_actor)) {
+    return true;
+  }
+  return reconcilerRecordVouches({
+    github,
+    repository,
+    defaultBranch,
+    list,
+    deniedIds,
+    reconcilerWorkflow,
+    runId: run.id,
+    runAttempt: run.run_attempt,
+    sleep,
+  });
+}
+
+async function checkRerunArtifact({
+  github,
+  repository,
+  defaultBranch,
+  list,
+  deniedIds,
+  reconcilerWorkflow,
+  ownStarted,
+  runId,
+  refuse,
+  isListedHuman,
+  candidates,
+  sleep,
+  artifact,
+  recorder,
+  name,
+}) {
+  if (!isCandidateRerunArtifact(artifact, name, ownStarted)) {
+    return false;
+  }
+  const count = candidates.get(name) ?? 0;
+  if (count >= RECORD_MAX_CANDIDATES) {
+    console.log(`check-trusted-trigger: re-run record ${name}: over ${RECORD_MAX_CANDIDATES} candidate runs (run ${runId})`);
+    return null;
+  }
+  candidates.set(name, count + 1);
+  let run;
+  try {
+    run = await readOrRefuse(github, `/repos/${repository}/actions/runs/${artifact.workflow_run.id}`, refuse);
+  } catch {
+    return false;
+  }
+  const recorded = timeOf(artifact.created_at);
+  if (!isTrustedRecordingRun({ run, artifact, recorder, repository, defaultBranch, ownStarted, recorded, isListedHuman })) {
+    return false;
+  }
+  const rerunTrusted = await isRecordingRunRerunTrusted({
+    github,
+    repository,
+    defaultBranch,
+    list,
+    deniedIds,
+    reconcilerWorkflow,
+    run,
+    isListedHuman,
+    sleep,
+  });
+  if (!rerunTrusted) {
+    return false;
+  }
+  await requireOnDefaultBranch(github, repository, defaultBranch, run.head_sha, refuse);
+  return true;
+}
+
+async function searchArtifactPage(artifacts, recorder, name, checkArtifact) {
+  for (const artifact of artifacts) {
+    const verdict = await checkArtifact(artifact, recorder, name);
+    if (verdict !== false) {
+      return verdict;
+    }
+  }
+  return false;
+}
+
+async function searchRecorderArtifacts({ readListing, listingPath, recorder, name, checkArtifact, isLastRecorder, refuse }) {
+  for (let page = 1; page <= RECORD_MAX_PAGES; page += 1) {
+    const body = await readListing(`${listingPath}&page=${page}`);
+    if (!Array.isArray(body.artifacts)) {
+      throw new Stop(refuse);
+    }
+    const verdict = await searchArtifactPage(body.artifacts, recorder, name, checkArtifact);
+    if (verdict === true) {
+      return true;
+    }
+    if (verdict === null) {
+      if (isLastRecorder) {
+        throw new Stop(refuse);
+      }
+      return false;
+    }
+    if (body.artifacts.length < 100) {
+      return false;
+    }
+  }
+  return false;
+}
+
 async function verifyRecordedRerun({ github, repository, event, list, deniedIds, recorders, runId, runAttempt, sleep, reconcilerWorkflow = "", refuse = "untrusted-rerunner" }) {
   const defaultBranch = event.repository?.default_branch;
   const attempt = Number(runAttempt);
@@ -482,67 +762,30 @@ async function verifyRecordedRerun({ github, repository, event, list, deniedIds,
   }
   const own = await readOrRefuse(github, `/repos/${repository}/actions/runs/${runId}/attempts/${attempt}`, refuse);
   const ownStarted = timeOf(own.run_started_at);
-  if (
-    String(own.id) !== runId ||
-    own.run_attempt !== attempt ||
-    own.triggering_actor?.id !== ACTIONS_BOT_ID ||
-    own.repository?.full_name !== repository ||
-    !SHA.test(own.head_sha ?? "") ||
-    Number.isNaN(ownStarted)
-  ) {
+  if (!isValidRecordedRerunAttempt({ own, runId, attempt, repository, ownStarted })) {
     throw new Stop(refuse);
   }
   const isListedHuman = listedHuman(list, deniedIds);
   const readListing = (apiPath) => readOrRefuse(github, apiPath, refuse);
   const candidates = new Map();
-  const vouches = async (artifact, recorder, name) => {
-    const recorded = timeOf(artifact?.created_at);
-    if (
-      !isPlainObject(artifact) ||
-      artifact.name !== name ||
-      artifact.expired !== false ||
-      !Number.isSafeInteger(artifact.workflow_run?.id) ||
-      !(recorded <= ownStarted)
-    ) {
-      return false;
-    }
-    const count = candidates.get(name) ?? 0;
-    if (count >= RECORD_MAX_CANDIDATES) {
-      console.log(`check-trusted-trigger: re-run record ${name}: over ${RECORD_MAX_CANDIDATES} candidate runs (run ${runId})`);
-      return null;
-    }
-    candidates.set(name, count + 1);
-    let run;
-    try {
-      run = await readOrRefuse(github, `/repos/${repository}/actions/runs/${artifact.workflow_run.id}`, refuse);
-    } catch {
-      return false;
-    }
-    const started = timeOf(run.run_started_at);
-    const trusted =
-      run.id === artifact.workflow_run.id &&
-      run.repository?.full_name === repository &&
-      run.path === recorder.workflow &&
-      run.head_branch === defaultBranch &&
-      recorder.started(run, isListedHuman) &&
-      SHA.test(run.head_sha ?? "") &&
-      Number.isInteger(run.run_attempt) &&
-      run.run_attempt >= 1 &&
-      started <= ownStarted &&
-      (recorder.fromRecord ? started <= recorded && ownStarted <= recorded + WINDOW_MS : ownStarted <= started + WINDOW_MS);
-    if (!trusted) {
-      return false;
-    }
-    if (
-      run.run_attempt !== 1 &&
-      !isListedHuman(run.triggering_actor) &&
-      !(await reconcilerRecordVouches({ github, repository, defaultBranch, list, deniedIds, reconcilerWorkflow, runId: run.id, runAttempt: run.run_attempt, sleep }))
-    ) {
-      return false;
-    }
-    await requireOnDefaultBranch(github, repository, defaultBranch, run.head_sha, refuse);
-    return true;
-  };
+  const checkArtifact = (artifact, recorder, name) =>
+    checkRerunArtifact({
+      github,
+      repository,
+      defaultBranch,
+      list,
+      deniedIds,
+      reconcilerWorkflow,
+      ownStarted,
+      runId,
+      refuse,
+      isListedHuman,
+      candidates,
+      sleep,
+      artifact,
+      recorder,
+      name,
+    });
   for (let read = 0; read < 2; read += 1) {
     if (read > 0) {
       console.log(`check-trusted-trigger: re-run record: absent, re-read (run ${runId})`);
@@ -551,26 +794,17 @@ async function verifyRecordedRerun({ github, repository, event, list, deniedIds,
     for (const [index, recorder] of usable.entries()) {
       const name = recorder.name(runId, attempt, own.head_sha);
       const listingPath = `/repos/${repository}/actions/artifacts?name=${name}&per_page=100`;
-      pages: for (let page = 1; page <= RECORD_MAX_PAGES; page += 1) {
-        const body = await readListing(`${listingPath}&page=${page}`);
-        if (!Array.isArray(body.artifacts)) {
-          throw new Stop(refuse);
-        }
-        for (const artifact of body.artifacts) {
-          const verdict = await vouches(artifact, recorder, name);
-          if (verdict === true) {
-            return;
-          }
-          if (verdict === null) {
-            if (index === usable.length - 1) {
-              throw new Stop(refuse);
-            }
-            break pages;
-          }
-        }
-        if (body.artifacts.length < 100) {
-          break;
-        }
+      const found = await searchRecorderArtifacts({
+        readListing,
+        listingPath,
+        recorder,
+        name,
+        checkArtifact,
+        isLastRecorder: index === usable.length - 1,
+        refuse,
+      });
+      if (found) {
+        return;
       }
     }
   }
@@ -614,6 +848,68 @@ function parseAppLabels(appLabel) {
  * from main (`.github/automation-lanes.json` `issueStatus` or `pr-pipeline.yaml`
  * `models.issue-status`), requiring no org-level API scope on GITHUB_TOKEN.
  */
+function resolveAppFieldFromJson(text, optionName) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    throw new Stop("list-unreadable");
+  }
+  const status = doc?.issueStatus;
+  const rawFieldId = String(status?.["field-id"] ?? "");
+  const fieldId = ENV_ID.test(rawFieldId) ? rawFieldId : null;
+  const options = isPlainObject(status?.options) ? status.options : null;
+  const match = options
+    ? Object.entries(options).find(([id, name]) => ENV_ID.test(id) && name === optionName)
+    : undefined;
+  const optionId = match?.[0] ?? null;
+  if (!fieldId || !optionId) {
+    throw new Stop("list-unreadable");
+  }
+  return { id: fieldId, option: optionId };
+}
+
+function stepYamlIssueStatusLine(state, line, optionName) {
+  if (!state.inIssueStatus) {
+    return /^ {2}issue-status:\s*$/.test(line) ? { ...state, inIssueStatus: true } : state;
+  }
+  if (/^\S|^ {2}\S/.test(line)) {
+    return { ...state, done: true };
+  }
+  const fid = /^ {4}field-id:\s*"?([1-9][0-9]{0,14})"?\s*$/.exec(line);
+  if (fid) {
+    return { ...state, fieldId: fid[1], inOptions: false };
+  }
+  if (/^ {4}options:\s*$/.test(line)) {
+    return { ...state, inOptions: true };
+  }
+  if (/^ {4}\S/.test(line)) {
+    return { ...state, inOptions: false };
+  }
+  if (state.inOptions) {
+    const opt = /^ {6}"?([1-9][0-9]{0,14})"?\s*:\s*([A-Za-z0-9_-]+)\s*$/.exec(line);
+    if (opt && opt[2] === optionName) {
+      return { ...state, optionId: opt[1] };
+    }
+  }
+  return state;
+}
+
+function resolveAppFieldFromYaml(text, optionName) {
+  let state = { inIssueStatus: false, inOptions: false, fieldId: null, optionId: null, done: false };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "");
+    state = stepYamlIssueStatusLine(state, line, optionName);
+    if (state.done) {
+      break;
+    }
+  }
+  if (!state.fieldId || !state.optionId) {
+    throw new Stop("list-unreadable");
+  }
+  return { id: state.fieldId, option: state.optionId };
+}
+
 function resolveAppFieldFromConfig(configPath, appFieldName) {
   if (!configPath || appFieldName.name !== "Work status") {
     throw new Stop("list-unreadable");
@@ -624,62 +920,9 @@ function resolveAppFieldFromConfig(configPath, appFieldName) {
   } catch {
     throw new Stop("list-unreadable");
   }
-  if (configPath.endsWith(".json")) {
-    let doc;
-    try {
-      doc = JSON.parse(text);
-    } catch {
-      throw new Stop("list-unreadable");
-    }
-    const status = doc?.issueStatus;
-    const rawFieldId = String(status?.["field-id"] ?? "");
-    const fieldId = /^[1-9][0-9]{0,14}$/.test(rawFieldId) ? rawFieldId : null;
-    const options = status?.options && typeof status.options === "object" && !Array.isArray(status.options) ? status.options : null;
-    let optionId = null;
-    if (options) {
-      for (const [id, name] of Object.entries(options)) {
-        if (/^[1-9][0-9]{0,14}$/.test(id) && name === appFieldName.option) {
-          optionId = id;
-          break;
-        }
-      }
-    }
-    if (!fieldId || !optionId) throw new Stop("list-unreadable");
-    return { id: fieldId, option: optionId };
-  }
-  const lines = text.split(/\r?\n/);
-  let inIssueStatus = false;
-  let inOptions = false;
-  let fieldId = null;
-  let optionId = null;
-  for (const raw of lines) {
-    const line = raw.replace(/#.*$/, "");
-    if (!inIssueStatus) {
-      if (/^ {2}issue-status:\s*$/.test(line)) inIssueStatus = true;
-      continue;
-    }
-    if (/^\S|^ {2}\S/.test(line)) break;
-    const fid = /^ {4}field-id:\s*"?([1-9][0-9]{0,14})"?\s*$/.exec(line);
-    if (fid) {
-      fieldId = fid[1];
-      inOptions = false;
-      continue;
-    }
-    if (/^ {4}options:\s*$/.test(line)) {
-      inOptions = true;
-      continue;
-    }
-    if (/^ {4}\S/.test(line)) {
-      inOptions = false;
-      continue;
-    }
-    if (inOptions) {
-      const opt = /^ {6}"?([1-9][0-9]{0,14})"?\s*:\s*([A-Za-z0-9_-]+)\s*$/.exec(line);
-      if (opt && opt[2] === appFieldName.option) optionId = opt[1];
-    }
-  }
-  if (!fieldId || !optionId) throw new Stop("list-unreadable");
-  return { id: fieldId, option: optionId };
+  return configPath.endsWith(".json")
+    ? resolveAppFieldFromJson(text, appFieldName.option)
+    : resolveAppFieldFromYaml(text, appFieldName.option);
 }
 
 function appTrigger(event, appLabel, appField) {
@@ -719,6 +962,33 @@ async function checkAppLabel({ github, repository, event, list, deniedIds, lanes
   return { ...stopped("ok"), proceed: "true" };
 }
 
+function isInvalidIssueAuthor(eventName, issueAuthor, event) {
+  return (
+    eventName === "issues" &&
+    issueAuthor &&
+    (event.action !== "opened" || !Number.isInteger(event.sender?.id) || event.sender.id !== event.issue?.user?.id)
+  );
+}
+
+function isAppLabelActorEvent({ eventName, requireKind, appLabel, appField, appFieldName, lanesAppId, senderId }) {
+  return (
+    eventName === "issues" &&
+    requireKind === "human" &&
+    (parseAppLabels(appLabel).length > 0 || appField !== null || appFieldName !== null) &&
+    lanesAppId !== null &&
+    senderId === lanesAppId
+  );
+}
+
+function verifyActorSender(event, pool, deniedIds, botSenderIds) {
+  if (Number.isInteger(event.sender?.id) && deniedIds.has(event.sender.id)) {
+    throw new Stop("bot-actor");
+  }
+  if (!isListed(pool, event.sender) && !(event.sender?.type === "Bot" && isListed(botSenderIds, event.sender))) {
+    throw new Stop("untrusted-actor");
+  }
+}
+
 async function evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName = null, appFieldConfig = "", botSenderIds = new Set(), trustedWorkflowRunPath = "", trustedWorkflowRunJob = "", issueAuthor = false, runId, runAttempt }) {
   if (eventName === "workflow_run" && trustedWorkflowRunPath !== "") {
     return checkTrustedWorkflowRun({ github, repository, event, list, deniedIds, requireKind, lanesAppId, trustedWorkflowRunPath, trustedWorkflowRunJob, runId, runAttempt, helpers: { readOrRefuse, requireOnDefaultBranch, readRerunner, Stop, stopped } });
@@ -726,31 +996,110 @@ async function evaluateActors({ github, repository, eventName, event, list, deni
   if (eventName !== "workflow_dispatch" && eventName !== "issues" && eventName !== "push") {
     throw new Stop("no-pr");
   }
-  if (eventName === "issues" && issueAuthor && (event.action !== "opened" || !Number.isInteger(event.sender?.id) || event.sender.id !== event.issue?.user?.id)) {
+  if (isInvalidIssueAuthor(eventName, issueAuthor, event)) {
     throw new Stop("untrusted-actor");
   }
-  if (
-    eventName === "issues" &&
-    requireKind === "human" &&
-    (parseAppLabels(appLabel).length > 0 || appField !== null || appFieldName !== null) &&
-    lanesAppId !== null &&
-    event.sender?.id === lanesAppId
-  ) {
+  if (isAppLabelActorEvent({ eventName, requireKind, appLabel, appField, appFieldName, lanesAppId, senderId: event.sender?.id })) {
     return checkAppLabel({ github, repository, event, list, deniedIds, lanesAppId, appLabel, appField, appFieldName, appFieldConfig, runId, runAttempt });
   }
   const pool = requireKind === "human" ? list.humans : list.ids;
   if (eventName !== "push") {
-    if (Number.isInteger(event.sender?.id) && deniedIds.has(event.sender.id)) {
-      throw new Stop("bot-actor");
-    }
-    if (!isListed(pool, event.sender) && !(event.sender?.type === "Bot" && isListed(botSenderIds, event.sender))) {
-      throw new Stop("untrusted-actor");
-    }
+    verifyActorSender(event, pool, deniedIds, botSenderIds);
   }
   const first = String(runAttempt) === "1" && eventName !== "push";
   const rerunPool = first && botSenderIds.has(event.sender?.id) ? new Set([...pool, event.sender.id]) : pool;
   await checkRerunner({ github, repository, runId, runAttempt, pool: rerunPool, deniedIds });
   return { ...stopped("ok"), proceed: "true" };
+}
+
+async function resolveEventPullAndActors({ eventName, event, repository, prNumber, github, sleep, attemptTimeoutMs }) {
+  if (eventName === "pull_request") {
+    if (!isPlainObject(event.pull_request)) {
+      throw new Stop("no-pr");
+    }
+    return { pull: event.pull_request, actors: [event.sender] };
+  }
+  if (eventName === "workflow_dispatch") {
+    if (!PR_NUMBER.test(prNumber ?? "")) {
+      throw new Stop("no-pr");
+    }
+    const pull = await fetchPull(github, repository, prNumber, sleep);
+    return { pull, actors: [event.sender] };
+  }
+  if (eventName === "workflow_run") {
+    const run = event.workflow_run;
+    if (run?.head_repository?.full_name !== repository) {
+      throw new Stop("fork");
+    }
+    const pull = await resolveRunPull(github, repository, run, attemptTimeoutMs);
+    return { pull, actors: [event.sender, run.actor, run.triggering_actor] };
+  }
+  throw new Stop("no-pr");
+}
+
+function verifyPullMetadata(pull, repository, defaultBranch) {
+  if (pull.head?.repo?.full_name !== repository) {
+    throw new Stop("fork");
+  }
+  if (!HEAD_REF.test(pull.head.ref ?? "") || !SHA.test(pull.head.sha ?? "") || !SHA.test(pull.base?.sha ?? "")) {
+    throw new Stop("no-pr");
+  }
+  const baseSha = trustedBaseSha(pull, defaultBranch);
+  if (baseSha === "") {
+    throw new Stop("untrusted-base");
+  }
+  return baseSha;
+}
+
+async function verifyStandardTriggerActors({
+  eventName,
+  event,
+  actors,
+  list,
+  deniedIds,
+  triggeringActor,
+  reconcilerWorkflow,
+  ciStatusRerunWorkflow,
+  github,
+  repository,
+  runId,
+  runAttempt,
+  sleep,
+}) {
+  const { ids } = list;
+  const upstream = eventName === "workflow_run" ? event.workflow_run : undefined;
+  const recorders = [reconcilerRecorder(reconcilerWorkflow), ciStatusRerunRecorder(ciStatusRerunWorkflow)].filter(
+    (recorder) => recorder.workflow !== "",
+  );
+  const upstreamRerun =
+    upstream?.triggering_actor?.id === ACTIONS_BOT_ID &&
+    Number.isInteger(upstream.run_attempt) &&
+    recorders.some((recorder) => recorder.attempts(upstream.run_attempt));
+  const vouched = upstreamRerun ? [event.sender, upstream.actor] : actors;
+  if (!vouched.every((actor) => isListed(ids, actor))) {
+    throw new Stop("untrusted-actor");
+  }
+  if (upstreamRerun) {
+    await verifyRecordedRerun({
+      github,
+      repository,
+      event,
+      list,
+      deniedIds,
+      recorders,
+      runId: String(upstream.id),
+      runAttempt: String(upstream.run_attempt),
+      sleep,
+      reconcilerWorkflow,
+      refuse: "untrusted-actor",
+    });
+  }
+  if (reconcilerWorkflow !== "" && String(triggeringActor).toLowerCase() === "github-actions[bot]") {
+    const reconciler = [reconcilerRecorder(reconcilerWorkflow)];
+    await verifyRecordedRerun({ github, repository, event, list, deniedIds, recorders: reconciler, runId, runAttempt, sleep, reconcilerWorkflow });
+  } else {
+    await checkRerunner({ github, repository, runId, runAttempt, pool: ids, deniedIds });
+  }
 }
 
 export async function evaluateTrigger({
@@ -798,50 +1147,12 @@ export async function evaluateTrigger({
   if (requirePr !== "true") {
     throw new Stop("no-pr");
   }
-  let pull;
-  let actors = [event.sender];
-  if (eventName === "pull_request") {
-    pull = event.pull_request;
-    if (!isPlainObject(pull)) {
-      throw new Stop("no-pr");
-    }
-  } else if (eventName === "workflow_dispatch") {
-    if (!PR_NUMBER.test(prNumber ?? "")) {
-      throw new Stop("no-pr");
-    }
-    pull = await fetchPull(github, repository, prNumber, sleep);
-  } else if (eventName === "workflow_run") {
-    const run = event.workflow_run;
-    if (run?.head_repository?.full_name !== repository) {
-      throw new Stop("fork");
-    }
-    actors = [event.sender, run.actor, run.triggering_actor];
-    pull = await resolveRunPull(github, repository, run, attemptTimeoutMs);
-  } else {
-    throw new Stop("no-pr");
-  }
-  if (pull.head?.repo?.full_name !== repository) {
-    throw new Stop("fork");
-  }
-  if (
-    !HEAD_REF.test(pull.head.ref ?? "") ||
-    !SHA.test(pull.head.sha ?? "") ||
-    !SHA.test(pull.base?.sha ?? "")
-  ) {
-    throw new Stop("no-pr");
-  }
-  const baseSha = trustedBaseSha(pull, event.repository?.default_branch);
-  if (baseSha === "") {
-    throw new Stop("untrusted-base");
-  }
+  const { pull, actors } = await resolveEventPullAndActors({ eventName, event, repository, prNumber, github, sleep, attemptTimeoutMs });
+  const baseSha = verifyPullMetadata(pull, repository, event.repository?.default_branch);
   if (actors.some((actor) => Number.isInteger(actor?.id) && deniedIds.has(actor.id))) {
     throw new Stop("bot-actor");
   }
-  if (
-    eventName === "workflow_dispatch" &&
-    event.sender?.id === ACTIONS_BOT_ID &&
-    dispatcherRunId !== ""
-  ) {
+  if (eventName === "workflow_dispatch" && event.sender?.id === ACTIONS_BOT_ID && dispatcherRunId !== "") {
     const own = await verifyDispatcher({
       github,
       repository,
@@ -866,39 +1177,21 @@ export async function evaluateTrigger({
   } else if (expectedUpstreamHead !== "" || pushedCommit !== "") {
     throw new Stop("untrusted-actor");
   } else {
-    const upstream = eventName === "workflow_run" ? event.workflow_run : undefined;
-    const recorders = [reconcilerRecorder(reconcilerWorkflow), ciStatusRerunRecorder(ciStatusRerunWorkflow)].filter(
-      (recorder) => recorder.workflow !== "",
-    );
-    const upstreamRerun =
-      upstream?.triggering_actor?.id === ACTIONS_BOT_ID &&
-      Number.isInteger(upstream.run_attempt) &&
-      recorders.some((recorder) => recorder.attempts(upstream.run_attempt));
-    const vouched = upstreamRerun ? [event.sender, upstream.actor] : actors;
-    if (!vouched.every((actor) => isListed(ids, actor))) {
-      throw new Stop("untrusted-actor");
-    }
-    if (upstreamRerun) {
-      await verifyRecordedRerun({
-        github,
-        repository,
-        event,
-        list,
-        deniedIds,
-        recorders,
-        runId: String(upstream.id),
-        runAttempt: String(upstream.run_attempt),
-        sleep,
-        reconcilerWorkflow,
-        refuse: "untrusted-actor",
-      });
-    }
-    if (reconcilerWorkflow !== "" && String(triggeringActor).toLowerCase() === "github-actions[bot]") {
-      const reconciler = [reconcilerRecorder(reconcilerWorkflow)];
-      await verifyRecordedRerun({ github, repository, event, list, deniedIds, recorders: reconciler, runId, runAttempt, sleep, reconcilerWorkflow });
-    } else {
-      await checkRerunner({ github, repository, runId, runAttempt, pool: ids, deniedIds });
-    }
+    await verifyStandardTriggerActors({
+      eventName,
+      event,
+      actors,
+      list,
+      deniedIds,
+      triggeringActor,
+      reconcilerWorkflow,
+      ciStatusRerunWorkflow,
+      github,
+      repository,
+      runId,
+      runAttempt,
+      sleep,
+    });
   }
   if (!isListed(ids, pull.user)) {
     throw new Stop("untrusted-author");
@@ -940,7 +1233,7 @@ function stopped(reason) {
 const TRIGGER_OPTION_SPECS = [
   { key: "event-name", envVar: "EVENT_NAME", defaultEnvVar: "OPT_DEFAULT_EVENT_NAME" },
   { key: "event-path", envVar: "EVENT_PATH", defaultEnvVar: "OPT_DEFAULT_EVENT_PATH" },
-  { key: "standards-path", envVar: "STANDARDS_DIR", defaultValue: "" },
+  { key: "standards-path", envVar: "STANDARDS_DIR", defaultValue: "", dedicatedInput: true },
   { key: "pr-number", envVar: "PR_NUMBER", defaultValue: "" },
   { key: "denied-actor-ids", envVar: "DENIED_ACTOR_IDS", defaultValue: "" },
   { key: "triggering-actor", envVar: "TRIGGERING_ACTOR", defaultEnvVar: "OPT_DEFAULT_TRIGGERING_ACTOR" },
@@ -951,7 +1244,7 @@ const TRIGGER_OPTION_SPECS = [
   { key: "run-dispatcher-relay", envVar: "RUN_DISPATCHER_RELAY", defaultValue: "" },
   { key: "expected-upstream-head", envVar: "EXPECTED_UPSTREAM_HEAD", defaultValue: "" },
   { key: "pushed-commit", envVar: "PUSHED_COMMIT", defaultValue: "" },
-  { key: "lanes-app-id", envVar: "LANES_APP_ID", defaultValue: "" },
+  { key: "lanes-app-id", envVar: "LANES_APP_ID", defaultValue: "", dedicatedInput: true },
   { key: "dispatched-workflow", envVar: "DISPATCHED_WORKFLOW", defaultValue: "" },
   { key: "reconciler-workflow", envVar: "RECONCILER_WORKFLOW", defaultValue: "" },
   { key: "ci-status-rerun-workflow", envVar: "CI_STATUS_RERUN_WORKFLOW", defaultValue: "" },
@@ -970,6 +1263,8 @@ const TRIGGER_OPTION_SPECS = [
   { key: "require-pr", envVar: "REQUIRE_PR", defaultValue: "true" },
 ];
 
+const KNOWN_TRIGGER_OPTION_KEYS = new Set(TRIGGER_OPTION_SPECS.map((spec) => spec.key));
+
 function parseJsonOptionObject(raw, label) {
   let parsed;
   try {
@@ -983,6 +1278,11 @@ function parseJsonOptionObject(raw, label) {
   if (Object.hasOwn(parsed, "github-token")) {
     throw new Error(`github-token must be passed as a dedicated input, not via ${label}`);
   }
+  for (const key of Object.keys(parsed)) {
+    if (!KNOWN_TRIGGER_OPTION_KEYS.has(key)) {
+      throw new Error(`unknown option "${key}" in ${label}`);
+    }
+  }
   return parsed;
 }
 
@@ -990,111 +1290,168 @@ function stringifyOptionValue(value) {
   if (typeof value === "string") return value;
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new Error(`option numeric value must be finite`);
+    if (!Number.isFinite(value)) throw new Error("option numeric value must be finite");
     return String(value);
   }
   return JSON.stringify(value);
 }
 
-export function resolveTrustedTriggerEnv(rawEnv) {
+function readOptionOverlay(rawEnv) {
   const payloadPath = (rawEnv.OPTIONS_PAYLOAD_FILE ?? "").trim();
   const rawOptions = (rawEnv.OPTIONS_JSON ?? "").trim();
-  if (payloadPath === "" && (rawOptions === "" || rawOptions === "{}")) {
-    return { ...rawEnv };
-  }
   const payloadObj = payloadPath === "" ? {} : parseJsonOptionObject(readFileSync(payloadPath, "utf8"), "payload-file");
-  const optionsObj = rawOptions === "" || rawOptions === "{}" ? {} : parseJsonOptionObject(rawOptions, "options-json");
-  const overlay = { ...payloadObj, ...optionsObj };
-  const merged = { ...rawEnv };
-  for (const spec of TRIGGER_OPTION_SPECS) {
-    const legacy = rawEnv[spec.envVar] ?? "";
-    const effectiveDefault =
-      spec.defaultEnvVar !== undefined && rawEnv[spec.defaultEnvVar] !== undefined
-        ? (rawEnv[spec.defaultEnvVar] ?? "")
-        : (spec.defaultValue ?? "");
-    if (legacy !== "" && legacy !== effectiveDefault) {
-      continue;
+  const optionsObj = rawOptions === "" ? {} : parseJsonOptionObject(rawOptions, "options-json");
+  return { ...payloadObj, ...optionsObj };
+}
+
+function defaultForSpec(rawEnv, spec) {
+  if (spec.defaultEnvVar !== undefined && rawEnv[spec.defaultEnvVar] !== undefined) {
+    return rawEnv[spec.defaultEnvVar] ?? "";
+  }
+  return spec.defaultValue ?? "";
+}
+
+function resolveOptionValue(rawEnv, overlay, spec, strict) {
+  const effectiveDefault = defaultForSpec(rawEnv, spec);
+  const hasOverlay = Object.hasOwn(overlay, spec.key) && overlay[spec.key] !== undefined && overlay[spec.key] !== null;
+  if (strict) {
+    const dedicated = spec.dedicatedInput ? (rawEnv[spec.envVar] ?? "") : "";
+    if (dedicated !== "") {
+      return dedicated;
     }
-    if (Object.hasOwn(overlay, spec.key) && overlay[spec.key] !== undefined && overlay[spec.key] !== null) {
-      merged[spec.envVar] = stringifyOptionValue(overlay[spec.key]);
+    return hasOverlay ? stringifyOptionValue(overlay[spec.key]) : effectiveDefault;
+  }
+  const legacy = rawEnv[spec.envVar] ?? "";
+  if (legacy !== "" && legacy !== effectiveDefault) {
+    return legacy;
+  }
+  return hasOverlay ? stringifyOptionValue(overlay[spec.key]) : rawEnv[spec.envVar];
+}
+
+export function resolveTrustedTriggerEnv(rawEnv) {
+  const strict = rawEnv.CHECK_TRUSTED_TRIGGER_STRICT_OPTIONS === "true";
+  const overlay = readOptionOverlay(rawEnv);
+  const merged = { ...rawEnv };
+  if (strict) {
+    delete merged.TRUSTED_ACTORS_PATH;
+  }
+  for (const spec of TRIGGER_OPTION_SPECS) {
+    const resolved = resolveOptionValue(rawEnv, overlay, spec, strict);
+    if (resolved !== undefined) {
+      merged[spec.envVar] = resolved;
     }
   }
   return merged;
+}
+
+function parseAppField(env) {
+  if (ENV_ID.test(env.APP_FIELD_ID ?? "") && ENV_ID.test(env.APP_FIELD_OPTION ?? "")) {
+    return { id: env.APP_FIELD_ID, option: env.APP_FIELD_OPTION };
+  }
+  return null;
+}
+
+function parseAppFieldName(env) {
+  const name = (env.APP_FIELD_NAME ?? "").trim();
+  const option = (env.APP_FIELD_OPTION_NAME ?? "").trim();
+  return name !== "" && option !== "" ? { name, option } : null;
+}
+
+function resolveTrustedEnvOrStop(rawEnv) {
+  try {
+    return resolveTrustedTriggerEnv(rawEnv);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`::warning::check-trusted-trigger: ${message.replaceAll(/[\r\n]/g, " ")}\n`);
+    throw new Stop("list-unreadable");
+  }
+}
+
+function loadListsOrStop(env) {
+  try {
+    return {
+      list: loadTrustedList(trustedListPath(env, env.TRUSTED_ACTORS_PATH)),
+      deniedIds: parseDeniedIds(env.DENIED_ACTOR_IDS),
+      botSenderIds: parseDeniedIds(env.BOT_SENDER_IDS ?? ""),
+    };
+  } catch {
+    throw new Stop("list-unreadable");
+  }
+}
+
+function readEventPayload(eventPath) {
+  try {
+    return JSON.parse(readFileSync(eventPath, "utf8"));
+  } catch {
+    throw new Stop("no-pr");
+  }
+}
+
+const envStr = (env, key, fallback = "") => env[key] ?? fallback;
+const envTrim = (env, key) => envStr(env, key).trim();
+
+function buildTriggerOptions(env, { event, list, deniedIds, botSenderIds, github, sleep, attemptTimeoutMs }) {
+  return {
+    eventName: env.EVENT_NAME,
+    event,
+    repository: env.REPOSITORY,
+    list,
+    deniedIds,
+    triggeringActor: envStr(env, "TRIGGERING_ACTOR"),
+    prNumber: env.PR_NUMBER,
+    dispatcherRunId: envStr(env, "DISPATCHER_RUN_ID"),
+    dispatcherWorkflow: envStr(env, "DISPATCHER_WORKFLOW"),
+    runDispatcherWorkflow: envStr(env, "RUN_DISPATCHER_WORKFLOW"),
+    runDispatcherUpstreams: envStr(env, "RUN_DISPATCHER_UPSTREAMS").split(/\s+/).filter(Boolean),
+    runDispatcherRelay: envStr(env, "RUN_DISPATCHER_RELAY"),
+    expectedUpstreamHead: envStr(env, "EXPECTED_UPSTREAM_HEAD"),
+    pushedCommit: envStr(env, "PUSHED_COMMIT"),
+    lanesAppId: ENV_ID.test(envStr(env, "LANES_APP_ID")) ? Number(env.LANES_APP_ID) : null,
+    requirePr: envStr(env, "REQUIRE_PR", "true"),
+    requireKind: envStr(env, "REQUIRE_KIND"),
+    appLabel: envStr(env, "APP_LABEL"),
+    appField: parseAppField(env),
+    appFieldName: parseAppFieldName(env),
+    appFieldConfig: envTrim(env, "APP_FIELD_CONFIG"),
+    botSenderIds,
+    trustedWorkflowRunPath: envTrim(env, "TRUSTED_WORKFLOW_RUN_PATH"),
+    trustedWorkflowRunJob: envTrim(env, "TRUSTED_WORKFLOW_RUN_JOB"),
+    issueAuthor: env.ISSUE_AUTHOR === "true",
+    dispatchedWorkflow: envStr(env, "DISPATCHED_WORKFLOW"),
+    runId: envStr(env, "GITHUB_RUN_ID"),
+    runAttempt: envStr(env, "GITHUB_RUN_ATTEMPT"),
+    reconcilerWorkflow: envStr(env, "RECONCILER_WORKFLOW"),
+    ciStatusRerunWorkflow: envStr(env, "CI_STATUS_RERUN_WORKFLOW"),
+    github: github ?? createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL }),
+    sleep,
+    attemptTimeoutMs,
+  };
+}
+
+function stopResultFromError(error, faultReason) {
+  const stop = error instanceof Stop;
+  if (!stop) {
+    console.log(`check-trusted-trigger: unexpected ${error?.name ?? "error"}; stopping`);
+  }
+  const fault = stop ? error.fault : isFault(error);
+  if (faultReason === "true" && fault) {
+    return stopped(FAULT_REASON);
+  }
+  return stopped(stop ? error.reason : "no-pr");
 }
 
 export async function main({ env: rawEnv = process.env, github, sleep = defaultSleep, attemptTimeoutMs } = {}) {
   let env = rawEnv;
   let result;
   try {
-    try {
-      env = resolveTrustedTriggerEnv(rawEnv);
-    } catch {
-      throw new Stop("list-unreadable");
-    }
-    let list;
-    let deniedIds;
-    let botSenderIds;
-    try {
-      list = loadTrustedList(trustedListPath(env, env.TRUSTED_ACTORS_PATH));
-      deniedIds = parseDeniedIds(env.DENIED_ACTOR_IDS);
-      botSenderIds = parseDeniedIds(env.BOT_SENDER_IDS ?? "");
-    } catch {
-      throw new Stop("list-unreadable");
-    }
-    let event;
-    try {
-      event = JSON.parse(readFileSync(env.EVENT_PATH, "utf8"));
-    } catch {
-      throw new Stop("no-pr");
-    }
-    result = await evaluateTrigger({
-      eventName: env.EVENT_NAME,
-      event,
-      repository: env.REPOSITORY,
-      list,
-      deniedIds,
-      triggeringActor: env.TRIGGERING_ACTOR ?? "",
-      prNumber: env.PR_NUMBER,
-      dispatcherRunId: env.DISPATCHER_RUN_ID ?? "",
-      dispatcherWorkflow: env.DISPATCHER_WORKFLOW ?? "",
-      runDispatcherWorkflow: env.RUN_DISPATCHER_WORKFLOW ?? "",
-      runDispatcherUpstreams: (env.RUN_DISPATCHER_UPSTREAMS ?? "").split(/\s+/).filter(Boolean),
-      runDispatcherRelay: env.RUN_DISPATCHER_RELAY ?? "",
-      expectedUpstreamHead: env.EXPECTED_UPSTREAM_HEAD ?? "",
-      pushedCommit: env.PUSHED_COMMIT ?? "",
-      lanesAppId: ENV_ID.test(env.LANES_APP_ID ?? "") ? Number(env.LANES_APP_ID) : null,
-      requirePr: env.REQUIRE_PR ?? "true",
-      requireKind: env.REQUIRE_KIND ?? "",
-      appLabel: env.APP_LABEL ?? "",
-      appField:
-        ENV_ID.test(env.APP_FIELD_ID ?? "") && ENV_ID.test(env.APP_FIELD_OPTION ?? "")
-          ? { id: env.APP_FIELD_ID, option: env.APP_FIELD_OPTION }
-          : null,
-      appFieldName:
-        (env.APP_FIELD_NAME ?? "").trim() !== "" && (env.APP_FIELD_OPTION_NAME ?? "").trim() !== ""
-          ? { name: env.APP_FIELD_NAME.trim(), option: env.APP_FIELD_OPTION_NAME.trim() }
-          : null,
-      appFieldConfig: (env.APP_FIELD_CONFIG ?? "").trim(),
-      botSenderIds,
-      trustedWorkflowRunPath: (env.TRUSTED_WORKFLOW_RUN_PATH ?? "").trim(),
-      trustedWorkflowRunJob: (env.TRUSTED_WORKFLOW_RUN_JOB ?? "").trim(),
-      issueAuthor: env.ISSUE_AUTHOR === "true",
-      dispatchedWorkflow: env.DISPATCHED_WORKFLOW ?? "",
-      runId: env.GITHUB_RUN_ID ?? "",
-      runAttempt: env.GITHUB_RUN_ATTEMPT ?? "",
-      reconcilerWorkflow: env.RECONCILER_WORKFLOW ?? "",
-      ciStatusRerunWorkflow: env.CI_STATUS_RERUN_WORKFLOW ?? "",
-      github: github ?? createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL }),
-      sleep,
-      attemptTimeoutMs,
-    });
+    env = resolveTrustedEnvOrStop(rawEnv);
+    const { list, deniedIds, botSenderIds } = loadListsOrStop(env);
+    const event = readEventPayload(env.EVENT_PATH);
+    result = await evaluateTrigger(
+      buildTriggerOptions(env, { event, list, deniedIds, botSenderIds, github, sleep, attemptTimeoutMs }),
+    );
   } catch (error) {
-    const stop = error instanceof Stop;
-    if (!stop) {
-      console.log(`check-trusted-trigger: unexpected ${error?.name ?? "error"}; stopping`);
-    }
-    const fault = stop ? error.fault : isFault(error);
-    result = stopped(env.FAULT_REASON === "true" && fault ? FAULT_REASON : stop ? error.reason : "no-pr");
+    result = stopResultFromError(error, env.FAULT_REASON);
   }
   try {
     writeOutputs(result, env.GITHUB_OUTPUT);
