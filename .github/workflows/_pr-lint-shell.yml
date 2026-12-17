@@ -1,0 +1,118 @@
+name: PR Lint Shell
+
+on:
+  workflow_call:
+    inputs:
+      lane-base:
+        required: false
+        type: string
+        default: ""
+      standards-sha:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  checks: read
+
+env:
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+  npm_config_audit: "false"
+  npm_config_fetch_timeout: "60000"
+  npm_config_fund: "false"
+  npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
+
+jobs:
+  lint-shell:
+    name: Lint Shell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
+    env:
+      STANDARDS_COMMIT: ${{ inputs.standards-sha }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch base
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Restore the pip cache
+        id: pip_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      - name: Install the pinned YAML reader
+        run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
+      - name: Save the pip cache
+        if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ steps.pip_cache.outputs.cache-primary-key }}
+      - name: Check out the run's standards commit
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
+      - name: Run shell hygiene gates
+        id: shell_hygiene
+        continue-on-error: true
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+        shell: bash scripts/run-hygiene-gate.sh shell-hygiene {0}
+        run: bash scripts/run-lint-shell-hygiene.sh
+      - name: Gate changed shell and skill-md files for GNU-only constructs
+        id: shell_portability
+        continue-on-error: true
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+        shell: bash scripts/run-hygiene-gate.sh shell-portability-lint {0}
+        run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh --notice "changed shell files against" scripts/check-shell-portability.sh
+      - name: Select the changed shell scripts
+        id: changed_shell
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+        run: bash .github/scripts/pr-require-checks/select-changed-shell.sh
+      - name: Lint shell scripts
+        id: shellcheck
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
+        with:
+          files: ${{ steps.changed_shell.outputs.files }}
+          rcfile: .shellcheckrc
+          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
+      - name: Lint changed shell scripts over 2,000 lines with dataflow analysis
+        id: lint_full
+        continue-on-error: true
+        env:
+          DIFF_BASE: ${{ inputs.lane-base }}
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        shell: bash scripts/run-hygiene-gate.sh lint-full {0}
+        run: bash .github/scripts/pr-require-checks/run-lint-full.sh
+      - name: Aggregate hygiene results
+        if: always()
+        env:
+          CHECK_RUN_ID: ${{ job.check_run_id }}
+          GH_TOKEN: ${{ github.token }}
+          STEP_LOG_CHECKS: shellcheck
+          CHECK_RESULTS: |
+            shell-hygiene=${{ steps.shell_hygiene.outcome }}
+            shell-portability-lint=${{ steps.shell_portability.outcome }}
+            shellcheck=${{ steps.shellcheck.outcome }}
+            lint-full=${{ steps.lint_full.outcome }}
+        run: scripts/aggregate-hygiene-results.sh
+      - name: Log the API budget at the end
+        if: always()
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token

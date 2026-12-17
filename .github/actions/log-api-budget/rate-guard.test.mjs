@@ -963,7 +963,7 @@ test("ci-status's read deadline is WAIT_BUDGET_SECONDS', and its composite keeps
 
 test("the merge group's waits share WAIT_BUDGET_SECONDS.mergeGroup, and each job's timeout holds it", () => {
   const text = workflow("pr-require-checks.yml");
-  const plugins = jobOf(text, "check-plugins");
+  const plugins = jobOf(workflow("_pr-check-plugins.yml"), "check-plugins");
   const resolveQueuedPr = readFileSync(new URL("../../scripts/pr-require-checks/resolve-queued-pr.sh", import.meta.url), "utf8");
   assert.deepEqual(setting(plugins, "QUEUED_PR_WAIT_SECONDS"), [WAIT_BUDGET_SECONDS.mergeGroup]);
   assert.match(plugins, /bash \.github\/scripts\/pr-require-checks\/resolve-queued-pr\.sh/, "check-plugins invokes resolve-queued-pr.sh");

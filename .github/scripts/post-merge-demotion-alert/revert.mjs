@@ -311,7 +311,30 @@ async function runPublish(env) {
   console.log(`red-main revert publish: ${result.status} #${result.prNumber} (${result.prUrl})`);
 }
 
+function describeRevertFailure(env) {
+  if (env.PUSH_SKIP_REASON) return { stage: "push", error: `push-red-main-revert skipped (${env.PUSH_SKIP_REASON})` };
+  if (env.PUSH_RESULT === "failure") return { stage: "push", error: "push-red-main-revert failed" };
+  if (!env.PUSH_HEAD_SHA) return { stage: "push", error: "push-red-main-revert produced no head SHA (kill switch or disabled grant)" };
+  if (env.PUBLISH_SKIP_REASON) return { stage: "publish", error: `open-red-main-revert-pr skipped (${env.PUBLISH_SKIP_REASON})` };
+  if (env.PUBLISH_RESULT === "failure") return { stage: "publish", error: "open-red-main-revert-pr failed" };
+  return null;
+}
+
+export function resolveRevertEscalation(env) {
+  if (env.STAGE || env.ERROR_MESSAGE) {
+    return { shouldEscalate: true, stage: env.STAGE || "revert", error: env.ERROR_MESSAGE || "rollback failed" };
+  }
+  const failure = describeRevertFailure(env);
+  if (!failure) return { shouldEscalate: false, stage: "", error: "" };
+  return { shouldEscalate: true, stage: failure.stage, error: failure.error };
+}
+
 async function runEscalate(env) {
+  const decision = resolveRevertEscalation(env);
+  if (!decision.shouldEscalate) {
+    console.log("red-main revert succeeded; no escalation needed");
+    return;
+  }
   const call = budgetedClient(env, { budget: Number(env.CALL_BUDGET ?? 20), pace: () => delay(300) });
   await escalateRevertFailure({
     call,
@@ -320,8 +343,8 @@ async function runEscalate(env) {
     culprit: { sha: env.CULPRIT_SHA, number: Number(env.CULPRIT_NUMBER) || null },
     revert: { branch: env.REVERT_BRANCH || "" },
     run: { id: env.RUN_ID || "", attempt: env.RUN_ATTEMPT || "2", url: env.RUN_URL || "" },
-    stage: env.STAGE || "revert",
-    error: env.ERROR_MESSAGE || "rollback failed",
+    stage: decision.stage,
+    error: decision.error,
   });
   console.log(`red-main revert escalated on #${env.LOG_NUMBER}`);
 }

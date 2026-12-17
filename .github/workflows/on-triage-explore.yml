@@ -19,26 +19,12 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: >-
-    on-triage-explore-${{
-      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.conclusion != 'success')) && format('skip-{0}', github.run_id) ||
-      inputs['issue-number'] || github.event.workflow_run.id || github.run_id
-    }}
-  cancel-in-progress: false
-
 jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.repository.full_name == github.repository &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.conclusion == 'success'))
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
     permissions:
       actions: read
@@ -46,7 +32,7 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       trusted-workflow-run-path: .github/workflows/on-issue-triage.yml
       trusted-workflow-run-job: Triage Work Item
       config-path: automation.json
@@ -54,12 +40,8 @@ jobs:
   resolve-handoff:
     name: Resolve Handoff
     needs: [verify-trigger]
-    if: >-
-      !cancelled() &&
-      needs.verify-trigger.outputs.proceed == 'true' &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-    runs-on: ubuntu-24.04
+    if: ${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       actions: read
@@ -70,6 +52,15 @@ jobs:
       command-label: ${{ steps.emit.outputs['command-label'] }}
       traceparent: ${{ steps.emit.outputs.traceparent }}
     steps:
+      - name: Check out triage handoff validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/capabilities/triage-handoff
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
       - name: Resolve triage handoff
         id: handoff
         if: github.event_name == 'workflow_run'
@@ -81,6 +72,7 @@ jobs:
         id: emit
         env:
           EVENT_NAME: ${{ github.event_name }}
+          EXPECTED_LABEL: needs-exploration
           INPUT_ISSUE: ${{ inputs['issue-number'] }}
           INPUT_LABEL: ${{ inputs['command-label'] || 'needs-exploration' }}
           HANDOFF_OK: ${{ steps.handoff.outputs['should-invoke'] }}
@@ -88,29 +80,18 @@ jobs:
           HANDOFF_LABEL: ${{ steps.handoff.outputs['command-label'] }}
           HANDOFF_TRACE: ${{ steps.handoff.outputs.traceparent }}
           GATE_TRACE: ${{ needs.verify-trigger.outputs.traceparent }}
-        run: |
-          if [[ "$EVENT_NAME" == workflow_run ]]; then
-            [[ "$HANDOFF_OK" == true && "$HANDOFF_LABEL" == needs-exploration && "$HANDOFF_ISSUE" =~ ^[1-9][0-9]*$ ]] || {
-              printf 'should-invoke=false\n' >>"$GITHUB_OUTPUT"
-              exit 0
-            }
-            printf 'should-invoke=true\nissue-number=%s\ncommand-label=%s\ntraceparent=%s\n' \
-              "$HANDOFF_ISSUE" "$HANDOFF_LABEL" "${HANDOFF_TRACE:-$GATE_TRACE}" >>"$GITHUB_OUTPUT"
-          elif [[ "$INPUT_ISSUE" =~ ^[1-9][0-9]*$ ]]; then
-            printf 'should-invoke=true\nissue-number=%s\ncommand-label=%s\ntraceparent=%s\n' \
-              "$INPUT_ISSUE" "$INPUT_LABEL" "$GATE_TRACE" >>"$GITHUB_OUTPUT"
-          else
-            printf 'should-invoke=false\n' >>"$GITHUB_OUTPUT"
-          fi
+        run: node .github/capabilities/triage-handoff/validate-handoff.ts
 
   explore:
     name: Explore
     needs: [verify-trigger, resolve-handoff]
     if: >-
       !cancelled() &&
-      needs.verify-trigger.outputs.proceed == 'true' &&
       needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
       needs.resolve-handoff.outputs['issue-number'] != ''
+    concurrency:
+      group: on-triage-explore-${{ needs.resolve-handoff.outputs['issue-number'] }}
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       contents: read
@@ -119,7 +100,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/explore.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       issue-number: ${{ needs.resolve-handoff.outputs['issue-number'] }}
       command-label: ${{ needs.resolve-handoff.outputs['command-label'] }}
       role: automations

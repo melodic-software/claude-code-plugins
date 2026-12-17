@@ -161,7 +161,9 @@ this section are in [reference/launch-scope.md](reference/launch-scope.md) "Laun
 **Verdict**: one line: **Blocked**, **Approve with changes**, or **Ship it**. Blocked means at least
 one finding breaks interaction or the accessibility floor. Here that is any open Blocking finding,
 in `diff` and `tree` scope alike; `launch` answers **Ship** or **Not yet**. A verdict covers the
-concerns that ran: name the concerns left for a later pass beside it.
+concerns that ran. Outside `launch`, name beside it the concerns that ran and the concerns left for a
+later pass, by concern `id` only (for example: the `motion` concern ran; `touch` and `web-layout` are
+left), never with what is wrong in them.
 
 Group findings by severity, most severe first:
 
@@ -264,5 +266,5 @@ when the code no longer matches the row's quoted Before. It also says that quote
 
 - A concern reads only its own spokes, beside `principles.md`, which every run reads once, so a defect
   outside the concern gets no row, list or note of its own in this report: name its concern beside
-  the verdict as one worth a later pass, with no file, value or fix.
+  the verdict as one worth a later pass, by name only: no defect, file, value or fix.
 - Without `--fix`, a request phrased as "fix" still gets the report first and a question.

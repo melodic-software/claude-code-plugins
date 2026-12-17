@@ -293,21 +293,67 @@ import posixpath
 import re
 import shlex
 import sys
-from pathlib import Path
+from pathlib import Path, PurePath, PureWindowsPath
 from typing import Any, NamedTuple, cast
 
 MIN_PYTHON = (3, 8)
 
+
+def _is_windows() -> bool:
+    return os.sep == "\\"
+
+
+def _norm_path(raw: str, *, windows: bool | None = None) -> str:
+    use_win = _is_windows() if windows is None else windows
+    cls: type[PurePath] = PureWindowsPath if use_win else Path
+    p = cls(raw)
+    parts: list[str] = []
+    for part in p.parts:
+        if part in ("", "."):
+            continue
+        if part == ".." and parts and parts[-1] != "..":
+            if parts[-1] != p.anchor:
+                parts.pop()
+        else:
+            parts.append(part)
+    return str(cls(*parts)) if parts else "."
+
+
+def _normcase(raw: str) -> str:
+    return raw.replace("/", "\\").lower() if _is_windows() else raw
+
+
+def _resolve_safe(raw: str | Path) -> Path:
+    try:
+        return Path(raw).resolve()
+    except (OSError, RuntimeError):
+        return Path(_norm_path(str(raw), windows=sys.platform == "win32"))
+
+
+def _inside_path(raw: str) -> PurePath:
+    if _is_windows():
+        resolved = str(_resolve_safe(raw)) if sys.platform == "win32" else raw
+        normed = _norm_path(resolved, windows=True)
+        return PureWindowsPath(_normcase(normed))
+    return _resolve_safe(raw)
+
+
+def _within_pair(left: PurePath, right: PurePath) -> bool:
+    try:
+        left.relative_to(right)
+        return True
+    except ValueError:
+        pass
+    try:
+        right.relative_to(left)
+        return True
+    except ValueError:
+        return False
+
+
 DENIED_SHOWN = 10
 TARGET_CHARS = 120
-REDACT_PY = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    os.pardir,
-    os.pardir,
-    os.pardir,
-    "scripts",
-    "redact.py",
-)
+REDACT_PY = str(Path(__file__).resolve().parents[3] / "scripts" / "redact.py")
 UNPRINTABLE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
 CASE_SCOPE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\Z")
 
@@ -577,7 +623,7 @@ def is_number(value):
 def resolve(path, base):
     if not isinstance(path, str) or not path:
         return None
-    return path if os.path.isabs(path) else os.path.join(base, path)
+    return path if Path(path).is_absolute() else str(Path(base) / path)
 
 
 def plural(n, word):
@@ -659,7 +705,7 @@ def grader_input_match(
     case_dir, name = case.get(CASE_DIR), grader.get(GRADER_NAME)
     if not root or not isinstance(case_dir, str) or not isinstance(name, str):
         return None
-    path = os.path.join(root, case_dir, "graders", name + ".md")
+    path = str(Path(root) / case_dir / "graders" / (name + ".md"))
     try:
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
@@ -684,11 +730,11 @@ def targets_own_skills(pattern, root):
     if not root:
         return False
     try:
-        names = os.listdir(os.path.join(root, "skills"))
+        names = os.listdir(Path(root) / "skills")
         found = re.compile(pattern)
     except (OSError, re.error):
         return False
-    plugin = os.path.basename(os.path.normpath(root))
+    plugin = Path(_norm_path(root)).name
     return any(
         found.search(json.dumps({"skill": skill}))
         for name in names
@@ -699,9 +745,9 @@ def targets_own_skills(pattern, root):
 def aims_elsewhere(pattern, root):
     """A required Skill call aimed only at another plugin's skill is a behavior
     grader, not the check that this plugin's skill fired."""
-    if pattern is None or not root or not os.path.isdir(os.path.join(root, "skills")):
+    if pattern is None or not root or not (Path(root) / "skills").is_dir():
         return False
-    plugin = os.path.basename(os.path.normpath(root))
+    plugin = Path(_norm_path(root)).name
     skill_parts = re.findall(r'"skill".*?(?="args"|$)', pattern, re.DOTALL)
     prefixes = {
         prefix
@@ -739,8 +785,8 @@ def prompt_fields(case, root):
     case_dir = case.get(CASE_DIR)
     if not root or not isinstance(case_dir, str):
         return {}
-    fields = frontmatter(os.path.join(root, case_dir, CASE_PROMPT))
-    case_yaml = read_text(os.path.join(root, case_dir, CASE_YAML))
+    fields = frontmatter(str(Path(root) / case_dir / CASE_PROMPT))
+    case_yaml = read_text(str(Path(root) / case_dir / CASE_YAML))
     yaml_tags = top_level_fields(case_yaml)["tags"] if case_yaml else []
     fields["tags"] = [t.lower() for t in fields.get("tags", []) + yaml_tags]
     return fields
@@ -791,14 +837,14 @@ def context_value(case, root, key):
             "the result records no suite root or case dir, so its case.yaml"
             " cannot be located"
         )
-    path = os.path.join(root, case_dir, CASE_YAML)
+    path = Path(root) / case_dir / CASE_YAML
     try:
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
     except FileNotFoundError:
-        if os.path.isdir(os.path.dirname(path)):
+        if path.parent.is_dir():
             return None, None
-        return None, "case dir %s does not exist" % os.path.dirname(path)
+        return None, "case dir %s does not exist" % path.parent
     except (OSError, ValueError) as error:
         return None, "cannot read %s (%s)" % (path, error)
     if not re.search(r"^[^#\n]*" + key, text, re.MULTILINE):
@@ -1025,7 +1071,7 @@ def run_workspace(run: Any, sandbox: str | None) -> str | None:
     cwd = init_line(run).get(TRACE_CWD)
     if isinstance(cwd, str) and rooted(cwd) and (not sandbox or under(cwd, sandbox)):
         return posixpath.normpath(cwd)
-    return os.path.join(sandbox, "home", "cwd") if sandbox else None
+    return str(Path(sandbox) / "home" / "cwd") if sandbox else None
 
 
 def sandbox_protected(path: str, workspace: str | None = None) -> bool:
@@ -1039,7 +1085,10 @@ def sandbox_protected(path: str, workspace: str | None = None) -> bool:
     if rooted(path):
         if not workspace or not under(path, workspace):
             return False
-        rel = os.path.relpath(os.path.realpath(path), os.path.realpath(workspace))
+        try:
+            rel = str(_resolve_safe(path).relative_to(_resolve_safe(workspace)))
+        except ValueError:
+            return False
     else:
         rel = path
     parts = tuple(posixpath.normpath(rel.replace(os.sep, "/")).split("/"))
@@ -1354,14 +1403,16 @@ def suite_plugins(suite, base):
         path = resolve(plugin.get(PLUGIN_PATH), base)
         if not path:
             continue
-        path, name = os.path.normpath(path), None
+        path, name = _norm_path(path), None
         try:
-            with open(os.path.join(path, *PLUGIN_MANIFEST), encoding="utf-8") as handle:
+            with open(
+                Path(path).joinpath(*PLUGIN_MANIFEST), encoding="utf-8"
+            ) as handle:
                 name = as_dict(json.load(handle)).get(MANIFEST_NAME)
         except (OSError, ValueError):
             pass
         if not isinstance(name, str) or not name:
-            name = os.path.basename(path)
+            name = Path(path).name
         plugins.append((name, path))
     return plugins
 
@@ -1385,7 +1436,7 @@ def names_plugin(entry, name_key, path_key, plugin):
     ) or (
         isinstance(entry_path, str)
         and bool(entry_path)
-        and os.path.normpath(entry_path) == path
+        and _norm_path(entry_path) == path
     )
 
 
@@ -1400,7 +1451,7 @@ def case_dir_of(run, root):
     case_dir = run.case.get(CASE_DIR)
     if not root or not isinstance(case_dir, str) or not case_dir:
         return None
-    return os.path.normpath(os.path.join(root, case_dir))
+    return _norm_path(str(Path(root) / case_dir))
 
 
 def check_plugins_loaded(runs, plugins, root=None):
@@ -1550,7 +1601,8 @@ def rooted(path):
     """True when path starts at a root. Not isabs: on Windows /tmp/x has no
     drive, so Python 3.13+ isabs calls it relative, yet it names one place on the
     current drive."""
-    return os.path.splitdrive(path or "")[1][:1] in (os.sep, os.altsep)
+    cls: type[PurePath] = PureWindowsPath if _is_windows() else Path
+    return cls(path or "").root[:1] in (os.sep, os.altsep)
 
 
 def shell_tokens(command):
@@ -2075,7 +2127,16 @@ def glob_root(pattern):
     if not isinstance(pattern, str):
         return None
     match = GLOB_CHAR.search(pattern)
-    return pattern if match is None else os.path.dirname(pattern[: match.start()])
+    if match is None:
+        return pattern
+    prefix = pattern[: match.start()]
+    probe = prefix + "x" if prefix.endswith(("/", "\\")) else prefix
+    parent = Path(probe).parent
+    return (
+        ""
+        if str(parent) == "." and not prefix.startswith(("./", ".\\"))
+        else str(parent)
+    )
 
 
 def denials(run):
@@ -2213,12 +2274,12 @@ def inside(path, roots):
     cannot hold path. Symlinks resolve on both sides."""
     if not rooted(path) or not roots or "\0" in path:
         return True
-    path = os.path.realpath(path)
-    drive = os.path.normcase(os.path.splitdrive(path)[0])
+    path_p = _inside_path(path)
+    drive = _normcase(path_p.drive)
     return any(
-        os.path.commonpath([path, r]) in (path, r)
-        for r in (os.path.realpath(root) for root in roots)
-        if os.path.normcase(os.path.splitdrive(r)[0]) == drive
+        _within_pair(path_p, r_p)
+        for r_p in (_inside_path(root) for root in roots)
+        if _normcase(r_p.drive) == drive
     )
 
 
@@ -2260,30 +2321,37 @@ def sandbox_dir(run):
     for a trace anywhere else."""
     if not run.trace_path:
         return None
-    out = os.path.dirname(os.path.realpath(run.trace_path))
-    return os.path.dirname(out) if os.path.basename(out) == "out" else None
+    out = _resolve_safe(run.trace_path).parent
+    return str(out.parent) if out.name == "out" else None
 
 
 def own_data_dir(run):
     """The run's own plugin-data directory, <sandbox>/config/plugins/data, or None."""
     sandbox = sandbox_dir(run)
-    return os.path.join(sandbox, *SANDBOX_PLUGIN_DATA) if sandbox else None
+    return str(Path(sandbox).joinpath(*SANDBOX_PLUGIN_DATA)) if sandbox else None
+
+
+def _relative_parts(path: str, directory: str) -> tuple[str, ...] | None:
+    if not under(path, directory):
+        return None
+    try:
+        return _resolve_safe(path).relative_to(_resolve_safe(directory)).parts
+    except ValueError:
+        return None
 
 
 def in_tool_results(path, projects):
-    if not under(path, projects):
-        return False
-    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(projects))
-    parts = rel.split(os.sep)
-    return len(parts) >= 3 and parts[2] == TOOL_RESULTS_DIR
+    parts = _relative_parts(path, projects)
+    return parts is not None and len(parts) >= 3 and parts[2] == TOOL_RESULTS_DIR
 
 
 def under(path, directory):
     if not rooted(path) or "\0" in path:
         return False
-    path, directory = os.path.realpath(path), os.path.realpath(directory)
+    path_p, dir_p = _resolve_safe(path), _resolve_safe(directory)
     try:
-        return os.path.commonpath([path, directory]) == directory
+        path_p.relative_to(dir_p)
+        return True
     except ValueError:
         return False
 
@@ -2315,16 +2383,13 @@ def own_memory_denial(run, denial):
     sandbox = sandbox_dir(run)
     if run.arm != "without" or not sandbox or name in (None, SKILL_TOOL) or not paths:
         return False
-    projects = os.path.join(sandbox, *SANDBOX_PROJECTS)
+    projects = str(Path(sandbox).joinpath(*SANDBOX_PROJECTS))
     return all(in_memory(p, projects) for p in paths) and finished(run)
 
 
 def in_memory(path, projects):
-    if not under(path, projects):
-        return False
-    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(projects))
-    parts = rel.split(os.sep)
-    return len(parts) >= 2 and parts[1] == "memory"
+    parts = _relative_parts(path, projects)
+    return parts is not None and len(parts) >= 2 and parts[1] == "memory"
 
 
 def own_config_read_denial(run, denial):
@@ -2341,7 +2406,7 @@ def own_config_read_denial(run, denial):
     sandbox = sandbox_dir(run)
     if run.arm != "without" or not sandbox or not finished(run):
         return False
-    config = os.path.join(sandbox, *SANDBOX_CONFIG)
+    config = str(Path(sandbox).joinpath(*SANDBOX_CONFIG))
     tool_input = own_input(run, denial)
     if name in (READ_TOOL, GLOB_TOOL):
         pattern = tool_input.get(GLOB_PATTERN)
@@ -2352,7 +2417,7 @@ def own_config_read_denial(run, denial):
         ):
             return False
         return bool(paths) and all(
-            rooted(p) and os.path.realpath(p) == os.path.realpath(config) for p in paths
+            rooted(p) and _resolve_safe(p) == _resolve_safe(config) for p in paths
         )
     if name != BASH_TOOL:
         return False
@@ -2446,17 +2511,16 @@ def own_results_denial(run, denial):
     sandbox = sandbox_dir(run)
     if not sandbox or not reads:
         return False
-    projects = os.path.join(sandbox, *SANDBOX_PROJECTS)
+    projects = str(Path(sandbox).joinpath(*SANDBOX_PROJECTS))
     return all(in_tool_results(p, projects) for p in reads)
 
 
 def in_own_transcript(path, projects, session):
     """True when path is <projects>/<project>/<session>.jsonl, or at or under
     <projects>/<project>/<session>/subagents."""
-    if not under(path, projects):
+    parts = _relative_parts(path, projects)
+    if parts is None:
         return False
-    rel = os.path.relpath(os.path.realpath(path), os.path.realpath(projects))
-    parts = rel.split(os.sep)
     return (len(parts) == 2 and parts[1] == session + TRANSCRIPT_SUFFIX) or (
         len(parts) >= 3 and parts[1] == session and parts[2] == SUBAGENTS_DIR
     )
@@ -2477,18 +2541,18 @@ def own_transcript_denial(run, denial):
     session = init_line(run).get(TRACE_SESSION)
     if not sandbox or not reads or not isinstance(session, str) or not session:
         return False
-    projects = os.path.join(sandbox, *SANDBOX_PROJECTS)
+    projects = str(Path(sandbox).joinpath(*SANDBOX_PROJECTS))
     return all(in_own_transcript(p, projects, session) for p in reads)
 
 
 def own_copies(run, roots):
-    wanted = {os.path.realpath(root) for root in roots}
+    wanted = {str(_resolve_safe(root)) for root in roots}
     return [
         p[LOADED_PATH]
         for p in as_list(init_line(run).get(TRACE_PLUGINS))
         if isinstance(p.get(LOADED_PATH), str)
         and rooted(p[LOADED_PATH])
-        and os.path.realpath(p[LOADED_PATH]) in wanted
+        and str(_resolve_safe(p[LOADED_PATH])) in wanted
     ]
 
 
@@ -2772,7 +2836,7 @@ def own_root_search(run, denial):
         return False
     if name == GLOB_TOOL and (rooted(pattern) or ".." in re.split(r"[\\/]", pattern)):
         return False
-    same = os.path.normcase(os.path.realpath(path)) == os.path.normcase(eval_root)
+    same = _normcase(str(_resolve_safe(path))) == _normcase(eval_root)
     return same and finished(run)
 
 
@@ -2959,10 +3023,10 @@ def start_failures(run):
 
 def case_skill_dirs(case, root):
     try:
-        names = sorted(os.listdir(os.path.join(root, "skills")))
+        names = sorted(os.listdir(Path(root) / "skills"))
     except (OSError, TypeError):
         return None
-    plugin = os.path.basename(os.path.normpath(root))
+    plugin = Path(_norm_path(root)).name
     requiring = skill_graders(case, root)[0]
     accepted = []
     for grader in as_list(case.get(CASE_GRADER_DEFS)):
@@ -2982,8 +3046,8 @@ def case_skill_dirs(case, root):
                 for s in (n, "%s:%s" % (plugin, n))
             )
         ]
-    dirs = [os.path.join(root, "skills", n) for n in dict.fromkeys(accepted)]
-    return [d for d in dirs if os.path.isdir(d)] or None
+    dirs = [Path(root) / "skills" / n for n in dict.fromkeys(accepted)]
+    return [str(d) for d in dirs if d.is_dir()] or None
 
 
 def declared_tools(case, root):
@@ -2992,7 +3056,7 @@ def declared_tools(case, root):
         return ""
     values = []
     for name in (CASE_PROMPT, CASE_YAML):
-        text = read_text(os.path.join(root, case_dir, name)) or ""
+        text = read_text(str(Path(root) / case_dir / name)) or ""
         if name == CASE_PROMPT:
             parts = text.split("---", 2)
             text = parts[1] if text.startswith("---") and len(parts) == 3 else ""
@@ -3010,7 +3074,7 @@ def skill_named_text(case, root):
             for name in files:
                 try:
                     with open(
-                        os.path.join(parent, name), encoding="utf-8", errors="replace"
+                        Path(parent) / name, encoding="utf-8", errors="replace"
                     ) as f:
                         texts.append(f.read())
                 except OSError:
@@ -4073,11 +4137,11 @@ def main(argv=None):
         sys.stderr.write("error: %s is not a result document\n" % args.result)
         return 2
 
-    base = os.path.dirname(os.path.abspath(args.result))
+    base = str(_resolve_safe(args.result).parent)
     suite = as_dict(result.get(SUITE))
     root = resolve(suite.get(SUITE_ROOT), base)
     plugin_roots = [
-        os.path.normpath(p)
+        _norm_path(p)
         for p in [root]
         + [
             resolve(plugin.get(PLUGIN_PATH), base)

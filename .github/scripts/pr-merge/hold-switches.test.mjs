@@ -1,5 +1,5 @@
 // test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh
-// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml scripts/ci-hold-merge-group.sh plugins/source-control/.claude-plugin/plugin.json
+// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml .github/workflows/_pr-select-tests.yml .github/capabilities/pr-checks/read-queue-rules.ts scripts/ci-hold-merge-group.sh plugins/source-control/.claude-plugin/plugin.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -138,8 +138,13 @@ test("every gate reads each hold switch the same way for true, false, absent, a 
   );
 });
 
-test("pr-require-checks.yml and ci-hold-merge-group.sh read hold switches only through merge-holds.mjs switches, by keys HOLD_SWITCHES has", () => {
-  const files = [".github/workflows/pr-require-checks.yml", "scripts/ci-hold-merge-group.sh"];
+test("pr-require-checks.yml, read-queue-rules.ts, and ci-hold-merge-group.sh read hold switches only through merge-holds.mjs switches, by keys HOLD_SWITCHES has", () => {
+  const files = [
+    ".github/workflows/pr-require-checks.yml",
+    ".github/workflows/_pr-select-tests.yml",
+    ".github/capabilities/pr-checks/read-queue-rules.ts",
+    "scripts/ci-hold-merge-group.sh",
+  ];
   const lines = files.flatMap((file) =>
     readFileSync(join(ROOT, file), "utf8")
       .split("\n")
@@ -151,7 +156,7 @@ test("pr-require-checks.yml and ci-hold-merge-group.sh read hold switches only t
   );
   assert.deepEqual(yqReads, [], "no yq expression reads a merge.* hold switch");
   const lookups = lines.flatMap(({ file, index, line }) =>
-    [...line.matchAll(/\."(merge\.[^"]+)"/g)].map(([, key]) => ({ key, at: `${file}:${index}` })),
+    [...line.matchAll(/(?:\."|\["?)(merge\.[^"\]]+)"/g)].map(([, key]) => ({ key, at: `${file}:${index}` })),
   );
   for (const { key, at } of lookups) {
     assert.ok(key in HOLD_SWITCHES, `${at} looks up ${key}, which HOLD_SWITCHES does not have`);

@@ -1,0 +1,110 @@
+name: PR Test Node
+
+on:
+  workflow_call:
+    inputs:
+      legs:
+        required: false
+        type: string
+        default: "[0]"
+      plan:
+        required: false
+        type: string
+        default: "{}"
+
+permissions:
+  contents: read
+
+env:
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+  npm_config_audit: "false"
+  npm_config_fetch_timeout: "60000"
+  npm_config_fund: "false"
+  npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
+
+jobs:
+  test-node:
+    name: Test Node
+    runs-on: ubuntu-24.04
+    timeout-minutes: 11
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON(inputs.legs || '[0]') }}
+    env:
+      LEG: ${{ strategy.job-index }}
+      PLAN: ${{ inputs.plan }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read this leg's packages
+        run: bash .github/scripts/pr-require-checks/read-node-leg-packages.sh
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Restore the npm cache
+        id: npm_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'plugins/miro/server/package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+      - name: Restore the ci-workflows pin cache
+        id: pin_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ci-workflows-at-pin
+          key: ci-workflows-at-pin-${{ github.run_id }}
+          restore-keys: ci-workflows-at-pin-
+      - name: Rebuild each restored ci-workflows pin from its checked objects
+        run: bash .github/scripts/pr-require-checks/rebuild-ci-workflows-pins.sh
+      - name: Install dependencies
+        timeout-minutes: 3
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm ci
+      - name: Typecheck
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm run typecheck
+      - name: Lint
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm run lint
+      - name: Test
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/miro/server plugins/miro/server npm test
+      - name: Smoke-test the MCP server over stdio, installed on demand
+        run: bash .github/scripts/pr-require-checks/smoke-test-miro-mcp.sh plugins/miro/server
+      - name: Install dependencies
+        timeout-minutes: 3
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh install
+      - name: Typecheck
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh build
+      - name: Test
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh test
+      - name: Install dependencies
+        timeout-minutes: 3
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/ai-briefing/skills/generate/output/build bash plugins/ai-briefing/skills/generate/scripts/run-tests.sh install
+      - name: Test
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/ai-briefing/skills/generate/output/build bash plugins/ai-briefing/skills/generate/scripts/run-tests.sh test
+      - name: Install dependencies
+        timeout-minutes: 3
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh install
+      - name: Typecheck
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh build
+      - name: Test
+        run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh test
+      - name: Test the other Node packages
+        run: node .github/capabilities/pr-checks/run-outside-node-packages.ts
+      - name: Save the npm cache
+        if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+      - name: Keep the 20 newest ci-workflows pins
+        id: pins
+        if: github.ref == 'refs/heads/main'
+        run: bash .github/scripts/pr-require-checks/prune-ci-workflows-pins.sh
+      - name: Save the ci-workflows pin cache
+        if: steps.pins.outputs.new == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ci-workflows-at-pin
+          key: ${{ steps.pin_cache.outputs.cache-primary-key }}

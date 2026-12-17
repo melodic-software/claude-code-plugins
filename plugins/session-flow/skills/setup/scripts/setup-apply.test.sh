@@ -297,23 +297,25 @@ run "$repo" --check
 assert_true '--check flags retro_lenses: 2' code_is 1
 assert_true '--check names retro_lenses' out_has 'retro_lenses'
 
-for value in local factory; do
+for value in local automation; do
   repo="$(new_repo)"
   run "$repo" "implementation_route=$value"
   assert_true "implementation_route=$value writes" code_is 0
   assert_true "implementation_route reads back as $value" [ "$(bash "$READER" "$repo/$REL" implementation_route)" = "$value" ]
 done
-for pair in implementation_route=remote implementation_route=Factory implementation_route=; do
+for pair in implementation_route=factory implementation_route=remote implementation_route=Automation implementation_route=; do
   repo="$(new_repo)"
   run "$repo" "$pair"
   assert_true "$pair exits 1" code_is 1
   assert_true "$pair writes nothing" [ ! -e "$repo/docs" ]
 done
-repo="$(new_repo)"
-seed "$repo" 'implementation_route: cloud\n'
-run "$repo" --check
-assert_true '--check flags implementation_route: cloud' code_is 1
-assert_true '--check names implementation_route' out_has 'implementation_route'
+for bad in cloud factory; do
+  repo="$(new_repo)"
+  seed "$repo" "implementation_route: $bad\n"
+  run "$repo" --check
+  assert_true "--check flags implementation_route: $bad" code_is 1
+  assert_true "--check names implementation_route for $bad" out_has 'implementation_route'
+done
 
 for doc in 'extra_concern_dirs:\n  - team-scratch\n  - custom_cache\n' 'extra_concern_dirs: [bench, artifacts]\n'; do
   repo="$(new_repo)"

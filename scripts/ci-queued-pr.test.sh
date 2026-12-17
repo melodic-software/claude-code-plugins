@@ -3,11 +3,11 @@
 # test-scope: .github/scripts/pr-require-checks/retry-call.bash
 # test-scope: .github/scripts/pr-require-checks/rate-stop.bash
 # test-scope: .github/scripts/pr-require-checks/resolve-queued-pr.sh
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-check-plugins.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
+WORKFLOW="$ROOT/.github/workflows/_pr-check-plugins.yml"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"

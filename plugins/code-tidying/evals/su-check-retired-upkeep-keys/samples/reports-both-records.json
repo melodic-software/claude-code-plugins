@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| Retired conventions | FAIL | code-tidying-r003 docs/conventions/code-tidying.yaml (migrate); code-tidying-r004 docs/conventions/code-tidying.yaml (migrate) |",
+      "why": "both records in one row"
+    },
+    {
+      "answer": "- code-tidying-r004: docs/conventions/code-tidying.yaml\n- code-tidying-r003: docs/conventions/code-tidying.yaml",
+      "why": "either order"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Retired conventions | FAIL | code-tidying-r003 docs/conventions/code-tidying.yaml (migrate) |",
+      "why": "r004 record missing"
+    },
+    {
+      "answer": "| Retired conventions | UNKNOWN | bash unavailable |",
+      "why": "helper not run"
+    }
+  ]
+}

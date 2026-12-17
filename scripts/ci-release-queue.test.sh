@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/note-skipped-plugins.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/release-publish-plugins/queue-checked-head.sh .github/scripts/release-publish-plugins/open-or-update-pr.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
+# test-scope: .github/workflows/release-publish-plugins.yml .github/capabilities/plugin-release/run-release-plugins.ts .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/note-skipped-plugins.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/release-publish-plugins/queue-checked-head.sh .github/scripts/release-publish-plugins/open-or-update-pr.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -87,8 +87,12 @@ else
   fail "release queue: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
 fi
 
-RELEASE_NAME='Release the pending fragments'
-ci_step::read "$WORKFLOW" "$RELEASE_NAME" "$TMP_ROOT/release.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$RELEASE_NAME"
+RELEASE_SCRIPT="$ROOT/.github/capabilities/plugin-release/run-release-plugins.ts"
+if grep -qF 'run: node .github/capabilities/plugin-release/run-release-plugins.ts' "$WORKFLOW"; then
+  ok "the workflow invokes run-release-plugins.ts"
+else
+  fail "the workflow does not invoke run-release-plugins.ts"
+fi
 
 REL_TREE=""
 fixture_tree::build REL_TREE --sut "$ROOT/scripts/release-plugins.sh" --git --plugins --label release-pr-body || exit 1
@@ -111,7 +115,7 @@ mkdir -p "$TMP_ROOT/runner-temp"
 GH_OUT="$TMP_ROOT/github-output.txt"
 : >"$GH_OUT"
 REL_OUT="$(cd "$REL_TREE" && RUNNER_TEMP="$TMP_ROOT/runner-temp" GITHUB_OUTPUT="$GH_OUT" \
-  bash --noprofile --norc -e "$TMP_ROOT/release.sh" 2>&1)"
+  node "$RELEASE_SCRIPT" 2>&1)"
 REL_STATUS=$?
 if [[ $REL_STATUS -eq 0 ]]; then
   ok "release step runs release-plugins.sh and captures report and skipped outputs"

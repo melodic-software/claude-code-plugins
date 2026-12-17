@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/measure-skill-edit.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/_measure-skill-edit-propose.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -195,7 +195,7 @@ test("composite action publishes directly through publish-stage-telemetry with c
 test("both surviving Claude maintenance workflows wire report-lane-otel on every leg under always() && !cancelled()", () => {
   const expected = [
     ["upstream-apply-changelog.yml", 6],
-    ["measure-skill-edit.yml", 1],
+    ["_measure-skill-edit-propose.yml", 1],
   ];
   for (const [file, count] of expected) {
     const text = readFileSync(new URL(file, WORKFLOWS_DIR), "utf8");

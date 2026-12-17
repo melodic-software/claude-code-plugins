@@ -30,6 +30,10 @@
     "ratchets": {
       "maxInlineRunLines": 25,
       "maxParams": 5,
+      "maxWorkflowInputsByFile": {
+        ".github/workflows/_measure-skill-edit-pass.yml": 14,
+        ".github/workflows/pr-run-plugin-evals-leg.yml": 38
+      },
       "bidiUnicode": "warn",
       "cantFailTests": "warn",
       "contextBudgetsKb": {

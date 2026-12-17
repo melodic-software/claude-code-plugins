@@ -1,0 +1,4 @@
+upkeep_max_open: 2
+upkeep_cadence: weekly
+upkeep_backstop: true
+upkeep_spec_issue: 123

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml
+# test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml .github/workflows/_pr-test-bash.yml .github/capabilities/pr-checks/run-bash-leg.ts
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)"
@@ -1241,7 +1241,8 @@ else
 fi
 rm -rf "$repo3"
 
-live_ci="$REPO_ROOT/.github/workflows/pr-require-checks.yml"
+live_ci="$REPO_ROOT/.github/workflows/_pr-test-bash.yml"
+bash_leg_script="$REPO_ROOT/.github/capabilities/pr-checks/run-bash-leg.ts"
 test_bash_block="$(awk '
   /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ {
     job = $0; sub(/:.*$/, "", job); sub(/^  /, "", job)
@@ -1249,18 +1250,20 @@ test_bash_block="$(awk '
   job == "test-bash"
 ' "$live_ci")"
 # shellcheck disable=SC2016 # deliberate: these are workflow literals to match, not shell expansions.
-if grep -q 'run-plugin-tests\.sh --jobs 3 --suites-from "\$RUNNER_TEMP/leg-suites\.txt"' <<<"$test_bash_block" &&
-  grep -q "leg: \${{ fromJSON(needs\.select-tests\.outputs\.bash_legs || '\[0\]') }}" <<<"$test_bash_block" &&
+if grep -q 'node .github/capabilities/pr-checks/run-bash-leg\.ts' <<<"$test_bash_block" &&
+  grep -q 'run-plugin-tests\.sh' "$bash_leg_script" &&
+  grep -q '"--jobs"' "$bash_leg_script" &&
+  grep -q 'jobs = 3' "$bash_leg_script" &&
+  grep -q "leg: \${{ fromJSON(inputs\.legs || '\[0\]') }}" <<<"$test_bash_block" &&
   grep -q 'LEG: \${{ strategy\.job-index }}' <<<"$test_bash_block" &&
-  grep -q 'PLAN: \${{ needs\.select-tests\.outputs\.bash_plan }}' <<<"$test_bash_block" &&
-  grep -q "jq -r --arg leg \"\$LEG\" '\.\[\$leg\] // \[\] | \.\[\]' <<<\"\$PLAN\"" <<<"$test_bash_block"; then
+  grep -q 'PLAN: \${{ inputs\.plan }}' <<<"$test_bash_block"; then
   ok "pr-require-checks.yml test-bash sizes its matrix from the plan and runs each leg's suites three at a time"
 else
   fail "pr-require-checks.yml test-bash no longer fans the planned selection across a matrix at --jobs 3"
 fi
 
-if grep -qE -- '--jobs ([04-9]|[1-9][0-9]+)' "$live_ci"; then
-  fail "pr-require-checks.yml passes a --jobs count other than 3: $(grep -oE -- '--jobs [0-9]+' "$live_ci" | sort -u | tr '\n' ' ')"
+if grep -qE -- '--jobs ([04-9]|[1-9][0-9]+)' "$live_ci" "$REPO_ROOT/.github/workflows/pr-require-checks.yml"; then
+  fail "pr-require-checks.yml passes a --jobs count other than 3: $(grep -oE -- '--jobs [0-9]+' "$live_ci" "$REPO_ROOT/.github/workflows/pr-require-checks.yml" | sort -u | tr '\n' ' ')"
 else
   ok "pr-require-checks.yml asks for no more than the proven three concurrent suites (#3694)"
 fi

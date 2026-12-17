@@ -34,16 +34,15 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 from typing import Any
 
 MIN_PYTHON = (3, 8)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CASE_SKILLS_PY = os.path.normpath(
-    os.path.join(HERE, os.pardir, os.pardir, os.pardir, "scripts", "case_skills.py")
-)
-VALIDATE_CASES_PY = os.path.normpath(
-    os.path.join(HERE, os.pardir, os.pardir, "validate", "scripts", "validate-cases.py")
+HERE = Path(__file__).resolve().parent
+CASE_SKILLS_PY = str(HERE.parent.parent.parent / "scripts" / "case_skills.py")
+VALIDATE_CASES_PY = str(
+    HERE.parent.parent / "validate" / "scripts" / "validate-cases.py"
 )
 
 EVAL_DIR_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -68,11 +67,11 @@ validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
 
 def _read_manifest(plugin_dir):
     for parts in ((".claude-plugin", "plugin.json"), ("plugin.json",)):
-        path = os.path.join(plugin_dir, *parts)
-        if not os.path.isfile(path):
+        path = Path(plugin_dir).joinpath(*parts)
+        if not path.is_file():
             continue
         try:
-            data = json.loads(validate_cases.read_text(path))
+            data = json.loads(validate_cases.read_text(str(path)))
         except (OSError, ValueError):
             return {}
         return data if isinstance(data, dict) else {}
@@ -80,9 +79,7 @@ def _read_manifest(plugin_dir):
 
 
 def _is_plugin_dir(path):
-    return _read_manifest(path) is not None or os.path.isdir(
-        os.path.join(path, "skills")
-    )
+    return _read_manifest(path) is not None or (Path(path) / "skills").is_dir()
 
 
 def _eval_dir_name(manifest):
@@ -95,35 +92,34 @@ def _eval_dir_name(manifest):
 
 def resolve_target(target):
     """Resolve a plugin or suite directory to (plugin_name, plugin_dir, eval_dir)."""
-    target = os.path.abspath(target)
+    target_path = Path(target).resolve()
+    target = str(target_path)
     if _is_plugin_dir(target):
         manifest = _read_manifest(target) or {}
         name = manifest.get("name")
-        plugin = name if isinstance(name, str) and name else os.path.basename(target)
-        eval_dir = os.path.join(target, _eval_dir_name(manifest))
-        return plugin, target, eval_dir if os.path.isdir(eval_dir) else None
+        plugin = name if isinstance(name, str) and name else target_path.name
+        eval_dir = target_path / _eval_dir_name(manifest)
+        return plugin, target, str(eval_dir) if eval_dir.is_dir() else None
 
     root = validate_cases.containment_root(target)
     if root and root != target and _is_plugin_dir(root):
         manifest = _read_manifest(root) or {}
         name = manifest.get("name")
-        plugin = name if isinstance(name, str) and name else os.path.basename(root)
+        plugin = name if isinstance(name, str) and name else Path(root).name
         return plugin, root, target
 
-    return os.path.basename(target), None, target
+    return target_path.name, None, target
 
 
 def discover_skills(plugin_dir):
     """Sorted skill directory names under plugin_dir/skills/ containing SKILL.md."""
     if not plugin_dir:
         return []
-    skills_dir = os.path.join(plugin_dir, "skills")
-    if not os.path.isdir(skills_dir):
+    skills_dir = Path(plugin_dir) / "skills"
+    if not skills_dir.is_dir():
         return []
     return sorted(
-        entry
-        for entry in os.listdir(skills_dir)
-        if os.path.isfile(os.path.join(skills_dir, entry, "SKILL.md"))
+        entry.name for entry in skills_dir.iterdir() if (entry / "SKILL.md").is_file()
     )
 
 
@@ -132,12 +128,13 @@ def read_case(case_dir, case_rel):
     yaml_data = None
     tag_sources = []
     prompt = ""
-    yaml_path = os.path.join(case_dir, "case.yaml")
-    prompt_path = os.path.join(case_dir, "prompt.md")
+    case_path = Path(case_dir)
+    yaml_path = case_path / "case.yaml"
+    prompt_path = case_path / "prompt.md"
 
-    if os.path.isfile(yaml_path):
+    if yaml_path.is_file():
         try:
-            text = validate_cases.read_text(yaml_path)
+            text = validate_cases.read_text(str(yaml_path))
             if text.lstrip().startswith("---"):
                 text = text.lstrip()[3:]
             yaml_data = validate_cases.parse_yaml(text)
@@ -151,10 +148,10 @@ def read_case(case_dir, case_rel):
             if isinstance(execution, dict) and isinstance(execution.get("prompt"), str):
                 prompt = execution["prompt"].strip()
 
-    if os.path.isfile(prompt_path):
+    if prompt_path.is_file():
         try:
             block, body = validate_cases.split_markdown(
-                validate_cases.read_text(prompt_path)
+                validate_cases.read_text(str(prompt_path))
             )
             prompt = body.strip() or prompt
         except (validate_cases.ParseError, OSError):
@@ -169,7 +166,7 @@ def read_case(case_dir, case_rel):
                 if isinstance(prompt_tags, list):
                     tag_sources.append((prompt_tags, "prompt.md"))
 
-    prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
+    prompt_file = "prompt.md" if prompt_path.is_file() else "case.yaml"
     graders = validate_cases.collect_graders(case_dir, case_rel, yaml_data, [])
     return prompt, prompt_file, tag_sources, graders
 
@@ -250,11 +247,11 @@ def _skills_grader_accepts(grader, plugin, skills, prompt_file):
 
 def _read_sample_counts(case_dir, grader_name):
     rel = "%s/%s.json" % (validate_cases.SAMPLES_DIR, grader_name)
-    path = os.path.join(case_dir, validate_cases.SAMPLES_DIR, grader_name + ".json")
-    if not os.path.isfile(path):
+    path = Path(case_dir) / validate_cases.SAMPLES_DIR / (grader_name + ".json")
+    if not path.is_file():
         return None, "no %s" % rel
     try:
-        data = json.loads(validate_cases.read_text(path))
+        data = json.loads(validate_cases.read_text(str(path)))
     except (OSError, ValueError):
         return None, "%s not readable" % rel
     if not isinstance(data, dict):
@@ -282,9 +279,13 @@ def audit(target: str) -> dict[str, Any]:
     judged_with_samples = []
     cases_per_skill: dict[str, int] = {}
 
-    case_dirs = validate_cases.discover_cases(eval_dir) if eval_dir else []
+    eval_root, case_dirs = (
+        (Path(eval_dir), validate_cases.discover_cases(eval_dir))
+        if eval_dir
+        else (Path(), [])
+    )
     for case_dir in case_dirs:
-        case_rel = os.path.relpath(case_dir, eval_dir).replace(os.sep, "/")
+        case_rel = Path(case_dir).relative_to(eval_root).as_posix()
         prompt, prompt_file, tag_sources, graders = read_case(case_dir, case_rel)
         named = case_skills.skills_under_test(
             prompt, prompt_file, tag_sources, graders, plugin
@@ -347,10 +348,8 @@ def audit(target: str) -> dict[str, Any]:
     legacy_skills = set()
     if plugin_dir:
         for skill in skills:
-            legacy_path = os.path.join(
-                plugin_dir, "skills", skill, "evals", "evals.json"
-            )
-            if os.path.isfile(legacy_path):
+            legacy_path = Path(plugin_dir) / "skills" / skill / "evals" / "evals.json"
+            if legacy_path.is_file():
                 legacy_skills.add(skill)
 
     no_case = [
@@ -552,10 +551,11 @@ def main(argv=None):
 
     targets: list[str] = []
     for raw in args.target:
-        target = os.path.abspath(raw)
-        if not os.path.isdir(target):
+        target_path = Path(raw).resolve()
+        if not target_path.is_dir():
             sys.stderr.write("error: not a directory: %s\n" % raw)
             return 2
+        target = str(target_path)
         try:
             os.listdir(target)
         except OSError as error:

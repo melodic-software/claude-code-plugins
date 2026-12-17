@@ -22,7 +22,7 @@ jobs:
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node
@@ -32,59 +32,28 @@ jobs:
       - name: Report pinned upstream drift
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/drift"
-          f="$RUNNER_TEMP/drift/records.txt"
-          rc=0
-          bash scripts/check-upstream-drift.sh --report >"$f" || rc=$?
-          {
-            echo "### Pinned upstream drift report"
-            echo
-            echo "check-upstream-drift.sh exit code ${rc} (0 clean, 1 drift, 2 error)."
-            echo
-            echo '```text'
-            cat "$f"
-            echo '```'
-          } >>"$GITHUB_STEP_SUMMARY"
-          if [ "$rc" -ge 2 ]; then
-            exit "$rc"
-          fi
+        run: node .github/capabilities/upstream-drift/run-drift-report.ts pinned
       - name: Report vendored skill drift
-        run: |
-          d="$RUNNER_TEMP/drift"
-          rc=0
-          bash scripts/upstream-drift-vendored-report.sh \
-            --output "$d/vendored.txt" --broken-contract "$d/broken-contract.txt" || rc=$?
-          if [ "$rc" -ge 2 ]; then
-            exit "$rc"
-          fi
-          {
-            echo "### Vendored skill drift report"
-            echo
-            echo '```text'
-            cat "$d/vendored.txt"
-            echo '```'
-          } >>"$GITHUB_STEP_SUMMARY"
+        run: node .github/capabilities/upstream-drift/run-drift-report.ts vendored
       - name: Upload the reports
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: upstream-drift-report
           path: ${{ runner.temp }}/drift
           if-no-files-found: error
           retention-days: 1
-
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
+        uses: melodic-software/ci-workflows/.github/actions/report-api-budget@main
         with:
           tokens: github-token
 
   file:
     name: File Upstream Drift Issues
     needs: report
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 15
     permissions:
       contents: read
@@ -93,11 +62,15 @@ jobs:
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
       - name: Download the reports
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: upstream-drift-report
           path: ${{ runner.temp }}/drift
@@ -105,34 +78,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          d="$RUNNER_TEMP/drift"
-          cat "$d/records.txt" "$d/vendored.txt" >"$d/report.txt"
-          bash scripts/upstream-drift-issues.sh "$d/report.txt"
+        run: node .github/capabilities/upstream-drift/run-drift-file.ts file
       - name: Fail on an unreachable upstream
         if: ${{ !cancelled() }}
-        run: |
-          if grep ' status=unreachable ' "$RUNNER_TEMP/drift/records.txt"; then
-            echo "::error title=Upstream unreachable::An upstream refused the token and an anonymous git read failed; the page above was not checked. The Report Upstream Drift job's log names git's error."
-            exit 1
-          fi
+        run: node .github/capabilities/upstream-drift/run-drift-file.ts check-unreachable
       - name: Fail on a broken check-script contract
         if: ${{ !cancelled() }}
-        run: |
-          f="$RUNNER_TEMP/drift/broken-contract.txt"
-          if [ ! -f "$f" ]; then
-            echo "::error title=Broken-contract list missing::The report artifact holds no broken-contract.txt."
-            exit 1
-          fi
-          if [ -s "$f" ]; then
-            echo "::error title=Drift check broke its contract::These check scripts exited outside 0/1/2; their rows were filed as untracked: $(tr '\n' ' ' <"$f")"
-            exit 1
-          fi
-
+        run: node .github/capabilities/upstream-drift/run-drift-file.ts check-contracts
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
+        uses: melodic-software/ci-workflows/.github/actions/report-api-budget@main
         with:
           tokens: github-token

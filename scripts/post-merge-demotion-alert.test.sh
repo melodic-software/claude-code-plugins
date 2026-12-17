@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
 # test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
-# test-scope: .github/workflows/file-demotion-issues.yml .github/automation-lanes.json
+# test-scope: .github/workflows/file-demotion-issues.yml .github/automation-lanes.json .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/post-merge-demotion-alert/retry-undelivered.sh
 # test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/post-merge-demotion-alert/red-main.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -18,25 +18,11 @@ TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 export TMPDIR="$TMP_ROOT"
 
-step_body() {
-  awk -v name="      - name: $1" '$0 == name { on = 1; print; next }
-    on && /^(      - |  [^ ]|[^ ])/ { exit }
-    on { print }' "$WORKFLOW" 2>/dev/null |
-    awk '/^        run: \|$/ { on = 1; next }
-      on && /^          / { print substr($0, 11); next }
-      on && /^[[:blank:]]*$/ { print ""; next }
-      on { exit }' >"$2"
-}
+REVERT_FILER_SCRIPT="$ROOT/.github/capabilities/demotion-revert/run-revert-filer.ts"
 NAME='File or comment on the demotion issue'
-FILER_VALIDATE='Validate the revert hand-off'
-FILER_CHECK='Check existing revert records'
-FILER_NAME='File the revert demotion issue'
-step_body "$FILER_VALIDATE" "$TMP_ROOT/filer-validate.sh"
-step_body "$FILER_CHECK" "$TMP_ROOT/filer-check.sh"
-step_body "$FILER_NAME" "$TMP_ROOT/filer-file.sh"
 
-if [[ ! -s "$ROOT/$FILE_SCRIPT" || ! -s "$TMP_ROOT/filer-validate.sh" || ! -s "$TMP_ROOT/filer-check.sh" || ! -s "$TMP_ROOT/filer-file.sh" ]]; then
-  fail "no $FILE_SCRIPT, or missing file-revert step(s) with a run: | body in $WORKFLOW"
+if [[ ! -s "$ROOT/$FILE_SCRIPT" || ! -s "$REVERT_FILER_SCRIPT" ]]; then
+  fail "missing $FILE_SCRIPT or $REVERT_FILER_SCRIPT"
   test_harness::report
   exit 1
 fi
@@ -64,17 +50,20 @@ else
 fi
 filer_job="$(awk '/^  file-revert:$/ { on = 1; next } on && /^  [a-z-]+:$/ { exit } on' "$WORKFLOW")"
 filer_if="$(awk '/^    if: >-$/ { on = 1; next } on && /^    [a-z-]+:/ { exit } on' <<<"$filer_job" | tr -s ' \n' ' ')"
-if [[ -n "$filer_job" && "$(grep -oE '^ +[a-z-]+: (read|write)( |$)' <<<"$filer_job" | sed 's/^ *//; s/ *$//' | paste -sd ' ')" == 'issues: write' ]] &&
-  grep -qx '    needs: \[file-demotion-issue\]' <<<"$filer_job" && ! grep -qE '^[[:space:]]*-?[[:space:]]*uses:' <<<"$filer_job" &&
+if [[ -n "$filer_job" && "$(grep -oE '^ +[a-z-]+: (read|write)( |$)' <<<"$filer_job" | sed 's/^ *//; s/ *$//' | sort | paste -sd ' ')" == 'contents: read issues: write' ]] &&
+  grep -qx '    needs: \[file-demotion-issue\]' <<<"$filer_job" &&
+  grep -qF 'run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts validate' <<<"$filer_job" &&
+  grep -qF 'run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts check' <<<"$filer_job" &&
+  grep -qF 'run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts file' <<<"$filer_job" &&
   [[ "$filer_if" == " !cancelled() && needs.file-demotion-issue.outputs.revert-title != '' " ]]; then
-  ok "the file-revert job holds issues: write alone, runs no action, and runs after any alert that handed it a record"
+  ok "the file-revert job holds contents: read and issues: write, runs run-revert-filer.ts, and runs after any alert that handed it a record"
 else
-  fail "the file-revert job's permissions are not exactly issues: write, or it runs an action or the wrong condition: if='$filer_if'"
+  fail "the file-revert job's permissions, scripts, or condition are wrong: if='$filer_if'"
 fi
-if grep -qF "\${{" "$TMP_ROOT/filer-validate.sh" "$TMP_ROOT/filer-check.sh" "$TMP_ROOT/filer-file.sh"; then
-  fail "the filer step body interpolates an expression; pass it through env"
+if grep -qF "\${{" "$REVERT_FILER_SCRIPT"; then
+  fail "the filer script interpolates an expression; pass it through env"
 else
-  ok "the filer step body takes the file-demotion-issue job's outputs through env"
+  ok "the filer script takes the file-demotion-issue job's outputs through env"
 fi
 uses="$(grep -E '^[[:space:]]*-?[[:space:]]*uses:' <<<"$alert_job" | sed -E 's/^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*//; s/@.*//; s/[[:space:]]+#.*//')"
 checkout="$(awk '/- name: Check out the default branch tip/ { on = 1 } on && /^      - name: Read/ { exit } on' <<<"$alert_job")"
@@ -85,7 +74,7 @@ want_dropin='        uses: melodic-software/ci-workflows/.github/actions/apply-c
           drop-in-file: .base/.github/source-control-settings.json
           drop-in-name: 50-source-control'
 # shellcheck disable=SC2016 # literal workflow expressions, not shell
-if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\n./.base/.github/actions/log-api-budget' &&
+if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\n./.base/.github/actions/log-api-budget' &&
   "$dropin" =~ ^${want_dropin}$ &&
   "$first_step" == *"- name: Resolve main's tip"* && "$first_step" == *"id: tip"* && "$first_step" == *"branch: main"* &&
   "$checkout" == *'ref: ${{ steps.tip.outputs.sha }}'* && "$checkout" == *"persist-credentials: false"* ]]; then
@@ -429,10 +418,10 @@ run_filer() {
     GITHUB_OUTPUT="$filer_gh_out"
   )
   FILER_OUT="$({
-    env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-validate.sh" &&
-      env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-check.sh" && {
+    env "${filer_env[@]}" node "$REVERT_FILER_SCRIPT" validate &&
+      env "${filer_env[@]}" node "$REVERT_FILER_SCRIPT" check && {
       grep -qx "already-listed=true" "$filer_gh_out" ||
-        env "${filer_env[@]}" bash -e "$TMP_ROOT/filer-file.sh"
+        env "${filer_env[@]}" node "$REVERT_FILER_SCRIPT" file
     }
   } 2>&1)" && FILER_RC=0 || FILER_RC=$?
 }
@@ -1830,14 +1819,11 @@ fi
 retry_step="$(awk -v name="      - name: Retry undelivered hand-offs to intake triage" '$0 == name { on = 1; print; next }
   on && /^      - / { exit }
   on { print }' "$WORKFLOW")"
-awk '/^        run: \|$/ { on = 1; next }
-  on && /^          / { print substr($0, 11); next }
-  on && /^[[:blank:]]*$/ { print ""; next }
-  on { exit }' <<<"$retry_step" >"$TMP_ROOT/retry.sh"
+cp "$ROOT/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh" "$TMP_ROOT/retry.sh"
 file_step_env="$(awk -v name="      - name: $NAME" '$0 == name { on = 1 } on && /^        run: / { exit } on' "$WORKFLOW")"
 steps_in_order="$(sed -n 's/^      - name: //p' <<<"$alert_job" | paste -sd '|')"
 # shellcheck disable=SC2016 # literal workflow expressions, not shell
-if [[ -s "$TMP_ROOT/retry.sh" && "$steps_in_order" == *"Read the failed run|Retry undelivered hand-offs to intake triage|$NAME"* &&
+if [[ -s "$TMP_ROOT/retry.sh" && "$retry_step" == *"run: bash .base/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh"* && "$steps_in_order" == *"Read the failed run|Retry undelivered hand-offs to intake triage|$NAME"* &&
   "$retry_step" == *"continue-on-error: true"* && "$file_step_env" == *'RETRY_OUTCOME: ${{ steps.retry.outcome }}'* ]]; then
   ok "the retry step runs after the run is read and before filing, never stops filing, and its outcome reaches the filing step"
 else
@@ -2360,7 +2346,7 @@ if [[ ! -s "$READ_SCRIPT" ]] || ! grep -qF 'run: bash .base/.github/scripts/post
   fail "no '$READ_NAME' step running .base/.github/scripts/post-merge-demotion-alert/read-failed-run.sh"
 elif grep -qF "\${{" "$TMP_ROOT/read.sh"; then
   fail "the '$READ_NAME' body interpolates an expression"
-elif [[ "$read_env" != *"INPUT_RUN_ID: \${{ inputs.run-id }}"* || "$read_env" != *"INPUT_HEAD_SHA: \${{ inputs.head-sha }}"* ||
+elif [[ "$read_env" != *"INPUT_RUN_ID: "*"\${{ inputs.run-id }}"* || "$read_env" != *"INPUT_HEAD_SHA: "*"\${{ inputs.head-sha }}"* ||
   "$body_env" == *'github.event.workflow_run'* ]] ||
   ! grep -qF "RUN_COMMIT_MESSAGE: \${{ steps.run.outputs.commit-message }}" <<<"$body_env" ||
   ! grep -qF "RUN_TRIGGERING_ACTOR: \${{ steps.run.outputs.triggering-actor }}" <<<"$body_env"; then

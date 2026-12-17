@@ -223,8 +223,8 @@ through:
 - it weakens, narrows or removes a merge hold (in this repository
   `.github/scripts/pr-merge/merge-holds.mjs`, the ci-status hold steps in
   `.github/workflows/pr-require-checks.yml` that run it and set its environment,
-  `ci-require-factory-verdict.sh` in the repository's top-level scripts folder (the ci-status Factory PR Pipeline verdict gate and its
-  Dependabot exemption), `.github/workflows/factory-pr-pipeline-merge.yml`,
+  `ci-require-automation-verdict.sh` in the repository's top-level scripts folder (the `ci-status`
+  Review Pull Request verdict gate and its Dependabot exemption), `.github/workflows/on-pull-request-merge.yml`,
   `plugins/source-control/skills/babysit-prs/scripts/diff_risk.py` and `babysit_verify_evidence.py` and the
   modules they import from that `scripts/` directory, and the `merge`
   settings in `docs/conventions/pr-pipeline.yaml`);

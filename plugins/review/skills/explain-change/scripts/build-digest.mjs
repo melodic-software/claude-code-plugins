@@ -71,10 +71,36 @@ const texts = (value) => (Array.isArray(value) ? value : []).map(text).filter((i
 /** What the fresh-context check said about a risk row. Anything else reads as unchecked. */
 export const CHECKS = Object.freeze(["agreed", "disputed", "added", "unchecked"]);
 
+/** Whether the behavioral diff satisfies a stated intent criterion. Anything else reads as unverified. */
+export const INTENT_STATUSES = Object.freeze(["met", "partial", "missing", "unverified"]);
+
+function shapeIntent(rawIntent) {
+  if (!rawIntent || typeof rawIntent !== "object" || Array.isArray(rawIntent)) return [];
+  const source = text(rawIntent.source);
+  const rows = list(rawIntent.criteria)
+    .map((c) => ({
+      criterion: text(c.criterion),
+      status: INTENT_STATUSES.includes(c.status) ? c.status : "unverified",
+      evidence: text(c.evidence),
+    }))
+    .filter((c) => c.criterion !== "");
+  const gaps = texts(rawIntent.gaps);
+  const outside = texts(rawIntent.outside);
+  if (!source && !rows.length && !gaps.length && !outside.length) return [];
+  return [
+    {
+      source,
+      criteria: rows.length ? [{ rows }] : [],
+      gaps: gaps.length ? [{ items: gaps }] : [],
+      outside: outside.length ? [{ items: outside }] : [],
+    },
+  ];
+}
+
 /**
  * Keep only the fields the template binds, each as a string. Anything else in
- * the input never reaches the page. The quiz and the recording become lists of
- * zero or one section, so the page omits a section the input does not carry.
+ * the input never reaches the page. Optional sections become lists of zero or
+ * one entry so the page omits any section the input does not carry.
  */
 export function shapeDigest(input) {
   const src = input && typeof input === "object" ? input : {};
@@ -89,6 +115,7 @@ export function shapeDigest(input) {
     why: text(src.why),
     before: text(src.before),
     after: text(src.after),
+    intent: shapeIntent(src.intent),
     risks: list(src.risks).map((r) => ({
       area: text(r.area),
       level: text(r.level),

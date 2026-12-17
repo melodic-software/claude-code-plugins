@@ -183,7 +183,6 @@ class SharedCallers(unittest.TestCase):
         for name in (
             "pr-run-checks.yml",
             "pr-run-checks-go.yml",
-            "factory-checks.yml",
             "run-checks.yml",
         ):
             with self.subTest(name=name):
@@ -196,7 +195,7 @@ class SharedCallers(unittest.TestCase):
                 self.assertEqual(result["decisions"], [])
 
     def test_a_reusable_call_that_turns_the_lint_off_is_no_caller(self) -> None:
-        for name in ("pr-run-checks.yml", "factory-checks.yml", "run-checks.yml"):
+        for name in ("pr-run-checks.yml", "run-checks.yml"):
             with self.subTest(name=name):
                 text = REUSABLE_JOB.format(
                     name=name, extra="      comment-lint: false\n"
@@ -209,7 +208,6 @@ class SharedCallers(unittest.TestCase):
         for uses in (
             "./.github/workflows/pr-run-checks.yml",
             "'./.github/workflows/pr-run-checks-go.yml'",
-            "./.github/workflows/factory-checks.yml",
             "'./.github/workflows/run-checks.yml'",
         ):
             with self.subTest(uses=uses):

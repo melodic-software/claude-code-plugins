@@ -179,7 +179,6 @@ where no third-party package is provisioned.
 """
 
 import argparse
-import glob
 import importlib.util
 import json
 import os
@@ -187,19 +186,13 @@ import re
 import shutil
 import subprocess
 import sys
+from glob import escape as glob_escape
 from pathlib import Path, PurePath
 from typing import Any, FrozenSet, List, Optional, Set, cast
 
 MIN_PYTHON = (3, 8)
 
-CASE_SKILLS_PY = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    os.pardir,
-    os.pardir,
-    os.pardir,
-    "scripts",
-    "case_skills.py",
-)
+CASE_SKILLS_PY = str(Path(__file__).resolve().parents[3] / "scripts" / "case_skills.py")
 
 
 def _load_case_skills(path=CASE_SKILLS_PY):
@@ -1015,20 +1008,24 @@ def skills_named(prompt, tags):
 
 
 def containment_root(eval_dir):
-    here = eval_dir
+    here = Path(eval_dir)
     while True:
-        if os.path.isfile(
-            os.path.join(here, ".claude-plugin", "plugin.json")
-        ) or os.path.isfile(os.path.join(here, "plugin.json")):
-            return here
-        parent = os.path.dirname(here)
+        if (here / ".claude-plugin" / "plugin.json").is_file() or (
+            here / "plugin.json"
+        ).is_file():
+            return str(here)
+        parent = here.parent
         if parent == here:
-            return os.path.dirname(eval_dir)
+            return str(Path(eval_dir).parent)
         here = parent
 
 
 def _within(parent, path):
-    return os.path.commonpath([parent, path]) == parent
+    try:
+        Path(path).relative_to(parent)
+        return True
+    except ValueError:
+        return False
 
 
 def case_plugins(yaml_data, prompt_fm):
@@ -1143,13 +1140,13 @@ def check_plugins(case_dir, root, eval_dir, value, case, path, findings):
     containment-root message changes."""
     if not isinstance(value, list):
         return
-    real_root = os.path.realpath(root)
-    real_case = os.path.realpath(case_dir)
-    real_eval = os.path.realpath(eval_dir)
+    real_root = Path(root).resolve()
+    real_case = Path(case_dir).resolve()
+    real_eval = Path(eval_dir).resolve()
     for entry in value:
         if not isinstance(entry, str):
             continue
-        target = os.path.realpath(os.path.join(case_dir, entry))
+        target = (Path(case_dir) / entry).resolve()
         if not _within(real_root, target):
             if sibling_plugin(sibling_root(eval_dir), case_dir, entry):
                 continue
@@ -1237,7 +1234,7 @@ def check_history_chain(case_dir, case, history_file, findings):
     if not isinstance(history_file, str) or not history_file:
         return
     try:
-        lines = read_text(os.path.join(case_dir, history_file)).split("\n")
+        lines = read_text(str(Path(case_dir) / history_file)).split("\n")
     except (OSError, ValueError):
         return
     records = []
@@ -1281,7 +1278,7 @@ def check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings):
     ):
         return
     for skill in skills_named(prompt, tags):
-        skill_md = os.path.join(plugin_root, "skills", skill, "SKILL.md")
+        skill_md = str(Path(plugin_root) / "skills" / skill / "SKILL.md")
         try:
             text = read_text(skill_md)
         except (OSError, ValueError):
@@ -1306,23 +1303,24 @@ CONTEXT_PATHS = ("scaffold_script", "history_file", "add_dirs")
 
 
 def plugins_root(eval_dir):
-    here = eval_dir
+    here = Path(eval_dir)
     while True:
-        parent = os.path.dirname(here)
+        parent = here.parent
         if parent == here:
             return None
-        if os.path.basename(parent) == "plugins":
-            return parent
+        if parent.name == "plugins":
+            return str(parent)
         here = parent
 
 
 def missing_reference(root, kind, plugin, name, prefix=False):
     parts = REFERENCE_KINDS[kind](plugin, name)
-    if os.path.isfile(os.path.join(root, *parts)):
+    root_path = Path(root)
+    if root_path.joinpath(*parts).is_file():
         return None
     if prefix:
-        wanted = REFERENCE_KINDS[kind](glob.escape(plugin), glob.escape(name) + "*")
-        if glob.glob(os.path.join(glob.escape(root), *wanted)):
+        wanted = REFERENCE_KINDS[kind](glob_escape(plugin), glob_escape(name) + "*")
+        if any(root_path.glob("/".join(wanted))):
             return None
         parts = REFERENCE_KINDS[kind](plugin, name + "*")
     return "/".join(("plugins",) + parts)
@@ -1334,7 +1332,7 @@ def check_context_paths(case_dir, context, case, findings):
         for entry in value if isinstance(value, list) else [value]:
             if not isinstance(entry, str) or not entry:
                 continue
-            if os.path.exists(os.path.join(case_dir, entry)):
+            if (Path(case_dir) / entry).exists():
                 continue
             findings.append(
                 Finding(
@@ -1605,16 +1603,14 @@ def collect_graders(case_dir, case, yaml_data, findings):
                     name = "entry-%d" % position
                 graders.append((str(name), entry, "case.yaml"))
 
-    grader_dir = os.path.join(case_dir, "graders")
-    if os.path.isdir(grader_dir):
-        for filename in sorted(os.listdir(grader_dir)):
+    grader_dir = Path(case_dir) / "graders"
+    if grader_dir.is_dir():
+        for filename in sorted(p.name for p in grader_dir.iterdir()):
             if not filename.endswith(".md"):
                 continue
             path = "graders/" + filename
             try:
-                block, body = split_markdown(
-                    read_text(os.path.join(grader_dir, filename))
-                )
+                block, body = split_markdown(read_text(str(grader_dir / filename)))
             except ParseError as error:
                 findings.append(unparsed(case, path, error))
                 continue
@@ -2118,16 +2114,16 @@ def sample_shape_error(data):
 
 
 def load_samples(case_dir, case, findings):
-    directory = os.path.join(case_dir, SAMPLES_DIR)
+    directory = Path(case_dir) / SAMPLES_DIR
     loaded = {}
-    if not os.path.isdir(directory):
+    if not directory.is_dir():
         return loaded
-    for filename in sorted(os.listdir(directory)):
+    for filename in sorted(p.name for p in directory.iterdir()):
         if not filename.endswith(".json"):
             continue
         path = SAMPLES_DIR + "/" + filename
         try:
-            data = json.loads(read_text(os.path.join(directory, filename)))
+            data = json.loads(read_text(str(directory / filename)))
             problem = sample_shape_error(data)
         except (OSError, ValueError) as error:
             problem = str(error)
@@ -2242,20 +2238,21 @@ def analyze_case(
     references: Optional[str],
     js_jobs_out: List[Any],
 ) -> None:
-    plugin_root = os.path.dirname(eval_dir)
+    plugin_root = str(Path(eval_dir).parent)
     fields = {}
     tags = None
     tag_sources = []
     yaml_data = prompt_fm = None
-    yaml_path = os.path.join(case_dir, "case.yaml")
-    prompt_path = os.path.join(case_dir, "prompt.md")
+    case_path = Path(case_dir)
+    yaml_path = case_path / "case.yaml"
+    prompt_path = case_path / "prompt.md"
     identity = {}
     prompt = ""
     unread = False
 
-    if os.path.isfile(yaml_path):
+    if yaml_path.is_file():
         try:
-            yaml_data = read_case_yaml(yaml_path)
+            yaml_data = read_case_yaml(str(yaml_path))
         except ParseError as error:
             unread = True
             findings.append(unparsed(case, "case.yaml", error))
@@ -2289,13 +2286,13 @@ def analyze_case(
     if not yaml_data:
         identity = {
             "schema_version": ("1.1", "case.yaml"),
-            "name": (os.path.basename(case_dir), "case.yaml"),
+            "name": (case_path.name, "case.yaml"),
         }
 
-    if os.path.isfile(prompt_path):
+    if prompt_path.is_file():
         block = None
         try:
-            block, body = split_markdown(read_text(prompt_path))
+            block, body = split_markdown(read_text(str(prompt_path)))
             prompt = body.strip() or prompt
         except ParseError as error:
             unread = True
@@ -2345,12 +2342,12 @@ def analyze_case(
                     tags = prompt_tags + (tags if isinstance(tags, list) else [])
 
     if not unread:
-        prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
+        prompt_file = "prompt.md" if prompt_path.is_file() else "case.yaml"
         check_identity(identity, prompt, prompt_file, case, findings)
     check_bounds(fields, case, findings)
     can_write = check_tools(fields, case, findings)
     if plugin_root is not None:
-        home = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
+        home = "prompt.md" if prompt_path.is_file() else "case.yaml"
         check_skill_bash(plugin_root, fields, prompt, tags, case, home, findings)
     plugins = case_plugins(yaml_data, prompt_fm)
     if containment is not None and plugins is not None:
@@ -2360,7 +2357,7 @@ def analyze_case(
     graders = collect_graders(case_dir, case, yaml_data, findings)
     check_covers(case_dir, eval_dir, references, case, findings)
     if references is not None:
-        prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
+        prompt_file = "prompt.md" if prompt_path.is_file() else "case.yaml"
         check_references(
             references, prompt, prompt_file, tag_sources, graders, case, findings
         )
@@ -2440,7 +2437,7 @@ def validate(eval_dir):
     references = plugins_root(eval_dir)
     jobs = []
     for case_dir in cases:
-        case = os.path.relpath(case_dir, eval_dir).replace(os.sep, "/")
+        case = Path(case_dir).relative_to(eval_dir).as_posix()
         analyze_case(case_dir, case, findings, eval_dir, root, references, jobs)
     check_js_engine(jobs, findings)
 
@@ -2466,8 +2463,9 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    eval_dir = os.path.abspath(args.eval_dir)
-    if not os.path.isdir(eval_dir):
+    eval_path = Path(args.eval_dir).resolve()
+    eval_dir = str(eval_path)
+    if not eval_path.is_dir():
         sys.stderr.write("error: not a directory: %s\n" % args.eval_dir)
         return 2
     try:

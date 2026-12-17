@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-*.yml
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -55,12 +55,12 @@ jobs:
       run_bash: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.bash != 'false' }}
       run_python: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.python != 'false' }}
       run_node: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.plan.outputs.node != 'false' }}
-      run_shell: ${{ github.event.pull_request.draft != true && fromJSON(steps.match.outputs.results || '{}')['lint_shell'] != 'false' }}
+      run_shell: ${{ github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',lint_shell,') }}
       run_check_tests: ${{ steps.base.outputs.ref == '' }}
       run_selection: ${{ steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.suites.outputs.any != 'false' }}
-      run_workflows: ${{ steps.detect.outputs.docs_only != 'true' && fromJSON(steps.match.outputs.results || '{}')['workflows'] != 'false' }}
-      run_skill_checker: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && fromJSON(steps.match.outputs.results || '{}')['skill_checker'] != 'false' }}
-      run_manifests: ${{ steps.detect.outputs.docs_only != 'true' && fromJSON(steps.match.outputs.results || '{}')['manifests'] != 'false' }}
+      run_workflows: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',workflows,') }}
+      run_skill_checker: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',skill_checker,') }}
+      run_manifests: ${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',manifests,') }}
       lane_base: ${{ steps.base.outputs.ref }}
       standards_sha: ${{ steps.standards.outputs.sha }}
       bash_legs: ${{ steps.plan.outputs.bash_legs }}
@@ -339,21 +339,21 @@ f="$scratch/consumer-not-cancelled.yml"
 xform_insert_after "$base" "  gamma:" "    if: \${{ !cancelled() }}" "$f"
 expect "a consumer carrying !cancelled() is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
-contract_gate="\${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('[\"labeled\",\"unlabeled\"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}"
+contract_gate="\${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}"
 
 f="$scratch/consumer-contract-gate.yml"
 xform_insert_after "$base" "  gamma:" "    if: $contract_gate" "$f"
 expect "a consumer carrying exactly the contract-only gate is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/consumer-contract-gate-always.yml"
-xform_insert_after "$base" "  gamma:" "    if: \${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('[\"labeled\",\"unlabeled\"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) || always() }}" "$f"
+xform_insert_after "$base" "  gamma:" "    if: \${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) || always() }}" "$f"
 expect "the contract-only gate widened with always() is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
 f="$scratch/consumer-contract-gate-drifted.yml"
-xform_insert_after "$base" "  gamma:" "    if: \${{ !(contains(fromJSON('[\"labeled\",\"unlabeled\"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base)) }}" "$f"
+xform_insert_after "$base" "  gamma:" "    if: \${{ !(contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}" "$f"
 expect "a drifted copy of the contract-only predicate is rejected" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
-draft_gate="\${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('[\"labeled\",\"unlabeled\"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}"
+draft_gate="\${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) && github.event.pull_request.draft != true }}"
 skip_as_fail="$scratch/skip-as-fail.yml"
 xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          treat-skipped-as: fail" "$skip_as_fail"
 
@@ -566,7 +566,7 @@ xform_replace_line "$base" "      run_node:" "      run_node: \${{ steps.detect.
 expect "a narrowing row comparing against 'true' is rejected" 1 "FAIL-CLOSED DEFAULT" --check "$f"
 
 f="$scratch/skill-checker-no-draft.yml"
-xform_replace_line "$base" "      run_skill_checker:" "      run_skill_checker: \${{ steps.detect.outputs.docs_only != 'true' && fromJSON(steps.match.outputs.results || '{}')['skill_checker'] != 'false' }}" "$f"
+xform_replace_line "$base" "      run_skill_checker:" "      run_skill_checker: \${{ steps.detect.outputs.docs_only != 'true' && !contains(steps.match.outputs.skipped, ',skill_checker,') }}" "$f"
 expect "a run_skill_checker row without its draft term is rejected" 1 "FAIL-CLOSED DEFAULT" --check "$f"
 
 f="$scratch/feed-output-mismatch.yml"
@@ -623,9 +623,13 @@ else
   ok "an unwritable GITHUB_OUTPUT leaves docs_only unset, which run_full renders as 'true'"
 fi
 
-live_workflow="$ROOT/.github/workflows/pr-require-checks.yml"
+live_workflows=("$ROOT/.github/workflows/pr-require-checks.yml")
+for child in "$ROOT"/.github/workflows/_pr-*.yml; do
+  [[ -f "$child" ]] && live_workflows+=("$child")
+done
 suite_steps="$(
   awk '
+    FNR == 1 { job = "" }
     /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ {
       job = $0; sub(/:.*$/, "", job); sub(/^  /, "", job)
     }
@@ -636,7 +640,7 @@ suite_steps="$(
       line = $0; sub(/^[[:blank:]]*(run: )?bash /, "", line)
       if (!ident && line != "scripts/hook-census.test.sh") print job ": " line
     }
-  ' "$live_workflow"
+  ' "${live_workflows[@]}"
 )"
 if [[ -z "$suite_steps" ]]; then
   ok "no scripts/ or lib/ suite runs as a step of its own in the live workflow"
