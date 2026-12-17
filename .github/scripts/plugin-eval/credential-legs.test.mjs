@@ -8,10 +8,10 @@ import { workflowText } from "../lib/workflow-text.mjs";
 
 const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
 const HILL = read("_measure-skill-edit-pass.yml");
-const EDIT = read("measure-skill-edit.yml");
+const PROPOSE = read("_measure-skill-edit-propose.yml");
 const BROWSER = read("pr-run-plugin-evals.yml");
 const LEG = read("pr-run-plugin-evals-leg.yml");
-const S = await loadSelect(selectPin(HILL, EDIT, BROWSER, LEG));
+const S = await loadSelect(selectPin(HILL, PROPOSE, BROWSER, LEG));
 const ROLE_ERROR = /^::error::EVALS credentials not assigned or used up: /m;
 
 function checkStop(stop, legName, present, outcomes, label) {
@@ -278,8 +278,8 @@ function checkEditCombination({ call, run, stop, collect, outcomes, keySet, keyO
   return cases.length;
 }
 
-test("measure-skill-edit.yml: generate-edit runs on the API key alone, and a stopped key fails the job", () => {
-  const wf = workflowText(EDIT);
+test("_measure-skill-edit-propose.yml: generate-edit runs on the API key alone, and a stopped key fails the job", () => {
+  const wf = workflowText(PROPOSE);
   const job = "generate-edit";
   const call = wf.step(job, "key");
   const run = wf.step(job, "run-key");

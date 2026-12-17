@@ -463,7 +463,7 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py", "gate"],
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "gate"],
   [".github/workflows/_measure-skill-edit-pass.yml", "gate"],
-  [".github/workflows/_measure-skill-edit-publish.yml", "gate"],
+  [".github/workflows/_measure-skill-edit-propose.yml", "gate"],
   [".github/workflows/file-demotion-issues.yml", "gate"],
   [".github/workflows/measure-skill-edit.yml", "gate"],
   [".github/workflows/on-command-label.yml", "gate"],

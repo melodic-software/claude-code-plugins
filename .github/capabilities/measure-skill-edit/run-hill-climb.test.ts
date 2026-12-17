@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/measure-skill-edit/run-hill-climb.ts .github/workflows/measure-skill-edit.yml .github/workflows/_measure-skill-edit-publish.yml
+// test-scope: .github/capabilities/measure-skill-edit/run-hill-climb.ts .github/workflows/measure-skill-edit.yml .github/workflows/_measure-skill-edit-propose.yml .github/workflows/_measure-skill-edit-compare.yml
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

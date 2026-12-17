@@ -170,7 +170,7 @@ declare -A OUTSIDE_TRIGGERS=(
   [".github/scripts/pr-merge"]=".github/workflows/"
   [".github/scripts/pr-require-checks"]=".github/workflows/pr-require-checks.yml .github/scripts/pr-unblock/dependency-classify.mjs .github/scripts/lib/"
   [".github/scripts/upstream-apply-changelog"]=".github/workflows/upstream-apply-changelog.yml .github/scripts/lib/"
-  [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/_measure-skill-edit-pass.yml .github/workflows/measure-skill-edit.yml .github/scripts/lib/"
+  [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/_measure-skill-edit-pass.yml .github/workflows/_measure-skill-edit-propose.yml .github/workflows/_measure-skill-edit-scan.yml .github/workflows/_measure-skill-edit-compare.yml .github/workflows/measure-skill-edit.yml .github/scripts/lib/"
   ["scripts/lane-transcripts"]=".github/workflows/"
 )
 
@@ -447,7 +447,7 @@ if [[ "$win_lanes" != "[]" ]]; then
 else
   echo "run_windows=false"
 fi
-if [[ "${JOB_ON[test-macos-planning-shared]:-0}" == 1 ]]; then
+if [[ "${JOB_ON['test-macos-planning-shared']:-0}" == 1 ]]; then
   echo "run_macos=true"
 else
   echo "run_macos=false"

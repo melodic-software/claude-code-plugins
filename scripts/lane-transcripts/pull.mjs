@@ -57,7 +57,7 @@ export const GH_CALL_BUDGET = 1000;
 const LEGS = ["", "-subscription", "-fallback"];
 const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffix) => `${job}${leg}${suffix}`));
 export const TRANSCRIPT_JOB_IDS = {
-  "measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
+  "_measure-skill-edit-propose.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
 };
 export const ATTEMPTS = 3;
@@ -67,7 +67,9 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * A reusable has no runs of its own: its uploads ride on its callers' runs, and a caller that is itself a reusable rides on its own callers' runs.
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
-export const TRANSCRIPT_CALLERS = {};
+export const TRANSCRIPT_CALLERS = {
+  "_measure-skill-edit-propose.yml": ["measure-skill-edit.yml"],
+};
 const runWorkflowsOf = (key) => TRANSCRIPT_CALLERS[key]?.flatMap(runWorkflowsOf) ?? [key];
 /** The workflows whose runs upload transcripts: the pull lists each one's newest runs. */
 export const RUN_WORKFLOWS = [...new Set(Object.keys(TRANSCRIPT_JOB_IDS).flatMap(runWorkflowsOf))];
