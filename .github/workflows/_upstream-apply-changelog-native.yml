@@ -1,0 +1,142 @@
+name: Upstream Apply Changelog Native
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Claude Code release version to inspect.
+        required: true
+        type: string
+      base-sha:
+        description: Default branch commit checked out into .base.
+        required: true
+        type: string
+    outputs:
+      summary:
+        description: Native baseline summary payload when surface drift is detected.
+        value: ${{ jobs.check-native-surfaces.outputs.summary }}
+      report:
+        description: Native baseline markdown report for the baseline PR body.
+        value: ${{ jobs.check-native-surfaces.outputs.report }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check-claude-function-flags:
+    name: Check Claude Function Flags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    cache-mode: read
+    permissions:
+      contents: read
+    env:
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: $/.github/actions/check-kill-switch
+        with:
+          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+
+      - name: Install the release's CLI outside the checkout and verify its registry signatures
+        if: steps.kill.outputs.proceed == 'true'
+        working-directory: ${{ runner.temp }}
+        env:
+          RELEASE: ${{ inputs.release }}
+          PREFIX: ${{ runner.temp }}/claude-cli
+        run: node "${GITHUB_WORKSPACE}/.base/.github/capabilities/upstream-changelog/install-release-cli.ts"
+
+      - name: Check the claude function's flags
+        if: steps.kill.outputs.proceed == 'true'
+        env:
+          CLAUDE_BIN: ${{ runner.temp }}/claude-cli/node_modules/.bin/claude
+        run: node .base/.github/scripts/upstream-apply-changelog/check-claude-function-flags.mjs "$CLAUDE_BIN"
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
+
+  check-native-surfaces:
+    name: Check Native Surfaces
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    cache-mode: read
+    permissions:
+      contents: read
+    outputs:
+      summary: ${{ steps.report.outputs.summary }}
+      report: ${{ steps.report.outputs.report }}
+    env:
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: $/.github/actions/check-kill-switch
+        with:
+          value: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
+
+      - name: Install the release's CLI outside the checkout and verify its registry signatures
+        if: steps.kill.outputs.proceed == 'true'
+        working-directory: ${{ runner.temp }}
+        env:
+          RELEASE: ${{ inputs.release }}
+          PREFIX: ${{ runner.temp }}/claude-cli
+        run: node "${GITHUB_WORKSPACE}/.base/.github/capabilities/upstream-changelog/install-release-cli.ts"
+
+      - name: Extract and compare native surfaces
+        if: steps.kill.outputs.proceed == 'true'
+        working-directory: .base
+        env:
+          PACKAGE: ${{ runner.temp }}/claude-cli/node_modules/@anthropic-ai/claude-code
+          NATIVE_DIR: ${{ runner.temp }}/native-baseline
+        run: bash .github/scripts/upstream-apply-changelog/check-native-surfaces.sh
+
+      - name: Scan the native-surface results for credentials
+        id: scan-native
+        if: steps.kill.outputs.proceed == 'true'
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+        with:
+          gate-path: .base/lib/publish-gate.mjs
+          path: ${{ runner.temp }}/native-baseline/
+
+      - name: Report the baseline difference
+        id: report
+        if: steps.scan-native.outputs.clean == 'true'
+        env:
+          NATIVE_DIR: ${{ runner.temp }}/native-baseline
+          RELEASE: ${{ inputs.release }}
+        run: node .base/.github/scripts/upstream-apply-changelog/native-baseline-publish.mjs report

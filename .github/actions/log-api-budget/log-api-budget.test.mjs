@@ -1265,10 +1265,14 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       "report-red-main-revert-failure": "github-token",
     },
     "upstream-apply-changelog.yml": {
-      "select-release": "github-token",
-      scan: "github-token",
       "push-branches": ["lanes-app", "lanes-app github-token"],
       publish: ["lanes-app", "lanes-app github-token"],
+    },
+    "_upstream-apply-changelog-select.yml": {
+      "select-release": "github-token",
+    },
+    "_upstream-apply-changelog-scan.yml": {
+      scan: "github-token",
     },
     "measure-skill-edit.yml": {
       "check-inputs": "github-token",
@@ -1288,7 +1292,13 @@ test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-b
       const steps = block.split(/\n {6}- name: /).filter((s) => !s.startsWith("Fail without a verdict\n"));
       const last = steps.at(-1).replace(/(\n *(#[^\n]*)?)+$/, "");
       assert.match(last, new RegExp(`^Log the API budget[^\\n]*\\n {8}if: always\\(\\)\\n`), `${file} ${job} ends with the log step`);
-      const selfForm = file === "upstream-apply-changelog.yml" || file === "measure-skill-edit.yml" || file === "_measure-skill-edit-propose.yml" || file === "file-demotion-issues.yml";
+      const selfForm =
+        file === "upstream-apply-changelog.yml" ||
+        file === "_upstream-apply-changelog-select.yml" ||
+        file === "_upstream-apply-changelog-scan.yml" ||
+        file === "measure-skill-edit.yml" ||
+        file === "_measure-skill-edit-propose.yml" ||
+        file === "file-demotion-issues.yml";
       assert.match(
         last,
         selfForm ? /uses: \$\/\.github\/actions\/log-api-budget\n/ : /uses: \.\/\.base\/\.github\/actions\/log-api-budget # zizmor: ignore\[self-repository\]/,

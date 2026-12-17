@@ -39,9 +39,9 @@
     "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/upstream-apply-changelog.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
+        ".github/workflows/_upstream-apply-changelog-select.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says ISSUE_LANE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/upstream-apply-changelog.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says ISSUE_LANE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/_upstream-apply-changelog-leg.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
     "eval-browser-*": {
@@ -114,7 +114,7 @@
     "upstream-apply-changelog-staged-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/upstream-apply-changelog.yml scan job downloads it by name and verifies SHA-256 hashes, same run"
+        ".github/workflows/_upstream-apply-changelog-scan.yml scan job downloads it by name and verifies SHA-256 hashes, same run"
       ],
       "reason": "Read by the scan job in its own run; 1 day is the minimum. Scanned by scan-upload before upload and hash-verified before plan validation.",
       "scan": "upload"

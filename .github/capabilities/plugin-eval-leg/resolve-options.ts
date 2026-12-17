@@ -189,6 +189,10 @@ export function resolveLegOptions(env: ResolveOptionsEnv): EvalLegOptions {
   };
 }
 
+function flagString(value: boolean): string {
+  return value ? "true" : "false";
+}
+
 export function buildOptionOutputs(
   options: EvalLegOptions,
 ): Readonly<Record<string, string>> {
@@ -207,7 +211,7 @@ export function buildOptionOutputs(
     "credit-next-reason": options.creditNextReason,
     "credit-marker": options.creditMarker,
     "prev-reason": options.prevReason,
-    "allow-subscription": options.allowSubscription ? "true" : "false",
+    "allow-subscription": flagString(options.allowSubscription),
     target: options.target,
     plugin: options.plugin,
     pass: options.pass,
@@ -216,27 +220,27 @@ export function buildOptionOutputs(
     tags: options.tags,
     runs: options.runs,
     "max-cost-usd": options.maxCostUsd,
-    "deterministic-only": options.deterministicOnly ? "true" : "false",
+    "deterministic-only": flagString(options.deterministicOnly),
     "allow-tools": options.allowTools,
-    "allow-real-servers": options.allowRealServers ? "true" : "false",
-    "debug-errors": options.debugErrors ? "true" : "false",
-    "debug-commands": options.debugCommands ? "true" : "false",
-    "env-scrub": options.envScrub ? "true" : "false",
+    "allow-real-servers": flagString(options.allowRealServers),
+    "debug-errors": flagString(options.debugErrors),
+    "debug-commands": flagString(options.debugCommands),
+    "env-scrub": flagString(options.envScrub),
     "env-scrub-flag": envScrubFlag,
     model: options.model,
     effort: options.effort,
     "judge-model": options.judgeModel,
-    calibrate: options.calibrate ? "true" : "false",
-    "effective-calibrate": effectiveCalibrate ? "true" : "false",
-    advisory: options.advisory ? "true" : "false",
+    calibrate: flagString(options.calibrate),
+    "effective-calibrate": flagString(effectiveCalibrate),
+    advisory: flagString(options.advisory),
     ablation: options.ablation,
-    probes: options.probes ? "true" : "false",
-    "effective-probes": effectiveProbes ? "true" : "false",
+    probes: flagString(options.probes),
+    "effective-probes": flagString(effectiveProbes),
     "edit-artifact-id": options.editArtifactId,
     "edit-sha256": options.editSha256,
     "stage-root": isWorkflowRun ? ".head" : ".base",
-    "effective-deterministic": isWorkflowRun || options.deterministicOnly ? "true" : "false",
-    "run-stage-hooks": isWorkflowRun ? "false" : "true",
+    "effective-deterministic": flagString(isWorkflowRun || options.deterministicOnly),
+    "run-stage-hooks": flagString(!isWorkflowRun),
     "artifact-tag": options.pass || options.mode,
   };
 }

@@ -412,6 +412,10 @@ merge:
         class: gate
       - glob: ".github/workflows/_measure-skill-edit-propose.yml"
         class: gate
+      - glob: ".github/workflows/_upstream-apply-changelog-leg.yml"
+        class: gate
+      - glob: ".github/workflows/_upstream-apply-changelog-scrub.yml"
+        class: gate
       - glob: ".github/workflows/file-demotion-issues.yml"
         class: gate
       - glob: ".github/workflows/maintenance-monitor-signals.yml"
