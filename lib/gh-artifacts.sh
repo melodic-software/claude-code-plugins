@@ -1,6 +1,4 @@
 # shellcheck shell=bash
-# Composable adapter for GitHub Pull Request Artifacts (preview) and Issue Artifacts (GA).
-# Honors GH_ARTIFACTS_DISABLED=true (opt-out).
 
 gh_artifacts_disabled() {
   [[ "${GH_ARTIFACTS_DISABLED:-}" == "true" ]]

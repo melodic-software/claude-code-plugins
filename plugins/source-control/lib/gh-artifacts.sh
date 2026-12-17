@@ -1,8 +1,6 @@
 # GENERATED from lib/gh-artifacts.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 # shellcheck shell=bash
-# Composable adapter for GitHub Pull Request Artifacts (preview) and Issue Artifacts (GA).
-# Honors GH_ARTIFACTS_DISABLED=true (opt-out).
 
 gh_artifacts_disabled() {
   [[ "${GH_ARTIFACTS_DISABLED:-}" == "true" ]]
