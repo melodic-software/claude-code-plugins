@@ -91,7 +91,8 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
         writeFileSync(switchesPath, switchesRes.stdout);
         try {
           const parsed = JSON.parse(switchesRes.stdout) as Record<string, unknown>;
-          const pinHold = parsed["merge.pin-hold"] === true;
+          const rawPinHold = parsed["merge.pin-hold"];
+          const pinHold = typeof rawPinHold === "boolean" && rawPinHold;
           writeFileSync(join(dir, "pin-hold"), `${pinHold ? "true" : "false"}\n`);
         } catch {
           writeFileSync(join(dir, "pin-hold"), "false\n");
