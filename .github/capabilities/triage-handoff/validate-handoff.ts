@@ -1,0 +1,83 @@
+import fs from "node:fs";
+import process from "node:process";
+
+export interface TriageHandoffEnv {
+  readonly EVENT_NAME?: string | undefined;
+  readonly EXPECTED_LABEL?: string | undefined;
+  readonly INPUT_ISSUE?: string | undefined;
+  readonly INPUT_LABEL?: string | undefined;
+  readonly HANDOFF_OK?: string | undefined;
+  readonly HANDOFF_ISSUE?: string | undefined;
+  readonly HANDOFF_LABEL?: string | undefined;
+  readonly HANDOFF_TRACE?: string | undefined;
+  readonly GATE_TRACE?: string | undefined;
+  readonly GITHUB_OUTPUT?: string | undefined;
+}
+
+export interface TriageHandoffDecision {
+  readonly shouldInvoke: boolean;
+  readonly issueNumber?: string;
+  readonly commandLabel?: string;
+  readonly traceparent?: string;
+}
+
+const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
+
+export function resolveTriageHandoff(
+  env: TriageHandoffEnv,
+): TriageHandoffDecision {
+  const expectedLabel = (env.EXPECTED_LABEL || "").trim();
+  const gateTrace = (env.GATE_TRACE || "").trim();
+
+  if (env.EVENT_NAME === "workflow_run") {
+    const issue = (env.HANDOFF_ISSUE || "").trim();
+    const label = (env.HANDOFF_LABEL || "").trim();
+    if (
+      env.HANDOFF_OK !== "true" ||
+      label !== expectedLabel ||
+      !POSITIVE_INT_RE.test(issue)
+    ) {
+      return { shouldInvoke: false };
+    }
+    return {
+      shouldInvoke: true,
+      issueNumber: issue,
+      commandLabel: label,
+      traceparent: (env.HANDOFF_TRACE || "").trim() || gateTrace,
+    };
+  }
+
+  const inputIssue = (env.INPUT_ISSUE || "").trim();
+  if (!POSITIVE_INT_RE.test(inputIssue)) {
+    return { shouldInvoke: false };
+  }
+  return {
+    shouldInvoke: true,
+    issueNumber: inputIssue,
+    commandLabel: (env.INPUT_LABEL || "").trim() || expectedLabel,
+    traceparent: gateTrace,
+  };
+}
+
+export function emitTriageHandoffOutputs(
+  env: TriageHandoffEnv = process.env,
+): TriageHandoffDecision {
+  const decision = resolveTriageHandoff(env);
+  const lines = [`should-invoke=${decision.shouldInvoke ? "true" : "false"}`];
+  if (decision.shouldInvoke) {
+    lines.push(`issue-number=${decision.issueNumber ?? ""}`);
+    lines.push(`command-label=${decision.commandLabel ?? ""}`);
+    lines.push(`traceparent=${decision.traceparent ?? ""}`);
+  }
+  const payload = `${lines.join("\n")}\n`;
+  if (env.GITHUB_OUTPUT) {
+    fs.appendFileSync(env.GITHUB_OUTPUT, payload, "utf8");
+  } else {
+    process.stdout.write(payload);
+  }
+  return decision;
+}
+
+if (process.argv[1]?.endsWith("validate-handoff.ts")) {
+  emitTriageHandoffOutputs();
+}

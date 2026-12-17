@@ -17,28 +17,13 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: >-
-    on-work-implement-${{
-      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.conclusion != 'success')) && format('skip-{0}', github.run_id) ||
-      inputs['issue-number'] || github.event.issue.number || 'allocate'
-    }}
-  cancel-in-progress: false
-
 jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.repository.full_name == github.repository &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.conclusion == 'success') ||
-      (github.event_name == 'issues' &&
-      github.event.action == 'field_added' && github.event.issue_field.name == 'Work status' && github.event.issue_field_value.option.name == 'agent-ready'))
+      (github.event_name != 'issues' || (github.event.issue_field.name == 'Work status' && github.event.issue_field_value.option.name == 'agent-ready'))
     cache-mode: none
     permissions:
       actions: read
@@ -46,7 +31,7 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       app-field-name: Work status
       app-field-option-name: agent-ready
       trusted-workflow-run-path: .github/workflows/on-pull-request-merge.yml
@@ -56,11 +41,10 @@ jobs:
   implement-work-item:
     name: Implement Work Item
     needs: [verify-trigger]
-    if: >-
-      !cancelled() &&
-      needs.verify-trigger.outputs.proceed == 'true' &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    if: ${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
+    concurrency:
+      group: on-work-implement-${{ inputs['issue-number'] || github.event.issue.number || 'allocate' }}
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       contents: read
@@ -68,7 +52,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/implement-work-item.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       issue-number: ${{ inputs['issue-number'] || (github.event_name == 'issues' && format('{0}', github.event.issue.number) || '') }}
       role: automations
       config-path: automation.json

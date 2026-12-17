@@ -148,7 +148,9 @@ const detector = ({ read, exists }) => {
     const { steps } = job;
     const logs = steps.some(
       (s) =>
-        (s.uses?.split(" ")[0].endsWith("/actions/log-api-budget") &&
+        (/\/actions\/(?:log|report)-api-budget(?:@|$)/u.test(
+          s.uses?.split(" ")[0] ?? "",
+        ) &&
           /always\(\)/.test(s.if ?? "")) ||
         /\bapi_budget_emit\b/.test(s.run ?? ""),
     );

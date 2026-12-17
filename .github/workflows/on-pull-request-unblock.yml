@@ -14,14 +14,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: >-
-    on-pull-request-unblock-${{
-      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.conclusion == 'skipped' || github.event.workflow_run.conclusion == 'cancelled' || (github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success') || (github.event.workflow_run.name == 'On Review Signal' && github.event.workflow_run.conclusion != 'success'))) && format('skip-{0}', github.run_id) ||
-      inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id
-    }}
-  cancel-in-progress: false
-
 jobs:
   verify-trigger:
     name: Verify Trigger
@@ -37,7 +29,7 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       config-path: automation.json
 
   resolve-unblock:
@@ -47,15 +39,8 @@ jobs:
       !cancelled() &&
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      ((github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.proceed == 'true') ||
-      (github.event_name == 'workflow_run' &&
-      github.event.workflow_run.repository.full_name == github.repository &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.conclusion != 'skipped' &&
-      github.event.workflow_run.conclusion != 'cancelled' &&
-      !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success') &&
-      !(github.event.workflow_run.name == 'On Review Signal' && github.event.workflow_run.conclusion != 'success')))
-    runs-on: ubuntu-24.04
+      (github.event_name == 'workflow_run' || needs.verify-trigger.outputs.proceed == 'true')
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       actions: read
@@ -76,7 +61,7 @@ jobs:
         with:
           branch: main
       - name: Check out unblock resolver
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -109,7 +94,7 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        uses: melodic-software/ci-workflows/.github/actions/report-api-budget@main
         with:
           tokens: github-token
 
@@ -119,9 +104,10 @@ jobs:
     if: >-
       !cancelled() &&
       needs.resolve-unblock.outputs.proceed == 'true' &&
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
       needs.resolve-unblock.outputs['pr-number'] != ''
+    concurrency:
+      group: on-pull-request-unblock-${{ needs.resolve-unblock.outputs['pr-number'] }}
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       actions: read
@@ -131,7 +117,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
+      control-runner: ubuntu-slim
       pr-number: ${{ needs.resolve-unblock.outputs['pr-number'] }}
       role: automations
       config-path: automation.json
