@@ -301,7 +301,8 @@ function parseOptionsObject(raw) {
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    throw new Error(`options-json must be valid JSON: ${String(error?.message ?? error)}`);
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`options-json must be valid JSON: ${detail}`);
   }
   if (!isPlainObject(parsed)) {
     throw new Error("options-json must be a JSON object");
