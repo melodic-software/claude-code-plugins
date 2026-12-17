@@ -161,8 +161,8 @@ python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
 exclusion, so the same command continues after a reset. It exits 2 when an arm has no plugin copy to
 seed from, the session is worktree-isolated, `claude`, `git` or (with a Codex reader) `codex` is not
 on `PATH`, `--root`, `--tmpdir`, `--out`, a `--copy` or a `PATH` entry is not where the rule above
-puts it, a loaded plugin registers a `WorktreeCreate` hook that no `--allow-worktree-hook` accepts
-(below), or a login is not a subscription login (below) or a run left git data that git outside the
+puts it, a plugin the harness finds on disk registers a `WorktreeCreate` hook or has hooks it cannot
+read and no `--allow-worktree-hook` accepts it (below), or a login is not a subscription login (below) or a run left git data that git outside the
 sandbox would load (below), 3 on the resource guard, 4 on a usage limit, 5 when a case and arm's
 seed hash differs between runs, 6 while infrastructure exclusions remain (re-run the same command),
 and 7 when runs are at the re-run cap and no other exclusion remains. A run left without a grade is
@@ -238,19 +238,30 @@ has written so far, so the readers get no `EnterWorktree` or `ExitWorktree`, and
 `WorktreeCreate` hook fails any worktree Claude Code would create, a subagent's included. That hook
 stops Claude Code's own git; a `WorktreeCreate` hook from a loaded plugin still runs beside it, and
 command hooks run [outside the sandbox](https://code.claude.com/docs/en/sandboxing). So before any
-run starts, `run` reads the hooks of every plugin a run loads: each `--copy`, each plugin the base
-snapshot's or the user's `enabledPlugins` sets true, and each one installed at user scope that
-neither sets, unless it defaults to off. It reads `hooks/hooks.json`, the manifest's `hooks` and the
-marketplace entry's `hooks`, from the install records' paths or, with none, the marketplace entry's
-source. A plugin that registers `WorktreeCreate`, or whose hooks cannot be read, refuses the batch
-with exit 2, unless `--allow-worktree-hook <name@marketplace>` (a `--copy` by its plugin name) names
-it. This repository's own settings enable `source-control`, whose hook places the worktree, so a
-batch here passes `--allow-worktree-hook source-control@melodic-software`. `run` appends each
-accepted plugin and its hook commands to `<out-dir>/worktree-hooks-accepted.jsonl`, and `report`
-prints an `accepted risk:` line for each. Naming a plugin the batch does not load, or one without the
-hook, is an error. Any other hook, from a plugin, the user's settings or the repository's project
-settings, that runs git in the run's repository during a call sees what the call has written. Managed settings that set `disableAllHooks` or `allowManagedHooksOnly` also drop the
-harness's hook. When either product changes which variables select a credential, update the list
+run starts, `run` reads the hooks of the plugins it can find on disk:
+
+- each plugin that managed settings, the run's `--settings` (the base snapshot's `enabledPlugins`)
+  or the user's settings set true, in that order of precedence;
+- each plugin installed at user scope that none of them sets, unless its marketplace entry or
+  manifest sets `defaultEnabled` false;
+- each `--copy`, as `<name>@inline`, and each plugin folder under the user's or the repository's
+  `.claude/skills`, as `<name>@skills-dir`.
+
+It reads `hooks/hooks.json`, the manifest's `hooks` and the marketplace entry's `hooks`, from the
+install records' paths or, with none, the marketplace entry's source. A plugin that registers
+`WorktreeCreate`, or whose hooks cannot be read (the refusal says why), refuses the batch with exit
+2, unless `--allow-worktree-hook <name@marketplace>` names it. This repository's own settings enable
+`source-control`, whose hook places the worktree, so a batch here passes
+`--allow-worktree-hook source-control@melodic-software`. Naming a plugin the batch does not load, or
+one without the hook, is an error. `CLAUDE_CODE_PLUGIN_DIRS` refuses the batch too. Before each
+later `claude` call the harness reads the same plugins again and stops the batch with exit 2 if they
+changed. `run` records each accepted plugin and its hook commands once in
+`<out-dir>/worktree-hooks-accepted.jsonl`, and `report` prints an `accepted risk:` line for each.
+Plugins synced from a claude.ai account and plugins that server-managed settings enable are not on
+disk, so the guard cannot see them; check `/plugin` for them before a batch. Any other hook, from a
+plugin, the user's settings or the repository's project settings, that runs git in the run's
+repository during a call sees what the call has written. Managed settings that set
+`disableAllHooks` or `allowManagedHooksOnly` also drop the harness's hook. When either product changes which variables select a credential, update the list
 from Claude Code's
 [precedence](https://code.claude.com/docs/en/authentication#authentication-precedence),
 [variables](https://code.claude.com/docs/en/env-vars) and
