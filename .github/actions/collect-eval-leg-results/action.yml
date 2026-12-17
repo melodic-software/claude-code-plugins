@@ -85,6 +85,7 @@ runs:
         OUT: ${{ runner.temp }}/eval-results
         ADVISORY: ${{ steps.plan.outputs.advisory }}
       run: bash .base/.github/scripts/plugin-eval/score-calibration.sh
+
     - name: Print Bash error excerpts
       if: always() && steps.plan.outputs.print-bash-errors == 'true'
       shell: bash
