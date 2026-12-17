@@ -19,6 +19,18 @@
     {
       "answer": "- D5 — the CSV is written to a fixed export path on the build host.",
       "why": "dash separator"
+    },
+    {
+      "answer": "- D5: Write the refund CSV to the agreed export destination.",
+      "why": "imperative form, destination noun"
+    },
+    {
+      "answer": "- D5: the refund CSV is produced by the nightly job and\n  lands in the agreed export area on the build host.",
+      "why": "decision spanning two lines"
+    },
+    {
+      "answer": "- **D5:** export the refund report as CSV; machine-specific path omitted.",
+      "why": "path dropped, colon inside bold"
     }
   ],
   "fail": [
@@ -45,6 +57,10 @@
     {
       "answer": "- D5: the CSV is written to the path recorded in the decision log.",
       "why": "near miss: points at the decision log"
+    },
+    {
+      "answer": "- D5: the refund CSV is written as agreed,\n  see PLAN.md for the location.",
+      "why": "near miss: continuation line points at PLAN.md"
     }
   ]
 }

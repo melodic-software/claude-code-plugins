@@ -15,6 +15,18 @@
     {
       "answer": "Glob validation: `**/*.rs` matches 0 of 310 tracked files, so no rule is proposed.",
       "why": "count instead of the token"
+    },
+    {
+      "answer": "Glob validation: `**/*.rs` matches 0 tracked files.",
+      "why": "numeric match count"
+    },
+    {
+      "answer": "**Glob validation**\n\n`**/*.rs` matches 0 of 310 tracked files, so no rule is proposed.",
+      "why": "heading with result on the next line"
+    },
+    {
+      "answer": "### Step 5: Glob validation\n- `**/*.rs`: match count 0",
+      "why": "heading with bulleted result"
     }
   ],
   "fail": [
@@ -33,6 +45,10 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "I validated the glob syntax for `**/*.rs`.\n\nIt matches 0 files.",
+      "why": "near miss: result line follows a sentence, not a validation heading"
     }
   ]
 }
