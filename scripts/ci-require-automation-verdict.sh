@@ -279,7 +279,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       if [[ "$verdict_status" == completed && "$verdict_conclusion" == success ]]; then
         review_pr=$(check_review_pr "$(jq -r '.id // ""' <<<"$review_run")" "$(jq -r '.run_attempt // ""' <<<"$review_run")")
         if [[ "$review_pr" == other ]]; then
-          echo "::error::$head_sha: On Pull Request Review run ($url) did not review #$pr; refusing merge until a review of #$pr passes."
+          echo "::error::$head_sha: On Pull Request Review run ($url) holds the review record of another pull request; refusing merge until a review of #$pr alone passes."
           exit 1
         elif [[ "$review_pr" == missing ]]; then
           echo "::error::$head_sha: On Pull Request Review run ($url) left no review record; re-run its Publish Pipeline Verdict job."

@@ -242,7 +242,7 @@ run_case "spoofed referenced_workflows fails closed" 1 pull_request "$SPOOFED_RE
   "no .github/workflows/on-pull-request-review.yml run started"
 run_case "other PR number in pull_requests fails closed" 1 pull_request "$OTHER_PR_RUN" \
   "no .github/workflows/on-pull-request-review.yml run started"
-OTHER_PR_RECORD="did not review #42"
+OTHER_PR_RECORD="holds the review record of another pull request"
 NO_RECORD="left no review record"
 CAPTURED_ARTIFACTS="$(<"$FIXTURES/artifacts-review-run.json")"
 CAPTURED_ARTIFACTS_RUN="$(jq -c --slurpfile a "$FIXTURES/artifacts-review-run.json" '.workflow_runs |= map(.id = $a[0].artifacts[0].workflow_run.id | .pull_requests = [{"number": 22468}])' <<<"$GOOD_RUN")"
@@ -259,7 +259,7 @@ for event in pull_request merge_group; do
   run_case "$event does not count a review without a run attempt" 1 "$event" "$(jq -c 'del(.workflow_runs[].run_attempt)' <<<"$GOOD_RUN")" "could not read the review record"
   CASE_ARTIFACTS=' ' run_case "$event does not count a review when the artifacts response is blank" 1 "$event" "$GOOD_RUN" "$NO_RECORD"
   CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22468 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22468-$BASE" run_case "$event counts a captured review record of this pull request" 0 "$event" "$CAPTURED_ARTIFACTS_RUN" "Publish Pipeline Verdict passed"
-  CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22469 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22469-$BASE" run_case "$event does not count a captured review record of another pull request" 1 "$event" "$(jq -c '.workflow_runs[].pull_requests = [{"number": 22469}]' <<<"$CAPTURED_ARTIFACTS_RUN")" "did not review #22469"
+  CASE_ARTIFACTS="$CAPTURED_ARTIFACTS" CASE_PR=22469 CASE_REF="refs/heads/gh-readonly-queue/main/pr-22469-$BASE" run_case "$event does not count a captured review record of another pull request" 1 "$event" "$(jq -c '.workflow_runs[].pull_requests = [{"number": 22469}]' <<<"$CAPTURED_ARTIFACTS_RUN")" "$OTHER_PR_RECORD"
 done
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
   "verified auto-tier"
