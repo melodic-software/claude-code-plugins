@@ -852,34 +852,49 @@ def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None
     real_killpg = os.killpg
 
     def recording(pgid: int, sig: int) -> None:
-        unreaped = os.waitid(
-            os.P_PID, process.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG
-        )
-        sent.append((sig, unreaped))
+        try:
+            state = os.waitid(
+                os.P_PID, process.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG
+            )
+        except ChildProcessError:
+            state = "reaped"
+        sent.append((sig, state))
         real_killpg(pgid, sig)
 
     monkeypatch.setattr(hop_chain.os, "killpg", recording)
     hop_chain.kill_tree(process)
     monkeypatch.undo()
     assert [sig for sig, _ in sent] == [signal.SIGTERM, signal.SIGKILL]
-    assert sent[-1][1] is not None, "the exited leader was still unreaped at SIGKILL"
+    assert sent[-1][1] != "reaped", "the leader was reaped before SIGKILL"
     assert process.returncode is not None, "the leader is reaped afterwards"
 
 
-def test_a_group_is_still_stopped_where_python_has_no_waitid(monkeypatch: Any) -> None:
+def test_the_sigterm_grace_holds_where_python_has_no_waitid(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
     import subprocess
 
     import hop_chain
 
-    process = subprocess.Popen(  # noqa: S603 - fixed argv
-        ["sh", "-c", "exit 0"], start_new_session=True
+    ready, graced = tmp_path / "ready", tmp_path / "graced"
+    script = (
+        f'trap "sleep 0.3; : > {graced}; exit 0" TERM; : > {ready}; '
+        "while :; do sleep 0.05; done"
     )
+    process = subprocess.Popen(  # noqa: S603 - fixed argv
+        ["sh", "-c", script], start_new_session=True
+    )
+    deadline = time.monotonic() + 10
+    while not ready.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert ready.exists(), "the child set its TERM trap"
     monkeypatch.delattr(hop_chain.os, "waitid", raising=False)
     try:
         hop_chain.kill_tree(process)
     finally:
         monkeypatch.undo()
-    assert process.returncode is not None, "the leader is reaped"
+    assert graced.exists(), "SIGKILL waited for the child's TERM handler to finish"
+    assert process.returncode == 0, "the child exited from its TERM handler"
 
 
 def test_a_second_interrupt_still_kills_what_ignores_sigterm(
@@ -4242,6 +4257,113 @@ def test_a_mod_added_mid_batch_stops_the_next_call(tmp_path: Path) -> None:
     assert started == [["claude", "-p", "no mod yet"]]
 
 
+def test_the_messages_name_a_hook_and_a_mod_together_and_unreadable_hooks_as_either(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    both = _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    _add_module(both, "./mods/panel.mjs")
+    assert _batch(tmp_path / "a", monkeypatch, {SOURCE_CONTROL: True}) == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}: it registers a WorktreeCreate hook and a mod ("
+        in _stderr(capsys)
+    )
+    unread = _install(TOOLS, OTHER_HOOKS)
+    (unread / "hooks" / "hooks.json").write_text("{", encoding="utf-8")
+    code = _batch(
+        tmp_path / "b",
+        monkeypatch,
+        {TOOLS: True},
+        "--allow-worktree-hook",
+        TOOLS,
+    )
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert (
+        f"accepted: plugin {TOOLS} may register a WorktreeCreate hook or a mod, which may run outside the sandbox"
+        in captured.out
+    )
+
+
+def test_a_hooked_plugin_installed_where_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    hooked = _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    unhooked = _install(GUARDRAILS, OTHER_HOOKS)
+    monkeypatch.setattr(
+        resume_eval, "SANDBOX_WRITABLE", (str(_config() / "plugins" / "cache"),)
+    )
+    enabled = {SOURCE_CONTROL: True, GUARDRAILS: True}
+    allow = ("--allow-worktree-hook", SOURCE_CONTROL)
+    assert _batch(tmp_path / "a", monkeypatch, enabled, *allow) == 2
+    err = _stderr(capsys)
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}'s folder {hooked.resolve()} is inside --root, --tmpdir or /tmp"
+        in err
+    ), "an accepted hook's script there could be rewritten by a run"
+    assert str(unhooked.resolve()) not in err, (
+        "a plugin with no hook or mod is not refused"
+    )
+    assert not (tmp_path / "a" / "out").exists()
+    assert _batch(tmp_path / "b", monkeypatch, {GUARDRAILS: True}) == 0, _stderr(capsys)
+
+
+def test_a_hooked_plugin_whose_marketplace_is_where_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    market = _marketplace("melodic-software", [{"name": "source-control"}])
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(market.parent),))
+    code = _batch(
+        tmp_path,
+        monkeypatch,
+        {SOURCE_CONTROL: True},
+        "--allow-worktree-hook",
+        SOURCE_CONTROL,
+    )
+    assert code == 2
+    assert (
+        f"refused: plugin {SOURCE_CONTROL}'s folder {market.resolve()} is inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    )
+
+
+def test_a_hooked_plugin_whose_marketplace_moves_where_a_sandbox_writes_stops_the_next_call(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    _install(SOURCE_CONTROL, WORKTREE_HOOKS)
+    market = _marketplace("melodic-software", [{"name": "source-control"}])
+    shared = tmp_path / "shared"
+    monkeypatch.setattr(resume_eval, "SANDBOX_WRITABLE", (str(shared),))
+    enabled = {SOURCE_CONTROL: True}
+    started: list[list[str]] = []
+
+    def call(cmd: list[str], cwd: str, env: dict[str, str]) -> tuple[int, str, str]:
+        started.append(cmd)
+        return 0, "", ""
+
+    def loaded() -> Any:
+        return resume_eval.checked_plugins(
+            tmp_path / "root", str(tmp_path / "t"), enabled, [], _config()
+        )
+
+    guarded = resume_eval.with_unchanged_plugins(call, loaded, start=loaded())
+    guarded(["claude", "-p", "marketplace in place"], str(tmp_path), {})
+    before = resume_eval.plugin_worktree_hooks(enabled, [], _config())
+    moved = shutil.copytree(market, shared / "melodic-software")
+    known_file = _config() / "plugins" / "known_marketplaces.json"
+    known = json.loads(known_file.read_text(encoding="utf-8"))
+    known["melodic-software"]["installLocation"] = str(moved)
+    known_file.write_text(json.dumps(known), encoding="utf-8")
+    assert resume_eval.plugin_worktree_hooks(enabled, [], _config()) == before, (
+        "the move keeps every hook and pin, so only the folder check sees it"
+    )
+    with pytest.raises(
+        resume_eval.RefusedError, match="is inside --root, --tmpdir or /tmp"
+    ):
+        guarded(["claude", "-p", "marketplace moved"], str(tmp_path), {})
+    assert started == [["claude", "-p", "marketplace in place"]]
+
+
 def test_an_allow_flag_naming_another_plugin_still_refuses(
     tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
@@ -4433,14 +4555,39 @@ def test_a_skills_folder_plugin_with_a_worktree_hook_refuses_the_batch(
         "CLAUDE_CODE_PLUGIN_SEED_DIR",
     ],
 )
+@pytest.mark.parametrize("empty", [False, True], ids=["a-folder", "empty"])
 def test_plugin_folders_named_in_the_environment_refuse_the_batch_first(
-    variable: str, tmp_path: Path, monkeypatch: Any, capsys: Any
+    variable: str, empty: bool, tmp_path: Path, monkeypatch: Any, capsys: Any
 ) -> None:
     built: list[Path] = []
-    monkeypatch.setenv(variable, str(tmp_path / "plugins"))
+    monkeypatch.setenv(variable, "" if empty else str(tmp_path / "plugins"))
     assert _batch(tmp_path, monkeypatch, {}, built=built) == 2
     assert f"refused: {variable} is set" in _stderr(capsys)
     assert built == [], "refused before the base snapshot is built"
+
+
+def test_an_unset_plugin_folder_variable_builds_the_base(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    built: list[Path] = []
+    for variable in resume_eval.PLUGIN_FOLDER_VARIABLES:
+        monkeypatch.delenv(variable, raising=False)
+    assert _batch(tmp_path, monkeypatch, {}, built=built) == 0
+    assert built == [tmp_path / "base"], "an unset variable lets the batch build"
+
+
+def test_child_env_drops_the_plugin_folder_variables() -> None:
+    parent = {"PATH": "/usr/bin", "KEPT": "1"}
+    parent |= {name: "/plugins" for name in resume_eval.PLUGIN_FOLDER_VARIABLES}
+    env = resume_eval.child_env(
+        parent,
+        tmpdir="/e/t",
+        stub_bin="",
+        gh_config="/e/gh",
+        profiles="/e/profiles",
+    )
+    assert env["KEPT"] == "1", "other variables pass through"
+    assert [name for name in resume_eval.PLUGIN_FOLDER_VARIABLES if name in env] == []
 
 
 def _tools_hooks() -> Path:

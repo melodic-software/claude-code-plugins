@@ -272,14 +272,21 @@ file not yet written), refuses the batch with exit
 2, unless `--allow-worktree-hook <name@marketplace>` names it. This repository's own settings enable
 `source-control`, whose hook places the worktree, so a batch here passes
 `--allow-worktree-hook source-control@melodic-software`. session-flow lists its own mod, so a
-`--copy` of it also needs `--allow-worktree-hook session-flow@inline`. Naming a plugin the batch
-does not load, or one with neither a hook nor a mod, is an error. `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_CACHE_DIR` or
-`CLAUDE_CODE_PLUGIN_SEED_DIR` in the environment refuses the batch before anything is built, since
+`--copy` of it whose `hooks/hooks.json` lists `modules` also needs
+`--allow-worktree-hook session-flow@inline`; leave that flag out for a copy from before the mod.
+Naming a plugin the batch does not load, or one with neither a hook nor a mod, is an error. A
+marketplace plugin with a hook, a mod or hooks it cannot read whose install folder or marketplace
+folder is under `/tmp`, `--tmpdir` or `--root` refuses the batch with exit 2 whatever
+`--allow-worktree-hook` says, since a run's sandbox could rewrite there what that hook or mod runs;
+the plugins are read once the base snapshot is built, since its project settings enable some, and
+again before each later `claude` call. `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_CACHE_DIR` or
+`CLAUDE_CODE_PLUGIN_SEED_DIR` in the environment, even set empty, refuses the batch before anything
+is built and is never passed to a run, since
 a run would load plugins from folders the harness does not read; a settings `env` block that sets
 one is not checked, and whether Claude Code applies it before loading plugins is unverified. Before each
 later `claude` call the harness reads the same plugins again and stops the batch with exit 2 if they
 differ from what it checked: a plugin added or removed, a hook command added, removed or changed,
-or, for a plugin with a `WorktreeCreate` hook or hooks it could not read, a changed pin. A pin is
+or, for a plugin with a `WorktreeCreate` hook, a mod or hooks it could not read, a changed pin. A pin is
 each folder the plugin loads from, with links resolved, and its install record's version and
 commit (else the marketplace entry's version and the marketplace's last update and catalog sha256)
 and its manifest's version, so an update that keeps the hook's command but runs a new script stops
@@ -316,9 +323,7 @@ whose hooks it could not read, an edit to a manifest or hooks file that resolves
 through a link or a `../` path, which is hashed as null, or a hooks file its marketplace entry
 declares when its marketplace record or catalog cannot be read, or one its manifest declares when
 the manifest cannot be parsed; an edit in place to a mod's module file, since only its listing in
-`modules` is compared; an
-installed plugin or marketplace folder under `/tmp`, `--tmpdir` or `--root`, which a run's
-sandbox can write and the harness does not refuse as it refuses a `--copy` there; for a plugin whose install
+`modules` is compared; for a plugin whose install
 records cannot be read, any edit; on Python 3.10 to 3.12, a hooks path in a link loop stops `run`
 with a traceback, not a refusal, before the next call, a hooks path holding a NUL byte refuses
 the batch whatever `--allow-worktree-hook` says, and a catalog or hooks file that is a pipe hangs

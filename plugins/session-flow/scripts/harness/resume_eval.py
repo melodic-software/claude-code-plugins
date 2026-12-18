@@ -86,6 +86,11 @@ CREDENTIAL_ENV = (
     "OPENAI_FEDERATION_RULE_ID",
     "OPENAI_IDENTITY_TOKEN_FILE",
 )
+PLUGIN_FOLDER_VARIABLES = (
+    "CLAUDE_CODE_PLUGIN_DIRS",
+    "CLAUDE_CODE_PLUGIN_CACHE_DIR",
+    "CLAUDE_CODE_PLUGIN_SEED_DIR",
+)
 SCRUBBED_ENV = (
     "CLAUDE_CODE_MESSAGING_SOCKET",
     "CLAUDE_CODE_MESSAGING_TOKEN",
@@ -94,6 +99,7 @@ SCRUBBED_ENV = (
     "GH_TOKEN",
     "GITHUB_TOKEN",
     *CREDENTIAL_ENV,
+    *PLUGIN_FOLDER_VARIABLES,
 )
 TOKEN_KEYS = (
     "input_tokens",
@@ -406,11 +412,6 @@ def child_env(
 # https://git-scm.com/docs/git#Documentation/git.txt-GITCEILINGDIRECTORIES
 GIT_CEILING = "GIT_CEILING_DIRECTORIES"
 PROGRAMS = ("claude", "codex", "git")
-PLUGIN_FOLDER_VARIABLES = (
-    "CLAUDE_CODE_PLUGIN_DIRS",
-    "CLAUDE_CODE_PLUGIN_CACHE_DIR",
-    "CLAUDE_CODE_PLUGIN_SEED_DIR",
-)
 # Codex's workspace-write sandbox also writes /tmp:
 # https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/protocol/src/protocol.rs#L1445-L1463
 SANDBOX_WRITABLE = ("/tmp",)  # noqa: S108 - a path a sandbox writes, not a temp file
@@ -501,6 +502,12 @@ def stub_dir(cfg: "RunConfig", run_dir: Path) -> Path:
     return harness_dir(cfg, run_dir) / "bin"
 
 
+def sandbox_reach(root: Path, tmpdir: str) -> list[Path]:
+    """The folders a run's sandbox can write, resolved: `--tmpdir`, `SANDBOX_WRITABLE` and
+    `--root`, which holds the runs."""
+    return [Path(tmpdir).resolve(), *sandbox_writable(), root.resolve()]
+
+
 def writable_root_problems(
     root: Path,
     tmpdir: str,
@@ -531,7 +538,7 @@ def writable_root_problems(
         if where
         and any(
             Path(where).resolve().is_relative_to(each)
-            for each in (*writable, root.resolve())
+            for each in sandbox_reach(root, tmpdir)
         )
     ]
     for entry in path.split(os.pathsep):
@@ -539,7 +546,7 @@ def writable_root_problems(
             problems.append(f"PATH entry {entry!r} is not an absolute path")
         elif any(
             Path(entry).resolve().is_relative_to(each)
-            for each in (*writable, root.resolve())
+            for each in sandbox_reach(root, tmpdir)
         ):
             problems.append(f"PATH entry {entry} is inside --root, --tmpdir or /tmp")
     return problems
@@ -2500,7 +2507,7 @@ def cmd_run(args) -> int:
     problems = [
         f"{name} is set, so a run would load plugins the harness does not read"
         for name in PLUGIN_FOLDER_VARIABLES
-        if os.environ.get(name)
+        if name in os.environ
     ] + problems
     if problems := problems + seed_problems(cfg.copies, args.arm):
         print("refused: " + "; ".join(problems), file=sys.stderr)
@@ -2511,7 +2518,9 @@ def cmd_run(args) -> int:
     base = build_base(Path(args.repo_root), cfg.root, cfg)
 
     def loaded() -> tuple[PluginHooks, PluginPins]:
-        return plugin_worktree_hooks(
+        return checked_plugins(
+            cfg.root,
+            cfg.tmpdir,
             run_settings(enabled_plugins=cfg.enabled_plugins)["enabledPlugins"],
             list(cfg.copies.values()),
             claude_config_dir(),
@@ -2520,6 +2529,9 @@ def cmd_run(args) -> int:
 
     try:
         plugins, pins = loaded()
+    except RefusedError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
     except READ_ERRORS as exc:
         print(f"refused: cannot read the installed plugins: {exc}", file=sys.stderr)
         return 2
@@ -3521,6 +3533,50 @@ def plugin_worktree_hooks(
     return result, pins
 
 
+def hooked_plugin_folders(
+    plugins: PluginHooks, pins: PluginPins, config: Path
+) -> list[tuple[str, str]]:
+    """Each folder a marketplace plugin with a `WorktreeCreate` hook, a mod or hooks the
+    harness cannot read loads from or takes its marketplace entry from: its pinned folders
+    and its marketplace's clone. `--copy` and skills folders are left to the checks on
+    those."""
+    known = _json_at(config / "plugins" / "known_marketplaces.json", {})
+    folders = []
+    for name, hooks in plugins.items():
+        market = name.partition("@")[2]
+        if hooks == [] or market in ("builtin", "skills-dir", "inline"):
+            continue
+        folders += [(name, pin["path"]) for pin in pins.get(name, []) if "path" in pin]
+        record = known.get(market) if isinstance(known, dict) else None
+        location = record.get("installLocation") if isinstance(record, dict) else None
+        if isinstance(location, str) and location:
+            folders.append((name, location))
+    return folders
+
+
+def checked_plugins(
+    root: Path,
+    tmpdir: str,
+    enabled: dict,
+    copies: list[str],
+    config: Path,
+    project: Path | None = None,
+) -> tuple[PluginHooks, PluginPins]:
+    """`plugin_worktree_hooks`, raising `RefusedError` when a folder `hooked_plugin_folders`
+    names is one a run's sandbox can write: a run could rewrite there what that hook or mod
+    runs outside the sandbox, and pins name folders and versions, not content."""
+    plugins, pins = plugin_worktree_hooks(enabled, copies, config, project)
+    reach = sandbox_reach(root, tmpdir)
+    problems = [
+        f"plugin {name}'s folder {Path(where).resolve()} is inside --root, --tmpdir or /tmp, which a run's sandbox can write"
+        for name, where in hooked_plugin_folders(plugins, pins, config)
+        if any(Path(where).resolve().is_relative_to(each) for each in reach)
+    ]
+    if problems:
+        raise RefusedError("; ".join(dict.fromkeys(problems)))
+    return plugins, pins
+
+
 def with_unchanged_plugins(
     call: Callable[..., tuple[int, str, str]],
     loaded: Callable[[], tuple[PluginHooks, PluginPins]],
@@ -3529,10 +3585,11 @@ def with_unchanged_plugins(
 ) -> Callable[..., tuple[int, str, str]]:
     """`call` that, before each `claude` call, reads `loaded()` again and raises
     `PluginsChangedError` when it differs from `start`, the plugins the batch checked: an
-    install, update or settings change mid-batch can add or drop a plugin or a
-    `WorktreeCreate` hook. A plugin the batch checked with a `WorktreeCreate` hook, or with
-    hooks it could not read, also stops it when its pins change, since an update can keep a
-    hook's command and change the script it runs."""
+    install, update or settings change mid-batch can add or drop a plugin, a
+    `WorktreeCreate` hook or a mod. A plugin the batch checked with a `WorktreeCreate` hook, a
+    mod or hooks it could not read also stops it when its pins change, since an update can
+    keep a hook's command and change the script it runs. A `RefusedError` from `loaded()`
+    stops it too."""
     start_hooks, start_pins = start
 
     def guarded(cmd: list[str], *args: Any, **kwargs: Any) -> tuple[int, str, str]:
