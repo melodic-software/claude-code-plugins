@@ -146,4 +146,4 @@ jobs:
       pr-number: ${{ needs.resolve-merge.outputs['pr-number'] }}
       head-sha: ${{ needs.resolve-merge.outputs['head-sha'] }}
       pipeline-outcome: ${{ needs.resolve-merge.outputs['pipeline-outcome'] }}
-      options-json: ${{ format('{{"verify-hold":{0},"merge-enabled":"true","is-fork":{1},"is-draft":{2},"config-path":"automation.json","broker-url":{3},"broker-audience":{4}}}', toJSON(needs.resolve-merge.outputs['verify-hold']), toJSON(needs.resolve-merge.outputs['is-fork']), toJSON(needs.resolve-merge.outputs['is-draft']), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+      options-json: ${{ format('{{"base-ref":{0},"verify-hold":{1},"merge-enabled":"true","is-fork":{2},"is-draft":{3},"config-path":"automation.json","broker-url":{4},"broker-audience":{5}}}', toJSON(needs.resolve-merge.outputs['base-ref']), toJSON(needs.resolve-merge.outputs['verify-hold']), toJSON(needs.resolve-merge.outputs['is-fork']), toJSON(needs.resolve-merge.outputs['is-draft']), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
