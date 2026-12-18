@@ -749,3 +749,36 @@ Amends amendments E and F (resolving [#21235](https://github.com/melodic-softwar
 Sources read on 2026-12-16:
 [sys.dm_exec_describe_first_result_set](https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-exec-describe-first-result-set-transact-sql),
 [OUTPUT clause](https://learn.microsoft.com/en-us/sql/t-sql/queries/output-clause-transact-sql).
+
+## Amendment M (2026-12-18): event-matched fail-closed check for unreadable server-level triggers
+
+Amends amendment G's module check for server-level triggers (`sys.server_triggers`).
+
+- **Query `sys.server_trigger_events` alongside `sys.server_triggers`.** The first module-check
+  request emits server-level triggers as kind `S` joined to `sys.server_sql_modules` and
+  `sys.server_trigger_events` (`t.name, t.type, m.definition, e.type_desc, e.event_group_type`),
+  and groups event rows per server trigger. Any server trigger with a readable SQL definition
+  continues through `moduleTransactionControl` and transitive callee inspection unchanged.
+- **Closed-set, fail-closed matching for unreadable definitions.** AWS RDS SQL Server installs
+  encrypted platform server triggers whose `sys.server_sql_modules.definition` is `NULL` even for
+  logins holding `VIEW ANY DEFINITION`, subscribing strictly to atomic server, login, server role,
+  credential, audit, extended-event, and database security/audit events. Instead of skipping by
+  trigger name prefix or adding a check-weakening flag, a server trigger whose definition cannot be
+  read is allowed only when all of its `sys.server_trigger_events` rows satisfy every condition:
+  - at least one event row, every row holding a non-empty `type_desc` and `NULL`
+    `event_group_type` (refusing event-group subscriptions, broad groups such as
+    `DDL_DATABASE_LEVEL_EVENTS` or `DDL_EVENTS`, `LOGON`, and any event outside the explicit
+    30-event closed set); and
+  - no submitted script batch and no reachable module body (database triggers, readable server
+    triggers, and transitively called procedures) tokenizes with a refusal or contains any
+    statement or system procedure call (`GRANT`, `REVOKE`, `DENY`, `ALTER ROLE ... ADD MEMBER`,
+    `ALTER SERVER ROLE`, `CREATE`/`ALTER`/`DROP` on `DATABASE`, `LOGIN`, `CREDENTIAL`, `SERVER ROLE`,
+    `SERVER AUDIT`, `SERVER AUDIT SPECIFICATION`, `DATABASE AUDIT SPECIFICATION`, `EVENT SESSION`,
+    `sp_addrolemember`, `sp_addsrvrolemember`, `sp_dropsrvrolemember`, and legacy login procedures)
+    that could fire any subscribed event of that trigger.
+- **Object diagnostics.** Module-check refusals name the offending object kind (`server trigger`,
+  `trigger`, or `procedure`) and object name.
+
+Sources read on 2026-12-18:
+[sys.server_trigger_events](https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-server-trigger-events-transact-sql),
+[DDL Events](https://learn.microsoft.com/en-us/sql/relational-databases/triggers/ddl-events).

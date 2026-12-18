@@ -19,13 +19,27 @@ const CLOCK = { monotonic: () => 0 };
  * onBatch(text, state) answers a script batch: an Error to fail with, or nothing. definitions are
  * the triggers' definitions; modules maps an upper-cased called name to its [type, definition].
  */
-function fakeSession({ onBatch = () => {}, definitions = [], modules = {}, precheckError, leaseError, endsAt = 0, omitTrancountAfterBatch = false } = {}) {
+function fakeSession({ onBatch = () => {}, definitions = [], serverTriggers = [], modules = {}, precheckError, leaseError, endsAt = 0, omitTrancountAfterBatch = false } = {}) {
   const state = { trancount: 0, lowest: Infinity, records: 10, requests: [], released: 0, aborted: 0, batchesSent: 0 };
   const lease = {
     async request(sql, { onColumns, onRow, params = {} } = {}) {
       state.requests.push(sql);
       if (sql.includes('sys.sql_modules')) {
         if (precheckError) throw precheckError;
+        if (sql.includes('sys.server_triggers')) {
+          onColumns?.(['kind', 'name', 'type', 'definition', 'type_desc', 'event_group_type']);
+          for (const trigger of serverTriggers) {
+            const { name = 'srv_tr', type = 'TR', definition = null, events = [] } = trigger;
+            if (events.length === 0) {
+              onRow?.(['S', name, type, definition, null, null]);
+            } else {
+              for (const event of events) {
+                const { typeDesc = event, eventGroupType = null } = typeof event === 'string' ? { typeDesc: event } : event;
+                onRow?.(['S', name, type, definition, typeDesc, eventGroupType]);
+              }
+            }
+          }
+        }
         onColumns?.(['kind', 'name', 'type', 'definition']);
         if (sql.includes('sys.triggers')) for (const definition of definitions) onRow?.(['T', 'tr', 'TR', definition]);
         for (const name of Object.values(params)) if (modules[name] !== undefined) onRow?.(['C', name.toLowerCase(), ...modules[name]]);
@@ -224,10 +238,13 @@ describe('the script runner', () => {
     assert.doesNotMatch(precheckBatch(0), /is_disabled/);
   });
 
-  it('reads every server-level trigger on a server that has them, on the first request only', () => {
-    assert.match(precheckBatch(0), /IF SERVERPROPERTY\('EngineEdition'\) <> 5 EXEC sys\.sp_executesql N'SELECT N''T'', t\.name, t\.type, m\.definition FROM sys\.server_triggers AS t LEFT JOIN sys\.server_sql_modules AS m/);
+  it('reads every server-level trigger and its events on a server that has them, on the first request only', () => {
+    assert.match(
+      precheckBatch(0),
+      /IF SERVERPROPERTY\('EngineEdition'\) <> 5 EXEC sys\.sp_executesql N'SELECT N''S'', t\.name, t\.type, m\.definition, e\.type_desc, e\.event_group_type FROM sys\.server_triggers AS t LEFT JOIN sys\.server_sql_modules AS m ON m\.object_id = t\.object_id LEFT JOIN sys\.server_trigger_events AS e ON e\.object_id = t\.object_id'/,
+    );
     assert.match(precheckBatch(0), /IF SERVERPROPERTY\('EngineEdition'\) <> 5 AND HAS_PERMS_BY_NAME\(NULL, NULL, 'VIEW ANY DEFINITION'\) <> 1 THROW 51013/);
-    assert.doesNotMatch(precheckBatch(1, { first: false }), /server_triggers|VIEW ANY DEFINITION/);
+    assert.doesNotMatch(precheckBatch(1, { first: false }), /server_triggers|server_trigger_events|VIEW ANY DEFINITION/);
   });
 
   it('refuses a login that cannot read the server-level triggers through the pre-check guard', async () => {
@@ -290,9 +307,234 @@ describe('the script runner', () => {
 
   it('refuses a call to a name the database does not hold, unless the script creates that procedure', async () => {
     const { state, ops } = fakeSession();
-    await assert.rejects(run(ops, ['EXEC dbo.nowhere;']), (error) => error.code === 'refused' && /not a module in this database/.test(error.message));
+    await assert.rejects(run(ops, ['EXEC dbo.nowhere;']), (error) => error.code === 'refused' && /procedure NOWHERE is not a module in this database/.test(error.message));
     assert.equal(state.requests.length, 1);
     const created = fakeSession();
     assert.equal((await run(created.ops, ['CREATE PROCEDURE dbo.made AS SELECT 1;', 'EXEC dbo.made;'])).outcome, 'rolled-back');
+  });
+
+  it('includes object kind and name in module check refusal messages', async () => {
+    await assert.rejects(
+      run(fakeSession({ definitions: ['CREATE TRIGGER dbo.tr ON dbo.t AFTER UPDATE AS ROLLBACK;'] }).ops, ['UPDATE dbo.t SET a = 1;']),
+      (error) => error.code === 'refused' && /trigger tr holds its own transaction control \(ROLLBACK\)/.test(error.message),
+    );
+    await assert.rejects(
+      run(fakeSession({ modules: { AUDIT_P: ['P ', 'CREATE PROCEDURE dbo.audit_p AS COMMIT;'] } }).ops, ['EXEC dbo.audit_p;']),
+      (error) => error.code === 'refused' && /procedure audit_p holds its own transaction control \(COMMIT\)/.test(error.message),
+    );
+    await assert.rejects(
+      run(fakeSession({ modules: { ALIAS: ['SN', null] } }).ops, ['EXEC dbo.alias;']),
+      (error) => error.code === 'refused' && /procedure alias is a synonym/.test(error.message),
+    );
+  });
+
+  describe('unreadable server triggers', () => {
+    const RDS_SERVER_TRIGGERS = [
+      { name: 'rds_alter_database_trigger', events: ['ALTER_DATABASE'] },
+      {
+        name: 'rds_audit_trigger',
+        events: [
+          'ALTER_SERVER_AUDIT',
+          'ALTER_SERVER_AUDIT_SPECIFICATION',
+          'CREATE_SERVER_AUDIT',
+          'CREATE_SERVER_AUDIT_SPECIFICATION',
+          'DROP_SERVER_AUDIT',
+          'DROP_SERVER_AUDIT_SPECIFICATION',
+        ],
+      },
+      { name: 'rds_create_database_trigger', events: ['CREATE_DATABASE'] },
+      {
+        name: 'rds_create_login_trigger',
+        events: [
+          'ADD_SERVER_ROLE_MEMBER',
+          'ALTER_LOGIN',
+          'ALTER_SERVER_ROLE',
+          'CREATE_LOGIN',
+          'CREATE_SERVER_ROLE',
+          'DENY_SERVER',
+          'DROP_LOGIN',
+          'DROP_SERVER_ROLE',
+          'DROP_SERVER_ROLE_MEMBER',
+          'GRANT_SERVER',
+          'REVOKE_SERVER',
+        ],
+      },
+      { name: 'rds_credential_trigger', events: ['CREATE_CREDENTIAL'] },
+      {
+        name: 'rds_das_trigger',
+        events: [
+          'ALTER_DATABASE_AUDIT_SPECIFICATION',
+          'ALTER_SERVER_AUDIT',
+          'ALTER_SERVER_AUDIT_SPECIFICATION',
+          'CREATE_DATABASE_AUDIT_SPECIFICATION',
+          'CREATE_SERVER_AUDIT',
+          'CREATE_SERVER_AUDIT_SPECIFICATION',
+          'DROP_DATABASE_AUDIT_SPECIFICATION',
+          'DROP_SERVER_AUDIT',
+          'DROP_SERVER_AUDIT_SPECIFICATION',
+        ],
+      },
+      { name: 'rds_deny_backups_trigger', events: ['ADD_ROLE_MEMBER', 'GRANT_DATABASE', 'REVOKE_DATABASE'] },
+      { name: 'rds_drop_database_trigger', events: ['DROP_DATABASE'] },
+      { name: 'rds_drop_login_trigger', events: ['DROP_LOGIN'] },
+      { name: 'rds_extended_events_trigger', events: ['ALTER_EVENT_SESSION', 'CREATE_EVENT_SESSION', 'DROP_EVENT_SESSION'] },
+    ];
+
+    it('allows routine DDL and DML across all 10 AWS RDS encrypted server trigger event shapes', async () => {
+      const scripts = [
+        ['CREATE OR ALTER PROCEDURE dbo.usp_sync AS BEGIN SET NOCOUNT ON; UPDATE dbo.t SET a = 1; END;'],
+        ['CREATE OR ALTER FUNCTION dbo.fn_val () RETURNS int AS BEGIN RETURN 1; END;'],
+        ['CREATE TABLE dbo.t (id int NOT NULL, [grant] bit, [login] nvarchar(50));'],
+        ['CREATE INDEX ix_t ON dbo.t (id);'],
+        ['INSERT INTO dbo.t (id) VALUES (1); UPDATE dbo.t SET id = 2; DELETE FROM dbo.t WHERE id = 2;'],
+        ['SELECT 1;'],
+      ];
+      for (const batches of scripts) {
+        const { state, ops } = fakeSession({ serverTriggers: RDS_SERVER_TRIGGERS });
+        const result = await run(ops, batches);
+        assert.equal(result.outcome, 'rolled-back', batches.join('\n'));
+        assert.equal(state.batchesSent, batches.length);
+      }
+    });
+
+    it('refuses direct script batches that could fire an unreadable server trigger', async () => {
+      const cases = [
+        ['GRANT SELECT ON dbo.t TO app_user;', ['GRANT_DATABASE'], 'rds_deny_backups_trigger', /GRANT_DATABASE/],
+        ['DENY SELECT ON dbo.t TO app_user;', ['GRANT_DATABASE'], 'rds_deny_backups_trigger', /GRANT_DATABASE/],
+        ['REVOKE SELECT ON dbo.t FROM app_user;', ['REVOKE_DATABASE'], 'rds_deny_backups_trigger', /REVOKE_DATABASE/],
+        ['ALTER ROLE db_owner ADD MEMBER app_user;', ['ADD_ROLE_MEMBER'], 'rds_deny_backups_trigger', /ADD_ROLE_MEMBER/],
+        [
+          'CREATE DATABASE AUDIT SPECIFICATION s FOR SERVER AUDIT a;',
+          ['CREATE_DATABASE_AUDIT_SPECIFICATION', 'ALTER_DATABASE_AUDIT_SPECIFICATION', 'DROP_DATABASE_AUDIT_SPECIFICATION'],
+          'rds_das_trigger',
+          /CREATE_DATABASE_AUDIT_SPECIFICATION/,
+        ],
+        [
+          'ALTER DATABASE AUDIT SPECIFICATION s WITH (STATE = ON);',
+          ['ALTER_DATABASE_AUDIT_SPECIFICATION'],
+          'rds_das_trigger',
+          /ALTER_DATABASE_AUDIT_SPECIFICATION/,
+        ],
+        ['DROP DATABASE AUDIT SPECIFICATION s;', ['DROP_DATABASE_AUDIT_SPECIFICATION'], 'rds_das_trigger', /DROP_DATABASE_AUDIT_SPECIFICATION/],
+        ["CREATE LOGIN l WITH PASSWORD = N'p';", ['CREATE_LOGIN'], 'rds_create_login_trigger', /CREATE_LOGIN/],
+        ['ALTER SERVER ROLE sr ADD MEMBER l;', ['ADD_SERVER_ROLE_MEMBER'], 'rds_create_login_trigger', /ADD_SERVER_ROLE_MEMBER/],
+        ["CREATE CREDENTIAL c WITH IDENTITY = N'i';", ['CREATE_CREDENTIAL'], 'rds_credential_trigger', /CREATE_CREDENTIAL/],
+        ["CREATE SERVER AUDIT a TO FILE (FILEPATH = N'/tmp');", ['CREATE_SERVER_AUDIT'], 'rds_audit_trigger', /CREATE_SERVER_AUDIT/],
+        ['CREATE EVENT SESSION e ON SERVER;', ['CREATE_EVENT_SESSION'], 'rds_extended_events_trigger', /CREATE_EVENT_SESSION/],
+      ];
+      for (const [sql, events, name, eventPattern] of cases) {
+        const { state, ops } = fakeSession({ serverTriggers: [{ name, events }] });
+        await assert.rejects(
+          run(ops, [sql]),
+          (error) =>
+            error.code === 'refused' &&
+            error.message.includes(`server trigger ${name}`) &&
+            /cannot read/.test(error.message) &&
+            eventPattern.test(error.message),
+          sql,
+        );
+        assert.equal(state.requests.length, 1, sql);
+      }
+    });
+
+    it('refuses when a called stored procedure at any depth or a readable database trigger could fire an unreadable server trigger', async () => {
+      const rdsSubset = [
+        { name: 'rds_deny_backups_trigger', events: ['ADD_ROLE_MEMBER', 'GRANT_DATABASE', 'REVOKE_DATABASE'] },
+        {
+          name: 'rds_das_trigger',
+          events: ['CREATE_DATABASE_AUDIT_SPECIFICATION', 'ALTER_DATABASE_AUDIT_SPECIFICATION', 'DROP_DATABASE_AUDIT_SPECIFICATION'],
+        },
+      ];
+      const procCases = [
+        [
+          'two-hop procedure with GRANT',
+          {
+            OUTER_P: ['P ', 'CREATE PROCEDURE dbo.outer_p AS EXEC dbo.inner_p;'],
+            INNER_P: ['P ', 'CREATE PROCEDURE dbo.inner_p AS GRANT SELECT ON dbo.t TO app_user;'],
+          },
+          'rds_deny_backups_trigger',
+          /GRANT_DATABASE/,
+        ],
+        [
+          'procedure with ALTER ROLE ADD MEMBER',
+          { OUTER_P: ['P ', 'CREATE PROCEDURE dbo.outer_p AS ALTER ROLE db_owner ADD MEMBER app_user;'] },
+          'rds_deny_backups_trigger',
+          /ADD_ROLE_MEMBER/,
+        ],
+        [
+          'procedure with sp_addrolemember',
+          { OUTER_P: ['P ', "CREATE PROCEDURE dbo.outer_p AS EXEC sys.sp_addrolemember N'db_owner', N'app_user';"] },
+          'rds_deny_backups_trigger',
+          /ADD_ROLE_MEMBER/,
+        ],
+        [
+          'procedure with CREATE DATABASE AUDIT SPECIFICATION',
+          { OUTER_P: ['P ', 'CREATE PROCEDURE dbo.outer_p AS CREATE DATABASE AUDIT SPECIFICATION s FOR SERVER AUDIT a;'] },
+          'rds_das_trigger',
+          /CREATE_DATABASE_AUDIT_SPECIFICATION/,
+        ],
+      ];
+      for (const [label, modules, name, eventPattern] of procCases) {
+        const { state, ops } = fakeSession({ serverTriggers: rdsSubset, modules });
+        await assert.rejects(
+          run(ops, ['EXEC dbo.outer_p;']),
+          (error) => error.code === 'refused' && error.message.includes(`server trigger ${name}`) && eventPattern.test(error.message),
+          label,
+        );
+        assert.equal(state.batchesSent, 0, label);
+      }
+
+      const trigSession = fakeSession({
+        serverTriggers: rdsSubset,
+        definitions: ['CREATE TRIGGER dbo.tr_audit ON dbo.t AFTER UPDATE AS DENY BACKUP DATABASE TO app_user;'],
+      });
+      await assert.rejects(
+        run(trigSession.ops, ['UPDATE dbo.t SET a = 1;']),
+        (error) => error.code === 'refused' && /server trigger rds_deny_backups_trigger/.test(error.message) && /GRANT_DATABASE/.test(error.message),
+      );
+      assert.equal(trigSession.state.batchesSent, 0);
+    });
+
+    it('fails closed on unreadable server triggers with zero event rows, event groups, broad groups or unknown events', async () => {
+      const badTriggers = [
+        { name: 'no_events_tr', events: [] },
+        { name: 'null_event_tr', events: [{ typeDesc: null, eventGroupType: null }] },
+        { name: 'group_id_tr', events: [{ typeDesc: 'CREATE_TABLE', eventGroupType: 10018 }] },
+        { name: 'broad_db_tr', events: ['DDL_DATABASE_LEVEL_EVENTS'] },
+        { name: 'broad_all_tr', events: ['DDL_EVENTS'] },
+        { name: 'logon_tr', events: ['LOGON'] },
+        { name: 'unknown_tr', events: ['CREATE_TABLE'] },
+      ];
+      for (const trigger of badTriggers) {
+        const { state, ops } = fakeSession({ serverTriggers: [trigger] });
+        await assert.rejects(
+          run(ops, ['SELECT 1;']),
+          (error) => error.code === 'refused' && error.message.includes(`server trigger ${trigger.name}`) && /cannot read/.test(error.message),
+          trigger.name,
+        );
+        assert.equal(state.requests.length, 1, trigger.name);
+      }
+    });
+
+    it('refuses a readable server trigger holding COMMIT and allows a clean readable server trigger with multiple events', async () => {
+      const bad = fakeSession({
+        serverTriggers: [{ name: 'srv_commit', definition: 'CREATE TRIGGER srv_commit ON ALL SERVER FOR CREATE_LOGIN AS COMMIT;', events: ['CREATE_LOGIN'] }],
+      });
+      await assert.rejects(
+        run(bad.ops, ['SELECT 1;']),
+        (error) => error.code === 'refused' && /server trigger srv_commit holds its own transaction control \(COMMIT\)/.test(error.message),
+      );
+
+      const good = fakeSession({
+        serverTriggers: [
+          {
+            name: 'srv_ok',
+            definition: 'CREATE TRIGGER srv_ok ON ALL SERVER FOR CREATE_TABLE, ALTER_TABLE AS SELECT 1;',
+            events: ['CREATE_TABLE', 'ALTER_TABLE'],
+          },
+        ],
+      });
+      assert.equal((await run(good.ops, ['SELECT 1;'])).outcome, 'rolled-back');
+    });
   });
 });
