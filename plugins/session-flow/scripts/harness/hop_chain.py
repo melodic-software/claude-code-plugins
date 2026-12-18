@@ -1084,7 +1084,7 @@ def kill_tree(*processes: subprocess.Popen[Any]) -> None:
     deadline = time.monotonic() + TERM_GRACE_SECONDS
     try:
         for process in running:
-            _await_exit(process.pid, deadline)
+            _await_exit(process, deadline)
     finally:
         for process in running:
             with contextlib.suppress(OSError):
@@ -1094,13 +1094,19 @@ def kill_tree(*processes: subprocess.Popen[Any]) -> None:
                 process.wait(timeout=TERM_GRACE_SECONDS)
 
 
-def _await_exit(pid: int, deadline: float) -> None:
-    """Wait until the child `pid` exits or `deadline` passes, without reaping it: an unreaped
+def _await_exit(process: subprocess.Popen[Any], deadline: float) -> None:
+    """Wait until `process` exits or `deadline` passes, without reaping it: an unreaped
     leader keeps its process group's id, so the SIGKILL that follows cannot reach a group a
-    new process took that id for."""
+    new process took that id for. Python before 3.13 on macOS has no `os.waitid`, so there
+    it waits by reaping, as `Popen.wait` does."""
+    waitid = getattr(os, "waitid", None)
+    if waitid is None:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=max(0.0, deadline - time.monotonic()))
+        return
     while time.monotonic() < deadline:
         try:
-            if os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT | os.WNOHANG):
+            if waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG):
                 return
         except ChildProcessError:
             return

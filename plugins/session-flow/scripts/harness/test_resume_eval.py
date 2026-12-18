@@ -839,6 +839,7 @@ def test_a_call_that_ended_leaves_nothing_of_its_group_running(tmp_path: Path) -
     assert _gone(int(pid_file.read_text(encoding="utf-8")))
 
 
+@pytest.mark.skipif(not hasattr(os, "waitid"), reason="needs os.waitid")
 def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None:
     import subprocess
 
@@ -847,19 +848,38 @@ def test_a_group_is_killed_before_its_leader_is_reaped(monkeypatch: Any) -> None
     process = subprocess.Popen(  # noqa: S603 - fixed argv
         ["sh", "-c", "exit 0"], start_new_session=True
     )
-    sent: list[tuple[int, int | None]] = []
+    sent: list[tuple[int, Any]] = []
     real_killpg = os.killpg
 
     def recording(pgid: int, sig: int) -> None:
-        sent.append((sig, process.returncode))
+        unreaped = os.waitid(
+            os.P_PID, process.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG
+        )
+        sent.append((sig, unreaped))
         real_killpg(pgid, sig)
 
     monkeypatch.setattr(hop_chain.os, "killpg", recording)
     hop_chain.kill_tree(process)
     monkeypatch.undo()
     assert [sig for sig, _ in sent] == [signal.SIGTERM, signal.SIGKILL]
-    assert sent[-1][1] is None, "the leader still held the group's id at SIGKILL"
+    assert sent[-1][1] is not None, "the exited leader was still unreaped at SIGKILL"
     assert process.returncode is not None, "the leader is reaped afterwards"
+
+
+def test_a_group_is_still_stopped_where_python_has_no_waitid(monkeypatch: Any) -> None:
+    import subprocess
+
+    import hop_chain
+
+    process = subprocess.Popen(  # noqa: S603 - fixed argv
+        ["sh", "-c", "exit 0"], start_new_session=True
+    )
+    monkeypatch.delattr(hop_chain.os, "waitid", raising=False)
+    try:
+        hop_chain.kill_tree(process)
+    finally:
+        monkeypatch.undo()
+    assert process.returncode is not None, "the leader is reaped"
 
 
 def test_a_second_interrupt_still_kills_what_ignores_sigterm(

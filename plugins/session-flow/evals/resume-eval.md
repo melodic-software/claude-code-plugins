@@ -150,7 +150,8 @@ env TMPDIR=<short-dir> python3 -I plugins/session-flow/scripts/harness/resume_ev
   --root <eval-root> --tmpdir <short-dir> --case <re-name> ... \
   --arm before --arm free-hand --arm compact --reader claude-code --reader codex \
   --copy before=<plugin-copy> --codex-model <codex-default-model> --runs 10 -j 4 \
-  --allow-worktree-hook source-control@melodic-software --out <out-dir>
+  --allow-worktree-hook source-control@melodic-software \
+  --allow-worktree-hook session-flow@inline --out <out-dir>
 python3 -I plugins/session-flow/scripts/harness/resume_eval.py report \
   --graded <out-dir>/graded.jsonl [--graded <out-dir-2>/graded.jsonl] --out <report-dir> \
   [--baseline <arm>.<reader>[@<n>]] [--threshold <T>] [--nondelivery-margin <M>] \
@@ -182,7 +183,12 @@ which a process group signal misses. Codex ends a command on SIGTERM only throug
 stop](https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/core/src/exec.rs#L1017-L1047))
 that the SIGKILL after the grace period can cut short. So every call carries a `RESUME_EVAL_CALL`
 mark in its environment, and on Linux, once the call ends, the harness kills every process that
-still holds it (it reads `/proc`; elsewhere only the process group is stopped). A call stopped at
+still holds it (it reads `/proc`; elsewhere only the process group is stopped). The stop sends its
+SIGKILL before it reaps the call's own process, so the signal cannot reach a new group that took the
+same id, except where Python lacks `os.waitid` (macOS before Python 3.13), and except for two later
+SIGKILLs: the one every call sends its group after it has ended, and one sent while a batch stops
+whose call another thread already reaped. Each reaches another group only if every process of the
+call's group is gone and the id was reused in between. A call stopped at
 the limit is an infrastructure exclusion unless its last turn had already printed a result, as is a
 run that ends without a result, with a failed Codex turn or with an error result other than the turn
 cap. So is a Claude run that ended because the API was out of reach: `api_error_status` 401, 403 or
@@ -262,8 +268,9 @@ that is neither a path nor a map, a declared hooks file that is missing, and a h
 file not yet written), refuses the batch with exit
 2, unless `--allow-worktree-hook <name@marketplace>` names it. This repository's own settings enable
 `source-control`, whose hook places the worktree, so a batch here passes
-`--allow-worktree-hook source-control@melodic-software`. Naming a plugin the batch does not load, or
-one without the hook, is an error. `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_CACHE_DIR` or
+`--allow-worktree-hook source-control@melodic-software`. session-flow lists its own mod, so a
+`--copy` of it also needs `--allow-worktree-hook session-flow@inline`. Naming a plugin the batch
+does not load, or one with neither a hook nor a mod, is an error. `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_CACHE_DIR` or
 `CLAUDE_CODE_PLUGIN_SEED_DIR` in the environment refuses the batch before anything is built, since
 a run would load plugins from folders the harness does not read; a settings `env` block that sets
 one is not checked, and whether Claude Code applies it before loading plugins is unverified. Before each
