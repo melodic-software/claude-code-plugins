@@ -918,15 +918,7 @@ res="$(run_resolve resolve-unblock.sh env \
   EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=success WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
 assert_has "$res" "proceed=false" "unblock merge_group skips green conclusion before invoking classifier"
 
-JOBS_NOOP_SKIPPED="$(jq '
-  .jobs[0] as $tpl
-  | .total_count = 3
-  | .jobs = [
-      ($tpl + {id: 155184867580, name: "Resolve Review Trigger", status: "completed", conclusion: "success"}),
-      ($tpl + {id: 155184870053, name: "Verify Trigger", status: "completed", conclusion: "skipped"}),
-      ($tpl + {id: 155184947489, name: "Review Pull Request", status: "completed", conclusion: "skipped"})
-    ]
-' "$JOBS_PASS" | write_json jobs-noop-skipped.json)"
+JOBS_NOOP_SKIPPED="$FIX_DIR/jobs-50309806716-noop.json"
 JOBS_NOOP_FAILED_TRIGGER="$(jq '(.jobs[] | select(.name == "Resolve Review Trigger") | .conclusion) = "failure"' "$JOBS_NOOP_SKIPPED" | write_json jobs-noop-failed-trigger.json)"
 JOBS_NOOP_MISSING_REVIEW="$(jq '.jobs |= map(select(.name != "Review Pull Request")) | .total_count = (.jobs | length)' "$JOBS_NOOP_SKIPPED" | write_json jobs-noop-missing-review.json)"
 JOBS_NOOP_WITH_FAILED_VERDICT="$(jq '.jobs += [(.jobs[0] + {id: 155184999999, name: "Review Pull Request / Publish Pipeline Verdict", status: "completed", conclusion: "failure"})] | .total_count = (.jobs | length)' "$JOBS_NOOP_SKIPPED" | write_json jobs-noop-with-failed-verdict.json)"
