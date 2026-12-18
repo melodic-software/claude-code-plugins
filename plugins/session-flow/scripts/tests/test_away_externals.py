@@ -539,6 +539,26 @@ class CommandTests(unittest.TestCase):
                 assert command.split()[0] in shown
                 assert "redacted" in shown
 
+    def test_an_az_secret_is_hidden_up_to_the_next_command(self) -> None:
+        for command, shown in (
+            (
+                "az keyvault secret set --name n --value zqzq b && git push origin main",
+                "az keyvault secret set --name n --value <redacted:flag-credential>"
+                " b && git push origin main",
+            ),
+            (
+                "az containerapp secret set --secrets a=x b=zqzq && git push origin main",
+                "az containerapp secret set --secrets <redacted:flag-credential>"
+                " && git push origin main",
+            ),
+            (
+                "az containerapp secret set --secrets a=zqzq --yes",
+                "az containerapp secret set --secrets <redacted:flag-credential> --yes",
+            ),
+        ):
+            with self.subTest(command):
+                assert away.describe_tool("Bash", {"command": command}) == shown
+
     def test_a_flag_that_carries_no_credential_stays_readable(self) -> None:
         for command in READABLE:
             with self.subTest(command):

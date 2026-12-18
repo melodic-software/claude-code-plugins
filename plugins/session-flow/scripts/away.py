@@ -404,8 +404,12 @@ _CREDENTIALS = (
     ),
     (
         re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
+        _credential_flags(rf"--value{_GAP}+"),
+    ),
+    (
+        re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
         re.compile(
-            rf"(?=\s(?:--value|--secrets){_GAP}+({_SHELL_WORD}(?:\s+(?!-){_SHELL_WORD})*))",
+            rf"(?=\s--secrets{_GAP}+({_SHELL_WORD}(?:[ \t]+(?![-&|;]){_SHELL_WORD})*))",
             re.S,
         ),
     ),
