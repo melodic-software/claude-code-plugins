@@ -79,6 +79,10 @@ EXTERNAL = [
 
 REPETITIVE = [
     "curl -u " + "${" * 4000,
+    "curl -u " + "$(" * 4000,
+    "curl -u " + "$('" * 2700,
+    "gh secret " * 800,
+    "curl -u " + "$(" * 2000 + ")" * 2000,
     "curl" + "${ -u x}" * 600,
     "curl" + " -u \\\\;" * 800,
     "curl -u " + "${'" * 1360,
@@ -168,6 +172,8 @@ HIDDEN = [
     "gh secret set NAME -b{pw}",
     "gh secret -R o/r set NAME --body {pw}",
     "gh secret --repo o/r set NAME -b {pw}",
+    "kubectl create -n ns secret generic s --from-literal=p={pw}",
+    "oc create --dry-run=client secret generic s --from-literal p={pw}",
     "ssh host 'curl -u $(printf alice:{pw}) https://example.invalid'",
     "curl -u $(printf '%s' \"a b:{pw}\") -d a=1 https://example.invalid",
     "curl -u `printf alice:{pw}` -d a=1 https://example.invalid",
@@ -447,6 +453,24 @@ class ReportTests(unittest.TestCase):
 
     def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
         for command in (
+            "x" * 5000
+            + " npm publish --token $(c"
+            + ("at t | tr -d xzqzq) --tag n" + " " * 4096)[
+                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
+            ]
+            + " && git push origin topic",
+            "x" * 5000
+            + " npm publish --t"
+            + ("oken $(printf a zqzq)" + " " * 4096)[
+                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
+            ]
+            + " && git push origin topic",
+            "y " * 2030
+            + " echo --token $(printf a zqzq "
+            + "b" * 5000
+            + " c)"
+            + " " * 4200
+            + "&& git push origin topic",
             "echo start\n"
             + "x\n" * 2500
             + "docker login -u u -p"
@@ -502,6 +526,9 @@ class ReportTests(unittest.TestCase):
                 )
                 lines, _ = away_report.external_lines([use], float("inf"))
                 assert len(lines) == 1 and "zq" not in lines[0]
+                assert " push " in lines[0] or lines[0].endswith(
+                    "(long command; only its start and end were read)"
+                )
 
     def test_a_word_cut_at_the_end_of_the_read_start_is_not_shown(self) -> None:
         command = (

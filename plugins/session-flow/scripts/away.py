@@ -373,9 +373,17 @@ def _redact_leaves(value: object) -> object:
     return value
 
 
+_QUOTED_PART = r"""'[^'\n]{0,200}'|"(?:[^"\\\n]|\\.){0,200}"|\\."""
+_EXPANSION = (
+    r"""\$\{(?:[^}'"\\\n]|""" + _QUOTED_PART + r"""){0,200}\}|\$\{[^}\n]{0,200}\}"""
+    r"""|\$\((?:[^()'"\\\n]|""" + _QUOTED_PART + r"""){0,200}\)|\$\([^)]*(?:\)|$)"""
+    r"""|`[^`\n]{0,200}`"""
+)
 _SHELL_WORD = (
     r"""(?:\$\$|\\"(?:[^\\\n]|\\[^"\n])*(?:\\")?|\\'(?:[^\\\n]|\\[^'\n])*(?:\\')?"""
-    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)|\$\{(?:[^}'"\\\n]|'[^'\n]{0,200}'|"(?:[^"\\\n]|\\.){0,200}"|\\.){0,200}\}|\$\{[^}\n]{0,200}\}|\$\((?:[^()'"\\\n]|'[^'\n]{0,200}'|"(?:[^"\\\n]|\\.){0,200}"|\\.){0,200}\)|\$\([^)\n]{0,200}\)|`[^`\n]{0,200}`|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
+    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)|"""
+    + _EXPANSION
+    + r"""|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
 )
 _GAP = r"(?:[\s=]|\\\n)"
 
@@ -420,7 +428,9 @@ _CREDENTIALS = (
         ),
     ),
     (
-        re.compile(r"\b(?:kubectl|oc)\b.{0,2000}?\screate\s+secret\b", re.S),
+        re.compile(
+            r"\b(?:kubectl|oc)\b.{0,2000}?\screate\s(?:.{0,200}?\s)?secret\b", re.S
+        ),
         _credential_flags(rf"--from-literal{_GAP}+"),
     ),
     (
@@ -502,7 +512,10 @@ _TAIL_MARK = "\x1e"
 
 def describe_tail(command: str) -> str:
     """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
-    credentials hidden as in the whole command's first and last parts."""
+    continued lines joined and credentials hidden as in the whole command's first and last parts.
+    Each part drops what the cut may have split: the head its last line or word, and from its last
+    open quote or expansion; the tail its first line, or its first fragment and the word after it,
+    and up to its last quote or expansion close."""
     if len(command) > 2 * COMMAND_READ_LIMIT:
         command = join_continued(command)
     cut = len(command) > 2 * COMMAND_READ_LIMIT
@@ -520,12 +533,12 @@ def describe_tail(command: str) -> str:
         head = (
             head.rsplit("\n", 1)[0]
             if "\n" in head
-            else re.sub(r"""(?:\s*\S*['"].*)?\S*$""", "", head)
+            else re.sub(r"""(?:\s*\S*(?:['"`]|\$[({]).*)?\S*$""", "", head)
         )
         tail = (
-            re.sub(r"""^(?:.*['"])?""", "", tail.split("\n", 1)[1], flags=re.S)
+            re.sub(r"""^(?:.*['"`)}])?""", "", tail.split("\n", 1)[1], flags=re.S)
             if "\n" in tail
-            else re.sub(r"""^\S*(?:\s+\S*)?(?:.*['"])?""", "", tail)
+            else re.sub(r"""^\S*(?:\s+\S*)?(?:.*['"`)}])?""", "", tail)
         )
         hidden = f"{head} … {tail}"
     text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))
