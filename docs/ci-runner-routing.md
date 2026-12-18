@@ -77,7 +77,8 @@ Review Pull Request verdict (`Review Pull Request / Publish Pipeline Verdict` fr
 verdict on this head` step, through `scripts/ci-require-automation-verdict.sh`, which it runs from main's tip. The
 script fails closed for a fork head and accepts no verdict from another head.
 It also accepts no verdict from a review that recorded another base branch than the pull request's
-(the merge group's in the queue), so a retargeted pull request waits for a review dispatched on its head.
+(the merge group's in the queue), so a retargeted pull request waits for a new review of its head, which adding and then removing
+the `do-not-merge` label starts.
 A Dependabot pull request that the Dependabot policy classifies as auto-tier and a verified release
 pull request need no review, but their newest finished one still counts.
 

@@ -5,8 +5,13 @@ set -eo pipefail
 : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
 # shellcheck source=/dev/null
 declare -F gh_read >/dev/null || . "$RUNNER_TEMP/gh-read.sh"
+lib_verdict="${BASH_SOURCE[0]%/*}/../.github/scripts/pr-pipeline/lib-verdict.sh"
+if [[ ! -f "$lib_verdict" ]]; then
+  echo "::error::$lib_verdict is not in this run's checkout, which predates CI Status's base check; start a new CI Status run (push, or close and reopen the pull request) instead of re-running this one."
+  exit 1
+fi
 # shellcheck source=../.github/scripts/pr-pipeline/lib-verdict.sh
-. "${BASH_SOURCE[0]%/*}/../.github/scripts/pr-pipeline/lib-verdict.sh"
+. "$lib_verdict"
 EVENT_NAME="${EVENT_NAME:-}"
 GITHUB_REF="${GITHUB_REF:-}"
 PR_NUMBER="${PR_NUMBER:-}"
@@ -201,8 +206,8 @@ elif [[ "$pr_author" == "melodic-release[bot]" ]]; then
 fi
 expected_base="${PR_BASE_REF#refs/heads/}"
 require_review_base() {
-  local run_json="$1" run_url="$2" run_id run_attempt telemetry recorded problem dispatch
-  dispatch="gh workflow run on-pull-request-review.yml --repo $GITHUB_REPOSITORY --ref main -f pr-number=$pr -f head-sha=$head_sha"
+  local run_json="$1" run_url="$2" run_id run_attempt telemetry recorded problem remedy
+  remedy="Start a review of the current base on this head by adding and then removing the 'do-not-merge' label on #$pr (or by closing and reopening it), then re-run CI Status. Re-running that review repeats the base it already reviewed, and a dispatched review does not count here."
   run_id=$(jq -r '.id // ""' <<<"$run_json")
   run_attempt=$(jq -r '.run_attempt // 1' <<<"$run_json")
   telemetry=""
@@ -211,8 +216,10 @@ require_review_base() {
   fi
   if [[ -z "$expected_base" ]]; then
     problem="could not be checked against #$pr's base branch, which this run could not read"
+    remedy="Re-run CI Status."
   elif [[ -z "$telemetry" ]]; then
     problem="has no readable telemetry naming the base branch it reviewed"
+    remedy="Re-run CI Status; if the telemetry stays unreadable, ${remedy,}"
   else
     recorded=$(verdict_recorded_base "$telemetry" "$run_id" "$run_attempt" "$pr")
     case "$recorded" in
@@ -222,7 +229,7 @@ require_review_base() {
       *) problem="reviewed #$pr against '$recorded', and its base branch is now '$expected_base'" ;;
     esac
   fi
-  echo "::error::$head_sha: On Pull Request Review run ($run_url) $problem; refusing merge. Start a review of the current base on this head with '$dispatch' (re-running that run repeats the base it already reviewed), then re-run CI Status."
+  echo "::error::$head_sha: On Pull Request Review run ($run_url) $problem; refusing merge. $remedy"
   exit 1
 }
 runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20"

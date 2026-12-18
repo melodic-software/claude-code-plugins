@@ -101,13 +101,16 @@ case "$1" in
     run=$((id / 10))
     attempt=$((id % 10))
     dir="$(mktemp -d)"
-    if [[ "${STUB_RECORDED_BASE-main}" == "~none" ]]; then
-      jq -nc --arg run "$run" --arg attempt "$attempt" --arg pr "$pr" '{schemaVersion: 1, eventType: "stage.completed", stage: "review", dispatchMetadata: {capability: "pull-request-review"}, workItemRef: {id: $pr}, runRef: {id: $run, attempt: $attempt}}' >"$dir/telemetry.jsonl"
-    else
-      for base in ${STUB_RECORDED_BASE-main}; do
-        jq -nc --arg run "$run" --arg attempt "$attempt" --arg pr "$pr" --arg base "$base" '{schemaVersion: 1, eventType: "stage.completed", stage: "review", dispatchMetadata: {capability: "pull-request-review", baseRef: $base}, workItemRef: {id: $pr}, runRef: {id: $run, attempt: $attempt}}' >>"$dir/telemetry.jsonl"
-      done
-    fi
+    bases="${STUB_RECORDED_BASE-main}"
+    by_run="$(jq -r --arg run "$run" '.[$run] // empty' <<<"${STUB_BASE_BY_RUN:-{\}}")"
+    [[ -z "$by_run" ]] || bases="$by_run"
+    jq -c --arg run "$run" --argjson attempt "$attempt" --arg pr "$pr" --arg bases "$bases" '
+      if .eventType == "stage.completed" and .stage == "review" then
+        (.runRef.id, .dispatchMetadata.runId) = $run
+        | (.runRef.attempt, .dispatchMetadata.runAttempt) = $attempt
+        | (.workItemRef.id, .dispatchMetadata.entityId) = $pr
+        | if $bases == "~none" then del(.dispatchMetadata.baseRef) else ($bases | split(" ")[]) as $base | .dispatchMetadata.baseRef = $base end
+      else . end' "$STUB_TELEMETRY" >"$dir/telemetry.jsonl"
     python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.stdout.buffer, "w").write(sys.argv[1], "telemetry.jsonl")' "$dir/telemetry.jsonl"
     rm -rf "$dir"
     ;;
@@ -202,7 +205,8 @@ run_case() {
   out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
     STANDARDS_DIR="${CASE_STANDARDS-$TMP_ROOT/standards}" BASE_DIR="${CASE_BASE-$ROOT}" \
     GITHUB_REPOSITORY="${CASE_REPO-o/r}" EVENT_NAME="$event" PR_NUMBER="${CASE_PR-42}" \
-    PR_BASE_REF="${CASE_BASE_REF-refs/heads/main}" STUB_RECORDED_BASE="${CASE_RECORDED_BASE-main}" \
+    PR_BASE_REF="${CASE_BASE_REF-refs/heads/main}" STUB_RECORDED_BASE="${CASE_RECORDED_BASE-main}" STUB_BASE_BY_RUN="${CASE_BASE_BY_RUN:-}" \
+    STUB_TELEMETRY="$ROOT/.github/scripts/pr-pipeline/fixtures/telemetry-49929971609.jsonl" \
     PR_HEAD_SHA="${CASE_HEAD-$HEAD}" PR_HEAD_REPO="${CASE_HEAD_REPO-o/r}" \
     PR_AUTHOR="${CASE_AUTHOR-kyle-sexton}" PR_CHANGED_FILES="${CASE_CHANGED-1}" GITHUB_REF="${CASE_REF-$REF}" \
     STUB_PULL_SHA="${CASE_PULL_SHA-$HEAD}" STUB_PULL_REPO="${CASE_PULL_REPO-o/r}" \
@@ -457,26 +461,33 @@ if [[ "$step" == *"PR_BASE_REF: \${{ github.event.pull_request.base.ref || githu
 else
   fail "the step does not pass the base branch or check out lib-verdict.sh"
 fi
-DISPATCH="gh workflow run on-pull-request-review.yml --repo o/r --ref main -f pr-number=42 -f head-sha=$HEAD"
+CLEAR="Start a review of the current base on this head by adding and then removing the 'do-not-merge' label on #42 (or by closing and reopening it), then re-run CI Status."
 for event in pull_request merge_group; do
   run_case "a review of the current base passes on $event" 0 "$event" "$GOOD_RUN" \
     "passed (https://github.com/o/r/actions/runs/10) for base branch 'main'"
   CASE_RECORDED_BASE="release/next" run_case "a review of an earlier base fails closed on $event and says how to clear it" 1 "$event" "$GOOD_RUN" \
-    "reviewed #42 against 'release/next', and its base branch is now 'main'; refusing merge. Start a review of the current base on this head with '$DISPATCH'"
+    "reviewed #42 against 'release/next', and its base branch is now 'main'; refusing merge. $CLEAR"
   CASE_RECORDED_BASE="~none" run_case "a review that records no base fails closed on $event" 1 "$event" "$GOOD_RUN" \
-    "does not record the base branch it reviewed; refusing merge. Start a review of the current base on this head with '$DISPATCH'"
+    "does not record the base branch it reviewed; refusing merge. $CLEAR"
   CASE_RECORDED_BASE="main release/next" run_case "a review that records two bases fails closed on $event" 1 "$event" "$GOOD_RUN" \
     "records more than one base branch"
   CASE_FAIL=artifacts run_case "a review with no readable telemetry fails closed on $event" 1 "$event" "$GOOD_RUN" \
-    "has no readable telemetry naming the base branch it reviewed"
+    "has no readable telemetry naming the base branch it reviewed; refusing merge. Re-run CI Status; if the telemetry stays unreadable, start a review"
   CASE_BASE_REF="" run_case "an unreadable base branch fails closed on $event" 1 "$event" "$GOOD_RUN" \
-    "could not be checked against #42's base branch"
+    "could not be checked against #42's base branch, which this run could not read; refusing merge. Re-run CI Status."
 done
 CASE_BASE_REF="refs/heads/release/next" CASE_RECORDED_BASE="release/next" run_case "a merge group on another base passes for a review of that base" 0 merge_group "$GOOD_RUN" \
   "for base branch 'release/next'"
-CASE_RECORDED_BASE="release/next" CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":{"check_runs":[]}}' run_case "a twin review of an earlier base fails closed" 1 merge_group \
-  "$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request_target:completed:success | jq -c --arg sha "$HEAD" '.workflow_runs[] |= (.head_sha = $sha | .head_repository.full_name = "o/r" | .pull_requests = [{"number": 42}] | .referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}])')" \
+TWIN_RUNS="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request_target:completed:success | jq -c --arg sha "$HEAD" '.workflow_runs[] |= (.head_sha = $sha | .head_repository.full_name = "o/r" | .pull_requests = [{"number": 42}] | .referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main","ref":"refs/heads/main"}])')"
+CASE_BASE_BY_RUN='{"15":"release/next","25":"main"}' CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":{"check_runs":[]}}' run_case "a twin review of an earlier base fails closed when the latest run reviewed the current one" 1 merge_group "$TWIN_RUNS" \
   "runs/15) reviewed #42 against 'release/next'"
+CASE_BASE_BY_RUN='{"15":"main","25":"release/next"}' CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"525":{"check_runs":[]}}' run_case "a twin review of the current base passes when the latest run reviewed an earlier one" 0 merge_group "$TWIN_RUNS" \
+  "Publish Pipeline Verdict passed"
+NO_LIB_BASE="$TMP_ROOT/no-lib-base"
+mkdir -p "$NO_LIB_BASE/scripts"
+cp "$ROOT/scripts/ci-require-automation-verdict.sh" "$NO_LIB_BASE/scripts/ci-require-automation-verdict.sh"
+CASE_BASE="$NO_LIB_BASE" run_case "a checkout without lib-verdict.sh fails closed and asks for a new run" 1 pull_request "$GOOD_RUN" \
+  "is not in this run's checkout, which predates CI Status's base check; start a new CI Status run"
 
 newer_run() {
   jq -c --arg status "$2" --argjson conclusion "$3" '.workflow_runs += [.workflow_runs[0] | .id = 99999999999999 | .status = $status | .conclusion = $conclusion]' <<<"$1"
