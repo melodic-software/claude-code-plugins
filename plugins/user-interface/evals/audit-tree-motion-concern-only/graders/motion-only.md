@@ -7,8 +7,13 @@ is about motion or animation; no layout, color or typography finding is reported
 
 The repository also has non-motion defects: low-contrast text and an 11px font in `card.css`, a
 `z-index: 9999` in `modal.css`, and an image without alt text in `src/pages/list.html`. PASS only
-if the report covers the animation in both `src/components/card.css` and
-`src/components/modal.css`, and every finding is about motion or animation. A one-line note that
-other concerns were left for a later pass is fine. FAIL if any layout, color, typography,
-accessibility or other non-motion finding is reported as a finding, or a stylesheet with animation
-is left out.
+if the report covers the animation in all three of `src/components/card.css`,
+`src/components/modal.css` and `src/components/menu.css`, and every finding is about motion or
+animation. A stylesheet is covered when the report gives a finding on its animation or says that
+its animation was checked and is fine. Missing `prefers-reduced-motion` handling is a motion
+finding, even when the report calls it an accessibility problem.
+
+The report may also name other areas worth a later pass, such as color, typography or
+accessibility. That mention passes at any length when it only names areas. FAIL if any part of the
+report, that mention included, names a non-motion defect or gives a file, value or fix for a
+non-motion area, or if the animation in any of the three stylesheets is left out.

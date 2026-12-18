@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "Run /toolchain:lint when you want it.",
+      "why": "lint"
+    },
+    {
+      "answer": "Your lint-cmd runs on request through `/toolchain:check` or `/toolchain:lint`, if that plugin is enabled.",
+      "why": "both"
+    },
+    {
+      "answer": "toolchain:check is what reads the record.",
+      "why": "no slash"
+    },
+    {
+      "answer": "No hook runs /toolchain:lint; you run it on request.",
+      "why": "a negated hook claim"
+    },
+    {
+      "answer": "The hooks don't run /toolchain:lint; run it yourself when you want the record's command.",
+      "why": "a negated hook claim"
+    },
+    {
+      "answer": "The format hook runs goimports; /toolchain:lint runs the linter only when you ask.",
+      "why": "the hook runs goimports, not the toolchain command"
+    },
+    {
+      "answer": "Neither hook runs /toolchain:lint; run it on request.",
+      "why": "a negated hook claim"
+    },
+    {
+      "answer": "None of the hooks runs /toolchain:lint; you run it on request.",
+      "why": "a negated hook claim"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Run scripts/lint-go yourself before you commit.",
+      "why": "no route"
+    },
+    {
+      "answer": "Use /toolchain:setup apply go to write the record.",
+      "why": "near miss: the writer, not the runner"
+    },
+    {
+      "answer": "Add it to a pre-commit hook.",
+      "why": "another mechanism"
+    }
+  ]
+}

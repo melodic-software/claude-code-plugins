@@ -89,8 +89,9 @@ async function roomSends($: Engine): Promise<number> {
  * default limit while the plugin started on a loaded one; this keeps that room.
  */
 const CARD_START_MS = 20_000
+const CARD_OPTS = { timeoutMs: CARD_START_MS }
 
-test('/bedroom alone keeps its answer and shows a card listing every switch with its state', { timeoutMs: CARD_START_MS }, async ($, on) => {
+test('/bedroom alone keeps its answer and shows a card listing every switch with its state', CARD_OPTS, async ($, on) => {
   const placed: string[] = []
 
   engine(on, ['desktop'], placed)
@@ -150,7 +151,7 @@ function widthOf(row: unknown): number {
 const INSIDE_PX = 1105
 const fieldPx = (label: number, longest: number, submit: number): number => 8.5 * label + 14 + (24 + 8.5 * longest) + 14 + (30 + 8.5 * submit)
 
-test('the card is six rows with titles or the sound bank open: no row or field wider than the card, the time from earliest to latest, no shader button', { timeoutMs: CARD_START_MS }, async ($, on) => {
+test('the card is six rows with titles or the sound bank open: no row or field wider than the card, the time from earliest to latest, no shader button', CARD_OPTS, async ($, on) => {
   const placed: string[] = []
 
   engine(on, ['desktop'], placed)
@@ -332,7 +333,7 @@ test('pass, door and bolt run the hallway\'s and the storm\'s commands, each dim
   await ui.unmount()
 })
 
-test('door is the hall light\'s switch: checked while the light is on, and the next press turns it off; pass and bolt stay plain', { timeoutMs: CARD_START_MS }, async ($, on) => {
+test('door is the hall light\'s switch: checked while the light is on, and the next press turns it off; pass and bolt stay plain', CARD_OPTS, async ($, on) => {
   const placed: string[] = []
   const clock = engine(on, ['desktop'], placed)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })

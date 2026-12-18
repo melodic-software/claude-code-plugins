@@ -248,7 +248,8 @@ class DockerLinksTest(unittest.TestCase):
     def test_killed_run_with_a_dangling_link_is_recovered(self):
         os.remove(self.desktop / "features.json")
         self.kill_run(self.start("a"), "a")
-        self.assertFalse(os.path.lexists(self.store / "features.json"))
+        feature_link = self.store / "features.json"
+        self.assertFalse(feature_link.is_symlink() or feature_link.exists())
         self.assertEqual(self.cli("restore").returncode, 0)
         self.assert_restored()
 

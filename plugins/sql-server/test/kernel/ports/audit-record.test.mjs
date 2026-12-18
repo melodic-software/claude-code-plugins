@@ -32,13 +32,13 @@ const PENDING = {
 
 const OUTCOME = { pendingId: 'p-1', outcome: 'rolled-back-count-mismatch', actualRows: 2, sqlError: { number: 50000, state: 1, class: 16 }, cancelled: true };
 
-const refusedByName = (build, fields, key) => {
+function refusedByName(build, fields, key) {
   assert.throws(
     () => build(fields),
     (error) => error instanceof TypeError && error.message.includes(`"${key}"`) && !error.message.includes(SENTINEL),
     `${key} is refused by name`,
   );
-};
+}
 
 describe('pendingRecord', () => {
   it('AUDIT-RECORD keeps every pending field and freezes the record', () => {

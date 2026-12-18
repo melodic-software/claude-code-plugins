@@ -10,6 +10,7 @@ import { toolArgs } from "./tlc.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
+const skipOpt = { skip };
 
 const PROTOTYPE_KEYS = ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"];
 const NAMES = [
@@ -573,7 +574,7 @@ for (const [what, c, says] of [
     ["## Rules that hold\nOk\n"],
   ],
 ] satisfies [string, Case, string[]][])
-  test(`${what}, as plain TLC answers`, { skip }, async () => {
+  test(`${what}, as plain TLC answers`, skipOpt, async () => {
     const report = await answer(c);
     for (const said of says) assert.ok(report.includes(said), `${said}\nis not in\n${report}`);
   });

@@ -51,11 +51,12 @@ class GateHarness(GateTestCase):
     def run_digest(self, text: str, expect_code: int, name: str = "digest.md"):
         path = write(self.dir, name, text)
         proc = self.invoke_argv("--digest", path)
-        if proc.returncode != expect_code:
-            raise AssertionError(
-                f"exit {proc.returncode}, expected {expect_code}; "
-                f"stdout={proc.stdout!r} stderr={proc.stderr!r}"
-            )
+        self.assertEqual(
+            proc.returncode,
+            expect_code,
+            f"exit {proc.returncode}, expected {expect_code}; "
+            f"stdout={proc.stdout!r} stderr={proc.stderr!r}",
+        )
         return proc
 
 
@@ -72,7 +73,9 @@ class TestCleanPass(GateHarness):
             "A hook can block a call.",
             "A community 3 times larger, and the unitary 4 case.",
         )
-        self.run_digest(text, 0)
+        proc = self.run_digest(text, 0)
+        self.assertIn("PASS", proc.stdout.decode())
+        self.assertEqual(proc.stderr, b"")
 
 
 class TestFailures(GateHarness):
@@ -117,7 +120,9 @@ class TestFences(GateHarness):
             "Hooks run before tool calls.",
             "unit 03 and SOURCES.md are quoted verbatim.\n## not a heading",
         )
-        self.run_digest(text, 0)
+        proc = self.run_digest(text, 0)
+        self.assertIn("PASS", proc.stdout.decode())
+        self.assertEqual(proc.stderr, b"")
 
     def test_prose_after_a_fence_is_still_read(self):
         text = CLEAN.replace(
@@ -153,7 +158,9 @@ class TestUnusableInput(GateHarness):
         self.assertEqual(proc.returncode, 2)
 
     def test_empty_digest_is_usage_error(self):
-        self.run_digest("", 2)
+        proc = self.run_digest("", 2)
+        self.assertEqual(proc.returncode, 2)
+        self.assertTrue(proc.stderr.decode().strip())
 
 
 if __name__ == "__main__":

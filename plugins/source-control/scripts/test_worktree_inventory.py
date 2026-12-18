@@ -399,7 +399,7 @@ class InventoryTest(Fixture):
             "../.bin",
             "../tool/",
             "../tool/.",
-            "../../../../outside",
+            f"{'../' * 4}outside",
         ):
             alias.unlink()
             alias.symlink_to(target)

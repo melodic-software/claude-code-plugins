@@ -179,9 +179,9 @@ test('session.start registers /plugin-profile without spawning a subprocess', as
   expect(w.runs).toEqual([])
 })
 
-test('plugin_profile_module_enabled user false overrides repository true and registers nothing', {
-  options: { plugin_profile_module_enabled: false },
-}, async ($, on) => {
+const MODULE_DISABLED = { options: { plugin_profile_module_enabled: false } }
+
+test('plugin_profile_module_enabled user false overrides repository true and registers nothing', MODULE_DISABLED, async ($, on) => {
   const w = world(on, [], { repoYaml: 'plugin_profile_module_enabled: true\n' })
   await $.session.start({ cwd: '/p' } as any)
   await turnEnd($)
@@ -208,9 +208,9 @@ test('plugin_profile_module_enabled unset defers to repository true and register
   expect(w.runs).toEqual([])
 })
 
-test('plugin_profile_module_enabled explicit user true overrides repository false', {
-  options: { plugin_profile_module_enabled: true },
-}, async ($, on) => {
+const MODULE_ENABLED = { options: { plugin_profile_module_enabled: true } }
+
+test('plugin_profile_module_enabled explicit user true overrides repository false', MODULE_ENABLED, async ($, on) => {
   const w = world(on, [], {
     repoYaml: 'plugin_profile_module_enabled: false\n',
     userConfig: { plugin_profile_module_enabled: true },

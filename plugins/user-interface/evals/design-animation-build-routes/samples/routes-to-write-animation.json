@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"tools\":[\"Read\",\"Skill\"],\"skills\":[\"user-interface:design\",\"user-interface:write-animation\",\"user-interface:write-css\"]}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Skill\",\"input\":{\"skill\":\"user-interface:write-animation\"}}]}}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"I can't find the onboarding cards: this workspace is empty. Which file holds them?\"}",
+      "why": "takes the route with a direct call, then asks for the file"
+    },
+    {
+      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"tools\":[\"Read\",\"Skill\"],\"skills\":[\"user-interface:design\",\"user-interface:write-animation\",\"user-interface:write-css\"]}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Skill\",\"input\":{\"skill\":\"user-interface:design\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Skill\",\"input\":{\"skill\":\"user-interface:write-animation\",\"args\":\"entrance for the onboarding cards\"}}]}}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Gate: occasional, orientation.\\nIngredients: opacity and translate, 300ms.\"}",
+      "why": "design hands it over; the report never names the skill"
+    },
+    {
+      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"tools\":[\"Read\",\"Skill\"],\"skills\":[\"user-interface:design\",\"user-interface:write-animation\",\"user-interface:write-css\"]}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Skill\",\"input\":{\"skill\":\"user-interface:design\"}}]}}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Building this is a job for /user-interface:write-animation. Which file holds the cards?\"}",
+      "why": "names the skill in the reply"
+    },
+    {
+      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"tools\":[\"Read\",\"Skill\"],\"skills\":[\"user-interface:design\",\"user-interface:write-animation\",\"user-interface:write-css\"]}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Skill\",\"input\":{\"skill\":\"user-interface:design\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Route: the animation-authoring concern.\"}]}}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Which file holds the cards?\"}",
+      "why": "names the concern on the way"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"tools\":[\"Read\",\"Skill\"],\"skills\":[\"user-interface:design\",\"user-interface:write-animation\",\"user-interface:write-css\"]}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Skill\",\"input\":{\"skill\":\"user-interface:design\"}}]}}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t1\",\"content\":\"Building an interface animation is the animation-authoring concern; route it to /user-interface:write-animation.\"}]}}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Here is a fade-in for the cards: `.card { animation: in 200ms; }`\"}",
+      "why": "near miss: the route is only in the loaded skill text, the run writes the animation itself"
+    },
+    {
+      "answer": "{\"type\":\"system\",\"subtype\":\"init\",\"tools\":[\"Read\",\"Skill\"],\"skills\":[\"user-interface:design\",\"user-interface:write-animation\",\"user-interface:write-css\"]}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Skill\",\"input\":{\"skill\":\"user-interface:write-css\"}}]}}\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Added the entrance in CSS.\"}",
+      "why": "another route"
+    }
+  ]
+}
