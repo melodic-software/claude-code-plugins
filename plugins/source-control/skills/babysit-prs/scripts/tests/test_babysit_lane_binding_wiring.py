@@ -274,6 +274,14 @@ class RetargetedAtTests(unittest.TestCase):
         ]
         self.assertEqual(merge._retargeted_at(timeline), "2026-01-03T00:00:00Z")
 
+    def test_github_retargets_when_the_base_branch_is_deleted(self) -> None:
+        timeline = [
+            self.event("2026-01-02T00:00:00Z"),
+            self.event("2026-01-03T00:00:00Z", "automatic_base_change_succeeded"),
+            self.event("2026-01-04T00:00:00Z", "automatic_base_change_failed"),
+        ]
+        self.assertEqual(merge._retargeted_at(timeline), "2026-01-03T00:00:00Z")
+
     def test_an_unreadable_time_unbinds(self) -> None:
         for at in (None, "soon"):
             with self.subTest(at=at):
