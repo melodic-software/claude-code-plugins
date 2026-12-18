@@ -182,6 +182,9 @@ HIDDEN = [
     "ssh host 'curl -u $( (printf alice:); printf {pw}) https://example.invalid'",
     "ssh host 'curl -u $(case x in x) printf alice:{pw};; esac) https://example.invalid'",
     "curl -u ${T:-$(printf %s {a,b} {pw})} https://example.invalid",
+    "ssh host 'curl -u ${T:-\"alice:"
+    + "a" * 210
+    + "}b {pw}\"} https://example.invalid'",
     "curl -u $(printf\nalice:{pw}) https://example.invalid",
     'ssh host \'curl -u "$(printf "%s" "alice:abc {pw}")" https://example.invalid\'',
     'curl -u "`printf "%s" "alice:abc {pw}"`" https://example.invalid',
