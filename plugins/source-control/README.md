@@ -439,9 +439,9 @@ off.
 
 ## Requirements
 
-- **shfmt v3.14.1 or later**, which the PR-linkage and worktree gates read commands through.
-  Without it the gates deny the commands they read, naming the cause. The setup check warns on
-  v3.15.0 and later, which rejects some valid bash
+- **shfmt v3.14.x (v3.14.1 or later, below v3.15.0)**, which the PR-linkage and worktree gates
+  read commands through. Without it the gates deny the commands they read, naming the cause. The
+  setup check warns on v3.15.0 and later, which rejects some valid bash
   ([mvdan/sh#1494](https://github.com/mvdan/sh/issues/1494)); use v3.14.x.
 - **Node.js** on `PATH`, installed yourself: every hook row launches through
   `node hooks/exec-bash.mjs`, and this plugin does not count on a Claude Code install to provide

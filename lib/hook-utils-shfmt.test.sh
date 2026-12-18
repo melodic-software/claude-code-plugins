@@ -358,6 +358,37 @@ for ((i = 0; i < ${#hd_line_split[@]}; i += 2)); do
   reader_refuses "a here-doc with ${hd_line_split[i]} on its operator line is refused" \
     "${hd_line_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
 done
+hd_header_split=(
+  'a backslash-newline inside a while header' $'cat <<E | while \\\nread -r l; do :; done\nx\nE\necho HIT >&2\nE'
+  'a backslash-newline before do' $'cat <<E | while read -r l; \\\ndo :; done\nx\nE\necho HIT >&2\nE'
+  'a backslash-newline before then' $'if cat <<E; \\\nthen :; fi\nx\nE\necho HIT >&2\nE'
+  'a backslash-newline inside a brace group' $'cat <<E | { \\\n:; }\nx\nE\necho HIT >&2\nE'
+  'a quoted newline in a while header' $'cat <<E | while [ "x\ny" ]; do break; done\nx\nE\necho HIT >&2\nE'
+)
+for ((i = 0; i < ${#hd_header_split[@]}; i += 2)); do
+  reader_refuses "a here-doc with ${hd_header_split[i]} on its operator line is refused" \
+    "${hd_header_split[i + 1]}" 'a here-doc whose text bash and shfmt may start on different lines'
+done
+# shellcheck disable=SC2016  # literal $ in the commands and expected segments
+hd_header_open=(
+  'a pipe into while' $'cat <<\'EOF\' | while read -r l; do\nbody\nEOF\necho "got:$l"; done' '<cat><read -r l><echo got:$l>'
+  'a pipe into until' $'cat <<E | until ! read -r l; do\nbody\nE\necho "got:$l"; done' '<cat><read -r l><echo got:$l>'
+  'a pipe into for' $'cat <<E | for i in 1; do\nbody\nE\nsed s/^/got:/; done' '<cat><for i in 1><sed s/^/got:/>'
+  'a pipe into a brace group' $'cat <<E | {\nbody\nE\nread -r l; echo "got:$l"; }' '<cat><read -r l><echo got:$l>'
+  'a pipe into case' $'cat <<E | case x in\nbody\nE\nx) sed s/^/got:/ ;; esac' '<cat><case x in><sed s/^/got:/>'
+  'a function opened after it' $'cat <<E; f() {\nbody\nE\necho got:f; }; f' '<cat><echo got:f><f>'
+  'an if nested in a while' $'cat <<E | while read -r l; do if true; then\nbody\nE\necho "got:$l"; fi; done' '<cat><read -r l><true><echo got:$l>'
+)
+for ((i = 0; i < ${#hd_header_open[@]}; i += 3)); do
+  # shellcheck disable=SC2016  # the child shell expands these
+  out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
+    "${hd_header_open[i + 1]}" 2>&1)
+  if [[ "$out" == "${hd_header_open[i + 2]} rc=0" ]]; then
+    ok "a here-doc with ${hd_header_open[i]} on its operator line parses: bash and shfmt both start its text on the next line"
+  else
+    fail "a here-doc with ${hd_header_open[i]} on its operator line: [$out]"
+  fi
+done
 # shellcheck disable=SC2016  # the child shell expands these
 out=$("$BASH_BIN" -c 'source "$1/lib/hook-bash-parse.sh"; cb() { printf "<%s>" "$*"; }; hook::bash_parse_segments_shfmt "$2" cb; echo " rc=$?"' -- "$_T_ROOT" \
   $'echo $((1<<2)); cat <<C <<D\nC\nd\nD\ncat <<A <<B\na\nA\nb\nB\necho OK' 2>&1)

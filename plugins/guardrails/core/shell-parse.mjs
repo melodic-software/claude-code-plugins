@@ -270,14 +270,28 @@ function delimHasDblQuotedEscape(w) {
 
 const isHeredocRedirect = (o) => isHeredocOp(o) && o.Word != null;
 
-function multilineNodesExceptBodyHolders(all) {
+const COMMAND_LIST_HOLDERS = new Set([
+  "Block",
+  "Subshell",
+  "IfClause",
+  "WhileClause",
+  "ForClause",
+  "CaseClause",
+  "FuncDecl",
+  "TimeClause",
+  "CoprocClause",
+]);
+
+function multilineNodesExceptBodyAndListHolders(all) {
   return all.filter(
     (o) =>
       o.Pos?.Line != null &&
       o.End?.Line != null &&
       o.End.Line > o.Pos.Line &&
       !(("Cmd" in o || "Redirs" in o) && !("Type" in o)) &&
+      !("Patterns" in o && !("Type" in o)) &&
       o.Type !== "BinaryCmd" &&
+      !COMMAND_LIST_HOLDERS.has(o.Type) &&
       !isHeredocRedirect(o),
   );
 }
@@ -289,7 +303,7 @@ function scanHeredocBodies(all, buf) {
   const heredocs = all
     .filter(isHeredocRedirect)
     .sort((a, b) => (a.OpPos?.Offset ?? 0) - (b.OpPos?.Offset ?? 0));
-  const multiline = heredocs.length > 0 ? multilineNodesExceptBodyHolders(all) : [];
+  const multiline = heredocs.length > 0 ? multilineNodesExceptBodyAndListHolders(all) : [];
   const starts = [];
   const bodies = [];
   const more = [];

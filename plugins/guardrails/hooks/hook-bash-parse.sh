@@ -192,10 +192,13 @@ def dq_esc: any(.Parts[]?; .Type == "DblQuoted" and any(.Parts[]?; .Type == "Lit
 | [$all[] | select(.Hdoc.Pos? != null) | [.Hdoc.Pos.Offset, .Hdoc.End.Offset]] as $hb
 | [$all[] | select((.Type == "CmdSubst" and (.Backquotes | not)) or .Type == "ProcSubst")
    | [.Pos.Offset, .End.Offset]] as $subs
-# Nodes that run onto a later line, less those that reach it only by holding a here-doc body.
+# Nodes that run onto a later line, less those that reach it only by holding a here-doc body or a command list.
 | [$all[] | select(.Pos.Line? != null and .End.Line? != null and .End.Line > .Pos.Line)
    | select((((has("Cmd") or has("Redirs")) and (has("Type") | not))
-             or .Type == "BinaryCmd" or ((.Op == "<<" or .Op == "<<-") and .Word != null)) | not)
+             or .Type == "BinaryCmd" or ((.Op == "<<" or .Op == "<<-") and .Word != null)
+             or (has("Patterns") and (has("Type") | not))
+             or (.Type | IN("Block", "Subshell", "IfClause", "WhileClause", "ForClause", "CaseClause",
+                  "FuncDecl", "TimeClause", "CoprocClause"))) | not)
    | [.Pos.Offset, .Pos.Line]] as $multiline
 # A command inside a here-doc body comes after the top-level ones, so a callback
 # that reads the segment before (a pipe into a shell) still reads the top-level one.

@@ -542,9 +542,20 @@ const BPS_SEED_MAX_CMD = 8192;
 const BPS_SEED_MAX_LIST = 24576;
 const BPS_SEED_TIMEOUT_MS = 5000;
 export const bpsSeedPlatform = (platform) => platform === "win32";
+const BPS_LIST_HOLDERS = new Set([
+  "Block",
+  "Subshell",
+  "IfClause",
+  "WhileClause",
+  "ForClause",
+  "CaseClause",
+  "FuncDecl",
+  "TimeClause",
+  "CoprocClause",
+]);
 
 /** The sha256 of the HOOK_BPS_JQ program bpsTree reproduces; a library whose program differs seeds nothing. */
-export const BPS_JQ_SHA256 = "3708a59e2e0a02927a1bc3b71c4b2d89bd31cfa07fdd537c78cdb5f9e84a7a63";
+export const BPS_JQ_SHA256 = "02d93d28779d53c937a9a47417f9827c7d7431e00407118a6637adb90bf768ad";
 
 const bpsShape = (ok, what) => {
   if (!ok) throw new Error(`bps tree: unexpected ${what}`);
@@ -704,7 +715,9 @@ export function bpsTree(tree) {
         !(
           ((Object.hasOwn(o, "Cmd") || Object.hasOwn(o, "Redirs")) && !Object.hasOwn(o, "Type")) ||
           o.Type === "BinaryCmd" ||
-          (isHeredocOp(o) && o.Word !== null && o.Word !== undefined)
+          (isHeredocOp(o) && o.Word !== null && o.Word !== undefined) ||
+          (Object.hasOwn(o, "Patterns") && !Object.hasOwn(o, "Type")) ||
+          BPS_LIST_HOLDERS.has(o.Type)
         ),
     )
     .map((o) => [bpsOff(o, "Pos"), o.Pos.Line]);
