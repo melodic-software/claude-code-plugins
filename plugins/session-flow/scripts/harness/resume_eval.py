@@ -508,6 +508,17 @@ def sandbox_reach(root: Path, tmpdir: str) -> list[Path]:
     return [Path(tmpdir).resolve(), *sandbox_writable(), root.resolve()]
 
 
+# What a Claude configuration folder holds that a run could use to run code outside the
+# sandbox: settings hooks, the user's skills plugins and the plugin install records.
+CONFIG_ENTRIES = (
+    "settings.json",
+    "skills",
+    "plugins",
+    "plugins/installed_plugins.json",
+    "plugins/known_marketplaces.json",
+)
+
+
 def writable_root_problems(
     root: Path,
     tmpdir: str,
@@ -517,8 +528,8 @@ def writable_root_problems(
     config: Path | None = None,
 ) -> list[str]:
     """`--root`, `--out`, a `--copy` plugin folder, the Claude configuration folder `config`
-    (its settings hooks, install records and skills folder) or a `PATH` entry a run's sandbox
-    can write, or a `--tmpdir` inside `--root`: a child could plant there what a later call
+    or one of its `CONFIG_ENTRIES` through a link, or a `PATH` entry a run's sandbox can
+    write, or a `--tmpdir` inside `--root`: a child could plant there what a later call
     loads or runs outside the sandbox, or a link the harness writes through."""
     writable = [Path(tmpdir).resolve(), *sandbox_writable()]
     reach = sandbox_reach(root, tmpdir)
@@ -540,12 +551,17 @@ def writable_root_problems(
         for flag, where in [*(("--copy", copy) for copy in copies), ("--out", out)]
         if where and any(Path(where).resolve().is_relative_to(each) for each in reach)
     ]
-    if config is not None and any(
-        Path(os.path.realpath(config)).is_relative_to(each) for each in reach
-    ):
-        problems.append(
-            f"the Claude configuration folder {config} is inside --root, --tmpdir or /tmp"
-        )
+    if config is not None:
+        if any(Path(os.path.realpath(config)).is_relative_to(each) for each in reach):
+            problems.append(
+                f"the Claude configuration folder {config} is inside --root, --tmpdir or /tmp"
+            )
+        else:
+            problems += [
+                f"{each} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+                for each in (config / inside for inside in CONFIG_ENTRIES)
+                if any(Path(os.path.realpath(each)).is_relative_to(r) for r in reach)
+            ]
     for entry in path.split(os.pathsep):
         if not entry or not os.path.isabs(entry):
             problems.append(f"PATH entry {entry!r} is not an absolute path")
@@ -3541,8 +3557,8 @@ def marketplace_plugin_folders(
 ) -> list[tuple[str, str]]:
     """Each folder a loaded marketplace plugin loads from or takes its marketplace entry
     from: its pinned folders and its marketplace's clone. `writable_root_problems` checks
-    each `--copy` and the Claude configuration folder, which holds the user's skills folder;
-    the project's skills folder, in the base snapshot, is checked by neither."""
+    each `--copy` and the Claude configuration folder; `checked_plugins` checks each user
+    skills plugin's folder."""
     known = _json_at(config / "plugins" / "known_marketplaces.json", {})
     folders = []
     for name in plugins:
@@ -3572,9 +3588,18 @@ def checked_plugins(
     Python 3.10 to 3.12, returns on a link loop, so a loop is refused, not raised."""
     plugins, pins = plugin_worktree_hooks(enabled, copies, config, project)
     reach = sandbox_reach(root, tmpdir)
+    snapshot = Path(os.path.realpath(project)) if project else None
     folders = [
         (name, Path(os.path.realpath(where)))
         for name, where in marketplace_plugin_folders(plugins, pins, config)
+    ]
+    folders += [
+        (name, Path(pin["path"]))
+        for name, key_pins in pins.items()
+        if name.partition("@")[2] == "skills-dir"
+        for pin in key_pins
+        if "path" in pin
+        and not (snapshot and Path(pin["path"]).is_relative_to(snapshot))
     ]
     problems = [
         f"plugin {name}'s folder {where} is inside --root, --tmpdir or /tmp, which a run's sandbox can write"

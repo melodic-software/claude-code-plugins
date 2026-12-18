@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json
+# test-scope: plugins/session-flow/evals/re-*/resume-eval.json .claude/settings.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json plugins/fleet/hooks/hooks.json
 
 import contextlib
 import errno
@@ -4340,6 +4340,56 @@ def test_a_claude_configuration_folder_a_sandbox_writes_refuses_the_batch(
         f"the Claude configuration folder {config} is inside --root, --tmpdir or /tmp"
         in _stderr(capsys)
     ), "a run could edit its settings hooks, install records and skills"
+
+
+@pytest.mark.parametrize(
+    "inside",
+    [
+        "settings.json",
+        "skills",
+        "plugins",
+        "plugins/installed_plugins.json",
+        "plugins/known_marketplaces.json",
+    ],
+)
+def test_a_configuration_file_linked_where_a_sandbox_writes_refuses_the_batch(
+    inside: str, tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    config = _config()
+    linked = config / inside
+    linked.parent.mkdir(parents=True, exist_ok=True)
+    if linked.exists():
+        shutil.rmtree(linked) if linked.is_dir() else linked.unlink()
+    target = tmp_path / "b" / "t" / "linked"
+    target.parent.mkdir(parents=True)
+    target.write_text("{}", encoding="utf-8")
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, "no link, no refusal"
+    capsys.readouterr()
+    linked.symlink_to(target)
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    assert (
+        f"{linked} in the Claude configuration folder resolves inside --root, --tmpdir or /tmp"
+        in _stderr(capsys)
+    ), "a run could write the settings hooks, records or skills through that link"
+
+
+def test_a_user_skills_plugin_linked_where_a_sandbox_writes_refuses_the_batch(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    skills = _config() / "skills"
+    _plugin_folder(skills / "kept", "kept", SESSION_START_HOOKS)
+    assert _batch(tmp_path / "a", monkeypatch, {}) == 0, capsys.readouterr().err
+    moved = _plugin_folder(
+        tmp_path / "b" / "t" / "moved", "moved", SESSION_START_HOOKS
+    )
+    (skills / "moved").symlink_to(moved)
+    assert _batch(tmp_path / "b", monkeypatch, {}) == 2
+    err = _stderr(capsys)
+    assert (
+        f"refused: plugin moved@skills-dir's folder {moved.resolve()} is inside --root, --tmpdir or /tmp"
+        in err
+    ), "a run could rewrite that skills plugin's SessionStart script"
+    assert "kept@skills-dir" not in err, "a skills plugin outside reach is not refused"
 
 
 def _loop_resolve(real: Callable[..., Path]) -> Callable[..., Path]:

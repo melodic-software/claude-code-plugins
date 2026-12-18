@@ -276,9 +276,11 @@ file not yet written), refuses the batch with exit
 `--allow-worktree-hook session-flow@inline`; leave that flag out for a copy from before the mod.
 Naming a plugin the batch does not load, or one with neither a hook nor a mod, is an error. Any
 loaded marketplace plugin whose install folder or marketplace folder (links resolved) is under
-`/tmp`, `--tmpdir` or `--root`, and a Claude configuration folder there, refuse the batch with
-exit 2 whatever `--allow-worktree-hook` says, since a run's sandbox could rewrite there what a
-hook, mod or MCP server runs outside it, or the settings, install records and skills folder;
+`/tmp`, `--tmpdir` or `--root`, a user skills plugin whose folder resolves there, and a Claude
+configuration folder there or whose `settings.json`, `skills`, `plugins` or install and
+marketplace records link there, refuse the batch with exit 2 whatever `--allow-worktree-hook`
+says, since a run's sandbox could rewrite there what a hook, mod or MCP server runs outside it,
+or the settings, install records and skills folder;
 the plugins are read once the base snapshot is built, since its project settings enable some, and
 again before each later `claude` call. `CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_PLUGIN_CACHE_DIR` or
 `CLAUDE_CODE_PLUGIN_SEED_DIR` in the environment, even set empty, refuses the batch before anything
@@ -326,7 +328,10 @@ declares when its marketplace record or catalog cannot be read, or one its manif
 the manifest cannot be parsed; an edit in place to a mod's module file, since only its listing in
 `modules` is compared; a plugin folder reached through a link that sits under `/tmp`, `--tmpdir`
 or `--root` but points outside them, which passes the folder check since only the link's target
-is compared, though a run can re-point the link during a call; for a plugin whose install
+is compared, though a run can re-point the link during a call, and the same for a configuration
+folder reached that way; a skills plugin in the base snapshot's project skills folder, which is
+under `--root` and is not checked (runs load their own repository's `.claude`, which their
+settings deny writes to); for a plugin whose install
 records cannot be read, any edit; on Python 3.10 to 3.12, a hooks path in a link loop stops `run`
 with a traceback, not a refusal, before the next call, a hooks path holding a NUL byte refuses
 the batch whatever `--allow-worktree-hook` says, and a catalog or hooks file that is a pipe hangs
