@@ -111,6 +111,8 @@ captured_review_variants() {
 CAPTURED_REVIEW_RUN_BASE_URL="$(jq -r '.workflow_runs[0].html_url | sub("/[0-9]+$"; "")' "$CAPTURED_REVIEW_RUN_FILE")"
 DUAL_EVENT_NOOP_SUCCESS_NEWER="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request_target:completed:success)"
 SAME_EVENT_NOOP_SUCCESS_NEWER="$(captured_review_variants 15:505:pull_request:completed:success 25:525:pull_request:completed:success)"
+SAME_EVENT_THREE_RUNS="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:success 25:525:pull_request:completed:success)"
+SAME_EVENT_FAILED_NO_VERDICT_BETWEEN="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:failure 25:525:pull_request:completed:success)"
 DUAL_EVENT_NOOP_NEWER_TWIN_CANCELLED="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:completed:cancelled 25:525:pull_request_target:completed:success)"
 DUAL_EVENT_NOOP_NEWER_TWIN_IN_PROGRESS="$(captured_review_variants 15:505:pull_request:completed:success 20:520:pull_request:in_progress:null 25:525:pull_request_target:completed:success)"
 DUAL_EVENT_NOOP_TWIN_NULL_SUITE="$(captured_review_variants 15:null:pull_request:completed:success 25:525:pull_request_target:completed:success)"
@@ -303,6 +305,15 @@ CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HE
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
   CASE_CHECKS_BY_SUITE='{"505":'"$FAILED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "same-event no-op success twin still fails closed when the older verdict failed" 1 pull_request "$SAME_EVENT_NOOP_SUCCESS_NEWER" \
   "conclusion='failure'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$FAILED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "a newer failed verdict wins over an older pass behind a no-op twin" 1 pull_request "$SAME_EVENT_THREE_RUNS" \
+  "conclusion='failure'"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "two no-op twins never hide an older passing verdict" 0 pull_request "$SAME_EVENT_THREE_RUNS" \
+  "Publish Pipeline Verdict passed"
+CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
+  CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$EMPTY_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "the walk stops at a failed run with no verdict instead of reaching an older pass" 1 pull_request "$SAME_EVENT_FAILED_NO_VERDICT_BETWEEN" \
+  "status='missing'"
 CASE_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD_REPO="$CAPTURED_REVIEW_REPO" CASE_HEAD="$CAPTURED_REVIEW_HEAD" CASE_PR="$CAPTURED_REVIEW_PR" \
   CASE_CHECKS_BY_SUITE='{"505":'"$GOOD_CHECKS"',"520":'"$CANCELLED_CHECKS"',"525":'"$EMPTY_CHECKS"'}' run_case "dual-event no-op twin never falls back past newer cancelled opposite-event run" 1 pull_request "$DUAL_EVENT_NOOP_NEWER_TWIN_CANCELLED" \
   "status='missing'"
