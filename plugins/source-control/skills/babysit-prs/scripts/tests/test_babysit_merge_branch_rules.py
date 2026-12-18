@@ -23,7 +23,7 @@ import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -223,7 +223,7 @@ class SlashedBranchNamesAreOnePathSegment(unittest.TestCase):
 
     def test_a_plain_base_is_unchanged(self) -> None:
         with mock.patch.object(merge, "gh_json", return_value=[]) as gh:
-            summary = merge.branch_rules("owner/repo", "main")
+            summary = cast(dict[str, Any], merge.branch_rules("owner/repo", "main"))
         gh.assert_called_once_with(["api", "repos/owner/repo/rules/branches/main"])
         self.assertNotIn("error", summary)
         self.assertEqual(summary["requiredContexts"], [])

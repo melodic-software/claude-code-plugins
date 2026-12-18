@@ -9,7 +9,7 @@ import pathlib
 import sys
 import unittest
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -557,8 +557,9 @@ class RerunScope(unittest.TestCase):
         with mock.patch.object(
             merge, "rerun_rate_limited_review", return_value={"rerun": True}
         ) as one:
-            reruns = merge.rerun_rate_limited_reviews(
-                REPO, {**self.RESULT, **overrides}
+            reruns = cast(
+                list[dict[str, Any]],
+                merge.rerun_rate_limited_reviews(REPO, {**self.RESULT, **overrides}),
             )
         return one, reruns
 

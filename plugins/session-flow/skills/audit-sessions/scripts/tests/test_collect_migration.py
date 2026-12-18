@@ -415,8 +415,8 @@ def test_an_unset_retention_option_passes_no_flag_so_the_floor_applies(
 
 @pytest.mark.parametrize("beside", [None, "notes.txt"])
 def test_an_old_store_without_sessions_is_quarantined_only_when_empty(
-    data_dir, multi, beside
-):
+    data_dir: Path, multi: tuple[Path, list[Path]], beside: str | None
+) -> None:
     root, _ = multi
     v1_dir(data_dir).mkdir(parents=True)
     if beside:
@@ -606,8 +606,8 @@ def test_a_symlinked_old_store_root_is_never_renamed(
 
 @pytest.mark.parametrize("empty", ["junk", "p-0123456789ab/sub", "p-0123456789ab"])
 def test_an_empty_directory_in_the_old_store_blocks_unless_it_is_a_project_dir(
-    data_dir, multi, empty
-):
+    data_dir: Path, multi: tuple[Path, list[Path]], empty: str
+) -> None:
     root, _ = multi
     (v1_dir(data_dir) / "sessions" / empty).mkdir(parents=True)
     migration = envelope(collect(data_dir, root))["data"]["migration"]

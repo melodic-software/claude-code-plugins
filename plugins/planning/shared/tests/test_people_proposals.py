@@ -12,6 +12,8 @@ error codes the owner routes already use (owner-only, wrong-status, not-found, b
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
+from typing import Any
 
 import test_session as ts
 
@@ -19,19 +21,25 @@ HOST = ts.HOST
 session = ts.session
 
 
-def mock_cap(n):
+def mock_cap(n: int) -> Any:
     return ts.mock.patch.object(session, "MAX_CLAUDE_PROPOSALS", n)
 
 
 class ProposalCase(ts.SessionCase):
-    def setUp(self):
+    def setUp(self) -> None:
         super().setUp()
         self.open_round(ts.text_q("Q1"))
 
-    def offline(self):
+    def offline(self) -> None:
         self.clock.tick(session.OFFLINE_AFTER + 10)
 
-    def merge_op(self, src, dst, reasons=("same-name", "was-offline"), **extra):
+    def merge_op(
+        self,
+        src: str,
+        dst: str,
+        reasons: Sequence[str] = ("same-name", "was-offline"),
+        **extra: Any,
+    ) -> dict[str, Any]:
         return {
             "op": "propose-merge",
             "from": src,
@@ -40,16 +48,21 @@ class ProposalCase(ts.SessionCase):
             **extra,
         }
 
-    def admit_op(self, pid, reasons=("expected",), **extra):
+    def admit_op(
+        self,
+        pid: str,
+        reasons: Sequence[str] = ("expected",),
+        **extra: Any,
+    ) -> dict[str, Any]:
         return {"op": "propose-admit", "pid": pid, "reasons": list(reasons), **extra}
 
-    def propose(self, op):
+    def propose(self, op: dict[str, Any]) -> str:
         return self.apply(op)["results"][0]["id"]
 
-    def record(self, kid):
+    def record(self, kid: str) -> dict[str, Any]:
         return next(p for p in self.s.state["claudeProposals"] if p["id"] == kid)
 
-    def owner_items(self):
+    def owner_items(self) -> list[str]:
         return [p["id"] for p in self.s.snapshot(HOST)["claudeProposals"]]
 
 

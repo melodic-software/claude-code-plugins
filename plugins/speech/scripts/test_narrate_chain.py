@@ -34,7 +34,9 @@ WAV_WRITER = (
 )
 
 
-def silent_wav(path, seconds=1.0, rate=24000):
+def silent_wav(
+    path: io.BytesIO | Path | str, seconds: float = 1.0, rate: int = 24000
+) -> io.BytesIO | Path | str:
     with wave.open(path if isinstance(path, io.BytesIO) else str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -734,16 +736,15 @@ class OpenAIRequest(unittest.TestCase):
 
 
 class Verbatim(unittest.TestCase):
-    def test_case_and_punctuation_do_not_count(self):
+    def test_case_and_punctuation_do_not_count(self) -> None:
         script = "Hello, world. It's twenty-one — done!"
         said = "hello world it’s twenty one done"
+        words = openai_voice.spoken_words(script)
         self.assertEqual(
-            openai_voice.spoken_words(script),
+            words,
             ["hello", "world", "it's", "twenty", "one", "done"],
         )
-        self.assertEqual(
-            openai_voice.spoken_words(script), openai_voice.spoken_words(said)
-        )
+        self.assertEqual(words, openai_voice.spoken_words(said))
         self.assertIsNone(openai_voice.check_verbatim(script, said))
 
     def test_an_added_dropped_or_changed_word_fails(self):

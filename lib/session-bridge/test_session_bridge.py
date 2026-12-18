@@ -113,7 +113,7 @@ class BridgeCase(unittest.TestCase):
         thread.start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
-        self.port = self.hub.port
+        self.port: int = self.hub.port
         self.header = sb.token_header("toy")
 
     def request(self, method, path, body=None, headers=None, token=True):
@@ -534,17 +534,22 @@ class TestClient(BridgeCase):
     def test_port_free(self):
         self.assertFalse(sb.port_free(self.port))
 
-    def test_end_watcher_signals_nothing_for_a_foreign_pid(self):
+    def test_end_watcher_signals_nothing_for_a_foreign_pid(self) -> None:
         signals: list[tuple[int, int]] = []
+
+        def record_signal(pid: int, sig: int) -> None:
+            signals.append((pid, sig))
+
         with unittest.mock.patch.object(
-            sb.os, "kill", side_effect=lambda pid, sig: signals.append((pid, sig))
+            sb.os, "kill", side_effect=record_signal
         ) as kill:
             sb.end_watcher(self.dir, os.getpid())
             sb.end_watcher(self.dir, 1)
             sb.end_watcher(self.dir, None)
         kill.assert_not_called()
         self.assertEqual(signals, [])
-        self.assertIsNotNone(sb.read_session(self.dir, "toy"))
+        session: dict[str, object] | None = sb.read_session(self.dir, "toy")
+        self.assertIsNotNone(session)
 
     @unittest.skipUnless(
         os.name == "posix" and shutil.which("bash"), "needs POSIX bash"

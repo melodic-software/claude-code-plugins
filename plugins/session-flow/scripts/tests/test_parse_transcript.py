@@ -305,7 +305,7 @@ def test_queue_operation_counted(tmp_path):
     assert data["queued_user_messages"] == 1
 
 
-def test_except_syntax_handles_non_string_timestamp(tmp_path):
+def test_except_syntax_handles_non_string_timestamp(tmp_path: Path) -> None:
     data = _run_with_event(
         tmp_path,
         {
