@@ -182,8 +182,8 @@ which a process group signal misses. Codex ends a command on SIGTERM only throug
 [command
 stop](https://github.com/openai/codex/blob/5158940af5b2ca4289ee7b273f1b3daeb320aa8f/codex-rs/core/src/exec.rs#L1017-L1047))
 that the SIGKILL after the grace period can cut short. So every call carries a `RESUME_EVAL_CALL`
-mark in its environment, and on Linux, once the call ends, the harness kills every process that
-still holds it (it reads `/proc`; elsewhere only the process group is stopped). The mark is the
+mark in its environment, and on Linux, once the call ends or the batch stops, the harness kills
+every process that still holds it (it reads `/proc`; elsewhere only the process group is stopped). The mark is the
 child's to keep: a command that leaves its session and clears or rewrites its environment, or that
 forks faster than the five scans 50 ms apart, outlives the call and can change the repository after
 the checks between calls. The stop sends its

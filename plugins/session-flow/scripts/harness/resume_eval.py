@@ -1117,7 +1117,7 @@ class RunConfig:
 CALL_TIMEOUT_SECONDS = 900
 MAX_RERUNS = 3
 STOPPED = threading.Event()
-_running: set[subprocess.Popen[str]] = set()
+_running: dict[subprocess.Popen[str], str] = {}
 CALL_MARK = "RESUME_EVAL_CALL"
 
 
@@ -1177,9 +1177,10 @@ def default_call(
         encoding="utf-8",
         start_new_session=True,
     )
-    _running.add(process)
+    _running[process] = mark
     if STOPPED.is_set():
         hop_chain.kill_tree(process)
+        kill_marked(mark)
     try:
         stdout, stderr = process.communicate(stdin_text or "", timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -1192,7 +1193,7 @@ def default_call(
         hop_chain.kill_tree(process)
         raise
     finally:
-        _running.discard(process)
+        _running.pop(process, None)
         if os.name != "nt":
             with contextlib.suppress(OSError):
                 os.killpg(process.pid, signal.SIGKILL)
@@ -1265,11 +1266,16 @@ def with_programs(
 
 def stop_calls() -> None:
     """Kill every running child and refuse new ones: each has its own process group, so a
-    signal that ends the harness does not reach it."""
+    signal that ends the harness does not reach it. What a call started in a session of its
+    own is killed here too, since it can hold the call's pipes open and keep the call
+    waiting on them until its time limit."""
     import hop_chain
 
     STOPPED.set()
-    hop_chain.kill_tree(*_running.copy())
+    running = _running.copy()
+    hop_chain.kill_tree(*running)
+    for mark in running.values():
+        kill_marked(mark)
 
 
 def stop_on_signals() -> None:

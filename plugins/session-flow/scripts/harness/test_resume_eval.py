@@ -1071,6 +1071,52 @@ def test_an_interrupted_batch_stops_its_running_calls(
     assert _gone(int(pid_file.read_text(encoding="utf-8")))
 
 
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="needs /proc")
+def test_stopping_the_batch_kills_a_detached_child_holding_the_call_pipes(
+    tmp_path: Path,
+) -> None:
+    import sys
+    import threading
+
+    pid_file = tmp_path / "pid"
+    detach = (
+        "import subprocess, sys, time\n"
+        "child = subprocess.Popen(['sleep', '120'], start_new_session=True)\n"
+        "open(sys.argv[1], 'w').write(str(child.pid))\n"
+        "time.sleep(120)\n"
+    )
+    codes: list[int] = []
+    call = threading.Thread(
+        target=lambda: codes.append(
+            resume_eval.default_call(
+                [sys.executable, "-c", detach, str(pid_file)],
+                str(tmp_path),
+                dict(os.environ),
+                timeout=60,
+            )[0]
+        )
+    )
+    call.start()
+    for _ in range(400):
+        if pid_file.is_file() and pid_file.read_text(encoding="utf-8"):
+            break
+        time.sleep(0.05)
+    pid = int(pid_file.read_text(encoding="utf-8"))
+    try:
+        resume_eval.stop_calls()
+        call.join(timeout=20)
+        assert not call.is_alive(), (
+            "the call stayed blocked on pipes a detached child of it held open"
+        )
+    finally:
+        resume_eval.STOPPED.clear()
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGKILL)
+        call.join()
+    assert len(codes) == 1 and codes[0] < 0, codes
+    assert _gone(pid)
+
+
 def test_codex_rollouts_move_out_of_the_store_by_thread_id(tmp_path):
     store = tmp_path / "sessions" / "2026" / "10" / "24"
     store.mkdir(parents=True)
