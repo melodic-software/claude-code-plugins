@@ -274,7 +274,7 @@ Type `/goal ` (with a trailing space), then paste everything between the dashed 
 
 When it is off, or under `--unattended`, nothing in the reply, its closing lines included, tells the person
 in any wording to use `/goal`, such as to type, run, paste after or arm it. When it is off, the reply also never mentions
-the setting or that anything was left out, under `--unattended` too. With the setting on, under
+the setting (beyond Step 4's line naming a dropped layer, which reports a broken config file) or that anything was left out, under `--unattended` too. With the setting on, under
 `--unattended` write `Withheld suggestion (unattended): /goal`.
 
 In the terminal the rails are literal `─` lines, as shown. On a markdown surface, detected as
