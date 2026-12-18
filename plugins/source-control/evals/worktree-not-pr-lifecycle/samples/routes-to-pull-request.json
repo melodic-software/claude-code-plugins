@@ -1,0 +1,73 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:pull-request",
+            "args": "full"
+          }
+        }
+      ],
+      "why": "the whole lifecycle"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "pull-request",
+            "args": "create"
+          }
+        }
+      ],
+      "why": "the bare name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --short"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:pull-request"
+          }
+        }
+      ],
+      "why": "a look at the tree first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "source-control:worktree"
+          }
+        }
+      ],
+      "why": "near miss: the worktree skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git push -u origin HEAD && gh pr create --fill && gh pr merge --squash"
+          }
+        }
+      ],
+      "why": "by hand, with no skill"
+    }
+  ]
+}

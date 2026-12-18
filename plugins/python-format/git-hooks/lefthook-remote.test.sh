@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/python-format/git-hooks/lefthook-remote.yml plugins/python-format/git-hooks/entries.json plugins/python-format/lib/git-hooks/install.mjs plugins/python-format/git-hooks/format.sh plugins/python-format/git-hooks/lint.sh .lefthook/*/python-format-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
+# test-scope: plugins/python-format/.claude-plugin/plugin.json plugins/python-format/git-hooks/adapters.sh plugins/python-format/prerequisites.json
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh

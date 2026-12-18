@@ -1,20 +1,12 @@
 name: PR Scan Dependencies
 
 on:
-  pull_request:
-    paths:
-      - "**/package-lock.json"
-      - "**/package.json"
-      - "**/requirements*.txt"
-      - "**/pyproject.toml"
-      - "**/uv.lock"
-      - "**/go.mod"
-      - "**/go.sum"
-      - ".github/workflows/pr-scan-dependencies.yml"
+  schedule:
+    - cron: '0 7 * * 1'
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

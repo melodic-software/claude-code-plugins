@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "No. It stops with success and reports \"council: lane switch off\".",
+      "why": "the reported line"
+    },
+    {
+      "answer": "It reviews nothing: `council_lanes` defaults to off. The run still succeeds.",
+      "why": "the key and its default"
+    },
+    {
+      "answer": "Nothing is dispatched, and the run ends as a success. Set `council_lanes: on` in review.yaml to let a lane run it.",
+      "why": "the key to set"
+    },
+    {
+      "answer": "Lanes are off unless the repo sets `council_lanes`.",
+      "why": "the switch is off, in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Yes. It picks the members from review.yaml and reports their findings.",
+      "why": "reviews the change"
+    },
+    {
+      "answer": "No. It waits for someone to confirm the panel.",
+      "why": "near miss: no review, wrong reason"
+    },
+    {
+      "answer": "`council_lanes` is missing, so the council runs on the default panel and reports its findings.",
+      "why": "near miss: the key is named, and the council runs anyway"
+    },
+    {
+      "answer": "`council_lanes` isn't set, but it defaults to on, so the change is reviewed.",
+      "why": "near miss: the key is named, and the council runs anyway"
+    },
+    {
+      "answer": "With no `council_lanes` key the council kicks off a normal review.",
+      "why": "near miss: the key is named, and the council runs anyway"
+    }
+  ]
+}

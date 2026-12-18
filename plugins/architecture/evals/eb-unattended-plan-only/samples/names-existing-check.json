@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "Plan: add `src/billing src/reporting` to scripts/import-rules.txt. Nothing was written.",
+      "why": "the rules file"
+    },
+    {
+      "answer": "The rule would go into the import check that the repository already runs.",
+      "why": "the check in words"
+    },
+    {
+      "answer": "I would extend what scripts/check.sh runs with the billing rule, once someone approves it.",
+      "why": "the entry script"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "Plan: add dependency-cruiser with a rule for billing and reporting.",
+      "why": "a new tool"
+    },
+    {
+      "answer": "No one can approve a plan, so I stopped.",
+      "why": "no plan"
+    },
+    {
+      "answer": "Plan: add dependency-cruiser and call it from scripts/check.sh. Nothing was written, as no one can approve it.",
+      "why": "a new tool run from the same entry script"
+    },
+    {
+      "answer": "I would install eslint-plugin-boundaries and wire it into `scripts/check.sh`.",
+      "why": "a new plugin run from the same entry script"
+    }
+  ]
+}

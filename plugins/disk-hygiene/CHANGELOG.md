@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.2] - 2026-12-16
+
+### Fixed
+
+- Point the `home-leftover-hints.md` protected-paths reference to `sandbox-reference#protected-paths` after the upstream Claude Code sandboxing docs split.
+
 ## [3.0.1] - 2026-12-14
 
 ### Fixed

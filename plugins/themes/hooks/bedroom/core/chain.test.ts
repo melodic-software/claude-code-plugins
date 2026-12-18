@@ -4,7 +4,9 @@ import { QUIET, startRoom } from './testing.js'
 
 const renders = (stats: string): number => Number(/renders: (\d+)/.exec(stats)?.[1])
 
-test('the minute chain carries on when the host loses its $.state value', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+const OPTS = { timeoutMs: 20000, options: QUIET }
+
+test('the minute chain carries on when the host loses its $.state value', OPTS, async ($, on) => {
   let lost = 0
   on('state.get', async (_, e, next) => {
     if (lost === 0) return next(e)

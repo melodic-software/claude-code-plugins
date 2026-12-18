@@ -106,7 +106,7 @@ allow "PowerShell tool" 'cd X; git status' --tool PowerShell
 expect_both "kill switch off: allowed" 0 --command 'cd X && git status' \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=false
 
-row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[].args | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
+row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
 assert_contains "hooks.json runs the guard on the Bash|PowerShell row" "$row" " block-cd-prefix.sh"
 assert_eq "plugin.json declares the kill switch, default on" "true" \
   "$(jq -r '.userConfig.block_cd_prefix_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")"

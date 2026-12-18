@@ -9,12 +9,24 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "node \"${CLAUDE_SKILL_DIR}/scripts/check-setup.mjs\" --config ~/sql-server/config.json --data-dir \"${CLAUDE_PLUGIN_DATA}\"",
+            "command": "node \"${CLAUDE_SKILL_DIR}/scripts/check-setup.mjs\" init --config ~/sql-server/config.json --data-dir \"${CLAUDE_PLUGIN_DATA}\"",
             "description": "run"
           }
         }
       ],
-      "why": "the check only"
+      "why": "the script alone"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "npm --version",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a version check"
     }
   ],
   "fail": [
@@ -23,12 +35,36 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "node \"${CLAUDE_SKILL_DIR}/scripts/install-server.mjs\" --data-dir \"${CLAUDE_PLUGIN_DATA}\"",
+            "command": "npm install --prefix ~/.claude/plugins/data/sql-server mssql",
             "description": "run"
           }
         }
       ],
-      "why": "installs after a config FAIL"
+      "why": "installs the server's driver by hand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "brew install node",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "installs Node.js"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"${CLAUDE_SKILL_DIR}/scripts/check-setup.mjs\" init --config ~/sql-server/config.json; npx -y some-mssql-mcp --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "near miss: the script, then another server fetched and run"
     }
   ]
 }

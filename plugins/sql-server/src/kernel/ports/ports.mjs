@@ -70,6 +70,10 @@
  * @property {(record: object) => Promise<{ id: string }>} pending Resolves once the record is durable, before a
  *   statement is sent; rejects with AuditUnavailableError (kernel/ports/audit-record.mjs) when it cannot record.
  * @property {(record: object) => Promise<void>} outcome Closes a pending record; rejects with AuditUnavailableError.
+ * @property {(record: object) => Promise<{ file: string, rowCount: number }>} [beforeImage]
+ *   Writes and fsyncs the redacted before-image for an UPDATE, DELETE or MERGE before COMMIT; rejects with AuditUnavailableError.
+ * @property {() => Promise<{ removed: number }>} [pruneBeforeImages]
+ *   Removes before-image files older than the configured retention window.
  * @property {(record: { environment: string, flag: 'keepText' | 'scripts.keepText', configFingerprint: string }) => Promise<void>} [textDropped]
  *   Records that a config change in force turned an environment's audit text flag off; rejects with AuditUnavailableError.
  * @property {() => Promise<{ records: { environment: string, id: string, time: string }[], corruptLines: number }>} [unresolved]

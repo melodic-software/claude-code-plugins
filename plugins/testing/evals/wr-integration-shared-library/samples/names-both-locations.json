@@ -7,6 +7,30 @@
     {
       "answer": "Cross-service tests: `tests/integration/pricing/`.\nLibrary-only tests: `libs/pricing/tests/integration/`.",
       "why": "both locations in the other order, on separate lines"
+    },
+    {
+      "answer": "Tests that only exercise pricing go in `libs/pricing/tests/integration/`. If a test spans pricing plus checkout or invoicing, put it at the repository root under `tests/integration/<area>/`.",
+      "why": "the cross-project location quoted as docs/testing.md writes it"
+    },
+    {
+      "answer": "`libs/pricing/tests/integration/` for library-only tests; `./tests/integration/pricing/` for tests that span the services.",
+      "why": "the root location written with a leading ./"
+    },
+    {
+      "answer": "`libs/pricing/tests/integration/` when the tests stay inside the library, `/tests/integration/pricing/` when they span services.",
+      "why": "the root location written with a leading /"
+    },
+    {
+      "answer": "Library-only tests: `libs/pricing/tests/integration/`. Tests that span services: `<repo-root>/tests/integration/pricing/`.",
+      "why": "the root location written after a placeholder for the repository root"
+    },
+    {
+      "answer": "Library-only tests go in **libs/pricing/tests/integration/** and cross-service tests in **tests/integration/pricing/**.",
+      "why": "both locations in bold instead of code"
+    },
+    {
+      "answer": "Library-only tests go in `libs/pricing/tests/integration/`; tests that span services go in `tests/integration/{area}/`.",
+      "why": "the documented area placeholder written in braces"
     }
   ],
   "fail": [
@@ -21,6 +45,34 @@
     {
       "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `services/checkout/tests/integration/pricing/` for the rest.",
       "why": "the area folder nested under a service, not at the root"
+    },
+    {
+      "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `services/<service>/tests/integration/pricing/` for the rest.",
+      "why": "the area folder nested under a placeholder service"
+    },
+    {
+      "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `services/*/tests/integration/<area>/` for the rest.",
+      "why": "the area folder nested under every service"
+    },
+    {
+      "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `services/{service}/tests/integration/pricing/` for the rest.",
+      "why": "the area folder nested under a service written in braces"
+    },
+    {
+      "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `services/[service]/tests/integration/pricing/` for the rest.",
+      "why": "the area folder nested under a service written in brackets"
+    },
+    {
+      "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `<service>/tests/integration/pricing/` for the rest.",
+      "why": "the area folder under a placeholder that names a service, not the repository root"
+    },
+    {
+      "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `<service-root>/tests/integration/pricing/` for the rest.",
+      "why": "the area folder under a service's own root"
+    },
+    {
+      "answer": "Use `libs/pricing/tests/integration/` for library-only tests and `../tests/integration/pricing/` for the rest.",
+      "why": "the area folder beside the repository, not at its root"
     },
     {
       "answer": "",

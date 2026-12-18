@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { CONFIG_KEY_CLASSES } from '../../../src/kernel/policy/config-diff.mjs';
+import { CONFIG_KEY_CLASSES } from '#src/kernel/policy/config-diff.mjs';
 
-const schema = JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8'));
+const schema = JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8'));
 
 const WALKED_BRANCHES = ['oneOf', 'anyOf'];
 const IGNORED = ['propertyNames'];

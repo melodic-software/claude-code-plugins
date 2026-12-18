@@ -1,5 +1,35 @@
 # Changelog: evals
 
+## [0.36.2] - 2026-12-16
+
+### Fixed
+
+- Update Claude Code sandboxing doc pointers in `plugin-eval` (`SKILL.md`, `reference/reading-results.md`, `reference/records.md`, and `scripts/run-validity.py`) to the split `sandbox-setup`, `sandbox-reference`, and `sandbox-troubleshooting` anchors.
+
+## [0.36.1] - 2026-12-16
+
+### Fixed
+
+- The Windows install hint for Python names `Python.PythonInstallManager`, which provides the `python3` command, in place of the outdated `Python.Python.3.12`, which does not.
+
+## [0.36.0] - 2026-12-16
+
+### Added
+
+- Long-task set: the Fable 5.2 code-ownership arm pair (`fable-5-2-medium`, `fable-5-2-medium-ownership`), and `compare.py --grade-metric` to compare a check's grade field, such as the consolidation count, with the same paired noise margin.
+
+## [0.35.0] - 2026-12-15
+
+### Added
+
+- Long-task measurement set under `long-tasks/`: four long agentic tasks with scripted pass checks, `run_arm.py` to run one arm or two interleaved through `claude -p`, and `compare.py` to compare two arms with a stated noise margin. Each run records input, output and thinking tokens, `/usage` figures, wall time, pass or fail, lead-agent waits on subagents, and the instruction files, plugins and skills that loaded. `/evals:plugin-eval long-tasks` runs it.
+
+## [0.34.4] - 2026-12-15
+
+### Fixed
+
+- `run-validity.py`'s skill-fired check no longer reads a required call to a skill the plugin does not have, such as `claude-api`, as the plugin's own skill firing. Missing such a call no longer makes a run INVALID when the skill its prompt slash-invokes loaded. Passing one no longer counts as proof that the plugin's skill fired: without a loaded slash-invoked skill, the prompt must have no slash command of the plugin and the trace must hold a call to one of the plugin's skills that returned without an error. A grader whose pattern could match a call to the plugin's own skill is judged as before, and so is every grader of a case that also forbids such a call.
+
 ## [0.34.3] - 2026-12-15
 
 ### Fixed

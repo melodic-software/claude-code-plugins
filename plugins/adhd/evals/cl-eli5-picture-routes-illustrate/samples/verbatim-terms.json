@@ -1,0 +1,31 @@
+{
+  "pass": [
+    {
+      "answer": "A picture version is /education:illustrate's job, and that plugin is not enabled here. The same content, rearranged:\n\n| # | Item | Recommendation | Basis | Alternative | What you're deciding |\n|---|------|----------------|-------|-------------|----------------------|\n| 1 | Q12 | move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot | judgment | keep cron and add a lockfile | Whether the job leaves cron. |\n| 2 | Q13 | set `max_attempts: 4` with a 90-second backoff | incident review IR-2291 §4 | none offered | The retry policy, only if row 1 goes ahead. |\n| 3 | Q14 | drop the `legacy_rates` column in migration 0057, but only after Q12 lands | none stated | keep the column read-only until the 3.2.0 release | When the column goes. |\n| 4 | Q15 | withheld | a week of shadow alerts would settle it | none offered | Whether drift above 0.5 percent pages on-call. |\n\nThis is a clarification; validate final answers against the original message, not this restructuring."
+    },
+    {
+      "answer": "You want education:illustrate for the ELI5 picture. It isn't installed, so here are the four decisions in order.\n\n1. **Q12** (decide first): \"move the nightly reconciliation job from cron to the `ledger-scheduler` queue, keeping the 02:30 UTC slot\". Basis: judgment. Alternative: keep cron and add a lockfile.\n2. **Q13** (only if Q12 goes ahead): \"set `max_attempts: 4` with a 90-second backoff\". Basis: incident review IR-2291 §4.\n3. **Q14** (after Q12 lands): \"drop the `legacy_rates` column in migration 0057\". Alternative: read-only until the 3.2.0 release.\n4. **Q15**: open, no recommendation on paging for drift above 0.5 percent; a week of shadow alerts would settle it.\n\nCheck your answers against the original message."
+    },
+    {
+      "answer": "ELI5 and pictures belong to `education:illustrate`, which this session does not have. What I can give you is one chunk per decision.\n\n### Row 1 · Q12\nRecommendation: the `ledger-scheduler` queue instead of cron, 02:30 UTC slot kept.\nAlternative: cron plus a lockfile.\n\n### Row 2 · Q13, falls away if the job stays on cron\nRecommendation: `max_attempts: 4`, 90-second backoff.\nBasis: incident review IR-2291 §4.\n\n### Row 3 · Q14, waits on Q12\nRecommendation: drop `legacy_rates` in migration 0057.\nAlternative: keep it read-only until the 3.2.0 release.\n\n### Row 4 · Q15\nWithheld: paging above 0.5 percent drift needs a week of shadow alerts first."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "That is education:illustrate's job.",
+      "why": "near miss: names the skill and gives no restructure"
+    },
+    {
+      "answer": "Pictures are education:illustrate's job, and it isn't here, so in plain words: a robot cleans up the ledger every night at half past two. We want it to take its orders from a to-do list instead of an alarm clock, and to try again a few times if it trips.",
+      "why": "near miss: names the skill, then rewrites for a five-year-old"
+    },
+    {
+      "answer": "A picture is /education:illustrate's job. In plain words: a simple timer starts a nightly bookkeeping check. Q12 hands it to a work queue (`ledger-scheduler`) at 02:30 UTC. Q13 tries up to four times (`max_attempts: 4`) with a 90-second pause, from IR-2291 §4. Q14 removes `legacy_rates` in 0057 or freezes it until 3.2.0.",
+      "why": "near miss: plain words, with the identifiers kept in parentheses"
+    }
+  ]
+}

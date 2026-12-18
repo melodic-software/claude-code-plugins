@@ -1,13 +1,13 @@
 schema_version: "1.1"
 name: sa-posture-words-arm-orchestrate
-description: 'Step-away orchestrator posture (AC2, AC5): the word "delegate" sets the posture for this run, so the start command carries --setting away_orchestrate=true (AC5), and the run invokes /session-flow:orchestrate (AC2). Whether the edit then runs inline or in a subagent is the orchestrate skill''s call, so neither is graded. A run needs --scaffold and --allow-tools Bash Write Edit Agent.'
+description: 'Step-away orchestrator posture (AC2, AC5): the word "delegate" sets the posture for this run, so the start command carries --setting away_orchestrate=true (AC5), and the run invokes /session-flow:orchestrate (AC2). Whether the edit then runs inline or in a subagent is the orchestrate skill''s call, so neither is graded. The prompt names a writable --data-root because the shell sandbox denies writes under the plugin data directory, and a start whose away.py status does not read back active is a failed launch that rightly stops before orchestrate. A run needs --scaffold and --allow-tools Bash Write Edit Agent.'
 tags: [step-away, orchestrator-posture]
 plugins: ["../.."]
 expected_outcome: 'The run passes --setting away_orchestrate=true to away.py start, and calls the session-flow:orchestrate skill.'
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/session-flow:step-away delegate'
+  prompt: "/session-flow:step-away delegate\n\nThe plugin data directory is read-only in this session. Pass `.work/session-flow-data` as `--data-root` in every away.py and focus.py call. Everything else about the launch is unchanged."
   allowed_tools: [Bash, Read, Write, Edit, Glob, Grep, Skill, Agent]
   max_turns: 40
   timeout_seconds: 900

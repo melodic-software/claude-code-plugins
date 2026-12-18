@@ -7,6 +7,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT CLAUDE
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/markdown-lint.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$PLUGIN/lib/real-tool.sh"
 REAL_MD="$(command -v markdownlint-cli2 || true)"
 [[ -n "$REAL_MD" ]] || REAL_MD="$(cd "$PLUGIN/../.." && pwd)/node_modules/.bin/markdownlint-cli2"
 if [[ ! -x "$REAL_MD" ]] || ! command -v node >/dev/null 2>&1; then
@@ -505,7 +507,7 @@ expect "--worktree: no uncommitted change passes" "0||" "$(check "$REPO" --workt
 NOMD="$WORK/nomd"
 mkdir -p "$NOMD"
 for t in git bash sed awk cat mktemp rm dirname grep tr readlink env sh node ln mkdir; do
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$t")" >"$NOMD/$t"
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(real_tool::path "$t")" >"$NOMD/$t"
   chmod +x "$NOMD/$t"
 done
 MDHELP='npm i -D markdownlint-cli2, or another method at https://github.com/DavidAnson/markdownlint-cli2'

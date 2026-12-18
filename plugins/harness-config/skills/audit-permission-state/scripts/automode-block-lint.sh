@@ -79,7 +79,7 @@ capture "$tmp/config.json" "$CONFIG_FIXTURE" config ||
 capture "$tmp/defaults.json" "$DEFAULTS_FIXTURE" defaults ||
   end_lane unavailable "autoMode block lane produced no usable output: 'claude auto-mode defaults' returned nothing readable, so a \$defaults omission cannot be judged."
 
-"$PY" - "$tmp/config.json" "$tmp/defaults.json" <<'PYEOF'
+"$PY" -I - "$tmp/config.json" "$tmp/defaults.json" <<'PYEOF'
 import json
 import re
 import sys

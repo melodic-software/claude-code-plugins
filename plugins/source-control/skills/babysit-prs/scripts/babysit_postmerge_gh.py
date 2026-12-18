@@ -131,7 +131,7 @@ def native_auto_merge(
     lane_prs_at: Callable[[str], str | None] | None = None,
 ) -> bool:
     """Whether the identity's merge landed through GitHub's native auto-merge
-    (`enable-auto-merge.mjs` arms it), which posts no pin. The identity opened
+    (the merge lane arms it), which posts no pin. The identity opened
     the pull request from a branch of this repository, as that script
     requires, and either:
 
@@ -161,7 +161,7 @@ def native_auto_merge(
     read-back, and so does an arm in the same second as the enqueue: event
     times have one-second resolution, so the comparison is at or before.
     In the case with no auto-merge event, `check` still reads an unedited
-    identity pin back when one stands (`enable-auto-merge.mjs` pins the head
+    identity pin back when one stands (the merge lane pins the head
     before it arms): a match verifies and a mismatch is a read-back failure.
     Only a merge with no unedited pin skips the read-back, which pin-before-
     arm leaves to merges armed before it shipped, such as #9554, and to a
@@ -374,13 +374,31 @@ def _hold_states(owner: str, name: str) -> tuple[str, ...]:
     """The tracker binding's `config.hold_states` on the default branch
     (`_role_label`'s read), or () when it lists none. A failed read other
     than a 404 raises `PostMergeReadError`."""
+    return _binding_list(owner, name, _pm().tracker_binding.hold_states)
+
+
+def _hold_labels(owner: str, name: str) -> tuple[str, ...]:
+    """The tracker binding's `config.hold_labels` on the default branch
+    (`_role_label`'s read), or () when it lists none. A failed read other
+    than a 404 raises `PostMergeReadError`."""
+    return _binding_list(owner, name, _pm().tracker_binding.hold_labels)
+
+
+def _binding_list(
+    owner: str,
+    name: str,
+    reader: Callable[
+        [Callable[[str], str | None], Callable[[str], Mapping[str, str]]],
+        tuple[str, ...],
+    ],
+) -> tuple[str, ...]:
     pm = _pm()
 
     def read(path: str) -> str | None:
         return pm._default_branch_text(owner, name, path)
 
     try:
-        return pm.tracker_binding.hold_states(read, pm.policy.yaml_records)
+        return reader(read, pm.policy.yaml_records)
     except (pm.policy.PolicyReadError, pm.tracker_binding.BindingError) as exc:
         raise PostMergeReadError(f"tracker binding: {exc}") from exc
 
@@ -450,6 +468,7 @@ __all__ = [
     "_default_branch_text",
     "_default_branches",
     "_graphql",
+    "_hold_labels",
     "_hold_roles",
     "_hold_states",
     "_immediate_enqueue",

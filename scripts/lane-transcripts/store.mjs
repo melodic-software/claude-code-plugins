@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { JOB_ID } from "../../.github/actions/seal-lane-output/seal.mjs";
+import { JOB_ID } from "./envelope.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const TRANSCRIPT_DAYS = 30;
@@ -31,7 +31,7 @@ const asString = (value) => (typeof value === "string" ? value : null);
 export const OMITTED_REASONS = ["too-large", "credential"];
 
 /**
- * The trace id every lane-outcome record of one run attempt carries, so a row joins its records
+ * The trace id of one run attempt, on its metrics and outcome rows, so a row joins its records
  * and spans: https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md#run-context
  */
 export function traceIdOf(runId, attempt) {

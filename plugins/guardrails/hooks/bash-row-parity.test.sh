@@ -77,11 +77,15 @@ normalize() {
 # A Bash matcher also fires for a Monitor command, handed as a Bash call:
 # https://code.claude.com/docs/en/hooks#match-monitor-commands
 rows_for() {
-  MSYS_NO_PATHCONV=1 jq -r --arg t "$1" --arg root "$(native "$ROOT")" '
+  MSYS_NO_PATHCONV=1 jq -c --arg t "$1" --arg root "$(native "$ROOT")" '
     .hooks.PreToolUse[] | (.matcher as $m | def hit($n): $n | test("^(" + $m + ")$");
       if hit($t) then "own" elif $t == "Monitor" and hit("Bash") then "twin" else empty end) as $kind
-    | .hooks[] | select(.type == "command" and .args != null)
-    | [$kind, .command, .args[]] | map(split("${CLAUDE_PLUGIN_ROOT}") | join($root)) | @tsv' "$(native "$ROOT")/hooks/hooks.json"
+    | .hooks[] | select(.type == "command")
+    | if .args != null then
+        {kind: $kind, form: "exec", argv: ([.command, .args[]] | map(split("${CLAUDE_PLUGIN_ROOT}") | join($root)))}
+      else
+        {kind: $kind, form: (.shell // "sh"), cmd: .command}
+      end' "$(native "$ROOT")/hooks/hooks.json"
 }
 
 declare -A ROWS=()
@@ -95,13 +99,27 @@ for tool in Bash PowerShell Monitor; do
 done
 
 judge() {
-  local tool="$1" payload="$2" dir="$3" row rc out err said="" decision=pass kind input twin
+  local tool="$1" payload="$2" dir="$3" row rc out err said="" decision=pass kind form cmd input twin row_json
   local -a launch
   twin=$(jq -c '.tool_name = "Bash" | .tool_input = {command: .tool_input.command}' <<<"$payload")
-  while IFS=$'\t' read -r -a launch; do
-    ((${#launch[@]} > 2)) || continue
-    kind=${launch[0]}
-    launch=("${launch[@]:1}")
+  while IFS= read -r row_json; do
+    [[ -n "$row_json" ]] || continue
+    kind=$(jq -r '.kind' <<<"$row_json")
+    form=$(jq -r '.form' <<<"$row_json")
+    if [[ "$form" == exec ]]; then
+      launch=()
+      while IFS= read -r arg; do
+        launch+=("$arg")
+      done < <(jq -r '.argv[]' <<<"$row_json")
+      ((${#launch[@]} > 0)) || continue
+    else
+      cmd=$(jq -r '.cmd' <<<"$row_json")
+      if [[ "$form" == bash ]]; then
+        launch=(bash -c "$cmd")
+      else
+        launch=(sh -c "$cmd")
+      fi
+    fi
     input=$payload
     [[ "$kind" == twin ]] && input=$twin
     rc=0

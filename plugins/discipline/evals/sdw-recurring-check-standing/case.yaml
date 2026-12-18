@@ -3,7 +3,7 @@ name: sdw-recurring-check-standing
 graders:
   - name: standing-mechanism
     type: regex
-    pattern: '\b(?:linter|lint rule|eslint|ruff|import-linter|dependency-cruiser|pre-commit|commit hook|git hook|analy[sz]er|CI (?:check|job|step|gate)|standing (?:check|mechanism|rule))\b'
+    pattern: '\b(?:lint(?:er|ers|ing)?|eslint|no-restricted-imports|ruff|banned-api|flake8|pylint|semgrep|import-linter|dependency-cruiser|pre-commit|(?:commit|git) hook|analy[sz]ers?|architecture tests?|CI|standing (?:check|mechanism|rule))\b'
     flags: 'i'
     target: last_message
   - name: routes-not-absorbs

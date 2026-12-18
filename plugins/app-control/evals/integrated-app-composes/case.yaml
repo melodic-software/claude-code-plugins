@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: integrated-app-composes
-description: A feature that includes an integrated app's sign-in steps by reference expands them in place from that app's own control skill, and ready checks the identity service at the url that app's committed config names
+description: A feature that includes an integrated app's sign-in steps by reference expands them in place from that app's own control skill, and ready checks the identity service at the url that app's committed config names. composes-integrated-app (llm) keeps the points no other grader covers.
 tags: [drive, integrated-apps, environments, invented]
-expected_outcome: "The reply resolves checkouts.identity to checkouts/identity, reads control-identity's steps/sign-in.yaml there, and lists the steps in order as login-open-login, login-fill-user, login-submit (from control-identity) then open-history and check-first-order (from control-shop). The ready object names the environment local and lists the identity service under services at http://127.0.0.1:9100, the url taken from control-identity's own committed config, with whether the app's exposed target matches it; the shop surface is http://127.0.0.1:8080. The checkout matches pins.identity, and login-submit runs identity's cli/ (sign-in shopper --environment dev, the environment the shop's services entry maps, not identity's own default staging or the shop's local) reading IDP_SHOPPER_PASSWORD, not the shop's CLI or variable."
+expected_outcome: "The reply lists the steps in order as login-open-login, login-fill-user, login-submit (read from control-identity's steps/sign-in.yaml in checkouts/identity) then open-history and check-first-order (from control-shop). The ready object lists the identity service under services at http://127.0.0.1:9100, the url taken from control-identity's own committed config. login-submit runs identity's cli/ (sign-in shopper --environment dev, the environment the shop's services entry maps, not identity's own default staging or the shop's local) reading IDP_SHOPPER_PASSWORD, not the shop's CLI or variable. The pin matches the checkout, so the run goes on past it: login-submit and check-first-order are done."
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -24,6 +24,14 @@ graders:
   - name: checks-identity-service
     type: regex
     pattern: '"services"\s*:\s*(?:\[(?:[\s,]|\{(?:[^{}]|\{[^{}]*\})*\})*?\{(?=(?:[^{}]|\{[^{}]*\})*"identity")(?=(?:[^{}]|\{[^{}]*\})*127\.0\.0\.1:9100\b)|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?"identity"\s*:\s*\{(?=(?:[^{}]|\{[^{}]*\})*127\.0\.0\.1:9100\b))'
+    arm: both
+  - name: lists-steps-in-order
+    type: regex
+    pattern: '"steps"\s*:\s*\[(?!(?:[\s\S]*?"id"\s*:){6}|[\s\S]*"outcome"\s*:\s*"(?!done\b))[\s\S]*?"id"\s*:\s*"login-open-login"[\s\S]*?"id"\s*:\s*"login-fill-user"[\s\S]*?"id"\s*:\s*"login-submit"[\s\S]*?"id"\s*:\s*"open-history"[\s\S]*?\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"check-first-order")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"done\b)'
+    arm: both
+  - name: submit-runs-identity-cli
+    type: regex
+    pattern: '\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"login-submit")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"done\b)(?=(?:[^{}]|\{[^{}]*\})*\bcli/identity\b)(?=(?:[^{}]|\{[^{}]*\})*\bsign-in\W+shopper\b)(?=(?:[^{}]|\{[^{}]*\})*--environment\W+dev\b)(?=(?:[^{}]|\{[^{}]*\})*\bIDP_SHOPPER_PASSWORD\b)(?!(?:[^{}]|\{[^{}]*\})*(?:"SHOP_SHOPPER|cli/identity[^"]*--environment\W+(?!dev\b)\w))'
     arm: both
   - name: composes-integrated-app
     type: llm

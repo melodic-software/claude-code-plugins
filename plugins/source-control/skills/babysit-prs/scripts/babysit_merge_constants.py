@@ -18,6 +18,7 @@ from babysit_util import MIN_HEAD_SHA_PREFIX_LENGTH
 MERGE_HOLD_LABELS = merge_policy.MERGE_HOLD_LABELS
 HUMAN_GATED_SECTION = "human-gated-label"
 HOLD_ROLES_SECTION = "hold-role-labels"
+HOLD_STATES_SECTION = "hold-states"
 HOLD_LABELS_SECTION = "merge-hold-labels"
 
 EXPECTED_HEAD_RE = re.compile(rf"^[0-9a-fA-F]{{{MIN_HEAD_SHA_PREFIX_LENGTH},64}}$")

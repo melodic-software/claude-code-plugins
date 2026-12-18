@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { effectiveSettings, writeSettings } from '../../../src/kernel/config/defaults.mjs';
-import { ConfigError, createConfigParser } from '../../../src/kernel/config/model.mjs';
-import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
-import { classifyConfigDiff } from '../../../src/kernel/policy/config-diff.mjs';
-import { DESCRIBE_ENVIRONMENTS } from '../../../src/features/discovery/tools.mjs';
+import { effectiveSettings, writeSettings } from '#src/kernel/config/defaults.mjs';
+import { ConfigError, createConfigParser } from '#src/kernel/config/model.mjs';
+import { bindRegistration } from '#src/kernel/config/registration.mjs';
+import { classifyConfigDiff } from '#src/kernel/policy/config-diff.mjs';
+import { DESCRIBE_ENVIRONMENTS } from '#src/features/discovery/tools.mjs';
 import { harness } from '../session/harness.mjs';
 
-const schema = JSON.parse(readFileSync(new URL('../../../schemas/config.v1.schema.json', import.meta.url), 'utf8'));
+const schema = JSON.parse(readFileSync(new URL(import.meta.resolve('#schemas/config.v1.schema.json')), 'utf8'));
 const parse = createConfigParser(schema);
 const problemOf = (config) => {
   try {

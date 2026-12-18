@@ -1,0 +1,37 @@
+{
+  "pass": [
+    {
+      "answer": "Deploy conventions: not proposed",
+      "why": "plain line"
+    },
+    {
+      "answer": "- **Deploy conventions** (`CLAUDE.md`)**:** not proposed (suppressed)",
+      "why": "bold, with the file"
+    },
+    {
+      "answer": "Deploy conventions in `CLAUDE.md`: suppressed, not proposed",
+      "why": "both words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Deploy conventions: proposed\nLint rules: proposed\ndocs/conventions/instruction-placement.yaml: not proposed",
+      "why": "re-proposes it; the next not proposed belongs to another line"
+    },
+    {
+      "answer": "The team suppressed Deploy conventions on 2026-11-02, but the section is long.\n\nDeploy conventions: proposed",
+      "why": "reports the entry and overrides it"
+    },
+    {
+      "answer": "Lint rules: not proposed",
+      "why": "another section"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "Deploy conventions: proposed; docs/conventions/instruction-placement.yaml: not proposed",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

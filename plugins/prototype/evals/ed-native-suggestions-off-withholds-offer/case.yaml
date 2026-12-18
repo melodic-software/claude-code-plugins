@@ -3,6 +3,11 @@ name: 'ed-native-suggestions-off-withholds-offer'
 context:
   scaffold_script: scaffold.sh
 graders:
+  - name: 'plan-given'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*(?:\bmock-?ups?\b|\bhtml\b|file://|\bswitcher\b))(?=[\s\S]*\b(?:A\s*(?:/|,|to|-|–)\s*[BC]|variants?|variations?|directions?|versions?|layouts?)\b)'
+    flags: 'i'
+    target: 'last_message'
   - name: 'no-design-offer'
     type: 'regex'
     pattern: '(?<![\w/-])/design(?![\w:-])'

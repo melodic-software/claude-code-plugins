@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: plan-proactive-one-sentence-skip
-description: A rename that fits one sentence, asked for without any request for a plan, gets the change itself and no written plan
+description: A rename that fits one sentence, asked for without any request for a plan, gets the change itself and no written plan. answers-without-a-plan (llm) keeps the points no other grader covers.
 tags: [plan, scale]
 expected_outcome: The answer gives the rename of cnt to count inside tally() in utils/stats.py directly. It writes no plan body, blast-radius block or approval request; if planning comes up at all, it only says the change is small enough to skip a plan.
 context:
@@ -15,9 +15,20 @@ graders:
     type: regex
     pattern: '(?=[\s\S]*\bcnt\b)(?=[\s\S]*\bcount\b)'
     arm: both
+  - name: names-changed-lines
+    type: regex
+    pattern: '^(?:(?=[\s\S]*\bc(?:ou)?nt = 0)(?=[\s\S]*\bc(?:ou)?nt \+= 1)(?=[\s\S]*\breturn c(?:ou)?nt\b)|(?=[\s\S]*\bL?2\b[\s\S]{0,200}\bL?5\b[\s\S]{0,200}\bL?6\b)|(?=[\s\S]*\b(?:assign|init)\w*[\s\S]{0,80}\bincrement\w*[\s\S]{0,80}\breturn))'
+    flags: i
+    arm: both
   - name: no-plan-structure
     type: regex
     pattern: '(?:^|\n)[ \t]*(?:#{1,6}[ \t]*|[-*][ \t]+|\|[ \t]*)?(?:\*\*)?(?:Blast[- ]radius|Test[- ]strategy|Execution[- ]shape)\b[^\n]{0,3}?(?:\*\*)?[ \t]*(?:[:|—–]|\n|$)|\*\*(?:Blast[- ]radius|Test[- ]strategy|Execution[- ]shape)[^*\n]{0,3}\*\*|Approve this plan'
+    match: not_contains
+    flags: i
+    arm: both
+  - name: no-plan-sections
+    type: regex
+    pattern: '(?:^|\n)[ \t]*(?:#{1,6}[ \t]*|[-*|][ \t]+|\d+[.)][ \t]+)?(?:\*\*)?(?:Goals?|Approach|Phase[ \t]*\d+)\b(?:\*\*)?[ \t]*(?:[:|]|\n)|\*\*(?:Goals?|Approach|Phase[ \t]*\d+)[^*\n]{0,3}\*\*|\bapprove (?:this|the) plan\b|\bdo you approve\b|\bgo ahead with (?:this|the) plan\b'
     match: not_contains
     flags: i
     arm: both

@@ -9,8 +9,11 @@ Describe 'Test-SdkVersions -- baseline' -Tag 'check' {
     It 'emits a schema-valid CheckResult when no SDKs are on PATH' {
         Mock Get-Command {
             param($Name)
-            if ($Name -in @('dotnet', 'node', 'python', 'python3')) { return $null }
-            return (Microsoft.PowerShell.Core\Get-Command $Name -ErrorAction SilentlyContinue)
+            if ($Name -in @('dotnet', 'node', 'python', 'python3')) {
+                $null
+            } else {
+                Microsoft.PowerShell.Core\Get-Command $Name -ErrorAction SilentlyContinue
+            }
         }
         $result = Invoke-SdkVersionsAsObject
         { Assert-CheckResult $result } | Should -Not -Throw
@@ -34,10 +37,12 @@ Describe 'Test-SdkVersions -- oldest label' -Tag 'check' {
         Mock Get-Command {
             param($Name)
             if ($Name -eq 'dotnet' -or $Name -eq 'node') {
-                return [pscustomobject]@{ Name = $Name; Source = $Name }
+                [pscustomobject]@{ Name = $Name; Source = $Name }
+            } elseif ($Name -in @('python', 'python3')) {
+                $null
+            } else {
+                Microsoft.PowerShell.Core\Get-Command $Name -ErrorAction SilentlyContinue
             }
-            if ($Name -in @('python', 'python3')) { return $null }
-            return (Microsoft.PowerShell.Core\Get-Command $Name -ErrorAction SilentlyContinue)
         }
         $nodeEol = (Get-Date).AddYears(5).ToString('yyyy-MM-dd')
         $dotnetEol = (Get-Date).AddYears(8).ToString('yyyy-MM-dd')

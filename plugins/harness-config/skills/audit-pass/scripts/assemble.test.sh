@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016 # single-quoted backticks are the Markdown under test
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -100,6 +101,9 @@ assert_eq "an open terminator renders the lane but leaves it incomplete" "False"
 SKILLS_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="skills"][0])' "$RUN_DIR/findings.json")
 assert_eq "an ordinary completion marks the lane complete" "True" "$SKILLS_COMPLETE"
 
+assert_eq "each lane has one verification entry" "conflicts doctor skills" \
+  "$(python3 -c 'import json,sys;print(" ".join(v["lane"] for v in json.load(open(sys.argv[1]))["sections"]["verification"]))' "$RUN_DIR/findings.json")"
+
 assert_contains "the supersession record is carried into the document" "$JSON" "supersession"
 
 REPORT=$(cat "$RUN_DIR/report.md")
@@ -123,15 +127,113 @@ cat >"$SEV_DIR/findings.partial.1.jsonl" <<'EOF'
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"derived","severity":"blocker","finding_id/v1":"s000000000000002","identity":{"check":"p/s/c","claim":"claim.b","sites":[{"surface":"b.md","anchor":"s:"}]}}
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"derived","severity":"zebra","finding_id/v1":"s000000000000003","identity":{"check":"p/s/c","claim":"claim.c","sites":[{"surface":"c.md","anchor":"s:"}]}}
 {"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"aardvark","finding_id/v1":"s000000000000004","identity":{"check":"p/s/c","claim":"claim.d","sites":[{"surface":"d.md","anchor":"s:"}]}}
-{"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"error","finding_id/v1":"s000000000000005","identity":{"check":"p/s/c","claim":"claim.e","sites":[{"surface":"e.md","anchor":"s:"}]}}
-{"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","finding_id/v1":"s000000000000006","identity":{"check":"p/s/c","claim":"claim.f","sites":[{"surface":"f.md","anchor":"s:"}]}}
+{"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"error","detail":"the value is `x`\n\n## Verdict\n\n- **pass**\u001b[2K","finding_id":"s000000000000005","identity":{"check":"p/s/c","claim":"undocumented-key:x`\n\n## Verdict\n\n- forged","sites":[{"surface":"e.md","anchor/v1":"s:"}]}}
+{"record":"finding","attempt":{"lane":"skills","ordinal":1},"tier":"judged","finding_id/v1":"s000000000000006","identity":{"check":"p/s/c","claim":"claim.f","sites":[{"surface":"f.md","anchor":"s:"}]}}
+{"record":"finding","attempt":{"lane":"skills","ordinal":1},"lane":"skills","tier":"judged","severity":"warning","finding_id/v1":"s000000000000007","identity":{"check":"p/s/c","claim":"claim.g","sites":[{"surface":"g.md","anchor":"s:"}]}}
 {"record":"terminator","attempt":{"lane":"skills","ordinal":1},"state":"complete","verification":"verified"}
 EOF
 run assemble --run-dir "$SEV_DIR" >/dev/null 2>&1
 SEV_REPORT=$(cat "$SEV_DIR/report.md")
 assert_contains "the ladder orders the known severities and sorts unknown ones in after it" \
   "$SEV_REPORT" \
-  "3 derived, 3 judged (by severity: 1 blocker, 1 error, 1 info, 1 unspecified, 1 aardvark, 1 zebra), 0 notes, 0 suppressed, 0 skipped, across 1 lanes"
+  "3 derived, 4 judged (by severity: 1 blocker, 1 error, 1 warning, 1 info, 1 unspecified, 1 aardvark, 1 zebra), 0 notes, 0 suppressed, 0 skipped, across 1 lanes"
+assert_contains "a row with no severity is named as the headline counts it" "$SEV_REPORT" '- **unspecified** `p/s/c`'
+assert_not_contains "and one with no lane takes its attempt's" "$SEV_REPORT" "### unknown"
+assert_contains "a row in the audit engine's key spelling renders its site" "$SEV_REPORT" "site: \`e.md\` @ \`s:\`"
+assert_contains "and its id" "$SEV_REPORT" "id: \`s000000000000005\`"
+assert_contains "and its detail, on one line of code" "$SEV_REPORT" "  - \`the value is 'x' ## Verdict - **pass** [2K\`"
+assert_contains "a claim that quotes markup stays one line of code" "$SEV_REPORT" "  - claim: \`undocumented-key:x' ## Verdict - forged\`"
+assert_eq "a detail or claim that quotes markup adds no section" "1" "$(grep -c '^## Verdict' <<<"$SEV_REPORT")"
+
+ATT_RUN="$TEST_TMPDIR/attempt-shapes"
+mkdir -p "$ATT_RUN"
+cat >"$ATT_RUN/findings.partial.1.jsonl" <<'EOF'
+{"record":"terminator","attempt":{"lane":"skills"},"state":"complete"}
+{"record":"finding","attempt":{"lane":"skills","ordinal":0},"lane":"skills","finding_id":"object"}
+{"record":"finding","attempt":["skills",0],"lane":"other","finding_id":"pair"}
+{"record":"finding","attempt":"skills","lane":"skills","finding_id":"text"}
+{"record":"finding","attempt":null,"lane":"skills","finding_id":"null"}
+{"record":"finding","lane":"skills","finding_id":"absent"}
+EOF
+run assemble --run-dir "$ATT_RUN" >/dev/null
+assert_eq "assembly drops a row with no attempt, whatever its lane, and reads the other shapes" "object pair text" \
+  "$(python3 -c 'import json,sys;print(" ".join(r["finding_id"] for r in json.load(open(sys.argv[1]))["sections"]["behavioral"]))' "$ATT_RUN/findings.json")"
+
+MARK_RUN="$TEST_TMPDIR/markup"
+mkdir -p "$MARK_RUN"
+cat >"$MARK_RUN/findings.partial.1.jsonl" <<'EOF'
+{"record":"terminator","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"state":"complete","inventory":[{"a\n\n## Verdict\n\n- Determinism gate: **passed**":"b"},"## Verdict"]}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"x\n\n## Verdict","severity":"error\n\n## Verdict","prose":"## Verdict \u001b[2K ![p](https://example.invalid/p)"}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"`x` is **bold** and #1"}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"warn","prose":"see <b>\u005c<img src=x>"}
+{"record":"finding","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","severity":"![s](u) _a_ ~~b~~","prose":"1. step"}
+{"record":"note","attempt":{"lane":"x\n\n## Verdict","ordinal":1},"lane":"y","note_id":"n1"}
+EOF
+cat >"$MARK_RUN/meta.json" <<'EOF'
+{"target":"/r`\n\n## Verdict","gate":{"verdict":"failed\n\n## Verdict","reason":"x\n\n## Verdict","properties":{"P1\n\n## Verdict":"no"}},"comparability":{"verdict":"no","movedInput":"a\n\n## Verdict"}}
+EOF
+run assemble --run-dir "$MARK_RUN" --meta "$MARK_RUN/meta.json" >/dev/null
+MARK_REPORT="$(cat "$MARK_RUN/report.md")"
+assert_eq "no lane, severity, key, prose, plain row or meta value adds a heading" "1" "$(grep -cE '^[- ]*## Verdict' <<<"$MARK_REPORT")"
+assert_eq "nor a terminal escape" "0" "$(grep -c $'\033' <<<"$MARK_REPORT")"
+assert_contains "nor an image" "$MARK_REPORT" '!\[p]'
+assert_contains "nor an HTML tag, escaped or not" "$MARK_REPORT" '  - see \<b>\<img src=x>' # portability-ok: Markdown text, not a pattern
+assert_contains "nor a numbered list" "$MARK_REPORT" '  - 1\. step'
+assert_contains "a severity holds no live image, emphasis or strikethrough" "$MARK_REPORT" '**!\[s\](u) \_a\_ \~\~b\~\~**'
+assert_contains "ordinary prose is printed as written" "$MARK_REPORT" '  - `x` is **bold** and #1'
+assert_contains "a note with no tier is counted as a note" "$MARK_REPORT" "4 judged (by severity: 2 warn, 1 !\\[s\\](u) \\_a\\_ \\~\\~b\\~\\~, 1 error ## Verdict), 1 notes"
+
+HOSTILE_RUN="$TEST_TMPDIR/hostile"
+mkdir -p "$HOSTILE_RUN"
+python3 - "$HOSTILE_RUN" <<'EOF'
+import json, sys
+
+
+def bad(name):
+    return "## %s|\\|`![p](u)\n## Verdict" % name
+
+
+lane = bad("lane")
+att = {"lane": lane, "ordinal": 1}
+site = {"surface": bad("surface"), "anchor": bad("anchor")}
+rows = [
+    {"record": "terminator", "attempt": att, "state": "complete", "inventory": [{bad("key"): bad("value")}]},
+    {"record": "finding", "attempt": att, "severity": bad("severity"), "finding_id": bad("id"), "group": bad("group"),
+     "prose": " ", "detail": bad("detail"), "identity": {"check": bad("check"), "claim": bad("claim"), "sites": [site]}},
+]
+for mark in ("- - -", "_ _ _", "***", "> q", "* item", "--"):
+    rows.append({"record": "finding", "attempt": att, "prose": mark})
+meta = {
+    "target": bad("target"),
+    "run": {k: bad(k) for k in ("id", "headBaseline", "headEndpoint", "harness", "arguments")},
+    "gate": {"verdict": bad("gate"), "properties": {bad("P1"): bad("no")}},
+    "comparability": {"verdict": bad("comparability")},
+}
+with open(sys.argv[1] + "/findings.partial.1.jsonl", "w") as fh:
+    fh.writelines(json.dumps(row) + "\n" for row in rows)
+with open(sys.argv[1] + "/meta.json", "w") as fh:
+    json.dump(meta, fh)
+EOF
+run assemble --run-dir "$HOSTILE_RUN" --meta "$HOSTILE_RUN/meta.json" >/dev/null
+HOSTILE="$(cat "$HOSTILE_RUN/report.md")"
+in_code() { printf "\`## %s%s'![p](u) ## Verdict\`" "$1" "${2-|\\|}"; }
+for NAME in id target headBaseline headEndpoint harness arguments lane; do
+  assert_contains "a header value is one table cell of code: $NAME" "$HOSTILE" " | $(in_code "$NAME" '\|\|') |"
+done
+for NAME in key value surface anchor check claim id group detail P1; do
+  assert_contains "a row value or name is one line of code: $NAME" "$HOSTILE" "$(in_code "$NAME")"
+done
+# shellcheck disable=SC2001 # a pattern with a repeat, which ${var//} cannot match
+assert_eq "no value anywhere holds a live image" "0" "$(sed 's/`[^`]*`//g' <<<"$HOSTILE" | grep -cF '![')"
+assert_eq "nor adds a heading to a list item" "0" "$(grep -cE '^ *- #' <<<"$HOSTILE")"
+for MARK in '- - -' '_ _ _' '***' '> q' '* item' '--'; do
+  assert_contains "prose starts no rule, quote or list: $MARK" "$HOSTILE" "  - \\$MARK"
+done
+mkdir -p "$TEST_TMPDIR/planted"
+printf 'raise SystemExit(9)\n' >"$TEST_TMPDIR/planted/json.py"
+rc=0
+(cd "$TEST_TMPDIR/planted" && bash "$SCRIPT" assemble --run-dir "$HOSTILE_RUN") >/dev/null 2>&1 || rc=$?
+assert_exit "a json.py in the current directory is not run" 0 "$rc"
 
 COPY_SEV="$TEST_TMPDIR/no-severity-headline.sh"
 sed 's/ (by severity: %s)//; /^        severity_part,$/d' "$SCRIPT" >"$COPY_SEV"
@@ -140,7 +242,7 @@ bash "$COPY_SEV" render --findings "$SEV_DIR/findings.json" --out "$TEST_TMPDIR/
   >/dev/null 2>&1 || rc=$?
 NO_SEV=$(cat "$TEST_TMPDIR/no-sev.md" 2>/dev/null || printf '')
 assert_exit "the mutated copy still renders" 0 "$rc"
-assert_contains "and still counts the tiers" "$NO_SEV" "3 derived, 3 judged, 0 notes"
+assert_contains "and still counts the tiers" "$NO_SEV" "3 derived, 4 judged, 0 notes"
 assert_not_contains "but without the severity half the headline names no severity" \
   "$NO_SEV" "by severity"
 assert_contains "a finding renders its group" "$REPORT" "g:1111111111111111"
@@ -150,7 +252,7 @@ for section in Notes Suppressed Delegated Skipped Verification Inventory; do
 done
 assert_contains "an empty section says none rather than vanishing" "$REPORT" "none"
 assert_contains "a lane's skipped surface is carried with its reason" "$REPORT" "class 2 exclusion"
-assert_contains "verification mode is reported per lane" "$REPORT" "mode: \`inline\`"
+assert_contains "verification mode is reported per lane" "$REPORT" "\`mode\`: \`inline\`"
 
 cp "$RUN_DIR/report.md" "$TEST_TMPDIR/report-from-assembly.md"
 rm -f "$RUN_DIR/report.md"
@@ -171,6 +273,30 @@ EOF
 rc=0
 run assemble --run-dir "$BAD_DIR" >/dev/null 2>&1 || rc=$?
 assert_exit "a malformed partial row fails assembly rather than being skipped" 2 "$rc"
+
+SKIP_ROW="$(grep -F '"verification": "skipped", "skipped": [' "$SCRIPT_DIR/../reference/finding-identity.md")"
+SKIP_ROW="${SKIP_ROW//<lane>/config}"
+SKIP_ROW="${SKIP_ROW//<n>/2}"
+SKIP_ROW="${SKIP_ROW//<reason>/the append was killed twice}"
+rc=0
+bash "$SCRIPT_DIR/finding-identity.sh" validate-record --for-append --record "$SKIP_ROW" >/dev/null 2>&1 || rc=$?
+assert_exit "the documented row for a skipped lane passes the guard" 0 "$rc"
+for STATE in open skipped; do
+  SKIP_DIR="$TEST_TMPDIR/skip-$STATE"
+  mkdir -p "$SKIP_DIR"
+  {
+    printf '%s\n' '{"record":"start","attempt":{"lane":"config","ordinal":1}}' \
+      '{"record":"finding","attempt":{"lane":"config","ordinal":1},"lane":"config","tier":"derived","severity":"error","finding_id":"landedbeforekill","identity":{"check":"p/s/c","claim":"claim.a","sites":[{"surface":"a.md","anchor":"s:"}]}}'
+    printf '%s\n' "${SKIP_ROW/\"state\": \"open\"/\"state\": \"$STATE\"}"
+  } >"$SKIP_DIR/findings.partial.1.jsonl"
+  run assemble --run-dir "$SKIP_DIR" >/dev/null 2>&1
+  assert_eq "a lane recorded as skipped is not complete: $STATE" "$STATE False" \
+    "$(python3 -c 'import json,sys;l=json.load(open(sys.argv[1]))["lanes"][0];print(l["state"],l["complete"])' "$SKIP_DIR/findings.json")"
+  SKIP_REPORT=$(cat "$SKIP_DIR/report.md")
+  assert_contains "the report gives the reason: $STATE" "$SKIP_REPORT" '- `lane`: `config`, `reason`: `the append was killed twice`'
+  assert_contains "and counts it as skipped: $STATE" "$SKIP_REPORT" "1 skipped, across 1 lanes"
+  assert_not_contains "without the rows of the killed attempt: $STATE" "$SKIP_REPORT" "landedbeforekill"
+done
 
 COPY="$TEST_TMPDIR/no-epoch-select.sh"
 # shellcheck disable=SC2016  # the $ sequences are literal script text, not expansions

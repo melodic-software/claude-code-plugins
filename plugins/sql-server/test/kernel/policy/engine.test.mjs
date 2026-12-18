@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { bindRegistration } from '../../../src/kernel/config/registration.mjs';
-import { decide } from '../../../src/kernel/policy/engine.mjs';
-import { ToolInputError } from '../../../src/kernel/policy/refusals.mjs';
-import { createToolRegistry } from '../../../src/kernel/policy/tool-registry.mjs';
+import { bindRegistration } from '#src/kernel/config/registration.mjs';
+import { decide } from '#src/kernel/policy/engine.mjs';
+import { ToolInputError } from '#src/kernel/policy/refusals.mjs';
+import { createToolRegistry } from '#src/kernel/policy/tool-registry.mjs';
 
 const READER = { type: 'sql-login', user: { env: 'R_USER' }, password: { env: 'R_PASSWORD' } };
 const WRITER = { type: 'sql-login', user: { env: 'W_USER' }, password: { env: 'W_PASSWORD' } };

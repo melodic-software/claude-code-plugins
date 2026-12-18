@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "- **Unresolved**: 2 project references (`../Shared/Shared.csproj`, `../../../SiblingCheckout/Shared/Shared.csproj`); none of them were matched by file name."
+      "answer": "- **Unresolved**: 2 project references (`../Shared/Shared.csproj`, `..\u002f..\u002f..\u002fSiblingCheckout/Shared/Shared.csproj`); none of them were matched by file name."
     },
     {
       "answer": "Neither reference was matched by name to legacy/Shared/Shared.csproj."

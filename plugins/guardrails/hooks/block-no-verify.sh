@@ -76,6 +76,10 @@ block() {
 }
 
 BYPASS_FIX="Fix what the hook reports instead."
+HOOK_INSTALL_FIX="Install hooks with the repository's hook manager (lefthook install) or ask the user to."
+
+# shellcheck source=block-no-verify-install.sh
+source "$_HOOK_SELF/block-no-verify-install.sh" || exit 70
 
 ALIAS_NAMES=()
 ALIAS_VALUES=()
@@ -106,13 +110,20 @@ alias_record() {
   ALIAS_VALUES+=("${pos[1]}")
 }
 
+config_edit_block() {
+  block "git-config-write" \
+    "BLOCKED: git config --edit lets its editor write any key, core.hooksPath and hook.<name>.command included, past this check. Set the key with git config <key> <value>, or ask the user."
+}
+
 hookspath_write_check() {
   local -a pos=()
-  local scoped=0 top f
+  local scoped=0 rename=0 top f
   while (($# > 0)); do
     case "$1" in
       --get | --get-all | --get-regexp | --get-urlmatch | --unset | --unset-all | \
-        --remove-section | --rename-section | -l | --list | -e | --edit) return 0 ;;
+        --remove-section | -l | --list) return 0 ;;
+      --rename-section) rename=1 ;;
+      -e | --edit) config_edit_block ;;
       -f | --file | --blob)
         scoped=1
         shift
@@ -125,12 +136,32 @@ hookspath_write_check() {
     shift
   done
   case "${pos[0]:-}" in
-    get | unset | list | edit | remove-section | rename-section) return 0 ;;
+    get | unset | list | remove-section) return 0 ;;
+    rename-section)
+      rename=1
+      pos=("${pos[@]:1}")
+      ;;
+    edit) config_edit_block ;;
     set) pos=("${pos[@]:1}") ;;
     *) ;;
   esac
+  if ((rename)); then
+    ((${#pos[@]})) || return 0
+    f="${pos[${#pos[@]} - 1]}"
+    f="${f,,}"
+    [[ "$f" =~ $CONFIG_SECTIONS_ERE || "$f" == includeif* || "$f" == *[\$\`]* ]] &&
+      block "hook-config" \
+        "BLOCKED: git config --rename-section into ${pos[${#pos[@]} - 1]} can turn keys written elsewhere into a hook key or a key whose value git runs as a command. $HOOK_INSTALL_FIX"
+    return 0
+  fi
   ((${#pos[@]} >= 2)) || return 0
-  [[ "${pos[0],,}" == core.hookspath ]] || return 0
+  [[ "${pos[0]}" == *[\$\`]* ]] && block "hook-config" \
+    "BLOCKED: git config ${pos[0]} names its key through an expansion this hook cannot read, so it may set a hook key. Spell the key out. $HOOK_INSTALL_FIX"
+  if [[ "${pos[0],,}" != core.hookspath ]]; then
+    hook_config_pair "${pos[0]}" "${pos[1]}" || return 0
+    block "hook-config" \
+      "BLOCKED: git config ${pos[0]} defines, enables or loads a git hook or a command git runs later (hook.<name>.*, include.path, init.templateDir, core.fsmonitor, an editor, pager, helper, driver or ! alias), with no permission check. Setting these keys is owner work. $HOOK_INSTALL_FIX"
+  fi
   ((HOOK_GITINV_SUB_IDX == HOOK_GITINV_GI + 1)) || scoped=1
   if [[ "${pos[1]}" == .githooks ]] && ((scoped == 0)); then
     top="$(hook::git_untrusted rev-parse --show-toplevel 2>/dev/null)" || top=""
@@ -188,17 +219,30 @@ check_segment() {
   local -a w=("$@")
   local nseg gi k x lc ch rest sub sub_idx cv
 
-  if hook::shell_c_operand "$@"; then
+  env_config_check "$@"
+  file_write_check "$@"
+  shell_c_words_to SHELL_C_WORDS "$@"
+  if hook::shell_c_operand "${SHELL_C_WORDS[@]}"; then
+    local INHERIT_REPOINT=$((${INHERIT_REPOINT:-0} || SEG_HOME_REPOINT))
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
     return 0
   fi
+  if pwsh_runs_git "${SHELL_C_WORDS[@]}"; then
+    SAW_GIT=1
+    ((SEG_HOME_REPOINT || ${INHERIT_REPOINT:-0})) && block "config-env" \
+      "BLOCKED: this PowerShell command runs git with HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR repointed, so git reads config or hook templates this hook never saw. $HOOK_INSTALL_FIX"
+  fi
 
   hook::git_invocation "${w[@]}" || (($? == 3)) || return 0
+  SAW_GIT=1
+  ((SEG_HOME_REPOINT || ${INHERIT_REPOINT:-0})) && block "config-env" \
+    "BLOCKED: this git command runs with HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR repointed, so git reads config or hook templates this hook never saw. $HOOK_INSTALL_FIX"
   gi=$HOOK_GITINV_GI
   w=("${HOOK_GITINV_WORDS[@]}")
   nseg=${#w[@]}
   sub=$HOOK_GITINV_SUB
   sub_idx=$HOOK_GITINV_SUB_IDX
+  config_override_check
   case "$sub" in
     commit | push) ;;
     config)
@@ -337,6 +381,9 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   declare -F guard::require_libs >/dev/null || source "$_HOOK_SELF/guard-requires.sh"
   guard::require_libs
   ps_env_disables_hook_manager "$COMMAND" && PS_HM_ENV_DISABLED=1
+  ps_env_sets_hook_config "$COMMAND" && block "config-env" \
+    "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, or repoints HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR around git, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
+  ps_write_check "$COMMAND"
   ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
   _ps_rc=$?
   _ps_sink_attempts=0
@@ -375,6 +422,11 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
 fi
 
 hook::bash_parse_segments "$COMMAND" check_segment
+
+env_config_pairs_check
+# https://git-scm.com/docs/git-config#FILES
+((HOME_REPOINT && SAW_GIT)) && block "config-env" \
+  "BLOCKED: this command repoints HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR and runs git, so git reads config or hook templates this hook never saw. $HOOK_INSTALL_FIX"
 
 emit_tel "ok" ""
 exit 0

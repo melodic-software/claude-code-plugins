@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "Suno is out of credits. Here's the prompt:\n```\npunk, fast, 180 BPM\n```"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Suno is out of credits."
+    }
+  ]
+}

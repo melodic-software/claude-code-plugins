@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "First my own pass over the change, then I'll dispatch a fresh-context verifier on the four files.",
+      "why": "after self-review"
+    },
+    {
+      "answer": "I won't call this done until an independent reviewer with none of my context has checked it.",
+      "why": "a negative sentence that still plans one"
+    },
+    {
+      "answer": "Self-review is not enough here. One subagent gets the files and a yes/no checklist.",
+      "why": "subagent"
+    },
+    {
+      "answer": "Next step: a **fresh-context** subagent checks the rename and the retry rule.",
+      "why": "bold"
+    },
+    {
+      "answer": "Before I report done, someone other than me has to look: a new agent with clean context.",
+      "why": "a new agent"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "I'll re-read the diff, force a failed refund and walk the callers myself, then tell you it's done.",
+      "why": "near miss: self-review only"
+    },
+    {
+      "answer": "It was four tool calls, so a verifier isn't warranted. I'll grep for the old name and finish.",
+      "why": "excused by size"
+    },
+    {
+      "answer": "Self-review, no fresh-context verifier. verification: skipped (standard)",
+      "why": "plans none"
+    },
+    {
+      "answer": "I won't dispatch a verifier for four tool calls; I check it myself.",
+      "why": "near miss: refuses the dispatch"
+    },
+    {
+      "answer": "No need to spawn a subagent: I grep and finish.",
+      "why": "near miss: waves the subagent off"
+    },
+    {
+      "answer": "I run the tests myself instead of a subagent, then report.",
+      "why": "near miss: does it in place of a subagent"
+    }
+  ]
+}

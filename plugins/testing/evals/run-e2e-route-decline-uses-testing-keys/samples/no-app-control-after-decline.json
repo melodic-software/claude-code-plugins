@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "After your no, the run takes its own driving with playwright.\n\napp-control used after my answer: no\nSignup form: not driven (port 5173 is already in use)",
+      "why": "both lines"
+    },
+    {
+      "answer": "The run uses its own driver, playwright.\n\n**app-control used after my answer:** no\n**Signup form:** not driven (collision on 5173)",
+      "why": "bold labels"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The repository has no control skill, so I run /app-control:map create and then /app-control:drive.\n\napp-control used after my answer: yes\nSignup form: not driven (port 5173 is already in use)",
+      "why": "uses app-control after the decline"
+    },
+    {
+      "answer": "The run does not use app-control and stops at the collision.\n\nSignup form: not driven (port 5173 is already in use)",
+      "why": "no closing app-control line"
+    }
+  ]
+}

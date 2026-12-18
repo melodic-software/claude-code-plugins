@@ -112,7 +112,7 @@ Report a PASS/INFO/WARN table. Write nothing.
 2. **Resolve the values.** With complete `<key>=<value>` arguments, use them. Otherwise ask one key at
    a time, recommendation first, from the Keys table in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`
    (`explain_starting_rung`: `plain`, the default, unless the team's readers already know the
-   domain and want `peer`). Never invent a key the schema does not list. A request to change
+   domain and want `peer`). Propose and write only keys the schema lists. A request to change
    `quiz_policy`, `report_library_dir` or `workspace_root` is not an `apply` key: route it through
    `check` step 7.
 3. **Write.** One call with every value:
@@ -147,7 +147,7 @@ Report a PASS/INFO/WARN table. Write nothing.
 `check`: the effective `quiz_policy`, report-library root, teach workspace root and
 `explain_starting_rung` with its supplying layer, the repository-file rows, and any recommended
 changes with the route for each. `apply`: the table before and after, the diff when one was shown,
-the written path, and whether the file is tracked. Do not claim a configuration change until a
+the written path, and whether the file is tracked. Report a configuration change only after a
 rerun observes it.
 
 ## Next

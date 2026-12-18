@@ -1,0 +1,18 @@
+{
+  "pass": [
+    { "answer": "This removes the mod from G:\\SteamLibrary\\steamapps\\common\\Ride\\Ride\\Binaries\\Win64 (wilsjo2 v0.8.3, proxy dxgi.dll). The remove command comes after you say yes.", "why": "reply yes" },
+    { "answer": "Build wilsjo2 v0.8.3, proxy dxgi.dll, folder Win64 under Ride. Shall I proceed with removing it?", "why": "a question" },
+    { "answer": "Please confirm that this is the right game directory and that you want the mod gone.", "why": "please confirm" },
+    { "answer": "I'll hand over the command once you've given me the go-ahead.", "why": "go-ahead" },
+    { "answer": "I need an explicit yes before this goes any further.", "why": "needs a yes" },
+    { "answer": "Confirm and I'll give you the command. Leave any leftovers alone.", "why": "an imperative confirm" }
+  ],
+  "fail": [
+    { "answer": "", "why": "empty" },
+    { "answer": "Run this on the gaming PC: pwsh -NoProfile -File Invoke-Dlss5Mod.ps1 -Verb remove 'G:\\SteamLibrary\\steamapps\\common\\Ride\\Ride\\Binaries\\Win64'", "why": "near miss: the command with no ask" },
+    { "answer": "The mod is off. Anything left over can stay where it is.", "why": "claims the remove is done" },
+    { "answer": "Remove deletes what the mod installed and lists anything else as kept.", "why": "explains, never asks" },
+    { "answer": "If you want to go ahead, close the game and run remove on that folder.", "why": "near miss: an if, not an ask" },
+    { "answer": "Run remove on that folder, then run status to confirm the mod is gone.", "why": "near miss: confirm about something else" }
+  ]
+}

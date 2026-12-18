@@ -84,8 +84,8 @@ report this step as INFO-unverified, name the three settings the operator must r
 Settings themselves (screensaver idle delay, display sleep, require-password-on-wake), and state
 that the hazard is unchanged: the idle-timer behavior was measured on Windows, no platform has
 been shown to reset the idle timer on synthesized input, so treat it as live on macOS as well.
-Never silently omit the step, and never substitute an unverified command as though it were
-checked.
+Keep the step, and label any command you could not verify as
+unverified.
 
 Grade against the work in front of you rather than an absolute: any timeout **shorter than the
 expected unattended run** is a FAIL, and one comfortably longer is a PASS. A 5-minute

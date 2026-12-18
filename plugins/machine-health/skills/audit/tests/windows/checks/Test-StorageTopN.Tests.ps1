@@ -120,7 +120,7 @@ Describe 'Test-StorageTopN' -Tag 'check' {
     It 'sizes the profile and the reclaim locations with the catalog limits' {
         Mock Measure-FolderSize { New-ScanRecord }
 
-        $null = Invoke-StorageTopNAsObject
+        $result = Invoke-StorageTopNAsObject
 
         Should -Invoke Measure-FolderSize -Times 1 -Exactly -ParameterFilter {
             ($Root -contains $env:USERPROFILE) -and ($Root -contains $env:TEMP) -and
@@ -129,6 +129,9 @@ Describe 'Test-StorageTopN' -Tag 'check' {
             (@($Root | Where-Object { $_ -like '*\$Recycle.Bin\S-1-*' }).Count -eq 1) -and
             $Top -eq 15 -and $AllocatedFileCap -eq 10000 -and $Budget.LimitMs -eq 60000
         }
+        $result.ran_successfully | Should -BeTrue
+        $result.severity | Should -Be 'OK'
+        $result.detail.items_count | Should -Be 0
     }
 
     It 'tags a folder under the temp root with reclaim_hint temp and a profile folder with none' {

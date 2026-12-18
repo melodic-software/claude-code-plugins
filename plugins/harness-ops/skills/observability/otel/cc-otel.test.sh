@@ -130,6 +130,11 @@ else
   skip_case "duckdb not found — skipping mixed cold reads"
 fi
 
+doc_query() {
+  awk -v h="^-- $1" '$0 ~ h { on = 1 } on && !/^--/ { print } on && /;$/ { exit }' \
+    "$SCRIPT_DIR/../context/otel-queries.md" | sed "s/<SINCE_ISO>/$2/"
+}
+
 if [[ "$HAS_DUCKDB" == true ]]; then
   DSTORE="$TMP/decisions"
   mkdir -p "$DSTORE"
@@ -137,12 +142,74 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[%s,%s,%s,%s]}]}]}\n' \
     "$(decision Monitor accept config)" "$(decision Monitor accept config)" \
     "$(decision Monitor accept config)" "$(decision Monitor reject hook)" >"$DSTORE/cc-logs.json"
-  reject_rate_sql="$(awk '/^-- reject rate by tool/ { on = 1 } on && !/^--/ { print } on && /;$/ { exit }' \
-    "$SCRIPT_DIR/../context/otel-queries.md" | sed "s/<SINCE_ISO>/1970-01-01/")"
+  reject_rate_sql="$(doc_query 'reject rate by tool' 1970-01-01)"
   assert_eq "reject rate divides a source's rejects by every decision on the tool" "Monitor,hook,1,4,0.25" \
     "$(CC_OTEL_STORE="$(sql_path "$DSTORE")" duckdb -csv -noheader -init "$INIT" -c "$reject_rate_sql" 2>/dev/null | tr -d '\r')"
 else
   skip_case "duckdb not found — skipping the reject-rate query"
+fi
+
+if [[ "$HAS_DUCKDB" == true ]]; then
+  RSTORE="$TMP/refusals"
+  mkdir -p "$RSTORE"
+  refusal() {
+    local a=""
+    [[ "$1" == - ]] || a+="$(attr server_fallback_hop boolValue "$1")"
+    [[ "$2" == - ]] || a+="$(attr has_category boolValue "$2")"
+    [[ "$3" == - ]] || a+="$(attr category stringValue "\"$3\"")"
+    log_record api_refusal "$a"
+  }
+  printf '{"resourceLogs":[{"scopeLogs":[{"logRecords":[%s,%s,%s,%s,%s,%s,%s,%s,%s]}]}]}\n' \
+    "$(refusal false true cyber)" "$(refusal false true cyber)" "$(refusal false false -)" \
+    "$(refusal false false -)" "$(refusal false true -)" "$(refusal false true quantum_misuse)" \
+    "$(refusal true - -)" "$(refusal true - -)" \
+    "$(log_record safety_event "$(attr category stringValue '"managed_policy"')")" >"$RSTORE/cc-logs.json"
+  run_otel() {
+    CC_OTEL_STORE="$(sql_path "$RSTORE")" duckdb -csv -noheader -init "$INIT" -c "$1" 2>/dev/null | tr -d '\r' | paste -sd'|'
+  }
+  nf='not forwarded by Claude Code; counted under null'
+  assert_eq "OTEL refusals by category: unsent categories read null, a sent one outside the union reads uncategorized, withheld apart, hops and safety_event excluded" \
+    "cyber,2,|cryptanalysis,0,$nf|bio,0,|frontier_llm,0,|reasoning_extraction,0,|general_harms,0,$nf|null,2,|uncategorized,1,|withheld,1," \
+    "$(run_otel "$(doc_query 'refusals by category from OTEL' 1970-01-01)")"
+  assert_eq "OTEL fallback hops count the refusals with server_fallback_hop true" "2" \
+    "$(run_otel "$(doc_query 'fallback hops in window' 1970-01-01)")"
+else
+  skip_case "duckdb not found — skipping the OTEL refusals-by-category and fallback-hops queries"
+fi
+
+# Sanitized transcript line; stop_reason and stop_details follow this until a real refusal replaces it:
+# https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#refusal-response
+REFUSAL_CAPTURE="$SCRIPT_DIR/fixtures/transcript-refusal.capture.jsonl"
+assistant() {
+  local line sd='"stop_details":{"type":"refusal","category":"cyber","explanation":"EXPLANATION"}'
+  line="$(sed -e "s/2026-06-01T00:00:01.000Z/$1/" -e "s/msg_fixture/$2/" "$REFUSAL_CAPTURE")"
+  if [[ "$3" == refusal ]]; then
+    line="${line/'"category":"cyber"'/"\"category\":$4"}"
+  else
+    line="${line/'"stop_reason":"refusal"'/"\"stop_reason\":\"$3\""}"
+    line="${line/"$sd"/'"stop_details":null'}"
+  fi
+  printf '%s\n' "$line"
+}
+
+if [[ "$HAS_DUCKDB" == true ]]; then
+  {
+    assistant 2026-06-01T00:00:01.000Z msg_1 refusal '"cyber"'
+    assistant 2026-06-01T00:00:02.000Z msg_1 refusal '"cyber"'
+    assistant 2026-06-01T00:00:03.000Z msg_2 refusal '"cryptanalysis"'
+    assistant 2026-06-01T00:00:04.000Z msg_3 refusal '"general_harms"'
+    assistant 2026-06-01T00:00:05.000Z msg_4 refusal '"quantum_misuse"'
+    assistant 2026-06-01T00:00:06.000Z msg_5 refusal null
+    assistant 2025-06-01T00:00:00.000Z msg_6 refusal '"bio"'
+    assistant 2026-06-01T00:00:07.000Z msg_7 end_turn -
+  } >"$TMP/session.jsonl"
+  transcript_sql="$(doc_query 'refusals by category from transcripts' 2026-01-01T00:00:00Z)"
+  assert_eq "transcript refusals by category: an unknown category reads uncategorized; one count per message; window applies" \
+    "cyber,1|cryptanalysis,1|bio,0|frontier_llm,0|reasoning_extraction,0|general_harms,1|null,1|uncategorized,1" \
+    "$(CC_OTEL_STORE="$(sql_path "$TMP/no-store")" duckdb -csv -noheader -init "$INIT" \
+      -cmd "SET VARIABLE src = '$(sql_path "$TMP/session.jsonl")';" -c "$transcript_sql" 2>/dev/null | tr -d '\r' | paste -sd'|')"
+else
+  skip_case "duckdb not found — skipping the transcript refusals-by-category query"
 fi
 
 printf '\n%d passed, %d failed\n' "$((CASE_NUM - FAILED))" "$FAILED"

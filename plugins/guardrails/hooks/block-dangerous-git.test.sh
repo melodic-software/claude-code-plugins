@@ -1957,8 +1957,8 @@ if command -v strace >/dev/null 2>&1 && strace -o /dev/null -e trace=execve true
   guard_share 'git status --short'
   benign_creations=$SHARE_CREATIONS
   assert_exit "strace: dispatched benign command exits 0" 0 "$SHARE_RC"
-  assert_eq "strace: guard's own process creations on a benign Bash call are one parse" "$PARSE_CREATIONS" "$SHARE_CREATIONS"
-  assert_eq "strace: guard's own execve count on a benign Bash call is one parse" "$PARSE_EXECVE" "$SHARE_EXECVE"
+  assert_eq "strace: guard's own process creations on a benign plain-word Bash call are zero" 0 "$SHARE_CREATIONS"
+  assert_eq "strace: guard's own execve count on a benign plain-word Bash call is zero" 0 "$SHARE_EXECVE"
 
   guard_share 'git push --force origin main'
   assert_exit "strace: dispatched force-push still blocks under the tracer" 2 "$SHARE_RC"
@@ -1978,8 +1978,8 @@ if command -v strace >/dev/null 2>&1 && strace -o /dev/null -e trace=execve true
 
   guard_share "git push --force-with-lease=main:$SHA1_OID origin main"
   assert_exit "strace: lease pinned to a full SHA-1 object id still allowed under the tracer" 0 "$SHARE_RC"
-  assert_eq "strace: the hash-width probe is one creation over benign" \
-    $((benign_creations + 1)) "$SHARE_CREATIONS"
+  assert_eq "strace: the hash-width probe is one creation over the parse" \
+    $((PARSE_CREATIONS + 1)) "$SHARE_CREATIONS"
   assert_eq "strace: the hash-width probe is one execve over the parse" $((PARSE_EXECVE + 1)) "$SHARE_EXECVE"
 
   probe_log="$TEST_TMPDIR/strace-probe.log"

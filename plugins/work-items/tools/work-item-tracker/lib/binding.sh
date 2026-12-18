@@ -233,9 +233,10 @@ wit_role_label() {
   jq -e '.config.role_labels | . == null or type == "object"' <<<"$json" >/dev/null 2>&1 ||
     wit_invalid "$path" config.role_labels "$(jq -c '.config.role_labels' <<<"$json" 2>/dev/null)" || return 1
   jq -r -e --arg role "$role" --arg default "$4" '.config.role_labels[$role]
+    | if type == "string" and (test("[[:cntrl:]]") | not) then gsub("^[[:space:]]+|[[:space:]]+$"; "") else . end
     | if . == null then $default
       elif type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)
-        and . != "." and . != ".." and (contains(",") | not) then .
+        and . != "." and . != ".." and (contains(",") | not) and (contains("\"") | not) then .
       else error("not a label") end' \
     <<<"$json" 2>/dev/null ||
     wit_invalid "$path" "config.role_labels.$role" "$(jq -c --arg role "$role" '.config.role_labels[$role]' <<<"$json" 2>/dev/null)"
@@ -244,14 +245,16 @@ wit_role_label() {
 wit_config_list() {
   jq -c -e --arg k "$2" --argjson default "$3" '.config[$k]
     | if . == null or . == [] then $default
-      elif type == "array" and all(.[]; type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)) then .
+      elif type == "array" and all(.[]; type == "string" and test("[^[:space:]]") and (test("[[:cntrl:]]") | not)
+          and (test("^[[:space:]]*(null|Null|NULL|~)[[:space:]]*$") | not)) then map(gsub("^[[:space:]]+|[[:space:]]+$"; ""))
       else false end' <<<"$1" 2>/dev/null
 }
 
 wit_config_text() {
   local value
-  value="$(jq -r -e --arg k "$2" '.config[$k]
-    | if . == null then "" elif type == "string" then . else error("not a string") end' <<<"$1" 2>/dev/null)" ||
+  value="$(jq -r -e --arg k "$2" --arg trim "${4:-^[[:space:]]+}" '.config[$k]
+    | if . == null then "" elif type == "string" and (. == "" or (test("[^[:space:]]") and (test("[[:cntrl:]]") | not))) then gsub($trim; "")
+      else error("not a label") end' <<<"$1" 2>/dev/null)" ||
     return 1
   printf '%s\n' "${value:-$3}"
 }
@@ -336,7 +339,7 @@ wit_read_binding() {
   human_gated="$(wit_role_label "$path" "$json" "human-gated" "$WIT_DEFAULT_HUMAN_GATED_LABEL")" || return 1
   autonomous_eligible="$(wit_role_label "$path" "$json" "autonomous-eligible" "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL")" || return 1
   recurring_maintenance="$(wit_role_label "$path" "$json" "recurring-maintenance" "$WIT_DEFAULT_RECURRING_MAINTENANCE_LABEL")" || return 1
-  container="$(wit_config_text "$json" container_label "$WIT_DEFAULT_CONTAINER_LABEL")" ||
+  container="$(wit_config_text "$json" container_label "$WIT_DEFAULT_CONTAINER_LABEL" '^[[:space:]]+|[[:space:]]+$')" ||
     {
       wit_invalid "$path" config.container_label "$(jq -c '.config.container_label' <<<"$json")"
       return 1
