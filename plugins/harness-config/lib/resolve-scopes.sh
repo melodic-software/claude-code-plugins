@@ -22,18 +22,29 @@ scopes::installed_registry_to() {
 }
 
 scopes::network_path() {
-  local path="${1//\\//}" base="${2//\\//}" at="" climbed="" named part rest
-  [[ "$path" != //* ]] || return 0
+  local path="$1" base="${2:-/}" os physical
+  [[ "${path//\\//}" != //* ]] || return 0
   case "${OSTYPE:-}" in
-    msys* | cygwin*) ;;
+    msys* | cygwin*) os=windows path="${path//\\//}" base="${base//\\//}" ;;
+    darwin*) os=darwin ;;
+    linux*) os=linux ;;
     *) return 1 ;;
   esac
-  if [[ "$path" == /* || "$path" == [A-Za-z]:/* ]]; then
-    base=""
-  else
-    [[ "$base" == //* ]] || base="$(cd -P -- "${base:-/}" >/dev/null 2>&1 && pwd || printf '%s' "$base")"
-    [[ "$base" != //* ]] || at=/
+  if [[ "$path" == /* || ("$os" == windows && "$path" == [A-Za-z]:/*) ]]; then
+    scopes::network_walk "$os" "" "$path"
+    return
   fi
+  [[ "$base" == /* || ("$os" == windows && "$base" == [A-Za-z]:/*) ]] || base="${PWD%/}/$base"
+  physical="$base"
+  [[ "$base" == //* ]] || physical="$(cd -P -- "$base" >/dev/null 2>&1 && pwd || printf '%s' "$base")"
+  scopes::network_walk "$os" "$base" "$path" && return 0
+  [[ "$physical" != "$base" ]] || return 1
+  scopes::network_walk "$os" "$physical" "$path"
+}
+
+scopes::network_walk() {
+  local os="$1" base="$2" path="$3" at="" climbed="" named part rest
+  [[ "$os" != windows || "$base" != //* ]] || at=/
   for rest in "$base/" "$path/"; do
     named=""
     while [[ -n "$rest" ]]; do
@@ -42,16 +53,19 @@ scopes::network_path() {
       case "$part" in
         '' | .) ;;
         ..)
-          [[ "$at" != //* || "$at" == //*/*/* ]] || return 0
+          [[ "$os" != windows || "$at" != //* || "$at" == //*/*/* ]] || return 0
           climbed="$climbed$named"
           at="${at%/*}"
           ;;
         *)
           named=1
           at="$at/$part"
-          case "${climbed:+1}$at" in
-            /[Pp][Rr][Oo][Cc] | /'??' | /[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
-            1*/[Pp][Rr][Oo][Cc] | 1*/'??' | 1*/[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
+          case "$os:${climbed:+1}$at" in
+            windows:/[Pp][Rr][Oo][Cc] | windows:/'??' | windows:/[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
+            windows:1*/[Pp][Rr][Oo][Cc] | windows:1*/'??' | windows:1*/[Dd][Ee][Vv]/[Ff][Dd]) return 0 ;;
+            darwin:/[Nn][Ee][Tt] | darwin:/[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Ss][Ee][Rr][Vv][Ee][Rr][Ss]) return 0 ;;
+            darwin:1*/[Nn][Ee][Tt] | darwin:1*/[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Ss][Ee][Rr][Vv][Ee][Rr][Ss]) return 0 ;;
+            linux:/net | linux:1*/net) return 0 ;;
             *) ;;
           esac
           ;;

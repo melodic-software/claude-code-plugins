@@ -308,6 +308,22 @@ chmod +x "$m/bin/cygpath"
 assert_contains "case 15a: on Windows the project is matched in the form the registry holds" \
   "$(PATH="$(cd "$m/bin" && pwd):$PATH" OSTYPE=msys run "$m" 2>&1)" "project-scope-hook.sh"
 
+for DRIVE in 'c:\here\project' 'd:\here\project'; do
+  m="$(make_machine "converted-project-${DRIVE:0:1}")"
+  printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+  hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "project-scope-hook.sh"
+  reg "$m" "guard@mkt" "$m/cache/guard" project "$DRIVE"
+  mkdir -p "$m/bin"
+  printf '#!/bin/sh\necho C:/here/project\n' >"$m/bin/cygpath"
+  chmod +x "$m/bin/cygpath"
+  out="$(PATH="$(cd "$m/bin" && pwd):$PATH" OSTYPE=msys run "$m" 2>&1)"
+  if [[ "$DRIVE" == c* ]]; then
+    assert_contains "case 15a: the drive letter's case does not matter" "$out" "project-scope-hook.sh"
+  else
+    assert_not_contains "case 15a: another drive does not match" "$out" "project-scope-hook.sh"
+  fi
+done
+
 for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "dotted plugin folder" "slash-only marketplace folder" "slash-only plugin folder"; do
   m="$(make_machine "mkt-network-${NET// /-}")"
   printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
@@ -548,11 +564,6 @@ assert_exit "case 26: a complete table with managed settings present exits 0" 0 
 assert_contains "case 26: the inventory is declared complete" "$out" "INVENTORY: complete"
 assert_not_contains "case 26: no error is reported" "$out" "ERROR:"
 assert_not_contains "case 26: the managed file is read, so no managed caveat prints" "$out" "Managed caveat"
-
-printable_rule() { sed -n "/^JQ_PRINTABLE='/,/^'\$/p" "$1"; }
-engine_rule="$(printable_rule "$SCRIPT_DIR/audit-engine.sh")"
-assert_contains "case 27: audit-engine.sh defines the printable rule" "$engine_rule" "def printable:"
-assert_eq "case 27: the table uses audit-engine.sh's printable rule" "$engine_rule" "$(printable_rule "$SCRIPT")"
 
 m="$(make_machine table-reader-closes)"
 jq -n '{hooks:{PreToolUse:[range(0; 3000) | {matcher:"Bash",hooks:[{type:"command",command:("long-command-" * 8 + (. | tostring) + ".sh")}]}]}}' \

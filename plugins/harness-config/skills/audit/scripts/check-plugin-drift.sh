@@ -182,7 +182,7 @@ resolve_directory_path() {
   local raw="$1"
   raw="${raw//\\//}"
   raw="${raw#./}"
-  raw="${raw%/}"
+  while [[ "$raw" == */ && ${#raw} -gt 1 && "$raw" != [A-Za-z]:/ ]]; do raw="${raw%/}"; done
 
   if [[ "$raw" == /* || "$raw" == [A-Za-z]:/* ]]; then
     printf '%s\n' "$raw"
@@ -239,7 +239,7 @@ audit_marketplace() {
         "the directory is a network path, so it was not checked" "network path, not checked" "directory"
       return 0
     fi
-    local catalog_file="$catalog_dir/.claude-plugin/marketplace.json"
+    local catalog_file="${catalog_dir%/}/.claude-plugin/marketplace.json"
     if [[ ! -f "$catalog_file" ]]; then
       record_skip "$index" "$display_key" "catalog-missing" \
         "directory catalog not found at ${catalog_file//[[:cntrl:]]/?}" "directory catalog missing" "directory"

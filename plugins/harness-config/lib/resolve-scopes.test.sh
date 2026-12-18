@@ -9,8 +9,9 @@ source "$SCRIPT_DIR/test-helpers.sh"
 source "$SCRIPT_DIR/resolve-scopes.sh"
 
 cd() {
-  if [[ "$*" == "-P -- /linked/to/a/share" ]]; then
+  if [[ "$*" == "-P -- /linked/to/a/share" || "$*" == "-P -- /c/junction" ]]; then
     PWD="$SHARE"
+    [[ "$*" != *junction ]] || PWD=/c/deep/a/b/c
     # shellcheck disable=SC2329
     pwd() { printf '%s' "$PWD"; }
   else
@@ -38,8 +39,9 @@ up5=$up3$up$up
 for OSTYPE in msys cygwin linux-gnu darwin24; do
   FORM=0
   case "$OSTYPE" in
-    msys | cygwin) windows=network ;;
-    *) windows=local ;;
+    msys | cygwin) windows=network autofs=local darwin=local ;;
+    linux*) windows=local autofs=network darwin=local ;;
+    *) windows=local autofs=network darwin=network ;;
   esac
   for path in "//host/files" "\\\\host\\files" "/\\host\\files" "///host/files" "\\\\?\\C:\\x"; do
     judge network "$path" "$BASE"
@@ -63,7 +65,7 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   judge "$windows" proc/x /
   judge "$windows" proc/x ""
   judge local ./proc/x .
-  [[ ! -d /proc/self/root ]] || judge local ./x /proc/self/root
+  [[ ! -d /proc/self/root ]] || judge "$windows" ./x /proc/self/root
   judge "$windows" "${up3}other/x" /linked/to/a/share
   for path in ./mkt ../mkt ""; do
     judge local "$path" "$SHARE"
@@ -73,6 +75,19 @@ for OSTYPE in msys cygwin linux-gnu darwin24; do
   judge "$windows" ../../other/mkt "$SHARE"
   judge "$windows" ../../other/mkt "\\\\host\\files\\project"
   judge "$windows" "${up3}host2/files2" "$SHARE"
+  for path in /net /net/host/x /net//host "${up3}net/host/x" a/../../../../net/x /c/a/../../net/x; do
+    judge "$autofs" "$path" "$BASE"
+  done
+  for path in /NET/host/x /Network/Servers/host/x /network/servers/host "${up3}Network/Servers/host" b/../../../../NET/x; do
+    judge "$darwin" "$path" "$BASE"
+  done
+  for path in /netx/y /Network/x /Network /usr/net/x a/net/b ./net/x "${up}net/x" net/x ../../net/x; do
+    judge local "$path" "$BASE"
+  done
+  judge "$windows" ../../proc/x /c/junction
+  judge "$autofs" ../../net/x /c/junction
+  judge local ../proc/x /c/junction
+  judge local ../net/x /c/junction
 done
 
 report_and_exit

@@ -398,6 +398,23 @@ assert_contains "case-11: reason names resolved path" "$out" \
   "directory catalog not found at $project_dir/missing/.claude-plugin/marketplace.json"
 assert_exit "case-11: skip alone does not fail (exit 0)" 0 "$exit_code"
 
+for root in "/" "//" "/./"; do
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir=$(make_fixture_dir)
+  project_dir=$(make_project_dir "$case_dir")
+  write_settings "$project_dir/.claude/settings.json" "$(jq -n --arg p "$root" '{
+    enabledPlugins: {"gone@local-market": true},
+    extraKnownMarketplaces: {"local-market": {source: {source: "directory", path: $p}}}
+  }')"
+  write_directory_catalog "$project_dir" '{"name": "local-market", "plugins": [{"name": "alpha"}]}'
+  exit_code=0
+  out=$(OSTYPE=linux-gnu run_check_dir "$project_dir") || exit_code=$?
+  assert_not_contains "case-11a: a directory of $root does not read the project's catalog" "$out" "gone"
+  assert_not_contains "case-11a: nor builds a path from the project: $root" "$out" "$project_dir/.claude-plugin"
+  [[ "$root" != / ]] ||
+    assert_contains "case-11a: it looks for the catalog at the root" "$out" "directory catalog not found at /.claude-plugin/marketplace.json"
+done
+
 for prefix in "/" ".//" ".\\/" "\\\\"; do
   CASE_NUM=$((CASE_NUM + 1))
   case_dir=$(make_fixture_dir)

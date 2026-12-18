@@ -13,9 +13,6 @@ jqs() { jq "$@" 2>/dev/null | tr -d '\r'; }
 
 jqn() { MSYS2_ARG_CONV_EXCL='*' jq -cn "$@" | tr -d '\r'; }
 
-# shellcheck disable=SC2016  # a jq program; $s and $i are jq variables
-JQ_PRINTABLE='def printable: . as $s | [range(0; length; 500) as $i | $s[$i:$i + 500] | gsub("[\\p{Cc}\\p{Cf}]"; "?")] | add // "";
-'
 printable() { jq -Rr "$JQ_PRINTABLE"'printable' | tr -d '\r'; }
 
 json_nodes() {
@@ -58,7 +55,12 @@ Usage:
 A marketplace folder in the settings, a plugin folder in a marketplace catalog, or
 a hook file in a plugin's manifest is not looked up when it is a network path. The
 plugins of such a folder are listed as NOT-CHECKED; such a hook file is listed
-among the sources not read.
+among the sources not read. A network path is one the path itself names: a
+\\host\share or //host/share path, on Windows a /proc, \??\ or /dev/fd path, on
+macOS a /net or /Network/Servers path, and on Linux a /net path. A mapped drive
+(Z:/ or /z/), a mount of a share, and a link inside the tree that points at a
+share are looked up like any local path, as are the install paths that Claude
+Code records in its own plugin registry and known_marketplaces.json.
 
 Exit: 0 inventory complete; 1 inventory partial (some plugin unresolved or not checked);
       2 fatal: an error on stderr names the cause (for example jq missing, no settings
@@ -100,6 +102,14 @@ fi
 # shellcheck source=../../../lib/resolve-scopes.sh
 # shellcheck disable=SC1091
 source "$RESOLVE_SCOPES_LIB"
+PRINTABLE_LIB="$PLUGIN_ROOT/lib/printable.sh"
+if [[ ! -r "$PRINTABLE_LIB" ]]; then
+  echo "ERROR: cannot read $PRINTABLE_LIB; the plugin's shared printable-text library is missing" >&2
+  exit 2
+fi
+# shellcheck source=../../../lib/printable.sh
+# shellcheck disable=SC1091
+source "$PRINTABLE_LIB"
 
 PROJECT_ROOT=""
 scopes::project_root_to PROJECT_ROOT "${HOOK_COVERAGE_FIXTURE_DIR:-}"
@@ -280,21 +290,27 @@ trap 'rm -f "$FIELDS_FILE"' EXIT
 declare -A INSTALL_PATH=()
 if [[ -f "$INSTALLED_JSON" && ${#ENABLED[@]} -gt 0 ]]; then
   project_norm="$PROJECT_ROOT"
+  drive_fold=""
   case "${OSTYPE:-}" in
-    msys* | cygwin*) project_norm="$(cygpath -m -- "$project_norm" 2>/dev/null || printf '%s' "$project_norm")" ;;
+    msys* | cygwin*)
+      project_norm="$(cygpath -m -- "$project_norm" 2>/dev/null || printf '%s' "$project_norm")"
+      drive_fold=1
+      ;;
     *) ;;
   esac
   project_norm="${project_norm//\\//}"
   project_norm="${project_norm%/}"
-  # shellcheck disable=SC2016  # $project is a jq --arg binding, not a shell variable
-  if nul_fields "$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg project "$project_norm" '
+  # shellcheck disable=SC2016  # $project and $fold are jq --arg bindings, not shell variables
+  if nul_fields "$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg project "$project_norm" --arg fold "$drive_fold" '
     def rank($s): if $s == "local" then 3 elif $s == "project" then 2 elif $s == "user" then 1 else 0 end;
-    . as $reg
+    def drive: if $fold != "" and test("^[A-Za-z]:") then (.[:1] | ascii_downcase) + .[1:] else . end;
+    ($project | drive) as $project
+    | . as $reg
     | [$ARGS.positional[] as $k
       | ($reg.plugins // {})[$k] // []
       | if type == "array" then . else [] end
       | map(select(.installPath != null))
-      | map(. + {scope: (.scope // "user"), projectPath: ((.projectPath // "") | gsub("\\\\"; "/") | rtrimstr("/"))})
+      | map(. + {scope: (.scope // "user"), projectPath: ((.projectPath // "") | gsub("\\\\"; "/") | rtrimstr("/") | drive)})
       | map(select(
           .projectPath == "" or .projectPath == $project
           or (.projectPath as $pp | $project | startswith($pp + "/"))
