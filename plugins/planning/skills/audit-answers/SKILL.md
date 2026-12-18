@@ -101,7 +101,7 @@ marketplace's self-grade fresh-eyes rule). What each kind of subagent starts fro
 [How forks differ from other subagents](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents).
 Where the verdict is
 high-stakes and correlated blind spots are the risk, prefer a cross-vendor advisor **when one is
-enabled and set up** (e.g. the OpenAI Codex plugin, when its documented surface can take this
+enabled and set up** (e.g. `/external-agents:codex` (if enabled), when its documented surface can take this
 artifact, invoked per its own docs), with the fresh-context same-vendor subagent as the fallback,
 never a route to a command that may not resolve (per `docs/plugin-philosophy.md` "Fresh-eyes
 checkpoints" in the marketplace repository).

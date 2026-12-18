@@ -53,7 +53,7 @@ The completion check is the one review before the PR. After the PR goes green, `
 review pass reviews the PR itself; no other intermediate review lane runs.
 
 For the completion check, where the result is high-stakes and correlated blind spots are the
-risk, prefer a cross-vendor advisor **when one is enabled and set up**, e.g. the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per its own docs. The fresh-context same-vendor verifier is the
+risk, prefer a cross-vendor advisor **when one is enabled and set up**, e.g. `/external-agents:codex` (if enabled), when its documented surface can take this artifact, invoked per its own docs. The fresh-context same-vendor verifier is the
 stated fallback, never a route to a command that may not resolve
 (per `docs/plugin-philosophy.md` "Fresh-eyes checkpoints" in the marketplace repository).
 

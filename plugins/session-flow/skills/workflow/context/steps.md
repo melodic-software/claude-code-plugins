@@ -195,7 +195,7 @@ level") says, on this route too.
   - **Pointer**: for the review-against-your-spec step, see
     [Review against your spec](https://code.claude.com/docs/en/best-practices#review-against-your-spec)
 - For a high-stakes diff, prefer a cross-vendor advisor for the fresh-context check (this
-  stage's reviewer under `strict`, stage 11's completion check under `standard` and `strict`) **when one is enabled and set up**, for example the OpenAI Codex plugin, when its documented surface can take this artifact, invoked per its own docs, with the fresh-context same-vendor subagent as the stated fallback (this preference is this repository's judgment, not an upstream rule),
+  stage's reviewer under `strict`, stage 11's completion check under `standard` and `strict`) **when one is enabled and set up**, for example `/external-agents:codex` (if enabled), when its documented surface can take this artifact, invoked per its own docs, with the fresh-context same-vendor subagent as the stated fallback (this preference is this repository's judgment, not an upstream rule),
   never a route to a command that may not resolve
   (per `docs/plugin-philosophy.md` "Fresh-eyes checkpoints" in the marketplace repository)
 - A diff that changes a user interface also gets an interface review through an interface-review

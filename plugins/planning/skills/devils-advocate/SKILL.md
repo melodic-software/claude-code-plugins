@@ -45,7 +45,7 @@ Dispatch the stress-test to a fresh-context sub-agent in two cases:
 The dispatch prompt carries only what to investigate (the plan artifact, or the incumbent's identity
 and location), never your conclusions: "here is the target; go look yourself," not "here is what I
 found; confirm it." Where the verdict is high-stakes and correlated blind spots are the risk, prefer
-a cross-vendor advisor **when one is enabled and set up** (for example the OpenAI Codex plugin, when
+a cross-vendor advisor **when one is enabled and set up** (for example `/external-agents:codex` (if enabled), when
 its documented surface can take this artifact, invoked per its own docs), with the fresh-context
 same-vendor sub-agent as the stated fallback, never a route to a command that may not resolve (per
 `docs/plugin-philosophy.md` "Fresh-eyes checkpoints" in the marketplace repository).

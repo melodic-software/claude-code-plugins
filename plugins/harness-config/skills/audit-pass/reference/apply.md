@@ -7,5 +7,5 @@ canonical source if a fix or a suppression would write into a derived-exclusion 
 
 The apply-verify step judges work this same run produced, so it is delegated: hand the applied diff
 and the finding it claims to resolve, the artifact rather than this run's reasoning, to a cross-vendor
-advisor when one is enabled and set up (the OpenAI Codex plugin, say, invoked per its own docs),
+advisor when one is enabled and set up (e.g. `/external-agents:codex`, if enabled, invoked per its own docs),
 with a **fresh-context (non-fork) subagent** as the stated fallback.
