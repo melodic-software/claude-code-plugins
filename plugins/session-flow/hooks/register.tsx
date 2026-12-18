@@ -64,8 +64,7 @@ const appendTo = async ($: EngineInterface, path: string, text: string) => {
 }
 const mainCheckout = async ($: EngineInterface, dir: string) => {
   const r = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
-  if (r === undefined) return dir
-  if (r.exitCode !== 0) return undefined
+  if (r === undefined || r.exitCode !== 0) return undefined
   const common = r.stdout.trim()
   return /[\\/]\.git$/.test(common) ? common.replace(/[\\/]\.git$/, '') : dir
 }
@@ -463,6 +462,7 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     if (!e.isInteractive || (await $.env.get('SESSION_FLOW_OBSERVER_ANALYSIS'))) return result
     const env = await $.process.hookEnv()
+    if (!env.CLAUDE_PLUGIN_DATA) return result
     st.dataDir = `${env.CLAUDE_PLUGIN_DATA}/session-flow-observer`
     st.projectDir = env.CLAUDE_PROJECT_DIR || e.cwd
     st.repoDir = await repoRoot($, st.projectDir)

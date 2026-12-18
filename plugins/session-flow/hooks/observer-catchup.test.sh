@@ -74,8 +74,8 @@ assert_ledger() {
 assert_ledger "a session in a repository keeps its ledger in .work" "$TMP/repo" "/repo/.work/running-retros"
 assert_ledger "a session outside a repository keeps its ledger in plugin data" "$TMP/plain" "/data/artifacts/running-retros"
 # shellcheck disable=SC2016 # the stub expands in the child shell
-assert_ledger "a host without git keeps the ledger in .work, as the live observer does" "$TMP/plain" "/plain/.work/running-retros" \
-  'git() { return 127; }; command() { [[ "$*" == "-v git" ]] && return 1; builtin command "$@"; };'
+assert_ledger "a host without git keeps the ledger in plugin data" "$TMP/plain" "/data/artifacts/running-retros" \
+  'git() { return 127; };'
 
 echo "observer-catchup: $pass passed, $fail failed"
 ((fail == 0))

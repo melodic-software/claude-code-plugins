@@ -159,7 +159,8 @@ export const complete = async ($: Engine, turnId: string, extra: object = {}) =>
 export const bash = ($: Engine) => $.tool.call({ tool: 'Bash', command: 'true' })
 export const person = ($: Engine) => $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
 export const live = (w: World, sid = SID) => (w.files[`${DATA}/session-flow-observer/live-${sid}.jsonl`] ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
-export const ledgerFiles = (w: World) => Object.keys(w.files).filter(f => f.startsWith(`${LEDGERS}/`))
+export const ledgerFiles = (w: World) =>
+  Object.keys(w.files).filter(f => f.startsWith(`${LEDGERS}/`) || f.startsWith(`${DATA}/artifacts/running-retros/`))
 export const ledgerOf = (w: World) => {
   const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
   if (ledger === undefined) throw new Error('no running-retro ledger was written')

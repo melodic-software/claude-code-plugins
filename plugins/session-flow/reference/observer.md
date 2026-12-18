@@ -135,7 +135,7 @@ case-insensitively without a trailing period.
 
 **Delivery.** A finding is appended to this session's running-retro ledger
 (`<main checkout>/.work/running-retros/`, or `<plugin data>/artifacts/running-retros/` outside a Git
-repository, found by its `session_id:` frontmatter, created with
+repository or where `git` cannot run, found by its `session_id:` frontmatter, created with
 `observer: live`) under `## Live check <time> (<trigger>, turn <id>, step <n>)`, after the same
 self-ignore guard the catch-up uses. The section ends with `Status: open`, which is never
 rewritten: Noted, Dispute, Dismiss (on a card or its receipt), Not relevant on a receipt, auto-clear and auto-send each append
@@ -147,7 +147,7 @@ last finding), and only if the band still shows that finding when the delivery l
 sent finding keeps its earlier status, though the `auto_sent` usage row still records the delivery
 and counts a batch. `<main checkout>` is the repository's main working tree
 (`git rev-parse --git-common-dir`, minus `.git`), so a session started in a linked worktree keeps
-its ledger when the worktree is removed; outside a repository it is the session's project folder.
+its ledger when the worktree is removed.
 Every ledger and usage write is an append (`node`'s `appendFileSync`, run through
 `$.process.run`), so a running-retro checkpoint written at the same moment is never lost. Where
 `$.process.run` cannot run, the write falls back to a read and rewrite through `$.fs` that checks the
