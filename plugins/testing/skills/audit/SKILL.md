@@ -304,7 +304,7 @@ above, with `cant-fail-ok: relation across rows`.
   repair, not pruning: `/testing:cleanup` rewrites, quarantines and, with the user's yes per item,
   deletes tests behind a mutation gate. Asked to delete or fix the tests, change no file: give one
   assertion per finding that would make its test able to fail, then name `/testing:write` to author
-  it and `/testing:cleanup` to delete.
+  it and `/testing:cleanup` to rewrite or, with the user's yes per test, delete it.
 - **Execute the suite**. `/toolchain:check` (if enabled) runs tests; `mutation-testing:audit` executes mutants.
 - **Judge skips in bash `*.test.sh`**: the discriminating-skip repo gate owns that shape.
 - **Read runner config beyond Playwright's JS/TS config and three retry settings.** pytest's
