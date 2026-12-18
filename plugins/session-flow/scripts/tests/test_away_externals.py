@@ -168,6 +168,10 @@ HIDDEN = [
     "gh secret set NAME -b{pw}",
     "gh secret -R o/r set NAME --body {pw}",
     "gh secret --repo o/r set NAME -b {pw}",
+    "ssh host 'curl -u $(printf alice:{pw}) https://example.invalid'",
+    "curl -u $(printf '%s' \"a b:{pw}\") -d a=1 https://example.invalid",
+    "curl -u `printf alice:{pw}` -d a=1 https://example.invalid",
+    "npm publish --token $(cat t | tr -d x{pw}) --tag n",
     "az login -u bob -p {pw}",
     "oc login -u bob -p {pw} https://example.invalid",
     "cf login -u bob -p {pw}",
@@ -443,6 +447,23 @@ class ReportTests(unittest.TestCase):
 
     def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
         for command in (
+            "echo start\n"
+            + "x\n" * 2500
+            + "docker login -u u -p"
+            + " " * 4100
+            + "\\\n  zqzq && docker push x",
+            "x" * 5000
+            + " npm publish --t"
+            + ("oken zqzq" + " " * 4096)[
+                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
+            ]
+            + " && git push origin topic",
+            "x" * 5000
+            + " docker login -"
+            + ("p zqzq" + " " * 4096)[
+                : away.COMMAND_READ_LIMIT - len(" && docker push x")
+            ]
+            + " && docker push x",
             "curl -u " + "zq" * 4600 + " && git push origin topic",
             "echo start\n"
             + "x\n" * 2500

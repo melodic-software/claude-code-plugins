@@ -375,7 +375,7 @@ def _redact_leaves(value: object) -> object:
 
 _SHELL_WORD = (
     r"""(?:\$\$|\\"(?:[^\\\n]|\\[^"\n])*(?:\\")?|\\'(?:[^\\\n]|\\[^'\n])*(?:\\')?"""
-    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)|\$\{(?:[^}'"\\\n]|'[^'\n]{0,200}'|"(?:[^"\\\n]|\\.){0,200}"|\\.){0,200}\}|\$\{[^}\n]{0,200}\}|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
+    r"""|\$'(?:[^'\\]|\\.)*'|'[^']*(?:'|$)|"(?:[^"\\]|\\.)*(?:"|$)|\$\{(?:[^}'"\\\n]|'[^'\n]{0,200}'|"(?:[^"\\\n]|\\.){0,200}"|\\.){0,200}\}|\$\{[^}\n]{0,200}\}|\$\((?:[^()'"\\\n]|'[^'\n]{0,200}'|"(?:[^"\\\n]|\\.){0,200}"|\\.){0,200}\)|\$\([^)\n]{0,200}\)|`[^`\n]{0,200}`|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
 )
 _GAP = r"(?:[\s=]|\\\n)"
 
@@ -503,6 +503,8 @@ _TAIL_MARK = "\x1e"
 def describe_tail(command: str) -> str:
     """The end of a command whose action only its last `COMMAND_READ_LIMIT` characters show, with
     credentials hidden as in the whole command's first and last parts."""
+    if len(command) > 2 * COMMAND_READ_LIMIT:
+        command = join_continued(command)
     cut = len(command) > 2 * COMMAND_READ_LIMIT
     head = command[:COMMAND_READ_LIMIT]
     if cut:
@@ -523,7 +525,7 @@ def describe_tail(command: str) -> str:
         tail = (
             re.sub(r"""^(?:.*['"])?""", "", tail.split("\n", 1)[1], flags=re.S)
             if "\n" in tail
-            else re.sub(r"""^\s*\S*(?:.*['"])?""", "", tail)
+            else re.sub(r"""^\S*(?:\s+\S*)?(?:.*['"])?""", "", tail)
         )
         hidden = f"{head} … {tail}"
     text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))
