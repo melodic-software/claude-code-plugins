@@ -258,9 +258,11 @@ plugins/evals/skills/design/scripts/render-review.test.sh 1
 plugins/evals/skills/design/scripts/test_render_review.py 1
 plugins/evals/skills/plugin-eval/scripts/calibrate-judge.test.sh 5
 plugins/evals/skills/plugin-eval/scripts/noise-report.test.sh 2
+plugins/evals/skills/plugin-eval/scripts/recalibrate-judge.test.sh 2
 plugins/evals/skills/plugin-eval/scripts/run-validity.test.sh 81
 plugins/evals/skills/plugin-eval/scripts/test_calibrate_judge.py 4
 plugins/evals/skills/plugin-eval/scripts/test_noise_report.py 2
+plugins/evals/skills/plugin-eval/scripts/test_recalibrate_judge.py 2
 plugins/evals/skills/plugin-eval/scripts/test_run_validity.py 3
 plugins/evals/skills/validate/scripts/test_validate_cases.py 8
 plugins/evals/skills/validate/scripts/validate-cases.test.sh 4

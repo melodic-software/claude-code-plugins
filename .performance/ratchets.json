@@ -219,7 +219,7 @@
         "bugs:write": 1,
         "code-tidying:batch-simplify": 3,
         "code-tidying:remove-comments": 19,
-        "code-tidying:setup": 1,
+        "code-tidying:setup": 2,
         "code-tidying:tidy": 5,
         "codebase-health:audit": 5,
         "context-budget:audit": 9,
@@ -303,7 +303,7 @@
         "work-items:ship": 9,
         "work-items:track": 5,
         "work-items:triage": 50,
-        "work-items:work": 31,
+        "work-items:work": 32,
         "work-items:work-loop": 35,
         "writing:be-concise": 3,
         "x:read": 19

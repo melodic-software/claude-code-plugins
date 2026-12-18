@@ -149,9 +149,9 @@ test("a re-run found in a workflow's newest runs, though the run is days older t
   const names = new Set(listedNames(deps));
   const later = (key, attempts) => TRANSCRIPT_JOB_IDS[key].flatMap((id) => attempts.map((n) => `lane-transcript-${id}-${n}`));
   for (const name of later("upstream-apply-changelog.yml", [2])) assert.ok(names.has(name), name);
-  for (const name of later("measure-skill-edit.yml", [2, 3])) assert.ok(names.has(name), name);
+  for (const name of later("_measure-skill-edit-propose.yml", [2, 3])) assert.ok(names.has(name), name);
   assert.ok(!names.has("lane-transcript-apply-changelog-3"), "an attempt no run reached is not listed");
-  assert.equal(names.size, FIRST_ATTEMPTS.length + later("upstream-apply-changelog.yml", [2]).length + later("measure-skill-edit.yml", [2, 3]).length);
+  assert.equal(names.size, FIRST_ATTEMPTS.length + later("upstream-apply-changelog.yml", [2]).length + later("_measure-skill-edit-propose.yml", [2, 3]).length);
   const [row] = readRows(sink);
   assert.deepEqual({ id: row.artifact_id, attempt: row.run_attempt, branch: row.head_branch }, { id: 77, attempt: 2, branch: "feat/listed" });
   assert.ok(!deps.calls.some((c) => c.endsWith("actions/runs/77")), "no run read for a run in the listing");
@@ -230,7 +230,7 @@ test("every caller of a transcript reusable is in TRANSCRIPT_CALLERS, every reus
   const callers = {};
   for (const [file, lines] of workflowLines()) {
     lines.forEach((line, i) => {
-      const local = /^\s+uses:\s*\.\/\.github\/workflows\/([^\s#]+)/.exec(line)?.[1];
+      const local = /^\s+uses:\s*(?:\.|\$)\/\.github\/workflows\/([^\s#]+)/.exec(line)?.[1];
       if (local && (TRANSCRIPT_JOB_IDS[local] || TRANSCRIPT_CALLERS[local])) (callers[local] ??= new Set()).add(file);
       if (/^\s+lane-transcript-public-key:/.test(line)) {
         const uses = lines.slice(0, i).findLast((l) => /^\s+uses:/.test(l));

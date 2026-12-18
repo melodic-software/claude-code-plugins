@@ -11,6 +11,7 @@ import { main } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { laneGate, laneSettings, stopNotice } from "./lane-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { expandOptionsJson } from "../../scripts/lib/workflow-text.mjs";
 import { forge, run } from "./forge.fixtures.mjs";
 
 const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
@@ -151,14 +152,15 @@ test("every job whose gate reads a lane block checks out what it reads", () => {
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const [id, job] of Object.entries(workflow(file).jobs ?? {})) {
       const steps = job.steps ?? [];
-      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? "") && step.with?.lane);
+      const at = steps.findIndex((step) => /actions\/check-kill-switch$/.test(step.uses ?? "") && expandOptionsJson({ ...(step.with ?? {}) }).lane);
       if (at === -1) continue;
-      gates[`${file} ${id}`] = steps[at].with.lane;
+      const expanded = expandOptionsJson({ ...(steps[at].with ?? {}) });
+      gates[`${file} ${id}`] = expanded.lane;
       const before = steps.slice(0, at);
       const sparse = before.find((step) => /actions\/checkout@/.test(step.uses ?? ""))?.with?.["sparse-checkout"];
       if (sparse === undefined) continue;
       const entries = sparse.split("\n").map((entry) => entry.trim().replace(/^\//, "")).filter(Boolean);
-      const reads = steps[at].with["done-job"] || CONFIG.lanes[steps[at].with.lane]?.["max-open"] !== undefined;
+      const reads = expanded["done-job"] || CONFIG.lanes[expanded.lane]?.["max-open"] !== undefined;
       for (const needed of [...LANE_PATHS, ...(reads ? REST_CLIENT_PATHS : [])]) assert.ok(entries.some((entry) => needed.startsWith(entry)), `${file} ${id}: its sparse checkout lists ${needed}`);
     }
   }
@@ -169,7 +171,7 @@ const LANE_GATES = {
   "measure-skill-edit.yml check-inputs": "measure-skill-edit",
   "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
-  "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
+  "_upstream-apply-changelog-select.yml select-release": "upstream-apply-changelog",
 };
 const READ_RUNNER_LANES = [];
 const UNWIRED = {
@@ -182,7 +184,7 @@ test("the eval leg reads the evals lane's block on both of pr-run-plugin-evals' 
   for (const job of Object.values(workflow("_measure-skill-edit-pass.yml").jobs)) assert.equal(job.with?.["lane-block"], undefined);
   const steps = workflow("pr-run-plugin-evals-leg.yml").jobs["run-eval"].steps;
   assert.equal(steps.find((step) => /npm ci .*resolve-config$/.test(step.run ?? "")), undefined, "the eval leg does not install resolve-config");
-  assert.equal(steps.find((step) => step.id === "standards").if, "inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'");
+  assert.equal(steps.find((step) => step.id === "standards").if, "inputs.mode == 'suite' && steps.opts.outputs.event-name == 'workflow_dispatch'");
 });
 
 test("every lane with a workflow here has a gate that reads its block, or a recorded reason it has none", () => {

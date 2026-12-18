@@ -267,7 +267,7 @@ test("pull-outcomes lists each lane workflow's recent runs and then its backlog,
 test("every workflow whose runs write lane-outcome records is in LANE_WORKFLOWS, and nothing else", () => {
   const files = new Map(workflowLines());
   const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(publish-stage-telemetry|run-claude-cli)|workflows\/(explore|implement-work-item|research|review-pull-request|run-agent-stage|run-mutation-tests|scan-architecture|simplify-code|tidy-code|triage-work-item|unblock-pull-request)\.yml)@/;
-  const local = (lines) => lines.map((l) => /^\s+(- )?uses:\s*\.\/\.github\/workflows\/([^\s@]+\.yml)/.exec(l)?.[2]).filter(Boolean);
+  const local = (lines) => lines.map((l) => /^\s+(- )?uses:\s*(?:\.|\$)\/\.github\/workflows\/([^\s@]+\.yml)/.exec(l)?.[2]).filter(Boolean);
   const lane = new Set([...files].filter(([, lines]) => lines.some((l) => direct.test(l))).map(([file]) => file));
   for (let grew = true; grew; ) {
     grew = false;

@@ -50,45 +50,53 @@ fi
 
 findings=0
 
-wf_findings="$(awk -v rel=".github/workflows/pr-require-checks.yml" '
-  function flush_step(    i, l) {
-    if (!in_step) return
-    for (i = 1; i <= n_base_ref; i++) {
-      if (!step_is_resolver) {
-        printf "%s:%d: BASE_REF env binding outside scripts/resolve-diff-base.sh; use needs.select-tests.outputs.lane_base\n", rel, base_ref_lines[i]
+wf_files=("$WORKFLOW")
+for child in "$ROOT"/.github/workflows/_pr-*.yml; do
+  [[ -f "$child" ]] && wf_files+=("$child")
+done
+
+for wf_path in "${wf_files[@]}"; do
+  rel_wf="${wf_path#"$ROOT/"}"
+  wf_findings="$(awk -v rel="$rel_wf" '
+    function flush_step(    i, l) {
+      if (!in_step) return
+      for (i = 1; i <= n_base_ref; i++) {
+        if (!step_is_resolver) {
+          printf "%s:%d: BASE_REF env binding outside scripts/resolve-diff-base.sh; use needs.select-tests.outputs.lane_base\n", rel, base_ref_lines[i]
+        }
+      }
+      n_base_ref = 0
+      step_is_resolver = 0
+    }
+    {
+      line = $0
+      if (line ~ /^[[:space:]]*#/) next
+      if (line ~ /^ {6}- /) {
+        flush_step()
+        in_step = 1
+      } else if (line ~ /^ {2}[A-Za-z0-9_-]+:[[:space:]]*$/) {
+        flush_step()
+        in_step = 0
+      }
+      if (in_step && line ~ /scripts\/resolve-diff-base\.sh/) {
+        step_is_resolver = 1
+      }
+      if (line ~ /origin\/\$(\{)?BASE_REF([^A-Za-z0-9_]|$)/ || line ~ /origin\/\$\{\{[[:space:]]*github\.base_ref([^A-Za-z0-9_]|$)/) {
+        printf "%s:%d: direct origin/$BASE_REF or origin/${{ github.base_ref }} use; read needs.select-tests.outputs.lane_base instead\n", rel, NR
+      }
+      if (in_step && line ~ /^ {10}BASE_REF:[[:space:]]/) {
+        n_base_ref++
+        base_ref_lines[n_base_ref] = NR
       }
     }
-    n_base_ref = 0
-    step_is_resolver = 0
-  }
-  {
-    line = $0
-    if (line ~ /^[[:space:]]*#/) next
-    if (line ~ /^ {6}- /) {
-      flush_step()
-      in_step = 1
-    } else if (line ~ /^ {2}[A-Za-z0-9_-]+:[[:space:]]*$/) {
-      flush_step()
-      in_step = 0
-    }
-    if (in_step && line ~ /scripts\/resolve-diff-base\.sh/) {
-      step_is_resolver = 1
-    }
-    if (line ~ /origin\/\$(\{)?BASE_REF([^A-Za-z0-9_]|$)/ || line ~ /origin\/\$\{\{[[:space:]]*github\.base_ref([^A-Za-z0-9_]|$)/) {
-      printf "%s:%d: direct origin/$BASE_REF or origin/${{ github.base_ref }} use; read needs.select-tests.outputs.lane_base instead\n", rel, NR
-    }
-    if (in_step && line ~ /^ {10}BASE_REF:[[:space:]]/) {
-      n_base_ref++
-      base_ref_lines[n_base_ref] = NR
-    }
-  }
-  END { flush_step() }
-' "$WORKFLOW")"
+    END { flush_step() }
+  ' "$wf_path")"
 
-if [[ -n "$wf_findings" ]]; then
-  printf '%s\n' "$wf_findings" >&2
-  findings=1
-fi
+  if [[ -n "$wf_findings" ]]; then
+    printf '%s\n' "$wf_findings" >&2
+    findings=1
+  fi
+done
 
 helper_files=()
 if [[ -d "$ROOT/scripts" ]]; then

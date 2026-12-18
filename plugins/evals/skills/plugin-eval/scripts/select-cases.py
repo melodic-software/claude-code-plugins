@@ -24,7 +24,6 @@ import argparse
 import collections
 import importlib.util
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -44,16 +43,12 @@ TRIGGER_TAGS = frozenset(["triggering", "no-trigger", "no-fire"])
 PLUGIN_SCRIPT_DIRS = frozenset(["scripts", "lib", "tests"])
 PLUGIN_DOC_FILES = frozenset(["README.md", "CHANGELOG.md"])
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CASE_SKILLS_PY = os.path.normpath(
-    os.path.join(HERE, os.pardir, os.pardir, os.pardir, "scripts", "case_skills.py")
-)
+HERE = Path(__file__).resolve().parent
+CASE_SKILLS_PY = str(HERE.parents[2] / "scripts" / "case_skills.py")
 CASE_COVERS_PY = str(Path(CASE_SKILLS_PY).with_name("case_covers.py"))
-VALIDATE_CASES_PY = os.path.normpath(
-    os.path.join(HERE, os.pardir, os.pardir, "validate", "scripts", "validate-cases.py")
-)
-SELECT_MAPPING_PY = os.path.join(HERE, "select_mapping.py")
-EVAL_VISIBILITY_PY = os.path.join(HERE, "eval_visibility.py")
+VALIDATE_CASES_PY = str(HERE.parents[1] / "validate" / "scripts" / "validate-cases.py")
+SELECT_MAPPING_PY = str(HERE / "select_mapping.py")
+EVAL_VISIBILITY_PY = str(HERE / "eval_visibility.py")
 SELECT_PLUGINS_MJS = (".github", "scripts", "plugin-eval", "select-plugins.mjs")
 COMPARE_ARMS_SH = (".github", "scripts", "plugin-eval", "compare-arms.sh")
 SELECT_PLUGINS_HEADER = "a selected plugin changes more than"
@@ -116,9 +111,10 @@ CaseInfo = collections.namedtuple(
 
 def eval_dir_of(plugin_dir):
     """Return the eval directory name declared by plugin.json, else `evals`."""
-    for rel in (os.path.join(".claude-plugin", "plugin.json"), "plugin.json"):
-        manifest_path = os.path.join(plugin_dir, rel)
-        if not os.path.isfile(manifest_path):
+    plugin_root = Path(plugin_dir)
+    for parts in ((".claude-plugin", "plugin.json"), ("plugin.json",)):
+        manifest_path = plugin_root.joinpath(*parts)
+        if not manifest_path.is_file():
             continue
         try:
             with open(manifest_path, "r", encoding="utf-8") as handle:
@@ -239,26 +235,27 @@ def _strip_case_yaml(text):
 
 
 def _case_is_judged_only(case_dir):
-    grader_dir = os.path.join(case_dir, "graders")
+    case_path = Path(case_dir)
+    grader_dir = case_path / "graders"
     md_files = (
-        sorted(f for f in os.listdir(grader_dir) if f.endswith(".md"))
-        if os.path.isdir(grader_dir)
+        sorted(p.name for p in grader_dir.iterdir() if p.name.endswith(".md"))
+        if grader_dir.is_dir()
         else []
     )
     paid_files = []
     for filename in md_files:
         try:
-            text = validate_cases.read_text(os.path.join(grader_dir, filename))
+            text = validate_cases.read_text(str(grader_dir / filename))
         except OSError:
             continue
         if PAID_RE.search(text):
             paid_files.append(filename)
 
-    yaml_path = os.path.join(case_dir, "case.yaml")
+    yaml_path = case_path / "case.yaml"
     original = None
-    if os.path.isfile(yaml_path):
+    if yaml_path.is_file():
         try:
-            original = validate_cases.read_text(yaml_path)
+            original = validate_cases.read_text(str(yaml_path))
         except OSError:
             original = None
 
@@ -282,10 +279,11 @@ def _case_is_judged_only(case_dir):
 
 def load_case(repo_root, plugin, eval_dir, case_dir):
     """Load one eval case into a CaseInfo record."""
-    rel_from_eval = os.path.relpath(case_dir, eval_dir).replace(os.sep, "/")
-    rel_dir = os.path.relpath(case_dir, repo_root).replace(os.sep, "/")
-    yaml_path = os.path.join(case_dir, "case.yaml")
-    prompt_path = os.path.join(case_dir, "prompt.md")
+    case_path = Path(case_dir)
+    rel_from_eval = case_path.relative_to(eval_dir).as_posix()
+    rel_dir = case_path.relative_to(repo_root).as_posix()
+    yaml_path = case_path / "case.yaml"
+    prompt_path = case_path / "prompt.md"
 
     yaml_data = None
     prompt_fm = None
@@ -293,10 +291,10 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
     tag_sources = []
     all_tags = []
 
-    if os.path.isfile(yaml_path):
+    if yaml_path.is_file():
         try:
             yaml_data = select_mapping._parse_case_yaml_text(
-                validate_cases.read_text(yaml_path)
+                validate_cases.read_text(str(yaml_path))
             )
         except (OSError, validate_cases.ParseError):
             yaml_data = None
@@ -309,10 +307,10 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
             if isinstance(execution, dict) and isinstance(execution.get("prompt"), str):
                 prompt = execution["prompt"].strip()
 
-    if os.path.isfile(prompt_path):
+    if prompt_path.is_file():
         try:
             block, body = select_mapping._split_frontmatter_loose(
-                validate_cases.read_text(prompt_path)
+                validate_cases.read_text(str(prompt_path))
             )
             prompt = body.strip() or prompt
             if block is not None:
@@ -331,7 +329,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
         if isinstance(candidate, str) and candidate:
             name = candidate
     if not name:
-        name = os.path.basename(case_dir)
+        name = case_path.name
 
     siblings: FrozenSet[str] = frozenset(
         sibling.name
@@ -343,7 +341,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
         )
     )
     graders = validate_cases.collect_graders(case_dir, rel_from_eval, yaml_data, [])
-    prompt_file = "prompt.md" if os.path.isfile(prompt_path) else "case.yaml"
+    prompt_file = "prompt.md" if prompt_path.is_file() else "case.yaml"
     refs = case_skills.references(prompt, prompt_file, tag_sources, graders)
 
     skills = case_skills.skills_under_test(
@@ -411,23 +409,24 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
 
 def load_all_suites(repo_root):
     """Discover every plugin's eval directory and CaseInfo list."""
-    plugins_dir = os.path.join(repo_root, "plugins")
+    plugins_dir = Path(repo_root) / "plugins"
     eval_dirs = {}
     cases_by_plugin = collections.defaultdict(list)
-    if not os.path.isdir(plugins_dir):
+    if not plugins_dir.is_dir():
         return eval_dirs, cases_by_plugin
-    for plugin in sorted(os.listdir(plugins_dir)):
-        plugin_dir = os.path.join(plugins_dir, plugin)
-        if not os.path.isdir(plugin_dir) or plugin.startswith("."):
+    for plugin_dir in sorted(plugins_dir.iterdir(), key=lambda p: p.name):
+        plugin = plugin_dir.name
+        if not plugin_dir.is_dir() or plugin.startswith("."):
             continue
-        ed_name = eval_dir_of(plugin_dir)
+        ed_name = eval_dir_of(str(plugin_dir))
         eval_dirs[plugin] = ed_name
-        eval_abs = os.path.join(plugin_dir, ed_name)
-        if not os.path.isdir(eval_abs):
+        eval_abs = plugin_dir / ed_name
+        if not eval_abs.is_dir():
             continue
-        for case_dir in validate_cases.discover_cases(eval_abs):
+        eval_abs_str = str(eval_abs)
+        for case_dir in validate_cases.discover_cases(eval_abs_str):
             cases_by_plugin[plugin].append(
-                load_case(repo_root, plugin, eval_abs, case_dir)
+                load_case(repo_root, plugin, eval_abs_str, case_dir)
             )
     return eval_dirs, cases_by_plugin
 
@@ -462,9 +461,7 @@ def compare_plugins(repo_root, diff_paths):
     """Return the plugins a compare run takes: compare-arms.sh refuses a
     plugin with no changed path under its skills/, agents/, context/ or evals/.
     Returns None when the repository has no such script or git failed."""
-    if diff_paths is None or not os.path.isfile(
-        os.path.join(repo_root, *COMPARE_ARMS_SH)
-    ):
+    if diff_paths is None or not Path(repo_root).joinpath(*COMPARE_ARMS_SH).is_file():
         return None
     return {
         parts[1]
@@ -481,8 +478,8 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     compare-arms.sh leaves out.
     Returns {} when the repository has no such script, None when it cannot run.
     """
-    script = os.path.join(repo_root, *SELECT_PLUGINS_MJS)
-    if not os.path.isfile(script):
+    script = str(Path(repo_root).joinpath(*SELECT_PLUGINS_MJS))
+    if not Path(script).is_file():
         return {}
     if diff_paths is None:
         return None
@@ -582,7 +579,7 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             deleted = eval_visibility.deleted_lines(repo_root, merge_base, rel_path)
         hidden = bool(cases) and eval_visibility.hidden_from_agent(
             eval_abs,
-            os.path.join(repo_root, rel_path),
+            str(Path(repo_root) / rel_path),
             cases,
             owning_case,
             deleted,
@@ -757,12 +754,12 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                 if rel_path.startswith(case.rel_dir + "/"):
                     owning_case = case
                     break
-            eval_abs = os.path.join(repo_root, "plugins", plugin, ed_name)
+            eval_abs = str(Path(repo_root) / "plugins" / plugin / ed_name)
             if owning_case is not None:
                 inner = rel_path[len(owning_case.rel_dir) + 1 :]
                 sharing = [owning_case] + select_mapping.cases_citing_suite_file(
                     eval_abs,
-                    os.path.join(repo_root, *parts),
+                    str(Path(repo_root).joinpath(*parts)),
                     suite_cases,
                     ref_cache=fixture_ref_cache,
                 )
@@ -785,7 +782,7 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             else:
                 if parts[3] == "results" or select_mapping._is_test_script(parts[-1]):
                     continue
-                target_abs = os.path.join(repo_root, *parts)
+                target_abs = str(Path(repo_root).joinpath(*parts))
                 cited_cases = select_mapping.cases_citing_suite_file(
                     eval_abs, target_abs, suite_cases, ref_cache=fixture_ref_cache
                 )
@@ -794,7 +791,7 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                     target = no_run_cases if no_run else run_cases
                     for case in cited_cases:
                         target[plugin].add(case)
-                elif os.path.exists(target_abs):
+                elif Path(target_abs).exists():
                     unmapped[plugin].add(rel_path)
             continue
 
@@ -1050,7 +1047,7 @@ def main(argv=None):
     )
     parser.add_argument(
         "--repo",
-        default=os.getcwd(),
+        default=str(Path.cwd()),
         help="path to the git repository (default: current directory)",
     )
     parser.add_argument(
@@ -1061,8 +1058,9 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    repo_arg = os.path.abspath(args.repo)
-    if not os.path.isdir(repo_arg):
+    repo_path = Path(args.repo).resolve()
+    repo_arg = str(repo_path)
+    if not repo_path.is_dir():
         sys.stderr.write("error: not a directory: %s\n" % args.repo)
         return 2
     repo_root = select_mapping.resolve_repo_root(repo_arg)

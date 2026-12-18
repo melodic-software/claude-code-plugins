@@ -159,33 +159,87 @@ test("a failed pull still logs its gh call count", () => {
   assert.match(result.err, /pull failed: artifact-list: gh exited 1/);
 });
 
+function parseCallerJobId(lines, index) {
+  const rest = lines.slice(index + 1);
+  const end = rest.findIndex((l) => /^ {2}[A-Za-z0-9_-]+:/.test(l));
+  const jobBlock = rest.slice(0, end === -1 ? undefined : end);
+  const withAt = jobBlock.findIndex((l) => /^ {4}with:\s*$/.test(l));
+  if (withAt === -1) return null;
+  const withRest = jobBlock.slice(withAt + 1);
+  const withEnd = withRest.findIndex((l) => /^ {4}[A-Za-z0-9_-]+:/.test(l));
+  const withLines = withRest.slice(0, withEnd === -1 ? undefined : withEnd);
+  return withLines.map((l) => /^ {6}caller-job-id:\s*(\S+)/.exec(l)?.[1]).find(Boolean) ?? null;
+}
+
+function collectFileChildCallers(callerFile, lines, childCallers) {
+  let inJobs = false;
+  let job = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^jobs:/.test(line)) inJobs = true;
+    const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
+    if (key) job = key[1];
+    const match = /^\s+uses:\s*(?:\.|\$)\/\.github\/workflows\/([^@\s]+)/.exec(line);
+    if (!match || !job) continue;
+    const callerJobId = parseCallerJobId(lines, i);
+    if (callerJobId) assert.equal(callerJobId, job, `${callerFile}:${i + 1}: caller-job-id ${callerJobId} != ${job}`);
+    const list = childCallers.get(match[1]) ?? [];
+    list.push({ callerFile, job, callerJobId: callerJobId ?? job });
+    childCallers.set(match[1], list);
+  }
+}
+
+function collectChildCallers(allWorkflows) {
+  const childCallers = new Map();
+  for (const [callerFile, lines] of allWorkflows) {
+    collectFileChildCallers(callerFile, lines, childCallers);
+  }
+  return childCallers;
+}
+
+function extractUploadJobId(file, lines, index) {
+  const line = lines[index];
+  const action = /^\s+(- )?uses:\s*\S*\/\.github\/actions\/upload-lane-transcript\b/.test(line);
+  const artifact = /^\s+(- )?uses:\s*actions\/upload-artifact@/.test(line);
+  if (!action && !artifact) return null;
+  const rest = lines.slice(index + 1);
+  const end = rest.findIndex((l) => /^\s+- /.test(l));
+  const block = rest.slice(0, end === -1 ? undefined : end);
+  if (action) {
+    const idLine = block.find((l) => /^\s+job-id:/.test(l));
+    assert.ok(idLine, `${file}:${index + 1} passes no job-id`);
+    return idLine.replace(/^\s+job-id:\s*/, "").trim();
+  }
+  return block.map((l) => /^\s+name:\s*lane-transcript-(.+)-\$\{\{ github\.run_attempt \}\}\s*$/.exec(l)?.[1]).find(Boolean) ?? null;
+}
+
+function recordUploadIds(found, file, job, id, callers) {
+  if (!callers?.length || !id.includes("${{ inputs.caller-job-id }}")) {
+    (found[file] ??= []).push(id.replaceAll("${{ github.job }}", job));
+    return;
+  }
+  for (const { callerFile, callerJobId } of callers) {
+    const resolved = id
+      .replaceAll("${{ inputs.caller-job-id }}", callerJobId)
+      .replaceAll("${{ github.job }}", job);
+    (found[callerFile] ??= []).push(resolved);
+  }
+}
+
 function uploadJobIds() {
+  const allWorkflows = workflowLines();
+  const childCallers = collectChildCallers(allWorkflows);
   const found = {};
-  for (const [file, lines] of workflowLines()) {
+  for (const [file, lines] of allWorkflows) {
     let inJobs = false;
     let job = null;
-    lines.forEach((line, i) => {
-      if (/^jobs:/.test(line)) inJobs = true;
-      const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
+    for (let i = 0; i < lines.length; i += 1) {
+      if (/^jobs:/.test(lines[i])) inJobs = true;
+      const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(lines[i]);
       if (key) job = key[1];
-      const action = /^\s+(- )?uses:\s*\S*\/\.github\/actions\/upload-lane-transcript\b/.test(line);
-      const artifact = /^\s+(- )?uses:\s*actions\/upload-artifact@/.test(line);
-      if (!action && !artifact) return;
-      const rest = lines.slice(i + 1);
-      const end = rest.findIndex((l) => /^\s+- /.test(l));
-      const block = rest.slice(0, end === -1 ? undefined : end);
-      let id;
-      if (action) {
-        const idLine = block.find((l) => /^\s+job-id:/.test(l));
-        assert.ok(idLine, `${file}:${i + 1} passes no job-id`);
-        id = idLine.replace(/^\s+job-id:\s*/, "").trim();
-      } else {
-        const name = block.map((l) => /^\s+name:\s*lane-transcript-(.+)-\$\{\{ github\.run_attempt \}\}\s*$/.exec(l)?.[1]).find(Boolean);
-        if (!name) return;
-        id = name;
-      }
-      (found[file] ??= []).push(id.replaceAll("${{ github.job }}", job));
-    });
+      const id = extractUploadJobId(file, lines, i);
+      if (id) recordUploadIds(found, file, job, id, childCallers.get(file));
+    }
   }
   return found;
 }
