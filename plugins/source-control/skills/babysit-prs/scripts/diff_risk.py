@@ -72,7 +72,9 @@ inline `runs-on:` lines) that is not `_FREE_RUNNER` on a public repository,
 or any on another, counting the matrix values and input defaults and options
 a `runs-on` expression names, and the `with:` values a call to a reusable
 workflow adds for an input that names a runner or that the called workflow's
-`runs-on` reads, when the change holds its text. Only `RiskInput.cost_decision`, an owner
+`runs-on` reads, by its head text or, for a local workflow the change leaves,
+its base text (`RiskInput.called_texts`), and every value a call to a local
+workflow with neither passes. Only `RiskInput.cost_decision`, an owner
 decision the caller verified (`babysit_merge_policy.cost_decision`, which
 requires a verbatim owner quote, and an owner-decisions row link when
 `owner_decisions_record` is configured), clears
@@ -222,6 +224,7 @@ class RiskInput:
     files_capped: bool = False
     base_sha: str | None = None
     floor_rows: FloorRows = ()
+    called_texts: tuple[tuple[str, str | None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1077,7 +1080,7 @@ def _runners(text: str) -> dict[str, list[str]]:
 _ENTRY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:(?:\s+(.*))?$""")
 _FLOW_PAIR = re.compile(
     r"""(?<![^\s'":#{}\[\],])(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*"""
-    r"""('[^'\n]*'|"[^"\n]*"|(?:\$\{\{(?:[^{}\n]|\}(?!\}))*\}\}|[^,{}])*)"""
+    r"""('(?:[^'\n]|'')*'|"(?:[^"\\\n]|\\.)*"|(?:\$\{\{(?:[^{}\n]|\}(?!\}))*\}\}|[^,{}])*)"""
 )
 _BLOCK_SCALAR = re.compile(r"[|>][0-9+-]*")
 _FLOW_START = re.compile(r"""(?:-\s+)*(?:(['"]?)[^\s'":#{}\[\],]+\1\s*:\s+)?[\[{]""")
@@ -1169,8 +1172,20 @@ def _block_text(lines: list[str], start: int, indent: int) -> str:
     return " ".join(text)
 
 
+def _flow_value(value: str) -> str:
+    value = value.strip()
+    if len(value) > 1 and value[0] == value[-1] == '"':
+        try:
+            return str(json.loads(value))
+        except ValueError:
+            return _scalar(value)
+    if len(value) > 1 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    return _scalar(value)
+
+
 def _flow_pairs(path: tuple[str, ...], text: str) -> list[tuple[tuple[str, ...], str]]:
-    return [(path + (k,), _scalar(v)) for _, k, v in _FLOW_PAIR.findall(text)]
+    return [(path + (k,), _flow_value(v)) for _, k, v in _FLOW_PAIR.findall(text)]
 
 
 _RUNNER_REF = re.compile(
@@ -1192,7 +1207,7 @@ def _referenced_runners(text: str, runners: list[str]) -> list[str]:
     if not refs:
         return []
     values: list[str] = []
-    for path, value in _yaml_entries(text):
+    for path, value in _yaml_entries(text, scalars=True):
         names = [p.casefold() for p in path]
         if not value or not names or value.startswith("{"):
             continue
@@ -1313,22 +1328,51 @@ def _runs_on_inputs(text: str) -> set[str]:
     }
 
 
+_LOCAL_WORKFLOW = re.compile(r"\./(\.github/workflows/[^/]+\.ya?ml)")
+
+
+def _local_workflow(uses: str) -> str | None:
+    m = _LOCAL_WORKFLOW.fullmatch(uses.split("@", 1)[0])
+    return m[1] if m else None
+
+
+def called_workflows(files: Iterable[ChangedFile]) -> tuple[str, ...]:
+    """The local reusable workflows a changed workflow's base or head text
+    calls that the change leaves alone: the paths whose base text
+    `RiskInput.called_texts` carries."""
+    files = tuple(files)
+    changed = {p for f in files for p in (f.path, f.previous_path) if p}
+    called = {
+        path
+        for f in files
+        if is_workflow_path(f.path)
+        for text in _pair(f.contents) or ()
+        if isinstance(text, str)
+        for uses, _, _ in _call_inputs(text)
+        if (path := _local_workflow(uses))
+    }
+    return tuple(sorted(called - changed))
+
+
 def _runner_input_values(
-    text: str, heads: dict[str, str]
+    text: str, texts: dict[str, str]
 ) -> list[tuple[str, str, str]]:
     """Each runner a call to a reusable workflow passes in `text`: the value of
     an input that names a runner, or that the called workflow's `runs-on` reads
-    when `heads` holds its text, and the labels the expression values name,
-    read in one pass of `text` under an empty call and key. A call is named
-    without its ref, so a repin changes nothing."""
-    read: dict[str, set[str]] = {}
+    by its text in `texts`, every input of a local workflow `texts` lacks, and
+    the labels the expression values name, read in one pass of `text` under an
+    empty call and key. A call is named without its ref, so a repin changes
+    nothing."""
+    read: dict[str, set[str] | None] = {}
     found: list[tuple[str, str, str]] = []
     for uses, key, value in _call_inputs(text):
         called = uses.split("@", 1)[0].removeprefix("./")
         if called not in read:
-            read[called] = _runs_on_inputs(heads.get(called, ""))
+            local = uses.startswith("./") and called not in texts
+            read[called] = None if local else _runs_on_inputs(texts.get(called, ""))
+        reads = read[called]
         if _NOT_RUNNER.fullmatch(value) or not (
-            _RUNNER_INPUT.search(key) or key.casefold() in read[called]
+            reads is None or _RUNNER_INPUT.search(key) or key.casefold() in reads
         ):
             continue
         found.append((called, key, value))
@@ -1338,7 +1382,7 @@ def _runner_input_values(
 
 
 def _new_runner_inputs(
-    raw: Any, added: list[str], heads: dict[str, str], public: bool
+    raw: Any, added: list[str], texts: dict[str, str], public: bool
 ) -> list[str]:
     """Runners calls to reusable workflows pass in the head and not the base;
     in unread text, added lines whose key names a runner."""
@@ -1354,9 +1398,9 @@ def _new_runner_inputs(
         return [
             v for v in values if not (_NOT_RUNNER.fullmatch(v) or (public and _free(v)))
         ]
-    before = Counter(_runner_input_values(base if isinstance(base, str) else "", heads))
+    before = Counter(_runner_input_values(base if isinstance(base, str) else "", texts))
     found: list[str] = []
-    for _, key, label in Counter(_runner_input_values(head, heads)) - before:
+    for _, key, label in Counter(_runner_input_values(head, texts)) - before:
         if not (public and _free(label)):
             found.append(f"{key}: {label}")
     return found
@@ -2170,7 +2214,8 @@ def _cost_reasons(
     widenings: list[str] = []
     privileged: list[str] = []
     secret_files: set[str] = set()
-    heads = {
+    texts = {path: text for path, text in inp.called_texts if isinstance(text, str)}
+    texts |= {
         f.path: head
         for f, raw in zip(files, raw_files, strict=False)
         if isinstance(
@@ -2240,7 +2285,7 @@ def _cost_reasons(
             charge += [f"runner {v}" for v in _new_runners(raw, added, public)]
             charge += [
                 f"runner input {v}"
-                for v in _new_runner_inputs(raw, added, heads, public)
+                for v in _new_runner_inputs(raw, added, texts, public)
             ]
         else:
             spend = _unsafe_pipeline_lines(patch)

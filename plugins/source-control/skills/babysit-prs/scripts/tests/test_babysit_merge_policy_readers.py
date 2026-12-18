@@ -296,6 +296,44 @@ class FileContents(unittest.TestCase):
         self.assertIsNone(out[0].contents)
         self.assertIn("TypeError", out[0].contents_error)
 
+    def test_a_called_workflow_the_change_leaves_is_read_at_the_base(self) -> None:
+        caller = self.changed(
+            ".github/workflows/ci.yml",
+            contents=(
+                "jobs:\n  a:\n    uses: ./.github/workflows/leg.yml\n    with:\n      m: x\n",
+                "jobs:\n  a:\n    uses: ./.github/workflows/leg.yml@main\n    with:\n      m: x\n"
+                "  b:\n    uses: ./.github/workflows/gone.yml\n    with:\n      m: x\n",
+            ),
+        )
+        texts = {
+            (".github/workflows/leg.yml", "b" * 40): "leg",
+            (".github/workflows/gone.yml", "b" * 40): TypeError("bad payload"),
+        }
+        calls = []
+
+        def file_at(owner, name, path, sha):
+            calls.append((path, sha))
+            found = texts[(path, sha)]
+            if isinstance(found, Exception):
+                raise found
+            return found
+
+        with mock.patch.object(policy, "_file_at", side_effect=file_at):
+            out = policy.called_texts("o/r", self.PR, (caller,))
+            no_base = policy.called_texts("o/r", {"base": {}}, (caller,))
+        self.assertEqual(
+            out,
+            (
+                (".github/workflows/gone.yml", None),
+                (".github/workflows/leg.yml", "leg"),
+            ),
+        )
+        self.assertEqual({sha for _, sha in calls}, {"b" * 40})
+        self.assertEqual(
+            no_base,
+            ((".github/workflows/gone.yml", None), (".github/workflows/leg.yml", None)),
+        )
+
     def test_the_logged_path_cannot_start_a_workflow_command(self) -> None:
         path = ".github/workflows/a\n::set-output name=dispatch::true\nb.yml"
         texts = {(path, "b" * 40): TypeError("bad\n::error::x")}

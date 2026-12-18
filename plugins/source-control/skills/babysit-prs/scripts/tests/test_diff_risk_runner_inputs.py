@@ -21,8 +21,8 @@ _cost_tests: Any = test_diff_risk_cost
 WORKFLOW: str = _cost_tests.WORKFLOW
 
 
-def _codes(files: list[Any], public: bool | None) -> tuple[str, ...]:
-    return _base._codes(_cost_tests._cost(files, public=public))
+def _codes(files: list[Any], public: bool | None, **kw: Any) -> tuple[str, ...]:
+    return _base._codes(_cost_tests._cost(files, public=public, **kw))
 
 
 def _file(path: str, patch: str, contents: tuple[str, str] | None) -> Any:
@@ -48,14 +48,21 @@ class RunnerInputs(unittest.TestCase):
     """A runner handed to a reusable workflow through `with:`."""
 
     def _change(
-        self, base: str, head: str, *also: Any, public: bool = True
+        self, base: str, head: str, *also: Any, public: bool = True, **kw: Any
+    ) -> tuple[str, ...]:
+        return self._texts(
+            f"jobs:\n{base}", f"jobs:\n{head}", *also, public=public, **kw
+        )
+
+    def _texts(
+        self, base: str, head: str, *also: Any, public: bool = True, **kw: Any
     ) -> tuple[str, ...]:
         patch = _patch(
             *(f"-{line}" for line in base.splitlines()),
             *(f"+{line}" for line in head.splitlines()),
         )
-        wf = _file(WORKFLOW, patch=patch, contents=(f"jobs:\n{base}", f"jobs:\n{head}"))
-        return _codes([wf, *also], public)
+        wf = _file(WORKFLOW, patch=patch, contents=(base, head))
+        return _codes([wf, *also], public, **kw)
 
     def test_a_runner_named_input_holds_when_added_or_changed(self):
         uses = "o/r/.github/workflows/build.yml@v1"
@@ -222,6 +229,85 @@ class RunnerInputs(unittest.TestCase):
                 leg = _file(CALLED, patch=note, contents=(called, called + "# note\n"))
                 head = _call(f"./{CALLED}", "machine", "big-runner")
                 self.assertIn(COST_CODE, self._change("", head, leg))
+
+    def test_an_input_an_unchanged_called_workflow_runs_on_reads_holds(self):
+        texts = ((CALLED, LEG),)
+        for base in ("", _call(f"./{CALLED}", "machine", "small")):
+            with self.subTest(base=base):
+                head = _call(f"./{CALLED}", "machine", "big-runner")
+                self.assertIn(COST_CODE, self._change(base, head, called_texts=texts))
+        for head in (
+            _call(f"./{CALLED}", "name", "big-runner"),
+            _call(f"./{CALLED}", "machine", "ubuntu-24.04"),
+        ):
+            with self.subTest(head=head):
+                self.assertNotIn(COST_CODE, self._change("", head, called_texts=texts))
+
+    def test_a_call_to_a_local_workflow_with_no_text_holds_any_input(self):
+        for texts in ((), ((CALLED, None),)):
+            with self.subTest(texts=texts):
+                for value, held in (("big-runner", True), ("true", False)):
+                    head = _call(f"./{CALLED}", "name", value)
+                    codes = self._change("", head, called_texts=texts)
+                    self.assertEqual(COST_CODE in codes, held, value)
+                remote = _call(
+                    "o/r/.github/workflows/build.yml@v1", "name", "big-runner"
+                )
+                self.assertNotIn(
+                    COST_CODE, self._change("", remote, called_texts=texts)
+                )
+
+    def test_the_called_workflows_are_the_local_calls_the_change_leaves(self):
+        def calls(*targets: str) -> str:
+            return "jobs:\n" + "".join(
+                _call(t, "machine", "x").replace("  call:", f"  call{n}:")
+                for n, t in enumerate(targets)
+            )
+
+        base = calls("./.github/workflows/a.yml@main", f"./{CALLED}")
+        head = calls(
+            "./.github/workflows/b.yaml",
+            f"./{CALLED}",
+            "o/r/.github/workflows/c.yml@v1",
+            "./.github/workflows/../../secret.yml",
+            "./.github/workflows/sub/d.yml",
+            "./other/e.yml",
+        )
+        files = (
+            _file(WORKFLOW, patch=_patch("+x"), contents=(base, head)),
+            _file(CALLED, patch=_patch("+# note"), contents=(LEG, LEG + "# note\n")),
+            _file("docs/x.md", patch=_patch("+x"), contents=None),
+        )
+        self.assertEqual(
+            _risk.called_workflows(files),
+            (".github/workflows/a.yml", ".github/workflows/b.yaml"),
+        )
+
+    def test_a_block_scalar_input_default_is_read_by_its_text(self):
+        text = (
+            "on:\n  workflow_dispatch:\n    inputs:\n      runner:\n"
+            "        default: >-\n          {}\njobs:\n"
+            + _call(
+                "o/r/.github/workflows/build.yml@v1",
+                "runner",
+                "${{{{ inputs.runner }}}}",
+            )
+        )
+        small = text.format("ubuntu-24.04")
+        self.assertIn(COST_CODE, self._texts(small, text.format("big-runner")))
+        self.assertNotIn(COST_CODE, self._texts(small, small + "# note\n"))
+
+    def test_an_escaped_double_quoted_json_runner_list_is_read_whole(self):
+        uses = "o/r/.github/workflows/build.yml@v1"
+        call = '  call:\n    uses: {}\n    with: {{runner: "[\\"ubuntu-24.04\\", \\"{}\\"]"}}\n'
+        base = call.format(uses, "windows-latest")
+        self.assertIn(COST_CODE, self._change(base, call.format(uses, "big-runner")))
+        free = call.format(uses, "ubuntu-latest")
+        self.assertNotIn(COST_CODE, self._change("", free))
+        self.assertEqual(
+            [v for _, k, v in _risk._call_inputs(f"jobs:\n{base}") if k == "runner"],
+            ['["ubuntu-24.04", "windows-latest"]'],
+        )
 
     def test_an_edit_to_a_wrapped_or_next_line_runner_value_holds(self):
         for job in (
