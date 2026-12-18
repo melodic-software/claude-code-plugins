@@ -918,4 +918,35 @@ res="$(run_resolve resolve-unblock.sh env \
   EVENT_NAME=workflow_run WR_RUN_ID=50079927212 WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=merge_group WR_CONCLUSION=success WR_HEAD_BRANCH="$MQ_BRANCH" WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA")"
 assert_has "$res" "proceed=false" "unblock merge_group skips green conclusion before invoking classifier"
 
+JOBS_NOOP_SKIPPED="$FIX_DIR/jobs-50309806716-noop.json"
+JOBS_NOOP_FAILED_TRIGGER="$(jq '(.jobs[] | select(.name == "Resolve Review Trigger") | .conclusion) = "failure"' "$JOBS_NOOP_SKIPPED" | write_json jobs-noop-failed-trigger.json)"
+JOBS_NOOP_MISSING_REVIEW="$(jq '.jobs |= map(select(.name != "Review Pull Request")) | .total_count = (.jobs | length)' "$JOBS_NOOP_SKIPPED" | write_json jobs-noop-missing-review.json)"
+JOBS_NOOP_WITH_FAILED_VERDICT="$(jq '.jobs += [(.jobs[0] + {id: 155184999999, name: "Review Pull Request / Publish Pipeline Verdict", status: "completed", conclusion: "failure"})] | .total_count = (.jobs | length)' "$JOBS_NOOP_SKIPPED" | write_json jobs-noop-with-failed-verdict.json)"
+RUN_PASS_TARGET="$(jq '.event = "pull_request_target"' "$RUN_PASS" | write_json run-pass-target.json)"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_SKIPPED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock skips no-op on-pull-request-review twin where Review Pull Request was skipped"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_SKIPPED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock skips no-op on-pull-request-review twin even when unrelated unresolved threads exist"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_FAILED_TRIGGER" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock proceeds when Resolve Review Trigger failed even if Review Pull Request was skipped"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_MISSING_REVIEW" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock fails closed when skipped Review Pull Request job is absent"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_WITH_FAILED_VERDICT" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock proceeds when Publish Pipeline Verdict failed alongside skipped Review Pull Request"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS_TARGET" MOCK_JOBS_FILE="$JOBS_NOOP_SKIPPED" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request_target WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "pipeline-outcome=fail" "resolve-merge still treats no-op skipped review run as pipeline-outcome=fail"
+assert_has "$res" "verify-hold=true" "resolve-merge still holds merge on no-op skipped review run"
+
 test_harness::report

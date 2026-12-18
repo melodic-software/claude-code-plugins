@@ -410,9 +410,12 @@ if [[ "$event" == "workflow_run" ]]; then
     fi
   fi
   if [[ "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" && "$wr_conclusion" == "success" ]]; then
+    verdict_outcome="$(resolve_verdict_from_run --allow-noop-skipped "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+    if [[ "$verdict_outcome" == "skipped" ]]; then
+      skip "On Pull Request Review skipped Review Pull Request (no-op twin or exempt PR)"
+    fi
     paginate_unresolved_threads
     if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
-      verdict_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
       if [[ "$verdict_outcome" == "pass" ]]; then
         skip "Review Pull Request passed cleanly with zero actionable trusted review feedback"
       fi

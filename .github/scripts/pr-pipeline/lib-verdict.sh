@@ -1,6 +1,26 @@
 # shellcheck shell=bash
 
+verdict_jobs_is_skipped_noop() {
+  local jobs_json="$1"
+  local matched
+  # shellcheck disable=SC2016
+  matched="$(jq -rs '
+    [ .[] | .jobs // [] | .[] ] as $jobs
+    | ($jobs | length > 0)
+      and (all($jobs[]; .status == "completed" and (.conclusion == "success" or .conclusion == "skipped")))
+      and (any($jobs[]; .name == "Resolve Review Trigger" and .conclusion == "success"))
+      and (any($jobs[]; .name == "Review Pull Request" and .conclusion == "skipped"))
+      and (any($jobs[]; .name == "Review Pull Request / Publish Pipeline Verdict") | not)
+    | tostring' <<<"$jobs_json" 2>/dev/null || printf 'false\n')"
+  [[ "$matched" == "true" ]]
+}
+
 resolve_verdict_from_run() {
+  local allow_noop_skipped="false"
+  if [[ "${1:-}" == "--allow-noop-skipped" ]]; then
+    allow_noop_skipped="true"
+    shift
+  fi
   local repo="$1" run_id="$2" run_attempt="$3" suite_id="$4" pr_number="$5" wr_conclusion="$6"
   local check_base="false" expected_base="${7:-}"
   [[ $# -ge 7 ]] && check_base="true"
@@ -20,6 +40,10 @@ resolve_verdict_from_run() {
     [ .[] | .jobs // [] | .[] | select(.name == "Review Pull Request / Publish Pipeline Verdict" and .status == "completed") ]
     | sort_by(.id) | last | .conclusion // "missing"' <<<"$jobs_json")"
   if [[ "$verdict_job_conclusion" != "success" ]]; then
+    if [[ "$verdict_job_conclusion" == "missing" && "$allow_noop_skipped" == "true" ]] && verdict_jobs_is_skipped_noop "$jobs_json"; then
+      printf 'skipped\n'
+      return 0
+    fi
     printf 'fail\n'
     return 0
   fi
