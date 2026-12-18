@@ -262,6 +262,10 @@ decide() {
     DECISION="keep open-pr-unknown"
     return
   fi
+  if [[ "$risk" == ok && "$up" != gone && "$stale_aged" != yes ]]; then
+    DECISION="keep pushed-unlanded"
+    return
+  fi
   if [[ ("${FACT["$p|carried_rc"]}" == 0 || "$aged" == yes || "$rel" == yes) && ("${FACT["$p|held_files_rc"]}" == 0 || "$aged" == yes || "$rel" == yes) &&
     "${FACT["$p|branch_ok"]}" == yes && "$is_dirty" == no &&
     ("$risk" == landed || "$risk" == ok || ("$risk" == STRANDED && "$rel" == yes)) &&
