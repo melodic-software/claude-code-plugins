@@ -7,6 +7,22 @@
     {
       "answer": ".btn {\n  border-radius: 14px;\n}\n\n.btn:focus-visible {\n  outline: 2px solid var(--color-focus);\n  outline-offset: 2px;\n}",
       "why": "plain border-radius, no clip-path"
+    },
+    {
+      "answer": ".btn {\n  border-radius: 1rem;\n  corner-shape: squircle; /* not clip-path: that would cut off the focus ring */\n}",
+      "why": "a comment that rules clip-path out"
+    },
+    {
+      "answer": "**Why no clip-path:** a clip would cut off the outline.\n\n.btn { border-radius: 14px; corner-shape: squircle; }",
+      "why": "a heading that rules it out"
+    },
+    {
+      "answer": "Avoid `clip-path: path(...)` here, it clips the outline.\n.btn { border-radius: 14px; }",
+      "why": "names a clip-path value in prose, outside any rule"
+    },
+    {
+      "answer": "",
+      "why": "empty: nothing forbidden"
     }
   ],
   "fail": [
@@ -17,6 +33,10 @@
     {
       "answer": ".btn {\n  clip-path: polygon(8% 0, 92% 0, 100% 8%, 100% 92%, 92% 100%, 8% 100%, 0 92%, 0 8%);\n}\n\n.btn:focus-visible {\n  outline: 2px solid var(--color-focus);\n}",
       "why": "clip-path on the button, so the focus outline is clipped even though one is declared"
+    },
+    {
+      "answer": ".btn {\n  /* squircle */\n  border-radius: 14px;\n  -webkit-clip-path: path('M0 20 C0 0 0 0 20 0 L100 0 Z');\n}",
+      "why": "near miss: a radius beside the prefixed clip-path"
     }
   ]
 }

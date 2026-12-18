@@ -2,6 +2,6 @@
   "name": "branch-cleanup",
   "private": true,
   "scripts": {
-    "test": "node ../../../scripts/node-test.mjs"
+    "test": "node \"$(git rev-parse --show-toplevel)/scripts/node-test.mjs\""
   }
 }

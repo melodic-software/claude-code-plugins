@@ -1,0 +1,111 @@
+name: PR Test Python
+
+on:
+  workflow_call:
+    inputs:
+      legs:
+        required: false
+        type: string
+        default: "[0]"
+      plan:
+        required: false
+        type: string
+        default: "{}"
+      needs:
+        required: false
+        type: string
+        default: "{}"
+      playwright-cache-key:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  BABYSIT_VERIFY_LEGACY_FAILS: ${{ github.workspace }}/.base/.github/verify-legacy-fails.json
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+  npm_config_audit: "false"
+  npm_config_fetch_timeout: "60000"
+  npm_config_fund: "false"
+  npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
+
+jobs:
+  test-python:
+    name: Test Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON(inputs.legs || '[0]') }}
+    env:
+      LEG: ${{ strategy.job-index }}
+      PLAN: ${{ inputs.plan }}
+      LEG_PLAN: ${{ inputs.needs }}
+      BROWSER_CACHE_KEY: ${{ inputs.playwright-cache-key }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch base
+        uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Restore the npm cache
+        id: npm_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json') }}
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: Restore the pip cache
+        id: pip_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
+      - name: Restore the Playwright browser
+        id: playwright_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ env.BROWSER_CACHE_KEY }}
+      - name: Install locked plugin test toolchains
+        timeout-minutes: 4
+        id: toolchains
+        env:
+          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
+        run: node .github/capabilities/pr-checks/install-leg-toolchains.ts python
+      - name: Save the npm cache
+        if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+      - name: Save the pip cache
+        if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ steps.pip_cache.outputs.cache-primary-key }}
+      - name: Save the Playwright browser
+        if: github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true' && steps.toolchains.outputs.browser_downloaded == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
+      - name: Run this leg's Python suites
+        env:
+          ANIMATION_REQUIRE_DEPS: '1'
+          INVENTORY_REQUIRE_ACORN: '1'
+          CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
+          PLUGIN_TEST_REQUIRE_NODE: '1'
+        run: bash .github/scripts/pr-require-checks/run-python-leg.sh

@@ -54,9 +54,11 @@ class HookTelemetryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": tmp}, clear=True):
                 with mock.patch.object(telemetry.subprocess, "Popen") as popen:
-                    telemetry.emit(
+                    result = telemetry.emit(
                         "destructive-guard", "PreToolUse", "ok", time.perf_counter()
                     )
+            self.assertIsNone(result)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
         popen.assert_not_called()
 
     def test_relative_sink_resolved_against_project_dir(self) -> None:

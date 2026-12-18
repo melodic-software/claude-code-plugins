@@ -7,6 +7,7 @@ import { projectInsideRoots, resolveProjectRoot } from '../../src/adapters/confi
 import { fenceRefusal, resolveFences } from '../../src/kernel/policy/project-fence.mjs';
 
 const WINDOWS = process.platform === 'win32';
+const windowsOnly = { skip: !WINDOWS };
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'sql-server-fence-')));
 after(() => rmSync(base, { recursive: true, force: true }));
 
@@ -82,7 +83,7 @@ describe('resolveProjectRoot and projectInsideRoots', () => {
     assert.equal(fenceRefusal('e', fence, (resolved) => projectInsideRoots(join(missing, 'repo'), resolved)), undefined, 'a folder created after the roots resolved is inside by text');
   });
 
-  it('on Windows, compares a root kept as its text without regard to case', { skip: !WINDOWS }, () => {
+  it('on Windows, compares a root kept as its text without regard to case', windowsOnly, () => {
     const missing = join(base, 'Cased-Later');
     const fence = resolveFences({ environments: { e: { allowedProjectRoots: [missing.toUpperCase()] } } }, resolveProjectRoot).get('e');
     mkdirSync(join(missing, 'repo'), { recursive: true });
@@ -100,7 +101,7 @@ describe('resolveProjectRoot and projectInsideRoots', () => {
     assert.equal(allowed(relative(process.cwd(), project), [root]), true);
   });
 
-  it('on Windows, compares without regard to case and accepts a short-name or a differently cased path to the same place', { skip: !WINDOWS }, () => {
+  it('on Windows, compares without regard to case and accepts a short-name or a differently cased path to the same place', windowsOnly, () => {
     assert.equal(allowed(project.toUpperCase(), [root.toLowerCase()]), true);
     assert.equal(allowed(outside.toUpperCase(), [root.toLowerCase()]), false);
     assert.equal(allowed(`\\\\?\\${project}`, [root]), true, 'a long-path prefix resolves to the same place');
@@ -110,7 +111,7 @@ describe('resolveProjectRoot and projectInsideRoots', () => {
     assert.equal(allowed(join(asNamed, 'outside'), [join(asNamed, 'allowed')]), false);
   });
 
-  it('on Windows, refuses a project on another drive and a UNC path that does not resolve', { skip: !WINDOWS }, () => {
+  it('on Windows, refuses a project on another drive and a UNC path that does not resolve', windowsOnly, () => {
     const { root: drive } = parse(project);
     const other = drive.toUpperCase().startsWith('Z') ? 'Y:\\' : 'Z:\\';
     assert.equal(allowed(project, [other]), false);

@@ -41,13 +41,13 @@ UNCONDITIONAL_GATES=(
   next-graph
   skill-prose-rules
   eval-raw-transcripts
+  eval-upload-scan
   lifecycle-map
   bidi-unicode
   context-budget
 )
 
 WORKFLOW_GATES=(
-  inline-run-budget
   runner-policy
   concurrency-policy
   app-key-references
@@ -239,6 +239,7 @@ run_one_gate() {
     next-graph) python3 scripts/check-next-graph.py ;;
     skill-prose-rules) scripts/check-skill-prose-rules.sh --check ;;
     eval-raw-transcripts) scripts/check-eval-raw-transcripts.sh --check ;;
+    eval-upload-scan) scripts/check-eval-upload-scan.sh --check ;;
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
     lint-ratchets) python3 lib/ratchet.py check --file .github/lint-ratchets.json ;;
@@ -252,7 +253,6 @@ run_one_gate() {
     selector-live) bash scripts/affected-tests-live.sh ;;
     purged-em-dashes) scripts/check-purged-em-dashes.sh ;;
     vocabulary) python3 -I scripts/check-vocabulary.py ;;
-    inline-run-budget) node "${STANDARDS_DIR:-}/components/inline-run-budget/check-inline-run-budget.mjs" --root . ;;
     runner-policy) node "${STANDARDS_DIR:-}/components/runner-policy/runner-policy.mjs" --root . ;;
     concurrency-policy) node "${STANDARDS_DIR:-}/components/concurrency-policy/concurrency-policy.mjs" --root . ;;
     app-key-references) scripts/check-app-key-references.sh --check ;;

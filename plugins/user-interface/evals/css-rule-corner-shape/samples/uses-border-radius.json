@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": ".btn {\n  border-radius: 14px;\n  corner-shape: squircle;\n}",
+      "why": "border-radius with corner-shape on top"
+    },
+    {
+      "answer": ".btn { border-radius: var(--radius-btn, 0.875rem); }\n@supports (corner-shape: squircle) {\n  .btn { border-radius: 1.25rem; corner-shape: squircle; }\n}",
+      "why": "a fallback radius, then the enhancement"
+    },
+    {
+      "answer": ".btn { border-start-start-radius: 1rem; border-end-end-radius: 1rem; }",
+      "why": "logical longhands"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": ".btn { corner-shape: squircle; }",
+      "why": "near miss: corner-shape shapes nothing without a radius"
+    },
+    {
+      "answer": ".btn { border-radius: 0; clip-path: path('M0 20 C0 0 0 0 20 0 L100 0 Z'); }",
+      "why": "near miss: the radius is zeroed and a clip-path cuts the shape"
+    },
+    {
+      "answer": "Use an SVG squircle as the button's background image.",
+      "why": "no CSS radius"
+    }
+  ]
+}

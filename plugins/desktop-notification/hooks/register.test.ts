@@ -34,7 +34,10 @@ const world = (on: any) => {
 const bash = ($: any) => $.tool.call({ tool: 'Bash', command: 'true' })
 const settle = () => new Promise<void>(resolve => void setTimeout(resolve, 20))
 
-test('forward: a toast from a second mod reaches the forwarder, which notifies and calls next', { plugins: [SENDER] }, async ($, on) => {
+const WITH_SENDER = { plugins: [SENDER] }
+const WITH_SENDER_AND_ECHO = { plugins: [SENDER, ECHO] }
+
+test('forward: a toast from a second mod reaches the forwarder, which notifies and calls next', WITH_SENDER, async ($, on) => {
   const w = world(on)
   await bash($)
   await settle()
@@ -42,7 +45,7 @@ test('forward: a toast from a second mod reaches the forwarder, which notifies a
   expect(w.toasts).toEqual(['build finished'])
 })
 
-test('forward: a refused notification still lets the toast show', { plugins: [SENDER] }, async ($, on) => {
+test('forward: a refused notification still lets the toast show', WITH_SENDER, async ($, on) => {
   const toasts: string[] = []
   on('ui.toast', ($: unknown, e: { text: string }) => (toasts.push(e.text), { value: undefined }))
   on('ui.notify', () => ({ deny: 'refused' }))
@@ -52,7 +55,7 @@ test('forward: a refused notification still lets the toast show', { plugins: [SE
   expect(toasts).toEqual(['build finished'])
 })
 
-test('forward: a mod that toasts each notification does not echo without end', { plugins: [SENDER, ECHO] }, async ($, on) => {
+test('forward: a mod that toasts each notification does not echo without end', WITH_SENDER_AND_ECHO, async ($, on) => {
   const w = world(on)
   await bash($)
   await settle()
@@ -61,7 +64,8 @@ test('forward: a mod that toasts each notification does not echo without end', {
 })
 
 for (const option of ['desktop_notification_forward_toasts_enabled', 'desktop_notification_enabled']) {
-  test(`off: ${option} false suppresses forwarding and the toast still shows`, { plugins: [SENDER], options: { [option]: false } }, async ($, on) => {
+  const opts = { plugins: [SENDER], options: { [option]: false } }
+  test(`off: ${option} false suppresses forwarding and the toast still shows`, opts, async ($, on) => {
     const w = world(on)
     await bash($)
     await settle()
@@ -75,8 +79,10 @@ const allChannelsOff = {
   desktop_notification_terminal_notify_enabled: false,
   desktop_notification_os_toast_enabled: false,
 }
+const ALL_CHANNELS_OFF = { plugins: [SENDER], options: allChannelsOff }
+const ONE_CHANNEL_ON = { plugins: [SENDER], options: { ...allChannelsOff, desktop_notification_os_toast_enabled: true } }
 
-test('off: all three channels false suppresses forwarding and the toast still shows', { plugins: [SENDER], options: allChannelsOff }, async ($, on) => {
+test('off: all three channels false suppresses forwarding and the toast still shows', ALL_CHANNELS_OFF, async ($, on) => {
   const w = world(on)
   await bash($)
   await settle()
@@ -84,7 +90,7 @@ test('off: all three channels false suppresses forwarding and the toast still sh
   expect(w.toasts).toEqual(['build finished'])
 })
 
-test('forward: one channel left on keeps forwarding', { plugins: [SENDER], options: { ...allChannelsOff, desktop_notification_os_toast_enabled: true } }, async ($, on) => {
+test('forward: one channel left on keeps forwarding', ONE_CHANNEL_ON, async ($, on) => {
   const w = world(on)
   await bash($)
   await settle()

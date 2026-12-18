@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/session-flow/skills/audit-sessions/scripts/tests/fixtures/*
-# test-scope: plugins/session-flow/skills/audit-sessions/scripts/*.py plugins/session-flow/skills/audit-sessions/reference/*.json plugins/session-flow/vendor/gitleaks/gitleaks-rules.json
+# test-scope: plugins/session-flow/skills/audit-sessions/scripts/*.py plugins/session-flow/skills/audit-sessions/reference/*.json plugins/session-flow/skills/audit-sessions/reference/observer-label-guide.md plugins/session-flow/vendor/gitleaks/gitleaks-rules.json
 # test-scope: plugins/session-flow/scripts/collect.py plugins/session-flow/scripts/census.py plugins/session-flow/scripts/dispatches.py plugins/session-flow/scripts/friction_scan.py plugins/session-flow/scripts/redact.py plugins/session-flow/reference/canaries.json
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/lib/state-key.sh plugins/session-flow/scripts/transcript_reader.py plugins/session-flow/scripts/parse_transcript.py
 # test-scope: lib/redact.py lib/transcript_reader.py lib/friction_scan.py lib/claude_projects.py plugins/session-flow/scripts/claude_projects.py

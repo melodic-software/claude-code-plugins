@@ -50,8 +50,8 @@ Describe 'Test-CloudSyncRoot' -Tag 'lib' {
     }
 
     It 'does not match a sibling that only shares the prefix text' {
-        Test-CloudSyncRoot -Path 'X:\Profile\OneDriveX' -Attributes 'Directory' -Prefix @('X:\Profile\OneDrive') |
-            Should -BeFalse
+        $matched = Test-CloudSyncRoot -Path 'X:\Profile\OneDriveX' -Attributes 'Directory' -Prefix @('X:\Profile\OneDrive')
+        $matched | Should -BeFalse
     }
 
     It 'matches ReparsePoint plus a cloud bit <Bit> with no prefix set' -ForEach @(
@@ -62,13 +62,13 @@ Describe 'Test-CloudSyncRoot' -Tag 'lib' {
     }
 
     It 'does not match a plain junction (ReparsePoint without a cloud bit)' {
-        Test-CloudSyncRoot -Path 'D:\Elsewhere\Junction' -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x410)) -Prefix @() |
-            Should -BeFalse
+        $matched = Test-CloudSyncRoot -Path 'D:\Elsewhere\Junction' -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x410)) -Prefix @()
+        $matched | Should -BeFalse
     }
 
     It 'does not match a cloud bit without ReparsePoint' {
-        Test-CloudSyncRoot -Path 'D:\Elsewhere\Plain' -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x400010)) -Prefix @() |
-            Should -BeFalse
+        $matched = Test-CloudSyncRoot -Path 'D:\Elsewhere\Plain' -Attributes ([System.Enum]::ToObject([System.IO.FileAttributes], 0x400010)) -Prefix @()
+        $matched | Should -BeFalse
     }
 }
 
@@ -225,7 +225,7 @@ Describe 'Measure-FolderSize' -Tag 'lib' {
         $script:budget = New-ScanBudget -Milliseconds 600000
         Mock Invoke-FolderWalk {
             $script:budget.LimitMs = 0
-            return [pscustomobject]@{ Bytes = [long]0; FileCount = 0; Complete = $false }
+            [pscustomobject]@{ Bytes = [long]0; FileCount = 0; Complete = $false }
         }
 
         $r = Measure-TestRoot -Root (Join-Path $script:root 'first'), (Join-Path $script:root 'second') -Budget $script:budget
@@ -297,7 +297,7 @@ Describe 'Measure-FolderSize' -Tag 'lib' {
         Mock Get-AllocatedSize {
             $script:sizeCalls++
             if ($script:sizeCalls -ge 2) { $script:budget.LimitMs = 0 }
-            return [long]4096
+            [long]4096
         }
 
         $r = Measure-TestRoot -Root $script:root -Budget $script:budget

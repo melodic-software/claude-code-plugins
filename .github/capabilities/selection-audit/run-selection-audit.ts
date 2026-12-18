@@ -1,0 +1,105 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+
+const DUCKDB_VERSION = "v1.5.5";
+const DUCKDB_SHA256 =
+  "c61f21485e6e41d3a0c28ce9904ea18346309cf427b4cf9479bc3564348dc885";
+
+function run(cmd: string, args: readonly string[]): void {
+  execFileSync(cmd, [...args], { stdio: "inherit" });
+}
+
+export function installToolchains(): void {
+  run("npm", ["ci"]);
+  run("npm", ["ci", "--prefix", "scripts/ci-deps"]);
+  run("python", [
+    "-m",
+    "pip",
+    "install",
+    "--user",
+    "--only-binary=:all:",
+    "--require-hashes",
+    "--requirement",
+    ".github/requirements-ci.txt",
+    "--requirement",
+    "plugins/animation/requirements.txt",
+  ]);
+  run("python", [
+    "plugins/harness-ops/skills/inventory/scripts/parser_reader.py",
+    "--install",
+  ]);
+  run("node", [
+    "node_modules/playwright/cli.js",
+    "install",
+    "--only-shell",
+    "chromium",
+  ]);
+}
+
+export function installDuckdb(runnerTemp: string): string {
+  const duckdbDir = path.join(runnerTemp, "duckdb");
+  fs.mkdirSync(duckdbDir, { recursive: true });
+  const archive = path.join(duckdbDir, "duckdb.gz");
+  const binary = path.join(duckdbDir, "duckdb");
+  run("curl", [
+    "-fsSL",
+    "--retry",
+    "7",
+    "--retry-all-errors",
+    "-o",
+    archive,
+    `https://github.com/duckdb/duckdb/releases/download/${DUCKDB_VERSION}/duckdb_cli-linux-amd64.gz`,
+  ]);
+  execFileSync("sha256sum", ["-c", "-"], {
+    input: `${DUCKDB_SHA256}  ${archive}\n`,
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+  run("gunzip", [archive]);
+  fs.chmodSync(binary, 0o755);
+  return binary;
+}
+
+export function runRedReplay(
+  runId: string,
+  runnerTemp: string,
+  runner: (script: string, args: readonly string[]) => number = (
+    script,
+    args,
+  ) =>
+    spawnSync("bash", [script, ...args], {
+      stdio: "inherit",
+    }).status ?? 1,
+): number {
+  const outDir = path.join(runnerTemp, "red-replay");
+  const rc = runner("scripts/selection-audit.sh", [
+    "red-replay",
+    "--run-id",
+    runId,
+    "--out",
+    outDir,
+  ]);
+  const reportFile = path.join(outDir, "report.md");
+  if (fs.existsSync(reportFile)) {
+    fs.copyFileSync(
+      reportFile,
+      path.join(outDir, `selection-red-replay-${runId}.md`),
+    );
+  }
+  return rc;
+}
+
+if (process.argv[1]?.endsWith("run-selection-audit.ts")) {
+  const cmd = process.argv[2] ?? "";
+  const runnerTemp = process.env.RUNNER_TEMP || "/tmp";
+  if (cmd === "install-toolchains") {
+    installToolchains();
+  } else if (cmd === "install-duckdb") {
+    installDuckdb(runnerTemp);
+  } else if (cmd === "red-replay") {
+    process.exitCode = runRedReplay(process.env.RUN_ID || "", runnerTemp);
+  } else {
+    throw new Error(`Unknown selection-audit subcommand '${cmd}'`);
+  }
+}

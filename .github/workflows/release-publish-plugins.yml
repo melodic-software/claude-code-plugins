@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     paths: ['.changes/**']
-  workflow_run: # zizmor: ignore[dangerous-triggers] trusted default-branch workflow_run with no fork checkout
+  workflow_run:
     workflows: [PR Require Checks]
     types: [completed]
     branches: [release/plugins]
@@ -37,7 +37,7 @@ jobs:
   merge:
     name: Merge
     if: >-
-      github.ref == 'refs/heads/main' && (inputs.action || 'merge') == 'merge'
+      github.ref == 'refs/heads/main' && inputs.action != 'build'
       && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.head_branch == 'release/plugins')
     environment:
@@ -46,13 +46,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      checks: read
       contents: read
+      issues: read
     outputs:
       rebuild: ${{ steps.check.outputs.rebuild }}
+      found: ${{ steps.check.outputs.found }}
+      tripped: ${{ steps.check.outputs.tripped }}
+      trip-json: ${{ steps.check.outputs['trip-json'] }}
+      merged: ${{ steps.queue.outputs.merged }}
+      main-sha: ${{ steps.tip.outputs.sha }}
     steps:
       - name: Mint the release App token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
@@ -61,7 +68,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Check out release scripts
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .base
           sparse-checkout: |
@@ -75,13 +82,13 @@ jobs:
           TIP_TOKEN: ${{ github.token }}
         run: bash .base/.github/scripts/release/resolve-main-tip.sh
       - name: Check out main
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tip.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -89,16 +96,26 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BLOCKER_READ_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
         run: |
           git fetch -q --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
           .github/scripts/release-publish-plugins/decide-rebuild.sh "$(git rev-parse origin/main)"
       - name: Queue the checked head
-        if: steps.check.outputs.rebuild == 'false' && steps.check.outputs.deferred != 'true' && steps.check.outputs.held != 'true'
+        id: queue
+        if: >-
+          steps.check.outputs.rebuild == 'false' &&
+          steps.check.outputs.deferred != 'true' &&
+          steps.check.outputs.held != 'true' &&
+          steps.check.outputs.tripped != 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_ID: ${{ steps.check.outputs.id }}
           PR_NUMBER: ${{ steps.check.outputs.number }}
           HEAD_SHA: ${{ steps.check.outputs.head }}
+          CIRCUIT_ACTION: ${{ steps.check.outputs['circuit-action'] }}
+          CIRCUIT_TRIPPED: ${{ steps.check.outputs.tripped }}
+          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
         run: bash .github/scripts/release-publish-plugins/queue-checked-head.sh
 
       - name: Log the API budget at the end
@@ -119,11 +136,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      checks: read
       contents: read
+      issues: read
+    outputs:
+      tripped: ${{ steps.decide.outputs.tripped }}
+      trip-json: ${{ steps.decide.outputs['trip-json'] }}
+      main-sha: ${{ steps.tip.outputs.sha }}
     steps:
       - name: Mint the release App token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
@@ -132,7 +155,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Check out release scripts
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .base
           sparse-checkout: |
@@ -146,13 +169,13 @@ jobs:
           TIP_TOKEN: ${{ github.token }}
         run: bash .base/.github/scripts/release/resolve-main-tip.sh
       - name: Check out main
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.tip.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -160,6 +183,8 @@ jobs:
         id: decide
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BLOCKER_READ_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
         run: |
           main_sha="$(git rev-parse HEAD)"
           echo "main=$main_sha" >>"$GITHUB_OUTPUT"
@@ -167,28 +192,7 @@ jobs:
       - name: Release the pending fragments
         id: release
         if: steps.decide.outputs.rebuild == 'true'
-        run: |
-          set -o pipefail
-          report="$RUNNER_TEMP/release-report.txt"
-          errors="$RUNNER_TEMP/release-errors.txt"
-          rc=0
-          scripts/release-plugins.sh 2>"$errors" | tee "$report" || rc=$?
-          cat "$errors" >&2
-          [ "$rc" = 0 ] || exit "$rc"
-          skipped="$(sed -n 's/^release-plugins\.sh: skipped \([^:]*\):.*/\1/p' "$errors" | paste -sd ' ' -)"
-          read -ra names <<<"$skipped"
-          for name in "${names[@]}"; do
-            echo "::warning::Skipped $name: a fragment under .changes/$name failed validation, so it is not in this release. Fix the fragment on main."
-          done
-          released="$(grep -c ' -> ' "$report" || true)"
-          {
-            echo "released=$released"
-            echo "report=$report"
-            echo "skipped=$skipped"
-          } >>"$GITHUB_OUTPUT"
-          if [ "$released" = 0 ] && [ -z "$skipped" ]; then
-            echo "::notice::No fragment on main asks for a release; nothing to write. A bump: none fragment waits for the next release."
-          fi
+        run: node .github/capabilities/plugin-release/run-release-plugins.ts
       - name: Write the release commit
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released != '0'
         env:
@@ -210,22 +214,64 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           SKIPPED: ${{ steps.release.outputs.skipped }}
-        run: |
-          number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head release/plugins --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
-          if [ -z "$number" ]; then
-            echo "No release pull request is open; the warnings above name the skipped plugins."
-            exit 0
-          fi
-          read -ra names <<<"$SKIPPED"
-          # shellcheck disable=SC2016  # backticks in single quotes are Markdown, not command substitution
-          line="**Not released, a fragment failed validation:** $(printf '`%s` ' "${names[@]}")(each stays on \`main\` until fixed)."
-          body="$RUNNER_TEMP/body.md"
-          gh pr view "$number" --repo "$GITHUB_REPOSITORY" --json body --jq .body >"$body"
-          if ! grep -qxF -- "$line" "$body"; then
-            printf '\n%s\n' "$line" >>"$body"
-            gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body"
-          fi
+        run: bash .github/scripts/release-publish-plugins/note-skipped-plugins.sh
 
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: $/.github/actions/log-api-budget
+        with:
+          tokens: github-token
+
+  file-release-blocker:
+    name: File Release Blocker
+    needs: [merge, build]
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      contains(',success,skipped,', format(',{0},', needs.merge.result)) &&
+      contains(',success,skipped,', format(',{0},', needs.build.result)) &&
+      contains(format(',{0},{1},{2},{3},', needs.merge.outputs.tripped, needs.build.outputs.tripped, needs.merge.outputs.found == 'false', needs.merge.outputs.merged), ',true,')
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out release blocker publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.merge.outputs['main-sha'] || needs.build.outputs['main-sha'] || github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /.node-version
+            /.github/actions/log-api-budget/
+            /.github/capabilities/merge-queue/
+            /.github/capabilities/plugin-release/
+            /.github/scripts/lib/
+            /.github/scripts/pr-pipeline/dependabot-policy.mjs
+            /docs/conventions/pr-pipeline.yaml
+            /lib/yaml-subset.mjs
+          sparse-checkout-cone-mode: false
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Reconcile release blocker issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
+          TRIPPED: ${{ needs.merge.outputs.tripped == 'true' || needs.build.outputs.tripped == 'true' }}
+          TRIP_JSON: ${{ needs.merge.outputs['trip-json'] || needs.build.outputs['trip-json'] }}
+          RELEASE_PR_FOUND: ${{ needs.merge.outputs.found }}
+          RELEASE_MERGED: ${{ needs.merge.outputs.merged }}
+          MAIN_SHA: ${{ needs.merge.outputs['main-sha'] || needs.build.outputs['main-sha'] }}
+          WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/capabilities/plugin-release/run-release-blocker.ts
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true

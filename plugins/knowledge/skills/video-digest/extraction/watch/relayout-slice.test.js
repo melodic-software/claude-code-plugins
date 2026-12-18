@@ -160,7 +160,7 @@ describe("relayoutSlice", () => {
       "| `key/title-slide.png` | `all/scene_0001.png` |\n\nTiers: [manifest](key-frames-manifest.md)\n",
     );
     expect(read(targetDir, "analysis/research/findings/topic.md")).toBe(
-      "Quote at `../../../transcript/transcript.txt:3`; see [agenda](../claim-inventory.md#sessions).\n",
+      `Quote at \`${"../".repeat(3)}transcript/transcript.txt:3\`; see [agenda](../claim-inventory.md#sessions).\n`,
     );
     expect(read(targetDir, "analysis/RESEARCH.md")).toBe(
       "Clusters from `research/claim-inventory.md`; shards in `research/findings/`.\n",

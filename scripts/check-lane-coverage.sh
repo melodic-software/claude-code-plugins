@@ -187,6 +187,12 @@ parsed="$(
         }
       }
       if (uncommented($0) ~ /:[[:blank:]]*[|>][-+0-9]*$/) { scalar_key = key_indent($0) }
+      if ($0 ~ /^[[:blank:]]+HYGIENE_OUTCOME_[A-Za-z0-9_]+:[[:blank:]]*\$\{\{.*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) {
+        l = trim($0)
+        match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/)
+        id = substr(l, RSTART + 6, RLENGTH - 6 - 8)
+        print "FEED " job " " id
+      }
     }
 
     END { if (!seen_jobs) print "ERR no jobs: mapping found" }
@@ -195,6 +201,77 @@ parsed="$(
   echo "check-lane-coverage: failed to read $WORKFLOW" >&2
   exit 2
 }
+
+wf_dir="$(dirname "$WORKFLOW")"
+while IFS= read -r child_rel; do
+  [[ -n "$child_rel" ]] || continue
+  child_file="$wf_dir/${child_rel##*/}"
+  [[ -f "$child_file" ]] || continue
+  child_parsed="$(
+    awk '
+      function trim(s) { sub(/^[[:blank:]]+/, "", s); sub(/[[:blank:]]+$/, "", s); return s }
+      function indent_of(s,   t) { t = s; sub(/[^[:blank:]].*$/, "", t); return length(t) }
+      function key_indent(s,   i) { i = indent_of(s); if (substr(s, i + 1, 2) == "- ") { return i + 2 } return i }
+      function uncommented(s,   l) {
+        l = trim(s)
+        if (substr(l, 1, 1) == "#") { return "" }
+        sub(/[[:blank:]]+#.*$/, "", l)
+        return l
+      }
+      function scan_scalar(   l, id, rest) {
+        l = trim($0)
+        if (l !~ /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) { return }
+        if (l ~ /^[A-Za-z0-9_-]+=[$][{][{] .*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/) {
+          match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/)
+          id = substr(l, RSTART + 6, RLENGTH - 6 - 11)
+          rest = substr(l, 1, RSTART - 1)
+          if (rest ~ /steps\./) { print "ERR feed row in job " job " reads more than one step: " l; return }
+          print "FEED " job " " id
+          return
+        }
+        print "ERR step outcome read in job " job " in a shape this gate does not model: " l
+      }
+      BEGIN { injobs = 0; job = ""; step = 0; scalar_key = -1; scalar_body = -1 }
+      scalar_key >= 0 {
+        if ($0 ~ /^[[:blank:]]*$/) { next }
+        if (indent_of($0) > scalar_key && (scalar_body < 0 || indent_of($0) >= scalar_body)) {
+          if (scalar_body < 0) { scalar_body = indent_of($0) }
+          scan_scalar(); next
+        }
+        scalar_key = -1; scalar_body = -1
+      }
+      !injobs && /^jobs:[[:blank:]]*$/ { injobs = 1; next }
+      !injobs { next }
+      /^[^[:blank:]#]/ { injobs = 0; next }
+      /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ {
+        job = $0; sub(/:.*$/, "", job); sub(/^  /, "", job); step = 0; next
+      }
+      /^    [^[:blank:]]/ {
+        if (uncommented($0) ~ /:[[:blank:]]*[|>][-+0-9]*$/) { scalar_key = key_indent($0) }
+        next
+      }
+      {
+        if ($0 ~ /^      - /) { step = step + 1 }
+        if ($0 ~ /^      - name:/) { nm = $0; sub(/^      - name:[[:blank:]]*/, "", nm); print "STEPNAME " job " " step " " uncommented(nm) }
+        if ($0 ~ /^        id:/) { sid = $0; sub(/^        id:[[:blank:]]*/, "", sid); print "STEPID " job " " step " " uncommented(sid) }
+        if ($0 ~ /^        continue-on-error:/) {
+          coe = $0; sub(/^        continue-on-error:[[:blank:]]*/, "", coe); coe = uncommented(coe)
+          if (coe == "true") { print "COE " job " " step }
+          else if (coe != "false") { print "ERR continue-on-error in job " job " step " step " is not a literal true/false: " coe }
+        }
+        if ($0 ~ /^[[:blank:]]+HYGIENE_OUTCOME_[A-Za-z0-9_]+:[[:blank:]]*\$\{\{.*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) {
+          l = trim($0); match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/)
+          id = substr(l, RSTART + 6, RLENGTH - 6 - 8); print "FEED " job " " id
+        }
+        if (uncommented($0) ~ /:[[:blank:]]*[|>][-+0-9]*$/) { scalar_key = key_indent($0) }
+      }
+    ' "$child_file"
+  )" || {
+    echo "check-lane-coverage: failed to read $child_file" >&2
+    exit 2
+  }
+  parsed+=$'\n'"$child_parsed"
+done < <(sed -nE 's#^    uses:[[:space:]]*(\$/|\./)\.github/workflows/(_[A-Za-z0-9_.-]+\.ya?ml)[[:space:]]*$#\2#p' "$WORKFLOW")
 
 records() { grep "^$1 " <<<"$parsed" || true; }
 

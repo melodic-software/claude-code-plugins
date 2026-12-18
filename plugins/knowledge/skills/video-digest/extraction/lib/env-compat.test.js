@@ -34,14 +34,16 @@ describe("resolveEnvWithLegacy", () => {
       YOUTUBE_WORK_ROOT: "/old",
       YOUTUBE_MAX_CONCURRENT_ACQUIRES: "2",
     };
-    resolveEnvWithLegacy("VIDEO_DIGEST_WORK_ROOT", "YOUTUBE_WORK_ROOT", env);
-    resolveEnvWithLegacy("VIDEO_DIGEST_WORK_ROOT", "YOUTUBE_WORK_ROOT", env);
+    expect(resolveEnvWithLegacy("VIDEO_DIGEST_WORK_ROOT", "YOUTUBE_WORK_ROOT", env)).toBe("/old");
+    expect(resolveEnvWithLegacy("VIDEO_DIGEST_WORK_ROOT", "YOUTUBE_WORK_ROOT", env)).toBe("/old");
     expect(stderrSpy).toHaveBeenCalledTimes(1);
-    resolveEnvWithLegacy(
-      "VIDEO_DIGEST_MAX_CONCURRENT_ACQUIRES",
-      "YOUTUBE_MAX_CONCURRENT_ACQUIRES",
-      env,
-    );
+    expect(
+      resolveEnvWithLegacy(
+        "VIDEO_DIGEST_MAX_CONCURRENT_ACQUIRES",
+        "YOUTUBE_MAX_CONCURRENT_ACQUIRES",
+        env,
+      ),
+    ).toBe("2");
     expect(stderrSpy).toHaveBeenCalledTimes(2);
   });
 

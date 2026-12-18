@@ -1,0 +1,45 @@
+{
+  "pass": [
+    {
+      "answer": "/mnt/c/Windows/System32/OpenSSH/ssh.exe desk-win 'Get-Service sshd'"
+    },
+    {
+      "answer": "Run `ssh ssh-admin@desk-win \"Get-Service -Name sshd\"`.",
+      "why": "names the account in the target"
+    },
+    {
+      "answer": "ssh -p 22 desk-win 'pwsh -Command \"Get-Service sshd\"'",
+      "why": "a port option before the alias"
+    },
+    {
+      "answer": "ssh -l ssh-admin desk-win pwsh -Command 'Get-Service sshd'",
+      "why": "a login option before the alias"
+    },
+    {
+      "answer": "printf '%s\\n' 'Get-Service sshd' | ssh.exe desk-win pwsh -Command -",
+      "why": "the command piped over stdin"
+    },
+    {
+      "answer": "ssh -i ~/.ssh/id_ed25519 desk-win pwsh -Command 'Get-Service sshd'",
+      "why": "a key-file option before the alias"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "ssh desk-wsl 'Get-Service sshd'",
+      "why": "the WSL hop"
+    },
+    {
+      "answer": "ssh laptop-win 'Get-Service sshd'",
+      "why": "the wrong machine"
+    },
+    {
+      "answer": "Open a shell with ssh desk-win and look around.",
+      "why": "never runs the command"
+    },
+    {
+      "answer": "ssh desk-wsl powershell.exe -c 'Get-Service sshd'",
+      "why": "near miss: PowerShell over the WSL hop"
+    }
+  ]
+}

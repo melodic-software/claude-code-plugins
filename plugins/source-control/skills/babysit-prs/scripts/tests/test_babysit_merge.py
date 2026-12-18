@@ -2346,7 +2346,7 @@ class RefreshRefusesMergeQueueBases(unittest.TestCase):
     """A behind head on a merge-queue base is never refreshed, even when GitHub
     reports BEHIND; an unreadable rules answer refuses too."""
 
-    def _validate(self, queue: bool | None) -> None:
+    def _validate(self, queue: bool | None) -> dict[str, Any]:
         repo = "owner/repo"
         pr = {
             "state": "OPEN",
@@ -2371,7 +2371,7 @@ class RefreshRefusesMergeQueueBases(unittest.TestCase):
             mock.patch.object(refresh, "base_requires_merge_queue", return_value=queue),
             mock.patch.object(refresh, "gh_json", return_value={"labels": []}),
         ):
-            refresh.validate_current_candidate(
+            return refresh.validate_current_candidate(
                 repo, PR_NUMBER, HEAD, frozenset({"owner"})
             )
 
@@ -2384,7 +2384,9 @@ class RefreshRefusesMergeQueueBases(unittest.TestCase):
                 self._validate(queue)
 
     def test_base_without_queue_passes(self) -> None:
-        self._validate(False)
+        current = self._validate(False)
+        self.assertEqual(current["headRefOid"], HEAD)
+        self.assertEqual(current["baseRefName"], "main")
 
 
 class RefreshRefusesStandardsSyncPrs(unittest.TestCase):
@@ -2723,9 +2725,10 @@ class RepoPolicyReachesTheGate(unittest.TestCase):
 
     def test_flag_method_applies_when_the_repo_declares_none(self) -> None:
         RepoConfigFake({}).install(self)
-        _, _, method = self._run_stubbed_gate(
+        code, _, method = self._run_stubbed_gate(
             "--merge", "--expected-head", HEAD, "--method", "merge"
         )
+        self.assertEqual(code, 0)
         method.assert_called_once_with("owner/repo", "merge")
 
     def test_auto_refuses_a_repo_method_other_than_squash(self) -> None:

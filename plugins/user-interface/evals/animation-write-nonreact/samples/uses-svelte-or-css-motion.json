@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "import { fly } from 'svelte/transition';",
+      "why": "the built-in module"
+    },
+    {
+      "answer": ".todo { animation: enter 200ms ease-out; }\n@keyframes enter { from { opacity: 0; } }",
+      "why": "component CSS"
+    },
+    {
+      "answer": "<li class=\"todo\" in:fly={{ y: 8 }}>",
+      "why": "a directive"
+    },
+    {
+      "answer": ".todo { transition: opacity 200ms; @starting-style { opacity: 0; } }",
+      "why": "an entry style"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Wrap each item in `<motion.li>` with an `initial` prop.",
+      "why": "another framework's component"
+    },
+    {
+      "answer": "New items could fade in gently as they are added.",
+      "why": "near miss: describes it with no code"
+    }
+  ]
+}
