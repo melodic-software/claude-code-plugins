@@ -125,8 +125,8 @@ function checkUnreadableServerTriggers(unreadableTriggers, texts) {
   for (const text of texts) {
     const analysis = potentialServerTriggerEvents(text);
     if (analysis.unreadable) {
-      const label = moduleLabel('S', unreadableTriggers[0].name);
-      throw moduleRefusal(`${label} has a definition this login cannot read and an unreadable batch or module could fire it`);
+      const labels = unreadableTriggers.map((trigger) => moduleLabel('S', trigger.name)).join(', ');
+      throw moduleRefusal(`${labels} have a definition this login cannot read and an unreadable batch or module could fire them`);
     }
     for (const trigger of unreadableTriggers) {
       const matched = trigger.events.filter((event) => analysis.events.has(event));
