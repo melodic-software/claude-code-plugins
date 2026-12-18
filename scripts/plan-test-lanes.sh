@@ -169,7 +169,7 @@ declare -A OUTSIDE_TRIGGERS=(
   [".github/scripts/lib"]=".github/workflows/"
   [".github/scripts/pr-merge"]=".github/workflows/"
   [".github/scripts/pr-require-checks"]=".github/workflows/pr-require-checks.yml .github/workflows/_pr-*.yml .github/capabilities/pr-checks/ .github/scripts/pr-unblock/dependency-classify.mjs .github/scripts/lib/"
-  [".github/scripts/upstream-apply-changelog"]=".github/workflows/upstream-apply-changelog.yml .github/scripts/lib/"
+  [".github/scripts/upstream-apply-changelog"]=".github/workflows/upstream-apply-changelog.yml .github/workflows/_upstream-apply-changelog-select.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_upstream-apply-changelog-native.yml .github/workflows/_upstream-apply-changelog-scan.yml .github/actions/run-upstream-write/action.yml .github/scripts/lib/"
   [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/_measure-skill-edit-pass.yml .github/workflows/_measure-skill-edit-propose.yml .github/workflows/_measure-skill-edit-scan.yml .github/workflows/_measure-skill-edit-compare.yml .github/workflows/measure-skill-edit.yml .github/scripts/lib/"
   ["scripts/lane-transcripts"]=".github/workflows/"
 )

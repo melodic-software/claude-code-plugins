@@ -11,6 +11,7 @@ import {
 
 export interface ResolveOptionsEnv {
   readonly OPTIONS_JSON?: string | undefined;
+  readonly LEG_OPTIONS_JSON?: string | undefined;
   readonly RUNNER_TEMP?: string | undefined;
   readonly GITHUB_OUTPUT?: string | undefined;
   readonly MODE?: string | undefined;
@@ -110,7 +111,10 @@ function readBoolOption(
 }
 
 export function resolveLegOptions(env: ResolveOptionsEnv): EvalLegOptions {
-  const overrides = parseOptionsObject(env.OPTIONS_JSON);
+  const overrides: Readonly<Record<string, unknown>> = {
+    ...parseOptionsObject(env.OPTIONS_JSON),
+    ...parseOptionsObject(env.LEG_OPTIONS_JSON),
+  };
   const mode = readStringOption(overrides, "mode", env.MODE);
   const leg = readStringOption(overrides, "leg", env.LEG);
   const defaultJobId = leg === "subscription" ? "run-eval-subscription" : "run-eval";
@@ -189,6 +193,10 @@ export function resolveLegOptions(env: ResolveOptionsEnv): EvalLegOptions {
   };
 }
 
+function flagString(value: boolean): string {
+  return value ? "true" : "false";
+}
+
 export function buildOptionOutputs(
   options: EvalLegOptions,
 ): Readonly<Record<string, string>> {
@@ -201,13 +209,14 @@ export function buildOptionOutputs(
 
   return {
     "job-id": options.jobId,
+    "event-name": options.eventName,
     "pr-base-sha": options.prBaseSha,
     "pr-head-sha": options.prHeadSha,
     "credit-next-leg": options.creditNextLeg,
     "credit-next-reason": options.creditNextReason,
     "credit-marker": options.creditMarker,
     "prev-reason": options.prevReason,
-    "allow-subscription": options.allowSubscription ? "true" : "false",
+    "allow-subscription": flagString(options.allowSubscription),
     target: options.target,
     plugin: options.plugin,
     pass: options.pass,
@@ -216,27 +225,27 @@ export function buildOptionOutputs(
     tags: options.tags,
     runs: options.runs,
     "max-cost-usd": options.maxCostUsd,
-    "deterministic-only": options.deterministicOnly ? "true" : "false",
+    "deterministic-only": flagString(options.deterministicOnly),
     "allow-tools": options.allowTools,
-    "allow-real-servers": options.allowRealServers ? "true" : "false",
-    "debug-errors": options.debugErrors ? "true" : "false",
-    "debug-commands": options.debugCommands ? "true" : "false",
-    "env-scrub": options.envScrub ? "true" : "false",
+    "allow-real-servers": flagString(options.allowRealServers),
+    "debug-errors": flagString(options.debugErrors),
+    "debug-commands": flagString(options.debugCommands),
+    "env-scrub": flagString(options.envScrub),
     "env-scrub-flag": envScrubFlag,
     model: options.model,
     effort: options.effort,
     "judge-model": options.judgeModel,
-    calibrate: options.calibrate ? "true" : "false",
-    "effective-calibrate": effectiveCalibrate ? "true" : "false",
-    advisory: options.advisory ? "true" : "false",
+    calibrate: flagString(options.calibrate),
+    "effective-calibrate": flagString(effectiveCalibrate),
+    advisory: flagString(options.advisory),
     ablation: options.ablation,
-    probes: options.probes ? "true" : "false",
-    "effective-probes": effectiveProbes ? "true" : "false",
+    probes: flagString(options.probes),
+    "effective-probes": flagString(effectiveProbes),
     "edit-artifact-id": options.editArtifactId,
     "edit-sha256": options.editSha256,
     "stage-root": isWorkflowRun ? ".head" : ".base",
-    "effective-deterministic": isWorkflowRun || options.deterministicOnly ? "true" : "false",
-    "run-stage-hooks": isWorkflowRun ? "false" : "true",
+    "effective-deterministic": flagString(isWorkflowRun || options.deterministicOnly),
+    "run-stage-hooks": flagString(!isWorkflowRun),
     "artifact-tag": options.pass || options.mode,
   };
 }

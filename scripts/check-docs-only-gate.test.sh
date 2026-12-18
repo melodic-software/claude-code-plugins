@@ -371,6 +371,14 @@ f="$scratch/skip-as-draft.yml"
 xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          treat-skipped-as: \${{ github.event.pull_request.draft && 'pass' || 'fail' }}" "$f"
 expect "the aggregate passing skips only on a draft is allowed" 0 "scope resolved once" --check "$f"
 
+f="$scratch/skip-as-draft-options-json.yml"
+xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          options-json: \${{ format('{{\"treat-skipped-as\":{0},\"exempt-authors\":\"dependabot[bot]\"}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail')) }}" "$f"
+expect "the aggregate passing skips only on a draft via options-json is allowed" 0 "scope resolved once" --check "$f"
+
+f="$scratch/skip-as-pass-options-json.yml"
+xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          options-json: '{\"treat-skipped-as\":\"pass\"}'" "$f"
+expect "the aggregate passing skips everywhere via options-json is rejected" 1 "A SKIPPED LANE NEVER PASSES" --check "$f"
+
 f="$scratch/skip-as-draft-flipped.yml"
 xform_insert_after "$base" "      - name: Aggregate lane results" "        with:\n          treat-skipped-as: \${{ github.event.pull_request.draft && 'fail' || 'pass' }}" "$f"
 expect "the draft form with its values flipped is rejected" 1 "A SKIPPED LANE NEVER PASSES" --check "$f"

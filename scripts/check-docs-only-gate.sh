@@ -419,6 +419,24 @@ parsed="$(
         sub(/^[[:blank:]]+treat-skipped-as:[[:blank:]]*/, "", sk)
         print "SKIPAS\t" job "\t" uncommented(sk)
       }
+      if ($0 ~ /^[[:blank:]]+options-json:/ && index($0, "\"treat-skipped-as\"") > 0) {
+        oj = $0
+        sub(/^[[:blank:]]+options-json:[[:blank:]]*/, "", oj)
+        oj = uncommented(oj)
+        if (match(oj, /"treat-skipped-as"[[:blank:]]*:[[:blank:]]*"[^"]*"/)) {
+          sk = substr(oj, RSTART, RLENGTH)
+          sub(/^"treat-skipped-as"[[:blank:]]*:[[:blank:]]*"/, "", sk)
+          sub(/"$/, "", sk)
+          print "SKIPAS\t" job "\t" sk
+        } else if (match(oj, /"treat-skipped-as"[[:blank:]]*:[[:blank:]]*\{0\}/) && match(oj, /\}\}'\''?,[[:blank:]]*toJSON\([^)]+\)/)) {
+          sk = substr(oj, RSTART, RLENGTH)
+          sub(/^.*toJSON\(/, "", sk)
+          sub(/\)$/, "", sk)
+          print "SKIPAS\t" job "\t${{ " trim(sk) " }}"
+        } else {
+          print "SKIPAS\t" job "\t" oj
+        }
+      }
       if ($0 ~ /^[[:blank:]]+results:/) {
         rv = $0
         sub(/^[[:blank:]]+results:[[:blank:]]*/, "", rv)

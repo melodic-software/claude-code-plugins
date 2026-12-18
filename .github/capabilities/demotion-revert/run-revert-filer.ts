@@ -76,6 +76,39 @@ export function validateRevertHandoff(env: NodeJS.ProcessEnv): number {
   return 0;
 }
 
+function fetchListedRevertCommits(
+  repo: string,
+  filers: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Set<string> {
+  const listed = new Set<string>();
+  const jqFilter =
+    '.[] | select(.pull_request == null) | (.body // "") | sub("^\\\\s+"; "") | select(split("\\n")[0] | startswith("<!-- babysit-merge-demotion ") and contains(" signal=revert ")) | split("\\n")[] | capture("^- Revert commit: \\u0060(?<c>[0-9a-f]{40})\\u0060").c';
+  for (const filer of filers) {
+    const res = spawnSync(
+      "gh",
+      [
+        "api",
+        "--paginate",
+        `repos/${repo}/issues?state=all&creator=${filer}&per_page=100`,
+        "--jq",
+        jqFilter,
+      ],
+      { encoding: "utf8", env },
+    );
+    if (res.status !== 0) {
+      process.stdout.write(
+        `::warning::could not read ${filer}'s records: filing without that re-check\n`,
+      );
+      continue;
+    }
+    for (const token of (res.stdout ?? "").split(/\s+/u).filter(Boolean)) {
+      listed.add(token);
+    }
+  }
+  return listed;
+}
+
 export function checkExistingRevertRecords(env: NodeJS.ProcessEnv): number {
   const runSha = env.RUN_SHA ?? "";
   const repo = env.GITHUB_REPOSITORY ?? "";
@@ -90,33 +123,7 @@ export function checkExistingRevertRecords(env: NodeJS.ProcessEnv): number {
     filers.push(`${revertFiler.replace(/\[bot\]$/u, "")}%5Bbot%5D`);
   }
 
-  const listed = new Set<string>();
-  const jqFilter =
-    '.[] | select(.pull_request == null) | (.body // "") | sub("^\\\\s+"; "") | select(split("\\n")[0] | startswith("<!-- babysit-merge-demotion ") and contains(" signal=revert ")) | split("\\n")[] | capture("^- Revert commit: \\u0060(?<c>[0-9a-f]{40})\\u0060").c';
-
-  for (const filer of filers) {
-    const res = spawnSync(
-      "gh",
-      [
-        "api",
-        "--paginate",
-        `repos/${repo}/issues?state=all&creator=${filer}&per_page=100`,
-        "--jq",
-        jqFilter,
-      ],
-      { encoding: "utf8", env },
-    );
-    if (res.status === 0) {
-      for (const token of (res.stdout ?? "").split(/\s+/u).filter(Boolean)) {
-        listed.add(token);
-      }
-    } else {
-      process.stdout.write(
-        `::warning::could not read ${filer}'s records: filing without that re-check\n`,
-      );
-    }
-  }
-
+  const listed = fetchListedRevertCommits(repo, filers, env);
   const hasFresh = commits.some((c) => !listed.has(c));
   if (!hasFresh) {
     process.stdout.write(
