@@ -388,7 +388,7 @@ _SHELL_WORD = (
     + r"""|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
 )
 _CUT_URL_LOGIN = re.compile(
-    r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}://)[^\s:/@]*(?::\S*)?$"
+    r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}://)[^\s:/@]*(?::\S*)?(?!\S)"
 )
 _EXPANDS = re.compile(r"[^\s;&|]*?(?:\$[({]|`)")
 _GAP = r"""(?:[\s=]|\\\n|(?(q)(?<=[\w-])(?P=q)(?=[\s=])|(?!)))"""
@@ -507,7 +507,10 @@ def _hide_credentials(
         at = max(at, end)
     if withheld <= 0:
         return "".join([*shown, command[at:]])
-    rest = _CUT_URL_LOGIN.sub(r"\1<redacted:url-credential>", command[at:])
+    rest = command[at:]
+    cut = [m for m in _CUT_URL_LOGIN.finditer(rest) if m.end() == len(rest)]
+    if cut:
+        rest = rest[: cut[0].end(1)] + "<redacted:url-credential>"
     return "".join([*shown, rest, f" <withheld: {withheld} more characters>"])
 
 
