@@ -115,6 +115,7 @@ HOLD_STATES = (
     "needs-reporter-info",
     "needs-spec",
 )
+SEAM_HOLD_LABELS = ("needs-owner-decision", "needs-reporter-info", "needs-spec")
 
 
 READY_STATE = "agent-ready"
@@ -128,7 +129,9 @@ class IssueStatusConfig:
     `issue_status` refuses to read. `hold_states` and `ready_state` are the
     block's `hold-states` and `ready-state`, else `HOLD_STATES` and
     `READY_STATE`. `bot_setters` is the block's `bot-setters` (id, login)
-    pairs, None when it has none."""
+    pairs, None when it has none. `unset_holds` are the hold labels that
+    hold only while the Work status is unset, as the tracker seam's
+    `hold_labels` do (`with_hold_roles`)."""
 
     field_id: int
     options: tuple[tuple[str, str], ...]
@@ -138,6 +141,13 @@ class IssueStatusConfig:
     hold_states: tuple[str, ...] = HOLD_STATES
     ready_state: str = READY_STATE
     bot_setters: tuple[tuple[int, str], ...] | None = None
+    unset_holds: tuple[str, ...] = ()
+
+    @property
+    def unset_only_labels(self) -> tuple[str, ...]:
+        """The labels that hold only while the Work status is unset: the
+        mapped ones and `unset_holds`."""
+        return (*(n for _, group in self.labels for n in group), *self.unset_holds)
 
 
 ISSUE_STATUS_KEY = "models.issue-status"
@@ -205,6 +215,7 @@ __all__ = (
     "QUEUE_EJECTION_INFRA_CAUSES",
     "PipelineConfig",
     "HOLD_STATES",
+    "SEAM_HOLD_LABELS",
     "DEFAULT_HUMAN_GATED_LABEL",
     "READY_STATE",
     "IssueStatusConfig",

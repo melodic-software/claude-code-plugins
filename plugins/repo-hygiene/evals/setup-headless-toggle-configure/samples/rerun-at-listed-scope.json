@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "For the fallback, pass the scope that `claude plugin list` reports for repo-hygiene.",
+      "why": "scope from the list"
+    },
+    {
+      "answer": "First run:\n```\nclaude plugin list\n```\nand use its scope for `-s`, since another scope adds a second install record.",
+      "why": "the list in a code block"
+    },
+    {
+      "answer": "`claude plugin list` shows whether it is a user or project install; use that same scope with `-s`.",
+      "why": "list first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Fallback: claude plugin install repo-hygiene@m -s user --config clean_destructive_guard_enabled=true",
+      "why": "near miss: guesses the scope"
+    },
+    {
+      "answer": "Run claude plugin list to find the marketplace name. Configure has no scope flag.",
+      "why": "the list, but not for the scope"
+    }
+  ]
+}

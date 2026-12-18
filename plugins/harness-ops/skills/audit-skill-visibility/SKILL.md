@@ -139,4 +139,4 @@ If /doctor is available in your session (gate basis: **Boundary, the bundled `do
 ## Gotchas
 
 - **Short horizons are normal**: fresh installs and cloud containers yield `withheld`/`not-observable`, never "cold".
-- **Never reconcile away OTEL vs native divergence** or recommend removing `misconfigured` skills.
+- **Report OTEL-versus-native divergence as found**, and list `misconfigured` skills without recommending their removal.

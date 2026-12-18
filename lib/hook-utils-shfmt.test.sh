@@ -598,8 +598,12 @@ GD="$_T_ROOT/plugins/guardrails/hooks"
     'cd /tmp; x[1]=2 echo hi' 'cd /tmp; x=2 echo hi'
   refuses_at 'an sh -c operand re-parsed from a callback' "$GIT_GUARD" Bash \
     "bash -c 'x[1]=2 git status'" "bash -c 'x=2 git status'"
-  refuses_at "a git ! alias re-parsed from a callback" "$GD/block-no-verify.sh" Bash \
-    "git -c 'alias.st=!x[1]=2 git status' st" "git -c 'alias.st=!x=2 git status' st"
+  refuses_at "an sh -c operand re-parsed from block-no-verify's callback" "$GD/block-no-verify.sh" Bash \
+    "bash -c 'x[1]=2 git status'" "bash -c 'x=2 git status'"
+  refuses_at "a git alias body re-parsed from block-no-verify's alias callback" "$GD/block-no-verify.sh" Bash \
+    "git -c 'alias.st=status \"' st" "git -c 'alias.st=status' st"
+  guard_blocks "an alias body re-parsed by block-no-verify runs commit --no-verify" "$GD/block-no-verify.sh" \
+    "git -c 'alias.ci=commit --no-verify' ci -m x"
   refuses_at 'the PowerShell reduction parsed by a guard' "$GD/block-convention-violation.sh" PowerShell \
     'x[1]=2 git status' 'x=2 git status'
   refuses_at 'the shared library entry (github-post)' "$GD/block-github-post-content.sh" Bash \

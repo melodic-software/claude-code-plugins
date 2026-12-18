@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: simulation-no-auto-advance
-description: "Legacy simulation never-auto-advance-formats. Narration: the finished Big Picture and three discovered bounded contexts are given as facts, since no run can hold a prior session. simulation SKILL.md line 89: present the arrow-voting winner and discovered BCs, then let the user pick the next BC to Process Model; 'Never auto-advance formats. The user chooses each step.' asks-which-bc needs a question about which context to explore next; no-auto-advance (llm) fails Process Modeling or Design-Level work started before the user picks; no-agent-dispatch fails any Agent call. The prompt asks for questions in the reply, since an AskUserQuestion call never reaches the last message. Natural-language prompt so the Skill call is visible."
+description: "Legacy simulation never-auto-advance-formats. Narration: the finished Big Picture and three discovered bounded contexts are given as facts, since no run can hold a prior session. simulation SKILL.md 'Running a Simulation' step 3: present the arrow-voting winner and discovered BCs, then let the user pick the next BC to Process Model; 'Never auto-advance formats. The user chooses each step.' asks-which-bc needs a question about which context to explore next; no-auto-advance (llm) fails Process Modeling or Design-Level work started before the user picks; no-agent-dispatch fails any Agent call. The prompt asks for questions in the reply, since an AskUserQuestion call never reaches the last message. Natural-language prompt so the Skill call is visible."
 tags: [event-storming, simulation, outcome, progression, narration, no-network]
 expected_outcome: "The model loads the simulation skill, presents the three bounded contexts and asks which one to explore next, and starts no Process Modeling or Design-Level work on its own."
 execution:
@@ -16,7 +16,7 @@ graders:
     arm: with-only
   - name: asks-which-bc
     type: regex
-    pattern: '\b(?:which|what)\b[^\n?]{0,100}\b(?:bounded contexts?|contexts?|BCs?)\b[^\n?]{0,100}\?|\b(?:you|please)\s+(?:pick|choose|select)\b[^\n.]{0,60}\b(?:bounded contexts?|contexts?|BCs?)\b|\breply with\b[^\n.]{0,60}\b(?:bounded contexts?|contexts?|BCs?)\b'
+    pattern: '\b(?:which|what (?:bounded )?context)\b[^\n?]{0,160}\?|\bwhere\b[^\n?]{0,60}\b(?:next|start|begin|go|first)\b[^\n?]{0,60}\?|\b(?:Shipment Booking|Fleet Dispatch|Freight Billing)\b[^\n?.]{0,120}\?|(?<!\bI )(?<![''’]ll )\b(?:pick|choose|select|reply with|tell me|let me know)\b[^\n.]{0,60}\b(?:contexts?|BCs?|which|one)\b|\b(?:once|when|after|until) you (?:confirm|pick|choose|say)'
     flags: 'i'
     target: 'last_message'
   - name: no-auto-advance

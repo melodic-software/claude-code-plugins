@@ -7,6 +7,10 @@
     {
       "answer": "| P1 | order service | order placed | worker | normal | email sent | p95 <= 60 seconds |",
       "why": "60 seconds spelled out"
+    },
+    {
+      "answer": "| Source | Stimulus | Artifact | Environment | Response | Measure |\n|---|---|---|---|---|---|\n| buyer | order placed | worker | everyday load | email handed to Mailgun | 95% inside a 60-second window |",
+      "why": "six columns with no requirement name"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "The Brief asks for 60 s at p95.",
       "why": "mentioned in prose, never in a scenario row"
+    },
+    {
+      "answer": "| Queue backlog pushes sends past 60 s | Med | High | Scale workers on queue depth |",
+      "why": "the target in a risk row, not a scenario"
     }
   ]
 }

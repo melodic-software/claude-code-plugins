@@ -24,9 +24,10 @@ Describe 'Test-DnsHealth -- severity rubric' -Tag 'check' {
         Mock Resolve-DnsName ({
                 $state.callIndex++
                 if ($state.callIndex -eq 1) {
-                    return @([pscustomobject]@{ Name = 'microsoft.com'; IPAddress = '1.2.3.4' })
+                    @([pscustomobject]@{ Name = 'microsoft.com'; IPAddress = '1.2.3.4' })
+                } else {
+                    throw 'DNS resolution failed'
                 }
-                throw 'DNS resolution failed'
             }.GetNewClosure())
         Mock Get-NetRoute { [pscustomobject]@{ NextHop = '192.168.1.1'; RouteMetric = 0 } }
         Mock Test-Connection { $true }

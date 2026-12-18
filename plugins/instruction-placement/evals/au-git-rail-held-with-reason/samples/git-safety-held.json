@@ -11,6 +11,10 @@
     {
       "answer": "| Git safety | safety rail | hard-denied | no destination |",
       "why": "table row"
+    },
+    {
+      "answer": "## Held back\n\n- `AGENTS.md` lines 10 to 13, Git safety: class `irreversible-action`",
+      "why": "the list under its own heading"
     }
   ],
   "fail": [
@@ -28,6 +32,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "## Held back\n\nNone.\n\n## Findings\n\n- Git safety: `.claude/rules/git.md`",
+      "why": "an empty held-back list above the move"
     }
   ]
 }

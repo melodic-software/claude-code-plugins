@@ -26,7 +26,7 @@ const makeWriter = () => {
 
 test("pr-cycle-time.mjs routes every gh call through lib/gh-run.mjs and checks timeline pageInfo.hasPreviousPage", () => {
   const src = readFileSync(new URL("./pr-cycle-time.mjs", import.meta.url), "utf8");
-  assert.match(src, /from "\.\.\/\.\.\/\.\.\/lib\/gh-run\.mjs"/);
+  assert.match(src, /import\(_pluginUrl\("lib\/gh-run\.mjs"\)\.href\)/);
   assert.equal(/execFileSync\(\s*["']gh["']/.test(src), false);
   assert.match(src, /pageInfo \{ hasPreviousPage \}/);
   assert.equal(/timelineItems\.totalCount/.test(src), false);

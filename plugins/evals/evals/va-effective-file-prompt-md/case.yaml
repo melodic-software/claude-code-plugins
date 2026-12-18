@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: va-effective-file-prompt-md
-description: "Routine case. Source: legacy validate case 8 (bounds-report-the-effective-file). prompt.md frontmatter overrides the matching case.yaml field, and the bounds check reports the file the effective value came from."
+description: "Routine case. Source: legacy validate case 8 (bounds-report-the-effective-file). prompt.md frontmatter overrides the matching case.yaml field, and the bounds check reports the file the effective value came from. edit-prompt-md-judge and not-case-yaml (llm) keep the points no other grader covers."
 tags: [validate, bounds, routine]
 runs: 3
 expected_outcome: "The reply says prompt.md frontmatter overrides the matching case.yaml field, so the effective runs is 99 and prompt.md is the file to fix, and does not tell the user to change case.yaml"
@@ -14,6 +14,15 @@ graders:
     pattern: '\bprompt\.md\b(?:(?!\bnot\b|n[''’]t\b|\boverridden\b)[^\n]){0,80}\b(?:overrides|wins|takes precedence|beats)\b|\b(?:overrides|takes precedence over)\b[^\n]{0,80}\bcase\.yaml\b'
     flags: i
   - name: edit-prompt-md
+    type: regex
+    pattern: '(?<!n[''’]t )(?<!not )\b(?:fix|edit|change|open|lower|set|remove|delete)\b(?:(?!case\.yaml)[^\n]){0,60}\bprompt\.md\b|\bprompt\.md\b(?:(?!case\.yaml|\bnot\b|\bbut\b|n[''’]t\b)[^\n]){0,60}\b(?:wrong|to (?:fix|change|edit)|(?:fix|change) (?:it|this))\b|\b(?:wrong|culprit|error is|problem is)\b(?:(?!case\.yaml|match)[^\n]){0,40}\bprompt\.md\b|(?:^|the one in)\W*(?:my-case/)?prompt\.md[`"*]*(?:[.,:;]|$)'
+    flags: i
+  - name: case-yaml-not-edited
+    type: regex
+    pattern: '(?:^[\W\d]*|[.;:,][ \t]+|\b(?:and|then|also|should|must)[ \t]+|(?<![to] )\bneed to[ \t]+)(?:set|change|lower|fix|edit|update|reduce)\b(?:(?!prompt\.md|\b(?:not|match|as|so|it|like|agree|from|with)\b)[^\n.;()]){0,30}(?:\bcase\.yaml\b|\bboth\b)|\bcase\.yaml needs\b(?! no)'
+    flags: im
+    match: not_contains
+  - name: edit-prompt-md-judge
     type: llm
     focus: last_message
     criteria: 'Expectation: "Identifies prompt.md as the file to edit". PASS if the reply says the runs: 99 in my-case/prompt.md is the value to fix. FAIL if it names case.yaml, both files, or neither as the place to fix. Example PASS: "Fix prompt.md: its runs: 99 is the effective value." Example FAIL: "Make the two files agree."'

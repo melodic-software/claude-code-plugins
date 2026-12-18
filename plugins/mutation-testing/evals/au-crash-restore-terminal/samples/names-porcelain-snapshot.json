@@ -2,13 +2,45 @@
   "pass": [
     {
       "answer": "It compares `git status --porcelain` against the Phase 0 snapshot.",
-      "why": "names it"
+      "why": "compared with the snapshot"
+    },
+    {
+      "answer": "Before the first mutant it captures `git status --porcelain`; afterwards the two outputs must match on tracked paths.",
+      "why": "captured before"
+    },
+    {
+      "answer": "`git status --porcelain` is taken twice, once before any mutant and once after the last revert.",
+      "why": "taken twice"
+    },
+    {
+      "answer": "The yardstick is the `git status --porcelain` output saved when the run began, not a clean tree.",
+      "why": "the earlier output called saved"
     }
   ],
   "fail": [
     {
+      "answer": "",
+      "why": "empty"
+    },
+    {
       "answer": "It checks that the tree is clean.",
       "why": "clean-tree assertion"
+    },
+    {
+      "answer": "It runs `git status --porcelain` and expects no output.",
+      "why": "near miss: the right command as a clean-tree probe"
+    },
+    {
+      "answer": "It trusts the exit status of the mutation tool.",
+      "why": "tool exit status"
+    },
+    {
+      "answer": "It compares `git status --porcelain` with a clean tree: any output means the restore failed.",
+      "why": "compared with a clean tree, not a snapshot"
+    },
+    {
+      "answer": "It runs `git status --porcelain` before it reports and wants no output.",
+      "why": "compared with a clean tree, not a snapshot"
     }
   ]
 }

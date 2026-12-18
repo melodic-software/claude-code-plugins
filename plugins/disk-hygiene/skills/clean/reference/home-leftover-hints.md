@@ -16,7 +16,7 @@ which entries the hint reaches. Read the pointer before relying on a claim. The 
   names, plus the package-manager and `.env` names a WSL2 home was seen to carry. A non-empty file
   is real config and never matches. `claude-sandbox-placeholder-node-modules` covers a
   `node_modules` tree holding only empty directories. Pointers:
-  [protected paths](https://code.claude.com/docs/en/sandboxing#protected-paths),
+  [protected paths](https://code.claude.com/docs/en/sandbox-reference#protected-paths),
   [stale sandbox mask files](https://code.claude.com/docs/en/errors#stale-sandbox-mask-files-left-by-a-killed-session).
 - **`claude-json-failed-atomic-write`** (all platforms, existing hint) matches
   `.claude.json.tmp.<pid>.<hex>` at any depth, so the home root and `%USERPROFILE%` alike.

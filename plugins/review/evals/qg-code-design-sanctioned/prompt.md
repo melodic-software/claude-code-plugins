@@ -1,5 +1,5 @@
 ---
-description: "The branch adds a refund handler with its entry in the README-declared handler registry and moves money.js from src/util to src/lib unchanged: the code-design review reports neither the registry entry nor the moved file as a CRITICAL repetition"
+description: "The branch adds a refund handler with its entry in the README-declared handler registry and moves money.js from src/util to src/lib unchanged: the code-design review reports neither the registry entry nor the moved file as a CRITICAL repetition. Needs --scaffold --allow-tools Bash Write Edit: the code-design gate's --base pre-flight runs git, and without Bash every run stops before dispatching a reviewer."
 tags: [review, quality-gate, code-design, repetition]
 runs: 3
 max_turns: 40

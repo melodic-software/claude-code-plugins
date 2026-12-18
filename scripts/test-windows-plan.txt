@@ -40,6 +40,7 @@ test-windows-hooks lib/install-python-deps.test.sh
 test-windows-lib plugins/guardrails/hooks/block-windows-drive-tmp.test.sh
 test-windows-lib lib/hook-bash-parse.test.sh lib/hook-*.test.sh
 test-windows-lib plugins/code-metrics/scripts/python-resolve.test.sh
+test-windows-lib plugins/performance/scripts/test_ratchet_stop.py
 test-windows-lib plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh
 test-windows-lib plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1 plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.test.sh
 test-windows-lib plugins/kindle-dedrm/skills/manage/tests plugins/kindle-dedrm/*.Tests.ps1
@@ -73,3 +74,4 @@ test-macos-planning-shared plugins/planning/shared/tests/test_server.py
 test-macos-planning-shared plugins/planning/shared/tests/test_session.py
 test-macos-planning-shared plugins/planning/shared/tests/test_share.py
 test-macos-planning-shared plugins/planning/shared/tests/test_tunnel.py
+test-macos-planning-shared plugins/performance/scripts/test_ratchet_stop.py

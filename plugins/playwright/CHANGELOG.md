@@ -3,6 +3,18 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.2] - 2026-12-16
+
+### Fixed
+
+- `demo-video` writes its `verification: skipped` line as well as the line from the level reader, and also in a reply that stops because the secrets check failed or the video had no frames.
+
+## [3.1.1] - 2026-12-16
+
+### Changed
+
+- Setup skill wording: bare "never" and "do not" lines now state the positive rule they meant (for example "run it without asking when the action is given", "report it resolved only after the rerun probe passes", "propose and write only keys the schema lists"), without loosening any rule.
+
 ## [3.1.0] - 2026-12-14
 
 ### Added

@@ -1,6 +1,22 @@
 #!/usr/bin/env node
+import { existsSync as _existsSync } from "node:fs";
+import { dirname as _dirname, join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
 
-import { asText, codeBlocks, e, pageShell, paragraphs, rows, runCli, textList } from "../../../lib/page-kit.mjs";
+function _findPluginRoot(fromUrl) {
+  let dir = _dirname(_fileURLToPath(fromUrl));
+  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = _dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
+const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
+const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
+const { asText, codeBlocks, e, pageShell, paragraphs, rows, runCli, textList } = await import(_pluginUrl("lib/page-kit.mjs").href);
 
 function quizBlock(questions) {
   const items = rows(questions).filter((row) => asText(row.question) !== "");

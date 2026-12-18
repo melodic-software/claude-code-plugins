@@ -18,6 +18,8 @@ const M = "melodic-software";
 const ALWAYS_FILE = join(HERE, "..", "profiles", "always-on.yaml");
 const ALWAYS = parseProfile(readFileSync(ALWAYS_FILE, "utf8"), ALWAYS_FILE).plugins.map((id) => id.split("@")[0]);
 const BUILD = ["implementation", "toolchain", "review", "testing"];
+const posixOnly = { skip: process.platform === "win32" };
+const nonRootPosix = { skip: process.platform === "win32" || process.getuid?.() === 0 };
 
 const LOCAL_BEFORE = `{
   "permissions": {
@@ -628,7 +630,7 @@ test("AC13: with remember_folder_profile false the notice names the initial prof
   assert.doesNotMatch(message, /Profile build \(folder\)/);
 });
 
-test("AC8: a write that fails partway leaves the settings file and the record as they were", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
+test("AC8: a write that fails partway leaves the settings file and the record as they were", nonRootPosix, () => {
   const w = world();
   const dir = dirname(w.localFile);
   chmodSync(dir, 0o555);
@@ -1274,14 +1276,20 @@ const runRacing = (w, args) => spawnSync(process.execPath, ["--import", RACE, CL
 const profilesIn = (dir) => readdirSync(dir).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")).profile);
 
 test("#18218: a settings write that fails after another apply saved its record leaves that record, with or without a record before", () => {
+  const observed = [];
   for (const before of [false, true]) {
     const w = world();
-    if (before) assert.equal(w.run(["apply", "review", "--for", "folder", "--yes"]).status, 0);
+    if (before) {
+      assert.equal(w.run(["apply", "review", "--for", "folder", "--yes"]).status, 0);
+    }
     const r = runRacing(w, ["apply", "build", "--for", "folder", "--yes"]);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /settings write failed/);
-    assert.deepEqual(profilesIn(dataRecordsDir(w)), ["other-apply"]);
+    const profiles = profilesIn(dataRecordsDir(w));
+    assert.deepEqual(profiles, ["other-apply"]);
+    observed.push(profiles);
   }
+  assert.deepEqual(observed, [["other-apply"], ["other-apply"]]);
 });
 
 test("#18218: a finish whose settings write fails puts the unfinished record back and leaves another apply's record in the repository", () => {
@@ -2034,7 +2042,7 @@ test("#18319: -c starts plain once the folder's last session was resumed without
   assert.equal(argsJson(w, ["-c"]).profile, null);
 });
 
-test("#18319 AC6: a folder reached through a symbolic link finds the same per-folder record", { skip: process.platform === "win32" }, () => {
+test("#18319 AC6: a folder reached through a symbolic link finds the same per-folder record", posixOnly, () => {
   const w = world();
   const link = join(w.root, "link");
   symlinkSync(w.project, link, "dir");
@@ -2574,7 +2582,7 @@ test("#17354: reset --yes --json prints only each file's result line, as data", 
   assert.equal(reset(w, ["--json"]).status, 2, "--json writes only with --yes");
 });
 
-test("#17354: a file reset cannot write is skipped with the reason, the files after it are still reset, and reset exits 3", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
+test("#17354: a file reset cannot write is skipped with the reason, the files after it are still reset, and reset exits 3", nonRootPosix, () => {
   const w = world();
   const first = join(w.root, "aaa");
   writeTree(first, { ".claude/settings.local.json": LOCAL_BEFORE });

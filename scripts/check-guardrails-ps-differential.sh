@@ -146,7 +146,12 @@ row_args_of() {
       end
   ' "$1/hooks/hooks.json" 2>/dev/null) || return 1
   [[ -n "$cmd" && "$cmd" != *$'\n'* ]] || return 1
-  printf '%s' "${cmd#*run-guards.sh }"
+  if [[ "$cmd" == *"set -- "* ]]; then
+    cmd=${cmd#*set -- }
+    printf '%s' "${cmd%% ;*}"
+  else
+    printf '%s' "${cmd#*run-guards.sh }"
+  fi
 }
 BASE_ROW=$(row_args_of "$BASE_ROOT") || {
   echo "$PROG: no Bash|PowerShell run-guards.sh row in the base hooks.json" >&2

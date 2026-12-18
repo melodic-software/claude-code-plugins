@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154 # the runner sets RUNNER_TEMP and GITHUB_PATH
 set -e
+: "${RUNNER_TEMP:=}" "${GITHUB_PATH:=}"
 GO_VERSION=1.27.4
 GO_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
 GOIMPORTS_VERSION=v0.52.0

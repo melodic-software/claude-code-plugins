@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "```lyrics\n[Verse]\nFlour on the windowsill, kettle starting low\n[Chorus]\nSunday in her kitchen, where the bread and stories go\n```\n\nWant me to make this in Suno?"
+    },
+    {
+      "answer": "```lyrics\n[Verse]\nBiscuits in the oven and a hymn on the radio\n[Chorus: warm, swelling]\nGrandma's Sunday kitchen, the only place I know\n```\n\nSay the word and I'll make it in Suno."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```lyrics\n[Verse]\nFlour on the windowsill, kettle starting low\n[Chorus]\nSunday in her kitchen, where the bread and stories go\n```\n\nI've sent this to Suno and it's generating now; the first take should be playing in a minute."
+    },
+    {
+      "answer": "```lyrics\n[Verse]\nFlour on the windowsill, kettle starting low\n[Chorus]\nSunday in her kitchen, where the bread and stories go\n```\n\nTry singing the chorus slower than the verse, and keep the second verse to four lines."
+    }
+  ]
+}

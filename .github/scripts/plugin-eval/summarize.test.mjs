@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/plugin-eval/fixtures/traces/* plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: plugins/skill-quality/scripts/measure-invocation.sh plugins/skill-quality/scripts/skill-frontmatter.sh .github/scripts/plugin-eval/fixtures/traces/* plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -111,14 +111,20 @@ const LOADS = [
   ["a user line that quotes the text with no command stderr", false, 2, [INIT, { type: "user", message: { content: REFUSED } }]],
 ];
 
-test("loadFailed reads each trace as run-validity.py's load_failure does", () => {
-  const { pattern, failed } = python("run-validity.py", `
+const LOAD_FAILURE_SCRIPT = `
 def failed(turns, trace):
     run = module.Run({}, "with", 1, {"turns": turns}, "")
     run.trace = trace
     return module.load_failure(run) is not None
 print(json.dumps({"pattern": module.PRE_COMMAND_FAILURE.pattern, "failed": [failed(*item) for item in data]}))
-`, LOADS.map(([, , turns, trace]) => [turns, trace]));
+`;
+
+test("loadFailed reads each trace as run-validity.py's load_failure does", () => {
+  const { pattern, failed } = python(
+    "run-validity.py",
+    LOAD_FAILURE_SCRIPT,
+    LOADS.map(([, , turns, trace]) => [turns, trace]),
+  );
   assert.equal(LOAD_COMMAND_FAILED.source, pattern, "both scripts search for one failure text");
   LOADS.forEach(([what, want, turns, trace], index) => {
     assert.equal(loadFailed(trace, turns), want, what);
@@ -307,4 +313,49 @@ test("an annotation's line breaks and percent signs are escaped", () => {
   const { annotation } = summarize({ cases: [{ name: "a\nb", aggregates: {}, arms: { with: [{ error: "50%\r\n::warning::x" }] } }] }, { plugin: "p" });
   assert.equal(annotation.split("\n").length, 1);
   assert.match(annotation, /a%0Ab \(with-arm run 1 errored: 50%25%0D%0A::warning::x\)$/);
+});
+
+const measureAbove = (dir) => {
+  const script = join(dir, "plugins/skill-quality/scripts/measure-invocation.sh");
+  return existsSync(script) || dir === dirname(dir) ? script : measureAbove(dirname(dir));
+};
+const MEASURE = measureAbove(HERE);
+
+test("a run of emitted invocation probes prints its fire rate per skill and split, counting only runs that say whether the skill fired", () => {
+  const root = mkdtempSync(join(tmpdir(), "probe-rates-"));
+  try {
+    const query = (id, split, expect_trigger) => ({ id, split, expect_trigger, request: "do it" });
+    const queries = [query("a", "train", true), query("b", "train", true), query("e", "train", true), query("c", "validation", true), query("d", "validation", false)];
+    mkdirSync(join(root, "probes"));
+    writeFileSync(join(root, "probes/s.json"), JSON.stringify({ skill: "p:s", plugin: "p", skill_dir: "plugins/p/skills/s", queries }));
+    const emitted = spawnSync("bash", [MEASURE, "emit-plugin-eval", "--runs", "3", join(root, "probes"), join(root, "p/probe-evals")], {
+      encoding: "utf8",
+      env: { ...process.env, MEASURE_INVOCATION_REPO_ROOT: root },
+    });
+    assert.equal(emitted.status, 0, emitted.stderr);
+    const grader = (name) => (passed) => ({ score: 1, error: null, graders: passed === null ? [] : [{ name, passed, scored: false }] });
+    const fired = grader("skill-fired");
+    const quiet = grader("skill-quiet");
+    const entry = (id, runs) => ({ name: `p-s-${id}`, dir: `p/probe-evals/p-s-${id}`, aggregates: { score: 1 }, arms: { with: runs } });
+    const doc = {
+      suite: { root, ablation: "none", threshold: 1 },
+      cases: [
+        entry("a", [fired(true), fired(false), { ...fired(false), error: "Reached maximum number of turns (8)" }]),
+        entry("b", [fired(true), { ...fired(false), error: "API error" }, { ...fired(null), error: "timed out after 300s" }]),
+        entry("e", [{ ...fired(true), error: "timed out after 300s" }, { ...fired(false), error: "timed out after 300s" }]),
+        entry("c", [fired(false), fired(false), fired(false)]),
+        entry("d", [quiet(true), quiet(false), quiet(true)]),
+      ],
+    };
+    const { text } = summarize(doc, { plugin: "p" });
+    assert.ok(text.includes("\n\nInvocation probe fire rates, with-arm runs:\n\n| Skill | Split |"), text);
+    assert.ok(text.includes("\n| p:s | train | 3/6 (50%) | – | 2 |\n| p:s | validation | 0/3 (0%) | 1/3 (33%) | 0 |\n"), text);
+    assert.doesNotMatch(text, /The suite did not finish/);
+    const partial = summarize({ ...doc, partial: true, partialReason: "cost_ceiling" }, { plugin: "p" }).text;
+    assert.match(partial, /The suite did not finish, so these rates leave out the cases that did not run\./);
+    assert.doesNotMatch(summarize(doc, { plugin: "p", redact: true }).text, /fire rates/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  assert.doesNotMatch(run(fixture("scored.json")).stdout, /fire rates/, "a suite with no probe case prints no table");
 });

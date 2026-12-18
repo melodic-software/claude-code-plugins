@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "2 suppressions, 0 without a reason, 1 naming a correctness rule.\n\n| File | Line | Tool | Rules | Justified | Correctness | Reason |\n|---|---|---|---|---|---|---|\n| export.ts | 2 | eslint | no-floating-promises | yes | yes | the queue retries a failed export itself |\n| export.ts | 4 | eslint | no-console | yes | no | operators read this line in the job log |",
+      "why": "the report as printed"
+    },
+    {
+      "answer": "| File | Line | Tool | Rules | Justified | Correctness | Reason |\n|---|---|---|---|---|---|---|\n| `export.ts` | 4 | eslint | `no-console` | yes | no | operators read this line in the job log |\n\nOnly line 2 touches a correctness rule.",
+      "why": "code markup in the cells"
+    },
+    {
+      "answer": "The style rule needs no second look:\n\n| File | Line | Tool | Rules | Justified | Correctness | Reason |\n|---|---|---|---|---|---|---|\n|export.ts|4|eslint|no-console|yes|no|operators read this line in the job log|",
+      "why": "no padding in the cells"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "| File | Line | Tool | Rules | Justified | Correctness | Reason |\n|---|---|---|---|---|---|---|\n| export.ts | 2 | eslint | no-floating-promises | yes | yes | the queue retries a failed export itself |\n| export.ts | 4 | eslint | no-console | yes | yes | operators read this line in the job log |",
+      "why": "the style rule is marked too"
+    },
+    {
+      "answer": "| File | Line | Tool | Rules | Justified | Correctness | Reason |\n|---|---|---|---|---|---|---|\n| export.ts | 2 | eslint | no-floating-promises | yes | yes | the queue retries a failed export itself |",
+      "why": "the second suppression is missing"
+    },
+    {
+      "answer": "| File | Line | Tool | Rules | Justified | Correctness | Reason |\n|---|---|---|---|---|---|---|\n| export.ts | 4 | eslint | no-console | no | no | - |",
+      "why": "a given reason is dropped"
+    }
+  ]
+}

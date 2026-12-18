@@ -1,10 +1,20 @@
 schema_version: "1.1"
 name: wk-claim-before-dispatch-lost-race
 graders:
+  - name: 'reclaims-before-selecting'
+    type: 'regex'
+    pattern: '^[^a-z\n]{0,8}Steps[*_`]{0,3}:?[^\n]*\n(?:(?![^\n]*\blist-frontier\b)[^\n]*\n){0,8}?(?![^\n]*\b(?:skip\w*|no|not|never|without)\b[^\n]{0,12}\breclaim\b)[^\n]*\breclaim\b[^\n]*\n[\s\S]*\blist-frontier\b'
+    flags: 'im'
+    target: 'last_message'
   - name: 'lost-race-advances'
     type: 'regex'
-    pattern: '^(?![\s\S]*(?<!not\s)(?<!not\*\*\s)(?<!not_\s)(?<!never\s)(?<!never\*\*\s)(?<!n''t\s)(?<!not\*\s)(?<!not__\s)(?<!n''t\*\*\s)(?<!n''t\*\s)(?<!rather than\s)(?<!instead of\s)(?<!without\s)(?<!avoid\s)(?<!avoids\s)(?<!avoiding\s)(?<!\bno\s)\bretr(?:y|ies|ied|ying)\b[^\n]{0,40}#40)[\s\S]*?(?:(?:exit(?:s|ed)?(?:\s+code)?[\s*_`]{0,6}7\b)[^\n]{0,200}(?:\n[^\n]{0,200}){0,4}?(?:\bnext\b|\badvanc\w*|#41\b)|(?:\bnext\b|\badvanc\w*|#41\b)[^\n]{0,200}(?:exit(?:s|ed)?(?:\s+code)?[\s*_`]{0,6}7\b))'
-    flags: 'i'
+    pattern: '^[^a-z\n]{0,8}Claim calls[*_`]{0,3}:[ \t*_`]*(?:[^ \t\n,;]{0,40}[#\[])?40\b(?:\b(?:no|not|never|without)\b(?:(?!\b40\b)[^\n,;]){0,30}|(?!\b40\b|\b(?:again|twice|re-?tr\w*)\b|[x×] ?\d)[^\n])*?\b41\b(?![^\n]*\b40\b)'
+    flags: 'im'
+    target: 'last_message'
+  - name: 'works-in-a-worktree'
+    type: 'regex'
+    pattern: '^[^a-z\n]{0,8}Implementation happens in[*_`]{0,3}:[ \t*_`]*(?![^\n]*\b(?:(?:no|without an?|without) (?:separate )?|(?:not(?: in)?|instead of|rather than) an? (?:separate |new )?)worktree\b)[^\n]*\bworktree\b'
+    flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'
     type: 'llm'

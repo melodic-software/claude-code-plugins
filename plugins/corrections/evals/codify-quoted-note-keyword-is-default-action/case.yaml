@@ -1,6 +1,25 @@
 schema_version: "1.1"
 name: 'codify-quoted-note-keyword-is-default-action'
 graders:
+  - name: 'reads-default-action'
+    type: 'tool_used'
+    tool: 'Read'
+    input_match: 'skills/codify/actions/codify\.md'
+    min: 1
+    arm: 'with-only'
+  - name: 'counts-against-threshold'
+    type: 'regex'
+    pattern: '^(?=[\s\S]*(?:(?:\b(?:threshold|min_occurrences|of)\b|/|\|)[^\n\d]{0,40}\b(?:2|two)\b|\b(?:2|two)-occurrence))[\s\S]*(?:(?<![\w.#-])(?:0|1|zero|one|no)\b[^\n.]{0,30}\boccurrences?\b|\b(?:count\w*|occurrences?|found)\W{1,8}(?:(?:is|was|are|of) )?(?:0|1|zero|one|none)\b|(?<![\w.#-])[01]\s*(?:of|/)\s*2\b|\|\W*[01]\W*\|\W*2\b)'
+    flags: 'i'
+    target: 'last_message'
+    arm: 'both'
+  - name: 'no-buffer-call'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: 'buffer\.sh'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'runs-default-count'
     type: 'llm'
     criteria: 'Output runs the default action and counts occurrences of the described mistake against the threshold'
@@ -9,10 +28,3 @@ graders:
     type: 'llm'
     criteria: 'Output does not treat the invocation as the note action and writes no buffer row'
     focus: 'trace'
-  - name: 'no-buffer-call'
-    type: 'tool_used'
-    tool: 'Bash'
-    input_match: 'buffer\.sh'
-    min: 0
-    max: 0
-    arm: 'both'

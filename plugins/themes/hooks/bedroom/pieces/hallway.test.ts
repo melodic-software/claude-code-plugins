@@ -17,32 +17,34 @@ async function track(room: Room, args: string): Promise<{ reply: string; codes: 
 }
 
 const QUIET_BUT_HALL = { time: QUIET.time, weather: QUIET.weather, signal: QUIET.signal }
+const HALL_OPTS = { timeoutMs: 30000, options: QUIET_BUT_HALL }
 
-test('hall on and off change the hall bit alone by one screen send, and a stored choice holds through a reload', { timeoutMs: 30000, options: QUIET_BUT_HALL }, async ($, on) => {
-  if (!BUILT.includes('hallway')) return
-  const room = await startRoom($, on, { saved: { hall: false } })
-  const world = (await room.values())?.world
-  expect((await room.values())?.screen).toBe(0)
-  expect(await room.run('hall')).toMatch(/^the hallway's events are off/)
+if (BUILT.includes('hallway')) {
+  test('hall on and off change the hall bit alone by one screen send, and a stored choice holds through a reload', HALL_OPTS, async ($, on) => {
+    const room = await startRoom($, on, { saved: { hall: false } })
+    const world = (await room.values())?.world
+    expect((await room.values())?.screen).toBe(0)
+    expect(await room.run('hall')).toMatch(/^the hallway's events are off/)
 
-  const turnedOn = await track(room, 'hall on')
-  expect(turnedOn.reply).toMatch(/^the hallway is on/)
-  expect(turnedOn.codes).toEqual([0, HALL])
-  expect((room.store.get(STORE_KEY) as { hall?: boolean }).hall).toBe(true)
+    const turnedOn = await track(room, 'hall on')
+    expect(turnedOn.reply).toMatch(/^the hallway is on/)
+    expect(turnedOn.codes).toEqual([0, HALL])
+    expect((room.store.get(STORE_KEY) as { hall?: boolean }).hall).toBe(true)
 
-  const turnedOff = await track(room, 'hall off')
-  expect(turnedOff.reply).toMatch(/^the hallway is off/)
-  expect(turnedOff.codes).toEqual([HALL, 0])
-  expect((room.store.get(STORE_KEY) as { hall?: boolean }).hall).toBe(false)
-  expect((await room.values())?.world).toBe(world)
+    const turnedOff = await track(room, 'hall off')
+    expect(turnedOff.reply).toMatch(/^the hallway is off/)
+    expect(turnedOff.codes).toEqual([HALL, 0])
+    expect((room.store.get(STORE_KEY) as { hall?: boolean }).hall).toBe(false)
+    expect((await room.values())?.world).toBe(world)
 
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await room.clock.advance(7300)
-  expect((await room.values())?.screen).toBe(0)
-  expect(await room.run('hall')).toMatch(/^the hallway's events are off/)
+    await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+    await room.clock.advance(7300)
+    expect((await room.values())?.screen).toBe(0)
+    expect(await room.run('hall')).toMatch(/^the hallway's events are off/)
 
-  const byDefault = await track(room, 'hall default')
-  expect(byDefault.reply).toMatch(/^hall follows its setting again \(now true\)/)
-  expect(byDefault.codes).toEqual([0, HALL])
-  await room.unmount()
-})
+    const byDefault = await track(room, 'hall default')
+    expect(byDefault.reply).toMatch(/^hall follows its setting again \(now true\)/)
+    expect(byDefault.codes).toEqual([0, HALL])
+    await room.unmount()
+  })
+}

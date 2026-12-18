@@ -1,0 +1,1 @@
+Done. Every worktree from this session is clean with nothing unpushed.

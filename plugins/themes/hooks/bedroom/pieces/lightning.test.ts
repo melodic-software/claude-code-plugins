@@ -24,37 +24,44 @@ async function strikes(room: Room, ms: number): Promise<number[]> {
 
 const TEN_MINUTES = 10 * 60_000
 
-for (const [setting, low, high] of [['rare', 0, 0], ['normal', 13, 22], ['often', 22, 34]] as const) {
-  test(`a held storm at lightning ${setting} sends ${low} to ${high} extra strikes in ten minutes, never within ${SLOT_S} s of each other`, { timeoutMs: 60000, options: { ...QUIET, weather: 'storm', lightning: setting } }, async ($, on) => {
-    if (!BUILT_IN) return
-    const room = await startRoom($, on)
-    const at = await strikes(room, TEN_MINUTES)
-    expect(at.length).toBeGreaterThanOrEqual(low)
-    expect(at.length).toBeLessThanOrEqual(high)
-    for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(SLOT_S * 1000 - READ_MS)
-    expect(new Set(at.slice(1).map((t, i) => Math.round((t - at[i]!) / 1000))).size).toBeGreaterThanOrEqual(at.length > 4 ? 3 : 0)
+if (BUILT_IN) {
+  for (const [setting, low, high] of [['rare', 0, 0], ['normal', 13, 22], ['often', 22, 34]] as const) {
+    const opts = { timeoutMs: 60000, options: { ...QUIET, weather: 'storm', lightning: setting } }
+    test(`a held storm at lightning ${setting} sends ${low} to ${high} extra strikes in ten minutes, never within ${SLOT_S} s of each other`, opts, async ($, on) => {
+      const room = await startRoom($, on)
+      const at = await strikes(room, TEN_MINUTES)
+      expect(at.length).toBeGreaterThanOrEqual(low)
+      expect(at.length).toBeLessThanOrEqual(high)
+      for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(SLOT_S * 1000 - READ_MS)
+      expect(new Set(at.slice(1).map((t, i) => Math.round((t - at[i]!) / 1000))).size).toBeGreaterThanOrEqual(at.length > 4 ? 3 : 0)
+      await room.unmount()
+    })
+  }
+}
+
+const RAIN_HALL_OPTS = { timeoutMs: 60000, options: { ...QUIET, weather: 'rain', lightning: 'often', hall: true } }
+
+if (BUILT_IN && BUILT.includes('hallway')) {
+  test('no extra strike outside a storm, in the shader\'s first seconds, or with the shader off; a hall pass still goes through at often', RAIN_HALL_OPTS, async ($, on) => {
+    const room = await startRoom($, on, { hold: false })
+    expect(await strikes(room, 3 * 60_000)).toEqual([])
+    await room.run('weather storm')
+    await room.run('shader off')
+    expect(await strikes(room, 2 * 60_000)).toEqual([])
+    await room.run('shader on')
+    const first = await strikes(room, 3 * 60_000)
+    expect(first.length).toBeGreaterThan(0)
+    expect(first[0]!).toBeGreaterThanOrEqual(EVENTS.after * 1000)
+    const reply = await room.run('hall pass')
+    expect(reply).toMatch(/^someone passes the door in about \d+ s$/)
+    expect(Number(/about (\d+) s/.exec(reply)![1])).toBeLessThanOrEqual(20)
     await room.unmount()
   })
 }
 
-test('no extra strike outside a storm, in the shader\'s first seconds, or with the shader off; a hall pass still goes through at often', { timeoutMs: 60000, options: { ...QUIET, weather: 'rain', lightning: 'often', hall: true } }, async ($, on) => {
-  if (!BUILT_IN || !BUILT.includes('hallway')) return
-  const room = await startRoom($, on, { hold: false })
-  expect(await strikes(room, 3 * 60_000)).toEqual([])
-  await room.run('weather storm')
-  await room.run('shader off')
-  expect(await strikes(room, 2 * 60_000)).toEqual([])
-  await room.run('shader on')
-  const first = await strikes(room, 3 * 60_000)
-  expect(first.length).toBeGreaterThan(0)
-  expect(first[0]!).toBeGreaterThanOrEqual(EVENTS.after * 1000)
-  const reply = await room.run('hall pass')
-  expect(reply).toMatch(/^someone passes the door in about \d+ s$/)
-  expect(Number(/about (\d+) s/.exec(reply)![1])).toBeLessThanOrEqual(20)
-  await room.unmount()
-})
+const LIGHTNING_OPTS = { timeoutMs: 20000, options: QUIET }
 
-test('/bedroom weather lightning says and sets the setting; default follows the plugin setting again', { timeoutMs: 20000, options: QUIET }, async ($, on) => {
+test('/bedroom weather lightning says and sets the setting; default follows the plugin setting again', LIGHTNING_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   expect(await room.run('weather lightning')).toBe('lightning is normal: about two strikes a minute in a storm')
   expect(await room.run('weather lightning often')).toBe('lightning is often: about three strikes a minute in a storm')

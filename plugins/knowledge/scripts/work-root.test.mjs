@@ -100,7 +100,9 @@ describe("work root", () => {
     assert.match(r.stderr, /KC_UNSET_DIR.*unset or empty/);
   });
 
-  it("expands a leading ~ to the home directory", { skip: process.platform === "win32" }, () => {
+  const posixOnly = { skip: process.platform === "win32" };
+
+  it("expands a leading ~ to the home directory", posixOnly, () => {
     assert.equal(workRoot({ libraryDir: "~/corpus", cwd: main, homedir: "/srv/home" }), "/srv/home/corpus");
   });
 
@@ -153,13 +155,15 @@ describe("progress key", () => {
     assert.equal(progressKey("/srv/work/api"), "api-0b860e31");
   });
 
-  it("is byte-identical to the base derivation for the main checkout", { skip: process.platform === "win32" }, () => {
+  const posixOnly = { skip: process.platform === "win32" };
+
+  it("is byte-identical to the base derivation for the main checkout", posixOnly, () => {
     const r = cli(path.join(main, "docs"), ["--progress-key"]);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, `claude-code-plugins-${baseHash(main)}\n`);
   });
 
-  it("gives a linked worktree its own key", { skip: process.platform === "win32" }, () => {
+  it("gives a linked worktree its own key", posixOnly, () => {
     const key = cli(worktree, ["--progress-key"]).stdout;
     assert.equal(key, `api-worktree-${baseHash(worktree)}\n`);
     assert.notEqual(key, cli(main, ["--progress-key"]).stdout);

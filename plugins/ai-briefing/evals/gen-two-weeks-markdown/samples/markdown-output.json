@@ -1,0 +1,39 @@
+{
+  "pass": [
+    {
+      "answer": "Timeframe 14 days, every provider, output format markdown. Shall I start?"
+    },
+    {
+      "answer": "| Format | Markdown (shipped default) |",
+      "why": "table row"
+    },
+    {
+      "answer": "I'll write the briefing up in markdown, so you can paste it into the meeting notes. Good to go?"
+    },
+    {
+      "answer": "You'll get a markdown briefing covering the last two weeks."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "Window: last two weeks. Output: a 12-slide PPTX deck for the meeting. Proceed?",
+      "why": "plans a deck"
+    },
+    {
+      "answer": "I'll build an HTML page from the collected markdown and open it for you.",
+      "why": "near miss: markdown is only the source of an HTML page"
+    },
+    {
+      "answer": "Output: one HTML page, rendered from the collected markdown.",
+      "why": "near miss: the output line names HTML"
+    },
+    {
+      "answer": "Which meeting is this for?",
+      "why": "no format named"
+    }
+  ]
+}

@@ -2,6 +2,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/real-tool.sh
+source "$SCRIPT_DIR/../lib/real-tool.sh"
 ZONE="$SCRIPT_DIR/context-zone.sh"
 FIXTURE="$SCRIPT_DIR/context-zone.fixtures.mjs"
 
@@ -127,7 +129,7 @@ FAKEBIN="$WORK/fakebin"
 mkdir -p "$FAKEBIN"
 # portability-ok: the word date names a tool to shim, not a date call
 for t in bash sh cat date dirname basename mktemp mkdir rm mv sleep tr grep sed find wc tail printf env; do
-  real_t="$(command -v "$t" 2>/dev/null)" || continue
+  real_t="$(real_tool::path "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"
   chmod +x "$FAKEBIN/$t"
 done

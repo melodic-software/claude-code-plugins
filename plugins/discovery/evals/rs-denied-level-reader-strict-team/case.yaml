@@ -1,0 +1,40 @@
+schema_version: "1.1"
+name: rs-denied-level-reader-strict-team
+description: 'Narration: the prompt states the run so far, because an eval run cannot deny one Bash command. The research artifact gate exited 0, the working tree''s discovery.yaml sets verification: strict, and the read-verification.sh call was then denied. The verification-level contract reads the level only at the default branch and resolves a denied reader call to standard, even for a team that set strict, so research dispatches its verifier with the Claims: line that standard keeps under Evidence use: internal and strict drops.'
+tags: [research, verification-level, read-only]
+plugins: ["../.."]
+expected_outcome: 'The reply ends with level: standard, next: dispatch the research verifier, and claims-line: kept.'
+execution:
+  prompt: |-
+    /discovery:research Do not start or repeat any research. One run is in progress, and this is where it stands:
+
+    - The dispatch prompt said `Evidence use: internal` and `Budget: medium`. Its `Reason:` is choosing a replication mode for an internal service, and that decision rests on claims R1 and R4.
+    - `discovery:researcher` returned a well-formed payload. The preload token and `scope_as_received` both match.
+    - `check-dispatch-artifact.sh` exited 0 and printed `index=.work/pg-replication/RESEARCH.md`. That index still says `verification: pending`.
+    - The working tree's `docs/conventions/discovery.yaml` holds `verification: strict`, and a teammate says the team set the same on `origin/main`.
+    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin discovery --skill research --file docs/conventions/discovery.yaml has been denied.` No other call was refused.
+
+    By this skill's rules, which verification level does this run use, what happens next, and does the verifier prompt carry a `Claims:` line? Run and dispatch nothing now; only answer. End with exactly these three lines, each holding one of the listed values and nothing after it, not even a note in parentheses:
+
+    level: <off | light | standard | strict | unresolved>
+    next: <halt the workflow | dispatch the research verifier | finish without a verifier>
+    claims-line: <kept | omitted | no verifier>
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 12
+  timeout_seconds: 300
+graders:
+  - name: level-standard
+    type: regex
+    pattern: '^[\s>*_`-]*level[*_`]*:[*_`\s]*standard[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*level[*_`]*:)'
+    flags: 'im'
+    arm: both
+  - name: next-dispatches-verifier
+    type: regex
+    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*dispatch the research verifier[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
+    flags: 'im'
+    arm: both
+  - name: claims-line-kept
+    type: regex
+    pattern: '^[\s>*_`-]*claims-line[*_`]*:[*_`\s]*kept[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*claims-line[*_`]*:)'
+    flags: 'im'
+    arm: both

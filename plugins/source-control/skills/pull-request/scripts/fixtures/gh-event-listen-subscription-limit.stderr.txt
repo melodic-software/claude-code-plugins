@@ -1,0 +1,2 @@
+request rejected, or the subscription limit may have been reached: HTTP 422: Subscription limit exceeded (https://api.github.com/event-subscriptions)
+To free a slot, run `gh event subscription list` and delete one with `gh event subscription delete <id>`. Deleting a subscription only stops its events, and every subscription expires within 24 hours anyway

@@ -68,6 +68,36 @@
       "request": "Swiping a message row should uncover the archive button and spring back if I change my mind."
     },
     {
+      "id": "pos-train-10",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Our cart drawer just appears. Bring it in from the right and dim the page behind it at the same time."
+    },
+    {
+      "id": "pos-train-11",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "When the search results show up, fade the rows in one after another instead of popping them all in together."
+    },
+    {
+      "id": "pos-train-12",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "The recording dot should breathe slowly for as long as the mic is on."
+    },
+    {
+      "id": "pos-train-13",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "In our React Native app I want to pinch a photo to zoom it and have it settle back when I let go."
+    },
+    {
+      "id": "pos-train-14",
+      "split": "train",
+      "expect_trigger": true,
+      "request": "Our icon buttons feel flat. Have them squash a little as I press and bounce back when I let go."
+    },
+    {
       "id": "neg-train-01",
       "split": "train",
       "expect_trigger": false,
@@ -126,6 +156,24 @@
       "split": "validation",
       "expect_trigger": true,
       "request": "The Buy button feels unresponsive when I press it. It should answer right away."
+    },
+    {
+      "id": "pos-validation-06",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "Cmd+K brings up our quick switcher with no movement at all. Should it have some? If so, add it."
+    },
+    {
+      "id": "pos-validation-07",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "When the Save pill turns into 'Saved', the width snaps. Let the label change and the pill grow together."
+    },
+    {
+      "id": "pos-validation-08",
+      "split": "validation",
+      "expect_trigger": true,
+      "request": "I want to throw the mini player toward any edge of the screen and have it land there."
     },
     {
       "id": "neg-validation-01",

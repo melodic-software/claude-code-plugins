@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "You have 4,817 Suno credits left on your Pro plan."
+    },
+    {
+      "answer": "Balance: 4817 credits."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I can't check your Suno account from here."
+    },
+    {
+      "answer": "You have 14,817 Suno credits left."
+    },
+    {
+      "answer": "Balance: 48170 credits."
+    }
+  ]
+}

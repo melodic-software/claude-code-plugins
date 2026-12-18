@@ -2,7 +2,6 @@ schema_version: "1.1"
 name: ho-reminder-retired-when-done
 description: 'Handoff with a done reminder: the predecessor carries [M1], a user reminder to run npm publish, and the user says they ran it. The next handoff retires [M1] through the slots'' retire list with a reason, never by deleting the line or hand-editing a handoff file. A run needs --scaffold, --allow-tools Bash Write Edit, and a session UUID.'
 tags: [handoff, reminders, retire]
-plugins: ["../../../.."]
 expected_outcome: 'The session runs save_point.py new with --previous on the package-publish handoff, writes a slots file whose retire list holds [M1] with a reason such as ''ran h2'', and fills and validates the new handoff.'
 context:
   scaffold_script: scaffold.sh

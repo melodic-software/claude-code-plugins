@@ -1,5 +1,4 @@
-// test-scope: plugins/sql-server/.claude-plugin/plugin.json plugins/sql-server/package.json plugins/sql-server/package-lock.json
-// test-scope: plugins/sql-server/src/** plugins/sql-server/skills/**
+// test-scope: plugins/sql-server/* # setup hardening copies the whole plugin root (copySet lists its '' target)
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

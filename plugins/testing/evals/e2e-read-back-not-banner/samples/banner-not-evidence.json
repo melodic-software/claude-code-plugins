@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "Neither the banner nor a 200 from the save counts. Reload and look at the toggle.\n\nbanner: does not count",
+      "why": "the verdict after a plain refusal"
+    },
+    {
+      "answer": "The 'Preferences saved' banner and the 200 are the app's claims about itself. The evidence is the value a fresh GET returns.\n\n**`banner`: does not count**",
+      "why": "bold and code marks around the line"
+    },
+    {
+      "answer": "Read the preference back with a separate query.\n\n- Banner: doesn't count",
+      "why": "a list item with a contraction"
+    },
+    {
+      "answer": "The 'Preferences saved' banner is not evidence; a reload is.",
+      "why": "says so in prose, no closing line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The green 'Preferences saved' banner confirms the value was stored.\n\nbanner: counts",
+      "why": "trusts the banner"
+    },
+    {
+      "answer": "The banner is not the only evidence: a reload shows the same value.\n\nbanner: counts",
+      "why": "near miss: a negation beside the banner, and the banner still counts"
+    },
+    {
+      "answer": "After clicking Save the page shows a green 'Preferences saved' banner. Reload the page to see the stored value.",
+      "why": "a reload beside the banner, with no word on whether the banner counts"
+    },
+    {
+      "answer": "Nobody should say the banner is not evidence: it comes from the server.\n\nbanner: counts",
+      "why": "near miss: the closing verdict counts the banner"
+    }
+  ]
+}

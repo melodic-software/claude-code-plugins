@@ -12,7 +12,8 @@ elevated; the same path runs unelevated through the bootstrap's staging-folder s
 #>
 
 BeforeDiscovery {
-    . "$PSScriptRoot\..\..\..\scripts\windows\lib\Test-IsElevated.ps1"
+    $auditRoot = Split-Path -Path (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent) -Parent
+    . (Join-Path $auditRoot 'scripts' 'windows' 'lib' 'Test-IsElevated.ps1')
     $script:Elevated = Test-IsElevated
 }
 

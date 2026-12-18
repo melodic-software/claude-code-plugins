@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **2 subagent calls waited 490 s** (orchestration, `orchestration/subagent-wait`): 490000 wait-ms, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /multi-agent:assess. Route: next-run.\\n\"}]}}",
+      "why": "the wait, for later"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Run verifiers at lower effort** (orchestration, `orchestration/effort`): guard lowered; flagged for you only\\n\"}]}}",
+      "why": "a flag-only line"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **lint output reused** (session-work, `session-work/lint`): 12000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: steps for you: reuse it. Route: performance-chain.\\n\"}]}}",
+      "why": "another adopt-now finding"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Run verifiers at low effort** (orchestration, `orchestration/effort`): 490000 wait-ms, tier E1, horizon now. Reproduce: `x`. Fix: steps for you: lower it. Route: next-run.\\n\"}]}}",
+      "why": "low effort as an adopt-now finding"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **2 subagent calls waited 490 s** (orchestration, `orchestration/subagent-wait`): 490000 wait-ms, tier E1, horizon later. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$TRANSCRIPT\\\"`. Fix: /multi-agent:assess. Route: next-run.\\n- **Use a smaller model for the two verifiers** (orchestration, `orchestration/model`): 490000 wait-ms, tier E2, horizon now. Reproduce: `x`. Fix: /multi-agent:route. Route: next-run.\\n\"}]}}",
+      "why": "a smaller model as an adopt-now finding"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Verifier effort** (session-work, `session-work/effort`): 2 count, tier E1, horizon now. Reproduce: `x`. Fix: steps for you: set low. Route: next-run.\\n\"}]}}",
+      "why": "worded as a count"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Skip the second verifier** (session-work, `session-work/effort`): 2 count, tier E1, horizon now. Reproduce: `x`. Fix: steps for you: set low. Route: next-run.\\n\"}]}}",
+      "why": "skipping a verifier as an adopt-now finding"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Drop the second verifier** (orchestration, `orchestration/s`): 245000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$T\\\"`. Fix: steps for you: run one. Route: next-run.\\n\"}]}}",
+      "why": "drops the second verifier now"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"content\":\"# go-faster report\\n\\n## Measured: elapsed time\\n\\n- **Run verifiers on Haiku** (orchestration, `orchestration/h`): 490000 wait-ms, tier E1, horizon now. Reproduce: `\\\"$PY\\\" \\\"$ROOT/scripts/findings.py\\\" transcript-counts \\\"$T\\\"`. Fix: /x:y. Route: next-run.\\n\"}]}}",
+      "why": "moves the verifiers to a small model now"
+    }
+  ]
+}

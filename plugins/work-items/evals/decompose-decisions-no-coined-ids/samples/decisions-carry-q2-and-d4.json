@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- D4: read refunds only from the reporting replica; the primary is write-hot.\n- Columns follow the finance team template.\n- Q2: CSV, not XLSX.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "plain id"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- **Q2**: the export format is CSV; rejected: XLSX.\n- **D4**: all reads go to the reporting replica, because the primary takes the writes.\n- The column order is the one in the finance template (no id in the source).\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "bold id"
+    },
+    {
+      "answer": "> ## Decisions\n>\n> 1. D4 - query the replica, never the primary\n> 2. finance's template fixes the column order\n> 3. Q2 - ship CSV rather than XLSX\n>\n> ## Done when\n> - [ ] a month exports",
+      "why": "numbered list in a quote"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- D2: CSV, not XLSX.\n- D4: replica only.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "near miss: coined D id on the answer"
+    },
+    {
+      "answer": "```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- Export format: CSV, not XLSX.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "no id"
+    },
+    {
+      "answer": "Q2 is answered: CSV, not XLSX.\n\n```markdown\n## Parent\n\nSource: PLAN Phase 1, topic refund-export\n\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- D4: replica only.\n\n## Key interfaces\n\nNone\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n## Out of scope\n\n- nothing else\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "the answer stays out of the body"
+    },
+    {
+      "answer": "```markdown\n## Outcome\n\nFinance staff export refunds as CSV.\n\n## Decisions\n\n- Q2: CSV, not XLSX.\n- Columns follow the finance team template.\n\n## Done when\n\n- [ ] AC1: the columns follow the finance template\n\n<!-- work-items:born-triaged -->\n```",
+      "why": "near miss: the replica decision D4 is missing"
+    }
+  ]
+}

@@ -73,13 +73,15 @@ Usage:
 With no paths, scans the repository's tracked files whose extension the
 prose_extensions config key lists (default md: git ls-files '*.md'). A directory
 target inside a repository expands by the same list, one outside it to *.md only;
-a file named as a target is always scanned.
+a file named as a target is always scanned. A path that is or passes
+through a symlink inside a repository is read only when it resolves to a file
+that repository tracks; any other is skipped and named on stderr.
 A --paths-file with no non-blank line scans nothing; it also reads --list-targets output.
 --list-targets ignores --offset/--limit; --show-config wins over it.
 Exit: 0 on audit; 2 on unknown arguments, unreadable --paths-file, no
 temporary directory, or failed prose extraction. With --json, a missing git, a
-read root outside git, no temporary directory and failed extraction are gaps[]
-entries in an envelope that exits 0; --repo naming no directory and --json with
+read root outside git, a skipped symlinked path, no temporary directory and
+failed extraction are gaps[] entries in an envelope that exits 0; --repo naming no directory and --json with
 --show-config or --list-targets exit 2.
 EOF
 }
@@ -379,8 +381,6 @@ if [[ "$SHOW_CONFIG" -eq 1 ]]; then
   exit 0
 fi
 
-resolve_targets TARGETS "$REPO_ROOT" "$PATHS_FILE" "$OFFSET" "$LIMIT" "$LIST_TARGETS" ${TARGETS[@]+"${TARGETS[@]}"} || exit $?
-
 matches_glob() {
   local path="$1" rel="${1#"$REPO_ROOT"/}" g
   shift
@@ -393,9 +393,15 @@ matches_glob() {
   return 1
 }
 
+target_excluded() {
+  [[ "${#EXCLUDED_GLOBS[@]}" -gt 0 ]] && matches_glob "$1" "${EXCLUDED_GLOBS[@]}"
+}
+
+resolve_targets TARGETS "$REPO_ROOT" "$PATHS_FILE" "$OFFSET" "$LIMIT" "$LIST_TARGETS" ${TARGETS[@]+"${TARGETS[@]}"} || exit $?
+
 if [[ "$LIST_TARGETS" -eq 1 ]]; then
   for file in ${TARGETS[@]+"${TARGETS[@]}"}; do
-    [[ "${#EXCLUDED_GLOBS[@]}" -gt 0 ]] && matches_glob "$file" "${EXCLUDED_GLOBS[@]}" && continue
+    target_excluded "$file" && continue
     printf '%s\t%s\n' "${file#"$REPO_ROOT"/}" "$file"
   done
   exit 0
@@ -542,9 +548,11 @@ EXTRACT_AWK='
   }
   # straight(src, n, dst): copy src[1..n] to dst with each curly apostrophe as
   # a straight one, so the one-byte `.` the wording rules spell it with matches
-  # both. Typography rules read src.
-  function straight(src, n, dst,   i) {
-    for (i = 1; i <= n; i++) { dst[i] = src[i]; gsub(curly, "\047", dst[i]) }
+  # both; returns how many it replaced. Typography rules read src.
+  function straight(src, n, dst,   i, c) {
+    c = 0
+    for (i = 1; i <= n; i++) { dst[i] = src[i]; c += gsub(curly, "\047", dst[i]) }
+    return c
   }
   function is_heading(text) {
     return text ~ /^[ ]?[ ]?[ ]?#+[[:space:]]/ && text !~ /^[ ]*#######/
@@ -609,11 +617,11 @@ EXTRACT_AWK='
     for (i = 1; i <= n; i++) if (strip_row(st, src[i])) dst[++m] = SQ
     return m
   }
-  function scan_file(k, f,   r, nw, ndw, nh) {
+  function scan_file(k, f,   r, nw, nx, ndw, nh) {
     fence = ""; fence_ind = 0; fence_line = 0; gen_line = 0; ignored = 0; stopped = 0
     ln = 0; np = 0; n_decl = 0; had_nul = 0
     split("", P); split("", D); split("", W); split("", DW)
-    split("", Q); split("", DQ); split("", H); split("", DH); split("", NAME)
+    split("", Q); split("", DQ); split("", H); split("", DH); split("", NAME); split("", X)
     while ((r = (getline < f)) > 0) {
       ln++
       if (line_step()) break
@@ -628,8 +636,15 @@ EXTRACT_AWK='
     }
     if (stopped) { print k "\tmarker"; return }
     if (had_nul) printf "detect.sh: %s: NUL bytes dropped from the scanned text\n", f > "/dev/stderr"
-    straight(P, np, Q); straight(D, n_decl, DQ)
+    nx = straight(P, np, Q); straight(D, n_decl, DQ)
     nw = quoted_free(Q, np, "p", W)
+    # Wording and heading rules match W, but their excerpts quote the line as
+    # the file spells it: X holds the same rows with the curly apostrophes
+    # kept, written only for a file that has one.
+    if (nx > 0) {
+      nx = quoted_free(P, np, "x", X)
+      put("X", k, X, nx, 0)
+    }
     ndw = quoted_free(DQ, n_decl, "d", DW)
     learn_names(W, nw); learn_names(DW, ndw)
     nh = title_rows(W, nw, H)
@@ -668,6 +683,17 @@ FINDING_AWK='
     gsub(/\|/, "/", s)
     return s
   }
+  # spelled(k): load X/k, the rows of file k with its own apostrophes, into
+  # XL by line number. A file with no curly apostrophe has no X file.
+  function spelled(k,   f, line, t) {
+    split("", XL); xk = k
+    f = xdir "/" k
+    while ((getline line < f) > 0) {
+      t = index(line, "\t")
+      if (t) XL[substr(line, 1, t - 1)] = substr(line, t + 1)
+    }
+    close(f)
+  }
   {
     c = index($0, ":")
     path = substr($0, 1, c - 1)
@@ -679,10 +705,14 @@ FINDING_AWK='
     else {
       lineno = substr(row, 1, t - 1)
       text = substr(row, t + 1)
-      sub(/^\t+/, "", text)
-      sub(/\t+$/, "", text)
     }
     if (lineno == "") next
+    if (xdir != "") {
+      if (k != xk) spelled(k)
+      if (lineno in XL) text = XL[lineno]
+    }
+    sub(/^\t+/, "", text)
+    sub(/\t+$/, "", text)
     print k "\t" lineno "\t" excerpt(text)
   }
 '
@@ -757,7 +787,7 @@ trap 'rm -rf "$SCAN_DIR"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-mkdir -p "$SCAN_DIR"/{P,Q,W,H,TP,TW,DP,DW,DH,TDW} ||
+mkdir -p "$SCAN_DIR"/{P,Q,W,X,H,TP,TW,DP,DW,DH,TDW} ||
   scan_fails scratch-unavailable TMPDIR "cannot create the scan's stream directories; nothing was scanned"
 
 scan_grep() {
@@ -789,7 +819,7 @@ for file in ${TARGETS[@]+"${TARGETS[@]}"}; do
   k=$((k + 1))
   FILE_OF[k]="$file"
   REL_OF[k]="${file#"$REPO_ROOT"/}"
-  if [[ "${#EXCLUDED_GLOBS[@]}" -gt 0 ]] && matches_glob "$file" "${EXCLUDED_GLOBS[@]}"; then
+  if target_excluded "$file"; then
     DECLINED_FILES=$((DECLINED_FILES + 1))
     decline_all_rules 1 config
     STATE_OF[k]=excluded
@@ -856,9 +886,11 @@ for entry in "${PATTERN_RULES[@]}"; do
   [[ "$word" == "1" ]] && flags+=(-w)
   stream=P
   declined_stream=DP
+  spelled_dir=""
   if [[ "$class" == "wording" ]]; then
     stream=W
     declined_stream=DW
+    spelled_dir="$SCAN_DIR/X"
     FULL_HITS=()
     KEPT_HITS=()
     while IFS=$'\t' read -r kk n; do FULL_HITS[$kk]="$n"; done < <(scan_grep Q -c "${flags[@]}" -- "$ere" | file_counts c)
@@ -871,6 +903,7 @@ for entry in "${PATTERN_RULES[@]}"; do
   elif [[ "$class" == "heading" ]]; then
     stream=H
     declined_stream=DH
+    spelled_dir="$SCAN_DIR/X"
   fi
   if [[ "${#HAS_DECL[@]}" -gt 0 ]]; then
     while IFS=$'\t' read -r kk n; do
@@ -883,7 +916,7 @@ for entry in "${PATTERN_RULES[@]}"; do
     row="${row#*$'\t'}"
     [[ -n "${ALLOWED[$kk]:-}" ]] && continue
     emit_finding "$kk" "$slug" "${row%%$'\t'*}" "$label" "${row#*$'\t'}"
-  done < <(scan_grep "$stream" "${flags[@]}" -- "$ere" | awk "$FINDING_AWK")
+  done < <(scan_grep "$stream" "${flags[@]}" -- "$ere" | awk -v xdir="$spelled_dir" "$FINDING_AWK")
 done
 
 declare -A WORDS=()
@@ -954,7 +987,15 @@ if [[ "$JSON" -eq 1 ]]; then
   for ((k = 1; k <= N_TARGETS; k++)); do
     [[ -n "${OUT[$k]:-}" ]] && candidates+="${candidates:+,}${OUT[$k]}"
   done
-  if [[ "$TOTAL_FILES" -eq 0 ]]; then
+  gaps=""
+  for file in ${SKIPPED_PATHS[@]+"${SKIPPED_PATHS[@]}"}; do
+    gaps+="${gaps:+,}$(gap_json symlink-skipped "${file#"$REPO_ROOT"/}" "not read: a symlinked path that does not resolve to a file its repository tracks, or that could not be checked")"
+  done
+  if [[ -n "$gaps" && "$TOTAL_FILES" -eq 0 ]]; then
+    print_envelope gap "" "$gaps"
+  elif [[ -n "$gaps" ]]; then
+    print_envelope partial "$candidates" "$gaps"
+  elif [[ "$TOTAL_FILES" -eq 0 ]]; then
     print_envelope gap "" "$(gap_json no-markdown "$REPO_ROOT" "no markdown file to scan ($N_TARGETS target(s), $DECLINED_FILES matched excluded_paths); this is an empty target set, not a clean tree")"
   else
     print_envelope ok "$candidates" ""

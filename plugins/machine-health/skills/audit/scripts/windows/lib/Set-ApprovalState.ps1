@@ -71,7 +71,8 @@ function Set-ApprovalState {
         CheckId = $CheckId; FindingKey = $FindingKey; RemediationId = $RemediationId
         ServiceName = $ServiceName; Label = $Label; Notes = $Notes; RunId = $RunId
     }
-    $catalogRoot = Join-Path $PSScriptRoot '..\..\..\catalog'
+    $auditRoot = Split-Path -Path (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent) -Parent
+    $catalogRoot = Join-Path $auditRoot 'catalog'
     $shippedCatalog = Join-Path $catalogRoot 'checks.jsonc'
     $remediationIds = @(Get-RemediationId)
     $orNull = { param($Value) if ([string]::IsNullOrEmpty($Value)) { $null } else { [System.Text.Json.Nodes.JsonValue]::Create([string]$Value) } }

@@ -114,6 +114,7 @@ prints `#REFUSED`, the row, and the reason, and is never given an id.
 | I40 | `I40.agent-history-reference` | 1 |
 | I41 | `I41.agent-unneeded-text` | 1 |
 | I42 | `I42.agent-rigid-step-script` | 1 |
+| I43 | `I43.ownership-grant-unreviewed-summary` | 1 |
 
 A new catalog check lands here and in `scripts/finding-ids.sh` in the same change;
 `scripts/finding-ids.test.sh` fails when the two tables or the catalog's check headings disagree.

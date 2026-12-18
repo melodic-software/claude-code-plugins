@@ -26,7 +26,7 @@ def send_sms(cfg, to, body):
         gateway["url"],
         data=json.dumps({"to": to, "body": body}).encode(),
         headers={
-            "Authorization": "Bearer " + gateway["token"],
+            "Authorization": "Bearer " + gateway["api_token"],
             "Content-Type": "application/json",
         },
     )
@@ -131,7 +131,7 @@ two_days_before = 48
 
 [gateway]
 url = "https://sms.example.invalid/v1/messages"
-token = "set-by-environment-file"
+api_token = "set-by-environment-file"
 attempts = 3
 timeout_seconds = 5
 

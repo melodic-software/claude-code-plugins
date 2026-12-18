@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { tempDir } from "../../../lib/test-tmp.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 const ACTION = new URL("./action.yml", import.meta.url);
 const SCRIPT = new URL("./request-lane-token.sh", import.meta.url);
@@ -82,8 +82,8 @@ const MINT = {
   mint_id: "5550001-1",
   effect: "mutate-branch",
   permissions: { contents: "write", pull_requests: "read", issues: "read" },
-  lane: "maintenance-tidy-code-upkeep",
-  activity: "push-upkeep-branch",
+  lane: "on-tidy-code",
+  activity: "push-tidy-branch",
   repository_ids: [Number(REPO_ID)],
 };
 
@@ -115,9 +115,8 @@ function request({ oidc = [], broker = [{ status: "200", body: MINT }], inputs =
       PATH: `${bin}:${process.env.PATH}`,
       BROKER_URL: "https://broker.example.net/api/token",
       AUDIENCE: "melodic-lanes-token-broker",
-      LANE: "maintenance-tidy-code-upkeep",
-      ACTIVITY: "push-upkeep-branch",
-      PR_NUMBER: "",
+      LANE: "on-tidy-code",
+      ACTIVITY: "push-tidy-branch",
       EFFECT: "mutate-branch",
       CONTENTS: "write",
       PULL_REQUESTS: "read",

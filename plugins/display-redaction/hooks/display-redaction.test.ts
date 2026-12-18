@@ -322,7 +322,9 @@ test('masks the text of a user prompt, a command output, a question dialog and a
   expect(notice.props).toEqual({ text: `Signed in as ${M}`, command: '/status' })
 })
 
-test('masks an extra pattern from the options', { options: { mask_style: 'text', extra_patterns: ['ACME-\\d{4}'] } }, async ($, on) => {
+const EXTRA_TEXT_PATTERN = { options: { mask_style: 'text', extra_patterns: ['ACME-\\d{4}'] } }
+
+test('masks an extra pattern from the options', EXTRA_TEXT_PATTERN, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   await $.ui.render({
     surface: 'terminal',
@@ -333,9 +335,9 @@ test('masks an extra pattern from the options', { options: { mask_style: 'text',
   expect(seen.props).toEqual({ text: `Ticket ${M} is open.`, isFirstOfReply: false })
 })
 
-test('logs the count of invalid extra patterns once, never the pattern text', {
-  options: { extra_patterns: ['(secret+)+', 'ACME-\\d{4}'] },
-}, async ($, on) => {
+const INVALID_EXTRA_PATTERNS = { options: { extra_patterns: ['(secret+)+', 'ACME-\\d{4}'] } }
+
+test('logs the count of invalid extra patterns once, never the pattern text', INVALID_EXTRA_PATTERNS, async ($, on) => {
   const lines: string[] = []
   on('ui.log', ($, e) => {
     lines.push(e.text)
@@ -567,9 +569,9 @@ test('block mode hides an encrypted private key whose headers end in a blank lin
   expect(visible).not.toContain('ENCRYPTED')
 })
 
-test('block mode hides an extra pattern that spans a blank line', {
-  options: { extra_patterns: ['TOP\\n\\nBOTTOM'] },
-}, async ($, on) => {
+const MULTILINE_EXTRA_PATTERN = { options: { extra_patterns: ['TOP\\n\\nBOTTOM'] } }
+
+test('block mode hides an extra pattern that spans a blank line', MULTILINE_EXTRA_PATTERN, async ($, on) => {
   mock.env(on, { COLORTERM: 'truecolor' })
   const ui = await $.ui.mount({
     plugin: 'display-redaction',
@@ -639,9 +641,10 @@ const stubRedactionLayers = (
   }: { repoYaml?: string; userConfig?: Record<string, unknown>; policyConfig?: Record<string, unknown> } = {},
 ) => {
   const repoFile = '/repo/docs/conventions/display-redaction.yaml'
-  const registered: string[] = []
+  const isRepoFile = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/') === repoFile
+  const world = { registered: [] as string[], repoRead: false }
   on('command.register', ($, e) => {
-    registered.push(e.name)
+    world.registered.push(e.name)
     return { value: { command: e.name } }
   })
   on('session.start', ($, e) => ({ cwd: e.cwd }))
@@ -655,21 +658,24 @@ const stubRedactionLayers = (
     return { value: {} }
   })
   on('fs.stat', ($, e) => {
-    if (e.path === repoFile && repoYaml !== undefined) {
+    if (isRepoFile(e.path) && repoYaml !== undefined) {
       return { value: { kind: 'file', size: repoYaml.length, mtimeMs: 0, isLink: false } }
     }
     return { deny: `ENOENT: ${e.path}` }
   })
   on('fs.read', ($, e) => {
-    if (e.path === repoFile && repoYaml !== undefined) return { value: repoYaml }
+    if (isRepoFile(e.path) && repoYaml !== undefined) {
+      world.repoRead = true
+      return { value: repoYaml }
+    }
     return { deny: `ENOENT: ${e.path}` }
   })
-  return { registered }
+  return world
 }
 
-test('enablement: user false turns masking off whatever docs/conventions/display-redaction.yaml says', {
-  options: { display_redaction_enabled: false, mask_style: 'text' },
-}, async ($, on) => {
+const REDACTION_DISABLED_TEXT = { options: { display_redaction_enabled: false, mask_style: 'text' } }
+
+test('enablement: user false turns masking off whatever docs/conventions/display-redaction.yaml says', REDACTION_DISABLED_TEXT, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   const { registered } = stubRedactionLayers(on, {
     repoYaml: 'display_redaction_enabled: true\n',
@@ -688,15 +694,16 @@ test('enablement: user false turns masking off whatever docs/conventions/display
 
 test('enablement (security floor): user unset and repository false is ignored so masking stays on', TEXT_MODE, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
-  const { registered } = stubRedactionLayers(on, { repoYaml: 'display_redaction_enabled: false\n' })
+  const world = stubRedactionLayers(on, { repoYaml: 'display_redaction_enabled: false\n' })
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  expect(world.repoRead).toBe(true)
   await $.ui.render({
     surface: 'terminal',
     component: 'AssistantMessage',
     requestId: 'm1',
     props: { text: `Write to ${EMAIL} today.`, isFirstOfReply: true },
   })
-  expect(registered).toEqual(['display-redaction'])
+  expect(world.registered).toEqual(['display-redaction'])
   expect(seen.props).toEqual({ text: `Write to ${M} today.`, isFirstOfReply: true })
 })
 
@@ -714,9 +721,7 @@ test('enablement: user unset and repository true masks normally', TEXT_MODE, asy
   expect(seen.props).toEqual({ text: `Write to ${M} today.`, isFirstOfReply: true })
 })
 
-test('enablement (security floor): managed policy true overrides user false', {
-  options: { display_redaction_enabled: false, mask_style: 'text' },
-}, async ($, on) => {
+test('enablement (security floor): managed policy true overrides user false', REDACTION_DISABLED_TEXT, async ($, on) => {
   const seen = capture(on, 'AssistantMessage')
   const { registered } = stubRedactionLayers(on, {
     userConfig: { display_redaction_enabled: false },

@@ -84,8 +84,8 @@ The floor holds in every medium. A medium may raise it, never lower it.
 - **Pointer**: WCAG 2.2, <https://www.w3.org/TR/WCAG22/>
 - **Recheck trigger**: a new WCAG version becomes a W3C Recommendation.
 - **Pointer**: when deciding whether a change counts as motion animation, fetch WCAG 2.2
-  Understanding 2.3.3 Animation from Interactions, "Key Terms",
-  <https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html#key-terms>, live,
+  Understanding 2.3.3 Animation from Interactions, "Glossary",
+  <https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html#glossary>, live,
   read with the WCAG 2.2 errata, <https://www.w3.org/WAI/WCAG22/errata/>.
 
 ## Plain-language copy

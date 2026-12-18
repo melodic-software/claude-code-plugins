@@ -19,7 +19,7 @@ SCRIPT = HERE / "prune-run-roots.py"
 FOUR_DAYS = 4 * 24 * 60 * 60
 
 
-@unittest.skipUnless(os.path.isdir("/proc/self/fd"), "open files are read from /proc")
+@unittest.skipUnless(Path("/proc/self/fd").is_dir(), "open files are read from /proc")
 class PruneRunRootsTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -34,8 +34,8 @@ class PruneRunRootsTest(unittest.TestCase):
     def open_up(self, top):
         for dirpath, dirnames, _ in os.walk(top):
             for name in dirnames:
-                path = os.path.join(dirpath, name)
-                if not os.path.islink(path):
+                path = Path(dirpath) / name
+                if not path.is_symlink():
                     os.chmod(path, 0o700)
 
     def run_root(self, parent, name, age=FOUR_DAYS):
@@ -53,9 +53,7 @@ class PruneRunRootsTest(unittest.TestCase):
         stamp = time.time() - seconds
         for dirpath, dirnames, filenames in os.walk(top, topdown=False):
             for name in dirnames + filenames:
-                os.utime(
-                    os.path.join(dirpath, name), (stamp, stamp), follow_symlinks=False
-                )
+                os.utime(Path(dirpath) / name, (stamp, stamp), follow_symlinks=False)
         os.utime(top, (stamp, stamp))
 
     def cli(self, *args, env=None):
@@ -393,6 +391,25 @@ class PruneRunRootsTest(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.lstat(sealed).st_mode), 0)
         result = self.cli(str(root))
         self.assertIn("removed: %s" % root, result.stdout)
+
+    def test_symlink_loop_is_refused_without_aborting_prune(self):
+        old_root = self.run_root(self.ev, "old222")
+        loop = self.ev / "loop"
+        loop.symlink_to("loop")
+        legacy_loop = self.home / ".evloop"
+        legacy_loop.symlink_to(legacy_loop.name)
+        result = self.cli()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("refused (a symlink, not followed): %s" % loop, result.stdout)
+        self.assertIn(
+            "refused (a symlink, not followed; rm on the link alone removes it, once "
+            "nothing uses its target): %s" % legacy_loop,
+            result.stdout,
+        )
+        self.assertIn("removed: %s" % old_root, result.stdout)
+        self.assertFalse(old_root.exists())
+        self.assertTrue(loop.is_symlink())
+        self.assertTrue(legacy_loop.is_symlink())
 
 
 if __name__ == "__main__":

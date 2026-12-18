@@ -5,6 +5,12 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.10] - 2026-12-15
+
+### Changed
+
+- **Zone lines with figures add a reassurance line when auto-compaction is on.** With `model_notices` on, a carrier whose verdict line holds `zone_line_data` percent or tokens, read against the auto-compact window, ends with one line saying context use alone is no reason to stop or trim the task, and that compacting or handing off stays a choice for the model and the person. A window size alone, auto-compaction off or unknown, or the operator-mode offer the person sends adds no line.
+
 ## [8.1.9] - 2026-12-14
 
 ### Fixed

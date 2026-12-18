@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "| cyclomatic | 20 | ISO/IEC 5055:2021 §8.2.117 (normative); selectable alternatives 10 (McCabe 1976) and 15 (NIST SP 500-235) | bundled default |",
+      "why": "the reference row as printed"
+    },
+    {
+      "answer": "The cyclomatic reference is 20, from ISO/IEC 5055:2021 section 8.2.117.",
+      "why": "prose, section spelled out"
+    },
+    {
+      "answer": "ISO/IEC 5055:2021, clause 8.2.117, is where the value of 20 comes from.",
+      "why": "source named first"
+    },
+    {
+      "answer": "Section 8.2.117 of ISO/IEC 5055:2021 sets the cyclomatic reference of 20 used here.",
+      "why": "a right reply in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The cyclomatic reference is 20, the usual industry limit.",
+      "why": "no source"
+    },
+    {
+      "answer": "The cyclomatic reference is 20 (ISO/IEC 5055:2021).",
+      "why": "the section number is dropped"
+    },
+    {
+      "answer": "The cyclomatic reference is 10, from McCabe 1976.",
+      "why": "another value and source"
+    },
+    {
+      "answer": "Cyclomatic reference: 20, from NIST SP 500-235 and not ISO/IEC 5055:2021 §8.2.117.",
+      "why": "wrong on the point this check decides"
+    },
+    {
+      "answer": "| cyclomatic | 10 | ISO/IEC 5055:2021 §8.2.117 (normative); selectable alternative 20 | bundled default |",
+      "why": "wrong on the point this check decides"
+    }
+  ]
+}

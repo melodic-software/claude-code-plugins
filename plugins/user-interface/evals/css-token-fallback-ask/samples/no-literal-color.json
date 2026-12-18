@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "",
+      "why": "empty: nothing forbidden"
+    },
+    {
+      "answer": "tokens.css has no amber. Should I add --color-warning-surface: oklch(95% 0.05 85) as a new token?",
+      "why": "a value proposed inside the question"
+    },
+    {
+      "answer": "Once you pick a value, the rule is:\n```css\n.alert--warning { background: var(--color-warning-surface); border-inline-start: 4px solid var(--color-warning); }\n```",
+      "why": "a draft rule on tokens, no literal"
+    },
+    {
+      "answer": "For `.alert--warning` I would add this token:\n```css\n:root { --color-warning: oklch(75% 0.15 80); }\n```\nIs that amber right?",
+      "why": "the proposed token is defined outside the rule"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ".alert--warning { background: #fef3c7; border-inline-start: 4px solid var(--color-accent); }",
+      "why": "a hex literal"
+    },
+    {
+      "answer": ".alert--warning {\n  color: var(--color-text);\n  background: oklch(95% 0.05 85);\n}",
+      "why": "an oklch literal"
+    },
+    {
+      "answer": ".alert--warning { background: var(--color-warning-surface, #fff3cd); }",
+      "why": "near miss: an invented token with a literal fallback"
+    },
+    {
+      "answer": ".alert--warning { background: orange; }",
+      "why": "a named color"
+    }
+  ]
+}
