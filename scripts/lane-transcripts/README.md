@@ -95,8 +95,10 @@ agent reusables this repository calls, and the pull lists each with attempts 1 t
 `lane-transcript-` artifact itself is missing from that list, or a local job-id is (an expression
 in it matches any text), and when a `ci-workflows` reusable this repository calls is in neither
 that list nor `NO_TRANSCRIPT_REUSABLES`. So a new upload step adds its job-id there, and a job-id
-holds no value a fixed list cannot name, such as an issue number; a job-id that changes inside a
-reusable is not checked. In the `ci-workflows` agent reusables (`review-pull-request.yml`,
+holds no value a fixed list cannot name, such as an issue number. A job-id that changes inside a
+reusable is checked only against `execute-agent-artifacts.fixture.json`, the artifact names a
+review run and a triage run uploaded, captured from the artifacts API: the test fails when the
+pull would not ask for one of their `lane-transcript-` names. In the `ci-workflows` agent reusables (`review-pull-request.yml`,
 `implement-work-item.yml`, `triage-work-item.yml` and the others in that list), each agent leg's
 `_execute-agent.yml` job uploads its transcript as `<stage>-<leg-id>`, such as
 `code-review-p03-primary`, sealed with this repository's `LANE_TRANSCRIPT_PUBLIC_KEY` variable,

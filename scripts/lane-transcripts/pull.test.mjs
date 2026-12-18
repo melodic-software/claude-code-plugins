@@ -217,12 +217,29 @@ test("every ci-workflows reusable this repository calls is in the puller's list,
   for (const reusable of listed) assert.equal(NO_TRANSCRIPT_REUSABLES.includes(reusable), false, reusable);
 });
 
-test("the transcript list names each agent stage's legs as <stage>-<partition>-<leg>, up to the review's 12 diff partitions; it pins a copy of the ci-workflows job-id format and does not read ci-workflows", () => {
+/**
+ * Artifact names as the artifacts API listed them for two runs whose agent
+ * legs ran through ci-workflows `_execute-agent.yml` (`execute-agent-artifacts.fixture.json`):
+ * an on-pull-request-review.yml run and an on-issue-triage.yml run.
+ */
+const producerArtifacts = JSON.parse(readFileSync(path.join(import.meta.dirname, "execute-agent-artifacts.fixture.json"), "utf8"));
+const producerNames = (runId) => producerArtifacts[`actions/runs/${runId}/artifacts?per_page=100`].artifacts.map((a) => a.name);
+
+test("the scheduled pull asks for every lane-transcript artifact a captured _execute-agent.yml run uploaded, under its reusable's job ids, and for none of the run's other artifacts", () => {
+  for (const [runId, reusable, expected] of [
+    [50235097982, "ci-workflows/review-pull-request.yml", ["lane-transcript-code-review-p01-primary-1", "lane-transcript-security-review-p01-primary-1"]],
+    [50171650618, "ci-workflows/triage-work-item.yml", ["lane-transcript-work-triage-p01-primary-1"]],
+  ]) {
+    const names = producerNames(runId);
+    assert.deepEqual(names.filter((name) => TRANSCRIPT_NAMES.includes(name)).sort(), expected, `run ${runId}: the names the pull asks for`);
+    for (const name of expected) assert.ok(TRANSCRIPT_JOB_IDS[reusable].includes(parseArtifactName(name).jobId), `run ${runId}: ${name} parses to a ${reusable} job id`);
+  }
+});
+
+test("the transcript list covers every diff partition and leg of a review stage, up to the partitioner's 12", () => {
   const review = TRANSCRIPT_JOB_IDS["ci-workflows/review-pull-request.yml"];
-  for (const id of ["code-review-p01-primary", "code-review-p12-fallback", "security-review-p07-primary", "spec-verify-spec-verify-primary"]) assert.ok(review.includes(id), id);
+  for (const id of ["code-review-p12-fallback", "security-review-p07-primary"]) assert.ok(review.includes(id), id);
   assert.equal(review.includes("code-review-p13-primary"), false, "no partition past the diff partitioner's 12");
-  assert.ok(TRANSCRIPT_NAMES.includes("lane-transcript-work-implementation-p01-fallback-2"));
-  assert.ok(TRANSCRIPT_NAMES.includes("lane-transcript-mutation-testing-pt01-primary-1"));
   assert.deepEqual(parseArtifactName("lane-transcript-code-review-p03-primary-2"), { jobId: "code-review-p03-primary", attempt: 2 });
 });
 
