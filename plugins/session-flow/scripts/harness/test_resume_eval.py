@@ -4188,7 +4188,10 @@ def test_the_allow_flag_accepts_the_named_plugin_and_records_it_once(
     graded = _graded_file(tmp_path / "out" / "graded.jsonl", SINGLE_ARM)
     _, out = _report(tmp_path, capsys, [graded])
     assert out.count("accepted risk:") == 1
-    assert f"accepted risk: plugin {SOURCE_CONTROL}'s WorktreeCreate hook" in out
+    assert (
+        f"accepted risk: plugin {SOURCE_CONTROL} registers a WorktreeCreate hook, which ran outside the sandbox"
+        in out
+    )
 
 
 def _add_module(root: Path, module: str) -> None:
@@ -4203,12 +4206,22 @@ def test_a_plugin_whose_hooks_file_lists_a_mod_needs_the_allow_flag(
     modded = _install(TOOLS, MOD_HOOKS)
     assert _batch(tmp_path / "a", monkeypatch, {TOOLS: True}) == 2
     err = _stderr(capsys)
-    assert f"refused: plugin {TOOLS}: it registers" in err
-    assert "mod: ./register.tsx" in err, "the themes plugin's hooks file lists this mod"
+    assert (
+        f"refused: plugin {TOOLS}: it registers a mod (mod: ./register.tsx), which can run git outside the sandbox"
+        in err
+    ), "the themes plugin's hooks file lists this mod and no WorktreeCreate hook"
+    assert "WorktreeCreate" not in err, (
+        "a mod-only refusal names no WorktreeCreate hook"
+    )
     code = _batch(
         tmp_path / "b", monkeypatch, {TOOLS: True}, "--allow-worktree-hook", TOOLS
     )
-    assert code == 0, _stderr(capsys)
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert (
+        f"accepted: plugin {TOOLS} registers a mod, which runs outside the sandbox"
+        in captured.out
+    )
     (row,) = [
         json.loads(line)
         for line in (tmp_path / "b" / "out" / "worktree-hooks-accepted.jsonl")
@@ -4290,7 +4303,7 @@ def test_an_allow_flag_for_a_plugin_without_a_worktree_hook_is_an_error(
     for index, (name, why) in enumerate(
         (
             ("nowhere@example", "this batch loads no plugin of that name"),
-            (GUARDRAILS, "it registers no WorktreeCreate hook"),
+            (GUARDRAILS, "it registers neither a WorktreeCreate hook nor a mod"),
         )
     ):
         code = _batch(

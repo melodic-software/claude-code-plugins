@@ -300,7 +300,11 @@ since it does not read them; check `/plugin` for them before a batch. A change t
 plugins or settings outside the run's repository that a call makes is caught only before the next
 call (each run's settings already deny writes to the repository's `.claude` folder), and with
 `--jobs` above 1 (the default is 4), calls in other jobs that already passed their check may run with a plugin one job
-changed. Pins cover only
+changed. The harness does not refuse
+[`CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH`](https://code.claude.com/docs/en/env-vars), which
+reloads plugin state at a turn boundary after a background install, or `CLAUDE_CODE_PLUGIN_DIR_WATCH`,
+which reloads a mod when its code changes (by default for skills-folder mods in a session of more
+than one prompt); either can change what a call loads after its check. Pins cover only
 the files inside a plugin's folder and, apart from the hashes above, identify them by the folder,
 versions and commit, not by content, so these are not caught: an edit to a hook script in place
 that changes none of them, such as an installed plugin's cached files edited in place, or a

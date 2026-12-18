@@ -2563,9 +2563,8 @@ def cmd_run(args) -> int:
         for row in accepted:
             if (row["plugin"], row["hooks"], row["pins"]) not in seen:
                 handle.write(json.dumps({**row, "at": stamp}) + "\n")
-            ran = "may run" if isinstance(row["hooks"], str) else "runs"
             print(
-                f"accepted: plugin {row['plugin']}'s WorktreeCreate hook {ran} outside the sandbox",
+                f"accepted: {_accepted_risk(row['plugin'], row['hooks'], past=False)}",
                 flush=True,
             )
     try:
@@ -3074,9 +3073,8 @@ def cmd_report(args) -> int:
     for graded in dict.fromkeys(args.graded):
         accepted = Path(graded).parent / WORKTREE_HOOKS_ACCEPTED
         for row in _read_rows(accepted) if accepted.is_file() else []:
-            ran = "may have run" if isinstance(row["hooks"], str) else "ran"
             lines.say(
-                f"accepted risk: plugin {row['plugin']}'s WorktreeCreate hook {ran} outside the sandbox in {graded} (--allow-worktree-hook, {row['at']})"
+                f"accepted risk: {_accepted_risk(row['plugin'], row['hooks'], past=True)} in {graded} (--allow-worktree-hook, {row['at']})"
             )
     names = sorted({case for g in groups.values() for case, _ in g.last})
     if args.subset:
@@ -3563,6 +3561,28 @@ def with_unchanged_plugins(
     return guarded
 
 
+def _hook_kinds(hooks: list[str]) -> str:
+    """Which of a WorktreeCreate hook and a mod a plugin's checked hooks hold."""
+    mods = [each.startswith("mod: ") for each in hooks]
+    return " and ".join(
+        kind
+        for kind, held in (
+            ("a WorktreeCreate hook", not all(mods)),
+            ("a mod", any(mods)),
+        )
+        if held
+    )
+
+
+def _accepted_risk(plugin: str, hooks: list[str] | str, *, past: bool) -> str:
+    """What a plugin `--allow-worktree-hook` accepted runs, or ran, outside the sandbox."""
+    if isinstance(hooks, str):
+        ran = "may have run" if past else "may run"
+        return f"plugin {plugin} may register a WorktreeCreate hook or a mod, which {ran} outside the sandbox"
+    ran = "ran" if past else "runs"
+    return f"plugin {plugin} registers {_hook_kinds(hooks)}, which {ran} outside the sandbox"
+
+
 def worktree_hook_problems(
     plugins: PluginHooks, allowed: list[str]
 ) -> tuple[list[str], list[dict[str, Any]]]:
@@ -3576,7 +3596,7 @@ def worktree_hook_problems(
         + (
             "this batch loads no plugin of that name"
             if name not in plugins
-            else "it registers no WorktreeCreate hook"
+            else "it registers neither a WorktreeCreate hook nor a mod"
         )
         for name in dict.fromkeys(allowed)
         if name not in hooked
@@ -3587,12 +3607,12 @@ def worktree_hook_problems(
             accepted.append({"plugin": name, "hooks": hooks})
             continue
         what = (
-            f"its hooks cannot be read ({hooks}), so it may register a WorktreeCreate hook"
+            f"its hooks cannot be read ({hooks}), so it may register a WorktreeCreate hook or a mod"
             if isinstance(hooks, str)
-            else f"it registers a WorktreeCreate hook or mod ({'; '.join(hooks)})"
+            else f"it registers {_hook_kinds(hooks)} ({'; '.join(hooks)})"
         )
         problems.append(
-            f"plugin {name}: {what}, which runs git outside the sandbox during a call "
+            f"plugin {name}: {what}, which can run git outside the sandbox during a call "
             "while the harness checks a run's repository only between calls "
             "(https://code.claude.com/docs/en/sandboxing); "
             f"pass --allow-worktree-hook {name} to accept that"
@@ -3682,7 +3702,7 @@ def main(argv=None) -> int:
         action="append",
         default=[],
         metavar="PLUGIN",
-        help="run although PLUGIN (name@marketplace; a --copy is name@inline) registers a WorktreeCreate hook or has hooks the harness cannot read",
+        help="run although PLUGIN (name@marketplace; a --copy is name@inline) registers a WorktreeCreate hook or a mod, or has hooks the harness cannot read",
     )
     run.add_argument("--codex-model", default="")
     run.add_argument("--runs", type=int, default=3)
