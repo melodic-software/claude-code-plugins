@@ -620,6 +620,21 @@ class ReportTests(unittest.TestCase):
         assert len(lines) == 1 and "git push origin topic" in lines[0]
         assert "zq" not in lines[0]
 
+    def test_a_quoted_value_cut_by_the_read_is_not_shown(self) -> None:
+        for start, close in (
+            ("curl -X POST https://example.invalid -u $'abc\\' zqzq", "'"),
+            ('curl -X POST https://example.invalid -u "abc zqzq', '"'),
+        ):
+            pad = "x" * (away.COMMAND_READ_LIMIT - len(start) - 1)
+            for value in (start, start + pad + "\\"):
+                with self.subTest(close=close, cut_on_backslash=value != start):
+                    command = value + " " * 5000 + close
+                    use = away_report.ToolUse(
+                        "main", "t", "t", "Bash", {"command": command}
+                    )
+                    lines, _ = away_report.external_lines([use], float("inf"))
+                    assert len(lines) == 1 and "zq" not in lines[0]
+
     def test_an_action_across_both_ends_of_a_command_both_hold_is_listed(self) -> None:
         command = "curl https://example.invalid -H '" + "x" * 4500 + "' -X POST"
         assert away.COMMAND_READ_LIMIT < len(command) <= 2 * away.COMMAND_READ_LIMIT
