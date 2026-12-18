@@ -248,6 +248,17 @@ with_timeout() {
   fi
 }
 
+win_processes=""
+read_win_processes() {
+  $on_windows || return 0
+  win_processes="$(holders_win_listing with_timeout 120)" && [[ -n "$win_processes" ]]
+}
+if ! read_win_processes; then
+  printf '%s: refusing to run under Windows bash (%s): the Windows process query read no process, so it cannot see native Windows processes and a worktree in use could be removed\n' \
+    "$PROG" "$(uname -s)" >&2
+  exit 3
+fi
+
 state_dir="$(dirname -- "$log")"
 runs_dir="$state_dir/cleanup"
 
@@ -289,7 +300,7 @@ cleanup_tmp() { rm -rf -- "$TMP_WORK"; }
 trap cleanup_tmp EXIT
 
 in_use_report="$TMP_WORK/in-use.json"
-in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" || {
+IN_USE_WIN_PROCS="$win_processes" in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" || {
   printf '%s: failed to collect in-use report; refusing deletion\n' "$PROG" >&2
   exit 3
 }
@@ -805,7 +816,8 @@ for repo in "${repo_list[@]}"; do
 
       if ((${#to_remove[@]} > 0)); then
         if [[ -z "${WORKTREE_IN_USE_REPORT:-}" ]]; then
-          if ! in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" ||
+          if ! read_win_processes ||
+            ! IN_USE_WIN_PROCS="$win_processes" in_use_collect_report "$in_use_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" ||
             ! in_use_verify_report "$in_use_report"; then
             printf '%s: failed to refresh in-use report before removal; keeping batch\n' "$PROG" >&2
             for p in "${to_remove[@]}"; do

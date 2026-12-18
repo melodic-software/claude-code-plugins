@@ -78,4 +78,21 @@ assert_eq "decide: a clean pushed-unlanded worktree past worktree_stale_days is 
 assert_eq "decide: a clean pushed-unlanded worktree whose remote branch is gone is removed" "remove landed" \
   "$(decide_with "${PUSHED_UNLANDED[@]}" upstream=gone stale_aged=no)"
 
+WIN_SHIM="$TEST_TMPDIR/win-shim"
+WIN_ROOT="$TEST_TMPDIR/win-root"
+mkdir -p "$WIN_SHIM" "$WIN_ROOT"
+printf '#!/usr/bin/env bash\necho MINGW64_NT-10.0-26100\n' >"$WIN_SHIM/uname"
+printf '#!/usr/bin/env bash\nexit 0\n' >"$WIN_SHIM/powershell.exe"
+# shellcheck disable=SC2016 # the shim's own expansion
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${@: -1}"\n' >"$WIN_SHIM/cygpath"
+chmod +x "$WIN_SHIM"/*
+WIN_ERR="$(env PATH="$WIN_SHIM:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+  bash "$SCRIPT_DIR/worktree-cleanup.sh" --root "$WIN_ROOT" --dry-run --no-log --no-pr-proof 2>&1 >/dev/null)"
+assert_exit "Windows bash: a cleanup whose process query reads no process refuses with exit 3" 3 "$?"
+assert_contains "Windows bash: the cleanup refusal names why on stderr" "$WIN_ERR" "cannot see native Windows processes"
+printf '#!/usr/bin/env bash\n[[ "$*" == *Win32_Process* ]] || exit 0\nprintf "%%s\\r\\n" "C:\\\\WINDOWS\\\\system32\\\\sihost.exe" sihost.exe\n' >"$WIN_SHIM/powershell.exe"
+env PATH="$WIN_SHIM:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+  bash "$SCRIPT_DIR/worktree-cleanup.sh" --root "$WIN_ROOT" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
+assert_exit "Windows bash: a cleanup whose process query reads processes runs" 0 "$?"
+
 [[ $FAILED -eq 0 ]] || exit 1
